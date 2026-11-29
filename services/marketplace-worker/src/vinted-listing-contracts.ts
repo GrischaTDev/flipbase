@@ -28,6 +28,7 @@ interface ListingRuntime {
     values: VintedListingFormValues | null,
     aiPhoto: boolean,
   ): boolean;
+  photoAssetKey(url: string): string | null;
   photosMatch(
     uploaded: readonly { sourceImageId: string; previewUrl: string }[],
     saved: VintedListingPhotoState,
@@ -95,6 +96,7 @@ export const parseVintedListingEditContent = runtime.parseEditContent;
 export const collectVintedListingPhotoState = runtime.collectPhotoState;
 export const collectVintedListingFormValues = runtime.collectFormValues;
 export const vintedListingFormMatches = runtime.formMatches;
+export const vintedListingPhotoAssetKey = runtime.photoAssetKey;
 export const vintedListingPhotosMatch = runtime.photosMatch;
 export const parseVintedListingSnapshot = runtime.parseSnapshot;
 export const hasVintedActiveListingEvidence = runtime.hasActiveListingEvidence;

@@ -18,7 +18,7 @@ import {
 } from './vinted-listing-contracts.ts';
 import {
   parseVintedListingPhotoArrangement,
-  sameVintedListingPhotos,
+  sameVintedListingPhotoAssets,
 } from './vinted-browser-listing-photo-order.ts';
 import {
   parseVintedProfileChanges,
@@ -929,7 +929,7 @@ export class MarketplaceAccountActionRunner {
             : parseVintedListingPhotoArrangement(payload.photos);
         if (
           sameJson(current.content, parseVintedListingEditContent(payload.content)) &&
-          (!photos || sameVintedListingPhotos(current.photoUrls, photos.desired))
+          (!photos || sameVintedListingPhotoAssets(current.photoUrls, photos.desired))
         ) {
           resolution = 'succeeded';
           if (photos) confirmedPhotoUrls = current.photoUrls;
@@ -949,7 +949,8 @@ export class MarketplaceAccountActionRunner {
           });
           if (
             sameJson(current.content, desired.content) &&
-            (!desired.photos || sameVintedListingPhotos(current.photoUrls, desired.photos.desired))
+            (!desired.photos ||
+              sameVintedListingPhotoAssets(current.photoUrls, desired.photos.desired))
           ) {
             resolution = 'succeeded';
             if (desired.photos) confirmedPhotoUrls = current.photoUrls;

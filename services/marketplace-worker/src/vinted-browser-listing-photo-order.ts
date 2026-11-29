@@ -3,6 +3,7 @@ import type { Page } from 'playwright';
 import {
   vintedListingFormSelector,
   collectVintedListingPhotoState,
+  vintedListingPhotoAssetKey,
 } from './vinted-listing-contracts.ts';
 
 /**
@@ -56,6 +57,41 @@ export function sameVintedListingPhotos(
   right: readonly string[],
 ): boolean {
   return left.length === right.length && left.every((url, index) => url === right[index]);
+}
+
+function photoIdentity(address: string): string | null {
+  return isPhotoUrl(address) ? (vintedListingPhotoAssetKey(address) ?? address) : null;
+}
+
+/** Verschiedene Ausgaben derselben Vinted-Fotos zählen nur in derselben eindeutigen Reihenfolge. */
+export function sameVintedListingPhotoAssets(
+  left: readonly string[],
+  right: readonly string[],
+): boolean {
+  if (left.length !== right.length) return false;
+  const identities = new Set<string>();
+  return left.every((url, index) => {
+    const identity = photoIdentity(url);
+    if (!identity || identities.has(identity) || identity !== photoIdentity(right[index]!))
+      return false;
+    identities.add(identity);
+    return true;
+  });
+}
+
+/** Ordnet die gewünschte Auswahl den tatsächlich geöffneten Vorschauadressen zu. */
+export function resolveVintedListingPhotoOrder(
+  photos: VintedListingPhotoArrangement,
+  current: readonly string[],
+): readonly string[] | null {
+  if (!sameVintedListingPhotoAssets(photos.base, current)) return null;
+  const desired: string[] = [];
+  for (const url of photos.desired) {
+    const formUrl = current[photos.base.indexOf(url)];
+    if (!formUrl) return null;
+    desired.push(formUrl);
+  }
+  return desired;
 }
 
 async function gridUrls(page: Page): Promise<readonly string[] | null> {

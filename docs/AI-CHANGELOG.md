@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Vinted-Fotos über verschiedene Bildadressen zuordnen
+
+Beim Abgleich vor einer Fotoänderung erkennt der Worker dasselbe Bild anhand der Vinted-Bildkennung in Kleiderschrank und Bearbeitungsformular. Tatsächlich ausgetauschte oder umsortierte Bilder lösen weiter einen Konflikt vor dem Speichern aus. Das Ergebnis lässt sich nach dem Speichern auch bei neuen Bildadressen eindeutig prüfen.
+
 ## 2026-11-29 - Juna - Gespeicherte Vinted-Formulare bei der Auftragsannahme lesen
 
 Flipbase übermittelt bei der Bearbeitung bestehender Vinted-Inserate keine KI-Kennzeichnung. Der Worker entfernt das Feld auch aus Anfragen bereits geöffneter Formulare. Neue Inserate, Kopien und Relists starten mit einer leeren KI-Checkbox. Die Kennzeichnung wird beim Einstellen nur nach der ausdrücklichen Auswahl für dieses Inserat gesetzt. Der Browsertest prüft die tatsächlich gesendete Anfrage mit derselben Prüfung wie der Worker.
