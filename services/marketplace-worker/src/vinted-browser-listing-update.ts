@@ -9,6 +9,7 @@ import type { Locator, Page } from 'playwright';
 import type {
   VintedListingChoiceField,
   VintedListingContent,
+  VintedListingCurrentContent,
 } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import type { VintedEditResult } from './vinted-browser-listing-edit.ts';
@@ -22,8 +23,11 @@ import {
 import {
   mapVintedListingPhotoIds,
   parseVintedListingItem,
+  parseVintedListingItemPhotos,
   readVintedListingItem,
+  readVintedListingItemPhotos,
   type VintedListingItem,
+  type VintedListingItemPhoto,
 } from './vinted-browser-listing-item.ts';
 import { selectVintedListingField } from './vinted-browser-listing-fields.ts';
 import {
@@ -161,6 +165,35 @@ function sameContent(left: VintedListingContent, right: VintedListingContent): b
   );
 }
 
+export type VintedListingPhotoUpdateResult =
+  { status: 'confirmed'; content: VintedListingContent } | { status: 'unconfirmed' | 'conflict' };
+
+/** Liest und bearbeitet das Foto in derselben reservierten Maske. */
+export async function updateVintedListingPhotos(
+  page: Page,
+  accountId: string,
+  externalId: string,
+  base: VintedListingContent,
+  photos: VintedListingPhotoArrangement,
+  authorizeChange: () => Promise<void>,
+): Promise<VintedListingPhotoUpdateResult> {
+  let current = base;
+  const status = await updateVintedListingContent(
+    page,
+    accountId,
+    externalId,
+    base,
+    base,
+    authorizeChange,
+    undefined,
+    photos,
+    (content) => {
+      current = content;
+    },
+  );
+  return status === 'confirmed' ? { status, content: current } : { status };
+}
+
 /**
  * Ändert ein bestehendes Inserat ausschließlich auf einer neu reservierten Seite. Kategorie
  * und unbekannte Zusatzfelder bleiben unberührt. Fotos können entfernt und umsortiert, aber
@@ -176,12 +209,14 @@ export async function updateVintedListingContent(
   accountId: string,
   externalId: string,
   /** Stand, auf dem die Änderung beruht. Weicht Vinted davon ab, wird nichts geschrieben. */
-  base: VintedListingContent,
-  desired: VintedListingContent,
+  expected: VintedListingContent,
+  targetContent: VintedListingContent,
   authorizeChange: () => Promise<void>,
   confirmationTimeoutMs = vintedSaveConfirmationMs,
   /** Fehlt die Angabe, bleiben die Fotos unverändert. */
   photos?: VintedListingPhotoArrangement,
+  /** Nur bei einem Fotoauftrag wird der frische Inhalt für den Cache übernommen. */
+  onPhotoContentRead?: (content: VintedListingContent) => void,
 ): Promise<VintedEditResult> {
   if (
     typeof accountId !== 'string' ||
@@ -192,6 +227,9 @@ export async function updateVintedListingContent(
     throw invalid();
   // Eine Seite mit Benutzerarbeit wird weder verwendet noch geschlossen.
   if (page.url() !== 'about:blank') throw new Error('Die Inseratseite ist nicht neu reserviert.');
+  let base = expected;
+  let desired = targetContent;
+  const photoOnly = onPhotoContentRead !== undefined;
   let authorizationFailed = false;
   const authorize = async () => {
     try {
@@ -330,7 +368,9 @@ export async function updateVintedListingContent(
     JSON.stringify(vintedListingExtraAttributes(desired.attributes)) !==
     JSON.stringify(vintedListingExtraAttributes(base.attributes));
   const photosChanged = !!photos && !sameVintedListingPhotos(photos.base, photos.desired);
-  const saveWithoutChoiceLists = async (): Promise<VintedEditResult | null> => {
+  const saveWithoutChoiceLists = async (
+    fresh?: VintedListingCurrentContent,
+  ): Promise<VintedEditResult | null> => {
     if (
       desired.categoryId !== base.categoryId ||
       desired.categoryLabel !== base.categoryLabel ||
@@ -339,27 +379,31 @@ export async function updateVintedListingContent(
     )
       return null;
     const form = await readFormState();
-    const item = await readVintedListingItem(page, externalId);
+    const item = fresh ? null : await readVintedListingItem(page, externalId);
+    const categoryId = fresh?.schema.categoryId ?? item?.categoryId;
     if (
       !form ||
-      !item ||
+      categoryId === undefined ||
       form.values.bump ||
       form.values.title !== base.title ||
       form.values.description !== base.description ||
       form.priceCents !== base.priceCents ||
-      !sameContent(itemContent(item), base)
+      (fresh && !sameVintedListingPhotos(form.photoUrls, fresh.photoUrls)) ||
+      (item && !sameContent(itemContent(item), base))
     )
       return null;
     const desiredPhotos = photos
       ? resolveVintedListingPhotoOrder(photos, form.photoUrls)
       : form.photoUrls;
     if (!desiredPhotos) return null;
-    const photoIds = mapVintedListingPhotoIds(
-      form.photoUrls,
-      item.photos,
-      photosChanged ? form.photoUrls : undefined,
-    );
-    if (photosChanged && !photoIds) return null;
+    const photoIds = item
+      ? mapVintedListingPhotoIds(
+          form.photoUrls,
+          item.photos,
+          photosChanged ? form.photoUrls : undefined,
+        )
+      : null;
+    if (photosChanged && !fresh && !photoIds) return null;
     const changed = new Set<string>();
     if (desired.title !== base.title) changed.add('title');
     if (desired.description !== base.description) changed.add('description');
@@ -374,7 +418,7 @@ export async function updateVintedListingContent(
       validateVintedListingSubmission(
         desired,
         desiredPhotos.map(() => ({ mimeType: rules.acceptedPhotoMimeTypes[0] ?? '', byteSize: 1 })),
-        { ...rules, categoryId: item.categoryId, fields: [] },
+        { ...rules, categoryId, fields: [] },
       ).some((issue) => fatal.includes(issue.field) || changed.has(issue.field))
     )
       return null;
@@ -437,30 +481,38 @@ export async function updateVintedListingContent(
         return 'unconfirmed';
       }
       step = 'confirm';
-      const savedMatches = (saved: VintedListingItem) =>
-        sameContent(itemContent(saved), desired) &&
-        saved.photos.length === desiredPhotos.length &&
+      const photosMatch = (saved: readonly VintedListingItemPhoto[]) =>
+        saved.length === desiredPhotos.length &&
         (expectedPhotoIds
-          ? saved.photos.every((photo, index) => photo.id === expectedPhotoIds[index])
+          ? saved.every((photo, index) => photo.id === expectedPhotoIds[index])
           : !photosChanged ||
-            mapVintedListingPhotoIds(desiredPhotos, saved.photos, photos?.base) !== null);
+            mapVintedListingPhotoIds(desiredPhotos, saved, photos?.base) !== null ||
+            (photoOnly &&
+              !!photos &&
+              mapVintedListingPhotoIds(photos.desired, saved, photos.base) !== null));
+      const savedMatches = (saved: VintedListingItem | null) =>
+        saved !== null && sameContent(itemContent(saved), desired) && photosMatch(saved.photos);
       const { status, evidence } = await confirmVintedSave({
         response: response.result,
         responseMatches: (item) => {
-          const saved = parseVintedListingItem(item, externalId);
-          return saved !== null && savedMatches(saved);
+          if (!photoOnly) return savedMatches(parseVintedListingItem(item, externalId));
+          const saved = parseVintedListingItemPhotos(item, externalId);
+          return saved !== null && photosMatch(saved);
         },
-        readSaved: async () =>
-          (await readVintedAccountIdentity(page))?.id === accountId
-            ? await readVintedListingItem(page, externalId)
-            : null,
-        matches: savedMatches,
+        readSaved: async () => {
+          if ((await readVintedAccountIdentity(page))?.id !== accountId) return false;
+          if (!photoOnly) return savedMatches(await readVintedListingItem(page, externalId));
+          const saved = await readVintedListingItemPhotos(page, externalId);
+          return saved !== null && photosMatch(saved);
+        },
+        matches: (confirmed) => confirmed,
         timeoutMs: confirmationTimeoutMs,
+        preferResponseDuringRead: photoOnly,
         // Nach Vinteds Weiterleitung oder Antwort ist das Speichern abgeschlossen; liefert die
         // Abfrage dann weiter keinen passenden Stand, entscheidet zügig die Maske.
         settledReads: {
           settled: () => !page.url().includes('/items/' + externalId + '/edit'),
-          reads: 4,
+          reads: photoOnly ? 1 : 4,
         },
       });
       if (status === 'confirmed' || evidence === 'rejected') return status;
@@ -474,7 +526,15 @@ export async function updateVintedListingContent(
     await open();
     await check();
     step = 'read';
-    const quick = await saveWithoutChoiceLists();
+    let fresh: VintedListingCurrentContent | undefined;
+    if (onPhotoContentRead) {
+      fresh = await readOpenVintedListingContent(page, accountId, externalId, check);
+      if (fresh.content.categoryId !== expected.categoryId) return 'conflict';
+      base = fresh.content;
+      desired = fresh.content;
+      onPhotoContentRead(fresh.content);
+    }
+    const quick = await saveWithoutChoiceLists(fresh);
     if (quick) return quick;
     const current = await readOpenVintedListingContent(page, accountId, externalId, check);
     step = 'check';

@@ -24,7 +24,10 @@ import { submitVintedListing } from './vinted-browser-listing-submit.ts';
 import { readVintedListingNewCategory } from './vinted-browser-listing-category.ts';
 import { deleteVintedListing, readVintedListingPresence } from './vinted-browser-listing-delete.ts';
 import { readVintedListingCurrentContent } from './vinted-browser-listing-content.ts';
-import { updateVintedListingContent } from './vinted-browser-listing-update.ts';
+import {
+  updateVintedListingContent,
+  updateVintedListingPhotos,
+} from './vinted-browser-listing-update.ts';
 import { updateVintedListingPrice } from './vinted-browser-listing-price.ts';
 import { VintedListingReadError } from './vinted-listing-read-error.ts';
 import { readVintedProfileAbout, updateVintedProfileAbout } from './vinted-browser-profile-edit.ts';
@@ -178,6 +181,15 @@ export function vintedBrowserActions(
           undefined,
           photos,
         );
+      },
+    ),
+    updateListingPhotos: afterSessionRenewal(
+      async (accountId, externalId, base, photos, authorize) => {
+        await authorize();
+        const contexts = connection.contexts?.();
+        if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
+        const page = await contexts[0]!.newPage();
+        return updateVintedListingPhotos(page, accountId, externalId, base, photos, authorize);
       },
     ),
     submitListing: afterSessionRenewal(

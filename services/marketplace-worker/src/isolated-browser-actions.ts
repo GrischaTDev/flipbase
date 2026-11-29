@@ -256,6 +256,7 @@ export async function executeBrowserAction(
     readSoldListingSource: [2, 3],
     deleteListing: [2],
     updateListingContent: [4, 5],
+    updateListingPhotos: [4],
     updateListing: [3],
     updateListingPrice: [4],
     readProfileAbout: [1],
@@ -357,6 +358,14 @@ export async function executeBrowserAction(
         argumentsList.length === 5
           ? parseVintedListingPhotoArrangement(argumentsList[4])
           : undefined,
+      );
+    case 'updateListingPhotos':
+      return required(browser.updateListingPhotos)(
+        identifier(argumentsList[0]),
+        identifier(argumentsList[1]),
+        parseVintedListingEditContent(argumentsList[2]),
+        parseVintedListingPhotoArrangement(argumentsList[3]),
+        authorize,
       );
     case 'submitListing': {
       if (!listing) throw new Error('Inseratübergabe fehlt');
@@ -1198,6 +1207,12 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           : [accountId, externalId, base, desired],
         authorize,
       )) as Awaited<ReturnType<NonNullable<BrowserInfo['updateListingContent']>>>,
+    updateListingPhotos: async (accountId, externalId, base, photos, authorize) =>
+      (await run(
+        'updateListingPhotos',
+        [accountId, externalId, base, photos],
+        authorize,
+      )) as Awaited<ReturnType<NonNullable<BrowserInfo['updateListingPhotos']>>>,
     updateListingPrice: async (itemId, accountId, expected, price, authorize) =>
       (await run('updateListingPrice', [itemId, accountId, expected, price], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['updateListingPrice']>>
@@ -1392,6 +1407,17 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     )
       throw new Error('Ungültiges Anmeldeergebnis');
     return result;
+  }
+  if (name === 'updateListingPhotos') {
+    const result = commandRecord(input);
+    if (result.status === 'confirmed' && Object.keys(result).length === 2)
+      return { status: result.status, content: parseVintedListingEditContent(result.content) };
+    if (
+      Object.keys(result).length === 1 &&
+      (result.status === 'unconfirmed' || result.status === 'conflict')
+    )
+      return { status: result.status };
+    throw new Error('Ungültiges Ergebnis der Fotoänderung');
   }
   if (
     name === 'updateListing' ||

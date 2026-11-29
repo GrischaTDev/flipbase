@@ -19,6 +19,7 @@ import {
 import {
   parseVintedListingPhotoArrangement,
   sameVintedListingPhotoAssets,
+  sameVintedListingPhotos,
 } from './vinted-browser-listing-photo-order.ts';
 import {
   parseVintedProfileChanges,
@@ -385,6 +386,35 @@ function sameJson(left: unknown, right: unknown): boolean {
         : input;
   return JSON.stringify(normalized(left)) === JSON.stringify(normalized(right));
 }
+
+function isPhotoOnlyListingEdit(
+  intent: VintedListingEditIntent,
+  accountId: string,
+  externalId: string,
+): boolean {
+  const { base, fields, initialFields, categoryEdit, extras, photos } = intent;
+  if (
+    !base ||
+    !photos ||
+    sameVintedListingPhotos(photos.base, photos.desired) ||
+    categoryEdit ||
+    extras ||
+    !sameJson(fields, initialFields)
+  )
+    return false;
+  try {
+    const resolved = resolveVintedListingEditIntent(intent, {
+      ...base,
+      externalAccountId: accountId,
+      externalId,
+      aiPhoto: false,
+      bump: false,
+    });
+    return sameJson(base.content, resolved.content);
+  } catch {
+    return false;
+  }
+}
 interface RunnerOptions extends AccountActionStoreOptions {
   publishableKey: string;
   broker: Pick<
@@ -705,6 +735,30 @@ export class MarketplaceAccountActionRunner {
           );
           return updateCache({ status }, () =>
             this.listings.save(scope, actionUuid(p.entryId), external, fields, true),
+          );
+        }
+        const photos = intent.photos;
+        if (
+          photos &&
+          browser.updateListingPhotos &&
+          isPhotoOnlyListingEdit(intent, account, external)
+        ) {
+          const result = await browser.updateListingPhotos(
+            account,
+            external,
+            intent.base.content,
+            photos,
+            authorize,
+          );
+          if (result.status !== 'confirmed') return { status: result.status };
+          return updateCache({ status: result.status }, () =>
+            this.listings.saveContent(
+              scope,
+              actionUuid(p.entryId),
+              external,
+              result.content,
+              photos.desired,
+            ),
           );
         }
         const live = await required(browser.readListingContent)(account, external, authorize);

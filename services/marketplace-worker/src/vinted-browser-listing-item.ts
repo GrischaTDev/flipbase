@@ -132,6 +132,31 @@ export function parseVintedListingItem(
   return parseVintedListingItemRecord(item, externalId)?.item ?? null;
 }
 
+/** Für eine reine Fotoänderung reichen die geordneten Fotos des richtigen Inserats als Beleg. */
+export function parseVintedListingItemPhotos(
+  item: unknown,
+  externalId: string,
+): VintedListingItemPhoto[] | null {
+  return /^[1-9][0-9]{0,31}$/.test(externalId) &&
+    item &&
+    typeof item === 'object' &&
+    'id' in item &&
+    String(item.id) === externalId &&
+    'photos' in item
+    ? parsePhotos(item.photos)
+    : null;
+}
+
+export async function readVintedListingItemPhotos(
+  page: Page,
+  externalId: string,
+): Promise<VintedListingItemPhoto[] | null> {
+  return parseVintedListingItemPhotos(
+    await fetchVintedListingItemRecord(page, externalId),
+    externalId,
+  );
+}
+
 async function readVintedListingItemWithExtras(
   page: Page,
   externalId: string,

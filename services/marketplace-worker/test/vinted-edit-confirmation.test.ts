@@ -52,3 +52,25 @@ for (const scenario of [
     assert.equal(reads, 4);
   });
 }
+
+test(
+  'eine belegte Speicherantwort wartet nicht auf eine blockierte lesende Abfrage',
+  { timeout: 1000 },
+  async () => {
+    let finish!: (answer: VintedListingSaveResponse) => void;
+    const promise = new Promise<VintedListingSaveResponse>((resolve) => {
+      finish = resolve;
+    });
+    const result = await confirmVintedSave<string>({
+      response: promise,
+      responseMatches: (item) => item === 'Neu',
+      readSaved: () => {
+        finish({ outcome: 'saved', item: 'Neu' });
+        return new Promise(() => undefined);
+      },
+      matches: () => false,
+      preferResponseDuringRead: true,
+    });
+    assert.deepEqual(result, { status: 'confirmed', evidence: 'response' });
+  },
+);

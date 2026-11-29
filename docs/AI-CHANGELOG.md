@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Reine Vinted-Fotoänderungen schneller speichern und bestätigen
+
+Der Puma-Auftrag dauerte 69 Sekunden. Davon entfielen 10 Sekunden auf die Warteschlange, 29 Sekunden auf den Worker bis zur Schreibfreigabe und 30 Sekunden auf den Schreibversuch und seine Bestätigung. Die Annahme einer Inseratbearbeitung stößt jetzt direkt einen Warteschlangenabruf an. Fotoaufträge lesen und bearbeiten das Inserat im selben Tab und übernehmen dabei die frisch gelesenen übrigen Angaben.
+
+Die erwartete Fotoreihenfolge des richtigen Inserats kann der Worker direkt aus der Speicherantwort bestätigen, während eine lesende Anfrage noch läuft. Liefert die Antwort keinen Fotobeleg und bleibt die erste lesende Abfrage offen, prüft der Worker die frische Maske. Im synthetischen Vergleich sank die Anzahl der geöffneten Bearbeitungsmasken bei einer Antwort mit geordneten Fotos von drei auf eine. Genau ein Speicherklick übermittelt die Änderung.
+
 ## 2026-11-29 - Juna - Vinted-Fotoänderungen direkt nach dem Speichern nachlesen
 
 Die Fotoänderung der Nike-Jacke wurde live nach 2:33 Minuten bestätigt. Nach der ersten offenen Prüfung wartete der Auftrag 60 Sekunden auf die automatische Nachprüfung. Die damalige Vinted-Antwort ist im Protokoll nicht enthalten. Im Browsertest reproduzieren eine erfolgreiche Antwort ohne Artikeldaten, ein veralteter Lesestand und die erneute Navigation im ursprünglichen Tab das unklare Ergebnis.

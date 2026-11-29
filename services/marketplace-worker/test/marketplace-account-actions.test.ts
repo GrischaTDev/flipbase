@@ -334,6 +334,7 @@ test('admits the listing editor payload for removing one photo and rejects overs
   const body = JSON.stringify(request);
   assert.ok(Buffer.byteLength(body) > 16 * 1024);
   const admissions: unknown[] = [];
+  const wakeAfterAdmissions: number[] = [];
   store.enqueue = async (_scope, id, kind, payload) => {
     assert.equal(kind, 'listing_edit_intent');
     admissions.push(payload);
@@ -342,6 +343,10 @@ test('admits the listing editor payload for removing one photo and rejects overs
   const server = new MarketplaceBrowserHttpApi({
     users: { userId: async () => userId },
     accountActions: store,
+    wakeListingEdits: async () => {
+      wakeAfterAdmissions.push(admissions.length);
+      throw new Error('Der nächste geplante Abruf übernimmt');
+    },
     broker: {
       open: async () => {
         throw new Error('Keine Browserarbeit bei der Annahme');
@@ -404,6 +409,7 @@ test('admits the listing editor payload for removing one photo and rejects overs
       ).status,
       413,
     );
+    assert.deepEqual(wakeAfterAdmissions, [1, 2]);
     assert.deepEqual(admissions, [
       { entryId, intent: request.intent },
       {
@@ -543,8 +549,12 @@ test('unknown deletion is reconciled by read only evidence without another delet
   );
 });
 
-for (const status of ['confirmed', 'unconfirmed'] as const)
-  test(`photo removal updates the listing cache only after Vinted confirmation: ${status}`, async () => {
+for (const { status, photoOnly } of [
+  { status: 'confirmed', photoOnly: true },
+  { status: 'unconfirmed', photoOnly: true },
+  { status: 'confirmed', photoOnly: false },
+] as const)
+  test(`photo removal updates the listing cache only after Vinted confirmation: ${status}, photoOnly=${photoOnly}`, async () => {
     const current = { ...listingCurrentContentFixture(), externalId: '456' };
     const base = { ...current, content: { ...current.content, aiPhoto: false } };
     const photos = { base: base.photoUrls, desired: base.photoUrls.slice(1) };
@@ -562,7 +572,14 @@ for (const status of ['confirmed', 'unconfirmed'] as const)
     };
     const { claim, store, calls } = fixture('listing_edit_intent', {
       entryId,
-      intent: { base, fields, initialFields: fields, categoryEdit: null, extras: null, photos },
+      intent: {
+        base,
+        fields: photoOnly ? fields : { ...fields, title: 'Neuer Titel' },
+        initialFields: fields,
+        categoryEdit: null,
+        extras: null,
+        photos,
+      },
     });
     const persisted: Record<string, unknown>[] = [];
     const runner = new MarketplaceAccountActionRunner({
@@ -579,7 +596,19 @@ for (const status of ['confirmed', 'unconfirmed'] as const)
         run: async (_scope, _id, operation) =>
           operation({
             version: () => '',
-            readListingContent: async () => current,
+            readListingContent: async () => {
+              assert.equal(photoOnly, false);
+              return current;
+            },
+            updateListingPhotos: async (_account, _item, base, arrangement, authorize) => {
+              assert.equal(photoOnly, true);
+              assert.equal(Object.hasOwn(base, 'aiPhoto'), false);
+              assert.deepEqual(arrangement, photos);
+              await beforeVintedWrite(authorize);
+              return status === 'confirmed'
+                ? { status, content: { ...current.content, title: 'Bei Vinted geändert' } }
+                : { status };
+            },
             updateListingContent: async (
               _account,
               _item,
@@ -588,7 +617,9 @@ for (const status of ['confirmed', 'unconfirmed'] as const)
               authorize,
               arrangement,
             ) => {
+              assert.equal(photoOnly, false);
               assert.equal(Object.hasOwn(desired, 'aiPhoto'), false);
+              assert.equal(desired.title, 'Neuer Titel');
               assert.deepEqual(arrangement, photos);
               await beforeVintedWrite(authorize);
               return status;
@@ -604,7 +635,13 @@ for (const status of ['confirmed', 'unconfirmed'] as const)
       status === 'confirmed' ? 'succeeded' : 'outcome_unknown',
     );
     assert.equal(persisted.length, status === 'confirmed' ? 1 : 0);
-    if (status === 'confirmed') assert.deepEqual(persisted[0]?.p_photo_urls, photos.desired);
+    if (status === 'confirmed') {
+      assert.deepEqual(persisted[0]?.p_photo_urls, photos.desired);
+      assert.equal(
+        (persisted[0]?.p_content as { title: string }).title,
+        photoOnly ? 'Bei Vinted geändert' : 'Neuer Titel',
+      );
+    }
   });
 
 for (const kind of [
