@@ -116,6 +116,7 @@ export class MarketplaceAccountStore {
   private readonly descriptions = new Map<string, VintedListingDescription>();
   private readonly descriptionRequests = new Map<string, Promise<VintedListingDescription>>();
   private readonly contentRequests = new Map<string, Promise<VintedListingCurrentContent>>();
+  private readonly publicationRefreshes = new Map<string, Promise<void>>();
   private metricConnectionId: string | null = null;
   private readonly metricBaselines = new Map<string, MarketplaceMetrics>();
   private readonly displayedMetricObservations = new Map<string, string>();
@@ -1052,6 +1053,70 @@ export class MarketplaceAccountStore {
     return null;
   }
 
+  /** Liest nach der Bestätigung nur die gespeicherte Inseratzeile des gewählten Kontos. */
+  async refreshStoredPublication(scope: AccountScope, entryId: string): Promise<void> {
+    const key = this.contextKey();
+    const connection = this.selectedConnection();
+    const selection = this.selectionRevision;
+    if (
+      !key ||
+      !this.canManage() ||
+      connection?.connectionId !== scope.connectionId ||
+      connection.workspaceId !== scope.workspaceId
+    )
+      return;
+    const requestKey = JSON.stringify([key, selection, entryId]);
+    const running = this.publicationRefreshes.get(requestKey);
+    if (running) return running;
+    const request = this.api
+      .readPublication(this.scope(connection), entryId)
+      .then((entry) => {
+        if (
+          !entry ||
+          entry.id !== entryId ||
+          entry.workspaceId !== scope.workspaceId ||
+          entry.connectionId !== scope.connectionId ||
+          !this.isCurrent(key) ||
+          selection !== this.selectionRevision ||
+          !this.canManage()
+        )
+          return;
+        this.replaceStoredPublication(entry);
+      })
+      .catch(() => {
+        // Ein Lesefehler ändert die bereits bestätigte Aktion bei Vinted nicht.
+      });
+    this.publicationRefreshes.set(requestKey, request);
+    try {
+      await request;
+    } finally {
+      this.publicationRefreshes.delete(requestKey);
+    }
+  }
+
+  /** Übernimmt eine bereits gelesene Zeile auch im Snapshot des ausgewählten Kontos. */
+  replaceStoredPublication(entry: MarketplaceEntry): void {
+    const account = this.selectedConnection();
+    if (
+      !this.canManage() ||
+      account?.connectionId !== entry.connectionId ||
+      account.workspaceId !== entry.workspaceId
+    )
+      return;
+    this.rememberStoredDescription(entry);
+    this.observeListingMetrics([entry]);
+    this.accountSnapshot.update((snapshot) => {
+      if (!snapshot?.publications.items.some((item) => item.id === entry.id)) return snapshot;
+      return {
+        ...snapshot,
+        publications: {
+          ...snapshot.publications,
+          items: snapshot.publications.items.map((item) => (item.id === entry.id ? entry : item)),
+        },
+      };
+    });
+  }
+
   async refreshLocalConnection(
     scope: AccountScope,
     preserveConversation = false,
@@ -1272,7 +1337,7 @@ export class MarketplaceAccountStore {
       throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
     await this.browserApi.saveListingIntent(this.scope(connection), entryId, intent, token);
     if (this.isCurrent(key) && selection === this.selectionRevision)
-      await this.reloadImportedSnapshot(this.scope(connection));
+      await this.refreshStoredPublication(this.scope(connection), entryId);
   }
 
   /** Speichert geänderte Angaben bei Vinted; die Lesekopie folgt erst nach der Bestätigung. */

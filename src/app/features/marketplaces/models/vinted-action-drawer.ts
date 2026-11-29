@@ -3,7 +3,11 @@ import type { VintedAccountActionEntry } from '../services/vinted-account-action
 import type { VintedListingActionEntry } from '../services/vinted-action-overview-header.store';
 import type { VintedListingOperation } from '../services/vinted-listing-operation.store';
 import type { VintedAction } from './vinted-action-overview';
-import type { VintedAccountAction } from './vinted-account-action';
+import {
+  isVintedAccountActionPending,
+  isVintedAccountActionReconciling,
+  type VintedAccountAction,
+} from './vinted-account-action';
 import { isVintedListingConfirmationPending, type VintedListingJob } from './vinted-listing-job';
 
 export type ActionIndicator = 'running' | 'success' | 'error' | 'paused';
@@ -36,6 +40,7 @@ export function vintedAccountActionIndicator(
 ): ActionIndicator {
   if (reconciliation?.state === 'running') return 'running';
   if (reconciliation?.state === 'queued') return 'paused';
+  if (isVintedAccountActionReconciling(action, reconciliation)) return 'running';
   return action.state === 'queued' || action.state === 'cancelled'
     ? 'paused'
     : action.state === 'running'
@@ -92,10 +97,7 @@ export function actionDrawerItems(sources: {
         kind: 'account',
         key: `account:${entry.action.id}`,
         entry,
-        running:
-          ['queued', 'running'].includes(entry.action.state) ||
-          check?.state === 'queued' ||
-          check?.state === 'running',
+        running: isVintedAccountActionPending(entry.action, check),
         startedAt: time(entry.action.createdAt),
         updatedAt: Math.max(time(entry.action.updatedAt), time(check?.updatedAt)),
       };

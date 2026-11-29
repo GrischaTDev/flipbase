@@ -160,7 +160,10 @@ for (const width of [390, 1440])
         await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
         await expect(
           overview.getByRole('button', { name: 'Ergebnis nachprüfen', exact: true }),
-        ).toBeDisabled();
+        ).toHaveCount(0);
+        await expect(
+          overview.getByRole('button', { name: 'Nachprüfung abbrechen', exact: true }),
+        ).toBeVisible();
         actions = actions.map((action) =>
           action.kind === 'outcome_reconcile'
             ? {
@@ -191,7 +194,55 @@ for (const width of [390, 1440])
           page.getByRole('button', { name: 'Ergebnis nachprüfen', exact: true }),
         ).toHaveCount(0);
         await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
+
+        const automatic: VintedAccountAction = {
+          ...queued,
+          id: '60000000-0000-4000-8000-000000000010',
+          requestId: '60000000-0000-4000-8000-000000000011',
+          title: 'Geändertes Inserat',
+          kind: 'listing_edit_intent',
+          state: 'running',
+          waitReason: null,
+        };
+        actions = [...actions, automatic];
+        await page.reload();
+        await trigger.click();
+        const checking = overview.locator('[data-account-action-id="' + automatic.id + '"]');
+        await expect(checking.getByRole('status')).toHaveText('Wird ausgeführt');
+        const runningHeight = await checking.evaluate((element) => element.offsetHeight);
+        actions = actions.map((action) =>
+          action.id === automatic.id
+            ? {
+                ...action,
+                state: 'outcome_unknown',
+                reconciling: true,
+                version: action.version + 1,
+              }
+            : action,
+        );
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(checking.getByRole('status')).toHaveText('Ergebnis wird geprüft');
+        expect(await checking.evaluate((element) => element.offsetHeight)).toBe(runningHeight);
+
+        await page.reload();
+        await trigger.click();
+        await expect(checking.getByRole('status')).toHaveText('Ergebnis wird geprüft');
+        await expect(checking.getByRole('button')).toHaveCount(0);
+        await expect(page.locator('[data-action-overview-spinner]')).toBeVisible();
+        await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
+        expect(reconciliations).toHaveLength(1);
         await checkAccessibility(page, '[role="dialog"]');
+
+        actions = actions.map((action) =>
+          action.id === automatic.id
+            ? { ...action, state: 'succeeded', reconciling: false, version: action.version + 1 }
+            : action,
+        );
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(checking).toHaveCount(0);
+        await showTab(overview, 'Vergangen');
+        await expect(checking.getByRole('status')).toHaveText('Erledigt');
+        await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
         await page.screenshot({
           path: testInfo.outputPath(`action-dates-${width}-${theme}.png`),
           fullPage: false,

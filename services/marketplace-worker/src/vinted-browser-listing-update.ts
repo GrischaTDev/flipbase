@@ -348,9 +348,11 @@ export async function updateVintedListingContent(
       ? resolveVintedListingPhotoOrder(photos, form.photoUrls)
       : form.photoUrls;
     if (!desiredPhotos) return null;
-    const photoIds = mapVintedListingPhotoIds(form.photoUrls, item.photos, {
-      allowEditAliases: photosChanged,
-    });
+    const photoIds = mapVintedListingPhotoIds(
+      form.photoUrls,
+      item.photos,
+      photosChanged ? form.photoUrls : undefined,
+    );
     if (photosChanged && !photoIds) return null;
     const changed = new Set<string>();
     if (desired.title !== base.title) changed.add('title');
@@ -434,7 +436,8 @@ export async function updateVintedListingContent(
         saved.photos.length === desiredPhotos.length &&
         (expectedPhotoIds
           ? saved.photos.every((photo, index) => photo.id === expectedPhotoIds[index])
-          : !photosChanged || mapVintedListingPhotoIds(desiredPhotos, saved.photos) !== null);
+          : !photosChanged ||
+            mapVintedListingPhotoIds(desiredPhotos, saved.photos, photos?.base) !== null);
       const { status, evidence } = await confirmVintedSave({
         response: response.result,
         responseMatches: (item) => {

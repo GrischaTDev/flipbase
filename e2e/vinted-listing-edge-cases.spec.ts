@@ -656,7 +656,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
       });
     }
     expect(query.get('id')).toBe(`eq.${entryId}`);
-    return route.fulfill({ json: { id: entryId, body: entry } });
+    return route.fulfill({ json: { id: entryId, external_id: entry.externalId, body: entry } });
   });
   await page.route('**/rest/v1/rpc/marketplace_read_sync_schedule', (route) =>
     route.fulfill({
@@ -822,7 +822,7 @@ for (const width of [320, 390, 834, 1440]) {
         expect(query.get('kind')).toBe('eq.publication');
         const entry = entries.find((candidate) => candidate.id === id);
         expect(entry).toBeDefined();
-        return route.fulfill({ json: { id, body: entry } });
+        return route.fulfill({ json: { id, external_id: entry?.externalId, body: entry } });
       });
       await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) =>
         route.fulfill({
@@ -1548,6 +1548,18 @@ for (const width of [1440, 390]) {
       await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
       const reads: unknown[] = [],
         saves: Record<string, unknown>[] = [];
+      let storedListingReads = 0;
+      let providerSyncs = 0;
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (
+          url.pathname.endsWith('/marketplace_account_entries') &&
+          url.searchParams.get('select') === 'id,external_id,body' &&
+          url.searchParams.get('id') === `eq.${entryId}`
+        )
+          storedListingReads++;
+        if (url.pathname.endsWith('/marketplace-browser/connections/sync/start')) providerSyncs++;
+      });
       let confirmPhotoRemoval!: () => void;
       await page.route('**/marketplace-browser/listings/content/read', (route) => {
         reads.push(route.request().postDataJSON());
@@ -1766,11 +1778,13 @@ for (const width of [1440, 390]) {
         content: base,
         photos: { base: listing.photoUrls, desired: listing.photoUrls.slice(0, 1) },
       });
+      const previousStoredListingReads = storedListingReads;
       confirmPhotoRemoval();
+      await expect.poll(() => storedListingReads).toBeGreaterThan(previousStoredListingReads);
       await expect(spinner).toHaveCount(0);
       await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
       // Ein Konflikt erscheint in der Aktionsübersicht; die Bearbeitung ist dann schon geschlossen.
-      await page.goto(detailPath);
+      await wardrobe.getByRole('link', { name: /Inserat Meine Schuhe öffnen/ }).click();
       await expect(detail.locator('app-product-gallery').getByRole('button')).toHaveCount(1);
       await detail.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
       await detail.getByRole('textbox', { name: 'Titel' }).fill('Andere Schuhe');
@@ -1782,6 +1796,7 @@ for (const width of [1440, 390]) {
         'inzwischen bei Vinted geändert',
       );
       expect(saves).toHaveLength(3);
+      expect(providerSyncs).toBe(0);
       await checkPage(page, errors);
     });
   });

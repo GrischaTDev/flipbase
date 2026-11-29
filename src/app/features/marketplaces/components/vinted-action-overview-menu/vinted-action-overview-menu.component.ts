@@ -37,6 +37,7 @@ import {
 } from '../../services/vinted-account-action.store';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
 import {
+  isVintedAccountActionReconciling,
   vintedAccountActionStatus,
   vintedAccountActionTitle,
   type VintedAccountAction,
@@ -77,6 +78,7 @@ export class VintedActionOverviewMenuComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly accountActionTitle = vintedAccountActionTitle;
   readonly accountActionStatus = vintedAccountActionStatus;
+  readonly accountActionReconciling = isVintedAccountActionReconciling;
   readonly accountActionIndicator = vintedAccountActionIndicator;
   readonly opened = signal(false);
   readonly tab = signal<ActionTab>('running');

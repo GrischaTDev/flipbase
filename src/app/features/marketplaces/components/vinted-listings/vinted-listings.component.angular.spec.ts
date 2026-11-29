@@ -28,6 +28,9 @@ import { VintedListingOperationStore } from '../../services/vinted-listing-opera
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
+import type { VintedAccountAction } from '../../models/vinted-account-action';
+import { VintedAccountViewService } from '../../services/vinted-account-view.service';
+import { VintedListFirstPages } from '../../services/vinted-list-first-pages';
 
 const [accountA, accountB] = createMarketplaceFixtures().connections;
 afterEach(() => {
@@ -40,6 +43,8 @@ function setup(connectionId: string) {
   const connections = signal<(typeof accountA)[]>([]);
   const selectedConnection = signal(accountA);
   const loading = signal(true);
+  const readVintedList = vi.fn<MarketplaceApiService['readVintedList']>();
+  const readPublication = vi.fn<MarketplaceApiService['readPublication']>();
   const favoriteMessages = {
     readListingDiscount: vi
       .fn<VintedFavoriteMessageApiService['readListingDiscount']>()
@@ -55,6 +60,10 @@ function setup(connectionId: string) {
     snapshot: signal(null),
     listingMetricChanges: signal({}),
     consumeListingMetricChanges: () => ({}),
+    vintedListFirstPages: new VintedListFirstPages(),
+    observeCombinedImports: () => () => undefined,
+    refreshStoredPublication: vi.fn().mockResolvedValue(undefined),
+    replaceStoredPublication: vi.fn(),
     saveListingPrice: vi.fn().mockResolvedValue(undefined),
     deleteListing: vi.fn().mockResolvedValue(undefined),
     async selectConnection(id: string) {
@@ -70,6 +79,7 @@ function setup(connectionId: string) {
         useValue: {
           plans: signal([]),
           error: signal(null),
+          combinedPublicationRevision: signal(0),
           refresh: vi.fn(),
           discardFailed: vi.fn().mockResolvedValue(undefined),
           canEdit: VintedRelistingPlanStore.prototype.canEdit,
@@ -77,7 +87,10 @@ function setup(connectionId: string) {
       },
       { provide: AuthService, useValue: { currentUser: signal({ id: 'price-user' }) } },
       MarketplaceListingStatisticsStore,
-      { provide: MarketplaceApiService, useValue: { readListingStatistics: vi.fn() } },
+      {
+        provide: MarketplaceApiService,
+        useValue: { readListingStatistics: vi.fn(), readVintedList, readPublication },
+      },
       { provide: MarketplaceAccountStore, useValue: store },
       { provide: VintedFavoriteMessageApiService, useValue: favoriteMessages },
       {
@@ -100,7 +113,7 @@ function setup(connectionId: string) {
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingsComponent());
-  return { component, store, query, favoriteMessages };
+  return { component, store, query, favoriteMessages, readVintedList, readPublication };
 }
 
 it('zeigt und öffnet die Rabattaktion nur für das aktivierte Konto und veröffentlichte Inserate', async () => {
@@ -324,6 +337,107 @@ async function settlePlans() {
   for (let index = 0; index < 12; index++) await Promise.resolve();
   TestBed.tick();
 }
+
+it.each(['bereits bestätigt', 'nach offener Nachprüfung'])(
+  'aktualisiert die kombinierte Liste bei einem Auftrag %s nur einmal',
+  async (scenario) => {
+    const { component, store, readVintedList, readPublication } = setup('');
+    store.connections.set([accountA, accountB]);
+    const publication = (account: MarketplaceConnection) =>
+      parseMarketplacePage(
+        { items: [{ ...account, id: 'listing', title: 'Vorher' }], total: 1, nextCursor: null },
+        account,
+      ).items[0]!;
+    const first = publication(accountA);
+    const edited = {
+      ...publication(accountB),
+      imageUrls: [
+        'https://images1.vinted.net/first.webp',
+        'https://images1.vinted.net/second.webp',
+      ],
+    };
+    const updated = { ...edited, imageUrls: edited.imageUrls.slice(1) };
+    const page = { items: [first, edited], total: 3, nextCursor: 'next', filterCounts: {} };
+    let resolveInitial!: (value: typeof page) => void;
+    readVintedList.mockReturnValueOnce(
+      new Promise<typeof page>((resolve) => (resolveInitial = resolve)),
+    );
+    readPublication.mockResolvedValue(updated);
+    const at = '2026-11-29T10:00:00Z';
+    const action: VintedAccountAction = {
+      workspaceId: edited.workspaceId,
+      connectionId: edited.connectionId,
+      id: 'edit-action',
+      requestId: 'edit-request',
+      entryId: edited.id,
+      title: edited.title,
+      kind: 'listing_edit_intent',
+      state: 'succeeded',
+      version: 3,
+      waitReason: null,
+      errorCode: null,
+      result: null,
+      blockedByActionId: null,
+      historyPurged: false,
+      resultExpired: false,
+      createdAt: at,
+      updatedAt: at,
+      startedAt: at,
+      finishedAt: at,
+    };
+    const view = TestBed.inject(VintedAccountViewService);
+    const publish = (receipt: VintedAccountAction) =>
+      component.operations.updateAccountActions('price-user', [receipt]);
+    try {
+      publish(
+        scenario === 'bereits bestätigt'
+          ? action
+          : { ...action, state: 'outcome_unknown', version: 2, reconciling: true },
+      );
+      view.selectAccountView(true);
+      await settlePlans();
+      expect(readPublication).not.toHaveBeenCalled();
+      resolveInitial(page);
+      await settlePlans();
+      if (scenario === 'nach offener Nachprüfung') {
+        expect(component.page()).toEqual(page);
+        expect(readPublication).not.toHaveBeenCalled();
+        publish(action);
+        await settlePlans();
+      }
+      expect(component.page()).toEqual({ ...page, items: [first, updated] });
+      expect(store.selectedConnection()).toBe(accountA);
+      expect(store.refreshStoredPublication).not.toHaveBeenCalled();
+      expect(store.replaceStoredPublication).toHaveBeenCalledExactlyOnceWith(updated);
+      publish({ ...action });
+      await settlePlans();
+      expect(readVintedList).toHaveBeenCalledOnce();
+      expect(readPublication).toHaveBeenCalledExactlyOnceWith(
+        { workspaceId: accountB.workspaceId, connectionId: accountB.connectionId },
+        edited.id,
+      );
+
+      let resolveLate!: (entry: MarketplaceEntry) => void;
+      readPublication.mockReturnValueOnce(
+        new Promise<MarketplaceEntry>((resolve) => (resolveLate = resolve)),
+      );
+      publish({ ...action, id: 'another-edit' });
+      await settlePlans();
+      expect(readPublication).toHaveBeenCalledTimes(2);
+      view.selectAccountView(false);
+      await settlePlans();
+      readVintedList.mockResolvedValue({ ...page, items: [first, updated] });
+      view.selectAccountView(true);
+      await settlePlans();
+      resolveLate(edited);
+      await settlePlans();
+      expect(component.page()).toEqual({ ...page, items: [first, updated] });
+    } finally {
+      view.selectAccountView(false);
+    }
+  },
+);
+
 function pendingPlans() {
   const selectedConnection = signal(accountA);
   let resolve!: (value: readonly never[]) => void;

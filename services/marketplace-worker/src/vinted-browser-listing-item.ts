@@ -310,11 +310,12 @@ const withoutQuery = (address: string): string => {
  * Ordnet jedem Foto im Raster der Maske die Kennung aus der Schnittstelle zu. Zugeordnet wird nur,
  * wenn Anzahl und Reihenfolge übereinstimmen und jede Rasteradresse zu einer Adresse desselben
  * Fotos passt; sonst `null`, und der Aufrufer bestätigt Fotos weiter über die Maske.
+ * Abweichende CDN-Ausgaben sind bei Bearbeitungen nur mit dem vollständigen ursprünglichen Raster erlaubt.
  */
 export function mapVintedListingPhotoIds(
   gridUrls: readonly string[],
   photos: readonly VintedListingItemPhoto[],
-  { allowEditAliases = false }: { allowEditAliases?: boolean } = {},
+  editAliasSource?: readonly string[],
 ): ReadonlyMap<string, number> | null {
   if (gridUrls.length !== photos.length) return null;
   const ids = new Map<string, number>();
@@ -332,7 +333,7 @@ export function mapVintedListingPhotoIds(
           (asset !== null && vintedListingPhotoAssetKey(candidate) === asset),
       )
     ) {
-      const folder = allowEditAliases
+      const folder = editAliasSource
         ? photo.urls
             .map((candidate) => matchingVintedListingPhotoAliasFolder(url, candidate))
             .find((value) => value !== null)
@@ -340,6 +341,9 @@ export function mapVintedListingPhotoIds(
       if (
         !folder ||
         !hasUniqueVintedListingPhotoFolder(folder, gridUrls) ||
+        (editAliasSource !== undefined &&
+          editAliasSource !== gridUrls &&
+          !hasUniqueVintedListingPhotoFolder(folder, editAliasSource)) ||
         photos.filter((itemPhoto) =>
           itemPhoto.urls.some((candidate) => vintedListingPhotoFolder(candidate) === folder),
         ).length !== 1

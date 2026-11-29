@@ -156,32 +156,8 @@
           }
           <p class="truncate text-xs leading-5 text-fb-text-secondary">{{ entry.accountName }}</p>
           <p role="status" class="text-xs leading-5 text-fb-text-secondary">
-            {{ accountActionStatus(entry.action) }}
+            {{ accountActionStatus(entry.action, entry.reconciliation) }}
           </p>
-          @if (entry.reconciliation; as check) {
-            @if (check.state === 'queued' || check.state === 'running') {
-              <p role="status" class="text-xs leading-5 text-fb-text-secondary">
-                Ergebnis wird geprüft
-              </p>
-              @if (check.state === 'queued') {
-                <app-button
-                  variant="ghost"
-                  size="slim"
-                  [disabled]="accountActions.busy() !== null"
-                  (clicked)="accountActions.cancel(check)"
-                  >Nachprüfung abbrechen</app-button
-                >
-              }
-            } @else if (check.state === 'failed') {
-              <p role="status" class="text-xs leading-5 text-fb-text-secondary">
-                Nachprüfung fehlgeschlagen: {{ accountActionStatus(check) }}
-              </p>
-            } @else if (check.state === 'cancelled') {
-              <p role="status" class="text-xs leading-5 text-fb-text-secondary">
-                Nachprüfung abgebrochen
-              </p>
-            }
-          }
           <time
             data-action-time
             class="block text-[11px] leading-5 tabular-nums text-fb-text-secondary"
@@ -190,42 +166,47 @@
               entry.reconciliation?.updatedAt ?? entry.action.updatedAt | date: 'dd.MM.yyyy, HH:mm'
             }}</time
           >
-          @if (entry.action.state === 'queued') {
-            @let blocker = blockedByEntry(entry.action);
-            <div class="mt-1.5 flex flex-wrap items-center gap-2">
-              @if (blocker) {
+          @if (item.running || entry.action.state === 'outcome_unknown') {
+            <div class="mt-1.5 flex min-h-7 flex-wrap items-center gap-2 pointer-coarse:min-h-11">
+              @if (entry.action.state === 'queued') {
+                @let blocker = blockedByEntry(entry.action);
+                @if (blocker && !accountActionReconciling(blocker.action, blocker.reconciliation)) {
+                  <app-button
+                    variant="secondary"
+                    size="slim"
+                    [disabled]="accountActions.busy() !== null"
+                    (clicked)="accountActions.reconcile(blocker.action)"
+                    >Vorherige Änderung nachprüfen</app-button
+                  >
+                }
                 <app-button
-                  variant="secondary"
+                  variant="ghost"
                   size="slim"
-                  [disabled]="
-                    accountActions.busy() !== null ||
-                    blocker.reconciliation?.state === 'queued' ||
-                    blocker.reconciliation?.state === 'running'
-                  "
-                  (clicked)="accountActions.reconcile(blocker.action)"
-                  >Vorherige Änderung nachprüfen</app-button
+                  [disabled]="accountActions.busy() !== null"
+                  (clicked)="accountActions.cancel(entry.action)"
+                  >Abbrechen</app-button
                 >
+              } @else if (entry.action.state === 'outcome_unknown') {
+                @let check = entry.reconciliation;
+                @if (check?.state === 'queued') {
+                  <app-button
+                    variant="ghost"
+                    size="slim"
+                    [disabled]="accountActions.busy() !== null"
+                    (clicked)="accountActions.cancel(check)"
+                    >Nachprüfung abbrechen</app-button
+                  >
+                } @else if (!accountActionReconciling(entry.action, check)) {
+                  <app-button
+                    variant="secondary"
+                    size="slim"
+                    [disabled]="accountActions.busy() !== null"
+                    (clicked)="accountActions.reconcile(entry.action)"
+                    >Ergebnis nachprüfen</app-button
+                  >
+                }
               }
-              <app-button
-                variant="ghost"
-                size="slim"
-                [disabled]="accountActions.busy() !== null"
-                (clicked)="accountActions.cancel(entry.action)"
-                >Abbrechen</app-button
-              >
             </div>
-          } @else if (entry.action.state === 'outcome_unknown') {
-            <app-button
-              variant="secondary"
-              size="slim"
-              [disabled]="
-                accountActions.busy() !== null ||
-                entry.reconciliation?.state === 'queued' ||
-                entry.reconciliation?.state === 'running'
-              "
-              (clicked)="accountActions.reconcile(entry.action)"
-              >Ergebnis nachprüfen</app-button
-            >
           }
         </div>
         @if (

@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { VintedAccountActionEntry } from '../services/vinted-account-action.store';
 import type { VintedListingActionEntry } from '../services/vinted-action-overview-header.store';
 import type { VintedListingOperation } from '../services/vinted-listing-operation.store';
-import { actionDrawerItems, pastActions, runningActionQueue } from './vinted-action-drawer';
-import type { VintedAccountAction } from './vinted-account-action';
+import {
+  actionDrawerItems,
+  pastActions,
+  runningActionQueue,
+  vintedAccountActionIndicator,
+} from './vinted-action-drawer';
+import { vintedAccountActionStatus, type VintedAccountAction } from './vinted-account-action';
 import type { VintedListingJob } from './vinted-listing-job';
 
 const scope = { workspaceId: 'w', connectionId: 'c' };
@@ -98,6 +103,23 @@ describe('Seitenleiste Aktionen', () => {
       ['listing:next-relist', 2],
       ['listing:later-relist', 3],
     ]);
+  });
+
+  it('zeigt eine automatische Nachprüfung bei den laufenden Aktionen', () => {
+    const checking = accountEntry('checking', 'outcome_unknown', '2026-11-16T00:02:00Z');
+    const unchecked = accountEntry('unchecked', 'outcome_unknown', '2026-11-16T00:01:00Z');
+    const checkedAction = { ...checking.action, reconciling: true };
+    const items = actionDrawerItems({
+      ...empty,
+      accountActions: [{ ...checking, action: checkedAction }, unchecked],
+    });
+
+    expect(runningActionQueue(items).map(({ item }) => item.key)).toEqual(['account:checking']);
+    expect(pastActions(items).map((item) => item.key)).toEqual(['account:unchecked']);
+    expect(vintedAccountActionStatus(checkedAction)).toBe('Ergebnis wird geprüft');
+    expect(vintedAccountActionIndicator(checkedAction)).toBe('running');
+    expect(vintedAccountActionStatus(unchecked.action)).toBe('Ergebnis unklar');
+    expect(vintedAccountActionIndicator(unchecked.action)).toBe('error');
   });
 
   it('ordnet geplante Relists nach ihrem aktuellen Termin', () => {

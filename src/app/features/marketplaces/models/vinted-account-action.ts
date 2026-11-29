@@ -177,7 +177,39 @@ export function vintedAccountActionTitle(kind: VintedAccountActionKind): string 
   };
   return labels[kind];
 }
-export function vintedAccountActionStatus(action: VintedAccountAction): string {
+export function isVintedAccountActionReconciling(
+  action: VintedAccountAction,
+  reconciliation?: VintedAccountAction,
+): boolean {
+  return (
+    action.state === 'outcome_unknown' &&
+    (action.reconciling === true ||
+      reconciliation?.state === 'queued' ||
+      reconciliation?.state === 'running')
+  );
+}
+
+export function isVintedAccountActionPending(
+  action: VintedAccountAction,
+  reconciliation?: VintedAccountAction,
+): boolean {
+  return (
+    action.state === 'queued' ||
+    action.state === 'running' ||
+    isVintedAccountActionReconciling(action, reconciliation)
+  );
+}
+
+export function vintedAccountActionStatus(
+  action: VintedAccountAction,
+  reconciliation?: VintedAccountAction,
+): string {
+  if (isVintedAccountActionReconciling(action, reconciliation)) return 'Ergebnis wird geprüft';
+  if (action.state === 'outcome_unknown') {
+    if (reconciliation?.state === 'failed')
+      return 'Nachprüfung fehlgeschlagen: ' + vintedAccountActionStatus(reconciliation);
+    if (reconciliation?.state === 'cancelled') return 'Nachprüfung abgebrochen';
+  }
   if (action.state === 'queued') {
     if (action.waitReason === 'account_busy') return 'Wartet · Konto ist beschäftigt';
     if (action.waitReason === 'pool_busy') return 'Wartet · Alle Browserplätze sind belegt';
