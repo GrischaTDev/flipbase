@@ -87,9 +87,10 @@ export async function createVintedListingEditFormFixture(
     sizeGroups?: boolean;
     /**
      * Die Maske speichert wie Vinted über PUT an die Inseratschnittstelle. `saved` antwortet mit
-     * dem gespeicherten Inserat, `acknowledged` ohne Artikeldaten und `rejected` mit einem Fehlerstatus.
+     * dem gespeicherten Inserat, `photos-only` mit dessen Fotos, `acknowledged` ohne Artikeldaten
+     * und `rejected` mit einem Fehlerstatus.
      */
-    saveApi?: 'saved' | 'acknowledged' | 'rejected';
+    saveApi?: 'saved' | 'photos-only' | 'acknowledged' | 'rejected';
     /** Vinteds lesende Abfrage zeigt weiter den Stand vor dem Speichern (verzögerter Lesestand). */
     staleItemReads?: boolean;
   } = {},
@@ -215,7 +216,13 @@ export async function createVintedListingEditFormFixture(
         return route.fulfill({ status: 422, json: { code: 99, message: 'invalid' } });
       if (!options.ignoreSave) state = JSON.parse(route.request().postData()!) as EditFormState;
       if (options.saveApi === 'acknowledged') return route.fulfill({ status: 204 });
-      return route.fulfill({ json: itemBody(state) });
+      const saved = itemBody(state);
+      return route.fulfill({
+        json:
+          options.saveApi === 'photos-only'
+            ? { code: 0, item: { id: saved.item.id, photos: saved.item.photos } }
+            : saved,
+      });
     }
     if (url.pathname === '/api/v2/item_upload/items/98765') {
       itemReads++;

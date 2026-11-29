@@ -164,6 +164,13 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     authorize: () => Promise<void>,
     photos?: import('./vinted-browser-listing-photo-order.ts').VintedListingPhotoArrangement,
   ): Promise<VintedEditResult>;
+  updateListingPhotos?(
+    accountId: string,
+    externalId: string,
+    base: import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').VintedListingContent,
+    photos: import('./vinted-browser-listing-photo-order.ts').VintedListingPhotoArrangement,
+    authorize: () => Promise<void>,
+  ): Promise<import('./vinted-browser-listing-update.ts').VintedListingPhotoUpdateResult>;
   updateListingPrice?(
     itemId: string,
     accountId: string,

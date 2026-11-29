@@ -4,7 +4,11 @@ import { chromium } from 'playwright';
 import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
 import { isolatedBrowserActions } from '../../src/isolated-browser-actions.ts';
 import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
-import { createVintedListingEditFormFixture } from '../fixtures/vinted-listing-edit-form.ts';
+import {
+  createVintedListingEditFormFixture,
+  editFormPhotoUrls,
+} from '../fixtures/vinted-listing-edit-form.ts';
+import { listingCurrentContentFixture } from '../fixtures/vinted-listing-current-content.ts';
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 
 test('the isolated sold listing reader preserves all content and copies a confirmed single-item package size', async () => {
@@ -227,6 +231,50 @@ test('beide Speicherwege übernehmen den Preis durch den echten isolierten Trans
     assert.equal(f.state().price, '15,50 €');
     assert.equal(f.state().title, 'Meine Schuhe');
     assert.equal(f.state().description, 'Sehr gut erhalten.');
+    assert.deepEqual(context.pages(), [original]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('löscht ein Foto in derselben gelesenen Maske und bestätigt eine Antwort mit geordneten Fotos', async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext();
+    const original = await context.newPage();
+    const fixture = await createVintedListingEditFormFixture(context, {
+      state: { photos: [...editFormPhotoUrls], title: 'Bei Vinted geändert' },
+      itemApi: 'reference',
+      saveApi: 'photos-only',
+      noSaveNavigation: true,
+    });
+    await original.goto('https://www.vinted.de/items/98765');
+    const commands = new BrowserSessionCommands(vintedBrowserActions(browser));
+    const actions = isolatedBrowserActions({ request: (input) => commands.request(input) });
+    let starts = 0;
+    const authorize = Object.assign(async () => undefined, {
+      beforeWrite: async () => {
+        starts++;
+      },
+    });
+    await actions.readListingContent!('123', '98765', authorize);
+    const readsForOneForm = fixture.listOpens();
+    assert.ok(readsForOneForm > 0);
+    const desired = editFormPhotoUrls.slice(1);
+    const saved = await actions.updateListingPhotos!(
+      '123',
+      '98765',
+      listingCurrentContentFixture().content,
+      { base: editFormPhotoUrls, desired },
+      authorize,
+    );
+    assert.equal(saved.status, 'confirmed');
+    if (saved.status === 'confirmed') assert.equal(saved.content.title, 'Bei Vinted geändert');
+    assert.deepEqual(fixture.state().photos, desired);
+    assert.equal(fixture.formLoads(), 2);
+    assert.equal(fixture.listOpens(), 2 * readsForOneForm);
+    assert.equal(fixture.saves(), 1);
+    assert.equal(starts, 1);
     assert.deepEqual(context.pages(), [original]);
   } finally {
     await browser.close();

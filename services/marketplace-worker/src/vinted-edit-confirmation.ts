@@ -40,6 +40,8 @@ export async function confirmVintedSave<T>(options: {
   matches: (saved: T) => boolean;
   timeoutMs?: number;
   pollMs?: number;
+  /** Lesende Abfragen ohne Navigation können beim Eintreffen eines Belegs im Hintergrund enden. */
+  preferResponseDuringRead?: boolean;
   /**
    * Ist der Speichervorgang erkennbar abgeschlossen (Antwort da oder Seite verlassen), endet das
    * Nachlesen nach so vielen weiteren erfolglosen Versuchen, damit ein Rückfallweg übernimmt.
@@ -48,25 +50,45 @@ export async function confirmVintedSave<T>(options: {
 }): Promise<{ status: VintedEditResult; evidence: VintedSaveEvidence }> {
   const timeoutMs = options.timeoutMs ?? vintedSaveConfirmationMs;
   const pollMs = options.pollMs ?? 700;
+  const responseReceived = Symbol();
   let response: VintedListingSaveResponse | null | undefined;
-  const settled = options.response.then(
-    (value) => {
-      response = value;
-    },
-    () => {
-      response = null;
-    },
-  );
+  const settled = options.response
+    .then(
+      (value) => {
+        response = value;
+      },
+      () => {
+        response = null;
+      },
+    )
+    .then((): typeof responseReceived => responseReceived);
+  const responseEvidence = (): {
+    status: VintedEditResult;
+    evidence: VintedSaveEvidence;
+  } | null => {
+    if (response?.outcome === 'saved' && options.responseMatches(response.item))
+      return { status: 'confirmed', evidence: 'response' };
+    if (response?.outcome === 'rejected') return { status: 'unconfirmed', evidence: 'rejected' };
+    return null;
+  };
   const deadline = Date.now() + timeoutMs;
   let readsAfterSettled = 0;
   let stopReading = false;
   for (;;) {
-    if (response?.outcome === 'saved' && options.responseMatches(response.item))
-      return { status: 'confirmed', evidence: 'response' };
-    if (response?.outcome === 'rejected') return { status: 'unconfirmed', evidence: 'rejected' };
+    const evidence = responseEvidence();
+    if (evidence) return evidence;
     if (stopReading) return { status: 'unconfirmed', evidence: 'none' };
     try {
-      const saved = await options.readSaved(response !== undefined);
+      const read = options.readSaved(response !== undefined).catch(() => null);
+      let saved =
+        options.preferResponseDuringRead && response === undefined
+          ? await Promise.race([read, settled])
+          : await read;
+      if (saved === responseReceived) {
+        const arrived = responseEvidence();
+        if (arrived) return arrived;
+        saved = await read;
+      }
       if (saved !== null && options.matches(saved))
         return { status: 'confirmed', evidence: 'read' };
     } catch {

@@ -463,6 +463,9 @@ async function main(): Promise<void> {
     });
   const server = new MarketplaceBrowserHttpApi({
     accountActions,
+    wakeListingEdits: async () => {
+      if (dispatcher?.ready) await dispatcher.poll();
+    },
     browserDialogs,
     broker,
     listingCategories: isCloud
