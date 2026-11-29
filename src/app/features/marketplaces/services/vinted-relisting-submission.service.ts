@@ -12,7 +12,6 @@ import {
   prepareFlipbaseVintedListingContent,
 } from '../models/flipbase-vinted-listing-form';
 import {
-  hasVintedListingBackgroundReplacement,
   parseVintedListingPhotoOptions,
   remapVintedListingPhotoOptions,
   type VintedListingPhotoOptions,
@@ -38,6 +37,7 @@ export interface VintedRelistingSubmission {
   readonly title: string;
   readonly description: string;
   readonly descriptionKnown: boolean;
+  readonly aiPhoto: boolean;
   readonly photoOptions: VintedListingPhotoOptions;
   readonly photoKeys?: readonly string[];
   readonly backgroundSourceDigests?: Readonly<Record<string, string>>;
@@ -145,7 +145,10 @@ export class VintedRelistingSubmissionService {
       source.externalAccountId !== account.externalAccountId
     )
       throw new Error('Die Artikelzuordnung hat sich geändert.');
-    const sourceContent = parseVintedListingContent({ ...source.content, aiPhoto: source.aiPhoto });
+    const sourceContent = parseVintedListingContent({
+      ...source.content,
+      aiPhoto: submission.aiPhoto,
+    });
     const photoUrls = source.photoUrls;
     // Die gemeinsam mit dem Inserat gelesenen echten Auswahlwerte ersetzen die eigene Liste.
     const realFields =
@@ -275,13 +278,11 @@ export class VintedRelistingSubmissionService {
       this.jobs.list(entry.workspaceId, draft.id),
     ]);
     current();
-    const aiPhoto =
-      (content.aiPhoto ?? false) || hasVintedListingBackgroundReplacement(resolvedOptions);
     const review = reviewVintedListingPublication(
       { ...draft, content: flipbaseVintedListingReviewContent(draft.content, realFields) },
       schema!,
       brands,
-      aiPhoto,
+      submission.aiPhoto,
     );
     if (!review.ready)
       throw new Error(review.messages[0] ?? 'Die Artikeldaten sind unvollständig.');
@@ -319,7 +320,7 @@ export class VintedRelistingSubmissionService {
     const intent: VintedListingJobIntent = {
       requestId: submission.requestId,
       action: 'publish',
-      aiPhoto,
+      aiPhoto: submission.aiPhoto,
       schedule: submission.schedule,
       relistDelaySeconds: submission.delaySeconds,
     };

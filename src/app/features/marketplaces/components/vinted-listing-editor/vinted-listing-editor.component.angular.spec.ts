@@ -173,6 +173,7 @@ function setup(
     render?: boolean;
     favoriteDiscount?: ListingFavoriteDiscount;
     originalPhotos?: Awaited<ReturnType<VintedListingOriginalPhotoService['read']>>;
+    currentListing?: Awaited<ReturnType<MarketplaceAccountStore['readListingContent']>>;
   } = {},
 ) {
   const startRelisting = vi.fn().mockResolvedValue(undefined);
@@ -185,7 +186,9 @@ function setup(
     .mockResolvedValue(
       options.favoriteDiscount ?? { enabled: false, defaultOffer: null, discountPercent: null },
     );
-  const readListingContent = vi.fn().mockRejectedValue(new Error('Anbieter nicht erreichbar'));
+  const readListingContent = options.currentListing
+    ? vi.fn().mockResolvedValue(options.currentListing)
+    : vi.fn().mockRejectedValue(new Error('Anbieter nicht erreichbar'));
   const readRelistingContent = vi.fn().mockResolvedValue({
     ...listingCurrentContentFixture(),
     aiPhoto: false,
@@ -525,13 +528,19 @@ it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos
 
   const editor = f.component;
   const time = editor.relistScheduleForm.controls.time;
+  const aiPhoto = editor.form.controls.aiPhoto;
   const savedTime = time.value;
   expect(editor.hasPlannedRelistingChanges()).toBe(false);
   expect(editor.canStartPublication()).toBe(false);
   await editor.openBackgroundEditor();
   await editor.acceptBackgroundReplacement(new Blob(['background'], { type: 'image/png' }));
   expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  expect(aiPhoto.value).toBe(false);
+  aiPhoto.setValue(true);
   editor.removeBackgroundReplacement();
+  expect(aiPhoto.value).toBe(true);
+  expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  aiPhoto.setValue(false);
   expect(editor.hasUnsavedChanges()).toBe(false);
   expect(await editor.canLeave()).toBe(true);
   await editor.submitRelisting();
@@ -549,15 +558,21 @@ it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos
   expect(await editor.canLeave()).toBe(true);
 });
 
-it('erhält gespeicherte Einzelrabatte ohne Einstellungsabruf und speichert eine ausdrückliche Rückkehr zum Kontostandard', async () => {
+it('erhält Einzelrabatt und KI-Kennzeichnung ohne Einstellungsabruf und speichert die Rückkehr zum Kontostandard', async () => {
   const f = setup();
   f.routeParams.next(convertToParamMap({ draftId: draft.id }));
-  const savedDraft = { ...draft, connectionId: 'account-a', favoriteDiscountPercent: 15 };
+  const savedDraft = {
+    ...draft,
+    connectionId: 'account-a',
+    favoriteDiscountPercent: 15,
+    content: { ...draft.content, aiPhoto: true },
+  };
   vi.mocked(TestBed.inject(VintedListingDraftService).load).mockResolvedValue(savedDraft);
   f.readListingDiscount.mockRejectedValueOnce(new Error('Einstellungen nicht erreichbar'));
   await settle();
   expect(f.component.favoriteDiscountAccount()).toBeNull();
   expect(f.component.favoriteDiscountPercent()).toBe(15);
+  expect(f.component.form.controls.aiPhoto.value).toBe(true);
   f.component.form.controls.title.setValue('Jacke');
   await f.component.save();
   expect(f.save).toHaveBeenLastCalledWith(savedDraft, expect.anything(), 'account-a', 15);
@@ -611,12 +626,24 @@ it('öffnet einen Verkauf als vollständig bearbeitbares neues Inserat und speic
     copySaleId: 'sale-a',
     copyItemId: '123',
   });
+  vi.mocked(TestBed.inject(VintedSoldItemCopyService).read).mockResolvedValue({
+    content: {
+      ...emptyVintedListingContent(),
+      aiPhoto: true,
+      title: 'Verkaufte Jacke',
+      description: 'Gesicherte Beschreibung',
+      priceCents: 2300,
+      packageSizeId: 2,
+    },
+    files: [new File(['original'], 'original.jpg', { type: 'image/jpeg' })],
+  });
   await settle();
   expect(f.component.loadError()).toBeNull();
   expect(f.component.relisting()).toBe(false);
   expect(f.component.form.controls.title.value).toBe('Verkaufte Jacke');
   expect(f.component.form.controls.description.value).toBe('Gesicherte Beschreibung');
   expect(f.component.content().packageSizeId).toBe(2);
+  expect(f.component.form.controls.aiPhoto.value).toBe(false);
   expect(f.component.images()[0].storagePath).toBeNull();
   expect(await f.component.images()[0].file!.text()).toBe('original');
   f.component.form.controls.title.setValue('Neue unabhängige Anzeige');
@@ -630,6 +657,7 @@ it('öffnet einen Verkauf als vollständig bearbeitbares neues Inserat und speic
       description: 'Geänderte Beschreibung',
       priceCents: 2900,
       packageSizeId: 2,
+      aiPhoto: false,
     }),
     'account-a',
     expect.any(String),
@@ -731,6 +759,17 @@ function localRelisting(
   ).items[0];
   return { entry, mode: 'relist' };
 }
+
+it('öffnet ein neues Inserat aus einer Vinted-Anzeige ohne die dortige KI-Kennzeichnung', async () => {
+  const source = localRelisting();
+  const currentListing = listingCurrentContentFixture();
+  const f = setup({}, { ...source, mode: 'template' }, false, { currentListing });
+  await settle();
+  expect(f.readListingContent).toHaveBeenCalledOnce();
+  expect(f.component.loadError()).toBeNull();
+  expect(f.component.form.controls.title.value).toBe(currentListing.content.title);
+  expect(f.component.form.controls.aiPhoto.value).toBe(false);
+});
 
 describe('Relisten aus der lokalen Lesekopie', () => {
   it.each(['unberührt', 'geleert', 'bearbeitet'])(
@@ -1196,61 +1235,79 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     await task;
     expect(f.readListingContent).not.toHaveBeenCalled();
   });
-  it('führt den echten Hintergrundauftrag nach Destroy bis zur Auftragsannahme fort', async () => {
-    const source = localRelisting();
-    const f = setup(
-      {},
-      {
-        ...source,
-        entry: { ...source.entry, listingContent: listingCurrentContentFixture().content },
-      },
-      true,
-    );
-    await settle();
-    let finish!: (value: Blob) => void;
-    vi.mocked(f.photoSources.read).mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
-    vi.mocked(f.imageApi.upload).mockImplementation(async (current) => ({
-      ...current,
-      images: [
+  it.each([false, true])(
+    'führt den echten Hintergrundauftrag nach Destroy mit der gewählten KI-Kennzeichnung fort: %s',
+    async (aiPhoto) => {
+      const source = localRelisting();
+      const current = listingCurrentContentFixture();
+      const f = setup(
+        {},
         {
-          id: '2',
-          storagePath: 'workspace-a/1/2.jpg',
-          fileName: 'original.jpg',
-          mimeType: 'image/jpeg',
-          byteSize: 8,
+          ...source,
+          entry: { ...source.entry, listingContent: { ...current.content, aiPhoto: true } },
         },
-      ],
-    }));
-    const closed = vi.fn(() => f.fixture!.destroy());
-    f.component.closed.subscribe(closed);
-    const task = f.component.submitRelisting();
-    expect(closed).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(f.photoSources.read).toHaveBeenCalledOnce());
-    finish(new Blob(['original'], { type: 'image/jpeg' }));
-    await task;
-    expect(f.readListingContent).not.toHaveBeenCalled();
-    expect(f.readRelistingContent).toHaveBeenCalledOnce();
-    expect(TestBed.inject(VintedListingDraftService).createRelisting).toHaveBeenCalledOnce();
-    expect(TestBed.inject(VintedListingJobService).enqueue).toHaveBeenCalledOnce();
-    const operations = TestBed.inject(VintedListingOperationStore);
-    expect(operations.entries()).toEqual([]);
-    const accepted = operations.acceptedRelistings();
-    expect(accepted).toHaveLength(1);
-    expect(accepted[0].userId).toBe('user-a');
-    expect(accepted[0].record.job).toMatchObject({
-      workspaceId: source.entry.workspaceId,
-      connectionId: source.entry.connectionId,
-      relistExternalId: source.entry.externalId,
-      draftId: accepted[0].record.draft.id,
-      draftRevision: accepted[0].record.draft.revision,
-      state: 'queued',
-    });
-    expect(accepted[0].record.draft.images).toHaveLength(1);
-  });
+        true,
+      );
+      f.readRelistingContent.mockResolvedValue({
+        ...current,
+        photoUrls: current.photoUrls.slice(0, 1),
+      });
+      await settle();
+      f.fixture!.detectChanges();
+      const checkbox = f.fixture!.debugElement.query(
+        By.css('[role="checkbox"][aria-label="Meine Fotos wurden mit KI erstellt oder verändert"]'),
+      ).nativeElement as HTMLButtonElement;
+      expect(checkbox.getAttribute('aria-checked')).toBe('false');
+      if (aiPhoto) checkbox.click();
+      expect(f.component.form.controls.aiPhoto.value).toBe(aiPhoto);
+      let finish!: (value: Blob) => void;
+      vi.mocked(f.photoSources.read).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      vi.mocked(f.imageApi.upload).mockImplementation(async (current) => ({
+        ...current,
+        images: [
+          {
+            id: '2',
+            storagePath: 'workspace-a/1/2.jpg',
+            fileName: 'original.jpg',
+            mimeType: 'image/jpeg',
+            byteSize: 8,
+          },
+        ],
+      }));
+      const closed = vi.fn(() => f.fixture!.destroy());
+      f.component.closed.subscribe(closed);
+      const task = f.component.submitRelisting();
+      expect(closed).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(f.photoSources.read).toHaveBeenCalledOnce());
+      finish(new Blob(['original'], { type: 'image/jpeg' }));
+      await task;
+      expect(f.readListingContent).not.toHaveBeenCalled();
+      expect(f.readRelistingContent).toHaveBeenCalledOnce();
+      expect(TestBed.inject(VintedListingDraftService).createRelisting).toHaveBeenCalledOnce();
+      expect(TestBed.inject(VintedListingJobService).enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({ content: expect.objectContaining({ aiPhoto }) }),
+        expect.objectContaining({ aiPhoto }),
+      );
+      const operations = TestBed.inject(VintedListingOperationStore);
+      expect(operations.entries()).toEqual([]);
+      const accepted = operations.acceptedRelistings();
+      expect(accepted).toHaveLength(1);
+      expect(accepted[0].userId).toBe('user-a');
+      expect(accepted[0].record.job).toMatchObject({
+        workspaceId: source.entry.workspaceId,
+        connectionId: source.entry.connectionId,
+        relistExternalId: source.entry.externalId,
+        draftId: accepted[0].record.draft.id,
+        draftRevision: accepted[0].record.draft.revision,
+        state: 'queued',
+      });
+      expect(accepted[0].record.draft.images).toHaveLength(1);
+    },
+  );
   it.each([false, true])(
     'unterscheidet unbekannte und bewusst geleerte Beschreibung (bearbeitet: %s)',
     async (edited) => {
@@ -1756,6 +1813,17 @@ describe('Vinted-Inserateditor', () => {
     await component.save();
     expect(create.mock.calls[0][1].attributes).toEqual({ flipbaseListingForm: '1' });
   });
+  it('lässt die KI-Kennzeichnung beim Übernehmen einer Textvorlage unverändert', async () => {
+    const { component } = setup();
+    await settle();
+    component.applyTemplate({ ...emptyVintedListingContent(), title: 'Titel A', aiPhoto: true });
+    expect(component.form.controls.title.value).toBe('Titel A');
+    expect(component.form.controls.aiPhoto.value).toBe(false);
+    component.form.controls.aiPhoto.setValue(true);
+    component.applyTemplate({ ...emptyVintedListingContent(), title: 'Titel B', aiPhoto: false });
+    expect(component.form.controls.title.value).toBe('Titel B');
+    expect(component.form.controls.aiPhoto.value).toBe(true);
+  });
   it('does not create an empty draft on opening', async () => {
     const { component, create } = setup();
     await settle();
@@ -1917,7 +1985,11 @@ describe('Vinted-Inserateditor', () => {
     component.photoBackgroundCalm.set({
       '2': { maskId: '11111111-1111-4111-8111-111111111111', strength: 75 },
     });
-    component.form.patchValue({ title: 'Burberry Schal grau', connectionId: 'account-a' });
+    component.form.patchValue({
+      title: 'Burberry Schal grau',
+      connectionId: 'account-a',
+      aiPhoto: true,
+    });
     const original = new File(['abc'], 'schal.jpg', { type: 'image/jpeg' });
     const renamedFile = vi.fn().mockResolvedValue(original);
     const upload = vi.fn().mockImplementation(async (current: VintedListingDraft, file: File) => ({
@@ -1945,7 +2017,7 @@ describe('Vinted-Inserateditor', () => {
     );
     expect(create).toHaveBeenCalledWith(
       'workspace-a',
-      expect.objectContaining({ title: 'Burberry Schal grau' }),
+      expect.objectContaining({ title: 'Burberry Schal grau', aiPhoto: false }),
       'account-a',
       expect.any(String),
       undefined,

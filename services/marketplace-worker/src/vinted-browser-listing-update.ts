@@ -9,7 +9,6 @@ import type { Locator, Page } from 'playwright';
 import type {
   VintedListingChoiceField,
   VintedListingContent,
-  VintedListingCurrentContent,
 } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import type { VintedEditResult } from './vinted-browser-listing-edit.ts';
@@ -38,6 +37,8 @@ import {
 import { observeVintedListingSave } from './vinted-listing-save-response.ts';
 import {
   arrangeVintedListingPhotos,
+  resolveVintedListingPhotoOrder,
+  sameVintedListingPhotoAssets,
   sameVintedListingPhotos,
   type VintedListingPhotoArrangement,
 } from './vinted-browser-listing-photo-order.ts';
@@ -215,11 +216,6 @@ export async function updateVintedListingContent(
     await identify();
     await authorize();
   };
-  const samePhotos = (
-    left: VintedListingCurrentContent,
-    expected: readonly string[],
-    aiPhoto: VintedListingCurrentContent['aiPhoto'],
-  ) => sameVintedListingPhotos(left.photoUrls, expected) && left.aiPhoto === aiPhoto;
   let step: VintedListingUpdateStep = 'open';
   let detail: Parameters<typeof vintedListingUpdateFailure>[1];
   const fatal = ['form', 'bump', 'attributes', 'currency', 'category'];
@@ -266,7 +262,11 @@ export async function updateVintedListingContent(
         await open();
         return readOpenVintedListingContent(page, accountId, externalId, identify);
       },
-      (saved) => sameContent(saved.content, desired) && samePhotos(saved, desiredPhotos, aiPhoto),
+      (saved) =>
+        sameContent(saved.content, desired) &&
+        (sameVintedListingPhotos(saved.photoUrls, desiredPhotos) ||
+          sameVintedListingPhotoAssets(saved.photoUrls, desiredPhotos)) &&
+        saved.aiPhoto === aiPhoto,
       // Die Maske ist nur der letzte Rückfall nach Antwort und Nachlesen.
       Math.min(confirmationTimeoutMs, 30_000),
     );
@@ -341,11 +341,13 @@ export async function updateVintedListingContent(
       form.values.title !== base.title ||
       form.values.description !== base.description ||
       form.priceCents !== base.priceCents ||
-      !sameContent(itemContent(item), base) ||
-      (photos && !sameVintedListingPhotos(form.photoUrls, photos.base))
+      !sameContent(itemContent(item), base)
     )
       return null;
-    const desiredPhotos = photos?.desired ?? form.photoUrls;
+    const desiredPhotos = photos
+      ? resolveVintedListingPhotoOrder(photos, form.photoUrls)
+      : form.photoUrls;
+    if (!desiredPhotos) return null;
     const photoIds = mapVintedListingPhotoIds(form.photoUrls, item.photos);
     if (photosChanged && !photoIds) return null;
     const changed = new Set<string>();
@@ -467,8 +469,10 @@ export async function updateVintedListingContent(
     step = 'check';
     if (!sameContent(current.content, base)) return 'conflict';
     // Fotos, die inzwischen bei Vinted geändert wurden, werden nicht überschrieben.
-    if (photos && !sameVintedListingPhotos(current.photoUrls, photos.base)) return 'conflict';
-    const desiredPhotos = photos?.desired ?? current.photoUrls;
+    const desiredPhotos = photos
+      ? resolveVintedListingPhotoOrder(photos, current.photoUrls)
+      : current.photoUrls;
+    if (!desiredPhotos) return 'conflict';
     if (current.bump) throw invalid();
     const categoryChanged = desired.categoryId !== current.content.categoryId;
     let schema = current.schema;
@@ -575,7 +579,11 @@ export async function updateVintedListingContent(
     detail = 'inhalt';
     if (!sameContent(prepared.content, desired)) throw invalid();
     detail = 'fotos';
-    if (!samePhotos(prepared, desiredPhotos, current.aiPhoto)) throw invalid();
+    if (
+      !sameVintedListingPhotos(prepared.photoUrls, desiredPhotos) ||
+      prepared.aiPhoto !== current.aiPhoto
+    )
+      throw invalid();
     detail = 'knopf';
     const save = await enabledSaveButton();
     detail = undefined;

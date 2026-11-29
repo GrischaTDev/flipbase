@@ -433,6 +433,46 @@ it('unterscheidet eine abgelehnte Inseratbearbeitung von einer fehlenden Vinted-
     'Vinted hat die Änderung nicht eindeutig bestätigt',
   );
 });
+it('sendet beim Bearbeiten einer Anzeige keine KI-Foto-Kennzeichnung', async () => {
+  const listing = listingCurrentContentFixture();
+  const base = {
+    ...listing,
+    aiPhoto: true,
+    content: { ...listing.content, aiPhoto: true },
+    schema: { ...listing.schema, aiPhoto: true },
+  };
+  const fields = {
+    title: listing.content.title,
+    description: listing.content.description,
+    price: '20,50',
+    brand: '',
+    size: '',
+    condition: '',
+    package: '',
+    color: '',
+    material: '',
+  };
+  const photos = { base: listing.photoUrls, desired: listing.photoUrls.slice(1) };
+  const request = vi.fn().mockImplementation(async () => Response.json({ status: 'confirmed' }));
+  mockWorkerFetch(request);
+  const intent = {
+    aiPhoto: true,
+    base,
+    fields,
+    initialFields: fields,
+    categoryEdit: base,
+    extras: null,
+    photos,
+  };
+  await api.saveListingIntent(scope, id, intent, 'token');
+  const body = request.mock.calls[0][1].body;
+  expect(body).not.toContain('"aiPhoto"');
+  expect(JSON.parse(body).intent).toMatchObject({
+    base: { photoUrls: listing.photoUrls, content: listing.content },
+    categoryEdit: { photoUrls: listing.photoUrls, content: listing.content },
+    photos,
+  });
+});
 it('bestätigt einen Gesprächsabruf nur mit passender ID und gültigem Prüfzeitpunkt', async () => {
   const fetchMock = vi
     .fn()

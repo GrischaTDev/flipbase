@@ -1493,6 +1493,7 @@ export class VintedListingEditorComponent {
           title: this.form.controls.title.value,
           description: description.value,
           descriptionKnown,
+          aiPhoto: this.form.controls.aiPhoto.value,
           photoOptions: currentOptions,
           ...(hasPerPhotoOptions ? { photoKeys: this.images().map((image) => image.key) } : {}),
           ...(currentOptions.backgroundReplacements
@@ -1779,7 +1780,8 @@ export class VintedListingEditorComponent {
     this.images.set(images);
     if (changed) this.markChanged();
   }
-  applyTemplate(content: VintedListingContent): void {
+  applyTemplate(templateContent: VintedListingContent): void {
+    const content = { ...templateContent, aiPhoto: this.form.controls.aiPhoto.value };
     this.referenceContent.set(content);
     this.patch(content, this.form.controls.connectionId.value);
     this.markChanged();
@@ -1870,6 +1872,7 @@ export class VintedListingEditorComponent {
       this.closePublication();
       this.favoriteDiscountOverride.set(this.favoriteDiscountForSave());
       this.draft.set(null);
+      this.form.controls.aiPhoto.setValue(false, { emitEvent: false });
       this.requestId = crypto.randomUUID();
       this.images.set(images);
       this.dirty.set(true);
@@ -2136,8 +2139,9 @@ export class VintedListingEditorComponent {
         );
         if (!this.current(generation, context)) return;
         this.copyPhotoError.set(copied.photoError ?? null);
-        this.referenceContent.set(copied.content);
-        this.patch(copied.content, account.connectionId);
+        const content = { ...copied.content, aiPhoto: false };
+        this.referenceContent.set(content);
+        this.patch(content, account.connectionId);
         this.images.set(
           copied.files.map((file) => {
             const previewUrl = URL.createObjectURL(file);
@@ -2169,8 +2173,9 @@ export class VintedListingEditorComponent {
             );
             if (!this.current(generation, context)) return;
             this.copyPhotoError.set(copied.photoError ?? null);
-            this.referenceContent.set(copied.content);
-            this.patch(copied.content, account.connectionId);
+            const content = { ...copied.content, aiPhoto: this.form.controls.aiPhoto.value };
+            this.referenceContent.set(content);
+            this.patch(content, account.connectionId);
             this.photoUrls.forEach((url) => URL.revokeObjectURL(url));
             this.photoUrls.clear();
             this.images.set(
@@ -2205,7 +2210,10 @@ export class VintedListingEditorComponent {
           const description =
             this.store.cachedListingDescription(source.entry.connectionId, source.entry)
               ?.description ?? null;
-          const content = vintedListingSourceContent(source.entry, description);
+          const content = {
+            ...vintedListingSourceContent(source.entry, description),
+            aiPhoto: false,
+          };
           this.sourceDescriptionKnown =
             description !== null || source.entry.text !== null || !!source.entry.listingContent;
           this.sourceDescription = content.description;
@@ -2276,7 +2284,7 @@ export class VintedListingEditorComponent {
         if (!images.length)
           throw new Error('Die Originalfotos konnten nicht vollständig geladen werden.');
         this.referenceContent.set(current.content);
-        this.patch({ ...current.content, aiPhoto: current.aiPhoto }, source.entry.connectionId);
+        this.patch({ ...current.content, aiPhoto: false }, source.entry.connectionId);
         this.images.set(images);
         this.changed.update((value) => value + 1);
         this.dirty.set(true);

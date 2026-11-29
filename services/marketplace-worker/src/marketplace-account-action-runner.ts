@@ -18,7 +18,7 @@ import {
 } from './vinted-listing-contracts.ts';
 import {
   parseVintedListingPhotoArrangement,
-  sameVintedListingPhotos,
+  sameVintedListingPhotoAssets,
 } from './vinted-browser-listing-photo-order.ts';
 import {
   parseVintedProfileChanges,
@@ -225,6 +225,28 @@ function editFields(input: unknown) {
     throw new Error('Ungültige Inseratfelder');
   return { title, description, price: value };
 }
+
+function normalizeListingEditSnapshot(input: unknown): Record<string, unknown> | null {
+  if (input === null) return null;
+  const snapshot = actionRecord(input);
+  const { aiPhoto, ...content } = actionRecord(snapshot.content);
+  const { aiPhoto: legacySchemaAiPhoto, ...schema } = actionRecord(snapshot.schema);
+  const { flipbaseListingForm, ...attributes } = actionRecord(content.attributes);
+  if (
+    (aiPhoto !== undefined && typeof aiPhoto !== 'boolean') ||
+    (flipbaseListingForm !== undefined && flipbaseListingForm !== '1')
+  )
+    throw new Error('Ungültiger gespeicherter Inseratstand');
+  // Bereits geöffnete Formulare können das alte Format senden. Der Auftrag speichert keine Kennzeichnung.
+  const providerContent = parseVintedListingEditContent({ ...content, attributes });
+  parseVintedListingCategoryFields(
+    { ...schema, aiPhoto: legacySchemaAiPhoto ?? null },
+    providerContent.categoryId!,
+  );
+  parseVintedListingPhotoArrangement({ base: snapshot.photoUrls, desired: snapshot.photoUrls });
+  return { content: providerContent, schema, photoUrls: snapshot.photoUrls };
+}
+
 export function validateAccountActionPayload(
   kind: string,
   input: unknown,
@@ -307,13 +329,8 @@ export function validateAccountActionPayload(
       )
         throw new Error('Ungültige Bearbeitungsfelder');
     editFields({ title: fields.title, description: fields.description, price: fields.price });
-    for (const snapshot of [intent.base, intent.categoryEdit])
-      if (snapshot !== null) {
-        const value = actionRecord(snapshot),
-          content = parseVintedListingEditContent(value.content);
-        parseVintedListingCategoryFields(value.schema, content.categoryId!);
-        parseVintedListingPhotoArrangement({ base: value.photoUrls, desired: value.photoUrls });
-      }
+    const base = normalizeListingEditSnapshot(intent.base);
+    const categoryEdit = normalizeListingEditSnapshot(intent.categoryEdit);
     if (intent.photos !== null) parseVintedListingPhotoArrangement(intent.photos);
     if (intent.extras !== null) {
       const extras = actionRecord(intent.extras);
@@ -326,6 +343,7 @@ export function validateAccountActionPayload(
       )
         throw new Error('Ungültige Zusatzfelder');
     }
+    return { ...payload, intent: { ...intent, base, categoryEdit } };
   }
   if (kind === 'listing_category_read') {
     if (
@@ -422,8 +440,10 @@ export class MarketplaceAccountActionRunner {
     );
     let executionError: unknown = undefined;
     try {
-      if (claim.actionKind !== 'outcome_reconcile')
-        validateAccountActionPayload(claim.actionKind, claim.payload);
+      const validatedClaim =
+        claim.actionKind === 'outcome_reconcile'
+          ? claim
+          : { ...claim, payload: validateAccountActionPayload(claim.actionKind, claim.payload) };
       errorCode = 'authorization_revoked';
       await authorize();
       errorCode = 'browser_unavailable';
@@ -432,7 +452,7 @@ export class MarketplaceAccountActionRunner {
         throw new Error('Falsche Auftragsreservierung');
       result = await broker.run(scope, sessionId, async (browser) => {
         try {
-          return await this.execute(claim, browser, authorize, sessionId!);
+          return await this.execute(validatedClaim, browser, authorize, sessionId!);
         } catch (error) {
           executionError = error;
           if (
@@ -909,14 +929,16 @@ export class MarketplaceAccountActionRunner {
             : parseVintedListingPhotoArrangement(payload.photos);
         if (
           sameJson(current.content, parseVintedListingEditContent(payload.content)) &&
-          (!photos || sameVintedListingPhotos(current.photoUrls, photos.desired))
+          (!photos || sameVintedListingPhotoAssets(current.photoUrls, photos.desired))
         ) {
           resolution = 'succeeded';
           if (photos) confirmedPhotoUrls = current.photoUrls;
         }
       }
       if (parent.kind === 'listing_edit_intent') {
-        const intent = payload.intent as VintedListingEditIntent;
+        const { intent } = validateAccountActionPayload('listing_edit_intent', payload) as {
+          intent: VintedListingEditIntent;
+        };
         if (intent.base) {
           const desired = resolveVintedListingEditIntent(intent, {
             ...intent.base,
@@ -927,7 +949,8 @@ export class MarketplaceAccountActionRunner {
           });
           if (
             sameJson(current.content, desired.content) &&
-            (!desired.photos || sameVintedListingPhotos(current.photoUrls, desired.photos.desired))
+            (!desired.photos ||
+              sameVintedListingPhotoAssets(current.photoUrls, desired.photos.desired))
           ) {
             resolution = 'succeeded';
             if (desired.photos) confirmedPhotoUrls = current.photoUrls;

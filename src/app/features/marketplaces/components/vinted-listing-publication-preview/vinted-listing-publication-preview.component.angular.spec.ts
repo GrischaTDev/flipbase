@@ -322,28 +322,26 @@ describe('Vinted publication preview', () => {
     f.fixture.destroy();
   });
   it.each([true, false])(
-    'meldet bei einem gespeicherten Relist mit KI-Ausgabe=%s den passenden Vinted-Fotostatus',
-    async (withReplacement) => {
+    'verwendet bei einem gespeicherten Relist mit KI-Ausgabe die ausdrückliche Auswahl %s',
+    async (aiPhoto) => {
       const f = setup(true);
       const saved = {
         ...draft,
         relistExternalId: '98765',
-        content: { ...draft.content, aiPhoto: false },
+        content: { ...draft.content, aiPhoto },
         photoOptions: {
           resize: null,
           crops: {},
-          backgroundReplacements: withReplacement
-            ? { '2': '11111111-1111-4111-8111-111111111111' }
-            : {},
+          backgroundReplacements: { '2': '11111111-1111-4111-8111-111111111111' },
         },
       };
       f.fixture.componentRef.setInput('draft', saved);
       await settle(f);
-      expect(f.component.aiPhoto()).toBe(withReplacement);
+      expect(f.component.aiPhoto()).toBe(aiPhoto);
       await f.component.submit();
       expect(f.api.enqueue).toHaveBeenCalledExactlyOnceWith(
         saved,
-        expect.objectContaining({ aiPhoto: withReplacement }),
+        expect.objectContaining({ aiPhoto }),
       );
       f.fixture.destroy();
     },

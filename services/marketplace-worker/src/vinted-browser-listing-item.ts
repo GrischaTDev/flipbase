@@ -1,5 +1,6 @@
 import type { Page } from 'playwright';
 import type { VintedListingContent } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
+import { vintedListingPhotoAssetKey } from './vinted-listing-contracts.ts';
 
 /** Ein Foto des Inserats mit allen Adressen, unter denen Vinted es ausliefert. */
 export interface VintedListingItemPhoto {
@@ -309,12 +310,25 @@ export function mapVintedListingPhotoIds(
   gridUrls: readonly string[],
   photos: readonly VintedListingItemPhoto[],
 ): ReadonlyMap<string, number> | null {
-  if (gridUrls.length !== photos.length || new Set(gridUrls).size !== gridUrls.length) return null;
+  if (gridUrls.length !== photos.length) return null;
   const ids = new Map<string, number>();
+  const seen = new Set<string>();
   for (const [index, url] of gridUrls.entries()) {
     const photo = photos[index]!;
     const wanted = withoutQuery(url);
-    if (!wanted || !photo.urls.some((candidate) => withoutQuery(candidate) === wanted)) return null;
+    const asset = vintedListingPhotoAssetKey(url);
+    const key = asset ?? wanted;
+    if (
+      !wanted ||
+      seen.has(key) ||
+      !photo.urls.some(
+        (candidate) =>
+          withoutQuery(candidate) === wanted ||
+          (asset !== null && vintedListingPhotoAssetKey(candidate) === asset),
+      )
+    )
+      return null;
+    seen.add(key);
     ids.set(url, photo.id);
   }
   return ids;

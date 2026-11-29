@@ -35,6 +35,13 @@ import {
   type MarketplaceSyncSourceResults,
 } from '../models/marketplace-sync-results';
 
+function listingEditSnapshotForRequest(snapshot: VintedListingEditIntent['base']) {
+  if (!snapshot) return null;
+  const { aiPhoto: _contentAiPhoto, ...content } = snapshot.content;
+  const { aiPhoto: _schemaAiPhoto, ...schema } = snapshot.schema;
+  return { content, schema, photoUrls: snapshot.photoUrls };
+}
+
 export type BrowserTestInput =
   | { kind: 'click'; x: number; y: number }
   | { kind: 'drag'; points: BrowserDragPoint[] }
@@ -431,7 +438,18 @@ export class MarketplaceBrowserTestApiService {
   ): Promise<void> {
     const response = await this.post(
       '/marketplace-browser/listings/edit/intent',
-      { ...scope, entryId, intent },
+      {
+        ...scope,
+        entryId,
+        intent: {
+          base: listingEditSnapshotForRequest(intent.base),
+          fields: intent.fields,
+          initialFields: intent.initialFields,
+          categoryEdit: listingEditSnapshotForRequest(intent.categoryEdit),
+          extras: intent.extras,
+          photos: intent.photos,
+        },
+      },
       accessToken,
     );
     await assertListingNotRelisting(response);

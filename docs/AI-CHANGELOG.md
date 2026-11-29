@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - KI-Hintergründe mit den Korrekturen zur Inseratbearbeitung zusammenführen
+
+Die gemeinsame Fassung erhält die Vinted-Fotozuordnung über wechselnde CDN-Adressen. Auch bei einem akzeptierten KI-Hintergrund folgt die Kennzeichnung der ausdrücklichen Auswahl für das aktuelle Relist-Inserat. Das Bearbeiten eines bestehenden Inserats behält seine bisherige Kennzeichnung.
+
 ## 2026-11-29 - Juna - Natürliche Kanten und Fotokontrolle beim Relisten prüfen
 
 An weichen Konturen wurde der alte Untergrund ein zweites Mal eingemischt. Flipbase ersetzt jetzt seinen lokal messbaren Farbanteil, erhält die deckenden Artikelpixel und verarbeitet größere Fotos in Streifen. Schatten auf dem freien Untergrund bleiben aus dem KI-Vorschlag erhalten. Der OpenAI-Auftrag fordert zur Aufnahme passende Beleuchtung, Schärfe und Körnung in hoher Qualität. Änderungen am Auftrag wirken auch bei bereits zwischengespeicherten Fotos.
@@ -19,6 +23,14 @@ Bei [vier Schuhen auf einer Terrasse, WXchaser, CC BY 1.0](https://commons.wikim
 **Prüfung:** Chromium prüft Titel- und Detailfoto, Vorschauvergleich, Bildausschnitt, exakte markierte Originalpixel, Rückfokus und Übernahme auf 320, 390, 834 und 1440 Pixeln mit Maus und Touch, hell und dunkel sowie AXE. Die OpenAI-Antworten sind Testdaten. Marketplace-CI-Vertrag, Worker-Bau, 28 native Browserfälle und 36 pgTAP-Prüfungen nach isoliertem Migrationslauf sind erfolgreich. Der zusätzliche unselektierte Deno-Gesamtlauf benötigt für einen bereits bestehenden Angular-Fixture-Import `--sloppy-imports`.
 
 **Arbeitsstand und offene Prüfung:** Eigener Zweig in getrennter Arbeitskopie, einschließlich der zwischenzeitlich in `origin/master` übernommenen Fotokorrektur aus PR #743. Die neue Edge Function startet im isolierten Testcontainer. Für eine Beurteilung der echten Hintergrundqualität fehlen der Aufruf mit dem produktiven OpenAI-Zugang und der anschließende Bildvergleich. Der [Rollout](../deploy/README.md) enthält den eigenen Schritt für die Edge Function. Akzeptierte Ausgaben können nach Abbruch eines Relists ungenutzt im privaten Speicher liegen bleiben.
+
+## 2026-11-29 - Juna - Vinted-Fotos über verschiedene Bildadressen zuordnen
+
+Beim Abgleich vor einer Fotoänderung erkennt der Worker dasselbe Bild anhand der Vinted-Bildkennung in Kleiderschrank und Bearbeitungsformular. Tatsächlich ausgetauschte oder umsortierte Bilder lösen weiter einen Konflikt vor dem Speichern aus. Das Ergebnis lässt sich nach dem Speichern auch bei neuen Bildadressen eindeutig prüfen.
+
+## 2026-11-29 - Juna - Gespeicherte Vinted-Formulare bei der Auftragsannahme lesen
+
+Flipbase übermittelt bei der Bearbeitung bestehender Vinted-Inserate keine KI-Kennzeichnung. Der Worker entfernt das Feld auch aus Anfragen bereits geöffneter Formulare. Neue Inserate, Kopien und Relists starten mit einer leeren KI-Checkbox. Die Kennzeichnung wird beim Einstellen nur nach der ausdrücklichen Auswahl für dieses Inserat gesetzt. Der Browsertest prüft die tatsächlich gesendete Anfrage mit derselben Prüfung wie der Worker.
 
 ## 2026-11-29 - Juna - Fotos bestehender Vinted-Inserate speichern
 
