@@ -1,8 +1,11 @@
 import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
+import { Image } from 'jsr:@matmen/imagescript@3.20.3';
 import {
   generateEditedBackground,
   OPENAI_BACKGROUND_MODEL,
+  parseAutomaticEditInput,
   parseBackgroundEditInput,
+  UncertainForegroundError,
 } from './background-edit.ts';
 import {
   encodeBase64,
@@ -18,6 +21,69 @@ const SAMPLE_PNG = new Uint8Array([
 const SAMPLE_JPEG_DATA_URI = `data:image/jpeg;base64,${encodeBase64(
   new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1]),
 )}`;
+
+Deno.test(
+  'sendet echte Originalformate ohne vorgegebene Maske und prüft die OpenAI-Ausgabefläche',
+  async () => {
+    const image = new Image(1536, 1024);
+    image.bitmap.fill(255, 0, 1536 * 512 * 4);
+    const png = await image.encodePNG();
+    for (const action of ['extract-foreground', 'generate-background'] as const) {
+      const input = parseAutomaticEditInput(
+        action,
+        SAMPLE_JPEG_DATA_URI,
+        '1536x1024',
+        'Matter Stein',
+      );
+      const respond: typeof fetch = async (_target, options) => {
+        const form = options?.body as FormData;
+        assertEquals(form.has('mask'), false);
+        assertEquals(form.get('model'), OPENAI_BACKGROUND_MODEL);
+        assertEquals(form.get('size'), '1536x1024');
+        assertEquals(
+          form.get('background'),
+          action === 'extract-foreground' ? 'transparent' : 'opaque',
+        );
+        const photo = form.get('image[]') as File;
+        assertEquals(photo.type, 'image/jpeg');
+        assertEquals(new Uint8Array(await photo.arrayBuffer()), input.image);
+        return Response.json({ data: [{ b64_json: encodeBase64(png) }] });
+      };
+      assertEquals(await generateEditedBackground('test', input, respond), png);
+      const wrongSize = { ...input, size: '1024x1024' as const };
+      await assertRejects(() =>
+        generateEditedBackground('test', wrongSize, async () =>
+          Response.json({ data: [{ b64_json: encodeBase64(png) }] }),
+        ),
+      );
+    }
+  },
+);
+
+Deno.test(
+  'verwirft leere, deckende und fast leere Freisteller vor dem privaten Cache',
+  async () => {
+    const input = parseAutomaticEditInput(
+      'extract-foreground',
+      SAMPLE_JPEG_DATA_URI,
+      '1024x1024',
+      '',
+    );
+    const image = new Image(1024, 1024);
+    for (const opaqueRows of [0, 1024, 2]) {
+      image.bitmap.fill(0);
+      image.bitmap.fill(255, 0, opaqueRows * 1024 * 4);
+      const encoded = encodeBase64(await image.encodePNG());
+      await assertRejects(
+        () =>
+          generateEditedBackground('test', input, async () =>
+            Response.json({ data: [{ b64_json: encoded }] }),
+          ),
+        UncertainForegroundError,
+      );
+    }
+  },
+);
 
 function envMap(values: Record<string, string>) {
   return { get: (key: string) => values[key] };

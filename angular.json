@@ -50,6 +50,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/.flipbase-photo-processing",
+                "output": "photo-processing/opencv-5.0.0-release.2"
               }
             ],
             "styles": ["src/styles.css"],

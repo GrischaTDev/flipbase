@@ -12,6 +12,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -19,7 +20,6 @@ import {
   LucideEraser,
   LucideHand,
   LucidePaintbrush,
-  LucideScanLine,
   LucideSparkles,
   LucideTrash2,
   LucideZoomIn,
@@ -27,12 +27,9 @@ import {
 } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
-import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
-import { VintedPhotoBackgroundMaskService } from '../../services/vinted-photo-background-mask.service';
 
 interface MaskPoint {
   x: number;
@@ -41,6 +38,7 @@ interface MaskPoint {
 type BrushSize = 'fine' | 'medium' | 'wide';
 type BrushMode = 'paint' | 'erase';
 type PhotoView = 'mask' | 'original' | 'result';
+type GenerationPhase = 'extracting' | 'generating';
 
 const MAX_MASK_EDGE = 1600;
 const MARK_COLOR = '#fcc601';
@@ -66,19 +64,17 @@ const KEY_DIRECTIONS: Record<string, readonly [number, number]> = {
 })
 export class RelistPhotoBackgroundEditorComponent {
   readonly source = input.required<Blob>();
-  readonly photo = input.required<ListingImageDraft>();
   readonly photoLabel = input.required<string>();
   readonly workspaceId = input.required<string>();
-  readonly photoScope = input<VintedListingPhotoScope | null>(null);
   readonly accepting = input(false);
   readonly acceptError = input<string | null>(null);
   readonly accepted = output<Blob>();
+  readonly previewDiscarded = output<void>();
   readonly dismissed = output<void>();
 
   protected readonly icons = {
     generated: LucideSparkles,
     accepted: LucideCheck,
-    detect: LucideScanLine,
     pan: LucideHand,
     paint: LucidePaintbrush,
     erase: LucideEraser,
@@ -96,7 +92,7 @@ export class RelistPhotoBackgroundEditorComponent {
   );
   protected readonly originalUrl = signal('');
   protected readonly result = signal<{ file: Blob; url: string } | null>(null);
-  protected readonly view = signal<PhotoView>('mask');
+  protected readonly view = signal<PhotoView>('original');
   protected readonly brushMode = signal<BrushMode>('paint');
   protected readonly brushSize = signal<BrushSize>('medium');
   protected readonly cursor = signal({ x: 0.5, y: 0.5 });
@@ -119,29 +115,26 @@ export class RelistPhotoBackgroundEditorComponent {
     };
   });
   protected readonly sourceReady = signal(false);
-  protected readonly detecting = signal(false);
-  protected readonly generating = signal(false);
+  private readonly generationPhase = signal<GenerationPhase | null>(null);
+  protected readonly generating = computed(() => this.generationPhase() !== null);
   protected readonly error = signal('');
   protected readonly marked = signal(false);
   protected readonly unmarked = signal(true);
-  protected readonly busy = computed(
-    () => this.detecting() || this.generating() || this.accepting(),
-  );
+  protected readonly busy = computed(() => this.generating() || this.accepting());
   protected readonly canGenerate = computed(
-    () => this.sourceReady() && this.marked() && this.unmarked() && !!this.background().trim(),
+    () => this.sourceReady() && this.unmarked() && !!this.background().trim(),
   );
   protected readonly primaryLabel = computed(() => (this.result() ? 'Übernehmen' : 'Erstellen'));
   protected readonly status = computed(() => {
     if (this.accepting()) return 'Bild wird übernommen …';
+    if (this.generationPhase() === 'extracting') return 'Artikel wird erkannt …';
     if (this.generating()) return 'Hintergrund wird erstellt …';
-    if (this.detecting()) return 'Artikel wird erkannt …';
     if (this.result()) return 'Vorschau erstellt';
     return '';
   });
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('maskCanvas');
   private readonly viewport = viewChild.required<ElementRef<HTMLDivElement>>('imageViewport');
-  private readonly maskService = inject(VintedPhotoBackgroundMaskService);
   private readonly editor = inject(VintedPhotoBackgroundEditService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -152,6 +145,15 @@ export class RelistPhotoBackgroundEditorComponent {
   constructor() {
     effect((onCleanup) => {
       const url = URL.createObjectURL(this.source());
+      untracked(() => {
+        this.stopGeneration();
+        this.removeResult();
+        this.view.set('original');
+        this.sourceReady.set(false);
+        this.marked.set(false);
+        this.unmarked.set(true);
+        this.error.set('');
+      });
       this.originalUrl.set(url);
       onCleanup(() => URL.revokeObjectURL(url));
     });
@@ -177,56 +179,6 @@ export class RelistPhotoBackgroundEditorComponent {
   protected imageFailed(): void {
     this.sourceReady.set(false);
     this.error.set('Das Originalfoto konnte nicht geöffnet werden.');
-  }
-
-  protected async detectForeground(): Promise<void> {
-    if (!this.sourceReady() || this.busy() || this.marked()) return;
-    this.detecting.set(true);
-    this.error.set('');
-    try {
-      const { mask } = await this.maskService.createMask(
-        this.workspaceId(),
-        this.photo(),
-        this.photoScope(),
-        this.source(),
-      );
-      if (this.destroyRef.destroyed) return;
-      const maskBytes = Uint8Array.from(atob(mask.base64), (character) => character.charCodeAt(0));
-      const bitmap = await createImageBitmap(new Blob([maskBytes], { type: mask.mimeType }));
-      try {
-        if (this.destroyRef.destroyed) return;
-        const ratio = this.photoRatio();
-        if (
-          Math.abs(bitmap.width - bitmap.height * ratio) > 1 &&
-          Math.abs(bitmap.height - bitmap.width / ratio) > 1
-        )
-          throw new Error('Das Format der Bildmarkierung passt nicht zum Originalfoto.');
-        const canvas = this.canvas().nativeElement;
-        const context = this.maskContext();
-        if (!context) throw new Error('Die Bildmarkierung konnte nicht geöffnet werden.');
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        const image = context.getImageData(0, 0, canvas.width, canvas.height);
-        normalizeForegroundMask(image.data);
-        context.putImageData(image, 0, 0);
-        this.updateCoverage();
-        if (!this.canUseMask()) {
-          this.clearMask();
-          throw new Error('Der Artikel konnte nicht eindeutig erkannt werden.');
-        }
-        this.view.set('mask');
-      } finally {
-        bitmap.close();
-      }
-    } catch {
-      if (!this.destroyRef.destroyed) {
-        this.error.set(
-          'Artikel konnte nicht automatisch markiert werden. Markiere ihn mit dem Pinsel.',
-        );
-      }
-    } finally {
-      if (!this.destroyRef.destroyed) this.detecting.set(false);
-    }
   }
 
   protected updateBackground(value: string): void {
@@ -288,7 +240,7 @@ export class RelistPhotoBackgroundEditorComponent {
     this.maskContext()?.clearRect(0, 0, width, height);
     this.marked.set(false);
     this.unmarked.set(true);
-    this.discardResult();
+    this.removeResult();
     this.view.set('mask');
     this.error.set('');
   }
@@ -356,17 +308,31 @@ export class RelistPhotoBackgroundEditorComponent {
   protected async generate(): Promise<void> {
     if (!this.canGenerate() || this.busy() || this.drawPointer || this.result()) return;
     const controller = new AbortController();
+    const manual = this.marked();
+    const workspaceId = this.workspaceId();
+    const source = this.source();
+    const background = this.background().trim();
     this.generation = controller;
-    this.generating.set(true);
+    this.generationPhase.set(manual ? 'generating' : 'extracting');
     this.error.set('');
     try {
-      const file = await this.editor.generate(
-        this.workspaceId(),
-        this.source(),
-        this.canvas().nativeElement,
-        this.background().trim(),
-        controller.signal,
-      );
+      const file = manual
+        ? await this.editor.generate(
+            workspaceId,
+            source,
+            this.canvas().nativeElement,
+            background,
+            controller.signal,
+          )
+        : await this.editor.generateAutomatically(
+            workspaceId,
+            source,
+            background,
+            controller.signal,
+            () => {
+              if (!controller.signal.aborted) this.generationPhase.set('generating');
+            },
+          );
       if (!controller.signal.aborted) {
         this.result.set({ file, url: URL.createObjectURL(file) });
         this.view.set('result');
@@ -378,9 +344,9 @@ export class RelistPhotoBackgroundEditorComponent {
         );
       }
     } finally {
-      if (!controller.signal.aborted) {
+      if (this.generation === controller) {
         this.generation = null;
-        this.generating.set(false);
+        this.generationPhase.set(null);
       }
     }
   }
@@ -392,16 +358,28 @@ export class RelistPhotoBackgroundEditorComponent {
 
   protected close(): void {
     if (this.accepting()) return;
-    this.generation?.abort();
+    this.stopGeneration();
     this.dismissed.emit();
   }
 
-  private discardResult(): void {
+  protected discardResult(): void {
+    if (this.removeResult()) this.view.set(this.marked() ? 'mask' : 'original');
+    this.error.set('');
+  }
+
+  private removeResult(): boolean {
     const result = this.result();
-    if (!result) return;
+    if (!result) return false;
     URL.revokeObjectURL(result.url);
     this.result.set(null);
-    this.view.set('mask');
+    this.previewDiscarded.emit();
+    return true;
+  }
+
+  private stopGeneration(): void {
+    this.generation?.abort();
+    this.generation = null;
+    this.generationPhase.set(null);
   }
 
   private pointerPosition(event: PointerEvent): MaskPoint {
@@ -447,16 +425,12 @@ export class RelistPhotoBackgroundEditorComponent {
       context.stroke();
     }
     context.globalCompositeOperation = 'source-over';
-    this.discardResult();
+    this.removeResult();
     this.error.set('');
   }
 
   private maskContext(): CanvasRenderingContext2D | null {
     return this.canvas().nativeElement.getContext('2d', { willReadFrequently: true });
-  }
-
-  private canUseMask(): boolean {
-    return this.marked() && this.unmarked();
   }
 
   private updateCoverage(): void {
@@ -473,23 +447,5 @@ export class RelistPhotoBackgroundEditorComponent {
     this.marked.set(marked);
     this.unmarked.set(unmarked);
     if (marked && !unmarked) this.error.set('Lass den Bereich für den neuen Hintergrund frei.');
-  }
-}
-
-/** Je nach Anbieter liegt die Vordergrundmaske im Alphakanal oder als Graustufenbild vor. */
-function normalizeForegroundMask(pixels: Uint8ClampedArray): void {
-  let minimum = 255;
-  let maximum = 0;
-  for (let offset = 3; offset < pixels.length; offset += 4) {
-    minimum = Math.min(minimum, pixels[offset]);
-    maximum = Math.max(maximum, pixels[offset]);
-  }
-  const useAlpha = minimum < 250 && maximum > 5;
-  for (let offset = 0; offset < pixels.length; offset += 4) {
-    const luminance = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3;
-    pixels[offset + 3] = useAlpha ? pixels[offset + 3] : luminance;
-    pixels[offset] = 252;
-    pixels[offset + 1] = 198;
-    pixels[offset + 2] = 1;
   }
 }

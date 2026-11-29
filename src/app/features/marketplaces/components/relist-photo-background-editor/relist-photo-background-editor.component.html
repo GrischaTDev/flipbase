@@ -15,7 +15,7 @@
         [ariaLabel]="primaryLabel()"
         [title]="primaryLabel()"
         [loading]="generating() || accepting()"
-        [disabled]="!result() && (!canGenerate() || busy())"
+        [disabled]="busy() || (!result() && !canGenerate())"
         (clicked)="result() ? accept() : generate()"
         >{{ primaryLabel() }}</app-button
       >
@@ -203,20 +203,12 @@
         [disabled]="busy()"
         (valueChange)="updateBackground($event)"
       />
-      <div class="space-y-2" role="group" aria-label="Artikel schützen">
-        <app-button
-          [icon]="icons.detect"
-          [fullWidth]="true"
-          [disabled]="!sourceReady() || marked() || busy()"
-          [loading]="detecting()"
-          (clicked)="detectForeground()"
-          >Artikel erkennen</app-button
-        >
+      <div class="space-y-2" role="group" aria-label="Artikel manuell schützen">
         <div class="flex flex-wrap gap-1">
           <app-button
             variant="segment"
             [icon]="icons.paint"
-            [ariaPressed]="brushMode() === 'paint'"
+            [ariaPressed]="view() === 'mask' && brushMode() === 'paint'"
             [disabled]="!sourceReady() || busy()"
             (clicked)="selectBrush('paint')"
             >Markieren</app-button
@@ -224,7 +216,7 @@
           <app-button
             variant="segment"
             [icon]="icons.erase"
-            [ariaPressed]="brushMode() === 'erase'"
+            [ariaPressed]="view() === 'mask' && brushMode() === 'erase'"
             [disabled]="!sourceReady() || busy()"
             (clicked)="selectBrush('erase')"
             >Radieren</app-button
@@ -248,6 +240,9 @@
           (valueChange)="brushSize.set($event ?? 'medium')"
         />
       </div>
+      <app-button [fullWidth]="true" [disabled]="!result() || busy()" (clicked)="discardResult()"
+        >Vorschau verwerfen</app-button
+      >
     </div>
   </div>
 </app-modal-shell>

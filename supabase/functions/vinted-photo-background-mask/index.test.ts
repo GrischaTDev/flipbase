@@ -1,5 +1,9 @@
 import { assertEquals, assertNotEquals } from 'jsr:@std/assert@1';
-import { OPENAI_BACKGROUND_MODEL, OpenAiBackgroundError } from './background-edit.ts';
+import {
+  OPENAI_BACKGROUND_MODEL,
+  OpenAiBackgroundError,
+  UncertainForegroundError,
+} from './background-edit.ts';
 import { createMaskHandler, type MaskDependencies } from './index.ts';
 import { encodeBase64, resolvePhotoMaskProvider } from './provider.ts';
 
@@ -266,6 +270,7 @@ Deno.test('meldet fehlenden OpenAI-Zugriff und Provider-Timeout getrennt', async
   for (const [error, code, status, storedStatus] of [
     [new OpenAiBackgroundError(403), 'provider_access_denied', 503, 'failed'],
     [new OpenAiBackgroundError(429), 'provider_rate_limited', 429, 'failed'],
+    [new UncertainForegroundError(), 'foreground_uncertain', 422, 'failed'],
     [new DOMException('', 'TimeoutError'), 'provider_timeout', 504, 'unknown'],
   ] as const) {
     let savedStatus: unknown;
@@ -280,11 +285,72 @@ Deno.test('meldet fehlenden OpenAI-Zugriff und Provider-Timeout getrennt', async
         },
       }),
     );
-    const response = await handler(makeRequest(editBody));
+    const body =
+      error instanceof UncertainForegroundError
+        ? { ...editBody, action: 'extract-foreground', size: '1024x1536' }
+        : editBody;
+    const response = await handler(makeRequest(body));
     assertEquals(response.status, status);
     assertEquals(await response.json(), { error: code });
     assertEquals(savedStatus, storedStatus);
   }
+});
+
+Deno.test('trennt Freisteller, Szene und manuellen Auftrag im privaten OpenAI-Cache', async () => {
+  const hashes: string[] = [];
+  const cache = new Set<string>();
+  const calls: string[] = [];
+  const handler = createMaskHandler(
+    createDeps({
+      provider: () => {
+        throw new Error('Automatische Relists brauchen nur OpenAI.');
+      },
+      reserve: async (_user, _workspace, hash, provider, model) => {
+        assertEquals([provider, model], ['openai', OPENAI_BACKGROUND_MODEL]);
+        hashes.push(hash);
+        return { id: MASK_ID, storagePath: 'private.png', cached: cache.has(hash) };
+      },
+      editBackground: async (_key, input) => {
+        calls.push(input.action);
+        cache.add(hashes.at(-1)!);
+        return editSource;
+      },
+      downloadStoredMask: async () => editSource,
+    }),
+  );
+  const input = { workspaceId: WORKSPACE_ID, size: '1024x1536', imageDataUrl: editDataUrl };
+  for (const [action, backgroundPrompt, expectedCached] of [
+    ['extract-foreground', undefined, false],
+    ['generate-background', 'Granit', false],
+    ['extract-foreground', 'Holz', true],
+    ['generate-background', 'Holz', false],
+    ['generate-background', 'Granit', true],
+  ] as const) {
+    const response = await handler(makeRequest({ ...input, action, backgroundPrompt }));
+    assertEquals(response.status, 200);
+    assertEquals(await response.json(), {
+      imageBase64: encodeBase64(editSource),
+      imageMimeType: 'image/png',
+      cached: expectedCached,
+    });
+  }
+  await handler(makeRequest(editBody));
+  assertEquals(calls, [
+    'extract-foreground',
+    'generate-background',
+    'generate-background',
+    'replace-background',
+  ]);
+  assertEquals(new Set(hashes).size, 4);
+  for (const invalid of [
+    { action: 'extract-foreground', size: 'auto' },
+    { action: 'generate-background', backgroundPrompt: '  ' },
+    { action: 'generate-background', backgroundPrompt: 'x'.repeat(501) },
+  ]) {
+    const response = await handler(makeRequest({ ...input, ...invalid }));
+    assertEquals([response.status, await response.json()], [400, { error: 'invalid_image' }]);
+  }
+  assertEquals(hashes.length, 6);
 });
 
 Deno.test(

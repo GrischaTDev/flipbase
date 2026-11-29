@@ -1,12 +1,39 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { readWebpChunks } from '../../image-optimizer/services/webp-metadata';
+import {
+  AUTOMATIC_RELIST_MINIMUM_ALPHA_CLASS_RATIO,
+  AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD,
+  AUTOMATIC_RELIST_PHOTO_FRAME_COLOR,
+  AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD,
+  fitAutomaticRelistPhoto,
+  type AutomaticRelistPhotoFrame,
+} from '../models/automatic-relist-photo-frame';
 import { compositeRelistPhoto, RELIST_EDGE_SAMPLE_RADIUS } from '../models/relist-photo-composite';
+import {
+  assertAutomaticRelistPhotoSupport,
+  composeAutomaticRelistPhoto,
+} from './automatic-relist-photo-composite';
 
 interface BackgroundEditResponse {
   imageBase64: string;
   imageMimeType: 'image/png';
 }
 
+type BackgroundEditSize = '1024x1536' | '1536x1024' | '1024x1024';
+type BackgroundEditRequest = { workspaceId: string; imageDataUrl: string } & (
+  | { action: 'extract-foreground'; size: BackgroundEditSize }
+  | { action: 'generate-background'; size: BackgroundEditSize; backgroundPrompt: string }
+  | { action: 'replace-background'; editMaskDataUrl: string; backgroundPrompt: string }
+);
+
+const MAX_SOURCE_EDGE = 1600;
+const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
+const MODEL_DIMENSIONS: Record<BackgroundEditSize, readonly [number, number]> = {
+  '1024x1536': [1024, 1536],
+  '1536x1024': [1536, 1024],
+  '1024x1024': [1024, 1024],
+};
 const MAX_RESULT_EDGE = 2400;
 const MAX_RESULT_BYTES = 15 * 1024 * 1024;
 const ERROR_MESSAGES = new Map([
@@ -15,6 +42,10 @@ const ERROR_MESSAGES = new Map([
   ['mask_limit', 'Das Limit für KI-Hintergründe ist vorübergehend erreicht.'],
   ['forbidden', 'Du hast keine Berechtigung, Fotos in diesem Arbeitsbereich zu bearbeiten.'],
   ['invalid_image', 'Das Foto oder die Markierung konnte nicht verarbeitet werden.'],
+  [
+    'foreground_uncertain',
+    'Der Artikel konnte nicht eindeutig erkannt werden. Du kannst ihn markieren.',
+  ],
   ['provider_timeout', 'OpenAI hat zu lange gebraucht. Versuche es erneut.'],
   [
     'provider_access_denied',
@@ -35,6 +66,143 @@ function canvasContext(width: number, height: number, alpha = true): CanvasRende
   if (!context) throw new Error('Die Bildbearbeitung ist in diesem Browser nicht verfügbar.');
   context.imageSmoothingQuality = 'high';
   return context;
+}
+
+function toImageBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Das Foto konnte nicht verarbeitet werden.'));
+      },
+      type,
+      quality,
+    );
+  });
+}
+
+function readPhotoDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Das Originalfoto konnte nicht gelesen werden.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function hasTransparentPixels(context: CanvasRenderingContext2D): boolean {
+  const { width, height } = context.canvas;
+  const pixels = context.getImageData(0, 0, width, height).data;
+  for (let offset = 3; offset < pixels.length; offset += 4) {
+    if (pixels[offset]! < 255) return true;
+  }
+  return false;
+}
+
+async function canSendOriginalBytes(image: Blob): Promise<boolean> {
+  // Die Browser-Dekodierung wendet die EXIF-Ausrichtung auf JPEGs vor dem Kodieren an.
+  if (image.type === 'image/jpeg') return false;
+  if (image.type === 'image/webp') {
+    return image.size < 21 || !readWebpChunks(new Uint8Array(await image.arrayBuffer())).exif;
+  }
+  if (image.type !== 'image/png') return false;
+  if (image.size < 33) return true;
+  const png = new DataView(await image.arrayBuffer());
+  for (let offset = 8; offset + 12 <= png.byteLength;) {
+    const chunk = png.getUint32(offset + 4);
+    if (chunk === 0x65584966) return false; // eXIf
+    if (chunk === 0x49454e44) return true; // IEND
+    offset += 12 + png.getUint32(offset);
+  }
+  return true;
+}
+
+async function prepareAutomaticSource(
+  image: Blob,
+  signal?: AbortSignal,
+): Promise<{
+  request: { imageDataUrl: string; size: BackgroundEditSize };
+  frame?: AutomaticRelistPhotoFrame;
+}> {
+  const original = await createImageBitmap(image, { imageOrientation: 'from-image' });
+  try {
+    signal?.throwIfAborted();
+    const ratio = original.width / original.height;
+    const size = ratio > 1.22 ? '1536x1024' : ratio < 0.82 ? '1024x1536' : '1024x1024';
+    const [modelWidth, modelHeight] = MODEL_DIMENSIONS[size];
+    const frame = fitAutomaticRelistPhoto(original.width, original.height, modelWidth, modelHeight);
+    const frameWidth = frame?.frameWidth ?? original.width;
+    const frameHeight = frame?.frameHeight ?? original.height;
+    const edge = Math.max(frameWidth, frameHeight);
+    if (
+      !frame &&
+      edge <= MAX_SOURCE_EDGE &&
+      image.size <= MAX_SOURCE_BYTES &&
+      (await canSendOriginalBytes(image))
+    ) {
+      return { request: { imageDataUrl: await readPhotoDataUrl(image), size } };
+    }
+
+    let scale = Math.min(1, MAX_SOURCE_EDGE / edge);
+    for (;;) {
+      signal?.throwIfAborted();
+      const width = Math.max(1, Math.round(frameWidth * scale));
+      const height = Math.max(1, Math.round(frameHeight * scale));
+      const drawable = canvasContext(width, height);
+      if (frame) {
+        const x = Math.round(frame.x * scale);
+        const y = Math.round(frame.y * scale);
+        const photoWidth = Math.max(1, Math.round(frame.width * scale));
+        const photoHeight = Math.max(1, Math.round(frame.height * scale));
+        drawable.fillStyle = AUTOMATIC_RELIST_PHOTO_FRAME_COLOR;
+        drawable.fillRect(0, 0, width, height);
+        drawable.clearRect(x, y, photoWidth, photoHeight);
+        drawable.drawImage(original, x, y, photoWidth, photoHeight);
+      } else {
+        drawable.drawImage(original, 0, 0, width, height);
+      }
+      const hasTransparency = image.type !== 'image/jpeg' && hasTransparentPixels(drawable);
+      const lossless = frame || hasTransparency;
+      let resized = await toImageBlob(drawable.canvas, lossless ? 'image/png' : 'image/jpeg', 0.92);
+      if (lossless && !hasTransparency && resized.size > MAX_SOURCE_BYTES) {
+        resized = await toImageBlob(drawable.canvas, 'image/jpeg', 0.92);
+      }
+      if (resized.size <= MAX_SOURCE_BYTES) {
+        return {
+          request: { imageDataUrl: await readPhotoDataUrl(resized), size },
+          frame: frame ?? undefined,
+        };
+      }
+      if (width === 1 && height === 1) throw new Error('Das Originalfoto ist zu groß.');
+      scale *= 0.8;
+    }
+  } finally {
+    original.close();
+  }
+}
+
+async function checkAutomaticCutout(cutout: Blob, signal?: AbortSignal): Promise<void> {
+  const bitmap = await createImageBitmap(cutout);
+  try {
+    signal?.throwIfAborted();
+    const context = canvasContext(bitmap.width, bitmap.height);
+    context.drawImage(bitmap, 0, 0);
+    const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    const minimumCount = Math.ceil(
+      (pixels.length / 4) * AUTOMATIC_RELIST_MINIMUM_ALPHA_CLASS_RATIO,
+    );
+    let transparent = 0;
+    let opaque = 0;
+    for (let offset = 3; offset < pixels.length; offset += 4) {
+      const alpha = pixels[offset]!;
+      if (alpha <= AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD) transparent++;
+      if (alpha > AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD) opaque++;
+      if (transparent >= minimumCount && opaque >= minimumCount) return;
+    }
+    throw new Error('Der Artikel konnte nicht eindeutig erkannt werden. Du kannst ihn markieren.');
+  } finally {
+    bitmap.close();
+  }
 }
 
 async function encodeResult(canvas: HTMLCanvasElement): Promise<File> {
@@ -98,6 +266,30 @@ function restorePhotoForeground(
 export class VintedPhotoBackgroundEditService {
   private readonly supabase = inject(SupabaseService);
 
+  async generateAutomatically(
+    workspaceId: string,
+    image: Blob,
+    background: string,
+    signal?: AbortSignal,
+    onBackgroundStart?: () => void,
+  ): Promise<File> {
+    signal?.throwIfAborted();
+    await assertAutomaticRelistPhotoSupport(signal);
+    const { request, frame } = await prepareAutomaticSource(image, signal);
+    const cutout = await this.requestEdit(
+      { action: 'extract-foreground', workspaceId, ...request },
+      signal,
+    );
+    await checkAutomaticCutout(cutout, signal);
+    signal?.throwIfAborted();
+    onBackgroundStart?.();
+    const scene = await this.requestEdit(
+      { action: 'generate-background', workspaceId, backgroundPrompt: background, ...request },
+      signal,
+    );
+    return composeAutomaticRelistPhoto(image, cutout, scene, signal, frame);
+  }
+
   async generate(
     workspaceId: string,
     image: Blob,
@@ -130,43 +322,17 @@ export class VintedPhotoBackgroundEditService {
       }
       editMask.putImageData(mask, x, y);
 
-      const { data, error } = await this.supabase.client.functions.invoke<BackgroundEditResponse>(
-        'vinted-photo-background-mask',
-        {
-          body: {
+      const generated = await createImageBitmap(
+        await this.requestEdit(
+          {
             action: 'replace-background',
             workspaceId,
             imageDataUrl: source.canvas.toDataURL('image/png'),
             editMaskDataUrl: editMask.canvas.toDataURL('image/png'),
             backgroundPrompt: background,
           },
-          timeout: 135_000,
           signal,
-        },
-      );
-      signal?.throwIfAborted();
-      if (error) {
-        const details: unknown =
-          error.context instanceof Response
-            ? await error.context
-                .clone()
-                .json()
-                .catch(() => null)
-            : null;
-        const code =
-          details && typeof details === 'object' && 'error' in details ? details.error : null;
-        throw new Error(
-          (typeof code === 'string' && ERROR_MESSAGES.get(code)) ||
-            'Der KI-Hintergrund konnte nicht erstellt werden. Versuche es erneut.',
-        );
-      }
-      if (data?.imageMimeType !== 'image/png' || !data.imageBase64) {
-        throw new Error('OpenAI hat keine gültige Bildvorschau geliefert.');
-      }
-      const generated = await createImageBitmap(
-        new Blob([Uint8Array.from(atob(data.imageBase64), (char) => char.charCodeAt(0))], {
-          type: data.imageMimeType,
-        }),
+        ),
       );
       try {
         if (generated.width !== width || generated.height !== height) {
@@ -189,5 +355,35 @@ export class VintedPhotoBackgroundEditService {
     } finally {
       original.close();
     }
+  }
+
+  private async requestEdit(body: BackgroundEditRequest, signal?: AbortSignal): Promise<Blob> {
+    signal?.throwIfAborted();
+    const { data, error } = await this.supabase.client.functions.invoke<BackgroundEditResponse>(
+      'vinted-photo-background-mask',
+      { body, timeout: 135_000, signal },
+    );
+    signal?.throwIfAborted();
+    if (error) {
+      const details: unknown =
+        error.context instanceof Response
+          ? await error.context
+              .clone()
+              .json()
+              .catch(() => null)
+          : null;
+      const code =
+        details && typeof details === 'object' && 'error' in details ? details.error : null;
+      throw new Error(
+        (typeof code === 'string' && ERROR_MESSAGES.get(code)) ||
+          'Der KI-Hintergrund konnte nicht erstellt werden. Versuche es erneut.',
+      );
+    }
+    if (data?.imageMimeType !== 'image/png' || !data.imageBase64) {
+      throw new Error('OpenAI hat keine gültige Bildvorschau geliefert.');
+    }
+    return new Blob([Uint8Array.from(atob(data.imageBase64), (char) => char.charCodeAt(0))], {
+      type: data.imageMimeType,
+    });
   }
 }
