@@ -180,8 +180,11 @@ export class VintedListingDetailComponent {
   /** Die Inseratliste öffnet mit `?edit=1` direkt die Bearbeiten-Maske. */
   private readonly editRequested = computed(() => this.queryParams().get('edit') === '1');
   /** Bearbeiten wurde aus der Liste angefordert; bis die Maske offen ist, keine Detailansicht zeigen. */
-  readonly openingEdit = computed(() => this.editRequested() || this.preparingEdit());
-  private readonly preparingEdit = signal(false);
+  readonly openingEdit = computed(
+    () => this.editRequested() && (this.loading() || this.entry() !== null),
+  );
+  readonly editFromWardrobe = signal(false);
+  private preparingEditVersion: number | null = null;
   private readonly loadedEntry = signal<MarketplaceEntry | null>(null);
   private readonly loadedSelection = signal(-1);
   readonly entry = computed(() => {
@@ -439,24 +442,9 @@ export class VintedListingDetailComponent {
       untracked(() => void this.categoryFields.load(connectionId, categoryId));
     });
     effect(() => {
-      if (!this.editRequested() || this.loading() || !this.entry()) return;
-      untracked(() => {
-        this.preparingEdit.set(true);
-        // Parameter sofort entfernen, damit ein Neuladen die Maske nicht erneut öffnet.
-        void this.router.navigate([], {
-          relativeTo: this.route,
-          queryParams: { edit: null },
-          queryParamsHandling: 'merge',
-          replaceUrl: true,
-        });
-        const entry = this.entry();
-        void this.categoryFields
-          .load(this.connectionId(), entry?.listingContent?.categoryId)
-          .finally(() => {
-            if (this.entry() === entry) this.edit();
-            this.preparingEdit.set(false);
-          });
-      });
+      const entry = this.entry();
+      if (!this.editRequested() || this.loading() || this.editing() || !entry) return;
+      untracked(() => void this.openRequestedEdit(entry));
     });
     effect(() => {
       const snapshot = this.store.snapshot();
@@ -475,8 +463,31 @@ export class VintedListingDetailComponent {
     });
   }
 
+  private async openRequestedEdit(entry: MarketplaceEntry): Promise<void> {
+    const version = this.requestVersion;
+    if (this.preparingEditVersion === version) return;
+    this.preparingEditVersion = version;
+    await this.categoryFields
+      .load(this.connectionId(), entry.listingContent?.categoryId)
+      .catch(() => null);
+    if (this.preparingEditVersion === version) this.preparingEditVersion = null;
+    // Der Kontoabgleich kann das Objekt austauschen, während dasselbe Inserat geöffnet bleibt.
+    if (!this.isCurrent(version) || this.entry()?.id !== entry.id || !this.editRequested()) return;
+    this.edit();
+    if (!this.editing()) return;
+    this.editFromWardrobe.set(true);
+    // Erst verbrauchen, wenn die Maske geöffnet ist. Ein Neuladen zeigt wieder die Detailansicht.
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { edit: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   private reset(): void {
     this.requestVersion++;
+    this.editFromWardrobe.set(false);
     this.loadedEntry.set(null);
     this.selectedPhoto.set(null);
     this.description.set(null);
@@ -552,6 +563,10 @@ export class VintedListingDetailComponent {
   }
   cancelEdit(): void {
     if (this.busy()) return;
+    if (this.editFromWardrobe()) {
+      void this.router.navigate(['/marketplaces/vinted/listings']);
+      return;
+    }
     this.requestVersion++;
     this.editing.set(false);
     this.current.set(null);

@@ -76,6 +76,8 @@ export async function createVintedListingEditFormFixture(
      * Kennung und Kategorie, oder Fotos unter Adressen, die nicht zum Raster passen.
      */
     itemApi?: 'full' | 'reference' | 'foreign-photo-urls';
+    /** Die Inseratabfrage kann dieselben Fotos in einer anderen CDN-Variante liefern. */
+    itemPhotoUrls?: ReadonlyMap<string, string>;
     /** Vinted liefert den gespeicherten Titel normalisiert zurück, zum Beispiel ohne doppelte Leerzeichen. */
     itemApiTitle?: string;
     modernControls?: boolean;
@@ -183,7 +185,7 @@ export async function createVintedListingEditFormFixture(
           const address =
             options.itemApi === 'foreign-photo-urls'
               ? 'https://images1.vinted.net/other/' + index + '.webp'
-              : photoUrl;
+              : (options.itemPhotoUrls?.get(photoUrl) ?? photoUrl);
           return {
             id: photoIds.get(photoUrl),
             url: address.includes('?') ? address : address + '?s=fixture',
@@ -414,6 +416,7 @@ export async function createVintedListingEditFormFixture(
     readsDuringSave: () => readsDuringSave,
     writes: () => writes,
     state: () => state,
+    formLoads: () => formGeneration,
     /** Wie oft eine Auswahlliste der Maske geöffnet wurde. */
     listOpens: () => listOpens,
     /** Wie oft Vinteds Abfrage des Inserats aufgerufen wurde. */

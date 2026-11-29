@@ -63,18 +63,64 @@ function photoIdentity(address: string): string | null {
   return isPhotoUrl(address) ? (vintedListingPhotoAssetKey(address) ?? address) : null;
 }
 
+const galleryPhoto =
+  /^https:\/\/images[1-9][0-9]*\.vinted\.net\/t\/([A-Za-z0-9_-]{33})\/f800\/[a-f0-9]{8}\.jpeg(?:\?s=[a-fA-F0-9]{40})?$/;
+const editPhoto =
+  /^https:\/\/images[1-9][0-9]*\.vinted\.net\/tc\/([A-Za-z0-9_-]{33})\/f800\/[0-9]{10}\.webp\?s=[a-fA-F0-9]{40}$/;
+
+/** Der Kleiderschrank und die Maske liefern für dieselbe Datei zwei unterschiedlich benannte Ausgaben. */
+export function matchingVintedListingPhotoAliasFolder(left: string, right: string): string | null {
+  const folder = galleryPhoto.exec(left)?.[1];
+  if (folder) return editPhoto.exec(right)?.[1] === folder ? folder : null;
+  const editFolder = editPhoto.exec(left)?.[1];
+  return editFolder && galleryPhoto.exec(right)?.[1] === editFolder ? editFolder : null;
+}
+
+export function vintedListingPhotoFolder(address: string): string | null {
+  // Auch eine unbekannte Ausgabe im selben Ordner macht eine Aliaszuordnung mehrdeutig.
+  if (!isPhotoUrl(address)) return null;
+  return /^\/tc?\/([A-Za-z0-9_-]{33})\//.exec(new URL(address).pathname)?.[1] ?? null;
+}
+
+export function hasUniqueVintedListingPhotoFolder(
+  folder: string,
+  urls: readonly string[],
+): boolean {
+  return urls.filter((url) => vintedListingPhotoFolder(url) === folder).length === 1;
+}
+
 /** Verschiedene Ausgaben derselben Vinted-Fotos zählen nur in derselben eindeutigen Reihenfolge. */
 export function sameVintedListingPhotoAssets(
   left: readonly string[],
   right: readonly string[],
+  source: readonly string[] = right,
 ): boolean {
   if (left.length !== right.length) return false;
-  const identities = new Set<string>();
+  const leftIdentities = new Set<string>();
+  const rightIdentities = new Set<string>();
   return left.every((url, index) => {
-    const identity = photoIdentity(url);
-    if (!identity || identities.has(identity) || identity !== photoIdentity(right[index]!))
+    const other = right[index]!;
+    const leftIdentity = photoIdentity(url);
+    const rightIdentity = photoIdentity(other);
+    if (
+      !leftIdentity ||
+      !rightIdentity ||
+      leftIdentities.has(leftIdentity) ||
+      rightIdentities.has(rightIdentity)
+    )
       return false;
-    identities.add(identity);
+    if (leftIdentity !== rightIdentity) {
+      const folder = matchingVintedListingPhotoAliasFolder(url, other);
+      if (
+        !folder ||
+        !hasUniqueVintedListingPhotoFolder(folder, left) ||
+        !hasUniqueVintedListingPhotoFolder(folder, right) ||
+        (source !== right && !hasUniqueVintedListingPhotoFolder(folder, source))
+      )
+        return false;
+    }
+    leftIdentities.add(leftIdentity);
+    rightIdentities.add(rightIdentity);
     return true;
   });
 }
