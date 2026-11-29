@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Vinted-Inserate aus dem Kleiderschrank bearbeiten
+
+Der Editor öffnet sich auch bei einem parallel aktualisierten Kleiderschrank. Der Zurück-Pfeil führt bei diesem Einstieg wieder zum Kleiderschrank. Der lesende Live-Abgleich des EA7-Auftrags zeigte dieselben 13 Bilder in derselben Reihenfolge, mit JPEG-Dateinamen im Kleiderschrank und numerischen WebP-Dateinamen bei Vinted. Der Worker ordnet diese beiden Bildadressen über den eindeutigen Vinted-Bildordner zu und erkennt geänderte Reihenfolgen, Bilder und mehrdeutige Zuordnungen weiterhin.
+
 ## 2026-11-29 - Juna - KI-Hintergründe mit den Korrekturen zur Inseratbearbeitung zusammenführen
 
 Die gemeinsame Fassung erhält die Vinted-Fotozuordnung über wechselnde CDN-Adressen. Auch bei einem akzeptierten KI-Hintergrund folgt die Kennzeichnung der ausdrücklichen Auswahl für das aktuelle Relist-Inserat. Das Bearbeiten eines bestehenden Inserats behält seine bisherige Kennzeichnung.

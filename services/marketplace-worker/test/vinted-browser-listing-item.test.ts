@@ -109,6 +109,46 @@ test('maps grid photos to their ids only with matching count, order and address'
   );
 });
 
+test('maps public JPEG to signed WebP only for the same unambiguous photo folder', () => {
+  const firstFolder = 'fixture-first-photo'.padEnd(33, 'a');
+  const secondFolder = 'fixture-second-photo'.padEnd(33, 'b');
+  const gallery = (folder: string, name: string) =>
+    `https://images1.vinted.net/t/${folder}/f800/${name}.jpeg?s=${'b'.repeat(40)}`;
+  const grid = (folder: string, name: number) =>
+    `https://images1.vinted.net/tc/${folder}/f800/${name}.webp?s=${'a'.repeat(40)}`;
+  const gridPhotos = [grid(firstFolder, 1788288106), grid(secondFolder, 1788288107)];
+  const photos = [
+    { id: 7, urls: [gallery(firstFolder, '00000000')] },
+    { id: 8, urls: [gallery(secondFolder, '00000001')] },
+  ];
+  const editAliases = { allowEditAliases: true };
+  assert.equal(mapVintedListingPhotoIds(gridPhotos, photos), null);
+  assert.deepEqual(
+    [...(mapVintedListingPhotoIds(gridPhotos, photos, editAliases) ?? [])],
+    [
+      [gridPhotos[0], 7],
+      [gridPhotos[1], 8],
+    ],
+  );
+  assert.equal(mapVintedListingPhotoIds([...gridPhotos].reverse(), photos, editAliases), null);
+  assert.equal(
+    mapVintedListingPhotoIds(
+      [gridPhotos[0]!],
+      [{ id: 7, urls: [grid(firstFolder, 1788288199)] }],
+      editAliases,
+    ),
+    null,
+  );
+  assert.equal(
+    mapVintedListingPhotoIds(
+      [gridPhotos[0]!, grid(firstFolder, 1788288107)],
+      [photos[0]!, { id: 8, urls: [gallery(firstFolder, '00000001')] }],
+      editAliases,
+    ),
+    null,
+  );
+});
+
 test('retains the native accessory department and rejects ambiguous target groups', async () => {
   const scarf = {
     ...item,

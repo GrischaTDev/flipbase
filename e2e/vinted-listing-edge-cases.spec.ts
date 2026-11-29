@@ -1629,10 +1629,27 @@ for (const width of [1440, 390]) {
         }
         return route.fulfill({ json: { status: saves.length === 3 ? 'conflict' : 'confirmed' } });
       });
-      await page.goto(detailPath);
+      await page.goto('/marketplaces/vinted/listings');
+      const wardrobe = page.locator('app-vinted-listings');
+      const editFromWardrobe = wardrobe.getByRole('button', {
+        name: 'Meine Schuhe bearbeiten',
+        exact: true,
+      });
       const detail = page.locator('app-vinted-listing-detail');
-      await detail.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-      await expect(detail.getByRole('heading', { name: 'Inserat bearbeiten' })).toBeVisible();
+      const editorHeading = detail.getByRole('heading', {
+        name: 'Inserat bearbeiten',
+        exact: true,
+      });
+      await editFromWardrobe.click();
+      await expect(editorHeading).toBeVisible();
+      await detail.getByRole('button', { name: 'Zurück zum Kleiderschrank', exact: true }).click();
+      await expect(page).toHaveURL('/marketplaces/vinted/listings');
+      await expect(
+        page.getByRole('heading', { name: 'Kleiderschrank', exact: true }),
+      ).toBeVisible();
+
+      await editFromWardrobe.click();
+      await expect(editorHeading).toBeVisible();
       expect(reads).toEqual([]);
       await expect(detail.getByRole('textbox', { name: 'Titel' })).toHaveValue('Meine Schuhe');
       await expect(detail.getByLabel('Verkaufspreis')).toHaveValue('20,50');

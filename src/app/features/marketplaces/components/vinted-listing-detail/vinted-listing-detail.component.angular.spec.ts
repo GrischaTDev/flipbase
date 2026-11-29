@@ -416,22 +416,37 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.form.controls.description.value).toBe('Gespeichert');
     expect(component.form.controls.title.value).toBe('a');
   });
-  it('öffnet die Bearbeitung direkt aus der Inseratliste und nur einmal', async () => {
+  it('öffnet den Editor trotz nachgeladener Inseratdaten und Kontoabgleich aus dem Kleiderschrank', async () => {
     const listing = listingCurrentContentFixture();
-    const { component, store } = setup(
-      [{ ...entry('a', 'Gespeichert'), listingContent: listing.content }],
-      { edit: '1' },
-    );
+    const item = { ...entry('a', 'Gespeichert'), listingContent: listing.content };
+    const refreshedItem = { ...item, title: 'Titel aus dem Kontoabgleich' };
+    const { component, store } = setup([], { edit: '1' });
+    store.readPublication.mockResolvedValueOnce(item);
+    let finishFields!: (fields: null) => void;
+    const pendingFields = new Promise<null>((resolve) => (finishFields = resolve));
+    vi.spyOn(TestBed.inject(VintedCategoryFieldStore), 'load').mockReturnValue(pendingFields);
+
     await settle();
+    expect(component.openingEdit()).toBe(true);
+    store.snapshot.update((snapshot) => ({
+      ...snapshot,
+      publications: { items: [refreshedItem], total: 1, nextCursor: null },
+    }));
+    await settle();
+    expect(component.entry()).toBe(refreshedItem);
+    finishFields(null);
+    await settle();
+
     expect(component.editing()).toBe(true);
+    expect(component.form.controls.title.value).toBe(refreshedItem.title);
     expect(store.readListingEdit).not.toHaveBeenCalled();
-    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+    const navigate = TestBed.inject(Router).navigate;
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
       [],
       expect.objectContaining({ queryParams: { edit: null }, replaceUrl: true }),
     );
     component.cancelEdit();
-    await settle();
-    expect(component.editing()).toBe(false);
+    expect(navigate).toHaveBeenLastCalledWith(['/marketplaces/vinted/listings']);
   });
   it('zeigt die Beschreibung ohne Aufklappen', async () => {
     setup([entry('a', 'Immer sichtbarer Text')]);

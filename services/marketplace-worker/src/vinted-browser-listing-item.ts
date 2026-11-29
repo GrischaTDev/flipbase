@@ -1,6 +1,11 @@
 import type { Page } from 'playwright';
 import type { VintedListingContent } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { vintedListingPhotoAssetKey } from './vinted-listing-contracts.ts';
+import {
+  hasUniqueVintedListingPhotoFolder,
+  matchingVintedListingPhotoAliasFolder,
+  vintedListingPhotoFolder,
+} from './vinted-browser-listing-photo-order.ts';
 
 /** Ein Foto des Inserats mit allen Adressen, unter denen Vinted es ausliefert. */
 export interface VintedListingItemPhoto {
@@ -309,6 +314,7 @@ const withoutQuery = (address: string): string => {
 export function mapVintedListingPhotoIds(
   gridUrls: readonly string[],
   photos: readonly VintedListingItemPhoto[],
+  { allowEditAliases = false }: { allowEditAliases?: boolean } = {},
 ): ReadonlyMap<string, number> | null {
   if (gridUrls.length !== photos.length) return null;
   const ids = new Map<string, number>();
@@ -318,16 +324,28 @@ export function mapVintedListingPhotoIds(
     const wanted = withoutQuery(url);
     const asset = vintedListingPhotoAssetKey(url);
     const key = asset ?? wanted;
+    if (!wanted || seen.has(key)) return null;
     if (
-      !wanted ||
-      seen.has(key) ||
       !photo.urls.some(
         (candidate) =>
           withoutQuery(candidate) === wanted ||
           (asset !== null && vintedListingPhotoAssetKey(candidate) === asset),
       )
-    )
-      return null;
+    ) {
+      const folder = allowEditAliases
+        ? photo.urls
+            .map((candidate) => matchingVintedListingPhotoAliasFolder(url, candidate))
+            .find((value) => value !== null)
+        : null;
+      if (
+        !folder ||
+        !hasUniqueVintedListingPhotoFolder(folder, gridUrls) ||
+        photos.filter((itemPhoto) =>
+          itemPhoto.urls.some((candidate) => vintedListingPhotoFolder(candidate) === folder),
+        ).length !== 1
+      )
+        return null;
+    }
     seen.add(key);
     ids.set(url, photo.id);
   }

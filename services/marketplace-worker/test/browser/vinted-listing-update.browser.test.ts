@@ -368,34 +368,42 @@ test('removes and reorders photos before saving and confirms the new order after
 });
 
 test('removes only the selected photo when the edit grid supplies signed CDN variants', async () => {
-  const storedPhotos = Array.from({ length: 13 }, (_, index) => {
-    const filename = index.toString(16).padStart(8, '0') + '.jpeg';
-    return `https://images1.vinted.net/t/fixture${index}/f800/${filename}`;
-  });
-  const gridPhotos = storedPhotos.map(
-    (url) => url.replace('/t/', '/tc/').replace('/f800/', '/310x430/') + '?s=' + 'a'.repeat(40),
+  const folders = Array.from({ length: 13 }, (_, index) =>
+    `fixture-photo-${index}`.padEnd(33, 'a'),
   );
-  const removedIndex = 5;
+  const gridPhotos = folders.map(
+    (folder) => `https://images1.vinted.net/tc/${folder}/f800/1795851000.webp?s=${'a'.repeat(40)}`,
+  );
+  const storedPhotos = folders.map((folder, index) => {
+    const filename = index.toString(16).padStart(8, '0') + '.jpeg';
+    return `https://images1.vinted.net/t/${folder}/f800/${filename}?s=${'b'.repeat(40)}`;
+  });
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
     const fixture = await createVintedListingEditFormFixture(page, {
+      itemPhotoUrls: new Map(gridPhotos.map((url, index) => [url, storedPhotos[index]!])),
+      saveApi: 'saved',
+      staleItemReads: true,
+      noSaveNavigation: true,
       state: { photos: gridPhotos },
     });
     const original = fixture.state();
     assert.equal(
       await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
         base: storedPhotos,
-        desired: storedPhotos.filter((_, index) => index !== removedIndex),
+        desired: storedPhotos.slice(1),
       }),
       'confirmed',
     );
     assert.equal(fixture.saves(), 1);
     assert.equal(fixture.writes(), 1);
     assert.equal(fixture.listOpens(), 0);
+    // Die lesende API liefert noch den früheren Stand. Bestätigt wird mit der PUT-Antwort.
+    assert.equal(fixture.formLoads(), 1);
     assert.deepEqual(fixture.state(), {
       ...original,
-      photos: gridPhotos.filter((_, index) => index !== removedIndex),
+      photos: gridPhotos.slice(1),
     });
   } finally {
     await browser.close();
@@ -478,6 +486,7 @@ test('does not touch photos that changed at Vinted since they were read', async 
       [first, third],
       [second, first, third],
       [first, second.replace('/fixtureB/', '/differentAsset/'), third],
+      [first, second.replace('1788288107.webp', '1788288199.webp'), third],
     ]) {
       const page = await browser.newPage();
       const fixture = await createVintedListingEditFormFixture(page, { state: { photos } });
@@ -491,6 +500,35 @@ test('does not touch photos that changed at Vinted since they were read', async 
       assert.equal(fixture.writes(), 0);
       assert.deepEqual(fixture.state().photos, photos);
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('refuses to remove a photo when the CDN variants share a repeated folder', async () => {
+  const folder = 'fixture-ambiguous-photo-folder'.padEnd(33, 'a');
+  const signature = 'b'.repeat(40);
+  const storedPhotos = ['00000000', '00000001'].map(
+    (name) => `https://images1.vinted.net/t/${folder}/f800/${name}.jpeg`,
+  );
+  const gridPhotos = [1788288106, 1788288107].map(
+    (name) => `https://images1.vinted.net/tc/${folder}/f800/${name}.webp?s=${signature}`,
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const fixture = await createVintedListingEditFormFixture(page, {
+      state: { photos: gridPhotos },
+    });
+    assert.equal(
+      await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
+        base: storedPhotos,
+        desired: storedPhotos.slice(1),
+      }),
+      'conflict',
+    );
+    assert.equal(fixture.writes(), 0);
+    assert.deepEqual(fixture.state().photos, gridPhotos);
   } finally {
     await browser.close();
   }

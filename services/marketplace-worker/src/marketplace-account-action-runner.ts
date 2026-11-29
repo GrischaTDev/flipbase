@@ -929,7 +929,7 @@ export class MarketplaceAccountActionRunner {
             : parseVintedListingPhotoArrangement(payload.photos);
         if (
           sameJson(current.content, parseVintedListingEditContent(payload.content)) &&
-          (!photos || sameVintedListingPhotoAssets(current.photoUrls, photos.desired))
+          (!photos || sameVintedListingPhotoAssets(current.photoUrls, photos.desired, photos.base))
         ) {
           resolution = 'succeeded';
           if (photos) confirmedPhotoUrls = current.photoUrls;
@@ -950,7 +950,11 @@ export class MarketplaceAccountActionRunner {
           if (
             sameJson(current.content, desired.content) &&
             (!desired.photos ||
-              sameVintedListingPhotoAssets(current.photoUrls, desired.photos.desired))
+              sameVintedListingPhotoAssets(
+                current.photoUrls,
+                desired.photos.desired,
+                desired.photos.base,
+              ))
           ) {
             resolution = 'succeeded';
             if (desired.photos) confirmedPhotoUrls = current.photoUrls;

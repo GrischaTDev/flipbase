@@ -265,7 +265,7 @@ export async function updateVintedListingContent(
       (saved) =>
         sameContent(saved.content, desired) &&
         (sameVintedListingPhotos(saved.photoUrls, desiredPhotos) ||
-          sameVintedListingPhotoAssets(saved.photoUrls, desiredPhotos)) &&
+          sameVintedListingPhotoAssets(saved.photoUrls, desiredPhotos, photos?.base)) &&
         saved.aiPhoto === aiPhoto,
       // Die Maske ist nur der letzte Rückfall nach Antwort und Nachlesen.
       Math.min(confirmationTimeoutMs, 30_000),
@@ -348,7 +348,9 @@ export async function updateVintedListingContent(
       ? resolveVintedListingPhotoOrder(photos, form.photoUrls)
       : form.photoUrls;
     if (!desiredPhotos) return null;
-    const photoIds = mapVintedListingPhotoIds(form.photoUrls, item.photos);
+    const photoIds = mapVintedListingPhotoIds(form.photoUrls, item.photos, {
+      allowEditAliases: photosChanged,
+    });
     if (photosChanged && !photoIds) return null;
     const changed = new Set<string>();
     if (desired.title !== base.title) changed.add('title');
