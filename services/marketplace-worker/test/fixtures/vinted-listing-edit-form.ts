@@ -55,7 +55,7 @@ const euSizes = [
 
 /** Synthetische Bearbeitungsmaske mit eigenem Speicherstand; keine Anfrage verlässt den Test. */
 export async function createVintedListingEditFormFixture(
-  page: Pick<Page, 'route'>,
+  page: Pick<Page, 'route'> & Partial<Pick<Page, 'context'>>,
   options: {
     categoryChange?: boolean;
     foreign?: boolean;
@@ -87,9 +87,9 @@ export async function createVintedListingEditFormFixture(
     sizeGroups?: boolean;
     /**
      * Die Maske speichert wie Vinted über PUT an die Inseratschnittstelle. `saved` antwortet mit
-     * dem gespeicherten Inserat, `rejected` mit einem Fehlerstatus ohne Speichern.
+     * dem gespeicherten Inserat, `acknowledged` ohne Artikeldaten und `rejected` mit einem Fehlerstatus.
      */
-    saveApi?: 'saved' | 'rejected';
+    saveApi?: 'saved' | 'acknowledged' | 'rejected';
     /** Vinteds lesende Abfrage zeigt weiter den Stand vor dem Speichern (verzögerter Lesestand). */
     staleItemReads?: boolean;
   } = {},
@@ -197,7 +197,7 @@ export async function createVintedListingEditFormFixture(
       },
     };
   };
-  await page.route('**/*', async (route) => {
+  await (page.context?.() ?? page).route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/v2/users/current')
       return route.fulfill({
@@ -214,6 +214,7 @@ export async function createVintedListingEditFormFixture(
       if (options.saveApi === 'rejected')
         return route.fulfill({ status: 422, json: { code: 99, message: 'invalid' } });
       if (!options.ignoreSave) state = JSON.parse(route.request().postData()!) as EditFormState;
+      if (options.saveApi === 'acknowledged') return route.fulfill({ status: 204 });
       return route.fulfill({ json: itemBody(state) });
     }
     if (url.pathname === '/api/v2/item_upload/items/98765') {

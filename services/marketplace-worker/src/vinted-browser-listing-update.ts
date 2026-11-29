@@ -16,6 +16,7 @@ import {
   parseVintedListingPriceCents,
   readLoadedVintedListingPhotos,
   readOpenVintedListingContent,
+  readVintedListingCurrentContent,
   readVintedListingItemReference,
 } from './vinted-browser-listing-content.ts';
 import {
@@ -256,16 +257,21 @@ export async function updateVintedListingContent(
     return save;
   };
   const confirmByForm = (desiredPhotos: readonly string[], aiPhoto: boolean) =>
-    // Der Beleg bleibt auch nach einem späteren Widerruf lesbar; er löst keine weitere Aktion aus.
+    // Wie bei der späteren Nachprüfung wird der gespeicherte Stand in einer neuen Seite gelesen.
     confirmVintedEdit(
-      async () => {
-        await open();
-        return readOpenVintedListingContent(page, accountId, externalId, identify);
-      },
+      async () =>
+        readVintedListingCurrentContent(
+          await page.context().newPage(),
+          accountId,
+          externalId,
+          authorize,
+        ),
       (saved) =>
         sameContent(saved.content, desired) &&
         (sameVintedListingPhotos(saved.photoUrls, desiredPhotos) ||
-          sameVintedListingPhotoAssets(saved.photoUrls, desiredPhotos, photos?.base)) &&
+          sameVintedListingPhotoAssets(saved.photoUrls, desiredPhotos, photos?.base) ||
+          (!!photos &&
+            sameVintedListingPhotoAssets(saved.photoUrls, photos.desired, photos.base))) &&
         saved.aiPhoto === aiPhoto,
       // Die Maske ist nur der letzte Rückfall nach Antwort und Nachlesen.
       Math.min(confirmationTimeoutMs, 30_000),
