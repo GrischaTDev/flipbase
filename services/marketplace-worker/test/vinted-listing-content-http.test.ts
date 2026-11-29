@@ -272,7 +272,7 @@ async function fixture(
     listingPhotos: options.listingPhotos,
     listingCache: options.listingCache ?? {
       save: async () => true,
-      saveContent: async (scope, id, externalId, content) => {
+      saveContent: async (scope, id, externalId, content, photoUrls) => {
         targets.push([
           'cached-content',
           scope.workspaceId,
@@ -280,6 +280,7 @@ async function fixture(
           id,
           externalId,
           content,
+          ...(photoUrls ? [photoUrls] : []),
         ]);
         return true;
       },
@@ -747,6 +748,10 @@ test('content HTTP save passes a photo arrangement on and rejects anything but k
       f.targets.some(
         (target) => JSON.stringify(target) === JSON.stringify(['photos', 2, [photoB]]),
       ),
+    );
+    assert.deepEqual(
+      f.targets.find((target) => Array.isArray(target) && target[0] === 'cached-content'),
+      ['cached-content', workspaceId, connectionId, entryId, '98765', base, [photoB]],
     );
     for (const photos of [
       { base: [photoA], desired: [photoB] },

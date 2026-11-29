@@ -323,6 +323,7 @@ export async function updateVintedListingContent(
   const extrasChanged =
     JSON.stringify(vintedListingExtraAttributes(desired.attributes)) !==
     JSON.stringify(vintedListingExtraAttributes(base.attributes));
+  const photosChanged = !!photos && !sameVintedListingPhotos(photos.base, photos.desired);
   const saveWithoutChoiceLists = async (): Promise<VintedEditResult | null> => {
     if (
       desired.categoryId !== base.categoryId ||
@@ -345,7 +346,6 @@ export async function updateVintedListingContent(
     )
       return null;
     const desiredPhotos = photos?.desired ?? form.photoUrls;
-    const photosChanged = !sameVintedListingPhotos(form.photoUrls, desiredPhotos);
     const photoIds = mapVintedListingPhotoIds(form.photoUrls, item.photos);
     if (photosChanged && !photoIds) return null;
     const changed = new Set<string>();
@@ -428,8 +428,9 @@ export async function updateVintedListingContent(
       const savedMatches = (saved: VintedListingItem) =>
         sameContent(itemContent(saved), desired) &&
         saved.photos.length === desiredPhotos.length &&
-        (!expectedPhotoIds ||
-          saved.photos.every((photo, index) => photo.id === expectedPhotoIds[index]));
+        (expectedPhotoIds
+          ? saved.photos.every((photo, index) => photo.id === expectedPhotoIds[index])
+          : !photosChanged || mapVintedListingPhotoIds(desiredPhotos, saved.photos) !== null);
       const { status, evidence } = await confirmVintedSave({
         response: response.result,
         responseMatches: (item) => {
@@ -468,7 +469,6 @@ export async function updateVintedListingContent(
     // Fotos, die inzwischen bei Vinted geändert wurden, werden nicht überschrieben.
     if (photos && !sameVintedListingPhotos(current.photoUrls, photos.base)) return 'conflict';
     const desiredPhotos = photos?.desired ?? current.photoUrls;
-    const photosChanged = !sameVintedListingPhotos(current.photoUrls, desiredPhotos);
     if (current.bump) throw invalid();
     const categoryChanged = desired.categoryId !== current.content.categoryId;
     let schema = current.schema;

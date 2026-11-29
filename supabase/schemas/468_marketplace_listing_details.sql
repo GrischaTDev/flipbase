@@ -2,7 +2,7 @@
 -- Betroffen: marketplace_account_entries.body für Vinted-Inserate.
 create or replace function public.marketplace_cache_listing_content(
   p_workspace_id uuid, p_connection_id uuid, p_entry_id uuid,
-  p_external_id text, p_content jsonb
+  p_external_id text, p_content jsonb, p_photo_urls text[] default null
 )
 returns boolean language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -11,6 +11,14 @@ declare
   v_keep_size boolean := false;
 begin
   if p_content is null or not public.marketplace_listing_content_valid(p_content) then
+    return false;
+  end if;
+  if p_photo_urls is not null and (
+    cardinality(p_photo_urls) not between 1 and 20 or exists (
+      select 1 from unnest(p_photo_urls) as photo(url)
+      where url is null or length(url) > 2000 or url !~ '^https://images[0-9]*\.vinted\.net/'
+    ) or (select count(distinct url) from unnest(p_photo_urls) as photo(url)) <> cardinality(p_photo_urls)
+  ) then
     return false;
   end if;
   -- Liefert Vinteds Formular kein Größenfeld (etwa bei älteren kombinierten Größen), kommt der
@@ -49,7 +57,9 @@ begin
     'size', coalesce(nullif(v_content->>'sizeLabel', ''),
       case when v_keep_size then e.body->>'size' end),
     'status', nullif(p_content->>'conditionLabel', '')
-  ), observed_at = clock_timestamp()
+  ) || case when p_photo_urls is null then '{}'::jsonb else jsonb_build_object(
+    'imageUrl', p_photo_urls[1], 'imageUrls', p_photo_urls, 'listingPhotosEdited', true
+  ) end, observed_at = clock_timestamp()
   where e.workspace_id = p_workspace_id and e.connection_id = p_connection_id
     and e.id = p_entry_id and e.kind = 'publication' and e.external_id = p_external_id
     and exists(select 1 from public.marketplace_connections c
@@ -57,7 +67,7 @@ begin
   return found;
 end;
 $$;
-revoke all on function public.marketplace_cache_listing_content(uuid, uuid, uuid, text, jsonb)
+revoke all on function public.marketplace_cache_listing_content(uuid, uuid, uuid, text, jsonb, text[])
 from public, anon, authenticated;
-grant execute on function public.marketplace_cache_listing_content(uuid, uuid, uuid, text, jsonb)
+grant execute on function public.marketplace_cache_listing_content(uuid, uuid, uuid, text, jsonb, text[])
 to service_role;

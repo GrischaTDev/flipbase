@@ -12,6 +12,7 @@ export type VintedListingIntentFields = Record<
   string
 > & {
   accessory_department?: string;
+  categoryId?: string;
 };
 export declare function resolveVintedListingBasicEditIntent(
   intent: VintedListingEditIntent,

@@ -207,6 +207,7 @@ export function parseMarketplacePage(
           : 'EUR',
       status: text(item['status']),
       imageUrl: imageUrl(item['imageUrl']),
+      ...(item['listingPhotosEdited'] === true ? { listingPhotosEdited: true } : {}),
       ...(Array.isArray(item['imageUrls'])
         ? {
             imageUrls: item['imageUrls']

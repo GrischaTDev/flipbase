@@ -279,7 +279,7 @@ test('isolated browser waits for durable before-write acknowledgement and never 
   assert.equal(writes, 1);
 });
 
-test('compound edits accept a full category schema above 16 KiB and reject oversized bodies before admission', async () => {
+test('admits the listing editor payload for removing one photo and rejects oversized bodies', async () => {
   const { store } = fixture();
   const snapshot = listingCurrentContentFixture();
   const sizes = snapshot.schema.fields.find((field) => field.field === 'size')!;
@@ -294,6 +294,8 @@ test('compound edits accept a full category schema above 16 KiB and reject overs
     title: 'Meine Schuhe',
     description: 'Sehr gut erhalten.',
     price: '20.50',
+    categoryId: String(snapshot.content.categoryId),
+    accessory_department: '',
     brand: '254956',
     size: '607',
     condition: '2',
@@ -301,7 +303,8 @@ test('compound edits accept a full category schema above 16 KiB and reject overs
     color: 'Blau · Gelb',
     material: 'Acryl',
   };
-  const body = JSON.stringify({
+  const photos = { base: snapshot.photoUrls, desired: snapshot.photoUrls.slice(1) };
+  const request = {
     workspaceId,
     connectionId,
     requestId: entryId,
@@ -310,16 +313,18 @@ test('compound edits accept a full category schema above 16 KiB and reject overs
       base: snapshot,
       fields,
       initialFields: fields,
-      categoryEdit: snapshot,
+      categoryEdit: null,
       extras: null,
-      photos: null,
+      photos,
     },
-  });
+  };
+  const body = JSON.stringify(request);
   assert.ok(Buffer.byteLength(body) > 16 * 1024);
   let admissions = 0;
-  store.enqueue = async (_scope, id, kind) => {
+  store.enqueue = async (_scope, id, kind, payload) => {
     admissions++;
     assert.equal(kind, 'listing_edit_intent');
+    assert.deepEqual(payload, { entryId, intent: request.intent });
     return { action: { id, state: 'queued', version: 1 } };
   };
   const server = new MarketplaceBrowserHttpApi({
@@ -477,6 +482,68 @@ test('unknown deletion is reconciled by read only evidence without another delet
   );
 });
 
+for (const status of ['confirmed', 'unconfirmed'] as const)
+  test(`photo removal updates the listing cache only after Vinted confirmation: ${status}`, async () => {
+    const base = { ...listingCurrentContentFixture(), externalId: '456' };
+    const photos = { base: base.photoUrls, desired: base.photoUrls.slice(1) };
+    const fields = {
+      title: base.content.title,
+      description: base.content.description,
+      price: '20,50',
+      categoryId: String(base.content.categoryId),
+      brand: '254956',
+      size: '607',
+      condition: '2',
+      package: '2',
+      color: 'Blau · Gelb',
+      material: 'Acryl',
+    };
+    const { claim, store, calls } = fixture('listing_edit_intent', {
+      entryId,
+      intent: { base, fields, initialFields: fields, categoryEdit: null, extras: null, photos },
+    });
+    const persisted: Record<string, unknown>[] = [];
+    const runner = new MarketplaceAccountActionRunner({
+      url: 'https://db.example',
+      serviceRoleKey: 'server',
+      publishableKey: 'public',
+      store,
+      fetch: async (_input, init) => {
+        persisted.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return Response.json(true);
+      },
+      broker: {
+        open: async () => sessionId,
+        run: async (_scope, _id, operation) =>
+          operation({
+            version: () => '',
+            readListingContent: async () => base,
+            updateListingContent: async (
+              _account,
+              _item,
+              _base,
+              _desired,
+              authorize,
+              arrangement,
+            ) => {
+              assert.deepEqual(arrangement, photos);
+              await beforeVintedWrite(authorize);
+              return status;
+            },
+          }),
+        close: async () => undefined,
+        discardUnstartedAction: async () => undefined,
+      },
+    });
+    await runner.run(claim);
+    assert.equal(
+      calls.at(-1)?.body.p_state,
+      status === 'confirmed' ? 'succeeded' : 'outcome_unknown',
+    );
+    assert.equal(persisted.length, status === 'confirmed' ? 1 : 0);
+    if (status === 'confirmed') assert.deepEqual(persisted[0]?.p_photo_urls, photos.desired);
+  });
+
 for (const kind of [
   'price_save',
   'listing_content_save',
@@ -493,6 +560,7 @@ for (const kind of [
       body: null,
     };
     const current = { ...listingCurrentContentFixture(), externalId: '456' };
+    const photos = { base: current.photoUrls, desired: current.photoUrls.slice(1) };
     const profile = {
       about: 'Neu',
       city: 'Berlin',
@@ -507,7 +575,7 @@ for (const kind of [
       kind === 'price_save'
         ? { entryId, priceCents: current.content.priceCents }
         : kind === 'listing_content_save'
-          ? { entryId, content: current.content }
+          ? { entryId, content: current.content, photos }
           : kind === 'profile_edit_save'
             ? { about: 'Neu' }
             : {
@@ -544,7 +612,9 @@ for (const kind of [
             readListingContent: async (account, external) => {
               assert.equal(account, '123');
               assert.equal(external, '456');
-              return current;
+              return kind === 'listing_content_save'
+                ? { ...current, photoUrls: photos.desired }
+                : current;
             },
             readProfileAbout: async () => 'Neu',
             readProfileDetails: async () => profile,
@@ -555,6 +625,10 @@ for (const kind of [
     });
     await runner.run(claim);
     assert.equal(persisted.length, 1);
+    assert.deepEqual(
+      persisted[0]?.p_photo_urls,
+      kind === 'listing_content_save' ? photos.desired : undefined,
+    );
     assert.equal((calls.at(-1)?.body.p_result as Record<string, unknown>).resolution, 'succeeded');
     const replay = (calls.at(-1)?.body.p_result as Record<string, unknown>)
       .providerResult as Record<string, unknown>;

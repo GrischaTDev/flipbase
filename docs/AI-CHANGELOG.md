@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Fotos bestehender Vinted-Inserate speichern
+
+Der Speicherdienst akzeptiert die Kategorieangabe des Formulars und nimmt Fotoänderungen als laufende Aktion an. Eine Ablehnung vor Auftragsbeginn erhält eine eigene Meldung. Nach Bestätigung durch Vinted zeigt Flipbase die aktuelle Bilderliste und behält die gesicherten Originale für spätere Relists.
+
 ## 2026-11-27 - Juna - Vinted-Feed: Start ungültiger Quellen, Live-Filter-Limit, Viewport-Sperre und Pausenansicht korrigieren
 
 **Befund aus Live-Prüfung:**

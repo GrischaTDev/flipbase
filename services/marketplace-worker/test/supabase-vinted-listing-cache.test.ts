@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import { SupabaseVintedListingCache } from '../src/supabase-vinted-listing-cache.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
 
-test('confirmed content stores all article details using the account-bound server RPC', async () => {
-  const content = listingCurrentContentFixture().content;
+test('confirmed content and optional photos use the account-bound server RPC', async () => {
+  const { content, photoUrls } = listingCurrentContentFixture();
+  const remainingPhotos = photoUrls.slice(1);
   let calls = 0;
   const cache = new SupabaseVintedListingCache({
     url: 'https://db.example.test',
@@ -21,6 +22,7 @@ test('confirmed content stores all article details using the account-bound serve
         p_entry_id: 'entry',
         p_external_id: '98765',
         p_content: content,
+        ...(calls === 2 ? { p_photo_urls: remainingPhotos } : {}),
       });
       assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer server-key');
       return Response.json(true);
@@ -33,10 +35,11 @@ test('confirmed content stores all article details using the account-bound serve
     userAccessToken: 'user-token',
   };
   assert.equal(await cache.saveContent(scope, 'entry', '98765', content), true);
+  assert.equal(await cache.saveContent(scope, 'entry', '98765', content, remainingPhotos), true);
   await assert.rejects(
     cache.saveContent(scope, 'entry', '98765', { ...content, categoryId: null }),
   );
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
 });
 
 test('Inseratcache übergibt nur das gebundene Konto und die bestätigten Felder', async () => {

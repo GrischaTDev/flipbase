@@ -169,7 +169,11 @@ function setup(
   query: Record<string, string> = {},
   source?: VintedListingEditorSource,
   realRelisting = false,
-  options: { render?: boolean; favoriteDiscount?: ListingFavoriteDiscount } = {},
+  options: {
+    render?: boolean;
+    favoriteDiscount?: ListingFavoriteDiscount;
+    originalPhotos?: Awaited<ReturnType<VintedListingOriginalPhotoService['read']>>;
+  } = {},
 ) {
   const startRelisting = vi.fn().mockResolvedValue(undefined);
   const snapshot = signal<MarketplaceSnapshot | null>(null);
@@ -293,7 +297,7 @@ function setup(
       },
       {
         provide: VintedListingOriginalPhotoService,
-        useValue: { read: vi.fn().mockResolvedValue(null) },
+        useValue: { read: vi.fn().mockResolvedValue(options.originalPhotos ?? null) },
       },
       {
         provide: VintedSoldItemCopyService,
@@ -736,6 +740,51 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     expect(f.create).not.toHaveBeenCalled();
     expect(f.save).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'verwendet nach einer Galerieänderung die Originalreihenfolge, falls Originale gespeichert sind: %s',
+    async (hasOriginals) => {
+      const base = localRelisting();
+      const providerPhoto = 'https://images1.vinted.net/remaining.jpg';
+      const originalPhotos = [
+        'https://storage.example.test/original-a.jpg',
+        'https://storage.example.test/original-b.jpg',
+      ];
+      const f = setup(
+        {},
+        {
+          ...base,
+          entry: {
+            ...base.entry,
+            listingPhotosEdited: true,
+            imageUrl: providerPhoto,
+            imageUrls: [providerPhoto],
+          },
+        },
+        false,
+        {
+          originalPhotos: hasOriginals
+            ? originalPhotos.map((previewUrl, index) => ({
+                key: String(index + 1),
+                storagePath: `originals/${index + 1}.jpg`,
+                fileName: `original-${index + 1}.jpg`,
+                previewUrl,
+                file: null,
+              }))
+            : null,
+        },
+      );
+      await settle();
+      expect(TestBed.inject(VintedListingOriginalPhotoService).read).toHaveBeenCalledWith(
+        { workspaceId: 'workspace-a', connectionId: 'account-a' },
+        '98765',
+      );
+      expect(f.component.images().map(({ previewUrl }) => previewUrl)).toEqual(
+        hasOriginals ? originalPhotos : [providerPhoto],
+      );
+      expect(f.readListingContent).not.toHaveBeenCalled();
+    },
+  );
 
   it('unterstützt globale und fotoindividuelle Bildbearbeitungen, 90°-Drehung, Spiegeln und gezieltes Zurücksetzen', async () => {
     const baseSource = localRelisting();
