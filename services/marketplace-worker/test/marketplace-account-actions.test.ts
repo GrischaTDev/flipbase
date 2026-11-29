@@ -282,6 +282,7 @@ test('isolated browser waits for durable before-write acknowledgement and never 
 test('admits the listing editor payload for removing one photo and rejects oversized bodies', async () => {
   const { store } = fixture();
   const snapshot = listingCurrentContentFixture();
+  const { aiPhoto: _schemaAiPhoto, ...schema } = snapshot.schema;
   const sizes = snapshot.schema.fields.find((field) => field.field === 'size')!;
   sizes.choices = Array.from({ length: 300 }, (_, index) => ({
     id: 1000 + index,
@@ -305,8 +306,8 @@ test('admits the listing editor payload for removing one photo and rejects overs
   };
   const photos = { base: snapshot.photoUrls, desired: snapshot.photoUrls.slice(1) };
   const base = {
-    content: { ...snapshot.content, aiPhoto: true },
-    schema: snapshot.schema,
+    content: snapshot.content,
+    schema,
     photoUrls: snapshot.photoUrls,
   };
   const categoryId = 5;
@@ -362,8 +363,10 @@ test('admits the listing editor payload for removing one photo and rejects overs
     ...request.intent,
     base: {
       ...base,
+      schema: { ...base.schema, aiPhoto: true },
       content: {
         ...base.content,
+        aiPhoto: true,
         attributes: { ...base.content.attributes, flipbaseListingForm: '1' },
       },
     },
@@ -384,6 +387,15 @@ test('admits the listing editor payload for removing one photo and rejects overs
       );
     assert.equal(
       (
+        await sendIntent({
+          ...categoryChange,
+          base: { ...base, schema: { ...base.schema, aiPhoto: 'false' } },
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
         await fetch(url, {
           method: 'POST',
           headers,
@@ -393,13 +405,17 @@ test('admits the listing editor payload for removing one photo and rejects overs
       413,
     );
     assert.deepEqual(admissions, [
-      { entryId, intent: { ...request.intent, base: { ...base, content: snapshot.content } } },
+      { entryId, intent: request.intent },
       {
         entryId,
         intent: {
           ...categoryChange,
-          base: { ...base, content: snapshot.content },
-          categoryEdit: { ...categoryEdit, content: categoryContent },
+          base,
+          categoryEdit: {
+            ...categoryEdit,
+            content: categoryContent,
+            schema: { ...schema, categoryId },
+          },
         },
       },
     ]);

@@ -1542,7 +1542,7 @@ for (const width of [1440, 390]) {
         text: 'Sehr gut erhalten.',
         textState: 'loaded',
         price: 20.5,
-        listingContent: listing.content,
+        listingContent: { ...listing.content, aiPhoto: true },
         imageUrls: displayedPhotos,
       });
       await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
@@ -1562,6 +1562,7 @@ for (const width of [1440, 390]) {
           intent: VintedListingEditIntent;
         };
         expect(request.requestId).toMatch(/^[a-f0-9-]{36}$/i);
+        expect(JSON.stringify(request)).not.toContain('"aiPhoto":');
         const admitted = validateAccountActionPayload('listing_edit_intent', {
           entryId: request.entryId,
           intent: request.intent,
@@ -1913,9 +1914,13 @@ for (const width of [390, 1440])
         await screenshot(page, `vinted-wardrobe-actions-${width}-${theme}`, wardrobe);
         await wardrobe.getByRole('button', { name: 'Meine Schuhe relisten', exact: true }).click();
         const editor = page.locator('app-vinted-listing-editor');
+        const aiPhoto = editor.getByRole('checkbox', {
+          name: 'Meine Fotos wurden mit KI erstellt oder verändert',
+        });
         await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
           'Meine Schuhe',
         );
+        await expect(aiPhoto).toHaveAttribute('aria-checked', 'false');
         await expect(editor.locator('app-card')).toHaveCount(0);
         await expect(
           editor.getByRole('region', { name: 'Bildbearbeitung', exact: true }),
@@ -2035,6 +2040,7 @@ for (const width of [390, 1440])
         await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
           listing.content.title,
         );
+        await expect(aiPhoto).toHaveAttribute('aria-checked', 'false');
         await expect(
           page
             .getByRole('dialog', { name: 'Als Vorlage für neues Inserat verwenden', exact: true })
@@ -2121,7 +2127,7 @@ for (const width of [390, 1440])
           connectionId: accountIds[0],
           relistExternalId: '98765',
           revision: 1,
-          content: { ...listing.content, aiPhoto: listing.aiPhoto },
+          content: { ...listing.content, aiPhoto: false },
           photoOptions: { resize: null, crops: {}, filter: 'darker', border: 'small' },
           images: [
             {
@@ -2388,6 +2394,8 @@ for (const width of [390, 1440])
         await page.getByRole('option', { name: 'Weicher', exact: true }).click();
         await editor.getByRole('combobox', { name: 'Weißer Rahmen', exact: true }).click();
         await page.getByRole('option', { name: 'Groß', exact: true }).click();
+        await expect(aiPhoto).toHaveAttribute('aria-checked', 'false');
+        await aiPhoto.click();
         await page
           .getByRole('dialog', { name: 'Geplantes Relisting', exact: true })
           .getByRole('button', { name: 'Änderungen speichern', exact: true })
@@ -2400,6 +2408,7 @@ for (const width of [390, 1440])
         expect(enqueues[0]).toMatchObject({
           p_draft_id: '20',
           p_replaces_job_id: '30',
+          p_ai_photo: true,
           p_delay_seconds: 0,
           p_time_zone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
         });
@@ -2634,7 +2643,6 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
           listing: {
             ...currentListing,
             externalAccountId: '100',
-            aiPhoto: false,
             content: {
               ...currentListing.content,
               attributes: {
@@ -2644,7 +2652,6 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
             },
             schema: {
               ...currentListing.schema,
-              aiPhoto: false,
               fields: [
                 ...currentListing.schema.fields,
                 {

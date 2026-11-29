@@ -230,17 +230,21 @@ function normalizeListingEditSnapshot(input: unknown): Record<string, unknown> |
   if (input === null) return null;
   const snapshot = actionRecord(input);
   const { aiPhoto, ...content } = actionRecord(snapshot.content);
+  const { aiPhoto: legacySchemaAiPhoto, ...schema } = actionRecord(snapshot.schema);
   const { flipbaseListingForm, ...attributes } = actionRecord(content.attributes);
   if (
     (aiPhoto !== undefined && typeof aiPhoto !== 'boolean') ||
     (flipbaseListingForm !== undefined && flipbaseListingForm !== '1')
   )
     throw new Error('Ungültiger gespeicherter Inseratstand');
-  // Beim Bearbeiten stammen die KI-Kennzeichnung und Anbietermerkmale aus dem frischen Formular.
+  // Bereits geöffnete Formulare können das alte Format senden. Der Auftrag speichert keine Kennzeichnung.
   const providerContent = parseVintedListingEditContent({ ...content, attributes });
-  parseVintedListingCategoryFields(snapshot.schema, providerContent.categoryId!);
+  parseVintedListingCategoryFields(
+    { ...schema, aiPhoto: legacySchemaAiPhoto ?? null },
+    providerContent.categoryId!,
+  );
   parseVintedListingPhotoArrangement({ base: snapshot.photoUrls, desired: snapshot.photoUrls });
-  return { ...snapshot, content: providerContent };
+  return { content: providerContent, schema, photoUrls: snapshot.photoUrls };
 }
 
 export function validateAccountActionPayload(

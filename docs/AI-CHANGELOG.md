@@ -2,7 +2,7 @@
 
 ## 2026-11-29 - Juna - Gespeicherte Vinted-Formulare bei der Auftragsannahme lesen
 
-Der Worker verarbeitet Fotoänderungen auch aus bereits geöffneten Flipbase-Formularen, die das lokale KI-Foto-Kennzeichen und bei archivierten Entwürfen die interne Herkunftsangabe mitliefern. Der Browsertest prüft die vom Formular gesendete Anfrage mit derselben Prüfung wie der Worker.
+Flipbase übermittelt bei der Bearbeitung bestehender Vinted-Inserate keine KI-Kennzeichnung. Der Worker entfernt das Feld auch aus Anfragen bereits geöffneter Formulare. Neue Inserate, Kopien und Relists starten mit einer leeren KI-Checkbox. Die Kennzeichnung wird beim Einstellen nur nach der ausdrücklichen Auswahl für dieses Inserat gesetzt. Der Browsertest prüft die tatsächlich gesendete Anfrage mit derselben Prüfung wie der Worker.
 
 ## 2026-11-29 - Juna - Fotos bestehender Vinted-Inserate speichern
 
