@@ -115,6 +115,7 @@ export interface VintedListingPhotoOptions {
   readonly adjustments?: VintedListingPhotoAdjustment;
   readonly photoAdjustments?: Readonly<Record<string, VintedListingPhotoAdjustment>>;
   readonly backgroundCalm?: Readonly<Record<string, VintedListingPhotoBackgroundCalm>>;
+  readonly backgroundReplacements?: Readonly<Record<string, string>>;
 }
 export interface MarketplaceListingSnapshot {
   readonly photoOptions?: VintedListingPhotoOptions;

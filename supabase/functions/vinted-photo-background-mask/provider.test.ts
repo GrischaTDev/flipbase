@@ -1,4 +1,9 @@
-import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
+import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
+import {
+  generateEditedBackground,
+  OPENAI_BACKGROUND_MODEL,
+  parseBackgroundEditInput,
+} from './background-edit.ts';
 import {
   encodeBase64,
   generateForegroundMask,
@@ -58,13 +63,62 @@ Deno.test(
         requestedUrl = String(input);
         const body = JSON.parse(String((init as RequestInit | undefined)?.body));
         assertEquals(body.output_mask, true);
-        assertEquals(body.mask_only, true);
+        assertEquals(body.output_format, 'png');
+        assertEquals(body.mask_only, undefined);
         assertEquals(body.sync_mode, true);
         return new Response(JSON.stringify({ mask_image: { url: pngUri } }), { status: 200 });
       },
     );
     assertEquals(requestedUrl, 'https://fal.run/fal-ai/birefnet');
     assertEquals(bytes, SAMPLE_PNG);
+  },
+);
+
+Deno.test(
+  'OpenAI erhält Foto und Alphamaske auf derselben Fläche und liefert das passende PNG',
+  async () => {
+    const photo = new Uint8Array(33);
+    photo.set(SAMPLE_PNG);
+    const header = new DataView(photo.buffer);
+    header.setUint32(16, 1536);
+    header.setUint32(20, 1024);
+    photo[24] = 8;
+    photo[25] = 2;
+    const mask = new Uint8Array(photo);
+    mask[25] = 6;
+    const edit = parseBackgroundEditInput(
+      `data:image/png;base64,${encodeBase64(photo)}`,
+      `data:image/png;base64,${encodeBase64(mask)}`,
+      'Graue Wand',
+    );
+    const result = await generateEditedBackground('test-image-key', edit, async (url, request) => {
+      assertEquals(String(url), 'https://api.openai.com/v1/images/edits');
+      const sent = new Request(String(url), request as RequestInit);
+      assertEquals(sent.method, 'POST');
+      assertEquals(sent.headers.get('Authorization'), 'Bearer test-image-key');
+      const form = await sent.formData();
+      assertEquals(form.get('model'), OPENAI_BACKGROUND_MODEL);
+      assertEquals(form.get('size'), '1536x1024');
+      assertEquals(form.get('quality'), 'high');
+      assertEquals(form.get('background'), 'opaque');
+      assertEquals(form.get('output_format'), 'png');
+      assertEquals(form.get('input_fidelity'), null);
+      const prompt = String(form.get('prompt'));
+      assertStringIncludes(prompt, 'where the separate mask is transparent');
+      assertStringIncludes(prompt, 'extend the same scene seamlessly');
+      assertStringIncludes(prompt, 'contact shadows only where the item meets a surface');
+      assertStringIncludes(prompt, 'Desired background: "Graue Wand"');
+      assertEquals(new Uint8Array(await (form.get('image[]') as Blob).arrayBuffer()), photo);
+      assertEquals(new Uint8Array(await (form.get('mask') as Blob).arrayBuffer()), mask);
+      return Response.json({ data: [{ b64_json: encodeBase64(photo) }] });
+    });
+    assertEquals(result, photo);
+
+    await assertRejects(() =>
+      generateEditedBackground('test-image-key', edit, async () =>
+        Response.json({ data: [{ b64_json: encodeBase64(SAMPLE_PNG) }] }),
+      ),
+    );
   },
 );
 

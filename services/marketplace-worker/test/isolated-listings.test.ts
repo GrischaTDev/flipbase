@@ -73,6 +73,66 @@ test('isolated listing transport transfers originals beyond the message limit an
   assert.equal(packets, 10);
 });
 
+test('isolated listing transport delivers the selected PNG asset alongside the unchanged original', async () => {
+  const image = listingClaimFixture.snapshot.images[0]!;
+  const assetId = '66666666-6666-4666-8666-666666666666';
+  const original = new Uint8Array(image.byteSize).fill(31);
+  const asset = new Uint8Array(2 * 1024 * 1024 + 17).fill(42);
+  asset.set([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  for (const mode of ['replacement', 'mask'] as const) {
+    const snapshot = {
+      ...listingClaimFixture.snapshot,
+      photoOptions: {
+        resize: null,
+        crops: {},
+        ...(mode === 'replacement'
+          ? { backgroundReplacements: { [image.id]: assetId } }
+          : { backgroundCalm: { [image.id]: { maskId: assetId, strength: 60 } } }),
+      },
+    };
+    let begins = 0;
+    const commands = new BrowserSessionCommands({
+      version: () => 'fixture',
+      submitListing: async (_account, _action, received, beforeWrite, _authorize, loadPhoto) => {
+        assert.deepEqual(received.photoOptions, snapshot.photoOptions);
+        const photo = await loadPhoto(image.id);
+        assert.deepEqual(photo.bytes, original);
+        assert.deepEqual(
+          mode === 'replacement' ? photo.backgroundReplacementBytes : photo.maskBytes,
+          asset,
+        );
+        await beforeWrite();
+        return proof;
+      },
+    });
+    const browser = isolatedBrowserActions({
+      request: (request) => commands.request(request),
+    });
+    const result = await browser.submitListing!(
+      '123',
+      'publish',
+      snapshot,
+      async () => {
+        begins++;
+      },
+      async () => undefined,
+      async () => ({
+        id: image.id,
+        fileName: image.fileName,
+        mimeType: image.mimeType,
+        bytes: original,
+        ...(mode === 'replacement'
+          ? { backgroundReplacementBytes: asset }
+          : { maskBytes: asset, maskMimeType: 'image/png' as const }),
+      }),
+      [5],
+    );
+    assert.deepEqual(result, proof);
+    assert.equal(begins, 1);
+  }
+});
+
 test('lost or repeated Begin acknowledgment never grants another isolated listing write', async () => {
   for (const duplicate of [false, true]) {
     let begins = 0,

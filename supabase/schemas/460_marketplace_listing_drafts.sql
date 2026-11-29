@@ -54,9 +54,9 @@ grant execute on function public.marketplace_listing_content_valid(jsonb) to aut
 -- Bearbeitung beschreibt ausschließlich die Vinted-Ausgabe; gespeicherte Quelldateien bleiben unverändert.
 create or replace function public.marketplace_listing_photo_options_valid(p_options jsonb,p_image_ids bigint[])
 returns boolean language plpgsql immutable security invoker set search_path='' as $$
-declare v_key text; v_crop jsonb; v_adj jsonb; v_calm jsonb;
+declare v_key text; v_crop jsonb; v_adj jsonb; v_calm jsonb; v_replacement jsonb;
 begin
-  if p_image_ids is null or p_options is null or octet_length(p_options::text)>20000 or jsonb_typeof(p_options)<>'object' or p_options-array['resize','crops','filter','border','adjustments','photoAdjustments','backgroundCalm']<>'{}'::jsonb
+  if p_image_ids is null or p_options is null or octet_length(p_options::text)>20000 or jsonb_typeof(p_options)<>'object' or p_options-array['resize','crops','filter','border','adjustments','photoAdjustments','backgroundCalm','backgroundReplacements']<>'{}'::jsonb
     or not (p_options ?& array['resize','crops']) or (p_options->'resize'<>'null'::jsonb and p_options->'resize' not in ('1200'::jsonb,'1600'::jsonb,'2400'::jsonb))
     or (p_options ? 'filter' and p_options->'filter' not in ('"none"'::jsonb,'"lighter"'::jsonb,'"darker"'::jsonb,'"soft"'::jsonb,'"natural"'::jsonb,'"contrast"'::jsonb))
     or (p_options ? 'border' and p_options->'border' not in ('"none"'::jsonb,'"small"'::jsonb,'"medium"'::jsonb,'"large"'::jsonb))
@@ -107,21 +107,40 @@ begin
         or (v_calm->>'strength')::numeric not between 1 and 100 then return false; end if;
     end loop;
   end if;
+  if p_options ? 'backgroundReplacements' then
+    if jsonb_typeof(p_options->'backgroundReplacements')<>'object' then return false; end if;
+    for v_key,v_replacement in select key,value from jsonb_each(p_options->'backgroundReplacements') loop
+      if not (v_key=any(p_image_ids::text[])) or jsonb_typeof(v_replacement)<>'string'
+        or (v_replacement #>> '{}') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+        return false;
+      end if;
+    end loop;
+  end if;
   return true;
 end;
 $$;
 revoke all on function public.marketplace_listing_photo_options_valid(jsonb,bigint[]) from public,anon;
 grant execute on function public.marketplace_listing_photo_options_valid(jsonb,bigint[]) to authenticated,service_role;
 
+-- Prüft private Bildbearbeitungsdateien beim Speichern sowie bei der Auftragsannahme.
 create or replace function public.marketplace_listing_photo_masks_accessible(p_workspace_id uuid,p_options jsonb)
 returns boolean language sql stable security definer set search_path='' as $$
-  select not (p_options ? 'backgroundCalm') or not exists (
+  select not exists (
     select 1 from jsonb_each(p_options->'backgroundCalm') entry
     where not exists (
       select 1 from public.vinted_photo_background_masks mask
       where mask.id=(entry.value->>'maskId')::uuid
         and mask.workspace_id=p_workspace_id
         and mask.status='completed'
+        and mask.provider<>'openai'
+    )
+  ) and not exists (
+    select 1 from jsonb_each_text(p_options->'backgroundReplacements') entry
+    where not exists (
+      select 1 from storage.objects asset
+      where asset.bucket_id='marketplace-listing-backgrounds'
+        and asset.name=p_workspace_id::text||'/'||entry.value||'.png'
+        and asset.metadata->>'mimetype'='image/png'
     )
   );
 $$;
@@ -136,6 +155,9 @@ begin
   end if;
   if v_res ? 'backgroundCalm' then
     v_res:=jsonb_set(v_res,'{backgroundCalm}',(v_res->'backgroundCalm')-coalesce(p_image_id,''));
+  end if;
+  if v_res ? 'backgroundReplacements' then
+    v_res:=jsonb_set(v_res,'{backgroundReplacements}',(v_res->'backgroundReplacements')-coalesce(p_image_id,''));
   end if;
   return v_res;
 end;
@@ -152,6 +174,9 @@ begin
   end if;
   if v_res ? 'backgroundCalm' then
     v_res:=jsonb_set(v_res,'{backgroundCalm}',coalesce((select jsonb_object_agg(key,value) from jsonb_each(v_res->'backgroundCalm') where key=any(p_image_ids)),'{}'::jsonb));
+  end if;
+  if v_res ? 'backgroundReplacements' then
+    v_res:=jsonb_set(v_res,'{backgroundReplacements}',coalesce((select jsonb_object_agg(key,value) from jsonb_each(v_res->'backgroundReplacements') where key=any(p_image_ids)),'{}'::jsonb));
   end if;
   return v_res;
 end;

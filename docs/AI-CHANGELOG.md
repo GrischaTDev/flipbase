@@ -1,5 +1,29 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - KI-Hintergründe mit den Korrekturen zur Inseratbearbeitung zusammenführen
+
+Die gemeinsame Fassung erhält die Vinted-Fotozuordnung über wechselnde CDN-Adressen. Auch bei einem akzeptierten KI-Hintergrund folgt die Kennzeichnung der ausdrücklichen Auswahl für das aktuelle Relist-Inserat. Das Bearbeiten eines bestehenden Inserats behält seine bisherige Kennzeichnung.
+
+## 2026-11-29 - Juna - Natürliche Kanten und Fotokontrolle beim Relisten prüfen
+
+An weichen Konturen wurde der alte Untergrund ein zweites Mal eingemischt. Flipbase ersetzt jetzt seinen lokal messbaren Farbanteil, erhält die deckenden Artikelpixel und verarbeitet größere Fotos in Streifen. Schatten auf dem freien Untergrund bleiben aus dem KI-Vorschlag erhalten. Der OpenAI-Auftrag fordert zur Aufnahme passende Beleuchtung, Schärfe und Körnung in hoher Qualität. Änderungen am Auftrag wirken auch bei bereits zwischengespeicherten Fotos.
+
+Der Editor erlaubt die Korrektur am dreifach vergrößerten Bild sowie den Vergleich mit demselben Originalausschnitt. Eine automatische Maske mit unpassendem Seitenverhältnis führt zur manuellen Markierung. Für bestätigte Ausgaben setzt die Veröffentlichung die KI-Fotokennzeichnung. Die bisherigen Zuschnitt- und Filteraktionen sind nur bei passenden Fotos bedienbar.
+
+Die Prüfung mit einem [fotografierten Paar Schuhe von Tiia Monto, CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Merrell_Vapor_Glove_3_shoes.png), vergleicht das Ergebnis mit der veröffentlichten Freistellung. Bei 6.560 teilweise gedeckten Randpixeln sank die mittlere absolute Farbabweichung auf dunklem Grund von 12,24 auf 0,64 und auf fotografiertem Holz von 12,24 auf 1,67 je Kanal (Skala 0 bis 255). Alle 318.292 deckend markierten Pixel blieben in der PNG-Vorschau identisch.
+
+Bei [vier Schuhen auf einer Terrasse, WXchaser, CC BY 1.0](https://commons.wikimedia.org/wiki/File:Old_shoes_in_the_fall.jpg), erzeugte die lokale BiRefNet-Variante eine brauchbare Maske ohne Pinselkorrekturen. In der Vorschau mit neuem Holzboden blieben alle 50.740 deckend markierten Pixel identisch. An einem [ausgefransten Schuh von Carlos Valenzuela, CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:OldShoe201707.jpg), erhielt die Erkennung das freie Schnürsenkelende und glättete einzelne feine Fasern. Beide KI-Hintergründe wurden separat mit ImageGen erstellt und durch den tatsächlichen Flipbase-Bilddienst verarbeitet. Der produktive Fotoendpunkt meldet weiterhin einen Startfehler (HTTP 500). Die Kombination aus gehosteter Erkennung und produktivem OpenAI-Zugang muss nach dem Rollout geprüft werden.
+
+## 2026-11-29 - Juna - Vinted-Relistfotos mit KI-Hintergrund bearbeiten
+
+**Befund:** Der produktive Endpunkt für Vordergrundmasken meldet beim Start einen fehlenden Einstiegspunkt. Die bisherige Funktion bindet BiRefNet ein und beruhigt den vorhandenen Untergrund. Die isolierte Browserübergabe transportierte zudem nur das Original und ließ die angeforderte Maske zurück.
+
+**Umsetzung:** Im Relist-Editor lässt sich jedes ausgewählte Foto einzeln bearbeiten und vor der Übernahme mit dem Original vergleichen. Die erkennbare Artikelfläche kann automatisch markiert und mit dem Pinsel korrigiert werden. OpenAI bearbeitet das Umfeld über die vorhandene serverseitige Schlüsselanbindung. Flipbase setzt den markierten Vordergrund aus dem Original wieder in denselben Bildausschnitt ein. Das bestätigte Ergebnis bleibt eine getrennte private Datei und wird bei der Veröffentlichung ohne die bisherigen Zuschnitt- und Farbeinstellungen des betroffenen Fotos übergeben. Spätere Relists beginnen wieder mit den gespeicherten Originalen. Das Kontingent von 24 Erstellungen pro Stunde und 48 pro Tag je Arbeitsbereich erlaubt einen Fotosatz mit bis zu 20 Bildern und Wiederholungen.
+
+**Prüfung:** Chromium prüft Titel- und Detailfoto, Vorschauvergleich, Bildausschnitt, exakte markierte Originalpixel, Rückfokus und Übernahme auf 320, 390, 834 und 1440 Pixeln mit Maus und Touch, hell und dunkel sowie AXE. Die OpenAI-Antworten sind Testdaten. Marketplace-CI-Vertrag, Worker-Bau, 28 native Browserfälle und 36 pgTAP-Prüfungen nach isoliertem Migrationslauf sind erfolgreich. Der zusätzliche unselektierte Deno-Gesamtlauf benötigt für einen bereits bestehenden Angular-Fixture-Import `--sloppy-imports`.
+
+**Arbeitsstand und offene Prüfung:** Eigener Zweig in getrennter Arbeitskopie, einschließlich der zwischenzeitlich in `origin/master` übernommenen Fotokorrektur aus PR #743. Die neue Edge Function startet im isolierten Testcontainer. Für eine Beurteilung der echten Hintergrundqualität fehlen der Aufruf mit dem produktiven OpenAI-Zugang und der anschließende Bildvergleich. Der [Rollout](../deploy/README.md) enthält den eigenen Schritt für die Edge Function. Akzeptierte Ausgaben können nach Abbruch eines Relists ungenutzt im privaten Speicher liegen bleiben.
+
 ## 2026-11-29 - Juna - Vinted-Fotos über verschiedene Bildadressen zuordnen
 
 Beim Abgleich vor einer Fotoänderung erkennt der Worker dasselbe Bild anhand der Vinted-Bildkennung in Kleiderschrank und Bearbeitungsformular. Tatsächlich ausgetauschte oder umsortierte Bilder lösen weiter einen Konflikt vor dem Speichern aus. Das Ergebnis lässt sich nach dem Speichern auch bei neuen Bildadressen eindeutig prüfen.

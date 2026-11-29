@@ -338,13 +338,16 @@
   <app-modal-shell
     [title]="'Geplantes Relisting' + listingAccountSuffix(job.connectionId)"
     size="2xl"
-    [hasFooter]="!plannedEditor.publication()"
+    [hasFooter]="false"
     (closed)="plannedEditor.cancel()"
   >
     <app-button
-      modal-footer
+      header-actions
       data-review-opener
       variant="primary"
+      [class.invisible]="
+        !plannedEditor.hasPlannedRelistingChanges() || !!plannedEditor.publication()
+      "
       [disabled]="!plannedEditor.canStartPublication() || plannedEditor.preparingPhotos()"
       [loading]="
         plannedEditor.saving() || plannedEditor.preparingPhotos() || plannedEditor.preparingSource()

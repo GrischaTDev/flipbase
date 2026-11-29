@@ -20,6 +20,13 @@ export interface VintedListingPhotoOptions {
   readonly adjustments?: VintedListingPhotoAdjustment;
   readonly photoAdjustments?: Readonly<Record<string, VintedListingPhotoAdjustment>>;
   readonly backgroundCalm?: Readonly<Record<string, VintedListingPhotoBackgroundCalm>>;
+  readonly backgroundReplacements?: Readonly<Record<string, string>>;
+}
+
+export function hasVintedListingBackgroundReplacement(
+  options: VintedListingPhotoOptions | undefined,
+): boolean {
+  return Object.keys(options?.backgroundReplacements ?? {}).length > 0;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -96,6 +103,9 @@ export function isNeutralVintedListingPhotoOptions(
     options.resize === null &&
     !hasCrop &&
     !hasBackgroundCalm &&
+    !(imageKey
+      ? options.backgroundReplacements?.[imageKey]
+      : hasVintedListingBackgroundReplacement(options)) &&
     (!options.filter || options.filter === 'none') &&
     (!options.border || options.border === 'none') &&
     isNeutralVintedListingPhotoAdjustment(adjustment)
@@ -137,6 +147,11 @@ export function remapVintedListingPhotoOptions(
       }
     }
   }
+  const backgroundReplacements: Record<string, string> = {};
+  for (const [key, replacementId] of Object.entries(options.backgroundReplacements ?? {})) {
+    const mapped = keyMap.get(key) ?? (targetIds.includes(key) ? key : null);
+    if (mapped) backgroundReplacements[mapped] = replacementId;
+  }
   return {
     resize: options.resize,
     crops,
@@ -147,6 +162,7 @@ export function remapVintedListingPhotoOptions(
       : {}),
     ...(Object.keys(photoAdjustments).length ? { photoAdjustments } : {}),
     ...(Object.keys(backgroundCalm).length ? { backgroundCalm } : {}),
+    ...(Object.keys(backgroundReplacements).length ? { backgroundReplacements } : {}),
   };
 }
 
@@ -215,6 +231,7 @@ export function parseVintedListingPhotoOptions(
           'adjustments',
           'photoAdjustments',
           'backgroundCalm',
+          'backgroundReplacements',
         ].includes(key),
     ) ||
     !Object.hasOwn(options, 'resize') ||
@@ -290,6 +307,21 @@ export function parseVintedListingPhotoOptions(
       backgroundCalm[id] = { maskId, strength };
     }
   }
+  let backgroundReplacements: Record<string, string> | undefined;
+  if (Object.hasOwn(options, 'backgroundReplacements')) {
+    const entries = options['backgroundReplacements'];
+    if (!entries || typeof entries !== 'object' || Array.isArray(entries)) return fail();
+    backgroundReplacements = {};
+    for (const [imageId, replacementId] of Object.entries(entries)) {
+      if (
+        !imageIds.includes(imageId) ||
+        typeof replacementId !== 'string' ||
+        !UUID_PATTERN.test(replacementId)
+      )
+        return fail();
+      backgroundReplacements[imageId] = replacementId;
+    }
+  }
   return {
     resize: options['resize'] as number | null,
     crops,
@@ -302,5 +334,6 @@ export function parseVintedListingPhotoOptions(
     ...(adjustments ? { adjustments } : {}),
     ...(photoAdjustments ? { photoAdjustments } : {}),
     ...(backgroundCalm ? { backgroundCalm } : {}),
+    ...(backgroundReplacements ? { backgroundReplacements } : {}),
   };
 }

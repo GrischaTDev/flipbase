@@ -1,4 +1,5 @@
-import { assertEquals } from 'jsr:@std/assert@1';
+import { assertEquals, assertNotEquals } from 'jsr:@std/assert@1';
+import { OPENAI_BACKGROUND_MODEL, OpenAiBackgroundError } from './background-edit.ts';
 import { createMaskHandler, type MaskDependencies } from './index.ts';
 import { encodeBase64, resolvePhotoMaskProvider } from './provider.ts';
 
@@ -18,6 +19,7 @@ function createDeps(overrides: Partial<MaskDependencies> = {}): MaskDependencies
     authorize: async (_token, workspaceId) => workspaceId === WORKSPACE_ID,
     provider: () =>
       resolvePhotoMaskProvider({ get: (k) => (k === 'FAL_KEY' ? 'fal-test' : undefined) }),
+    openAiKey: () => 'test-image-key',
     reserve: async () => ({
       id: MASK_ID,
       storagePath: `${WORKSPACE_ID}/${MASK_ID}.png`,
@@ -27,6 +29,7 @@ function createDeps(overrides: Partial<MaskDependencies> = {}): MaskDependencies
     uploadMask: async () => undefined,
     downloadStoredMask: async () => SAMPLE_PNG,
     generateMask: async () => SAMPLE_PNG,
+    editBackground: async () => SAMPLE_PNG,
     ...overrides,
   };
 }
@@ -158,6 +161,131 @@ Deno.test(
     assertEquals(generateCalls, 1);
   },
 );
+
+function editPng(width: number, height: number): Uint8Array {
+  const png = new Uint8Array(33);
+  png.set(SAMPLE_PNG);
+  const header = new DataView(png.buffer);
+  header.setUint32(16, width);
+  header.setUint32(20, height);
+  png[24] = 8;
+  png[25] = 6;
+  return png;
+}
+
+const editSource = editPng(1024, 1536);
+const editDataUrl = `data:image/png;base64,${encodeBase64(editSource)}`;
+const editBody = {
+  action: 'replace-background',
+  workspaceId: WORKSPACE_ID,
+  imageDataUrl: editDataUrl,
+  editMaskDataUrl: editDataUrl,
+  backgroundPrompt: 'Helle, matte Wand',
+};
+
+Deno.test('reserviert OpenAI nach Workspace-Prüfung und liefert das Ergebnis-PNG', async () => {
+  const hashes: string[] = [];
+  let maskCalls = 0;
+  let editCalls = 0;
+  const handler = createMaskHandler(
+    createDeps({
+      reserve: async (user, workspace, hash, provider, model) => {
+        assertEquals(
+          [user, workspace, provider, model],
+          [USER_ID, WORKSPACE_ID, 'openai', OPENAI_BACKGROUND_MODEL],
+        );
+        hashes.push(hash);
+        return {
+          id: MASK_ID,
+          storagePath: `${WORKSPACE_ID}/${MASK_ID}.png`,
+          cached: hashes.length === 3,
+        };
+      },
+      generateMask: async () => {
+        maskCalls++;
+        return SAMPLE_PNG;
+      },
+      editBackground: async (key, input) => {
+        editCalls++;
+        assertEquals(key, 'test-image-key');
+        assertEquals(input.size, '1024x1536');
+        assertEquals(input.image, editSource);
+        assertEquals(input.mask, editSource);
+        return editSource;
+      },
+      downloadStoredMask: async () => editSource,
+    }),
+  );
+  const forbidden = await handler(
+    makeRequest({ ...editBody, workspaceId: '99999999-9999-4999-8999-999999999999' }),
+  );
+  assertEquals(forbidden.status, 403);
+  const invalid = await handler(
+    makeRequest({ ...editBody, editMaskDataUrl: SAMPLE_JPEG_DATA_URI }),
+  );
+  assertEquals(invalid.status, 400);
+  assertEquals(hashes, []);
+
+  const first = await handler(makeRequest(editBody));
+  assertEquals(first.status, 200);
+  assertEquals(await first.json(), {
+    imageBase64: encodeBase64(editSource),
+    imageMimeType: 'image/png',
+    cached: false,
+  });
+  await handler(makeRequest({ ...editBody, backgroundPrompt: 'Holzwand' }));
+  const cached = await handler(makeRequest(editBody));
+  assertEquals((await cached.json()).cached, true);
+  const originalHash = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new Uint8Array(editSource)),
+  ).toHex();
+  const previousKey = new TextEncoder().encode(
+    JSON.stringify([originalHash, originalHash, editBody.backgroundPrompt]),
+  );
+  const previousHash = new Uint8Array(await crypto.subtle.digest('SHA-256', previousKey)).toHex();
+  assertNotEquals(hashes[0], previousHash);
+  assertNotEquals(hashes[0], hashes[1]);
+  assertEquals(hashes[0], hashes[2]);
+  assertEquals(maskCalls, 0);
+  assertEquals(editCalls, 2);
+});
+
+Deno.test('meldet fehlenden OpenAI-Zugriff und Provider-Timeout getrennt', async () => {
+  const unconfigured = createMaskHandler(
+    createDeps({
+      openAiKey: () => '',
+      reserve: async () => {
+        throw new Error('Ohne API-Schlüssel darf kein Auftrag reserviert werden.');
+      },
+    }),
+  );
+  const unavailable = await unconfigured(makeRequest(editBody));
+  assertEquals(unavailable.status, 503);
+  assertEquals(await unavailable.json(), { error: 'not_configured' });
+
+  for (const [error, code, status, storedStatus] of [
+    [new OpenAiBackgroundError(403), 'provider_access_denied', 503, 'failed'],
+    [new OpenAiBackgroundError(429), 'provider_rate_limited', 429, 'failed'],
+    [new DOMException('', 'TimeoutError'), 'provider_timeout', 504, 'unknown'],
+  ] as const) {
+    let savedStatus: unknown;
+    const handler = createMaskHandler(
+      createDeps({
+        editBackground: async () => {
+          throw error;
+        },
+        save: async (_id, values) => {
+          savedStatus = values['status'];
+          assertEquals(values['error_code'], code);
+        },
+      }),
+    );
+    const response = await handler(makeRequest(editBody));
+    assertEquals(response.status, status);
+    assertEquals(await response.json(), { error: code });
+    assertEquals(savedStatus, storedStatus);
+  }
+});
 
 Deno.test(
   'markiert fehlgeschlagene Provider-Antwort als failed statt haengendes pending zu lassen',

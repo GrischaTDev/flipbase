@@ -33,6 +33,7 @@ import {
 import {
   createVintedListingPhotoSender,
   receiveVintedListingPhoto,
+  type ListingPhotoAsset,
 } from './vinted-listing-photo-transfer.ts';
 import { isValidVintedMessageCommand } from './vinted-browser-messages.ts';
 import {
@@ -83,7 +84,13 @@ export type BrowserActionEvent =
   | { kind: 'before_write'; sequence: number }
   | { kind: 'offer_price'; sequence: number; original: number; offered: number }
   | { kind: 'listing_begin'; sequence: number }
-  | { kind: 'listing_photo'; sequence: number; imageId: string; offset: number }
+  | {
+      kind: 'listing_photo';
+      sequence: number;
+      imageId: string;
+      offset: number;
+      asset?: ListingPhotoAsset;
+    }
   | {
       kind: 'stage';
       sequence: number;
@@ -215,7 +222,11 @@ export async function executeBrowserAction(
   confirmPrice: (original: number, offered: number) => Promise<boolean> = async () => false,
   listing?: {
     beforeWrite: () => Promise<void>;
-    readPhotoChunk: (imageId: string, offset: number) => Promise<unknown>;
+    readPhotoChunk: (
+      imageId: string,
+      offset: number,
+      asset?: ListingPhotoAsset,
+    ) => Promise<unknown>;
   },
   beforeWrite?: () => Promise<void>,
 ): Promise<unknown> {
@@ -380,7 +391,7 @@ export async function executeBrowserAction(
         (id) => {
           const original = snapshot.images.find((image) => image.id === id);
           if (!original) return Promise.reject(new Error('Originalfoto nicht aufgenommen'));
-          return receiveVintedListingPhoto(original, listing.readPhotoChunk);
+          return receiveVintedListingPhoto(original, listing.readPhotoChunk, snapshot.photoOptions);
         },
         parents as number[],
       );
@@ -902,7 +913,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     confirmPrice?: (original: number, offered: number) => Promise<boolean>,
     listing?: {
       beforeWrite: () => Promise<void>;
-      photoChunk: (imageId: string, offset: number) => Promise<unknown>;
+      photoChunk: (imageId: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
     },
   ): Promise<unknown> {
     await authorize();
@@ -947,16 +958,18 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
             await listing.beforeWrite();
           }
           if (event.kind === 'listing_photo') {
+            const asset = event.asset;
             if (
               name !== 'submitListing' ||
               !listing ||
-              Object.keys(event).length !== 4 ||
+              Object.keys(event).length !== (asset === undefined ? 4 : 5) ||
+              (asset !== undefined && asset !== 'mask' && asset !== 'replacement') ||
               typeof event.imageId !== 'string' ||
               !Number.isSafeInteger(event.offset) ||
               Number(event.offset) < 0
             )
               throw new Error('Originalfotoanfrage ungültig');
-            payload = await listing.photoChunk(event.imageId, Number(event.offset));
+            payload = await listing.photoChunk(event.imageId, Number(event.offset), asset);
           }
           if (event.kind === 'offer_price') {
             if (
@@ -1018,7 +1031,12 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     ) => {
       let beginReserved = false,
         beginConfirmed = false;
-      const sender = createVintedListingPhotoSender(snapshot.images, loadPhoto, authorize);
+      const sender = createVintedListingPhotoSender(
+        snapshot.images,
+        loadPhoto,
+        authorize,
+        snapshot.photoOptions,
+      );
       try {
         const result = await run(
           'submitListing',

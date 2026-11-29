@@ -321,6 +321,31 @@ describe('Vinted publication preview', () => {
     expect(f.accepted).toHaveBeenCalledTimes(1);
     f.fixture.destroy();
   });
+  it.each([true, false])(
+    'verwendet bei einem gespeicherten Relist mit KI-Ausgabe die ausdrückliche Auswahl %s',
+    async (aiPhoto) => {
+      const f = setup(true);
+      const saved = {
+        ...draft,
+        relistExternalId: '98765',
+        content: { ...draft.content, aiPhoto },
+        photoOptions: {
+          resize: null,
+          crops: {},
+          backgroundReplacements: { '2': '11111111-1111-4111-8111-111111111111' },
+        },
+      };
+      f.fixture.componentRef.setInput('draft', saved);
+      await settle(f);
+      expect(f.component.aiPhoto()).toBe(aiPhoto);
+      await f.component.submit();
+      expect(f.api.enqueue).toHaveBeenCalledExactlyOnceWith(
+        saved,
+        expect.objectContaining({ aiPhoto }),
+      );
+      f.fixture.destroy();
+    },
+  );
   it('retains one intent for an uncertain response and rejects duplicate clicks', async () => {
     const f = setup(true);
     await settle(f);

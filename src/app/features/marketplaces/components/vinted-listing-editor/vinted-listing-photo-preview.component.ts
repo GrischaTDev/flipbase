@@ -27,8 +27,9 @@ import {
   VintedPhotoBackgroundMaskService,
   type ForegroundPhotoMask,
 } from '../../services/vinted-photo-background-mask.service';
+import { VintedListingImageService } from '../../services/vinted-listing-image.service';
 
-/** Liest nur die Originalquelle; die kurzlebige Ausgabe wird nie in die Bildauswahl geschrieben. */
+/** Zeigt die Ausgabe getrennt von der ursprünglichen Bildauswahl. */
 @Component({
   selector: 'app-vinted-listing-photo-preview',
   imports: [ButtonComponent],
@@ -44,9 +45,11 @@ export class VintedListingPhotoPreviewComponent {
   readonly selectedIndexChange = output<number>();
   readonly options = input.required<VintedListingPhotoOptions>();
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
+  readonly workspaceId = input<string | null>(null);
   readonly backgroundMasks = input<Readonly<Record<string, ForegroundPhotoMask>>>({});
   private readonly photos = inject(VintedListingPhotoSourceService);
   private readonly maskService = inject(VintedPhotoBackgroundMaskService);
+  private readonly listingImages = inject(VintedListingImageService);
   readonly preview = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
@@ -86,6 +89,7 @@ export class VintedListingPhotoPreviewComponent {
   private loadingBadgeTimer: ReturnType<typeof setTimeout> | null = null;
   private activeRender: Promise<void> | null = null;
   private pendingRender: (() => void) | null = null;
+  private replacementPreview: { key: string; url: string } | null = null;
   private readonly originalCache = new Map<string, Promise<{ base64: string; mimeType: string }>>();
 
   constructor() {
@@ -97,6 +101,7 @@ export class VintedListingPhotoPreviewComponent {
       }
       this.clearLoadingBadgeTimer();
       this.pendingRender = null;
+      this.releaseReplacementPreview();
       this.originalCache.clear();
     });
     effect(() => {
@@ -107,7 +112,8 @@ export class VintedListingPhotoPreviewComponent {
     effect(() => {
       const image = this.activeImage(),
         options = this.options(),
-        photoScope = this.photoScope();
+        photoScope = this.photoScope(),
+        workspaceId = this.workspaceId();
       untracked(() => {
         if (this.renderTimer !== null) {
           clearTimeout(this.renderTimer);
@@ -115,6 +121,13 @@ export class VintedListingPhotoPreviewComponent {
         }
         const generation = ++this.generation;
         this.error.set(null);
+        const replacementId = image ? options.backgroundReplacements?.[image.key] : null;
+        const replacementKey =
+          workspaceId && replacementId ? `${workspaceId}/${replacementId}` : null;
+        if (this.replacementPreview?.key !== replacementKey) {
+          if (this.replacementPreview) this.preview.set(image ? this.originalUrl(image) : null);
+          this.releaseReplacementPreview();
+        }
 
         if (!image) {
           this.activeKey = null;
@@ -122,6 +135,21 @@ export class VintedListingPhotoPreviewComponent {
           this.preview.set(null);
           this.setLoading(false);
           this.pendingRender = null;
+          return;
+        }
+
+        if (replacementId) {
+          this.pendingRender = null;
+          this.activeKey = image.key;
+          this.lastDiscreteKey = null;
+          if (this.replacementPreview) {
+            this.preview.set(this.replacementPreview.url);
+            this.setLoading(false);
+          } else {
+            this.preview.set(null);
+            this.setLoading(true);
+            void this.renderReplacement(workspaceId, replacementId, generation);
+          }
           return;
         }
 
@@ -232,7 +260,8 @@ export class VintedListingPhotoPreviewComponent {
     return (
       !!opts.crops[photo.key] ||
       !isNeutralVintedListingPhotoAdjustment(opts.photoAdjustments?.[photo.key]) ||
-      !!opts.backgroundCalm?.[photo.key]
+      !!opts.backgroundCalm?.[photo.key] ||
+      !!opts.backgroundReplacements?.[photo.key]
     );
   }
 
@@ -243,6 +272,31 @@ export class VintedListingPhotoPreviewComponent {
   private cacheKey(source: File | string, scopeKey: string): string {
     if (typeof source === 'string') return `${scopeKey}::url::${source}`;
     return `${scopeKey}::file::${source.name}::${source.size}::${source.lastModified}`;
+  }
+
+  private releaseReplacementPreview(): void {
+    if (this.replacementPreview) URL.revokeObjectURL(this.replacementPreview.url);
+    this.replacementPreview = null;
+  }
+
+  private async renderReplacement(
+    workspaceId: string | null,
+    replacementId: string,
+    generation: number,
+  ): Promise<void> {
+    try {
+      if (!workspaceId) throw new Error('Arbeitsbereich fehlt.');
+      const blob = await this.listingImages.readBackgroundReplacement(workspaceId, replacementId);
+      if (generation !== this.generation) return;
+      const url = URL.createObjectURL(blob);
+      this.replacementPreview = { key: `${workspaceId}/${replacementId}`, url };
+      this.preview.set(url);
+    } catch {
+      if (generation === this.generation)
+        this.error.set('Das bearbeitete Foto konnte nicht geladen werden.');
+    } finally {
+      if (generation === this.generation) this.setLoading(false);
+    }
   }
 
   private async render(

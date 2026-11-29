@@ -1,6 +1,15 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import {
+  backgroundEditParameters,
+  type BackgroundEditInput,
+  generateEditedBackground,
+  isBackgroundEditResult,
+  OPENAI_BACKGROUND_MODEL,
+  OpenAiBackgroundError,
+  parseBackgroundEditInput,
+} from './background-edit.ts';
+import {
   encodeBase64,
   generateForegroundMask,
   hasPngSignature,
@@ -31,22 +40,33 @@ export interface MaskDependencies {
   authenticate(token: string): Promise<string | null>;
   authorize(token: string, workspaceId: string): Promise<boolean>;
   provider(): PhotoMaskProviderConfig | null;
+  openAiKey(): string;
   reserve(
     userId: string,
     workspaceId: string,
     hash: string,
-    provider: PhotoMaskProviderName,
+    provider: PhotoMaskProviderName | 'openai',
     model: string,
   ): Promise<MaskReservation>;
   save(id: string, values: Record<string, unknown>): Promise<void>;
   uploadMask(storagePath: string, bytes: Uint8Array): Promise<void>;
   downloadStoredMask(storagePath: string): Promise<Uint8Array>;
   generateMask(config: PhotoMaskProviderConfig, imageDataUrl: string): Promise<Uint8Array>;
+  editBackground(apiKey: string, input: BackgroundEditInput): Promise<Uint8Array>;
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashBackgroundEdit(input: BackgroundEditInput): Promise<string> {
+  const [imageHash, maskHash] = await Promise.all([sha256Hex(input.image), sha256Hex(input.mask)]);
+  return await sha256Hex(
+    new TextEncoder().encode(
+      JSON.stringify([imageHash, maskHash, backgroundEditParameters(input)]),
+    ),
+  );
 }
 
 export function createMaskHandler(deps: MaskDependencies) {
@@ -91,19 +111,14 @@ export function createMaskHandler(deps: MaskDependencies) {
 
     const workspaceId = body?.['workspaceId'];
     const imageDataUrl = body?.['imageDataUrl'];
+    const action = body?.['action'];
     if (
       typeof workspaceId !== 'string' ||
       !UUID.test(workspaceId) ||
-      typeof imageDataUrl !== 'string'
+      typeof imageDataUrl !== 'string' ||
+      (action !== undefined && action !== 'replace-background')
     ) {
       return respond({ error: 'invalid_input' }, 400);
-    }
-
-    let inputBytes: Uint8Array;
-    try {
-      inputBytes = parseImageDataUri(imageDataUrl).bytes;
-    } catch {
-      return respond({ error: 'invalid_image' }, 400);
     }
 
     try {
@@ -112,18 +127,42 @@ export function createMaskHandler(deps: MaskDependencies) {
       return respond({ error: 'authorization_unavailable' }, 503);
     }
 
-    const provider = deps.provider();
-    if (!provider) return respond({ error: 'not_configured' }, 503);
+    let inputHash: string;
+    let backgroundEdit: BackgroundEditInput | null = null;
+    try {
+      if (action === 'replace-background') {
+        backgroundEdit = parseBackgroundEditInput(
+          imageDataUrl,
+          body?.['editMaskDataUrl'],
+          body?.['backgroundPrompt'],
+        );
+        inputHash = await hashBackgroundEdit(backgroundEdit);
+      } else {
+        inputHash = await sha256Hex(parseImageDataUri(imageDataUrl).bytes);
+      }
+    } catch {
+      return respond({ error: 'invalid_image' }, 400);
+    }
 
-    const inputHash = await sha256Hex(inputBytes);
+    const provider = backgroundEdit ? null : deps.provider();
+    const openAiKey = backgroundEdit ? deps.openAiKey() : '';
+    if (!provider && !openAiKey) return respond({ error: 'not_configured' }, 503);
+
+    const validOutput = (bytes: Uint8Array) =>
+      backgroundEdit ? isBackgroundEditResult(bytes, backgroundEdit) : hasPngSignature(bytes);
+    const result = (id: string, bytes: Uint8Array, cached: boolean) =>
+      backgroundEdit
+        ? { imageBase64: encodeBase64(bytes), imageMimeType: 'image/png', cached }
+        : { maskId: id, maskBase64: encodeBase64(bytes), maskMimeType: 'image/png', cached };
+
     let reservation: MaskReservation;
     try {
       reservation = await deps.reserve(
         userId,
         workspaceId,
         inputHash,
-        provider.provider,
-        provider.model,
+        provider?.provider ?? 'openai',
+        provider?.model ?? OPENAI_BACKGROUND_MODEL,
       );
     } catch {
       return respond({ error: 'reservation_unavailable' }, 503);
@@ -139,46 +178,51 @@ export function createMaskHandler(deps: MaskDependencies) {
     if (reservation.cached) {
       try {
         const storedBytes = await deps.downloadStoredMask(reservation.storagePath);
-        if (hasPngSignature(storedBytes)) {
-          return respond({
-            maskId: reservation.id,
-            maskBase64: encodeBase64(storedBytes),
-            maskMimeType: 'image/png',
-            cached: true,
-          });
-        }
+        if (validOutput(storedBytes)) return respond(result(reservation.id, storedBytes, true));
       } catch {
         return respond({ error: 'mask_storage_unavailable' }, 503);
       }
       return respond({ error: 'mask_storage_unavailable' }, 503);
     }
 
-    let maskBytes: Uint8Array;
+    let resultBytes: Uint8Array;
     try {
-      maskBytes = await deps.generateMask(provider, imageDataUrl);
-      if (!hasPngSignature(maskBytes)) throw new Error('Ungueltiges Masken-PNG.');
+      resultBytes = backgroundEdit
+        ? await deps.editBackground(openAiKey, backgroundEdit)
+        : await deps.generateMask(provider!, imageDataUrl);
+      if (!validOutput(resultBytes)) throw new Error('Ungueltiges Ergebnis-PNG.');
     } catch (error) {
       const timedOut =
         error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      let errorCode = timedOut ? 'provider_timeout' : 'provider_failed';
+      let status = timedOut ? 504 : 502;
+      if (error instanceof OpenAiBackgroundError) {
+        if ([401, 403, 404].includes(error.status)) {
+          errorCode = 'provider_access_denied';
+          status = 503;
+        } else if (error.status === 429) {
+          errorCode = 'provider_rate_limited';
+          status = 429;
+        } else if ([400, 422].includes(error.status)) {
+          errorCode = 'provider_rejected';
+        }
+      }
       await deps
         .save(reservation.id, {
           status: timedOut ? 'unknown' : 'failed',
-          error_code: timedOut ? 'provider_timeout' : 'provider_failed',
+          error_code: errorCode,
           finished_at: new Date().toISOString(),
         })
         .catch(() => undefined);
-      return respond(
-        { error: timedOut ? 'provider_timeout' : 'provider_failed' },
-        timedOut ? 504 : 502,
-      );
+      return respond({ error: errorCode }, status);
     }
 
     try {
-      await deps.uploadMask(reservation.storagePath, maskBytes);
+      await deps.uploadMask(reservation.storagePath, resultBytes);
       await deps.save(reservation.id, {
         status: 'completed',
-        byte_size: maskBytes.byteLength,
-        estimated_cost_usd: provider.estimatedCostUsd,
+        byte_size: resultBytes.byteLength,
+        estimated_cost_usd: provider?.estimatedCostUsd ?? null,
         finished_at: new Date().toISOString(),
       });
     } catch {
@@ -192,12 +236,7 @@ export function createMaskHandler(deps: MaskDependencies) {
       return respond({ error: 'mask_storage_unavailable' }, 503);
     }
 
-    return respond({
-      maskId: reservation.id,
-      maskBase64: encodeBase64(maskBytes),
-      maskMimeType: 'image/png',
-      cached: false,
-    });
+    return respond(result(reservation.id, resultBytes, false));
   };
 }
 
@@ -213,6 +252,7 @@ export function createProductionDependencies(): MaskDependencies {
     });
   return {
     provider: () => resolvePhotoMaskProvider(),
+    openAiKey: () => Deno.env.get('OPENAI_API_KEY')?.trim() ?? '',
     async authenticate(token) {
       const { data, error } = await user(token).auth.getUser();
       return error ? null : (data.user?.id ?? null);
@@ -242,6 +282,7 @@ export function createProductionDependencies(): MaskDependencies {
         .from('vinted_photo_background_masks')
         .update(values)
         .eq('id', id)
+        .eq('status', 'pending')
         .select('id')
         .single();
       if (error || !data) throw new Error('Mask tracking unavailable');
@@ -260,6 +301,7 @@ export function createProductionDependencies(): MaskDependencies {
       return new Uint8Array(await data.arrayBuffer());
     },
     generateMask: (config, imageDataUrl) => generateForegroundMask(config, imageDataUrl),
+    editBackground: generateEditedBackground,
   };
 }
 

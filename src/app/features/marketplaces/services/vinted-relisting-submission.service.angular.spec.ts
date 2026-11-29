@@ -1,6 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
+import { webcrypto } from 'node:crypto';
+import { vintedListingPhotoDigest } from '../models/vinted-listing-source';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { VintedBrandSearchService } from '../../../core/services/vinted-brand-search.service';
@@ -267,6 +270,15 @@ describe('Appweiter Relist-Auftrag', () => {
       expect.objectContaining({ aiPhoto: false }),
     );
   });
+  it('kennzeichnet ein Relist nur nach ausdrücklicher Auswahl für dieses Inserat', async () => {
+    const f = setup();
+    f.read.mockResolvedValue({ ...listingCurrentContentFixture(), aiPhoto: false });
+    await f.service.start({ ...f.input, aiPhoto: true });
+    expect(f.jobs.enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ content: expect.objectContaining({ aiPhoto: true }) }),
+      expect.objectContaining({ aiPhoto: true }),
+    );
+  });
   it('setzt einen bereits vorhandenen privaten Teilstand ohne doppelte oder veraltete Fotos fort', async () => {
     const f = setup();
     const image = {
@@ -350,6 +362,42 @@ describe('Appweiter Relist-Auftrag', () => {
     });
     expect(f.create).not.toHaveBeenCalled();
     expect(f.jobs.enqueue).not.toHaveBeenCalled();
+  });
+  it('speichert die Hintergrundausgabe am verifizierten Original und stoppt bei ausgetauschtem Foto', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('Blob', NodeBlob);
+    vi.stubGlobal('File', NodeFile);
+    try {
+      const f = setup();
+      const replacement = '11111111-1111-4111-8111-111111111111';
+      const submission = {
+        ...f.input,
+        photoKeys: ['original-key'],
+        photoOptions: {
+          ...f.input.photoOptions,
+          backgroundReplacements: { 'original-key': replacement },
+        },
+        backgroundSourceDigests: { 'original-key': await vintedListingPhotoDigest(f.photo) },
+      };
+      f.photos.read.mockResolvedValueOnce(new Blob(['anderes Foto'], { type: 'image/jpeg' }));
+      await expect(f.service.start(submission)).rejects.toThrow(
+        'Originalfotos haben sich geändert',
+      );
+      expect(f.create).not.toHaveBeenCalled();
+      expect(f.jobs.enqueue).not.toHaveBeenCalled();
+      await f.service.start(submission);
+      expect(await f.upload.mock.calls[0][1].text()).toBe('original');
+      expect(f.saveOptions).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ backgroundReplacements: { '2': replacement } }),
+      );
+      expect(f.jobs.enqueue).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ content: expect.objectContaining({ aiPhoto: false }) }),
+        expect.objectContaining({ aiPhoto: false }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it('behält einen bereits angenommenen Relist auch bei einem anschließenden Übersichtsfehler gesperrt', async () => {
     const f = setup();

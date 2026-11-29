@@ -9,6 +9,8 @@ import {
   type VintedListingDraft,
 } from '../models/vinted-listing-draft';
 
+const MAX_BACKGROUND_REPLACEMENT_BYTES = 15 * 1024 * 1024;
+
 export function vintedDraftImageError(file: File): string | null {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
     return 'Wähle ein JPG-, PNG- oder WebP-Foto.';
@@ -20,6 +22,38 @@ export function vintedDraftImageError(file: File): string | null {
 export class VintedListingImageService {
   private readonly client = inject(SupabaseService).client;
   private readonly bucket = 'marketplace-listing-media';
+  private readonly backgroundBucket = 'marketplace-listing-backgrounds';
+
+  async uploadBackgroundReplacement(workspaceId: string, photo: Blob): Promise<string> {
+    if (
+      photo.type !== 'image/png' ||
+      photo.size < 1 ||
+      photo.size > MAX_BACKGROUND_REPLACEMENT_BYTES
+    )
+      throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
+    const id = crypto.randomUUID();
+    const { error } = await this.client.storage
+      .from(this.backgroundBucket)
+      .upload(`${workspaceId}/${id}.png`, photo, { contentType: photo.type, upsert: false });
+    if (error) throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
+    return id;
+  }
+
+  async readBackgroundReplacement(workspaceId: string, id: string): Promise<Blob> {
+    const { data, error } = await this.client.storage
+      .from(this.backgroundBucket)
+      .download(`${workspaceId}/${id}.png`);
+    if (
+      error ||
+      !data ||
+      !data.size ||
+      data.size > MAX_BACKGROUND_REPLACEMENT_BYTES ||
+      data.type !== 'image/png'
+    )
+      throw new Error('Das bearbeitete Foto konnte nicht geladen werden.');
+    return data;
+  }
+
   async thumbnailUrls(drafts: readonly VintedListingDraft[]): Promise<ReadonlyMap<string, string>> {
     const covers = drafts.flatMap((draft) =>
       draft.images[0] ? [{ id: draft.id, path: draft.images[0].storagePath }] : [],

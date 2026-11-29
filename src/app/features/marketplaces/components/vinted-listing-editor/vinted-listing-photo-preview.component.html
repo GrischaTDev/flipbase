@@ -8,9 +8,11 @@
             · Foto {{ safeIndex() + 1 }} von {{ photoList().length }}
           </span>
         }
-        @if (hasCustomOverride(photo)) {
-          <span class="text-xs font-medium text-fb-text-secondary">· Einzelfoto angepasst</span>
-        }
+        <span
+          class="text-xs font-medium text-fb-text-secondary"
+          [class.invisible]="!hasCustomOverride(photo)"
+          >· Einzelfoto angepasst</span
+        >
       </figcaption>
       @if (!compact()) {
         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Vorschaumodus">
@@ -26,14 +28,14 @@
             (clicked)="setViewMode('original')"
             >Original</app-button
           >
-          @if (hasActiveModification()) {
-            <app-button
-              size="slim"
-              [variant]="viewMode() === 'compare' ? 'primary' : 'secondary'"
-              (clicked)="setViewMode('compare')"
-              >Vergleich</app-button
-            >
-          }
+          <app-button
+            size="slim"
+            [class.invisible]="!hasActiveModification()"
+            [disabled]="!hasActiveModification()"
+            [variant]="viewMode() === 'compare' ? 'primary' : 'secondary'"
+            (clicked)="setViewMode('compare')"
+            >Vergleich</app-button
+          >
           <app-button
             size="slim"
             [variant]="zoom100() ? 'primary' : 'secondary'"
