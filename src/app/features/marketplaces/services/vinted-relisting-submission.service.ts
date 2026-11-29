@@ -36,6 +36,7 @@ export interface VintedRelistingSubmission {
   readonly title: string;
   readonly description: string;
   readonly descriptionKnown: boolean;
+  readonly aiPhoto: boolean;
   readonly photoOptions: VintedListingPhotoOptions;
   readonly photoKeys?: readonly string[];
   readonly schedule: VintedListingJobIntent['schedule'];
@@ -142,7 +143,10 @@ export class VintedRelistingSubmissionService {
       source.externalAccountId !== account.externalAccountId
     )
       throw new Error('Die Artikelzuordnung hat sich geändert.');
-    const sourceContent = parseVintedListingContent({ ...source.content, aiPhoto: source.aiPhoto });
+    const sourceContent = parseVintedListingContent({
+      ...source.content,
+      aiPhoto: submission.aiPhoto,
+    });
     const photoUrls = source.photoUrls;
     // Die gemeinsam mit dem Inserat gelesenen echten Auswahlwerte ersetzen die eigene Liste.
     const realFields =
@@ -262,7 +266,7 @@ export class VintedRelistingSubmissionService {
       { ...draft, content: flipbaseVintedListingReviewContent(draft.content, realFields) },
       schema!,
       brands,
-      content.aiPhoto ?? false,
+      submission.aiPhoto,
     );
     if (!review.ready)
       throw new Error(review.messages[0] ?? 'Die Artikeldaten sind unvollständig.');
@@ -300,7 +304,7 @@ export class VintedRelistingSubmissionService {
     const intent: VintedListingJobIntent = {
       requestId: submission.requestId,
       action: 'publish',
-      aiPhoto: content.aiPhoto ?? false,
+      aiPhoto: submission.aiPhoto,
       schedule: submission.schedule,
       relistDelaySeconds: submission.delaySeconds,
     };

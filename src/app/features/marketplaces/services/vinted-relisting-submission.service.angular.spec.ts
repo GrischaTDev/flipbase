@@ -63,7 +63,7 @@ function setup() {
       },
       account,
     ).items[0],
-    listingContent: { ...fixture.content, aiPhoto: false },
+    listingContent: { ...fixture.content, aiPhoto: true },
   };
   const input: VintedRelistingSubmission = {
     entry,
@@ -71,6 +71,7 @@ function setup() {
     title: 'Geänderter Titel',
     description: 'Geänderter Text',
     descriptionKnown: true,
+    aiPhoto: false,
     photoOptions: { resize: 1200, crops: {}, filter: 'soft', border: 'small' },
     schedule: null,
     delaySeconds: 300,
@@ -88,7 +89,7 @@ function setup() {
     createdAt: '2026-11-03T00:00:00Z',
     updatedAt: '2026-11-03T00:00:00Z',
   };
-  const read = vi.fn().mockResolvedValue({ ...fixture, aiPhoto: false });
+  const read = vi.fn().mockResolvedValue(fixture);
   const create = vi.fn().mockImplementation(async (_workspace, content) => ({ ...draft, content }));
   const photo = new Blob(['original'], { type: 'image/jpeg' });
   const photos = { read: vi.fn().mockResolvedValue(photo) };
@@ -249,6 +250,7 @@ describe('Appweiter Relist-Auftrag', () => {
       'workspace-a',
       expect.objectContaining({
         categoryId: 5555,
+        aiPhoto: false,
         attributes: {
           accessory_department: '575',
           accessory_department_label: 'Herren',
@@ -260,7 +262,10 @@ describe('Appweiter Relist-Auftrag', () => {
       '98765',
       undefined,
     );
-    expect(f.jobs.enqueue).toHaveBeenCalledOnce();
+    expect(f.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.objectContaining({ aiPhoto: false }) }),
+      expect.objectContaining({ aiPhoto: false }),
+    );
   });
   it('setzt einen bereits vorhandenen privaten Teilstand ohne doppelte oder veraltete Fotos fort', async () => {
     const f = setup();

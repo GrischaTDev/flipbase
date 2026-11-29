@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Gespeicherte Vinted-Formulare bei der Auftragsannahme lesen
+
+Flipbase übermittelt bei der Bearbeitung bestehender Vinted-Inserate keine KI-Kennzeichnung. Der Worker entfernt das Feld auch aus Anfragen bereits geöffneter Formulare. Neue Inserate, Kopien und Relists starten mit einer leeren KI-Checkbox. Die Kennzeichnung wird beim Einstellen nur nach der ausdrücklichen Auswahl für dieses Inserat gesetzt. Der Browsertest prüft die tatsächlich gesendete Anfrage mit derselben Prüfung wie der Worker.
+
 ## 2026-11-29 - Juna - Fotos bestehender Vinted-Inserate speichern
 
 Der Speicherdienst akzeptiert die Kategorieangabe des Formulars und nimmt Fotoänderungen als laufende Aktion an. Eine Ablehnung vor Auftragsbeginn erhält eine eigene Meldung. Nach Bestätigung durch Vinted zeigt Flipbase die aktuelle Bilderliste und behält die gesicherten Originale für spätere Relists.

@@ -282,6 +282,7 @@ test('isolated browser waits for durable before-write acknowledgement and never 
 test('admits the listing editor payload for removing one photo and rejects oversized bodies', async () => {
   const { store } = fixture();
   const snapshot = listingCurrentContentFixture();
+  const { aiPhoto: _schemaAiPhoto, ...schema } = snapshot.schema;
   const sizes = snapshot.schema.fields.find((field) => field.field === 'size')!;
   sizes.choices = Array.from({ length: 300 }, (_, index) => ({
     id: 1000 + index,
@@ -304,13 +305,25 @@ test('admits the listing editor payload for removing one photo and rejects overs
     material: 'Acryl',
   };
   const photos = { base: snapshot.photoUrls, desired: snapshot.photoUrls.slice(1) };
+  const base = {
+    content: snapshot.content,
+    schema,
+    photoUrls: snapshot.photoUrls,
+  };
+  const categoryId = 5;
+  const categoryContent = { ...snapshot.content, categoryId, categoryLabel: 'Herren' };
+  const categoryEdit = {
+    ...base,
+    content: { ...categoryContent, aiPhoto: false },
+    schema: { ...snapshot.schema, categoryId },
+  };
   const request = {
     workspaceId,
     connectionId,
     requestId: entryId,
     entryId,
     intent: {
-      base: snapshot,
+      base,
       fields,
       initialFields: fields,
       categoryEdit: null,
@@ -320,11 +333,10 @@ test('admits the listing editor payload for removing one photo and rejects overs
   };
   const body = JSON.stringify(request);
   assert.ok(Buffer.byteLength(body) > 16 * 1024);
-  let admissions = 0;
+  const admissions: unknown[] = [];
   store.enqueue = async (_scope, id, kind, payload) => {
-    admissions++;
     assert.equal(kind, 'listing_edit_intent');
-    assert.deepEqual(payload, { entryId, intent: request.intent });
+    admissions.push(payload);
     return { action: { id, state: 'queued', version: 1 } };
   };
   const server = new MarketplaceBrowserHttpApi({
@@ -345,8 +357,43 @@ test('admits the listing editor payload for removing one photo and rejects overs
   assert.ok(address && typeof address !== 'string');
   const url = `http://127.0.0.1:${address.port}/marketplace-browser/listings/edit/intent`;
   const headers = { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' };
+  const sendIntent = (intent: unknown) =>
+    fetch(url, { method: 'POST', headers, body: JSON.stringify({ ...request, intent }) });
+  const categoryChange = {
+    ...request.intent,
+    base: {
+      ...base,
+      schema: { ...base.schema, aiPhoto: true },
+      content: {
+        ...base.content,
+        aiPhoto: true,
+        attributes: { ...base.content.attributes, flipbaseListingForm: '1' },
+      },
+    },
+    categoryEdit,
+    fields: { ...fields, categoryId: String(categoryId) },
+  };
   try {
     assert.equal((await fetch(url, { method: 'POST', headers, body })).status, 202);
+    assert.equal((await sendIntent(categoryChange)).status, 202);
+    for (const content of [
+      { ...categoryEdit.content, aiPhoto: 'false' },
+      { ...categoryEdit.content, unexpected: true },
+    ])
+      assert.equal(
+        (await sendIntent({ ...categoryChange, categoryEdit: { ...categoryEdit, content } }))
+          .status,
+        400,
+      );
+    assert.equal(
+      (
+        await sendIntent({
+          ...categoryChange,
+          base: { ...base, schema: { ...base.schema, aiPhoto: 'false' } },
+        })
+      ).status,
+      400,
+    );
     assert.equal(
       (
         await fetch(url, {
@@ -357,7 +404,21 @@ test('admits the listing editor payload for removing one photo and rejects overs
       ).status,
       413,
     );
-    assert.equal(admissions, 1);
+    assert.deepEqual(admissions, [
+      { entryId, intent: request.intent },
+      {
+        entryId,
+        intent: {
+          ...categoryChange,
+          base,
+          categoryEdit: {
+            ...categoryEdit,
+            content: categoryContent,
+            schema: { ...schema, categoryId },
+          },
+        },
+      },
+    ]);
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
@@ -484,7 +545,8 @@ test('unknown deletion is reconciled by read only evidence without another delet
 
 for (const status of ['confirmed', 'unconfirmed'] as const)
   test(`photo removal updates the listing cache only after Vinted confirmation: ${status}`, async () => {
-    const base = { ...listingCurrentContentFixture(), externalId: '456' };
+    const current = { ...listingCurrentContentFixture(), externalId: '456' };
+    const base = { ...current, content: { ...current.content, aiPhoto: false } };
     const photos = { base: base.photoUrls, desired: base.photoUrls.slice(1) };
     const fields = {
       title: base.content.title,
@@ -517,15 +579,16 @@ for (const status of ['confirmed', 'unconfirmed'] as const)
         run: async (_scope, _id, operation) =>
           operation({
             version: () => '',
-            readListingContent: async () => base,
+            readListingContent: async () => current,
             updateListingContent: async (
               _account,
               _item,
               _base,
-              _desired,
+              desired,
               authorize,
               arrangement,
             ) => {
+              assert.equal(Object.hasOwn(desired, 'aiPhoto'), false);
               assert.deepEqual(arrangement, photos);
               await beforeVintedWrite(authorize);
               return status;
@@ -547,6 +610,7 @@ for (const status of ['confirmed', 'unconfirmed'] as const)
 for (const kind of [
   'price_save',
   'listing_content_save',
+  'listing_edit_intent',
   'profile_edit_save',
   'profile_details_save',
 ])
@@ -561,6 +625,18 @@ for (const kind of [
     };
     const current = { ...listingCurrentContentFixture(), externalId: '456' };
     const photos = { base: current.photoUrls, desired: current.photoUrls.slice(1) };
+    const photoEdit = kind === 'listing_content_save' || kind === 'listing_edit_intent';
+    const fields = {
+      title: current.content.title,
+      description: current.content.description,
+      price: '20,50',
+      brand: '254956',
+      size: '607',
+      condition: '2',
+      package: '2',
+      color: 'Blau · Gelb',
+      material: 'Acryl',
+    };
     const profile = {
       about: 'Neu',
       city: 'Berlin',
@@ -571,26 +647,39 @@ for (const kind of [
       languages: [{ id: 'de-DE', label: 'Deutsch' }],
       canUploadPhoto: true,
     };
-    const payload =
-      kind === 'price_save'
-        ? { entryId, priceCents: current.content.priceCents }
-        : kind === 'listing_content_save'
-          ? { entryId, content: current.content, photos }
-          : kind === 'profile_edit_save'
-            ? { about: 'Neu' }
-            : {
-                changes: {
-                  about: profile.about,
-                  city: profile.city,
-                  showCity: profile.showCity,
-                  language: profile.language,
-                },
-              };
+    const payloads: Record<string, Record<string, unknown>> = {
+      price_save: { entryId, priceCents: current.content.priceCents },
+      listing_content_save: { entryId, content: current.content, photos },
+      listing_edit_intent: {
+        entryId,
+        intent: {
+          base: {
+            content: { ...current.content, aiPhoto: false },
+            photoUrls: current.photoUrls,
+            schema: current.schema,
+          },
+          fields,
+          initialFields: fields,
+          categoryEdit: null,
+          extras: null,
+          photos,
+        },
+      },
+      profile_edit_save: { about: 'Neu' },
+      profile_details_save: {
+        changes: {
+          about: profile.about,
+          city: profile.city,
+          showCity: profile.showCity,
+          language: profile.language,
+        },
+      },
+    };
     claim.reconciliationContext = {
       target: { accountId: '123', externalId: '456', entryId, entryKind: 'publication', body: {} },
       actionId: entryId,
       kind,
-      payload,
+      payload: payloads[kind],
     };
     const persisted: Record<string, unknown>[] = [];
     const runner = new MarketplaceAccountActionRunner({
@@ -612,9 +701,7 @@ for (const kind of [
             readListingContent: async (account, external) => {
               assert.equal(account, '123');
               assert.equal(external, '456');
-              return kind === 'listing_content_save'
-                ? { ...current, photoUrls: photos.desired }
-                : current;
+              return photoEdit ? { ...current, photoUrls: photos.desired } : current;
             },
             readProfileAbout: async () => 'Neu',
             readProfileDetails: async () => profile,
@@ -625,10 +712,7 @@ for (const kind of [
     });
     await runner.run(claim);
     assert.equal(persisted.length, 1);
-    assert.deepEqual(
-      persisted[0]?.p_photo_urls,
-      kind === 'listing_content_save' ? photos.desired : undefined,
-    );
+    assert.deepEqual(persisted[0]?.p_photo_urls, photoEdit ? photos.desired : undefined);
     assert.equal((calls.at(-1)?.body.p_result as Record<string, unknown>).resolution, 'succeeded');
     const replay = (calls.at(-1)?.body.p_result as Record<string, unknown>)
       .providerResult as Record<string, unknown>;
