@@ -367,6 +367,41 @@ test('removes and reorders photos before saving and confirms the new order after
   }
 });
 
+test('removes only the selected photo when the edit grid supplies signed CDN variants', async () => {
+  const storedPhotos = Array.from({ length: 13 }, (_, index) => {
+    const filename = index.toString(16).padStart(8, '0') + '.jpeg';
+    return `https://images1.vinted.net/t/fixture${index}/f800/${filename}`;
+  });
+  const gridPhotos = storedPhotos.map(
+    (url) => url.replace('/t/', '/tc/').replace('/f800/', '/310x430/') + '?s=' + 'a'.repeat(40),
+  );
+  const removedIndex = 5;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const fixture = await createVintedListingEditFormFixture(page, {
+      state: { photos: gridPhotos },
+    });
+    const original = fixture.state();
+    assert.equal(
+      await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
+        base: storedPhotos,
+        desired: storedPhotos.filter((_, index) => index !== removedIndex),
+      }),
+      'confirmed',
+    );
+    assert.equal(fixture.saves(), 1);
+    assert.equal(fixture.writes(), 1);
+    assert.equal(fixture.listOpens(), 0);
+    assert.deepEqual(fixture.state(), {
+      ...original,
+      photos: gridPhotos.filter((_, index) => index !== removedIndex),
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
 test('moves a photo to the front together with a content change', async () => {
   const [first, second, third] = editFormPhotoUrls;
   const browser = await chromium.launch();
@@ -439,17 +474,23 @@ test('does not touch photos that changed at Vinted since they were read', async 
   const [first, second, third] = editFormPhotoUrls;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
-      f = await createVintedListingEditFormFixture(page, { state: { photos: [first, third] } });
-    assert.equal(
-      await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
-        base: [first, second, third],
-        desired: [third, first],
-      }),
-      'conflict',
-    );
-    assert.equal(f.writes(), 0);
-    assert.deepEqual(f.state().photos, [first, third]);
+    for (const photos of [
+      [first, third],
+      [second, first, third],
+      [first, second.replace('/fixtureB/', '/differentAsset/'), third],
+    ]) {
+      const page = await browser.newPage();
+      const fixture = await createVintedListingEditFormFixture(page, { state: { photos } });
+      assert.equal(
+        await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
+          base: [first, second, third],
+          desired: [third, first],
+        }),
+        'conflict',
+      );
+      assert.equal(fixture.writes(), 0);
+      assert.deepEqual(fixture.state().photos, photos);
+    }
   } finally {
     await browser.close();
   }

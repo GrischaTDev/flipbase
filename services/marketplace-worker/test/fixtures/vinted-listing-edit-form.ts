@@ -129,6 +129,12 @@ export async function createVintedListingEditFormFixture(
     ...options.state,
   };
   const initialState = state;
+  const photoIds = new Map(
+    [...new Set([...editFormPhotoUrls, ...initialState.photos])].map((url, index) => [
+      url,
+      5000 + index,
+    ]),
+  );
   const option = (
     field: keyof typeof choices,
     role: 'radio' | 'checkbox',
@@ -179,8 +185,8 @@ export async function createVintedListingEditFormFixture(
               ? 'https://images1.vinted.net/other/' + index + '.webp'
               : photoUrl;
           return {
-            id: 5000 + editFormPhotoUrls.indexOf(photoUrl as (typeof editFormPhotoUrls)[number]),
-            url: address + '?s=fixture',
+            id: photoIds.get(photoUrl),
+            url: address.includes('?') ? address : address + '?s=fixture',
             full_size_url: address,
             thumbnails: [{ type: 'thumb310', url: address }],
             is_main: index === 0,

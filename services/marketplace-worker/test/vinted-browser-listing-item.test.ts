@@ -80,8 +80,9 @@ test('returns nothing for a foreign listing, another shape, currency or page', a
 
 test('maps grid photos to their ids only with matching count, order and address', () => {
   const second = 'https://images1.vinted.net/tc/fixtureB/f800/2.webp';
+  const galleryPhoto = 'https://images2.vinted.net/t/fixtureA/150x150/1.webp?s=' + 'a'.repeat(40);
   const photos = [
-    { id: 7, urls: [photo + '?s=1'] },
+    { id: 7, urls: [photo + '?s=' + 'b'.repeat(40)] },
     { id: 8, urls: ['https://images1.vinted.net/other.webp', second] },
   ];
   assert.deepEqual(
@@ -94,6 +95,18 @@ test('maps grid photos to their ids only with matching count, order and address'
   assert.equal(mapVintedListingPhotoIds([second, photo], photos), null);
   assert.equal(mapVintedListingPhotoIds([photo], photos), null);
   assert.equal(mapVintedListingPhotoIds([photo, photo], photos), null);
+  assert.deepEqual(
+    [...(mapVintedListingPhotoIds([galleryPhoto, second], photos) ?? [])],
+    [
+      [galleryPhoto, 7],
+      [second, 8],
+    ],
+  );
+  assert.equal(mapVintedListingPhotoIds([photo, galleryPhoto], photos), null);
+  assert.equal(
+    mapVintedListingPhotoIds([galleryPhoto.replace('fixtureA', 'fixtureX'), second], photos),
+    null,
+  );
 });
 
 test('retains the native accessory department and rejects ambiguous target groups', async () => {

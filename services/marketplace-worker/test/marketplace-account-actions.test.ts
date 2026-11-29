@@ -625,6 +625,9 @@ for (const kind of [
     };
     const current = { ...listingCurrentContentFixture(), externalId: '456' };
     const photos = { base: current.photoUrls, desired: current.photoUrls.slice(1) };
+    const confirmedPhotoUrls = photos.desired.map(
+      (url) => url.replace('/t/', '/tc/').replace('/800x600/', '/f800/') + '?s=' + 'b'.repeat(40),
+    );
     const photoEdit = kind === 'listing_content_save' || kind === 'listing_edit_intent';
     const fields = {
       title: current.content.title,
@@ -701,7 +704,7 @@ for (const kind of [
             readListingContent: async (account, external) => {
               assert.equal(account, '123');
               assert.equal(external, '456');
-              return photoEdit ? { ...current, photoUrls: photos.desired } : current;
+              return photoEdit ? { ...current, photoUrls: confirmedPhotoUrls } : current;
             },
             readProfileAbout: async () => 'Neu',
             readProfileDetails: async () => profile,
@@ -712,7 +715,7 @@ for (const kind of [
     });
     await runner.run(claim);
     assert.equal(persisted.length, 1);
-    assert.deepEqual(persisted[0]?.p_photo_urls, photoEdit ? photos.desired : undefined);
+    assert.deepEqual(persisted[0]?.p_photo_urls, photoEdit ? confirmedPhotoUrls : undefined);
     assert.equal((calls.at(-1)?.body.p_result as Record<string, unknown>).resolution, 'succeeded');
     const replay = (calls.at(-1)?.body.p_result as Record<string, unknown>)
       .providerResult as Record<string, unknown>;

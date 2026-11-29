@@ -1349,30 +1349,31 @@
       );
     });
   }
-  function photosMatch(uploaded, saved, originalIds) {
-    function assetKey(input) {
-      if (typeof input !== 'string') return null;
-      try {
-        const url = new URL(input);
-        if (
-          url.protocol !== 'https:' ||
-          !/^images[1-9][0-9]*\.vinted\.net$/.test(url.hostname) ||
-          url.port ||
-          url.username ||
-          url.password ||
-          url.hash ||
-          (url.search && !/^\?s=[0-9a-f]{40,128}$/i.test(url.search))
-        )
-          return null;
-        const path =
-          /^\/tc?\/([a-zA-Z0-9_-]{1,128})\/(?:f[1-9][0-9]{0,4}|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})\/([0-9]{1,20}\.(?:webp|jpg|png)|[a-f0-9]{8}\.jpeg)$/.exec(
-            url.pathname,
-          );
-        return path ? path[1] + '/' + path[2] : null;
-      } catch {
+  /** Ordner und Dateiname bleiben zwischen Vinteds Galerie und Bearbeitungsformular gleich. */
+  function photoAssetKey(input) {
+    if (typeof input !== 'string') return null;
+    try {
+      const url = new URL(input);
+      if (
+        url.protocol !== 'https:' ||
+        !/^images[1-9][0-9]*\.vinted\.net$/.test(url.hostname) ||
+        url.port ||
+        url.username ||
+        url.password ||
+        url.hash ||
+        (url.search && !/^\?s=[0-9a-f]{40,128}$/i.test(url.search))
+      )
         return null;
-      }
+      const path =
+        /^\/tc?\/([a-zA-Z0-9_-]{1,128})\/(?:f[1-9][0-9]{0,4}|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})\/([0-9]{1,20}\.(?:webp|jpg|png)|[a-f0-9]{8}\.jpeg)$/.exec(
+          url.pathname,
+        );
+      return path ? path[1] + '/' + path[2] : null;
+    } catch {
+      return null;
     }
+  }
+  function photosMatch(uploaded, saved, originalIds) {
     if (
       !Array.isArray(uploaded) ||
       !Array.isArray(originalIds) ||
@@ -1402,8 +1403,8 @@
         item.ready !== true
       )
         return false;
-      const asset = assetKey(photo.previewUrl);
-      if (!asset || assets.has(asset) || asset !== assetKey(item.url)) return false;
+      const asset = photoAssetKey(photo.previewUrl);
+      if (!asset || assets.has(asset) || asset !== photoAssetKey(item.url)) return false;
       ids.add(id);
       assets.add(asset);
       return true;
@@ -1669,6 +1670,7 @@
   root.FlipbaseVintedListingRuntime = Object.freeze({
     parseEditContent,
     parseCurrentContent,
+    photoAssetKey,
     photosMatch,
     collectPhotoState,
     collectFormValues,
