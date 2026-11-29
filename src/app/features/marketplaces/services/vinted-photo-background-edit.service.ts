@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { compositeRelistPhoto, RELIST_EDGE_SAMPLE_RADIUS } from '../models/relist-photo-composite';
 
 interface BackgroundEditResponse {
   imageBase64: string;
@@ -67,6 +68,30 @@ function checkForegroundMask(mask: HTMLCanvasElement): void {
     if (hasForeground && hasBackground) return;
   }
   throw new Error('Markiere den Artikel und lass den Hintergrund frei.');
+}
+
+function restorePhotoForeground(
+  output: CanvasRenderingContext2D,
+  original: ImageBitmap,
+  mask: HTMLCanvasElement,
+): void {
+  const { width, height } = output.canvas;
+  // Auf Mobilgeräten nur einen Streifen und seine Nachbarpixel gleichzeitig auslesen.
+  const stripHeight = 256;
+  const layer = canvasContext(width, Math.min(height, stripHeight + 2 * RELIST_EDGE_SAMPLE_RADIUS));
+  for (let y = 0; y < height; y += stripHeight) {
+    const top = Math.max(0, y - RELIST_EDGE_SAMPLE_RADIUS);
+    const rows = Math.min(height, y + stripHeight + RELIST_EDGE_SAMPLE_RADIUS) - top;
+    layer.clearRect(0, 0, width, rows);
+    layer.drawImage(original, 0, -top, width, height);
+    const source = layer.getImageData(0, 0, width, rows);
+    layer.clearRect(0, 0, width, rows);
+    layer.drawImage(mask, 0, -top, width, height);
+    const coverage = layer.getImageData(0, 0, width, rows);
+    const edited = output.getImageData(0, top, width, rows);
+    compositeRelistPhoto(source.data, coverage.data, edited.data, width);
+    output.putImageData(edited, 0, top, 0, y - top, width, Math.min(stripHeight, height - y));
+  }
 }
 
 @Injectable({ providedIn: 'root' })
@@ -153,14 +178,9 @@ export class VintedPhotoBackgroundEditService {
         );
         const outputWidth = Math.max(1, Math.round(original.width * outputScale));
         const outputHeight = Math.max(1, Math.round(original.height * outputScale));
-        const foreground = canvasContext(outputWidth, outputHeight);
-        foreground.drawImage(original, 0, 0, outputWidth, outputHeight);
-        foreground.globalCompositeOperation = 'destination-in';
-        foreground.drawImage(foregroundMask, 0, 0, outputWidth, outputHeight);
-
         const output = canvasContext(outputWidth, outputHeight, false);
         output.drawImage(generated, x, y, photoWidth, photoHeight, 0, 0, outputWidth, outputHeight);
-        output.drawImage(foreground.canvas, 0, 0);
+        restorePhotoForeground(output, original, foregroundMask);
         signal?.throwIfAborted();
         return await encodeResult(output.canvas);
       } finally {

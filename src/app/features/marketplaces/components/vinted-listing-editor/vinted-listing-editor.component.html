@@ -5,6 +5,7 @@
     <div class="mb-4 flex justify-end">
       <app-button
         variant="primary"
+        [class.invisible]="plannedJob() && !hasPlannedRelistingChanges()"
         [disabled]="!canStartPublication()"
         [loading]="saving() || preparingPhotos()"
         (clicked)="submitRelisting()"
@@ -200,7 +201,9 @@
                 [options]="photoSizeOptions"
                 [value]="photoSize() ?? 'none'"
                 (valueChange)="selectPhotoSize($event)"
-                [disabled]="saving() || preparingPhotos()"
+                [disabled]="
+                  saving() || preparingPhotos() || !hasPhotosWithoutBackgroundReplacement()
+                "
               />
               <app-custom-select
                 label="Filter"
@@ -208,7 +211,9 @@
                 [options]="photoFilterOptions"
                 [value]="photoFilter()"
                 (valueChange)="photoFilter.set($event ?? 'none')"
-                [disabled]="saving() || preparingPhotos()"
+                [disabled]="
+                  saving() || preparingPhotos() || !hasPhotosWithoutBackgroundReplacement()
+                "
               />
               <app-custom-select
                 label="Weißer Rahmen"
@@ -216,7 +221,9 @@
                 [options]="photoBorderOptions"
                 [value]="photoBorder()"
                 (valueChange)="photoBorder.set($event ?? 'none')"
-                [disabled]="saving() || preparingPhotos()"
+                [disabled]="
+                  saving() || preparingPhotos() || !hasPhotosWithoutBackgroundReplacement()
+                "
               />
             </div>
 
@@ -240,7 +247,7 @@
                     [step]="slider.step"
                     [value]="activePhotoAdjustment()[slider.key]"
                     [attr.aria-valuetext]="formatPhotoSliderValue(slider.key, slider.unit)"
-                    [disabled]="saving() || preparingPhotos()"
+                    [disabled]="saving() || preparingPhotos() || !canAdjustPhotoTarget()"
                     (input)="onPhotoSlider(slider.key, $any($event.target).value)"
                     (dblclick)="resetSinglePhotoSlider(slider.key)"
                     class="h-5 min-w-0 flex-1 cursor-pointer accent-fb-primary disabled:cursor-not-allowed disabled:opacity-40"
@@ -260,7 +267,13 @@
                   data-relist-background-opener
                   size="slim"
                   variant="secondary"
-                  [disabled]="saving() || preparingPhotos() || !selectedPhoto() || !workspaceId()"
+                  [disabled]="
+                    saving() ||
+                    preparingPhotos() ||
+                    calmingBackground() ||
+                    !selectedPhoto() ||
+                    !workspaceId()
+                  "
                   [loading]="loadingBackgroundPhoto()"
                   (clicked)="openBackgroundEditor()"
                   >Hintergrund austauschen (KI)</app-button
@@ -304,7 +317,12 @@
                     step="1"
                     [value]="activeCalm.strength"
                     [attr.aria-valuetext]="activeCalm.strength + ' % beruhigt'"
-                    [disabled]="saving() || preparingPhotos() || calmingBackground()"
+                    [disabled]="
+                      saving() ||
+                      preparingPhotos() ||
+                      calmingBackground() ||
+                      !canAdjustSelectedPhoto()
+                    "
                     (input)="onBackgroundCalmSlider($any($event.target).value)"
                     (dblclick)="resetBackgroundCalmSlider()"
                     class="h-5 min-w-0 flex-1 cursor-pointer accent-fb-primary disabled:cursor-not-allowed disabled:opacity-40"
@@ -323,7 +341,10 @@
                     variant="secondary"
                     [loading]="calmingBackground()"
                     [disabled]="
-                      saving() || preparingPhotos() || !selectedPhoto() || calmingBackground()
+                      saving() ||
+                      preparingPhotos() ||
+                      !canAdjustSelectedPhoto() ||
+                      calmingBackground()
                     "
                     (clicked)="calmSelectedPhotoBackground(false)"
                     >Untergrund beruhigen (KI)</app-button
@@ -337,12 +358,18 @@
                     >Untergrund zurücksetzen</app-button
                   >
                 }
-                @if (hasUnmaskedRelistPhotos()) {
+                @if (images().length > 1) {
                   <app-button
                     size="slim"
                     variant="secondary"
+                    [class.invisible]="!hasUnmaskedRelistPhotos()"
                     [loading]="calmingBackground()"
-                    [disabled]="saving() || preparingPhotos() || calmingBackground()"
+                    [disabled]="
+                      saving() ||
+                      preparingPhotos() ||
+                      calmingBackground() ||
+                      !hasUnmaskedRelistPhotos()
+                    "
                     (clicked)="calmSelectedPhotoBackground(true)"
                     >Alle Fotos beruhigen</app-button
                   >
@@ -357,21 +384,23 @@
               <app-button
                 size="slim"
                 variant="secondary"
-                [disabled]="saving() || preparingPhotos() || !selectedPhoto()"
+                [disabled]="saving() || preparingPhotos() || !canAdjustSelectedPhoto()"
                 (clicked)="rotateSelectedPhoto90()"
                 >90° drehen</app-button
               >
               <app-button
                 size="slim"
                 [variant]="activePhotoAdjustment().flipX ? 'primary' : 'secondary'"
-                [disabled]="saving() || preparingPhotos() || !selectedPhoto()"
+                [disabled]="saving() || preparingPhotos() || !canAdjustPhotoTarget()"
                 (clicked)="togglePhotoFlipX()"
                 >Horizontal spiegeln</app-button
               >
               <app-button
                 size="slim"
                 variant="secondary"
-                [disabled]="saving() || preparingPhotos() || loadingCropPhoto() || !selectedPhoto()"
+                [disabled]="
+                  saving() || preparingPhotos() || loadingCropPhoto() || !canAdjustSelectedPhoto()
+                "
                 [loading]="loadingCropPhoto()"
                 (clicked)="openSelectedPhotoCropper()"
                 >Zuschneiden</app-button

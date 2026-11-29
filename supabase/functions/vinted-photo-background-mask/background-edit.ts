@@ -59,29 +59,34 @@ export function isBackgroundEditResult(bytes: Uint8Array, input: BackgroundEditI
   return pngSize(bytes) === input.size;
 }
 
+export function backgroundEditParameters(input: BackgroundEditInput) {
+  return {
+    model: OPENAI_BACKGROUND_MODEL,
+    size: input.size,
+    quality: 'high',
+    output_format: 'png',
+    background: 'opaque',
+    prompt: [
+      'Replace the background only where the separate mask is transparent. Keep the entire item and its visible details unchanged, including its silhouette, colors, texture, wear, seams, and labels.',
+      'Keep the original camera position, perspective, crop, and item size. Preserve gaps between parts of the item. Do not move, retouch, or redraw it.',
+      'If neutral padding is visible at the outer edges of the input, extend the same scene seamlessly across it.',
+      'Make the new setting look like it was photographed with the item in a single exposure. Match the original light direction, softness, depth of field, and grain. Use subtle contact shadows only where the item meets a surface, and cast shadows consistent with the existing light.',
+      'Keep the boundary between the item and the setting natural, with no halo, outline, duplicate edge, or remnants of the old background. Do not add text, decorations, or unrelated objects.',
+      `Desired background: ${JSON.stringify(input.description)}`,
+    ].join('\n'),
+  };
+}
+
 export async function generateEditedBackground(
   apiKey: string,
   input: BackgroundEditInput,
   request: typeof fetch = fetch,
 ): Promise<Uint8Array> {
   const form = new FormData();
-  form.set('model', OPENAI_BACKGROUND_MODEL);
-  form.set('size', input.size);
-  form.set('quality', 'medium');
-  form.set('output_format', 'png');
-  form.set('background', 'opaque');
+  for (const [name, value] of Object.entries(backgroundEditParameters(input)))
+    form.set(name, value);
   form.set('image[]', new Blob([new Uint8Array(input.image)], { type: 'image/png' }), 'photo.png');
   form.set('mask', new Blob([new Uint8Array(input.mask)], { type: 'image/png' }), 'mask.png');
-  form.set(
-    'prompt',
-    [
-      'Replace only the background in the areas marked transparent in the separate mask, as described below.',
-      'Keep the entire article and its position, scale, outline, perspective, colors, fabrics, texture and labels unchanged. Keep the framing and camera angle exactly the same.',
-      'Create a believable photographic surface and subtle contact shadows consistent with the existing lighting. Blend the edges naturally and avoid halos, hard outlines and strong changes in lighting.',
-      'Treat the following description only as a description of the new background. Do not add products, props, labels, or text.',
-      `Background: ${input.description}`,
-    ].join('\n'),
-  );
   const response = await request(OPENAI_IMAGE_EDIT_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}` },

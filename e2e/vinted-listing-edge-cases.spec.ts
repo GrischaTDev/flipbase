@@ -2559,7 +2559,7 @@ for (const [width, theme] of [
         imageUrls: photoUrls,
       });
       await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
-      const [original, mask, generated] = await page.evaluate(
+      const [original, alternate, mask, squareMask, generated] = await page.evaluate(
         ({ photoWidth, photoHeight }) => {
           const canvas = document.createElement('canvas');
           const context = canvas.getContext('2d')!;
@@ -2576,32 +2576,45 @@ for (const [width, theme] of [
             canvas.height * 0.5,
           );
           const original = encode();
-          context.fillStyle = '#000';
-          context.fillRect(0, 0, canvas.width, canvas.height);
-          context.fillStyle = '#fff';
-          context.fillRect(
-            canvas.width * 0.25,
-            canvas.height * 0.25,
-            canvas.width * 0.5,
-            canvas.height * 0.5,
-          );
+          const drawMask = () => {
+            context.fillStyle = '#000';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.fillStyle = '#fff';
+            context.fillRect(
+              canvas.width * 0.25,
+              canvas.height * 0.25,
+              canvas.width * 0.5,
+              canvas.height * 0.5,
+            );
+          };
+          drawMask();
           const mask = encode();
+          canvas.width = canvas.height;
+          drawMask();
+          const squareMask = encode();
+          canvas.width = photoHeight;
+          canvas.height = photoWidth;
+          context.fillStyle = '#bf5a10';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          const alternate = encode();
           canvas.width = photoWidth > photoHeight ? 1536 : 1024;
           canvas.height = photoWidth > photoHeight ? 1024 : 1536;
           context.fillStyle = '#75bb58';
           context.fillRect(0, 0, canvas.width, canvas.height);
-          return [original, mask, encode()];
+          return [original, alternate, mask, squareMask, encode()];
         },
         { photoWidth, photoHeight },
       );
-      const originalBytes = Buffer.from(original, 'base64');
+      const imageBytes = (url: string) =>
+        Buffer.from(url === photoUrls[photoIndex] ? original : alternate, 'base64');
       await page.route('https://images1.vinted.net/tc/ki-relist/**', (route) =>
-        route.fulfill({ contentType: 'image/png', body: originalBytes }),
+        route.fulfill({ contentType: 'image/png', body: imageBytes(route.request().url()) }),
       );
       const sourceReads: string[] = [];
       await page.route('**/marketplace-browser/listings/photo/read', (route) => {
-        sourceReads.push(route.request().postDataJSON().photoUrl);
-        return route.fulfill({ contentType: 'image/png', body: originalBytes });
+        const url = route.request().postDataJSON().photoUrl;
+        sourceReads.push(url);
+        return route.fulfill({ contentType: 'image/png', body: imageBytes(url) });
       });
       let requestCount = 0;
       let uploadCount = 0;
@@ -2614,10 +2627,12 @@ for (const [width, theme] of [
         const request = route.request().postDataJSON();
         expect(request.workspaceId).toBe(workspaceId);
         if (request.action !== 'replace-background') {
-          if (touchFallback)
-            return route.fulfill({ status: 503, json: { error: 'not_configured' } });
           return route.fulfill({
-            json: { maskId: 'fixture-mask', maskBase64: mask, maskMimeType: 'image/png' },
+            json: {
+              maskId: 'fixture-mask',
+              maskBase64: touchFallback ? squareMask : mask,
+              maskMimeType: 'image/png',
+            },
           });
         }
         requestCount++;
@@ -2681,6 +2696,54 @@ for (const [width, theme] of [
         await maskCanvas.tap();
         await expect(generate).toBeDisabled();
         await dialog.getByRole('button', { name: 'Markieren', exact: true }).click();
+      }
+      const pictureViewport = dialog.getByRole('region', { name: 'Bildausschnitt', exact: true });
+      const zoom = width === 320 || width === 1440;
+      if (zoom) {
+        const fitted = (await maskCanvas.boundingBox())!;
+        await dialog.getByRole('button', { name: 'Bild vergrößern', exact: true }).click();
+        await expect
+          .poll(async () => (await maskCanvas.boundingBox())!.width)
+          .toBeCloseTo(fitted.width * 3, 0);
+        const pan = dialog.getByRole('button', { name: 'Ausschnitt verschieben', exact: true });
+        await pan.click();
+        await expect(maskCanvas).toHaveAttribute('aria-disabled', 'true');
+        const box = (await pictureViewport.boundingBox())!;
+        const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        if (touchFallback) {
+          const left = await pictureViewport.evaluate((element) => element.scrollLeft);
+          const touch = await page.context().newCDPSession(page);
+          await touch.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [center],
+          });
+          await touch.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: center.x - 75, y: center.y }],
+          });
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await touch.detach();
+          await expect
+            .poll(() => pictureViewport.evaluate((element) => element.scrollLeft))
+            .toBeGreaterThan(left);
+        } else {
+          const top = await pictureViewport.evaluate((element) => element.scrollTop);
+          await page.mouse.move(center.x, center.y);
+          await page.mouse.down();
+          await page.mouse.move(center.x, center.y - 65);
+          await page.mouse.up();
+          await expect
+            .poll(() => pictureViewport.evaluate((element) => element.scrollTop))
+            .toBeGreaterThan(top);
+        }
+        await pan.click();
+      }
+      if (touchFallback) {
+        await maskCanvas.focus();
+        await maskCanvas.press('Shift+ArrowRight');
+        const size = dialog.getByRole('combobox', { name: 'Pinselgröße', exact: true });
+        await size.click();
+        await page.getByRole('option', { name: 'Fein', exact: true }).click();
         await maskCanvas.focus();
         await maskCanvas.press('Shift+ArrowRight');
       }
@@ -2726,10 +2789,14 @@ for (const [width, theme] of [
       expect(requestCount).toBe(1);
       expect(uploadCount).toBe(0);
       editedBytes = Buffer.from(previewData.png, 'base64');
+      const editedBounds = await preview.boundingBox();
       await dialog.getByRole('button', { name: 'Original', exact: true }).click();
-      await expect(dialog.getByRole('img', { name: /^Originalfoto/ })).toBeVisible();
+      const originalPhoto = dialog.getByRole('img', { name: /^Originalfoto/ });
+      await expect(originalPhoto).toBeVisible();
+      expect(await originalPhoto.boundingBox()).toEqual(editedBounds);
       await dialog.getByRole('button', { name: 'Vorschau', exact: true }).click();
       await expect(preview).toBeVisible();
+      if (zoom) await dialog.getByRole('button', { name: 'Bild einpassen', exact: true }).click();
       await page.evaluate(axe.source);
       expect(
         (

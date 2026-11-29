@@ -187,6 +187,44 @@ export class VintedListingEditorComponent {
     date: new FormControl('', { nonNullable: true }),
     time: new FormControl('', { nonNullable: true }),
   });
+  private readonly relistScheduleFields = toSignal(this.relistScheduleForm.valueChanges, {
+    initialValue: this.relistScheduleForm.getRawValue(),
+  });
+  private readonly plannedRelistingBaseline = signal<{ draft: string; timing: string } | null>(
+    null,
+  );
+  private readonly plannedRelistingDraftState = computed(() => {
+    this.changed();
+    return JSON.stringify([
+      this.form.getRawValue(),
+      this.favoriteDiscountOverride(),
+      this.images().map(({ key, storagePath, fileName }) => [key, storagePath, fileName]),
+      this.photoOptions(),
+    ]);
+  });
+  private readonly plannedRelistingTimingState = computed(() => {
+    const mode = this.relistTiming();
+    return JSON.stringify([
+      mode,
+      mode === 'scheduled'
+        ? this.relistScheduleFields()
+        : mode === 'delay'
+          ? this.relistMinutes()
+          : null,
+    ]);
+  });
+  private readonly plannedRelistingDraftChanged = computed(() => {
+    const baseline = this.plannedRelistingBaseline();
+    return baseline !== null && baseline.draft !== this.plannedRelistingDraftState();
+  });
+  readonly hasPlannedRelistingChanges = computed(() => {
+    const baseline = this.plannedRelistingBaseline();
+    return (
+      baseline !== null &&
+      (this.plannedRelistingDraftChanged() ||
+        baseline.timing !== this.plannedRelistingTimingState())
+    );
+  });
   private readonly jobsApi = inject(VintedListingJobService);
   readonly source = input<VintedListingEditorSource | null>(null);
   readonly closed = output<void>();
@@ -266,6 +304,18 @@ export class VintedListingEditorComponent {
     const photo = this.selectedPhoto();
     return photo ? this.photoBackgroundReplacements()[photo.key] : undefined;
   });
+  readonly hasPhotosWithoutBackgroundReplacement = computed(() => {
+    const replacements = this.photoBackgroundReplacements();
+    return this.images().some((photo) => !replacements[photo.key]);
+  });
+  readonly canAdjustSelectedPhoto = computed(
+    () => !!this.selectedPhoto() && !this.activePhotoBackgroundReplacement(),
+  );
+  readonly canAdjustPhotoTarget = computed(() =>
+    this.photoEditTarget() === 'current'
+      ? this.canAdjustSelectedPhoto()
+      : this.hasPhotosWithoutBackgroundReplacement(),
+  );
   readonly croppingPhotoKey = signal<string | null>(null);
   readonly croppingPhotoFile = signal<File | null>(null);
   readonly loadingCropPhoto = signal(false);
@@ -287,7 +337,8 @@ export class VintedListingEditorComponent {
   readonly hasUnmaskedRelistPhotos = computed<boolean>(() => {
     const list = this.images();
     const calm = this.photoBackgroundCalm();
-    return list.length > 1 && list.some((item) => !calm[item.key]);
+    const replacements = this.photoBackgroundReplacements();
+    return list.length > 1 && list.some((item) => !calm[item.key] && !replacements[item.key]);
   });
 
   readonly activePhotoAdjustment = computed<VintedListingPhotoAdjustment>(() => {
@@ -336,6 +387,7 @@ export class VintedListingEditorComponent {
       !this.relisting() ||
       this.saving() ||
       this.preparingPhotos() ||
+      this.calmingBackground() ||
       this.loadingBackgroundPhoto() ||
       this.backgroundEditor()
     )
@@ -459,6 +511,7 @@ export class VintedListingEditorComponent {
     key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>,
     event: WheelEvent,
   ): void {
+    if (!this.canAdjustPhotoTarget()) return;
     const step = this.stepFromWheel(`adj:${key}`, event);
     if (step === null) return;
     const spec = this.photoAdjustmentSliders.find((s) => s.key === key);
@@ -488,11 +541,13 @@ export class VintedListingEditorComponent {
   async calmSelectedPhotoBackground(applyAll = false): Promise<void> {
     const workspaceId = this.workspaceId();
     if (!workspaceId || this.calmingBackground() || this.saving() || this.preparingPhotos()) return;
-    const targets = applyAll
-      ? this.images().filter((item) => !this.photoBackgroundCalm()[item.key])
-      : this.selectedPhoto()
-        ? [this.selectedPhoto()!]
-        : [];
+    const selected = this.selectedPhoto();
+    const replacements = this.photoBackgroundReplacements();
+    const calm = this.photoBackgroundCalm();
+    const candidates = applyAll ? this.images() : selected ? [selected] : [];
+    const targets = candidates.filter(
+      (photo) => !replacements[photo.key] && (!applyAll || !calm[photo.key]),
+    );
     if (!targets.length) return;
     const expectedContext = this.loadedContext;
     const defaultStrength = this.activePhotoBackgroundCalm()?.strength ?? 70;
@@ -541,7 +596,7 @@ export class VintedListingEditorComponent {
 
   onBackgroundCalmWheel(event: WheelEvent): void {
     const current = this.activePhotoBackgroundCalm();
-    if (!current) return;
+    if (!current || !this.canAdjustSelectedPhoto()) return;
     const step = this.stepFromWheel('backgroundCalm', event);
     if (step === null) return;
     this.setActiveBackgroundCalmStrength(Math.min(100, Math.max(1, current.strength + step)));
@@ -574,12 +629,13 @@ export class VintedListingEditorComponent {
 
   private setActiveBackgroundCalmStrength(strength: number): void {
     const current = this.selectedPhoto();
-    if (!current) return;
+    if (!current || !this.canAdjustSelectedPhoto()) return;
+    const replacements = this.photoBackgroundReplacements();
     this.photoBackgroundCalm.update((map) => {
       if (this.photoEditTarget() === 'all') {
         const copy = { ...map };
         for (const [key, entry] of Object.entries(copy)) {
-          copy[key] = { ...entry, strength };
+          if (!replacements[key]) copy[key] = { ...entry, strength };
         }
         return copy;
       }
@@ -608,6 +664,7 @@ export class VintedListingEditorComponent {
   }
 
   private updatePhotoAdjustment(patch: Partial<VintedListingPhotoAdjustment>): void {
+    if (!this.canAdjustPhotoTarget()) return;
     if (this.photoEditTarget() === 'current') {
       const current = this.selectedPhoto();
       if (!current) return;
@@ -630,7 +687,7 @@ export class VintedListingEditorComponent {
 
   rotateSelectedPhoto90(): void {
     const current = this.selectedPhoto();
-    if (!current) return;
+    if (!current || !this.canAdjustSelectedPhoto()) return;
     const baseCrop = current.crop ?? { x: 0, y: 0, width: 1, height: 1, rotation: 0 as const };
     const nextRotation = ((baseCrop.rotation + 90) % 360) as 0 | 90 | 180 | 270;
     const isNeutralCrop =
@@ -651,7 +708,14 @@ export class VintedListingEditorComponent {
 
   async openSelectedPhotoCropper(): Promise<void> {
     const current = this.selectedPhoto();
-    if (!current || this.loadingCropPhoto() || this.saving() || this.preparingPhotos()) return;
+    if (
+      !current ||
+      !this.canAdjustSelectedPhoto() ||
+      this.loadingCropPhoto() ||
+      this.saving() ||
+      this.preparingPhotos()
+    )
+      return;
     const existingFile = current.originalFile ?? current.file;
     if (existingFile) {
       this.croppingPhotoKey.set(current.key);
@@ -1013,11 +1077,14 @@ export class VintedListingEditorComponent {
         ? this.progress() || 'Entwurf wird gespeichert …'
         : this.conflict()
           ? 'Versionskonflikt'
-          : this.dirty()
+          : this.hasUnsavedChanges()
             ? 'Änderungen noch nicht gespeichert'
             : this.draft()
               ? 'Entwurf gespeichert'
               : 'Noch kein Entwurf angelegt',
+  );
+  readonly hasUnsavedChanges = computed(() =>
+    this.plannedJob() ? this.hasPlannedRelistingChanges() : this.dirty(),
   );
   readonly canSave = computed(
     () =>
@@ -1219,6 +1286,7 @@ export class VintedListingEditorComponent {
       !this.publication() &&
       !this.backgroundEditor() &&
       !this.loadingBackgroundPhoto() &&
+      (!this.plannedJob() || this.hasPlannedRelistingChanges()) &&
       !this.hasVisibleInvalidFavoriteDiscount(),
   );
   private readonly publicationScope = computed(() =>
@@ -1372,7 +1440,13 @@ export class VintedListingEditorComponent {
     this.dirty.set(true);
   }
   async submitRelisting(): Promise<void> {
-    if (this.preparingSource() || this.preparingPhotos() || this.saving() || this.publication())
+    if (
+      this.preparingSource() ||
+      this.preparingPhotos() ||
+      this.saving() ||
+      this.publication() ||
+      (this.plannedJob() && !this.hasPlannedRelistingChanges())
+    )
       return;
     this.error.set(null);
     try {
@@ -1435,6 +1509,7 @@ export class VintedListingEditorComponent {
         await pending.catch(() => undefined);
         return;
       }
+      if (this.plannedJob() && !this.plannedRelistingDraftChanged()) this.dirty.set(false);
       await this.openPublication();
     } catch (error) {
       this.error.set(
@@ -1820,7 +1895,7 @@ export class VintedListingEditorComponent {
   async reload(): Promise<void> {
     if (this.saving()) return;
     if (
-      this.dirty() &&
+      this.hasUnsavedChanges() &&
       !(await this.dialog.frage({
         titel: 'Aktuellen Entwurf laden?',
         text: 'Deine noch nicht gespeicherten Eingaben werden durch den gespeicherten Stand ersetzt.',
@@ -1836,7 +1911,7 @@ export class VintedListingEditorComponent {
     if (this.publicationBusy() || this.publicationIntentLocked()) return false;
     if (this.activeSave) await this.activeSave;
     return (
-      (!this.dirty() && !this.imageEditing()) ||
+      (!this.hasUnsavedChanges() && !this.imageEditing()) ||
       (await this.dialog.frage({
         titel: 'Entwurf verlassen?',
         text: 'Deine letzten Änderungen sind noch nicht gespeichert. Wenn Du die Seite verlässt, gehen diese Eingaben verloren.',
@@ -1880,7 +1955,7 @@ export class VintedListingEditorComponent {
   }
   beforeUnload(event: BeforeUnloadEvent): void {
     if (
-      this.dirty() ||
+      this.hasUnsavedChanges() ||
       this.saving() ||
       this.imageEditing() ||
       this.publicationBusy() ||
@@ -1956,6 +2031,7 @@ export class VintedListingEditorComponent {
     this.publicationAnnouncement.set('');
     this.publicationSchedule.set(null);
     this.planningPublication.set(false);
+    this.plannedRelistingBaseline.set(null);
     const generation = ++this.generation;
     this.favoriteDiscountLoadVersion.set(generation);
     this.activeSave = null;
@@ -2013,20 +2089,30 @@ export class VintedListingEditorComponent {
     const workspaceId = this.workspaceId()!;
     const id = idOverride ?? this.plannedJob()?.draftId ?? this.params().get('draftId');
     try {
-      if (this.plannedJob() && !this.waitingPlan()) {
-        const paused = await this.jobsApi.editPlan(this.plannedJob()!, true);
-        if (!this.current(generation, context)) {
-          await this.jobsApi.editPlan(paused, false);
-          return;
+      const plan = this.plannedJob();
+      if (plan) {
+        let paused = this.waitingPlan();
+        if (!paused) {
+          paused = await this.jobsApi.editPlan(plan, true);
+          if (!this.current(generation, context)) {
+            await this.jobsApi.editPlan(paused, false);
+            return;
+          }
+          this.waitingPlan.set(paused);
         }
-        this.waitingPlan.set(paused);
-        this.relistTiming.set('scheduled');
         if (paused.scheduledAt) {
+          this.relistTiming.set('scheduled');
           const date = new Date(paused.scheduledAt);
           this.relistScheduleForm.setValue({
             date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
             time: `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`,
           });
+        } else {
+          const delayMinutes = (paused.relistDelaySeconds ?? 0) / 60;
+          const delay = this.relistMinuteOptions.some(({ value }) => value === delayMinutes);
+          this.relistTiming.set(delay ? 'delay' : 'now');
+          this.relistMinutes.set(delay ? delayMinutes : 5);
+          this.relistScheduleForm.reset();
         }
       }
       const source = this.source();
@@ -2213,6 +2299,12 @@ export class VintedListingEditorComponent {
         this.perPhotoAdjustments.set(draft.photoOptions?.photoAdjustments ?? {});
         this.photoBackgroundCalm.set(draft.photoOptions?.backgroundCalm ?? {});
         this.photoBackgroundReplacements.set(draft.photoOptions?.backgroundReplacements ?? {});
+        if (plan) {
+          this.plannedRelistingBaseline.set({
+            draft: this.plannedRelistingDraftState(),
+            timing: this.plannedRelistingTimingState(),
+          });
+        }
       } else {
         const requestedId = this.route.snapshot.queryParamMap?.get('connectionId');
         const requestedWorkspace = this.route.snapshot.queryParamMap?.get('workspaceId');

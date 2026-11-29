@@ -69,52 +69,109 @@
       </div>
 
       <div
-        class="relative flex h-[min(38dvh,26rem)] min-h-30 min-w-0 items-center justify-center overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle p-2 sm:h-[min(47dvh,31rem)]"
+        class="relative h-[min(38dvh,26rem)] min-h-30 min-w-0 overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle sm:h-[min(47dvh,31rem)]"
       >
-        <div class="relative max-w-full">
-          @if (originalUrl(); as url) {
-            <img
-              [src]="url"
-              [alt]="'Originalfoto · ' + photoLabel()"
-              [attr.aria-hidden]="view() === 'result' ? 'true' : null"
-              draggable="false"
-              class="block max-h-[max(6.5rem,calc(min(38dvh,26rem)-1rem))] max-w-full object-contain sm:max-h-[max(6.5rem,calc(min(47dvh,31rem)-1rem))]"
-              (load)="loadOriginal($event)"
-              (error)="imageFailed()"
-            />
-          }
-          @if (result(); as preview) {
-            <img
-              [src]="preview.url"
-              [alt]="'Bearbeitetes Foto · ' + photoLabel()"
-              [class.invisible]="view() !== 'result'"
-              class="pointer-events-none absolute inset-0 size-full object-contain"
-              draggable="false"
-            />
-          }
-          <canvas
-            #maskCanvas
-            role="application"
-            aria-label="Artikel markieren"
-            aria-describedby="relist-photo-mask-keys"
-            [attr.tabindex]="sourceReady() && view() === 'mask' ? 0 : -1"
-            [attr.aria-disabled]="busy() ? 'true' : null"
-            [class.invisible]="!sourceReady() || view() !== 'mask'"
-            class="peer absolute inset-0 size-full touch-none cursor-crosshair opacity-55 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)]"
-            (pointerdown)="startStroke($event)"
-            (pointermove)="moveStroke($event)"
-            (pointerup)="endStroke($event)"
-            (pointercancel)="endStroke($event)"
-            (lostpointercapture)="endStroke($event)"
-            (keydown)="onMaskKey($event)"
-          ></canvas>
-          <span
-            aria-hidden="true"
-            [style.left.%]="cursor().x * 100"
-            [style.top.%]="cursor().y * 100"
-            class="pointer-events-none absolute hidden -translate-x-1/2 -translate-y-1/2 text-lg leading-none text-white [text-shadow:0_0_3px_black,0_0_3px_black] peer-focus-visible:block"
-            >+</span
-          >
+        <div
+          #imageViewport
+          role="region"
+          aria-label="Bildausschnitt"
+          [attr.tabindex]="zoomed() ? 0 : null"
+          [class.overflow-auto]="zoomed()"
+          [class.overflow-hidden]="!zoomed()"
+          [class.cursor-grab]="panning()"
+          class="absolute inset-0 overscroll-contain [container-type:size] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fb-control-focus)]"
+          (pointerdown)="startPan($event)"
+          (pointermove)="movePan($event)"
+          (pointerup)="endPan($event)"
+          (pointercancel)="endPan($event)"
+          (lostpointercapture)="endPan($event)"
+        >
+          <div class="grid min-h-full w-max min-w-full place-items-center p-2">
+            <div
+              [style.--photo-width.px]="photoWidth()"
+              [style.--photo-ratio]="photoRatio()"
+              [style.--photo-zoom]="zoomed() ? 3 : 1"
+              class="relative aspect-[var(--photo-ratio)] w-[calc(min(var(--photo-width),100cqw_-_1rem,(100cqh_-_1rem)*var(--photo-ratio))*var(--photo-zoom))]"
+            >
+              @if (originalUrl(); as url) {
+                <img
+                  [src]="url"
+                  [alt]="'Originalfoto · ' + photoLabel()"
+                  [attr.aria-hidden]="view() === 'result' ? 'true' : null"
+                  draggable="false"
+                  class="absolute inset-0 size-full object-contain"
+                  (load)="loadOriginal($event)"
+                  (error)="imageFailed()"
+                />
+              }
+              @if (result(); as preview) {
+                <img
+                  [src]="preview.url"
+                  [alt]="'Bearbeitetes Foto · ' + photoLabel()"
+                  [class.invisible]="view() !== 'result'"
+                  class="pointer-events-none absolute inset-0 size-full object-contain"
+                  draggable="false"
+                />
+              }
+              <canvas
+                #maskCanvas
+                role="application"
+                aria-label="Artikel markieren"
+                aria-describedby="relist-photo-mask-keys"
+                [attr.tabindex]="sourceReady() && view() === 'mask' && !panning() ? 0 : -1"
+                [attr.aria-disabled]="busy() || panning() ? 'true' : null"
+                [class.invisible]="!sourceReady() || view() !== 'mask'"
+                [class.pointer-events-none]="panning()"
+                class="peer absolute inset-0 size-full touch-none cursor-crosshair opacity-55 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)]"
+                (pointerdown)="startStroke($event)"
+                (pointermove)="moveStroke($event)"
+                (pointerleave)="pointerGuide.set(false)"
+                (pointerup)="endStroke($event)"
+                (pointercancel)="endStroke($event)"
+                (lostpointercapture)="endStroke($event)"
+                (keydown)="onMaskKey($event)"
+              ></canvas>
+              @if (sourceReady() && view() === 'mask' && !panning()) {
+                <span
+                  aria-hidden="true"
+                  [style.left.%]="cursor().x * 100"
+                  [style.top.%]="cursor().y * 100"
+                  [style.width.%]="brushDiameter().width"
+                  [style.height.%]="brushDiameter().height"
+                  [class]="pointerGuide() ? 'visible' : 'invisible peer-focus-visible:visible'"
+                  class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-white shadow-[0_0_2px_1px_#000]"
+                ></span>
+              }
+            </div>
+          </div>
+        </div>
+        <div
+          class="absolute top-2 right-2 flex items-center gap-1"
+          role="group"
+          aria-label="Bildgröße"
+        >
+          <app-button
+            variant="image-overlay"
+            density="compact"
+            [iconOnly]="true"
+            [icon]="icons.pan"
+            [ariaPressed]="panning()"
+            [disabled]="!zoomed()"
+            [class.invisible]="!zoomed()"
+            ariaLabel="Ausschnitt verschieben"
+            title="Ausschnitt verschieben"
+            (clicked)="togglePan()"
+          />
+          <app-button
+            variant="image-overlay"
+            density="compact"
+            [iconOnly]="true"
+            [icon]="zoomed() ? icons.zoomOut : icons.zoomIn"
+            [ariaLabel]="zoomed() ? 'Bild einpassen' : 'Bild vergrößern'"
+            [title]="zoomed() ? 'Bild einpassen' : 'Bild vergrößern'"
+            [disabled]="!sourceReady()"
+            (clicked)="toggleZoom()"
+          />
         </div>
         <span id="relist-photo-mask-keys" class="sr-only">
           Pfeiltasten bewegen den Pinsel. Eingabe oder Leertaste setzt einen Punkt. Mit Umschalt und

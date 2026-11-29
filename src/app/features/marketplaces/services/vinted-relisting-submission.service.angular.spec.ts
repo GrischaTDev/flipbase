@@ -377,7 +377,10 @@ describe('Appweiter Relist-Auftrag', () => {
         expect.anything(),
         expect.objectContaining({ backgroundReplacements: { '2': replacement } }),
       );
-      expect(f.jobs.enqueue).toHaveBeenCalledOnce();
+      expect(f.jobs.enqueue).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ content: expect.objectContaining({ aiPhoto: false }) }),
+        expect.objectContaining({ aiPhoto: true }),
+      );
     } finally {
       vi.unstubAllGlobals();
     }

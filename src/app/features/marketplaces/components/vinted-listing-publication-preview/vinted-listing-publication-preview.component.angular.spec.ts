@@ -321,6 +321,33 @@ describe('Vinted publication preview', () => {
     expect(f.accepted).toHaveBeenCalledTimes(1);
     f.fixture.destroy();
   });
+  it.each([true, false])(
+    'meldet bei einem gespeicherten Relist mit KI-Ausgabe=%s den passenden Vinted-Fotostatus',
+    async (withReplacement) => {
+      const f = setup(true);
+      const saved = {
+        ...draft,
+        relistExternalId: '98765',
+        content: { ...draft.content, aiPhoto: false },
+        photoOptions: {
+          resize: null,
+          crops: {},
+          backgroundReplacements: withReplacement
+            ? { '2': '11111111-1111-4111-8111-111111111111' }
+            : {},
+        },
+      };
+      f.fixture.componentRef.setInput('draft', saved);
+      await settle(f);
+      expect(f.component.aiPhoto()).toBe(withReplacement);
+      await f.component.submit();
+      expect(f.api.enqueue).toHaveBeenCalledExactlyOnceWith(
+        saved,
+        expect.objectContaining({ aiPhoto: withReplacement }),
+      );
+      f.fixture.destroy();
+    },
+  );
   it('retains one intent for an uncertain response and rejects duplicate clicks', async () => {
     const f = setup(true);
     await settle(f);

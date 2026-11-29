@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import {
+  backgroundEditParameters,
   type BackgroundEditInput,
   generateEditedBackground,
   isBackgroundEditResult,
@@ -62,7 +63,9 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 async function hashBackgroundEdit(input: BackgroundEditInput): Promise<string> {
   const [imageHash, maskHash] = await Promise.all([sha256Hex(input.image), sha256Hex(input.mask)]);
   return await sha256Hex(
-    new TextEncoder().encode(JSON.stringify([imageHash, maskHash, input.description])),
+    new TextEncoder().encode(
+      JSON.stringify([imageHash, maskHash, backgroundEditParameters(input)]),
+    ),
   );
 }
 

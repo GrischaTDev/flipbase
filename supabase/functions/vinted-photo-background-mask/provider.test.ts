@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
+import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
   generateEditedBackground,
   OPENAI_BACKGROUND_MODEL,
@@ -99,9 +99,15 @@ Deno.test(
       const form = await sent.formData();
       assertEquals(form.get('model'), OPENAI_BACKGROUND_MODEL);
       assertEquals(form.get('size'), '1536x1024');
+      assertEquals(form.get('quality'), 'high');
+      assertEquals(form.get('background'), 'opaque');
       assertEquals(form.get('output_format'), 'png');
       assertEquals(form.get('input_fidelity'), null);
-      assertEquals(String(form.get('prompt')).includes('Graue Wand'), true);
+      const prompt = String(form.get('prompt'));
+      assertStringIncludes(prompt, 'where the separate mask is transparent');
+      assertStringIncludes(prompt, 'extend the same scene seamlessly');
+      assertStringIncludes(prompt, 'contact shadows only where the item meets a surface');
+      assertStringIncludes(prompt, 'Desired background: "Graue Wand"');
       assertEquals(new Uint8Array(await (form.get('image[]') as Blob).arrayBuffer()), photo);
       assertEquals(new Uint8Array(await (form.get('mask') as Blob).arrayBuffer()), mask);
       return Response.json({ data: [{ b64_json: encodeBase64(photo) }] });

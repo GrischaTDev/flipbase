@@ -8,9 +8,11 @@
             · Foto {{ safeIndex() + 1 }} von {{ photoList().length }}
           </span>
         }
-        @if (hasCustomOverride(photo)) {
-          <span class="text-xs font-medium text-fb-text-secondary">· Einzelfoto angepasst</span>
-        }
+        <span
+          class="text-xs font-medium text-fb-text-secondary"
+          [class.invisible]="!hasCustomOverride(photo)"
+          >· Einzelfoto angepasst</span
+        >
       </figcaption>
       @if (!compact()) {
         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Vorschaumodus">

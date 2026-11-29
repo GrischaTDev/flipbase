@@ -23,6 +23,12 @@ export interface VintedListingPhotoOptions {
   readonly backgroundReplacements?: Readonly<Record<string, string>>;
 }
 
+export function hasVintedListingBackgroundReplacement(
+  options: VintedListingPhotoOptions | undefined,
+): boolean {
+  return Object.keys(options?.backgroundReplacements ?? {}).length > 0;
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const VALID_FILTERS: readonly VintedListingPhotoFilter[] = [
@@ -99,7 +105,7 @@ export function isNeutralVintedListingPhotoOptions(
     !hasBackgroundCalm &&
     !(imageKey
       ? options.backgroundReplacements?.[imageKey]
-      : Object.keys(options.backgroundReplacements ?? {}).length) &&
+      : hasVintedListingBackgroundReplacement(options)) &&
     (!options.filter || options.filter === 'none') &&
     (!options.border || options.border === 'none') &&
     isNeutralVintedListingPhotoAdjustment(adjustment)

@@ -31,6 +31,7 @@ import {
   type VintedListingPermission,
 } from '../../models/vinted-listing-job';
 import { reviewVintedListingPublication } from '../../models/vinted-listing-publication-review';
+import { hasVintedListingBackgroundReplacement } from '../../models/vinted-listing-photo-options';
 import { VintedCategoryFieldStore } from '../../services/vinted-category-field.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
@@ -92,7 +93,11 @@ export class VintedListingPublicationPreviewComponent {
   readonly permission = signal<VintedListingPermission | null>(null);
   readonly runtimeEnabled = signal(false);
   readonly jobs = signal<readonly VintedListingJob[]>([]);
-  readonly aiPhoto = computed(() => this.draft().content.aiPhoto ?? false);
+  readonly aiPhoto = computed(
+    () =>
+      (this.draft().content.aiPhoto ?? false) ||
+      hasVintedListingBackgroundReplacement(this.draft().photoOptions),
+  );
   readonly initialSchedule = input<VintedListingScheduleSelection | null>(null);
   readonly scheduleChange = output<VintedListingScheduleSelection | null>();
   readonly schedule = signal<VintedListingScheduleSelection | null>(null);

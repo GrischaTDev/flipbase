@@ -12,6 +12,7 @@ import {
   prepareFlipbaseVintedListingContent,
 } from '../models/flipbase-vinted-listing-form';
 import {
+  hasVintedListingBackgroundReplacement,
   parseVintedListingPhotoOptions,
   remapVintedListingPhotoOptions,
   type VintedListingPhotoOptions,
@@ -274,11 +275,13 @@ export class VintedRelistingSubmissionService {
       this.jobs.list(entry.workspaceId, draft.id),
     ]);
     current();
+    const aiPhoto =
+      (content.aiPhoto ?? false) || hasVintedListingBackgroundReplacement(resolvedOptions);
     const review = reviewVintedListingPublication(
       { ...draft, content: flipbaseVintedListingReviewContent(draft.content, realFields) },
       schema!,
       brands,
-      content.aiPhoto ?? false,
+      aiPhoto,
     );
     if (!review.ready)
       throw new Error(review.messages[0] ?? 'Die Artikeldaten sind unvollständig.');
@@ -316,7 +319,7 @@ export class VintedRelistingSubmissionService {
     const intent: VintedListingJobIntent = {
       requestId: submission.requestId,
       action: 'publish',
-      aiPhoto: content.aiPhoto ?? false,
+      aiPhoto,
       schedule: submission.schedule,
       relistDelaySeconds: submission.delaySeconds,
     };

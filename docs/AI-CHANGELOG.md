@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Natürliche Kanten und Fotokontrolle beim Relisten prüfen
+
+An weichen Konturen wurde der alte Untergrund ein zweites Mal eingemischt. Flipbase ersetzt jetzt seinen lokal messbaren Farbanteil, erhält die deckenden Artikelpixel und verarbeitet größere Fotos in Streifen. Schatten auf dem freien Untergrund bleiben aus dem KI-Vorschlag erhalten. Der OpenAI-Auftrag fordert zur Aufnahme passende Beleuchtung, Schärfe und Körnung in hoher Qualität. Änderungen am Auftrag wirken auch bei bereits zwischengespeicherten Fotos.
+
+Der Editor erlaubt die Korrektur am dreifach vergrößerten Bild sowie den Vergleich mit demselben Originalausschnitt. Eine automatische Maske mit unpassendem Seitenverhältnis führt zur manuellen Markierung. Für bestätigte Ausgaben setzt die Veröffentlichung die KI-Fotokennzeichnung. Die bisherigen Zuschnitt- und Filteraktionen sind nur bei passenden Fotos bedienbar.
+
+Die Prüfung mit einem [fotografierten Paar Schuhe von Tiia Monto, CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Merrell_Vapor_Glove_3_shoes.png), vergleicht das Ergebnis mit der veröffentlichten Freistellung. Bei 6.560 teilweise gedeckten Randpixeln sank die mittlere absolute Farbabweichung auf dunklem Grund von 12,24 auf 0,64 und auf fotografiertem Holz von 12,24 auf 1,67 je Kanal (Skala 0 bis 255). Alle 318.292 deckend markierten Pixel blieben in der PNG-Vorschau identisch.
+
+Bei [vier Schuhen auf einer Terrasse, WXchaser, CC BY 1.0](https://commons.wikimedia.org/wiki/File:Old_shoes_in_the_fall.jpg), erzeugte die lokale BiRefNet-Variante eine brauchbare Maske ohne Pinselkorrekturen. In der Vorschau mit neuem Holzboden blieben alle 50.740 deckend markierten Pixel identisch. An einem [ausgefransten Schuh von Carlos Valenzuela, CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:OldShoe201707.jpg), erhielt die Erkennung das freie Schnürsenkelende und glättete einzelne feine Fasern. Beide KI-Hintergründe wurden separat mit ImageGen erstellt und durch den tatsächlichen Flipbase-Bilddienst verarbeitet. Der produktive Fotoendpunkt meldet weiterhin einen Startfehler (HTTP 500). Die Kombination aus gehosteter Erkennung und produktivem OpenAI-Zugang muss nach dem Rollout geprüft werden.
+
 ## 2026-11-29 - Juna - Vinted-Relistfotos mit KI-Hintergrund bearbeiten
 
 **Befund:** Der produktive Endpunkt für Vordergrundmasken meldet beim Start einen fehlenden Einstiegspunkt. Die bisherige Funktion bindet BiRefNet ein und beruhigt den vorhandenen Untergrund. Die isolierte Browserübergabe transportierte zudem nur das Original und ließ die angeforderte Maske zurück.

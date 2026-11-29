@@ -4,6 +4,8 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -15,10 +17,13 @@ import {
 import {
   LucideCheck,
   LucideEraser,
+  LucideHand,
   LucidePaintbrush,
   LucideScanLine,
   LucideSparkles,
   LucideTrash2,
+  LucideZoomIn,
+  LucideZoomOut,
 } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
@@ -39,7 +44,7 @@ type PhotoView = 'mask' | 'original' | 'result';
 
 const MAX_MASK_EDGE = 1600;
 const MARK_COLOR = '#fcc601';
-const BRUSH_RADIUS: Record<BrushSize, number> = { fine: 0.008, medium: 0.025, wide: 0.06 };
+const BRUSH_RADIUS: Record<BrushSize, number> = { fine: 0.003, medium: 0.025, wide: 0.06 };
 const KEY_DIRECTIONS: Record<string, readonly [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -74,22 +79,45 @@ export class RelistPhotoBackgroundEditorComponent {
     generated: LucideSparkles,
     accepted: LucideCheck,
     detect: LucideScanLine,
+    pan: LucideHand,
     paint: LucidePaintbrush,
     erase: LucideEraser,
     clear: LucideTrash2,
+    zoomIn: LucideZoomIn,
+    zoomOut: LucideZoomOut,
   };
   protected readonly sizes = [
     { value: 'fine' as const, label: 'Fein' },
     { value: 'medium' as const, label: 'Mittel' },
     { value: 'wide' as const, label: 'Breit' },
   ];
-  protected readonly background = signal('Heller, matter Studiohintergrund');
+  protected readonly background = signal(
+    'Schlichter, matter Untergrund passend zum vorhandenen Licht',
+  );
   protected readonly originalUrl = signal('');
   protected readonly result = signal<{ file: Blob; url: string } | null>(null);
   protected readonly view = signal<PhotoView>('mask');
   protected readonly brushMode = signal<BrushMode>('paint');
   protected readonly brushSize = signal<BrushSize>('medium');
   protected readonly cursor = signal({ x: 0.5, y: 0.5 });
+  protected readonly pointerGuide = signal(false);
+  protected readonly zoomed = signal(false);
+  protected readonly panning = signal(false);
+  protected readonly photoWidth = signal(1);
+  protected readonly photoRatio = signal(1);
+  private readonly maskSize = signal({ width: 1, height: 1 });
+  private readonly brushRadius = computed(() => {
+    const { width, height } = this.maskSize();
+    return Math.max(1, BRUSH_RADIUS[this.brushSize()] * Math.min(width, height));
+  });
+  protected readonly brushDiameter = computed(() => {
+    const diameter = 200 * this.brushRadius();
+    const { width, height } = this.maskSize();
+    return {
+      width: diameter / width,
+      height: diameter / height,
+    };
+  });
   protected readonly sourceReady = signal(false);
   protected readonly detecting = signal(false);
   protected readonly generating = signal(false);
@@ -112,10 +140,13 @@ export class RelistPhotoBackgroundEditorComponent {
   });
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('maskCanvas');
+  private readonly viewport = viewChild.required<ElementRef<HTMLDivElement>>('imageViewport');
   private readonly maskService = inject(VintedPhotoBackgroundMaskService);
   private readonly editor = inject(VintedPhotoBackgroundEditService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private drawPointer: { id: number; last: MaskPoint } | null = null;
+  private panPointer: { id: number; last: MaskPoint } | null = null;
   private generation: AbortController | null = null;
 
   constructor() {
@@ -137,6 +168,9 @@ export class RelistPhotoBackgroundEditorComponent {
     const canvas = this.canvas().nativeElement;
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    this.maskSize.set({ width: canvas.width, height: canvas.height });
+    this.photoWidth.set(image.naturalWidth);
+    this.photoRatio.set(image.naturalWidth / image.naturalHeight);
     this.sourceReady.set(true);
   }
 
@@ -161,6 +195,12 @@ export class RelistPhotoBackgroundEditorComponent {
       const bitmap = await createImageBitmap(new Blob([maskBytes], { type: mask.mimeType }));
       try {
         if (this.destroyRef.destroyed) return;
+        const ratio = this.photoRatio();
+        if (
+          Math.abs(bitmap.width - bitmap.height * ratio) > 1 &&
+          Math.abs(bitmap.height - bitmap.width / ratio) > 1
+        )
+          throw new Error('Das Format der Bildmarkierung passt nicht zum Originalfoto.');
         const canvas = this.canvas().nativeElement;
         const context = this.maskContext();
         if (!context) throw new Error('Die Bildmarkierung konnte nicht geöffnet werden.');
@@ -197,7 +237,50 @@ export class RelistPhotoBackgroundEditorComponent {
 
   protected selectBrush(mode: BrushMode): void {
     this.brushMode.set(mode);
+    this.panning.set(false);
     this.view.set('mask');
+  }
+
+  protected toggleZoom(): void {
+    this.zoomed.update((zoomed) => !zoomed);
+    this.panning.set(false);
+    this.pointerGuide.set(false);
+    if (!this.zoomed()) return;
+    afterNextRender(
+      () => {
+        const viewport = this.viewport().nativeElement;
+        viewport.scrollTo(
+          (viewport.scrollWidth - viewport.clientWidth) / 2,
+          (viewport.scrollHeight - viewport.clientHeight) / 2,
+        );
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected togglePan(): void {
+    this.panning.update((panning) => !panning);
+    this.pointerGuide.set(false);
+  }
+
+  protected startPan(event: PointerEvent): void {
+    if (!this.panning() || event.pointerType === 'touch' || event.button !== 0) return;
+    this.viewport().nativeElement.setPointerCapture(event.pointerId);
+    this.panPointer = { id: event.pointerId, last: { x: event.clientX, y: event.clientY } };
+  }
+
+  protected movePan(event: PointerEvent): void {
+    const pointer = this.panPointer;
+    if (!this.panning() || pointer?.id !== event.pointerId) return;
+    this.viewport().nativeElement.scrollBy(
+      pointer.last.x - event.clientX,
+      pointer.last.y - event.clientY,
+    );
+    pointer.last = { x: event.clientX, y: event.clientY };
+  }
+
+  protected endPan(event: PointerEvent): void {
+    if (this.panPointer?.id === event.pointerId) this.panPointer = null;
   }
 
   protected clearMask(): void {
@@ -211,7 +294,14 @@ export class RelistPhotoBackgroundEditorComponent {
   }
 
   protected startStroke(event: PointerEvent): void {
-    if (this.busy() || !this.sourceReady() || this.drawPointer || event.button !== 0) return;
+    if (
+      this.busy() ||
+      !this.sourceReady() ||
+      this.panning() ||
+      this.drawPointer ||
+      event.button !== 0
+    )
+      return;
     const canvas = this.canvas().nativeElement;
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
@@ -222,8 +312,13 @@ export class RelistPhotoBackgroundEditorComponent {
 
   protected moveStroke(event: PointerEvent): void {
     const pointer = this.drawPointer;
-    if (pointer?.id !== event.pointerId) return;
+    if (this.panning() || (pointer && pointer.id !== event.pointerId)) return;
     const point = this.pointerPosition(event);
+    if (event.pointerType !== 'touch') {
+      this.cursor.set(point);
+      this.pointerGuide.set(true);
+    }
+    if (!pointer) return;
     this.paint(pointer.last, point);
     pointer.last = point;
   }
@@ -235,17 +330,18 @@ export class RelistPhotoBackgroundEditorComponent {
   }
 
   protected onMaskKey(event: KeyboardEvent): void {
-    if (this.busy() || !this.sourceReady() || this.drawPointer) return;
+    if (this.busy() || !this.sourceReady() || this.panning() || this.drawPointer) return;
     const point = this.cursor();
     const direction = KEY_DIRECTIONS[event.key];
     if (direction) {
       event.preventDefault();
-      const step = BRUSH_RADIUS[this.brushSize()];
+      const { width, height } = this.brushDiameter();
       const next = {
-        x: Math.min(1, Math.max(0, point.x + direction[0] * step)),
-        y: Math.min(1, Math.max(0, point.y + direction[1] * step)),
+        x: Math.min(1, Math.max(0, point.x + (direction[0] * width) / 200)),
+        y: Math.min(1, Math.max(0, point.y + (direction[1] * height) / 200)),
       };
       this.cursor.set(next);
+      this.revealCursor(next);
       if (event.shiftKey) {
         this.paint(point, next);
         this.updateCoverage();
@@ -316,11 +412,25 @@ export class RelistPhotoBackgroundEditorComponent {
     };
   }
 
+  private revealCursor(point: MaskPoint): void {
+    if (!this.zoomed()) return;
+    const viewport = this.viewport().nativeElement;
+    const bounds = viewport.getBoundingClientRect();
+    const frame = this.canvas().nativeElement.getBoundingClientRect();
+    const margin = 12;
+    const x = frame.left + point.x * frame.width;
+    const y = frame.top + point.y * frame.height;
+    viewport.scrollBy(
+      x - Math.max(bounds.left + margin, Math.min(x, bounds.right - margin)),
+      y - Math.max(bounds.top + margin, Math.min(y, bounds.bottom - margin)),
+    );
+  }
+
   private paint(from: MaskPoint, to: MaskPoint): void {
     const context = this.maskContext();
     if (!context) return;
     const { width, height } = context.canvas;
-    const radius = BRUSH_RADIUS[this.brushSize()] * Math.min(width, height);
+    const radius = this.brushRadius();
     context.globalCompositeOperation =
       this.brushMode() === 'erase' ? 'destination-out' : 'source-over';
     context.fillStyle = MARK_COLOR;

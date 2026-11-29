@@ -404,6 +404,7 @@ function setup(
         provide: VintedListingImageService,
         useValue: {
           upload: vi.fn(),
+          uploadBackgroundReplacement: vi.fn(),
           savePhotoOptions: vi.fn().mockImplementation(async (draft, photoOptions) => ({
             ...draft,
             photoOptions,
@@ -484,6 +485,68 @@ it('berechnet die Rabattvorschau mit dem aktuellen Verkaufspreis und übernimmt 
   expect(f.create.mock.calls[0]?.[5]).toBe(20);
   expect(f.component.publication()?.draft.favoriteDiscountPercent).toBe(20);
   expect(f.component.publication()?.draft.content).not.toHaveProperty('favoriteDiscountPercent');
+});
+
+it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos, Angaben und dem Termin', async () => {
+  const f = setup({}, undefined, false, { render: true });
+  const job = {
+    ...queuedJob(1),
+    relistExternalId: '98765',
+    scheduledAt: '2099-11-29T12:30:00Z',
+    timeZone: 'Europe/Berlin',
+  };
+  const jobs = TestBed.inject(VintedListingJobService);
+  vi.mocked(jobs.editPlan).mockResolvedValue({
+    ...job,
+    state: 'paused',
+    errorCode: 'editing',
+  });
+  const saved = {
+    ...draft,
+    connectionId: job.connectionId,
+    relistExternalId: job.relistExternalId,
+    content: { ...draft.content, title: 'Meine Jacke' },
+  };
+  vi.mocked(TestBed.inject(VintedListingDraftService).load).mockResolvedValue(saved);
+  vi.mocked(f.imageApi.previews).mockResolvedValue([
+    {
+      key: '2',
+      file: null,
+      fileName: 'jacke.jpg',
+      storagePath: 'workspace-a/1/2.jpg',
+      previewUrl: 'https://images.example.test/jacke.jpg',
+    },
+  ]);
+  vi.mocked(f.imageApi.uploadBackgroundReplacement).mockResolvedValue(
+    '11111111-1111-4111-8111-111111111111',
+  );
+  f.fixture!.componentRef.setInput('plannedJob', job);
+  await settle();
+
+  const editor = f.component;
+  const time = editor.relistScheduleForm.controls.time;
+  const savedTime = time.value;
+  expect(editor.hasPlannedRelistingChanges()).toBe(false);
+  expect(editor.canStartPublication()).toBe(false);
+  await editor.openBackgroundEditor();
+  await editor.acceptBackgroundReplacement(new Blob(['background'], { type: 'image/png' }));
+  expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  editor.removeBackgroundReplacement();
+  expect(editor.hasUnsavedChanges()).toBe(false);
+  expect(await editor.canLeave()).toBe(true);
+  await editor.submitRelisting();
+  expect(f.save).not.toHaveBeenCalled();
+  expect(jobs.enqueue).not.toHaveBeenCalled();
+
+  editor.form.controls.title.setValue('Meine Winterjacke');
+  expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  time.setValue(savedTime === '07:28' ? '08:28' : '07:28');
+  editor.form.controls.title.setValue(saved.content.title);
+  expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  expect(await editor.canLeave()).toBe(false);
+  time.setValue(savedTime);
+  expect(editor.hasUnsavedChanges()).toBe(false);
+  expect(await editor.canLeave()).toBe(true);
 });
 
 it('erhält gespeicherte Einzelrabatte ohne Einstellungsabruf und speichert eine ausdrückliche Rückkehr zum Kontostandard', async () => {
@@ -861,6 +924,49 @@ describe('Relisten aus der lokalen Lesekopie', () => {
         }),
       }),
     );
+  });
+
+  it('wendet bisherige Fotoeffekte nur auf Fotos ohne KI-Ersatz an', async () => {
+    const source = localRelisting();
+    const f = setup(
+      {},
+      {
+        ...source,
+        entry: {
+          ...source.entry,
+          imageUrls: [
+            'https://images.example.test/photo-1.jpg',
+            'https://images.example.test/photo-2.jpg',
+          ],
+        },
+      },
+    );
+    await settle();
+    const [first, second] = f.component.images();
+    f.component.setPhotoEditTarget('current');
+    f.component.rotateSelectedPhoto90();
+    f.component.photoBackgroundReplacements.set({
+      [first!.key]: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(f.component.canAdjustSelectedPhoto()).toBe(false);
+    expect(f.component.hasPhotosWithoutBackgroundReplacement()).toBe(true);
+    f.component.rotateSelectedPhoto90();
+    f.component.onPhotoSlider('contrast', '20');
+    expect(f.component.photoOptions().crops[first!.key]?.rotation).toBe(90);
+    expect(f.component.photoOptions().photoAdjustments).toBeUndefined();
+    await f.component.calmSelectedPhotoBackground();
+    expect(f.maskService.createMask).not.toHaveBeenCalled();
+    await f.component.calmSelectedPhotoBackground(true);
+    expect(f.maskService.createMask).toHaveBeenCalledExactlyOnceWith(
+      source.entry.workspaceId,
+      second,
+      expect.anything(),
+    );
+    f.component.removeBackgroundReplacement();
+    expect(f.component.canAdjustSelectedPhoto()).toBe(true);
+    f.component.onPhotoSlider('contrast', '20');
+    expect(f.component.photoOptions().photoAdjustments?.[first!.key]?.contrast).toBe(20);
+    expect(f.component.photoOptions().crops[first!.key]?.rotation).toBe(90);
   });
 
   it('steuert Bildregler per Mausrad, unterstützt Shift-Grobschritt und setzt einzelne Regler zurück', async () => {

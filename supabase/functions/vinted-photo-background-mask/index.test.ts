@@ -1,4 +1,4 @@
-import { assertEquals } from 'jsr:@std/assert@1';
+import { assertEquals, assertNotEquals } from 'jsr:@std/assert@1';
 import { OPENAI_BACKGROUND_MODEL, OpenAiBackgroundError } from './background-edit.ts';
 import { createMaskHandler, type MaskDependencies } from './index.ts';
 import { encodeBase64, resolvePhotoMaskProvider } from './provider.ts';
@@ -236,7 +236,15 @@ Deno.test('reserviert OpenAI nach Workspace-Prüfung und liefert das Ergebnis-PN
   await handler(makeRequest({ ...editBody, backgroundPrompt: 'Holzwand' }));
   const cached = await handler(makeRequest(editBody));
   assertEquals((await cached.json()).cached, true);
-  assertEquals(hashes[0] === hashes[1], false);
+  const originalHash = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new Uint8Array(editSource)),
+  ).toHex();
+  const previousKey = new TextEncoder().encode(
+    JSON.stringify([originalHash, originalHash, editBody.backgroundPrompt]),
+  );
+  const previousHash = new Uint8Array(await crypto.subtle.digest('SHA-256', previousKey)).toHex();
+  assertNotEquals(hashes[0], previousHash);
+  assertNotEquals(hashes[0], hashes[1]);
   assertEquals(hashes[0], hashes[2]);
   assertEquals(maskCalls, 0);
   assertEquals(editCalls, 2);
