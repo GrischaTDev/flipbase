@@ -599,13 +599,14 @@ export class MarketplaceBrowserHttpApi {
         if (this.readOnly) throw new RequestError(403);
         if (typeof body.requestId !== 'string' || !uuidPattern.test(body.requestId))
           throw new RequestError(400);
-        const payload = Object.fromEntries(
+        const input = Object.fromEntries(
           Object.entries(body).filter(
             ([key]) => !['workspaceId', 'connectionId', 'requestId'].includes(key),
           ),
         );
+        let payload: Record<string, unknown>;
         try {
-          validateAccountActionPayload(actionKind, payload);
+          payload = validateAccountActionPayload(actionKind, input);
         } catch {
           throw new RequestError(400);
         }

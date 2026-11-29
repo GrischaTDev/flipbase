@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Gespeicherte Vinted-Formulare bei der Auftragsannahme lesen
+
+Der Worker verarbeitet Fotoänderungen auch aus bereits geöffneten Flipbase-Formularen, die das lokale KI-Foto-Kennzeichen und bei archivierten Entwürfen die interne Herkunftsangabe mitliefern. Der Browsertest prüft die vom Formular gesendete Anfrage mit derselben Prüfung wie der Worker.
+
 ## 2026-11-29 - Juna - Fotos bestehender Vinted-Inserate speichern
 
 Der Speicherdienst akzeptiert die Kategorieangabe des Formulars und nimmt Fotoänderungen als laufende Aktion an. Eine Ablehnung vor Auftragsbeginn erhält eine eigene Meldung. Nach Bestätigung durch Vinted zeigt Flipbase die aktuelle Bilderliste und behält die gesicherten Originale für spätere Relists.

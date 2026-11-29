@@ -11,6 +11,7 @@ import {
   mockMarketplace,
   workspaceId,
 } from './support/marketplace-account-fixture';
+import { validateAccountActionPayload } from '../services/marketplace-worker/src/marketplace-account-action-runner';
 import { listingCurrentContentFixture } from '../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 import { emptyVintedListingContent } from '../src/app/features/marketplaces/models/vinted-listing-content';
 import type { VintedListingDraft } from '../src/app/features/marketplaces/models/vinted-listing-draft';
@@ -1561,13 +1562,20 @@ for (const width of [1440, 390]) {
           intent: VintedListingEditIntent;
         };
         expect(request.requestId).toMatch(/^[a-f0-9-]{36}$/i);
+        const admitted = validateAccountActionPayload('listing_edit_intent', {
+          entryId: request.entryId,
+          intent: request.intent,
+        });
         // Die Serverfixture liest und vereint innerhalb genau einer gespeicherten Kontoaktion.
         reads.push({
           workspaceId: request.workspaceId,
           connectionId: request.connectionId,
           entryId: request.entryId,
         });
-        const resolved = resolveVintedListingEditIntent(request.intent, listing);
+        const resolved = resolveVintedListingEditIntent(
+          admitted['intent'] as VintedListingEditIntent,
+          listing,
+        );
         saves.push({
           workspaceId: request.workspaceId,
           connectionId: request.connectionId,
