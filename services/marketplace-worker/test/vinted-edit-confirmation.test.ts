@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confirmVintedEdit } from '../src/vinted-edit-confirmation.ts';
+import { confirmVintedEdit, confirmVintedSave } from '../src/vinted-edit-confirmation.ts';
+import type { VintedListingSaveResponse } from '../src/vinted-listing-save-response.ts';
 
 test('bestätigt erst nach einem späteren passenden Anbieterwert', async () => {
   let reads = 0;
@@ -23,3 +24,31 @@ test('ein Lesefehler nach dem Klick bedeutet keinen sicheren Misserfolg', async 
   );
   assert.equal(result, 'unconfirmed');
 });
+
+for (const scenario of [
+  { answer: { outcome: 'saved', item: 'Neu' }, lastValue: 'Alt', evidence: 'response' },
+  { answer: { outcome: 'rejected', httpStatus: 422 }, lastValue: 'Neu', evidence: 'read' },
+] as const) {
+  test(`prüft beim letzten Nachlesen eintreffende Antworten (${scenario.evidence})`, async () => {
+    let reads = 0;
+    let finish!: (answer: VintedListingSaveResponse) => void;
+    const response = new Promise<VintedListingSaveResponse>((resolve) => {
+      finish = resolve;
+    });
+    const result = await confirmVintedSave({
+      response,
+      responseMatches: (item) => item === 'Neu',
+      readSaved: async () => {
+        if (++reads < 4) return 'Alt';
+        finish(scenario.answer);
+        return scenario.lastValue;
+      },
+      matches: (value) => value === 'Neu',
+      timeoutMs: 1_000,
+      pollMs: 1,
+      settledReads: { settled: () => true, reads: 4 },
+    });
+    assert.deepEqual(result, { status: 'confirmed', evidence: scenario.evidence });
+    assert.equal(reads, 4);
+  });
+}

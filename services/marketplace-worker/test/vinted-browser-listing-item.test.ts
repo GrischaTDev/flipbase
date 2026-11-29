@@ -121,21 +121,20 @@ test('maps public JPEG to signed WebP only for the same unambiguous photo folder
     { id: 7, urls: [gallery(firstFolder, '00000000')] },
     { id: 8, urls: [gallery(secondFolder, '00000001')] },
   ];
-  const editAliases = { allowEditAliases: true };
   assert.equal(mapVintedListingPhotoIds(gridPhotos, photos), null);
   assert.deepEqual(
-    [...(mapVintedListingPhotoIds(gridPhotos, photos, editAliases) ?? [])],
+    [...(mapVintedListingPhotoIds(gridPhotos, photos, gridPhotos) ?? [])],
     [
       [gridPhotos[0], 7],
       [gridPhotos[1], 8],
     ],
   );
-  assert.equal(mapVintedListingPhotoIds([...gridPhotos].reverse(), photos, editAliases), null);
+  assert.equal(mapVintedListingPhotoIds([...gridPhotos].reverse(), photos, gridPhotos), null);
   assert.equal(
     mapVintedListingPhotoIds(
       [gridPhotos[0]!],
       [{ id: 7, urls: [grid(firstFolder, 1788288199)] }],
-      editAliases,
+      gridPhotos,
     ),
     null,
   );
@@ -143,7 +142,15 @@ test('maps public JPEG to signed WebP only for the same unambiguous photo folder
     mapVintedListingPhotoIds(
       [gridPhotos[0]!, grid(firstFolder, 1788288107)],
       [photos[0]!, { id: 8, urls: [gallery(firstFolder, '00000001')] }],
-      editAliases,
+      gridPhotos,
+    ),
+    null,
+  );
+  assert.equal(
+    mapVintedListingPhotoIds(
+      [gridPhotos[0]!],
+      [photos[0]!],
+      [...gridPhotos, grid(firstFolder, 1788288110)],
     ),
     null,
   );

@@ -263,6 +263,7 @@ export class VintedListingsComponent {
   readonly publicationBadge = vintedPublicationBadge;
   private readonly displayedEntries = signal<readonly MarketplaceEntry[]>([]);
   private displayedScope: string | null = null;
+  private readonly refreshedListingEdits = new Set<string>();
   readonly tableRows = computed<readonly VintedWardrobeTableRow[]>(() => {
     const account = this.store.selectedConnection();
     const allAccounts = this.accountList.showAllAccounts();
@@ -437,6 +438,37 @@ export class VintedListingsComponent {
     effect(() => {
       if (this.accountList.showAllAccounts() && this.plans.combinedPublicationRevision())
         untracked(() => void this.accountList.refresh());
+    });
+    effect(() => {
+      const confirmed = this.operations.confirmedListingEdits();
+      const entries = this.page()?.items;
+      const account = this.store.selectedConnection();
+      const allAccounts = this.accountList.showAllAccounts();
+      if (!confirmed.length || !entries?.length || (allAccounts && this.accountList.loading()))
+        return;
+      const changed = entries.filter((entry) => {
+        const edits = confirmed.filter(
+          (action) =>
+            action.workspaceId === entry.workspaceId &&
+            action.connectionId === entry.connectionId &&
+            action.entryId === entry.id &&
+            !this.refreshedListingEdits.has(`${action.id}:${action.version}`),
+        );
+        for (const action of edits)
+          this.refreshedListingEdits.add(`${action.id}:${action.version}`);
+        return edits.length > 0;
+      });
+      if (!changed.length) return;
+      untracked(() => {
+        for (const entry of changed) {
+          if (allAccounts) void this.accountList.refreshPublication(entry);
+          else if (
+            entry.connectionId === account?.connectionId &&
+            entry.workspaceId === account.workspaceId
+          )
+            void this.store.refreshStoredPublication(entry, entry.id);
+        }
+      });
     });
     effect((onCleanup) => {
       if (!this.hasRelistingCountdown()) {

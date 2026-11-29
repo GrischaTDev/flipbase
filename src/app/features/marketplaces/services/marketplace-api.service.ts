@@ -332,7 +332,7 @@ export class MarketplaceApiService {
   async readPublication(scope: AccountScope, entryId: string): Promise<MarketplaceEntry | null> {
     const { data, error } = await this.client
       .from('marketplace_account_entries')
-      .select('id,body')
+      .select('id,external_id,body')
       .eq('workspace_id', scope.workspaceId)
       .eq('connection_id', scope.connectionId)
       .eq('kind', 'publication')
@@ -343,7 +343,11 @@ export class MarketplaceApiService {
     if (!data.body || typeof data.body !== 'object' || Array.isArray(data.body))
       throw new MarketplaceResponseError();
     const entry = parseMarketplacePage(
-      { items: [{ ...data.body, id: data.id, ...scope }], total: 1, nextCursor: null },
+      {
+        items: [{ ...data.body, id: data.id, externalId: data.external_id, ...scope }],
+        total: 1,
+        nextCursor: null,
+      },
       scope,
     ).items[0];
     return (await this.originals.entries(scope, [entry]))[0] ?? null;

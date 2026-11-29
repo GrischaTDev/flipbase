@@ -59,10 +59,12 @@ export async function confirmVintedSave<T>(options: {
   );
   const deadline = Date.now() + timeoutMs;
   let readsAfterSettled = 0;
+  let stopReading = false;
   for (;;) {
     if (response?.outcome === 'saved' && options.responseMatches(response.item))
       return { status: 'confirmed', evidence: 'response' };
     if (response?.outcome === 'rejected') return { status: 'unconfirmed', evidence: 'rejected' };
+    if (stopReading) return { status: 'unconfirmed', evidence: 'none' };
     try {
       const saved = await options.readSaved(response !== undefined);
       if (saved !== null && options.matches(saved))
@@ -70,14 +72,16 @@ export async function confirmVintedSave<T>(options: {
     } catch {
       // Nach einem möglichen Speicherklick ist ein Lesefehler kein Beleg für Ablehnung.
     }
-    if (
+    const settledReadLimitReached =
       options.settledReads &&
       (response !== undefined || options.settledReads.settled()) &&
-      ++readsAfterSettled >= options.settledReads.reads
-    )
-      return { status: 'unconfirmed', evidence: 'none' };
+      ++readsAfterSettled >= options.settledReads.reads;
     const left = deadline - Date.now();
-    if (left <= 0) return { status: 'unconfirmed', evidence: 'none' };
+    if (settledReadLimitReached || left <= 0) {
+      // Die Speicherantwort kann während des letzten Lesens angekommen sein.
+      stopReading = true;
+      continue;
+    }
     const pause = setTimeout(Math.min(pollMs, left));
     // Solange die Antwort aussteht, beendet ihr Eintreffen die Pause vorzeitig.
     await (response === undefined ? Promise.race([pause, settled]) : pause);

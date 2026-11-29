@@ -65,6 +65,7 @@ let browserApi: {
   readListingContent: ReturnType<typeof vi.fn>;
   deleteListing: ReturnType<typeof vi.fn>;
   saveListingEdit: ReturnType<typeof vi.fn>;
+  saveListingIntent: ReturnType<typeof vi.fn>;
   saveListingPrice: ReturnType<typeof vi.fn>;
   saveListingContent: ReturnType<typeof vi.fn>;
   readProfileDetails: ReturnType<typeof vi.fn>;
@@ -122,6 +123,7 @@ beforeEach(() => {
     deleteListing: vi.fn().mockResolvedValue(undefined),
     readListingContent: vi.fn().mockResolvedValue(listingCurrentContentFixture()),
     saveListingEdit: vi.fn().mockResolvedValue(undefined),
+    saveListingIntent: vi.fn().mockResolvedValue(undefined),
     saveListingPrice: vi.fn().mockResolvedValue(undefined),
     saveListingContent: vi.fn().mockResolvedValue(undefined),
     readProfileDetails: vi.fn(),
@@ -1000,6 +1002,84 @@ describe('Inseratbeschreibungen und Kennzahlen', () => {
     expect(store.snapshot()?.publications.items[0].text).toBe('Neuer Text');
     expect(store.snapshot()?.publications.items[0].title).toBe('Geändert');
   });
+  it('liest nach einer bestätigten Bildänderung nur das betroffene Inserat und teilt laufende Abrufe', async () => {
+    const before = publication('Alter Text', 'loaded');
+    const listing = listingCurrentContentFixture();
+    const item = { ...before.publications.items[0]!, imageUrls: listing.photoUrls };
+    const neighbor = { ...item, id: 'listing-b' };
+    api.readSnapshot.mockResolvedValue({
+      ...before,
+      publications: { items: [item, neighbor], total: 5, nextCursor: 'next' },
+    });
+    await settle();
+    const read = deferred<typeof item>();
+    api.readPublication.mockReturnValue(read.promise);
+    const fields = {
+      title: item.title,
+      description: item.text ?? '',
+      price: '20,50',
+      brand: listing.content.brandLabel,
+      size: listing.content.sizeLabel,
+      condition: listing.content.conditionLabel,
+      color: listing.content.colorLabels.join(' · '),
+      material: listing.content.materialLabels.join(' · '),
+      package: '',
+    };
+    const saving = store.saveListingIntent(accountA.connectionId, item.id, {
+      base: listing,
+      fields,
+      initialFields: fields,
+      categoryEdit: null,
+      extras: null,
+      photos: { base: listing.photoUrls, desired: listing.photoUrls.slice(1) },
+    });
+    await Promise.resolve();
+    const refresh = store.refreshStoredPublication(accountA, item.id);
+    expect(api.readPublication).toHaveBeenCalledExactlyOnceWith(
+      { workspaceId: accountA.workspaceId, connectionId: accountA.connectionId },
+      item.id,
+    );
+    expect(store.snapshot()?.publications.items[0]?.imageUrls).toEqual(listing.photoUrls);
+    const updated = { ...item, imageUrls: listing.photoUrls.slice(1), text: 'Neuer Text' };
+    read.resolve(updated);
+    await Promise.all([saving, refresh]);
+    store.replaceStoredPublication({ ...item, connectionId: accountB.connectionId });
+    expect(store.snapshot()?.publications).toEqual({
+      items: [updated, neighbor],
+      total: 5,
+      nextCursor: 'next',
+    });
+    expect(store.cachedListingDescription(accountA.connectionId, updated)?.description).toBe(
+      updated.text,
+    );
+    expect(api.readSnapshot).toHaveBeenCalledOnce();
+    expect(browserApi.syncConnection).not.toHaveBeenCalled();
+  });
+
+  it.each(['Konto', 'Workspace'])(
+    'verwirft einen verspäteten Inseratabruf nach Wechsel von %s',
+    async (context) => {
+      const before = publication('Weiter aktuell', 'loaded');
+      api.readSnapshot.mockImplementation(async (scope: AccountScope) =>
+        scope.connectionId === accountA.connectionId ? before : snapshot(scope),
+      );
+      await settle();
+      const item = before.publications.items[0]!;
+      const read = deferred<typeof item>();
+      api.readPublication.mockReturnValueOnce(read.promise);
+      const refresh = store.refreshStoredPublication(accountA, item.id);
+      if (context === 'Konto') {
+        await store.selectConnection(accountB.connectionId);
+        await store.selectConnection(accountA.connectionId);
+      } else {
+        currentWorkspace.set({ id: 'other-workspace' });
+      }
+      read.resolve({ ...item, text: 'Verspätete Antwort' });
+      await refresh;
+      if (context === 'Konto') expect(store.snapshot()?.publications.items[0]).toEqual(item);
+      else expect(store.snapshot()).toBeNull();
+    },
+  );
   it('firstObservationSetsBaseline / zeroToOneShowsIncrease / metricChangesCannotCrossAccount', async () => {
     api.readSnapshot.mockResolvedValue(publication());
     await settle();

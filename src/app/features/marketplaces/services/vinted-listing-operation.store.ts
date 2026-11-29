@@ -1,5 +1,7 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import {
+  isVintedAccountActionPending,
+  isVintedAccountActionReconciling,
   parseVintedAccountAction,
   type VintedAccountAction,
 } from '../models/vinted-account-action';
@@ -42,6 +44,25 @@ export class VintedListingOperationStore {
     actions: readonly VintedAccountAction[];
   } | null>(null);
 
+  readonly confirmedListingEdits = computed(() => {
+    const stored = this.accountActions();
+    const workspace = this.workspace.currentWorkspace();
+    if (
+      !stored ||
+      stored.userId !== this.auth.currentUser()?.id ||
+      !workspace ||
+      workspace.archived_at
+    )
+      return [];
+    return stored.actions.filter(
+      (action) =>
+        action.kind === 'listing_edit_intent' &&
+        action.state === 'succeeded' &&
+        action.workspaceId === workspace.id &&
+        action.entryId !== null,
+    );
+  });
+
   updateAccountActions(userId: string, actions: readonly VintedAccountAction[]): void {
     this.accountActions.set({ userId, actions });
   }
@@ -60,7 +81,7 @@ export class VintedListingOperationStore {
         action.workspaceId === entry.workspaceId &&
         action.connectionId === entry.connectionId &&
         action.entryId === entry.id &&
-        ['queued', 'running'].includes(action.state) &&
+        isVintedAccountActionPending(action) &&
         [
           'price_save',
           'listing_delete',
@@ -308,6 +329,7 @@ export class VintedListingOperationStore {
   runningLabel(entry: MarketplaceEntry): string {
     const server = this.pendingAccountAction(entry);
     if (server) {
+      if (isVintedAccountActionReconciling(server)) return 'Ergebnis wird geprüft';
       if (server.kind === 'price_save')
         return server.state === 'queued'
           ? 'Preisänderung wartet'

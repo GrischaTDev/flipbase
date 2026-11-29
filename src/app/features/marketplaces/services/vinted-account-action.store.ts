@@ -4,6 +4,8 @@ import { WorkspaceService } from '../../../core/services/workspace.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import {
   isVisibleVintedAccountAction,
+  isVintedAccountActionPending,
+  isVintedAccountActionReconciling,
   vintedAccountActionTitle,
   type VintedAccountAction,
 } from '../models/vinted-account-action';
@@ -74,22 +76,27 @@ export class VintedAccountActionStore {
   );
   readonly count = computed(
     () =>
-      this.entries().filter(
-        ({ action, reconciliation }) =>
-          ['queued', 'running'].includes(action.state) ||
-          (reconciliation && ['queued', 'running'].includes(reconciliation.state)),
+      this.entries().filter(({ action, reconciliation }) =>
+        isVintedAccountActionPending(action, reconciliation),
       ).length,
   );
   readonly hasRunning = computed(() =>
     this.entries().some(
       ({ action, reconciliation }) =>
-        action.state === 'running' || reconciliation?.state === 'running',
+        action.state === 'running' ||
+        (reconciliation?.state !== 'queued' &&
+          isVintedAccountActionReconciling(action, reconciliation)),
     ),
   );
   readonly hasFailure = computed(
     () =>
       !!this.error() ||
-      this.entries().some(({ action }) => ['failed', 'outcome_unknown'].includes(action.state)),
+      this.entries().some(
+        ({ action, reconciliation }) =>
+          action.state === 'failed' ||
+          (action.state === 'outcome_unknown' &&
+            !isVintedAccountActionReconciling(action, reconciliation)),
+      ),
   );
   readonly busy = signal<string | null>(null);
 
@@ -183,7 +190,7 @@ export class VintedAccountActionStore {
               action.state === 'succeeded' &&
               isVisibleVintedAccountAction(action.kind) &&
               previous &&
-              ['queued', 'running'].includes(previous.state) &&
+              isVintedAccountActionPending(previous) &&
               claimVintedAccountActionNotification(action.id)
             )
               this.toast.success(
@@ -259,8 +266,9 @@ export class VintedAccountActionStore {
   }
   async reconcile(action: VintedAccountAction): Promise<void> {
     if (action.state !== 'outcome_unknown') return;
-    const previous = this.entries().find((entry) => entry.action.id === action.id)?.reconciliation;
-    if (previous && ['queued', 'running'].includes(previous.state)) return;
+    const entry = this.entries().find((entry) => entry.action.id === action.id);
+    if (!entry || isVintedAccountActionReconciling(entry.action, entry.reconciliation)) return;
+    const previous = entry.reconciliation;
     const context = this.context();
     const key = this.reconciliationKey(action);
     try {

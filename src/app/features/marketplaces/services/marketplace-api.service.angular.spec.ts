@@ -57,6 +57,36 @@ beforeEach(() => {
   api = TestBed.inject(MarketplaceApiService);
 });
 describe('Marktplatz-API', () => {
+  it('liest ein bestätigtes Inserat mit der Vinted-ID aus seiner eigenen Tabellenzeile', async () => {
+    const photo = 'https://images1.vinted.net/t/photo/f800/12345678.jpeg';
+    const id = 'publication';
+    readSingleEntry.mockResolvedValueOnce({
+      data: {
+        id,
+        external_id: '123456789',
+        body: { title: 'Jacke', imageUrl: photo, imageUrls: [photo], listingPhotosEdited: true },
+      },
+      error: null,
+    });
+    rpc.mockResolvedValueOnce({ data: { items: [] }, error: null });
+
+    await expect(api.readPublication(scope, id)).resolves.toMatchObject({
+      ...scope,
+      id,
+      externalId: '123456789',
+      imageUrls: [photo],
+    });
+    expect(saleFilters).toHaveBeenCalledWith('workspace_id', scope.workspaceId);
+    expect(saleFilters).toHaveBeenCalledWith('connection_id', scope.connectionId);
+    expect(saleFilters).toHaveBeenCalledWith('kind', 'publication');
+    expect(saleFilters).toHaveBeenCalledWith('id', id);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('marketplace_read_listing_photo_sources', {
+      p_workspace_id: scope.workspaceId,
+      p_connection_id: scope.connectionId,
+      p_external_ids: ['123456789'],
+    });
+  });
+
   it('ordnet einen älteren bestätigten Verkauf dem gespeicherten Gespräch im selben Konto zu', async () => {
     readSingleEntry
       .mockResolvedValueOnce({ data: { external_id: '899' }, error: null })
