@@ -12521,6 +12521,7 @@ export type Database = {
           p_content: Json
           p_entry_id: string
           p_external_id: string
+          p_photo_urls?: string[]
           p_workspace_id: string
         }
         Returns: boolean

@@ -23,6 +23,10 @@ bei erstmals importierten Artikeln sind die verfügbaren Anbieterdateien die
 früheste Quelle. Bereits früher verlorene Kameradateien lassen sich dadurch
 nicht wiederherstellen.
 
+Wurden Fotos einer bestehenden Anzeige über Flipbase entfernt oder umsortiert,
+zeigen Kleiderschrank, Detailgalerie und Übersicht die bestätigte Bilderliste
+der Anzeige. Gesicherte Originale bleiben für spätere Relists verfügbar.
+
 ## Veröffentlichung
 
 Ein Auftrag enthält einen unveränderlichen Bildsatz und getrennte Ausgabeoptionen.

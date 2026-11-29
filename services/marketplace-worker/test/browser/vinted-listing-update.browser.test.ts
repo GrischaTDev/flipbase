@@ -215,6 +215,30 @@ test('reads through the form when the item query is incomplete or its photos can
   }
 });
 
+test('same photo count alone cannot confirm a reorder when the item API photos are unknown', async () => {
+  const [first, second] = editFormPhotoUrls;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const fixture = await createVintedListingEditFormFixture(page, {
+      state: { photos: [first, second] },
+      itemApi: 'foreign-photo-urls',
+      ignoreSave: true,
+    });
+    assert.equal(
+      await updateVintedListingContent(page, '123', '98765', base, base, allow, 2_000, {
+        base: [first, second],
+        desired: [second, first],
+      }),
+      'unconfirmed',
+    );
+    assert.equal(fixture.saves(), 1);
+    assert.deepEqual(fixture.state().photos, [first, second]);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('leaves a change at Vinted to the full comparison instead of deciding it from the item query', async () => {
   const browser = await chromium.launch();
   try {

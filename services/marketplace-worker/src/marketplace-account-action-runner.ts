@@ -279,27 +279,33 @@ export function validateAccountActionPayload(
       )
     )
       throw new Error('Ungültige Bearbeitung');
+    const fieldNames = [
+      'title',
+      'description',
+      'price',
+      // Die Kategorieänderung wird über categoryEdit aufgelöst. Das Formular übermittelt auch seine Auswahl.
+      'categoryId',
+      'brand',
+      'size',
+      'condition',
+      'package',
+      'color',
+      'material',
+      'accessory_department',
+    ];
     const fields = actionRecord(intent.fields);
-    if (
-      Object.keys(fields).some(
-        (key) =>
-          ![
-            'title',
-            'description',
-            'price',
-            'brand',
-            'size',
-            'condition',
-            'package',
-            'color',
-            'material',
-            'accessory_department',
-          ].includes(key),
+    const initial = intent.initialFields === null ? null : actionRecord(intent.initialFields);
+    for (const values of initial ? [fields, initial] : [fields])
+      if (
+        Object.entries(values).some(
+          ([name, value]) =>
+            !fieldNames.includes(name) ||
+            typeof value !== 'string' ||
+            value.length > 2000 ||
+            (name === 'categoryId' && value !== '' && !/^[1-9][0-9]{0,15}$/.test(value)),
+        )
       )
-    )
-      throw new Error('Unbekanntes Bearbeitungsfeld');
-    if (Object.values(fields).some((value) => typeof value !== 'string' || value.length > 2000))
-      throw new Error('Ungültige Bearbeitungsfelder');
+        throw new Error('Ungültige Bearbeitungsfelder');
     editFields({ title: fields.title, description: fields.description, price: fields.price });
     for (const snapshot of [intent.base, intent.categoryEdit])
       if (snapshot !== null) {
@@ -309,28 +315,6 @@ export function validateAccountActionPayload(
         parseVintedListingPhotoArrangement({ base: value.photoUrls, desired: value.photoUrls });
       }
     if (intent.photos !== null) parseVintedListingPhotoArrangement(intent.photos);
-    if (intent.initialFields !== null) {
-      const initial = actionRecord(intent.initialFields);
-      if (
-        Object.keys(initial).some(
-          (key) =>
-            ![
-              'title',
-              'description',
-              'price',
-              'brand',
-              'size',
-              'condition',
-              'package',
-              'color',
-              'material',
-              'accessory_department',
-            ].includes(key),
-        ) ||
-        Object.values(initial).some((value) => typeof value !== 'string' || value.length > 2000)
-      )
-        throw new Error('Ungültige ursprüngliche Felder');
-    }
     if (intent.extras !== null) {
       const extras = actionRecord(intent.extras);
       if (
@@ -679,7 +663,13 @@ export class MarketplaceAccountActionRunner {
           photos,
         );
         return updateCache({ status }, () =>
-          this.listings.saveContent(scope, actionUuid(p.entryId), external, content),
+          this.listings.saveContent(
+            scope,
+            actionUuid(p.entryId),
+            external,
+            content,
+            photos?.desired,
+          ),
         );
       }
       case 'listing_edit_intent': {
@@ -708,7 +698,13 @@ export class MarketplaceAccountActionRunner {
           resolved.photos ?? undefined,
         );
         return updateCache({ status }, () =>
-          this.listings.saveContent(scope, actionUuid(p.entryId), external, resolved.content),
+          this.listings.saveContent(
+            scope,
+            actionUuid(p.entryId),
+            external,
+            resolved.content,
+            resolved.photos?.desired,
+          ),
         );
       }
       case 'profile_details_read':
@@ -885,6 +881,7 @@ export class MarketplaceAccountActionRunner {
       )
     ) {
       const current = await required(browser.readListingContent)(account, external, authorize);
+      let confirmedPhotoUrls: readonly string[] | undefined;
       if (parent.kind === 'price_save' && current.content.priceCents === payload.priceCents)
         resolution = 'succeeded';
       // Das frische Bearbeitungsformular zeigt noch den Ausgangspreis: Der Klick wurde nicht
@@ -905,16 +902,19 @@ export class MarketplaceAccountActionRunner {
         )
           resolution = 'succeeded';
       }
-      if (
-        parent.kind === 'listing_content_save' &&
-        sameJson(current.content, parseVintedListingEditContent(payload.content)) &&
-        (payload.photos === undefined ||
-          sameVintedListingPhotos(
-            current.photoUrls,
-            parseVintedListingPhotoArrangement(payload.photos).desired,
-          ))
-      )
-        resolution = 'succeeded';
+      if (parent.kind === 'listing_content_save') {
+        const photos =
+          payload.photos === undefined
+            ? undefined
+            : parseVintedListingPhotoArrangement(payload.photos);
+        if (
+          sameJson(current.content, parseVintedListingEditContent(payload.content)) &&
+          (!photos || sameVintedListingPhotos(current.photoUrls, photos.desired))
+        ) {
+          resolution = 'succeeded';
+          if (photos) confirmedPhotoUrls = current.photoUrls;
+        }
+      }
       if (parent.kind === 'listing_edit_intent') {
         const intent = payload.intent as VintedListingEditIntent;
         if (intent.base) {
@@ -928,8 +928,10 @@ export class MarketplaceAccountActionRunner {
           if (
             sameJson(current.content, desired.content) &&
             (!desired.photos || sameVintedListingPhotos(current.photoUrls, desired.photos.desired))
-          )
+          ) {
             resolution = 'succeeded';
+            if (desired.photos) confirmedPhotoUrls = current.photoUrls;
+          }
         } else {
           const fields = editFields(intent.fields);
           if (
@@ -958,6 +960,7 @@ export class MarketplaceAccountActionRunner {
             actionUuid(payload.entryId),
             external,
             current.content,
+            confirmedPhotoUrls,
           );
       }
     }

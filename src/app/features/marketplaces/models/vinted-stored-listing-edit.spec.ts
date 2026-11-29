@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { listingCurrentContentFixture } from '../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
+import { parseVintedListingCategoryFields } from '../../../../../services/marketplace-worker/src/vinted-listing-contracts';
 import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 import { parseMarketplacePage } from './marketplace-response';
 import {
@@ -44,7 +45,7 @@ function fixture() {
     description: current.content.description,
     price: '20,50',
   };
-  return { current, stored, fields };
+  return { current, entry, stored, fields };
 }
 
 describe('Stored Vinted listing editing', () => {
@@ -88,6 +89,18 @@ describe('Stored Vinted listing editing', () => {
     expect(stored.photoUrls).toEqual([
       'https://originals.example.test/a',
       'https://originals.example.test/b',
+    ]);
+  });
+  it('keeps a legacy size when the category has no size field and produces a valid save schema', () => {
+    const { current, entry } = fixture();
+    const content = { ...current.content, sizeId: null, sizeLabel: 'M / 38 / 10' };
+    const stored = storedVintedListingEdit({ ...entry, listingContent: content }, null, {
+      ...current.schema,
+      fields: current.schema.fields.filter(({ field }) => field !== 'size'),
+    })!;
+    const schema = parseVintedListingCategoryFields(stored.schema, content.categoryId);
+    expect(schema.fields.find(({ field }) => field === 'size')?.choices).toEqual([
+      expect.objectContaining({ selected: true, label: content.sizeLabel }),
     ]);
   });
   it('maps local choices to real Vinted identifiers only when saving', () => {

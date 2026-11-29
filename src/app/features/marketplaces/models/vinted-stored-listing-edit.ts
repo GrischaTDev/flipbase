@@ -50,8 +50,9 @@ export function storedVintedListingEdit(
       }
     : {};
   const fields = [...schema.fields];
+  // Ohne Katalog-Größenfeld erhält eine alte Größenangabe dieselbe lokale Gruppe wie die Größenvorschläge.
   if (content.sizeLabel && !fields.some((field) => field.field === 'size'))
-    fields.push({ field: 'size', sizeGroupId: null, choices: [] });
+    fields.push({ field: 'size', sizeGroupId: 1, choices: [] });
   return {
     content,
     photoUrls:

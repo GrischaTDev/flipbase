@@ -1978,12 +1978,23 @@ export class VintedListingEditorComponent {
             : source.entry.imageUrl
               ? [source.entry.imageUrl]
               : [];
+          const originals =
+            source.entry.listingPhotosEdited && source.entry.externalId
+              ? await this.originals.read(
+                  { workspaceId, connectionId: source.entry.connectionId },
+                  source.entry.externalId,
+                )
+              : null;
+          if (!this.current(generation, context)) return;
+          const photos =
+            originals ??
+            urls.map((previewUrl, index) => ({ previewUrl, fileName: `photo-${index + 1}.jpg` }));
           this.images.set(
-            urls.map((previewUrl, index) => ({
+            photos.map(({ previewUrl, fileName }) => ({
               key: crypto.randomUUID(),
               storagePath: null,
               file: null,
-              fileName: `photo-${index + 1}.jpg`,
+              fileName,
               previewUrl,
             })),
           );

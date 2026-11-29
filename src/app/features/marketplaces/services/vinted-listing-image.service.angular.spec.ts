@@ -275,6 +275,32 @@ describe('Gesicherte Inseratoriginale', () => {
     expect(entries[0].providerImageUrls).toEqual(['https://vinted.example/bordered.jpg']);
     expect(page.items[0].imageUrl).toBe('https://vinted.example/bordered.jpg');
   });
+  it('zeigt eine bestätigte Fotoänderung an und verwendet für Relists weiterhin die Originale', async () => {
+    const f = originalService();
+    const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
+    const remaining = 'https://images1.vinted.net/remaining.jpg';
+    const page = parseMarketplacePage(
+      {
+        items: [
+          {
+            ...scope,
+            id: 'listing-1',
+            externalId: '98765',
+            imageUrl: remaining,
+            imageUrls: [remaining],
+            listingPhotosEdited: true,
+          },
+        ],
+        total: 1,
+        nextCursor: null,
+      },
+      scope,
+    );
+    const [entry] = await f.service.entries(scope, page.items);
+    expect(entry.imageUrl).toBe(remaining);
+    expect(entry.imageUrls).toEqual([remaining]);
+    expect((await f.service.read(scope, '98765'))?.[0].storagePath).toBe(f.image.storagePath);
+  });
   it('erhält aktuelle Datenbank-Artikeldetails unabhängig von älteren Originalfotos', async () => {
     const f = originalService();
     const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };

@@ -1217,7 +1217,13 @@ export class MarketplaceBrowserHttpApi {
             try {
               await authorize();
               cachePending = !(await (this.listingCache.saveContent
-                ? this.listingCache.saveContent(scope, entryId, entry.externalId, desired)
+                ? this.listingCache.saveContent(
+                    scope,
+                    entryId,
+                    entry.externalId,
+                    desired,
+                    photos?.desired,
+                  )
                 : this.listingCache.save(
                     scope,
                     entryId,

@@ -1534,18 +1534,20 @@ for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       const theme = width === 390 ? 'dark' : 'light';
       await page.emulateMedia({ colorScheme: theme });
+      const listing = { ...listingCurrentContentFixture(), externalAccountId: '100' };
+      const displayedPhotos = [...listing.photoUrls];
       const errors = await prepareListing(page, {
         title: 'Meine Schuhe',
         text: 'Sehr gut erhalten.',
         textState: 'loaded',
         price: 20.5,
-        listingContent: listingCurrentContentFixture().content,
-        imageUrls: listingCurrentContentFixture().photoUrls,
+        listingContent: listing.content,
+        imageUrls: displayedPhotos,
       });
       await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
-      const listing = { ...listingCurrentContentFixture(), externalAccountId: '100' };
       const reads: unknown[] = [],
         saves: Record<string, unknown>[] = [];
+      let confirmPhotoRemoval!: () => void;
       await page.route('**/marketplace-browser/listings/content/read', (route) => {
         reads.push(route.request().postDataJSON());
         return route.fulfill({ json: { listing } });
@@ -1574,7 +1576,49 @@ for (const width of [1440, 390]) {
           content: resolved.content,
           ...(resolved.photos ? { photos: resolved.photos } : {}),
         });
-        return route.fulfill({ json: { status: saves.length === 2 ? 'conflict' : 'confirmed' } });
+        if (saves.length === 2) {
+          const at = new Date().toISOString();
+          const action: VintedAccountAction = {
+            workspaceId,
+            connectionId: accountIds[0],
+            id: randomUUID(),
+            requestId: request.requestId,
+            kind: 'listing_edit_intent',
+            entryId,
+            title: listing.content.title,
+            state: 'running',
+            version: 1,
+            waitReason: null,
+            errorCode: null,
+            result: null,
+            blockedByActionId: null,
+            historyPurged: false,
+            resultExpired: false,
+            createdAt: at,
+            updatedAt: at,
+            startedAt: at,
+            finishedAt: null,
+          };
+          putMarketplaceAction(page, action, request);
+          confirmPhotoRemoval = () => {
+            displayedPhotos.splice(1);
+            const finishedAt = new Date().toISOString();
+            putMarketplaceAction(
+              page,
+              {
+                ...action,
+                state: 'succeeded',
+                version: 2,
+                result: { status: 'confirmed' },
+                updatedAt: finishedAt,
+                finishedAt,
+              },
+              request,
+            );
+          };
+          return route.fulfill({ status: 202, json: { action } });
+        }
+        return route.fulfill({ json: { status: saves.length === 3 ? 'conflict' : 'confirmed' } });
       });
       await page.goto(detailPath);
       const detail = page.locator('app-vinted-listing-detail');
@@ -1678,8 +1722,30 @@ for (const width of [1440, 390]) {
           desired: [...listingCurrentContentFixture().photoUrls].reverse(),
         },
       });
+      await page.goto(detailPath);
+      await detail.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+      await photos.getByRole('button', { name: 'Bild 2: Foto 2, Details öffnen' }).click();
+      await photoDetails.getByRole('button', { name: 'Bild löschen', exact: true }).click();
+      await expect(photos.locator('li')).toHaveCount(1);
+      await save.click();
+      await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);
+      const spinner = page.locator('[data-action-overview-spinner]');
+      await expect(spinner).toBeVisible();
+      await expect.poll(() => saves.length).toBe(2);
+      expect(saves[1]).toEqual({
+        workspaceId,
+        connectionId: accountIds[0],
+        entryId,
+        base,
+        content: base,
+        photos: { base: listing.photoUrls, desired: listing.photoUrls.slice(0, 1) },
+      });
+      confirmPhotoRemoval();
+      await expect(spinner).toHaveCount(0);
+      await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
       // Ein Konflikt erscheint in der Aktionsübersicht; die Bearbeitung ist dann schon geschlossen.
       await page.goto(detailPath);
+      await expect(detail.locator('app-product-gallery').getByRole('button')).toHaveCount(1);
       await detail.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
       await detail.getByRole('textbox', { name: 'Titel' }).fill('Andere Schuhe');
       await detail.getByRole('button', { name: 'Speichern', exact: true }).click();
@@ -1689,7 +1755,7 @@ for (const width of [1440, 390]) {
       await expect(page.locator('#header-action-overview')).toContainText(
         'inzwischen bei Vinted geändert',
       );
-      expect(saves).toHaveLength(2);
+      expect(saves).toHaveLength(3);
       await checkPage(page, errors);
     });
   });

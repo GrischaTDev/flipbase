@@ -123,6 +123,7 @@ export class SupabaseVintedListingCache {
     entryId: string,
     externalId: string,
     content: VintedListingContent,
+    photoUrls?: readonly string[],
   ): Promise<boolean> {
     const response = await this.request(
       new URL('/rest/v1/rpc/marketplace_cache_listing_content', this.baseUrl),
@@ -139,6 +140,7 @@ export class SupabaseVintedListingCache {
           p_entry_id: entryId,
           p_external_id: externalId,
           p_content: parseVintedListingEditContent(content),
+          ...(photoUrls ? { p_photo_urls: photoUrls } : {}),
         }),
         signal: AbortSignal.timeout(10_000),
       },

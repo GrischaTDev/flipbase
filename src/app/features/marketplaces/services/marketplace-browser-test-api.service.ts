@@ -435,6 +435,10 @@ export class MarketplaceBrowserTestApiService {
       accessToken,
     );
     await assertListingNotRelisting(response);
+    if (response.status === 400)
+      throw new Error(
+        'Flipbase hat die Änderung abgelehnt. Es wurde kein Auftrag gestartet. Lade das Inserat neu und versuche es erneut.',
+      );
     if (!response.ok) throw new VintedEditUnconfirmedError();
     const result: unknown = await response.json();
     if (result && typeof result === 'object' && 'status' in result && result.status === 'conflict')

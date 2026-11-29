@@ -404,6 +404,35 @@ it('überträgt eine geänderte Fotoreihenfolge nur, wenn sie angegeben ist', as
   await api.saveListingContent(scope, id, base, base, 'token');
   expect(JSON.parse(request.mock.calls[1][1].body)).not.toHaveProperty('photos');
 });
+it('unterscheidet eine abgelehnte Inseratbearbeitung von einer fehlenden Vinted-Bestätigung', async () => {
+  const fields = {
+    title: 'Schuhe',
+    description: 'Beschreibung',
+    price: '10,00',
+    brand: '',
+    size: '',
+    condition: '',
+    package: '',
+    color: '',
+    material: '',
+  };
+  const intent = {
+    base: null,
+    fields,
+    initialFields: null,
+    categoryEdit: null,
+    extras: null,
+    photos: null,
+  };
+  mockWorkerFetch(vi.fn().mockResolvedValue(Response.json({}, { status: 400 })));
+  await expect(api.saveListingIntent(scope, id, intent, 'token')).rejects.toThrow(
+    'Es wurde kein Auftrag gestartet',
+  );
+  mockWorkerFetch(vi.fn().mockResolvedValue(Response.json({}, { status: 502 })));
+  await expect(api.saveListingIntent(scope, id, intent, 'token')).rejects.toThrow(
+    'Vinted hat die Änderung nicht eindeutig bestätigt',
+  );
+});
 it('bestätigt einen Gesprächsabruf nur mit passender ID und gültigem Prüfzeitpunkt', async () => {
   const fetchMock = vi
     .fn()

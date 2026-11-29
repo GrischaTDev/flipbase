@@ -83,7 +83,11 @@ export class VintedListingOriginalPhotoService {
     const sources = await this.sources(scope, ids);
     const paths = [
       ...new Set(
-        [...sources.values()].flatMap((draft) => draft.images.map((image) => image.storagePath)),
+        entries.flatMap((entry) =>
+          entry.externalId && !entry.listingPhotosEdited
+            ? (sources.get(entry.externalId)?.images.map((image) => image.storagePath) ?? [])
+            : [],
+        ),
       ),
     ];
     const urls = new Map<string, string>();
@@ -98,6 +102,9 @@ export class VintedListingOriginalPhotoService {
     return entries.map((entry) => {
       const draft = entry.externalId ? sources.get(entry.externalId) : null;
       if (!draft) return entry;
+      if (entry.listingPhotosEdited) {
+        return { ...entry, listingContent: entry.listingContent ?? draft.content };
+      }
       const imageUrls = draft.images.map((image) => {
         const url = urls.get(image.storagePath);
         if (!url) throw new Error('Ein Originalfoto konnte nicht geladen werden.');
