@@ -2,11 +2,13 @@ import type { Page } from 'playwright';
 
 /**
  * Vinteds eigene Antwort auf das Speichern eines bestehenden Inserats. `saved` enthält das
- * gespeicherte Inserat so, wie Vinted es zurückgibt; `rejected` heißt, dass Vinted den
- * Speicheraufruf mit einem Fehlerstatus beantwortet hat.
+ * gespeicherte Inserat. `acknowledged` meldet eine erfolgreiche HTTP-Antwort ohne Artikeldaten.
+ * Erst der gespeicherte Stand belegt die Änderung. `rejected` meldet einen Fehlerstatus.
  */
 export type VintedListingSaveResponse =
-  { outcome: 'saved'; item: unknown } | { outcome: 'rejected'; httpStatus: number };
+  | { outcome: 'saved'; item: unknown }
+  | { outcome: 'acknowledged' }
+  | { outcome: 'rejected'; httpStatus: number };
 
 export interface VintedListingSaveObserver {
   /** Löst mit der ersten passenden Antwort auf, sonst nach Ablauf der Frist mit `null`. */
@@ -48,32 +50,31 @@ export async function observeVintedListingSave(
         const status = event.responseStatusCode ?? 0;
         if (matches && !event.responseErrorReason && status >= 400 && status < 500)
           observed = { outcome: 'rejected', httpStatus: status };
-        else if (
-          matches &&
-          !event.responseErrorReason &&
-          status >= 200 &&
-          status < 300 &&
-          event.responseHeaders?.some(
-            (header) =>
-              header.name.toLowerCase() === 'content-type' &&
-              /^application\/json(?:\s*;|$)/i.test(header.value),
-          )
-        ) {
-          const response = await session.send('Fetch.getResponseBody', {
-            requestId: event.requestId,
-          });
-          const text = response.base64Encoded
-            ? Buffer.from(response.body, 'base64').toString('utf8')
-            : response.body;
-          if (text.length <= 1_048_576) {
-            const body: unknown = JSON.parse(text);
-            const item = body && typeof body === 'object' && 'item' in body ? body.item : null;
-            if (item && typeof item === 'object') observed = { outcome: 'saved', item };
+        else if (matches && !event.responseErrorReason && status >= 200 && status < 300) {
+          observed = { outcome: 'acknowledged' };
+          if (
+            status !== 204 &&
+            event.responseHeaders?.some(
+              (header) =>
+                header.name.toLowerCase() === 'content-type' &&
+                /^application\/json(?:\s*;|$)/i.test(header.value),
+            )
+          ) {
+            const response = await session.send('Fetch.getResponseBody', {
+              requestId: event.requestId,
+            });
+            const text = response.base64Encoded
+              ? Buffer.from(response.body, 'base64').toString('utf8')
+              : response.body;
+            if (text.length <= 1_048_576) {
+              const body: unknown = JSON.parse(text);
+              const item = body && typeof body === 'object' && 'item' in body ? body.item : null;
+              if (item && typeof item === 'object') observed = { outcome: 'saved', item };
+            }
           }
         }
       } catch {
         // Keine Antwortdaten oder native Fehlermeldungen nach außen übernehmen.
-        observed = null;
       } finally {
         try {
           // Dieselbe Antwort unverändert weiterreichen; kein eigener Schreibaufruf oder Retry.

@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Vinted-Fotoänderungen direkt nach dem Speichern nachlesen
+
+Die Fotoänderung der Nike-Jacke wurde live nach 2:33 Minuten bestätigt. Nach der ersten offenen Prüfung wartete der Auftrag 60 Sekunden auf die automatische Nachprüfung. Die damalige Vinted-Antwort ist im Protokoll nicht enthalten. Im Browsertest reproduzieren eine erfolgreiche Antwort ohne Artikeldaten, ein veralteter Lesestand und die erneute Navigation im ursprünglichen Tab das unklare Ergebnis.
+
+Der Worker erkennt jetzt auch eine erfolgreiche Speicherantwort ohne Artikeldaten. Bleibt die kurze Inseratabfrage beim alten Stand, vergleicht er die gespeicherten Angaben und die Fotoreihenfolge noch im selben Auftrag in einem neuen Tab. Die Browserprüfung belegt genau einen Schreibaufruf und bestätigt die Änderung erst anhand des gelesenen Stands.
+
 ## 2026-11-29 - Juna - Vinted-Fotoänderungen am einzelnen Inserat bestätigen
 
 Die automatische Einzelprüfung des EA7-Auftrags bestätigte die Fotoänderung um 14:20:56 Uhr. Während des Wartens zeigte die Aktionsübersicht bereits ein unklares Ergebnis. Flipbase zeigt eine geplante oder aktive Nachprüfung jetzt als laufende Aktion. Der Worker wertet auch im vollständigen Bearbeitungsablauf Vinteds bestätigte Fotoreihenfolge aus der Speicherantwort aus. Nach der Bestätigung liest die Ansicht nur die gespeicherte Zeile des betroffenen Inserats neu, auch in der Ansicht „Alle Konten“.
