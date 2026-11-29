@@ -21,6 +21,7 @@ import { DatePickerComponent } from '../../../../shared/components/date-picker/d
 import { selectVintedListingSchedule } from '../../models/vinted-listing-schedule';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import {
+  vintedListingPhotoDigest,
   vintedListingSourceContent,
   type VintedListingEditorSource,
 } from '../../models/vinted-listing-source';
@@ -52,6 +53,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { VintedListingPhotoPreviewComponent } from './vinted-listing-photo-preview.component';
+import { RelistPhotoBackgroundEditorComponent } from '../relist-photo-background-editor/relist-photo-background-editor.component';
 import {
   VintedListingScheduleDialogComponent,
   type VintedListingScheduleSelection,
@@ -143,6 +145,7 @@ import {
     CardComponent,
     CustomSelectComponent,
     VintedListingPhotoPreviewComponent,
+    RelistPhotoBackgroundEditorComponent,
     ImageCropperModalComponent,
     CustomCheckboxComponent,
     EntryPageLayoutComponent,
@@ -247,6 +250,22 @@ export class VintedListingEditorComponent {
   readonly loadedBackgroundMasks = signal<Readonly<Record<string, ForegroundPhotoMask>>>({});
   readonly calmingBackground = signal(false);
   readonly backgroundCalmError = signal<string | null>(null);
+  readonly photoBackgroundReplacements = signal<Readonly<Record<string, string>>>({});
+  private readonly backgroundSourceDigests = new Map<string, string>();
+  readonly backgroundEditor = signal<{
+    photo: ListingImageDraft;
+    photoLabel: string;
+    source: Blob;
+    workspaceId: string;
+  } | null>(null);
+  readonly loadingBackgroundPhoto = signal(false);
+  readonly savingBackgroundPhoto = signal(false);
+  readonly backgroundPhotoError = signal<string | null>(null);
+  readonly backgroundPhotoStatus = signal('');
+  readonly activePhotoBackgroundReplacement = computed(() => {
+    const photo = this.selectedPhoto();
+    return photo ? this.photoBackgroundReplacements()[photo.key] : undefined;
+  });
   readonly croppingPhotoKey = signal<string | null>(null);
   readonly croppingPhotoFile = signal<File | null>(null);
   readonly loadingCropPhoto = signal(false);
@@ -288,7 +307,8 @@ export class VintedListingEditorComponent {
       return (
         !!current.crop ||
         !isNeutralVintedListingPhotoAdjustment(this.perPhotoAdjustments()[current.key]) ||
-        !!this.photoBackgroundCalm()[current.key]
+        !!this.photoBackgroundCalm()[current.key] ||
+        !!this.photoBackgroundReplacements()[current.key]
       );
     }
     return !isNeutralVintedListingPhotoOptions(this.photoOptions());
@@ -303,7 +323,122 @@ export class VintedListingEditorComponent {
   selectRelistPhoto(index: number): void {
     const list = this.images();
     if (index < 0 || index >= list.length) return;
+    this.backgroundPhotoError.set(null);
     this.selectedPhotoIndex.set(index);
+  }
+
+  async openBackgroundEditor(): Promise<void> {
+    const workspaceId = this.workspaceId();
+    const photo = this.selectedPhoto();
+    if (
+      !workspaceId ||
+      !photo ||
+      !this.relisting() ||
+      this.saving() ||
+      this.preparingPhotos() ||
+      this.loadingBackgroundPhoto() ||
+      this.backgroundEditor()
+    )
+      return;
+    const generation = this.generation;
+    const context = this.loadedContext;
+    const index = this.images().indexOf(photo);
+    const source =
+      photo.originalFile ??
+      (photo.crop ? null : photo.file) ??
+      photo.originalPreviewUrl ??
+      photo.previewUrl;
+    this.backgroundPhotoError.set(null);
+    this.backgroundPhotoStatus.set('');
+    this.loadingBackgroundPhoto.set(true);
+    try {
+      const blob = await this.photoSources.read(source, this.photoScope());
+      if (this.current(generation, context) && this.selectedPhoto() === photo) {
+        this.backgroundEditor.set({
+          photo,
+          photoLabel: index === 0 ? 'Titelbild' : `Foto ${index + 1}`,
+          source: blob,
+          workspaceId,
+        });
+      }
+    } catch (error) {
+      if (this.current(generation, context) && this.selectedPhoto() === photo)
+        this.backgroundPhotoError.set(
+          error instanceof Error ? error.message : 'Das Originalfoto konnte nicht geladen werden.',
+        );
+    } finally {
+      if (this.current(generation, context)) this.loadingBackgroundPhoto.set(false);
+    }
+  }
+
+  async acceptBackgroundReplacement(photo: Blob): Promise<void> {
+    const editor = this.backgroundEditor();
+    if (!editor || this.savingBackgroundPhoto()) return;
+    const generation = this.generation;
+    const context = this.loadedContext;
+    this.savingBackgroundPhoto.set(true);
+    this.backgroundPhotoError.set(null);
+    try {
+      const digest =
+        this.source()?.mode === 'relist' ? await vintedListingPhotoDigest(editor.source) : null;
+      if (!this.current(generation, context)) return;
+      const replacementId = await this.imageApi.uploadBackgroundReplacement(
+        editor.workspaceId,
+        photo,
+      );
+      if (!this.current(generation, context) || this.backgroundEditor() !== editor) return;
+      if (digest) this.backgroundSourceDigests.set(editor.photo.key, digest);
+      this.photoBackgroundReplacements.update((map) => ({
+        ...map,
+        [editor.photo.key]: replacementId,
+      }));
+      this.backgroundEditor.set(null);
+      this.backgroundPhotoStatus.set(`KI-Hintergrund für ${editor.photoLabel} übernommen.`);
+      this.focusBackgroundEditorOpener();
+      this.markChanged();
+    } catch (error) {
+      if (this.current(generation, context))
+        this.backgroundPhotoError.set(
+          error instanceof Error
+            ? error.message
+            : 'Das bearbeitete Foto konnte nicht gespeichert werden.',
+        );
+    } finally {
+      if (this.current(generation, context)) this.savingBackgroundPhoto.set(false);
+    }
+  }
+
+  closeBackgroundEditor(): void {
+    if (this.savingBackgroundPhoto()) return;
+    this.backgroundEditor.set(null);
+    this.backgroundPhotoError.set(null);
+    this.focusBackgroundEditorOpener();
+  }
+
+  removeBackgroundReplacement(): void {
+    const photo = this.selectedPhoto();
+    if (!photo || !this.photoBackgroundReplacements()[photo.key] || this.saving()) return;
+    this.clearBackgroundReplacement(photo.key);
+    this.backgroundPhotoStatus.set('KI-Hintergrund entfernt.');
+    this.focusBackgroundEditorOpener();
+    this.markChanged();
+  }
+
+  private focusBackgroundEditorOpener(): void {
+    setTimeout(() =>
+      this.host?.nativeElement
+        .querySelector<HTMLElement>('[data-relist-background-opener] button')
+        ?.focus(),
+    );
+  }
+
+  private clearBackgroundReplacement(photoKey: string): void {
+    this.backgroundSourceDigests.delete(photoKey);
+    this.photoBackgroundReplacements.update((map) => {
+      const remaining = { ...map };
+      delete remaining[photoKey];
+      return remaining;
+    });
   }
 
   setPhotoEditTarget(target: 'all' | 'current'): void {
@@ -585,6 +720,7 @@ export class VintedListingEditorComponent {
         delete copy[current.key];
         return copy;
       });
+      this.clearBackgroundReplacement(current.key);
       this.images.update((list) =>
         list.map((item) => (item.key === current.key ? { ...item, crop: undefined } : item)),
       );
@@ -596,6 +732,8 @@ export class VintedListingEditorComponent {
     this.photoBorder.set('none');
     this.photoAdjustments.set(emptyVintedListingPhotoAdjustment());
     this.perPhotoAdjustments.set({});
+    this.photoBackgroundReplacements.set({});
+    this.backgroundSourceDigests.clear();
     this.photoBackgroundCalm.set({});
     this.loadedBackgroundMasks.set({});
     this.calmingBackground.set(false);
@@ -1079,6 +1217,8 @@ export class VintedListingEditorComponent {
       this.canSelectBrand() &&
       !this.categoryLoading() &&
       !this.publication() &&
+      !this.backgroundEditor() &&
+      !this.loadingBackgroundPhoto() &&
       !this.hasVisibleInvalidFavoriteDiscount(),
   );
   private readonly publicationScope = computed(() =>
@@ -1269,7 +1409,8 @@ export class VintedListingEditorComponent {
         const hasPerPhotoOptions =
           Object.keys(currentOptions.crops).length > 0 ||
           Object.keys(currentOptions.photoAdjustments ?? {}).length > 0 ||
-          Object.keys(currentOptions.backgroundCalm ?? {}).length > 0;
+          Object.keys(currentOptions.backgroundCalm ?? {}).length > 0 ||
+          Object.keys(currentOptions.backgroundReplacements ?? {}).length > 0;
         const pending = this.relistingSubmission.start({
           entry: source.entry,
           account: this.store
@@ -1280,6 +1421,9 @@ export class VintedListingEditorComponent {
           descriptionKnown,
           photoOptions: currentOptions,
           ...(hasPerPhotoOptions ? { photoKeys: this.images().map((image) => image.key) } : {}),
+          ...(currentOptions.backgroundReplacements
+            ? { backgroundSourceDigests: Object.fromEntries(this.backgroundSourceDigests) }
+            : {}),
           schedule: this.publicationSchedule(),
           delaySeconds: this.relistTiming() === 'delay' ? this.relistMinutes() * 60 : 0,
           requestId: this.requestId,
@@ -1646,6 +1790,7 @@ export class VintedListingEditorComponent {
         );
       this.perPhotoAdjustments.update(remapByPhotoKey);
       this.photoBackgroundCalm.update(remapByPhotoKey);
+      this.photoBackgroundReplacements.update(remapByPhotoKey);
       this.backgroundCalmError.set(null);
       this.closePublication();
       this.favoriteDiscountOverride.set(this.favoriteDiscountForSave());
@@ -1830,6 +1975,13 @@ export class VintedListingEditorComponent {
     this.photoAdjustments.set(emptyVintedListingPhotoAdjustment());
     this.perPhotoAdjustments.set({});
     this.photoBackgroundCalm.set({});
+    this.photoBackgroundReplacements.set({});
+    this.backgroundSourceDigests.clear();
+    this.backgroundEditor.set(null);
+    this.loadingBackgroundPhoto.set(false);
+    this.savingBackgroundPhoto.set(false);
+    this.backgroundPhotoError.set(null);
+    this.backgroundPhotoStatus.set('');
     this.loadedBackgroundMasks.set({});
     this.calmingBackground.set(false);
     this.backgroundCalmError.set(null);
@@ -2060,6 +2212,7 @@ export class VintedListingEditorComponent {
         );
         this.perPhotoAdjustments.set(draft.photoOptions?.photoAdjustments ?? {});
         this.photoBackgroundCalm.set(draft.photoOptions?.backgroundCalm ?? {});
+        this.photoBackgroundReplacements.set(draft.photoOptions?.backgroundReplacements ?? {});
       } else {
         const requestedId = this.route.snapshot.queryParamMap?.get('connectionId');
         const requestedWorkspace = this.route.snapshot.queryParamMap?.get('workspaceId');
@@ -2144,6 +2297,7 @@ export class VintedListingEditorComponent {
     const globalAdj = this.photoAdjustments();
     const currentImages = this.images();
     const calmMap = this.photoBackgroundCalm();
+    const replacements = this.photoBackgroundReplacements();
     const perPhoto = Object.fromEntries(
       currentImages.flatMap((image) => {
         const adj = this.perPhotoAdjustments()[image.key];
@@ -2156,6 +2310,12 @@ export class VintedListingEditorComponent {
         return calm && calm.strength > 0 ? [[image.key, calm]] : [];
       }),
     );
+    const backgroundReplacements = Object.fromEntries(
+      currentImages.flatMap((image) => {
+        const replacement = replacements[image.key];
+        return replacement ? [[image.key, replacement]] : [];
+      }),
+    );
     return {
       resize: this.photoSize(),
       ...(this.photoFilter() !== 'none' ? { filter: this.photoFilter() } : {}),
@@ -2166,6 +2326,7 @@ export class VintedListingEditorComponent {
       ...(!isNeutralVintedListingPhotoAdjustment(globalAdj) ? { adjustments: globalAdj } : {}),
       ...(Object.keys(perPhoto).length ? { photoAdjustments: perPhoto } : {}),
       ...(Object.keys(backgroundCalm).length ? { backgroundCalm } : {}),
+      ...(Object.keys(backgroundReplacements).length ? { backgroundReplacements } : {}),
     };
   });
   private async persist(generation: number, change: number): Promise<void> {
@@ -2215,6 +2376,7 @@ export class VintedListingEditorComponent {
       const crops: Record<string, NonNullable<ListingImageDraft['crop']>> = {};
       const photoAdjustments: Record<string, VintedListingPhotoAdjustment> = {};
       const backgroundCalm: Record<string, VintedListingPhotoBackgroundCalm> = {};
+      const backgroundReplacements: Record<string, string> = {};
       let replaceIds = draft.images
         // Beibehaltene Bilder bleiben für ihre eigene Ersetzung reserviert.
         .filter((stored) => !selection.some((image) => image.key === stored.id))
@@ -2272,6 +2434,14 @@ export class VintedListingEditorComponent {
             });
           }
         }
+        const replacement = this.photoBackgroundReplacements()[image.key];
+        if (replacement) {
+          backgroundReplacements[id] = replacement;
+          if (id !== image.key) {
+            this.clearBackgroundReplacement(image.key);
+            this.photoBackgroundReplacements.update((map) => ({ ...map, [id]: replacement }));
+          }
+        }
         ids.push(id);
       }
       if (
@@ -2293,6 +2463,7 @@ export class VintedListingEditorComponent {
         ...(!isNeutralVintedListingPhotoAdjustment(globalAdj) ? { adjustments: globalAdj } : {}),
         ...(Object.keys(photoAdjustments).length ? { photoAdjustments } : {}),
         ...(Object.keys(backgroundCalm).length ? { backgroundCalm } : {}),
+        ...(Object.keys(backgroundReplacements).length ? { backgroundReplacements } : {}),
       };
       if (!same(options, draft.photoOptions ?? emptyVintedListingPhotoOptions())) {
         draft = await this.imageApi.savePhotoOptions(draft, options);

@@ -3,6 +3,10 @@ import type { MarketplaceListingPhoto } from './marketplace-listing-photo.ts';
 
 export const listingPhotoChunkBytes = 1024 * 1024;
 type Original = MarketplaceListingSnapshot['images'][number];
+type PhotoOptions = MarketplaceListingSnapshot['photoOptions'];
+export type ListingPhotoAsset = 'replacement' | 'mask';
+type ReadChunk = (id: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
+const MAX_ASSET_BYTES = 15 * 1024 * 1024;
 interface PhotoChunk {
   id: string;
   fileName: string;
@@ -30,11 +34,26 @@ function validOriginal(original: Original): boolean {
   );
 }
 
+function selectedAsset(id: string, options?: PhotoOptions): ListingPhotoAsset | undefined {
+  if (options?.backgroundReplacements?.[id]) return 'replacement';
+  if (options?.backgroundCalm?.[id]) return 'mask';
+  return undefined;
+}
+
+function validPng(bytes: Uint8Array): boolean {
+  return (
+    bytes.length > 8 &&
+    bytes.length <= MAX_ASSET_BYTES &&
+    [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte)
+  );
+}
+
 /** Die Fototeile enthalten ausschließlich Bytes und Metadaten, keine Speicherpfade oder Schlüssel. */
 export function createVintedListingPhotoSender(
   originals: readonly Original[],
   loadPhoto: (id: string) => Promise<MarketplaceListingPhoto>,
   authorize: () => Promise<void>,
+  options?: PhotoOptions,
 ) {
   if (
     originals.length < 1 ||
@@ -45,7 +64,15 @@ export function createVintedListingPhotoSender(
     throw invalid();
   let closed = false,
     busy = false,
-    current: { photo: MarketplaceListingPhoto; offset: number } | undefined;
+    current:
+      | {
+          photo: MarketplaceListingPhoto;
+          offset: number;
+          asset?: ListingPhotoAsset;
+          assetBytes?: Uint8Array;
+          sendingAsset: boolean;
+        }
+      | undefined;
   const completed = new Set<string>();
   const check = async () => {
     if (closed) throw invalid();
@@ -57,7 +84,7 @@ export function createVintedListingPhotoSender(
       closed = true;
       current = undefined;
     },
-    chunk: async (id: string, offset: number): Promise<PhotoChunk> => {
+    chunk: async (id: string, offset: number, asset?: ListingPhotoAsset): Promise<PhotoChunk> => {
       const original = originals.find((image) => image.id === id);
       if (
         closed ||
@@ -66,7 +93,11 @@ export function createVintedListingPhotoSender(
         completed.has(id) ||
         !Number.isSafeInteger(offset) ||
         offset < 0 ||
-        (current ? current.photo.id !== id || current.offset !== offset : offset !== 0)
+        (current
+          ? current.photo.id !== id ||
+            current.offset !== offset ||
+            asset !== (current.sendingAsset ? current.asset : undefined)
+          : offset !== 0 || asset !== undefined)
       )
         throw invalid();
       busy = true;
@@ -83,22 +114,30 @@ export function createVintedListingPhotoSender(
             photo.bytes.byteLength !== original.byteSize
           )
             throw invalid();
-          current = { photo, offset: 0 };
+          const selected = selectedAsset(id, options);
+          const assetBytes =
+            selected === 'replacement' ? photo.backgroundReplacementBytes : photo.maskBytes;
+          if (selected && (!assetBytes || !validPng(assetBytes))) throw invalid();
+          current = { photo, offset: 0, asset: selected, assetBytes, sendingAsset: false };
         }
         await check();
-        const bytes = current.photo.bytes.subarray(offset, offset + listingPhotoChunkBytes),
+        const source = current.sendingAsset ? current.assetBytes! : current.photo.bytes;
+        const bytes = source.subarray(offset, offset + listingPhotoChunkBytes),
           next = offset + bytes.byteLength;
         const chunk = {
           id,
           fileName: original.fileName,
-          mimeType: original.mimeType,
-          byteSize: original.byteSize,
+          mimeType: current.sendingAsset ? 'image/png' : original.mimeType,
+          byteSize: source.byteLength,
           offset,
           data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'),
-          done: next === original.byteSize,
+          done: next === source.byteLength,
         };
         current.offset = next;
-        if (chunk.done) {
+        if (chunk.done && current.asset && !current.sendingAsset) {
+          current.sendingAsset = true;
+          current.offset = 0;
+        } else if (chunk.done) {
           completed.add(id);
           current = undefined;
         }
@@ -113,13 +152,32 @@ export function createVintedListingPhotoSender(
 /** Der Browser setzt ausschließlich vollständig bestätigte Teile desselben Originals zusammen. */
 export async function receiveVintedListingPhoto(
   original: Original,
-  readChunk: (id: string, offset: number) => Promise<unknown>,
+  readChunk: ReadChunk,
+  options?: PhotoOptions,
 ): Promise<MarketplaceListingPhoto> {
   if (!validOriginal(original)) throw invalid();
-  const bytes = new Uint8Array(original.byteSize);
+  const bytes = await receivePhotoBytes(original, readChunk);
+  const asset = selectedAsset(original.id, options);
+  const assetBytes = asset ? await receivePhotoBytes(original, readChunk, asset) : undefined;
+  return {
+    id: original.id,
+    fileName: original.fileName,
+    mimeType: original.mimeType,
+    bytes,
+    ...(assetBytes && asset === 'replacement' ? { backgroundReplacementBytes: assetBytes } : {}),
+    ...(assetBytes && asset === 'mask' ? { maskBytes: assetBytes, maskMimeType: 'image/png' } : {}),
+  };
+}
+
+async function receivePhotoBytes(
+  original: Original,
+  readChunk: ReadChunk,
+  asset?: ListingPhotoAsset,
+): Promise<Uint8Array> {
+  let bytes = asset ? undefined : new Uint8Array(original.byteSize);
   let offset = 0;
-  while (offset < original.byteSize) {
-    const input = await readChunk(original.id, offset);
+  do {
+    const input = await readChunk(original.id, offset, asset);
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
     const chunk = input as Record<string, unknown>;
     if (
@@ -130,8 +188,12 @@ export async function receiveVintedListingPhoto(
       ) ||
       chunk['id'] !== original.id ||
       chunk['fileName'] !== original.fileName ||
-      chunk['mimeType'] !== original.mimeType ||
-      chunk['byteSize'] !== original.byteSize ||
+      chunk['mimeType'] !== (asset ? 'image/png' : original.mimeType) ||
+      typeof chunk['byteSize'] !== 'number' ||
+      !Number.isSafeInteger(chunk['byteSize']) ||
+      chunk['byteSize'] < 1 ||
+      chunk['byteSize'] > (asset ? MAX_ASSET_BYTES : original.byteSize) ||
+      (bytes && chunk['byteSize'] !== bytes.byteLength) ||
       chunk['offset'] !== offset ||
       typeof chunk['data'] !== 'string' ||
       chunk['data'].length > Math.ceil(listingPhotoChunkBytes / 3) * 4 ||
@@ -139,16 +201,18 @@ export async function receiveVintedListingPhoto(
       typeof chunk['done'] !== 'boolean'
     )
       throw invalid();
+    bytes ??= new Uint8Array(chunk['byteSize']);
     const part = Buffer.from(chunk['data'], 'base64'),
-      expected = Math.min(listingPhotoChunkBytes, original.byteSize - offset);
+      expected = Math.min(listingPhotoChunkBytes, bytes.byteLength - offset);
     if (
       part.byteLength !== expected ||
       part.toString('base64') !== chunk['data'] ||
-      chunk['done'] !== (offset + expected === original.byteSize)
+      chunk['done'] !== (offset + expected === bytes.byteLength)
     )
       throw invalid();
     bytes.set(part, offset);
     offset += part.byteLength;
-  }
-  return { id: original.id, fileName: original.fileName, mimeType: original.mimeType, bytes };
+  } while (offset < bytes.byteLength);
+  if (asset && !validPng(bytes)) throw invalid();
+  return bytes;
 }

@@ -229,3 +229,59 @@ test('loads the foreground PNG mask for backgroundCalm from the private masks bu
   });
   await assert.rejects(missingMaskFixture.store.loadPhoto(claimWithMask, image.id), /Foto/);
 });
+
+test('loads a selected background replacement separately and requires a valid private PNG', async () => {
+  const replacementId = '66666666-6666-4666-8666-666666666666';
+  const snapshot = {
+    ...claim.snapshot,
+    photoOptions: {
+      resize: null,
+      crops: {},
+      backgroundReplacements: { [image.id]: replacementId },
+      backgroundCalm: { [image.id]: { maskId: replacementId, strength: 60 } },
+    },
+  };
+  const f = fixture();
+  const loaded = await f.store.loadPhoto({ ...claim, snapshot }, image.id);
+  assert.deepEqual(loaded.bytes, bytes);
+  assert.deepEqual(loaded.backgroundReplacementBytes, bytes);
+  assert.equal(loaded.maskBytes, undefined);
+  assert.deepEqual(
+    f.calls.filter(({ url }) => url.pathname.includes('/storage/')).map(({ url }) => url.pathname),
+    [
+      '/storage/v1/object/marketplace-listing-media/' + image.storagePath,
+      `/storage/v1/object/marketplace-listing-backgrounds/${claim.scope.workspaceId}/${replacementId}.png`,
+    ],
+  );
+  const invalidReplacement = fixture({
+    response: (() => {
+      let calls = 0;
+      return () =>
+        ++calls === 1
+          ? new Response(bytes, { headers: { 'Content-Type': 'image/png' } })
+          : new Response('missing', { status: 404 });
+    })(),
+  });
+  await assert.rejects(
+    invalidReplacement.store.loadPhoto({ ...claim, snapshot }, image.id),
+    /Foto/,
+  );
+  const unbound = fixture();
+  await assert.rejects(
+    unbound.store.loadPhoto(
+      {
+        ...claim,
+        snapshot: {
+          ...snapshot,
+          photoOptions: {
+            ...snapshot.photoOptions,
+            backgroundReplacements: { other: replacementId },
+          },
+        },
+      },
+      image.id,
+    ),
+    /Foto/,
+  );
+  assert.equal(unbound.calls.length, 0);
+});

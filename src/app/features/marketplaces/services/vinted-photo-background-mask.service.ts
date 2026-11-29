@@ -55,6 +55,7 @@ export class VintedPhotoBackgroundMaskService {
   private readonly photos = inject(VintedListingPhotoSourceService);
   private readonly masksById = new Map<string, ForegroundPhotoMask>();
   private readonly sourceToMaskId = new Map<string, string>();
+  private readonly fileToMaskId = new WeakMap<Blob, Map<string, string>>();
   private readonly inflightLoads = new Map<string, Promise<ForegroundPhotoMask>>();
 
   cachedMask(maskId: string): ForegroundPhotoMask | null {
@@ -65,23 +66,25 @@ export class VintedPhotoBackgroundMaskService {
     workspaceId: string,
     photo: ListingImageDraft,
     scope?: VintedListingPhotoScope | null,
+    original?: Blob,
   ): Promise<{ maskId: string; mask: ForegroundPhotoMask }> {
     const source =
       photo.originalFile ??
       (photo.crop ? null : photo.file) ??
       photo.originalPreviewUrl ??
       photo.previewUrl;
-    const sourceKey =
-      typeof source === 'string'
-        ? `${workspaceId}::url::${source}`
-        : `${workspaceId}::file::${source.name}::${source.size}::${source.lastModified}`;
-    const cachedId = this.sourceToMaskId.get(sourceKey);
+    const input = original ?? source;
+    const sourceKey = typeof input === 'string' ? `${workspaceId}::${input}` : null;
+    const cachedId =
+      typeof input === 'string'
+        ? this.sourceToMaskId.get(sourceKey!)
+        : this.fileToMaskId.get(input)?.get(workspaceId);
     const cachedMask = cachedId ? this.masksById.get(cachedId) : null;
     if (cachedId && cachedMask) {
       return { maskId: cachedId, mask: cachedMask };
     }
 
-    const blob = await this.photos.read(source, scope);
+    const blob = original ?? (await this.photos.read(source, scope));
     const imageDataUrl = await this.prepareMaskInputDataUri(blob);
     const { data, error } = await this.supabase.client.functions.invoke<MaskFunctionResponse>(
       'vinted-photo-background-mask',
@@ -113,7 +116,13 @@ export class VintedPhotoBackgroundMaskService {
       mimeType: data.maskMimeType ?? 'image/png',
     };
     this.masksById.set(data.maskId, mask);
-    this.sourceToMaskId.set(sourceKey, data.maskId);
+    if (typeof input === 'string') {
+      this.sourceToMaskId.set(sourceKey!, data.maskId);
+    } else {
+      const workspaceMasks = this.fileToMaskId.get(input) ?? new Map<string, string>();
+      workspaceMasks.set(workspaceId, data.maskId);
+      this.fileToMaskId.set(input, workspaceMasks);
+    }
     return { maskId: data.maskId, mask };
   }
 
@@ -149,9 +158,6 @@ export class VintedPhotoBackgroundMaskService {
       const bitmap = await createImageBitmap(blob);
       try {
         const longest = Math.max(bitmap.width, bitmap.height);
-        if (longest <= MAX_MASK_REQUEST_EDGE && blob.size <= 3_500_000) {
-          return await readBlobAsDataUri(blob);
-        }
         const scale = Math.min(1, MAX_MASK_REQUEST_EDGE / longest);
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -160,6 +166,8 @@ export class VintedPhotoBackgroundMaskService {
         if (!context) return await readBlobAsDataUri(blob);
         context.imageSmoothingEnabled = true;
         context.imageSmoothingQuality = 'high';
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         return canvas.toDataURL('image/jpeg', 0.9);
       } finally {

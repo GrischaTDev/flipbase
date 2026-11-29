@@ -6,6 +6,12 @@ export interface VintedListingEditorSource {
   readonly mode: 'relist' | 'template';
 }
 
+/** Prüft die unveränderten Bildbytes unabhängig von signierten oder erneuerten Bild-URLs. */
+export async function vintedListingPhotoDigest(photo: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await photo.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** Verkaufskennungen sind keine Artikelkennungen; Pakete behalten ihre einzelnen Artikel. */
 export function vintedSaleItemIds(sale: MarketplaceEntry): readonly string[] {
   return [

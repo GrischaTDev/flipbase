@@ -5,6 +5,7 @@ import { WorkspaceService } from '../../../core/services/workspace.service';
 import { VintedBrandSearchService } from '../../../core/services/vinted-brand-search.service';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import type { MarketplaceConnection } from '../models/marketplace.models';
+import { vintedListingPhotoDigest } from '../models/vinted-listing-source';
 import {
   flipbaseVintedListingFields,
   flipbaseVintedListingReviewContent,
@@ -38,6 +39,7 @@ export interface VintedRelistingSubmission {
   readonly descriptionKnown: boolean;
   readonly photoOptions: VintedListingPhotoOptions;
   readonly photoKeys?: readonly string[];
+  readonly backgroundSourceDigests?: Readonly<Record<string, string>>;
   readonly schedule: VintedListingJobIntent['schedule'];
   readonly delaySeconds: number;
   readonly requestId: string;
@@ -177,6 +179,20 @@ export class VintedRelistingSubmissionService {
       });
       current();
       files.push(new File([blob], source.fileName, { type: blob.type }));
+    }
+    const replacementKeys = Object.keys(options.backgroundReplacements ?? {});
+    if (replacementKeys.length) {
+      // Ein geänderter Bilderbestand darf eine angenommene Ausgabe nicht einem anderen Original zuordnen.
+      const sourceKeys = submission.photoKeys ?? [];
+      const changed = 'Die Originalfotos haben sich geändert. Öffne das Relisting erneut.';
+      if (sourceKeys.length !== files.length) throw new Error(changed);
+      for (const key of replacementKeys) {
+        const file = files[sourceKeys.indexOf(key)];
+        const expected = submission.backgroundSourceDigests?.[key];
+        if (!file || !expected || (await vintedListingPhotoDigest(file)) !== expected)
+          throw new Error(changed);
+        current();
+      }
     }
     const schema =
       content.categoryId === null

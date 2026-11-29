@@ -436,13 +436,29 @@ zusammengehören:
    Die Funktion wird mit den anderen Funktionsordnern im obigen Schritt
    übertragen. Der Schlüssel darf nicht in den Angular-Bau gelangen.
 
-   Für `vinted-photo-background-mask` („Untergrund beruhigen“ im Relisting-Editor)
-   wird zusätzlich `FAL_KEY` (empfohlen, `fal-ai/birefnet`) oder
-   `REPLICATE_API_TOKEN` in `/opt/supabase/.env` hinterlegt und über
-   `deploy/docker-compose.vinted-photo-mask.yml` in `COMPOSE_FILE` an den
-   Funktionsdienst durchgereicht. Vor der Nutzung die Migration für
-   `vinted_photo_background_masks` und den Bucket `marketplace-listing-masks`
-   ausrollen.
+   „Hintergrund austauschen“ im Vinted-Relisting verwendet in der Edge Function
+   `vinted-photo-background-mask` denselben `OPENAI_API_KEY` mit Zugriff auf
+   `gpt-image-2.5-sunburst` und die Image API. Vor dem automatischen App-Release
+   den vollständigen Bestand unter `supabase/functions/` aus dem geprüften und
+   freigegebenen Commit wie oben übertragen und den Funktionsdienst neu erzeugen.
+   Ein `POST` auf `/functions/v1/vinted-photo-background-mask` mit dem öffentlichen
+   `apikey`-Header und ohne Nutzer-Token muss danach mit HTTP 401 und `unauthorized`
+   antworten. Damit ist die Funktion erreichbar, ohne einen kostenpflichtigen
+   Auftrag anzulegen. Die bisherige Maskenaktion
+   ist mit dem alten Datenbankschema kompatibel. Der automatische Release spielt
+   anschließend das geprüfte Migrationspaket ein und veröffentlicht danach die
+   Web-App mit der Aktion `replace-background`. Nach dem Rollout die Aktion im
+   Relist-Editor mit einem freigegebenen Testfoto prüfen.
+   Der OpenAI-Aufruf hat ein Zeitlimit von 120 Sekunden. Bei einer älteren
+   Kong-Konfiguration den `read_timeout` des Dienstes `functions-v1` prüfen.
+   Die aktuelle Supabase-Vorlage verwendet 160 Sekunden.
+
+   Die automatische Vordergrundmaske für die Artikelauswahl und die bisherige
+   Funktion „Untergrund beruhigen“ nutzen `FAL_KEY` (`fal-ai/birefnet`) oder
+   `REPLICATE_API_TOKEN` in `/opt/supabase/.env`. Die Datei
+   `deploy/docker-compose.vinted-photo-mask.yml` reicht diese Variante in
+   `COMPOSE_FILE` an den Funktionsdienst durch. Masken und generierte
+   Hintergrundvorschauen liegen im privaten Bucket `marketplace-listing-masks`.
 
    **Mehrfoto-Suche:** Die App-Version ab 25.09.2026 sendet zusätzlich zur alten
    `imageDataUrl` eine Liste `additionalImageDataUrls`. Die alte Serverfunktion verwendet

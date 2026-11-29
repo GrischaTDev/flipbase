@@ -5,7 +5,7 @@ import { loadMarketplaceListingCategoryPath } from './marketplace-listing-catego
 import { validateMarketplaceMessageLease } from './supabase-marketplace-message-store.ts';
 import {
   loadMarketplaceListingPhoto,
-  loadMarketplaceListingPhotoMask,
+  loadMarketplaceListingPhotoPng,
   type MarketplaceListingPhoto,
 } from './marketplace-listing-photo.ts';
 
@@ -189,27 +189,38 @@ export class SupabaseMarketplaceListingStore {
       );
       const original = parsedSnapshot.images.find((image) => image.id === imageId);
       if (!original) throw invalid();
+      const photoRequest = {
+        url: this.options.url,
+        serviceRoleKey: this.options.serviceRoleKey,
+        request: this.request,
+      };
+      const workspaceId = claim.scope.workspaceId;
+      const authorize = () => this.check(claim);
       const photo = await loadMarketplaceListingPhoto(
-        {
-          url: this.options.url,
-          serviceRoleKey: this.options.serviceRoleKey,
-          request: this.request,
-        },
-        claim.scope.workspaceId,
+        photoRequest,
+        workspaceId,
         original,
-        () => this.check(claim),
+        authorize,
       );
+      const replacement = parsedSnapshot.photoOptions?.backgroundReplacements?.[imageId];
+      if (replacement) {
+        const backgroundReplacementBytes = await loadMarketplaceListingPhotoPng(
+          photoRequest,
+          'marketplace-listing-backgrounds',
+          workspaceId,
+          replacement,
+          authorize,
+        );
+        return Object.freeze({ ...photo, backgroundReplacementBytes });
+      }
       const calm = parsedSnapshot.photoOptions?.backgroundCalm?.[imageId];
       if (!calm) return photo;
-      const maskBytes = await loadMarketplaceListingPhotoMask(
-        {
-          url: this.options.url,
-          serviceRoleKey: this.options.serviceRoleKey,
-          request: this.request,
-        },
-        claim.scope.workspaceId,
+      const maskBytes = await loadMarketplaceListingPhotoPng(
+        photoRequest,
+        'marketplace-listing-masks',
+        workspaceId,
         calm.maskId,
-        () => this.check(claim),
+        authorize,
       );
       return Object.freeze({
         ...photo,

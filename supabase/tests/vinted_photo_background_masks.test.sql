@@ -23,6 +23,7 @@ create temporary table mask_ctx(kind text,body jsonb);
 grant all on mask_ctx to authenticated;
 
 select is((select public from storage.buckets where id='marketplace-listing-masks'),false,'Masken-Bucket ist privat');
+select is((select public from storage.buckets where id='marketplace-listing-backgrounds'),false,'Bearbeitete Ausgaben liegen privat');
 
 insert into mask_ctx values('first',public.reserve_vinted_photo_background_mask(
  '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('a',64),'fal','fal-ai/birefnet'));
@@ -72,14 +73,47 @@ select throws_ok($$select public.marketplace_set_listing_photo_options(
     jsonb_build_object((select body->>'id' from mask_ctx where kind='img1'),jsonb_build_object('maskId',(select body->>'id' from mask_ctx where kind='first'),'strength',101))))$$,
  '22023',null,'Ungueltige Staerke > 100 wird abgelehnt');
 
-select is(
-  public.marketplace_set_listing_image_order((select body->>'id' from mask_ctx where kind='draftA'),3,'{}'::text[])->'photoOptions'->'backgroundCalm',
-  '{}'::jsonb,
-  'Entfernen des Fotos bereinigt auch dessen backgroundCalm-Eintrag');
+select lives_ok($$insert into storage.objects(bucket_id,name,metadata) values(
+  'marketplace-listing-backgrounds','45900000-0000-4000-8000-000000000011/45900000-0000-4000-8000-000000000021.png',
+  '{"mimetype":"image/png","size":512}')$$,'Berechtigter Workspace darf seine PNG-Ausgabe hochladen');
+select throws_ok($$insert into storage.objects(bucket_id,name,metadata) values(
+  'marketplace-listing-backgrounds','45900000-0000-4000-8000-000000000012/45900000-0000-4000-8000-000000000021.png',
+  '{"mimetype":"image/png","size":512}')$$,'42501',null,'Upload in fremden Workspace wird abgewiesen');
+with changed as (
+  update storage.objects set metadata='{}' where bucket_id='marketplace-listing-backgrounds' returning 1
+)
+select is((select count(*) from changed),0::bigint,'Eingebundene Ausgabe kann nicht clientseitig geändert werden');
+
+insert into mask_ctx values('outputOptions',jsonb_build_object(
+  'resize',null,'crops','{}'::jsonb,
+  'backgroundCalm',jsonb_build_object((select body->>'id' from mask_ctx where kind='img1'),
+    jsonb_build_object('maskId',(select body->>'id' from mask_ctx where kind='first'),'strength',75)),
+  'backgroundReplacements',jsonb_build_object((select body->>'id' from mask_ctx where kind='img1'),
+    '45900000-0000-4000-8000-000000000021')));
+insert into mask_ctx values('savedOutput',public.marketplace_set_listing_photo_options(
+  (select body->>'id' from mask_ctx where kind='draftA'),3,
+  (select body from mask_ctx where kind='outputOptions')));
+select is((select body->'photoOptions' from mask_ctx where kind='savedOutput'),
+  (select body from mask_ctx where kind='outputOptions'),'Eine getrennte Ausgabe wird derselben Original-ID zugeordnet');
+select is((select body->'images'->0->>'storagePath' from mask_ctx where kind='savedOutput'),
+  (select body->>'storagePath' from mask_ctx where kind='img1'),'Die gespeicherte Originaldatei wird nicht ausgetauscht');
+select throws_ok($$select public.marketplace_set_listing_photo_options(
+  (select body->>'id' from mask_ctx where kind='draftA'),4,
+  jsonb_build_object('resize',null,'crops','{}'::jsonb,'backgroundReplacements',
+    jsonb_build_object((select body->>'id' from mask_ctx where kind='img1'),
+      '45900000-0000-4000-8000-000000000022')))$$,
+  '22023',null,'Unvollständiger Upload darf nicht gespeichert werden');
+insert into mask_ctx values('removedPhoto',public.marketplace_set_listing_image_order(
+  (select body->>'id' from mask_ctx where kind='draftA'),4,'{}'::text[]));
+select is((select body->'photoOptions'->'backgroundCalm' from mask_ctx where kind='removedPhoto'),
+  '{}'::jsonb,'Entfernen des Fotos bereinigt dessen backgroundCalm-Eintrag');
+select is((select body->'photoOptions'->'backgroundReplacements' from mask_ctx where kind='removedPhoto'),
+  '{}'::jsonb,'Entfernen des Fotos bereinigt dessen backgroundReplacements-Eintrag');
 
 select set_config('request.jwt.claim.sub','45900000-0000-4000-8000-000000000003',true);
 select is((select count(*) from public.vinted_photo_background_masks),0::bigint,'Fremder Workspace sieht keine fremden Fotomasken');
 select is((select count(*) from storage.objects where bucket_id='marketplace-listing-masks'),0::bigint,'Fremder Workspace sieht keine fremden Storage-Masken');
+select is((select count(*) from storage.objects where bucket_id='marketplace-listing-backgrounds'),0::bigint,'Fremder Workspace sieht keine fremden Ausgaben');
 insert into mask_ctx values('draftB',public.marketplace_create_listing_draft('45900000-0000-4000-8000-000000000012',null,'{}'));
 insert into mask_ctx values('imgB',public.marketplace_reserve_listing_image((select body->>'id' from mask_ctx where kind='draftB'),'b.jpg','image/jpeg',120));
 insert into storage.objects(bucket_id,name,metadata) select 'marketplace-listing-media',body->>'storagePath','{"mimetype":"image/jpeg","size":120}' from mask_ctx where kind='imgB';
@@ -89,6 +123,12 @@ select throws_ok($$select public.marketplace_set_listing_photo_options(
   jsonb_build_object('resize',null,'crops','{}'::jsonb,'backgroundCalm',
     jsonb_build_object((select body->>'id' from mask_ctx where kind='imgB'),jsonb_build_object('maskId',(select body->>'id' from mask_ctx where kind='first'),'strength',60))))$$,
  '22023',null,'Maske eines fremden Workspaces darf nicht uebernommen werden');
+select throws_ok($$select public.marketplace_set_listing_photo_options(
+  (select body->>'id' from mask_ctx where kind='draftB'),2,
+  jsonb_build_object('resize',null,'crops','{}'::jsonb,'backgroundReplacements',
+    jsonb_build_object((select body->>'id' from mask_ctx where kind='imgB'),
+      '45900000-0000-4000-8000-000000000021')))$$,
+  '22023',null,'Ausgabe eines fremden Workspaces darf nicht übernommen werden');
 
 reset role;
 insert into public.vinted_photo_background_masks(workspace_id,user_id,input_hash,provider,model,status)
@@ -97,6 +137,37 @@ insert into public.vinted_photo_background_masks(workspace_id,user_id,input_hash
 select is(public.reserve_vinted_photo_background_mask(
  '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('d',64),'fal','fal-ai/birefnet')->>'error',
  'mask_limit','Stundenlimit greift nach 60 Maskenanfragen');
+
+insert into mask_ctx values('edit',public.reserve_vinted_photo_background_mask(
+ '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('a',64),'openai','gpt-image-2.5-sunburst'));
+select is((select body->>'cached' from mask_ctx where kind='edit'),'false','OpenAI nutzt eigenes Kontingent und keine gespeicherte Fal-Maske');
+
+insert into public.workspace_members(workspace_id,user_id,role) values
+ ('45900000-0000-4000-8000-000000000011','45900000-0000-4000-8000-000000000003','admin');
+select is(public.reserve_vinted_photo_background_mask(
+ '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000011',repeat('b',64),'openai','gpt-image-2.5-sunburst')->>'error',
+ 'mask_busy','Auch andere Admins desselben Workspaces warten auf den aktiven Bildauftrag');
+
+update public.vinted_photo_background_masks set status='completed',byte_size=512,finished_at=now()
+ where id=(select (body->>'id')::uuid from mask_ctx where kind='edit');
+insert into storage.objects(bucket_id,name,metadata)
+ select 'marketplace-listing-masks',body->>'storagePath','{"mimetype":"image/png","size":512}' from mask_ctx where kind='edit';
+select is(public.reserve_vinted_photo_background_mask(
+ '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000011',repeat('a',64),'openai','gpt-image-2.5-sunburst')->>'id',
+ (select body->>'id' from mask_ctx where kind='edit'),'Identische Bearbeitung wird im Workspace wiederverwendet');
+select is(public.reserve_vinted_photo_background_mask(
+ '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000012',repeat('a',64),'openai','gpt-image-2.5-sunburst')->>'cached',
+ 'false','Fertige Bearbeitung bleibt innerhalb des Workspaces');
+
+insert into public.vinted_photo_background_masks(workspace_id,user_id,input_hash,provider,model,status)
+ select '45900000-0000-4000-8000-000000000011','45900000-0000-4000-8000-000000000001',repeat('c',64),'openai','gpt-image-2.5-sunburst','failed'
+ from generate_series(1,23);
+select is(public.reserve_vinted_photo_background_mask(
+ '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000011',repeat('d',64),'openai','gpt-image-2.5-sunburst')->>'error',
+ 'mask_limit','OpenAI-Stundenlimit gilt über alle Admins des Workspaces');
+select is(public.reserve_vinted_photo_background_mask(
+ '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000011',repeat('a',64),'openai','gpt-image-2.5-sunburst')->>'cached',
+ 'true','Cache-Treffer benötigen auch bei erreichtem Kontingent keinen neuen Auftrag');
 
 select * from finish();
 rollback;

@@ -255,6 +255,36 @@
             </div>
 
             <div class="space-y-2 border-t border-fb-border-subtle pt-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <app-button
+                  data-relist-background-opener
+                  size="slim"
+                  variant="secondary"
+                  [disabled]="saving() || preparingPhotos() || !selectedPhoto() || !workspaceId()"
+                  [loading]="loadingBackgroundPhoto()"
+                  (clicked)="openBackgroundEditor()"
+                  >Hintergrund austauschen (KI)</app-button
+                >
+                <app-button
+                  size="slim"
+                  variant="secondary"
+                  [class.invisible]="!activePhotoBackgroundReplacement()"
+                  [disabled]="!activePhotoBackgroundReplacement() || saving() || preparingPhotos()"
+                  (clicked)="removeBackgroundReplacement()"
+                  >KI-Hintergrund entfernen</app-button
+                >
+              </div>
+              <span role="status" class="sr-only">{{ backgroundPhotoStatus() }}</span>
+              <div class="relative">
+                @if (!backgroundEditor() && backgroundPhotoError(); as message) {
+                  <p
+                    role="alert"
+                    class="absolute inset-x-0 top-0 z-10 rounded-md border border-fb-border-subtle bg-fb-surface p-2 text-xs text-fb-critical shadow-sm"
+                  >
+                    {{ message }}
+                  </p>
+                }
+              </div>
               @if (activePhotoBackgroundCalm(); as activeCalm) {
                 <div
                   class="flex min-h-7 items-center gap-3"
@@ -397,6 +427,7 @@
           <app-vinted-listing-photo-preview
             [compact]="false"
             [photoScope]="photoScope()"
+            [workspaceId]="workspaceId()"
             [images]="images()"
             [image]="selectedPhoto()"
             [selectedIndex]="selectedPhotoIndex()"
@@ -406,6 +437,19 @@
           />
         </div>
       </div>
+      @if (backgroundEditor(); as editor) {
+        <app-relist-photo-background-editor
+          [source]="editor.source"
+          [photo]="editor.photo"
+          [photoLabel]="editor.photoLabel"
+          [workspaceId]="editor.workspaceId"
+          [photoScope]="photoScope()"
+          [accepting]="savingBackgroundPhoto()"
+          [acceptError]="backgroundPhotoError()"
+          (accepted)="acceptBackgroundReplacement($event)"
+          (dismissed)="closeBackgroundEditor()"
+        />
+      }
       @if (croppingPhotoFile(); as cropFile) {
         <app-image-cropper-modal
           title="Foto zuschneiden"

@@ -1,0 +1,196 @@
+<app-modal-shell
+  title="KI-Hintergrund"
+  [subtitle]="photoLabel()"
+  size="xl"
+  [hasFooter]="false"
+  (closed)="close()"
+>
+  <div header-actions class="w-11 sm:w-36">
+    <ng-template #primaryAction let-iconOnly>
+      <app-button
+        variant="primary"
+        [fullWidth]="true"
+        [iconOnly]="iconOnly"
+        [icon]="result() ? icons.accepted : icons.generated"
+        [ariaLabel]="primaryLabel()"
+        [title]="primaryLabel()"
+        [loading]="generating() || accepting()"
+        [disabled]="!result() && (!canGenerate() || busy())"
+        (clicked)="result() ? accept() : generate()"
+        >{{ primaryLabel() }}</app-button
+      >
+    </ng-template>
+    <div class="sm:hidden">
+      <ng-container
+        [ngTemplateOutlet]="primaryAction"
+        [ngTemplateOutletContext]="{ $implicit: true }"
+      />
+    </div>
+    <div class="hidden sm:block">
+      <ng-container
+        [ngTemplateOutlet]="primaryAction"
+        [ngTemplateOutletContext]="{ $implicit: false }"
+      />
+    </div>
+  </div>
+
+  <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
+    <div class="flex min-w-0 flex-col gap-2">
+      <div
+        class="grid grid-cols-3 gap-1 rounded-lg bg-fb-well p-1"
+        role="group"
+        aria-label="Bildansicht"
+      >
+        <app-button
+          variant="segment"
+          size="slim"
+          [fullWidth]="true"
+          [ariaPressed]="view() === 'mask'"
+          (clicked)="view.set('mask')"
+          >Maske</app-button
+        >
+        <app-button
+          variant="segment"
+          size="slim"
+          [fullWidth]="true"
+          [ariaPressed]="view() === 'original'"
+          (clicked)="view.set('original')"
+          >Original</app-button
+        >
+        <app-button
+          variant="segment"
+          size="slim"
+          [fullWidth]="true"
+          [ariaPressed]="view() === 'result'"
+          [disabled]="!result()"
+          (clicked)="view.set('result')"
+          >Vorschau</app-button
+        >
+      </div>
+
+      <div
+        class="relative flex h-[min(38dvh,26rem)] min-h-30 min-w-0 items-center justify-center overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle p-2 sm:h-[min(47dvh,31rem)]"
+      >
+        <div class="relative max-w-full">
+          @if (originalUrl(); as url) {
+            <img
+              [src]="url"
+              [alt]="'Originalfoto · ' + photoLabel()"
+              [attr.aria-hidden]="view() === 'result' ? 'true' : null"
+              draggable="false"
+              class="block max-h-[max(6.5rem,calc(min(38dvh,26rem)-1rem))] max-w-full object-contain sm:max-h-[max(6.5rem,calc(min(47dvh,31rem)-1rem))]"
+              (load)="loadOriginal($event)"
+              (error)="imageFailed()"
+            />
+          }
+          @if (result(); as preview) {
+            <img
+              [src]="preview.url"
+              [alt]="'Bearbeitetes Foto · ' + photoLabel()"
+              [class.invisible]="view() !== 'result'"
+              class="pointer-events-none absolute inset-0 size-full object-contain"
+              draggable="false"
+            />
+          }
+          <canvas
+            #maskCanvas
+            role="application"
+            aria-label="Artikel markieren"
+            aria-describedby="relist-photo-mask-keys"
+            [attr.tabindex]="sourceReady() && view() === 'mask' ? 0 : -1"
+            [attr.aria-disabled]="busy() ? 'true' : null"
+            [class.invisible]="!sourceReady() || view() !== 'mask'"
+            class="peer absolute inset-0 size-full touch-none cursor-crosshair opacity-55 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)]"
+            (pointerdown)="startStroke($event)"
+            (pointermove)="moveStroke($event)"
+            (pointerup)="endStroke($event)"
+            (pointercancel)="endStroke($event)"
+            (lostpointercapture)="endStroke($event)"
+            (keydown)="onMaskKey($event)"
+          ></canvas>
+          <span
+            aria-hidden="true"
+            [style.left.%]="cursor().x * 100"
+            [style.top.%]="cursor().y * 100"
+            class="pointer-events-none absolute hidden -translate-x-1/2 -translate-y-1/2 text-lg leading-none text-white [text-shadow:0_0_3px_black,0_0_3px_black] peer-focus-visible:block"
+            >+</span
+          >
+        </div>
+        <span id="relist-photo-mask-keys" class="sr-only">
+          Pfeiltasten bewegen den Pinsel. Eingabe oder Leertaste setzt einen Punkt. Mit Umschalt und
+          den Pfeiltasten zeichnest du eine Linie.
+        </span>
+        <div class="pointer-events-none absolute inset-x-2 bottom-2 grid justify-items-center">
+          <span
+            role="status"
+            [class.sr-only]="!status() || !!error() || !!acceptError()"
+            class="rounded-md border border-fb-border-subtle bg-fb-surface px-2.5 py-1 text-center text-xs text-fb-text-secondary shadow-sm"
+            >{{ error() || acceptError() ? '' : status() }}</span
+          >
+          <span
+            role="alert"
+            [class.sr-only]="!error() && !acceptError()"
+            class="rounded-md border border-fb-critical-border bg-fb-critical-surface px-2.5 py-1 text-center text-xs text-fb-critical shadow-sm"
+            >{{ acceptError() || error() }}</span
+          >
+        </div>
+      </div>
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-4">
+      <app-text-field
+        label="Neuer Hintergrund"
+        [maxLength]="240"
+        [multiline]="2"
+        [value]="background()"
+        [disabled]="busy()"
+        (valueChange)="updateBackground($event)"
+      />
+      <div class="space-y-2" role="group" aria-label="Artikel schützen">
+        <app-button
+          [icon]="icons.detect"
+          [fullWidth]="true"
+          [disabled]="!sourceReady() || marked() || busy()"
+          [loading]="detecting()"
+          (clicked)="detectForeground()"
+          >Artikel erkennen</app-button
+        >
+        <div class="flex flex-wrap gap-1">
+          <app-button
+            variant="segment"
+            [icon]="icons.paint"
+            [ariaPressed]="brushMode() === 'paint'"
+            [disabled]="!sourceReady() || busy()"
+            (clicked)="selectBrush('paint')"
+            >Markieren</app-button
+          >
+          <app-button
+            variant="segment"
+            [icon]="icons.erase"
+            [ariaPressed]="brushMode() === 'erase'"
+            [disabled]="!sourceReady() || busy()"
+            (clicked)="selectBrush('erase')"
+            >Radieren</app-button
+          >
+          <app-button
+            variant="ghost"
+            [icon]="icons.clear"
+            [iconOnly]="true"
+            [disabled]="!marked() || busy()"
+            ariaLabel="Markierung löschen"
+            title="Markierung löschen"
+            (clicked)="clearMask()"
+          />
+        </div>
+        <app-custom-select
+          label="Pinselgröße"
+          ariaLabel="Pinselgröße"
+          [options]="sizes"
+          [value]="brushSize()"
+          [disabled]="!sourceReady() || busy()"
+          (valueChange)="brushSize.set($event ?? 'medium')"
+        />
+      </div>
+    </div>
+  </div>
+</app-modal-shell>

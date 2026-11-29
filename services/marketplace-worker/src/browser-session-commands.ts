@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { ListingPhotoAsset } from './vinted-listing-photo-transfer.ts';
 import {
   browserActionError,
   browserCommandLimit,
@@ -48,7 +49,8 @@ export class BrowserSessionCommands {
         },
         {
           beforeWrite: () => this.pause(pending, 'listing_begin'),
-          readPhotoChunk: (imageId, offset) => this.pausePhoto(pending, imageId, offset),
+          readPhotoChunk: (imageId, offset, asset) =>
+            this.pausePhoto(pending, imageId, offset, asset),
         },
         () => this.pause(pending, 'before_write'),
       )
@@ -153,15 +155,20 @@ export class BrowserSessionCommands {
       );
     });
   }
-  private pausePhoto(pending: PendingAction, imageId: string, offset: number): Promise<unknown> {
+  private pausePhoto(
+    pending: PendingAction,
+    imageId: string,
+    offset: number,
+    asset?: ListingPhotoAsset,
+  ): Promise<unknown> {
     if (pending.cancelled || this.pending !== pending || pending.acknowledge)
       return Promise.reject(new Error('Browseraktion abgebrochen'));
     return new Promise((resolve, reject) => {
-      // Der private Download besitzt bereits eine 20-Sekunden-Grenze.
+      // Beim ersten Teil können Original und Zusatzdatei je bis zu 20 Sekunden laden.
       const timeout = setTimeout(() => {
         pending.cancelled = true;
         reject(new Error('Originalfotoübergabe abgelaufen'));
-      }, 30_000);
+      }, 50_000);
       pending.acknowledge = (payload) => {
         clearTimeout(timeout);
         resolve(payload);
@@ -171,7 +178,13 @@ export class BrowserSessionCommands {
         reject(error);
       };
       pending.sequence++;
-      this.publish(pending, { kind: 'listing_photo', sequence: pending.sequence, imageId, offset });
+      this.publish(pending, {
+        kind: 'listing_photo',
+        sequence: pending.sequence,
+        imageId,
+        offset,
+        ...(asset ? { asset } : {}),
+      });
     });
   }
 }

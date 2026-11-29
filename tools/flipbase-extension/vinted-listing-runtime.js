@@ -1043,6 +1043,9 @@
           ...(raw && Object.hasOwn(raw, 'adjustments') ? ['adjustments'] : []),
           ...(raw && Object.hasOwn(raw, 'photoAdjustments') ? ['photoAdjustments'] : []),
           ...(raw && Object.hasOwn(raw, 'backgroundCalm') ? ['backgroundCalm'] : []),
+          ...(raw && Object.hasOwn(raw, 'backgroundReplacements')
+            ? ['backgroundReplacements']
+            : []),
         ]);
         if (
           (options.resize !== null && ![1200, 1600, 2400].includes(options.resize)) ||
@@ -1170,6 +1173,23 @@
           }
           backgroundCalm = Object.freeze(map);
         }
+        let backgroundReplacements;
+        if (Object.hasOwn(options, 'backgroundReplacements')) {
+          const replacements = options.backgroundReplacements;
+          if (!replacements || typeof replacements !== 'object' || Array.isArray(replacements))
+            throw invalid();
+          const map = {};
+          for (const [imageId, replacementId] of Object.entries(replacements)) {
+            if (
+              !seen.has(imageId) ||
+              typeof replacementId !== 'string' ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(replacementId)
+            )
+              throw invalid();
+            map[imageId] = replacementId;
+          }
+          backgroundReplacements = Object.freeze(map);
+        }
         photoOptions = Object.freeze({
           resize: options.resize,
           crops: Object.freeze(crops),
@@ -1178,6 +1198,7 @@
           ...(adjustments ? { adjustments } : {}),
           ...(photoAdjustments ? { photoAdjustments } : {}),
           ...(backgroundCalm ? { backgroundCalm } : {}),
+          ...(backgroundReplacements ? { backgroundReplacements } : {}),
         });
       }
       return Object.freeze({

@@ -8,6 +8,7 @@ export interface MarketplaceListingPhoto {
   readonly bytes: Uint8Array;
   readonly maskBytes?: Uint8Array;
   readonly maskMimeType?: 'image/png';
+  readonly backgroundReplacementBytes?: Uint8Array;
 }
 interface PhotoOptions {
   url: string;
@@ -15,7 +16,7 @@ interface PhotoOptions {
   request: typeof fetch;
 }
 const UUID_HEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_MASK_BYTES = 15 * 1024 * 1024;
+const MAX_PNG_BYTES = 15 * 1024 * 1024;
 function invalid(): Error {
   return new Error('Das Foto konnte nicht geladen werden.');
 }
@@ -167,16 +168,17 @@ export async function loadMarketplaceListingPhoto(
   }
 }
 
-export async function loadMarketplaceListingPhotoMask(
+export async function loadMarketplaceListingPhotoPng(
   options: PhotoOptions,
+  bucket: 'marketplace-listing-masks' | 'marketplace-listing-backgrounds',
   workspaceId: string,
-  maskId: string,
+  assetId: string,
   authorize: () => Promise<boolean>,
 ): Promise<Uint8Array> {
   try {
-    if (!UUID_HEX.test(workspaceId) || !UUID_HEX.test(maskId)) throw invalid();
+    if (!UUID_HEX.test(workspaceId) || !UUID_HEX.test(assetId)) throw invalid();
     const url = new URL(
-      `/storage/v1/object/marketplace-listing-masks/${encodeURIComponent(workspaceId)}/${encodeURIComponent(maskId.toLowerCase())}.png`,
+      `/storage/v1/object/${bucket}/${encodeURIComponent(workspaceId)}/${encodeURIComponent(assetId.toLowerCase())}.png`,
       options.url,
     );
     if (
@@ -202,12 +204,12 @@ export async function loadMarketplaceListingPhotoMask(
       !response.body ||
       response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'image/png' ||
       (length !== null &&
-        (!/^[0-9]+$/.test(length) || Number(length) < 1 || Number(length) > MAX_MASK_BYTES))
+        (!/^[0-9]+$/.test(length) || Number(length) < 1 || Number(length) > MAX_PNG_BYTES))
     ) {
       await response.body?.cancel().catch(() => undefined);
       throw invalid();
     }
-    const bytes = await readBoundedStream(response.body, MAX_MASK_BYTES);
+    const bytes = await readBoundedStream(response.body, MAX_PNG_BYTES);
     if (!matchesImageType(bytes, 'image/png') || !(await authorize())) throw invalid();
     return bytes;
   } catch {

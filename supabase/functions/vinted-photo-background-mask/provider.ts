@@ -150,7 +150,7 @@ export async function generateForegroundMask(
         image_url: inputDataUri,
         model: 'General Use (Light)',
         output_mask: true,
-        mask_only: true,
+        output_format: 'png',
         sync_mode: true,
       }),
       signal: AbortSignal.timeout(45_000),
@@ -158,9 +158,8 @@ export async function generateForegroundMask(
     if (!response.ok) throw new Error(`Maskenprovider HTTP ${response.status}`);
     const payload = (await response.json()) as {
       mask_image?: { url?: string };
-      image?: { url?: string };
     };
-    const resultUrl = payload.mask_image?.url ?? payload.image?.url;
+    const resultUrl = payload.mask_image?.url;
     if (typeof resultUrl !== 'string' || !resultUrl) {
       throw new Error('Maskenantwort enthaelt keine Bildadresse.');
     }

@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-29 - Juna - Vinted-Relistfotos mit KI-Hintergrund bearbeiten
+
+**Befund:** Der produktive Endpunkt für Vordergrundmasken meldet beim Start einen fehlenden Einstiegspunkt. Die bisherige Funktion bindet BiRefNet ein und beruhigt den vorhandenen Untergrund. Die isolierte Browserübergabe transportierte zudem nur das Original und ließ die angeforderte Maske zurück.
+
+**Umsetzung:** Im Relist-Editor lässt sich jedes ausgewählte Foto einzeln bearbeiten und vor der Übernahme mit dem Original vergleichen. Die erkennbare Artikelfläche kann automatisch markiert und mit dem Pinsel korrigiert werden. OpenAI bearbeitet das Umfeld über die vorhandene serverseitige Schlüsselanbindung. Flipbase setzt den markierten Vordergrund aus dem Original wieder in denselben Bildausschnitt ein. Das bestätigte Ergebnis bleibt eine getrennte private Datei und wird bei der Veröffentlichung ohne die bisherigen Zuschnitt- und Farbeinstellungen des betroffenen Fotos übergeben. Spätere Relists beginnen wieder mit den gespeicherten Originalen. Das Kontingent von 24 Erstellungen pro Stunde und 48 pro Tag je Arbeitsbereich erlaubt einen Fotosatz mit bis zu 20 Bildern und Wiederholungen.
+
+**Prüfung:** Chromium prüft Titel- und Detailfoto, Vorschauvergleich, Bildausschnitt, exakte markierte Originalpixel, Rückfokus und Übernahme auf 320, 390, 834 und 1440 Pixeln mit Maus und Touch, hell und dunkel sowie AXE. Die OpenAI-Antworten sind Testdaten. Marketplace-CI-Vertrag, Worker-Bau, 28 native Browserfälle und 36 pgTAP-Prüfungen nach isoliertem Migrationslauf sind erfolgreich. Der zusätzliche unselektierte Deno-Gesamtlauf benötigt für einen bereits bestehenden Angular-Fixture-Import `--sloppy-imports`.
+
+**Arbeitsstand und offene Prüfung:** Eigener Zweig in getrennter Arbeitskopie, einschließlich der zwischenzeitlich in `origin/master` übernommenen Fotokorrektur aus PR #743. Die neue Edge Function startet im isolierten Testcontainer. Für eine Beurteilung der echten Hintergrundqualität fehlen der Aufruf mit dem produktiven OpenAI-Zugang und der anschließende Bildvergleich. Der [Rollout](../deploy/README.md) enthält den eigenen Schritt für die Edge Function. Akzeptierte Ausgaben können nach Abbruch eines Relists ungenutzt im privaten Speicher liegen bleiben.
+
 ## 2026-11-29 - Juna - Fotos bestehender Vinted-Inserate speichern
 
 Der Speicherdienst akzeptiert die Kategorieangabe des Formulars und nimmt Fotoänderungen als laufende Aktion an. Eine Ablehnung vor Auftragsbeginn erhält eine eigene Meldung. Nach Bestätigung durch Vinted zeigt Flipbase die aktuelle Bilderliste und behält die gesicherten Originale für spätere Relists.

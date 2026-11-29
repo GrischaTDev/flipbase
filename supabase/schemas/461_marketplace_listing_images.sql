@@ -28,6 +28,25 @@ grant usage,select on sequence public.marketplace_listing_images_id_seq to servi
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('marketplace-listing-media','marketplace-listing-media',false,52428800,array['image/jpeg','image/png','image/webp']) on conflict(id) do nothing;
 
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('marketplace-listing-backgrounds','marketplace-listing-backgrounds',false,15728640,array['image/png']) on conflict(id) do nothing;
+
+-- Einmaliges Speichern unter einer zufälligen ID. Bereits geplante Ausgaben bleiben unveränderlich.
+create policy "Eigene KI-Hintergruende hochladen" on storage.objects for insert to authenticated with check (
+  bucket_id='marketplace-listing-backgrounds'
+  and public.marketplace_can_manage(
+    case when name~'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$'
+      then split_part(name,'/',1)::uuid end
+  )
+);
+create policy "Eigene KI-Hintergruende lesen" on storage.objects for select to authenticated using (
+  bucket_id='marketplace-listing-backgrounds'
+  and public.marketplace_can_manage(
+    case when name~'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$'
+      then split_part(name,'/',1)::uuid end
+  )
+);
+
 create policy "Eigene Inseratfotos hochladen" on storage.objects for insert to authenticated with check (
   bucket_id='marketplace-listing-media' and exists(select 1 from public.marketplace_listing_images i
   where i.storage_path=name and i.state='pending' and i.created_by=(select auth.uid()) and public.marketplace_can_manage(i.workspace_id))

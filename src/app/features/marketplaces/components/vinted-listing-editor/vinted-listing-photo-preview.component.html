@@ -26,14 +26,14 @@
             (clicked)="setViewMode('original')"
             >Original</app-button
           >
-          @if (hasActiveModification()) {
-            <app-button
-              size="slim"
-              [variant]="viewMode() === 'compare' ? 'primary' : 'secondary'"
-              (clicked)="setViewMode('compare')"
-              >Vergleich</app-button
-            >
-          }
+          <app-button
+            size="slim"
+            [class.invisible]="!hasActiveModification()"
+            [disabled]="!hasActiveModification()"
+            [variant]="viewMode() === 'compare' ? 'primary' : 'secondary'"
+            (clicked)="setViewMode('compare')"
+            >Vergleich</app-button
+          >
           <app-button
             size="slim"
             [variant]="zoom100() ? 'primary' : 'secondary'"

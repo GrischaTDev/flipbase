@@ -321,6 +321,65 @@ test('export uses an immutable original, strips metadata and applies edits only 
   }
 });
 
+test('uploads the approved replacement in full without applying prior crop or color settings', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const f = await fixture(page);
+    const original = originals[0]!;
+    const replacement = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 300;
+      canvas.height = 160;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#1166cc';
+      context.fillRect(0, 0, 300, 160);
+      context.fillStyle = '#bb2211';
+      context.fillRect(60, 40, 180, 80);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    });
+    const photoOptions = {
+      resize: 1200,
+      filter: 'darker' as const,
+      crops: { [original.id]: { x: 0, y: 0, width: 0.5, height: 0.5, rotation: 0 as const } },
+      backgroundReplacements: { [original.id]: '66666666-6666-4666-8666-666666666666' },
+    };
+    const upload = (loadPhoto: typeof f.loadPhoto) =>
+      uploadVintedListingPhotos(page, '789', [original], loadPhoto, f.beforeWrite, f.authorize, {
+        photoOptions,
+      });
+    await assert.rejects(upload(f.loadPhoto));
+    assert.equal(f.calls.includes('begin'), false);
+    await upload(async (id) => ({
+      ...(await f.loadPhoto(id)),
+      backgroundReplacementBytes: Buffer.from(replacement, 'base64'),
+    }));
+    const result = await page
+      .locator('input[name="photos"]')
+      .evaluate(async (input: HTMLInputElement) => {
+        const bitmap = await createImageBitmap(input.files![0]!);
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return {
+          width: canvas.width,
+          height: canvas.height,
+          corner: [...context.getImageData(5, 5, 1, 1).data],
+          article: [...context.getImageData(150, 80, 1, 1).data],
+        };
+      });
+    assert.equal(result.width, 300);
+    assert.equal(result.height, 160);
+    assert.ok(result.corner[2]! > 190);
+    assert.ok(result.article[0]! > 170);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('preview and upload share filters and frame sizes without changing the original or its aspect', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
