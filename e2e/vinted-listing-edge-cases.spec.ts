@@ -2651,11 +2651,39 @@ for (const [width, theme] of [
           productContext.lineTo(0.55, 0.94);
           productContext.fillStyle = '#59bd98';
           productContext.fill();
+          // Die abgedunkelten Vorsprünge des Originals schließen an diesen Materialstreifen an.
+          productContext.fillStyle = '#27806b';
+          productContext.fillRect(0.46, 0.95, 0.38, 0.05);
+          productContext.fillStyle = '#b4aa71';
+          productContext.fillRect(0.46, 0.988, 0.38, 0.012);
 
+          function drawProjections(xPositions: number[], color: string): void {
+            context.fillStyle = color;
+            // Am Titelbild ragt dieser flache Vorsprung nur drei Originalpixel unter der Sohle hervor.
+            context.fillRect(0.645, 0.746, 0.021, 0.01);
+            for (const x of xPositions) {
+              context.beginPath();
+              context.moveTo(x, 0.745);
+              context.lineTo(x + 0.019, 0.745);
+              context.lineTo(x + 0.014, 0.77);
+              context.lineTo(x + 0.004, 0.772);
+              context.closePath();
+              context.fill();
+            }
+          }
           canvas.width = photoWidth;
           canvas.height = photoHeight;
           context.fillStyle = '#324560';
           context.fillRect(0, 0, canvas.width, canvas.height);
+          context.save();
+          context.scale(photoWidth, photoHeight);
+          const originalShadow = context.createLinearGradient(0, 0.75, 0, 0.795);
+          originalShadow.addColorStop(0, '#071608');
+          originalShadow.addColorStop(1, '#434940');
+          context.fillStyle = originalShadow;
+          context.fillRect(0.49, 0.74, 0.2, 0.055);
+          drawProjections([0.52, 0.6], '#053109');
+          context.restore();
           context.drawImage(product, 0, 0);
           const original = encode();
           canvas.width = photoHeight;
@@ -2673,11 +2701,31 @@ for (const [width, theme] of [
           const top = Math.floor((canvas.height - fittedHeight) / 2);
           context.imageSmoothingQuality = 'high';
           context.drawImage(product, left, top, fittedWidth, fittedHeight);
+          context.save();
+          context.translate(left, top);
+          context.scale(fittedWidth, fittedHeight);
+          // Im Freisteller sind die beiden Spitzen heller. Eine dritte Spitze
+          // ragt fälschlich in die Lücke, in der das Original nur Schatten zeigt.
+          drawProjections([0.52, 0.562, 0.6], '#04700f');
+          context.restore();
           const foreground = encode();
           context.fillStyle = '#75bb58';
           context.fillRect(0, 0, canvas.width, canvas.height);
           const manualBackground = encode();
+          // Das Szenenbild zeigt zwei aufgehellte Spitzen und den neuen Kontaktschatten.
+          context.fillStyle = '#263322';
+          context.fillRect(
+            left + 0.49 * fittedWidth,
+            top + 0.74 * fittedHeight,
+            0.2 * fittedWidth,
+            0.055 * fittedHeight,
+          );
           context.drawImage(product, left, top, fittedWidth, fittedHeight);
+          context.save();
+          context.translate(left, top);
+          context.scale(fittedWidth, fittedHeight);
+          drawProjections([0.52, 0.6], '#0c430f');
+          context.restore();
           // Die Szene malt selbst einen Teil des Artikels um. Nur die Komposition
           // mit dem Original darf den echten Farbwert in der Mitte zurückliefern.
           context.fillStyle = '#db5738';
@@ -2986,11 +3034,26 @@ for (const [width, theme] of [
         return {
           foreground: read(canvas.width / 2, canvas.height / 2),
           background: read(0, 0),
+          projections: [0.529, 0.609].map((x) => read(x * canvas.width, 0.763 * canvas.height)),
+          shallowProjection: read(0.655 * canvas.width, 0.752 * canvas.height),
+          gap: read(0.571 * canvas.width, 0.763 * canvas.height),
+          shadow: read(0.64 * canvas.width, 0.766 * canvas.height),
           png,
         };
       });
       expect(previewData.foreground).toEqual([179, 65, 44, 255]);
       expect(previewData.background).toEqual([117, 187, 88, 255]);
+      if (!touchFallback) {
+        expect(previewData.gap).toEqual([38, 51, 34, 255]);
+        expect(previewData.shadow).toEqual([38, 51, 34, 255]);
+        expect(previewData.projections).toEqual([
+          [5, 49, 9, 255],
+          [5, 49, 9, 255],
+        ]);
+      }
+      if (photoHeight === 500) {
+        expect(previewData.shallowProjection).toEqual([5, 49, 9, 255]);
+      }
       if (checkNativeBackground) {
         const stripeContrast = await preview.evaluate((element) => {
           const image = element as HTMLImageElement;

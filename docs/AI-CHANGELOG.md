@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Kleine Artikeldetails im Schatten beim Hintergrundtausch schützen
+
+Im produktiven JAKO-Titelbild verschwanden zwei rote Fersennocken hinter dem blauen Anhänger. Mit den beiden gespeicherten OpenAI-Antworten ließ sich der Fehler im unveränderten Browser-Worker nachstellen. Freistellung und generierte Szene enthielten die Nocken. Die lokale Konturverfeinerung ordnete sie dem Boden zu, worauf die Retusche beide überdeckte. In zwei vorab am Original festgelegten Prüfbereichen blieb keiner von 44 Nockenpixeln exakt erhalten.
+
+Die Konturprüfung vergleicht kleine Vorsprünge mit beiden ausgerichteten Modellbildern und mit dem Untergrund im Original. Nur wenn die Farben und die Verbindung zum Artikel einen Vorsprung bestätigen, übernimmt sie dessen Originalpixel. Der Browsertest verwendet dunkelgrüne Vorsprünge im Schatten und eine zusätzliche falsche Spitze in der Freistellung. Der freie Zwischenraum und der neue Kontaktschatten bleiben in der Vorschau sichtbar.
+
+Im lokalen Relist-Dialog mit den gespeicherten Antworten des fehlgeschlagenen Live-Tests blieben beide Fersennocken und die drei vorderen Nocken sichtbar. In Chromium, Firefox und WebKit stimmten alle 44 geprüften Fersenpixel exakt mit dem Original überein. Der korrigierte Pullover war pixelidentisch mit der bisherigen Ausgabe. Bei einem älteren Modellversuch zum selben Foto reichte die Erkennung an den vorderen Nocken weiterhin nicht für eine farbgetreue Übernahme. Die privaten Fotos und Vergleichsbilder liegen außerhalb von Git.
+
 ## 2026-11-30 - Juna - Veröffentlichung und Liveprüfung des KI-Hintergrundtauschs vorbereiten
 
 Der freigegebene Stand für den automatischen Hintergrundtausch wurde mit der zwischenzeitlich integrierten Beschleunigung von Vinted-Fotoänderungen zusammengeführt. Beide Änderungen betrafen denselben Beginn des Arbeitsprotokolls. Für die Liveprüfung ist eine Vorschau mit dem echten JAKO-Titelbild vorgesehen.
