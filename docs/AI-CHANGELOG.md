@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Änderungen im Vinted-Kleiderschrank für alle Konten anzeigen
+
+Der Vergleich für Ansichten und Favoriten startet mit „Tag“. Flipbase speichert die Auswahl pro Nutzer und Arbeitsbereich im Browser. In „Alle Konten“ lädt der Kleiderschrank die Vergleiche der angezeigten Inserate je Konto. Bereits geladene Zahlen bleiben sichtbar, wenn der Abruf für ein anderes Konto noch läuft oder fehlschlägt.
+
 ## 2026-11-30 - Juna - Vinted-Vorlagen direkt im Inserateditor öffnen
 
 „Als Vorlage für neues Inserat verwenden“ öffnet die Seite „Inserat erstellen“ direkt mit den vorhandenen Flipbase-Daten. Das gilt auch für Inserate aus „Alle Konten“. Gespeicherte Fotos erscheinen als Vorschau. Die vollständigen Originaldateien lädt Flipbase beim Speichern oder für die Bildbearbeitung. Der Einstieg fragt den Inhalt des Inserats nicht bei Vinted ab. Im dunklen Schema bleibt der Platzhalter der Kategorieauswahl auch beim Darüberfahren gut lesbar.
