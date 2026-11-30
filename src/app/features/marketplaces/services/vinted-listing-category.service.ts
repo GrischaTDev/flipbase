@@ -1,10 +1,6 @@
-import { SupabaseService } from '../../../core/services/supabase.service';
 import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import { buildVintedCategoryTree } from '../../../core/models/vinted-category-tree';
-import {
-  parseVintedSellingTree,
-  type VintedSellingTreeNode,
-} from '../../../../../supabase/functions/_shared/vinted-selling-tree.mjs';
+import type { VintedCategory } from '../../../core/models/vinted-category.model';
 import { vintedListingCategorySource } from '../models/vinted-listing-category-source';
 import type { CategoryPickerSource } from '../../../core/models/category-picker-source';
 import { Injectable, inject } from '@angular/core';
@@ -18,7 +14,6 @@ import { VintedCategoryFieldStore } from './vinted-category-field.store';
 /** Verwendet den Kontozustand des geöffneten Editors statt einer globalen Kontoauswahl. */
 @Injectable()
 export class VintedListingCategoryService {
-  private readonly database = inject(SupabaseService);
   private readonly catalog = inject(VintedCategoryService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
@@ -77,70 +72,24 @@ export class VintedListingCategoryService {
     if (this.snapshots.size > 12) this.snapshots.delete(this.snapshots.keys().next().value!);
     return fields;
   }
-  async readSnapshot(
-    connectionId: string,
-  ): Promise<{ categories: VintedSellingTreeNode[]; observedAt: string }> {
-    const current = this.binding(connectionId);
-    const { data, error } = await this.database.client
-      .from('vinted_selling_category_snapshots')
-      .select('external_account_id,categories,observed_at')
-      .eq('workspace_id', current.workspaceId)
-      .eq('connection_id', connectionId)
-      .eq('external_account_id', current.externalAccountId)
-      .maybeSingle();
-    if (JSON.stringify(this.binding(connectionId)) !== JSON.stringify(current))
-      throw new Error('Die Kontoverbindung wurde geändert.');
-    if (error || !data || data.external_account_id !== current.externalAccountId)
-      throw new Error(
-        'Für dieses Konto fehlt der Verkaufsbaum. Aktualisiere das Konto und lade die Kategorien erneut.',
-      );
-    return { categories: parseVintedSellingTree(data.categories), observedAt: data.observed_at };
-  }
-
   async readPublicationSnapshot(connectionId: string): Promise<{
-    categories: VintedSellingTreeNode[];
+    categories: VintedCategory[];
     publishableCategoryIds: ReadonlySet<number>;
-    observedAt: string;
   }> {
     const binding = JSON.stringify(this.binding(connectionId));
-    const [sellingTree, catalog] = await Promise.all([
-      this.readSnapshot(connectionId),
-      this.catalog.readSnapshot(),
-    ]);
+    const { categories } = await this.catalog.readSnapshot();
     if (JSON.stringify(this.binding(connectionId)) !== binding)
       throw new Error('Die Kontoverbindung wurde geändert.');
-    const catalogTree = buildVintedCategoryTree(catalog.categories);
+    const tree = buildVintedCategoryTree(categories);
     return {
-      categories: sellingTree.categories,
-      observedAt: sellingTree.observedAt,
+      categories,
       publishableCategoryIds: new Set(
-        sellingTree.categories
-          .filter(({ id, isLeaf }) => isLeaf && catalogTree.get(id)?.isLeaf)
-          .map(({ id }) => id),
+        categories.filter(({ id }) => tree.get(id)?.isLeaf).map(({ id }) => id),
       ),
     };
   }
 
-  async refreshPublicationSnapshot(connectionId: string) {
-    const binding = this.binding(connectionId);
-    const token = this.auth.session()?.access_token;
-    if (!token) throw new Error('Melde Dich erneut an, um die Vinted-Auswahl zu laden.');
-    const previous = await this.readSnapshot(connectionId).catch(() => null);
-    if (JSON.stringify(this.binding(connectionId)) !== JSON.stringify(binding))
-      throw new Error('Die Kontoverbindung wurde geändert.');
-    await this.api.syncConnection({ workspaceId: binding.workspaceId, connectionId }, token);
-    if (JSON.stringify(this.binding(connectionId)) !== JSON.stringify(binding))
-      throw new Error('Die Kontoverbindung wurde geändert.');
-    const snapshot = await this.readPublicationSnapshot(connectionId);
-    if (snapshot.observedAt === previous?.observedAt)
-      throw new Error('Der Verkaufsbaum wurde bei Vinted nicht aktualisiert.');
-    return snapshot;
-  }
-
-  source(
-    connectionId: string,
-    remember: (category: VintedSellingTreeNode) => void,
-  ): CategoryPickerSource {
+  source(connectionId: string, remember: (category: VintedCategory) => void): CategoryPickerSource {
     let binding: string | undefined;
     let pending: Promise<CategoryPickerSource> | undefined;
     const load = () => {
@@ -148,10 +97,10 @@ export class VintedListingCategoryService {
       binding ??= currentBinding;
       if (currentBinding !== binding)
         throw new Error('Die Kontoverbindung wurde geändert. Lade die Kategorien erneut.');
-      return (pending ??= this.readSnapshot(connectionId)
+      return (pending ??= this.readPublicationSnapshot(connectionId)
         .then((snapshot) => {
           snapshot.categories.forEach(remember);
-          return vintedListingCategorySource(snapshot.categories);
+          return vintedListingCategorySource(snapshot.categories, snapshot.publishableCategoryIds);
         })
         .catch((error) => {
           pending = undefined;

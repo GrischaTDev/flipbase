@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Vinted-Inserate verwenden den zentralen Kategoriebaum
+
+Die Kategorieauswahl beim Erstellen und Bearbeiten von Vinted-Inseraten liest den zentralen Vinted-Katalog. Der Knopf zum Aktualisieren eines einzelnen Kontos entfällt. Auch beim Nachladen von Artikeldetails und beim Veröffentlichen verwendet der Worker die Kategoriekennungen aus dem zentralen Katalog. Die Prüfung des Zielkontos bleibt Teil des Auftrags.
+
 ## 2026-11-30 - Juna - Vinted-Automatisierungen für alle Konten speichern
 
 Favoritennachrichten, Verhandlungen und Kaufnachrichten verwenden Regeln für den gesamten Arbeitsbereich. Aus bisherigen Kontoregeln wird eine Vorlage vorbelegt. Sie wird erst durch „Für alle Konten speichern“ auf weitere Konten übernommen. Lokale und Cloud-Konten brauchen ihre eigene Versandfreigabe. Sobald die Freigabe erteilt ist, übernehmen auch neu verknüpfte Konten die gemeinsamen Regeln. Im Kleiderschrank speichert „Rabatt anpassen“ den Wert beim jeweiligen Inserat, auch in „Alle Konten“.

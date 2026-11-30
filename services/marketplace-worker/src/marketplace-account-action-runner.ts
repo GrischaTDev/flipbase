@@ -646,7 +646,6 @@ export class MarketplaceAccountActionRunner {
             await authorize();
             return true;
           },
-          { workspaceId: scope.workspaceId, connectionId: scope.connectionId, accountId: account },
         );
         const fields = parseVintedListingCategoryFields(
           await required(browser.readListingCategory)(

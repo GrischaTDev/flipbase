@@ -1438,11 +1438,9 @@ describe('Vinted-Inserateditor', () => {
           parentId: null,
           title: 'Alter Schalzweig',
           path: 'Alter Schalzweig',
-          isLeaf: true,
         },
       ],
       publishableCategoryIds: new Set([5555]),
-      observedAt: '2026-11-05T12:00:00Z',
     });
     await settle();
     component.form.controls.categoryId.setValue('5555');
@@ -1507,12 +1505,11 @@ describe('Vinted-Inserateditor', () => {
       TestBed.inject(VintedListingCategoryService).readPublicationSnapshot,
     ).mockResolvedValueOnce({
       categories: [
-        { id: 5, parentId: null, title: 'Damen', path: 'Damen', isLeaf: false },
-        { id: 16, parentId: 5, title: 'Schuhe', path: 'Damen > Schuhe', isLeaf: false },
-        { id: 17, parentId: 16, title: 'Sneaker', path: 'Damen > Schuhe > Sneaker', isLeaf: true },
+        { id: 5, parentId: null, title: 'Damen', path: 'Damen' },
+        { id: 16, parentId: 5, title: 'Schuhe', path: 'Damen > Schuhe' },
+        { id: 17, parentId: 16, title: 'Sneaker', path: 'Damen > Schuhe > Sneaker' },
       ],
       publishableCategoryIds: new Set([17]),
-      observedAt: '2026-11-05T12:00:00Z',
     });
     f.component.form.controls.connectionId.setValue('account-a');
     await settle();

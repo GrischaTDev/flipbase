@@ -32,49 +32,27 @@ async function enableActionOverview(page: Page) {
   );
 }
 
-async function mockSellingTree(
+async function mockCategoryCatalog(
   page: Page,
-  categories: readonly {
-    id: number;
-    parentId: number | null;
-    title: string;
-    path: string;
-    isLeaf: boolean;
-  }[],
-  publishableIds = new Set(categories.map(({ id }) => id)),
-  includeInAccountTree: (id: number) => boolean = () => true,
-  observedAt = () => '2026-11-04T12:00:00Z',
+  categories: readonly { id: number; parentId: number | null; title: string; path: string }[],
 ) {
-  await page.route('**/rest/v1/vinted_selling_category_snapshots*', (route) =>
-    route.fulfill({
-      json: {
-        external_account_id: new URL(route.request().url()).searchParams
-          .get('external_account_id')
-          ?.slice(3),
-        observed_at: observedAt(),
-        categories: categories.filter(({ id }) => includeInAccountTree(id)),
-      },
-    }),
-  );
   await page.route('**/rest/v1/vinted_listing_categories?*', (route) =>
     route.fulfill({
-      json: categories
-        .filter(({ id }) => publishableIds.has(id))
-        .map(({ id, parentId, title, path }) => ({
-          id,
-          parent_id: parentId,
-          title,
-          path,
-          tree_observed_at: '2026-11-04T12:00:00Z',
-        })),
+      json: categories.map(({ id, parentId, title, path }) => ({
+        id,
+        parent_id: parentId,
+        title,
+        path,
+        tree_observed_at: '2026-11-04T12:00:00Z',
+      })),
     }),
   );
 }
 async function mockShoeCategories(page: Page) {
-  await mockSellingTree(page, [
-    { id: 1, parentId: null, title: 'Damen', path: 'Damen', isLeaf: false },
-    { id: 2, parentId: 1, title: 'Schuhe', path: 'Damen > Schuhe', isLeaf: false },
-    { id: 3, parentId: 2, title: 'Sneaker', path: 'Damen > Schuhe > Sneaker', isLeaf: true },
+  await mockCategoryCatalog(page, [
+    { id: 1, parentId: null, title: 'Damen', path: 'Damen' },
+    { id: 2, parentId: 1, title: 'Schuhe', path: 'Damen > Schuhe' },
+    { id: 3, parentId: 2, title: 'Sneaker', path: 'Damen > Schuhe > Sneaker' },
   ]);
 }
 
@@ -285,9 +263,9 @@ async function mockDrafts(
       updatedAt: draft.updatedAt,
     },
   ];
-  await mockSellingTree(page, [
-    { id: 1, parentId: null, title: 'Kleidung', path: 'Kleidung', isLeaf: false },
-    { id: 2, parentId: 1, title: 'Jacken', path: 'Kleidung > Jacken', isLeaf: true },
+  await mockCategoryCatalog(page, [
+    { id: 1, parentId: null, title: 'Kleidung', path: 'Kleidung' },
+    { id: 2, parentId: 1, title: 'Jacken', path: 'Kleidung > Jacken' },
   ]);
   await page.route('**/rest/v1/rpc/marketplace_*listing*', async (route) => {
     if (route.request().url().endsWith('/marketplace_read_listing_photo_sources'))
@@ -1166,7 +1144,7 @@ test('Sofortauftrag behält bei verlorener Antwort denselben Versuch @marketplac
   const state = await mockPublication(page, true, true);
   let releaseCategories!: () => void;
   const categoryGate = new Promise<void>((resolve) => (releaseCategories = resolve));
-  await page.route('**/rest/v1/vinted_selling_category_snapshots*', async (route) => {
+  await page.route('**/rest/v1/vinted_listing_categories?*', async (route) => {
     await categoryGate;
     await route.fallback();
   });
@@ -1539,7 +1517,7 @@ for (const width of [1440, 390])
       expect(state.creates).toHaveLength(1);
       expect(state.creates[0]['p_connection_id']).toBeNull();
       await expect(
-        editor.getByText('Wähle zuerst ein Zielkonto, um dessen Kategorien auszuwählen.'),
+        editor.getByText('Wähle zuerst ein Zielkonto, um eine Kategorie auszuwählen.'),
       ).toBeVisible();
       await editor.getByRole('combobox', { name: 'Zielkonto für diesen Entwurf' }).click();
       await page.getByRole('option', { name: 'Testkonto A', exact: true }).click();
@@ -2057,7 +2035,7 @@ test('fordert bei gespeicherten Damenschuhen als Oberkategorie eine konkrete Sch
   const state = await mockPublication(page);
   await mockShoeCategories(page);
   let categoryUnavailable = true;
-  await page.route('**/rest/v1/vinted_selling_category_snapshots*', (route) =>
+  await page.route('**/rest/v1/vinted_listing_categories?*', (route) =>
     categoryUnavailable
       ? route.fulfill({ status: 503, json: { message: 'Kategorien nicht erreichbar' } })
       : route.fallback(),
@@ -2114,20 +2092,14 @@ test('selects current scarf categories and an explicit target group in the listi
   const categoryRefreshes: unknown[] = [];
   const rejectedRequests: Record<string, unknown>[] = [];
   const packageError = 'Wähle im Entwurf einen gültigen Wert für „Paketgröße“.';
-  let refreshed = false;
-  const operationId = '25000000-0000-4000-8000-000000000010';
+  const accountTreeRequests: string[] = [];
   await page.route('**/marketplace-browser/connections/sync/start', (route) => {
     categoryRefreshes.push(route.request().postDataJSON());
-    return route.fulfill({ status: 202, json: { id: operationId } });
+    return route.fulfill({ status: 500, json: { error: 'Unerwarteter Kontoabgleich' } });
   });
-  await page.route('**/marketplace-browser/connections/sync/status', (route) => {
-    expect(route.request().postDataJSON()).toEqual({
-      workspaceId,
-      connectionId: accountIds[0],
-      operationId,
-    });
-    refreshed = true;
-    return route.fulfill({ json: { id: operationId, state: 'succeeded' } });
+  await page.route('**/rest/v1/vinted_selling_category_snapshots*', (route) => {
+    accountTreeRequests.push(route.request().url());
+    return route.fulfill({ status: 503, json: { message: 'Keine Baumkopie für dieses Konto' } });
   });
   await page.route('**/rest/v1/rpc/marketplace_enqueue_listing', (route) => {
     if (rejectedRequests.length) return route.fallback();
@@ -2145,59 +2117,41 @@ test('selects current scarf categories and an explicit target group in the listi
     sizeId: null,
     sizeLabel: '',
   };
-  await mockSellingTree(
-    page,
-    [
-      {
-        id: 5496,
-        parentId: null,
-        title: 'Modeaccessoires',
-        path: 'Modeaccessoires',
-        isLeaf: false,
-      },
-      {
-        id: 5555,
-        parentId: 5496,
-        title: 'Tücher & Schals',
-        path: 'Modeaccessoires > Tücher & Schals',
-        isLeaf: true,
-      },
-      { id: 1, parentId: null, title: 'Damen', path: 'Damen', isLeaf: false },
-      {
-        id: 89,
-        parentId: 1,
-        title: 'Tücher & Schals',
-        path: 'Damen > Tücher & Schals',
-        isLeaf: true,
-      },
-      { id: 1400, parentId: 1, title: 'Activewear', path: 'Damen > Activewear', isLeaf: false },
-      {
-        id: 1440,
-        parentId: 1400,
-        title: 'Schals',
-        path: 'Damen > Activewear > Schals',
-        isLeaf: true,
-      },
-      { id: 5, parentId: null, title: 'Herren', path: 'Herren', isLeaf: false },
-      {
-        id: 1460,
-        parentId: 5,
-        title: 'Sportartikel',
-        path: 'Herren > Sportartikel',
-        isLeaf: false,
-      },
-      {
-        id: 1470,
-        parentId: 1460,
-        title: 'Schals',
-        path: 'Herren > Sportartikel > Schals',
-        isLeaf: true,
-      },
-    ],
-    new Set([5496, 5555, 1, 1400, 1440, 5, 1460, 1470]),
-    (id) => (refreshed ? id !== 89 : id !== 5496 && id !== 5555),
-    () => (refreshed ? '2026-11-05T12:00:00Z' : '2026-11-04T12:00:00Z'),
-  );
+  await mockCategoryCatalog(page, [
+    {
+      id: 5496,
+      parentId: null,
+      title: 'Modeaccessoires',
+      path: 'Modeaccessoires',
+    },
+    {
+      id: 5555,
+      parentId: 5496,
+      title: 'Tücher & Schals',
+      path: 'Modeaccessoires > Tücher & Schals',
+    },
+    { id: 1, parentId: null, title: 'Damen', path: 'Damen' },
+    { id: 1400, parentId: 1, title: 'Activewear', path: 'Damen > Activewear' },
+    {
+      id: 1440,
+      parentId: 1400,
+      title: 'Schals',
+      path: 'Damen > Activewear > Schals',
+    },
+    { id: 5, parentId: null, title: 'Herren', path: 'Herren' },
+    {
+      id: 1460,
+      parentId: 5,
+      title: 'Sportartikel',
+      path: 'Herren > Sportartikel',
+    },
+    {
+      id: 1470,
+      parentId: 1460,
+      title: 'Schals',
+      path: 'Herren > Sportartikel > Schals',
+    },
+  ]);
   await page.goto('/marketplaces/vinted/listing-drafts/9007199254740999');
   const editor = page.locator('app-vinted-listing-editor');
   await editor.getByRole('button', { name: /^Kategorie (?!entfernen)/ }).click();
@@ -2206,13 +2160,9 @@ test('selects current scarf categories and an explicit target group in the listi
   await expect(page.getByRole('option', { name: /Damen.*Tücher/ })).toHaveCount(0);
   await expect(page.getByRole('option', { name: /Damen.*Activewear.*Schals/ })).toBeVisible();
   await expect(page.getByRole('option', { name: /Herren.*Sportartikel.*Schals/ })).toBeVisible();
-  await expect(page.getByRole('option', { name: /Modeaccessoires.*Tücher/ })).toHaveCount(0);
-  expect(categoryRefreshes).toEqual([]);
-  await search.press('Escape');
-  await editor
-    .getByRole('button', { name: 'Kategorien für dieses Konto aktualisieren', exact: true })
-    .click();
-  await search.fill('Schals');
+  await expect(
+    editor.getByRole('button', { name: 'Kategorien für dieses Konto aktualisieren', exact: true }),
+  ).toHaveCount(0);
   await page.getByRole('option', { name: /Modeaccessoires.*Tücher/ }).click();
   await editor.getByRole('combobox', { name: 'Zielgruppe', exact: true }).click();
   await page.getByRole('option', { name: 'Herren', exact: true }).click();
@@ -2226,7 +2176,8 @@ test('selects current scarf categories and an explicit target group in the listi
   );
   await saveDraft(page);
   expect(providerSearches).toEqual([]);
-  expect(categoryRefreshes).toEqual([{ workspaceId, connectionId: accountIds[0] }]);
+  expect(categoryRefreshes).toEqual([]);
+  expect(accountTreeRequests).toEqual([]);
   expect(state.draft().content.categoryId).toBe(5555);
   expect(state.draft().content.attributes).toMatchObject({
     accessory_department: '575',

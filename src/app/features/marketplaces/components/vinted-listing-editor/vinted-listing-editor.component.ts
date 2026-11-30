@@ -1075,23 +1075,6 @@ export class VintedListingEditorComponent {
         )
       : null,
   );
-  readonly needsFreshCategoryList = computed(() => {
-    if (this.accountIssue() || this.categoryLoading()) return false;
-    if (this.categoryError()) return true;
-    const categoryId = this.currentCategoryId();
-    if (categoryId !== null && this.categories().some(({ parentId }) => parentId === categoryId))
-      return false;
-    return (
-      (categoryId !== null && !this.publicationCategoryIds().has(categoryId)) ||
-      // Der bekannte alte Schalpfad soll auch schon vor der Suche aktualisiert werden können.
-      (categoryId === null &&
-        this.categories().some(
-          ({ id, title }) =>
-            id === 89 && title === 'Tücher & Schals' && !this.publicationCategoryIds().has(id),
-        )) ||
-      this.activePublicationCorrections().some(({ field }) => field === 'category')
-    );
-  });
   readonly priceError = computed(() => {
     this.changed();
     try {
@@ -1240,7 +1223,7 @@ export class VintedListingEditorComponent {
         ...errors,
         category:
           this.categoryError() ??
-          'Diese Kategorie ist für das Zielkonto nicht aktuell. Wähle eine verfügbare Kategorie.',
+          'Diese Kategorie ist im Vinted-Katalog nicht mehr verfügbar. Wähle eine andere Kategorie.',
       };
     return errors;
   });
@@ -2399,7 +2382,7 @@ export class VintedListingEditorComponent {
     this.loading.set(false);
     await this.reloadCategories();
   }
-  async reloadCategories(refreshAtVinted = false): Promise<void> {
+  async reloadCategories(): Promise<void> {
     if (!this.canSelectBrand() || this.relisting()) return;
     const connectionId = this.form.controls.connectionId.value;
     const scope = this.categoryAccount();
@@ -2415,32 +2398,19 @@ export class VintedListingEditorComponent {
       this.categoryAccount() === scope;
     this.categoryLoading.set(true);
     this.categoryError.set(null);
-    if (this.loadedCategoryAccount() !== scope || !refreshAtVinted)
-      this.publicationCategoryIds.set(new Set());
+    this.publicationCategoryIds.set(new Set());
     this.loadedCategoryAccount.set(scope);
     try {
       if (!connectionId) return;
-      const snapshot = await (refreshAtVinted
-        ? this.liveCategoryApi.refreshPublicationSnapshot(connectionId)
-        : this.liveCategoryApi.readPublicationSnapshot(connectionId));
+      const snapshot = await this.liveCategoryApi.readPublicationSnapshot(connectionId);
       if (isCurrent()) {
         this.categories.set(snapshot.categories);
         this.publicationCategoryIds.set(snapshot.publishableCategoryIds);
-        if (snapshot.publishableCategoryIds.size === 0)
-          this.categoryError.set(
-            'Die Kategorien für das Zielkonto sind veraltet. Aktualisiere das Konto und lade die Kategorien erneut.',
-          );
-        if (refreshAtVinted && snapshot.publishableCategoryIds.size > 0)
-          setTimeout(() => {
-            if (isCurrent()) this.focusPublicationField('category');
-          });
       }
     } catch {
       if (isCurrent())
         this.categoryError.set(
-          refreshAtVinted
-            ? 'Die Kategorien konnten bei Vinted nicht aktualisiert werden. Versuche es erneut.'
-            : 'Die Vinted-Kategorien konnten nicht geladen werden. Deine Eingaben bleiben erhalten.',
+          'Der Vinted-Katalog konnte nicht geladen werden. Deine Eingaben bleiben erhalten.',
         );
     } finally {
       if (isCurrent()) this.categoryLoading.set(false);
