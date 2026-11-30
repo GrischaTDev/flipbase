@@ -308,8 +308,8 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 45);
-  assert.equal(selected.length, 26);
+  assert.equal(complete.selected.length, 46);
+  assert.equal(selected.length, 27);
   const completeKeys = new Set(keys(complete.selected));
   assert.ok(keys(selected).every((key) => completeKeys.has(key)));
   assert.ok(selected.some(([, title]) => title.includes('Großansicht behält den Tastaturfokus')));
@@ -345,7 +345,13 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
     const title = `Vinted-Galerie erhält alle Originale bei ${photoCount} Fotos`;
     assert.equal(selected.filter(([, actual]) => actual.includes(title)).length, 1, title);
   }
-  for (const device of ['320px dark', '390px light', '834px dark', '1440px light']) {
+  for (const device of [
+    '320px dark',
+    '390px light',
+    '834px dark',
+    '1280px light',
+    '1440px light',
+  ]) {
     assert.equal(
       selected.filter(
         ([, title]) =>
@@ -649,7 +655,7 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Archivkopien, importierte Verkäufe, der Sprung zum gespeicherten Versandschein und die Kopie
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 79);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 80);
   assert.ok(
     complete.selected.some(([, title]) => title.includes('behält Alle Konten beim Wechsel')),
   );
