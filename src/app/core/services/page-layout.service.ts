@@ -19,7 +19,7 @@ export class PageLayoutService {
   readonly width = this.selectedWidth.asReadonly();
   /** Für sehr breite Bildschirme: volle Breite und mehrere Bereiche nebeneinander. */
   readonly widescreen = this.widescreenEnabled.asReadonly();
-  /** Hält die äußere Seite auf Desktop im Browser-Viewport, wenn Bereiche intern scrollen. */
+  /** Hält die äußere Seite im Browser-Viewport, wenn Bereiche intern scrollen. */
   readonly viewportLocked = this.viewportLockedState.asReadonly();
   readonly options = ['narrow', 'medium', 'full'] as const;
 

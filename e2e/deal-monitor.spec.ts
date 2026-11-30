@@ -332,6 +332,10 @@ async function fixture(
   return {
     calls,
     feedId,
+    addFeed: (title: string) => {
+      const id = `92000000-0000-4000-8000-${String(91 + watchlists.length).padStart(12, '0')}`;
+      watchlists.push({ ...makeFeed(id, workspace), title });
+    },
     feedConnected: () => !!announceFeedUpdate,
     announceFeedUpdate: () => announceFeedUpdate?.(),
     addRecent: (id: number) => {
@@ -360,6 +364,77 @@ async function checkAxe(page: Page) {
       ).violations,
   );
   expect(violations).toEqual([]);
+}
+
+for (const width of [390, 1440]) {
+  const mobile = width === 390;
+
+  test.describe(`Vinted Feed bei ${width}px`, () => {
+    test.use({ hasTouch: mobile, isMobile: mobile });
+
+    test('scrollt nur im jeweiligen Feed', async ({ page }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (!mobile) {
+        await page.addInitScript(() => localStorage.setItem('flipbase_widescreen', 'true'));
+      }
+      const mock = await fixture(page, new Map(), undefined, 32);
+      mock.addFeed('Weitere Sneaker');
+      await page.goto('/vinted-bot');
+
+      const heading = page.getByRole('heading', { name: 'Vinted Feed', exact: true });
+      await expect(heading).toBeVisible();
+
+      const lists = page.getByRole('region', { name: 'Artikel im Vinted Feed' });
+      await expect(lists).toHaveCount(mobile ? 1 : 2);
+      const firstList = lists.first();
+      const lastArticle = firstList.getByRole('article').last();
+      await expect(firstList.getByRole('article')).toHaveCount(32);
+      await expect(lastArticle).not.toBeInViewport();
+      const pageScrollRange = () =>
+        page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
+      expect(await pageScrollRange()).toBe(0);
+
+      const scrollTop = (index: number) => lists.nth(index).evaluate((list) => list.scrollTop);
+      if (mobile) {
+        const touch = await page.context().newCDPSession(page);
+        const bounds = (await firstList.boundingBox())!;
+        const x = Math.round(bounds.x + bounds.width / 2);
+        const y = Math.round(bounds.y + bounds.height * 0.75);
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y }],
+        });
+        for (const distance of [30, 70, 120]) {
+          await touch.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x, y: y - distance }],
+          });
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touch.detach();
+      } else {
+        await firstList.hover();
+        await page.mouse.wheel(0, 600);
+      }
+      await expect.poll(() => scrollTop(0)).toBeGreaterThan(0);
+      if (!mobile) {
+        expect(await scrollTop(1)).toBe(0);
+        await lists.nth(1).hover();
+        await page.mouse.wheel(0, 300);
+        await expect.poll(() => scrollTop(1)).toBeGreaterThan(0);
+      }
+
+      await firstList.evaluate((list) => list.scrollTo(0, list.scrollHeight));
+      await expect(lastArticle).toBeInViewport();
+      await firstList.hover();
+      await page.mouse.wheel(0, 600);
+      await heading.hover();
+      await page.mouse.wheel(0, 600);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      expect(await pageScrollRange()).toBe(0);
+    });
+  });
 }
 
 test('ergänzt einen Live-Fund mit zwei statt 100 Karten im Abruf @pr-smoke', async ({ page }) => {

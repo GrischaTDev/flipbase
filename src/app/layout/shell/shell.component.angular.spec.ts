@@ -82,14 +82,14 @@ describe('ShellComponent', () => {
     expect(content.style.maxWidth).toBe('80rem');
 
     const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('div')!;
-    expect(root.className).not.toContain('md:overflow-hidden');
+    expect(root.classList.contains('overflow-clip')).toBe(false);
     TestBed.inject(PageLayoutService).setViewportLocked(true);
     fixture.detectChanges();
-    expect(root.className).toContain('md:h-dvh');
-    expect(root.className).toContain('md:overflow-hidden');
+    expect(root.classList.contains('h-dvh')).toBe(true);
+    expect(root.classList.contains('overflow-clip')).toBe(true);
     TestBed.inject(PageLayoutService).setViewportLocked(false);
     fixture.detectChanges();
-    expect(root.className).not.toContain('md:overflow-hidden');
+    expect(root.classList.contains('overflow-clip')).toBe(false);
   });
 
   it('rendert eindeutige Druckhaken für alle Teile des Admin-Rahmens', () => {
