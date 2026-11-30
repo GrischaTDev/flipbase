@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Nur innerhalb der Vinted-Feeds scrollen
+
+Der Seitenrahmen des Vinted-Feeds bleibt auch auf schmalen Bildschirmen in der sichtbaren Fensterhöhe. Verborgene Beschriftungen für Screenreader bleiben innerhalb der scrollbaren Artikelliste, damit sie den äußeren Scrollbereich auch auf Desktop nicht vergrößern. In der Spaltenansicht scrollt jede Artikelliste für sich bis zum letzten Treffer.
+
 ## 2026-11-30 - Juna - Einen Hintergrundstil für die Relist-Fotoserie verwenden
 
 Im KI-Hintergrundeditor lassen sich das aktuelle Foto oder alle Fotos des Inserats bearbeiten. Zur Auswahl stehen ein natürlicher Untergrund, Beige, Steinboden, Marmor, Bettwäsche, Teppich und eine eigene Beschreibung. Für eine Serie wird zuerst das Titelbild bearbeitet. Ein bereits übernommenes Titelbild oder eine passende Titelvorschau im geöffneten Dialog kann als Vorlage weiterverwendet werden.

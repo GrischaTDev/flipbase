@@ -146,7 +146,7 @@
 
   <section
     [attr.aria-labelledby]="'feed-finds-' + feed().id"
-    class="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1"
+    class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1"
   >
     <h2 [id]="'feed-finds-' + feed().id" class="sr-only">Artikel im Vinted Feed</h2>
     @if (feedItems().length) {
