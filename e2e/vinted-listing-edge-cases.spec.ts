@@ -1845,6 +1845,7 @@ for (const width of [390, 1440])
           photoUrls: ['https://images1.vinted.net/tc/relistTest/f800/1788288106.jpg'],
         };
         let providerReads = 0;
+        let originalPhotoReads = 0;
         let providerAvailable = false;
         let releaseProvider!: () => void;
         const blockedProvider = new Promise<void>((resolve) => {
@@ -1865,6 +1866,7 @@ for (const width of [390, 1440])
           }),
         );
         await page.route('**/marketplace-browser/listings/photo/read', (route) => {
+          originalPhotoReads++;
           expect(route.request().postDataJSON()).toEqual({
             workspaceId,
             connectionId: accountIds[0],
@@ -1874,23 +1876,7 @@ for (const width of [390, 1440])
           return route.fulfill({ contentType: 'image/jpeg', body: photo });
         });
         await page.route('**/rest/v1/vinted_selling_category_snapshots*', (route) =>
-          route.fulfill({
-            json: {
-              external_account_id: new URL(route.request().url()).searchParams
-                .get('external_account_id')
-                ?.slice(3),
-              observed_at: '2026-11-04T12:00:00Z',
-              categories: [
-                {
-                  id: 2738,
-                  parentId: null,
-                  title: 'Fußballschuhe',
-                  path: 'Fußballschuhe',
-                  isLeaf: true,
-                },
-              ],
-            },
-          }),
+          route.fulfill({ status: 503, json: { message: 'Keine Baumkopie für dieses Konto' } }),
         );
         await page.route('**/rest/v1/vinted_listing_categories?*', (route) =>
           route.fulfill({
@@ -2063,30 +2049,51 @@ for (const width of [390, 1440])
         await page.keyboard.press('Escape');
         await expect(editor).toHaveCount(0);
         await expect(page.getByRole('dialog', { name: 'Entwurf verlassen?' })).toHaveCount(0);
+        const readsBeforeTemplate = { providerReads, originalPhotoReads };
         await wardrobe
           .getByRole('button', {
             name: 'Meine Schuhe als Vorlage für neues Inserat verwenden',
             exact: true,
           })
           .click();
-        await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
-          listing.content.title,
-        );
-        await expect(aiPhoto).toHaveAttribute('aria-checked', 'false');
+        await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings\/new\?.*templateListingId=/);
         await expect(
-          page
-            .getByRole('dialog', { name: 'Als Vorlage für neues Inserat verwenden', exact: true })
-            .locator('footer')
-            .getByRole('button', { name: 'Jetzt veröffentlichen', exact: true }),
+          editor.getByRole('heading', { name: 'Inserat erstellen', exact: true }),
         ).toBeVisible();
-        await expect(editor.getByText(/zuerst Dein bestehendes Inserat gelöscht/)).toHaveCount(0);
-        await screenshot(
-          page,
-          `vinted-template-${width}-${theme}`,
-          page.locator('[data-modal-surface]'),
+        await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
+          'Meine Schuhe',
         );
+        await expect(
+          editor.getByRole('textbox', { name: 'Beschreibung', exact: true }),
+        ).toHaveValue('Sehr gut erhalten.');
+        await expect(aiPhoto).toHaveAttribute('aria-checked', 'false');
+        await expect(editor.locator('app-product-media-editor img').first()).toHaveJSProperty(
+          'naturalHeight',
+          200,
+        );
+        await expect(
+          editor.getByRole('button', { name: 'Jetzt veröffentlichen', exact: true }),
+        ).toBeVisible();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        expect({ providerReads, originalPhotoReads }).toEqual(readsBeforeTemplate);
+        await editor.getByRole('button', { name: /^Kategorie (?!entfernen)/ }).click();
+        await expect(
+          page.getByRole('option', { name: 'Fußballschuhe', exact: true }),
+        ).toBeVisible();
         await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await page.evaluate(axe.source);
+        expect(
+          (
+            await page.evaluate(() =>
+              (window as unknown as { axe: typeof axe }).axe.run('app-vinted-listing-editor'),
+            )
+          ).violations,
+        ).toEqual([]);
+        await screenshot(page, `vinted-template-${width}-${theme}`, editor);
+        await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
         await page.getByRole('button', { name: 'Seite verlassen', exact: true }).click();
+        await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);
         const originalSource = {
           id: '40',
           workspaceId,

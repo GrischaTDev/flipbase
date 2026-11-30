@@ -3,7 +3,15 @@ import { emptyVintedListingContent, type VintedListingContent } from './vinted-l
 
 export interface VintedListingEditorSource {
   readonly entry: MarketplaceEntry;
-  readonly mode: 'relist' | 'template';
+  readonly mode: 'relist';
+}
+
+/** Übergibt die sichtbare Lesekopie nur während der Navigation, ohne sie im Verlauf abzulegen. */
+export class VintedListingTemplateNavigation {
+  constructor(
+    readonly entry: MarketplaceEntry,
+    readonly userId: string,
+  ) {}
 }
 
 /** Prüft die unveränderten Bildbytes unabhängig von signierten oder erneuerten Bild-URLs. */

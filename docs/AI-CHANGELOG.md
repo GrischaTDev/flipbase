@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Vinted-Vorlagen direkt im Inserateditor öffnen
+
+„Als Vorlage für neues Inserat verwenden“ öffnet die Seite „Inserat erstellen“ direkt mit den vorhandenen Flipbase-Daten. Das gilt auch für Inserate aus „Alle Konten“. Gespeicherte Fotos erscheinen als Vorschau. Die vollständigen Originaldateien lädt Flipbase beim Speichern oder für die Bildbearbeitung. Der Einstieg fragt den Inhalt des Inserats nicht bei Vinted ab. Im dunklen Schema bleibt der Platzhalter der Kategorieauswahl auch beim Darüberfahren gut lesbar.
+
 ## 2026-11-30 - Juna - Vinted-Inserate verwenden den zentralen Kategoriebaum
 
 Die Kategorieauswahl beim Erstellen und Bearbeiten von Vinted-Inseraten liest den zentralen Vinted-Katalog. Der Knopf zum Aktualisieren eines einzelnen Kontos entfällt. Auch beim Nachladen von Artikeldetails und beim Veröffentlichen verwendet der Worker die Kategoriekennungen aus dem zentralen Katalog. Die Prüfung des Zielkontos bleibt Teil des Auftrags.

@@ -228,6 +228,23 @@ describe('ProductMediaEditorComponent', () => {
     expect(component.drafts()[0].file).toBeNull();
   });
 
+  it('lädt eine entfernte Vorlage erst beim Zuschneiden und behält das Original', async () => {
+    const original = saved('first');
+    const read = vi.fn().mockResolvedValue(file);
+    Object.assign(component, { readCropFile: signal(read), preserveOriginal: signal(true) });
+    images.set([original]);
+    TestBed.tick();
+    expect(read).not.toHaveBeenCalled();
+
+    await component.startCrop(original.key);
+
+    expect(read).toHaveBeenCalledExactlyOnceWith(original);
+    expect(component.cropFile()).toBe(file);
+    expect(component.cropImage()).toBe(original);
+    component.closeCrop();
+    expect(component.cropFile()).toBeNull();
+  });
+
   it('blockiert bei disabled jede Änderung einschließlich verspäteter Crop-Ergebnisse', () => {
     images.set([saved('first'), saved('second')]);
     component.startCrop('first');

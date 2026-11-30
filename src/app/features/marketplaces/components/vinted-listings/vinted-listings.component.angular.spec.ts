@@ -46,6 +46,10 @@ function setup(connectionId: string) {
   const loading = signal(true);
   const readVintedList = vi.fn<MarketplaceApiService['readVintedList']>();
   const readPublication = vi.fn<MarketplaceApiService['readPublication']>();
+  const navigate = vi.fn(async () => {
+    query.next(convertToParamMap({}));
+    return true;
+  });
   const favoriteMessages = {
     read: vi
       .fn<VintedFavoriteMessageApiService['read']>()
@@ -105,16 +109,13 @@ function setup(connectionId: string) {
       {
         provide: Router,
         useValue: {
-          async navigate() {
-            query.next(convertToParamMap({}));
-            return true;
-          },
+          navigate,
         },
       },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingsComponent());
-  return { component, store, query, favoriteMessages, readVintedList, readPublication };
+  return { component, store, query, favoriteMessages, readVintedList, readPublication, navigate };
 }
 
 function favoriteSettings(enabled: boolean): FavoriteMessageSettings {
@@ -164,6 +165,33 @@ it('zeigt den Rabatt in Alle Konten und öffnet den Dialog für das Konto des In
 
   store.canManage.set(false);
   expect(component.favoriteDiscountEntry()).toBeNull();
+});
+
+it('öffnet die Vorlage eines anderen Kontos aus Alle Konten, ohne zuerst die Kontoansicht umzuschalten', () => {
+  const { component, store, navigate } = setup('');
+  store.connections.set([accountA, accountB]);
+  TestBed.inject(VintedAccountViewService).selectAccountView(true);
+  const entry = parseMarketplacePage(
+    {
+      items: [{ ...accountB, id: 'listing-b', externalId: '123', title: 'Aus Konto B' }],
+      total: 1,
+      nextCursor: null,
+    },
+    accountB,
+  ).items[0];
+
+  component.openTemplate(entry);
+
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(['/marketplaces/vinted/listings/new'], {
+    queryParams: {
+      workspaceId: accountB.workspaceId,
+      connectionId: accountB.connectionId,
+      templateListingId: entry.id,
+    },
+    info: expect.objectContaining({ entry, userId: 'price-user' }),
+  });
+  expect(store.selectedConnection()).toBe(accountA);
+  expect(component.editorSource()).toBeNull();
 });
 
 it('wählt das Konto aus einem Favoritenlink nach dem Laden einmalig und respektiert danach Deinen Kontowechsel', async () => {
@@ -995,7 +1023,7 @@ it('verwendet die servergebundene Entry-ID auch ohne flüchtige Quellkarte', () 
   expect(component.actionsBlocked(component.tableRows()[0]!.entry)).toBe(true);
 });
 it('sperrt die angenommene Übergabe schon vor dem nächsten Component-Takt gegen normale Aktionen', () => {
-  const { component } = setup('');
+  const { component, navigate } = setup('');
   const record = acceptedPlan();
   const entry = parseMarketplacePage(
     {
@@ -1021,8 +1049,9 @@ it('sperrt die angenommene Übergabe schon vor dem nächsten Component-Takt gege
   );
   expect(component.plans.plans()).toEqual([]);
   expect(component.actionsBlocked(entry)).toBe(true);
-  component.openEditor(entry, 'template');
+  component.openTemplate(entry);
   component.changePrice(entry, new MouseEvent('click'));
+  expect(navigate).not.toHaveBeenCalled();
   expect(component.editorSource()).toBeNull();
   expect(component.priceEditor.open()).toBe(false);
 });
@@ -1060,7 +1089,7 @@ it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Aus
   expect(component.priceActionVisible(source)).toBe(true);
   expect(component.canCreateFrom(source)).toBe(false);
   expect(component.tableRows()[1]?.running).toBe(true);
-  component.openEditor(source, 'template');
+  component.openTemplate(source);
   component.changePrice(source, new MouseEvent('click'));
   expect(component.editorSource()).toBeNull();
   expect(component.priceEditor.open()).toBe(false);

@@ -199,7 +199,8 @@
       [title]="cropTitle()"
       [aspectRatio]="cropAspectRatio()"
       [initialImageFile]="
-        preserveOriginal() && image.originalPreviewUrl ? (image.originalFile ?? null) : image.file
+        cropFile() ??
+        (preserveOriginal() && image.originalPreviewUrl ? (image.originalFile ?? null) : image.file)
       "
       [initialImageUrl]="
         preserveOriginal()
@@ -210,7 +211,7 @@
       "
       [maintainAspectRatio]="true"
       (imageReady)="applyCrop($event)"
-      (closed)="cropKey.set(null)"
+      (closed)="closeCrop()"
     />
   }
 }

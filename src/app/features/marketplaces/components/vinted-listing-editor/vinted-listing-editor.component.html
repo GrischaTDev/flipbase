@@ -16,28 +16,37 @@
   <ng-container [ngTemplateOutlet]="feedback" />
 } @else {
   <app-entry-page-layout
-    [title]="
-      source()
-        ? 'Neues Inserat aus Vorlage'
-        : openedSavedDraft()
-          ? 'Entwurf bearbeiten'
-          : 'Inserat erstellen'
-    "
+    [title]="openedSavedDraft() ? 'Entwurf bearbeiten' : 'Inserat erstellen'"
     [backLabel]="
-      source() ? 'Vorlage schließen' : copyingSale() ? 'Zu Verkäufen' : 'Zur Entwurfsübersicht'
+      copyingListing()
+        ? 'Zum Kleiderschrank'
+        : copyingSale()
+          ? 'Zu Verkäufen'
+          : 'Zur Entwurfsübersicht'
     "
     (cancelled)="publication() ? returnToEditor() : cancel()"
   >
     <div entry-header-actions class="flex flex-wrap items-center gap-2">
       @if (!publication()) {
-        <span aria-live="polite" class="text-xs text-fb-text-secondary">{{ status() }}</span>
-        <app-button
-          variant="secondary"
-          [disabled]="!canSave()"
-          [loading]="saving()"
-          (clicked)="save()"
-          >Entwurf speichern</app-button
+        <span
+          aria-live="polite"
+          class="text-xs text-fb-text-secondary"
+          [class.w-44]="copyingListing()"
+          [class.truncate]="copyingListing()"
+          [attr.title]="copyingListing() ? status() : null"
+          >{{ status() }}</span
         >
+        <div [class.w-36]="copyingListing()" [class.contents]="!copyingListing()">
+          <app-button
+            variant="secondary"
+            [fullWidth]="copyingListing()"
+            [class.invisible]="copyingListing() && !dirty() && !saving()"
+            [disabled]="!canSave()"
+            [loading]="saving()"
+            (clicked)="save()"
+            >Entwurf speichern</app-button
+          >
+        </div>
         <app-button
           variant="primary"
           data-review-opener
@@ -523,7 +532,9 @@
                 "
                 [attr.data-listing-issue]="visibleFieldErrors()['photos'] ? '' : null"
                 [images]="images()"
-                [disabled]="saving()"
+                [disabled]="saving() || preparingTemplatePhotos()"
+                [attr.aria-busy]="preparingTemplatePhotos() ? 'true' : null"
+                [readCropFile]="copyingListing() ? readTemplatePhoto : null"
                 (imagesChange)="changeImages($event)"
                 (editingChange)="setImageEditing($event)"
               />
