@@ -444,17 +444,24 @@ zusammengehören:
    Ein `POST` auf `/functions/v1/vinted-photo-background-mask` mit dem öffentlichen
    `apikey`-Header und ohne Nutzer-Token muss danach mit HTTP 401 und `unauthorized`
    antworten. Damit ist die Funktion erreichbar, ohne einen kostenpflichtigen
-   Auftrag anzulegen. Die bisherige Maskenaktion
-   ist mit dem alten Datenbankschema kompatibel. Der automatische Release spielt
-   anschließend das geprüfte Migrationspaket ein und veröffentlicht danach die
-   Web-App mit der Aktion `replace-background`. Nach dem Rollout die Aktion im
-   Relist-Editor mit einem freigegebenen Testfoto prüfen.
-   Der OpenAI-Aufruf hat ein Zeitlimit von 120 Sekunden. Bei einer älteren
+   Auftrag anzulegen. Der Relist-Editor fordert für ein unmarkiertes Foto zuerst
+   den transparenten Freisteller über `extract-foreground` und dann die Szene über
+   `generate-background` an. Jeder neue OpenAI-Aufruf zählt für das bestehende
+   Arbeitsbereichskontingent. Der Freisteller kann für denselben Bildeingang bei
+   einem anderen Hintergrund aus dem privaten Cache wiederverwendet werden.
+   Manuelle Markierungen verwenden weiterhin `replace-background`.
+   Der Browser lädt OpenCV bei Bedarf aus `/photo-processing/` der eigenen App.
+   Bei einem Versionswechsel der Bibliothek den bisherigen versionierten Pfad
+   für noch geöffnete Ansichten verfügbar halten.
+   Nach dem Rollout mit einem freigegebenen Titel- und Galeriefoto die Vorschau
+   sowie die bewusste Übernahme im Relist-Editor prüfen.
+   Jeder OpenAI-Aufruf hat ein Zeitlimit von 120 Sekunden. Die Oberfläche wartet
+   je Aufruf 135 Sekunden. Den produktiven Funktionsdispatcher mit 145 Sekunden
+   für `vinted-photo-background-mask` und Envoy mit 150 Sekunden erhalten. Bei einer älteren
    Kong-Konfiguration den `read_timeout` des Dienstes `functions-v1` prüfen.
    Die aktuelle Supabase-Vorlage verwendet 160 Sekunden.
 
-   Die automatische Vordergrundmaske für die Artikelauswahl und die bisherige
-   Funktion „Untergrund beruhigen“ nutzen `FAL_KEY` (`fal-ai/birefnet`) oder
+   Die separate Funktion „Untergrund beruhigen“ nutzt `FAL_KEY` (`fal-ai/birefnet`) oder
    `REPLICATE_API_TOKEN` in `/opt/supabase/.env`. Die Datei
    `deploy/docker-compose.vinted-photo-mask.yml` reicht diese Variante in
    `COMPOSE_FILE` an den Funktionsdienst durch. Masken und generierte

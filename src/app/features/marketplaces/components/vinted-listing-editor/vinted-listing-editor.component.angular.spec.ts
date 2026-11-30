@@ -850,7 +850,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       const providerPhoto = 'https://images1.vinted.net/remaining.jpg';
       const originalPhotos = [
         'https://storage.example.test/original-a.jpg',
-        'https://storage.example.test/original-b.jpg',
+        'https://storage.example.test/original-b.webp',
       ];
       const f = setup(
         {},
@@ -869,7 +869,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
             ? originalPhotos.map((previewUrl, index) => ({
                 key: String(index + 1),
                 storagePath: `originals/${index + 1}.jpg`,
-                fileName: `original-${index + 1}.jpg`,
+                fileName: index === 1 ? 'original-2.webp' : 'original-1.jpg',
                 previewUrl,
                 file: null,
               }))
@@ -884,6 +884,18 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       expect(f.component.images().map(({ previewUrl }) => previewUrl)).toEqual(
         hasOriginals ? originalPhotos : [providerPhoto],
       );
+      const source = new Blob(['original'], { type: hasOriginals ? 'image/webp' : 'image/jpeg' });
+      vi.mocked(f.photoSources.read).mockResolvedValueOnce(source);
+      if (hasOriginals) f.component.selectRelistPhoto(1);
+      await f.component.openBackgroundEditor();
+      expect(f.photoSources.read).toHaveBeenCalledWith(
+        hasOriginals ? originalPhotos[1] : providerPhoto,
+        { workspaceId: 'workspace-a', connectionId: 'account-a', entryId: base.entry.id },
+      );
+      expect(f.component.backgroundEditor()?.photoLabel).toBe(
+        hasOriginals ? 'Foto 2' : 'Titelbild',
+      );
+      expect(f.component.backgroundEditor()?.source).toBe(source);
       expect(f.readListingContent).not.toHaveBeenCalled();
     },
   );

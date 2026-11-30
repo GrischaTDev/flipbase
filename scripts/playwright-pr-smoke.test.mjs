@@ -347,7 +347,11 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
   }
   for (const device of ['320px dark', '390px light', '834px dark', '1440px light']) {
     assert.equal(
-      selected.filter(([, title]) => title.includes(`KI-Hintergrund ${device}`)).length,
+      selected.filter(
+        ([, title]) =>
+          title.includes(`KI-Hintergrund ${device}`) &&
+          title.includes('Relist-Fotos erkennen den Artikel automatisch'),
+      ).length,
       1,
       device,
     );

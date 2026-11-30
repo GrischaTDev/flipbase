@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Veröffentlichung und Liveprüfung des KI-Hintergrundtauschs vorbereiten
+
+Der freigegebene Stand für den automatischen Hintergrundtausch wurde mit der zwischenzeitlich integrierten Beschleunigung von Vinted-Fotoänderungen zusammengeführt. Beide Änderungen betrafen denselben Beginn des Arbeitsprotokolls. Für die Liveprüfung ist eine Vorschau mit dem echten JAKO-Titelbild vorgesehen.
+
+## 2026-11-29 - Juna - Automatischen Hintergrundtausch für Relist-Fotos einbauen
+
+Im Relist-Editor lässt sich aus dem Titelbild oder einem ausgewählten Galeriefoto ohne Pinselmarkierung eine Vorschau erstellen. Die vorhandene OpenAI-Verbindung liefert eine Freistellung und eine neue Umgebung. Die Supabase-Funktion speichert die Antworten getrennt je Arbeitsbereich. Der Browser richtet beide Bilder am Original aus und übernimmt dessen Pixel in der erkannten Artikelfläche. Unplausible Zuordnungen brechen ab. Erst „Übernehmen“ verwendet die Vorschau für das ausgewählte Foto.
+
+Im normalen Relist-Dialog wurden ein Titelbild, eine Schuhsohle und ein Pullover mit den gespeicherten OpenAI-Antworten geprüft. In 18 vorab am Original festgelegten Detailausschnitten waren 24.626 von 24.670 Pixeln exakt gleich. Die kleinen roten Nocken und der Anhänger blieben sichtbar. Am äußersten rechten Pulloverärmel war bei dreifacher Vergrößerung ein kurzer heller Übergang erkennbar. Alle drei Motive lieferten in Chromium, Firefox und WebKit eine Vorschau. Falsch zugeordnete Modellbilder wurden in allen drei Browsern abgelehnt. Die privaten Fotos und Testausgaben liegen außerhalb von Git.
+
+## 2026-11-29 - Juna - Automatische Artikelerkennung mit OpenAI an drei Originalfotos prüfen
+
+Für einen isolierten Bildtest erhielt das konfigurierte Modell `gpt-image-2.5-sunburst` je ein echtes Titelbild, eine Sohlenansicht und ein Pulloverfoto. Pro Original entstanden ein direkter Hintergrundtausch und ein transparenter Freisteller. Beide Anfragen liefen ohne vorgegebene Maske. Die automatische Ausrichtung der Freisteller und die anschließende Übernahme der Originalpixel erfolgten für alle drei Fotos mit demselben lokalen Verfahren. Die Inserate wurden nicht bearbeitet.
+
+Beim direkten Tausch wirkten Steinboden und Schatten plausibel. In 18 vorab ausgewählten Artikelausschnitten änderten sich 24.659 von 24.670 RGB-Pixeln. Mit automatischem Schutz blieben 24.622 von 24.670 Stichprobenpixeln exakt erhalten. Der separate Vergleich mit der früheren Titelbild-Kontur zeigte weiterhin Abweichungen an den Rändern. Am Pullover blieben stellenweise helle Übergänge. Das Ergebnis rechtfertigt eine Vorschau mit Sichtkontrolle, aber keine unbeaufsichtigte Übernahme.
+
 ## 2026-11-29 - Juna - Reine Vinted-Fotoänderungen schneller speichern und bestätigen
 
 Der Puma-Auftrag dauerte 69 Sekunden. Davon entfielen 10 Sekunden auf die Warteschlange, 29 Sekunden auf den Worker bis zur Schreibfreigabe und 30 Sekunden auf den Schreibversuch und seine Bestätigung. Die Annahme einer Inseratbearbeitung stößt jetzt direkt einen Warteschlangenabruf an. Fotoaufträge lesen und bearbeiten das Inserat im selben Tab und übernehmen dabei die frisch gelesenen übrigen Angaben.

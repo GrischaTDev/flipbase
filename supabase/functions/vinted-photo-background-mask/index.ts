@@ -7,7 +7,9 @@ import {
   isBackgroundEditResult,
   OPENAI_BACKGROUND_MODEL,
   OpenAiBackgroundError,
+  parseAutomaticEditInput,
   parseBackgroundEditInput,
+  UncertainForegroundError,
 } from './background-edit.ts';
 import {
   encodeBase64,
@@ -61,7 +63,10 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 }
 
 async function hashBackgroundEdit(input: BackgroundEditInput): Promise<string> {
-  const [imageHash, maskHash] = await Promise.all([sha256Hex(input.image), sha256Hex(input.mask)]);
+  const [imageHash, maskHash] = await Promise.all([
+    sha256Hex(input.image),
+    input.mask ? sha256Hex(input.mask) : null,
+  ]);
   return await sha256Hex(
     new TextEncoder().encode(
       JSON.stringify([imageHash, maskHash, backgroundEditParameters(input)]),
@@ -116,7 +121,10 @@ export function createMaskHandler(deps: MaskDependencies) {
       typeof workspaceId !== 'string' ||
       !UUID.test(workspaceId) ||
       typeof imageDataUrl !== 'string' ||
-      (action !== undefined && action !== 'replace-background')
+      (action !== undefined &&
+        action !== 'replace-background' &&
+        action !== 'extract-foreground' &&
+        action !== 'generate-background')
     ) {
       return respond({ error: 'invalid_input' }, 400);
     }
@@ -136,10 +144,17 @@ export function createMaskHandler(deps: MaskDependencies) {
           body?.['editMaskDataUrl'],
           body?.['backgroundPrompt'],
         );
-        inputHash = await hashBackgroundEdit(backgroundEdit);
-      } else {
-        inputHash = await sha256Hex(parseImageDataUri(imageDataUrl).bytes);
+      } else if (action === 'extract-foreground' || action === 'generate-background') {
+        backgroundEdit = parseAutomaticEditInput(
+          action,
+          imageDataUrl,
+          body?.['size'],
+          body?.['backgroundPrompt'],
+        );
       }
+      inputHash = backgroundEdit
+        ? await hashBackgroundEdit(backgroundEdit)
+        : await sha256Hex(parseImageDataUri(imageDataUrl).bytes);
     } catch {
       return respond({ error: 'invalid_image' }, 400);
     }
@@ -196,7 +211,10 @@ export function createMaskHandler(deps: MaskDependencies) {
         error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
       let errorCode = timedOut ? 'provider_timeout' : 'provider_failed';
       let status = timedOut ? 504 : 502;
-      if (error instanceof OpenAiBackgroundError) {
+      if (error instanceof UncertainForegroundError) {
+        errorCode = 'foreground_uncertain';
+        status = 422;
+      } else if (error instanceof OpenAiBackgroundError) {
         if ([401, 403, 404].includes(error.status)) {
           errorCode = 'provider_access_denied';
           status = 503;

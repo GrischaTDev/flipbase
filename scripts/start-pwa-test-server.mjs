@@ -39,12 +39,16 @@ const mime = {
   '.webp': 'image/webp',
 };
 const server = createServer(async (request, response) => {
-  response.setHeader('Content-Security-Policy', csp);
+  const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
+  const path = requestUrl.pathname;
+  const isBuildWorker = /^\/(?:app-builds\/[\w-]+\/)?worker-[A-Z0-9]{8}\.js$/.test(path);
+  response.setHeader(
+    'Content-Security-Policy',
+    csp.replace('$flipbase_script_sources', isBuildWorker ? "'self' 'wasm-unsafe-eval'" : "'self'"),
+  );
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('X-Frame-Options', 'DENY');
   response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
-  const path = requestUrl.pathname;
   if (path === '/api/__pwa_test__/asset-delay' && request.method === 'POST') {
     const asset = requestUrl.searchParams.get('path') ?? '';
     // index.html ist die einzige Datei, die sich zwischen den Testbauten a und b

@@ -2588,7 +2588,7 @@ for (const [width, theme] of [
 ] as const) {
   test.describe(`KI-Hintergrund ${width}px ${theme}`, () => {
     test.use({ hasTouch: width < 1024 });
-    test('Relist-Fotos behalten Ausschnitt und markierte Originalpixel @marketplace-preview', async ({
+    test('Relist-Fotos erkennen den Artikel automatisch und behalten Ausschnitt und Originalpixel @marketplace-preview', async ({
       page,
     }) => {
       const title = 'Schuhe mit zwei Fotos';
@@ -2598,7 +2598,12 @@ for (const [width, theme] of [
       ];
       const touchFallback = width === 320;
       const photoIndex = width <= 390 ? 1 : 0;
-      const [photoWidth, photoHeight] = photoIndex === 0 ? [160, 200] : [240, 160];
+      const checkNativeBackground = width === 1440;
+      const [photoWidth, photoHeight] = checkNativeBackground
+        ? [1024, 1280]
+        : photoIndex === 0
+          ? [400, 500]
+          : [480, 320];
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await prepareListing(page, {
@@ -2608,39 +2613,51 @@ for (const [width, theme] of [
         imageUrls: photoUrls,
       });
       await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
-      const [original, alternate, mask, squareMask, generated] = await page.evaluate(
-        ({ photoWidth, photoHeight }) => {
+      const fixtures = await page.evaluate(
+        ({ photoWidth, photoHeight, checkNativeBackground }) => {
           const canvas = document.createElement('canvas');
           const context = canvas.getContext('2d')!;
           const encode = () => canvas.toDataURL('image/png').split(',')[1];
+          const product = document.createElement('canvas');
+          product.width = photoWidth;
+          product.height = photoHeight;
+          const productContext = product.getContext('2d')!;
+          productContext.translate(photoWidth * 0.25, photoHeight * 0.25);
+          productContext.scale(photoWidth * 0.5, photoHeight * 0.5);
+          productContext.fillStyle = '#b3412c';
+          productContext.fillRect(0, 0, 1, 1);
+          // Asymmetrische Artikeldetails erlauben der produktiven Bildregistrierung
+          // eine eindeutige Zuordnung. Die Mitte bleibt für den Pixelfarbvergleich frei.
+          for (const [x, y, w, h, color] of [
+            [0.05, 0.06, 0.13, 0.11, '#fce589'],
+            [0.33, 0.09, 0.08, 0.21, '#263857'],
+            [0.52, 0.14, 0.14, 0.08, '#358075'],
+            [0.79, 0.08, 0.13, 0.15, '#feedd4'],
+            [0.12, 0.27, 0.09, 0.11, '#313a29'],
+            [0.06, 0.49, 0.14, 0.23, '#dbf6ff'],
+            [0.25, 0.58, 0.08, 0.11, '#ffd135'],
+            [0.66, 0.31, 0.19, 0.1, '#382169'],
+            [0.76, 0.49, 0.12, 0.12, '#c4dcf4'],
+            [0.47, 0.7, 0.13, 0.12, '#e39de5'],
+            [0.16, 0.83, 0.15, 0.11, '#303b29'],
+            [0.68, 0.78, 0.23, 0.15, '#fee7a2'],
+          ] as const) {
+            productContext.fillStyle = color;
+            productContext.fillRect(x, y, w, h);
+          }
+          productContext.beginPath();
+          productContext.moveTo(0.4, 0.95);
+          productContext.lineTo(0.45, 0.87);
+          productContext.lineTo(0.55, 0.94);
+          productContext.fillStyle = '#59bd98';
+          productContext.fill();
+
           canvas.width = photoWidth;
           canvas.height = photoHeight;
           context.fillStyle = '#324560';
           context.fillRect(0, 0, canvas.width, canvas.height);
-          context.fillStyle = '#b3412c';
-          context.fillRect(
-            canvas.width * 0.25,
-            canvas.height * 0.25,
-            canvas.width * 0.5,
-            canvas.height * 0.5,
-          );
+          context.drawImage(product, 0, 0);
           const original = encode();
-          const drawMask = () => {
-            context.fillStyle = '#000';
-            context.fillRect(0, 0, canvas.width, canvas.height);
-            context.fillStyle = '#fff';
-            context.fillRect(
-              canvas.width * 0.25,
-              canvas.height * 0.25,
-              canvas.width * 0.5,
-              canvas.height * 0.5,
-            );
-          };
-          drawMask();
-          const mask = encode();
-          canvas.width = canvas.height;
-          drawMask();
-          const squareMask = encode();
           canvas.width = photoHeight;
           canvas.height = photoWidth;
           context.fillStyle = '#bf5a10';
@@ -2648,14 +2665,52 @@ for (const [width, theme] of [
           const alternate = encode();
           canvas.width = photoWidth > photoHeight ? 1536 : 1024;
           canvas.height = photoWidth > photoHeight ? 1024 : 1536;
+          const emptyForeground = encode();
+          const scale = Math.min(canvas.width / photoWidth, canvas.height / photoHeight);
+          const fittedWidth = Math.round(photoWidth * scale);
+          const fittedHeight = Math.round(photoHeight * scale);
+          const left = Math.floor((canvas.width - fittedWidth) / 2);
+          const top = Math.floor((canvas.height - fittedHeight) / 2);
+          context.imageSmoothingQuality = 'high';
+          context.drawImage(product, left, top, fittedWidth, fittedHeight);
+          const foreground = encode();
           context.fillStyle = '#75bb58';
           context.fillRect(0, 0, canvas.width, canvas.height);
-          return [original, alternate, mask, squareMask, encode()];
+          const manualBackground = encode();
+          context.drawImage(product, left, top, fittedWidth, fittedHeight);
+          // Die Szene malt selbst einen Teil des Artikels um. Nur die Komposition
+          // mit dem Original darf den echten Farbwert in der Mitte zurückliefern.
+          context.fillStyle = '#db5738';
+          context.fillRect(
+            left + fittedWidth * 0.47,
+            top + fittedHeight * 0.47,
+            fittedWidth * 0.06,
+            fittedHeight * 0.06,
+          );
+          if (checkNativeBackground) {
+            // Feine Streifen liegen weit außerhalb des Artikels im nativen Modellbild.
+            for (let y = 104; y < 168; y++) {
+              context.fillStyle = y % 2 === 0 ? '#151515' : '#ebebeb';
+              context.fillRect(112, top + y, 48, 1);
+            }
+          }
+          return {
+            original,
+            alternate,
+            foreground,
+            emptyForeground,
+            manualBackground,
+            automaticBackground: encode(),
+            size: `${canvas.width}x${canvas.height}`,
+          };
         },
-        { photoWidth, photoHeight },
+        { photoWidth, photoHeight, checkNativeBackground },
       );
       const imageBytes = (url: string) =>
-        Buffer.from(url === photoUrls[photoIndex] ? original : alternate, 'base64');
+        Buffer.from(
+          url === photoUrls[photoIndex] ? fixtures.original : fixtures.alternate,
+          'base64',
+        );
       await page.route('https://images1.vinted.net/tc/ki-relist/**', (route) =>
         route.fulfill({ contentType: 'image/png', body: imageBytes(route.request().url()) }),
       );
@@ -2665,30 +2720,94 @@ for (const [width, theme] of [
         sourceReads.push(url);
         return route.fulfill({ contentType: 'image/png', body: imageBytes(url) });
       });
-      let requestCount = 0;
+      const actions: string[] = [];
+      let automaticSource: string | undefined;
       let uploadCount = 0;
       let editedBytes = Buffer.alloc(0);
+      let finishRecognition!: () => void;
       let finishGeneration!: () => void;
+      const recognition = new Promise<void>((resolve) => {
+        finishRecognition = resolve;
+      });
       const generation = new Promise<void>((resolve) => {
         finishGeneration = resolve;
       });
       await page.route('**/functions/v1/vinted-photo-background-mask', async (route) => {
-        const request = route.request().postDataJSON();
+        const request = route.request().postDataJSON() as {
+          action: string;
+          workspaceId: string;
+          size?: string;
+          imageDataUrl: string;
+          backgroundPrompt?: string;
+          editMaskDataUrl?: string;
+        };
         expect(request.workspaceId).toBe(workspaceId);
-        if (request.action !== 'replace-background') {
+        expect(request.imageDataUrl).toMatch(/^data:image\/png;base64,/);
+        actions.push(request.action);
+        if (request.action === 'extract-foreground') {
+          expect(request.size).toBe(fixtures.size);
+          automaticSource = request.imageDataUrl;
+          if (photoIndex === 0) {
+            const frame = await page.evaluate(async (imageDataUrl) => {
+              const bytes = Uint8Array.from(atob(imageDataUrl.split(',')[1]), (char) =>
+                char.charCodeAt(0),
+              );
+              const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+              const canvas = document.createElement('canvas');
+              canvas.width = bitmap.width;
+              canvas.height = bitmap.height;
+              const context = canvas.getContext('2d')!;
+              context.drawImage(bitmap, 0, 0);
+              bitmap.close();
+              const rgb = (x: number, y: number) => [
+                ...context.getImageData(x, y, 1, 1).data.slice(0, 3),
+              ];
+              return {
+                dimensions: [canvas.width, canvas.height],
+                outer: rgb(0, 127),
+                inner: rgb(0, 128),
+                lowerInner: rgb(0, 1407),
+                lowerOuter: rgb(0, 1408),
+                foreground: rgb(512, 768),
+              };
+            }, request.imageDataUrl);
+            expect(frame).toEqual({
+              dimensions: [1024, 1536],
+              outer: [245, 244, 241],
+              inner: [50, 69, 96],
+              lowerInner: [50, 69, 96],
+              lowerOuter: [245, 244, 241],
+              foreground: [179, 65, 44],
+            });
+          } else {
+            expect(request.imageDataUrl).toBe('data:image/png;base64,' + fixtures.original);
+          }
+          expect(request.editMaskDataUrl).toBeUndefined();
+          await recognition;
           return route.fulfill({
             json: {
-              maskId: 'fixture-mask',
-              maskBase64: touchFallback ? squareMask : mask,
-              maskMimeType: 'image/png',
+              imageBase64: touchFallback ? fixtures.emptyForeground : fixtures.foreground,
+              imageMimeType: 'image/png',
             },
           });
         }
-        requestCount++;
         expect(request.backgroundPrompt).toBe('Mattgrüne Studiofläche');
-        expect(request.editMaskDataUrl).toMatch(/^data:image\/png;base64,/);
+        if (touchFallback) {
+          expect(request.action).toBe('replace-background');
+          expect(request.editMaskDataUrl).toMatch(/^data:image\/png;base64,/);
+        } else {
+          expect(request.action).toBe('generate-background');
+          expect(request.size).toBe(fixtures.size);
+          expect(request.imageDataUrl).toBe(automaticSource);
+          expect(request.editMaskDataUrl).toBeUndefined();
+        }
         await generation;
-        return route.fulfill({ json: { imageBase64: generated, imageMimeType: 'image/png' } });
+        return route.fulfill({
+          json: {
+            imageBase64: touchFallback ? fixtures.manualBackground : fixtures.automaticBackground,
+            imageMimeType: 'image/png',
+          },
+        });
       });
       await page.route(
         /\/storage\/v1\/object\/(?:authenticated\/)?marketplace-listing-backgrounds\//,
@@ -2727,32 +2846,63 @@ for (const [width, theme] of [
       });
       await open.click();
       const dialog = page.getByRole('dialog', { name: 'KI-Hintergrund', exact: true });
-      const maskCanvas = dialog.getByRole('application', { name: 'Artikel markieren' });
+      const originalPhoto = dialog.getByRole('img', { name: /^Originalfoto/ });
+      const maskCanvas = dialog.locator('canvas[role="application"]');
       await expect(maskCanvas).toHaveJSProperty('width', photoWidth);
       await expect(maskCanvas).toHaveJSProperty('height', photoHeight);
+      await expect(originalPhoto).toBeVisible();
+      await expect(maskCanvas).toBeHidden();
       expect(sourceReads).toContain(photoUrls[photoIndex]);
       await expect(
         dialog.getByText(photoIndex === 0 ? 'Titelbild' : 'Foto 2', { exact: true }),
       ).toBeVisible();
       const generate = dialog.getByRole('button', { name: 'Erstellen', exact: true });
-      await expect(generate).toBeDisabled();
-      await dialog.getByRole('button', { name: 'Artikel erkennen' }).click();
+      await expect(generate).toBeEnabled();
+      expect(actions).toEqual([]);
+      const background = dialog.getByRole('textbox', { name: 'Neuer Hintergrund' });
+      await background.fill('Mattgrüne Studiofläche');
       if (touchFallback) {
-        await expect(dialog.getByRole('alert')).toContainText('Markiere ihn mit dem Pinsel.');
+        await originalPhoto.tap();
+        await expect(maskCanvas).toBeHidden();
+        expect(actions).toEqual([]);
+        await generate.click();
+        await expect(dialog.getByRole('status')).toHaveText('Artikel wird erkannt …');
+        await expect(generate).toBeDisabled();
+        await expect.poll(() => [...actions]).toEqual(['extract-foreground']);
+        finishRecognition();
+        await expect(dialog.getByRole('alert')).toHaveText(
+          'Der Artikel konnte nicht eindeutig erkannt werden. Du kannst ihn markieren.',
+        );
+        expect(actions).toEqual(['extract-foreground']);
+        expect(uploadCount).toBe(0);
+        await expect(dialog.getByRole('button', { name: 'Übernehmen', exact: true })).toHaveCount(
+          0,
+        );
+        await dialog.getByRole('button', { name: 'Markieren', exact: true }).click();
+        await expect(maskCanvas).toBeVisible();
         await maskCanvas.tap();
         await expect(generate).toBeEnabled();
         await dialog.getByRole('button', { name: 'Radieren', exact: true }).click();
         await maskCanvas.tap();
-        await expect(generate).toBeDisabled();
+        await expect
+          .poll(() =>
+            maskCanvas.evaluate((node) => {
+              const canvas = node as HTMLCanvasElement;
+              const context = canvas.getContext('2d')!;
+              const alpha = context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3];
+              return alpha;
+            }),
+          )
+          .toBe(0);
         await dialog.getByRole('button', { name: 'Markieren', exact: true }).click();
       }
       const pictureViewport = dialog.getByRole('region', { name: 'Bildausschnitt', exact: true });
       const zoom = width === 320 || width === 1440;
       if (zoom) {
-        const fitted = (await maskCanvas.boundingBox())!;
+        const fitted = (await originalPhoto.boundingBox())!;
         await dialog.getByRole('button', { name: 'Bild vergrößern', exact: true }).click();
         await expect
-          .poll(async () => (await maskCanvas.boundingBox())!.width)
+          .poll(async () => (await originalPhoto.boundingBox())!.width)
           .toBeCloseTo(fitted.width * 3, 0);
         const pan = dialog.getByRole('button', { name: 'Ausschnitt verschieben', exact: true });
         await pan.click();
@@ -2796,20 +2946,26 @@ for (const [width, theme] of [
         await maskCanvas.focus();
         await maskCanvas.press('Shift+ArrowRight');
       }
-      await dialog
-        .getByRole('textbox', { name: 'Neuer Hintergrund' })
-        .fill('Mattgrüne Studiofläche');
-      const maskBounds = await maskCanvas.boundingBox();
+      const imageBounds = await originalPhoto.boundingBox();
       const buttonBounds = await generate.boundingBox();
       await generate.click();
+      if (!touchFallback) {
+        await expect(dialog.getByRole('status')).toHaveText('Artikel wird erkannt …');
+        await expect(generate).toBeDisabled();
+        await expect.poll(() => [...actions]).toEqual(['extract-foreground']);
+        expect(await originalPhoto.boundingBox()).toEqual(imageBounds);
+        expect(await generate.boundingBox()).toEqual(buttonBounds);
+        finishRecognition();
+      }
       await expect(dialog.getByRole('status')).toHaveText('Hintergrund wird erstellt …');
       await expect(generate).toBeDisabled();
-      expect(await maskCanvas.boundingBox()).toEqual(maskBounds);
+      expect(await originalPhoto.boundingBox()).toEqual(imageBounds);
       expect(await generate.boundingBox()).toEqual(buttonBounds);
       finishGeneration();
       const preview = dialog.getByRole('img', { name: /^Bearbeitetes Foto/ });
       await expect(preview).toHaveJSProperty('naturalWidth', photoWidth);
       await expect(preview).toHaveJSProperty('naturalHeight', photoHeight);
+      await expect(dialog.getByRole('button', { name: 'Vorschau verwerfen' })).toBeEnabled();
       const previewData = await preview.evaluate(async (element) => {
         const source = element as HTMLImageElement;
         const blob = await (await fetch(source.src)).blob();
@@ -2835,12 +2991,31 @@ for (const [width, theme] of [
       });
       expect(previewData.foreground).toEqual([179, 65, 44, 255]);
       expect(previewData.background).toEqual([117, 187, 88, 255]);
-      expect(requestCount).toBe(1);
+      if (checkNativeBackground) {
+        const stripeContrast = await preview.evaluate((element) => {
+          const image = element as HTMLImageElement;
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d')!;
+          context.drawImage(image, 0, 0);
+          const stripe = context.getImageData(128, 120, 1, 32).data;
+          let contrast = 0;
+          for (let offset = 4; offset < stripe.length; offset += 4) {
+            contrast += Math.abs(stripe[offset] - stripe[offset - 4]);
+          }
+          return contrast / 31;
+        });
+        expect(stripeContrast).toBeGreaterThan(120);
+      }
+      expect(actions).toEqual([
+        'extract-foreground',
+        touchFallback ? 'replace-background' : 'generate-background',
+      ]);
       expect(uploadCount).toBe(0);
       editedBytes = Buffer.from(previewData.png, 'base64');
       const editedBounds = await preview.boundingBox();
       await dialog.getByRole('button', { name: 'Original', exact: true }).click();
-      const originalPhoto = dialog.getByRole('img', { name: /^Originalfoto/ });
       await expect(originalPhoto).toBeVisible();
       expect(await originalPhoto.boundingBox()).toEqual(editedBounds);
       await dialog.getByRole('button', { name: 'Vorschau', exact: true }).click();
@@ -2877,11 +3052,16 @@ for (const [width, theme] of [
       expect(uploadCount).toBe(1);
       await expect(open).toBeFocused();
       const remove = editor.getByRole('button', { name: 'KI-Hintergrund entfernen', exact: true });
+      const galleryPhoto = editor.getByRole('img', { name: /^Vorschau für / });
       await expect(remove).toBeEnabled();
+      await expect(galleryPhoto).toHaveAttribute('src', /^blob:/);
+      await expect(galleryPhoto).toHaveJSProperty('naturalWidth', photoWidth);
       await editor
         .getByRole('button', { name: `Foto ${photoIndex === 0 ? 2 : 1} auswählen`, exact: true })
         .click();
       await expect(remove).toBeHidden();
+      await expect(galleryPhoto).toHaveJSProperty('naturalWidth', photoHeight);
+      await expect(galleryPhoto).toHaveJSProperty('naturalHeight', photoWidth);
     });
   });
 }

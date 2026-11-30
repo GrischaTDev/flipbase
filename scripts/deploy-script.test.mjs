@@ -1603,6 +1603,9 @@ test('Produktions-Nginx akzeptiert die tatsächlichen Auslieferungsregeln', asyn
     await chmod(archiveRoot, 0o755);
     await mkdir(join(archiveRoot, 'a'.repeat(64)), { mode: 0o755 });
     await writeFile(join(archiveRoot, 'a'.repeat(64), 'old.js'), 'previous bytes', { mode: 0o644 });
+    await writeFile(join(archiveRoot, 'a'.repeat(64), 'worker-ABCDEFGH.js'), 'photo worker', {
+      mode: 0o644,
+    });
     execFileSync(
       'docker',
       [
@@ -1641,7 +1644,13 @@ test('Produktions-Nginx akzeptiert die tatsächlichen Auslieferungsregeln', asyn
     const missing = request(`/app-builds/${'a'.repeat(64)}/missing.js`);
     assert.notEqual(missing.status, 0);
     assert.match(missing.stderr, /HTTP\/1\.1 404/);
-    assert.match(response.stderr, /Content-Security-Policy:/i);
+    assert.match(response.stderr, /Content-Security-Policy:.*script-src 'self';/i);
+    const photoWorker = request(`/app-builds/${'a'.repeat(64)}/worker-ABCDEFGH.js`);
+    assert.equal(photoWorker.status, 0, photoWorker.stderr);
+    assert.match(
+      photoWorker.stderr,
+      /Content-Security-Policy:.*script-src 'self' 'wasm-unsafe-eval';/i,
+    );
   } finally {
     execFileSync('docker', ['rm', '-f', container], { stdio: 'pipe' });
     await rm(archiveRoot, { recursive: true, force: true });
