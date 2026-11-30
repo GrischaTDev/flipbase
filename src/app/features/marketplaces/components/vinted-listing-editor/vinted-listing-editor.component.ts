@@ -54,6 +54,10 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { VintedListingPhotoPreviewComponent } from './vinted-listing-photo-preview.component';
 import { RelistPhotoBackgroundEditorComponent } from '../relist-photo-background-editor/relist-photo-background-editor.component';
+import type {
+  RelistBackgroundPhoto,
+  RelistBackgroundReplacement,
+} from '../../models/relist-photo-background-style';
 import {
   VintedListingScheduleDialogComponent,
   type VintedListingScheduleSelection,
@@ -295,6 +299,9 @@ export class VintedListingEditorComponent {
     photoLabel: string;
     source: Blob;
     workspaceId: string;
+    seriesPhotos: readonly RelistBackgroundPhoto[];
+    loadTitleReplacement?: () => Promise<Blob>;
+    uploadedFiles: WeakMap<Blob, string>;
   } | null>(null);
   readonly loadingBackgroundPhoto = signal(false);
   readonly savingBackgroundPhoto = signal(false);
@@ -394,23 +401,38 @@ export class VintedListingEditorComponent {
       return;
     const generation = this.generation;
     const context = this.loadedContext;
-    const index = this.images().indexOf(photo);
-    const source =
-      photo.originalFile ??
-      (photo.crop ? null : photo.file) ??
-      photo.originalPreviewUrl ??
-      photo.previewUrl;
+    const photos = this.images();
+    const scope = this.photoScope();
+    const readOriginal = (image: ListingImageDraft) =>
+      this.photoSources.read(
+        image.originalFile ??
+          (image.crop ? null : image.file) ??
+          image.originalPreviewUrl ??
+          image.previewUrl,
+        scope,
+      );
     this.backgroundPhotoError.set(null);
     this.backgroundPhotoStatus.set('');
     this.loadingBackgroundPhoto.set(true);
     try {
-      const blob = await this.photoSources.read(source, this.photoScope());
+      const blob = await readOriginal(photo);
       if (this.current(generation, context) && this.selectedPhoto() === photo) {
+        const titleId = this.photoBackgroundReplacements()[photos[0]!.key];
+        const seriesPhotos = photos.map((image, index) => ({
+          key: image.key,
+          label: index === 0 ? 'Titelbild' : `Foto ${index + 1}`,
+          loadOriginal: () => (image === photo ? Promise.resolve(blob) : readOriginal(image)),
+        }));
         this.backgroundEditor.set({
           photo,
-          photoLabel: index === 0 ? 'Titelbild' : `Foto ${index + 1}`,
+          photoLabel: seriesPhotos[photos.indexOf(photo)]!.label,
           source: blob,
           workspaceId,
+          seriesPhotos,
+          loadTitleReplacement: titleId
+            ? () => this.imageApi.readBackgroundReplacement(workspaceId, titleId)
+            : undefined,
+          uploadedFiles: new WeakMap(),
         });
       }
     } catch (error) {
@@ -425,31 +447,62 @@ export class VintedListingEditorComponent {
 
   async acceptBackgroundReplacement(photo: Blob): Promise<void> {
     const editor = this.backgroundEditor();
-    if (!editor || this.savingBackgroundPhoto()) return;
+    if (!editor) return;
+    await this.saveBackgroundReplacements(
+      [{ key: editor.photo.key, source: editor.source, file: photo }],
+      `KI-Hintergrund für ${editor.photoLabel} übernommen.`,
+    );
+  }
+
+  async acceptBackgroundSeries(photos: readonly RelistBackgroundReplacement[]): Promise<void> {
+    const editor = this.backgroundEditor();
+    if (!editor) return;
+    const total = editor.seriesPhotos.length;
+    const usingExistingTitle =
+      !!editor.loadTitleReplacement &&
+      photos.every((photo) => photo.key !== editor.seriesPhotos[0]?.key);
+    const completed = photos.length + Number(usingExistingTitle);
+    const status =
+      completed === total
+        ? `KI-Hintergrund für alle ${total} Fotos übernommen.`
+        : `KI-Hintergrund für ${completed} von ${total} Fotos übernommen.`;
+    await this.saveBackgroundReplacements(photos, status);
+  }
+
+  private async saveBackgroundReplacements(
+    photos: readonly RelistBackgroundReplacement[],
+    status: string,
+  ): Promise<void> {
+    const editor = this.backgroundEditor();
+    if (!editor || !photos.length || this.savingBackgroundPhoto()) return;
     const generation = this.generation;
     const context = this.loadedContext;
+    const active = () => this.current(generation, context) && this.backgroundEditor() === editor;
+    const needsDigest = this.source()?.mode === 'relist';
     this.savingBackgroundPhoto.set(true);
     this.backgroundPhotoError.set(null);
     try {
-      const digest =
-        this.source()?.mode === 'relist' ? await vintedListingPhotoDigest(editor.source) : null;
-      if (!this.current(generation, context)) return;
-      const replacementId = await this.imageApi.uploadBackgroundReplacement(
-        editor.workspaceId,
-        photo,
-      );
-      if (!this.current(generation, context) || this.backgroundEditor() !== editor) return;
-      if (digest) this.backgroundSourceDigests.set(editor.photo.key, digest);
-      this.photoBackgroundReplacements.update((map) => ({
-        ...map,
-        [editor.photo.key]: replacementId,
-      }));
+      const replacements: Record<string, string> = {};
+      const digests = new Map<string, string>();
+      for (const { key, file, source } of photos) {
+        if (needsDigest) digests.set(key, await vintedListingPhotoDigest(source));
+        if (!active()) return;
+        let id = editor.uploadedFiles.get(file);
+        if (!id) {
+          id = await this.imageApi.uploadBackgroundReplacement(editor.workspaceId, file);
+          if (!active()) return;
+          editor.uploadedFiles.set(file, id);
+        }
+        replacements[key] = id;
+      }
+      for (const [key, digest] of digests) this.backgroundSourceDigests.set(key, digest);
+      this.photoBackgroundReplacements.update((map) => ({ ...map, ...replacements }));
       this.backgroundEditor.set(null);
-      this.backgroundPhotoStatus.set(`KI-Hintergrund für ${editor.photoLabel} übernommen.`);
+      this.backgroundPhotoStatus.set(status);
       this.focusBackgroundEditorOpener();
       this.markChanged();
     } catch (error) {
-      if (this.current(generation, context))
+      if (active())
         this.backgroundPhotoError.set(
           error instanceof Error
             ? error.message

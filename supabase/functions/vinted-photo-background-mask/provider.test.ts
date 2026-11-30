@@ -44,6 +44,7 @@ Deno.test(
           form.get('background'),
           action === 'extract-foreground' ? 'transparent' : 'opaque',
         );
+        assertEquals(form.getAll('image[]').length, 1);
         const photo = form.get('image[]') as File;
         assertEquals(photo.type, 'image/jpeg');
         assertEquals(new Uint8Array(await photo.arrayBuffer()), input.image);
@@ -57,6 +58,40 @@ Deno.test(
         ),
       );
     }
+  },
+);
+
+Deno.test(
+  'sendet das Original zuerst und das Titelbild ausschließlich als zweite Oberflächenreferenz',
+  async () => {
+    const photo = await new Image(1024, 1024).encodePNG();
+    const input = parseAutomaticEditInput(
+      'generate-background',
+      `data:image/png;base64,${encodeBase64(photo)}`,
+      '1024x1024',
+      'Marmor',
+      SAMPLE_JPEG_DATA_URI,
+    );
+    await generateEditedBackground('test', input, async (_url, request) => {
+      const form = request?.body as FormData;
+      const images = form.getAll('image[]') as File[];
+      assertEquals(
+        images.map((image) => [image.name, image.type]),
+        [
+          ['photo.png', 'image/png'],
+          ['background-reference.jpeg', 'image/jpeg'],
+        ],
+      );
+      assertEquals(new Uint8Array(await images[0]!.arrayBuffer()), photo);
+      assertEquals(
+        new Uint8Array(await images[1]!.arrayBuffer()),
+        parseImageDataUri(SAMPLE_JPEG_DATA_URI).bytes,
+      );
+      assertStringIncludes(String(form.get('prompt')), 'Edit only the first photograph');
+      assertStringIncludes(String(form.get('prompt')), 'background surface only');
+      assertEquals(form.has('mask'), false);
+      return Response.json({ data: [{ b64_json: encodeBase64(photo) }] });
+    });
   },
 );
 

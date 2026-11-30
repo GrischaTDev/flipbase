@@ -4,6 +4,7 @@ import { decodeBase64, hasPngSignature, parseImageDataUri } from './provider.ts'
 const OPENAI_IMAGE_EDIT_URL = 'https://api.openai.com/v1/images/edits';
 export const OPENAI_BACKGROUND_MODEL = 'gpt-image-2.5-sunburst';
 const SUPPORTED_SIZES = ['1024x1024', '1024x1536', '1536x1024'] as const;
+const MAX_REFERENCE_BYTES = 640 * 1024;
 
 type ImageEditSize = (typeof SUPPORTED_SIZES)[number];
 
@@ -12,6 +13,7 @@ export interface BackgroundEditInput {
   readonly image: Uint8Array;
   readonly mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
   readonly mask: Uint8Array | null;
+  readonly backgroundReference?: Uint8Array;
   readonly description: string;
   readonly size: ImageEditSize;
 }
@@ -72,6 +74,7 @@ export function parseAutomaticEditInput(
   imageDataUrl: string,
   requestedSize: unknown,
   backgroundPrompt: unknown,
+  backgroundReferenceDataUrl?: unknown,
 ): BackgroundEditInput {
   const size = SUPPORTED_SIZES.find((value) => value === requestedSize);
   const description = typeof backgroundPrompt === 'string' ? backgroundPrompt.trim() : '';
@@ -79,7 +82,27 @@ export function parseAutomaticEditInput(
     throw new Error('Ungueltige automatische Bildbearbeitung.');
   }
   const image = parseImageDataUri(imageDataUrl);
-  return { action, image: image.bytes, mimeType: image.mimeType, mask: null, description, size };
+  const input = {
+    action,
+    image: image.bytes,
+    mimeType: image.mimeType,
+    mask: null,
+    description,
+    size,
+  };
+  if (backgroundReferenceDataUrl === undefined) return input;
+  const prefix = 'data:image/jpeg;base64,';
+  if (
+    action !== 'generate-background' ||
+    typeof backgroundReferenceDataUrl !== 'string' ||
+    !backgroundReferenceDataUrl.startsWith(prefix) ||
+    backgroundReferenceDataUrl.length > prefix.length + 4 * Math.ceil(MAX_REFERENCE_BYTES / 3)
+  ) {
+    throw new Error('Ungültige Titelbildreferenz.');
+  }
+  const reference = parseImageDataUri(backgroundReferenceDataUrl);
+  if (reference.bytes.length > MAX_REFERENCE_BYTES) throw new Error('Titelbildreferenz zu groß.');
+  return { ...input, backgroundReference: reference.bytes };
 }
 
 export function isBackgroundEditResult(bytes: Uint8Array, input: BackgroundEditInput): boolean {
@@ -129,6 +152,12 @@ export function backgroundEditParameters(input: BackgroundEditInput) {
       ...parameters,
       background: 'opaque',
       prompt: [
+        ...(input.backgroundReference
+          ? [
+              'Edit only the first photograph. The second photograph is a reference for the background surface only. Reuse the same surface, matching its base colour, finish and distinctive markings such as veining, grain, folds or weave. Show the material at the scale, camera angle, focus and lighting of the first photograph, including in close-ups.',
+              'Never copy subjects, silhouettes, poses, labels, framing, props or shadows from the second photograph. The first photograph alone determines the item, framing and contact shadows.',
+            ]
+          : []),
         'Edit the supplied second-hand marketplace photograph. Automatically identify the item being sold and replace only its surrounding background. Preserve all items in a pair, attached tags, threads and loops. Preserve garment fibres and parts already cut off by the input frame.',
         'Keep the visible item colours, logos, letters, stitches, material texture, wear, tiny projections and gaps in exactly their original locations. Lock the camera, scale, perspective, rotation and crop. Do not reveal anything outside the source frame.',
         'Match the original lighting, surface grain, lens and focus. Use realistic contact shadows at points touching the new surface. The result should feel like an ordinary private sale photo without cutout halos, props, added text or studio effects.',
@@ -165,6 +194,13 @@ export async function generateEditedBackground(
     new Blob([new Uint8Array(input.image)], { type: input.mimeType }),
     `photo.${extension}`,
   );
+  if (input.backgroundReference) {
+    form.append(
+      'image[]',
+      new Blob([new Uint8Array(input.backgroundReference)], { type: 'image/jpeg' }),
+      'background-reference.jpeg',
+    );
+  }
   if (input.mask) {
     form.set('mask', new Blob([new Uint8Array(input.mask)], { type: 'image/png' }), 'mask.png');
   }

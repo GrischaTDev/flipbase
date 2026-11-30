@@ -1,6 +1,6 @@
 <app-modal-shell
   title="KI-Hintergrund"
-  [subtitle]="photoLabel()"
+  [subtitle]="allPhotos() ? 'Alle Fotos (' + seriesPhotos().length + ')' : photoLabel()"
   size="xl"
   [hasFooter]="false"
   (closed)="close()"
@@ -11,12 +11,12 @@
         variant="primary"
         [fullWidth]="true"
         [iconOnly]="iconOnly"
-        [icon]="result() ? icons.accepted : icons.generated"
+        [icon]="readyToAccept() ? icons.accepted : icons.generated"
         [ariaLabel]="primaryLabel()"
         [title]="primaryLabel()"
         [loading]="generating() || accepting()"
-        [disabled]="busy() || (!result() && !canGenerate())"
-        (clicked)="result() ? accept() : generate()"
+        [disabled]="busy() || (!readyToAccept() && !canGenerate())"
+        (clicked)="readyToAccept() ? accept() : generate()"
         >{{ primaryLabel() }}</app-button
       >
     </ng-template>
@@ -37,18 +37,22 @@
   <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
     <div class="flex min-w-0 flex-col gap-2">
       <div
-        class="grid grid-cols-3 gap-1 rounded-lg bg-fb-well p-1"
+        class="grid gap-1 rounded-lg bg-fb-well p-1"
+        [class.grid-cols-3]="!allPhotos()"
+        [class.grid-cols-2]="allPhotos()"
         role="group"
         aria-label="Bildansicht"
       >
-        <app-button
-          variant="segment"
-          size="slim"
-          [fullWidth]="true"
-          [ariaPressed]="view() === 'mask'"
-          (clicked)="view.set('mask')"
-          >Maske</app-button
-        >
+        @if (!allPhotos()) {
+          <app-button
+            variant="segment"
+            size="slim"
+            [fullWidth]="true"
+            [ariaPressed]="view() === 'mask'"
+            (clicked)="view.set('mask')"
+            >Maske</app-button
+          >
+        }
         <app-button
           variant="segment"
           size="slim"
@@ -96,18 +100,18 @@
               @if (originalUrl(); as url) {
                 <img
                   [src]="url"
-                  [alt]="'Originalfoto · ' + photoLabel()"
-                  [attr.aria-hidden]="view() === 'result' ? 'true' : null"
+                  [alt]="'Originalfoto · ' + displayedLabel()"
+                  [attr.aria-hidden]="view() === 'result' && result() ? 'true' : null"
                   draggable="false"
                   class="absolute inset-0 size-full object-contain"
                   (load)="loadOriginal($event)"
                   (error)="imageFailed()"
                 />
               }
-              @if (result(); as preview) {
+              @if (resultUrl(); as previewUrl) {
                 <img
-                  [src]="preview.url"
-                  [alt]="'Bearbeitetes Foto · ' + photoLabel()"
+                  [src]="previewUrl"
+                  [alt]="'Bearbeitetes Foto · ' + displayedLabel()"
                   [class.invisible]="view() !== 'result'"
                   class="pointer-events-none absolute inset-0 size-full object-contain"
                   draggable="false"
@@ -180,69 +184,125 @@
         <div class="pointer-events-none absolute inset-x-2 bottom-2 grid justify-items-center">
           <span
             role="status"
-            [class.sr-only]="!status() || !!error() || !!acceptError()"
+            [class.sr-only]="!status() || !!displayError()"
             class="rounded-md border border-fb-border-subtle bg-fb-surface px-2.5 py-1 text-center text-xs text-fb-text-secondary shadow-sm"
-            >{{ error() || acceptError() ? '' : status() }}</span
+            >{{ displayError() ? '' : status() }}</span
           >
           <span
             role="alert"
-            [class.sr-only]="!error() && !acceptError()"
-            class="rounded-md border border-fb-critical-border bg-fb-critical-surface px-2.5 py-1 text-center text-xs text-fb-critical shadow-sm"
-            >{{ acceptError() || error() }}</span
+            [class.sr-only]="!displayError()"
+            [attr.tabindex]="displayError() ? 0 : null"
+            class="pointer-events-auto max-h-24 overflow-auto overscroll-contain rounded-md border border-fb-critical-border bg-fb-critical-surface px-2.5 py-1 text-center text-xs whitespace-pre-line text-fb-critical shadow-sm"
+            >{{ displayError() }}</span
           >
         </div>
       </div>
     </div>
 
     <div class="flex min-w-0 flex-col gap-4">
+      @if (seriesPhotos().length > 1) {
+        <div
+          class="grid grid-cols-2 gap-1 rounded-lg bg-fb-well p-1"
+          role="group"
+          aria-label="Hintergrund anwenden auf"
+        >
+          <app-button
+            variant="segment"
+            size="slim"
+            [fullWidth]="true"
+            [ariaPressed]="!allPhotos()"
+            [disabled]="busy()"
+            (clicked)="selectScope(false)"
+            >Dieses Foto</app-button
+          >
+          <app-button
+            variant="segment"
+            size="slim"
+            [fullWidth]="true"
+            [ariaPressed]="allPhotos()"
+            [disabled]="busy()"
+            (clicked)="selectScope(true)"
+            >Alle Fotos</app-button
+          >
+        </div>
+      }
+      <app-custom-select
+        label="Hintergrundstil"
+        ariaLabel="Hintergrundstil"
+        [options]="styles()"
+        [value]="style()"
+        [disabled]="busy()"
+        (valueChange)="selectStyle($event)"
+      />
       <app-text-field
         label="Neuer Hintergrund"
         [maxLength]="240"
         [multiline]="2"
         [value]="background()"
-        [disabled]="busy()"
+        [disabled]="busy() || style() === 'title'"
         (valueChange)="updateBackground($event)"
       />
-      <div class="space-y-2" role="group" aria-label="Artikel manuell schützen">
-        <div class="flex flex-wrap gap-1">
-          <app-button
-            variant="segment"
-            [icon]="icons.paint"
-            [ariaPressed]="view() === 'mask' && brushMode() === 'paint'"
+      @if (allPhotos()) {
+        <app-custom-select
+          label="Vorschaufoto"
+          ariaLabel="Vorschaufoto"
+          placeholder="Foto auswählen"
+          [options]="seriesOptions()"
+          [value]="series.selectedKey() || null"
+          [disabled]="seriesOptions().length < 2 || accepting()"
+          (valueChange)="selectSeriesPhoto($event)"
+        />
+      } @else {
+        <div class="space-y-2" role="group" aria-label="Artikel manuell schützen">
+          <div class="flex flex-wrap gap-1">
+            <app-button
+              variant="segment"
+              [icon]="icons.paint"
+              [ariaPressed]="view() === 'mask' && brushMode() === 'paint'"
+              [disabled]="!sourceReady() || busy()"
+              (clicked)="selectBrush('paint')"
+              >Markieren</app-button
+            >
+            <app-button
+              variant="segment"
+              [icon]="icons.erase"
+              [ariaPressed]="view() === 'mask' && brushMode() === 'erase'"
+              [disabled]="!sourceReady() || busy()"
+              (clicked)="selectBrush('erase')"
+              >Radieren</app-button
+            >
+            <app-button
+              variant="ghost"
+              [icon]="icons.clear"
+              [iconOnly]="true"
+              [disabled]="!marked() || busy()"
+              ariaLabel="Markierung löschen"
+              title="Markierung löschen"
+              (clicked)="clearMask()"
+            />
+          </div>
+          <app-custom-select
+            label="Pinselgröße"
+            ariaLabel="Pinselgröße"
+            [options]="sizes"
+            [value]="brushSize()"
             [disabled]="!sourceReady() || busy()"
-            (clicked)="selectBrush('paint')"
-            >Markieren</app-button
-          >
-          <app-button
-            variant="segment"
-            [icon]="icons.erase"
-            [ariaPressed]="view() === 'mask' && brushMode() === 'erase'"
-            [disabled]="!sourceReady() || busy()"
-            (clicked)="selectBrush('erase')"
-            >Radieren</app-button
-          >
-          <app-button
-            variant="ghost"
-            [icon]="icons.clear"
-            [iconOnly]="true"
-            [disabled]="!marked() || busy()"
-            ariaLabel="Markierung löschen"
-            title="Markierung löschen"
-            (clicked)="clearMask()"
+            (valueChange)="brushSize.set($event ?? 'medium')"
           />
         </div>
-        <app-custom-select
-          label="Pinselgröße"
-          ariaLabel="Pinselgröße"
-          [options]="sizes"
-          [value]="brushSize()"
-          [disabled]="!sourceReady() || busy()"
-          (valueChange)="brushSize.set($event ?? 'medium')"
-        />
-      </div>
+      }
       <app-button [fullWidth]="true" [disabled]="!result() || busy()" (clicked)="discardResult()"
         >Vorschau verwerfen</app-button
       >
+      @if (allPhotos()) {
+        <div class="min-h-7 pointer-coarse:min-h-11">
+          @if (partialAcceptLabel(); as label) {
+            <app-button [fullWidth]="true" [disabled]="busy()" (clicked)="acceptFinishedPhotos()">{{
+              label
+            }}</app-button>
+          }
+        </div>
+      }
     </div>
   </div>
 </app-modal-shell>

@@ -1,0 +1,93 @@
+import { computed, signal } from '@angular/core';
+import type {
+  RelistBackgroundPhoto,
+  RelistBackgroundReplacement,
+} from '../../models/relist-photo-background-style';
+import {
+  RelistPhotoSeriesUnavailableError,
+  VintedPhotoBackgroundEditService,
+} from '../../services/vinted-photo-background-edit.service';
+
+export class RelistPhotoBackgroundSeries {
+  readonly results = signal<readonly RelistBackgroundReplacement[]>([]);
+  readonly selectedKey = signal('');
+  readonly selected = computed(() =>
+    this.results().find((item) => item.key === this.selectedKey()),
+  );
+  readonly progress = signal('');
+  readonly failure = signal('');
+
+  setTitle(result: RelistBackgroundReplacement): void {
+    this.results.set([result]);
+    this.selectedKey.set(result.key);
+  }
+
+  clear(): void {
+    this.results.set([]);
+    this.selectedKey.set('');
+    this.failure.set('');
+    this.progress.set('');
+  }
+
+  async generate(
+    photos: readonly RelistBackgroundPhoto[],
+    workspaceId: string,
+    background: string,
+    editor: VintedPhotoBackgroundEditService,
+    signal: AbortSignal,
+    loadTitleReplacement?: () => Promise<Blob>,
+  ): Promise<void> {
+    const title = photos[0];
+    if (!title) return;
+    const errors: string[] = [];
+    this.failure.set('');
+    let reference = this.results().find((item) => item.key === title.key)?.file;
+    try {
+      for (const [index, photo] of photos.entries()) {
+        if (signal.aborted) return;
+        if (this.results().some((item) => item.key === photo.key)) continue;
+        const position = `${photo.label} (${index + 1}/${photos.length})`;
+        try {
+          this.progress.set(`${position} · Original wird geladen …`);
+          const source = await photo.loadOriginal();
+          signal.throwIfAborted();
+          if (index === 0 && loadTitleReplacement) {
+            reference = await loadTitleReplacement();
+            signal.throwIfAborted();
+            this.setTitle({ key: photo.key, source, file: reference });
+            continue;
+          }
+          this.progress.set(`${position} · Artikel wird erkannt …`);
+          const file = await editor.generateAutomatically(
+            workspaceId,
+            source,
+            background,
+            signal,
+            () => {
+              if (!signal.aborted) this.progress.set(`${position} · Hintergrund wird erstellt …`);
+            },
+            reference,
+          );
+          signal.throwIfAborted();
+          if (index === 0) {
+            reference = file;
+            this.setTitle({ key: photo.key, source, file });
+          } else {
+            this.results.update((current) => [...current, { key: photo.key, source, file }]);
+          }
+        } catch (error) {
+          if (signal.aborted) return;
+          const reason =
+            error instanceof Error
+              ? error.message
+              : 'Der Hintergrund konnte nicht erstellt werden.';
+          errors.push(`${photo.label}: ${reason}`);
+          if (index === 0 || error instanceof RelistPhotoSeriesUnavailableError) break;
+        }
+      }
+      this.failure.set(errors.join('\n'));
+    } finally {
+      if (!signal.aborted) this.progress.set('');
+    }
+  }
+}

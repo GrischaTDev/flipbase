@@ -29,7 +29,14 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
+import {
+  relistBackgroundStyles,
+  type RelistBackgroundPhoto,
+  type RelistBackgroundReplacement,
+  type RelistBackgroundStyle,
+} from '../../models/relist-photo-background-style';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
+import { RelistPhotoBackgroundSeries } from './relist-photo-background-series';
 
 interface MaskPoint {
   x: number;
@@ -39,6 +46,12 @@ type BrushSize = 'fine' | 'medium' | 'wide';
 type BrushMode = 'paint' | 'erase';
 type PhotoView = 'mask' | 'original' | 'result';
 type GenerationPhase = 'extracting' | 'generating';
+type BackgroundSelection = RelistBackgroundStyle | 'title';
+const titleStyle = {
+  value: 'title' as const,
+  label: 'Vom Titelbild',
+  description: 'Untergrund, Farbe und Struktur vom Titelbild übernehmen',
+};
 
 const MAX_MASK_EDGE = 1600;
 const MARK_COLOR = '#fcc601';
@@ -65,10 +78,14 @@ const KEY_DIRECTIONS: Record<string, readonly [number, number]> = {
 export class RelistPhotoBackgroundEditorComponent {
   readonly source = input.required<Blob>();
   readonly photoLabel = input.required<string>();
+  readonly photoKey = input('');
+  readonly seriesPhotos = input<readonly RelistBackgroundPhoto[]>([]);
+  readonly loadTitleReplacement = input<(() => Promise<Blob>) | undefined>();
   readonly workspaceId = input.required<string>();
   readonly accepting = input(false);
   readonly acceptError = input<string | null>(null);
   readonly accepted = output<Blob>();
+  readonly seriesAccepted = output<readonly RelistBackgroundReplacement[]>();
   readonly previewDiscarded = output<void>();
   readonly dismissed = output<void>();
 
@@ -87,11 +104,47 @@ export class RelistPhotoBackgroundEditorComponent {
     { value: 'medium' as const, label: 'Mittel' },
     { value: 'wide' as const, label: 'Breit' },
   ];
-  protected readonly background = signal(
-    'Schlichter, matter Untergrund passend zum vorhandenen Licht',
+  protected readonly styles = computed(() =>
+    this.allPhotos() && this.loadTitleReplacement()
+      ? [titleStyle, ...relistBackgroundStyles]
+      : relistBackgroundStyles,
+  );
+  private readonly singleStyle = signal<RelistBackgroundStyle>('natural');
+  private readonly useSavedTitle = signal(false);
+  private seriesOpened = false;
+  private styleChosen = false;
+  protected readonly style = computed<BackgroundSelection>(() =>
+    this.allPhotos() && this.useSavedTitle() ? 'title' : this.singleStyle(),
+  );
+  private readonly customDescription = signal('');
+  protected readonly background = computed(
+    () =>
+      this.styles().find((style) => style.value === this.style())?.description ||
+      this.customDescription(),
+  );
+  protected readonly allPhotos = signal(false);
+  protected readonly series = new RelistPhotoBackgroundSeries();
+  protected readonly seriesOptions = computed(() => {
+    const completed = new Set(this.series.results().map((result) => result.key));
+    return this.seriesPhotos()
+      .filter((photo) => completed.has(photo.key))
+      .map((photo) => ({ value: photo.key, label: photo.label }));
+  });
+  protected readonly displayedLabel = computed(
+    () =>
+      (this.allPhotos() &&
+        this.seriesOptions().find((photo) => photo.value === this.series.selectedKey())?.label) ||
+      this.photoLabel(),
+  );
+  private readonly displayedSource = computed(
+    () => (this.allPhotos() && this.series.selected()?.source) || this.source(),
   );
   protected readonly originalUrl = signal('');
-  protected readonly result = signal<{ file: Blob; url: string } | null>(null);
+  private readonly singleResult = signal<Blob | null>(null);
+  protected readonly result = computed(() =>
+    this.allPhotos() ? this.series.selected()?.file : this.singleResult(),
+  );
+  protected readonly resultUrl = signal('');
   protected readonly view = signal<PhotoView>('original');
   protected readonly brushMode = signal<BrushMode>('paint');
   protected readonly brushSize = signal<BrushSize>('medium');
@@ -122,10 +175,45 @@ export class RelistPhotoBackgroundEditorComponent {
   protected readonly unmarked = signal(true);
   protected readonly busy = computed(() => this.generating() || this.accepting());
   protected readonly canGenerate = computed(
-    () => this.sourceReady() && this.unmarked() && !!this.background().trim(),
+    () =>
+      (this.allPhotos() || (this.sourceReady() && this.unmarked())) && !!this.background().trim(),
   );
-  protected readonly primaryLabel = computed(() => (this.result() ? 'Übernehmen' : 'Erstellen'));
+  protected readonly readyToAccept = computed(() =>
+    this.allPhotos()
+      ? this.seriesPhotos().length > 0 &&
+        this.series.results().length === this.seriesPhotos().length
+      : !!this.singleResult(),
+  );
+  private readonly seriesReplacements = computed(() => {
+    const results = new Map(this.series.results().map((photo) => [photo.key, photo]));
+    const photos = this.useSavedTitle() ? this.seriesPhotos().slice(1) : this.seriesPhotos();
+    return photos.flatMap(({ key }) => results.get(key) ?? []);
+  });
+  protected readonly partialAcceptLabel = computed(() => {
+    if (!this.allPhotos() || !this.series.failure()) return '';
+    const count = this.seriesReplacements().length;
+    if (count === 1) return '1 fertiges Foto übernehmen';
+    return count ? `${count} fertige Fotos übernehmen` : '';
+  });
+  protected readonly primaryLabel = computed(() => {
+    if (this.readyToAccept()) return 'Übernehmen';
+    if (this.allPhotos() && this.series.failure()) return 'Wiederholen';
+    return 'Erstellen';
+  });
+  protected readonly displayError = computed(
+    () =>
+      this.acceptError() ||
+      this.error() ||
+      (this.allPhotos() && !this.accepting() && this.series.failure()) ||
+      '',
+  );
   protected readonly status = computed(() => {
+    if (this.allPhotos()) {
+      if (this.accepting()) return 'Fotos werden übernommen …';
+      if (this.generating()) return this.series.progress();
+      const count = this.series.results().length;
+      return count ? `${count} von ${this.seriesPhotos().length} Vorschauen erstellt` : '';
+    }
     if (this.accepting()) return 'Bild wird übernommen …';
     if (this.generationPhase() === 'extracting') return 'Artikel wird erkannt …';
     if (this.generating()) return 'Hintergrund wird erstellt …';
@@ -143,25 +231,43 @@ export class RelistPhotoBackgroundEditorComponent {
   private generation: AbortController | null = null;
 
   constructor() {
-    effect((onCleanup) => {
-      const url = URL.createObjectURL(this.source());
+    effect(() => {
+      this.source();
+      this.seriesPhotos();
       untracked(() => {
         this.stopGeneration();
         this.removeResult();
         this.view.set('original');
+        this.allPhotos.set(false);
+        this.seriesOpened = false;
+        this.styleChosen = false;
+        this.singleStyle.set('natural');
+        this.customDescription.set('');
+        this.useSavedTitle.set(false);
+        this.error.set('');
+      });
+    });
+    effect((onCleanup) => {
+      const url = URL.createObjectURL(this.displayedSource());
+      untracked(() => {
         this.sourceReady.set(false);
         this.marked.set(false);
         this.unmarked.set(true);
-        this.error.set('');
+        this.zoomed.set(false);
+        this.panning.set(false);
       });
       this.originalUrl.set(url);
       onCleanup(() => URL.revokeObjectURL(url));
     });
-    this.destroyRef.onDestroy(() => {
-      this.generation?.abort();
-      const result = this.result();
-      if (result) URL.revokeObjectURL(result.url);
+    effect((onCleanup) => {
+      const file = this.result();
+      const url = file ? URL.createObjectURL(file) : '';
+      this.resultUrl.set(url);
+      onCleanup(() => {
+        if (url) URL.revokeObjectURL(url);
+      });
     });
+    this.destroyRef.onDestroy(() => this.generation?.abort());
   }
 
   protected loadOriginal(event: Event): void {
@@ -182,8 +288,47 @@ export class RelistPhotoBackgroundEditorComponent {
   }
 
   protected updateBackground(value: string): void {
-    this.background.set(value);
+    if (this.background() === value) return;
+    this.styleChosen = true;
+    this.customDescription.set(value);
+    this.useSavedTitle.set(false);
+    this.singleStyle.set('custom');
     this.discardResult();
+  }
+
+  protected selectStyle(value: BackgroundSelection | null): void {
+    if (!value) return;
+    this.styleChosen = true;
+    if (this.style() === value) return;
+    this.useSavedTitle.set(value === 'title');
+    if (value !== 'title') this.singleStyle.set(value);
+    this.discardResult();
+  }
+
+  protected selectScope(all: boolean): void {
+    if (this.busy() || this.allPhotos() === all) return;
+    if (all) {
+      const title = this.seriesPhotos()[0];
+      const file = this.singleResult();
+      if (title?.key === this.photoKey() && file && this.series.results()[0]?.file !== file) {
+        this.useSavedTitle.set(false);
+        this.series.clear();
+        this.series.setTitle({ key: title.key, source: this.source(), file });
+      } else if (!this.seriesOpened && !this.styleChosen) {
+        this.useSavedTitle.set(!!this.loadTitleReplacement());
+      }
+      this.seriesOpened = true;
+    }
+    this.allPhotos.set(all);
+    this.view.set(this.result() ? 'result' : 'original');
+    this.error.set('');
+    this.previewDiscarded.emit();
+  }
+
+  protected selectSeriesPhoto(key: string | null): void {
+    if (!key) return;
+    this.series.selectedKey.set(key);
+    this.view.set('result');
     this.error.set('');
   }
 
@@ -306,16 +451,29 @@ export class RelistPhotoBackgroundEditorComponent {
   }
 
   protected async generate(): Promise<void> {
-    if (!this.canGenerate() || this.busy() || this.drawPointer || this.result()) return;
+    if (!this.canGenerate() || this.busy() || this.drawPointer || this.readyToAccept()) return;
     const controller = new AbortController();
-    const manual = this.marked();
+    const manual = !this.allPhotos() && this.marked();
     const workspaceId = this.workspaceId();
     const source = this.source();
     const background = this.background().trim();
     this.generation = controller;
     this.generationPhase.set(manual ? 'generating' : 'extracting');
     this.error.set('');
+    if (this.acceptError()) this.previewDiscarded.emit();
     try {
+      if (this.allPhotos()) {
+        if (!this.series.selected()) this.view.set('result');
+        await this.series.generate(
+          this.seriesPhotos(),
+          workspaceId,
+          background,
+          this.editor,
+          controller.signal,
+          this.useSavedTitle() ? this.loadTitleReplacement() : undefined,
+        );
+        return;
+      }
       const file = manual
         ? await this.editor.generate(
             workspaceId,
@@ -334,7 +492,7 @@ export class RelistPhotoBackgroundEditorComponent {
             },
           );
       if (!controller.signal.aborted) {
-        this.result.set({ file, url: URL.createObjectURL(file) });
+        this.singleResult.set(file);
         this.view.set('result');
       }
     } catch (error) {
@@ -352,8 +510,18 @@ export class RelistPhotoBackgroundEditorComponent {
   }
 
   protected accept(): void {
-    const result = this.result();
-    if (result && !this.accepting()) this.accepted.emit(result.file);
+    if (!this.readyToAccept() || this.busy()) return;
+    if (this.allPhotos()) {
+      this.seriesAccepted.emit(this.seriesReplacements());
+    } else {
+      const file = this.singleResult();
+      if (file) this.accepted.emit(file);
+    }
+  }
+
+  protected acceptFinishedPhotos(): void {
+    if (this.partialAcceptLabel() && !this.busy())
+      this.seriesAccepted.emit(this.seriesReplacements());
   }
 
   protected close(): void {
@@ -363,15 +531,16 @@ export class RelistPhotoBackgroundEditorComponent {
   }
 
   protected discardResult(): void {
-    if (this.removeResult()) this.view.set(this.marked() ? 'mask' : 'original');
+    if (this.removeResult())
+      this.view.set(!this.allPhotos() && this.marked() ? 'mask' : 'original');
     this.error.set('');
   }
 
   private removeResult(): boolean {
-    const result = this.result();
-    if (!result) return false;
-    URL.revokeObjectURL(result.url);
-    this.result.set(null);
+    const hasPreview = !!this.singleResult() || !!this.series.results().length;
+    this.series.clear();
+    this.singleResult.set(null);
+    if (!hasPreview) return false;
     this.previewDiscarded.emit();
     return true;
   }

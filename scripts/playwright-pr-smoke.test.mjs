@@ -61,8 +61,11 @@ async function listTests(config, selectionArguments = [], environment = {}) {
 
 const keys = (entries) => entries.map((entry) => JSON.stringify(entry)).sort();
 
-async function listPlan(paths, selectionArguments = [], files = sources) {
-  const plan = selectAffectedTests(paths, files);
+function listPlan(paths, files = sources) {
+  return listPlannedTests(selectAffectedTests(paths, files));
+}
+
+async function listPlannedTests(plan, selectionArguments = []) {
   const selectedProject = selectionArguments
     .find((argument) => argument.startsWith('--project='))
     ?.slice('--project='.length);
@@ -308,8 +311,8 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 46);
-  assert.equal(selected.length, 27);
+  assert.equal(complete.selected.length, 47);
+  assert.equal(selected.length, 28);
   const completeKeys = new Set(keys(complete.selected));
   assert.ok(keys(selected).every((key) => completeKeys.has(key)));
   assert.ok(selected.some(([, title]) => title.includes('Großansicht behält den Tastaturfokus')));
@@ -332,6 +335,7 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
     'Relisten und Vorlage bewahren Originale und übernehmen vollständige Daten bei 1440px dark',
     'Inserat löschen wahrt Bestätigung und zeigt den Fortschritt bei 390px light',
     'Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzögerten Veröffentlichung',
+    'KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederholt nur das fehlgeschlagene Foto',
   ])
     assert.equal(selected.filter(([, actual]) => actual.includes(title)).length, 1, title);
   for (const width of [390, 1440])
@@ -461,7 +465,10 @@ for (const { name, paths, full } of [
     }
     const grouped = [];
     for (const { project, shard } of buildBrowserMatrix(plan)) {
-      const { selected } = await listPlan(paths, ['--project=' + project, '--shard=' + shard]);
+      const { selected } = await listPlannedTests(plan, [
+        '--project=' + project,
+        '--shard=' + shard,
+      ]);
       assert.ok(selected.length > 0, project + ' ' + shard);
       // Auch 219 gezielte Fachfälle überschritten in CI das 30-Minuten-Budget.
       // Beide Referenzpläne brauchen Reserve und müssen alle Fälle erhalten.
@@ -607,14 +614,13 @@ test('Kernüberschneidung erzeugt keine leeren Fachprojekte oder Teilgruppen', a
       'src/app/features/purchases/purchases.component.html',
     ],
   ]) {
-    const complete = await listPlan(paths, [], sourcesWithAudit);
+    const complete = await listPlan(paths, sourcesWithAudit);
     const grouped = [];
     for (const { project, shard } of buildBrowserMatrix(complete.plan)) {
-      const { selected } = await listPlan(
-        paths,
-        ['--project=' + project, '--shard=' + shard],
-        sourcesWithAudit,
-      );
+      const { selected } = await listPlannedTests(complete.plan, [
+        '--project=' + project,
+        '--shard=' + shard,
+      ]);
       assert.ok(selected.length > 0, project + ' ' + shard);
       grouped.push(...selected);
     }
@@ -655,7 +661,7 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Archivkopien, importierte Verkäufe, der Sprung zum gespeicherten Versandschein und die Kopie
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 80);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 81);
   assert.ok(
     complete.selected.some(([, title]) => title.includes('behält Alle Konten beim Wechsel')),
   );
@@ -704,7 +710,10 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   );
   const grouped = [];
   for (const { project, shard } of matrix) {
-    const { selected } = await listPlan(paths, [`--project=${project}`, `--shard=${shard}`]);
+    const { selected } = await listPlannedTests(complete.plan, [
+      `--project=${project}`,
+      `--shard=${shard}`,
+    ]);
     assert.ok(selected.length > 0, `${project} ${shard}`);
     grouped.push(...selected);
   }

@@ -5,7 +5,10 @@ import {
   assertAutomaticRelistPhotoSupport,
   composeAutomaticRelistPhoto,
 } from './automatic-relist-photo-composite';
-import { VintedPhotoBackgroundEditService } from './vinted-photo-background-edit.service';
+import {
+  RelistPhotoSeriesUnavailableError,
+  VintedPhotoBackgroundEditService,
+} from './vinted-photo-background-edit.service';
 
 vi.mock('./automatic-relist-photo-composite', () => ({
   assertAutomaticRelistPhotoSupport: vi.fn(),
@@ -186,6 +189,102 @@ describe('VintedPhotoBackgroundEditService', () => {
     });
     expect(vi.mocked(composeAutomaticRelistPhoto).mock.calls[0]?.[0]).toBe(original);
   });
+
+  it('verwendet das kompakte Titelbild bei jedem Folgefoto nur für den Hintergrund', async () => {
+    const cover = new Blob(['confirmed-title'], { type: 'image/png' });
+    const coverBitmap = bitmap(2048, 1536);
+    decode
+      .mockReset()
+      .mockImplementation(async (image: Blob) =>
+        image === cover ? coverBitmap : image === original ? bitmap(533, 800) : bitmap(2, 1),
+      );
+    const sizes: number[][] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
+      this: HTMLCanvasElement,
+      callback: BlobCallback,
+      type?: string,
+    ) {
+      expect(type).toBe('image/jpeg');
+      sizes.push([this.width, this.height]);
+      callback(
+        new Blob([sizes.length === 1 ? new Uint8Array(640 * 1024 + 1) : 'title-reference'], {
+          type,
+        }),
+      );
+    });
+    invoke.mockResolvedValue(providerResponse('image'));
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await service.generateAutomatically(
+        workspaceId,
+        original,
+        background,
+        undefined,
+        undefined,
+        cover,
+      );
+    }
+    expect(sizes).toEqual([
+      [768, 576],
+      [614, 461],
+    ]);
+    expect(coverBitmap.close).toHaveBeenCalledOnce();
+    expect(invoke.mock.calls.map((call) => call[1].body.action)).toEqual([
+      'extract-foreground',
+      'generate-series-background',
+      'extract-foreground',
+      'generate-series-background',
+    ]);
+    expect(invoke.mock.calls.map((call) => call[1].body.backgroundReferenceDataUrl)).toEqual([
+      undefined,
+      `data:image/jpeg;base64,${btoa('title-reference')}`,
+      undefined,
+      `data:image/jpeg;base64,${btoa('title-reference')}`,
+    ]);
+    for (const call of invoke.mock.calls) {
+      expect(call[1].body.imageDataUrl).toEqual(`data:image/webp;base64,${btoa('original-webp')}`);
+    }
+    for (const call of vi.mocked(composeAutomaticRelistPhoto).mock.calls)
+      expect(call[0]).toBe(original);
+  });
+
+  it('pausiert die Serie, wenn eine ältere Edge-Funktion den Serienauftrag nicht kennt', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) =>
+      callback(new Blob(['title-reference'], { type: 'image/jpeg' })),
+    );
+    invoke.mockResolvedValueOnce(providerResponse('cutout')).mockResolvedValueOnce({
+      error: { context: Response.json({ error: 'invalid_input' }, { status: 400 }) },
+    });
+    await expect(
+      service.generateAutomatically(
+        workspaceId,
+        original,
+        background,
+        undefined,
+        undefined,
+        result,
+      ),
+    ).rejects.toBeInstanceOf(RelistPhotoSeriesUnavailableError);
+    expect(composeAutomaticRelistPhoto).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['mask_limit', 429, true],
+    ['not_configured', 503, true],
+    ['forbidden', 403, true],
+    ['foreground_uncertain', 422, false],
+    ['provider_rejected', 502, false],
+  ] as const)(
+    'unterscheidet den Fehler %s für die Fortsetzung der Serie',
+    async (code, status, blocksSeries) => {
+      invoke.mockResolvedValue({ error: { context: Response.json({ error: code }, { status }) } });
+      const failure: unknown = await service
+        .generateAutomatically(workspaceId, original, background)
+        .catch((error) => error);
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure instanceof RelistPhotoSeriesUnavailableError).toBe(blocksSeries);
+    },
+  );
 
   it.each([
     { width: 400, height: 300, x: 85, y: 0, fittedWidth: 1365, fittedHeight: 1024 },
