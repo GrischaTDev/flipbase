@@ -836,6 +836,11 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
           textState: 'loaded',
           price: 30,
           currency: 'EUR',
+          metrics: {
+            views: 10 + index * 16,
+            favorites: 6,
+            observedAt: `2026-10-02T12:${30 + index * 5}:00Z`,
+          },
         },
         conversation: {
           ...scope,
@@ -857,6 +862,30 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
       };
     });
     const pageOf = (items: readonly object[]) => ({ items, total: items.length, nextCursor: null });
+    await page.route('**/rest/v1/rpc/marketplace_read_listing_metric_changes', (route) => {
+      const body = route.request().postDataJSON();
+      const index = accountEntries.findIndex(
+        ({ scope }) => scope.connectionId === body.p_connection_id,
+      );
+      expect(index).toBeGreaterThanOrEqual(0);
+      const entry = accountEntries[index].publication;
+      const isWeek = body.p_period_minutes === 10080;
+      return route.fulfill({
+        json: {
+          ...accountEntries[index].scope,
+          periodMinutes: body.p_period_minutes,
+          items: [
+            {
+              entryId: entry.id,
+              observedAt: entry.metrics.observedAt,
+              baselineAt: '2026-10-01T11:00:00Z',
+              views: (index === 0 ? 2 : 6) + (isWeek ? 1 : 0),
+              favorites: index + 1,
+            },
+          ],
+        },
+      });
+    });
     await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) => {
       const account = accountEntries.find(
         ({ scope }) => scope.connectionId === route.request().postDataJSON()['p_connection_id'],
@@ -947,6 +976,11 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
     await page.goto('/marketplaces/vinted/listings');
     const view = page.getByRole('combobox', { name: 'Vinted-Konto auswählen', exact: true });
     await expect(view).toHaveText('Testkonto A');
+    const period = page.getByRole('combobox', { name: 'Zeitraum für Inseratänderungen' });
+    await expect(period).toHaveText('Tag');
+    await expect(page.locator('[data-listing-row] [data-metric-increase="views"]')).toContainText(
+      '+2',
+    );
     await view.click();
     photoSourcesPending = true;
     await page.getByRole('option', { name: 'Alle Konten', exact: true }).click();
@@ -966,6 +1000,19 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
     const listingB = listings.filter({ hasText: 'Testkonto B' });
     await expect(listingB.getByText('Testkonto B', { exact: true })).toBeVisible();
     await expect(listingB).toContainText('Vintage-Pullover');
+    await expect(listingA.locator('[data-metric-increase="views"]')).toContainText('+2');
+    await expect(listingB.locator('[data-metric-increase="views"]')).toContainText('+6');
+    await expect(listingA.locator('[data-metric-increase="favorites"]')).toContainText('+1');
+    await expect(listingB.locator('[data-metric-increase="favorites"]')).toContainText('+2');
+    await period.click();
+    await page.getByRole('option', { name: 'Woche', exact: true }).click();
+    await expect(listingA.locator('[data-metric-increase="views"]')).toContainText('+3');
+    await expect(listingB.locator('[data-metric-increase="views"]')).toContainText('+7');
+    await page.reload();
+    await expect(view).toHaveText('Alle Konten');
+    await expect(period).toHaveText('Woche');
+    await expect(listingA.locator('[data-metric-increase="views"]')).toContainText('+3');
+    await expect(listingB.locator('[data-metric-increase="views"]')).toContainText('+7');
     const listingBLink = listingB.getByRole('link', { name: /Vintage-Pullover/ });
     await expect(listingBLink).toHaveAttribute(
       'href',

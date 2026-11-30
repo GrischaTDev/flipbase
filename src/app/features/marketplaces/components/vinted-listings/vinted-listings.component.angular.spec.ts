@@ -94,7 +94,13 @@ function setup(connectionId: string) {
       MarketplaceListingStatisticsStore,
       {
         provide: MarketplaceApiService,
-        useValue: { readListingStatistics: vi.fn(), readVintedList, readPublication },
+        useValue: {
+          readListingStatistics: vi.fn<MarketplaceApiService['readListingStatistics']>(
+            async (scope, periodMinutes) => ({ ...scope, periodMinutes, items: [] }),
+          ),
+          readVintedList,
+          readPublication,
+        },
       },
       { provide: MarketplaceAccountStore, useValue: store },
       { provide: VintedFavoriteMessageApiService, useValue: favoriteMessages },

@@ -453,6 +453,13 @@ export class VintedListingsComponent {
   );
 
   constructor() {
+    this.statistics.connect(() => this.page()?.items ?? []);
+    effect((onCleanup) => {
+      const error = this.statistics.error();
+      if (!error) return;
+      const notice = untracked(() => this.toast.error(error));
+      onCleanup(() => this.toast.dismiss(notice));
+    });
     effect(() => {
       if (this.accountList.showAllAccounts() && this.plans.combinedPublicationRevision())
         untracked(() => void this.accountList.refresh());

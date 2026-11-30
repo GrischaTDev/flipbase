@@ -958,8 +958,9 @@ for (const width of [320, 390, 834, 1440]) {
       await expect(cards.first()).toContainText('29,90');
       await expect(cards.first().locator('app-vinted-listing-metrics').first()).toBeVisible();
       await expect(cards.first().getByText('Gepusht', { exact: true })).toBeVisible();
-      await expect(cards.first().locator('[data-metric-increase="favorites"]')).toContainText('+3');
+      await expect(cards.first().locator('[data-metric-increase="favorites"]')).toContainText('+6');
       const periodSelect = page.getByRole('combobox', { name: 'Zeitraum für Inseratänderungen' });
+      await expect(periodSelect).toHaveText('Tag');
       for (const comparison of [...comparisons.slice(1), ...comparisons.slice(0, 1)]) {
         await periodSelect.click();
         await page.getByRole('option', { name: new RegExp('^' + comparison.label) }).click();
