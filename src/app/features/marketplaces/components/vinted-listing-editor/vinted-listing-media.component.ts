@@ -14,6 +14,7 @@ import { vintedDraftImageError } from '../../services/vinted-listing-image.servi
 export class VintedListingMediaComponent {
   readonly images = input<readonly ListingImageDraft[]>([]);
   readonly disabled = input(false);
+  readonly readCropFile = input<((image: ListingImageDraft) => Promise<File>) | null>(null);
   readonly imagesChange = output<readonly ListingImageDraft[]>();
   readonly editingChange = output<boolean>();
   readonly validateFile = vintedDraftImageError;
@@ -29,6 +30,16 @@ export class VintedListingMediaComponent {
       fileName: image.fileName,
     })),
   );
+  readonly cropFileReader = computed(() => {
+    const read = this.readCropFile();
+    return read
+      ? (image: ProductImageDraft) => {
+          const listingImage = this.images().find(({ key }) => key === image.key);
+          if (!listingImage) throw new Error('Das Foto wurde aus der Galerie entfernt.');
+          return read(listingImage);
+        }
+      : null;
+  });
   change(images: readonly ProductImageDraft[]): void {
     this.imagesChange.emit(
       images.map((image) => {

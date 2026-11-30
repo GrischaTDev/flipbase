@@ -257,7 +257,7 @@
             plan ? 'Planung für ' + entry.title + ' bearbeiten' : entry.title + ' relisten'
           "
           ariaHaspopup="dialog"
-          (clicked)="plan ? editPlan(entry, plan) : openEditor(entry, 'relist')"
+          (clicked)="plan ? editPlan(entry, plan) : openRelisting(entry)"
         />
       }
       <app-button
@@ -269,8 +269,7 @@
         [disabled]="actionsBlocked(entry)"
         title="Als Vorlage für neues Inserat verwenden"
         [ariaLabel]="entry.title + ' als Vorlage für neues Inserat verwenden'"
-        ariaHaspopup="dialog"
-        (clicked)="openEditor(entry, 'template')"
+        (clicked)="openTemplate(entry)"
       />
       @if (plan && canDiscardFailedRelisting(plan.job)) {
         <app-button
@@ -366,47 +365,20 @@
 }
 @if (editorSource(); as source) {
   <app-modal-shell
-    [title]="
-      (source.mode === 'relist' ? 'Artikel relisten' : 'Als Vorlage für neues Inserat verwenden') +
-      listingAccountSuffix(source.entry.connectionId)
-    "
-    [size]="source.mode === 'relist' ? '2xl' : 'full'"
+    [title]="'Artikel relisten' + listingAccountSuffix(source.entry.connectionId)"
+    size="2xl"
     [hasFooter]="!editor.publication()"
     (closed)="editor.cancel()"
   >
     <div modal-footer class="flex flex-wrap items-center justify-end gap-2">
-      @if (source.mode === 'relist') {
-        <app-button
-          variant="primary"
-          data-review-opener
-          [disabled]="!editor.canStartPublication() || editor.preparingPhotos()"
-          [loading]="editor.saving() || editor.preparingPhotos() || editor.preparingSource()"
-          (clicked)="editor.submitRelisting()"
-          >Relisten</app-button
-        >
-      } @else {
-        <span aria-live="polite" class="text-xs text-fb-text-secondary">{{ editor.status() }}</span>
-        <app-button
-          variant="secondary"
-          [disabled]="!editor.canSave()"
-          [loading]="editor.saving()"
-          (clicked)="editor.save()"
-          >Entwurf speichern</app-button
-        >
-        <app-button
-          variant="secondary"
-          [disabled]="!editor.canStartPublication()"
-          (clicked)="editor.openSchedule()"
-          >Veröffentlichung planen</app-button
-        >
-        <app-button
-          variant="primary"
-          data-review-opener
-          [disabled]="!editor.canStartPublication()"
-          (clicked)="editor.publishNow()"
-          >Jetzt veröffentlichen</app-button
-        >
-      }
+      <app-button
+        variant="primary"
+        data-review-opener
+        [disabled]="!editor.canStartPublication() || editor.preparingPhotos()"
+        [loading]="editor.saving() || editor.preparingPhotos() || editor.preparingSource()"
+        (clicked)="editor.submitRelisting()"
+        >Relisten</app-button
+      >
     </div>
     <app-vinted-listing-editor
       #editor

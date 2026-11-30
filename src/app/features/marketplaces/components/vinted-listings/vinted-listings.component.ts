@@ -41,7 +41,11 @@ import {
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { VintedListingEditorComponent } from '../vinted-listing-editor/vinted-listing-editor.component';
-import type { VintedListingEditorSource } from '../../models/vinted-listing-source';
+import {
+  VintedListingTemplateNavigation,
+  type VintedListingEditorSource,
+} from '../../models/vinted-listing-source';
+import { AuthService } from '../../../../core/services/auth.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -113,6 +117,7 @@ export class VintedListingsComponent {
   readonly canDiscardFailedRelisting = canDiscardFailedRelisting;
   readonly discardingFailedPlan = signal<string | null>(null);
   private readonly toast = inject(ToastService);
+  private readonly auth = inject(AuthService);
   private readonly confirm = inject(ConfirmDialogService);
   readonly plans = inject(VintedRelistingPlanStore);
   readonly editingPlan = signal<VintedListingJob | null>(null);
@@ -204,15 +209,27 @@ export class VintedListingsComponent {
       countdownSeconds: waitMs > 0 && waitMs < 60_000 ? Math.ceil(waitMs / 1000) : undefined,
     };
   }
-  openEditor(entry: MarketplaceEntry, mode: 'relist' | 'template'): void {
+  openRelisting(entry: MarketplaceEntry): void {
     if (!this.canCreateFrom(entry)) return;
     if (this.needsEntryAccount(entry)) {
       void this.useEntryAccount(entry).then((current) => {
-        if (current && this.canCreateFrom(entry)) this.editorSource.set({ entry, mode });
+        if (current && this.canCreateFrom(entry)) this.editorSource.set({ entry, mode: 'relist' });
       });
       return;
     }
-    this.editorSource.set({ entry, mode });
+    this.editorSource.set({ entry, mode: 'relist' });
+  }
+  openTemplate(entry: MarketplaceEntry): void {
+    const userId = this.auth.currentUser()?.id;
+    if (!userId || !this.canCreateFrom(entry)) return;
+    void this.router.navigate(['/marketplaces/vinted/listings/new'], {
+      queryParams: {
+        workspaceId: entry.workspaceId,
+        connectionId: entry.connectionId,
+        templateListingId: entry.id,
+      },
+      info: new VintedListingTemplateNavigation(entry, userId),
+    });
   }
   /** Öffnet die Bearbeiten-Maske direkt, ohne Umweg über die Detailansicht. */
   editListing(entry: MarketplaceEntry): void {

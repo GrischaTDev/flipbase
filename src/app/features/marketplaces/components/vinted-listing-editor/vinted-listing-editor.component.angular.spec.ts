@@ -35,7 +35,10 @@ import { buildVintedListingFieldSelection } from '../../models/vinted-listing-fi
 import type { VintedListingJob } from '../../models/vinted-listing-job';
 import type { VintedListingDraft } from '../../models/vinted-listing-draft';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
-import type { VintedListingEditorSource } from '../../models/vinted-listing-source';
+import {
+  VintedListingTemplateNavigation,
+  type VintedListingEditorSource,
+} from '../../models/vinted-listing-source';
 import { parseMarketplacePage } from '../../models/marketplace-response';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { listingCurrentContentFixture } from '../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
@@ -45,7 +48,7 @@ import { VintedPhotoBackgroundMaskService } from '../../services/vinted-photo-ba
 import { VintedBrandSearchService } from '../../../../core/services/vinted-brand-search.service';
 import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
 import { VintedActionOverviewHeaderStore } from '../../services/vinted-action-overview-header.store';
-import type { MarketplaceSnapshot } from '../../models/marketplace-read.models';
+import type { MarketplaceEntry, MarketplaceSnapshot } from '../../models/marketplace-read.models';
 
 let restoreBindings: (() => void) | undefined;
 beforeAll(async () => {
@@ -173,7 +176,8 @@ function setup(
     render?: boolean;
     favoriteDiscount?: ListingFavoriteDiscount;
     originalPhotos?: Awaited<ReturnType<VintedListingOriginalPhotoService['read']>>;
-    currentListing?: Awaited<ReturnType<MarketplaceAccountStore['readListingContent']>>;
+    template?: VintedListingTemplateNavigation;
+    storedListing?: MarketplaceEntry;
   } = {},
 ) {
   const startRelisting = vi.fn().mockResolvedValue(undefined);
@@ -186,9 +190,10 @@ function setup(
     .mockResolvedValue(
       options.favoriteDiscount ?? { enabled: false, defaultOffer: null, discountPercent: null },
     );
-  const readListingContent = options.currentListing
-    ? vi.fn().mockResolvedValue(options.currentListing)
-    : vi.fn().mockRejectedValue(new Error('Anbieter nicht erreichbar'));
+  const readListingContent = vi.fn().mockRejectedValue(new Error('Anbieter nicht erreichbar'));
+  const readPublication = vi
+    .fn<MarketplaceApiService['readPublication']>()
+    .mockResolvedValue(options.storedListing ?? null);
   const readRelistingContent = vi.fn().mockResolvedValue({
     ...listingCurrentContentFixture(),
     aiPhoto: false,
@@ -251,6 +256,7 @@ function setup(
       {
         provide: MarketplaceApiService,
         useValue: {
+          readPublication,
           listConnections: vi
             .fn()
             .mockImplementation(async () => ({ connections: connections(), canManage: true })),
@@ -300,7 +306,10 @@ function setup(
       },
       {
         provide: VintedListingOriginalPhotoService,
-        useValue: { read: vi.fn().mockResolvedValue(options.originalPhotos ?? null) },
+        useValue: {
+          read: vi.fn().mockResolvedValue(options.originalPhotos ?? null),
+          readSource: vi.fn().mockResolvedValue(null),
+        },
       },
       {
         provide: VintedSoldItemCopyService,
@@ -361,7 +370,14 @@ function setup(
           snapshot: { paramMap: convertToParamMap({}), queryParamMap: convertToParamMap(query) },
         },
       },
-      { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
+      {
+        provide: Router,
+        useValue: {
+          navigate: vi.fn().mockResolvedValue(true),
+          currentNavigation: () =>
+            options.template ? { extras: { info: options.template } } : null,
+        },
+      },
       { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(false) } },
       {
         provide: VintedCategoryService,
@@ -444,6 +460,7 @@ function setup(
     photoSources: TestBed.inject(VintedListingPhotoSourceService),
     maskService: TestBed.inject(VintedPhotoBackgroundMaskService),
     readListingContent,
+    readPublication,
     readListingDiscount,
     readRelistingContent,
     create,
@@ -761,15 +778,129 @@ function localRelisting(
   return { entry, mode: 'relist' };
 }
 
-it('öffnet ein neues Inserat aus einer Vinted-Anzeige ohne die dortige KI-Kennzeichnung', async () => {
-  const source = localRelisting();
-  const currentListing = listingCurrentContentFixture();
-  const f = setup({}, { ...source, mode: 'template' }, false, { currentListing });
+function templateQuery(entry: MarketplaceEntry) {
+  return {
+    workspaceId: entry.workspaceId,
+    connectionId: entry.connectionId,
+    templateListingId: entry.id,
+  };
+}
+
+it('befüllt die Erstellseite aus der Lesekopie und übernimmt das Foto erst beim Speichern', async () => {
+  const entry = {
+    ...localRelisting().entry,
+    listingContent: { ...listingCurrentContentFixture().content, aiPhoto: true },
+  };
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
   await settle();
-  expect(f.readListingContent).toHaveBeenCalledOnce();
+  expect(f.component.loading()).toBe(false);
   expect(f.component.loadError()).toBeNull();
-  expect(f.component.form.controls.title.value).toBe(currentListing.content.title);
+  expect(f.component.form.controls.title.value).toBe(entry.title);
+  expect(f.component.form.controls.description.value).toBe(entry.text);
+  expect(f.component.form.controls.categoryId.value).toBe(String(entry.listingContent.categoryId));
   expect(f.component.form.controls.aiPhoto.value).toBe(false);
+  expect(f.component.images()[0]).toMatchObject({ previewUrl: entry.imageUrl, file: null });
+  expect(f.readListingContent).not.toHaveBeenCalled();
+  expect(f.readPublication).not.toHaveBeenCalled();
+  expect(f.photoSources.read).not.toHaveBeenCalled();
+  expect(f.create).not.toHaveBeenCalled();
+  vi.mocked(f.imageApi.upload).mockImplementationOnce(async (draft, file) => ({
+    ...draft,
+    images: [
+      {
+        id: '2',
+        storagePath: 'workspace-a/1/2.jpg',
+        fileName: file.name,
+        byteSize: file.size,
+        mimeType: 'image/jpeg',
+      },
+    ],
+  }));
+  await f.component.save();
+  expect(f.photoSources.read).toHaveBeenCalledExactlyOnceWith(entry.imageUrl, {
+    workspaceId: entry.workspaceId,
+    connectionId: entry.connectionId,
+    entryId: entry.id,
+  });
+  expect(f.imageApi.upload).toHaveBeenCalledOnce();
+  expect(f.component.images()[0]).toMatchObject({ key: '2', storagePath: 'workspace-a/1/2.jpg' });
+  expect(f.component.error()).toBeNull();
+  expect(f.component.hasUnsavedChanges()).toBe(false);
+});
+
+it('liefert beim Neuladen die Vorlage aus dem gespeicherten Inserat ohne Anbieterabruf', async () => {
+  const entry = localRelisting().entry;
+  const f = setup(templateQuery(entry), undefined, false, { storedListing: entry });
+  await settle();
+  expect(f.readPublication).toHaveBeenCalledExactlyOnceWith(
+    { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
+    entry.id,
+  );
+  expect(f.readListingContent).not.toHaveBeenCalled();
+  expect(f.component.form.controls.title.value).toBe(entry.title);
+  expect(f.component.images()[0].previewUrl).toBe(entry.imageUrl);
+});
+
+it('zeigt den Text sofort und übernimmt nachgeladene Originale bei bearbeiteten Bildern', async () => {
+  const entry = { ...localRelisting().entry, listingPhotosEdited: true };
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
+  let resolveSource!: (value: VintedListingDraft) => void;
+  const source = new Promise<VintedListingDraft>((resolve) => {
+    resolveSource = resolve;
+  });
+  vi.mocked(TestBed.inject(VintedListingOriginalPhotoService).readSource).mockReturnValueOnce(
+    source,
+  );
+  vi.mocked(f.imageApi.previews).mockResolvedValueOnce([
+    {
+      key: '1',
+      storagePath: 'original.jpg',
+      previewUrl: 'https://storage.example.test/original.jpg',
+      fileName: 'Kamera.jpg',
+      file: null,
+    },
+  ]);
+  await settle();
+  expect(f.component.loading()).toBe(false);
+  expect(f.component.preparingTemplatePhotos()).toBe(true);
+  expect(f.component.form.controls.title.value).toBe(entry.title);
+  f.component.form.controls.title.setValue('Mein neuer Titel');
+  expect(f.component.images()).toEqual([]);
+  resolveSource(draft);
+  await settle();
+  expect(f.component.form.controls.title.value).toBe('Mein neuer Titel');
+  expect(f.component.images()[0]).toMatchObject({ fileName: 'Kamera.jpg', storagePath: null });
+  expect(f.photoSources.read).not.toHaveBeenCalled();
+});
+
+it('ergänzt aus einem gespeicherten Originalentwurf fehlende Details der ersten Lesekopie', async () => {
+  const entry = localRelisting().entry;
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
+  const content = listingCurrentContentFixture().content;
+  vi.mocked(TestBed.inject(VintedListingOriginalPhotoService).readSource).mockResolvedValueOnce({
+    ...draft,
+    content,
+  });
+  vi.mocked(f.imageApi.previews).mockResolvedValueOnce([
+    {
+      key: '1',
+      storagePath: 'original.jpg',
+      previewUrl: 'https://storage.example.test/original.jpg',
+      fileName: 'Kamera.jpg',
+      file: null,
+    },
+  ]);
+  await settle();
+  expect(f.component.form.controls.title.value).toBe(entry.title);
+  expect(f.component.form.controls.categoryId.value).toBe(String(content.categoryId));
+  expect(f.component.images()[0]).toMatchObject({ fileName: 'Kamera.jpg', storagePath: null });
+  expect(f.photoSources.read).not.toHaveBeenCalled();
 });
 
 describe('Relisten aus der lokalen Lesekopie', () => {

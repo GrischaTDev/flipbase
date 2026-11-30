@@ -23,6 +23,7 @@ import { VintedListingJobService } from '../../services/vinted-listing-job.servi
 import {
   vintedListingPhotoDigest,
   vintedListingSourceContent,
+  VintedListingTemplateNavigation,
   type VintedListingEditorSource,
 } from '../../models/vinted-listing-source';
 import { VintedRelistingSubmissionService } from '../../services/vinted-relisting-submission.service';
@@ -72,6 +73,9 @@ import { CategoryPickerComponent } from '../../../../shared/components/category-
 import { VintedListingMediaComponent } from './vinted-listing-media.component';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
 import type { VintedCategory } from '../../../../core/models/vinted-category.model';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
+import type { MarketplaceEntry } from '../../models/marketplace-read.models';
+import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
@@ -240,13 +244,15 @@ export class VintedListingEditorComponent {
   readonly photoSize = signal<number | null>(null);
   readonly preparingPhotos = signal(false);
   readonly preparingSource = signal(false);
+  readonly preparingTemplatePhotos = signal(false);
+  private readonly templateEntry = signal<MarketplaceEntry | null>(null);
   private sourcePrepared = false;
   private sourceDescriptionKnown = false;
   private sourceDescription = '';
   private readonly relistingSubmission = inject(VintedRelistingSubmissionService);
   private readonly photoSources = inject(VintedListingPhotoSourceService);
   readonly photoScope = computed(() => {
-    const entry = this.source()?.entry;
+    const entry = this.source()?.entry ?? this.templateEntry();
     return entry
       ? { workspaceId: entry.workspaceId, connectionId: entry.connectionId, entryId: entry.id }
       : null;
@@ -868,6 +874,9 @@ export class VintedListingEditorComponent {
   private readonly workspace = inject(WorkspaceService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly templateNavigation = this.router.currentNavigation()?.extras.info;
+  private readonly marketplaceApi = inject(MarketplaceApiService);
+  private readonly toast = inject(ToastService);
   private readonly api = inject(VintedListingDraftService);
   private readonly favoriteMessageApi = inject(VintedFavoriteMessageApiService);
   private readonly imageApi = inject(VintedListingImageService);
@@ -885,6 +894,7 @@ export class VintedListingEditorComponent {
     initialValue: this.route.snapshot.queryParamMap,
   });
   readonly copyingSale = computed(() => this.query().has('copySaleId'));
+  readonly copyingListing = computed(() => this.query().has('templateListingId'));
   private readonly soldItems = inject(VintedSoldItemCopyService);
   private readonly context = computed(() => {
     const user = this.auth.currentUser();
@@ -900,8 +910,9 @@ export class VintedListingEditorComponent {
           this.source()?.mode,
           this.query().get('copySaleId'),
           this.query().get('copyItemId'),
-          this.copyingSale() ? this.query().get('connectionId') : null,
-          this.copyingSale() ? this.query().get('workspaceId') : null,
+          this.query().get('templateListingId'),
+          this.copyingSale() || this.copyingListing() ? this.query().get('connectionId') : null,
+          this.copyingSale() || this.copyingListing() ? this.query().get('workspaceId') : null,
         ])
       : null;
   });
@@ -1131,6 +1142,7 @@ export class VintedListingEditorComponent {
       !this.imageEditing() &&
       !this.preparingPhotos() &&
       !this.preparingSource() &&
+      !this.preparingTemplatePhotos() &&
       !this.conflict() &&
       !this.hasVisibleInvalidFavoriteDiscount() &&
       this.dirty(),
@@ -1319,6 +1331,7 @@ export class VintedListingEditorComponent {
     () =>
       this.canSelectBrand() &&
       !this.categoryLoading() &&
+      !this.preparingTemplatePhotos() &&
       !this.publication() &&
       !this.backgroundEditor() &&
       !this.loadingBackgroundPhoto() &&
@@ -1557,6 +1570,10 @@ export class VintedListingEditorComponent {
   private readPhoto(url: string): Promise<Blob> {
     return this.photoSources.read(url, this.photoScope());
   }
+  readonly readTemplatePhoto = async (image: ListingImageDraft): Promise<File> => {
+    const blob = await this.readPhoto(image.originalPreviewUrl ?? image.previewUrl);
+    return new File([blob], image.fileName, { type: blob.type });
+  };
   openSchedule(): void {
     if (this.canStartPublication()) this.planningPublication.set(true);
   }
@@ -1834,6 +1851,7 @@ export class VintedListingEditorComponent {
       this.loading() ||
       this.loadError() ||
       this.conflict() ||
+      this.preparingTemplatePhotos() ||
       this.imageEditing() ||
       this.hasVisibleInvalidFavoriteDiscount() ||
       !this.dirty()
@@ -1989,7 +2007,11 @@ export class VintedListingEditorComponent {
       return;
     }
     await this.router.navigate([
-      this.copyingSale() ? '/marketplaces/vinted/sales' : '/marketplaces/vinted/listing-drafts',
+      this.copyingListing()
+        ? '/marketplaces/vinted/listings'
+        : this.copyingSale()
+          ? '/marketplaces/vinted/sales'
+          : '/marketplaces/vinted/listing-drafts',
     ]);
   }
   beforeUnload(event: BeforeUnloadEvent): void {
@@ -2081,6 +2103,8 @@ export class VintedListingEditorComponent {
     this.imageEditing.set(false);
     this.preparingPhotos.set(false);
     this.preparingSource.set(false);
+    this.preparingTemplatePhotos.set(false);
+    this.templateEntry.set(null);
     this.sourcePrepared = false;
     this.sourceDescriptionKnown = false;
     this.sourceDescription = '';
@@ -2239,91 +2263,107 @@ export class VintedListingEditorComponent {
             if (this.current(generation, context)) this.preparingSource.set(false);
           }
         }
-      } else if (source) {
-        if (source.entry.workspaceId !== workspaceId)
-          throw new Error('Der Arbeitsbereich hat sich geändert.');
-        if (source.mode === 'relist') {
-          const description =
-            this.store.cachedListingDescription(source.entry.connectionId, source.entry)
-              ?.description ?? null;
-          const content = {
-            ...vintedListingSourceContent(source.entry, description),
-            aiPhoto: false,
-          };
-          this.sourceDescriptionKnown =
-            description !== null || source.entry.text !== null || !!source.entry.listingContent;
-          this.sourceDescription = content.description;
-          this.referenceContent.set(content);
-          this.patch(content, source.entry.connectionId);
-          const urls = source.entry.imageUrls?.length
-            ? source.entry.imageUrls
-            : source.entry.imageUrl
-              ? [source.entry.imageUrl]
-              : [];
-          const originals =
-            source.entry.listingPhotosEdited && source.entry.externalId
-              ? await this.originals.read(
-                  { workspaceId, connectionId: source.entry.connectionId },
-                  source.entry.externalId,
-                )
-              : null;
-          if (!this.current(generation, context)) return;
-          const photos =
-            originals ??
-            urls.map((previewUrl, index) => ({ previewUrl, fileName: `photo-${index + 1}.jpg` }));
+      } else if (!id && this.copyingListing()) {
+        const entryId = this.query().get('templateListingId');
+        const connectionId = this.query().get('connectionId');
+        const account = this.store
+          .connections()
+          .find(
+            (account) =>
+              account.workspaceId === workspaceId &&
+              account.connectionId === connectionId &&
+              account.marketplace === 'vinted',
+          );
+        if (!entryId || !account || this.query().get('workspaceId') !== workspaceId)
+          throw new Error('Das Vinted-Konto dieser Vorlage ist nicht mehr verfügbar.');
+        const matches = (entry: MarketplaceEntry) =>
+          entry.id === entryId &&
+          entry.workspaceId === workspaceId &&
+          entry.connectionId === account.connectionId;
+        const navigation = this.templateNavigation;
+        const fromNavigation =
+          navigation instanceof VintedListingTemplateNavigation &&
+          navigation.userId === this.auth.currentUser()?.id &&
+          matches(navigation.entry);
+        const entry = fromNavigation
+          ? navigation.entry
+          : await this.marketplaceApi.readPublication(
+              { workspaceId, connectionId: account.connectionId },
+              entryId,
+            );
+        if (!this.current(generation, context)) return;
+        if (!entry || !matches(entry) || entry.publicationState === 'draft')
+          throw new Error('Das gespeicherte Inserat konnte nicht als Vorlage geladen werden.');
+        this.templateEntry.set(entry);
+        const description =
+          this.store.cachedListingDescription(account.connectionId, entry)?.description ?? null;
+        const content = { ...vintedListingSourceContent(entry, description), aiPhoto: false };
+        this.referenceContent.set(content);
+        this.patch(content, account.connectionId);
+        this.dirty.set(true);
+        const photos = entry.imageUrls?.length
+          ? entry.imageUrls
+          : entry.imageUrl
+            ? [entry.imageUrl]
+            : [];
+        if (!entry.listingPhotosEdited) {
           this.images.set(
-            photos.map(({ previewUrl, fileName }) => ({
+            photos.map((previewUrl, index) => ({
               key: crypto.randomUUID(),
               storagePath: null,
               file: null,
-              fileName,
+              fileName: `photo-${index + 1}.jpg`,
               previewUrl,
             })),
           );
-          this.dirty.set(true);
-          this.loading.set(false);
-          return;
         }
-        const current = await this.store.readListingContent(
-          source.entry.connectionId,
-          source.entry.id,
-        );
+        this.changed.update((value) => value + 1);
+        // Die erste sichtbare Kleiderschrankseite kann vor den gespeicherten Originalen eintreffen.
+        if (entry.listingPhotosEdited || (fromNavigation && !entry.providerImageUrls))
+          void this.loadTemplateSource(entry, description, generation, context);
+      } else if (source) {
+        if (source.entry.workspaceId !== workspaceId)
+          throw new Error('Der Arbeitsbereich hat sich geändert.');
+        const description =
+          this.store.cachedListingDescription(source.entry.connectionId, source.entry)
+            ?.description ?? null;
+        const content = {
+          ...vintedListingSourceContent(source.entry, description),
+          aiPhoto: false,
+        };
+        this.sourceDescriptionKnown =
+          description !== null || source.entry.text !== null || !!source.entry.listingContent;
+        this.sourceDescription = content.description;
+        this.referenceContent.set(content);
+        this.patch(content, source.entry.connectionId);
+        const urls = source.entry.imageUrls?.length
+          ? source.entry.imageUrls
+          : source.entry.imageUrl
+            ? [source.entry.imageUrl]
+            : [];
+        const originals =
+          source.entry.listingPhotosEdited && source.entry.externalId
+            ? await this.originals.read(
+                { workspaceId, connectionId: source.entry.connectionId },
+                source.entry.externalId,
+              )
+            : null;
         if (!this.current(generation, context)) return;
-        if (current.externalId !== source.entry.externalId)
-          throw new Error('Die Artikelzuordnung hat sich geändert.');
-        const savedOriginals = await this.originals.read(
-          { workspaceId, connectionId: source.entry.connectionId },
-          current.externalId,
-        );
-        if (!this.current(generation, context)) return;
-        const sources =
-          savedOriginals ??
-          current.photoUrls.map((previewUrl, index) => ({
-            previewUrl,
-            fileName: `photo-${index + 1}.jpg`,
-          }));
-        const images: ListingImageDraft[] = [];
-        for (const photo of sources) {
-          const blob = await this.readPhoto(photo.previewUrl);
-          const file = new File([blob], photo.fileName, { type: blob.type });
-          if (!this.current(generation, context)) return;
-          const previewUrl = URL.createObjectURL(file);
-          this.photoUrls.add(previewUrl);
-          images.push({
+        const photos =
+          originals ??
+          urls.map((previewUrl, index) => ({ previewUrl, fileName: `photo-${index + 1}.jpg` }));
+        this.images.set(
+          photos.map(({ previewUrl, fileName }) => ({
             key: crypto.randomUUID(),
             storagePath: null,
-            file,
-            fileName: file.name,
+            file: null,
+            fileName,
             previewUrl,
-          });
-        }
-        if (!images.length)
-          throw new Error('Die Originalfotos konnten nicht vollständig geladen werden.');
-        this.referenceContent.set(current.content);
-        this.patch({ ...current.content, aiPhoto: false }, source.entry.connectionId);
-        this.images.set(images);
-        this.changed.update((value) => value + 1);
+          })),
+        );
         this.dirty.set(true);
+        this.loading.set(false);
+        return;
       } else if (id) {
         const draft = await this.api.load(workspaceId, id);
         if (!this.current(generation, context)) return;
@@ -2382,6 +2422,60 @@ export class VintedListingEditorComponent {
     this.loading.set(false);
     await this.reloadCategories();
   }
+  private async loadTemplateSource(
+    entry: MarketplaceEntry,
+    description: string | null,
+    generation: number,
+    context: string,
+  ): Promise<void> {
+    if (!entry.externalId) return;
+    const revision = this.changed();
+    this.preparingTemplatePhotos.set(true);
+    try {
+      const source = await this.originals.readSource(
+        { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
+        entry.externalId,
+      );
+      if (!this.current(generation, context)) return;
+      if (!source) {
+        if (entry.listingPhotosEdited)
+          throw new Error(
+            'Die gespeicherten Originalfotos wurden nicht gefunden. Du kannst Fotos hinzufügen.',
+          );
+        return;
+      }
+      if (!entry.listingContent && this.changed() === revision) {
+        const content = {
+          ...vintedListingSourceContent({ ...entry, listingContent: source.content }, description),
+          aiPhoto: false,
+        };
+        this.referenceContent.set(content);
+        this.patch(content, this.form.controls.connectionId.value);
+      }
+      const photos = await this.imageApi.previews(source);
+      if (!this.current(generation, context)) return;
+      this.images.set(
+        photos.map(({ previewUrl, fileName }) => ({
+          key: crypto.randomUUID(),
+          storagePath: null,
+          file: null,
+          fileName,
+          previewUrl,
+        })),
+      );
+      this.changed.update((value) => value + 1);
+    } catch (error) {
+      if (this.current(generation, context))
+        this.toast.error(
+          error instanceof Error
+            ? error.message
+            : 'Die Originalfotos konnten nicht geladen werden.',
+        );
+    } finally {
+      if (this.current(generation, context)) this.preparingTemplatePhotos.set(false);
+    }
+  }
+
   async reloadCategories(): Promise<void> {
     if (!this.canSelectBrand() || this.relisting()) return;
     const connectionId = this.form.controls.connectionId.value;
@@ -2508,7 +2602,12 @@ export class VintedListingEditorComponent {
         let id = image.key;
         const stored = draft.images.find((entry) => entry.id === image.key);
         const renamed = stored && !image.file && stored.fileName !== image.fileName;
-        const originalFile = image.originalFile ?? (image.crop ? null : image.file);
+        let originalFile = image.originalFile ?? (image.crop ? null : image.file);
+        if (!originalFile && !stored && this.templateEntry()) {
+          this.progress.set(`Foto ${index + 1} von ${selection.length} wird geladen …`);
+          originalFile = await this.readTemplatePhoto(image);
+          if (!this.current(generation, context)) return;
+        }
         if (originalFile || renamed) {
           this.progress.set(`Foto ${index + 1} von ${selection.length} wird hochgeladen …`);
           const oldIds = new Set(draft.images.map((entry) => entry.id));
