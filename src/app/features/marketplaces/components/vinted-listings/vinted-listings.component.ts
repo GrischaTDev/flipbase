@@ -66,6 +66,7 @@ import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialo
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { VintedPhotoStatusComponent } from '../vinted-photo-status/vinted-photo-status.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
+import type { FavoriteMessageSettings } from '../../models/vinted-favorite-messages';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-favorite-discount-dialog.component';
 
@@ -161,13 +162,20 @@ export class VintedListingsComponent {
     return this.canManageEntry(entry) && entry.publicationState !== 'draft';
   }
   favoriteDiscountActionVisible(entry: MarketplaceEntry): boolean {
-    const account = this.store.selectedConnection();
-    const context = this.favoriteDiscountContext();
+    const settings = this.favoriteDiscountSettings();
+    const account = this.accountList.showAllAccounts()
+      ? this.store.connections().find((candidate) => candidate.connectionId === entry.connectionId)
+      : this.store.selectedConnection();
     return (
-      context !== null &&
-      this.enabledFavoriteDiscountContext() === context &&
-      entry.workspaceId === account?.workspaceId &&
-      entry.connectionId === account.connectionId &&
+      !!settings &&
+      settings.workspaceId === this.favoriteDiscountWorkspace() &&
+      entry.workspaceId === settings.workspaceId &&
+      entry.connectionId === account?.connectionId &&
+      entry.workspaceId === account.workspaceId &&
+      !!account.externalAccountId &&
+      (settings.legacy
+        ? settings.legacyEnabledConnectionIds.includes(entry.connectionId)
+        : settings.enabled) &&
       !!entry.externalId &&
       entry.publicationState !== 'draft'
     );
@@ -384,17 +392,10 @@ export class VintedListingsComponent {
   readonly priceEntry = signal<MarketplaceEntry | null>(null);
   readonly savingPrice = signal(false);
   private readonly openedFavoriteDiscount = signal<MarketplaceEntry | null>(null);
-  private readonly enabledFavoriteDiscountContext = signal<string | null>(null);
-  private readonly favoriteDiscountContext = computed(() => {
-    const account = this.store.selectedConnection();
-    return this.store.canManage() && account?.externalAccountId
-      ? JSON.stringify([
-          account.workspaceId,
-          account.connectionId,
-          account.externalAccountId,
-          this.store.selectionVersion(),
-        ])
-      : null;
+  private readonly favoriteDiscountSettings = signal<FavoriteMessageSettings | null>(null);
+  private readonly favoriteDiscountWorkspace = computed(() => {
+    const workspace = this.workspace.currentWorkspace();
+    return this.store.canManage() && workspace && !workspace.archived_at ? workspace.id : null;
   });
   readonly favoriteDiscountEntry = computed(() => {
     const entry = this.openedFavoriteDiscount();
@@ -481,19 +482,18 @@ export class VintedListingsComponent {
       onCleanup(() => clearInterval(timer));
     });
     effect((onCleanup) => {
-      const context = this.favoriteDiscountContext();
+      const workspaceId = this.favoriteDiscountWorkspace();
       untracked(() => {
         this.closeFavoriteDiscount();
-        this.enabledFavoriteDiscountContext.set(null);
-        const account = this.store.selectedConnection();
-        if (!context || !account) return;
+        this.favoriteDiscountSettings.set(null);
+        if (!workspaceId) return;
         let current = true;
         onCleanup(() => (current = false));
         void this.favoriteMessages
-          .readListingDiscount(account)
-          .then(({ enabled }) => {
-            if (current && enabled && this.favoriteDiscountContext() === context)
-              this.enabledFavoriteDiscountContext.set(context);
+          .read(workspaceId, false)
+          .then((settings) => {
+            if (current && this.favoriteDiscountWorkspace() === workspaceId)
+              this.favoriteDiscountSettings.set(settings);
           })
           .catch(() => undefined);
       });

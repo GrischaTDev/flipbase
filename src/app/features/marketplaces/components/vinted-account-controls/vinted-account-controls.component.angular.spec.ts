@@ -23,7 +23,7 @@ import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedSyncScheduleComponent } from '../vinted-sync-schedule/vinted-sync-schedule.component';
-import { VintedCloudMessageSettingsComponent } from '../vinted-cloud-message-settings/vinted-cloud-message-settings.component';
+import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedAccountControlsComponent } from './vinted-account-controls.component';
 
 const account = { ...createMarketplaceFixtures().connections[0], executionMode: 'local' as const };
@@ -41,8 +41,8 @@ const scheduleApi = {
 beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
     {
-      type: VintedCloudMessageSettingsComponent,
-      path: 'src/app/features/marketplaces/components/vinted-cloud-message-settings/vinted-cloud-message-settings.component.ts',
+      type: VintedMessageSendSettingsComponent,
+      path: 'src/app/features/marketplaces/components/vinted-message-send-settings/vinted-message-send-settings.component.ts',
     },
     {
       type: VintedAccountControlsComponent,

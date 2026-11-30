@@ -27,13 +27,14 @@ import { vintedListingSourceContent } from '../../models/vinted-listing-source';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
-import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
+import type { FavoriteMessageSettings } from '../../models/vinted-favorite-messages';
 import type { VintedAccountAction } from '../../models/vinted-account-action';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedListFirstPages } from '../../services/vinted-list-first-pages';
 
 const [accountA, accountB] = createMarketplaceFixtures().connections;
 afterEach(() => {
+  localStorage.clear();
   TestBed.resetTestingModule();
   vi.useRealTimers();
 });
@@ -46,9 +47,9 @@ function setup(connectionId: string) {
   const readVintedList = vi.fn<MarketplaceApiService['readVintedList']>();
   const readPublication = vi.fn<MarketplaceApiService['readPublication']>();
   const favoriteMessages = {
-    readListingDiscount: vi
-      .fn<VintedFavoriteMessageApiService['readListingDiscount']>()
-      .mockResolvedValue({ enabled: false, defaultOffer: null, discountPercent: null }),
+    read: vi
+      .fn<VintedFavoriteMessageApiService['read']>()
+      .mockResolvedValue(favoriteSettings(false)),
   };
   const store = {
     connections,
@@ -116,14 +117,24 @@ function setup(connectionId: string) {
   return { component, store, query, favoriteMessages, readVintedList, readPublication };
 }
 
-it('zeigt und öffnet die Rabattaktion nur für das aktivierte Konto und veröffentlichte Inserate', async () => {
+function favoriteSettings(enabled: boolean): FavoriteMessageSettings {
+  return {
+    workspaceId: accountA.workspaceId,
+    enabled,
+    active: enabled,
+    version: 1,
+    legacy: false,
+    legacyEnabledConnectionIds: [],
+    config: null,
+    lastCheckedAt: null,
+    events: [],
+  };
+}
+
+it('zeigt den Rabatt in Alle Konten und öffnet den Dialog für das Konto des Inserats', async () => {
   const { component, store, favoriteMessages } = setup('');
   store.connections.set([accountA, accountB]);
-  let resolveOldSettings: (settings: ListingFavoriteDiscount) => void = () => undefined;
-  const enabled = { enabled: true, defaultOffer: null, discountPercent: null };
-  favoriteMessages.readListingDiscount.mockReturnValueOnce(
-    new Promise((resolve) => (resolveOldSettings = resolve)),
-  );
+  favoriteMessages.read.mockResolvedValue(favoriteSettings(true));
   const publication = (account: MarketplaceConnection) =>
     parseMarketplacePage(
       {
@@ -135,26 +146,23 @@ it('zeigt und öffnet die Rabattaktion nur für das aktivierte Konto und veröff
     ).items[0];
 
   TestBed.tick();
-  await store.selectConnection(accountB.connectionId);
-  TestBed.tick();
-  resolveOldSettings(enabled);
   await Promise.resolve();
-  expect(component.favoriteDiscountActionVisible(publication(accountA))).toBe(false);
+  expect(component.favoriteDiscountActionVisible(publication(accountA))).toBe(true);
   expect(component.favoriteDiscountActionVisible(publication(accountB))).toBe(false);
 
-  favoriteMessages.readListingDiscount.mockResolvedValueOnce(enabled);
-  await store.selectConnection(accountA.connectionId);
+  TestBed.inject(VintedAccountViewService).selectAccountView(true);
   TestBed.tick();
-  await Promise.resolve();
-  const listing = publication(accountA);
+  expect(component.favoriteDiscountActionVisible(publication(accountA))).toBe(true);
+  const listing = publication(accountB);
   expect(component.favoriteDiscountActionVisible(listing)).toBe(true);
   expect(component.favoriteDiscountActionVisible({ ...listing, publicationState: 'draft' })).toBe(
     false,
   );
   component.openFavoriteDiscount(listing);
   expect(component.favoriteDiscountEntry()).toBe(listing);
+  expect(favoriteMessages.read).toHaveBeenCalledExactlyOnceWith(accountA.workspaceId, false);
 
-  await store.selectConnection(accountB.connectionId);
+  store.canManage.set(false);
   expect(component.favoriteDiscountEntry()).toBeNull();
 });
 

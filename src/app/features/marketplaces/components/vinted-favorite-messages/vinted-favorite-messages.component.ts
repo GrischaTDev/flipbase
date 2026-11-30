@@ -13,19 +13,17 @@ import { DatePipe } from '@angular/common';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LucideArrowUp, LucideArrowDown, LucideTrash2 } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
-import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
-import { VintedMessagingApiService } from '../../services/vinted-messaging-api.service';
 import {
   favoriteMessageStateLabels,
   favoriteOfferStateLabels,
@@ -103,7 +101,6 @@ function ruleForm(rule?: FavoriteMessageRule) {
     CardComponent,
     ButtonComponent,
     BadgeComponent,
-    NoticeBannerComponent,
     TextFieldComponent,
     NumberInputComponent,
     CustomCheckboxComponent,
@@ -113,10 +110,10 @@ function ruleForm(rule?: FavoriteMessageRule) {
 })
 export class VintedFavoriteMessagesComponent {
   readonly store = inject(MarketplaceAccountStore);
-  readonly local = inject(VintedLocalExtensionStore);
-  private readonly messagingApi = inject(VintedMessagingApiService);
   private readonly api = inject(VintedFavoriteMessageApiService);
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
+  private readonly errorToast = signal<number | null>(null);
   private readonly workspace = inject(WorkspaceService);
   readonly settings = signal<FavoriteMessageSettings | null>(null);
   readonly loading = signal(false);
@@ -150,6 +147,15 @@ export class VintedFavoriteMessagesComponent {
   private readonly formValues = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
   });
+  private readonly savedForm = signal('');
+  readonly hasChanges = computed(() => {
+    this.formValues();
+    return this.formSnapshot() !== this.savedForm();
+  });
+  readonly canSave = computed(
+    () => !!this.settings() && (this.hasChanges() || !!this.settings()?.legacy),
+  );
+
   readonly offerPreviewPriceCents = computed(() => {
     const values = this.formValues();
     return values.offerEnabled
@@ -182,35 +188,22 @@ export class VintedFavoriteMessagesComponent {
     currency: 'EUR',
   });
   private revision = 0;
-  private context: string | null = null;
+  private readonly context = computed(() => {
+    const user = this.auth.currentUser();
+    const workspace = this.workspace.currentWorkspace();
+    return user && workspace && !workspace.archived_at && this.store.canManage()
+      ? JSON.stringify([user.id, workspace.id])
+      : null;
+  });
   private destroyed = false;
 
   constructor() {
     effect(() => {
-      const account = this.store.selectedConnection();
-      const user = this.auth.currentUser();
-      const workspace = this.workspace.currentWorkspace();
-      const context =
-        account &&
-        user &&
-        this.store.canManage() &&
-        workspace?.id === account.workspaceId &&
-        !workspace.archived_at
-          ? JSON.stringify([
-              user.id,
-              account.workspaceId,
-              account.connectionId,
-              account.externalAccountId,
-              account.executionMode,
-              account.status,
-            ])
-          : null;
+      const context = this.context();
       untracked(() => {
-        if (this.context === context) return;
-        this.context = context;
         this.revision++;
         this.settings.set(null);
-        this.error.set(null);
+        this.showError(null);
         this.saved.set(false);
         this.busy.set(false);
         this.loading.set(!!context);
@@ -223,6 +216,7 @@ export class VintedFavoriteMessagesComponent {
     }, 60_000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
+      this.showError(null);
       this.destroyed = true;
       this.revision++;
     });
@@ -258,45 +252,45 @@ export class VintedFavoriteMessagesComponent {
     this.form.markAsDirty();
   }
   async reload(background = false): Promise<void> {
-    const account = this.store.selectedConnection();
-    const context = this.context;
-    if (!account || !context || this.busy() || this.destroyed) return;
+    const workspaceId = this.workspace.currentWorkspace()?.id;
+    const context = this.context();
+    if (!workspaceId || !context || this.busy() || this.destroyed) return;
     const revision = ++this.revision;
     if (!background) {
       this.loading.set(true);
-      this.error.set(null);
+      this.showError(null);
     }
     try {
-      const settings = await this.api.read(account);
+      const settings = await this.api.read(workspaceId);
       if (!this.isCurrent(context, revision)) return;
-      this.settings.set(
-        background && this.form.dirty && this.settings()
-          ? {
-              ...(this.settings() as FavoriteMessageSettings),
-              active: settings.active,
-              lastCheckedAt: settings.lastCheckedAt,
-              events: settings.events,
-            }
-          : settings,
-      );
-      if (!background || !this.form.dirty) this.applySettings(settings);
+      const previous = this.settings();
+      if (this.hasChanges() && previous) {
+        this.settings.set({
+          ...previous,
+          active: settings.active,
+          lastCheckedAt: settings.lastCheckedAt,
+          events: settings.events,
+        });
+      } else {
+        this.settings.set(settings);
+        this.applySettings(settings);
+      }
     } catch (error) {
-      if (this.isCurrent(context, revision)) this.error.set(this.errorText(error));
+      if (this.isCurrent(context, revision)) this.showError(this.errorText(error));
     } finally {
       if (this.isCurrent(context, revision)) this.loading.set(false);
     }
   }
   async save(): Promise<void> {
     const settings = this.settings();
-    const account = this.store.selectedConnection();
-    const context = this.context;
-    if (!settings || !account || !context || this.busy() || this.loading()) return;
+    const context = this.context();
+    if (!settings || !context || !this.canSave() || this.busy() || this.loading()) return;
     const values = this.form.getRawValue();
     const offer: FavoriteOfferConfig | null = values.offerEnabled
       ? { type: values.offerType, value: values.offerValue ?? -1 }
       : null;
     if (offer && !validateFavoriteOffer(offer)) {
-      this.error.set(
+      this.showError(
         values.offerType === 'percentage'
           ? 'Prüfe Deinen Nachlass: 1 bis 50 Prozent mit höchstens zwei Dezimalstellen.'
           : 'Prüfe Deinen Nachlass: ein positiver Eurobetrag mit höchstens zwei Dezimalstellen.',
@@ -314,50 +308,39 @@ export class VintedFavoriteMessagesComponent {
       })),
     };
     if (!validateFavoriteMessageConfig(config)) {
-      this.error.set(
+      this.showError(
         'Prüfe Deine Texte, Stunden und Preisgrenzen. Ein Zeitfenster braucht eine Start- und Endstunde.',
       );
       return;
     }
     const revision = ++this.revision;
     this.busy.set(true);
-    this.error.set(null);
+    this.showError(null);
     this.saved.set(false);
     try {
-      if (values.enabled && account.executionMode === 'cloud') {
-        const permission = await this.messagingApi.readPermission(account);
-        if (!this.isCurrent(context, revision)) return;
-        if (permission.executionMode !== 'cloud')
-          throw new Error('Die Cloud-Nachrichtenfreigabe konnte nicht bestätigt werden.');
-        if (!permission.allowed) {
-          if (!account.externalAccountId) throw new Error('Bestätige zuerst die Kontoverbindung.');
-          const approved = await this.messagingApi.approveCloud(account, account.externalAccountId);
-          if (!this.isCurrent(context, revision)) return;
-          if (!approved.allowed || approved.executionMode !== 'cloud')
-            throw new Error('Die Cloud-Nachrichtenfreigabe konnte nicht bestätigt werden.');
-        }
-      } else if (values.enabled && account.executionMode === 'local') {
-        await this.local.loadConnection(account);
-        if (!this.isCurrent(context, revision)) return;
-        if (!this.local.messagesAllowed()) await this.local.approveInbox();
-        if (!this.isCurrent(context, revision)) return;
-        if (!this.local.binding()?.messagesSend && !(await this.local.approveSend()))
-          throw new Error(
-            this.local.error() ??
-              'Die Nachrichtenfreigabe konnte nicht bestätigt werden. Prüfe Deine Kontoverbindung.',
-          );
-      }
-      if (!this.isCurrent(context, revision)) return;
       const saved = await this.api.save(settings, values.enabled, config);
       if (!this.isCurrent(context, revision)) return;
       this.settings.set(saved);
       this.applySettings(saved);
       this.saved.set(true);
     } catch (error) {
-      if (this.isCurrent(context, revision)) this.error.set(this.errorText(error));
+      if (this.isCurrent(context, revision)) this.showError(this.errorText(error));
     } finally {
       if (this.isCurrent(context, revision)) this.busy.set(false);
     }
+  }
+  private showError(message: string | null): void {
+    const previous = this.errorToast();
+    if (previous !== null) this.toast.dismiss(previous);
+    this.error.set(message);
+    this.errorToast.set(message ? this.toast.error(message) : null);
+  }
+  private formSnapshot(): string {
+    const { offerEnabled, offerType, offerValue, ...rules } = this.form.getRawValue();
+    return JSON.stringify({
+      ...rules,
+      offer: offerEnabled ? { type: offerType, value: offerValue } : null,
+    });
   }
   private applySettings(settings: FavoriteMessageSettings): void {
     this.applyConfig(settings.config, settings.enabled);
@@ -380,6 +363,7 @@ export class VintedFavoriteMessagesComponent {
     this.form.controls.offerType.setValue(offer?.type ?? 'amount');
     this.form.controls.offerValue.setValue(offer?.value ?? 5);
     this.form.controls.delayMinutes.setValue(config.delayMinutes);
+    this.savedForm.set(this.formSnapshot());
     this.form.markAsPristine();
   }
   formatOfferPrice(priceCents: number): string {
@@ -393,23 +377,7 @@ export class VintedFavoriteMessagesComponent {
     return reason ?? 'Der genaue Angebotsgrund ist nicht verfügbar. Prüfe das Gespräch auf Vinted.';
   }
   private isCurrent(context: string, revision: number): boolean {
-    const account = this.store.selectedConnection();
-    return (
-      !this.destroyed &&
-      this.context === context &&
-      this.revision === revision &&
-      this.store.canManage() &&
-      !this.workspace.currentWorkspace()?.archived_at &&
-      this.workspace.currentWorkspace()?.id === account?.workspaceId &&
-      JSON.stringify([
-        this.auth.currentUser()?.id,
-        account?.workspaceId,
-        account?.connectionId,
-        account?.externalAccountId,
-        account?.executionMode,
-        account?.status,
-      ]) === context
-    );
+    return !this.destroyed && this.context() === context && this.revision === revision;
   }
   private errorText(error: unknown): string {
     return error instanceof Error

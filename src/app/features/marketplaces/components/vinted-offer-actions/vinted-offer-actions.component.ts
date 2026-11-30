@@ -261,7 +261,7 @@ export class VintedOfferActionsComponent {
     if (!receipt || !account || this.busy()) return;
     this.busy.set(true);
     try {
-      const settings = await this.api.read(account);
+      const settings = await this.api.readAccount(account);
       if (!this.current(context)) return;
       const event = settings.events.find((event) => event.id === receipt.id);
       if (event) this.actions.record(this.actions.key(this.entry()), event);

@@ -108,7 +108,8 @@ create or replace function public.marketplace_read_listing_favorite_discount(p_w
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
   v_external_account_id text;
-  v_settings public.marketplace_favorite_message_settings;
+  v_enabled boolean;
+  v_config jsonb;
   v_discount_percent numeric;
 begin
   if not public.marketplace_can_manage(p_workspace_id) then
@@ -122,11 +123,11 @@ begin
   if not found then
     raise exception 'Kontozugriff verweigert' using errcode = '42501';
   end if;
-  select * into v_settings from public.marketplace_favorite_message_settings
-    where workspace_id = p_workspace_id and connection_id = p_connection_id and external_account_id = v_external_account_id;
+  select rules.enabled, rules.config into v_enabled, v_config
+    from public.marketplace_listing_favorite_rules(p_workspace_id, p_connection_id, v_external_account_id) rules;
   select discount_percent into v_discount_percent from public.marketplace_listing_favorite_discounts
     where workspace_id = p_workspace_id and connection_id = p_connection_id and external_account_id = v_external_account_id and item_id = p_item_id;
-  return jsonb_build_object('enabled', coalesce(v_settings.enabled, false), 'defaultOffer', v_settings.config->'offer', 'discountPercent', v_discount_percent);
+  return jsonb_build_object('enabled', coalesce(v_enabled, false), 'defaultOffer', v_config->'offer', 'discountPercent', v_discount_percent);
 end;
 $$;
 revoke all on function public.marketplace_read_listing_favorite_discount(uuid, uuid, text) from public, anon, authenticated;
@@ -150,8 +151,8 @@ begin
   if not found then
     raise exception 'Kontozugriff verweigert' using errcode = '42501';
   end if;
-  if not exists(select 1 from public.marketplace_favorite_message_settings
-    where workspace_id = p_workspace_id and connection_id = p_connection_id and external_account_id = v_external_account_id and enabled) then
+  if v_external_account_id is null or not exists (select 1
+    from public.marketplace_listing_favorite_rules(p_workspace_id, p_connection_id, v_external_account_id) where enabled) then
     raise exception 'Favoritennachrichten sind deaktiviert' using errcode = '42501';
   end if;
   if not exists(select 1 from public.marketplace_account_entries
@@ -258,6 +259,10 @@ begin
   if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid()))
     or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if p_enabled is null or p_expected_version is null or not public.marketplace_favorite_message_config_valid(p_config) then raise exception 'Ungültige Favoriteneinstellung' using errcode='22023'; end if;
+  if exists (select 1 from public.marketplace_vinted_automation_settings
+    where workspace_id = p_workspace_id and automation = 'favorite_messages') then
+    raise exception 'Die Einstellung gilt für alle Vinted-Konten' using errcode = '40001';
+  end if;
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
   if not found then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id for update;

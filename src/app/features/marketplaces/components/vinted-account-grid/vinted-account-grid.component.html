@@ -497,6 +497,9 @@
           </div>
         }
       </section>
+      @if (accounts.canManage() && account.status === 'connected' && account.externalAccountId) {
+        <app-vinted-message-send-settings [account]="account" />
+      }
       <section aria-label="Benachrichtigungen">
         <h3 class="mb-1 text-sm font-semibold text-fb-text-primary">Benachrichtigungen</h3>
         <fieldset [disabled]="accounts.loading() || !accounts.canManage()">

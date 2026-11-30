@@ -11,7 +11,6 @@ import {
 } from '@angular/core';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
-import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import {
@@ -23,12 +22,7 @@ import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discoun
 
 @Component({
   selector: 'app-vinted-listing-favorite-discount-dialog',
-  imports: [
-    ButtonComponent,
-    ModalShellComponent,
-    NoticeBannerComponent,
-    VintedFavoriteDiscountFieldComponent,
-  ],
+  imports: [ButtonComponent, ModalShellComponent, VintedFavoriteDiscountFieldComponent],
   templateUrl: './vinted-listing-favorite-discount-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -43,6 +37,10 @@ export class VintedListingFavoriteDiscountDialogComponent implements OnInit {
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  readonly hasChanges = computed(() => {
+    const settings = this.settings();
+    return !!settings?.enabled && this.discountPercent() !== settings.discountPercent;
+  });
   readonly priceCents = computed(() => {
     const entry = this.entry();
     return entry.price === null
@@ -50,11 +48,9 @@ export class VintedListingFavoriteDiscountDialogComponent implements OnInit {
       : Math.round(entry.price * 100);
   });
   readonly canSave = computed(() => {
-    const settings = this.settings();
     const percent = this.discountPercent();
     return (
-      settings?.enabled &&
-      percent !== settings.discountPercent &&
+      this.hasChanges() &&
       (percent === null || validateFavoriteOffer({ type: 'percentage', value: percent }))
     );
   });

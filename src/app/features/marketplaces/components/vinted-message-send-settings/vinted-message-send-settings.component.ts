@@ -11,23 +11,26 @@ import {
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
-import type { AccountScope } from '../../models/marketplace.models';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
+import type { MarketplaceConnection } from '../../models/marketplace.models';
 import type { MarketplaceMessagePermission } from '../../models/vinted-messaging-response';
+import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import { VintedMessagingApiService } from '../../services/vinted-messaging-api.service';
 
 @Component({
-  selector: 'app-vinted-cloud-message-settings',
-  imports: [ButtonComponent, NoticeBannerComponent],
-  templateUrl: './vinted-cloud-message-settings.component.html',
+  selector: 'app-vinted-message-send-settings',
+  imports: [ButtonComponent],
+  templateUrl: './vinted-message-send-settings.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class VintedCloudMessageSettingsComponent {
-  readonly account = input.required<AccountScope>();
+export class VintedMessageSendSettingsComponent {
+  readonly account = input.required<MarketplaceConnection>();
   readonly permission = signal<MarketplaceMessagePermission | null>(null);
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  private readonly local = inject(VintedLocalExtensionStore, { optional: true });
+  private readonly toast = inject(ToastService);
   private readonly api = inject(VintedMessagingApiService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
@@ -42,7 +45,7 @@ export class VintedCloudMessageSettingsComponent {
       const userId = this.auth.currentUser()?.id;
       const key =
         userId && workspace?.id === account.workspaceId && !workspace.archived_at
-          ? JSON.stringify([userId, account.workspaceId, account.connectionId])
+          ? this.accountKey(userId, account)
           : null;
       untracked(() => {
         this.key = key;
@@ -71,9 +74,61 @@ export class VintedCloudMessageSettingsComponent {
       if (this.isCurrent(key, revision)) this.permission.set(permission);
     } catch {
       if (this.isCurrent(key, revision))
-        this.error.set('Die Einstellung für den Nachrichtenversand konnte nicht geladen werden.');
+        this.reportError('Die Einstellung für den Nachrichtenversand konnte nicht geladen werden.');
     } finally {
       if (this.isCurrent(key, revision)) this.loading.set(false);
+    }
+  }
+
+  async approve(): Promise<void> {
+    const key = this.key;
+    const account = this.account();
+    if (
+      !key ||
+      !this.permission() ||
+      this.permission()?.allowed ||
+      this.busy() ||
+      this.loading() ||
+      !account.externalAccountId ||
+      account.status !== 'connected'
+    )
+      return;
+    const revision = ++this.revision;
+    this.busy.set(true);
+    this.error.set(null);
+    const isCurrent = () => this.isCurrent(key, revision);
+    try {
+      if (account.executionMode === 'cloud') {
+        const permission = await this.api.approveCloud(account, account.externalAccountId);
+        if (!isCurrent()) return;
+        if (!permission.allowed || permission.executionMode !== 'cloud') throw new Error();
+        this.permission.set(permission);
+      } else if (this.local) {
+        const local = this.local;
+        await local.loadConnection(account);
+        if (!isCurrent() || !local.isCurrentConnection(account)) return;
+        if (!local.messagesAllowed()) await local.approveInbox();
+        if (!isCurrent() || !local.isCurrentConnection(account)) return;
+        if (!local.binding()?.messagesSend && !(await local.approveSend())) {
+          throw new Error(
+            local.error() ?? 'Prüfe die lokale Verbindung im passenden Browserprofil.',
+          );
+        }
+        if (!isCurrent() || !local.isCurrentConnection(account)) return;
+        const permission = await this.api.readPermission(account);
+        if (!isCurrent()) return;
+        if (!permission.allowed || permission.executionMode !== 'local') throw new Error();
+        this.permission.set(permission);
+      }
+    } catch (error) {
+      if (isCurrent())
+        this.reportError(
+          error instanceof Error && error.message
+            ? error.message
+            : 'Der Nachrichtenversand konnte nicht freigegeben werden.',
+        );
+    } finally {
+      if (isCurrent()) this.busy.set(false);
     }
   }
 
@@ -96,7 +151,7 @@ export class VintedCloudMessageSettingsComponent {
       if (this.isCurrent(key, revision)) this.permission.set(revoked);
     } catch {
       if (this.isCurrent(key, revision))
-        this.error.set(
+        this.reportError(
           'Der Nachrichtenversand konnte nicht deaktiviert werden. Lade die Einstellung erneut.',
         );
     } finally {
@@ -113,8 +168,23 @@ export class VintedCloudMessageSettingsComponent {
       this.key === key &&
       !workspace?.archived_at &&
       workspace?.id === account.workspaceId &&
-      JSON.stringify([this.auth.currentUser()?.id, account.workspaceId, account.connectionId]) ===
-        key
+      this.accountKey(this.auth.currentUser()?.id, account) === key
     );
+  }
+
+  private accountKey(userId: string | undefined, account: MarketplaceConnection): string {
+    return JSON.stringify([
+      userId,
+      account.workspaceId,
+      account.connectionId,
+      account.externalAccountId,
+      account.executionMode,
+      account.status,
+    ]);
+  }
+
+  private reportError(message: string): void {
+    this.error.set(message);
+    this.toast.error(message);
   }
 }

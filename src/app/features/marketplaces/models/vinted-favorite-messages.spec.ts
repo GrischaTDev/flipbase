@@ -7,7 +7,7 @@ import {
   validateFavoriteMessageConfig,
   type FavoriteMessageConfig,
 } from './vinted-favorite-messages';
-const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
+const scope = { workspaceId: 'workspace' };
 const config: FavoriteMessageConfig = {
   templates: ['Danke für Dein Interesse!'],
   rules: [],
@@ -16,6 +16,8 @@ const config: FavoriteMessageConfig = {
 };
 const settings = {
   ...scope,
+  legacy: false,
+  legacyEnabledConnectionIds: [],
   enabled: false,
   active: false,
   version: 0,
@@ -80,9 +82,9 @@ describe('Vinted favorite message settings', () => {
     ).toBe(true);
   });
   it('accepts a disabled unconfigured account and rejects another account response', () => {
-    expect(parseFavoriteMessageSettings(settings, scope)).toEqual(settings);
+    expect(parseFavoriteMessageSettings(settings, scope.workspaceId)).toEqual(settings);
     expect(() =>
-      parseFavoriteMessageSettings({ ...settings, connectionId: 'other' }, scope),
+      parseFavoriteMessageSettings({ ...settings, workspaceId: 'other' }, scope.workspaceId),
     ).toThrow();
   });
   it('bounds texts and rejects invalid or missing journal data', () => {
@@ -90,9 +92,14 @@ describe('Vinted favorite message settings', () => {
     expect(validateFavoriteMessageConfig({ ...config, templates: ['\u0000'] })).toBe(false);
     expect(validateFavoriteMessageConfig({ ...config, delayMinutes: 10081 })).toBe(false);
     expect(() =>
-      parseFavoriteMessageSettings({ ...settings, config: { ...config, rules: [null] } }, scope),
+      parseFavoriteMessageSettings(
+        { ...settings, config: { ...config, rules: [null] } },
+        scope.workspaceId,
+      ),
     ).toThrow();
-    expect(() => parseFavoriteMessageSettings({ ...settings, events: [{}] }, scope)).toThrow();
+    expect(() =>
+      parseFavoriteMessageSettings({ ...settings, events: [{}] }, scope.workspaceId),
+    ).toThrow();
   });
   it('accepts overnight rules and rejects partial windows and inverted prices', () => {
     const rule = {

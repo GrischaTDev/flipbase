@@ -248,6 +248,10 @@ begin
   perform pg_advisory_xact_lock(91731,1);
   if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) or not public.marketplace_local_extension_user_valid((select auth.uid())) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if p_expected_version is null or p_expected_version<0 or p_enabled is null or not public.marketplace_negotiation_config_valid(p_config) then raise exception 'Ungültige Verhandlungseinstellung' using errcode='22023'; end if;
+  if exists (select 1 from public.marketplace_vinted_automation_settings
+    where workspace_id = p_workspace_id and automation = 'negotiation') then
+    raise exception 'Die Einstellung gilt für alle Vinted-Konten' using errcode = '40001';
+  end if;
   select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
   if not found then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_settings from public.marketplace_negotiation_settings where workspace_id=p_workspace_id and connection_id=p_connection_id for update;

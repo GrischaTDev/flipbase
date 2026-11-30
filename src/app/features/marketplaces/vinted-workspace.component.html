@@ -10,6 +10,8 @@
     }
     @if (showingSetup() || showingLocalConnection() || showingCloudConnection()) {
       <app-button header-actions link="/marketplaces/vinted/accounts">Alle Konten</app-button>
+    } @else if (showingAutomations()) {
+      <app-button header-actions link="/marketplaces/vinted/accounts">Vinted-Konten</app-button>
     } @else if (!showingAccounts() && !showingSettings() && store.selectedConnection()) {
       <ng-container header-actions [ngTemplateOutlet]="accountControls" />
     } @else if (!showingAccounts() && !showingShippingLabels() && !showingSettings()) {

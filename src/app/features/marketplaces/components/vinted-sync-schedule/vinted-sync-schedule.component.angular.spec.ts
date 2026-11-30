@@ -1,4 +1,4 @@
-import { VintedCloudMessageSettingsComponent } from '../vinted-cloud-message-settings/vinted-cloud-message-settings.component';
+import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedMessagingApiService } from '../../services/vinted-messaging-api.service';
 import type { AccountScope } from '../../models/marketplace.models';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
@@ -43,6 +43,7 @@ const schedule = {
 let restore: (() => void) | undefined;
 const messageApi = {
   readPermission: vi.fn(),
+  approveCloud: vi.fn(),
   revokeCloud: vi.fn(),
 };
 let api: {
@@ -53,8 +54,8 @@ let api: {
 beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
     {
-      type: VintedCloudMessageSettingsComponent,
-      path: 'src/app/features/marketplaces/components/vinted-cloud-message-settings/vinted-cloud-message-settings.component.ts',
+      type: VintedMessageSendSettingsComponent,
+      path: 'src/app/features/marketplaces/components/vinted-message-send-settings/vinted-message-send-settings.component.ts',
     },
     {
       type: CustomCheckboxComponent,
@@ -98,6 +99,9 @@ beforeEach(() => {
   messageApi.revokeCloud
     .mockReset()
     .mockResolvedValue({ executionMode: 'cloud', allowed: false, authorizationVersion: 8 });
+  messageApi.approveCloud
+    .mockReset()
+    .mockResolvedValue({ executionMode: 'cloud', allowed: true, authorizationVersion: 1 });
   api = {
     read: vi.fn().mockResolvedValue(schedule),
     set: vi.fn().mockResolvedValue({
@@ -198,7 +202,7 @@ describe('Automatische Aktualisierung je Vinted-Konto', () => {
       allowed: false,
       authorizationVersion: 0,
     });
-    const fixture = TestBed.createComponent(VintedCloudMessageSettingsComponent);
+    const fixture = TestBed.createComponent(VintedMessageSendSettingsComponent);
     fixture.componentRef.setInput('account', account);
     fixture.detectChanges();
     TestBed.tick();
@@ -214,6 +218,29 @@ describe('Automatische Aktualisierung je Vinted-Konto', () => {
     expect(fixture.componentInstance.permission()?.allowed).toBe(false);
     expect(fixture.nativeElement.textContent).not.toContain('Nachrichtenversand deaktivieren');
     expect(messageApi.revokeCloud).not.toHaveBeenCalled();
+  });
+
+  it('erteilt die Versandfreigabe erst über die Kontoeinstellungen für das bestätigte Vinted-Konto', async () => {
+    messageApi.readPermission.mockResolvedValue({
+      executionMode: 'cloud',
+      allowed: false,
+      authorizationVersion: 0,
+    });
+    const fixture = TestBed.createComponent(VintedMessageSendSettingsComponent);
+    fixture.componentRef.setInput('account', account);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(messageApi.approveCloud).not.toHaveBeenCalled();
+
+    fixture.nativeElement.querySelector('button').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(messageApi.approveCloud).toHaveBeenCalledExactlyOnceWith(
+      account,
+      account.externalAccountId,
+    );
+    expect(fixture.nativeElement.textContent).toContain('Nachrichtenversand erlaubt');
   });
 
   it('kündigt bei aktiver Automatik den nächsten Versuch statt einer neuen Anmeldung an', async () => {

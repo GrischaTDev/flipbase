@@ -35,6 +35,8 @@ async function fixture(page: Page) {
   });
   let settings = {
     ok: true,
+    workspaceId: scope.workspaceId,
+    legacy: false,
     enabled: false,
     active: false,
     version: 0,
@@ -42,7 +44,7 @@ async function fixture(page: Page) {
     events: [] as Record<string, unknown>[],
   };
   const saves: Record<string, unknown>[] = [];
-  await page.route('**/rest/v1/rpc/marketplace_read_negotiation', (route) =>
+  await page.route('**/rest/v1/rpc/marketplace_read_vinted_automation', (route) =>
     route.fulfill({ json: settings }),
   );
   await page.route('**/rest/v1/rpc/marketplace_read_action_overview', (route) =>
@@ -72,7 +74,7 @@ async function fixture(page: Page) {
       },
     }),
   );
-  await page.route('**/rest/v1/rpc/marketplace_save_negotiation', (route) => {
+  await page.route('**/rest/v1/rpc/marketplace_save_vinted_automation', (route) => {
     const body = route.request().postDataJSON();
     saves.push(body);
     settings = {
@@ -240,7 +242,7 @@ for (const width of [1440, 390]) {
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto('/marketplaces/vinted/automatic-negotiation');
       const view = page.locator('app-vinted-negotiation');
-      await expect(view.getByRole('button', { name: 'Einstellungen speichern' })).toBeEnabled();
+      await expect(view.getByRole('button', { name: 'Für alle Konten speichern' })).toHaveCount(0);
       await view.getByRole('combobox', { name: 'Art des Nachlasses' }).click();
       await page.getByRole('option', { name: 'Euro', exact: true }).click();
       await view.getByLabel('Maximaler Nachlass').fill('10');
@@ -280,14 +282,16 @@ for (const width of [1440, 390]) {
       await purchase.getByLabel('Wartezeit für diese Folgenachricht').fill('3');
       mocked.changeSettings();
       await view.getByRole('button', { name: 'Verlauf aktualisieren' }).click();
-      await expect(view.getByRole('button', { name: 'Einstellungen speichern' })).toBeEnabled();
+      await expect(view.getByRole('button', { name: 'Für alle Konten speichern' })).toBeEnabled();
       await expect(view.getByLabel('Maximaler Nachlass')).toHaveValue('10');
       await expect(purchase.getByRole('textbox').nth(2)).toHaveValue('Dein Paket folgt.');
       await expect(view.getByLabel('Wartezeit nach dem Ereignis')).toHaveValue('7');
-      await view.getByRole('button', { name: 'Einstellungen speichern' }).click();
+      await view.getByRole('button', { name: 'Für alle Konten speichern' }).click();
       await expect(view.getByRole('status')).toContainText('gespeichert');
       expect(mocked.saves).toHaveLength(1);
       expect(mocked.saves[0].p_enabled).toBe(false);
+      expect(mocked.saves[0].p_automation).toBe('negotiation');
+      expect(mocked.saves[0]).not.toHaveProperty('p_connection_id');
       expect(mocked.saves[0].p_expected_version).toBe(0);
       expect(mocked.saves[0].p_config).toMatchObject({
         purchaseEnabled: false,

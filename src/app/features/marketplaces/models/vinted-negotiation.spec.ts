@@ -12,6 +12,8 @@ describe('Verhandlungsvertrag der Oberfläche', () => {
   it('bindet Antworten an den angeforderten Kontext und validiert Konfiguration und Status', () => {
     const response = {
       ok: true,
+      workspaceId: scope.workspaceId,
+      legacy: false,
       enabled: false,
       active: false,
       version: 2,
@@ -20,20 +22,25 @@ describe('Verhandlungsvertrag der Oberfläche', () => {
         {
           id: 'job',
           action: 'accept',
+          accountName: 'Konto A',
           state: 'queued',
           errorCode: null,
           createdAt: '2026-10-09T12:00:00Z',
         },
       ],
     };
-    expect(parseNegotiationSettings(response, scope)).toMatchObject({ ...scope, version: 2 });
+    expect(parseNegotiationSettings(response, scope.workspaceId)).toMatchObject({
+      workspaceId: scope.workspaceId,
+      version: 2,
+    });
     for (const invalid of [
       { ...response, ok: false },
+      { ...response, workspaceId: 'other' },
       { ...response, version: -1 },
       { ...response, config: { ...response.config, stages: [100, 50] } },
       { ...response, events: [{ ...response.events[0], state: 'accepted' }] },
     ])
-      expect(() => parseNegotiationSettings(invalid, scope)).toThrow();
+      expect(() => parseNegotiationSettings(invalid, scope.workspaceId)).toThrow();
     expect(parseNegotiationReceipt({ ok: true, id: 'job', state: 'queued' })).toEqual({
       id: 'job',
       state: 'queued',

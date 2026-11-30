@@ -6203,6 +6203,41 @@ export type Database = {
           },
         ]
       }
+      marketplace_vinted_automation_settings: {
+        Row: {
+          automation: string
+          config: Json
+          enabled: boolean
+          id: number
+          version: number
+          workspace_id: string
+        }
+        Insert: {
+          automation: string
+          config: Json
+          enabled: boolean
+          id?: never
+          version?: number
+          workspace_id: string
+        }
+        Update: {
+          automation?: string
+          config?: Json
+          enabled?: boolean
+          id?: never
+          version?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_vinted_automation_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       marketplace_worker_runtime: {
         Row: {
           broker_capacity: number
@@ -12330,6 +12365,14 @@ export type Database = {
         Args: { p_worker_epoch: number; p_worker_id: string }
         Returns: number
       }
+      marketplace_apply_vinted_automation: {
+        Args: {
+          p_automation?: string
+          p_connection_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       marketplace_apply_vinted_import: {
         Args: {
           p_connection_id: string
@@ -13110,6 +13153,17 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_listing_favorite_rules: {
+        Args: {
+          p_connection_id: string
+          p_external_account_id: string
+          p_workspace_id: string
+        }
+        Returns: {
+          config: Json
+          enabled: boolean
+        }[]
+      }
       marketplace_listing_finish_job: {
         Args: {
           p_job: Database["public"]["Tables"]["marketplace_listing_jobs"]["Row"]
@@ -13784,6 +13838,14 @@ export type Database = {
         Args: { p_connection_id: string; p_workspace_id: string }
         Returns: Json
       }
+      marketplace_read_vinted_automation: {
+        Args: {
+          p_automation: string
+          p_include_history?: boolean
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       marketplace_read_vinted_list: {
         Args: {
           p_connection_id?: string
@@ -14007,6 +14069,16 @@ export type Database = {
           p_kleinanzeigen: boolean
           p_only_if_absent?: boolean
           p_vinted: boolean
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      marketplace_save_vinted_automation: {
+        Args: {
+          p_automation: string
+          p_config: Json
+          p_enabled: boolean
+          p_expected_version: number
           p_workspace_id: string
         }
         Returns: Json

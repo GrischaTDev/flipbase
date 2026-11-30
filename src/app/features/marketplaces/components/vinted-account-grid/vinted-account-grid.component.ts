@@ -41,6 +41,7 @@ import { presentVintedLocalReadiness } from '../../models/vinted-local-readiness
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedAccountPreviewsStore } from '../../services/vinted-account-previews.store';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
+import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
@@ -63,6 +64,7 @@ import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
     MarketplaceAccountsComponent,
     VintedFavoriteSettingsComponent,
     VintedMessageSettingsComponent,
+    VintedMessageSendSettingsComponent,
   ],
   templateUrl: './vinted-account-grid.component.html',
   providers: [VintedAccountPreviewsStore, MarketplaceCloudSetupStore],

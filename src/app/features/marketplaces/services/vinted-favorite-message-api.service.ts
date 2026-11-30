@@ -14,13 +14,14 @@ import {
 @Injectable({ providedIn: 'root' })
 export class VintedFavoriteMessageApiService {
   private readonly client = inject(SupabaseService).client;
-  async read(scope: AccountScope): Promise<FavoriteMessageSettings> {
+  async read(workspaceId: string, includeHistory = true): Promise<FavoriteMessageSettings> {
     return this.parse(
-      await this.client.rpc('marketplace_read_favorite_messages', {
-        p_workspace_id: scope.workspaceId,
-        p_connection_id: scope.connectionId,
+      await this.client.rpc('marketplace_read_vinted_automation', {
+        p_workspace_id: workspaceId,
+        p_automation: 'favorite_messages',
+        p_include_history: includeHistory,
       }),
-      scope,
+      workspaceId,
     );
   }
   async save(
@@ -29,14 +30,14 @@ export class VintedFavoriteMessageApiService {
     config: FavoriteMessageConfig,
   ): Promise<FavoriteMessageSettings> {
     return this.parse(
-      await this.client.rpc('marketplace_save_favorite_messages', {
+      await this.client.rpc('marketplace_save_vinted_automation', {
         p_workspace_id: settings.workspaceId,
-        p_connection_id: settings.connectionId,
+        p_automation: 'favorite_messages',
         p_enabled: enabled,
         p_config: JSON.parse(JSON.stringify(config)) as Json,
         p_expected_version: settings.version,
       }),
-      settings,
+      settings.workspaceId,
     );
   }
   async readListingDiscount(
@@ -68,10 +69,10 @@ export class VintedFavoriteMessageApiService {
 
   private parse(
     result: { data: unknown; error: { code?: string } | null },
-    scope: AccountScope,
+    workspaceId: string,
   ): FavoriteMessageSettings {
     this.checkError(result.error);
-    return parseFavoriteMessageSettings(result.data, scope);
+    return parseFavoriteMessageSettings(result.data, workspaceId);
   }
 
   private checkError(error: { code?: string } | null): void {
