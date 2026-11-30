@@ -474,11 +474,15 @@
       @if (backgroundEditor(); as editor) {
         <app-relist-photo-background-editor
           [source]="editor.source"
+          [photoKey]="editor.photo.key"
+          [seriesPhotos]="editor.seriesPhotos"
+          [loadTitleReplacement]="editor.loadTitleReplacement"
           [photoLabel]="editor.photoLabel"
           [workspaceId]="editor.workspaceId"
           [accepting]="savingBackgroundPhoto()"
           [acceptError]="backgroundPhotoError()"
           (accepted)="acceptBackgroundReplacement($event)"
+          (seriesAccepted)="acceptBackgroundSeries($event)"
           (previewDiscarded)="backgroundPhotoError.set(null)"
           (dismissed)="closeBackgroundEditor()"
         />

@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Einen Hintergrundstil für die Relist-Fotoserie verwenden
+
+Im KI-Hintergrundeditor lassen sich das aktuelle Foto oder alle Fotos des Inserats bearbeiten. Zur Auswahl stehen ein natürlicher Untergrund, Beige, Steinboden, Marmor, Bettwäsche, Teppich und eine eigene Beschreibung. Für eine Serie wird zuerst das Titelbild bearbeitet. Ein bereits übernommenes Titelbild oder eine passende Titelvorschau im geöffneten Dialog kann als Vorlage weiterverwendet werden.
+
+Für jedes weitere Foto erhält OpenAI das jeweilige Original und eine verkleinerte Fassung des bearbeiteten Titelbilds als Hintergrundreferenz. Die Artikelerkennung und der Vergleich mit den Originalpixeln laufen für jede Perspektive separat. Der Cache unterscheidet Szenen mit unterschiedlichen Vorlagen. Nach einem Fehler kann man die offenen Fotos erneut versuchen oder ausdrücklich nur die fertigen Vorschauen übernehmen. Ein abgebrochener Upload lässt sich im selben Dialog fortsetzen. Die Originale bleiben gespeichert.
+
+Die Komponententests prüfen die Wiederverwendung einer Titelvorschau und eines gespeicherten Titelbilds, die Teilübernahme und das Fortsetzen eines Uploads. Der Browsertest verwendet drei unterscheidbare Testbilder und simulierte Modellantworten. Er prüft die Pixel des Artikels, die versendete Titelreferenz und die Zuordnung der gespeicherten Vorschauen. Die natürliche Wirkung des Hintergrunds an echten Aufnahmen ist mit diesen Tests nicht belegt.
+
 ## 2026-11-30 - Juna - Automatische Zuordnung am Jacken-Titelbild prüfen
 
 Der Relist-Editor brach beim quadratischen Titelbild einer schwarzen Polo-Golf-Jacke mit leerer Markierung und unverändertem Standardhintergrund ab. Beide Modellbilder wurden erfolgreich aus dem Cache geliefert. Die neue Szene stimmte eng mit dem Original überein. Der separate Freisteller zeigte die Jacke vergrößert. Die beiden Wege, diesen Freisteller zum Original auszurichten, wichen bei 7.319 von 22.067 Stichproben um mehr als vier Pixel voneinander ab. Die bisherigen Prüfungen verwarfen dadurch die Vorschau.

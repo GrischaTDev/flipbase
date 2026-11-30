@@ -1,7 +1,9 @@
 import { assertEquals, assertNotEquals } from 'jsr:@std/assert@1';
 import {
+  backgroundEditParameters,
   OPENAI_BACKGROUND_MODEL,
   OpenAiBackgroundError,
+  parseAutomaticEditInput,
   UncertainForegroundError,
 } from './background-edit.ts';
 import { createMaskHandler, type MaskDependencies } from './index.ts';
@@ -352,6 +354,83 @@ Deno.test('trennt Freisteller, Szene und manuellen Auftrag im privaten OpenAI-Ca
   }
   assertEquals(hashes.length, 6);
 });
+
+Deno.test(
+  'trennt Titelbildreferenzen im Cache und erhält den bisherigen Schlüssel für Einzelfotos',
+  async () => {
+    const hashes = new Set<string>();
+    const submitted: string[] = [];
+    const handler = createMaskHandler(
+      createDeps({
+        reserve: async (_user, _workspace, hash) => {
+          submitted.push(hash);
+          const cached = hashes.has(hash);
+          hashes.add(hash);
+          return { id: MASK_ID, storagePath: 'scene.png', cached };
+        },
+        editBackground: async () => editSource,
+        downloadStoredMask: async () => editSource,
+      }),
+    );
+    const scene = { ...editBody, action: 'generate-background', size: '1024x1536' };
+    const otherPhoto = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 2,
+    ]);
+    for (const [backgroundReferenceDataUrl, cached] of [
+      [undefined, false],
+      [SAMPLE_JPEG_DATA_URI, false],
+      [`data:image/jpeg;base64,${encodeBase64(otherPhoto)}`, false],
+      [SAMPLE_JPEG_DATA_URI, true],
+      [undefined, true],
+    ] as const) {
+      const action = backgroundReferenceDataUrl
+        ? 'generate-series-background'
+        : 'generate-background';
+      const response = await handler(makeRequest({ ...scene, action, backgroundReferenceDataUrl }));
+      assertEquals(response.status, 200);
+      assertEquals((await response.json()).cached, cached);
+    }
+    const digest = async (bytes: Uint8Array<ArrayBuffer>) =>
+      new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).toHex();
+    const imageHash = await digest(new Uint8Array(editSource));
+    const parameters = backgroundEditParameters(
+      parseAutomaticEditInput(
+        'generate-background',
+        editDataUrl,
+        scene.size,
+        scene.backgroundPrompt,
+      ),
+    );
+    assertEquals(
+      submitted[0],
+      await digest(new TextEncoder().encode(JSON.stringify([imageHash, null, parameters]))),
+    );
+
+    const oversized = new Uint8Array(640 * 1024 + 1);
+    oversized.set(otherPhoto);
+    for (const invalid of [
+      { backgroundReferenceDataUrl: undefined },
+      { backgroundReferenceDataUrl: false },
+      { backgroundReferenceDataUrl: null },
+      { backgroundReferenceDataUrl: 'https://example.test/reference.jpg' },
+      { backgroundReferenceDataUrl: editDataUrl },
+      { backgroundReferenceDataUrl: `data:image/jpeg;base64,${encodeBase64(editSource)}` },
+      { backgroundReferenceDataUrl: `data:image/jpeg;base64,${encodeBase64(oversized)}` },
+      ...[undefined, 'extract-foreground', 'replace-background', 'generate-background'].map(
+        (action) => ({
+          action,
+          backgroundReferenceDataUrl: SAMPLE_JPEG_DATA_URI,
+        }),
+      ),
+    ]) {
+      const rejected = await handler(
+        makeRequest({ ...scene, action: 'generate-series-background', ...invalid }),
+      );
+      assertEquals(rejected.status, 400);
+    }
+    assertEquals(submitted.length, 5);
+  },
+);
 
 Deno.test(
   'markiert fehlgeschlagene Provider-Antwort als failed statt haengendes pending zu lassen',

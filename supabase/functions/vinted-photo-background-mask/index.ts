@@ -63,15 +63,15 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 }
 
 async function hashBackgroundEdit(input: BackgroundEditInput): Promise<string> {
-  const [imageHash, maskHash] = await Promise.all([
+  const [imageHash, maskHash, referenceHash] = await Promise.all([
     sha256Hex(input.image),
     input.mask ? sha256Hex(input.mask) : null,
+    input.backgroundReference ? sha256Hex(input.backgroundReference) : null,
   ]);
-  return await sha256Hex(
-    new TextEncoder().encode(
-      JSON.stringify([imageHash, maskHash, backgroundEditParameters(input)]),
-    ),
-  );
+  // Bestehende Freisteller und Einzelbilder bleiben unter ihrem bisherigen Schlüssel erreichbar.
+  const cacheKey = [imageHash, maskHash, backgroundEditParameters(input)];
+  if (referenceHash) cacheKey.push(referenceHash);
+  return await sha256Hex(new TextEncoder().encode(JSON.stringify(cacheKey)));
 }
 
 export function createMaskHandler(deps: MaskDependencies) {
@@ -116,11 +116,15 @@ export function createMaskHandler(deps: MaskDependencies) {
 
     const workspaceId = body?.['workspaceId'];
     const imageDataUrl = body?.['imageDataUrl'];
-    const action = body?.['action'];
+    const requestAction = body?.['action'];
+    const isSeries = requestAction === 'generate-series-background';
+    const action = isSeries ? 'generate-background' : requestAction;
+    const backgroundReferenceDataUrl = body?.['backgroundReferenceDataUrl'];
     if (
       typeof workspaceId !== 'string' ||
       !UUID.test(workspaceId) ||
       typeof imageDataUrl !== 'string' ||
+      isSeries !== (backgroundReferenceDataUrl !== undefined) ||
       (action !== undefined &&
         action !== 'replace-background' &&
         action !== 'extract-foreground' &&
@@ -150,6 +154,7 @@ export function createMaskHandler(deps: MaskDependencies) {
           imageDataUrl,
           body?.['size'],
           body?.['backgroundPrompt'],
+          backgroundReferenceDataUrl,
         );
       }
       inputHash = backgroundEdit

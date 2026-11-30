@@ -24,11 +24,20 @@ type BackgroundEditSize = '1024x1536' | '1536x1024' | '1024x1024';
 type BackgroundEditRequest = { workspaceId: string; imageDataUrl: string } & (
   | { action: 'extract-foreground'; size: BackgroundEditSize }
   | { action: 'generate-background'; size: BackgroundEditSize; backgroundPrompt: string }
+  | {
+      action: 'generate-series-background';
+      size: BackgroundEditSize;
+      backgroundPrompt: string;
+      backgroundReferenceDataUrl: string;
+    }
   | { action: 'replace-background'; editMaskDataUrl: string; backgroundPrompt: string }
 );
 
 const MAX_SOURCE_EDGE = 1600;
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
+const MAX_REFERENCE_EDGE = 768;
+// 5 MiB Original und 640 KiB Referenz passen gemeinsam als Base64 in den 8-MiB-Request.
+const MAX_REFERENCE_BYTES = 640 * 1024;
 const MODEL_DIMENSIONS: Record<BackgroundEditSize, readonly [number, number]> = {
   '1024x1536': [1024, 1536],
   '1536x1024': [1536, 1024],
@@ -57,6 +66,8 @@ const ERROR_MESSAGES = new Map([
     'OpenAI konnte dieses Foto oder den gewünschten Hintergrund nicht bearbeiten.',
   ],
 ]);
+
+export class RelistPhotoSeriesUnavailableError extends Error {}
 
 function canvasContext(width: number, height: number, alpha = true): CanvasRenderingContext2D {
   const canvas = document.createElement('canvas');
@@ -265,6 +276,41 @@ function restorePhotoForeground(
 @Injectable({ providedIn: 'root' })
 export class VintedPhotoBackgroundEditService {
   private readonly supabase = inject(SupabaseService);
+  private readonly referenceDataUrls = new WeakMap<Blob, string>();
+
+  private async prepareBackgroundReference(reference: Blob, signal?: AbortSignal): Promise<string> {
+    const cached = this.referenceDataUrls.get(reference);
+    if (cached) return cached;
+    let bitmap: ImageBitmap | undefined;
+    try {
+      bitmap = await createImageBitmap(reference, { imageOrientation: 'from-image' });
+      let scale = Math.min(1, MAX_REFERENCE_EDGE / Math.max(bitmap.width, bitmap.height));
+      for (;;) {
+        signal?.throwIfAborted();
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvasContext(width, height, false);
+        context.drawImage(bitmap, 0, 0, width, height);
+        const jpeg = await toImageBlob(context.canvas, 'image/jpeg', 0.85);
+        if (jpeg.type !== 'image/jpeg') throw new Error();
+        if (jpeg.size <= MAX_REFERENCE_BYTES) {
+          const dataUrl = await readPhotoDataUrl(jpeg);
+          signal?.throwIfAborted();
+          this.referenceDataUrls.set(reference, dataUrl);
+          return dataUrl;
+        }
+        if (width === 1 && height === 1) throw new Error();
+        scale *= 0.8;
+      }
+    } catch {
+      signal?.throwIfAborted();
+      throw new RelistPhotoSeriesUnavailableError(
+        'Das bearbeitete Titelbild konnte nicht als Hintergrundvorlage gelesen werden.',
+      );
+    } finally {
+      bitmap?.close();
+    }
+  }
 
   async generateAutomatically(
     workspaceId: string,
@@ -272,10 +318,14 @@ export class VintedPhotoBackgroundEditService {
     background: string,
     signal?: AbortSignal,
     onBackgroundStart?: () => void,
+    backgroundReference?: Blob,
   ): Promise<File> {
     signal?.throwIfAborted();
     await assertAutomaticRelistPhotoSupport(signal);
     const { request, frame } = await prepareAutomaticSource(image, signal);
+    const backgroundReferenceDataUrl = backgroundReference
+      ? await this.prepareBackgroundReference(backgroundReference, signal)
+      : undefined;
     const cutout = await this.requestEdit(
       { action: 'extract-foreground', workspaceId, ...request },
       signal,
@@ -284,7 +334,14 @@ export class VintedPhotoBackgroundEditService {
     signal?.throwIfAborted();
     onBackgroundStart?.();
     const scene = await this.requestEdit(
-      { action: 'generate-background', workspaceId, backgroundPrompt: background, ...request },
+      {
+        workspaceId,
+        backgroundPrompt: background,
+        ...request,
+        ...(backgroundReferenceDataUrl
+          ? { action: 'generate-series-background' as const, backgroundReferenceDataUrl }
+          : { action: 'generate-background' as const }),
+      },
       signal,
     );
     return composeAutomaticRelistPhoto(image, cutout, scene, signal, frame);
@@ -374,10 +431,22 @@ export class VintedPhotoBackgroundEditService {
           : null;
       const code =
         details && typeof details === 'object' && 'error' in details ? details.error : null;
-      throw new Error(
+      const message =
         (typeof code === 'string' && ERROR_MESSAGES.get(code)) ||
-          'Der KI-Hintergrund konnte nicht erstellt werden. Versuche es erneut.',
-      );
+        'Der KI-Hintergrund konnte nicht erstellt werden. Versuche es erneut.';
+      if (body.action === 'generate-series-background' && code === 'invalid_input') {
+        throw new RelistPhotoSeriesUnavailableError(
+          'Die Serienbearbeitung ist auf dem Server noch nicht verfügbar.',
+        );
+      }
+      if (
+        ['invalid_input', 'invalid_image', 'foreground_uncertain', 'provider_rejected'].includes(
+          String(code),
+        )
+      ) {
+        throw new Error(message);
+      }
+      throw new RelistPhotoSeriesUnavailableError(message);
     }
     if (data?.imageMimeType !== 'image/png' || !data.imageBase64) {
       throw new Error('OpenAI hat keine gültige Bildvorschau geliefert.');

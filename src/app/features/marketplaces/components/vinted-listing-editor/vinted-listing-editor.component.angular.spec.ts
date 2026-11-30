@@ -408,6 +408,7 @@ function setup(
         useValue: {
           upload: vi.fn(),
           uploadBackgroundReplacement: vi.fn(),
+          readBackgroundReplacement: vi.fn(),
           savePhotoOptions: vi.fn().mockImplementation(async (draft, photoOptions) => ({
             ...draft,
             photoOptions,
@@ -899,6 +900,62 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       expect(f.readListingContent).not.toHaveBeenCalled();
     },
   );
+
+  it('behält das gewählte Titelbild und übernimmt die Serie nach einem Uploadfehler vollständig', async () => {
+    const source = localRelisting();
+    const imageUrls = ['titel', 'ruecken', 'etikett'].map(
+      (name) => `https://images.example.test/${name}.jpg`,
+    );
+    const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
+    await settle();
+    const originals = f.component.images();
+    const [titleKey, backKey, labelKey] = originals.map((image) => image.key);
+    const titleId = '11111111-1111-4111-8111-111111111111';
+    const previous = { [titleKey!]: titleId, [labelKey!]: 'existing-detail' };
+    f.component.photoBackgroundReplacements.set(previous);
+    const title = new Blob(['accepted title'], { type: 'image/png' });
+    vi.mocked(f.imageApi.readBackgroundReplacement).mockResolvedValue(title);
+    vi.mocked(f.photoSources.read).mockImplementation(async (photo) => new Blob([photo]));
+    f.component.selectRelistPhoto(1);
+    await f.component.openBackgroundEditor();
+    const dialog = f.component.backgroundEditor()!;
+    expect(await dialog.loadTitleReplacement!()).toBe(title);
+    expect(f.imageApi.readBackgroundReplacement).toHaveBeenCalledExactlyOnceWith(
+      source.entry.workspaceId,
+      titleId,
+    );
+    const details = await Promise.all(
+      dialog.seriesPhotos.slice(1).map(async (photo) => ({
+        key: photo.key,
+        source: await photo.loadOriginal(),
+        file: new Blob([photo.key], { type: 'image/png' }),
+      })),
+    );
+    expect(await Promise.all(details.map((detail) => detail.source.text()))).toEqual(
+      imageUrls.slice(1),
+    );
+    const upload = vi.mocked(f.imageApi.uploadBackgroundReplacement);
+    upload.mockResolvedValueOnce('back-id').mockRejectedValueOnce(new Error('Upload unterbrochen'));
+    await f.component.acceptBackgroundSeries(details);
+    expect(f.component.backgroundPhotoError()).toBe('Upload unterbrochen');
+    expect(f.component.backgroundEditor()).toBe(dialog);
+    expect(f.component.photoBackgroundReplacements()).toEqual(previous);
+
+    upload.mockResolvedValueOnce('label-id');
+    await f.component.acceptBackgroundSeries(details);
+    expect(upload.mock.calls.map(([, photo]) => photo)).toEqual([
+      details[0]!.file,
+      details[1]!.file,
+      details[1]!.file,
+    ]);
+    expect(f.component.photoBackgroundReplacements()).toEqual({
+      [titleKey!]: titleId,
+      [backKey!]: 'back-id',
+      [labelKey!]: 'label-id',
+    });
+    expect(f.component.backgroundEditor()).toBeNull();
+    expect(f.component.images()).toBe(originals);
+  });
 
   it('unterstützt globale und fotoindividuelle Bildbearbeitungen, 90°-Drehung, Spiegeln und gezieltes Zurücksetzen', async () => {
     const baseSource = localRelisting();

@@ -3134,8 +3134,11 @@ for (const [width, theme] of [
       ]);
       expect(uploadCount).toBe(0);
       editedBytes = Buffer.from(previewData.png, 'base64');
+      const originalTab = dialog.getByRole('button', { name: 'Original', exact: true });
+      // Auf kleinen Telefonen scrollt der Dialog nach der Pinselbedienung zurück zum Vergleich.
+      await originalTab.scrollIntoViewIfNeeded();
       const editedBounds = await preview.boundingBox();
-      await dialog.getByRole('button', { name: 'Original', exact: true }).click();
+      await originalTab.click();
       await expect(originalPhoto).toBeVisible();
       expect(await originalPhoto.boundingBox()).toEqual(editedBounds);
       await dialog.getByRole('button', { name: 'Vorschau', exact: true }).click();
@@ -3200,6 +3203,277 @@ for (const [width, theme] of [
     });
   });
 }
+
+test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederholt nur das fehlgeschlagene Foto bei 390px @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const title = 'Schuhe mit Sohlen- und Detailfoto';
+  const photoUrls = ['titel', 'sohle', 'detail'].map(
+    (name) => `https://images1.vinted.net/tc/hintergrundserie/${name}.png`,
+  );
+  const errors = await prepareListing(page, {
+    title,
+    text: 'Drei Blickwinkel',
+    textState: 'loaded',
+    imageUrls: photoUrls,
+  });
+  const fixtures = await page.evaluate(() =>
+    [
+      { width: 480, height: 320, product: [157, 63, 46] },
+      { width: 320, height: 480, product: [41, 89, 137] },
+      { width: 360, height: 360, product: [120, 76, 112] },
+    ].map(({ width, height, product }) => {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d')!;
+      const capture = (w: number, h: number, background?: string, repaint = false): string => {
+        canvas.width = w;
+        canvas.height = h;
+        context.scale(w / 480, h / 320);
+        if (background) {
+          context.fillStyle = background;
+          context.fillRect(0, 0, 480, 320);
+        }
+        context.fillStyle = `rgb(${product.join(',')})`;
+        context.fillRect(105, 68, 270, 184);
+        // Unterschiedliche Nähte liefern echte Merkmale für die Registrierung im Bildworker.
+        for (let i = 0; i < 35; i++) {
+          const x = 115 + ((i * 71) % 232);
+          const y = 79 + ((i * 29) % 148);
+          if (Math.abs(x - 240) < 30 && Math.abs(y - 160) < 30) continue;
+          context.fillStyle = ['#e7b573', '#293123', '#a9d3cf', '#7251a6'][i % 4]!;
+          context.fillRect(x, y, 3 + (i % 8), 12 + (i % 9));
+          context.fillRect(x, y, 14 + (i % 11), 3);
+        }
+        if (repaint) {
+          context.fillStyle = '#fbda70';
+          context.fillRect(232, 152, 16, 16);
+        }
+        return canvas.toDataURL('image/png').split(',')[1]!;
+      };
+      const w = width > height ? 1536 : 1024;
+      const h = height > width ? 1536 : 1024;
+      return {
+        width,
+        height,
+        product,
+        original: capture(width, height, '#324560'),
+        foreground: capture(w, h),
+        scene: capture(w, h, '#b9b29d', true),
+      };
+    }),
+  );
+  const source = (url: string) => Buffer.from(fixtures[photoUrls.indexOf(url)]!.original, 'base64');
+  await page.route('https://images1.vinted.net/tc/hintergrundserie/**', (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' },
+      body: source(route.request().url()),
+    }),
+  );
+  await page.route('**/marketplace-browser/listings/photo/read', (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      body: source(route.request().postDataJSON().photoUrl),
+    }),
+  );
+  const scenes: { index: number; reference?: string; prompt: string }[] = [];
+  const recognized: number[] = [];
+  await page.route('**/functions/v1/vinted-photo-background-mask', (route) => {
+    const request = route.request().postDataJSON();
+    const index = fixtures.findIndex(
+      ({ original }) => request.imageDataUrl === 'data:image/png;base64,' + original,
+    );
+    expect(index, 'Jede Bearbeitung beginnt mit dem zugehörigen Original').toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(request.editMaskDataUrl).toBeUndefined();
+    if (request.action === 'extract-foreground') {
+      expect(request.backgroundReferenceDataUrl).toBeUndefined();
+      recognized.push(index);
+      return route.fulfill({
+        json: { imageMimeType: 'image/png', imageBase64: fixtures[index]!.foreground },
+      });
+    }
+    expect(request.action).toBe(index === 0 ? 'generate-background' : 'generate-series-background');
+    const failOnce = index === 1 && !scenes.some((scene) => scene.index === index);
+    scenes.push({
+      index,
+      reference: request.backgroundReferenceDataUrl,
+      prompt: request.backgroundPrompt,
+    });
+    return route.fulfill({
+      json: { imageMimeType: 'image/png', imageBase64: failOnce ? '' : fixtures[index]!.scene },
+    });
+  });
+
+  const previews = new Map<number, Buffer>();
+  const saved = new Map<string, Buffer>();
+  await page.route(
+    /\/storage\/v1\/object\/(?:authenticated\/)?marketplace-listing-backgrounds\//,
+    (route) => {
+      const request = route.request();
+      const id = new URL(request.url()).pathname.split('/').at(-1)!;
+      if (request.method() === 'OPTIONS')
+        return route.fulfill({
+          status: 204,
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-allow-methods': 'POST, GET',
+            'access-control-allow-headers': request.headers()['access-control-request-headers'],
+          },
+        });
+      if (request.method() === 'GET')
+        return route.fulfill({ contentType: 'image/png', body: saved.get(id)! });
+      expect(request.method()).toBe('POST');
+      const bytes = [...previews.values()].find((value) =>
+        request.postDataBuffer()?.includes(value),
+      );
+      expect(bytes, 'Nur geprüfte Vorschauen werden gespeichert').toBeDefined();
+      expect(saved.has(id)).toBe(false);
+      saved.set(id, bytes!);
+      return route.fulfill({ json: { Key: request.url().split('/object/')[1] } });
+    },
+  );
+  await page.goto('/marketplaces/vinted/listings');
+  await page.getByRole('button', { name: `${title} relisten`, exact: true }).tap();
+  const editor = page.getByRole('dialog', { name: 'Artikel relisten', exact: true });
+  const galleryButton = (index: number) =>
+    editor.getByRole('button', { name: `Foto ${index + 1} auswählen`, exact: true });
+  await galleryButton(1).tap();
+  const open = editor.getByRole('button', { name: 'Hintergrund austauschen (KI)', exact: true });
+  await open.tap();
+  const dialog = page.getByRole('dialog', { name: 'KI-Hintergrund', exact: true });
+  const allPhotos = dialog.getByRole('button', { name: 'Alle Fotos', exact: true });
+  await allPhotos.tap();
+  const style = dialog.getByRole('combobox', { name: 'Hintergrundstil' });
+  await style.tap();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+    'Natürlich',
+    'Beige',
+    'Steinboden',
+    'Marmor',
+    'Bettwäsche',
+    'Teppich',
+    'Eigene Beschreibung',
+  ]);
+  await page.getByRole('option', { name: 'Marmor', exact: true }).tap();
+  const generate = dialog.getByRole('button', { name: 'Erstellen', exact: true });
+  await generate.press('Enter');
+  const retry = dialog.getByRole('button', { name: 'Wiederholen', exact: true });
+  await expect(retry).toBeEnabled();
+  await expect(dialog.getByRole('alert')).toContainText('Foto 2');
+  const acceptCompleted = dialog.getByRole('button', { name: '2 fertige Fotos übernehmen' });
+  await expect(acceptCompleted).toBeEnabled();
+  expect(scenes.map(({ index }) => index)).toEqual([0, 1, 2]);
+  expect(saved.size).toBe(0);
+  const apply = dialog.getByRole('button', { name: 'Übernehmen', exact: true });
+  await expect(apply).toHaveCount(0);
+  await retry.press('Enter');
+  await expect(apply).toBeEnabled();
+  expect(scenes.map(({ index }) => index)).toEqual([0, 1, 2, 1]);
+  expect(recognized).toEqual([0, 1, 2, 1]);
+  expect(scenes[0]!.prompt).toMatch(/marmor/i);
+  expect(new Set(scenes.map(({ prompt }) => prompt)).size).toBe(1);
+  expect(scenes[0]!.reference).toBeUndefined();
+  const references = new Set(scenes.slice(1).map(({ reference }) => reference));
+  expect(references.size).toBe(1);
+  const reference = scenes[1]!.reference!;
+  expect(reference.startsWith('data:image/')).toBe(true);
+
+  const sample = (url: string) =>
+    page.evaluate(async (url) => {
+      const image = await createImageBitmap(await (await fetch(url)).blob());
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      image.close();
+      const rgb = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+      return { article: rgb(canvas.width / 2, canvas.height / 2), surface: rgb(8, 8) };
+    }, url);
+  const surface = [185, 178, 157];
+  const decoded = await sample(reference);
+  // Die JPEG-Referenz muss den neuen Untergrund und den restaurierten Originalartikel zeigen.
+  for (const [actual, expected] of [
+    [decoded.article, fixtures[0]!.product],
+    [decoded.surface, surface],
+  ] as const)
+    expect(actual.every((value, i) => Math.abs(value - expected[i]!) < 5)).toBe(true);
+  const previewPicker = dialog.getByRole('combobox', { name: 'Vorschaufoto' });
+  const resultImage = dialog.getByRole('img', { name: /^Bearbeitetes Foto/ });
+  for (const [index, photo] of fixtures.entries()) {
+    await previewPicker.tap();
+    await page
+      .getByRole('option', { name: index === 0 ? 'Titelbild' : `Foto ${index + 1}`, exact: true })
+      .tap();
+    await expect(resultImage).toHaveJSProperty('naturalWidth', photo.width);
+    await expect(resultImage).toHaveJSProperty('naturalHeight', photo.height);
+    const url = (await resultImage.getAttribute('src'))!;
+    expect(await sample(url)).toEqual({ article: photo.product, surface });
+    const png = await page.evaluate(
+      async (url) => [...new Uint8Array(await (await fetch(url)).arrayBuffer())],
+      url,
+    );
+    previews.set(index, Buffer.from(png));
+  }
+  expect(saved.size).toBe(0);
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.evaluate(axe.source);
+  const audit = await page.evaluate(() =>
+    (window as unknown as { axe: typeof axe }).axe.run('app-relist-photo-background-editor'),
+  );
+  expect(audit.violations).toEqual([]);
+  await screenshot(
+    page,
+    'vinted-relist-background-series-390',
+    dialog.locator('[data-modal-surface]'),
+  );
+  await apply.tap();
+  await expect(dialog).toHaveCount(0);
+  expect(saved.size).toBe(3);
+
+  const galleryPhoto = editor.getByRole('img', { name: /^Vorschau für / });
+  const remove = editor.getByRole('button', { name: 'KI-Hintergrund entfernen', exact: true });
+  for (const [index, photo] of fixtures.entries()) {
+    await galleryButton(index).tap();
+    await expect(galleryPhoto).toHaveAttribute('src', /^blob:/);
+    await expect(galleryPhoto).toHaveJSProperty('naturalWidth', photo.width);
+    expect(await sample((await galleryPhoto.getAttribute('src'))!)).toEqual({
+      article: photo.product,
+      surface,
+    });
+    await remove.tap();
+    await expect(remove).toBeHidden();
+    await expect(galleryPhoto).toHaveAttribute('src', photoUrls[index]!);
+    expect(await sample((await galleryPhoto.getAttribute('src'))!)).toEqual({
+      article: photo.product,
+      surface: [50, 69, 96],
+    });
+  }
+  // Bei der ausdrücklichen Teilübernahme bleibt das fehlgeschlagene Foto auf seinem Original.
+  scenes.length = 0;
+  await open.tap();
+  await allPhotos.tap();
+  await generate.tap();
+  await expect(acceptCompleted).toBeEnabled();
+  expect(saved.size).toBe(3);
+  await acceptCompleted.tap();
+  await expect(dialog).toHaveCount(0);
+  expect(scenes.map(({ index }) => index)).toEqual([0, 1, 2]);
+  expect(saved.size).toBe(5);
+  for (const [index, photo] of fixtures.entries()) {
+    await galleryButton(index).tap();
+    await expect(galleryPhoto).toHaveAttribute('src', index === 1 ? photoUrls[index]! : /^blob:/);
+    await expect(galleryPhoto).toHaveJSProperty('naturalWidth', photo.width);
+    expect(await sample((await galleryPhoto.getAttribute('src'))!)).toEqual({
+      article: photo.product,
+      surface: index === 1 ? [50, 69, 96] : surface,
+    });
+  }
+  await checkPage(page, errors);
+});
 
 test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzögerten Veröffentlichung @marketplace-preview', async ({
   page,
