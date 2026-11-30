@@ -20,6 +20,10 @@ import type {
   AutomaticRelistPhotoRaster,
 } from './automatic-relist-photo-composite';
 import {
+  preserveRelistPhotoDetailInterior,
+  restoreRelistPhotoEdgeDetails,
+} from './automatic-relist-photo-edge-details';
+import {
   automaticRelistAlignmentError,
   registerRelistPhoto,
   useCvObjects,
@@ -295,8 +299,20 @@ function prepareBackground(
     warp(cv, sceneRgb, alignedScene, sceneToOriginal, cv.BORDER_REFLECT_101);
     warp(cv, frame, alignedFrame, sceneToOriginal);
 
+    const registeredCutout = keep(new cv.Mat());
+    warp(cv, cutoutRgb, registeredCutout, cutoutToOriginal);
+    const confirmedDetails = restoreRelistPhotoEdgeDetails(
+      cv,
+      originalRgb,
+      registeredCutout,
+      alignedScene,
+      sourcePrior,
+      sourceOutline,
+      alignedOutline,
+    );
     trimPhotoBorder(originalRgb, sourceOutline, alignedOutline, alignedFrame, photo);
     cv.GaussianBlur(sourceOutline, alpha, new cv.Size(5, 5), 0.85);
+    preserveRelistPhotoDetailInterior(originalRgb, alpha, confirmedDetails);
     let outlineChanges = 0;
     let priorCount = 0;
     let protectedCount = 0;
