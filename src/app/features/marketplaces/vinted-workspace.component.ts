@@ -103,6 +103,12 @@ export class VintedWorkspaceComponent {
   readonly showingShippingLabels = computed(
     () => this.currentUrl().split(/[?#]/)[0] === '/marketplaces/vinted/shipping-labels',
   );
+  readonly showingAutomations = computed(() =>
+    [
+      '/marketplaces/vinted/automatic-negotiation',
+      '/marketplaces/vinted/favorite-messages',
+    ].includes(this.currentPath()),
+  );
   readonly showingSettings = computed(() => this.currentPath() === '/marketplaces/vinted/settings');
   readonly showingDraftList = computed(
     () => this.currentPath() === '/marketplaces/vinted/listing-drafts',
@@ -137,6 +143,7 @@ export class VintedWorkspaceComponent {
     () =>
       this.showingAccounts() ||
       this.showingSettings() ||
+      this.showingAutomations() ||
       this.showingSetup() ||
       this.showingLocalConnection() ||
       this.showingCloudConnection() ||

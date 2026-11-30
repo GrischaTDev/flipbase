@@ -5,7 +5,16 @@ import { createDefaultNegotiationConfig } from '../models/vinted-negotiation';
 import { VintedNegotiationApiService } from './vinted-negotiation-api.service';
 const scope = { workspaceId: 'workspace', connectionId: 'account' };
 const config = createDefaultNegotiationConfig();
-const response = { ok: true, enabled: false, active: false, version: 3, config, events: [] };
+const response = {
+  ok: true,
+  workspaceId: scope.workspaceId,
+  legacy: false,
+  enabled: false,
+  active: false,
+  version: 3,
+  config,
+  events: [],
+};
 let rpc: ReturnType<typeof vi.fn>;
 let api: VintedNegotiationApiService;
 beforeEach(() => {
@@ -18,15 +27,15 @@ beforeEach(() => {
 afterEach(() => TestBed.resetTestingModule());
 describe('Verhandlungs-RPC', () => {
   it('liest und speichert mit Scope, erwarteter Version und unabhängigen Schaltern', async () => {
-    const settings = await api.read(scope);
+    const settings = await api.read(scope.workspaceId);
     await api.save(settings, false, { ...config, purchaseEnabled: true });
-    expect(rpc).toHaveBeenNthCalledWith(1, 'marketplace_read_negotiation', {
+    expect(rpc).toHaveBeenNthCalledWith(1, 'marketplace_read_vinted_automation', {
       p_workspace_id: 'workspace',
-      p_connection_id: 'account',
+      p_automation: 'negotiation',
     });
-    expect(rpc).toHaveBeenNthCalledWith(2, 'marketplace_save_negotiation', {
+    expect(rpc).toHaveBeenNthCalledWith(2, 'marketplace_save_vinted_automation', {
       p_workspace_id: 'workspace',
-      p_connection_id: 'account',
+      p_automation: 'negotiation',
       p_expected_version: 3,
       p_enabled: false,
       p_config: { ...config, purchaseEnabled: true },
@@ -53,7 +62,7 @@ describe('Verhandlungs-RPC', () => {
       ['22023', 'Eingaben'],
     ]) {
       rpc.mockResolvedValue({ data: null, error: { code, message: 'secret' } });
-      await expect(api.read(scope)).rejects.toThrow(text);
+      await expect(api.read(scope.workspaceId)).rejects.toThrow(text);
     }
   });
 });

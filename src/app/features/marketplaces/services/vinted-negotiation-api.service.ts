@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import type { Json } from '../../../core/models/supabase.types';
-import type { AccountScope } from '../models/marketplace.models';
+import type { AccountScope, MarketplaceConnection } from '../models/marketplace.models';
 import {
   parseNegotiationReceipt,
   parseNegotiationSettings,
@@ -26,29 +26,41 @@ export class NegotiationApiError extends Error {
 @Injectable({ providedIn: 'root' })
 export class VintedNegotiationApiService {
   private readonly client = inject(SupabaseService).client;
-  async read(scope: AccountScope) {
+  async read(workspaceId: string) {
+    return parseNegotiationSettings(
+      this.unwrap(
+        await this.client.rpc('marketplace_read_vinted_automation', {
+          p_workspace_id: workspaceId,
+          p_automation: 'negotiation',
+        }),
+      ),
+      workspaceId,
+    );
+  }
+  async readAccount(account: MarketplaceConnection) {
     return parseNegotiationSettings(
       this.unwrap(
         await this.client.rpc('marketplace_read_negotiation', {
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
+          p_workspace_id: account.workspaceId,
+          p_connection_id: account.connectionId,
         }),
       ),
-      scope,
+      account.workspaceId,
+      account.displayName,
     );
   }
   async save(settings: NegotiationSettings, enabled: boolean, config: VintedNegotiationConfig) {
     return parseNegotiationSettings(
       this.unwrap(
-        await this.client.rpc('marketplace_save_negotiation', {
+        await this.client.rpc('marketplace_save_vinted_automation', {
           p_workspace_id: settings.workspaceId,
-          p_connection_id: settings.connectionId,
+          p_automation: 'negotiation',
           p_expected_version: settings.version,
           p_enabled: enabled,
           p_config: JSON.parse(JSON.stringify(config)) as Json,
         }),
       ),
-      settings,
+      settings.workspaceId,
     );
   }
   async enqueue(

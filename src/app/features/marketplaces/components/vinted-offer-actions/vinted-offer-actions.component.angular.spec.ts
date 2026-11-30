@@ -40,14 +40,14 @@ const account = signal({
 });
 const permission = signal(true);
 const selection = signal(0);
-let api: { enqueue: ReturnType<typeof vi.fn>; read: ReturnType<typeof vi.fn> };
+let api: { enqueue: ReturnType<typeof vi.fn>; readAccount: ReturnType<typeof vi.fn> };
 beforeEach(() => {
   account.set({ ...scope, externalAccountId: '22', executionMode: 'cloud', status: 'connected' });
   permission.set(true);
   selection.set(0);
   api = {
     enqueue: vi.fn().mockResolvedValue({ id: 'job', state: 'queued' }),
-    read: vi.fn().mockResolvedValue({ events: [{ id: 'job', state: 'sent' }] }),
+    readAccount: vi.fn().mockResolvedValue({ events: [{ id: 'job', state: 'sent' }] }),
   };
   TestBed.configureTestingModule({
     providers: [

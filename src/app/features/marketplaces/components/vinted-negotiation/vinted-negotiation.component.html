@@ -3,35 +3,48 @@
     <div>
       <h1 class="text-lg font-semibold">Verhandlung</h1>
       <p class="mt-1 text-[13px] text-fb-text-secondary">
-        Lege Preise und Nachrichten für dieses Konto fest.
+        Lege Preise und Nachrichten für alle Vinted-Konten fest.
       </p>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <app-badge [tone]="settings()?.active ? 'success' : 'neutral'">{{
-        settings()?.active ? 'Aktiv' : 'Ausgeschaltet oder ohne Freigabe'
-      }}</app-badge>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <div class="w-28 shrink-0 text-right">
+        <app-badge [tone]="settings()?.active ? 'success' : 'neutral'">{{
+          settings()?.active
+            ? 'Aktiv'
+            : settings()?.enabled || settings()?.config?.purchaseEnabled
+              ? 'Freigabe prüfen'
+              : 'Ausgeschaltet'
+        }}</app-badge>
+      </div>
       <app-button [disabled]="busy() || loading()" (clicked)="reload()"
         >Verlauf aktualisieren</app-button
       >
-      <app-button
-        type="submit"
-        variant="primary"
-        formId="negotiation-settings"
-        [loading]="busy()"
-        [disabled]="!settings() || loading()"
-        >Einstellungen speichern</app-button
-      >
+      <div class="grid">
+        <app-button
+          type="submit"
+          variant="primary"
+          formId="negotiation-settings"
+          [class.invisible]="!canSave() && !busy()"
+          [loading]="busy()"
+          [disabled]="!canSave() || loading() || busy()"
+          >Für alle Konten speichern</app-button
+        >
+      </div>
+      <p class="min-h-5 w-full text-right text-xs text-fb-text-secondary" role="status">
+        @if (loading()) {
+          Einstellungen werden geladen …
+        } @else if (busy()) {
+          Speichert …
+        } @else if (hasChanges()) {
+          Ungespeicherte Änderungen
+        } @else if (settings()?.legacy) {
+          Bisherige Kontoeinstellungen
+        } @else if (saved()) {
+          Einstellungen gespeichert
+        }
+      </p>
     </div>
   </div>
-  @if (loading()) {
-    <p role="status">Einstellungen werden geladen …</p>
-  }
-  @if (error(); as error) {
-    <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
-  }
-  @if (saved()) {
-    <p role="status">Deine Einstellungen sind gespeichert.</p>
-  }
   <form id="negotiation-settings" [formGroup]="form" (ngSubmit)="save()">
     <fieldset class="min-w-0 space-y-4" [disabled]="busy() || loading() || !settings()">
       <app-card title="Automatik">
@@ -39,7 +52,7 @@
           <div class="flex flex-wrap gap-x-6 gap-y-3">
             <app-custom-checkbox
               formControlName="enabled"
-              label="Verhandlung aktivieren"
+              label="Verhandlung für alle Konten aktivieren"
             /><app-custom-checkbox
               formControlName="purchaseEnabled"
               label="Kaufnachrichten unabhängig aktivieren"
@@ -50,12 +63,6 @@
             Änderungen verwerfen wartende automatische Aktionen. Frühere Angebote werden nicht
             automatisch verarbeitet.
           </p>
-          @if (store.selectedConnection()?.executionMode === 'local') {
-            <p class="text-[13px] text-fb-text-secondary">
-              Für die lokale Ausführung brauchst Du Erweiterung 1.8.0 und das geöffnete, verknüpfte
-              Browserprofil.
-            </p>
-          }
         </div>
       </app-card>
       <app-card title="Erlaubter Nachlass">
@@ -384,7 +391,9 @@
       <div
         class="flex flex-wrap items-center justify-between gap-2 border-t border-fb-border-subtle py-3 text-[13px]"
       >
-        <span>{{ actions[event.action] }} · {{ event.createdAt | date: 'dd.MM.yyyy, HH:mm' }}</span
+        <span
+          >{{ event.accountName }} · {{ actions[event.action] }} ·
+          {{ event.createdAt | date: 'dd.MM.yyyy, HH:mm' }}</span
         ><app-badge
           [tone]="
             event.state === 'sent'
@@ -408,9 +417,7 @@
         }
       </div>
     } @empty {
-      <p class="text-[13px] text-fb-text-secondary">
-        Für dieses Konto liegen noch keine Ergebnisse vor.
-      </p>
+      <p class="text-[13px] text-fb-text-secondary">Es liegen noch keine Ergebnisse vor.</p>
     }
   </app-card>
 </div>

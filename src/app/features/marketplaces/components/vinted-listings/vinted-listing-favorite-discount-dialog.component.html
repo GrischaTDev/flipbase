@@ -1,44 +1,55 @@
 <app-modal-shell title="Rabatt anpassen" size="sm" (closed)="close()">
+  <p header-actions role="status" class="w-16 text-right text-xs text-fb-text-secondary">
+    @if (loading()) {
+      Lädt …
+    } @else if (saving()) {
+      Speichert …
+    }
+  </p>
   <form
     id="vinted-listing-favorite-discount"
     (submit)="$event.preventDefault(); save()"
     class="space-y-4"
   >
     <p class="text-sm text-fb-text-secondary">{{ entry().title }}</p>
-    @if (loading()) {
-      <p role="status" class="text-sm text-fb-text-secondary">Rabatt wird geladen …</p>
-    } @else if (settings(); as discount) {
-      @if (discount.enabled) {
-        <app-vinted-favorite-discount-field
-          [accountOffer]="discount.defaultOffer"
-          [priceCents]="priceCents()"
-          [currency]="entry().currency"
-          [discountPercent]="discountPercent()"
-          [disabled]="saving()"
-          (discountPercentChange)="discountPercent.set($event)"
-        />
-      } @else {
-        <app-notice-banner announcement="alert">
-          Favoritennachrichten sind für dieses Konto deaktiviert.
-        </app-notice-banner>
-      }
-    }
-    @if (error(); as message) {
-      <app-notice-banner announcement="alert">{{ message }}</app-notice-banner>
-      @if (!settings()) {
-        <app-button (clicked)="load()">Erneut laden</app-button>
-      }
-    }
+    <div class="min-h-20">
+      <app-vinted-favorite-discount-field
+        [class.invisible]="!settings()?.enabled"
+        [accountOffer]="settings()?.defaultOffer ?? null"
+        [priceCents]="priceCents()"
+        [currency]="entry().currency"
+        [discountPercent]="discountPercent()"
+        [disabled]="loading() || saving() || !settings()?.enabled"
+        (discountPercentChange)="discountPercent.set($event)"
+      />
+      <p role="alert" class="mt-1 min-h-10 text-sm text-fb-text-secondary">
+        {{
+          error() ??
+            (settings() && !settings()?.enabled ? 'Favoritennachrichten sind deaktiviert.' : '')
+        }}
+      </p>
+    </div>
   </form>
   <div modal-footer class="flex justify-end gap-2">
     <app-button [disabled]="saving()" (clicked)="close()">Abbrechen</app-button>
-    <app-button
-      variant="primary"
-      type="submit"
-      formId="vinted-listing-favorite-discount"
-      [disabled]="!canSave()"
-      [loading]="saving()"
-      >Rabatt speichern</app-button
-    >
+    <div class="grid">
+      <app-button
+        class="col-start-1 row-start-1"
+        [class.invisible]="!error() || !!settings()"
+        [disabled]="loading()"
+        (clicked)="load()"
+        >Erneut laden</app-button
+      >
+      <app-button
+        class="col-start-1 row-start-1"
+        variant="primary"
+        type="submit"
+        formId="vinted-listing-favorite-discount"
+        [class.invisible]="!hasChanges() && !saving()"
+        [disabled]="!canSave()"
+        [loading]="saving()"
+        >Rabatt speichern</app-button
+      >
+    </div>
   </div>
 </app-modal-shell>

@@ -1,0 +1,32 @@
+<section class="space-y-2 border-t border-fb-line pt-4" aria-label="Nachrichtenversand">
+  <h3 class="text-sm font-semibold text-fb-text-primary">Nachrichtenversand</h3>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p role="status" class="min-h-5 text-[13px] text-fb-text-secondary">
+      @if (loading()) {
+        Freigabe wird geladen …
+      } @else if (busy()) {
+        Freigabe wird gespeichert …
+      } @else if (permission(); as current) {
+        {{ current.allowed ? 'Nachrichtenversand erlaubt' : 'Nachrichtenversand aus' }}
+      }
+    </p>
+    <div class="grid w-full max-w-60">
+      <app-button
+        size="slim"
+        [fullWidth]="true"
+        [disabled]="loading() || busy()"
+        [loading]="busy()"
+        [class.invisible]="permission()?.allowed && permission()?.executionMode === 'local'"
+        (clicked)="error() ? reload() : permission()?.allowed ? revoke() : approve()"
+      >
+        @if (error()) {
+          Freigabe erneut laden
+        } @else if (permission()?.allowed) {
+          Nachrichtenversand deaktivieren
+        } @else {
+          Nachrichtenversand erlauben
+        }
+      </app-button>
+    </div>
+  </div>
+</section>

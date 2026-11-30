@@ -1,4 +1,3 @@
-import type { AccountScope } from './marketplace.models';
 import { MarketplaceResponseError } from './marketplace-response';
 import { isNegotiationConfig } from '../../../../../supabase/functions/_shared/negotiation-config';
 import type { VintedNegotiationConfig } from '../../../../../supabase/functions/_shared/marketplace-negotiation-contracts';
@@ -33,8 +32,11 @@ export interface NegotiationHistory extends NegotiationReceipt {
   readonly action: NegotiationAction | 'message';
   readonly errorCode: string | null;
   readonly createdAt: string;
+  readonly accountName: string;
 }
-export interface NegotiationSettings extends AccountScope {
+export interface NegotiationSettings {
+  readonly workspaceId: string;
+  readonly legacy: boolean;
   readonly enabled: boolean;
   readonly active: boolean;
   readonly version: number;
@@ -60,11 +62,14 @@ export function parseNegotiationReceipt(candidate: unknown): NegotiationReceipt 
 }
 export function parseNegotiationSettings(
   candidate: unknown,
-  scope: AccountScope,
+  workspaceId: string,
+  accountName?: string,
 ): NegotiationSettings {
   const settings = record(candidate);
   if (
     settings['ok'] !== true ||
+    (accountName === undefined &&
+      (settings['workspaceId'] !== workspaceId || typeof settings['legacy'] !== 'boolean')) ||
     typeof settings['enabled'] !== 'boolean' ||
     typeof settings['active'] !== 'boolean' ||
     typeof settings['version'] !== 'number' ||
@@ -79,20 +84,29 @@ export function parseNegotiationSettings(
     const event = record(candidate);
     const receipt = parseNegotiationReceipt({ ...event, ok: true });
     const action = event['action'];
+    const name = accountName ?? event['accountName'];
     if (
       (action !== 'accept' &&
         action !== 'decline' &&
         action !== 'counter' &&
         action !== 'message') ||
       typeof event['createdAt'] !== 'string' ||
+      typeof name !== 'string' ||
       !Number.isFinite(Date.parse(event['createdAt'])) ||
       (event['errorCode'] !== null && typeof event['errorCode'] !== 'string')
     )
       throw new MarketplaceResponseError();
-    return { ...receipt, action, createdAt: event['createdAt'], errorCode: event['errorCode'] };
+    return {
+      ...receipt,
+      action,
+      accountName: name,
+      createdAt: event['createdAt'],
+      errorCode: event['errorCode'],
+    };
   });
   return {
-    ...scope,
+    workspaceId,
+    legacy: settings['legacy'] === true,
     enabled: settings['enabled'],
     active: settings['active'],
     version: settings['version'],

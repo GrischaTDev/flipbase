@@ -13,6 +13,46 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
     publicationsTotal: 1,
     publicationExternalId: itemId,
   });
+  const publications = accountIds.map((connectionId, index) => ({
+    workspaceId,
+    connectionId,
+    id: 'publication-' + index,
+    externalId: index === 1 ? itemId : '91841',
+    title: index === 1 ? 'Vintage-Schal · Testartikel' : 'Vintage-Mütze · Testartikel',
+    publicationState: 'active',
+    price: 29.9,
+    currency: 'EUR',
+  }));
+  await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.p_kind !== 'publication') return route.fallback();
+    const items = publications.filter(
+      (entry) => !body.p_connection_id || entry.connectionId === body.p_connection_id,
+    );
+    return route.fulfill({
+      json: { items, total: items.length, nextCursor: null, filterCounts: {} },
+    });
+  });
+  await page.route('**/rest/v1/rpc/marketplace_read_vinted_automation', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      p_workspace_id: workspaceId,
+      p_automation: 'favorite_messages',
+      p_include_history: false,
+    });
+    return route.fulfill({
+      json: {
+        workspaceId,
+        enabled,
+        active: false,
+        legacy: false,
+        legacyEnabledConnectionIds: [],
+        config: null,
+        version: 1,
+        lastCheckedAt: null,
+        events: [],
+      },
+    });
+  });
   await page.route('**/rest/v1/rpc/marketplace_read_listing_favorite_discount', (route) => {
     const body = route.request().postDataJSON();
     return route.fulfill({
@@ -26,11 +66,18 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
   await page.route('**/rest/v1/rpc/marketplace_save_listing_favorite_discount', (route) => {
     const body = route.request().postDataJSON();
     expect(body.p_item_id).toBe(itemId);
+    expect(body.p_connection_id).toBe(accountIds[1]);
     discountPercent = body.p_discount_percent ?? null;
     return route.fulfill({ status: 204 });
   });
 
   await page.goto('/marketplaces/vinted/listings');
+  const accountView = page.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
+  await accountView.click();
+  await page.getByRole('option', { name: 'Alle Konten', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Rabatt anpassen für Vintage-Mütze · Testartikel' }),
+  ).toBeVisible();
   const action = page.getByRole('button', {
     name: 'Rabatt anpassen für Vintage-Schal · Testartikel',
   });
@@ -62,7 +109,7 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
 
   enabled = false;
   const disabledSettings = page.waitForResponse((response) =>
-    response.url().endsWith('/rpc/marketplace_read_listing_favorite_discount'),
+    response.url().endsWith('/rpc/marketplace_read_vinted_automation'),
   );
   await page.reload();
   await disabledSettings;
@@ -108,7 +155,8 @@ for (const { width, cloud } of [1440, 1024, 390, 320].flatMap((width) => [
     );
     let settings = {
       workspaceId,
-      connectionId: accountIds[0],
+      legacy: false,
+      legacyEnabledConnectionIds: [],
       enabled: false,
       active: false,
       config: null as unknown,
@@ -117,10 +165,10 @@ for (const { width, cloud } of [1440, 1024, 390, 320].flatMap((width) => [
       events: [],
     };
     const saves: Record<string, unknown>[] = [];
-    await page.route('**/rest/v1/rpc/marketplace_read_favorite_messages', (route) =>
+    await page.route('**/rest/v1/rpc/marketplace_read_vinted_automation', (route) =>
       route.fulfill({ json: settings }),
     );
-    await page.route('**/rest/v1/rpc/marketplace_save_favorite_messages', (route) => {
+    await page.route('**/rest/v1/rpc/marketplace_save_vinted_automation', (route) => {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       saves.push(body);
       settings = {
@@ -140,6 +188,7 @@ for (const { width, cloud } of [1440, 1024, 390, 320].flatMap((width) => [
     await expect(view.getByRole('textbox', { name: 'Textvariante 1' })).toBeVisible();
     const offerToggle = view.getByRole('checkbox', { name: 'Angebot mitschicken', exact: true });
     await expect(offerToggle).toHaveAttribute('aria-checked', 'false');
+    await expect(view.getByRole('button', { name: 'Für alle Konten speichern' })).toHaveCount(0);
     await offerToggle.click();
     await expect(
       view.getByText('Beispiel: Artikelpreis 40,00 € → Angebot 35,00 €.', { exact: true }),
@@ -154,7 +203,7 @@ for (const { width, cloud } of [1440, 1024, 390, 320].flatMap((width) => [
     const monday = view.getByRole('checkbox', { name: 'Mo', exact: true });
     await monday.click();
     await expect(monday).toHaveAttribute('aria-checked', 'true');
-    await view.getByRole('button', { name: 'Einstellungen speichern' }).click();
+    await view.getByRole('button', { name: 'Für alle Konten speichern' }).click();
     await expect(view.getByRole('status').filter({ hasText: 'gespeichert' })).toBeVisible();
     expect(saves).toHaveLength(1);
     expect(approvals).toHaveLength(0);
@@ -165,24 +214,23 @@ for (const { width, cloud } of [1440, 1024, 390, 320].flatMap((width) => [
       rules: [{ startHour: 22, endHour: 8, days: [1] }],
     });
     const activation = view.getByRole('checkbox', {
-      name: 'Favoritennachrichten für dieses Konto aktivieren',
+      name: 'Favoritennachrichten für alle Konten aktivieren',
     });
     await activation.click();
     await expect(activation).toHaveAttribute('aria-checked', 'true');
     expect(saves).toHaveLength(1);
     expect(approvals).toHaveLength(0);
-    await view.getByRole('button', { name: 'Einstellungen speichern' }).click();
+    await view.getByRole('button', { name: 'Für alle Konten speichern' }).click();
     await expect(view.getByText('Aktiv', { exact: true })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(saves).toHaveLength(2);
     expect(saves[1]['p_enabled']).toBe(true);
-    expect(approvals).toHaveLength(cloud ? 1 : 0);
-    if (cloud)
-      expect(approvals[0]).toMatchObject({
-        p_workspace_id: workspaceId,
-        p_connection_id: accountIds[0],
-        p_expected_external_account_id: '100',
-      });
+    expect(approvals).toHaveLength(0);
+    expect(saves[1]).toMatchObject({
+      p_workspace_id: workspaceId,
+      p_automation: 'favorite_messages',
+    });
+    expect(saves[1]).not.toHaveProperty('p_connection_id');
     await page.addScriptTag({ content: axe.source });
     expect(
       await page.evaluate(

@@ -1,4 +1,3 @@
-import type { AccountScope } from './marketplace.models';
 import { MarketplaceResponseError } from './marketplace-response';
 
 export interface FavoriteMessageRule {
@@ -124,6 +123,7 @@ export interface FavoriteMessageEvent {
   readonly id: string;
   readonly title: string;
   readonly eventAt: string;
+  readonly accountName: string;
   readonly state: FavoriteMessageState;
   readonly text: string | null;
   readonly errorCode: string | null;
@@ -131,7 +131,10 @@ export interface FavoriteMessageEvent {
   readonly offerPriceCents?: number | null;
   readonly offerErrorCode?: string | null;
 }
-export interface FavoriteMessageSettings extends AccountScope {
+export interface FavoriteMessageSettings {
+  readonly workspaceId: string;
+  readonly legacy: boolean;
+  readonly legacyEnabledConnectionIds: readonly string[];
   readonly enabled: boolean;
   readonly active: boolean;
   readonly config: FavoriteMessageConfig | null;
@@ -199,12 +202,14 @@ function record(input: unknown): Record<string, unknown> {
 }
 export function parseFavoriteMessageSettings(
   input: unknown,
-  scope: AccountScope,
+  workspaceId: string,
 ): FavoriteMessageSettings {
   const response = record(input);
   if (
-    response['workspaceId'] !== scope.workspaceId ||
-    response['connectionId'] !== scope.connectionId ||
+    response['workspaceId'] !== workspaceId ||
+    typeof response['legacy'] !== 'boolean' ||
+    !Array.isArray(response['legacyEnabledConnectionIds']) ||
+    response['legacyEnabledConnectionIds'].some((id) => typeof id !== 'string') ||
     typeof response['enabled'] !== 'boolean' ||
     typeof response['active'] !== 'boolean' ||
     !Number.isSafeInteger(response['version']) ||
@@ -235,6 +240,7 @@ export function parseFavoriteMessageSettings(
     if (
       typeof event['id'] !== 'string' ||
       typeof event['title'] !== 'string' ||
+      typeof event['accountName'] !== 'string' ||
       !dateValid(event['eventAt']) ||
       typeof event['state'] !== 'string' ||
       !Object.hasOwn(favoriteMessageStateLabels, event['state']) ||
@@ -255,7 +261,9 @@ export function parseFavoriteMessageSettings(
     return event as unknown as FavoriteMessageEvent;
   });
   return {
-    ...scope,
+    workspaceId,
+    legacy: response['legacy'],
+    legacyEnabledConnectionIds: response['legacyEnabledConnectionIds'],
     enabled: response['enabled'],
     active: response['active'],
     version: Number(response['version']),

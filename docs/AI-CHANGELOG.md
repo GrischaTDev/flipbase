@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Vinted-Automatisierungen für alle Konten speichern
+
+Favoritennachrichten, Verhandlungen und Kaufnachrichten verwenden Regeln für den gesamten Arbeitsbereich. Aus bisherigen Kontoregeln wird eine Vorlage vorbelegt. Sie wird erst durch „Für alle Konten speichern“ auf weitere Konten übernommen. Lokale und Cloud-Konten brauchen ihre eigene Versandfreigabe. Sobald die Freigabe erteilt ist, übernehmen auch neu verknüpfte Konten die gemeinsamen Regeln. Im Kleiderschrank speichert „Rabatt anpassen“ den Wert beim jeweiligen Inserat, auch in „Alle Konten“.
+
 ## 2026-11-30 - Juna - Nur innerhalb der Vinted-Feeds scrollen
 
 Der Seitenrahmen des Vinted-Feeds bleibt auch auf schmalen Bildschirmen in der sichtbaren Fensterhöhe. Verborgene Beschriftungen für Screenreader bleiben innerhalb der scrollbaren Artikelliste, damit sie den äußeren Scrollbereich auch auf Desktop nicht vergrößern. In der Spaltenansicht scrollt jede Artikelliste für sich bis zum letzten Treffer.
