@@ -625,23 +625,25 @@
                     >Vinted-Konten verwalten</app-button
                   >
                 }
-                <div data-publication-field="category">
+                <div
+                  data-publication-field="category"
+                  [attr.aria-busy]="categoryLoading() ? true : null"
+                >
                   @if (categorySource(); as source) {
                     <app-category-picker
                       label="Kategorie"
                       [requiredIndicator]="true"
-                      [error]="visibleFieldErrors()['category'] ?? null"
+                      [error]="categoryError() || visibleFieldErrors()['category'] || null"
                       [unavailableLabel]="content().categoryLabel"
                       [source]="source"
                       formControlName="categoryId"
                     />
                   } @else {
                     <p class="text-sm text-fb-text-secondary">
-                      Wähle zuerst ein Zielkonto, um dessen Kategorien auszuwählen.
+                      Wähle zuerst ein Zielkonto, um eine Kategorie auszuwählen.
                     </p>
                   }
                   @if (categoryError()) {
-                    <p role="alert" class="text-sm text-fb-critical">{{ categoryError() }}</p>
                     <app-button
                       variant="secondary"
                       [disabled]="categoryLoading()"
@@ -649,16 +651,9 @@
                       >Kategorien erneut laden</app-button
                     >
                   }
-                  @if (needsFreshCategoryList()) {
-                    <app-button variant="secondary" (clicked)="reloadCategories(true)"
-                      >Kategorien für dieses Konto aktualisieren</app-button
-                    >
-                  }
-                  @if (categoryLoading()) {
-                    <p role="status" class="text-sm text-fb-text-secondary">
-                      Kategorien werden geladen …
-                    </p>
-                  }
+                  <span role="status" class="sr-only">
+                    {{ categoryLoading() ? 'Kategorien werden geladen …' : '' }}
+                  </span>
                 </div>
                 @if (brandAvailable() && workspaceId(); as workspaceId) {
                   <div
