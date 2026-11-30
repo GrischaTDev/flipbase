@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-11-30 - Juna - Automatische Zuordnung am Jacken-Titelbild prüfen
+
+Der Relist-Editor brach beim quadratischen Titelbild einer schwarzen Polo-Golf-Jacke mit leerer Markierung und unverändertem Standardhintergrund ab. Beide Modellbilder wurden erfolgreich aus dem Cache geliefert. Die neue Szene stimmte eng mit dem Original überein. Der separate Freisteller zeigte die Jacke vergrößert. Die beiden Wege, diesen Freisteller zum Original auszurichten, wichen bei 7.319 von 22.067 Stichproben um mehr als vier Pixel voneinander ab. Die bisherigen Prüfungen verwarfen dadurch die Vorschau.
+
+Bei einem begrenzten Versatz kann der Editor die Kontur auf Original und neuer Szene getrennt nachzeichnen. Dafür müssen übereinstimmende Bildmerkmale über die Jacke verteilt sein und sich beide Konturen auch an Ärmeln und Saum gegenseitig bestätigen. Helle Details wie der Reißverschlussabschluss werden anhand der Farben in den drei Bildern geprüft.
+
+Die Korrektur erzeugte lokal aus denselben zwei gespeicherten Modellantworten ohne Markierung eine Vorschau im Originalformat. In drei Browsern waren alle 230.277 unabhängig festgelegten Innenpixel der Jacke exakt erhalten. Eine Prüfszene mit verschobener Manschette wurde abgelehnt. Das JAKO-Titelbild, die Schuhsohle und der Pullover ergaben in Chromium dieselben Ausgabedateien wie vor der Korrektur. Die privaten Fotos und Messdaten liegen außerhalb von Git.
+
 ## 2026-11-30 - Juna - Kleine Artikeldetails im Schatten beim Hintergrundtausch schützen
 
 Im produktiven JAKO-Titelbild verschwanden zwei rote Fersennocken hinter dem blauen Anhänger. Mit den beiden gespeicherten OpenAI-Antworten ließ sich der Fehler im unveränderten Browser-Worker nachstellen. Freistellung und generierte Szene enthielten die Nocken. Die lokale Konturverfeinerung ordnete sie dem Boden zu, worauf die Retusche beide überdeckte. In zwei vorab am Original festgelegten Prüfbereichen blieb keiner von 44 Nockenpixeln exakt erhalten.

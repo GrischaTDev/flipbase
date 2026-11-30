@@ -24,6 +24,10 @@ import {
   restoreRelistPhotoEdgeDetails,
 } from './automatic-relist-photo-edge-details';
 import {
+  verifyRelistPhotoContours,
+  verifyRelistPhotoSearchBand,
+} from './automatic-relist-photo-contour-agreement';
+import {
   automaticRelistAlignmentError,
   registerRelistPhoto,
   useCvObjects,
@@ -138,14 +142,15 @@ function position(matrix: RelistAffine, x: number, y: number): [number, number] 
   return [a * x + b * y + tx, c * x + d * y + ty];
 }
 
-function checkRelativeRegistration(
+function needsIndependentContours(
   cutoutToOriginal: RelistAffine,
   cutoutToScene: RelistAffine,
   sceneToOriginal: RelistAffine,
   confidentAlpha: RelistCvMat,
-): void {
+): boolean {
   let sampled = 0;
   let outside = 0;
+  let maximum = 0;
   const { rows, cols, data } = confidentAlpha;
   for (let y = 0; y < rows; y += 4) {
     for (let x = 0; x < cols; x += 4) {
@@ -153,11 +158,17 @@ function checkRelativeRegistration(
       const direct = position(cutoutToOriginal, x, y);
       const scene = position(cutoutToScene, x, y);
       const indirect = position(sceneToOriginal, scene[0], scene[1]);
-      if (Math.hypot(direct[0] - indirect[0], direct[1] - indirect[1]) > 4) outside++;
+      const drift = Math.hypot(direct[0] - indirect[0], direct[1] - indirect[1]);
+      maximum = Math.max(maximum, drift);
+      if (drift > 4) outside++;
       sampled++;
     }
   }
-  if (sampled < 25 || outside > sampled * 0.05) throw automaticRelistAlignmentError();
+  if (sampled < 25) throw automaticRelistAlignmentError();
+  if (outside <= sampled * 0.05) return false;
+  // Mehr als eine bisherige Suchbandbreite lässt sich lokal nicht belegen.
+  if (maximum > 10) throw automaticRelistAlignmentError();
+  return true;
 }
 
 function trimPhotoBorder(
@@ -272,7 +283,12 @@ function prepareBackground(
       throw automaticRelistAlignmentError();
     }
 
-    const cutoutToOriginal = registerRelistPhoto(cv, cutoutRgb, originalRgb, confidence);
+    const { matrix: cutoutToOriginal } = registerRelistPhoto(
+      cv,
+      cutoutRgb,
+      originalRgb,
+      confidence,
+    );
     const sourcePrior = keep(new cv.Mat());
     warp(cv, providerAlpha, sourcePrior, cutoutToOriginal);
     const sourceOutline = keep(new cv.Mat(height, width, cv.CV_8UC1));
@@ -281,16 +297,26 @@ function prepareBackground(
     cv.GaussianBlur(sourceOutline, alpha, new cv.Size(5, 5), 0.85);
     const registeredConfidence = keep(new cv.Mat());
     cv.threshold(alpha, registeredConfidence, 229, 255, cv.THRESH_BINARY);
-    const sceneToOriginal = invert(
-      registerRelistPhoto(cv, originalRgb, sceneRgb, registeredConfidence),
+    const originalToScene = registerRelistPhoto(cv, originalRgb, sceneRgb, registeredConfidence);
+    const sceneToOriginal = invert(originalToScene.matrix);
+    const { matrix: cutoutToScene } = registerRelistPhoto(cv, cutoutRgb, sceneRgb, confidence);
+    const traceAgain = needsIndependentContours(
+      cutoutToOriginal,
+      cutoutToScene,
+      sceneToOriginal,
+      confidence,
     );
-    const cutoutToScene = registerRelistPhoto(cv, cutoutRgb, sceneRgb, confidence);
-    checkRelativeRegistration(cutoutToOriginal, cutoutToScene, sceneToOriginal, confidence);
+    if (traceAgain && !originalToScene.distributedMatch) throw automaticRelistAlignmentError();
 
     const scenePrior = keep(new cv.Mat());
     warp(cv, providerAlpha, scenePrior, cutoutToScene);
     const directOutline = keep(new cv.Mat(height, width, cv.CV_8UC1));
-    locallyTraceForeground(cv, sceneRgb, scenePrior, 11, directOutline);
+    if (traceAgain) locallyTraceForeground(cv, originalRgb, sourcePrior, 22, sourceOutline);
+    locallyTraceForeground(cv, sceneRgb, scenePrior, traceAgain ? 22 : 11, directOutline);
+    if (traceAgain) {
+      verifyRelistPhotoSearchBand(cv, sourcePrior, sourceOutline);
+      verifyRelistPhotoSearchBand(cv, scenePrior, directOutline);
+    }
     const alignedOutline = keep(new cv.Mat());
     const alignedScene = keep(new cv.Mat());
     const frame = keep(new cv.Mat(height, width, cv.CV_8UC1, new cv.Scalar(255)));
@@ -310,6 +336,17 @@ function prepareBackground(
       sourceOutline,
       alignedOutline,
     );
+    if (traceAgain) {
+      verifyRelistPhotoContours(
+        cv,
+        originalRgb,
+        registeredCutout,
+        alignedScene,
+        sourcePrior,
+        sourceOutline,
+        alignedOutline,
+      );
+    }
     trimPhotoBorder(originalRgb, sourceOutline, alignedOutline, alignedFrame, photo);
     cv.GaussianBlur(sourceOutline, alpha, new cv.Size(5, 5), 0.85);
     preserveRelistPhotoDetailInterior(originalRgb, alpha, confirmedDetails);

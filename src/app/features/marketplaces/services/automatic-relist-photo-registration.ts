@@ -3,6 +3,10 @@ import type { OpenCV } from '@opencvjs/worker';
 export type RelistOpenCv = typeof OpenCV;
 export type RelistCvMat = InstanceType<RelistOpenCv['Mat']>;
 export type RelistAffine = readonly [number, number, number, number, number, number];
+interface RelistPhotoRegistration {
+  readonly matrix: RelistAffine;
+  readonly distributedMatch: boolean;
+}
 
 interface CvObject {
   delete(): void;
@@ -71,7 +75,7 @@ export function registerRelistPhoto(
   sourceRgb: RelistCvMat,
   targetRgb: RelistCvMat,
   sourceMask: RelistCvMat,
-): RelistAffine {
+): RelistPhotoRegistration {
   return useCvObjects((keep) => {
     const enhancement = keep(new cv.CLAHE(1.6, new cv.Size(8, 8)));
     const detector = keep(new cv.ORB(4500, 1.15, 10, 31, 0, 2, cv.ORB_HARRIS_SCORE, 31, 10));
@@ -137,6 +141,8 @@ export function registerRelistPhoto(
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
+    const bounds = cv.boundingRect(sourceMask);
+    const quadrants = [0, 0, 0, 0];
     const errors: number[] = [];
     for (let index = 0; index < matchCount; index++) {
       if (inliers.data[index] === 0) continue;
@@ -144,6 +150,9 @@ export function registerRelistPhoto(
       const sy = sourcePoints[index * 2 + 1]!;
       const tx = targetPoints[index * 2]!;
       const ty = targetPoints[index * 2 + 1]!;
+      const quadrant =
+        Number(sx >= bounds.x + bounds.width / 2) + 2 * Number(sy >= bounds.y + bounds.height / 2);
+      quadrants[quadrant] = quadrants[quadrant]! + 1;
       minX = Math.min(minX, tx);
       minY = Math.min(minY, ty);
       maxX = Math.max(maxX, tx);
@@ -159,6 +168,12 @@ export function registerRelistPhoto(
     ) {
       throw automaticRelistAlignmentError();
     }
-    return matrix;
+    return {
+      matrix,
+      distributedMatch:
+        errors.length / matchCount >= 2 / 3 &&
+        errors[Math.floor(errors.length / 2)]! <= 1.5 &&
+        quadrants.every((count) => count >= 5),
+    };
   });
 }

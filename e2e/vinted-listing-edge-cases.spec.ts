@@ -2584,6 +2584,7 @@ for (const [width, theme] of [
   [320, 'dark'],
   [390, 'light'],
   [834, 'dark'],
+  [1280, 'light'],
   [1440, 'light'],
 ] as const) {
   test.describe(`KI-Hintergrund ${width}px ${theme}`, () => {
@@ -2591,14 +2592,15 @@ for (const [width, theme] of [
     test('Relist-Fotos erkennen den Artikel automatisch und behalten Ausschnitt und Originalpixel @marketplace-preview', async ({
       page,
     }) => {
-      const title = 'Schuhe mit zwei Fotos';
+      const distortedCutout = width === 1280;
+      const title = distortedCutout ? 'Stoff mit zwei Fotos' : 'Schuhe mit zwei Fotos';
       const photoUrls = [
         'https://images1.vinted.net/tc/ki-relist/cover.png',
         'https://images1.vinted.net/tc/ki-relist/detail.png',
       ];
       const touchFallback = width === 320;
       const photoIndex = width <= 390 ? 1 : 0;
-      const checkNativeBackground = width === 1440;
+      const checkNativeBackground = width === 1440 || distortedCutout;
       const [photoWidth, photoHeight] = checkNativeBackground
         ? [1024, 1280]
         : photoIndex === 0
@@ -2614,10 +2616,10 @@ for (const [width, theme] of [
       });
       await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
       const fixtures = await page.evaluate(
-        ({ photoWidth, photoHeight, checkNativeBackground }) => {
+        ({ photoWidth, photoHeight, checkNativeBackground, distortedCutout }) => {
           const canvas = document.createElement('canvas');
           const context = canvas.getContext('2d')!;
-          const encode = () => canvas.toDataURL('image/png').split(',')[1];
+          const encode = (image = canvas) => image.toDataURL('image/png').split(',')[1];
           const product = document.createElement('canvas');
           product.width = photoWidth;
           product.height = photoHeight;
@@ -2645,6 +2647,19 @@ for (const [width, theme] of [
             productContext.fillStyle = color;
             productContext.fillRect(x, y, w, h);
           }
+          if (distortedCutout) {
+            // Verteilte, unterscheidbare Stiche belegen die Zuordnung zwischen Szene und Original.
+            const threadColors = ['#564b91', '#375b6c', '#93786e', '#6c4637'];
+            for (let row = 0; row < 4; row++) {
+              for (let col = 0; col < 4; col++) {
+                const x = 0.09 + col * 0.23 + 0.013 * (row % 2);
+                const y = 0.11 + row * 0.225 + 0.015 * (col % 2);
+                productContext.fillStyle = threadColors[(row * 3 + col) % threadColors.length]!;
+                productContext.fillRect(x, y, 0.028 + row * 0.004, 0.015 + col * 0.003);
+                productContext.fillRect(x, y, 0.009, 0.04 + col * 0.003);
+              }
+            }
+          }
           productContext.beginPath();
           productContext.moveTo(0.4, 0.95);
           productContext.lineTo(0.45, 0.87);
@@ -2658,6 +2673,7 @@ for (const [width, theme] of [
           productContext.fillRect(0.46, 0.988, 0.38, 0.012);
 
           function drawProjections(xPositions: number[], color: string): void {
+            if (distortedCutout) return;
             context.fillStyle = color;
             // Am Titelbild ragt dieser flache Vorsprung nur drei Originalpixel unter der Sohle hervor.
             context.fillRect(0.645, 0.746, 0.021, 0.01);
@@ -2708,7 +2724,35 @@ for (const [width, theme] of [
           // ragt fälschlich in die Lücke, in der das Original nur Schatten zeigt.
           drawProjections([0.52, 0.562, 0.6], '#04700f');
           context.restore();
-          const foreground = encode();
+          let cutout = canvas;
+          if (distortedCutout) {
+            // Der Freisteller verbreitert den oberen und unteren Artikelteil unterschiedlich.
+            // Original und neue Szene behalten dieselbe Form.
+            cutout = document.createElement('canvas');
+            cutout.width = canvas.width;
+            cutout.height = canvas.height;
+            const cutoutContext = cutout.getContext('2d')!;
+            cutoutContext.imageSmoothingQuality = 'high';
+            const half = canvas.height / 2;
+            for (const [y, stretch] of [
+              [0, 1.01],
+              [half, 1.05],
+            ] as const) {
+              const width = canvas.width * stretch;
+              cutoutContext.drawImage(
+                canvas,
+                0,
+                y,
+                canvas.width,
+                half,
+                (canvas.width - width) / 2,
+                y,
+                width,
+                half,
+              );
+            }
+          }
+          const foreground = encode(cutout);
           context.fillStyle = '#75bb58';
           context.fillRect(0, 0, canvas.width, canvas.height);
           const manualBackground = encode();
@@ -2742,17 +2786,29 @@ for (const [width, theme] of [
               context.fillRect(112, top + y, 48, 1);
             }
           }
+          const automaticBackground = encode();
+          if (distortedCutout) {
+            // Die Gegenprobe behält die Bildposition bei, entfernt aber einen ganzen Abschnitt des Artikels.
+            context.fillStyle = '#75bb58';
+            context.fillRect(
+              left + 0.64 * fittedWidth,
+              top + 0.59 * fittedHeight,
+              0.12 * fittedWidth,
+              0.13 * fittedHeight,
+            );
+          }
           return {
             original,
             alternate,
             foreground,
             emptyForeground,
             manualBackground,
-            automaticBackground: encode(),
+            automaticBackground,
+            incompleteBackground: distortedCutout ? encode() : automaticBackground,
             size: `${canvas.width}x${canvas.height}`,
           };
         },
-        { photoWidth, photoHeight, checkNativeBackground },
+        { photoWidth, photoHeight, checkNativeBackground, distortedCutout },
       );
       const imageBytes = (url: string) =>
         Buffer.from(
@@ -2769,6 +2825,7 @@ for (const [width, theme] of [
         return route.fulfill({ contentType: 'image/png', body: imageBytes(url) });
       });
       const actions: string[] = [];
+      let generatedScene = fixtures.automaticBackground;
       let automaticSource: string | undefined;
       let uploadCount = 0;
       let editedBytes = Buffer.alloc(0);
@@ -2852,7 +2909,7 @@ for (const [width, theme] of [
         await generation;
         return route.fulfill({
           json: {
-            imageBase64: touchFallback ? fixtures.manualBackground : fixtures.automaticBackground,
+            imageBase64: touchFallback ? fixtures.manualBackground : generatedScene,
             imageMimeType: 'image/png',
           },
         });
@@ -3043,7 +3100,7 @@ for (const [width, theme] of [
       });
       expect(previewData.foreground).toEqual([179, 65, 44, 255]);
       expect(previewData.background).toEqual([117, 187, 88, 255]);
-      if (!touchFallback) {
+      if (!touchFallback && !distortedCutout) {
         expect(previewData.gap).toEqual([38, 51, 34, 255]);
         expect(previewData.shadow).toEqual([38, 51, 34, 255]);
         expect(previewData.projections).toEqual([
@@ -3119,6 +3176,21 @@ for (const [width, theme] of [
       await expect(remove).toBeEnabled();
       await expect(galleryPhoto).toHaveAttribute('src', /^blob:/);
       await expect(galleryPhoto).toHaveJSProperty('naturalWidth', photoWidth);
+      if (distortedCutout) {
+        generatedScene = fixtures.incompleteBackground;
+        await open.click();
+        await dialog
+          .getByRole('textbox', { name: 'Neuer Hintergrund' })
+          .fill('Mattgrüne Studiofläche');
+        await dialog.getByRole('button', { name: 'Erstellen', exact: true }).click();
+        await expect(dialog.getByRole('alert')).toHaveText(
+          'Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.',
+        );
+        await expect(preview).toHaveCount(0);
+        expect(uploadCount).toBe(1);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+      }
       await editor
         .getByRole('button', { name: `Foto ${photoIndex === 0 ? 2 : 1} auswählen`, exact: true })
         .click();
