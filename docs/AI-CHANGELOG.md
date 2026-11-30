@@ -8,6 +8,8 @@ Für jedes weitere Foto erhält OpenAI das jeweilige Original und eine verkleine
 
 Die Komponententests prüfen die Wiederverwendung einer Titelvorschau und eines gespeicherten Titelbilds, die Teilübernahme und das Fortsetzen eines Uploads. Der Browsertest verwendet drei unterscheidbare Testbilder und simulierte Modellantworten. Er prüft die Pixel des Artikels, die versendete Titelreferenz und die Zuordnung der gespeicherten Vorschauen. Die natürliche Wirkung des Hintergrunds an echten Aufnahmen ist mit diesen Tests nicht belegt.
 
+Beim Freigeben erreichte der Qualitätsjob zweimal während des Produktionsbaus sein Zeitlimit. Der Test der Browserauswahl berechnete denselben Auswahlplan erneut für jede Teilgruppe. Jetzt verwenden alle Teilgruppen den zugehörigen Gesamtplan. Der Test führt weiterhin jede Teilgruppe einzeln mit Playwright aus und vergleicht die ausgewählten Browserfälle mit der vollständigen Liste.
+
 ## 2026-11-30 - Juna - Automatische Zuordnung am Jacken-Titelbild prüfen
 
 Der Relist-Editor brach beim quadratischen Titelbild einer schwarzen Polo-Golf-Jacke mit leerer Markierung und unverändertem Standardhintergrund ab. Beide Modellbilder wurden erfolgreich aus dem Cache geliefert. Die neue Szene stimmte eng mit dem Original überein. Der separate Freisteller zeigte die Jacke vergrößert. Die beiden Wege, diesen Freisteller zum Original auszurichten, wichen bei 7.319 von 22.067 Stichproben um mehr als vier Pixel voneinander ab. Die bisherigen Prüfungen verwarfen dadurch die Vorschau.

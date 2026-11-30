@@ -61,8 +61,11 @@ async function listTests(config, selectionArguments = [], environment = {}) {
 
 const keys = (entries) => entries.map((entry) => JSON.stringify(entry)).sort();
 
-async function listPlan(paths, selectionArguments = [], files = sources) {
-  const plan = selectAffectedTests(paths, files);
+function listPlan(paths, files = sources) {
+  return listPlannedTests(selectAffectedTests(paths, files));
+}
+
+async function listPlannedTests(plan, selectionArguments = []) {
   const selectedProject = selectionArguments
     .find((argument) => argument.startsWith('--project='))
     ?.slice('--project='.length);
@@ -462,7 +465,10 @@ for (const { name, paths, full } of [
     }
     const grouped = [];
     for (const { project, shard } of buildBrowserMatrix(plan)) {
-      const { selected } = await listPlan(paths, ['--project=' + project, '--shard=' + shard]);
+      const { selected } = await listPlannedTests(plan, [
+        '--project=' + project,
+        '--shard=' + shard,
+      ]);
       assert.ok(selected.length > 0, project + ' ' + shard);
       // Auch 219 gezielte Fachfälle überschritten in CI das 30-Minuten-Budget.
       // Beide Referenzpläne brauchen Reserve und müssen alle Fälle erhalten.
@@ -608,14 +614,13 @@ test('Kernüberschneidung erzeugt keine leeren Fachprojekte oder Teilgruppen', a
       'src/app/features/purchases/purchases.component.html',
     ],
   ]) {
-    const complete = await listPlan(paths, [], sourcesWithAudit);
+    const complete = await listPlan(paths, sourcesWithAudit);
     const grouped = [];
     for (const { project, shard } of buildBrowserMatrix(complete.plan)) {
-      const { selected } = await listPlan(
-        paths,
-        ['--project=' + project, '--shard=' + shard],
-        sourcesWithAudit,
-      );
+      const { selected } = await listPlannedTests(complete.plan, [
+        '--project=' + project,
+        '--shard=' + shard,
+      ]);
       assert.ok(selected.length > 0, project + ' ' + shard);
       grouped.push(...selected);
     }
@@ -705,7 +710,10 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   );
   const grouped = [];
   for (const { project, shard } of matrix) {
-    const { selected } = await listPlan(paths, [`--project=${project}`, `--shard=${shard}`]);
+    const { selected } = await listPlannedTests(complete.plan, [
+      `--project=${project}`,
+      `--shard=${shard}`,
+    ]);
     assert.ok(selected.length > 0, `${project} ${shard}`);
     grouped.push(...selected);
   }
