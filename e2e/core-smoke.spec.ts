@@ -49,7 +49,7 @@ test('speichert einen Artikel mit Bild und lädt ihn erneut @core-smoke', async 
   await page.reload();
   await expect(title).toHaveValue('Smoke-Test Artikel');
   await expect(imageTiles).toHaveCount(1);
-  await expect(imageTiles.first().getByRole('button')).toHaveAttribute(
+  await expect(imageTiles.first().getByRole('button', { name: /Details öffnen/ })).toHaveAttribute(
     'aria-label',
     /Hauptbild: smoke.png/,
   );
