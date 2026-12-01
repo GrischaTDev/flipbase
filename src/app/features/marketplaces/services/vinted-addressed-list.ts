@@ -11,6 +11,7 @@ import {
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import { MarketplaceApiError, MarketplaceApiService } from './marketplace-api.service';
 import { VintedAccountViewService } from './vinted-account-view.service';
+import { vintedAccountListVersion } from './vinted-list-first-pages';
 
 type ListOptions = Omit<
   VintedAccountListRequest,
@@ -34,16 +35,7 @@ export function createVintedAccountList(options: () => ListOptions | null) {
       const filters = options();
       if (!filters) return null;
       const input = { ...filters, workspaceId };
-      const key = JSON.stringify([
-        userId,
-        workspaceId,
-        input.kind,
-        input.query ?? '',
-        input.filter ?? 'all',
-        input.oldestFirst ?? false,
-        connections.map((account) => [account.connectionId, account.externalAccountId]),
-      ]);
-      const freshness = JSON.stringify(connections.map((account) => account.lastSyncedAt));
+      const { key, freshness } = vintedAccountListVersion(userId, connections, input);
       return { key, freshness, input };
     },
     { equal: (left, right) => left?.key === right?.key && left?.freshness === right?.freshness },
@@ -77,14 +69,21 @@ export function createVintedAccountList(options: () => ListOptions | null) {
       request()?.freshness === target.freshness &&
       revision === activeRevision;
     const firstPages =
-      target.input.kind === 'publication' || target.input.kind === 'conversation'
+      target.input.kind === 'publication' ||
+      target.input.kind === 'conversation' ||
+      target.input.kind === 'sale'
         ? accounts.vintedListFirstPages
         : null;
     const previousPage = previous?.page ?? firstPages?.get(target) ?? null;
     state.set({ key: target.key, page: previousPage, loading: true, error: null });
     try {
       const cursor = append ? (previousPage?.nextCursor ?? undefined) : undefined;
-      const firstPage = await api.readVintedList({ ...target.input, cursor });
+      const firstPage =
+        !append && firstPages
+          ? await firstPages.loadFirstPage(target, () =>
+              api.readVintedList({ ...target.input, cursor }),
+            )
+          : await api.readVintedList({ ...target.input, cursor });
       let page = firstPage;
       const entries = new Map(
         (append ? (previousPage?.items ?? []) : []).map((entry) => [
@@ -101,7 +100,6 @@ export function createVintedAccountList(options: () => ListOptions | null) {
         seen.add(page.nextCursor);
         page = await api.readVintedList({ ...target.input, cursor: page.nextCursor });
       }
-      if (!append) firstPages?.remember(target, firstPage);
       state.set({
         key: target.key,
         page: { ...page, items: [...entries.values()] },
@@ -166,7 +164,7 @@ export function createVintedAccountList(options: () => ListOptions | null) {
             }
           : result,
       );
-      accounts.vintedListFirstPages.forget(target.key);
+      accounts.vintedListFirstPages.updateEntry(target.key, updated);
       if (selection === accounts.selectionVersion()) accounts.replaceStoredPublication(updated);
     } catch {
       // Der bestehende Seitensatz bleibt sichtbar, wenn die Einzelzeile nicht geladen werden kann.

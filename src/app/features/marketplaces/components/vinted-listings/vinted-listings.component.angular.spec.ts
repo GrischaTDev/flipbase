@@ -1462,3 +1462,47 @@ it('lässt den Kleiderschrank ohne aktive Relisting-Pläne im 5-Sekunden-Takt un
     vi.useRealTimers();
   }
 });
+
+it('zeigt in Alle Konten den gemerkten Kleiderschrank auch nach neuem Sync sofort und gleicht im Hintergrund ab', async () => {
+  const { component, store, readVintedList } = setup('');
+  const view = TestBed.inject(VintedAccountViewService);
+  const firstAccount = { ...accountA, lastSyncedAt: '2026-12-01T10:00:00Z' };
+  const secondAccount = { ...accountB, lastSyncedAt: '2026-12-01T10:00:00Z' };
+  store.connections.set([firstAccount, secondAccount]);
+  const initialItem = parseMarketplacePage(
+    {
+      items: [{ ...firstAccount, id: 'cached-1', title: 'Alter Stand' }],
+      total: 1,
+      nextCursor: null,
+    },
+    firstAccount,
+  ).items[0]!;
+  const updatedItem = { ...initialItem, title: 'Aktueller Stand' };
+  const initialPage = { items: [initialItem], total: 1, nextCursor: null, filterCounts: {} };
+  const updatedPage = { items: [updatedItem], total: 1, nextCursor: null, filterCounts: {} };
+  let finishRefresh!: (page: typeof updatedPage) => void;
+  readVintedList
+    .mockResolvedValueOnce(initialPage)
+    .mockReturnValueOnce(new Promise<typeof updatedPage>((resolve) => (finishRefresh = resolve)));
+  try {
+    view.selectAccountView(true);
+    await settlePlans();
+    expect(component.page()?.items[0]?.title).toBe('Alter Stand');
+
+    // Ein späterer Hintergrund-Sync ändert lastSyncedAt; der bekannte Stand bleibt sofort sichtbar.
+    store.connections.set([
+      { ...firstAccount, lastSyncedAt: '2026-12-01T10:05:00Z' },
+      secondAccount,
+    ]);
+    await settlePlans();
+    expect(component.page()?.items[0]?.title).toBe('Alter Stand');
+    expect(component.accountList.loading()).toBe(true);
+
+    finishRefresh(updatedPage);
+    await settlePlans();
+    expect(component.page()?.items[0]?.title).toBe('Aktueller Stand');
+    expect(component.accountList.loading()).toBe(false);
+  } finally {
+    view.selectAccountView(false);
+  }
+});

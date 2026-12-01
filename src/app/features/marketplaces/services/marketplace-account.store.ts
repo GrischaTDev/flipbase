@@ -28,7 +28,7 @@ import type {
   MarketplaceSnapshot,
 } from '../models/marketplace-read.models';
 import { VintedListingClockService } from './vinted-listing-clock.service';
-import { VintedListFirstPages } from './vinted-list-first-pages';
+import { VintedListFirstPageCacheService } from './vinted-list-first-pages';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 import { MarketplaceApiError, MarketplaceApiService } from './marketplace-api.service';
 import {
@@ -87,7 +87,7 @@ export class MarketplaceAccountStore {
   private readonly conversationId = signal<string | null>(null);
   private readonly messagePage = signal<MarketplacePage<MarketplaceEntry> | null>(null);
   private readonly conversationPages = new Map<string, MarketplacePage<MarketplaceEntry>>();
-  readonly vintedListFirstPages = new VintedListFirstPages();
+  readonly vintedListFirstPages = inject(VintedListFirstPageCacheService).pages;
   private readonly access = signal(false);
   private readonly fetching = signal(false);
   private readonly fetchingSnapshot = signal(false);
@@ -331,7 +331,6 @@ export class MarketplaceAccountStore {
     this.selectionRevision++;
     this.clearDescriptions();
     this.conversationPages.clear();
-    this.vintedListFirstPages.clear();
     this.selectionEpoch.update((value) => value + 1);
     this.conversationRevision++;
     this.accountList.set([]);
@@ -1259,6 +1258,7 @@ export class MarketplaceAccountStore {
     }
     await this.browserApi.deleteListing(this.scope(connection), entryId, token);
     this.rememberDeletion(connectionId, entryId);
+    this.vintedListFirstPages.clear();
     if (!this.isCurrent(key) || selection !== this.selectionRevision)
       throw new Error('Die Kontoauswahl hat sich geändert. Prüfe die Löschung bei Vinted.');
     this.accountSnapshot.update((value) =>
@@ -1688,6 +1688,7 @@ export class MarketplaceAccountStore {
       this.selectionRevision++;
       this.selectionEpoch.update((value) => value + 1);
       this.conversationRevision++;
+      this.vintedListFirstPages.clear();
       this.reset();
     }
     this.loadError.set(errorMessage(error));
@@ -1696,7 +1697,6 @@ export class MarketplaceAccountStore {
     this.hasExplicitConnectionSelection.set(false);
     this.clearDescriptions();
     this.conversationPages.clear();
-    this.vintedListFirstPages.clear();
     this.addressedConversation.set(null);
     this.addressedConversationRevision++;
     this.clearListingMetrics();
