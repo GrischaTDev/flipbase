@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-02 - Juna - Gespeicherte Fotos beim Zuschneiden am HTTP-Cache vorbei laden
+
+Beim Zuschneiden bereits gespeicherter Fotos (etwa aus Vinted-Entwürfen oder dem Artikelstamm) konnte der Zuschnitt-Dialog mit „Das Bild konnte nicht geladen werden. Bitte wähle eine andere Bilddatei.“ abbrechen: Die Vorschau hatte die signierte Storage-Adresse zuvor über `<img>` ohne `Origin`-Header und damit ohne CORS-Header in den Browser-Cache gelegt, woraufhin `ngx-image-cropper` beim anschließenden `fetch` einen Cache-CORS-Fehler erhielt. `ImageCropperModalComponent` lädt externe `http(s)://`-Bildadressen jetzt vorab mit `credentials: 'omit'` und `cache: 'no-store'` als Datei nach, zeigt währenddessen einen Ladehinweis, bricht veraltete Abrufe sauber ab und behält `sourceUrl`/`sourceFile` unverändert bei, damit bereits gespeicherte Originale nicht unnötig neu hochgeladen werden.
+
 ## 2026-12-01 - Juna - Direkte Bildaktionen, kompakte Zieh-Vorschau und zufällige Vinted-Dateinamen
 
 Die Fotogalerie im Editor zeigt beim Überfahren oder Fokussieren eines Bilds direkt oben rechts kompakte Symbole für Zuschneiden, Löschen und Verschieben. Beim Ziehen erscheint jetzt eine kompakte, abgerundete Vorschaukachel mit deutlichem Rahmen und sichtbarer Ziel-Markierung statt einer unbeschnittenen Großkopie. Im Vinted-Bereich (Entwürfe, neues Inserat, Relisting, Vorlage und Inseratbearbeitung) entfällt das separate „Bilddetails“-Fenster. Beim Hochladen zu Vinted erzeugt der Worker für jedes Foto und jeden Vorgang automatisch einen frischen, zufälligen 16-stelligen Ziffern-Dateinamen passend zum Bildformat, sodass keine ursprünglichen Bildnamen übermittelt oder wiederholt werden.

@@ -33,15 +33,25 @@ describe('ImageCropperModalComponent', () => {
   const initialData = signal<string | null>(null);
   const initialUrl = signal<string | null>(null);
   const file = new File(['picture'], 'photo.png', { type: 'image/png' });
+  let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     initialFile.set(null);
     initialData.set(null);
     initialUrl.set(null);
+    fetchMock = vi.fn(
+      async () =>
+        new Response(new Blob(['jpeg-bytes'], { type: 'image/jpeg' }), {
+          status: 200,
+          headers: { 'Content-Type': 'image/jpeg' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal(
       'URL',
       class extends URL {
+        static override createObjectURL = vi.fn(() => 'blob:remote-fallback');
         static override revokeObjectURL = vi.fn();
       },
     );
@@ -198,5 +208,102 @@ describe('ImageCropperModalComponent', () => {
         crop: { x: 0, y: 0, width: 0.5, height: 0.5, rotation: 0 },
       }),
     );
+  });
+
+  it('lädt gespeicherte Remote-Bild-URLs am Browser-Cache vorbei und behält sourceUrl unverändert', async () => {
+    const signedUrl = 'https://api.flipbase.de/storage/v1/object/sign/bucket/photo.jpg?token=abc';
+    initialUrl.set(signedUrl);
+    TestBed.tick();
+    expect(component.isLoadingSource()).toBe(true);
+    expect(component.cropperUrl()).toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith(
+      signedUrl,
+      expect.objectContaining({
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    await vi.waitFor(() => expect(component.isLoadingSource()).toBe(false));
+    expect(component.cropperFile()).toBeInstanceOf(File);
+    expect(component.cropperFile()?.type).toBe('image/jpeg');
+    expect(component.imageFile()).toBeNull();
+    expect(component.imageUrl()).toBe(signedUrl);
+
+    const image = new Image();
+    component.imageLoaded({
+      original: { objectUrl: 'blob:raw', image, size: { width: 40, height: 40 } },
+      transformed: { objectUrl: 'blob:raw', image, size: { width: 40, height: 40 } },
+      exifTransform: { rotate: 0, flip: false },
+    });
+    component.imageCropped(cropEvent(new Blob(['crop'], { type: 'image/jpeg' })));
+    const ready = vi.spyOn(component.imageReady, 'emit');
+    await component.applyCropAndCompress();
+    expect(ready).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceFile: null,
+        sourceUrl: signedUrl,
+        crop: { x: 0, y: 0, width: 0.5, height: 0.5, rotation: 0 },
+      }),
+    );
+  });
+
+  it('meldet einen Ladefehler, wenn das Nachladen einer Remote-Bild-URL scheitert', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('Not found', { status: 404 }));
+    initialUrl.set('https://api.flipbase.de/storage/v1/object/sign/bucket/missing.jpg');
+    TestBed.tick();
+    await vi.waitFor(() => expect(component.isLoadingSource()).toBe(false));
+    expect(component.cropperFile()).toBeNull();
+    expect(component.cropperUrl()).toBeNull();
+    expect(component.errorMessage()).toContain('geladen');
+  });
+
+  it('bricht laufendes Remote-Laden beim Wechsel auf eine lokale Datei ab', async () => {
+    let signalUsed: AbortSignal | undefined;
+    let resolveFetch!: (response: Response) => void;
+    fetchMock.mockImplementationOnce((_url: string, init?: RequestInit) => {
+      signalUsed = init?.signal ?? undefined;
+      return new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      });
+    });
+    initialUrl.set('https://api.flipbase.de/storage/v1/object/sign/bucket/slow.jpg');
+    TestBed.tick();
+    expect(component.isLoadingSource()).toBe(true);
+    initialFile.set(file);
+    TestBed.tick();
+    expect(signalUsed?.aborted).toBe(true);
+    expect(component.isLoadingSource()).toBe(false);
+    expect(component.cropperFile()).toBe(file);
+    resolveFetch(
+      new Response(new Blob(['late'], { type: 'image/jpeg' }), {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpeg' },
+      }),
+    );
+    await Promise.resolve();
+    expect(component.cropperFile()).toBe(file);
+    expect(component.errorMessage()).toBeNull();
+  });
+
+  it('reicht lokale Blob-URLs direkt weiter und räumt Fallback-Objekt-URLs auf', async () => {
+    initialUrl.set('blob:https://app.flipbase.de/local-preview');
+    TestBed.tick();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(component.isLoadingSource()).toBe(false);
+    expect(component.cropperUrl()).toBe('blob:https://app.flipbase.de/local-preview');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Blob(['raw-bytes'], { type: 'application/octet-stream' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/octet-stream' },
+      }),
+    );
+    initialUrl.set('https://api.flipbase.de/storage/v1/object/sign/bucket/no-mime');
+    TestBed.tick();
+    await vi.waitFor(() => expect(component.isLoadingSource()).toBe(false));
+    expect(component.cropperUrl()).toBe('blob:remote-fallback');
+    TestBed.resetTestingModule();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:remote-fallback');
   });
 });
