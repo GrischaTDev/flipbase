@@ -341,4 +341,23 @@ describe('ProductMediaEditorComponent', () => {
     expect(component.drafts()[0].crop).toEqual(result.crop);
     expect(component.drafts()[0].file).toBe(result.file);
   });
+
+  it('verzichtet bei deaktivierten Bilddetails auf den Dialog und bedient Zuschnitt, Löschen und Reihenfolge direkt', () => {
+    Object.assign(component, { canOpenDetails: signal(false) });
+    images.set([saved('first'), saved('second')]);
+    TestBed.tick();
+
+    component.openDetails('first');
+    expect(component.detailsKey()).toBeNull();
+
+    component.move('second', -1);
+    expect(component.drafts().map((image) => image.key)).toEqual(['second', 'first']);
+
+    component.startCrop('second');
+    expect(component.cropKey()).toBe('second');
+    component.closeCrop();
+
+    component.remove('first');
+    expect(component.drafts().map((image) => image.key)).toEqual(['second']);
+  });
 });

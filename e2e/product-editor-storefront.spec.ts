@@ -88,23 +88,24 @@ for (const width of [1440, 390]) {
     await details.getByRole('combobox', { name: 'Position in der Galerie' }).click();
     await details.getByRole('option', { name: '1 · Hauptbild' }).click();
     await details.getByRole('button', { name: 'Übernehmen' }).click();
-    await expect(imageTiles.first().getByRole('button')).toHaveAttribute(
-      'aria-label',
-      /Hauptbild: Rückseite/,
-    );
+    await expect(
+      imageTiles.first().getByRole('button', { name: /Details öffnen/ }),
+    ).toHaveAttribute('aria-label', /Hauptbild: Rückseite/);
     await editor.getByRole('button', { name: 'Artikel erstellen', exact: true }).click();
     await expect(page).not.toHaveURL(/\/catalog\/new$/);
     await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
     const path = new URL(page.url()).pathname;
     await page.reload();
-    await expect(imageTiles.first().getByRole('button')).toHaveAttribute(
-      'aria-label',
-      /Hauptbild: Rückseite/,
-    );
+    await expect(
+      imageTiles.first().getByRole('button', { name: /Details öffnen/ }),
+    ).toHaveAttribute('aria-label', /Hauptbild: Rückseite/);
     await expect(imageTiles).toHaveCount(2);
     await expect(editor.getByText('Gebrauchte Kamera mit Zubehör', { exact: true })).toBeVisible();
     await expect(editor.getByText(/\/kamera-mit-zubehoer$/)).toBeVisible();
-    await imageTiles.nth(1).getByRole('button').click();
+    await imageTiles
+      .nth(1)
+      .getByRole('button', { name: /Details öffnen/ })
+      .click();
     await page.getByRole('dialog').getByRole('button', { name: 'Bild löschen' }).click();
     await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();

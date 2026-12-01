@@ -655,10 +655,13 @@ for (const photoCount of [10, 13])
       assert.equal(begins, 1);
       assert.equal(form.uploads(), photoCount);
       assert.equal(form.saves(), 1);
-      assert.deepEqual(
-        form.uploadedFileNames(),
-        images.map((image) => image.fileName),
-      );
+      const uploadedNames = form.uploadedFileNames();
+      assert.equal(uploadedNames.length, photoCount);
+      assert.equal(new Set(uploadedNames).size, photoCount);
+      for (const name of uploadedNames) {
+        assert.match(name, /^\d{16}\.jpg$/);
+        assert.ok(!images.some((image) => image.fileName === name));
+      }
       assert.equal(lookupsAtUpload.length, photoCount);
       for (let index = 1; index < lookupsAtUpload.length; index++) {
         const current = lookupsAtUpload[index],

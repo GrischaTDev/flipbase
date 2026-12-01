@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-01 - Juna - Direkte Bildaktionen, kompakte Zieh-Vorschau und zufällige Vinted-Dateinamen
+
+Die Fotogalerie im Editor zeigt beim Überfahren oder Fokussieren eines Bilds direkt oben rechts kompakte Symbole für Zuschneiden, Löschen und Verschieben. Beim Ziehen erscheint jetzt eine kompakte, abgerundete Vorschaukachel mit deutlichem Rahmen und sichtbarer Ziel-Markierung statt einer unbeschnittenen Großkopie. Im Vinted-Bereich (Entwürfe, neues Inserat, Relisting, Vorlage und Inseratbearbeitung) entfällt das separate „Bilddetails“-Fenster. Beim Hochladen zu Vinted erzeugt der Worker für jedes Foto und jeden Vorgang automatisch einen frischen, zufälligen 16-stelligen Ziffern-Dateinamen passend zum Bildformat, sodass keine ursprünglichen Bildnamen übermittelt oder wiederholt werden.
+
 ## 2026-12-01 - Juna - Kleiderschrank in „Alle Konten“ sofort aus dem Einstiegscache anzeigen
 
 Der Einstiegscache für „Alle Konten“ (`VintedListFirstPages`) bleibt über Bereichswechsel und Abrufe hinweg erhalten, statt nach 60 Sekunden oder einer neuen Synchronisierungszeit verworfen zu werden, und wird beim Verlassen des Vinted-Bereichs nicht mehr geleert. Bei Abmeldung, Nutzerwechsel, fehlenden Rechten oder Löschungen wird er weiterhin geleert. Zudem lädt der Vinted-Arbeitsbereich den kombinierten Kleiderschrank in „Alle Konten“ bereits im Hintergrund vor (mit Bündelung paralleler Anfragen), sodass der Wechsel in den Kleiderschrank wie beim Einzelkonto ohne „Artikel werden geladen …“ sofort den letzten Stand zeigt.
