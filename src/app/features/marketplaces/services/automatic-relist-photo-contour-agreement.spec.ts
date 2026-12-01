@@ -63,3 +63,47 @@ it('erhält ein belegtes helles Verschlussdetail und lässt die benachbarte Stof
     expect(originalOutline.data).toEqual(sceneOutline.data);
   });
 });
+
+it('toleriert einen schmalen Saumversatz, lehnt einen verschobenen Ärmel weiterhin ab', () => {
+  useCvObjects((keep) => {
+    const original = keep(new cv.Mat(80, 80, cv.CV_8UC3, new cv.Scalar(100, 100, 100)));
+    const newOutline = () => keep(new cv.Mat(80, 80, cv.CV_8UC1, new cv.Scalar(0)));
+    const outline = newOutline();
+    const copyOutline = (source: RelistCvMat) => {
+      const copy = newOutline();
+      copy.data.set(source.data);
+      return copy;
+    };
+    const paint = (mask: RelistCvMat, left: number, top: number, right: number, bottom: number) => {
+      cv.rectangle(
+        mask,
+        new cv.Point(left, top),
+        new cv.Point(right, bottom),
+        new cv.Scalar(255),
+        -1,
+      );
+    };
+    paint(outline, 16, 10, 52, 48);
+    paint(outline, 52, 14, 63, 45);
+    const prior = copyOutline(outline);
+    const withDrift = copyOutline(outline);
+    paint(withDrift, 16, 48, 52, 53);
+    const withShiftedSleeve = copyOutline(withDrift);
+    paint(withShiftedSleeve, 52, 45, 63, 60);
+
+    const verify = (scene: RelistCvMat, comparisonRadius?: number) =>
+      verifyRelistPhotoContours(
+        cv,
+        original,
+        original,
+        original,
+        prior,
+        outline,
+        scene,
+        comparisonRadius,
+      );
+    expect(() => verify(withDrift)).toThrow('nicht sicher zugeordnet');
+    expect(() => verify(withDrift, 7)).not.toThrow();
+    expect(() => verify(withShiftedSleeve, 7)).toThrow('nicht sicher zugeordnet');
+  });
+});

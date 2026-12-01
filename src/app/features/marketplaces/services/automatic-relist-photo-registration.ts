@@ -6,6 +6,7 @@ export type RelistAffine = readonly [number, number, number, number, number, num
 interface RelistPhotoRegistration {
   readonly matrix: RelistAffine;
   readonly distributedMatch: boolean;
+  readonly nearIdentityMatch: boolean;
 }
 
 interface CvObject {
@@ -160,20 +161,35 @@ export function registerRelistPhoto(
       errors.push(Math.hypot(a * sx + b * sy + x - tx, c * sx + d * sy + y - ty));
     }
     errors.sort((left, right) => left - right);
+    const inlierRatio = errors.length / matchCount;
+    const medianError = errors[Math.floor(errors.length / 2)] ?? Infinity;
     if (
       errors.length < 10 ||
-      errors.length / matchCount < 0.3 ||
+      inlierRatio < 0.3 ||
       Math.min(maxX - minX, maxY - minY) < 25 ||
-      errors[Math.floor(errors.length / 2)]! > 2.5
+      medianError > 2.5
     ) {
       throw automaticRelistAlignmentError();
     }
+
+    // Bei glattem Stoff fehlen oft Merkmale in einem Teil des Artikels. Die neue Szene muss
+    // dann sehr genau passen, und ihre Transformation darf am ganzen Artikel kaum etwas bewegen.
+    const cornerDrifts = [bounds.x, bounds.x + bounds.width].flatMap((left) =>
+      [bounds.y, bounds.y + bounds.height].map((top) =>
+        Math.hypot((a - 1) * left + b * top + x, c * left + (d - 1) * top + y),
+      ),
+    );
     return {
       matrix,
       distributedMatch:
-        errors.length / matchCount >= 2 / 3 &&
-        errors[Math.floor(errors.length / 2)]! <= 1.5 &&
-        quadrants.every((count) => count >= 5),
+        inlierRatio >= 2 / 3 && medianError <= 1.5 && quadrants.every((count) => count >= 5),
+      nearIdentityMatch:
+        errors.length >= 25 &&
+        inlierRatio >= 2 / 3 &&
+        medianError <= 0.75 &&
+        maxX - minX >= 0.6 * bounds.width &&
+        maxY - minY >= 0.35 * bounds.height &&
+        Math.max(...cornerDrifts) <= 2,
     };
   });
 }

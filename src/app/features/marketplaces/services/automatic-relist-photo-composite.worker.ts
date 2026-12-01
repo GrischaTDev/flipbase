@@ -306,13 +306,17 @@ function prepareBackground(
       sceneToOriginal,
       confidence,
     );
-    if (traceAgain && !originalToScene.distributedMatch) throw automaticRelistAlignmentError();
+    const needsNarrowContourCheck = traceAgain && !originalToScene.distributedMatch;
+    if (needsNarrowContourCheck && !originalToScene.nearIdentityMatch)
+      throw automaticRelistAlignmentError();
+    // Bei merkmalsarmem Stoff bleiben beide Konturen nahe an ihren getrennt ausgerichteten Vorlagen.
+    const useWideSearch = traceAgain && !needsNarrowContourCheck;
 
     const scenePrior = keep(new cv.Mat());
     warp(cv, providerAlpha, scenePrior, cutoutToScene);
     const directOutline = keep(new cv.Mat(height, width, cv.CV_8UC1));
-    if (traceAgain) locallyTraceForeground(cv, originalRgb, sourcePrior, 22, sourceOutline);
-    locallyTraceForeground(cv, sceneRgb, scenePrior, traceAgain ? 22 : 11, directOutline);
+    if (useWideSearch) locallyTraceForeground(cv, originalRgb, sourcePrior, 22, sourceOutline);
+    locallyTraceForeground(cv, sceneRgb, scenePrior, useWideSearch ? 22 : 11, directOutline);
     if (traceAgain) {
       verifyRelistPhotoSearchBand(cv, sourcePrior, sourceOutline);
       verifyRelistPhotoSearchBand(cv, scenePrior, directOutline);
@@ -345,6 +349,7 @@ function prepareBackground(
         sourcePrior,
         sourceOutline,
         alignedOutline,
+        needsNarrowContourCheck ? 7 : 3,
       );
     }
     trimPhotoBorder(originalRgb, sourceOutline, alignedOutline, alignedFrame, photo);

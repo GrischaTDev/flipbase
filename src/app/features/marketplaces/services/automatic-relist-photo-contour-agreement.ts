@@ -147,11 +147,19 @@ export function verifyRelistPhotoContours(
   originalPrior: RelistCvMat,
   originalOutline: RelistCvMat,
   sceneAlignedOutline: RelistCvMat,
+  comparisonRadius = 3,
 ): void {
   useCvObjects((keep) => {
     const sceneOutline = keep(new cv.Mat());
     cv.threshold(sceneAlignedOutline, sceneOutline, 127, 255, cv.THRESH_BINARY);
     const tolerance = keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(7, 7)));
+    const comparisonSize = comparisonRadius * 2 + 1;
+    const comparisonTolerance =
+      comparisonRadius === 3
+        ? tolerance
+        : keep(
+            cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(comparisonSize, comparisonSize)),
+          );
     const expanded = keep(new cv.Mat());
     const difference = keep(new cv.Mat());
     // Beide Silhouetten müssen sich an jeder Stelle gegenseitig belegen.
@@ -160,7 +168,7 @@ export function verifyRelistPhotoContours(
       [originalOutline, sceneOutline],
       [sceneOutline, originalOutline],
     ] as const) {
-      cv.dilate(first, expanded, tolerance);
+      cv.dilate(first, expanded, comparisonTolerance);
       cv.subtract(second, expanded, difference);
       if (cv.countNonZero(difference)) throw automaticRelistAlignmentError();
     }

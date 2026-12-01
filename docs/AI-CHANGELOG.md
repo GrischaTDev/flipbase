@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-01 - Juna - Glatten Stoff im Relist-Titelbild zuverlässig zuordnen
+
+Beim beigen Nike-Pullover hatte die Modellantwort für den neuen Teppich kaum wiedererkennbare Merkmale in der unteren Hälfte. Die bisherige Prüfung brach deshalb ab, obwohl die Modellantwort den Pullover fast an derselben Stelle zeigte. Mit dem Originalfoto und den beiden echten Modellantworten ließ sich der Abbruch lokal wiederholen.
+
+Wenn sich die Szene präzise ausrichten lässt und die ermittelte Verschiebung am Artikel sehr klein ist, prüft Flipbase die beiden getrennt ermittelten Konturen in engen Suchbereichen. Ein deutlich verschobener Ärmel führt weiterhin zum Abbruch. Die Vorschau verwendet die Pixel des Originalfotos für den Pullover.
+
 ## 2026-12-01 - Juna - KI-Hintergründe beim Vinted-Relisting übernehmen
 
 Der Kleiderschrank und das Vinted-Bearbeitungsformular können dasselbe Foto als JPEG und WebP liefern. Beim Relisting mit KI-Hintergrund lädt Flipbase in diesem Fall die zuvor bearbeitete Bildversion, wenn beide Adressen am selben Platz eindeutig zum selben Foto gehören. Vor dem Anlegen des Auftrags vergleicht Flipbase die Bildbytes erneut mit der beim Bearbeiten geprüften Quelle. Andere Fotos und veränderte Bilddateien lösen weiterhin einen Abbruch aus.
