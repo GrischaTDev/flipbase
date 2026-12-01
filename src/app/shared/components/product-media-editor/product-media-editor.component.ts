@@ -14,9 +14,21 @@ import {
   signal,
 } from '@angular/core';
 import { ProductImageDraft } from '../../../core/models/product-media.models';
-import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
+import {
+  CdkDrag,
+  CdkDragDrop,
+  CdkDragPlaceholder,
+  CdkDragPreview,
+  CdkDropList,
+} from '@angular/cdk/drag-drop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideDynamicIcon, LucideGrip, LucidePlus } from '@lucide/angular';
+import {
+  LucideCrop,
+  LucideDynamicIcon,
+  LucideGrip,
+  LucidePlus,
+  LucideTrash2,
+} from '@lucide/angular';
 import { ButtonComponent } from '../button/button.component';
 import { CustomSelectComponent, SelectOption } from '../custom-select/custom-select.component';
 import { ModalShellComponent } from '../modal-shell/modal-shell.component';
@@ -34,6 +46,7 @@ import { IMAGE_FILE_ACCEPT, imageFileError } from '../image-cropper-modal/image-
     CustomSelectComponent,
     CdkDrag,
     CdkDragPlaceholder,
+    CdkDragPreview,
     CdkDropList,
     LucideDynamicIcon,
     ModalShellComponent,
@@ -47,6 +60,8 @@ import { IMAGE_FILE_ACCEPT, imageFileError } from '../image-cropper-modal/image-
 export class ProductMediaEditorComponent {
   readonly addIcon = LucidePlus;
   readonly dragIcon = LucideGrip;
+  readonly cropIcon = LucideCrop;
+  readonly deleteIcon = LucideTrash2;
   readonly dragStartDelay = { touch: 200, mouse: 0 } as const;
   readonly images = input<readonly ProductImageDraft[]>([]);
   readonly disabled = input(false);
@@ -55,6 +70,8 @@ export class ProductMediaEditorComponent {
   /** `false`: Das Zuschneiden entfällt, etwa bei Bildern, die ein Marktplatz verwaltet. */
   readonly canCrop = input(true);
   readonly preserveOriginal = input(false);
+  /** `false`: Bilddetails-Dialog entfällt; Zuschneiden, Löschen und Verschieben erfolgen direkt am Bild. */
+  readonly canOpenDetails = input(true);
   /** `false`: Bildname und Alternativtext entfallen; Position und Löschen bleiben. */
   readonly canDescribe = input(true);
   readonly canEditAltText = input(true);
@@ -124,11 +141,13 @@ export class ProductMediaEditorComponent {
       ),
     );
     effect(() => {
+      if (this.disabled() || !this.canOpenDetails()) {
+        this.detailsKey.set(null);
+      }
       if (this.disabled()) {
         this.closeCrop();
         this.cropRequest++;
         this.readingCropFile.set(false);
-        this.detailsKey.set(null);
         this.dragDepth = 0;
         this.dragActive.set(false);
       }
@@ -227,7 +246,7 @@ export class ProductMediaEditorComponent {
   }
 
   openDetails(key: string): void {
-    if (this.disabled()) return;
+    if (this.disabled() || !this.canOpenDetails()) return;
     const index = this.drafts().findIndex((image) => image.key === key);
     if (index < 0) return;
     const image = this.drafts()[index];

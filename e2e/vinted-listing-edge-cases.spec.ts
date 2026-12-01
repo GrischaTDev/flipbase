@@ -1691,26 +1691,10 @@ for (const width of [1440, 390]) {
       const photos = detail.locator('app-product-media-editor');
       await expect(photos.locator('li')).toHaveCount(2);
       await expect(photos.locator('[data-add-media]')).toHaveCount(0);
-      await photos.getByRole('button', { name: 'Bild 2: Foto 2, Details öffnen' }).click();
-      const photoDetails = page.getByRole('dialog');
-      await expect(photoDetails.getByRole('button', { name: 'Zuschneiden' })).toHaveCount(0);
-      await expect(photoDetails.getByRole('textbox', { name: 'Bildname' })).toHaveCount(0);
-      await page.evaluate(axe.source);
-      // Während des Einblendens misst die Prüfung Zwischenfarben; gewertet wird das fertige Fenster.
-      await expect
-        .poll(() =>
-          page.evaluate(async () =>
-            (
-              await (window as unknown as { axe: typeof axe }).axe.run(
-                document.querySelector('[role="dialog"]')!,
-              )
-            ).violations.map((violation) => violation.id),
-          ),
-        )
-        .toEqual([]);
-      await photoDetails.getByRole('combobox', { name: 'Position in der Galerie' }).click();
-      await photoDetails.getByRole('option', { name: '1 · Hauptbild' }).click();
-      await photoDetails.getByRole('button', { name: 'Übernehmen' }).click();
+      await expect(photos.locator('[data-crop-media]')).toHaveCount(0);
+      const reorderSecond = photos.getByRole('button', { name: 'Bild 2: Foto 2 verschieben' });
+      await reorderSecond.focus();
+      await page.keyboard.press('ArrowLeft');
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await detail.getByRole('textbox', { name: 'Titel' }).fill('Neue Schuhe');
       await detail.getByLabel('Verkaufspreis').fill('18');
@@ -1763,8 +1747,7 @@ for (const width of [1440, 390]) {
       });
       await page.goto(detailPath);
       await detail.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-      await photos.getByRole('button', { name: 'Bild 2: Foto 2, Details öffnen' }).click();
-      await photoDetails.getByRole('button', { name: 'Bild löschen', exact: true }).click();
+      await photos.getByRole('button', { name: 'Foto 2 entfernen', exact: true }).click();
       await expect(photos.locator('li')).toHaveCount(1);
       await save.click();
       await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);

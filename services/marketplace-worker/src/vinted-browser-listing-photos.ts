@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { exportVintedListingPhoto } from './vinted-browser-photo-export.ts';
 import { setTimeout } from 'node:timers/promises';
 import type { Page } from 'playwright';
@@ -34,6 +35,18 @@ function matchesPrefix(
       (photo, index) => state.items[index]?.url === photo.previewUrl && state.items[index]?.ready,
     )
   );
+}
+
+/** Erzeugt pro Upload einen frischen, kryptischen Ziffern-Dateinamen passend zum Bildformat. */
+export function createRandomVintedUploadFileName(
+  mimeType: string,
+  usedNames?: ReadonlySet<string>,
+): string {
+  const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+  for (;;) {
+    const candidate = `${randomInt(100_000, 1_000_000)}${randomInt(100_000, 1_000_000)}${randomInt(1000, 10_000)}.${extension}`;
+    if (!usedNames?.has(candidate)) return candidate;
+  }
 }
 
 /** Lädt Fotos einer leeren Neuanlagemaske; speichert oder veröffentlicht kein Inserat. */
@@ -94,6 +107,7 @@ export async function uploadVintedListingPhotos(
   const initial = await page.evaluate(collectPhotoState);
   if (!initial.valid || initial.items.length !== 0) throw invalid();
   const accepted: VintedUploadedListingPhoto[] = [];
+  const usedUploadNames = new Set<string>();
   for (const original of originals) {
     await check();
     const state = await page.evaluate(collectPhotoState);
@@ -129,9 +143,11 @@ export async function uploadVintedListingPhotos(
     const before = await page.evaluate(collectPhotoState);
     if (!matchesPrefix(before, accepted) || before.items.length !== accepted.length)
       throw invalid();
+    const uploadFileName = createRandomVintedUploadFileName(upload.mimeType, usedUploadNames);
+    usedUploadNames.add(uploadFileName);
     await input.setInputFiles(
       {
-        name: upload.fileName,
+        name: uploadFileName,
         mimeType: upload.mimeType,
         buffer: Buffer.from(upload.bytes.buffer, upload.bytes.byteOffset, upload.bytes.byteLength),
       },

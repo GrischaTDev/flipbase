@@ -712,19 +712,14 @@ describe('Reaktive Inseratdetails', () => {
     expect(editor.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
     expect(
       [...editor.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Hauptbild: Foto 1, Details öffnen', 'Bild 2: Foto 2, Details öffnen']);
-    // Die Bilddetails bieten Position und Löschen, aber weder Bildname noch Zuschneiden.
-    editor.querySelectorAll('button')[1]!.click();
-    fixture.detectChanges();
-    const details = element.querySelector('app-modal-shell')!;
-    expect(details.textContent).toContain('Position in der Galerie');
-    expect(details.textContent).toContain('Bild löschen');
-    expect(details.textContent).not.toContain('Bildname');
-    expect(details.textContent).not.toContain('Zuschneiden');
-    [...details.querySelectorAll('button')]
-      .find((button) => button.textContent?.trim() === 'Abbrechen')!
-      .click();
-    fixture.detectChanges();
+    ).toEqual([
+      'Foto 1 entfernen',
+      'Hauptbild: Foto 1 verschieben',
+      'Foto 2 entfernen',
+      'Bild 2: Foto 2 verschieben',
+    ]);
+    // Ohne Bilddetails-Dialog erscheinen Löschen und Verschieben direkt am Bild, ohne Zuschneiden.
+    expect(editor.querySelector('[data-crop-media]')).toBeNull();
     expect(element.querySelector('app-modal-shell')).toBeNull();
     // Marke ist eine Suche; Farben und Material sind Auswahlboxen, keine Checkbox-Listen.
     expect(element.querySelectorAll('app-attribute-picker')).toHaveLength(3);

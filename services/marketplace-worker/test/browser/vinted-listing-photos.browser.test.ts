@@ -3,7 +3,10 @@ import { exportVintedListingPhoto } from '../../src/vinted-browser-photo-export.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium, type Page } from 'playwright';
-import { uploadVintedListingPhotos } from '../../src/vinted-browser-listing-photos.ts';
+import {
+  createRandomVintedUploadFileName,
+  uploadVintedListingPhotos,
+} from '../../src/vinted-browser-listing-photos.ts';
 import type { MarketplaceListingSnapshot } from '../../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -104,17 +107,37 @@ test('uses native photo input once per original and preserves the visible order 
       result.map((photo) => photo.sourceImageId),
       originals.map((image) => image.id),
     );
-    assert.deepEqual(
-      f.calls.filter((call) => call.startsWith('upload:')),
-      ['upload:first.png', 'upload:second.png'],
-    );
+    const uploaded = f.calls.filter((call) => call.startsWith('upload:'));
+    assert.equal(uploaded.length, 2);
+    assert.equal(new Set(uploaded).size, 2);
+    for (const call of uploaded) {
+      assert.match(call, /^upload:\d{16}\.png$/);
+      assert.notEqual(call, 'upload:first.png');
+      assert.notEqual(call, 'upload:second.png');
+    }
     assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
-    assert.ok(f.calls.indexOf('begin') < f.calls.indexOf('upload:first.png'));
+    assert.ok(f.calls.indexOf('begin') < f.calls.indexOf(uploaded[0]!));
     assert.ok(f.calls.indexOf('load:' + originals[0]!.id) < f.calls.indexOf('begin'));
     assert.ok(result.every((photo) => photo.previewUrl.startsWith('https://images1.vinted.net/')));
   } finally {
     await browser.close();
   }
+});
+
+test('generates fresh cryptic numeric upload filenames matching mime type', () => {
+  const used = new Set<string>();
+  const jpgName = createRandomVintedUploadFileName('image/jpeg', used);
+  used.add(jpgName);
+  const pngName = createRandomVintedUploadFileName('image/png', used);
+  used.add(pngName);
+  const webpName = createRandomVintedUploadFileName('image/webp', used);
+  used.add(webpName);
+  const secondJpgName = createRandomVintedUploadFileName('image/jpeg', used);
+  assert.match(jpgName, /^\d{16}\.jpg$/);
+  assert.match(pngName, /^\d{16}\.png$/);
+  assert.match(webpName, /^\d{16}\.webp$/);
+  assert.match(secondJpgName, /^\d{16}\.jpg$/);
+  assert.notEqual(jpgName, secondJpgName);
 });
 test('rejects existing photos, foreign accounts and absent Begin acknowledgment before upload', async () => {
   const browser = await chromium.launch({ headless: true });
@@ -309,12 +332,11 @@ test('export uses an immutable original, strips metadata and applies edits only 
         image.close();
         return result;
       });
-    assert.deepEqual(output, {
-      width: 800,
-      height: 1200,
-      mimeType: 'image/jpeg',
-      name: 'camera-original.jpg',
-    });
+    assert.equal(output.width, 800);
+    assert.equal(output.height, 1200);
+    assert.equal(output.mimeType, 'image/jpeg');
+    assert.match(output.name, /^\d{16}\.jpg$/);
+    assert.notEqual(output.name, 'camera-original.jpg');
     assert.deepEqual(Buffer.from(photo.bytes), pristine);
   } finally {
     await browser.close();

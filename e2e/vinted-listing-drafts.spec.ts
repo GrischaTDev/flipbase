@@ -815,10 +815,10 @@ for (const width of [390, 1440]) {
         ).toHaveValue('98,90');
         await expect(
           editor.getByRole('button', {
-            name: 'Hauptbild: vinted-123-1.png, Details öffnen',
+            name: 'vinted-123-1.png zuschneiden',
             exact: true,
           }),
-        ).toBeVisible();
+        ).toBeAttached();
         await expect
           .poll(() =>
             editor
@@ -1535,13 +1535,12 @@ for (const width of [1440, 390])
         { name: 'blue.png', mimeType: 'image/png', buffer: state.pixel },
         { name: 'second.png', mimeType: 'image/png', buffer: state.pixel },
       ]);
-      const image = editor.getByRole('button', {
-        name: 'Hauptbild: blue.png, Details öffnen',
+      const cropFirst = editor.getByRole('button', {
+        name: 'blue.png zuschneiden',
         exact: true,
       });
-      await image.click();
-      const details = page.getByRole('dialog', { name: 'Bilddetails', exact: true });
-      await details.getByRole('button', { name: 'Zuschneiden', exact: true }).click();
+      await cropFirst.click();
+      await expect(page.getByRole('dialog', { name: 'Bilddetails', exact: true })).toHaveCount(0);
       const dialog = page.getByRole('dialog', { name: 'Bild für Vinted zuschneiden', exact: true });
       await expect(
         dialog.getByRole('button', { name: 'Bild übernehmen', exact: true }),
@@ -1555,10 +1554,12 @@ for (const width of [1440, 390])
       await saveDraft(page);
       await expect.poll(() => state.draft().images.length).toBe(2);
       await expect(editor.getByText('Entwurf gespeichert', { exact: true })).toBeVisible();
-      await image.click();
-      await details.getByRole('combobox', { name: 'Position in der Galerie', exact: true }).click();
-      await page.getByRole('option', { name: '2', exact: true }).click();
-      await details.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+      const reorderSecond = editor.getByRole('button', {
+        name: 'Bild 2: second.png verschieben',
+        exact: true,
+      });
+      await reorderSecond.focus();
+      await page.keyboard.press('ArrowLeft');
       await saveDraft(page);
       await expect.poll(() => state.draft().images[0]?.fileName).toBe('second.png');
       expect(state.uploads()).toBe(2);
@@ -1602,8 +1603,8 @@ for (const width of [1440, 390])
         '45,50',
       );
       await expect(
-        editor.getByRole('button', { name: 'Hauptbild: second.png, Details öffnen', exact: true }),
-      ).toBeVisible();
+        editor.getByRole('button', { name: 'Hauptbild: second.png verschieben', exact: true }),
+      ).toBeAttached();
       await expect(editor.locator('app-vinted-listing-job-panel')).toHaveCount(0);
       expect(state.jobCancels).toEqual([]);
       await page.evaluate(axe.source);
