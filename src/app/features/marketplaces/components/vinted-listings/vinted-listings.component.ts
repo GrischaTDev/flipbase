@@ -558,7 +558,9 @@ export class VintedListingsComponent {
             next.splice(Math.min(index, next.length), 0, entry);
         });
         this.displayedScope = scope;
-        this.displayedEntries.set(next);
+        const current = this.displayedEntries();
+        if (next.length !== current.length || next.some((entry, index) => entry !== current[index]))
+          this.displayedEntries.set(next);
       });
     });
     effect(() => {

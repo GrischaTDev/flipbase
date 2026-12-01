@@ -130,7 +130,17 @@ export class VintedRelistingPlanStore {
     });
     const timer = setInterval(() => {
       // Derselbe Takt aktualisiert den Countdown auch bei einem noch offenen Abruf.
-      this.plans.update((plans) => plans.map((plan) => ({ ...plan, label: this.label(plan.job) })));
+      this.plans.update((plans) => {
+        if (!plans.length) return plans;
+        let changed = false;
+        const next = plans.map((plan) => {
+          const label = this.label(plan.job);
+          if (label === plan.label) return plan;
+          changed = true;
+          return { ...plan, label };
+        });
+        return changed ? next : plans;
+      });
       void this.refresh();
     }, 5000);
     inject(DestroyRef).onDestroy(() => {
@@ -326,7 +336,7 @@ export class VintedRelistingPlanStore {
           })),
       );
       if (generation !== this.generation) return;
-      this.plans.set(plans);
+      if (plans.length || this.plans().length) this.plans.set(plans);
       records.forEach(({ job }) => this.operations.releaseRelisting(job));
       this.error.set(null);
       this.cache.clear();

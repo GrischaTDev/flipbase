@@ -459,10 +459,7 @@ export class MarketplaceApiService {
   }
 
   /** Kontenübergreifende Vinted-Lesekopie mit einem gemeinsamen Seitencursor. */
-  async readVintedList(
-    request: VintedAccountListRequest,
-    onStoredPage?: (page: VintedAccountListPage) => void,
-  ): Promise<VintedAccountListPage> {
+  async readVintedList(request: VintedAccountListRequest): Promise<VintedAccountListPage> {
     const page = parseVintedAccountListPage(
       dataOf(
         await this.client.rpc('marketplace_read_vinted_list', {
@@ -480,7 +477,6 @@ export class MarketplaceApiService {
       request.connectionId,
     );
     if (request.kind !== 'publication' && request.kind !== 'provider_draft') return page;
-    onStoredPage?.(page);
     const groups = new Map<string, MarketplaceEntry[]>();
     for (const entry of page.items) {
       const entries = groups.get(entry.connectionId);

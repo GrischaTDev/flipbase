@@ -1446,3 +1446,19 @@ it('öffnet die Bearbeiten-Maske direkt aus der Inseratliste', () => {
   component.editListing(entry);
   expect(navigate).not.toHaveBeenCalled();
 });
+
+it('lässt den Kleiderschrank ohne aktive Relisting-Pläne im 5-Sekunden-Takt unverändert', async () => {
+  vi.useFakeTimers();
+  try {
+    const f = loadedPlanStore();
+    f.listPlans.mockResolvedValue([]);
+    await settlePlans();
+    const initialPlans = f.plans.plans();
+    expect(initialPlans).toEqual([]);
+    vi.advanceTimersByTime(10_000);
+    await settlePlans();
+    expect(f.plans.plans()).toBe(initialPlans);
+  } finally {
+    vi.useRealTimers();
+  }
+});

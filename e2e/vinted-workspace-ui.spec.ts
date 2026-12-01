@@ -988,7 +988,8 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
     const listings = page.locator('app-vinted-listings [data-listing-row]');
     try {
       await photoSourcesRequested.promise;
-      await expect.soft(listings).toHaveCount(2, { timeout: 1800 });
+      await expect(page.getByText('Artikel werden geladen …')).toBeVisible();
+      await expect(listings).toHaveCount(0);
     } finally {
       photoSourcesPending = false;
       releasePhotoSources.resolve();

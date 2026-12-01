@@ -191,7 +191,14 @@ describe('Private Vinted-Fotos', () => {
 });
 
 describe('Gesicherte Inseratoriginale', () => {
-  function originalService(connectionId = 'account-a') {
+  function originalService(
+    connectionId = 'account-a',
+    options?: {
+      onAuthStateChange?: (
+        callback: (event: string, session: { user?: { id?: string } } | null) => void,
+      ) => { data: { subscription: { unsubscribe: () => void } } };
+    },
+  ) {
     const image = {
       id: '7',
       storagePath: 'workspace-a/5/original.jpg',
@@ -217,11 +224,24 @@ describe('Gesicherte Inseratoriginale', () => {
       providers: [
         {
           provide: SupabaseService,
-          useValue: { client: { rpc, storage: { from: () => ({ createSignedUrls }) } } },
+          useValue: {
+            client: {
+              rpc,
+              storage: { from: () => ({ createSignedUrls }) },
+              ...(options?.onAuthStateChange
+                ? { auth: { onAuthStateChange: options.onAuthStateChange } }
+                : {}),
+            },
+          },
         },
       ],
     });
-    return { service: TestBed.inject(VintedListingOriginalPhotoService), rpc, image };
+    return {
+      service: TestBed.inject(VintedListingOriginalPhotoService),
+      rpc,
+      createSignedUrls,
+      image,
+    };
   }
   it('verwendet für einen späteren Relist die gesicherte Datei statt des Anbieterbildes', async () => {
     const f = originalService();
@@ -323,5 +343,100 @@ describe('Gesicherte Inseratoriginale', () => {
     const entries = await f.service.entries(scope, page.items);
     expect(entries[0].listingContent).toEqual(listingContent);
     expect(entries[0].imageUrl).toBe('https://private.example.test/original');
+  });
+  it('behält signierte Originalfoto-URLs über wiederholte und parallele Abrufe stabil und erneuert sie nach Ablauf oder Nutzerwechsel', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
+      let notifyAuth:
+        ((event: string, session: { user?: { id?: string } } | null) => void) | undefined;
+      const unsubscribe = vi.fn();
+      const f = originalService('account-a', {
+        onAuthStateChange: (callback) => {
+          notifyAuth = callback;
+          return { data: { subscription: { unsubscribe } } };
+        },
+      });
+      let token = 0;
+      let releaseFirst: ((value: unknown) => void) | undefined;
+      f.createSignedUrls.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseFirst = resolve;
+          }),
+      );
+      f.createSignedUrls.mockImplementation(async (paths: string[]) => ({
+        data: paths.map((path) => ({
+          path,
+          signedUrl: `https://private.example.test/original?token=${++token}`,
+          error: null,
+        })),
+        error: null,
+      }));
+      const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
+      const page = parseMarketplacePage(
+        {
+          items: [
+            {
+              ...scope,
+              id: 'listing-1',
+              externalId: '98765',
+              title: 'Jacke',
+              imageUrl: 'https://vinted.example/relisted.jpg',
+            },
+          ],
+          total: 1,
+          nextCursor: null,
+        },
+        scope,
+      );
+
+      // Parallele Abrufe teilen sich denselben Signiervorgang und erhalten dieselbe URL.
+      const firstCall = f.service.entries(scope, page.items);
+      const secondCall = f.service.entries(scope, page.items);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(f.createSignedUrls).toHaveBeenCalledTimes(1);
+      releaseFirst!({
+        data: [
+          {
+            path: f.image.storagePath,
+            signedUrl: 'https://private.example.test/original?token=first',
+            error: null,
+          },
+        ],
+        error: null,
+      });
+      const [firstEntries, secondEntries] = await Promise.all([firstCall, secondCall]);
+      expect(firstEntries[0].imageUrl).toBe('https://private.example.test/original?token=first');
+      expect(secondEntries[0].imageUrl).toBe('https://private.example.test/original?token=first');
+
+      // Spätere Aktualisierungen innerhalb des Gültigkeitsfensters signieren nicht neu.
+      vi.advanceTimersByTime(10 * 60_000);
+      const cachedEntries = await f.service.entries(scope, page.items);
+      expect(cachedEntries[0].imageUrl).toBe('https://private.example.test/original?token=first');
+      expect(f.createSignedUrls).toHaveBeenCalledTimes(1);
+
+      // Token-Aktualisierung desselben Nutzers leert den Cache nicht.
+      notifyAuth?.('INITIAL_SESSION', { user: { id: 'user-a' } });
+      notifyAuth?.('TOKEN_REFRESHED', { user: { id: 'user-a' } });
+      const sameUserEntries = await f.service.entries(scope, page.items);
+      expect(sameUserEntries[0].imageUrl).toBe('https://private.example.test/original?token=first');
+      expect(f.createSignedUrls).toHaveBeenCalledTimes(1);
+
+      // Nach Ablauf des Cache-Fensters werden frische signierte URLs geholt.
+      vi.advanceTimersByTime(36 * 60_000);
+      const refreshedEntries = await f.service.entries(scope, page.items);
+      expect(refreshedEntries[0].imageUrl).toBe('https://private.example.test/original?token=1');
+      expect(f.createSignedUrls).toHaveBeenCalledTimes(2);
+
+      // Abmeldung oder Nutzerwechsel verwirft gecachte signierte URLs sofort.
+      notifyAuth?.('SIGNED_OUT', null);
+      const afterSignOut = await f.service.entries(scope, page.items);
+      expect(afterSignOut[0].imageUrl).toBe('https://private.example.test/original?token=2');
+      expect(f.createSignedUrls).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
