@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   effect,
   inject,
   input,
@@ -27,6 +28,12 @@ export interface CroppedImageResult {
   originalSize: number;
   compressedSize: number;
 }
+
+const REMOTE_HTTP_URL = /^https?:\/\//i;
+const CROPPER_IMAGE_MIME =
+  /^image\/(png|jpg|jpeg|heic|bmp|gif|tiff|svg|webp|x-icon|vnd\.microsoft\.icon|avif)$/i;
+const MAX_REMOTE_IMAGE_BYTES = 50 * 1024 * 1024;
+const REMOTE_IMAGE_TIMEOUT_MS = 30_000;
 
 @Component({
   selector: 'app-image-cropper-modal',
@@ -54,6 +61,17 @@ export class ImageCropperModalComponent {
   readonly imageFile = signal<File | null>(null);
   readonly imageBase64 = signal<string | null>(null);
   readonly imageUrl = signal<string | null>(null);
+  readonly isLoadingSource = signal(false);
+  private readonly loadedUrlFile = signal<File | null>(null);
+  private readonly loadedUrlObjectUrl = signal<string | null>(null);
+  readonly cropperFile = computed(() => this.imageFile() ?? this.loadedUrlFile());
+  readonly cropperUrl = computed(() => {
+    if (this.imageFile() || this.imageBase64() || this.loadedUrlFile()) return null;
+    const loadedObjectUrl = this.loadedUrlObjectUrl();
+    if (loadedObjectUrl) return loadedObjectUrl;
+    const url = this.imageUrl();
+    return url && !REMOTE_HTTP_URL.test(url) ? url : null;
+  });
   private readonly sourceSize = signal<{ width: number; height: number } | null>(null);
   private readonly crop = signal<ImageCrop | null>(null);
   readonly croppedBlob = signal<Blob | null>(null);
@@ -63,6 +81,8 @@ export class ImageCropperModalComponent {
   readonly sourceVersion = signal(0);
   private readonly destroyRef = inject(DestroyRef);
   private readonly loadedObjectUrls = new Set<string>();
+  private sourceAbortController: AbortController | null = null;
+  private sourceTimeout: ReturnType<typeof setTimeout> | null = null;
   private cancelled = false;
 
   constructor() {
@@ -75,6 +95,7 @@ export class ImageCropperModalComponent {
     });
     this.destroyRef.onDestroy(() => {
       this.cancelled = true;
+      this.abortSourceLoad();
       this.releaseLoadedImages();
     });
   }
@@ -138,6 +159,7 @@ export class ImageCropperModalComponent {
 
   close(): void {
     this.cancelled = true;
+    this.abortSourceLoad();
     this.closed.emit();
   }
 
@@ -167,7 +189,7 @@ export class ImageCropperModalComponent {
         sourceUrl: this.imageUrl() ?? this.imageBase64() ?? undefined,
         dataUrl,
         blob: file,
-        originalSize: this.imageFile()?.size ?? blob.size,
+        originalSize: this.imageFile()?.size ?? this.loadedUrlFile()?.size ?? blob.size,
         compressedSize: file.size,
       });
       this.close();
@@ -187,17 +209,80 @@ export class ImageCropperModalComponent {
     dataUrl: string | null = null,
     url: string | null = null,
   ): void {
+    this.abortSourceLoad();
     this.releaseLoadedImages();
     this.sourceVersion.update((version) => version + 1);
+    const version = this.sourceVersion();
     this.rotation.set(0);
     this.crop.set(null);
     this.sourceSize.set(null);
     this.croppedBlob.set(null);
+    this.loadedUrlFile.set(null);
+    this.loadedUrlObjectUrl.set(null);
+    this.isLoadingSource.set(false);
     const error = file ? imageFileError(file) : null;
     this.errorMessage.set(error);
     this.imageFile.set(error ? null : file);
     this.imageBase64.set(file ? null : dataUrl);
-    this.imageUrl.set(file || dataUrl ? null : url);
+    const activeUrl = file || dataUrl ? null : url;
+    this.imageUrl.set(activeUrl);
+    if (activeUrl && REMOTE_HTTP_URL.test(activeUrl)) {
+      void this.loadRemoteUrl(activeUrl, version);
+    }
+  }
+
+  private async loadRemoteUrl(url: string, version: number): Promise<void> {
+    const controller = new AbortController();
+    this.sourceAbortController = controller;
+    this.sourceTimeout = setTimeout(() => controller.abort(), REMOTE_IMAGE_TIMEOUT_MS);
+    this.isLoadingSource.set(true);
+    try {
+      const response = await fetch(url, {
+        credentials: 'omit',
+        // Bereits über <img> angezeigte Fotos können ohne CORS-Header im HTTP-Cache liegen.
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const blob = await response.blob();
+      if (!blob.size || blob.size > MAX_REMOTE_IMAGE_BYTES) throw new Error('Invalid image size');
+      if (blob.type && !blob.type.startsWith('image/') && blob.type !== 'application/octet-stream')
+        throw new Error('Invalid image type');
+      if (this.cancelled || this.destroyRef.destroyed || version !== this.sourceVersion()) return;
+      if (CROPPER_IMAGE_MIME.test(blob.type)) {
+        this.loadedUrlFile.set(new File([blob], 'bild', { type: blob.type }));
+      } else {
+        const objectUrl = URL.createObjectURL(blob);
+        this.loadedObjectUrls.add(objectUrl);
+        this.loadedUrlObjectUrl.set(objectUrl);
+      }
+      this.isLoadingSource.set(false);
+    } catch {
+      if (this.cancelled || this.destroyRef.destroyed || version !== this.sourceVersion()) return;
+      this.isLoadingSource.set(false);
+      this.loadImageFailed();
+    } finally {
+      if (this.sourceAbortController === controller) {
+        this.clearSourceTimeout();
+        this.sourceAbortController = null;
+      }
+    }
+  }
+
+  private abortSourceLoad(): void {
+    this.clearSourceTimeout();
+    if (this.sourceAbortController) {
+      this.sourceAbortController.abort();
+      this.sourceAbortController = null;
+    }
+    this.isLoadingSource.set(false);
+  }
+
+  private clearSourceTimeout(): void {
+    if (this.sourceTimeout !== null) {
+      clearTimeout(this.sourceTimeout);
+      this.sourceTimeout = null;
+    }
   }
 
   private releaseLoadedImages(): void {

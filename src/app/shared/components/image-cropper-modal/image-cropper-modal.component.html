@@ -11,14 +11,23 @@
     [disabled]="isProcessing()"
     (change)="onFileSelected($event)"
   />
-  @if (imageFile() || imageBase64() || imageUrl()) {
+  @if (isLoadingSource()) {
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      class="flex min-h-48 items-center justify-center rounded-xl border border-fb-border bg-fb-subtle p-8 text-center text-[13px] text-fb-text-secondary"
+    >
+      Bild wird geladen …
+    </div>
+  } @else if (cropperFile() || imageBase64() || cropperUrl()) {
     @for (version of [sourceVersion()]; track version) {
       <image-cropper
         appCropperFrameAccessibility
         #cropperAccess="appCropperFrameAccessibility"
-        [imageFile]="imageFile() ?? undefined"
+        [imageFile]="cropperFile() ?? undefined"
         [imageBase64]="imageBase64() ?? undefined"
-        [imageURL]="imageUrl() ?? undefined"
+        [imageURL]="cropperUrl() ?? undefined"
         [maintainAspectRatio]="maintainAspectRatio()"
         [aspectRatio]="aspectRatio()"
         format="jpeg"
