@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-01 - Juna - KI-Hintergründe beim Vinted-Relisting übernehmen
+
+Der Kleiderschrank und das Vinted-Bearbeitungsformular können dasselbe Foto als JPEG und WebP liefern. Beim Relisting mit KI-Hintergrund lädt Flipbase in diesem Fall die zuvor bearbeitete Bildversion, wenn beide Adressen am selben Platz eindeutig zum selben Foto gehören. Vor dem Anlegen des Auftrags vergleicht Flipbase die Bildbytes erneut mit der beim Bearbeiten geprüften Quelle. Andere Fotos und veränderte Bilddateien lösen weiterhin einen Abbruch aus.
+
 ## 2026-11-30 - Juna - Änderungen im Vinted-Kleiderschrank für alle Konten anzeigen
 
 Der Vergleich für Ansichten und Favoriten startet mit „Tag“. Flipbase speichert die Auswahl pro Nutzer und Arbeitsbereich im Browser. In „Alle Konten“ lädt der Kleiderschrank die Vergleiche der angezeigten Inserate je Konto. Bereits geladene Zahlen bleiben sichtbar, wenn der Abruf für ein anderes Konto noch läuft oder fehlschlägt.

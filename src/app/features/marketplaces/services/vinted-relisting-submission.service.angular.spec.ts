@@ -96,6 +96,13 @@ function setup() {
   const create = vi.fn().mockImplementation(async (_workspace, content) => ({ ...draft, content }));
   const photo = new Blob(['original'], { type: 'image/jpeg' });
   const photos = { read: vi.fn().mockResolvedValue(photo) };
+  const originals = {
+    read: vi
+      .fn()
+      .mockResolvedValue([
+        { previewUrl: 'https://storage.example.test/original.jpg', fileName: 'original.jpg' },
+      ]),
+  };
   const upload = vi
     .fn()
     .mockImplementation(async (current: VintedListingDraft, file: File, replaceId?: string) => ({
@@ -189,16 +196,7 @@ function setup() {
         provide: VintedListingImageService,
         useValue: { upload, savePhotoOptions: saveOptions, setOrder },
       },
-      {
-        provide: VintedListingOriginalPhotoService,
-        useValue: {
-          read: vi
-            .fn()
-            .mockResolvedValue([
-              { previewUrl: 'https://storage.example.test/original.jpg', fileName: 'original.jpg' },
-            ]),
-        },
-      },
+      { provide: VintedListingOriginalPhotoService, useValue: originals },
       { provide: VintedListingPhotoSourceService, useValue: photos },
       { provide: VintedListingJobService, useValue: jobs },
       {
@@ -223,6 +221,7 @@ function setup() {
     save,
     setOrder,
     photos,
+    originals,
     photo,
     upload,
     saveOptions,
@@ -395,6 +394,60 @@ describe('Appweiter Relist-Auftrag', () => {
         expect.objectContaining({ content: expect.objectContaining({ aiPhoto: false }) }),
         expect.objectContaining({ aiPhoto: false }),
       );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('übernimmt einen KI-Hintergrund trotz verschiedener Vinted-Ausgaben desselben Fotos', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('Blob', NodeBlob);
+    vi.stubGlobal('File', NodeFile);
+    try {
+      const f = setup();
+      const folder = 'a'.repeat(33);
+      const galleryUrl = `https://images1.vinted.net/t/${folder}/f800/0123abcd.jpeg`;
+      const editUrl = `https://images1.vinted.net/tc/${folder}/f800/1234567890.webp?s=${'a'.repeat(40)}`;
+      const differentPhotoUrl = editUrl.replace(folder, 'b'.repeat(33));
+      const replacement = '11111111-1111-4111-8111-111111111111';
+      const submission = {
+        ...f.input,
+        entry: { ...f.input.entry, imageUrl: galleryUrl, imageUrls: [galleryUrl] },
+        photoKeys: ['original-key'],
+        photoOptions: {
+          ...f.input.photoOptions,
+          backgroundReplacements: { 'original-key': replacement },
+        },
+        backgroundSourceDigests: { 'original-key': await vintedListingPhotoDigest(f.photo) },
+      };
+      const listing = listingCurrentContentFixture();
+      f.originals.read.mockResolvedValue(null);
+      f.photos.read.mockImplementation(async (url: string) =>
+        url === galleryUrl ? f.photo : new Blob(['Formularausgabe'], { type: 'image/webp' }),
+      );
+
+      f.read.mockResolvedValueOnce({ ...listing, photoUrls: [differentPhotoUrl] });
+      await expect(f.service.start(submission)).rejects.toThrow(
+        'Originalfotos haben sich geändert',
+      );
+      expect(f.photos.read).not.toHaveBeenCalledWith(galleryUrl, expect.anything());
+      expect(f.create).not.toHaveBeenCalled();
+
+      f.read.mockResolvedValueOnce({ ...listing, photoUrls: [editUrl] });
+      f.photos.read.mockResolvedValueOnce(new Blob(['Formularausgabe'], { type: 'image/webp' }));
+      f.photos.read.mockResolvedValueOnce(new Blob(['Geänderte Galerie'], { type: 'image/jpeg' }));
+      await expect(f.service.start(submission)).rejects.toThrow(
+        'Originalfotos haben sich geändert',
+      );
+      expect(f.create).not.toHaveBeenCalled();
+
+      f.read.mockResolvedValueOnce({ ...listing, photoUrls: [editUrl] });
+      await f.service.start(submission);
+      expect(await f.upload.mock.calls[0][1].text()).toBe('original');
+      expect(f.saveOptions).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ backgroundReplacements: { '2': replacement } }),
+      );
+      expect(f.jobs.enqueue).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllGlobals();
     }

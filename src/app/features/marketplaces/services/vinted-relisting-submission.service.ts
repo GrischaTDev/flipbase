@@ -1,4 +1,8 @@
 import { Injectable, inject } from '@angular/core';
+import {
+  hasUniqueVintedListingPhotoFolder,
+  matchingVintedListingPhotoAliasFolder,
+} from '../../../../../services/marketplace-worker/src/vinted-listing-photo-variants';
 import { parseVintedListingContent } from '../models/vinted-listing-content';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
@@ -190,12 +194,41 @@ export class VintedRelistingSubmissionService {
       const sourceKeys = submission.photoKeys ?? [];
       const changed = 'Die Originalfotos haben sich geändert. Öffne das Relisting erneut.';
       if (sourceKeys.length !== files.length) throw new Error(changed);
+      const galleryUrls = entry.imageUrls?.length
+        ? entry.imageUrls
+        : entry.imageUrl
+          ? [entry.imageUrl]
+          : [];
       for (const key of replacementKeys) {
-        const file = files[sourceKeys.indexOf(key)];
+        const index = sourceKeys.indexOf(key);
+        const file = files[index];
         const expected = submission.backgroundSourceDigests?.[key];
-        if (!file || !expected || (await vintedListingPhotoDigest(file)) !== expected)
-          throw new Error(changed);
+        if (!file || !expected) throw new Error(changed);
+        const matches = (await vintedListingPhotoDigest(file)) === expected;
         current();
+        if (matches) continue;
+
+        // Vinted liefert für Galerie und Bearbeitungsmaske verschiedene Kodierungen desselben Fotos.
+        const galleryUrl = galleryUrls[index];
+        const editUrl = photoUrls[index];
+        if (savedOriginals || galleryUrls.length !== files.length || !galleryUrl || !editUrl)
+          throw new Error(changed);
+        const folder = matchingVintedListingPhotoAliasFolder(galleryUrl, editUrl);
+        if (
+          !folder ||
+          !hasUniqueVintedListingPhotoFolder(folder, galleryUrls) ||
+          !hasUniqueVintedListingPhotoFolder(folder, photoUrls)
+        )
+          throw new Error(changed);
+        const galleryPhoto = await this.photos.read(galleryUrl, {
+          workspaceId: entry.workspaceId,
+          connectionId: entry.connectionId,
+          entryId: entry.id,
+        });
+        current();
+        if ((await vintedListingPhotoDigest(galleryPhoto)) !== expected) throw new Error(changed);
+        current();
+        files[index] = new File([galleryPhoto], file.name, { type: galleryPhoto.type });
       }
     }
     const schema =
