@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-01 - Juna - Kleiderschrank in „Alle Konten“ sofort aus dem Einstiegscache anzeigen
+
+Der Einstiegscache für „Alle Konten“ (`VintedListFirstPages`) bleibt über Bereichswechsel und Abrufe hinweg erhalten, statt nach 60 Sekunden oder einer neuen Synchronisierungszeit verworfen zu werden, und wird beim Verlassen des Vinted-Bereichs nicht mehr geleert. Bei Abmeldung, Nutzerwechsel, fehlenden Rechten oder Löschungen wird er weiterhin geleert. Zudem lädt der Vinted-Arbeitsbereich den kombinierten Kleiderschrank in „Alle Konten“ bereits im Hintergrund vor (mit Bündelung paralleler Anfragen), sodass der Wechsel in den Kleiderschrank wie beim Einzelkonto ohne „Artikel werden geladen …“ sofort den letzten Stand zeigt.
+
 ## 2026-12-01 - Juna - Bildsprung und Flackern im Vinted-Kleiderschrank beheben
 
 In der Ansicht „Alle Konten“ wartet der Kleiderschrank beim ersten Laden wieder auf die Zuordnung der gesicherten Originalfotos, statt vorab kurz die beim Relisting veränderten Vinted-Bilder einzublenden und danach zurückzuwechseln. `VintedListingOriginalPhotoService` behält signierte Originalfoto-Adressen für 45 Minuten stabil, bündelt parallele Anfragen und leert den Cache bei Abmeldung oder Nutzerwechsel, damit Hintergrundabgleiche und Seitenwechsel keine neuen Bildadressen und kein Bildflackern auslösen. Ohne aktive Relisting-Pläne löst der 5-Sekunden-Takt keine unnötigen Plan-Aktualisierungen mehr aus.

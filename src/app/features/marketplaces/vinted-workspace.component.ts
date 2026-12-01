@@ -17,8 +17,12 @@ import { presentVintedLocalReadiness } from './models/vinted-local-readiness';
 import { NoticeBannerComponent } from '../../shared/components/notice-banner/notice-banner.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
+import { AuthService } from '../../core/services/auth.service';
+import { WorkspaceService } from '../../core/services/workspace.service';
 import { MarketplaceAccountStore } from './services/marketplace-account.store';
+import { MarketplaceApiService } from './services/marketplace-api.service';
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
+import { vintedAccountListVersion } from './services/vinted-list-first-pages';
 import { MarketplaceSyncProgressComponent } from './components/marketplace-sync-progress/marketplace-sync-progress.component';
 import { marketplaceSyncWarningSources } from './models/marketplace-sync-results';
 import { VintedAccountControlsComponent } from './components/vinted-account-controls/vinted-account-controls.component';
@@ -74,6 +78,9 @@ export class VintedWorkspaceComponent {
   readonly store = inject(MarketplaceAccountStore);
   readonly local = inject(VintedLocalExtensionStore);
   readonly runtime = inject(VintedLocalRuntimeStore);
+  private readonly auth = inject(AuthService);
+  private readonly workspace = inject(WorkspaceService);
+  private readonly api = inject(MarketplaceApiService);
   private readonly extension = inject(VintedLocalExtensionBridge);
   private readonly accountView = inject(VintedAccountViewService);
   private readonly router = inject(Router);
@@ -277,6 +284,30 @@ export class VintedWorkspaceComponent {
         this.local.connection.set(account?.executionMode === 'local' ? account : null);
         if (account?.executionMode === 'local') this.extension.checkInstallation();
       }
+    });
+    // Hält den kombinierten Kleiderschrank in „Alle Konten“ wie beim Einzelkonto vorab bereit.
+    effect(() => {
+      const userId = this.auth.currentUser()?.id;
+      const workspaceId = this.workspace.currentWorkspace()?.id;
+      const connections = this.store.connections();
+      if (
+        !userId ||
+        !workspaceId ||
+        !this.store.canManage() ||
+        !connections.length ||
+        !this.accountView.showAllAccounts() ||
+        this.showingListings() ||
+        typeof this.api.readVintedList !== 'function'
+      )
+        return;
+      const input = { kind: 'publication' as const, workspaceId };
+      const version = vintedAccountListVersion(userId, connections, input);
+      if (this.store.vintedListFirstPages.isFresh(version)) return;
+      untracked(() => {
+        void this.store.vintedListFirstPages
+          .loadFirstPage(version, () => this.api.readVintedList(input))
+          .catch(() => undefined);
+      });
     });
     // Konto-Kacheln und Bewertungslinks adressieren ihr Konto ausdrücklich.
     effect(() => {
