@@ -84,15 +84,7 @@ export function createVintedAccountList(options: () => ListOptions | null) {
     state.set({ key: target.key, page: previousPage, loading: true, error: null });
     try {
       const cursor = append ? (previousPage?.nextCursor ?? undefined) : undefined;
-      const firstPage = await api.readVintedList(
-        { ...target.input, cursor },
-        !previousPage && target.input.kind === 'publication'
-          ? (storedPage) => {
-              if (isCurrent())
-                state.set({ key: target.key, page: storedPage, loading: true, error: null });
-            }
-          : undefined,
-      );
+      const firstPage = await api.readVintedList({ ...target.input, cursor });
       let page = firstPage;
       const entries = new Map(
         (append ? (previousPage?.items ?? []) : []).map((entry) => [

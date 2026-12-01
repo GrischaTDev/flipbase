@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-01 - Juna - Bildsprung und Flackern im Vinted-Kleiderschrank beheben
+
+In der Ansicht „Alle Konten“ wartet der Kleiderschrank beim ersten Laden wieder auf die Zuordnung der gesicherten Originalfotos, statt vorab kurz die beim Relisting veränderten Vinted-Bilder einzublenden und danach zurückzuwechseln. `VintedListingOriginalPhotoService` behält signierte Originalfoto-Adressen für 45 Minuten stabil, bündelt parallele Anfragen und leert den Cache bei Abmeldung oder Nutzerwechsel, damit Hintergrundabgleiche und Seitenwechsel keine neuen Bildadressen und kein Bildflackern auslösen. Ohne aktive Relisting-Pläne löst der 5-Sekunden-Takt keine unnötigen Plan-Aktualisierungen mehr aus.
+
 ## 2026-12-01 - Juna - Glatten Stoff im Relist-Titelbild zuverlässig zuordnen
 
 Beim beigen Nike-Pullover hatte die Modellantwort für den neuen Teppich kaum wiedererkennbare Merkmale in der unteren Hälfte. Die bisherige Prüfung brach deshalb ab, obwohl die Modellantwort den Pullover fast an derselben Stelle zeigte. Mit dem Originalfoto und den beiden echten Modellantworten ließ sich der Abbruch lokal wiederholen.
