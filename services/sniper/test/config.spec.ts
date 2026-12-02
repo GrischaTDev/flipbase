@@ -37,7 +37,7 @@ describe('loadConfig', () => {
     expect(config.requestsPerMinute).toBe(40);
     expect(config.tickIntervalMs).toBe(1000);
     expect(config.requestMinIntervalMs).toBe(1500);
-    expect(config.browserMaxRequestsPerTab).toBe(150);
+    expect(config.browserMaxRequestsPerTab).toBe(40);
     expect(config.browserConcurrency).toBe(2);
     expect(config.maxRequestsPerCycle).toBe(4);
     expect(config.categoryMaxAgeMs).toBe(86_400_000);

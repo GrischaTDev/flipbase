@@ -8,6 +8,7 @@ import { RequestBudget } from '../../src/runtime/budget.js';
 import { pacedVintedFetch } from '../../src/runtime/paced-vinted-fetch.js';
 import type { MarketplaceListing } from '../../src/domain/listing.js';
 import { RateLimitedError } from '../../src/vinted/errors.js';
+import { BrowserRestartPendingError } from '../../src/browser/vinted-browser.js';
 import { catalogListing, searchFilter } from '../support/search-filter.js';
 import { createClient } from '@supabase/supabase-js';
 import { ListingStore } from '../../src/store/listing.store.js';
@@ -155,26 +156,31 @@ describe('bounded shared search scheduling', () => {
     expect(completeRun.mock.calls[1]?.[0]).toEqual([newerSecond, newerFleece]);
   });
 
-  it('skips stale catalog entries below the newestExternalId freshness window before saving', async () => {
+  it('keeps older-ID items appearing above known listings while dropping page-2 backfills below them', async () => {
     const filter = searchFilter({
       catalogId: 1858,
       titleKeywords: [],
       seededRequests: [0],
       newestExternalId: '9000000000',
+      lastSourceExternalIds: ['9000000010', '9000000009', '9000000008'],
     });
     const fresh = catalogListing('9000000100');
-    const boundary = catalogListing('8995000000');
-    const stale = catalogListing('8994999999');
+    const publishedDraft = catalogListing('8990000000');
+    const knownTop = catalogListing('9000000010');
+    const knownBottom = catalogListing('9000000008');
+    const backfillFirst = catalogListing('8999999900');
+    const backfillSecond = catalogListing('8999999800');
+    let pageItems = [fresh, publishedDraft, knownTop, knownBottom, backfillFirst];
     const completeRun = vi.fn<NonNullable<ListingStoreLike['completeRun']>>(async () => ({
       accepted: true,
-      created: 1,
+      created: 2,
       seeded: false,
     }));
     const scheduler = new QueryScheduler({
       queries: { dueQueries: async () => [filter], markSeeded: async () => undefined },
       collector: {
         collect: vi.fn(),
-        collectSource: async () => [fresh, boundary, stale],
+        collectSource: async () => pageItems,
       },
       listings: { saveNew: vi.fn(), completeRun },
       budget: new RequestBudget(24),
@@ -185,8 +191,90 @@ describe('bounded shared search scheduling', () => {
     await scheduler.runOnce(NOW);
     expect(completeRun.mock.calls[0]?.[0].map((listing) => listing.externalId)).toEqual([
       '9000000100',
-      '8995000000',
+      '8990000000',
     ]);
+    expect(completeRun.mock.calls[0]?.[2]).toMatchObject({
+      coverage: 'caught_up',
+      source_external_ids: ['9000000100', '8990000000', '9000000010', '9000000008', '8999999900'],
+    });
+
+    // Im nächsten Lauf verschwindet ein Artikel weiter oben: backfillFirst ist bereits bekannt,
+    // backfillSecond rutscht hinter backfillFirst neu herein und darf ebenfalls nicht als Fund gelten.
+    pageItems = [fresh, publishedDraft, knownBottom, backfillFirst, backfillSecond];
+    await scheduler.runOnce(NOW);
+    expect(completeRun.mock.calls[1]?.[0]).toEqual([]);
+  });
+
+  it('catches up across page 2 right after a restart using persisted source_external_ids', async () => {
+    const filter = searchFilter({
+      catalogId: 1858,
+      titleKeywords: [],
+      seededRequests: [0],
+      lastSourceExternalIds: ['known-1', 'known-2'],
+    });
+    const page1 = [catalogListing('new-1'), catalogListing('new-2')];
+    const page2 = [
+      catalogListing('new-3'),
+      catalogListing('known-1'),
+      catalogListing('backfill-old'),
+    ];
+    const completeRun = vi.fn<NonNullable<ListingStoreLike['completeRun']>>(async () => ({
+      accepted: true,
+      created: 3,
+      seeded: false,
+    }));
+    const collectSource = vi.fn<NonNullable<CollectorLike['collectSource']>>(
+      async (_query, options) => (options?.page === 1 ? page1 : page2),
+    );
+    const scheduler = new QueryScheduler({
+      queries: { dueQueries: async () => [filter], markSeeded: async () => undefined },
+      collector: { collect: vi.fn(), collectSource },
+      listings: { saveNew: vi.fn(), completeRun },
+      budget: new RequestBudget(24),
+      log,
+      now: () => NOW,
+    });
+
+    await scheduler.runOnce(NOW);
+    expect(collectSource).toHaveBeenCalledTimes(2);
+    expect(completeRun.mock.calls[0]?.[0].map((listing) => listing.externalId)).toEqual([
+      'new-1',
+      'new-2',
+      'new-3',
+    ]);
+    expect(completeRun.mock.calls[0]?.[2]).toMatchObject({
+      coverage: 'caught_up',
+      source_pages: 2,
+      source_external_ids: ['new-1', 'new-2', 'new-3', 'known-1', 'backfill-old'],
+    });
+  });
+
+  it('does not record a cooldown failure when a local browser restart is pending', async () => {
+    const recordFailure = vi.fn();
+    const scheduler = new QueryScheduler({
+      queries: {
+        dueQueries: async () => [searchFilter({ seededRequests: [0] })],
+        markSeeded: async () => undefined,
+        recordFailure,
+      },
+      collector: {
+        collect: vi.fn(),
+        collectSource: async () => {
+          throw new BrowserRestartPendingError('Der Feed-Browser muss neu gestartet werden.');
+        },
+      },
+      listings: { saveNew: vi.fn(), completeRun: vi.fn() },
+      budget: new RequestBudget(24),
+      log,
+      now: () => NOW,
+    });
+
+    expect(await scheduler.runOnce(NOW)).toMatchObject({
+      polled: 0,
+      failed: 0,
+      skippedForBudget: 0,
+    });
+    expect(recordFailure).not.toHaveBeenCalled();
   });
 
   it('polls a leaf-category filter with one catalog request and never opens individual item pages', async () => {

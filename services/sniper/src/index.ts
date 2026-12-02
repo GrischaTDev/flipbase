@@ -190,6 +190,15 @@ while (!controller.signal.aborted) {
     const feedEnabled = await feedSwitch.isEnabled();
     const report = (await browserSession.runAutomatic(async () => {
       if (!feedEnabled) return undefined;
+      if (browser.needsRestart) {
+        return {
+          polled: 0,
+          skippedForBudget: 0,
+          newListings: 0,
+          seeded: 0,
+          failed: 0,
+        };
+      }
       const origin = await originState.getState('vinted');
       if (
         origin.state === 'ready' ||

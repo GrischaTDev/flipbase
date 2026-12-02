@@ -286,6 +286,13 @@ function browserNetworkError(reason: string): VintedNetworkError {
   return new VintedNetworkError(`Browserabruf fehlgeschlagen (${code}).`);
 }
 
+export class BrowserRestartPendingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BrowserRestartPendingError';
+  }
+}
+
 export interface VintedBrowser {
   fetch(input: string | URL, init?: RequestInit): Promise<Response>;
   openManual(url: URL): Promise<void>;
@@ -311,6 +318,7 @@ export class ChromeVintedBrowser implements VintedBrowser {
   private closing: Promise<void> | undefined;
   private previousRequest: Promise<void> = Promise.resolve();
   private readonly requestTimeoutMs: number;
+  private readonly cleanupTimeoutMs: number;
   private readonly maxRequestsPerTab: number;
   private readonly concurrency: number;
   private readonly slots: TabSlot[];
@@ -320,6 +328,7 @@ export class ChromeVintedBrowser implements VintedBrowser {
   private warmupGate: Promise<void> = Promise.resolve();
   private activeRequests = 0;
   private activeConnections = 0;
+  private consecutiveConnectFailures = 0;
   private sharedConnection: Browser | undefined;
   private sharedPages = new Map<number, Page>();
   private connectionPromise: Promise<Browser> | undefined;
@@ -333,12 +342,14 @@ export class ChromeVintedBrowser implements VintedBrowser {
     private readonly baseUrl: string,
     options: ChromeProcessOptions & {
       requestTimeoutMs?: number;
+      cleanupTimeoutMs?: number;
       maxRequestsPerTab?: number;
       concurrency?: number;
     },
   ) {
     this.runtime = new ChromeProcess(options);
     this.requestTimeoutMs = options.requestTimeoutMs ?? 20_000;
+    this.cleanupTimeoutMs = options.cleanupTimeoutMs ?? 5_000;
     this.maxRequestsPerTab = options.maxRequestsPerTab ?? 15;
     this.concurrency = Math.max(1, options.concurrency ?? 1);
     this.slots = Array.from({ length: this.concurrency }, (_, index) => ({
@@ -469,19 +480,38 @@ export class ChromeVintedBrowser implements VintedBrowser {
 
   private async acquireConnection(signal: AbortSignal): Promise<Browser> {
     if (this.sharedConnection) {
-      this.activeConnections += 1;
-      return this.sharedConnection;
+      const connected =
+        typeof this.sharedConnection.isConnected === 'function'
+          ? this.sharedConnection.isConnected()
+          : true;
+      if (connected) {
+        this.activeConnections += 1;
+        this.consecutiveConnectFailures = 0;
+        return this.sharedConnection;
+      }
+      this.sharedConnection = undefined;
+      this.sharedPages.clear();
     }
     if (!this.connectionPromise) {
+      const connectTimeoutMs = Math.min(10_000, this.requestTimeoutMs);
       this.connectionPromise = chromium
         .connectOverCDP(this.runtime.endpoint, {
           noDefaults: true,
-          timeout: 5000,
+          timeout: connectTimeoutMs,
         })
         .then((connection) => {
           this.connectionPromise = undefined;
           this.sharedConnection = connection;
           this.sharedPages = new Map();
+          this.consecutiveConnectFailures = 0;
+          if (typeof connection.on === 'function') {
+            connection.on('disconnected', () => {
+              if (this.sharedConnection === connection) {
+                this.sharedConnection = undefined;
+                this.sharedPages.clear();
+              }
+            });
+          }
           return connection;
         })
         .catch((error) => {
@@ -498,21 +528,41 @@ export class ChromeVintedBrowser implements VintedBrowser {
             this.sharedConnection = undefined;
             this.sharedPages.clear();
           }
-          await new BrowserCleanup().run(() => late.close());
+          await new BrowserCleanup(this.cleanupTimeoutMs).run(() => late.close());
         }
       },
     );
     this.activeConnections += 1;
+    this.consecutiveConnectFailures = 0;
     return connection;
   }
 
-  private async releaseConnection(connection: Browser, cleanup: BrowserCleanup): Promise<void> {
+  private async releaseConnection(
+    connection: Browser,
+    cleanup: BrowserCleanup,
+    forceDisconnect = false,
+  ): Promise<void> {
     this.activeConnections = Math.max(0, this.activeConnections - 1);
-    if (this.activeConnections === 0 && this.sharedConnection === connection) {
+    const disconnected =
+      typeof connection.isConnected === 'function' ? !connection.isConnected() : false;
+    if (
+      (forceDisconnect || disconnected) &&
+      this.activeConnections === 0 &&
+      this.sharedConnection === connection
+    ) {
       this.sharedConnection = undefined;
       this.sharedPages.clear();
       await cleanup.run(() => connection.close());
     }
+  }
+
+  private async disconnectSharedConnection(
+    cleanup = new BrowserCleanup(this.cleanupTimeoutMs),
+  ): Promise<void> {
+    const connection = this.sharedConnection;
+    this.sharedConnection = undefined;
+    this.sharedPages.clear();
+    if (connection) await cleanup.run(() => connection.close());
   }
 
   private async prepareSlotPage(
@@ -570,22 +620,26 @@ export class ChromeVintedBrowser implements VintedBrowser {
     init?: RequestInit,
   ): Promise<Response> {
     if (this.manual) throw new Error('Die Prüfsitzung wird gerade manuell bedient.');
-    if (this.needsRestart) throw new Error('Der Feed-Browser muss neu gestartet werden.');
+    if (this.needsRestart)
+      throw new BrowserRestartPendingError('Der Feed-Browser muss neu gestartet werden.');
     const url = this.validateUrl(input, true);
     if (init?.method && init.method.toUpperCase() !== 'GET')
       throw new Error('Nur lesende Vinted-GETs sind erlaubt.');
     init?.signal?.throwIfAborted();
     const timeout = AbortSignal.timeout(this.requestTimeoutMs);
     const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-    const cleanup = new BrowserCleanup();
+    const cleanup = new BrowserCleanup(this.cleanupTimeoutMs);
     let browser: Browser | undefined;
+    let forceDisconnect = false;
     this.activeRequests += 1;
     try {
       await abortableBrowserOperation(this.runtime.start(), signal);
-      if (this.needsRestart) throw new Error('Der Feed-Browser wird bereits beendet.');
+      if (this.needsRestart)
+        throw new BrowserRestartPendingError('Der Feed-Browser wird bereits beendet.');
       browser = await this.acquireConnection(signal);
       signal.throwIfAborted();
-      if (this.needsRestart) throw new Error('Der Feed-Browser wird bereits beendet.');
+      if (this.needsRestart)
+        throw new BrowserRestartPendingError('Der Feed-Browser wird bereits beendet.');
       const context = browser.contexts()[0];
       if (!context) throw new Error('Browserkontext fehlt.');
       const page = await this.prepareSlotPage(context, slot, signal);
@@ -654,12 +708,19 @@ export class ChromeVintedBrowser implements VintedBrowser {
     } catch (error) {
       slot.recycleAfterFailure = true;
       slot.catalogReady = false;
-      if (!browser && !signal.aborted) this.unresponsive = true;
+      if (!browser && !signal.aborted && !(error instanceof BrowserRestartPendingError)) {
+        this.consecutiveConnectFailures += 1;
+        if (this.consecutiveConnectFailures >= 2) this.unresponsive = true;
+      }
       if (timeout.aborted && !init?.signal?.aborted) throw new VintedTimeoutError();
       throw error;
     } finally {
+      if (cleanup.expired) {
+        this.unresponsive = true;
+        forceDisconnect = true;
+      }
       if (browser) {
-        await this.releaseConnection(browser, cleanup);
+        await this.releaseConnection(browser, cleanup, forceDisconnect);
       }
       if (cleanup.expired) this.unresponsive = true;
       this.activeRequests = Math.max(0, this.activeRequests - 1);
@@ -701,6 +762,7 @@ export class ChromeVintedBrowser implements VintedBrowser {
   async stopManual(): Promise<void> {
     await this.runtime.start();
     await this.drainActiveRequests();
+    await this.disconnectSharedConnection();
     const browser = await chromium.connectOverCDP(this.runtime.endpoint, {
       noDefaults: true,
       timeout: 5000,
@@ -744,12 +806,13 @@ export class ChromeVintedBrowser implements VintedBrowser {
 
   private async closeRuntime(): Promise<void> {
     try {
+      const cleanup = new BrowserCleanup(this.cleanupTimeoutMs);
+      await this.disconnectSharedConnection(cleanup);
       if (this.runtime.isReady) {
         const browser = await chromium.connectOverCDP(this.runtime.endpoint, {
           noDefaults: true,
           timeout: 5000,
         });
-        const cleanup = new BrowserCleanup();
         await cleanup.run(async () => {
           const session = await browser.newBrowserCDPSession();
           if (!cleanup.expired) await session.send('Browser.close');

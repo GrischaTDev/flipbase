@@ -2,7 +2,10 @@ import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chromium } from 'playwright';
 import { ChromeProcess } from '../../src/browser/chrome-process.js';
-import { ChromeVintedBrowser } from '../../src/browser/vinted-browser.js';
+import {
+  BrowserRestartPendingError,
+  ChromeVintedBrowser,
+} from '../../src/browser/vinted-browser.js';
 import { pacedVintedFetch } from '../../src/runtime/paced-vinted-fetch.js';
 import { RequestBudget } from '../../src/runtime/budget.js';
 
@@ -301,9 +304,82 @@ describe('ChromeVintedBrowser lifecycle', () => {
     expect((await second).status).toBe(200);
     releaseFirst();
     expect((await first).status).toBe(200);
-    expect(disconnect).toHaveBeenCalledTimes(2);
+    expect(chromium.connectOverCDP).toHaveBeenCalledTimes(1);
+    expect(disconnect).not.toHaveBeenCalled();
     expect(browser.needsRestart).toBe(false);
     expect(releaseSecond).toBeUndefined();
+    await browser.close();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses the CDP connection across requests and reconnects cleanly after a disconnect event', async () => {
+    const { browser, disconnect, session } = setup(200);
+    const events = new EventEmitter();
+    let connected = true;
+    const managedConnection = Object.assign(events, {
+      contexts: () => [
+        {
+          pages: () => [
+            {
+              url: () => 'https://www.vinted.de/catalog',
+              evaluate: vi.fn(async () => ({
+                kind: 'response',
+                status: 200,
+                headers: [],
+                body: 'catalog',
+              })),
+              close: vi.fn(async () => undefined),
+            },
+          ],
+          newPage: vi.fn(),
+          newCDPSession: vi.fn(async () => session),
+        },
+      ],
+      isConnected: () => connected,
+      close: disconnect,
+    });
+    vi.mocked(chromium.connectOverCDP)
+      .mockReset()
+      .mockResolvedValue(managedConnection as never);
+
+    expect((await browser.fetch('https://www.vinted.de/catalog')).status).toBe(200);
+    expect((await browser.fetch('https://www.vinted.de/catalog?page=2')).status).toBe(200);
+    expect(chromium.connectOverCDP).toHaveBeenCalledTimes(1);
+    expect(disconnect).not.toHaveBeenCalled();
+
+    connected = false;
+    events.emit('disconnected');
+    connected = true;
+    expect((await browser.fetch('https://www.vinted.de/catalog?page=3')).status).toBe(200);
+    expect(chromium.connectOverCDP).toHaveBeenCalledTimes(2);
+    expect(browser.needsRestart).toBe(false);
+  });
+
+  it('tolerates a single transient CDP connect timeout before requiring a restart', async () => {
+    const { browser, connection } = setup(200);
+    vi.mocked(chromium.connectOverCDP)
+      .mockRejectedValueOnce(new Error('browserType.connectOverCDP: Timeout 10000ms exceeded.'))
+      .mockResolvedValueOnce(connection as never);
+
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toThrow('Timeout');
+    expect(browser.needsRestart).toBe(false);
+    expect((await browser.fetch('https://www.vinted.de/catalog')).status).toBe(200);
+    expect(browser.needsRestart).toBe(false);
+  });
+
+  it('requires a restart after two consecutive CDP connect failures and throws BrowserRestartPendingError afterwards', async () => {
+    const { browser } = setup(200);
+    vi.mocked(chromium.connectOverCDP)
+      .mockRejectedValueOnce(new Error('connect 1'))
+      .mockRejectedValueOnce(new Error('connect 2'));
+
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toThrow('connect 1');
+    expect(browser.needsRestart).toBe(false);
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toThrow('connect 2');
+    expect(browser.needsRestart).toBe(true);
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toBeInstanceOf(
+      BrowserRestartPendingError,
+    );
   });
 
   it('starts no document when cancelled during CDP connection and disconnects a late client', async () => {
@@ -379,11 +455,16 @@ describe('ChromeVintedBrowser lifecycle', () => {
   });
 
   it('bounds a stuck outer detach and marks the browser for restart', async () => {
-    const { browser, session } = setup();
+    const { session } = setup();
+    const browser = new ChromeVintedBrowser('https://www.vinted.de', {
+      profileDir: '/unused',
+      cdpPort: 9228,
+      cleanupTimeoutMs: 250,
+    });
     session.detach.mockImplementationOnce(() => new Promise(() => undefined));
     const response = await Promise.race([
       browser.fetch('https://www.vinted.de/catalog'),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2300)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
     ]);
     expect(response?.status).toBe(403);
     expect(browser).toHaveProperty('needsRestart', true);
@@ -405,12 +486,21 @@ describe('ChromeVintedBrowser lifecycle', () => {
     await Promise.all([first, second]);
   });
 
-  it('bounds an unresponsive disconnect after the document was read', async () => {
-    const { browser, disconnect } = setup();
+  it('bounds an unresponsive disconnect after a dropped connection and marks the browser for restart', async () => {
+    const { connection, disconnect } = setup();
+    const droppedConnection = { ...connection, isConnected: () => false };
+    vi.mocked(chromium.connectOverCDP)
+      .mockReset()
+      .mockResolvedValue(droppedConnection as never);
     disconnect.mockImplementationOnce(() => new Promise(() => undefined));
+    const browser = new ChromeVintedBrowser('https://www.vinted.de', {
+      profileDir: '/unused',
+      cdpPort: 9228,
+      cleanupTimeoutMs: 250,
+    });
     const response = await Promise.race([
       browser.fetch('https://www.vinted.de/catalog'),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2300)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
     ]);
     expect(response?.status).toBe(403);
     expect(browser).toHaveProperty('needsRestart', true);

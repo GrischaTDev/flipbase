@@ -5,6 +5,7 @@ export interface CollectorWatchdogOptions {
   closeBrowser(): Promise<void>;
   exit(code: number): void;
   log: Logger;
+  checkIntervalMs?: number;
 }
 export function startCollectorWatchdog(options: CollectorWatchdogOptions): () => void {
   const interval = setInterval(() => {
@@ -28,7 +29,7 @@ export function startCollectorWatchdog(options: CollectorWatchdogOptions): () =>
         options.log.error('collector_browser_shutdown_failed');
       })
       .finally(finish);
-  }, 15_000);
+  }, options.checkIntervalMs ?? 2_000);
   interval.unref?.();
   return () => clearInterval(interval);
 }

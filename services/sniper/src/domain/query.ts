@@ -43,6 +43,7 @@ export interface SniperQuery {
   resultsResetAt?: string | null;
   resetBaselineExternalId?: string | null;
   newestExternalId?: string | null;
+  lastSourceExternalIds?: string[];
 }
 
 const ABSENT = '-';
