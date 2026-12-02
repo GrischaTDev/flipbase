@@ -61,6 +61,13 @@ select ok((select fields_observed_at is not null from public.vinted_listing_cate
 select is(public.marketplace_save_vinted_listing_category_fields(1819, now() - interval '2 hours', '[{"code":"brand","position":0}]'),
  false, 'Older field reads cannot overwrite newer ones');
 select is((select count(*)::integer from public.vinted_listing_category_fields where category_id = 1819), 5, 'Newer fields stay');
+select is(public.marketplace_save_vinted_listing_category_fields(1819, now() - interval '25 minutes', '[
+ {"code":"brand","position":0},{"code":"color","position":1}]'),
+ false, 'A read without condition cannot shorten complete fields');
+select is((select array_agg(field_code order by position) from public.vinted_listing_category_fields where category_id = 1819),
+ array['brand','size','condition','color','material'], 'Condition, size and material stay after an incomplete read');
+select ok((select fields_observed_at > now() - interval '26 minutes' from public.vinted_listing_categories where id = 1819),
+ 'An incomplete read still counts as observed and is not requested again at once');
 select throws_ok($$select public.marketplace_save_vinted_listing_category_fields(2050, now(), '[]')$$,
  'P0001','Unknown Vinted listing category','Only leaf categories have fields');
 select throws_ok($$select public.marketplace_save_vinted_listing_category_fields(1223, now(), '[{"code":"size","position":0}]')$$,

@@ -20,7 +20,7 @@ import {
 
 let nextUniqueId = 0;
 
-export type TextFieldType = 'text' | 'email' | 'password' | 'search' | 'url' | 'tel';
+export type TextFieldType = 'text' | 'email' | 'password' | 'search' | 'url' | 'tel' | 'time';
 
 @Component({
   selector: 'app-text-field',
