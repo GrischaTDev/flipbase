@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-02 - Juna - TNF-Feed mit Vintz verglichen und nächtliche Trefferlücke geprüft
+
+Vintz meldete eine Fleecejacke rund 20 Sekunden vor Flipbase und entfernte die Vorschau wieder. Flipbase erfasste den Artikel in Größe M. Für den geprüften XXL-Feed kam im Messfenster kein neuer bestätigter Treffer hinzu. Die frühere Lücke um Mitternacht ließ sich zeitlich eingrenzen. Der [Messbericht zum TNF-Feed](research/2026-12-02-vinted-tnf-feed-comparison.md) enthält die Artikelzuordnung, die Abrufzeiten und die offenen Fragen zur Altersprüfung und zur Vintz-Quelle.
+
 ## 2026-12-02 - Juna - Gespeicherte Fotos beim Zuschneiden am HTTP-Cache vorbei laden
 
 Beim Zuschneiden bereits gespeicherter Fotos (etwa aus Vinted-Entwürfen oder dem Artikelstamm) konnte der Zuschnitt-Dialog mit „Das Bild konnte nicht geladen werden. Bitte wähle eine andere Bilddatei.“ abbrechen: Die Vorschau hatte die signierte Storage-Adresse zuvor über `<img>` ohne `Origin`-Header und damit ohne CORS-Header in den Browser-Cache gelegt, woraufhin `ngx-image-cropper` beim anschließenden `fetch` einen Cache-CORS-Fehler erhielt. `ImageCropperModalComponent` lädt externe `http(s)://`-Bildadressen jetzt vorab mit `credentials: 'omit'` und `cache: 'no-store'` als Datei nach, zeigt währenddessen einen Ladehinweis, bricht veraltete Abrufe sauber ab und behält `sourceUrl`/`sourceFile` unverändert bei, damit bereits gespeicherte Originale nicht unnötig neu hochgeladen werden.
