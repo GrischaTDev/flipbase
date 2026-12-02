@@ -4,6 +4,9 @@ import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-
 import { emptyVintedListingContent } from '../src/app/features/marketplaces/models/vinted-listing-content';
 import { listingCategoryFixture } from './support/vinted-listing-category-fixture';
 
+// Termine folgen der Gerätezeitzone; die erwarteten Zeitpunkte beziehen sich auf Berlin.
+test.use({ timezoneId: 'Europe/Berlin' });
+
 /** Entwürfe werden nur auf ausdrücklichen Wunsch gespeichert. */
 async function saveDraft(page: Page) {
   const editor = page.locator('app-vinted-listing-editor');
@@ -1437,19 +1440,11 @@ for (const width of [1440, 390])
       await expect(opener).toBeEnabled();
       await opener.click();
       const dialog = page.getByRole('dialog', { name: 'Veröffentlichung planen', exact: true });
-      await expect(dialog.getByRole('textbox', { name: 'Uhrzeit' })).toHaveValue('02:30');
-      await expect(
-        dialog.getByRole('combobox', { name: 'Vorkommen bei der Zeitumstellung' }),
-      ).toContainText('Späteres');
-      await dialog.getByRole('combobox', { name: 'Vorkommen bei der Zeitumstellung' }).click();
-      await page.getByRole('option', { name: /Früheres/ }).click();
-      await dialog.getByRole('combobox', { name: 'Regel für einen verpassten Termin' }).click();
-      await page
-        .getByRole('option', {
-          name: 'Veröffentlichen, sobald die Ausführung verfügbar ist',
-          exact: true,
-        })
-        .click();
+      const time = dialog.getByLabel('Uhrzeit', { exact: true });
+      await expect(time).toHaveAttribute('type', 'time');
+      await expect(time).toHaveValue('02:30');
+      await expect(dialog.getByText('Zeitzone')).toHaveCount(0);
+      await time.fill('03:00');
       await page.evaluate(axe.source);
       expect(
         await page.evaluate(
@@ -1472,9 +1467,8 @@ for (const width of [1440, 390])
         p_job_id: '3',
         p_expected_version: 1,
         p_expected_revision: 1,
-        p_scheduled_at: '2026-10-25T00:30:00.000Z',
+        p_scheduled_at: '2026-10-25T02:00:00.000Z',
         p_time_zone: 'Europe/Berlin',
-        p_late_policy: 'publish_when_available',
       });
       expect(Object.keys(state.reschedules[0])).not.toContain('p_ai_photo');
       await expect(

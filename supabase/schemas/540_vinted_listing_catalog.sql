@@ -224,6 +224,15 @@ begin
     end loop;
   end loop;
 
+  -- Eine Antwort ohne Zustand ist unvollständig: Bei Modeaccessoires liefert Vinted Zielgruppe,
+  -- Zustand und Material erst nach gewählter Zielgruppe. Vollständige Felder bleiben dann erhalten.
+  if not ('condition' = any(v_codes)) and exists (select 1 from public.vinted_listing_category_fields f
+    where f.category_id = p_category_id and f.field_code = 'condition')
+  then
+    update public.vinted_listing_categories set fields_observed_at = p_observed_at where id = p_category_id;
+    return false;
+  end if;
+
   delete from public.vinted_listing_category_fields f where f.category_id = p_category_id;
   delete from public.vinted_listing_category_size_groups g where g.category_id = p_category_id;
   for v_field in select value from jsonb_array_elements(p_fields) loop

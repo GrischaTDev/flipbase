@@ -2013,7 +2013,7 @@ for (const width of [390, 1440])
           .getByRole('combobox', { name: 'Veröffentlichungszeitpunkt', exact: true })
           .click();
         await page.getByRole('option', { name: 'Relisting planen', exact: true }).click();
-        await expect(editor.getByRole('textbox', { name: 'Uhrzeit', exact: true })).toBeVisible();
+        await expect(editor.getByLabel('Uhrzeit', { exact: true })).toHaveAttribute('type', 'time');
         await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
           'Meine Schuhe',
         );

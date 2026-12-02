@@ -1700,6 +1700,28 @@ describe('Vinted-Inserateditor', () => {
     await component.openPublication();
     expect(component.publication()).toBeNull();
   });
+  it('meldet beim Veröffentlichen eine fehlende Angabe ohne sichtbar markiertes Feld, statt still abzubrechen', async () => {
+    const { component } = setup();
+    await settle();
+    component.form.patchValue({ connectionId: 'account-a' });
+    await settle();
+    await component.openPublication();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(component.error()).toBeTruthy();
+    expect(component.publication()).toBeNull();
+  });
+  it('wiederholt eine am Feld sichtbare Angabe beim Veröffentlichen nicht als zweite Meldung', async () => {
+    const { component } = setup({}, undefined, false, { render: true });
+    await settle();
+    component.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
+    await settle();
+    await component.openPublication();
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(component.visibleFieldErrors()['title']).toBeTruthy();
+    expect(component.error()).toBeNull();
+    expect(component.publication()).toBeNull();
+  });
   it('meldet einen Nullpreis schon im Editor und erhält ihn im unvollständigen Entwurf', async () => {
     const { component } = setup();
     await settle();
