@@ -14,6 +14,7 @@ import {
 import { RequestPausedError } from './request-start-guard.js';
 import { evaluateFailure, type RetryDecision } from './retry-policy.js';
 import { VintedCollectorError } from '../vinted/errors.js';
+import { BrowserRestartPendingError } from '../browser/vinted-browser.js';
 
 export interface QueryStoreLike {
   dueQueries(now: Date): Promise<SniperQuery[]>;
@@ -166,8 +167,7 @@ interface SharedPriceWindow {
 }
 
 const MAX_CONSUMER_SOURCE_WINDOWS = 2048;
-/** Gleiches Aktualitätsfenster wie in complete_sniper_search_filter_run. */
-const FRESH_LISTING_ID_WINDOW = 5_000_000n;
+const MAX_PERSISTED_SOURCE_IDS = 288;
 
 export class QueryScheduler {
   private readonly origin: string;
@@ -374,8 +374,12 @@ export class QueryScheduler {
     try {
       listings = await this.deps.collector.collect(query);
     } catch (error) {
-      if (error instanceof RequestBudgetUnavailableError || error instanceof RequestPausedError) {
-        report.skippedForBudget += 1;
+      if (
+        error instanceof RequestBudgetUnavailableError ||
+        error instanceof RequestPausedError ||
+        error instanceof BrowserRestartPendingError
+      ) {
+        if (!(error instanceof BrowserRestartPendingError)) report.skippedForBudget += 1;
         if (isProbe) await this.originStore.releaseProbe(this.origin, false);
         return { haltedOrigin: false };
       }
@@ -575,11 +579,30 @@ export class QueryScheduler {
       this.deps.log.error('shared_search_storage_unavailable');
       return;
     }
+    const isSeed = (query: SniperQuery) =>
+      !(query.seededRequests ?? []).includes(searchFilterRequest(query).index);
+    const readPreviousIds = (
+      query: SniperQuery,
+      checkpointKey: string,
+    ): ReadonlySet<string> | undefined => {
+      const inMemory = this.previousConsumerSourceIds.get(checkpointKey);
+      if (inMemory) return inMemory;
+      if (
+        !plan.validationError &&
+        !isSeed(query) &&
+        searchFilterRequest(query).count === 1 &&
+        query.lastSourceExternalIds &&
+        query.lastSourceExternalIds.length > 0
+      ) {
+        return new Set(query.lastSourceExternalIds);
+      }
+      return undefined;
+    };
     const started = this.currentTime().getTime();
     const windows = new Map<SniperQuery, ConsumerSourceWindow>();
     for (const query of plan.consumers) {
       const checkpointKey = JSON.stringify([query.id, query.filterRevision, plan.key]);
-      const previousIds = this.previousConsumerSourceIds.get(checkpointKey);
+      const previousIds = readPreviousIds(query, checkpointKey);
       const seededLane =
         !plan.validationError &&
         (query.seededRequests ?? []).includes(searchFilterRequest(query).index);
@@ -592,8 +615,6 @@ export class QueryScheduler {
         needsMore: true,
       });
     }
-    const isSeed = (query: SniperQuery) =>
-      !(query.seededRequests ?? []).includes(searchFilterRequest(query).index);
     let page = 0;
     let filterCount = cached?.filterCount ?? plan.consumers.length;
     const titleMatchesByQuery = new Map<SniperQuery, MarketplaceListing[]>();
@@ -637,20 +658,33 @@ export class QueryScheduler {
         }
         const baseline = query.resetBaselineExternalId ?? null;
         const minimumExclusive = baseline === null ? null : BigInt(baseline);
-        const newestExternalId =
-          !isSeed(query) && query.newestExternalId != null
-            ? readExternalId(query.newestExternalId)
-            : null;
-        const minimumFreshInclusive =
-          newestExternalId === null ? null : newestExternalId - FRESH_LISTING_ID_WINDOW;
         const matches = createTitleKeywordMatcher(
           query.titleKeywords ?? [],
           query.keywordMode ?? 'all',
           query.excludedTitleKeywords ?? [],
         );
+        const received = [...window.received.values()];
+        // Bei laufenden Abrufen trennt der letzte bekannte Eintrag der Seite echte
+        // Neuheiten oberhalb (auch spät veröffentlichte Entwürfe mit älterer ID) von
+        // bloßen Nachrückern am unteren Seitenende, wenn weiter oben Anzeigen entfallen.
+        let candidates = received;
+        if (!isSeed(query) && window.previousIds && window.previousIds.size > 0) {
+          let lastKnownIndex = -1;
+          for (let index = received.length - 1; index >= 0; index -= 1) {
+            if (window.previousIds.has(received[index]!.externalId)) {
+              lastKnownIndex = index;
+              break;
+            }
+          }
+          if (lastKnownIndex >= 0) {
+            candidates = received
+              .slice(0, lastKnownIndex + 1)
+              .filter((listing) => !window.previousIds!.has(listing.externalId));
+          }
+        }
         titleMatchesByQuery.set(
           query,
-          [...window.received.values()].filter((listing) => {
+          candidates.filter((listing) => {
             if (!matches(listing.title)) return false;
             const externalId = readExternalId(listing.externalId);
             if (
@@ -658,19 +692,18 @@ export class QueryScheduler {
               (externalId === null || externalId <= minimumExclusive)
             )
               return false;
-            if (
-              minimumFreshInclusive !== null &&
-              externalId !== null &&
-              externalId < minimumFreshInclusive
-            )
-              return false;
             return true;
           }),
         );
       }
     } catch (error) {
-      if (error instanceof RequestBudgetUnavailableError || error instanceof RequestPausedError) {
-        report.skippedForBudget += plan.consumers.length;
+      if (
+        error instanceof RequestBudgetUnavailableError ||
+        error instanceof RequestPausedError ||
+        error instanceof BrowserRestartPendingError
+      ) {
+        if (!(error instanceof BrowserRestartPendingError))
+          report.skippedForBudget += plan.consumers.length;
         if (isProbe) await this.originStore.releaseProbe(this.origin, false);
         return;
       }
@@ -700,12 +733,18 @@ export class QueryScheduler {
       try {
         const resetBaseline = resetBaselines.get(query);
         const window = windows.get(query)!;
+        const singleSource = !plan.validationError && searchFilterRequest(query).count === 1;
+        const sourceExternalIds =
+          singleSource && window.received.size > 0
+            ? [...window.received.keys()].slice(0, MAX_PERSISTED_SOURCE_IDS)
+            : undefined;
         const diagnostics: SearchFilterRunDiagnostics = {
           coverage: resetBaseline !== undefined ? 'initial' : window.coverage,
           source_pages: window.pages,
           shared_filter_count: filterCount,
           duration_ms: Math.min(86_400_000, Math.max(0, this.currentTime().getTime() - started)),
           ...(resetBaseline === undefined ? {} : { baseline_external_id: resetBaseline }),
+          ...(sourceExternalIds === undefined ? {} : { source_external_ids: sourceExternalIds }),
         };
         const titleMatches = titleMatchesByQuery.get(query) ?? [];
         const completed = await completeRun.call(
@@ -722,12 +761,17 @@ export class QueryScheduler {
           if (!completed.seeded && completed.created > 0) report.updatedQueryIds?.push(query.id);
           // Jede Revision und Teilabfrage behält ihren eigenen bestätigten Stand.
           // Ein schneller anderer Filter kann diesen Ausschnitt nicht vorziehen.
-          this.previousConsumerSourceIds.delete(window.checkpointKey);
-          this.previousConsumerSourceIds.set(window.checkpointKey, new Set(window.received.keys()));
-          if (this.previousConsumerSourceIds.size > MAX_CONSUMER_SOURCE_WINDOWS)
-            this.previousConsumerSourceIds.delete(
-              this.previousConsumerSourceIds.keys().next().value!,
+          if (window.received.size > 0) {
+            this.previousConsumerSourceIds.delete(window.checkpointKey);
+            this.previousConsumerSourceIds.set(
+              window.checkpointKey,
+              new Set(window.received.keys()),
             );
+            if (this.previousConsumerSourceIds.size > MAX_CONSUMER_SOURCE_WINDOWS)
+              this.previousConsumerSourceIds.delete(
+                this.previousConsumerSourceIds.keys().next().value!,
+              );
+          }
         } else {
           this.deps.log.info('outdated_search_filter_response_discarded', { queryId: query.id });
         }

@@ -17,6 +17,7 @@ export interface SearchFilterRunDiagnostics {
   source_pages: number;
   shared_filter_count: number;
   baseline_external_id?: string;
+  source_external_ids?: string[];
 }
 
 export class ListingStore {

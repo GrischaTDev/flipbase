@@ -8468,6 +8468,7 @@ export type Database = {
           last_error_message: string | null
           last_polled_at: string | null
           last_request_duration_ms: number | null
+          last_source_external_ids: string[]
           last_status: string
           last_success_at: string | null
           marketplace: string
@@ -8513,6 +8514,7 @@ export type Database = {
           last_error_message?: string | null
           last_polled_at?: string | null
           last_request_duration_ms?: number | null
+          last_source_external_ids?: string[]
           last_status?: string
           last_success_at?: string | null
           marketplace?: string
@@ -8558,6 +8560,7 @@ export type Database = {
           last_error_message?: string | null
           last_polled_at?: string | null
           last_request_duration_ms?: number | null
+          last_source_external_ids?: string[]
           last_status?: string
           last_success_at?: string | null
           marketplace?: string
@@ -10496,6 +10499,7 @@ export type Database = {
           last_error_message: string | null
           last_polled_at: string | null
           last_request_duration_ms: number | null
+          last_source_external_ids: string[] | null
           last_status: string | null
           last_success_at: string | null
           marketplace: string | null

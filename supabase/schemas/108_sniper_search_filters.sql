@@ -15,23 +15,28 @@ alter table public.sniper_queries drop constraint sniper_queries_interval_valid;
 alter table public.sniper_queries add constraint sniper_queries_interval_valid check (poll_interval_ms between 1000 and 86400000);
 comment on column public.sniper_queries.coverage_status is 'Begrenzte Abrufbeobachtung, keine Aussage über den vollständigen Marktplatzbestand.';
 comment on column public.sniper_queries.poll_interval_ms is 'Gewünschter Mindestabstand; tatsächliche Abrufe hängen vom gemeinsamen Budget und Marktplatzzugang ab.';
--- Vinted vergibt Artikelnummern fortlaufend. Die höchste gesehene Nummer trennt
--- frisch eingestellte Artikel von alten, die hochgeschoben oder verbilligt wurden.
+-- Höchste gesehene Vinted-Artikelnummer als Diagnosewert je Filter.
 alter table public.sniper_queries
     add column newest_external_id bigint,
     add constraint sniper_queries_newest_external_id_valid check (newest_external_id > 0);
-comment on column public.sniper_queries.newest_external_id is 'Höchste Vinted-Artikelnummer, die dieser Filter gesehen hat. Deutlich ältere Nummern gelten nicht als neuer Fund.';
+comment on column public.sniper_queries.newest_external_id is 'Höchste Vinted-Artikelnummer, die dieser Filter gesehen hat (Diagnosewert).';
 alter table public.sniper_listings add column is_initial_stock boolean not null default false;
 comment on column public.sniper_listings.is_initial_stock is 'Beim ersten Abruf eines Filters vorgefundener Bestand. Bleibt für die Doppelerkennung gespeichert, erscheint aber nicht im Feed.';
 
 alter table public.sniper_queries
     add column results_reset_at timestamptz,
     add column reset_baseline_external_id text,
+    add column last_source_external_ids text[] not null default '{}',
     add constraint sniper_queries_reset_baseline_valid check (
         reset_baseline_external_id is null or
-        (results_reset_at is not null and reset_baseline_external_id ~ '^(0|[1-9][0-9]{0,17})$'));
+        (results_reset_at is not null and reset_baseline_external_id ~ '^(0|[1-9][0-9]{0,17})$')),
+    add constraint sniper_queries_last_source_external_ids_valid check (
+        cardinality(last_source_external_ids) <= 288
+        and coalesce(array_ndims(last_source_external_ids), 1) = 1
+        and array_position(last_source_external_ids, null) is null);
 comment on column public.sniper_queries.results_reset_at is 'Vergangene Zuordnungen dieses Filters bleiben gespeichert und werden ab diesem Zeitpunkt ausgeblendet.';
 comment on column public.sniper_queries.reset_baseline_external_id is 'Höchste Artikelnummer aus dem ersten Katalogabruf nach einem Reset, als Dezimaltext ohne Rundung.';
+comment on column public.sniper_queries.last_source_external_ids is 'Zuletzt abgerufene Artikelnummern einer Quelle zur Nachladung und Nachrücker-Erkennung über Dienstneustarts hinweg.';
 
 create table public.sniper_query_matches (
     id bigint generated always as identity primary key,
@@ -85,10 +90,10 @@ begin
         if old.filter_format_version = 1
            and (new.is_seeded, new.seeded_requests, new.request_cursor, new.last_polled_at,
                 new.last_status, new.run_state, new.next_attempt_at, new.consecutive_failures,
-                new.reset_baseline_external_id)
+                new.reset_baseline_external_id, new.last_source_external_ids)
                is distinct from (old.is_seeded, old.seeded_requests, old.request_cursor, old.last_polled_at,
                 old.last_status, old.run_state, old.next_attempt_at, old.consecutive_failures,
-                old.reset_baseline_external_id)
+                old.reset_baseline_external_id, old.last_source_external_ids)
            and current_setting('flipbase.sniper_run', true) is distinct from old.id::text || ':' || old.filter_revision::text then
             raise exception 'Dieser Suchfilter benötigt den aktualisierten Abrufdienst.' using errcode = '55000';
         end if;
@@ -261,6 +266,7 @@ begin
             coverage_checked_at = case when v_changed then null else coverage_checked_at end,
             last_request_duration_ms = case when v_changed then null else last_request_duration_ms end,
             shared_filter_count = case when v_changed then 1 else shared_filter_count end,
+            last_source_external_ids = case when v_changed then '{}'::text[] else last_source_external_ids end,
             updated_at = now()
         where id = v_id;
     end if;
@@ -350,6 +356,7 @@ begin
     update public.sniper_queries
     set results_reset_at = now(), reset_baseline_external_id = null,
         is_seeded = false, seeded_requests = '{}', request_cursor = 0, newest_external_id = null,
+        last_source_external_ids = '{}'::text[],
         run_state = 'ready', next_attempt_at = null, last_polled_at = null, last_attempt_at = null,
         last_success_at = null, last_status = 'never_polled', consecutive_failures = 0,
         last_error_kind = null, last_error_at = null, last_error_message = null,
@@ -389,6 +396,7 @@ declare
     v_external_ids text[];
     v_new_matches uuid[];
     v_reset_baseline text;
+    v_source_external_ids text[];
 begin
     select * into v_query from public.sniper_queries where id = p_query_id for update;
     if not found or v_query.deleted_at is not null or not v_query.is_active
@@ -406,13 +414,27 @@ begin
     if p_listings is null or jsonb_typeof(p_listings) <> 'array' then raise exception 'Ungültiges Artikelpaket.' using errcode = '22023'; end if;
     if jsonb_array_length(p_listings) > 288 then raise exception 'Zu viele Artikel in einem Abruf.' using errcode = '22023'; end if;
     if p_diagnostics is null or jsonb_typeof(p_diagnostics) <> 'object'
-       or exists (select 1 from jsonb_object_keys(p_diagnostics) key where key not in ('coverage','duration_ms','source_pages','shared_filter_count','baseline_external_id'))
+       or exists (select 1 from jsonb_object_keys(p_diagnostics) key where key not in ('coverage','duration_ms','source_pages','shared_filter_count','baseline_external_id','source_external_ids'))
        or (p_diagnostics ? 'baseline_external_id' and (jsonb_typeof(p_diagnostics->'baseline_external_id') <> 'string' or p_diagnostics->>'baseline_external_id' !~ '^(0|[1-9][0-9]{0,17})$'))
        or (p_diagnostics ? 'coverage' and (jsonb_typeof(p_diagnostics->'coverage') <> 'string' or p_diagnostics->>'coverage' not in ('unknown','initial','caught_up','limited')))
        or (p_diagnostics ? 'duration_ms' and (jsonb_typeof(p_diagnostics->'duration_ms') <> 'number' or (p_diagnostics->>'duration_ms')::numeric not between 0 and 86400000 or trunc((p_diagnostics->>'duration_ms')::numeric) <> (p_diagnostics->>'duration_ms')::numeric))
        or (p_diagnostics ? 'source_pages' and (jsonb_typeof(p_diagnostics->'source_pages') <> 'number' or (p_diagnostics->>'source_pages')::numeric not between 1 and 3 or trunc((p_diagnostics->>'source_pages')::numeric) <> (p_diagnostics->>'source_pages')::numeric))
-       or (p_diagnostics ? 'shared_filter_count' and (jsonb_typeof(p_diagnostics->'shared_filter_count') <> 'number' or (p_diagnostics->>'shared_filter_count')::numeric not between 1 and 10000 or trunc((p_diagnostics->>'shared_filter_count')::numeric) <> (p_diagnostics->>'shared_filter_count')::numeric)) then
+       or (p_diagnostics ? 'shared_filter_count' and (jsonb_typeof(p_diagnostics->'shared_filter_count') <> 'number' or (p_diagnostics->>'shared_filter_count')::numeric not between 1 and 10000 or trunc((p_diagnostics->>'shared_filter_count')::numeric) <> (p_diagnostics->>'shared_filter_count')::numeric))
+       or (p_diagnostics ? 'source_external_ids' and (
+           jsonb_typeof(p_diagnostics->'source_external_ids') <> 'array'
+           or jsonb_array_length(p_diagnostics->'source_external_ids') > 288
+           or exists (
+               select 1 from jsonb_array_elements(p_diagnostics->'source_external_ids') entry
+               where jsonb_typeof(entry) <> 'string' or length(entry #>> '{}') not between 1 and 64
+           )
+       )) then
         raise exception 'Ungültige Abrufdiagnose.' using errcode = '22023';
+    end if;
+    if p_diagnostics ? 'source_external_ids' then
+        select coalesce(array_agg(entry #>> '{}'), '{}'::text[]) into v_source_external_ids
+        from jsonb_array_elements(p_diagnostics->'source_external_ids') entry;
+    else
+        v_source_external_ids := v_query.last_source_external_ids;
     end if;
     v_reset_baseline := p_diagnostics->>'baseline_external_id';
     if v_query.results_reset_at is not null and v_query.reset_baseline_external_id is null then
@@ -447,14 +469,9 @@ begin
     v_seed := not v_index = any(v_query.seeded_requests);
     select max((item->>'external_id')::bigint) into v_newest from jsonb_array_elements(p_listings) item
     where item->>'external_id' ~ '^[1-9][0-9]{0,17}$';
-    -- Vinted vergibt rund vier Millionen Nummern pro Stunde. Liegt eine Nummer mehr
-    -- als etwa eine Stunde unter dem bekannten Stand, wurde der Artikel nur
-    -- hochgeschoben oder verbilligt und ist kein neuer Fund.
-    if not v_seed and v_query.newest_external_id is not null then
-        select coalesce(jsonb_agg(item), '[]'::jsonb) into p_listings from jsonb_array_elements(p_listings) item
-        where item->>'external_id' !~ '^[1-9][0-9]{0,17}$'
-           or (item->>'external_id')::bigint >= v_query.newest_external_id - 5000000;
-    end if;
+    -- Spät veröffentlichte Entwürfe und neu einsortierte Artikel behalten auch bei älterer
+    -- Artikelnummer ihren Platz; Nachrücker am Seitenende filtert der Abrufdienst anhand
+    -- der Katalogposition vor dem letzten bekannten Stand.
     perform set_config('flipbase.sniper_run', v_query.id::text || ':' || v_query.filter_revision::text, true);
     with inserted as (
         insert into public.sniper_listings(marketplace, external_id, title, url, description, image_urls,
@@ -495,6 +512,7 @@ begin
     update public.sniper_queries set seeded_requests = v_query.seeded_requests,
         reset_baseline_external_id = v_query.reset_baseline_external_id,
         newest_external_id = greatest(v_query.newest_external_id, v_newest),
+        last_source_external_ids = v_source_external_ids,
         is_seeded = cardinality(v_query.seeded_requests) = v_count,
         request_cursor = p_cursor + 1, run_state = 'ready', next_attempt_at = null,
         last_attempt_at = now(), last_success_at = now(), last_polled_at = now(), last_status = 'ok',

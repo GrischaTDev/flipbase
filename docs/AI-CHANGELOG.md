@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-02 - Juna - Sniper-Neustarts behoben, Neustart-Nachladung ergänzt und 5-Mio.-Altersgrenze durch Positionsfilter ersetzt
+
+Die Auswertung der Server- und Kernel-Protokolle von `flipbase-sniper` zeigte 28 Container-Neustarts durch OOM-Kills hochgewachsener Chrome-Renderer (bis 1,14 GB bei 150 Abrufen pro Tab), ständiges CDP-Neuverbinden nach jedem Zyklus (`connectOverCDP`-Timeouts), ein zu enges 2-Sekunden-Aufräumlimit selbst nach erfolgreichen Abrufen sowie anschließende 30-Sekunden-Strafpausen je Quelle. `ChromeVintedBrowser` hält seine CDP-Steuerverbindung jetzt über Zyklen hinweg offen, nutzt 5 Sekunden Aufräumfrist, toleriert einen einzelnen transienten Verbindungsfehler, wechselt Tabs standardmäßig nach 40 statt 150 Abrufen und wirft bei ausstehendem Neustart `BrowserRestartPendingError`, sodass `QueryScheduler` und die Hauptschleife keine 30-Sekunden-Pausen mehr in die Datenbank schreiben; der Watchdog prüft alle 2 statt 15 Sekunden. Gleichzeitig entfällt die starre 5-Mio.-Artikelnummer-Altersgrenze in `scheduler.ts` und `complete_sniper_search_filter_run`: Neu auftauchende Artikel oberhalb des letzten bekannten Eintrags (auch spät veröffentlichte Entwürfe mit älterer ID) werden übernommen, bloße Nachrücker am unteren Seitenende dagegen verworfen. Die zuletzt abgerufenen Artikelnummern einer Quelle werden über `sniper_queries.last_source_external_ids` (Migration `20261202172500_sniper_persistent_checkpoint_and_position_filter.sql`) über Neustarts hinweg gespeichert, sodass nach einem Neustart sofort fehlende Seiten nachgeladen werden.
+
+## 2026-12-02 - Juna - TNF-Feed mit Vintz verglichen und nächtliche Trefferlücke geprüft
+
+Vintz meldete eine Fleecejacke rund 20 Sekunden vor Flipbase und entfernte die Vorschau wieder. Flipbase erfasste den Artikel in Größe M. Für den geprüften XXL-Feed kam im Messfenster kein neuer bestätigter Treffer hinzu. Die frühere Lücke um Mitternacht ließ sich zeitlich eingrenzen. Der [Messbericht zum TNF-Feed](research/2026-12-02-vinted-tnf-feed-comparison.md) enthält die Artikelzuordnung, die Abrufzeiten und die offenen Fragen zur Altersprüfung und zur Vintz-Quelle.
+
 ## 2026-12-02 - Juna - „Jetzt veröffentlichen“ meldet fehlende Angaben und Accessoire-Felder zurückholen
 
 **Anlass:** „Jetzt veröffentlichen“ wirkte im Vinted-Inserateditor wirkungslos. Ein angefangener, nie gesicherter Fix vom 16.11.2026 (Arbeitsordner `flipbase-publish-fix`) lag 184 Commits hinter `master`; beide Ursachen bestanden dort weiterhin. Die Änderungen auf den neuen Zweig `juna/vinted-publish-button-feedback` vom aktuellen `origin/master` übernommen. Der alte Ordner bleibt unverändert.

@@ -34,14 +34,32 @@ select is((pg_temp.run('FRESH broad',array['10000000000','10010000000'])->>'seed
 select is((select newest_external_id from public.sniper_queries where title='FRESH broad'),10010000000::bigint,'Erstbestand legt die neueste Artikelnummer fest');
 select ok((select bool_and(is_initial_stock) from public.sniper_listings where external_id in ('10000000000','10010000000')),'Erstbestand ist markiert');
 
-select is((pg_temp.run('FRESH broad',array['10010000001','10003000000','10010000000','legacy-id'])->>'created')::integer,2,
- 'Nur frische und nicht numerische Nummern werden gespeichert');
-select is((select count(*) from public.sniper_listings where external_id='10003000000'),0::bigint,'Hochgeschobener Altartikel wird nicht gespeichert');
-select is((select count(*) from public.sniper_query_matches m join public.sniper_listings l on l.id=m.listing_id where l.external_id='10003000000'),0::bigint,
- 'Hochgeschobener Altartikel erhält keine Filterzuordnung');
+select is((pg_temp.run('FRESH broad',array['10010000001','10003000000','10010000000','legacy-id'])->>'created')::integer,3,
+ 'Spät veröffentlichte Entwürfe und neu einsortierte Artikel werden unabhängig vom ID-Abstand gespeichert');
+select is((select count(*) from public.sniper_listings where external_id='10003000000'),1::bigint,'Ältere Artikelnummer wird nicht mehr pauschal verworfen');
+select is((select count(*) from public.sniper_query_matches m join public.sniper_listings l on l.id=m.listing_id where l.external_id='10003000000'),1::bigint,
+ 'Ältere Artikelnummer erhält reguläre Filterzuordnung');
 select is((select newest_external_id from public.sniper_queries where title='FRESH broad'),10010000001::bigint,'Neueste Nummer steigt mit');
-select is((pg_temp.run('FRESH broad',array['10005000001'])->>'created')::integer,1,'Knapp unter einer Stunde älter zählt noch als frisch');
+select is((pg_temp.run('FRESH broad',array['10005000001'])->>'created')::integer,1,'Weitere unbekannte Artikelnummer zählt ebenfalls als Fund');
 select ok(not (select is_initial_stock from public.sniper_listings where external_id='10010000001'),'Laufender Fund ist kein Erstbestand');
+
+-- Quell-Checkpoint überlebt Dienstneustarts über p_diagnostics.source_external_ids.
+select is((public.complete_sniper_search_filter_run(
+    (select id from public.sniper_queries where title='FRESH broad'),
+    (select filter_revision from public.sniper_queries where title='FRESH broad'),
+    (select request_cursor from public.sniper_queries where title='FRESH broad'),
+    '[]'::jsonb,
+    '{"coverage":"caught_up","source_external_ids":["10010000001","10005000001"]}'::jsonb
+)->>'accepted')::boolean,true,'Quell-Checkpoint wird mit den Diagnosedaten gespeichert');
+select is((select last_source_external_ids from public.sniper_queries where title='FRESH broad'),
+ array['10010000001','10005000001'],'Gespeicherter Quell-Checkpoint steht für den nächsten Neustart bereit');
+select throws_ok($$select public.complete_sniper_search_filter_run(
+    (select id from public.sniper_queries where title='FRESH broad'),
+    (select filter_revision from public.sniper_queries where title='FRESH broad'),
+    (select request_cursor from public.sniper_queries where title='FRESH broad'),
+    '[]'::jsonb,
+    '{"source_external_ids":[""]}'::jsonb
+)$$,'22023',null,'Leere Einträge im Quell-Checkpoint werden abgelehnt');
 
 -- Erstbestand eines Filters wird sichtbar, sobald ein laufender Filter ihn frisch findet.
 select is((pg_temp.run('FRESH narrow',array['10010000500'])->>'seeded')::boolean,true,'Zweiter Filter beginnt mit Erstbestand');
@@ -51,7 +69,7 @@ select ok(not (select is_initial_stock from public.sniper_listings where externa
 reset role;
 
 select is((select array_agg(title order by title) from public.sniper_listings where not is_initial_stock),
- array['Jacke 10005000001','Jacke 10010000001','Jacke 10010000500','Jacke legacy-id'],'Nur die späteren Funde sind reguläre Feed-Kandidaten');
+ array['Jacke 10003000000','Jacke 10005000001','Jacke 10010000001','Jacke 10010000500','Jacke legacy-id'],'Alle nach dem Erstbestand gefundenen Artikel sind reguläre Feed-Kandidaten');
 
 select * from finish();
 rollback;
