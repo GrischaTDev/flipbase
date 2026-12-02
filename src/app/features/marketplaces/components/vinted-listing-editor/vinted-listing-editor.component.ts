@@ -1626,18 +1626,19 @@ export class VintedListingEditorComponent {
         !fieldErrors['photos']
       ) {
         this.correctPublication([{ field: 'category', message: categoryError }]);
-      } else {
-        // Ohne Meldung wirkt der Knopf wirkungslos, wenn das betroffene Feld nicht sichtbar ist.
-        const fieldIssue = Object.entries(fieldErrors).find(
-          ([field]) => !this.relisting() || !['title', 'description'].includes(field),
+      } else if (this.relisting()) {
+        const hiddenIssue = Object.entries(fieldErrors).find(
+          ([field]) => !['title', 'description'].includes(field),
         )?.[1];
-        this.error.set(
+        this.error.set(accountIssue ?? contentError ?? hiddenIssue ?? null);
+        this.focusFirstIssue();
+      } else {
+        this.focusFirstIssue(
           accountIssue ??
             contentError ??
-            fieldIssue ??
+            Object.values(fieldErrors)[0] ??
             (this.currentCategoryId() === null ? 'Wähle eine Vinted-Kategorie aus.' : null),
         );
-        this.focusFirstIssue();
       }
       return;
     }
@@ -2801,14 +2802,15 @@ export class VintedListingEditorComponent {
       this.categoryFields.fields(this.selectedAccount()?.connectionId, categoryId),
     );
   }
-  private focusFirstIssue(): void {
-    setTimeout(() =>
-      this.host?.nativeElement
-        .querySelector<HTMLElement>(
-          '[aria-invalid="true"]:not(:disabled), [data-listing-issue] input:not([hidden]):not([type="hidden"]):not(:disabled), [data-listing-issue] button:not(:disabled)',
-        )
-        ?.focus(),
-    );
+  /** Ohne sichtbar markiertes Feld erscheint die Meldung oben, sonst wirkt der Knopf wirkungslos. */
+  private focusFirstIssue(hiddenIssue: string | null = null): void {
+    setTimeout(() => {
+      const issue = this.host?.nativeElement.querySelector<HTMLElement>(
+        '[aria-invalid="true"]:not(:disabled), [data-listing-issue] input:not([hidden]):not([type="hidden"]):not(:disabled), [data-listing-issue] button:not(:disabled)',
+      );
+      if (issue) issue.focus();
+      else if (hiddenIssue && !this.error()) this.error.set(hiddenIssue);
+    });
   }
   private patch(content: VintedListingContent, connectionId: string | null): void {
     this.brandEdited = false;
