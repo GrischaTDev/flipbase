@@ -18,7 +18,11 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { DatePickerComponent } from '../../../../shared/components/date-picker/date-picker.component';
-import { selectVintedListingSchedule } from '../../models/vinted-listing-schedule';
+import {
+  deviceTimeZone,
+  selectVintedListingSchedule,
+  vintedListingScheduleWallTime,
+} from '../../models/vinted-listing-schedule';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import {
   vintedListingPhotoDigest,
@@ -1473,6 +1477,20 @@ export class VintedListingEditorComponent {
       this.photoUrls.forEach((url) => URL.revokeObjectURL(url));
     });
   }
+  selectRelistTiming(timing: 'now' | 'delay' | 'scheduled'): void {
+    this.relistTiming.set(timing);
+    const schedule = this.relistScheduleForm.getRawValue();
+    // Ein neuer Termin startet heute zu den nächsten vollen fünf Minuten.
+    if (timing === 'scheduled' && !schedule.date && !schedule.time) {
+      const step = 5 * 60_000;
+      this.relistScheduleForm.setValue(
+        vintedListingScheduleWallTime(
+          Math.ceil((Date.now() + 60_000) / step) * step,
+          deviceTimeZone(),
+        ),
+      );
+    }
+  }
   publishNow(): void {
     this.publicationSchedule.set(null);
     void this.openPublication();
@@ -1506,7 +1524,7 @@ export class VintedListingEditorComponent {
               ...selectVintedListingSchedule(
                 {
                   ...this.relistScheduleForm.getRawValue(),
-                  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  timeZone: deviceTimeZone(),
                 },
                 Date.now(),
               ),
@@ -1588,6 +1606,7 @@ export class VintedListingEditorComponent {
     this.planningPublication.set(false);
     this.publicationAttempted.set(true);
     this.publicationCorrections.set(null);
+    if (!this.conflict()) this.error.set(null);
     const accountIssue = this.accountIssue();
     const contentError = this.contentError();
     const fieldErrors = this.fieldErrors();
@@ -1597,12 +1616,6 @@ export class VintedListingEditorComponent {
       contentError ||
       Object.keys(fieldErrors).length
     ) {
-      if (this.relisting()) {
-        const hiddenIssue = Object.entries(fieldErrors).find(
-          ([field]) => !['title', 'description'].includes(field),
-        )?.[1];
-        this.error.set(accountIssue ?? contentError ?? hiddenIssue ?? null);
-      }
       const categoryError = fieldErrors['category'];
       if (
         !this.relisting() &&
@@ -1614,6 +1627,16 @@ export class VintedListingEditorComponent {
       ) {
         this.correctPublication([{ field: 'category', message: categoryError }]);
       } else {
+        // Ohne Meldung wirkt der Knopf wirkungslos, wenn das betroffene Feld nicht sichtbar ist.
+        const fieldIssue = Object.entries(fieldErrors).find(
+          ([field]) => !this.relisting() || !['title', 'description'].includes(field),
+        )?.[1];
+        this.error.set(
+          accountIssue ??
+            contentError ??
+            fieldIssue ??
+            (this.currentCategoryId() === null ? 'Wähle eine Vinted-Kategorie aus.' : null),
+        );
         this.focusFirstIssue();
       }
       return;
@@ -1629,7 +1652,15 @@ export class VintedListingEditorComponent {
       if (!this.canStartPublication()) return;
       await this.save();
     }
-    if (!this.canPreparePublication()) return;
+    if (!this.canPreparePublication()) {
+      if (!this.error())
+        this.error.set(
+          this.dirty()
+            ? 'Deine Änderungen konnten nicht gespeichert werden. Speichere den Entwurf und versuche es erneut.'
+            : 'Der Entwurf konnte nicht für die Veröffentlichung vorbereitet werden. Lade die Seite neu und versuche es erneut.',
+        );
+      return;
+    }
     const draft = this.draft()!;
     const account = this.store
       .connections()

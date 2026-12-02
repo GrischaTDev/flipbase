@@ -1700,6 +1700,20 @@ describe('Vinted-Inserateditor', () => {
     await component.openPublication();
     expect(component.publication()).toBeNull();
   });
+  it('meldet beim Veröffentlichen eine fehlende Angabe sichtbar, statt still abzubrechen', async () => {
+    const { component } = setup();
+    await settle();
+    component.form.patchValue({ connectionId: 'account-a' });
+    await settle();
+    await component.openPublication();
+    expect(component.error()).toBeTruthy();
+    expect(component.publication()).toBeNull();
+    component.form.patchValue({ categoryId: '1223' });
+    await settle();
+    await component.openPublication();
+    expect(component.error()).toBe(Object.values(component.fieldErrors())[0]);
+    expect(component.publication()).toBeNull();
+  });
   it('meldet einen Nullpreis schon im Editor und erhält ihn im unvollständigen Entwurf', async () => {
     const { component } = setup();
     await settle();
