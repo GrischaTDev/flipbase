@@ -64,22 +64,20 @@ describe('ShellComponent', () => {
     const content = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
       '[data-page-content]',
     )!;
-    expect(content.style.maxWidth).toBe('80rem');
-    TestBed.inject(PageLayoutService).setWidth('narrow');
-    fixture.detectChanges();
-    expect(content.style.maxWidth).toBe('64rem');
+    expect(content.style.maxWidth).toBe('88rem');
     TestBed.inject(PageLayoutService).setWidth('full');
     fixture.detectChanges();
     expect(content.style.maxWidth).toBe('');
+    expect(content.closest('main')?.className).toContain('md:px-9');
     TestBed.inject(PageLayoutService).setWidth('medium');
     fixture.detectChanges();
-    expect(content.style.maxWidth).toBe('80rem');
+    expect(content.style.maxWidth).toBe('88rem');
     TestBed.inject(PageLayoutService).setWidescreen(true);
     fixture.detectChanges();
     expect(content.style.maxWidth).toBe('');
     TestBed.inject(PageLayoutService).setWidescreen(false);
     fixture.detectChanges();
-    expect(content.style.maxWidth).toBe('80rem');
+    expect(content.style.maxWidth).toBe('88rem');
 
     const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('div')!;
     expect(root.classList.contains('overflow-clip')).toBe(false);

@@ -237,9 +237,11 @@ test('Aktionsübersicht bleibt datenbankfrei und erhält Tabletwechsel und Speic
   assert.deepEqual(buildBrowserMatrix(plan), [
     { project: 'changed-ui', shard: '1/1', database: false },
   ]);
-  assert.equal(complete.selected.length, 21);
-  assert.equal(selected.length, 14);
+  assert.equal(complete.selected.length, 23);
+  assert.equal(selected.length, 16);
   for (const title of [
+    'Aktionsleiste schließt bündig ab und respektiert Bewegung: no-preference',
+    'Aktionsleiste schließt bündig ab und respektiert Bewegung: reduce',
     'Aktionsübersicht 390px > zeigt wartende und laufende Aktionen am Header-Icon in dark',
     'Aktionsübersicht 1280px > zeigt wartende und laufende Aktionen am Header-Icon in light',
     'Workspace-Auswahl 1440px > speichert das Ausblenden',
@@ -661,7 +663,17 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Archivkopien, importierte Verkäufe, der Sprung zum gespeicherten Versandschein und die Kopie
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 81);
+  // Die beiden Bewegungsvarianten des Aktionsdrawers bleiben ebenfalls enthalten.
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 83);
+  for (const motion of ['no-preference', 'reduce'])
+    assert.equal(
+      complete.selected.filter(
+        ([file, title]) =>
+          file === 'vinted-action-overview.spec.ts' &&
+          title.includes(`Aktionsleiste schließt bündig ab und respektiert Bewegung: ${motion}`),
+      ).length,
+      1,
+    );
   assert.ok(
     complete.selected.some(([, title]) => title.includes('behält Alle Konten beim Wechsel')),
   );

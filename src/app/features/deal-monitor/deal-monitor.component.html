@@ -71,14 +71,8 @@
 
       @if (showColumns()) {
         <div
-          class="grid min-h-0 flex-1 gap-4"
-          [class]="
-            feeds().length === 2
-              ? 'grid-cols-2'
-              : feeds().length === 3
-                ? 'grid-cols-3'
-                : 'grid-flow-col auto-cols-[minmax(34rem,1fr)] overflow-x-auto pb-2'
-          "
+          data-feed-grid
+          class="grid min-h-0 min-w-0 flex-1 auto-rows-[minmax(min(32rem,72dvh),1fr)] grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] gap-4 overflow-y-auto overscroll-contain pb-2"
         >
           @for (columnFeed of feeds(); track columnFeed.id) {
             <section

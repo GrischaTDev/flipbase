@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-03 - Juna - Responsive Breiten für Kleiderschrank und Feeds
+
+Normal ist etwas breiter, die volle Breite hat mehr Platz am Rand. Die frühere Wahl „Schmal“ fällt auf Normal zurück. Im Kleiderschrank kommen bei ausreichend Platz Spalten statt übergroßer Karten hinzu. Mehrere persönliche Vinted-Feeds ordnen sich in jeder Layoutbreite nebeneinander oder untereinander an. Die Einzelansicht und der separate Widescreen-Modus bleiben verfügbar.
+
+## 2026-12-03 - Juna - Aktionsleiste seitlich öffnen
+
+„Laufende Aktionen“ schiebt sich von rechts ins Fenster. Die rechte Außenkante endet bündig ohne Rundung, links bleibt sie abgerundet. Bei reduzierter Bewegung öffnet die Leiste ohne Schiebeeffekt. Andere Dialoge und Drawer behalten ihr bisheriges Verhalten.
+
 ## 2026-12-03 - Juna - Eindeutige Vinted-Kategorie-IDs beim Katalogabgleich umstellen
 
 Der zentrale Katalog vergleicht vollständige Kategoriepfade vor dem Ersetzen. Eindeutige ID-Wechsel übernehmen Entwürfe, Vorlagen, lokale Inseratdaten und aktive Feed-Quellen; mehrdeutige Wechsel bleiben in der Katalogverwaltung zur Prüfung. Vinteds ursprünglich gelesene ID und bestehende Auftragsaufnahmen bleiben erhalten.

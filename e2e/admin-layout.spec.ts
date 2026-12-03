@@ -24,8 +24,8 @@ test('begrenzt Datenansichten auf breiten Bildschirmen ohne seitlichen Seitenüb
     await page.goto(route);
     await expect(page.locator('main h1')).toBeVisible();
     const content = page.locator('[data-page-content]');
-    await expect(content).toHaveCSS('max-width', '1280px');
-    expect((await content.boundingBox())!.width).toBe(1280);
+    await expect(content).toHaveCSS('max-width', '1408px');
+    expect((await content.boundingBox())!.width).toBe(1408);
     expect(await page.evaluate(horizontalOverflow)).toBe(0);
   }
 });
@@ -64,8 +64,8 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
         await page.goto('/marketplaces/overview');
         const content = page.locator('[data-page-content]');
         await expect(page.locator('main h1')).toBeVisible();
-        await expect(content).toHaveCSS('max-width', '1280px');
-        expect((await content.boundingBox())!.width).toBe(1280);
+        await expect(content).toHaveCSS('max-width', '1408px');
+        expect((await content.boundingBox())!.width).toBe(1408);
         await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
         const layout = page.getByRole('group', { name: 'Layout', exact: true });
         await expect(layout.getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute(
@@ -80,28 +80,30 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
                 .violations,
           ),
         ).toEqual([]);
-        await layout.getByRole('button', { name: 'Schmal', exact: true }).click();
-        await expect(content).toHaveCSS('max-width', '1024px');
-        expect((await content.boundingBox())!.width).toBe(1024);
+        await expect(layout.getByRole('button', { name: 'Schmal', exact: true })).toHaveCount(0);
+        const defaultPadding = await content
+          .locator('..')
+          .evaluate((node) => parseFloat(getComputedStyle(node).paddingInlineStart));
+        await layout.getByRole('button', { name: 'Volle Breite', exact: true }).click();
+        await expect(content).toHaveCSS('max-width', 'none');
+        expect((await content.boundingBox())!.width).toBeGreaterThan(2100);
+        await expect
+          .poll(() =>
+            content
+              .locator('..')
+              .evaluate((node) => parseFloat(getComputedStyle(node).paddingInlineStart)),
+          )
+          .toBeGreaterThan(defaultPadding);
         await page.keyboard.press('Escape');
         await page.getByRole('link', { name: 'Übersicht', exact: true }).first().click();
         await expect(page).toHaveURL(/\/dashboard$/);
-        await expect(content).toHaveCSS('max-width', '1024px');
-        await page.reload();
-        await expect(content).toHaveCSS('max-width', '1024px');
-        await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
-        await layout.getByRole('button', { name: 'Normal', exact: true }).click();
-        await expect(content).toHaveCSS('max-width', '1280px');
-        expect((await content.boundingBox())!.width).toBe(1280);
-        await page.keyboard.press('Escape');
-        await page.goto('/marketplaces/overview');
-        await expect(content).toHaveCSS('max-width', '1280px');
-        await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
-        await layout.getByRole('button', { name: 'Volle Breite', exact: true }).click();
         await expect(content).toHaveCSS('max-width', 'none');
-        expect((await content.boundingBox())!.width).toBeGreaterThan(2200);
+        await page.reload();
+        await expect(content).toHaveCSS('max-width', 'none');
+        await page.goto('/marketplaces/overview');
+        await expect(content).toHaveCSS('max-width', 'none');
         const overview = content.locator('app-marketplace-overview > div');
-        expect((await overview.boundingBox())!.width).toBeGreaterThan(2200);
+        expect((await overview.boundingBox())!.width).toBeGreaterThan(2100);
         await page.keyboard.press('Escape');
         expect(await page.evaluate(horizontalOverflow)).toBe(0);
       },
@@ -129,8 +131,8 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
       await expect(page).toHaveURL(new URL(route, page.url()).href);
       await expect(page.locator('main h1').first()).toBeVisible();
       const content = page.locator('[data-page-content]');
-      await expect(content).toHaveCSS('max-width', '1280px');
-      expect((await content.boundingBox())!.width).toBe(1280);
+      await expect(content).toHaveCSS('max-width', '1408px');
+      expect((await content.boundingBox())!.width).toBe(1408);
       expect(await page.evaluate(horizontalOverflow)).toBe(0);
     });
   }
@@ -152,7 +154,7 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
           await expect(page.locator('main h1')).toBeVisible();
           await page.getByRole('button', { name: 'Benutzermenü öffnen' }).tap();
           const layout = page.getByRole('group', { name: 'Layout', exact: true });
-          for (const name of ['Schmal', 'Volle Breite', 'Normal']) {
+          for (const name of ['Volle Breite', 'Normal']) {
             const button = layout.getByRole('button', { name, exact: true });
             await expect
               .poll(async () => (await button.boundingBox())!.height)
