@@ -1,14 +1,13 @@
 import { Injectable, signal } from '@angular/core';
 
-export type PageWidth = 'narrow' | 'medium' | 'full';
+export type PageWidth = 'medium' | 'full';
 const STORAGE_KEY = 'flipbase_page_width';
 const WIDESCREEN_STORAGE_KEY = 'flipbase_widescreen';
 
 /** Dieselbe Inhaltsbreite gilt für alle Verwaltungsseiten. */
 export function pageContentMaxWidth(width: PageWidth): string | null {
-  if (width === 'narrow') return '64rem';
   if (width === 'full') return null;
-  return '80rem';
+  return '88rem';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -21,7 +20,7 @@ export class PageLayoutService {
   readonly widescreen = this.widescreenEnabled.asReadonly();
   /** Hält die äußere Seite im Browser-Viewport, wenn Bereiche intern scrollen. */
   readonly viewportLocked = this.viewportLockedState.asReadonly();
-  readonly options = ['narrow', 'medium', 'full'] as const;
+  readonly options = ['medium', 'full'] as const;
 
   setViewportLocked(locked: boolean): void {
     this.viewportLockedState.set(locked);
@@ -50,7 +49,7 @@ export class PageLayoutService {
   private readWidth(): PageWidth {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored === 'narrow' || stored === 'medium' || stored === 'full') return stored;
+      if (stored === 'medium' || stored === 'full') return stored;
     } catch {
       // Ohne Browserspeicher gilt das Standardlayout.
     }

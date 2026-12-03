@@ -65,7 +65,6 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   private readonly layout = inject(PageLayoutService);
   private readonly editor = viewChild(PersonalFeedEditorComponent);
   readonly workspaceId = computed(() => (this.currentUser() && this.workspace()?.id) || null);
-  readonly widescreen = this.layout.widescreen;
   readonly icons = {
     feed: LucideBot,
     add: LucidePlus,
@@ -82,7 +81,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   readonly selectedFeed = computed(() => this.feeds().find(({ id }) => id === this.selectedId()));
   readonly activeFeeds = computed(() => this.feeds().filter(({ is_active }) => is_active));
   readonly viewMode = signal<'columns' | 'single'>('columns');
-  readonly canShowColumns = computed(() => this.widescreen() && this.feeds().length >= 2);
+  readonly canShowColumns = computed(() => this.feeds().length >= 2);
   readonly showColumns = computed(() => this.canShowColumns() && this.viewMode() === 'columns');
   readonly loadingFeeds = signal(false);
   readonly editorOpen = signal(false);

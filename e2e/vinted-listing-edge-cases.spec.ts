@@ -907,6 +907,29 @@ for (const width of [320, 390, 834, 1440]) {
       const cards = page.locator('app-vinted-listings [data-listing-row]');
       const firstThumbnail = cards.first().locator('app-product-thumbnail');
       const gridWidth = (await firstThumbnail.boundingBox())!.width;
+      if (width === 1440 && theme === 'light') {
+        const grid = page.locator('[data-wardrobe-grid]');
+        const columns = () =>
+          grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length);
+        await page.setViewportSize({ width: 2560, height: 1000 });
+        const normalColumns = await columns();
+        const normalCardWidth = (await cards.first().boundingBox())!.width;
+        const menu = page.getByRole('button', { name: 'Benutzermenü öffnen' });
+        await menu.click();
+        await page.getByRole('button', { name: 'Volle Breite', exact: true }).click();
+        await expect.poll(columns).toBeGreaterThan(normalColumns);
+        expect((await cards.first().boundingBox())!.width).toBeLessThanOrEqual(
+          normalCardWidth + 32,
+        );
+        await page.getByRole('button', { name: 'Widescreen-Modus', exact: true }).click();
+        await expect.poll(columns).toBeGreaterThan(normalColumns);
+        expect((await cards.first().boundingBox())!.width).toBeLessThanOrEqual(
+          normalCardWidth + 32,
+        );
+        await page.getByRole('button', { name: 'Normal', exact: true }).click();
+        await page.keyboard.press('Escape');
+        await page.setViewportSize({ width, height: 1000 });
+      }
       await listView.click();
       await expect(listView).toHaveAttribute('aria-pressed', 'true');
       await expect(gridView).toHaveAttribute('aria-pressed', 'false');

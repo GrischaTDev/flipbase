@@ -11,7 +11,6 @@ import {
   untracked,
 } from '@angular/core';
 import { LucideDynamicIcon, LucideRotateCcw, LucideSlidersHorizontal } from '@lucide/angular';
-import { PageLayoutService } from '../../../../core/services/page-layout.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
@@ -75,7 +74,6 @@ export class DealFeedSearchComponent {
   private readonly updates = inject(DealFeedUpdatesService);
   private readonly document = inject(DOCUMENT);
   private readonly clock = inject(FeedClockService);
-  private readonly widescreen = inject(PageLayoutService).widescreen;
   readonly favorites = inject(DealFavoritesService);
   readonly state = new DealFeedState((request) => this.api.feed(request));
   readonly selectedDeal = signal<FeedItem | null>(null);
@@ -121,11 +119,9 @@ export class DealFeedSearchComponent {
 
   readonly gridColumns = computed(() => {
     if (this.compact()) {
-      return 'grid-cols-3 @min-[42rem]:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]';
+      return 'grid-cols-2 @min-[27rem]:grid-cols-3 @min-[42rem]:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]';
     }
-    return this.widescreen()
-      ? 'grid-cols-1 @min-[28rem]:grid-cols-2 @min-[42rem]:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]'
-      : 'grid-cols-1 @min-[30rem]:grid-cols-2 @min-[46rem]:grid-cols-3 @min-[62rem]:grid-cols-4 @min-[78rem]:grid-cols-5';
+    return 'grid-cols-1 @min-[30rem]:grid-cols-2 @min-[46rem]:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]';
   });
 
   readonly recentItems = computed(() =>

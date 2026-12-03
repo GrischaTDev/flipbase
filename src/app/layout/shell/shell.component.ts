@@ -28,6 +28,7 @@ export class ShellComponent {
   private readonly pageLayout = inject(PageLayoutService);
   readonly widescreen = this.pageLayout.widescreen;
   readonly viewportLocked = this.pageLayout.viewportLocked;
+  readonly fullWidth = computed(() => this.widescreen() || this.pageLayout.width() === 'full');
   readonly contentMaxWidth = computed(() =>
     this.pageLayout.widescreen() ? null : pageContentMaxWidth(this.pageLayout.width()),
   );

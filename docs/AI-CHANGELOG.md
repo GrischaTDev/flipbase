@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-03 - Juna - Responsive Breiten für Kleiderschrank und Feeds
+
+Normal ist etwas breiter, die volle Breite hat mehr Platz am Rand. Die frühere Wahl „Schmal“ fällt auf Normal zurück. Im Kleiderschrank kommen bei ausreichend Platz Spalten statt übergroßer Karten hinzu. Mehrere persönliche Vinted-Feeds ordnen sich in jeder Layoutbreite nebeneinander oder untereinander an. Die Einzelansicht und der separate Widescreen-Modus bleiben verfügbar.
+
+## 2026-12-03 - Juna - Aktionsleiste seitlich öffnen
+
+„Laufende Aktionen“ schiebt sich von rechts ins Fenster. Die rechte Außenkante endet bündig ohne Rundung, links bleibt sie abgerundet. Bei reduzierter Bewegung öffnet die Leiste ohne Schiebeeffekt. Andere Dialoge und Drawer behalten ihr bisheriges Verhalten.
+
 ## 2026-12-03 - Juna - Vinted-Feeds prüfen geänderte Artikel erneut
 
 **Anlass:** Im Feed „Fleecejacke TNF“ (Fleecejacken, The North Face, bis 30 €, XXL) fehlte eine rote Fleecejacke (Vinted-Artikel 11076577840, XXL, 28,90 €). Die lesende Prüfung auf dem Server am Abend zeigte einen gesunden Abruf: 6 Stunden, rund 6.000 Zyklen, längste Pause 18 Sekunden, ein einzelner Netzwerkfehler. Der Dienst hatte den Artikel um 21:27 Uhr gesehen, aber nicht in den Feed übernommen. Welche Angabe beim ersten Abruf abwich, war nicht mehr feststellbar. Nebenbefund: Das Sniper-Abbild aus PR #768 wurde nie ausgeliefert, weil der Master-Lauf an einem Verbindungsabbruch zu `ghcr.io` scheiterte; produktiv läuft weiter das Abbild vom 27.11.

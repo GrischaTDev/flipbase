@@ -62,7 +62,10 @@
       [actionsTemplate]="listingActions"
     />
   } @else {
-    <div class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
+    <div
+      data-wardrobe-grid
+      class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))]"
+    >
       @for (row of tableRows(); track entryKey(row.entry)) {
         @let entry = row.entry;
         <article
@@ -72,7 +75,7 @@
           [attr.aria-label]="
             row.plan ? entry.title + (row.accountLabel ? ' · ' + row.accountLabel : '') : null
           "
-          class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface"
+          class="sm:max-w-64 flex min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface"
         >
           <a
             [routerLink]="
