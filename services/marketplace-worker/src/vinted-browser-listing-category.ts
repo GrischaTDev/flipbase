@@ -1,5 +1,8 @@
 import type { Page, Locator } from 'playwright';
-import type { VintedListingCategoryFields } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
+import type {
+  VintedListingCategoryFields,
+  VintedListingContent,
+} from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import {
   VintedInteractionRequiredError,
@@ -13,6 +16,7 @@ import {
   collectVintedListingChoices,
 } from './vinted-listing-contracts.ts';
 import {
+  closeVintedListingChoices,
   readVintedListingCategoryFields,
   readVintedListingChoices,
   openVintedListingChoices,
@@ -26,6 +30,92 @@ import {
 function invalid(): Error {
   return new Error('Die Vinted-Kategorie konnte nicht sicher ausgewählt werden.');
 }
+
+/** Manche Verkaufsformulare führen Schals je Zielgruppe statt unter „Modeaccessoires“. */
+export async function resolveVintedScarfCategory(
+  page: Page,
+  content: VintedListingContent,
+  categoryPath: readonly number[],
+  authorize: () => Promise<void>,
+): Promise<{ content: VintedListingContent; categoryPath: readonly number[] }> {
+  const original = { content, categoryPath };
+  if (content.categoryId !== 5555 || categoryPath.length !== 1 || categoryPath[0] !== 5496)
+    return original;
+
+  await authorize();
+  const control = await vintedListingFormControl(page, 'category');
+  if (!control) throw invalid();
+  const groups = page.getByRole('button').and(page.locator('[id^="catalog-"]'));
+  const visibleChoices = groups
+    .or(page.getByRole('radio').and(page.locator('[id^="catalog-"]')))
+    .first();
+  const closeMenu = async () => {
+    await closeVintedListingChoices(page, 'category');
+    if (await visibleChoices.isVisible()) {
+      await page
+        .locator(vintedListingFormSelector + ' input[name="title"]')
+        .click({ timeout: 5000 });
+      await visibleChoices.waitFor({ state: 'hidden', timeout: 1000 });
+    }
+  };
+  await control.locator.click({ timeout: 5000 });
+  try {
+    await groups.first().waitFor({ state: 'visible', timeout: 5000 });
+    const sharedGroup = groups.and(page.locator('#catalog-5496'));
+    if (await sharedGroup.isVisible()) {
+      await authorize();
+      await sharedGroup.click({ timeout: 5000 });
+      const leaves = page.getByRole('radio').and(page.locator('[id^="catalog-"]'));
+      await leaves.first().waitFor({ state: 'visible', timeout: 5000 });
+      if (await leaves.and(page.locator('#catalog-5555')).isVisible()) return original;
+      await closeMenu();
+      await control.locator.click({ timeout: 5000 });
+    }
+
+    const {
+      accessory_department: departmentId,
+      accessory_department_label: department,
+      ...attributes
+    } = content.attributes;
+    if (!(
+      (departmentId === '576' && department === 'Damen') ||
+      (departmentId === '575' && department === 'Herren')
+    ))
+      throw invalid();
+
+    // Gleichnamige Kategorien kommen auch im Sport- und Kinderbereich vor.
+    const readId = async (choice: Locator) => {
+      const id = /^catalog-([1-9][0-9]*)$/.exec(
+        (await choice.getAttribute('id', { timeout: 5000 })) ?? '',
+      );
+      const categoryId = Number(id?.[1]);
+      if (!Number.isSafeInteger(categoryId) || !(await choice.isEnabled())) throw invalid();
+      return categoryId;
+    };
+    const nativePath: number[] = [];
+    for (const name of [department, 'Accessoires']) {
+      await authorize();
+      const group = groups.and(page.getByRole('button', { name, exact: true }));
+      nativePath.push(await readId(group));
+      await group.click({ timeout: 5000 });
+    }
+    await authorize();
+    const leaf = page.getByRole('radio', { name: 'Tücher & Schals', exact: true });
+    const categoryId = await readId(leaf);
+    return {
+      content: {
+        ...content,
+        categoryId,
+        categoryLabel: 'Tücher & Schals',
+        attributes: { ...attributes, flipbaseListingForm: '1' },
+      },
+      categoryPath: nativePath,
+    };
+  } finally {
+    await closeMenu();
+  }
+}
+
 /** Wählt nur die Kategorie in einer leeren Neuanlagemaske; keine Artikeltexte, Fotos oder Speicherung. */
 export async function selectVintedListingNewCategory(
   page: Page,
