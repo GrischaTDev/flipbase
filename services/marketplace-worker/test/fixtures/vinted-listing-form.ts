@@ -20,6 +20,7 @@ export async function createVintedListingFormFixture(
     brandSearchStartsEmpty?: boolean;
     brandSearchPortal?: boolean;
     colorGrid?: boolean;
+    splitScarfCategories?: boolean;
     categoryLoadingDelayMs?: number;
     brandLoadingDelayMs?: number;
     brandChoicesDelayMs?: number;
@@ -51,6 +52,7 @@ export async function createVintedListingFormFixture(
   } as const;
   const brandQueries: string[] = [];
   const uploadedFileNames: string[] = [];
+  const listingTitle = options.splitScarfCategories ? 'Schal' : 'Jacke';
   await page.route('**/*', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v2/users/current')
@@ -107,10 +109,10 @@ export async function createVintedListingFormFixture(
     if (path === '/member/123')
       return route.fulfill({
         contentType: 'text/html',
-        body: `<div id="content"><a href="/settings/profile">Profil bearbeiten</a><button data-testid="closet-seller-filters-active" aria-pressed="true">Aktiv</button><button data-testid="closet-seller-filters-sold" aria-pressed="false">Verkauft</button>${options.active === false ? '' : '<a data-testid="product-item-id-456--overlay-link" href="/items/456" title="Jacke">Jacke</a>'}</div>`,
+        body: `<div id="content"><a href="/settings/profile">Profil bearbeiten</a><button data-testid="closet-seller-filters-active" aria-pressed="true">Aktiv</button><button data-testid="closet-seller-filters-sold" aria-pressed="false">Verkauft</button>${options.active === false ? '' : `<a data-testid="product-item-id-456--overlay-link" href="/items/456" title="${listingTitle}">${listingTitle}</a>`}</div>`,
       });
     if (path === '/items/456-fixture')
-      return route.fulfill({ contentType: 'text/html', body: '<h1>Jacke</h1>' });
+      return route.fulfill({ contentType: 'text/html', body: `<h1>${listingTitle}</h1>` });
     const prefix = `fixture-form-${++formGeneration}`;
     const controlIds = Object.fromEntries(
       Object.keys(controlTestIds).map((field) => [
@@ -119,6 +121,7 @@ export async function createVintedListingFormFixture(
       ]),
     );
     const selectionControls = Object.entries(controlTestIds)
+      .filter(([field]) => !options.splitScarfCategories || field !== 'size')
       .map(([field, testId]) =>
         options.modernControls
           ? `<label for="${controlIds[field]}">${controlLabels[field as keyof typeof controlLabels]}</label><button type="button" id="${controlIds[field]}" data-testid="${testId}"></button><input name="${field}" value="">`
@@ -136,7 +139,21 @@ export async function createVintedListingFormFixture(
       ${contentControls}
       ${selectionControls}
       ${options.unknown ? '<input id="warranty_code" name="warranty_code">' : ''}
-      <div hidden id="category-options"><button type="button" id="catalog-5">Herren</button>${options.categoryLoadingDelayMs ? '<div id="category-previous-leaves"><div role="radio" id="catalog-999" aria-checked="false">Vorherige Kategorie</div></div>' : ''}<div hidden id="category-leaves"><div role="radio" id="catalog-1223" aria-checked="false"><div class="web_ui__Cell__title">Bomberjacken</div></div></div></div>
+      <div hidden id="category-options">${
+        options.splitScarfCategories
+          ? [
+              ['1904', 'Damen', '1187', '89'],
+              ['5', 'Herren', '82', '87'],
+            ]
+              .map(
+                ([root, department, accessories, scarf]) =>
+                  `<button type="button" id="catalog-${root}" data-parent="root">${department}</button>
+           <button type="button" id="catalog-${accessories}" data-parent="catalog-${root}" hidden>Accessoires</button>
+           <div role="radio" id="catalog-${scarf}" data-parent="catalog-${accessories}" hidden aria-checked="false"><div class="web_ui__Cell__title">Tücher &amp; Schals</div></div>`,
+              )
+              .join('')
+          : `<button type="button" id="catalog-5">Herren</button>${options.categoryLoadingDelayMs ? '<div id="category-previous-leaves"><div role="radio" id="catalog-999" aria-checked="false">Vorherige Kategorie</div></div>' : ''}<div hidden id="category-leaves"><div role="radio" id="catalog-1223" aria-checked="false"><div class="web_ui__Cell__title">Bomberjacken</div></div></div>`
+      }</div>
       <div hidden id="brand-options"><div id="brand-popular"><div role="radio" id="empty-brand" aria-label="Keine Marke" aria-checked="false">Keine Marke</div></div>
       ${options.brandSearch ? `<input id="brand-search-input" data-testid="brand-search--input" placeholder="Marke suchen"><div id="brand-results" hidden><div role="radio" id="brand-317425" aria-label="Jako-o" aria-checked="false">Jako-o</div>${options.brandSearch === 'custom_only' ? '' : `<div role="radio" id="brand-254956" aria-label="${options.brandSearch === 'wrong_label' ? 'Falsche Marke' : 'Jako'}" aria-checked="false">Jako</div>`}<div role="radio" id="custom-select-brand-radio" aria-checked="false">Jako als Markenname nutzen</div></div>` : ''}</div>
       <div hidden id="size-options"><div role="checkbox" data-testid="size-group-14-grid-option-208" aria-label="M" aria-checked="false" aria-disabled="${options.disabledSize ? 'true' : 'false'}">M</div><div role="checkbox" data-testid="size-group-14-grid-option-209" aria-label="L" aria-checked="false">L</div></div>
@@ -154,16 +171,21 @@ export async function createVintedListingFormFixture(
       </div><script>
       // Beim erneuten Laden kann das gespeicherte Portal erst hinter diesem Script stehen.
       document.addEventListener('DOMContentLoaded',()=>{
-      const fields=['category','brand','size','condition','color','material'];
       const controlIds=${JSON.stringify(controlIds)};
+      const fields=Object.keys(controlIds).filter(field=>document.getElementById(controlIds[field]));
       const modernControls=${!!options.modernControls};
       const control=field=>document.getElementById(controlIds[field]);
       const controlLabel=field=>modernControls?control(field).textContent:control(field).value;
       if(${!!options.brandSearchPortal}) document.body.append(document.querySelector('#brand-options'));
       let hasRequestedBrandChoices=false;
       const hide=()=>fields.forEach(field=>document.querySelector('#'+field+'-options').hidden=true);
+      const showScarfLevel=parent=>document.querySelectorAll('#category-options [data-parent]').forEach(node=>node.hidden=node.dataset.parent!==parent);
+      const openCategory=()=>{
+        if(${!!options.splitScarfCategories}) showScarfLevel('root');
+        else {document.querySelector('#catalog-5').hidden=false;document.querySelector('#category-leaves').hidden=true;}
+      };
       fields.forEach(field=>{
-        control(field).onclick=()=>{hide();document.querySelector('#'+field+'-options').hidden=false;if(field==='category'){document.querySelector('#catalog-5').hidden=false;document.querySelector('#category-leaves').hidden=true;}if(field==='brand'&&${!!options.brandSearch}){document.querySelector('#brand-search-input').value='';document.querySelector('#brand-popular').hidden=${!!options.brandSearchStartsEmpty}||controlLabel('brand')==='Jako';document.querySelector('#brand-results').hidden=controlLabel('brand')!=='Jako';}if(field==='brand'&&${!!options.brandChoicesDelayMs}&&!hasRequestedBrandChoices){hasRequestedBrandChoices=true;document.querySelector('#brand-options').hidden=true;setTimeout(()=>document.querySelector('#brand-options').hidden=false,${options.brandChoicesDelayMs ?? 0});}};
+        control(field).onclick=()=>{hide();document.querySelector('#'+field+'-options').hidden=false;if(field==='category') openCategory();if(field==='brand'&&${!!options.brandSearch}){document.querySelector('#brand-search-input').value='';document.querySelector('#brand-popular').hidden=${!!options.brandSearchStartsEmpty}||controlLabel('brand')==='Jako';document.querySelector('#brand-results').hidden=controlLabel('brand')!=='Jako';}if(field==='brand'&&${!!options.brandChoicesDelayMs}&&!hasRequestedBrandChoices){hasRequestedBrandChoices=true;document.querySelector('#brand-options').hidden=true;setTimeout(()=>document.querySelector('#brand-options').hidden=false,${options.brandChoicesDelayMs ?? 0});}};
         document.querySelectorAll('#'+field+'-options [role=radio],#'+field+'-options [role=checkbox]').forEach(node=>node.onclick=()=>{
           if(node.getAttribute('aria-disabled')==='true') return;
           const apply=()=>{
@@ -187,7 +209,8 @@ export async function createVintedListingFormFixture(
         await fetch('/fixture/brand-search?query='+encodeURIComponent(event.target.value));
         setTimeout(()=>document.querySelector('#brand-results').hidden=false,60);
       };
-      document.querySelector('#catalog-5').onclick=()=>{const showCategory=()=>{document.querySelector('#catalog-5').hidden=true;document.querySelector('#category-leaves').hidden=false;const previous=document.querySelector('#category-previous-leaves');if(previous)previous.hidden=true;};if(${!!options.categoryLoadingDelayMs}){const previous=document.querySelector('#category-previous-leaves');previous.hidden=false;setTimeout(showCategory,${options.categoryLoadingDelayMs ?? 0});}else showCategory();};
+      if(${!!options.splitScarfCategories}) document.querySelectorAll('#category-options button').forEach(button=>button.onclick=()=>showScarfLevel(button.id));
+      else document.querySelector('#catalog-5').onclick=()=>{const showCategory=()=>{document.querySelector('#catalog-5').hidden=true;document.querySelector('#category-leaves').hidden=false;const previous=document.querySelector('#category-previous-leaves');if(previous)previous.hidden=true;};if(${!!options.categoryLoadingDelayMs}){const previous=document.querySelector('#category-previous-leaves');previous.hidden=false;setTimeout(showCategory,${options.categoryLoadingDelayMs ?? 0});}else showCategory();};
       document.onkeydown=event=>{if(event.key==='Escape') hide();};
       if(!${!!options.nativePackage}) [2,3].forEach(id=>document.querySelector('#package-size-'+id).onclick=()=>{[2,3].forEach(other=>document.querySelector('#package_type_selector_'+other).checked=other===id);});
       if(${!!options.nativePackage}) document.querySelector('[name="price"]').oninput=()=>document.querySelectorAll('[data-package-recommendation],[data-package-information]').forEach(element=>element.remove());

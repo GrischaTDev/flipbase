@@ -4,6 +4,8 @@ import { chromium, type Page } from 'playwright';
 import { createVintedListingFormFixture } from '../fixtures/vinted-listing-form.ts';
 import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
 import { prepareVintedListingFields } from '../../src/vinted-browser-listing-fields.ts';
+import { resolveVintedScarfCategory } from '../../src/vinted-browser-listing-category.ts';
+import { submitVintedListing } from '../../src/vinted-browser-listing-submit.ts';
 import {
   validateVintedListingSubmission,
   vintedListingFormMatches,
@@ -83,6 +85,114 @@ const content = {
   packageSizeId: 2,
   attributes: { accessory_department: '575', accessory_department_label: 'Herren' },
 };
+
+test('veröffentlicht den gespeicherten Schal in der passenden kontospezifischen Kategorie und liest ihn zurück', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [department, departmentId, scarfId] of [
+      ['Damen', '576', '89'],
+      ['Herren', '575', '87'],
+    ] as const) {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      const fixture = await createVintedListingFormFixture(
+        { route: context.route.bind(context), goto: page.goto.bind(page) },
+        { splitScarfCategories: true, modernControls: true, publishing: true },
+      );
+      await page.goto('about:blank');
+      const draft = {
+        ...content,
+        title: 'Schal',
+        materialIds: [999],
+        attributes: { accessory_department: departmentId, accessory_department_label: department },
+      };
+      const original = structuredClone(draft);
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        { ...listingClaimFixture.snapshot, content: draft },
+        fixture.authorize,
+        fixture.authorize,
+        async (id) => ({
+          id,
+          fileName: 'jacke.jpg',
+          mimeType: 'image/jpeg',
+          bytes: new Uint8Array(123),
+        }),
+        [5496],
+        { saveTimeoutMs: 2000 },
+      );
+      assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
+      assert.equal(fixture.uploads(), 1);
+      assert.equal(fixture.saves(), 1);
+      const saved = await context.newPage();
+      await saved.goto('https://www.vinted.de/items/456/edit');
+      assert.equal(
+        await saved.locator('#category-options [aria-checked=true]').getAttribute('id'),
+        'catalog-' + scarfId,
+      );
+      assert.equal(
+        await saved.locator('#material-options [aria-checked=true]').getAttribute('id'),
+        'material-149',
+      );
+      assert.deepEqual(draft, original);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('erhält den gemeinsamen Schalpfad und lehnt im getrennten Baum unklare Zielgruppen vor dem Upload ab', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const fixture = await createVintedListingFormFixture(page, { splitScarfCategories: true });
+    await page.locator('#category-options').evaluate((menu) => {
+      menu.insertAdjacentHTML(
+        'afterbegin',
+        '<button id="catalog-5496" data-parent="root">Modeaccessoires</button><div role="radio" id="catalog-5555" data-parent="catalog-5496" hidden>Tücher &amp; Schals</div>',
+      );
+      menu.querySelector('button')?.addEventListener('click', () => {
+        menu
+          .querySelectorAll<HTMLElement>('[data-parent]')
+          .forEach((node) => (node.hidden = node.dataset.parent !== 'catalog-5496'));
+      });
+    });
+    const categoryPath = [5496];
+    assert.deepEqual(
+      await resolveVintedScarfCategory(page, content, categoryPath, fixture.authorize),
+      { content, categoryPath },
+    );
+    await page.locator('#catalog-5555').evaluate((element) => {
+      element.id = 'catalog-999';
+      element.textContent = 'Gürtel';
+    });
+    const mapped = await resolveVintedScarfCategory(page, content, categoryPath, fixture.authorize);
+    assert.deepEqual(mapped.categoryPath, [5, 82]);
+    assert.equal(mapped.content.categoryId, 87);
+    await page.locator('#catalog-5496').evaluate((element) => element.remove());
+    for (const attributes of [
+      {},
+      { accessory_department: '576', accessory_department_label: 'Herren' },
+      { accessory_department: '573', accessory_department_label: 'Mädchen' },
+    ] as Readonly<Record<string, string>>[]) {
+      await assert.rejects(
+        resolveVintedScarfCategory(
+          page,
+          { ...content, attributes },
+          categoryPath,
+          fixture.authorize,
+        ),
+        /Kategorie/,
+      );
+    }
+    assert.equal(fixture.writes(), 0);
+  } finally {
+    await browser.close();
+  }
+});
 
 test('prepares a selling-only scarf category with its original department without upload or publication', async () => {
   const browser = await chromium.launch();

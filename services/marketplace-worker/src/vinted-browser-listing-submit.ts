@@ -1,5 +1,6 @@
 import type { Page } from 'playwright';
 import { deleteVintedListing } from './vinted-browser-listing-delete.ts';
+import { resolveVintedScarfCategory } from './vinted-browser-listing-category.ts';
 import { observeVintedListingCreation } from './vinted-browser-listing-save.ts';
 import { resolveFlipbaseVintedListingContent } from './vinted-listing-form-mapping.ts';
 import type {
@@ -48,7 +49,7 @@ export async function submitVintedListing(
   beforeWrite: () => Promise<void>,
   authorize: () => Promise<void>,
   loadPhoto: (imageId: string) => Promise<MarketplaceListingPhoto>,
-  categoryPath: readonly number[],
+  storedCategoryPath: readonly number[],
   options: { saveTimeoutMs?: number } = {},
 ): Promise<MarketplaceListingResult> {
   // Eine bestehende Benutzerseite darf weder überschrieben noch geschlossen werden.
@@ -69,7 +70,6 @@ export async function submitVintedListing(
       throw new Error('Inseratversuch ungültig.');
     const workspaceId = input.images[0]?.storagePath.split('/')[0] ?? '';
     let snapshot = parseVintedListingSnapshot(input, workspaceId, input.connectionId);
-    const originalContent = snapshot.content;
     step = 'authorize';
     await authorize();
     step = 'navigate';
@@ -103,10 +103,17 @@ export async function submitVintedListing(
     };
     step = 'identity';
     await check();
+    step = 'category';
+    const { content: providerContent, categoryPath } = await resolveVintedScarfCategory(
+      page,
+      snapshot.content,
+      storedCategoryPath,
+      check,
+    );
     const prepared = await prepareVintedListingFields(
       page,
       accountId,
-      snapshot.content,
+      providerContent,
       snapshot.images,
       categoryPath,
       authorizeNewForm,
@@ -119,7 +126,7 @@ export async function submitVintedListing(
     );
     snapshot = {
       ...snapshot,
-      content: resolveFlipbaseVintedListingContent(snapshot.content, prepared, {
+      content: resolveFlipbaseVintedListingContent(providerContent, prepared, {
         deferPackage: true,
       }),
     };
@@ -181,7 +188,7 @@ export async function submitVintedListing(
       // Erst die echte Auswahl nach dem Upload zuordnen, auswählen und erneut gegenlesen.
       snapshot = {
         ...snapshot,
-        content: resolveFlipbaseVintedListingContent(originalContent, schema),
+        content: resolveFlipbaseVintedListingContent(providerContent, schema),
       };
       const parcel = schema.fields.find((field) => field.field === 'package');
       if (
