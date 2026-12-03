@@ -411,30 +411,18 @@ describe('HeaderComponent', () => {
     expect(element.querySelector('[aria-controls="header-workspace-menu"]')).not.toBeNull();
     expect(element.querySelector('#header-workspace-menu')).toBeNull();
   });
-  it('bietet drei Layoutbreiten mit sofortiger Auswahl und eindeutigem Zustand an', async () => {
+  it('bietet zwei Layoutbreiten mit sofortiger Auswahl und eindeutigem Zustand an', async () => {
     const fixture = await renderHeader();
     const element = fixture.nativeElement as HTMLElement;
     element.querySelector<HTMLButtonElement>('button[aria-controls="header-user-menu"]')!.click();
     fixture.detectChanges();
     const buttons = [...element.querySelectorAll<HTMLButtonElement>('[data-page-width]')];
-    expect(buttons.map((button) => button.textContent?.trim())).toEqual([
-      'Schmal',
-      'Normal',
-      'Volle Breite',
-    ]);
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'true',
-      'false',
-    ]);
-    buttons[0].click();
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Normal', 'Volle Breite']);
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    buttons[1].click();
     fixture.detectChanges();
-    expect(TestBed.inject(PageLayoutService).width()).toBe('narrow');
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
-      'true',
-      'false',
-      'false',
-    ]);
+    expect(TestBed.inject(PageLayoutService).width()).toBe('full');
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
     const widescreen = element.querySelector<HTMLButtonElement>(
       '[data-header-action="widescreen"]',
     )!;
@@ -449,9 +437,8 @@ describe('HeaderComponent', () => {
     expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
       'false',
       'false',
-      'false',
     ]);
-    buttons[0].click();
+    buttons[1].click();
     fixture.detectChanges();
     expect(TestBed.inject(PageLayoutService).widescreen()).toBe(false);
     expect(element.querySelector('#header-user-menu')).not.toBeNull();

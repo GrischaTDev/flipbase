@@ -151,7 +151,7 @@ describe('Persönliche Vinted-Feeds', () => {
     expect(page.selectedFeed()).toBeUndefined();
   });
 
-  it('merkt sich den zuletzt gewählten Feed und behält die Spaltenansicht auch beim Pausieren stabil', async () => {
+  it('zeigt mehrere Feeds ohne Widescreen und behält die Auswahl beim Pausieren', async () => {
     const second: PersonalFeed = {
       ...pausedFeed,
       id: 'feed-2',
@@ -166,7 +166,6 @@ describe('Persönliche Vinted-Feeds', () => {
     };
     localStorage.setItem('flipbase:vinted-feed:selected:workspace-1', 'feed-2');
     api.personalFeeds.mockResolvedValueOnce([firstActive, second]);
-    widescreen.set(true);
     TestBed.tick();
     await Promise.resolve();
     expect(page.selectedFeed()?.id).toBe('feed-2');

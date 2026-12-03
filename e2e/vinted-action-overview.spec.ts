@@ -5,6 +5,44 @@ import type { VintedAccountAction } from '../src/app/features/marketplaces/model
 import { accountIds, workspaceId } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`Aktionsleiste schließt bündig ab und respektiert Bewegung: ${reducedMotion} @marketplace-preview`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion });
+    await mockActionOverview(page);
+    await page.goto('/settings/app');
+    await page.evaluate(() => {
+      document.addEventListener('animationstart', ({ target }) => {
+        if (!(target instanceof HTMLElement) || !target.matches('[data-modal-surface]')) return;
+        const effect = target.getAnimations()[0]?.effect;
+        const transform =
+          effect instanceof KeyframeEffect ? effect.getKeyframes()[0]?.['transform'] : null;
+        if (typeof transform === 'string') target.dataset['enterTransform'] = transform;
+      });
+    });
+    await page.getByRole('button', { name: /Laufende Aktionen \(/ }).click();
+    const surface = actionDrawer(page).locator('[data-modal-surface]');
+    await expect(surface).toHaveCSS('border-top-right-radius', '0px');
+    await expect(surface).toHaveCSS('border-bottom-right-radius', '0px');
+    expect(
+      parseFloat(await surface.evaluate((node) => getComputedStyle(node).borderTopLeftRadius)),
+    ).toBeGreaterThan(0);
+    if (reducedMotion === 'reduce') {
+      await expect(surface).toHaveCSS('animation-name', 'none');
+    } else {
+      await expect(surface).toHaveAttribute('data-enter-transform', 'translateX(100%)');
+    }
+    await expect
+      .poll(() =>
+        surface.evaluate((node) => Math.abs(node.getBoundingClientRect().right - innerWidth)),
+      )
+      .toBeLessThan(1);
+    await expect(surface).toHaveCSS('transform', 'none');
+  });
+}
 for (const width of [390, 1440])
   for (const theme of ['light', 'dark'] as const) {
     const actionTest = test.extend({

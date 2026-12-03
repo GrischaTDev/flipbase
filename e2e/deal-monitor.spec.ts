@@ -375,9 +375,6 @@ for (const width of [390, 1440]) {
     test('scrollt nur im jeweiligen Feed', async ({ page }) => {
       await page.setViewportSize({ width, height: 780 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      if (!mobile) {
-        await page.addInitScript(() => localStorage.setItem('flipbase_widescreen', 'true'));
-      }
       const mock = await fixture(page, new Map(), undefined, 32);
       mock.addFeed('Weitere Sneaker');
       await page.goto('/vinted-bot');
@@ -386,7 +383,29 @@ for (const width of [390, 1440]) {
       await expect(heading).toBeVisible();
 
       const lists = page.getByRole('region', { name: 'Artikel im Vinted Feed' });
-      await expect(lists).toHaveCount(mobile ? 1 : 2);
+      await expect(lists).toHaveCount(2);
+      const grid = page.locator('[data-feed-grid]');
+      const panels = grid.locator('> section');
+      const firstPanel = (await panels.first().boundingBox())!;
+      const secondPanel = (await panels.nth(1).boundingBox())!;
+      if (mobile) {
+        expect(secondPanel.x).toBeCloseTo(firstPanel.x, 0);
+        expect(secondPanel.y).toBeGreaterThan(firstPanel.y);
+      } else {
+        expect(secondPanel.x).toBeGreaterThan(firstPanel.x);
+        expect(secondPanel.y).toBeCloseTo(firstPanel.y, 0);
+        await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
+        await page.getByRole('button', { name: 'Volle Breite', exact: true }).click();
+        await page.keyboard.press('Escape');
+        await expect(lists).toHaveCount(2);
+        await expect
+          .poll(async () => {
+            const left = await panels.first().boundingBox();
+            const right = await panels.nth(1).boundingBox();
+            return Boolean(left && right && right.x > left.x && Math.abs(right.y - left.y) < 1);
+          })
+          .toBe(true);
+      }
       const firstList = lists.first();
       const lastArticle = firstList.getByRole('article').last();
       await expect(firstList.getByRole('article')).toHaveCount(32);
