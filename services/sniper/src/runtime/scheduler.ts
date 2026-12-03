@@ -5,6 +5,7 @@ import type { OriginState } from '../store/origin-state.store.js';
 import type { SearchFilterRunResult, SearchFilterRunDiagnostics } from '../store/listing.store.js';
 import { RequestBudgetUnavailableError, type RequestBudget } from './budget.js';
 import { createTitleKeywordMatcher } from '../domain/title-keywords.js';
+import { listingFeedFingerprint } from '../domain/listing-feed-fingerprint.js';
 import { searchFilterRequest } from '../domain/search-filter-request.js';
 import {
   coversPriceRange,
@@ -109,6 +110,11 @@ export interface ListingStoreLike {
     listings: MarketplaceListing[],
     discoveredByQueryId: string,
   ): Promise<MarketplaceListing[]>;
+  /**
+   * Meldet bekannte Artikel, deren Feed-Angaben sich seit dem letzten Abruf geändert
+   * haben, und liefert die Zahl der neu eingereihten Karten.
+   */
+  refreshChanged?(listings: MarketplaceListing[], query: SniperQuery): Promise<number>;
 }
 
 function readExternalId(externalId: string): bigint | null {
@@ -155,6 +161,8 @@ export interface SchedulerDeps {
 interface ConsumerSourceWindow {
   checkpointKey: string;
   previousIds: ReadonlySet<string> | undefined;
+  /** Feed-Angaben je Artikel aus dem letzten bestätigten Abruf; nur im Speicher. */
+  previousFingerprints: ReadonlyMap<string, string> | undefined;
   received: Map<string, MarketplaceListing>;
   coverage: SearchFilterRunDiagnostics['coverage'];
   pages: number;
@@ -173,10 +181,30 @@ export class QueryScheduler {
   private readonly origin: string;
   private readonly originStore: OriginStateStoreLike;
   private readonly previousConsumerSourceIds = new Map<string, Set<string>>();
+  private readonly previousConsumerFingerprints = new Map<string, Map<string, string>>();
 
   constructor(private readonly deps: SchedulerDeps) {
     this.origin = deps.origin ?? 'vinted';
     this.originStore = deps.originState ?? new InMemoryOriginStateStore();
+  }
+
+  private async refreshChangedListings(
+    changed: MarketplaceListing[],
+    query: SniperQuery,
+  ): Promise<{ count: number; failed: MarketplaceListing[] }> {
+    const refreshChanged = this.deps.listings.refreshChanged;
+    if (changed.length === 0 || !refreshChanged) return { count: 0, failed: [] };
+    try {
+      const count = await refreshChanged.call(this.deps.listings, changed, query);
+      return { count, failed: [] };
+    } catch (error) {
+      this.deps.log.error('changed_listing_refresh_failed', {
+        queryId: query.id,
+        listings: changed.length,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return { count: 0, failed: changed };
+    }
   }
 
   async runOnce(now: Date): Promise<CycleReport> {
@@ -609,6 +637,7 @@ export class QueryScheduler {
       windows.set(query, {
         checkpointKey,
         previousIds,
+        previousFingerprints: this.previousConsumerFingerprints.get(checkpointKey),
         received: new Map(),
         coverage: previousIds || seededLane ? 'unknown' : 'initial',
         pages: 0,
@@ -618,6 +647,7 @@ export class QueryScheduler {
     let page = 0;
     let filterCount = cached?.filterCount ?? plan.consumers.length;
     const titleMatchesByQuery = new Map<SniperQuery, MarketplaceListing[]>();
+    const changedByQuery = new Map<SniperQuery, MarketplaceListing[]>();
     const resetBaselines = new Map<SniperQuery, string>();
     try {
       if (plan.validationError) throw plan.validationError;
@@ -682,19 +712,32 @@ export class QueryScheduler {
               .filter((listing) => !window.previousIds!.has(listing.externalId));
           }
         }
-        titleMatchesByQuery.set(
-          query,
-          candidates.filter((listing) => {
-            if (!matches(listing.title)) return false;
-            const externalId = readExternalId(listing.externalId);
-            if (
-              minimumExclusive !== null &&
-              (externalId === null || externalId <= minimumExclusive)
-            )
-              return false;
-            return true;
-          }),
-        );
+        const acceptable = (listing: MarketplaceListing) => {
+          if (!matches(listing.title)) return false;
+          const externalId = readExternalId(listing.externalId);
+          if (minimumExclusive !== null && (externalId === null || externalId <= minimumExclusive))
+            return false;
+          return true;
+        };
+        titleMatchesByQuery.set(query, candidates.filter(acceptable));
+        // Ein schon bekannter Artikel kann nach einer Änderung von Preis, Größe oder Marke
+        // zu einem Feed passen. Verglichen wird nur mit dem letzten Abruf derselben Quelle.
+        const previousFingerprints = window.previousFingerprints;
+        if (!isSeed(query) && previousFingerprints && previousFingerprints.size > 0) {
+          const candidateIds = new Set(candidates.map((listing) => listing.externalId));
+          changedByQuery.set(
+            query,
+            received.filter((listing) => {
+              if (candidateIds.has(listing.externalId)) return false;
+              const previous = previousFingerprints.get(listing.externalId);
+              return (
+                previous !== undefined &&
+                previous !== listingFeedFingerprint(listing) &&
+                acceptable(listing)
+              );
+            }),
+          );
+        }
       }
     } catch (error) {
       if (
@@ -758,7 +801,12 @@ export class QueryScheduler {
           accepted = true;
           if (completed.seeded) report.seeded += 1;
           else report.newListings += completed.created;
-          if (!completed.seeded && completed.created > 0) report.updatedQueryIds?.push(query.id);
+          const refreshed = completed.seeded
+            ? { count: 0, failed: [] as MarketplaceListing[] }
+            : await this.refreshChangedListings(changedByQuery.get(query) ?? [], query);
+          report.newListings += refreshed.count;
+          if (!completed.seeded && completed.created + refreshed.count > 0)
+            report.updatedQueryIds?.push(query.id);
           // Jede Revision und Teilabfrage behält ihren eigenen bestätigten Stand.
           // Ein schneller anderer Filter kann diesen Ausschnitt nicht vorziehen.
           if (window.received.size > 0) {
@@ -770,6 +818,23 @@ export class QueryScheduler {
             if (this.previousConsumerSourceIds.size > MAX_CONSUMER_SOURCE_WINDOWS)
               this.previousConsumerSourceIds.delete(
                 this.previousConsumerSourceIds.keys().next().value!,
+              );
+            const fingerprints = new Map(
+              [...window.received.values()].map((listing) => [
+                listing.externalId,
+                listingFeedFingerprint(listing),
+              ]),
+            );
+            // Nicht gemeldete Änderungen bleiben für den nächsten Abruf erkennbar.
+            for (const listing of refreshed.failed) {
+              const previous = window.previousFingerprints?.get(listing.externalId);
+              if (previous !== undefined) fingerprints.set(listing.externalId, previous);
+            }
+            this.previousConsumerFingerprints.delete(window.checkpointKey);
+            this.previousConsumerFingerprints.set(window.checkpointKey, fingerprints);
+            if (this.previousConsumerFingerprints.size > MAX_CONSUMER_SOURCE_WINDOWS)
+              this.previousConsumerFingerprints.delete(
+                this.previousConsumerFingerprints.keys().next().value!,
               );
           }
         } else {

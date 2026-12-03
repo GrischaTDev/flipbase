@@ -130,3 +130,44 @@ describe('atomic search filter ingestion HTTP contract', () => {
     },
   );
 });
+
+describe('changed listing refresh HTTP contract', () => {
+  it('sends changed listings with the filter revision and reports the refreshed count', async () => {
+    const { store, requests } = storeWithResponses([{ body: 1 }]);
+    const changed = {
+      ...listing('11076577840'),
+      size: 'XXL',
+      itemPrice: { amount: 28.9, currency: 'EUR' },
+    };
+    expect(await store.refreshChanged([changed], guardedQuery)).toBe(1);
+    expect(requests).toEqual([
+      {
+        path: '/rest/v1/rpc/refresh_changed_sniper_listings',
+        body: expect.objectContaining({
+          p_query_id: 'query-id',
+          p_revision: 7,
+          p_listings: [
+            expect.objectContaining({ external_id: '11076577840', size: 'XXL', item_price: 28.9 }),
+          ],
+        }),
+      },
+    ]);
+  });
+  it('skips the round trip without changes', async () => {
+    const { store, requests } = storeWithResponses([]);
+    expect(await store.refreshChanged([], guardedQuery)).toBe(0);
+    expect(requests).toHaveLength(0);
+  });
+  it.each([null, -1, 1.5, 'x'])('rejects an invalid server result: %j', async (body) => {
+    const { store } = storeWithResponses([{ body }]);
+    await expect(store.refreshChanged([listing('a')], guardedQuery)).rejects.toThrow(
+      'Invalid changed listing refresh response',
+    );
+  });
+  it('does not hide a failed refresh', async () => {
+    const { store } = storeWithResponses([{ body: { message: 'offline' }, status: 400 }]);
+    await expect(store.refreshChanged([listing('a')], guardedQuery)).rejects.toThrow(
+      'refreshing changed listings failed',
+    );
+  });
+});

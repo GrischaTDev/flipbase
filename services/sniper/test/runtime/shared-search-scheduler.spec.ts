@@ -940,4 +940,98 @@ describe('bounded shared search scheduling', () => {
     expect(report.failed).toBe(0);
     expect(collectSource).toHaveBeenCalledTimes(3);
   });
+  describe('known listings whose feed details change', () => {
+    function setup() {
+      const filter = searchFilter({ catalogId: 1858, titleKeywords: [], seededRequests: [0] });
+      const known = catalogListing('11076577840', 'Veste polaire The North Face');
+      const other = catalogListing('11076504729', 'Polaire');
+      let pageItems = [known, other];
+      const completeRun = vi.fn<NonNullable<ListingStoreLike['completeRun']>>(async () => ({
+        accepted: true,
+        created: 0,
+        seeded: false,
+      }));
+      const refreshChanged = vi.fn<NonNullable<ListingStoreLike['refreshChanged']>>(
+        async (listings) => listings.length,
+      );
+      const scheduler = new QueryScheduler({
+        queries: { dueQueries: async () => [filter], markSeeded: async () => undefined },
+        collector: { collect: vi.fn(), collectSource: async () => pageItems },
+        listings: { saveNew: vi.fn(), completeRun, refreshChanged },
+        budget: new RequestBudget(24),
+        log,
+        now: () => NOW,
+      });
+      return {
+        scheduler,
+        completeRun,
+        refreshChanged,
+        known,
+        other,
+        setPage: (items: MarketplaceListing[]) => {
+          pageItems = items;
+        },
+      };
+    }
+
+    it('reports a later size and price change once and notifies the feed', async () => {
+      const { scheduler, completeRun, refreshChanged, known, other, setPage } = setup();
+      await scheduler.runOnce(NOW);
+      expect(refreshChanged).not.toHaveBeenCalled();
+
+      const edited = { ...known, size: 'XXL', itemPrice: { amount: 28.9, currency: 'EUR' } };
+      setPage([edited, { ...other, imageUrls: ['https://images.example.test/neu.webp'] }]);
+      const report = await scheduler.runOnce(NOW);
+      expect(completeRun.mock.calls[1]?.[0]).toEqual([]);
+      expect(refreshChanged).toHaveBeenCalledTimes(1);
+      expect(refreshChanged.mock.calls[0]?.[0]).toEqual([edited]);
+      expect(report.newListings).toBe(1);
+      expect(report.updatedQueryIds).toEqual([expect.any(String)]);
+
+      await scheduler.runOnce(NOW);
+      expect(refreshChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries a change whose refresh failed on the next poll', async () => {
+      const { scheduler, refreshChanged, known, other, setPage } = setup();
+      await scheduler.runOnce(NOW);
+      const edited = { ...known, brand: 'The North Face' };
+      setPage([edited, other]);
+      refreshChanged.mockRejectedValueOnce(new Error('offline'));
+      const failed = await scheduler.runOnce(NOW);
+      expect(failed.newListings).toBe(0);
+      expect(failed.failed).toBe(0);
+
+      await scheduler.runOnce(NOW);
+      expect(refreshChanged).toHaveBeenCalledTimes(2);
+      expect(refreshChanged.mock.calls[1]?.[0]).toEqual([edited]);
+    });
+
+    it('does not report changes without an in-memory comparison after a restart', async () => {
+      const filter = searchFilter({
+        catalogId: 1858,
+        titleKeywords: [],
+        seededRequests: [0],
+        lastSourceExternalIds: ['11076577840'],
+      });
+      const refreshChanged = vi.fn<NonNullable<ListingStoreLike['refreshChanged']>>(async () => 0);
+      const scheduler = new QueryScheduler({
+        queries: { dueQueries: async () => [filter], markSeeded: async () => undefined },
+        collector: {
+          collect: vi.fn(),
+          collectSource: async () => [{ ...catalogListing('11076577840'), size: 'XXL' }],
+        },
+        listings: {
+          saveNew: vi.fn(),
+          completeRun: async () => ({ accepted: true, created: 0, seeded: false }),
+          refreshChanged,
+        },
+        budget: new RequestBudget(24),
+        log,
+        now: () => NOW,
+      });
+      await scheduler.runOnce(NOW);
+      expect(refreshChanged).not.toHaveBeenCalled();
+    });
+  });
 });

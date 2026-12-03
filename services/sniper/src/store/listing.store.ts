@@ -68,6 +68,28 @@ export class ListingStore {
   }
 
   /**
+   * Reiht bekannte Angebote neu ein, deren Feed-Angaben sich seit dem letzten Abruf
+   * geaendert haben (siehe `refresh_changed_sniper_listings`). Liefert die Zahl der
+   * neu eingereihten Karten.
+   */
+  async refreshChanged(listings: MarketplaceListing[], query: SniperQuery): Promise<number> {
+    if (listings.length === 0) return 0;
+    if (!Number.isInteger(query.filterRevision) || query.filterRevision! < 1) {
+      throw new Error('Invalid guarded search filter revision');
+    }
+    const { data, error } = await this.client.rpc('refresh_changed_sniper_listings', {
+      p_query_id: query.id,
+      p_revision: query.filterRevision,
+      p_listings: listings.map((listing) => listingRow(listing, query.id)),
+    });
+    if (error) throw new Error(`refreshing changed listings failed: ${error.message}`);
+    if (typeof data !== 'number' || !Number.isInteger(data) || data < 0) {
+      throw new Error('Invalid changed listing refresh response');
+    }
+    return data;
+  }
+
+  /**
    * Schreibt alle uebergebenen Angebote und liefert ausschliesslich die
    * zurueck, die wirklich neu waren.
    *
@@ -78,9 +100,9 @@ export class ListingStore {
    * ersten Mal auftauchte - die Zahl, an der spaeter haengt, wie schnell der
    * Dienst war.
    *
-   * Preisaenderungen eines bekannten Artikels bleiben dadurch unsichtbar. Das
-   * ist Absicht: Eine Preishistorie ist ein eigenes Merkmal mit eigener
-   * Tabelle und gehoert nicht in den Sammelpfad.
+   * Spaetere Aenderungen eines bekannten Artikels schreibt dieser Weg nicht.
+   * Aendern sich seine Feed-Angaben zwischen zwei Abrufen, reiht
+   * `refreshChanged` ihn gezielt neu ein. Eine Preishistorie gibt es nicht.
    */
   async saveNew(
     listings: MarketplaceListing[],

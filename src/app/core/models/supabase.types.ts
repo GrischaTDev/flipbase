@@ -14604,6 +14604,10 @@ export type Database = {
         }
         Returns: Json
       }
+      refresh_changed_sniper_listings: {
+        Args: { p_listings: Json; p_query_id: string; p_revision: number }
+        Returns: number
+      }
       refresh_purchase_receiving_status: {
         Args: { p_purchase_id: string; p_workspace_id: string }
         Returns: {
