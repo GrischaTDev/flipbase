@@ -94,6 +94,9 @@ for (const viewport of [
         await page.goto('/settings/store');
         await toggle.click();
         await expect(toggle).not.toBeChecked();
+        // Erst nach dem gespeicherten Pausieren verschwindet „Bestand“; ein früherer
+        // Seitenwechsel kann die laufende Speicheranfrage abbrechen.
+        await expect(page.getByRole('link', { name: 'Bestand', exact: true })).toBeHidden();
         await page.goto('/catalog');
         await expect(page).toHaveURL(/\/purchases$/);
         const inventory = await workspace.client
