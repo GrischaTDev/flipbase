@@ -8,6 +8,16 @@ Normal ist etwas breiter, die volle Breite hat mehr Platz am Rand. Die frühere 
 
 „Laufende Aktionen“ schiebt sich von rechts ins Fenster. Die rechte Außenkante endet bündig ohne Rundung, links bleibt sie abgerundet. Bei reduzierter Bewegung öffnet die Leiste ohne Schiebeeffekt. Andere Dialoge und Drawer behalten ihr bisheriges Verhalten.
 
+## 2026-12-03 - Juna - Vinted-Feeds prüfen geänderte Artikel erneut
+
+**Anlass:** Im Feed „Fleecejacke TNF“ (Fleecejacken, The North Face, bis 30 €, XXL) fehlte eine rote Fleecejacke (Vinted-Artikel 11076577840, XXL, 28,90 €). Die lesende Prüfung auf dem Server am Abend zeigte einen gesunden Abruf: 6 Stunden, rund 6.000 Zyklen, längste Pause 18 Sekunden, ein einzelner Netzwerkfehler. Der Dienst hatte den Artikel um 21:27 Uhr gesehen, aber nicht in den Feed übernommen. Welche Angabe beim ersten Abruf abwich, war nicht mehr feststellbar. Nebenbefund: Das Sniper-Abbild aus PR #768 wurde nie ausgeliefert, weil der Master-Lauf an einem Verbindungsabbruch zu `ghcr.io` scheiterte; produktiv läuft weiter das Abbild vom 27.11.
+
+**Ursache:** Über einen Artikel wurde nur beim ersten Fund entschieden. Der Dienst schickte nur Artikel, die im vorigen Abruf nicht auf der Seite standen, und speicherte mit `ignoreDuplicates`. Eine unpassende Karte löscht die Bereinigung nach 15 Minuten, danach sperrt `ignore_expired_sniper_listing` die Nummer drei Tage. Änderte der Verkäufer später Preis oder Größe, erreichte der Artikel nie einen Feed.
+
+**Änderung:** Der Dienst merkt sich je Quelle Titel, Preis, Marke, Größe und Zustand aus dem letzten bestätigten Abruf und meldet Abweichungen an die neue Funktion `refresh_changed_sniper_listings`. Sie aktualisiert eine noch gespeicherte Karte oder stellt eine bereits bereinigte aus der gemerkten Kennung wieder her, ergänzt die Quellzuordnung und setzt `first_seen_at` neu. Der Artikel steht dadurch oben im Feed und kommt über das vorhandene Nachladen auch in offene Feeds. Bilder, Verkäuferangaben und der Kaufstatus lösen kein neues Einreihen aus. Gescheiterte Meldungen werden im nächsten Abruf wiederholt. Grenzen: Verglichen wird nur, solange der Artikel auf den abgerufenen Seiten steht (in der Fleecekategorie rund 20 Minuten), und nach einem Dienstneustart erst ab dem zweiten Abruf.
+
+**Prüfung:** Siehe PR.
+
 ## 2026-12-03 - Juna - Eindeutige Vinted-Kategorie-IDs beim Katalogabgleich umstellen
 
 Der zentrale Katalog vergleicht vollständige Kategoriepfade vor dem Ersetzen. Eindeutige ID-Wechsel übernehmen Entwürfe, Vorlagen, lokale Inseratdaten und aktive Feed-Quellen; mehrdeutige Wechsel bleiben in der Katalogverwaltung zur Prüfung. Vinteds ursprünglich gelesene ID und bestehende Auftragsaufnahmen bleiben erhalten.
