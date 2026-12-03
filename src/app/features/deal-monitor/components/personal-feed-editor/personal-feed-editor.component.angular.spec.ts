@@ -28,7 +28,14 @@ function createEditor(options: {
       },
       {
         provide: VintedCategoryService,
-        useValue: { readSnapshot: vi.fn().mockResolvedValue({ categories: [] }) },
+        useValue: {
+          readSnapshot: vi.fn().mockResolvedValue({
+            categories: [
+              { id: 9050, parentId: null, title: 'Herren', path: '' },
+              { id: 1858, parentId: 9050, title: 'Jacken', path: 'Herren' },
+            ],
+          }),
+        },
       },
     ],
   });
@@ -118,8 +125,11 @@ describe('Vinted-Linkimport in einen persönlichen Feed', () => {
     expect(editor.form.hasError('priceRange')).toBe(false);
   });
 
-  it('verlangt mindestens eine Unterkategorie oder eine Marke', () => {
+  it('erkennt die Zielgruppen-Wurzel auch nach einem Wechsel ihrer ID', async () => {
     const editor = createEditor({});
+    await vi.waitFor(async () =>
+      expect(await editor.categorySource().getById('9050')).toMatchObject({ name: 'Herren' }),
+    );
     const saved = vi.fn();
     editor.saved.subscribe(saved);
 
@@ -129,9 +139,9 @@ describe('Vinted-Linkimport in einen persönlichen Feed', () => {
     expect(saved).not.toHaveBeenCalled();
 
     // Reine Wurzelkategorie Damen/Herren ohne Marke reicht nicht
-    editor.form.controls.catalog_id.setValue('5');
-    editor.submit();
+    editor.form.controls.catalog_id.setValue('9050');
     expect(editor.form.hasError('missingSource')).toBe(true);
+    editor.submit();
     expect(saved).not.toHaveBeenCalled();
 
     // Konkrete Unterkategorie erlaubt das Speichern

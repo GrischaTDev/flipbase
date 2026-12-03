@@ -63,11 +63,11 @@ geschrieben wird nur mit dem Dienstschlüssel über die Funktionen.
 | `vinted_listing_category_fields`      | Felder je Endkategorie mit Pflicht, Auswahlart, Höchstanzahl und erlaubten Werten                |
 | `vinted_listing_category_size_groups` | Größengruppen je Endkategorie in Vinteds Reihenfolge                                             |
 
-| Funktion                                          | Zweck                                                                                                        |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `marketplace_save_vinted_listing_categories`      | ersetzt den Baum vollständig; entfernte Kategorien verlieren ihre Felder; ältere Lesestände werden ignoriert |
-| `marketplace_save_vinted_listing_category_fields` | ersetzt die Felder einer Endkategorie samt Größengruppen und Werten; ältere Lesestände werden ignoriert      |
-| `marketplace_save_vinted_listing_options`         | speichert merkmalsweite Listen wie Farben; nicht mehr angebotene Werte entfallen                             |
+| Funktion                                          | Zweck                                                                                                                            |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `marketplace_save_vinted_listing_categories`      | ersetzt den Baum; eindeutige ID-Wechsel werden lokal übernommen, unklare bleiben zur Prüfung; ältere Lesestände werden ignoriert |
+| `marketplace_save_vinted_listing_category_fields` | ersetzt die Felder einer Endkategorie samt Größengruppen und Werten; ältere Lesestände werden ignoriert                          |
+| `marketplace_save_vinted_listing_options`         | speichert merkmalsweite Listen wie Farben; nicht mehr angebotene Werte entfallen                                                 |
 
 Ein Feld ohne erlaubte Werte (`option_ids` leer) nutzt alle Werte des Merkmals, so wie
 Vinted die Farben getrennt liefert.
@@ -223,3 +223,17 @@ Danach entfallen `vinted_category_field_snapshots`, die eigenen Listen in
 - Freie Zusatzfelder bestehender Inserate (Maße, ISBN) liefert Vinteds Inseratabfrage
   nicht; beim Bearbeiten bleiben sie bei Vinted unverändert, solange sie nicht neu
   eingegeben werden.
+
+### Wechsel einer Kategorie-ID
+
+Beim Einlesen wird der alte mit dem neuen Baum verglichen. Eine nicht mehr angebotene ID wird
+nur ersetzt, wenn der vollständige Pfad aus den Elternkategorien im alten und neuen Baum jeweils
+einmal vorkommt und Endkategorie und Einschränkung übereinstimmen. Andere Vinted-Merkmale bleiben
+erhalten; die aktuellen Auswahlwerte liest der Worker wie bisher nach. Geteilte, entfernte oder
+mehrdeutige Kategorien erscheinen im Adminbereich zur Prüfung. Betroffene Feeds fragen keine
+bekannt veraltete Quelle mehr ab; die gespeicherte Filterwahl bleibt für die Korrektur erhalten.
+
+Bestätigte Vinted-Inserate werden ausschließlich in Flipbase normalisiert. Die gelesene
+Anbieterkennung bleibt separat erhalten. Interne Artikelkategorien, alte Feed-Treffer und
+bestehende Auftragsaufnahmen bleiben unverändert. Entwürfe mit ungelöstem Auftrag werden
+beim nächsten Katalogabgleich nach Abschluss des Auftrags berücksichtigt.

@@ -111,6 +111,23 @@ create policy "Signed-in users read Vinted category fields" on public.vinted_lis
 create policy "Signed-in users read Vinted category size groups" on public.vinted_listing_category_size_groups
   for select to authenticated using (true);
 
+-- Alte Kategorien ohne eindeutiges Ziel bleiben für die Katalogprüfung erhalten.
+create table public.vinted_listing_category_redirects (
+  old_id integer primary key check (old_id > 0),
+  category_path text[] not null,
+  was_leaf boolean not null,
+  restricted_to_status_id integer,
+  target_id integer check (target_id is null or (target_id > 0 and target_id <> old_id)),
+  was_unique boolean not null,
+  removed_at timestamptz not null
+);
+alter table public.vinted_listing_category_redirects enable row level security;
+revoke all on public.vinted_listing_category_redirects from public, anon, authenticated;
+grant select on public.vinted_listing_category_redirects to authenticated;
+grant select, insert, update, delete on public.vinted_listing_category_redirects to service_role;
+create policy "Plattform-Admins lesen alte Vinted-Kategorien" on public.vinted_listing_category_redirects
+  for select to authenticated using ((select public.is_platform_operator()));
+
 -- Ersetzt den Verkaufsbaum vollständig. Kategorien, die Vinted nicht mehr anbietet, entfallen
 -- samt ihren Feldern. Ein älterer Lesestand überschreibt keinen neueren.
 create or replace function public.marketplace_save_vinted_listing_categories(
@@ -149,10 +166,58 @@ begin
     or exists (select 1 from pg_temp.vinted_listing_category_input c where not c.is_leaf
       and not exists (select 1 from pg_temp.vinted_listing_category_input k where k.parent_id = c.id))
   then raise exception 'Invalid Vinted listing categories'; end if;
+  -- Gleichzeitige Katalogschreibvorgänge dürfen nicht denselben alten Stand migrieren.
+  perform pg_catalog.pg_advisory_xact_lock(540, 1);
   if exists (select 1 from public.vinted_listing_categories where tree_observed_at > p_observed_at)
   then return 0; end if;
-  delete from public.vinted_listing_categories c
-  where not exists (select 1 from pg_temp.vinted_listing_category_input i where i.id = c.id);
+
+  -- Titelpfade aus der Elternkette ableiten, nicht aus Anzeigename oder numerischer Eltern-ID.
+  drop table if exists pg_temp.vinted_listing_category_paths;
+  create temporary table vinted_listing_category_paths on commit drop as
+  with recursive paths as (
+    select id::integer, array[title] as category_path, is_leaf, restricted_to_status_id::integer
+    from pg_temp.vinted_listing_category_input where parent_id is null
+    union all
+    select child.id::integer, parent.category_path || child.title, child.is_leaf, child.restricted_to_status_id::integer
+    from paths parent join pg_temp.vinted_listing_category_input child on child.parent_id = parent.id
+  )
+  select * from paths;
+  if (select count(*) from pg_temp.vinted_listing_category_paths) <>
+     (select count(*) from pg_temp.vinted_listing_category_input)
+  then raise exception 'Invalid Vinted listing categories'; end if;
+
+  with recursive old_paths as (
+    select id, array[title] as category_path, is_leaf, restricted_to_status_id
+    from public.vinted_listing_categories where parent_id is null
+    union all
+    select child.id, parent.category_path || child.title, child.is_leaf, child.restricted_to_status_id
+    from old_paths parent join public.vinted_listing_categories child on child.parent_id = parent.id
+  ), counted_paths as (
+    select *, count(*) over (partition by category_path) = 1 as unique_path from old_paths
+  )
+  insert into public.vinted_listing_category_redirects(old_id, category_path, was_leaf,
+    restricted_to_status_id, was_unique, removed_at)
+  select old.id, old.category_path, old.is_leaf, old.restricted_to_status_id, old.unique_path, p_observed_at
+  from counted_paths old
+  where not exists (select 1 from pg_temp.vinted_listing_category_paths seen where seen.id = old.id)
+  on conflict (old_id) do update set category_path = excluded.category_path, was_leaf = excluded.was_leaf,
+    restricted_to_status_id = excluded.restricted_to_status_id, was_unique = excluded.was_unique,
+    removed_at = excluded.removed_at;
+
+  -- Erneut gültige IDs gelten als Original. Bei Split, Wegfall oder Dublette nicht raten.
+  delete from public.vinted_listing_category_redirects r
+  using pg_temp.vinted_listing_category_paths current_node where r.old_id = current_node.id;
+  with resolved as (
+    select r.old_id, case when r.was_unique and count(n.id) = 1
+      and bool_and(n.is_leaf = r.was_leaf and n.restricted_to_status_id is not distinct from r.restricted_to_status_id)
+      then min(n.id) end as target_id
+    from public.vinted_listing_category_redirects r
+    left join pg_temp.vinted_listing_category_paths n using (category_path)
+    group by r.old_id
+  )
+  update public.vinted_listing_category_redirects r set target_id = resolved.target_id
+  from resolved where r.old_id = resolved.old_id and r.target_id is distinct from resolved.target_id;
+
   insert into public.vinted_listing_categories(id, parent_id, title, full_title, path, position, is_leaf,
     restricted_to_status_id, tree_observed_at)
   select id::integer, parent_id::integer, title, full_title, path, position, is_leaf,
@@ -163,6 +228,13 @@ begin
     is_leaf = excluded.is_leaf, restricted_to_status_id = excluded.restricted_to_status_id,
     tree_observed_at = excluded.tree_observed_at;
   get diagnostics v_count = row_count;
+  -- Erhaltene Knoten zuerst umhängen, sonst löscht die alte Eltern-ID sie per FK-Kaskade.
+  delete from public.vinted_listing_categories c
+  where not exists (select 1 from pg_temp.vinted_listing_category_paths i where i.id = c.id);
+
+  if exists (select 1 from public.vinted_listing_category_redirects) then
+    perform public.marketplace_apply_vinted_listing_category_redirects();
+  end if;
   return v_count;
 end;
 $$;
@@ -356,7 +428,14 @@ begin
       'leavesDue', count(*) filter (where c.is_leaf and (c.fields_observed_at is null or c.fields_observed_at < v_due)),
       'treeObservedAt', max(c.tree_observed_at),
       'oldestFieldsObservedAt', min(c.fields_observed_at) filter (where c.is_leaf),
-      'refreshRequestedAt', v_requested
+      'refreshRequestedAt', v_requested,
+      'categoryIdsToReview', (select count(*) from public.vinted_listing_category_redirects where target_id is null),
+      'categoryReview', coalesce((
+        select jsonb_agg(jsonb_build_object('oldId', r.old_id, 'path', array_to_string(r.category_path, ' > '))
+          order by r.removed_at desc, r.old_id)
+        from (select old_id, category_path, removed_at from public.vinted_listing_category_redirects
+          where target_id is null order by removed_at desc, old_id limit 50) r
+      ), '[]'::jsonb)
     )
     from public.vinted_listing_categories c
   );

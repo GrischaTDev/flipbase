@@ -9546,6 +9546,36 @@ export type Database = {
           },
         ]
       }
+      vinted_listing_category_redirects: {
+        Row: {
+          category_path: string[]
+          old_id: number
+          removed_at: string
+          restricted_to_status_id: number | null
+          target_id: number | null
+          was_leaf: boolean
+          was_unique: boolean
+        }
+        Insert: {
+          category_path: string[]
+          old_id: number
+          removed_at: string
+          restricted_to_status_id?: number | null
+          target_id?: number | null
+          was_leaf: boolean
+          was_unique: boolean
+        }
+        Update: {
+          category_path?: string[]
+          old_id?: number
+          removed_at?: string
+          restricted_to_status_id?: number | null
+          target_id?: number | null
+          was_leaf?: boolean
+          was_unique?: boolean
+        }
+        Relationships: []
+      }
       vinted_listing_category_size_groups: {
         Row: {
           category_id: number
@@ -12387,6 +12417,7 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_apply_vinted_listing_category_redirects: { Args: never; Returns: undefined }
       marketplace_apply_vinted_sync_import: {
         Args: {
           p_operation_id: string
@@ -15347,6 +15378,10 @@ export type Database = {
       sniper_title_contains_keyword: {
         Args: { p_keyword: string; p_title: string }
         Returns: boolean
+      }
+      sniper_vinted_audience_root_ids: {
+        Args: { p_audience: string }
+        Returns: number[]
       }
       sniper_watchlist_matches: {
         Args: {

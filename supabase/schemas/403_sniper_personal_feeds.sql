@@ -60,14 +60,32 @@ revoke execute on function public.sniper_feed_bots(uuid), public.sniper_feed_cat
     public.sniper_supported_brands(uuid), public.sniper_search_feed_brands(uuid,text)
     from authenticated;
 
--- Quellschlüssel eines Feeds. Damen (1904) und Herren (5) sind reine Wurzelkategorien
--- ohne eigene Hauptquelle: Ein Feed benötigt eine Unterkategorie oder eine Marken-ID.
+-- Damen/Herren werden aus dem zentralen Baum gelesen, nicht aus festen IDs.
+-- plpgsql löst die Katalogtabelle erst zur Laufzeit auf (Schema 540).
+create function public.sniper_vinted_audience_root_ids(p_audience text)
+returns integer[] language plpgsql stable security invoker set search_path = '' as $$
+begin
+    return array(
+        select min(c.id)
+        from public.vinted_listing_categories c
+        where c.parent_id is null and not c.is_leaf
+          and (c.title = 'Damen' and p_audience in ('women', 'both')
+            or c.title = 'Herren' and p_audience in ('men', 'both'))
+        group by c.title having count(*) = 1
+        order by c.title
+    );
+end;
+$$;
+revoke all on function public.sniper_vinted_audience_root_ids(text) from public, anon, authenticated;
+grant execute on function public.sniper_vinted_audience_root_ids(text) to service_role;
+
+-- Damen und Herren sind reine Zielgruppen und öffnen ohne Marke keine Quelle.
 create function public.sniper_watchlist_source_keys(
     p_catalog_id integer, p_audience text, p_brand_id integer
 )
-returns text[] language sql immutable security invoker set search_path = '' as $$
+returns text[] language sql stable security invoker set search_path = '' as $$
     select case
-        when p_catalog_id is not null and p_catalog_id not in (1904, 5)
+        when p_catalog_id is not null and p_catalog_id <> all(public.sniper_vinted_audience_root_ids('both'))
             then array['vinted-source|category|' || p_catalog_id::text]
         when p_brand_id is not null
             then array['vinted-source|brand|' || p_brand_id::text]
@@ -78,7 +96,7 @@ revoke all on function public.sniper_watchlist_source_keys(integer, text, intege
 grant execute on function public.sniper_watchlist_source_keys(integer, text, integer) to service_role;
 
 create function public.sniper_watchlist_source_keys(p_catalog_id integer, p_audience text)
-returns text[] language sql immutable security invoker set search_path = '' as $$
+returns text[] language sql stable security invoker set search_path = '' as $$
     select public.sniper_watchlist_source_keys(p_catalog_id, p_audience, null);
 $$;
 revoke all on function public.sniper_watchlist_source_keys(integer, text) from public, anon, authenticated;
@@ -526,10 +544,8 @@ begin
         into v_feed_query
         from unnest(tsvector_to_array(to_tsvector('simple', v_feed.search_text))) as lexeme;
     end if;
-    v_audience := case p_audience when 'women' then array[1904] when 'men' then array[5]
-        when 'both' then array[1904, 5] end;
-    v_saved_audience := case v_feed.audience when 'women' then array[1904] when 'men' then array[5]
-        when 'both' then array[1904, 5] end;
+    v_audience := case when p_audience is not null then public.sniper_vinted_audience_root_ids(p_audience) end;
+    v_saved_audience := case when v_feed.audience is not null then public.sniper_vinted_audience_root_ids(v_feed.audience) end;
     -- Die 100-Artikel-Grenze gilt pro Feed; keine pauschale 10-Minuten-Löschung für ruhige Nischen-Feeds.
     v_window_start := now() - interval '3 days';
 
@@ -573,7 +589,7 @@ begin
           and (v_feed.price_to is null or listing.item_price <= v_feed.price_to)
           and ((v_feed.price_from is null and v_feed.price_to is null) or listing.currency = 'EUR')
           and (
-              (v_feed.catalog_id is not null and v_feed.catalog_id not in (1904, 5))
+              (v_feed.catalog_id is not null and v_feed.catalog_id <> all(public.sniper_vinted_audience_root_ids('both')))
               or (v_feed.catalog_id is null and v_saved_audience is null)
               or coalesce(listing.catalog_id, matched.source_catalog_id) is null
               or exists (
@@ -669,8 +685,7 @@ begin
             into v_feed_query
             from unnest(tsvector_to_array(to_tsvector('simple', v_feed.search_text))) as lexeme;
         end if;
-        v_saved_audience := case v_feed.audience when 'women' then array[1904] when 'men' then array[5]
-            when 'both' then array[1904, 5] end;
+        v_saved_audience := case when v_feed.audience is not null then public.sniper_vinted_audience_root_ids(v_feed.audience) end;
 
         return query
         with recursive category_tree(root_id, id) as (
@@ -703,7 +718,7 @@ begin
           and (v_feed.price_to is null or listing.item_price <= v_feed.price_to)
           and ((v_feed.price_from is null and v_feed.price_to is null) or listing.currency = 'EUR')
           and (
-              (v_feed.catalog_id is not null and v_feed.catalog_id not in (1904, 5))
+              (v_feed.catalog_id is not null and v_feed.catalog_id <> all(public.sniper_vinted_audience_root_ids('both')))
               or (v_feed.catalog_id is null and v_saved_audience is null)
               or coalesce(listing.catalog_id, matched.source_catalog_id) is null
               or exists (
