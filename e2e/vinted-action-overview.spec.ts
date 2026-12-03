@@ -33,7 +33,11 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     if (reducedMotion === 'reduce') {
       await expect(surface).toHaveCSS('animation-name', 'none');
     } else {
-      await expect(surface).toHaveAttribute('data-enter-transform', 'translateX(100%)');
+      // Chromium serialisiert denselben horizontalen Start je nach Version als translateX oder translate.
+      await expect(surface).toHaveAttribute(
+        'data-enter-transform',
+        /^translate(?:X)?\(100%(?:,\s*0(?:px|%)?)?\)$/,
+      );
     }
     await expect
       .poll(() =>
