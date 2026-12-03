@@ -44,7 +44,6 @@ export const UNRECOGNIZED_LINK_BRAND_ERROR =
   'Marke aus dem Link nicht erkannt. Bitte wähle sie aus.';
 export const MISSING_FEED_SOURCE_ERROR =
   'Bitte wähle mindestens eine Unterkategorie oder eine Marke aus.';
-const ROOT_CATEGORY_IDS = new Set(['1904', '5']);
 
 function priceRangeValidator(group: AbstractControl): ValidationErrors | null {
   const from = group.get('price_from')?.value as number | null | undefined;
@@ -93,7 +92,10 @@ export class PersonalFeedEditorComponent {
 
   private readonly sourceSelectionValidator = (group: AbstractControl): ValidationErrors | null => {
     const catalogId = group.get('catalog_id')?.value as string | null | undefined;
-    if (catalogId && !ROOT_CATEGORY_IDS.has(catalogId)) return null;
+    const category = this.categories().find((node) => String(node.id) === catalogId);
+    const audienceRoot =
+      category?.parentId === null && (category.title === 'Damen' || category.title === 'Herren');
+    if (catalogId && !audienceRoot) return null;
     const brandValue = ((group.get('brand')?.value as string | null | undefined) ?? '').trim();
     if (!brandValue) return { missingSource: true };
     if (this.brands.has(brandValue)) return null;
@@ -205,7 +207,10 @@ export class PersonalFeedEditorComponent {
     this.categoryError.set(false);
     try {
       const categories = await this.api.categories();
-      if (!this.destroyRef.destroyed) this.categories.set(categories);
+      if (!this.destroyRef.destroyed) {
+        this.categories.set(categories);
+        this.form.updateValueAndValidity({ emitEvent: false });
+      }
     } catch {
       if (!this.destroyRef.destroyed) this.categoryError.set(true);
     }

@@ -56,6 +56,23 @@
       </div>
     </app-card>
 
+    @if (status.categoryIdsToReview > 0) {
+      <app-card title="Kategorieänderungen prüfen">
+        <p class="text-sm text-fb-text-secondary">
+          Für {{ status.categoryIdsToReview | number }} alte Kategorie-IDs gibt es keinen
+          eindeutigen Ersatz. Diese Zuordnungen wurden nicht automatisch geändert.
+        </p>
+        <ul class="mt-2 space-y-1 text-sm text-fb-text-primary">
+          @for (category of status.categoryReview; track category.oldId) {
+            <li>{{ category.path }} (ID {{ category.oldId }})</li>
+          }
+        </ul>
+        @if (status.categoryIdsToReview > status.categoryReview.length) {
+          <p class="mt-2 text-sm text-fb-text-secondary">Angezeigt werden die neuesten Fälle.</p>
+        }
+      </app-card>
+    }
+
     <div class="grid gap-3 sm:grid-cols-3">
       <app-card title="Kategorien" variant="kpi">
         <p class="text-2xl font-semibold tabular-nums text-fb-text-primary">

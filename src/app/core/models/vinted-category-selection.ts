@@ -1,6 +1,25 @@
-import type { CategorySelectionRules } from './category-selection-scope';
-/** Originalkennungen; Regeln betreffen nur die angebotene Auswahl, nicht den gespeicherten Baum. */
-export const VINTED_CATEGORY_RULES: CategorySelectionRules = {
-  excluded: ['3811', '3812', '5106', '4347', '4349', '4351', '4352', '4353', '4758', '4759'],
-  included: ['3887', '3963', '4019', '4026', '4027', '4284', '4286', '4386'],
+/** Die Auswahlregeln betreffen Pfade des zentralen Baums, nicht wechselnde Vinted-IDs. */
+export const VINTED_CATEGORY_PATH_RULES = {
+  excluded: new Set([
+    'Home > Werkzeuge & Heimwerken',
+    'Home > Außenbereich & Garten',
+    'Home > Haustierbedarf',
+    'Sport > Fahrradfahren > Räder für Kinder',
+    'Sport > Fahrradfahren > Fahrradzubehör & -werkzeuge',
+    'Sport > Fahrradfahren > Fahrradanhänger',
+    'Sport > Fahrradfahren > Fahrradsitze für Kinder',
+    'Sport > Fahrradfahren > Fahrrad-Ersatzteile',
+    'Sport > Wassersport > Aufblasbare Flöße',
+    'Sport > Wassersport > Kayaks',
+  ]),
+  included: new Set([
+    'Home > Werkzeuge & Heimwerken > Smart Home & Sicherheit',
+    'Home > Werkzeuge & Heimwerken > Malerbedarf > Schutzanzüge',
+    'Home > Werkzeuge & Heimwerken > Schutzausrüstung > Arbeitshandschuhe',
+    'Home > Werkzeuge & Heimwerken > Schutzausrüstung > Arbeitsschürzen',
+    'Home > Werkzeuge & Heimwerken > Schutzausrüstung > Warnwesten',
+    'Home > Außenbereich & Garten > Manuelle Gartengeräte > Gartenschutzkleidung > Gartenhandschuhe',
+    'Home > Außenbereich & Garten > Manuelle Gartengeräte > Gartenschutzkleidung > Gartenschürzen',
+    'Sport > Fahrradfahren > Fahrradzubehör & -werkzeuge > Fahrradtaschen',
+  ]),
 };

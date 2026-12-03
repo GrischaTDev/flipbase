@@ -91,3 +91,14 @@ describe('Vinted-Auswahl für den Wiederverkauf', () => {
     expect((await source.search('Kinderfahrräder')).categories).toEqual([]);
   });
 });
+
+it('behält Ausschlüsse und Ausnahmen bei neuen IDs im selben Vinted-Pfad', async () => {
+  const source = vintedCategorySource([
+    { id: 901, parentId: null, title: 'Home' },
+    { id: 902, parentId: 901, title: 'Werkzeuge & Heimwerken' },
+    { id: 903, parentId: 902, title: 'Elektrowerkzeuge' },
+    { id: 904, parentId: 902, title: 'Smart Home & Sicherheit' },
+  ]);
+  expect(await source.loadChildren('902')).toMatchObject([{ id: '904' }]);
+  expect(await source.search('Elektrowerkzeuge')).toEqual({ categories: [], hasMore: false });
+});

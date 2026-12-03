@@ -8,6 +8,8 @@ export interface VintedListingCatalogStatus {
   readonly treeObservedAt: string | null;
   readonly oldestFieldsObservedAt: string | null;
   readonly refreshRequestedAt: string | null;
+  readonly categoryIdsToReview: number;
+  readonly categoryReview: readonly { readonly oldId: number; readonly path: string }[];
 }
 
 const count = (value: unknown): number => {
@@ -26,6 +28,15 @@ export function parseVintedListingCatalogStatus(input: unknown): VintedListingCa
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new Error('Ungültiger Katalogstand');
   const value = input as Record<string, unknown>;
+  const review = value['categoryReview'] ?? [];
+  if (!Array.isArray(review)) throw new Error('Ungültiger Katalogstand');
+  const categoryReview = review.map((row: unknown) => {
+    if (!row || typeof row !== 'object' || !('oldId' in row) || !('path' in row))
+      throw new Error('Ungültiger Katalogstand');
+    if (typeof row.path !== 'string' || row.path.trim() === '')
+      throw new Error('Ungültiger Katalogstand');
+    return { oldId: count(row.oldId), path: row.path };
+  });
   const status = {
     categories: count(value['categories']),
     leaves: count(value['leaves']),
@@ -34,6 +45,8 @@ export function parseVintedListingCatalogStatus(input: unknown): VintedListingCa
     treeObservedAt: time(value['treeObservedAt']),
     oldestFieldsObservedAt: time(value['oldestFieldsObservedAt']),
     refreshRequestedAt: time(value['refreshRequestedAt']),
+    categoryIdsToReview: count(value['categoryIdsToReview'] ?? 0),
+    categoryReview,
   };
   if (status.leaves > status.categories || status.leavesWithFields > status.leaves)
     throw new Error('Ungültiger Katalogstand');

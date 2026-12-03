@@ -30,7 +30,10 @@ begin
   if jsonb_typeof(p_content->'sizeId') is distinct from 'number'
     and coalesce(p_content->>'sizeLabel', '') = ''
     and jsonb_typeof(v_previous) = 'object'
-    and v_previous->>'categoryId' = p_content->>'categoryId' then
+    and (v_previous->'categoryId' = p_content->'categoryId' or exists (
+      select 1 from public.vinted_listing_category_redirects r
+      where to_jsonb(r.old_id) = p_content->'categoryId' and to_jsonb(r.target_id) = v_previous->'categoryId'
+    )) then
     v_keep_size := true;
     v_content := p_content || jsonb_build_object(
       'sizeId', coalesce(v_previous->'sizeId', 'null'::jsonb),

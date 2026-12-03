@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-03 - Juna - Eindeutige Vinted-Kategorie-IDs beim Katalogabgleich umstellen
+
+Der zentrale Katalog vergleicht vollständige Kategoriepfade vor dem Ersetzen. Eindeutige ID-Wechsel übernehmen Entwürfe, Vorlagen, lokale Inseratdaten und aktive Feed-Quellen; mehrdeutige Wechsel bleiben in der Katalogverwaltung zur Prüfung. Vinteds ursprünglich gelesene ID und bestehende Auftragsaufnahmen bleiben erhalten.
+
 ## 2026-12-03 - Juna - Schal-Entwürfe dem Kategoriebaum des Vinted-Kontos zuordnen
 
 Auftrag 92 für Entwurf 57 brach um 13:02 Uhr MEZ vor dem ersten Foto-Upload ab. Der Editor bot „Modeaccessoires > Tücher & Schals“ mit separater Zielgruppe an. Im leeren Verkaufsformular des Zielkontos ließ sich „Damen > Accessoires > Tücher & Schals“ auswählen. Anschließend zeigte Vinted Marke, Zustand, Farbe und Material an.
