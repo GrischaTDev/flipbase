@@ -158,6 +158,12 @@ export type MarketplaceListingResult =
       readonly externalAccountId: string;
     }
   | {
+      readonly outcome: 'outcome_unknown';
+      readonly errorCode: string;
+      readonly uploadedPhotoFolders: readonly string[];
+      readonly externalAccountId: string;
+    }
+  | {
       readonly outcome: 'failed' | 'outcome_unknown';
       readonly errorCode: string;
     };

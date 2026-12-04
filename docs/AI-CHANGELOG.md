@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - Relist bei verlorener Vinted-Speicherantwort bestätigen
+
+Ein aktives Inserat blieb nach dem Relisten mit „Ergebnis unklar“ im Kleiderschrank. Die Antwort mit der neuen Artikelnummer fehlte. Nach Freigabe wurde die bereits eingelesene Anzeige der ursprünglichen Karte zugeordnet.
+
+Für diesen Fall übermittelt der Cloud-Worker die geordneten Vinted-Kennungen der gerade hochgeladenen Fotos. Ein vollständiger Kontoabruf kann die ursprüngliche Karte mit dem neuen aktiven Inserat zusammenführen, wenn die Bilder und Artikeldaten passen. Zwei passende Anzeigen sperren die automatische Zuordnung auch für spätere Abrufe. Der Abgleich löst ausschließlich einen Leseauftrag aus.
+
 ## 2026-12-04 - Juna - Aktionsstatus beim Relisten und Kartenbreite im Kleiderschrank
 
 Beim betroffenen Relist lief die Flipbase-Anmeldung während der Wartezeit ab. Der Browser fragte mit dem alten Token weiter. Der Server konnte das Inserat später einlesen, die Oberfläche legte aber keinen Relist-Auftrag an. Bei einer abgewiesenen Statusabfrage verwendet sie jetzt die erneuerte Sitzung desselben Nutzers und liest denselben Auftrag erneut.

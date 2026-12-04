@@ -390,9 +390,18 @@
           (input.outcome === 'outcome_unknown' &&
             action === 'publish' &&
             Object.keys(input).length === 4 &&
-            typeof input.externalId === 'string' &&
-            /^[1-9][0-9]{0,31}$/.test(input.externalId) &&
-            input.externalAccountId === accountId)) &&
+            input.externalAccountId === accountId &&
+            ((typeof input.externalId === 'string' &&
+              /^[1-9][0-9]{0,31}$/.test(input.externalId)) ||
+              (input.errorCode === 'provider_unconfirmed_save_response' &&
+                Array.isArray(input.uploadedPhotoFolders) &&
+                input.uploadedPhotoFolders.length >= 1 &&
+                input.uploadedPhotoFolders.length <= 20 &&
+                input.uploadedPhotoFolders.every(
+                  (folder) => typeof folder === 'string' && /^[A-Za-z0-9_-]{33}$/.test(folder),
+                ) &&
+                new Set(input.uploadedPhotoFolders).size ===
+                  input.uploadedPhotoFolders.length)))) &&
         typeof input.errorCode === 'string' &&
         /^[a-z_]{1,80}$/.test(input.errorCode)
       );

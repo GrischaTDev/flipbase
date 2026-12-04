@@ -537,7 +537,8 @@ revoke all on function public.marketplace_listing_job_draft_document(public.mark
 create or replace function public.marketplace_request_relisting_import(p_job public.marketplace_listing_jobs)
 returns void language plpgsql volatile security invoker set search_path='' as $$
 begin
-  if p_job.state not in ('confirmed','outcome_unknown') or p_job.external_id is null
+  if p_job.state not in ('confirmed','outcome_unknown') or (p_job.external_id is null and not coalesce(p_job.provider_result ? 'uploadedPhotoFolders',false))
+    or (p_job.provider_result ? 'uploadedPhotoFolders' and p_job.error_code is distinct from 'provider_unconfirmed_save_response')
     or (p_job.state='outcome_unknown' and (p_job.provider_result->>'externalId' is distinct from p_job.external_id
       or p_job.provider_result->>'externalAccountId' is distinct from p_job.external_account_id))
     or p_job.action<>'publish' or p_job.execution_mode<>'cloud'
@@ -577,9 +578,9 @@ begin
   ) then return new; end if;
   for v_job in select job.* from public.marketplace_listing_jobs job
     where job.workspace_id=new.workspace_id and job.connection_id=new.connection_id
-      and job.state='confirmed' and job.action='publish' and job.execution_mode='cloud'
-      and job.external_id is not null and job.finished_at>coalesce(new.started_at,new.created_at)
-      and not (job.snapshot ? 'relistExternalId')
+      and job.action='publish' and job.execution_mode='cloud' and job.finished_at>coalesce(new.started_at,new.created_at)
+      and ((job.state='confirmed' and job.external_id is not null and not (job.snapshot ? 'relistExternalId'))
+        or (job.state='outcome_unknown' and job.error_code='provider_unconfirmed_save_response' and job.provider_result ? 'uploadedPhotoFolders'))
     order by job.finished_at desc
   loop
     perform public.marketplace_request_relisting_import(v_job);

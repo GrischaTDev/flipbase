@@ -26,8 +26,9 @@ update relist_context set draft=public.marketplace_create_relisting_draft('46900
   '{"title":"Neu angeboten","description":"Originalbeschreibung","priceCents":2200,"currency":"EUR","categoryId":1223,"conditionId":2,"packageSizeId":2,"brandLabel":"Neue Marke","sizeLabel":"M"}','46900000-0000-4000-8000-000000000051','46910');
 reset role;
 insert into public.marketplace_listing_images(workspace_id,draft_id,storage_path,file_name,mime_type,byte_size,state,created_by)
-select '46900000-0000-4000-8000-000000000011',(draft->>'id')::bigint,'46900000-0000-4000-8000-000000000011/'||(draft->>'id')||'/46900000-0000-4000-8000-000000000061.jpg','original.jpg','image/jpeg',123,'ready','46900000-0000-4000-8000-000000000001' from relist_context;
-update public.marketplace_listing_drafts set image_ids=array(select id from public.marketplace_listing_images where draft_id=(select (draft->>'id')::bigint from relist_context)) where id=(select (draft->>'id')::bigint from relist_context);
+select '46900000-0000-4000-8000-000000000011',(draft->>'id')::bigint,'46900000-0000-4000-8000-000000000011/'||(draft->>'id')||'/'||image.name||'.jpg','original.jpg','image/jpeg',123,'ready','46900000-0000-4000-8000-000000000001'
+from relist_context cross join (values('46900000-0000-4000-8000-000000000061'),('46900000-0000-4000-8000-000000000062')) image(name);
+update public.marketplace_listing_drafts set image_ids=array(select id from public.marketplace_listing_images where draft_id=(select (draft->>'id')::bigint from relist_context) order by id) where id=(select (draft->>'id')::bigint from relist_context);
 insert into storage.objects(bucket_id,name,metadata) select 'marketplace-listing-media',storage_path,'{"size":123,"mimetype":"image/jpeg"}' from public.marketplace_listing_images where created_by='46900000-0000-4000-8000-000000000001';
 set local role authenticated;
 update relist_context set job=public.marketplace_enqueue_relisting(draft->>'id',1,'46900000-0000-4000-8000-000000000071',false,null,null,300);
@@ -36,11 +37,12 @@ select is(public.marketplace_read_relisting_plans('46900000-0000-4000-8000-00000
 select is(jsonb_array_length(public.marketplace_list_listing_drafts('46900000-0000-4000-8000-000000000011')->'items'),0,'Relist-Arbeitsstand erscheint nicht in der normalen Entwurfsliste');
 reset role;
 
-create function pg_temp.relist_import(p_entries jsonb) returns jsonb language sql as $$
+create function pg_temp.relist_import(p_entries jsonb,p_publication_status text default 'complete') returns jsonb language sql as $$
   select public.marketplace_apply_vinted_import('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021','46900000-0000-4000-8000-000000000031','46900000-0000-4000-8000-000000000001',
     jsonb_build_object('identity',jsonb_build_object('id','46901'),'observedAt',clock_timestamp(),
       'entries',jsonb_build_array(jsonb_build_object('kind','profile','externalId','46901','sortAt',clock_timestamp(),'body',jsonb_build_object('feedbacks','[]'::jsonb)))||p_entries,
-      'areas','{"profile":{"status":"complete"},"publications":{"status":"complete"},"conversations":{"status":"complete"},"messages":{"status":"complete"},"sales":{"status":"complete"},"feedback":{"status":"complete"}}'::jsonb));
+      'areas',jsonb_set('{"profile":{"status":"complete"},"publications":{},"conversations":{"status":"complete"},"messages":{"status":"complete"},"sales":{"status":"complete"},"feedback":{"status":"complete"}}'::jsonb,
+        '{publications,status}',to_jsonb(p_publication_status))));
 $$;
 set local role service_role;
 select lives_ok($$select pg_temp.relist_import(jsonb_build_array(jsonb_build_object('kind','publication','externalId','46910','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Veralteter Import','price',1))))$$,'Import während Vorbereitung bleibt erfolgreich');
@@ -94,6 +96,50 @@ select is((select state from public.marketplace_listing_jobs where id=(select (j
 select is((select external_id from public.marketplace_account_entries where id='46900000-0000-4000-8000-000000000041'),'46910','Zuordnungskollision erhält die alte Karte unverändert');
 reset role;
 delete from public.marketplace_listing_jobs where id=(select foreign_job_id from relist_context);
+-- Eine abgerissene Speichern-Antwort darf nur durch genau die neu hochgeladenen Fotos aufgelöst werden.
+savepoint missing_save_response;
+set local role service_role;
+create function pg_temp.finish_photo_receipt(p_folders jsonb,p_account text default '46901') returns jsonb language sql as $$
+  select public.marketplace_listing_finish_job(j,jsonb_build_object('outcome','outcome_unknown','errorCode','provider_unconfirmed_save_response',
+    'externalAccountId',p_account,'uploadedPhotoFolders',p_folders))
+  from public.marketplace_listing_jobs j where j.id=(select (job->>'id')::bigint from relist_context);
+$$;
+create function pg_temp.photo_candidate(p_id text,p_folder text,p_changes jsonb default '{}') returns jsonb language sql as $$
+  select jsonb_build_object('kind','publication','externalId',p_id,'sortAt',clock_timestamp(),'body',jsonb_build_object(
+    'title','Neu angeboten','text','Originalbeschreibung','textState','loaded','price',22,'currency','EUR','size','M',
+    'brand','Neue Marke','publicationState','active','imageUrls',jsonb_build_array('https://images2.vinted.net/t/'||p_folder||'/f800/abcd0123.jpeg',
+      'https://images2.vinted.net/t/'||repeat('c',33)||'/f800/deaf0123.jpeg'))||p_changes);
+$$;
+select throws_ok($$select pg_temp.finish_photo_receipt('[]')$$,'22023',null,'Leere Fotofolge belegt keinen Relist');
+select throws_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('a',33)))$$,'22023',null,'Alle Fotos müssen zu genau diesem Auftrag gehören');
+select throws_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('a',33),repeat('c',33)),'46902')$$,'22023',null,'Fremdes Konto kann keinen Fotobeleg liefern');
+select lives_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('a',33),repeat('c',33)))$$,'Der Schreibversuch sichert die Kennungen der angenommenen Fotos');
+select lives_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('a',33),repeat('c',33)))$$,'Doppelte Zustellung desselben Fotobelegs ist idempotent');
+select throws_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('b',33),repeat('c',33)))$$,'23505',null,'Ein anderer Beleg kann angenommene Fotos nicht ersetzen');
+select ok(exists(select 1 from public.marketplace_operations where connection_id='46900000-0000-4000-8000-000000000021' and state='queued'),'Fehlende Erstellungsnummer mit Fotobeleg fordert einen Kontoabruf an');
+select throws_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('a',33),repeat('a',33)))$$,'22023',null,'Doppelte Fotoordner sind kein eindeutiger Beleg');
+select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('b',33))));
+select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33),jsonb_build_object('imageUrls',jsonb_build_array(
+  'https://images2.vinted.net/t/'||repeat('c',33)||'/f800/deaf0123.jpeg','https://images2.vinted.net/t/'||repeat('a',33)||'/f800/abcd0123.jpeg')))));
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'outcome_unknown','Dieselben Fotos in falscher Reihenfolge bestätigen keinen Relist');
+select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33),'{"price":21}')));
+select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33),'{"publicationState":"draft"}')));
+select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33))),'partial');
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'outcome_unknown','Abweichende Fotos, Preis, Entwurf und unvollständiger Kontoabruf bleiben offen');
+select is((select external_id from public.marketplace_account_entries where id='46900000-0000-4000-8000-000000000041'),'46910','Ein unklarer Vergleich verändert die ursprüngliche Karte nicht');
+savepoint ambiguous_photo_receipt;
+select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33)),pg_temp.photo_candidate('46914',repeat('a',33))));
+select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33))));
+select ok((select state='outcome_unknown' and external_id is null and error_code='provider_ambiguous_relist_photos' from public.marketplace_listing_jobs
+  where id=(select (job->>'id')::bigint from relist_context)),'Zwei passende Galerien sperren die automatische Zuordnung dauerhaft');
+rollback to savepoint ambiguous_photo_receipt;
+select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33))));
+select ok((select state='confirmed' and external_id='46913' and error_code is null and relist_imported_at is not null from public.marketplace_listing_jobs
+  where id=(select (job->>'id')::bigint from relist_context)),'Eindeutige aktive Galerie bestätigt die fehlende Erstellungsnummer');
+select is((select external_id from public.marketplace_account_entries where id='46900000-0000-4000-8000-000000000041'),'46913','Die bestätigte Anbieterkennung übernimmt die ursprüngliche Flipbase-Karte');
+select is((select count(*) from public.marketplace_account_entries where connection_id='46900000-0000-4000-8000-000000000021' and kind='publication'),1::bigint,'Nach dem eigenen Abruf bleibt genau eine Karte');
+rollback to savepoint missing_save_response;
+
 -- Native Erstellungskennung bleibt trotz nicht verfügbarer Nachprüfung erhalten.
 savepoint creation_receipt;
 delete from public.marketplace_account_entries where connection_id='46900000-0000-4000-8000-000000000021' and external_id='46911';

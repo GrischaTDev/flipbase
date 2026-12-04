@@ -37,6 +37,7 @@ import {
   parseVintedListingSnapshot,
   vintedListingFormMatches,
   vintedListingPhotosMatch,
+  vintedListingPhotoAssetKey,
   validateVintedListingSubmission,
 } from './vinted-listing-contracts.ts';
 
@@ -258,10 +259,28 @@ export async function submitVintedListing(
     // Nur feste Prüfschritte speichern; Anbieterantworten und Artikeldaten bleiben im Browser.
     let confirmationStep = 'save_response';
     let createdExternalId: string | null = null;
+    let saveClicked = false;
+    let saveRejected = false;
+    // Die Uploadordner sind von Vinted vergebene Kennungen der gerade angenommenen Fotos.
+    // Ohne vollständige, eindeutige Folge bleibt ein Relist ohne Erstellungsnummer offen.
+    const folders = uploaded.map(
+      (photo) => vintedListingPhotoAssetKey(photo.previewUrl)?.split('/')[0],
+    );
+    const photoReceipt =
+      snapshot.relistStage === 'publish' &&
+      folders.length > 0 &&
+      folders.every((folder): folder is string => !!folder && /^[A-Za-z0-9_-]{33}$/.test(folder)) &&
+      new Set(folders).size === folders.length
+        ? folders
+        : null;
     const unconfirmed = (): MarketplaceListingResult => ({
       outcome: 'outcome_unknown',
       errorCode: 'provider_unconfirmed_' + confirmationStep,
-      ...(createdExternalId ? { externalId: createdExternalId, externalAccountId: accountId } : {}),
+      ...(createdExternalId
+        ? { externalId: createdExternalId, externalAccountId: accountId }
+        : confirmationStep === 'save_response' && saveClicked && !saveRejected && photoReceipt
+          ? { uploadedPhotoFolders: photoReceipt, externalAccountId: accountId }
+          : {}),
     });
     try {
       // Die echte Formularantwort beobachten, keinen eigenen API-Schreibaufruf auslösen.
@@ -288,9 +307,12 @@ export async function submitVintedListing(
             createdExternalId = id;
             return id;
           }),
-          button.click({ timeout: 5000 }),
+          button.click({ timeout: 5000 }).then(() => {
+            saveClicked = true;
+          }),
         ]);
       } finally {
+        saveRejected = observer.rejected;
         await observer.close();
       }
       if (!externalId) return unconfirmed();

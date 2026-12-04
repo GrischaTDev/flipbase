@@ -498,3 +498,25 @@ test('retains a native creation receipt only for an unknown publish result from 
   assert.equal(isVintedListingResult(receipt, 'update', '789'), false);
   assert.equal(isVintedListingResult(receipt, 'vinted_draft', '789'), false);
 });
+
+test('Ein Fotobeleg ist auf eine unbestätigte Veröffentlichung im eigenen Konto begrenzt', () => {
+  const receipt = {
+    outcome: 'outcome_unknown',
+    errorCode: 'provider_unconfirmed_save_response',
+    externalAccountId: '789',
+    uploadedPhotoFolders: ['a'.repeat(33), 'b'.repeat(33)],
+  };
+  assert.equal(isVintedListingResult(receipt, 'publish', '789'), true);
+  for (const invalid of [
+    { ...receipt, outcome: 'failed' },
+    { ...receipt, externalAccountId: '123' },
+    { ...receipt, errorCode: 'provider_unconfirmed_saved_form' },
+    { ...receipt, uploadedPhotoFolders: [] },
+    { ...receipt, uploadedPhotoFolders: ['invalid'] },
+    { ...receipt, uploadedPhotoFolders: Array(21).fill('a'.repeat(33)) },
+    { ...receipt, uploadedPhotoFolders: Array(2).fill('a'.repeat(33)) },
+    { ...receipt, externalId: '123' },
+  ])
+    assert.equal(isVintedListingResult(invalid, 'publish', '789'), false);
+  assert.equal(isVintedListingResult(receipt, 'update', '789'), false);
+});
