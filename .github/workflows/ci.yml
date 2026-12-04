@@ -1125,6 +1125,8 @@ jobs:
       actions: read
       packages: write
     uses: ./.github/workflows/marketplace-image-publish.yml
+    with:
+      pr_checks_reused: ${{ needs.changes.outputs.tests_reused == 'true' }}
     secrets:
       MARKETPLACE_DEPLOY_SSH_KEY: ${{ secrets.MARKETPLACE_DEPLOY_SSH_KEY }}
       MARKETPLACE_DEPLOY_KNOWN_HOSTS: ${{ secrets.MARKETPLACE_DEPLOY_KNOWN_HOSTS }}
