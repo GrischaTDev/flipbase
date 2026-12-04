@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { chromium } from 'playwright';
 import {
   fillVintedListingExtras,
+  readVintedListingMeasurements,
   vintedListingExtraAttributes,
 } from '../../src/vinted-browser-listing-extras.ts';
 
@@ -94,6 +95,48 @@ test('setzt nur geänderte Zusatzmerkmale und prüft die Übernahme', async () =
       fillVintedListingExtras(page, { video_game_platform: '1259' }, {}, check),
       /fehlt/,
     );
+  } finally {
+    await browser.close();
+  }
+});
+
+test('ordnet alte und neue Maßfelder eindeutig zu und erhält gespeicherte Maße', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const [width, length] of [
+      ['shoulder_width', 'height'],
+      ['measurement_width', 'measurement_length'],
+    ]) {
+      await page.setContent(
+        `<main id="content"><input id="${width}" type="number"><input name="${length}" aria-required="true"></main>`,
+      );
+      await assert.rejects(
+        fillVintedListingExtras(page, {}, {}, async () => undefined),
+        /erforderliches Vinted-Maß/,
+      );
+      const attributes = { text_shoulder_width: '46', text_height: '65' };
+      await fillVintedListingExtras(page, attributes, {}, async () => undefined);
+      assert.deepEqual(await readVintedListingMeasurements(page), attributes);
+    }
+    await page.setContent(
+      '<main id="content"><input name="measurement_width" type="number" max="200"></main>',
+    );
+    await assert.rejects(
+      fillVintedListingExtras(page, { text_shoulder_width: '250' }, {}, async () => undefined),
+      /ungültig/,
+    );
+    await page.setContent(
+      '<main id="content"><input id="shoulder_width"><input name="measurement_width"></main>',
+    );
+    await assert.rejects(
+      fillVintedListingExtras(page, { text_shoulder_width: '46' }, {}, async () => undefined),
+      /nicht eindeutig/,
+    );
+    await page.setContent(
+      '<main id="content"><input type="checkbox" id="measurement_width"></main>',
+    );
+    await assert.rejects(readVintedListingMeasurements(page), /nicht eindeutig/);
   } finally {
     await browser.close();
   }

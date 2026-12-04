@@ -1217,13 +1217,19 @@ describe('Vinted-Bereich in Flipbase', () => {
   it('zeigt den gespeicherten Fehlerschritt eines Hintergrundauftrags', async () => {
     TestBed.overrideProvider(SupabaseService, { useValue: {} });
     const operationId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-    const request = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(Response.json({ id: operationId }, { status: 202 }))
-      .mockResolvedValueOnce(
-        Response.json({ id: operationId, state: 'failed', stage: 'profile', errorCode: 'profile' }),
-      );
-    vi.useFakeTimers();
+    const originalFetch = globalThis.fetch;
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (init?.method === 'POST' && input === '/marketplace-browser/connections/sync/start')
+        return Response.json({ id: operationId }, { status: 202 });
+      if (init?.method === 'POST' && input === '/marketplace-browser/connections/sync/status')
+        return Response.json({
+          id: operationId,
+          state: 'failed',
+          stage: 'profile',
+          errorCode: 'profile',
+        });
+      return originalFetch(input, init);
+    });
     try {
       const browser = TestBed.runInInjectionContext(() => new MarketplaceBrowserTestApiService());
       const result = browser.syncConnection(
@@ -1233,11 +1239,8 @@ describe('Vinted-Bereich in Flipbase', () => {
         },
         'synthetic-token',
       );
-      const assertion = expect(result).rejects.toThrow('beim Lesen des Profils');
-      await vi.runAllTimersAsync();
-      await assertion;
+      await expect(result).rejects.toThrow('beim Lesen des Profils');
     } finally {
-      vi.useRealTimers();
       request.mockRestore();
     }
   });
