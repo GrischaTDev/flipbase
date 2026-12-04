@@ -581,7 +581,41 @@
         scoped: true,
       };
     };
-    if (typeof requestedField === 'string') return control(requestedField);
+    if (typeof requestedField === 'string' && requestedField !== 'measurements')
+      return control(requestedField);
+    // Alte und neue Masken verwenden andere Namen für dieselben beiden Maße.
+    // Metadaten, Lesen und Ausfüllen müssen jeweils genau dasselbe Eingabefeld binden.
+    const measurements = {};
+    const measurementInputs = new Set();
+    if (root) {
+      for (const [field, alias] of [
+        ['shoulder_width', 'measurement_width'],
+        ['height', 'measurement_length'],
+      ]) {
+        const selector =
+          'input:is(#' + field + ',#' + alias + ',[name="' + field + '"],[name="' + alias + '"])';
+        const inputs = [...root.querySelectorAll(selector)].filter(visible);
+        if (!inputs.length) continue;
+        const input = inputs[0];
+        if (
+          inputs.length !== 1 ||
+          !['text', 'number'].includes(input.type) ||
+          measurementInputs.has(input)
+        )
+          throw new Error('Vinted-Maßfeld nicht eindeutig.');
+        measurementInputs.add(input);
+        measurements[field] = {
+          selector,
+          value: input.value.trim(),
+          valid: input.validity.valid && input.getAttribute('aria-invalid') !== 'true',
+          required: input.required || input.getAttribute('aria-required') === 'true',
+        };
+      }
+    }
+    if (requestedField === 'measurements') {
+      if (!root) throw new Error('Vinted-Formular unvollständig.');
+      return measurements;
+    }
     if (
       !root ||
       !root.querySelector('input[name="title"]') ||
@@ -657,8 +691,13 @@
         /^[a-z][a-z0-9_]{0,39}$/.test(element.id) &&
         (testId === 'category-' + element.id + '-single-list-input' ||
           testId === 'category-' + element.id + '-multi-list-input' ||
-          (element.type === 'text' && ['shoulder_width', 'height', 'isbn'].includes(element.id)));
-      if (!allowed.has(name) && !extraField && !/^package_type_selector_[1-9][0-9]*$/.test(name))
+          (element.type === 'text' && element.id === 'isbn'));
+      if (
+        !allowed.has(name) &&
+        !measurementInputs.has(element) &&
+        !extraField &&
+        !/^package_type_selector_[1-9][0-9]*$/.test(name)
+      )
         unknownFields.add(name || 'unknown_field');
     }
     for (const element of root.querySelectorAll('button[data-testid$="-input"]'))
@@ -1712,6 +1751,7 @@
     collectChoices,
     collectFormMetadata,
     collectFormControl: collectFormMetadata,
+    collectMeasurementFields: collectFormMetadata,
     isResult,
     validateSubmission,
   });

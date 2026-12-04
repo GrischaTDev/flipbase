@@ -11,6 +11,10 @@ import {
   VintedVerificationRequiredError,
 } from './vinted-browser-reader.ts';
 import { VintedListingReadError, type VintedListingReadStep } from './vinted-listing-read-error.ts';
+import {
+  readVintedListingMeasurements,
+  vintedListingMeasurementsMatch,
+} from './vinted-browser-listing-extras.ts';
 import { readVintedListingCategoryFields } from './vinted-browser-listing-form.ts';
 import { vintedListingControlValue } from './vinted-listing-form-controls.ts';
 import {
@@ -189,6 +193,7 @@ export async function readOpenVintedListingContent(
     allowMissingBump: true,
   });
   if (!before) throw invalid();
+  const measurements = await readVintedListingMeasurements(page);
   onStep('photos');
   const photosBefore = await loadedPhotos(page);
   if (photosBefore.items.some((item) => item.url === null)) throw invalid();
@@ -232,7 +237,12 @@ export async function readOpenVintedListingContent(
     allowMissingBump: true,
   });
   const photosAfter = await page.evaluate(collectVintedListingPhotoState);
-  if (!sameValues(before, after) || !samePhotos(photosBefore, photosAfter)) throw invalid();
+  if (
+    !sameValues(before, after) ||
+    !samePhotos(photosBefore, photosAfter) ||
+    !vintedListingMeasurementsMatch(measurements, await readVintedListingMeasurements(page))
+  )
+    throw invalid();
   onStep('parse');
   const selected = (field: VintedListingChoiceField): readonly VintedListingChoice[] =>
     schema.fields
@@ -266,6 +276,7 @@ export async function readOpenVintedListingContent(
       materialLabels: materials.map((choice) => choice.label),
       packageSizeId: selected('package')[0]?.id ?? null,
       attributes: {
+        ...measurements,
         ...(department?.id
           ? {
               accessory_department: String(department.id),

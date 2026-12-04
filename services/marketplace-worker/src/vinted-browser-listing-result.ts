@@ -1,4 +1,8 @@
 import type { Page } from 'playwright';
+import {
+  readVintedListingMeasurements,
+  vintedListingMeasurementsMatch,
+} from './vinted-browser-listing-extras.ts';
 import { setTimeout as wait } from 'node:timers/promises';
 import { readVintedListingItem, mapVintedListingPhotoIds } from './vinted-browser-listing-item.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
@@ -17,7 +21,8 @@ import type { MarketplaceListingSnapshot } from '../../../supabase/functions/_sh
 import type { VintedUploadedListingPhoto } from './vinted-browser-listing-photos.ts';
 import { VintedListingReadError, type VintedListingReadStep } from './vinted-listing-read-error.ts';
 
-type SavedReadStep = VintedListingReadStep | 'navigation' | 'form_match' | 'photos_match';
+type SavedReadStep =
+  VintedListingReadStep | 'measurements' | 'navigation' | 'form_match' | 'photos_match';
 
 /** Öffnet eine bekannte ID frisch zur Inhaltsprüfung. Speichert nichts und beweist allein keine Neuanlage. */
 export async function verifyVintedListingSavedContent(
@@ -52,7 +57,9 @@ export async function verifyVintedListingSavedContent(
   await check(false);
   // Die bekannte Neuanlage ist bereits gespeichert, bevor ihre Bearbeitungsmaske verfügbar ist.
   // Die Kennung stammt weiterhin zwingend aus der echten Veröffentlichungsantwort.
+  const hasMeasurements = !vintedListingMeasurementsMatch(snapshot.content.attributes, {});
   if (
+    !hasMeasurements &&
     !snapshot.aiPhoto &&
     !snapshot.bump &&
     (snapshot.content.brandId !== null || snapshot.content.brandLabel === 'Keine Marke')
@@ -97,13 +104,21 @@ export async function verifyVintedListingSavedContent(
       );
     }
   }
-  onStep('navigation');
+  onStep(hasMeasurements ? 'measurements' : 'navigation');
   await page.goto(target, { waitUntil: 'load', timeout: 15_000 });
-  onStep('form');
+  onStep(hasMeasurements ? 'measurements' : 'form');
   await page
     .locator(vintedListingFormSelector + ' input[name="title"]')
     .waitFor({ state: 'visible', timeout: 15_000 });
   await check(true);
+  onStep('measurements');
+  if (
+    !vintedListingMeasurementsMatch(
+      snapshot.content.attributes,
+      await readVintedListingMeasurements(page, true),
+    )
+  )
+    return false;
   const schema = await readVintedListingCategoryFields(
     page,
     accountId,

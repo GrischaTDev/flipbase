@@ -20,6 +20,7 @@ async function fixture(
     missingAiPhoto?: boolean;
     missingBump?: boolean;
     unknownCheckbox?: boolean;
+    measurements?: boolean;
     mainWithoutId?: boolean;
     invalidMaterialChoice?: boolean;
     hiddenCondition?: boolean;
@@ -65,6 +66,7 @@ async function fixture(
       <input name="photos" type="file" accept="image/jpeg,image/png"><input name="title" value="Meine Schuhe"><textarea name="description">Sehr gut erhalten.</textarea><input name="price" value="20,50 €">
       ${options.missingAiPhoto ? '' : '<input id="ai_photo" type="checkbox" checked>'}${options.missingBump ? '' : '<input id="bump" type="checkbox">'}${options.unknownCheckbox ? '<input id="boost" type="checkbox">' : ''}
       ${options.categoryControl === 'non-input' ? '<span id="category">Fußballschuhe</span>' : `<input id="category" readonly value="${options.categoryControl === 'empty' ? '' : options.categoryControl === 'long' ? 'x'.repeat(201) : 'Fußballschuhe'}">`}${options.categoryControl === 'duplicate' ? '<input id="category" readonly value="Fußballschuhe">' : ''}<input id="brand" readonly value="Jako"><input id="size" readonly value="38"><input id="condition" readonly value="Sehr gut"${options.hiddenCondition ? ' hidden' : ''}><input id="color" readonly value="Blau, Gelb"><input id="material" readonly value="Acryl">
+      ${options.measurements ? '<input id="measurement_width" value="46"><input name="measurement_length" type="number" value="65">' : ''}
       ${options.unknown ? '<input name="warranty_code" id="warranty_code" value="Unbekanntes Merkmal">' : ''}
       <div id="category-options" hidden><div role="radio" id="catalog-suggestion-2738" aria-checked="false"><span class="web_ui__Cell__title">Fußballschuhe</span><span>Kinder > Jungs > Schuhe > Sportschuhe</span></div><div role="button" id="catalog-1904">Damen</div><div role="button" id="catalog-1193">Kinder</div></div>
       <div id="brand-options" hidden><input id="brand-search-input" data-testid="brand-search--input">${options.brandSearch ? '' : '<div role="radio" id="suggested-brand-254956" aria-checked="true"><span class="web_ui__Cell__title">Jako</span></div><div role="radio" id="brand-254956" aria-checked="true"><span class="web_ui__Cell__title">Jako</span></div>'}<div role="radio" id="brand-1" aria-checked="false" aria-disabled="true">Gesperrte Marke</div></div>
@@ -165,6 +167,7 @@ test('reads existing listings in the current main region without optional AI or 
       missingAiPhoto: true,
       missingBump: true,
       mainWithoutId: true,
+      measurements: true,
     });
     const result = await readVintedListingCurrentContent(page, '123', '98765', () =>
       Promise.resolve(),
@@ -174,6 +177,8 @@ test('reads existing listings in the current main region without optional AI or 
     assert.equal(result.bump, false);
     assert.equal(result.schema.bump, null);
     assert.equal(result.content.title, 'Meine Schuhe');
+    assert.equal(result.content.attributes['text_shoulder_width'], '46');
+    assert.equal(result.content.attributes['text_height'], '65');
     assert.equal(result.content.priceCents, 2050);
     assert.equal(result.photoUrls.length, 2);
     assert.equal(page.isClosed(), true);

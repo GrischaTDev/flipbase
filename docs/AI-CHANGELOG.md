@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - Breite und Länge bei Vinted-Relists erkennen
+
+Das Vinted-Formular für Pullover verwendete neue Feldnamen für Breite und Länge. Selbst leere, freiwillige Maßfelder stoppten den Relist bei der Vorbereitung. Flipbase erkennt beide Namensvarianten für alle Kategorien, liest vorhandene Maße mit und prüft sie vor dem Löschen des Originals sowie beim Bestätigen des neuen Inserats. Der Browsertest bildet den gemeldeten Pullover mit drei Fotos und hinterlegten Hintergründen nach.
+
 ## 2026-12-04 - Juna - KI-Vorschläge und Monatskontingent für Vinted-Inserate
 
 Neue Inserate und Entwürfe erhalten Vorschläge aus bis zu fünf Originalfotos. Beim Relisten kann der vorhandene Text umformuliert werden. Vorschläge werden im Editor geprüft und übernommen. Fehlgeschlagene Serienfotos lassen sich einzeln wiederholen.

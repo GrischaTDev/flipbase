@@ -1,5 +1,8 @@
 import type { Page } from 'playwright';
-import { vintedListingFormSelector } from './vinted-listing-contracts.ts';
+import {
+  collectVintedListingMeasurements,
+  vintedListingFormSelector,
+} from './vinted-listing-contracts.ts';
 
 /**
  * Zusatzmerkmale einer Kategorie im Inseratinhalt (`attributes`): Auswahlfelder als `<code>` mit
@@ -25,13 +28,42 @@ export function vintedListingExtraAttributes(attributes: Readonly<Record<string,
   return { choices, texts };
 }
 
+/** Einheitliche Schlüssel für gespeicherte Entwürfe, unabhängig von der Vinted-Maske. */
+export async function readVintedListingMeasurements(
+  page: Page,
+  requireValid = false,
+): Promise<Record<string, string>> {
+  const fields = await page.evaluate(collectVintedListingMeasurements, 'measurements' as const);
+  if (requireValid) {
+    for (const [name, field] of Object.entries(fields)) {
+      if (field.required && !field.value)
+        throw new Error(`Ein erforderliches Vinted-Maß fehlt (${name}).`);
+      if (!field.valid) throw new Error(`Das Vinted-Maß ${name} ist ungültig.`);
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, field]) => field.value !== '')
+      .map(([name, field]) => ['text_' + name, field.value]),
+  );
+}
+
+export function vintedListingMeasurementsMatch(
+  attributes: Readonly<Record<string, string>>,
+  actual: Readonly<Record<string, string>>,
+): boolean {
+  return ['text_shoulder_width', 'text_height'].every(
+    (key) => (attributes[key] ?? '') === (actual[key] ?? ''),
+  );
+}
+
 const sameIds = (left: readonly number[], right: readonly number[]) =>
   left.length === right.length && left.every((id) => right.includes(id));
 
 /**
  * Setzt geänderte Zusatzmerkmale in der geöffneten Maske. Auswahlfelder sind wie „Zustand“ gebaut
  * (`input#<code>`, Optionen `<code>-<id>`, am 06.11.2026 bei „Rocklänge“ beobachtet), Maße und ISBN
- * sind Textfelder (`input#shoulder_width`, `input#height`, `input#isbn`).
+ * werden direkt im zugehörigen Eingabefeld gesetzt.
  */
 export async function fillVintedListingExtras(
   page: Page,
@@ -78,14 +110,25 @@ export async function fillVintedListingExtras(
       if (await options.filter({ visible: true }).count()) await page.keyboard.press('Escape');
     }
   }
+  const measurements = await page.evaluate(
+    collectVintedListingMeasurements,
+    'measurements' as const,
+  );
   for (const [name, value] of Object.entries(target.texts)) {
     if (before.texts[name] === value) continue;
     await check();
-    const input = page.locator(`${vintedListingFormSelector} input#${name}`);
+    const measurement = name === 'height' || name === 'shoulder_width';
+    const selector = measurement ? measurements[name]?.selector : 'input#' + name;
+    if (!selector) throw new Error(`Das Vinted-Feld ${name} fehlt.`);
+    const input = page
+      .locator(vintedListingFormSelector)
+      .locator(selector)
+      .filter({ visible: true });
     if ((await input.count()) !== 1) throw new Error(`Das Vinted-Feld ${name} fehlt.`);
     await input.fill(value, { timeout: 5000 });
     await input.blur();
     if ((await input.inputValue()).trim() !== value.trim())
       throw new Error(`Das Vinted-Feld ${name} hat den Wert nicht übernommen.`);
   }
+  await readVintedListingMeasurements(page, true);
 }
