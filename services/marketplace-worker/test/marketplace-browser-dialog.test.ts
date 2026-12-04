@@ -34,7 +34,7 @@ class ResponseStream extends EventEmitter {
     return this;
   }
 }
-function fixture(startGate?: Promise<void>) {
+function fixture(startGate?: Promise<void>, navigation?: () => Promise<void>) {
   const calls: string[] = [],
     scope = { workspaceId, connectionId, userId, userAccessToken: 'ephemeral-user-token' };
   const store = new SupabaseMarketplaceAccountActionStore({
@@ -85,6 +85,17 @@ function fixture(startGate?: Promise<void>) {
       handoffAccountSession: async (_scope, _id, _dialog, token) => {
         assert.equal(token, scope.userAccessToken);
         calls.push('handoff');
+      },
+      run: async (runScope, id, operation) => {
+        assert.equal(id, sessionId);
+        assert.equal(runScope.accountAction, undefined);
+        return operation({
+          version: () => 'test',
+          openWalletPayout: async () => {
+            calls.push('wallet-payout');
+            await navigation?.();
+          },
+        } as never);
       },
     },
   });
@@ -166,4 +177,34 @@ test('lost success ACK closes the handed-off user scope and preserves a confirme
   assert.equal(f.calls.includes('close-claim'), false);
   assert.equal(f.calls.includes('failed'), false);
   f.response.end();
+});
+test('a payout dialog opens the fixed Vinted payout page before reporting success', async () => {
+  const f = fixture();
+  await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
+  await f.service.requestOpen(f.scope, dialogId, 'wallet_payout');
+  await f.service.run(f.claim);
+  assert.deepEqual(f.calls.slice(-4), ['start', 'handoff', 'wallet-payout', 'succeeded']);
+});
+test('a failed payout page jump still keeps the opened session usable', async () => {
+  const f = fixture(undefined, async () => {
+    throw new Error('Startseite nicht geladen');
+  });
+  await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
+  await f.service.requestOpen(f.scope, dialogId, 'wallet_payout');
+  await f.service.run(f.claim);
+  assert.deepEqual(f.calls.slice(-4), ['start', 'handoff', 'wallet-payout', 'succeeded']);
+  assert.equal(f.calls.includes('close-user'), false);
+});
+test('a normal sign-in dialog never jumps to the payout page and unknown targets are refused', async () => {
+  const f = fixture();
+  await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
+  await assert.rejects(
+    f.service.requestOpen(f.scope, dialogId, 'https://evil.example' as never),
+    /Unbekanntes Ziel/,
+  );
+  await f.service.requestOpen(f.scope, dialogId, 'wallet_payout');
+  await f.service.requestOpen(f.scope, dialogId);
+  await f.service.run(f.claim);
+  assert.equal(f.calls.includes('wallet-payout'), false);
+  assert.ok(f.calls.includes('succeeded'));
 });

@@ -21,7 +21,11 @@
                 />
               </div>
               @if (selectedWallet(); as wallet) {
-                <app-vinted-wallet-balance class="mt-1" [balance]="wallet" />
+                <app-vinted-wallet-balance
+                  class="mt-1"
+                  [balance]="wallet"
+                  [payoutAvailable]="selectedWalletPayout()"
+                />
               }
             </div>
           </div>

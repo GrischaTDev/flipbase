@@ -185,7 +185,9 @@ AGENTS.md, exakte Centrechnung, Einzelkonto-Ansicht). Empfehlung: Teil 1 und
 
 ## Offene Entscheidungen
 
-1. Auszahlen zunächst als Weiterleitung auf Vinteds Seite (2a) oder sofort
-   direkt aus Flipbase (2b)?
+1. ~~Auszahlen zunächst als Weiterleitung auf Vinteds Seite (2a) oder sofort
+   direkt aus Flipbase (2b)?~~ Stufe 2a für Cloud-Konten umgesetzt (04.12.2026):
+   festes Ziel `wallet_payout` im verbundenen Dialog, keine Schemaänderung,
+   „Fertig“ startet einen Neu-Abgleich. Offen: lokale Konten und Stufe 2b.
 2. ~~Wer darf Beträge sehen?~~ Beantwortet durch den Code: gleiche Regel wie
    alle Marktplatzdaten (Inhaber und Admins).

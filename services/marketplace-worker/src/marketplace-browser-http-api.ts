@@ -3,7 +3,10 @@ import type {
   SupabaseShippingLabelStore,
 } from './supabase-shipping-label-store.ts';
 import { parseVintedListingDeleteResult } from './vinted-browser-listing-delete.ts';
-import type { MarketplaceBrowserDialog } from './marketplace-browser-dialog.ts';
+import {
+  isBrowserDialogTarget,
+  type MarketplaceBrowserDialog,
+} from './marketplace-browser-dialog.ts';
 import {
   accountActionRoutes,
   restrictVintedImportToConversation,
@@ -553,10 +556,16 @@ export class MarketplaceBrowserHttpApi {
           return;
         }
         if (body.requestId !== body.dialogId) throw new RequestError(400);
+        const target = isBrowserDialogTarget(body.target) ? body.target : undefined;
+        if (body.target !== undefined && !target) throw new RequestError(400);
         json(
           response,
           202,
-          actionRecord(await this.browserDialogs.requestOpen(scope, body.dialogId)),
+          actionRecord(
+            await (target
+              ? this.browserDialogs.requestOpen(scope, body.dialogId, target)
+              : this.browserDialogs.requestOpen(scope, body.dialogId)),
+          ),
         );
         return;
       }

@@ -97,6 +97,8 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     readOnly?: boolean,
   ): Promise<import('./vinted-browser-shipping-label.ts').VintedShippingLabelResult>;
   initialize?(): Promise<void>;
+  /** Öffnet in der sichtbaren Kontositzung Vinteds eigene Auszahlseite; sendet nichts ab. */
+  openWalletPayout?(): Promise<void>;
   capture?(): Promise<Uint8Array>;
   click?(xRatio: number, yRatio: number): Promise<void>;
   drag?(points: BrowserDragPoint[]): Promise<void>;

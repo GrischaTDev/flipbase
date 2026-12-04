@@ -73,6 +73,7 @@ beforeEach(async () => {
           canStart: signal(false),
           awaitingLogin,
           manualLogin,
+          walletPayout: signal(false),
           startManualLogin,
           awaitingVerification: signal(false),
           interactionRequired,

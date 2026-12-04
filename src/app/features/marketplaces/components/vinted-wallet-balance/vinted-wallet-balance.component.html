@@ -15,3 +15,15 @@
     </dd>
   </div>
 </dl>
+@if (payoutAvailable()) {
+  <app-button
+    class="mt-2"
+    size="slim"
+    data-wallet-payout
+    [icon]="payoutIcon"
+    [link]="payoutLink()"
+    [queryParams]="payoutQuery"
+  >
+    Auszahlen
+  </app-button>
+}

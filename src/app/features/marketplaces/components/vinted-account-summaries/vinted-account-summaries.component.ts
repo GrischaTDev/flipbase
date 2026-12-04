@@ -40,6 +40,9 @@ export class VintedAccountSummariesComponent {
   readonly walletBalances = computed<ReadonlyMap<string, VintedWalletBalance>>(() =>
     this.showReviews() ? new Map() : (this.wallets?.balances() ?? new Map()),
   );
+  readonly walletPayoutIds = computed<ReadonlySet<string>>(() =>
+    this.showReviews() ? new Set() : (this.wallets?.payoutConnectionIds() ?? new Set()),
+  );
   readonly walletTotals = computed(() =>
     this.showReviews() ? [] : (this.wallets?.totals() ?? []),
   );

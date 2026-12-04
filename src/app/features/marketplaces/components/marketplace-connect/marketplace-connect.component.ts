@@ -52,6 +52,11 @@ export class MarketplaceConnectComponent {
     this.route.queryParamMap.pipe(map((params) => params.get('reauth') === '1')),
     { initialValue: this.route.snapshot.queryParamMap.get('reauth') === '1' },
   );
+  /** Der Geldbeutel öffnet dieselbe Kontositzung direkt auf Vinteds Auszahlseite. */
+  readonly payoutRequested = toSignal(
+    this.route.queryParamMap.pipe(map((params) => params.get('payout') === '1')),
+    { initialValue: this.route.snapshot.queryParamMap.get('payout') === '1' },
+  );
   readonly requestedConnection = computed(
     () =>
       this.accounts.connections().find((item) => item.connectionId === this.requestedId()) ?? null,

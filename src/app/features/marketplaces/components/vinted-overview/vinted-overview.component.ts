@@ -99,6 +99,10 @@ export class VintedOverviewComponent {
     const connection = this.store.selectedConnection();
     return connection ? this.wallets.balanceFor(connection.connectionId) : null;
   });
+  readonly selectedWalletPayout = computed(() => {
+    const connection = this.store.selectedConnection();
+    return connection ? this.wallets.canPayout(connection.connectionId) : false;
+  });
   readonly sections = computed(() => {
     const allAccounts = this.showAllAccounts();
     const snapshot = this.store.snapshot();

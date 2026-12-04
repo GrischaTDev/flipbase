@@ -58,10 +58,11 @@ describe('VintedOverviewComponent', () => {
   const showAllAccounts = signal(false);
   const readVintedList = vi.fn<MarketplaceApiService['readVintedList']>();
   const readAccountPreview = vi.fn<MarketplaceApiService['readAccountPreview']>();
-  const connections = signal([
-    { ...scope, displayName: 'Konto A' },
-    { ...otherScope, displayName: 'Konto B' },
-  ]);
+  const accountList = () => [
+    { ...scope, displayName: 'Konto A', executionMode: 'cloud', status: 'connected' },
+    { ...otherScope, displayName: 'Konto B', executionMode: 'cloud', status: 'connected' },
+  ];
+  const connections = signal(accountList());
   const wallet = (connectionId: string, available: number, pending: number) => ({
     connection_id: connectionId,
     available_cents: available,
@@ -115,6 +116,7 @@ describe('VintedOverviewComponent', () => {
     localInboxUnavailable.set(false);
     localSalesUnavailable.set(false);
     showAllAccounts.set(false);
+    connections.set(accountList());
     walletRows = [];
     readVintedList.mockReset();
     readAccountPreview.mockReset().mockImplementation(async (accountScope) => ({
@@ -195,6 +197,19 @@ describe('VintedOverviewComponent', () => {
     expect(element.querySelectorAll('[data-vinted-wallet]')).toHaveLength(2);
     expect(element.querySelector('[data-wallet-total-available]')?.textContent).toMatch(/12[.,]50/);
     expect(element.querySelector('[data-wallet-total-pending]')?.textContent).toMatch(/164[.,]99/);
+    // Auszahlen nur dort, wo Guthaben verfügbar ist; der Knopf öffnet die Cloud-Sitzung.
+    const payouts = element.querySelectorAll<HTMLAnchorElement>('[data-wallet-payout] a');
+    expect(payouts).toHaveLength(1);
+    expect(payouts[0]?.getAttribute('href')).toBe(
+      '/marketplaces/vinted/connect/connection-1?payout=1',
+    );
+    connections.set(
+      accountList().map((account) =>
+        account.connectionId === 'connection-1' ? { ...account, executionMode: 'local' } : account,
+      ),
+    );
+    await settle();
+    expect(element.querySelector('[data-wallet-payout]')).toBeNull();
     const results = await axe.run(element, { runOnly: ['wcag2a', 'wcag2aa'] });
     expect(results.violations).toEqual([]);
   });

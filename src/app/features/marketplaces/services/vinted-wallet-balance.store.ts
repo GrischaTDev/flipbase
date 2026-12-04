@@ -50,6 +50,25 @@ export class VintedWalletBalanceStore {
     return balances.length > 1 ? vintedWalletTotals(balances) : [];
   });
 
+  /** Konten, bei denen der Knopf Vinteds Auszahlseite in der Cloud-Sitzung öffnen darf. */
+  readonly payoutConnectionIds = computed(() => {
+    const balances = this.balances();
+    return new Set(
+      this.accounts
+        .connections()
+        .filter(({ connectionId, executionMode, status }) => {
+          const balance = balances.get(connectionId);
+          return (
+            executionMode === 'cloud' &&
+            status === 'connected' &&
+            !!balance?.hasBankAccount &&
+            balance.availableCents > 0
+          );
+        })
+        .map(({ connectionId }) => connectionId),
+    );
+  });
+
   constructor() {
     effect((onCleanup) => {
       this.loadKey();
@@ -63,6 +82,10 @@ export class VintedWalletBalanceStore {
 
   balanceFor(connectionId: string): VintedWalletBalance | null {
     return this.balances().get(connectionId) ?? null;
+  }
+
+  canPayout(connectionId: string): boolean {
+    return this.payoutConnectionIds().has(connectionId);
   }
 
   private async load(revision: number): Promise<void> {

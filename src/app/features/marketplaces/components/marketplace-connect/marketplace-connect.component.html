@@ -1,12 +1,11 @@
 <app-vinted-account-grid />
 <app-modal-shell
   [title]="
-    requestedConnection()?.displayName
-      ? 'Vinted-Anmeldung – ' + requestedConnection()?.displayName
-      : 'Vinted-Anmeldung'
+    (payoutRequested() ? 'Vinted-Auszahlung' : 'Vinted-Anmeldung') +
+    (requestedConnection()?.displayName ? ' – ' + requestedConnection()?.displayName : '')
   "
   [subtitle]="
-    requestedConnection()?.status === 'connected' && !reconnectRequested()
+    payoutRequested() || (requestedConnection()?.status === 'connected' && !reconnectRequested())
       ? ''
       : 'Melde Dich an, um Dein Vinted-Konto zu verbinden'
   "
@@ -89,7 +88,9 @@
       <app-marketplace-browser-test
         [compact]="true"
         [reconnectOnOpen]="reconnectRequested()"
+        [walletPayout]="payoutRequested()"
         (previewActive)="previewActive.set($event)"
+        (walletPayoutFinished)="close()"
       />
     </div>
   }
