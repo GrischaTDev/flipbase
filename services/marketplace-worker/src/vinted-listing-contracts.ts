@@ -15,7 +15,20 @@ import type {
 // Vinteds neue Bearbeitungsseite verwendet main ohne ID; verschachteltes altes #content bleibt eindeutig.
 export const vintedListingFormSelector = ':is(#content, main:not(:has(#content)))';
 
+export type VintedListingMeasurementFields = Partial<
+  Record<
+    'shoulder_width' | 'height',
+    {
+      selector: string;
+      value: string;
+      valid: boolean;
+      required: boolean;
+    }
+  >
+>;
+
 interface ListingRuntime {
+  collectMeasurementFields(mode: 'measurements'): VintedListingMeasurementFields;
   collectFormControl(field: VintedListingControlField): VintedListingFormControl;
   collectPhotoState(): VintedListingPhotoState;
   collectFormValues(
@@ -103,5 +116,6 @@ export const hasVintedActiveListingEvidence = runtime.hasActiveListingEvidence;
 export const collectVintedListingChoices = runtime.collectChoices;
 export const collectVintedListingFormMetadata = runtime.collectFormMetadata;
 export const collectVintedListingFormControl = runtime.collectFormControl;
+export const collectVintedListingMeasurements = runtime.collectMeasurementFields;
 export const isVintedListingResult = runtime.isResult;
 export const validateVintedListingSubmission = runtime.validateSubmission;

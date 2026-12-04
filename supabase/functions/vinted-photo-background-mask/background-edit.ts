@@ -184,6 +184,7 @@ export async function generateEditedBackground(
   apiKey: string,
   input: BackgroundEditInput,
   request: typeof fetch = fetch,
+  reportUsage?: (response: Response, usage?: Record<string, unknown>) => Promise<void>,
 ): Promise<Uint8Array> {
   const form = new FormData();
   for (const [name, value] of Object.entries(backgroundEditParameters(input)))
@@ -212,10 +213,15 @@ export async function generateEditedBackground(
     signal: AbortSignal.timeout(120_000),
   });
   if (!response.ok) {
+    await reportUsage?.(response);
     await response.body?.cancel().catch(() => undefined);
     throw new OpenAiBackgroundError(response.status);
   }
-  const payload = (await response.json()) as { data?: { b64_json?: unknown }[] };
+  const payload = (await response.json()) as {
+    data?: { b64_json?: unknown }[];
+    usage?: Record<string, unknown>;
+  };
+  await reportUsage?.(response, payload.usage);
   const encoded = payload.data?.[0]?.b64_json;
   if (typeof encoded !== 'string' || encoded.length > 20 * 1024 * 1024) {
     throw new Error('OpenAI hat keine verwendbaren Bilddaten geliefert.');

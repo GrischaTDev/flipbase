@@ -3489,6 +3489,116 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await checkPage(page, errors);
 });
 
+for (const [width, theme] of [
+  [390, 'dark'],
+  [1440, 'light'],
+] as const) {
+  test.describe(`KI-Verbrauch im Relist ${width}px`, () => {
+    test.use({ hasTouch: width < 1024 });
+    test(`schließt nur den KI-Verbrauch und erhält die Eingabe (${theme}) @marketplace-preview`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' });
+      const title = 'Jacke mit Kragen';
+      const errors = await prepareListing(page, { title, text: 'Getragen', textState: 'loaded' });
+      await page.route('**/functions/v1/vinted-listing-ai', (route) => {
+        expect(route.request().postDataJSON().action).toBe('usage');
+        return route.fulfill({
+          json: {
+            used: 0,
+            limit: 1000,
+            unknown: 0,
+            estimatedUsd: 0,
+            prices: { rewrite: 1, details: 2, 'generate-background': 25 },
+            recent: [],
+          },
+        });
+      });
+      await page.goto('/marketplaces/vinted/listings');
+      await page.getByRole('button', { name: title + ' relisten', exact: true }).click();
+      const relist = page.getByRole('dialog', { name: /^Artikel relisten/ });
+      const titleField = relist.getByRole('textbox', { name: 'Titel', exact: true });
+      await titleField.fill('Mein geänderter Titel');
+      const opener = relist.getByRole('button', { name: 'KI-Verbrauch' });
+      if (width < 1024) await opener.tap();
+      else await opener.click();
+      const usage = page.getByRole('dialog', { name: 'KI-Verbrauch', exact: true });
+      await expect(usage.getByText('0 von 1000 Credits')).toBeVisible();
+      const parentEntries = await relist.evaluateHandle((overlay) => {
+        const surface = overlay.querySelector('[data-modal-surface]');
+        const entries: string[] = [];
+        for (const event of ['animationstart', 'transitionrun']) {
+          overlay.addEventListener(event, (e) => {
+            if (e.target === overlay || e.target === surface) entries.push(e.type);
+          });
+        }
+        return entries;
+      });
+      if (width < 1024) await usage.getByRole('button', { name: 'Dialog schließen' }).tap();
+      else await page.keyboard.press('Escape');
+      await expect(usage).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect(titleField).toHaveValue('Mein geänderter Titel');
+      await relist.evaluate(
+        () =>
+          new Promise<void>((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          ),
+      );
+      expect(await parentEntries.jsonValue()).toEqual([]);
+      await checkPage(page, errors);
+    });
+  });
+}
+
+test('übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlichung @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const title = 'Jacke mit Gebrauchsspuren';
+  const description = 'Kleines Loch am linken Ärmel.';
+  const errors = await prepareListing(page, { title, text: description, textState: 'loaded' });
+  let calls = 0;
+  await page.route('**/functions/v1/vinted-listing-ai', (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.action).toBe('rewrite');
+    expect(body.photos).toEqual([]);
+    expect(body.facts.description).toBe(description);
+    calls++;
+    return route.fulfill({
+      json: {
+        suggestion: {
+          title: 'Getragene Jacke',
+          description: 'Der linke Ärmel hat ein kleines Loch.',
+          category: '',
+          brand: '',
+          size: '',
+          color: '',
+          material: '',
+        },
+      },
+    });
+  });
+  await page.goto('/marketplaces/vinted/listings');
+  await page.getByRole('button', { name: title + ' relisten', exact: true }).click();
+  const editor = page.locator('app-vinted-listing-editor');
+  const action = editor.getByRole('button', { name: 'Titel und Beschreibung mit KI anpassen' });
+  expect(calls).toBe(0);
+  await action.click();
+  const preview = page.getByRole('dialog', { name: 'Titel und Beschreibung mit KI anpassen' });
+  await expect(preview.getByText('Getragene Jacke')).toBeVisible();
+  await expect(
+    editor.getByRole('textbox', { name: 'Titel', exact: true, includeHidden: true }),
+  ).toHaveValue(title);
+  await preview.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(editor.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
+    'Der linke Ärmel hat ein kleines Loch.',
+  );
+  expect(calls).toBe(1);
+  await checkPage(page, errors);
+});
+
 test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzögerten Veröffentlichung @marketplace-preview', async ({
   page,
 }) => {

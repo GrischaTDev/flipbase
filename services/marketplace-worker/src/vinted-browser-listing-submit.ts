@@ -1,4 +1,8 @@
 import type { Page } from 'playwright';
+import {
+  readVintedListingMeasurements,
+  vintedListingMeasurementsMatch,
+} from './vinted-browser-listing-extras.ts';
 import { deleteVintedListing } from './vinted-browser-listing-delete.ts';
 import { resolveVintedScarfCategory } from './vinted-browser-listing-category.ts';
 import { observeVintedListingCreation } from './vinted-browser-listing-save.ts';
@@ -209,6 +213,10 @@ export async function submitVintedListing(
       await check();
     }
     if (
+      !vintedListingMeasurementsMatch(
+        snapshot.content.attributes,
+        await readVintedListingMeasurements(page, true),
+      ) ||
       !vintedListingFormMatches(
         snapshot.content,
         snapshot.images,

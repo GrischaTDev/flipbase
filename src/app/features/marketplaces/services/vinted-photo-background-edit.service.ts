@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { readWebpChunks } from '../../image-optimizer/services/webp-metadata';
 import {
+  RELIST_ALIGNMENT_MESSAGE,
+  RELIST_CUTOUT_MESSAGE,
   AUTOMATIC_RELIST_MINIMUM_ALPHA_CLASS_RATIO,
   AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD,
   AUTOMATIC_RELIST_PHOTO_FRAME_COLOR,
@@ -21,7 +23,12 @@ interface BackgroundEditResponse {
 }
 
 type BackgroundEditSize = '1024x1536' | '1536x1024' | '1024x1024';
-type BackgroundEditRequest = { workspaceId: string; imageDataUrl: string } & (
+type BackgroundEditRequest = {
+  workspaceId: string;
+  imageDataUrl: string;
+  runId?: string;
+  retryId?: string;
+} & (
   | { action: 'extract-foreground'; size: BackgroundEditSize }
   | { action: 'generate-background'; size: BackgroundEditSize; backgroundPrompt: string }
   | {
@@ -48,6 +55,7 @@ const MAX_RESULT_BYTES = 15 * 1024 * 1024;
 const ERROR_MESSAGES = new Map([
   ['not_configured', 'Die OpenAI-Bildbearbeitung ist serverseitig noch nicht eingerichtet.'],
   ['mask_busy', 'Ein anderer Hintergrund wird gerade erstellt. Versuche es gleich erneut.'],
+  ['credit_limit', 'Deine KI-Credits für diesen Monat sind aufgebraucht.'],
   ['mask_limit', 'Das Limit für KI-Hintergründe ist vorübergehend erreicht.'],
   ['forbidden', 'Du hast keine Berechtigung, Fotos in diesem Arbeitsbereich zu bearbeiten.'],
   ['invalid_image', 'Das Foto oder die Markierung konnte nicht verarbeitet werden.'],
@@ -210,7 +218,7 @@ async function checkAutomaticCutout(cutout: Blob, signal?: AbortSignal): Promise
       if (alpha > AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD) opaque++;
       if (transparent >= minimumCount && opaque >= minimumCount) return;
     }
-    throw new Error('Der Artikel konnte nicht eindeutig erkannt werden. Du kannst ihn markieren.');
+    throw new Error(RELIST_CUTOUT_MESSAGE);
   } finally {
     bitmap.close();
   }
@@ -312,6 +320,8 @@ export class VintedPhotoBackgroundEditService {
     }
   }
 
+  // Nur nach einer lokal verworfenen Zuordnung einen neuen Anbieterentwurf anfordern.
+  private readonly retries = new Map<string, string>();
   async generateAutomatically(
     workspaceId: string,
     image: Blob,
@@ -319,6 +329,7 @@ export class VintedPhotoBackgroundEditService {
     signal?: AbortSignal,
     onBackgroundStart?: () => void,
     backgroundReference?: Blob,
+    runId = crypto.randomUUID(),
   ): Promise<File> {
     signal?.throwIfAborted();
     await assertAutomaticRelistPhotoSupport(signal);
@@ -326,25 +337,54 @@ export class VintedPhotoBackgroundEditService {
     const backgroundReferenceDataUrl = backgroundReference
       ? await this.prepareBackgroundReference(backgroundReference, signal)
       : undefined;
-    const cutout = await this.requestEdit(
-      { action: 'extract-foreground', workspaceId, ...request },
-      signal,
+    const signature = new Uint8Array(
+      await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(
+          JSON.stringify([
+            workspaceId,
+            request.imageDataUrl,
+            background,
+            backgroundReferenceDataUrl,
+          ]),
+        ),
+      ),
     );
-    await checkAutomaticCutout(cutout, signal);
-    signal?.throwIfAborted();
-    onBackgroundStart?.();
-    const scene = await this.requestEdit(
-      {
-        workspaceId,
-        backgroundPrompt: background,
-        ...request,
-        ...(backgroundReferenceDataUrl
-          ? { action: 'generate-series-background' as const, backgroundReferenceDataUrl }
-          : { action: 'generate-background' as const }),
-      },
-      signal,
-    );
-    return composeAutomaticRelistPhoto(image, cutout, scene, signal, frame);
+    const key = Array.from(signature, (n) => n.toString(16).padStart(2, '0')).join('');
+    const retryId = this.retries.get(key);
+    const fresh = retryId ? { retryId } : {};
+    try {
+      const cutout = await this.requestEdit(
+        { action: 'extract-foreground', workspaceId, runId, ...request, ...fresh },
+        signal,
+      );
+      await checkAutomaticCutout(cutout, signal);
+      signal?.throwIfAborted();
+      onBackgroundStart?.();
+      const scene = await this.requestEdit(
+        {
+          workspaceId,
+          backgroundPrompt: background,
+          runId,
+          ...fresh,
+          ...request,
+          ...(backgroundReferenceDataUrl
+            ? { action: 'generate-series-background' as const, backgroundReferenceDataUrl }
+            : { action: 'generate-background' as const }),
+        },
+        signal,
+      );
+      return await composeAutomaticRelistPhoto(image, cutout, scene, signal, frame);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        [RELIST_ALIGNMENT_MESSAGE, RELIST_CUTOUT_MESSAGE].includes(error.message)
+      ) {
+        if (this.retries.size >= 128) this.retries.delete(this.retries.keys().next().value!);
+        this.retries.set(key, crypto.randomUUID());
+      }
+      throw error;
+    }
   }
 
   async generate(

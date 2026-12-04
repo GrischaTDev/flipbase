@@ -10,6 +10,62 @@ import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import { collectVintedListingFormValues } from '../../src/vinted-listing-contracts.ts';
 
+const sweaterImages = [1, 2, 3].map((n) => ({
+  ...listingClaimFixture.snapshot.images[0]!,
+  id: String(n),
+  fileName: 'pullover.webp',
+  mimeType: 'image/webp' as const,
+  storagePath:
+    '20000000-0000-4000-8000-000000000001/12/20000000-0000-4000-8000-' +
+    String(n).padStart(12, '0') +
+    '.webp',
+}));
+
+const sweaterSnapshot = {
+  ...listingClaimFixture.snapshot,
+  content: {
+    ...listingClaimFixture.snapshot.content,
+    title: 'Nike Wollpullover',
+    description: 'Beiger Wollpullover in Größe S.',
+    categoryId: 1813,
+    categoryLabel: 'Pullover mit Rundhalsausschnitt',
+    brandId: 53,
+    brandLabel: 'Nike',
+    sizeId: 207,
+    sizeLabel: 'S',
+    priceCents: 2999,
+    colorIds: [4],
+    colorLabels: ['Beige'],
+    materialIds: [46],
+    materialLabels: ['Wolle'],
+  },
+  relistExternalId: '98765',
+  images: sweaterImages,
+  photoOptions: {
+    resize: null,
+    crops: {},
+    backgroundReplacements: Object.fromEntries(
+      sweaterImages.map((image) => [
+        image.id,
+        '20000000-0000-4000-8000-' + image.id.padStart(12, '0'),
+      ]),
+    ),
+  },
+};
+
+async function sweaterPhotoLoader(page: Page) {
+  const png = await page.evaluate(
+    () => document.createElement('canvas').toDataURL('image/png').split(',')[1]!,
+  );
+  return async (id: string) => ({
+    id,
+    fileName: 'pullover.webp',
+    mimeType: 'image/webp' as const,
+    bytes: new Uint8Array(123),
+    backgroundReplacementBytes: Buffer.from(png, 'base64'),
+  });
+}
+
 test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unklare Quellen stoppen', async () => {
   const browser = await chromium.launch();
   try {
@@ -29,7 +85,7 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
       const page = await context.newPage();
       const form = await createVintedListingFormFixture(
         { route: context.route.bind(context), goto: page.goto.bind(page) },
-        { publishing: true },
+        { publishing: true, measuredSweater: mode === 'staged' },
       );
       if (mode === 'delayed_confirmation')
         await context.route('**/items/456/edit', (route) => route.abort());
@@ -61,7 +117,11 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
       });
       await context.route('**/fixture/delete/98765', async (route) => {
         assert.equal(form.saves(), 0, 'Kein neues Inserat vor der Löschung');
-        assert.equal(form.uploads(), 1, 'Das vollständige Foto wurde vor der Löschung vorbereitet');
+        assert.equal(
+          form.uploads(),
+          mode === 'staged' ? 3 : 1,
+          'Alle Fotos wurden vor der Löschung vorbereitet',
+        );
         deletes++;
         removed =
           mode === 'delayed_confirmation' ||
@@ -97,7 +157,7 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
         '123',
         'publish',
         {
-          ...listingClaimFixture.snapshot,
+          ...(mode === 'staged' ? sweaterSnapshot : listingClaimFixture.snapshot),
           relistExternalId: '98765',
           ...(mode === 'staged'
             ? { relistStage: 'delete' as const }
@@ -107,12 +167,14 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
         },
         async () => undefined,
         async () => undefined,
-        async (id) => ({
-          id,
-          fileName: 'jacke.jpg',
-          mimeType: 'image/jpeg',
-          bytes: new Uint8Array(123),
-        }),
+        mode === 'staged'
+          ? await sweaterPhotoLoader(page)
+          : async (id) => ({
+              id,
+              fileName: 'jacke.jpg',
+              mimeType: 'image/jpeg',
+              bytes: new Uint8Array(123),
+            }),
         [5],
         { saveTimeoutMs: 500 },
       );
@@ -150,6 +212,89 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
               : 'failed',
       );
       await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Bestätigt den Nike-Wollpullover mit drei Fotos und den aktuellen Maßfeldern', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const form = await createVintedListingFormFixture(page, {
+      publishing: true,
+      measuredSweater: true,
+    });
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      { ...sweaterSnapshot, relistStage: 'publish' },
+      async () => undefined,
+      async () => undefined,
+      await sweaterPhotoLoader(page),
+      [5],
+      { saveTimeoutMs: 500 },
+    );
+    assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
+    if (result.outcome === 'confirmed') {
+      assert.equal(result.externalId, '456');
+      assert.equal(result.externalAccountId, '123');
+      assert.equal(result.providerState, 'active');
+    }
+    assert.equal(form.saves(), 1);
+    assert.equal(form.uploads(), 3);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Bestätigt eingetragene Pullovermaße nur bei Übereinstimmung im gespeicherten Inserat', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const changed of [false, true]) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+      });
+      if (changed) {
+        await page.addInitScript(() =>
+          document.addEventListener('DOMContentLoaded', () => {
+            if (location.pathname === '/items/456/edit')
+              document.querySelector<HTMLInputElement>('[name="measurement_length"]')!.value = '60';
+          }),
+        );
+      }
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        {
+          ...sweaterSnapshot,
+          content: {
+            ...sweaterSnapshot.content,
+            attributes: { text_shoulder_width: '46', text_height: '65' },
+          },
+          relistStage: 'publish',
+        },
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 500 },
+      );
+      assert.equal(
+        result.outcome,
+        changed ? 'outcome_unknown' : 'confirmed',
+        JSON.stringify(result),
+      );
+      if (result.outcome === 'outcome_unknown')
+        assert.equal(result.errorCode, 'provider_unconfirmed_saved_measurements');
+      assert.equal(form.saves(), 1);
     }
   } finally {
     await browser.close();

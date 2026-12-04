@@ -27,6 +27,7 @@ export async function createVintedListingFormFixture(
     brandChoicesDelayMs?: number;
     nativePackage?: boolean;
     modernControls?: boolean;
+    measuredSweater?: boolean;
   } = {},
 ) {
   let writes = 0,
@@ -53,7 +54,11 @@ export async function createVintedListingFormFixture(
   } as const;
   const brandQueries: string[] = [];
   const uploadedFileNames: string[] = [];
-  const listingTitle = options.splitScarfCategories ? 'Schal' : 'Jacke';
+  const listingTitle = options.measuredSweater
+    ? 'Nike Wollpullover'
+    : options.splitScarfCategories
+      ? 'Schal'
+      : 'Jacke';
   await page.route('**/*', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v2/users/current')
@@ -139,6 +144,7 @@ export async function createVintedListingFormFixture(
       ${options.publishing ? '<div data-testid="media-upload-grid"></div><input type="checkbox" id="ai_photo"><input type="checkbox" id="bump">' : ''}
       ${contentControls}
       ${selectionControls}
+      ${options.measuredSweater ? '<input id="measurement_width" name="measurement_width" type="number"><input name="measurement_length" type="text">' : ''}
       ${options.unknown ? '<input id="warranty_code" name="warranty_code">' : ''}
       <div hidden id="category-options">${
         options.splitScarfCategories
@@ -153,14 +159,14 @@ export async function createVintedListingFormFixture(
            <div role="radio" id="catalog-${scarf}" data-parent="catalog-${accessories}" hidden aria-checked="false"><div class="web_ui__Cell__title">Tücher &amp; Schals</div></div>`,
               )
               .join('')
-          : `<button type="button" id="catalog-5">Herren</button>${options.categoryLoadingDelayMs ? '<div id="category-previous-leaves"><div role="radio" id="catalog-999" aria-checked="false">Vorherige Kategorie</div></div>' : ''}<div hidden id="category-leaves"><div role="radio" id="catalog-1223" aria-checked="false"><div class="web_ui__Cell__title">Bomberjacken</div></div></div>`
+          : `<button type="button" id="catalog-5">Herren</button>${options.categoryLoadingDelayMs ? '<div id="category-previous-leaves"><div role="radio" id="catalog-999" aria-checked="false">Vorherige Kategorie</div></div>' : ''}<div hidden id="category-leaves"><div role="radio" id="catalog-${options.measuredSweater ? 1813 : 1223}" aria-checked="false"><div class="web_ui__Cell__title">${options.measuredSweater ? 'Pullover mit Rundhalsausschnitt' : 'Bomberjacken'}</div></div></div>`
       }</div>
-      <div hidden id="brand-options"><div id="brand-popular"><div role="radio" id="empty-brand" aria-label="Keine Marke" aria-checked="false">Keine Marke</div></div>
+      <div hidden id="brand-options"><div id="brand-popular">${options.measuredSweater ? '<div role="radio" id="brand-53" aria-label="Nike" aria-checked="false">Nike</div>' : ''}<div role="radio" id="empty-brand" aria-label="Keine Marke" aria-checked="false">Keine Marke</div></div>
       ${options.brandSearch ? `<input id="brand-search-input" data-testid="brand-search--input" placeholder="Marke suchen"><div id="brand-results" hidden><div role="radio" id="brand-317425" aria-label="Jako-o" aria-checked="false">Jako-o</div>${options.brandSearch === 'custom_only' ? '' : `<div role="radio" id="brand-254956" aria-label="${options.brandSearch === 'wrong_label' ? 'Falsche Marke' : 'Jako'}" aria-checked="false">Jako</div>`}<div role="radio" id="custom-select-brand-radio" aria-checked="false">Jako als Markenname nutzen</div></div>` : ''}</div>
-      <div hidden id="size-options"><div role="checkbox" data-testid="size-group-14-grid-option-208" aria-label="M" aria-checked="false" aria-disabled="${options.disabledSize ? 'true' : 'false'}">M</div><div role="checkbox" data-testid="size-group-14-grid-option-209" aria-label="L" aria-checked="false">L</div></div>
+      <div hidden id="size-options">${options.measuredSweater ? '<div role="checkbox" data-testid="size-group-14-grid-option-207" aria-label="S" aria-checked="false">S</div>' : ''}<div role="checkbox" data-testid="size-group-14-grid-option-208" aria-label="M" aria-checked="false" aria-disabled="${options.disabledSize ? 'true' : 'false'}">M</div><div role="checkbox" data-testid="size-group-14-grid-option-209" aria-label="L" aria-checked="false">L</div></div>
       <div hidden id="condition-options"><div role="radio" id="condition-2" aria-checked="false"><div data-testid="condition-2--title">Sehr gut</div></div></div>
-      <div hidden id="color-options">${options.colorGrid ? '<div role="checkbox" data-testid="filter-grid-option-3" aria-label="Grau" aria-checked="false"><div data-testid="color-3"><span>Grau</span></div></div>' : '<div role="checkbox" id="color-3" aria-checked="false"><div data-testid="color-3--title">Grau</div></div>'}</div>
-      <div hidden id="material-options"><div role="checkbox" id="material-149" aria-checked="false"><div data-testid="material-149--title">Acryl</div></div></div>
+      <div hidden id="color-options">${options.measuredSweater ? '<div role="checkbox" id="color-4" aria-checked="false"><div data-testid="color-4--title">Beige</div></div>' : ''}${options.colorGrid ? '<div role="checkbox" data-testid="filter-grid-option-3" aria-label="Grau" aria-checked="false"><div data-testid="color-3"><span>Grau</span></div></div>' : '<div role="checkbox" id="color-3" aria-checked="false"><div data-testid="color-3--title">Grau</div></div>'}</div>
+      <div hidden id="material-options">${options.measuredSweater ? '<div role="checkbox" id="material-46" aria-checked="false"><div data-testid="material-46--title">Wolle</div></div>' : ''}<div role="checkbox" id="material-149" aria-checked="false"><div data-testid="material-149--title">Acryl</div></div></div>
       ${[2, 3]
         .map((id) =>
           options.nativePackage

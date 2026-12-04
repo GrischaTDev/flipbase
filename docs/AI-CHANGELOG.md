@@ -6,6 +6,24 @@ Bei einem verbundenen Cloud-Konto mit verfügbarem Guthaben und hinterlegtem Ban
 
 Das Ziel ist ein fester Name (`wallet_payout`), keine freie Adresse. Es bleibt im Worker beim verbundenen Dialog und gelangt nicht in den gespeicherten Auftrag; deshalb ist keine Datenbankänderung nötig. Scheitert nur der Seitenwechsel, bleibt die Sitzung auf der Vinted-Startseite nutzbar. Ein älterer Worker ignoriert das Ziel und öffnet die normale Sitzung. Umgesetzt ist damit Stufe 2a aus `docs/implementation/vinted-wallet-balance-plan.md`; die direkte Auszahlung aus Flipbase (2b) und lokale Konten bleiben offen.
 
+## 2026-12-04 - Juna - KI-Verbrauch und Textvorschläge im Relist prüfen
+
+Der öffentliche Einstieg für die Inserate-KI fehlte nach dem Web-Release. Bereits die Browser-Vorabfrage scheiterte mit HTTP 500, bevor die Funktion den Verbrauch lesen oder einen Vorschlag erstellen konnte. Die Betriebsanleitung enthält jetzt die öffentliche Funktionsprüfung für beide KI-Endpunkte.
+
+Beim Schließen des Verbrauchsdialogs starteten zwei Einblendeffekte des darunterliegenden Relist-Editors erneut. Die Einblendung beginnt jetzt beim Einfügen eines Dialogs. Der Browsertest prüft den Rückfokus und den Erhalt eines geänderten Titels bei Touchbedienung und beim Schließen mit Escape.
+
+## 2026-12-04 - Juna - Breite und Länge bei Vinted-Relists erkennen
+
+Das Vinted-Formular für Pullover verwendete neue Feldnamen für Breite und Länge. Selbst leere, freiwillige Maßfelder stoppten den Relist bei der Vorbereitung. Flipbase erkennt beide Namensvarianten für alle Kategorien, liest vorhandene Maße mit und prüft sie vor dem Löschen des Originals sowie beim Bestätigen des neuen Inserats. Der Browsertest bildet den gemeldeten Pullover mit drei Fotos und hinterlegten Hintergründen nach.
+
+Bei der Freigabe fiel ein bestehender Test für den Fehlerschritt beim Profilabruf auf. Eine parallele Anfrage konnte die nach Aufrufreihenfolge vorbereitete Statusantwort verbrauchen. Der Test ordnet die Antworten nun den beiden Sync-Endpunkten zu. Die zusätzliche Anfrage hat den CI-Fehler lokal reproduziert und mit der Korrektur bestanden.
+
+## 2026-12-04 - Juna - KI-Vorschläge und Monatskontingent für Vinted-Inserate
+
+Neue Inserate und Entwürfe erhalten Vorschläge aus bis zu fünf Originalfotos. Beim Relisten kann der vorhandene Text umformuliert werden. Vorschläge werden im Editor geprüft und übernommen. Fehlgeschlagene Serienfotos lassen sich einzeln wiederholen.
+
+Flipbase reserviert vor jedem neuen OpenAI-Aufruf für diese Aktionen persönliche Beta-Credits und erfasst die zurückgemeldeten Tokens, die Anfragekennung und die geschätzten USD-Kosten. Der Editor zeigt Monatsverbrauch und die geschätzten Kosten je Aktion. Die Schritte einer Fotoserie werden zusammengezählt. Frühere Bildaufrufe ohne Verbrauchsdaten bleiben unbeziffert.
+
 ## 2026-12-04 - Juna - Vinted-Geldbeutel je Konto anzeigen
 
 Wer mehrere Vinted-Konten pflegt, sieht in der Vinted-Übersicht jetzt je Konto das verfügbare Guthaben und den ausstehenden Betrag, bei mehreren Konten zusätzlich die Summe. Grundlage ist eine Live-Messung am eigenen Konto: Vinteds Geldbeutelseite liest beide Beträge aus `GET /api/v2/wallet/invoices/current`.

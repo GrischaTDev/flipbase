@@ -1401,38 +1401,31 @@ html:not(.dark) select.linear-input {
 }
 
 /* Animationen */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes modalCardPop {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
 .animate-fade-in {
-  animation: fadeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* Ein Dialog darf nicht in der Ebene einer übergeordneten Animation bleiben. */
-.animate-fade-in:has([appModalDialog]),
-.animate-modal-card:has([appModalDialog]) {
-  animation: none;
+  transition: opacity 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .animate-modal-card {
-  animation: modalCardPop 0.25s cubic-bezier(0.19, 0.91, 0.38, 1) forwards;
+  transition:
+    opacity 0.25s cubic-bezier(0.19, 0.91, 0.38, 1),
+    transform 0.25s cubic-bezier(0.19, 0.91, 0.38, 1);
+}
+
+@starting-style {
+  .animate-fade-in,
+  .animate-modal-card {
+    opacity: 0;
+  }
+
+  .animate-modal-card {
+    transform: scale(0.97) translateY(4px);
+  }
+}
+
+/* Ein Unterdialog benötigt auch während des Einblendens den ganzen Viewport. */
+.animate-fade-in:has([appModalDialog]),
+.animate-modal-card:has([appModalDialog]) {
+  transition: none;
 }
 
 @keyframes fbPopoverIn {

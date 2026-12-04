@@ -1,3 +1,4 @@
+import { RELIST_ALIGNMENT_MESSAGE } from '../models/automatic-relist-photo-frame';
 import type { OpenCV } from '@opencvjs/worker';
 
 export type RelistOpenCv = typeof OpenCV;
@@ -28,7 +29,7 @@ export function useCvObjects<T>(work: (keep: KeepCvObject) => T): T {
 }
 
 export function automaticRelistAlignmentError(): Error {
-  return new Error('Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.');
+  return new Error(RELIST_ALIGNMENT_MESSAGE);
 }
 
 interface Keypoint {
