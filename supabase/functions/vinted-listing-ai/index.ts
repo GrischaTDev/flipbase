@@ -106,7 +106,7 @@ Deno.serve(async (request) => {
     }
     const payload = await response.json();
     await recordListingUsage(admin, id, false, response, payload.usage);
-    return reply({ suggestion: parseSuggestionResult(payload) });
+    return reply({ suggestion: parseSuggestionResult(payload, input) });
   } catch (error) {
     if (error instanceof ListingCreditError)
       return reply(

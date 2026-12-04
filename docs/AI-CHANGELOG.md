@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - Vinted-Inseratstexte mit Artikelmerkmalen und Hashtags aufbauen
+
+Die Inserate-KI liefert einzelne Textbausteine. Flipbase setzt daraus Marke, Artikelart, Zielgruppe, Farbe und Inseratsgröße zusammen und hängt passende Suchbegriffe an. Unterschiede zwischen Etikett und Passform gehören in die Beschreibung. Der Emoji-Detailblock übernimmt vorhandene Angaben zu Größe, Farbe, Material und Zustand. Am Schluss stehen 20 bis 30 unterschiedliche, artikelbezogene Hashtags. Ein Live-Ranking der Vinted-Suchbegriffe ist nicht angebunden.
+
+Beim Hintergrundwechsel verarbeitet die Serie die Originale nacheinander. Die Wiederholung eines abgelehnten Fotos behält die Titelbildreferenz und die fertigen Ergebnisse. Eine verworfene Zuordnung löst beim erneuten Versuch eine neue Generierung für das betroffene Foto aus.
+
 ## 2026-12-04 - Juna - Marketplace-Auslieferung übernimmt grüne PR-Prüfungen
 
 Jede Auslieferung mit Worker-Änderungen brauchte 19 bis 25 Minuten. Davon entfielen rund 15 Minuten auf einen Schritt vor dem Veröffentlichen der Abbilder, der alle 221 nativen Worker-Browsertests und die Erweiterungsprüfung vollständig wiederholte. Das geschah auch dann, wenn der Hauptzweiglauf die PR-Prüfungen für denselben Dateibaum bereits übernommen hatte; bei PR #779 war der ausgelieferte Stand Datei für Datei mit dem geprüften PR-Stand identisch.
