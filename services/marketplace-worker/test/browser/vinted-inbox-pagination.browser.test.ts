@@ -38,6 +38,14 @@ test('beendet das Postfach nach 80 Gesprächen trotz fortlaufend wachsender Seit
         return route.fulfill({ json: { items: [], pagination: { total_pages: 1 } } });
       if (url.pathname === '/api/v2/feedbacks')
         return route.fulfill({ json: { user_feedbacks: [], pagination: { total_pages: 1 } } });
+      if (url.pathname === '/api/v2/wallet/invoices/current')
+        return route.fulfill({
+          json: {
+            balance: { amount: '12.5', currency_code: 'EUR' },
+            pending_balance: { amount: '115.0', currency_code: 'EUR' },
+            has_bank_account: true,
+          },
+        });
       throw new Error('Unerwartete Testanfrage');
     });
     await page.goto('https://www.vinted.de/');
@@ -47,6 +55,8 @@ test('beendet das Postfach nach 80 Gesprächen trotz fortlaufend wachsender Seit
     assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 80);
     assert.equal(snapshot.areas.messages.failure, undefined);
     assert.equal(snapshot.areas.sales.failure, undefined);
+    assert.equal(snapshot.wallet?.availableCents, 1250);
+    assert.equal(snapshot.wallet?.pendingCents, 11500);
   } finally {
     await browser.close();
   }

@@ -1,4 +1,5 @@
 import { parseVintedTransferSource } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
+import { isVintedWalletBalance } from './vinted-wallet-balance.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import { parseVintedListingDeleteResult } from './vinted-browser-listing-delete.ts';
 import type { VintedListingPriceUnconfirmedReason } from './vinted-browser-listing-price.ts';
@@ -1461,6 +1462,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
           'publicationFieldNames',
           'sellingCategories',
           'categoryFields',
+          'wallet',
         ].includes(key),
     ) ||
     !Array.isArray(snapshot.entries) ||
@@ -1468,6 +1470,8 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
   )
     throw new Error('Ungültiger Kontoabruf');
   identity(snapshot.identity);
+  if (snapshot.wallet !== undefined && !isVintedWalletBalance(snapshot.wallet))
+    throw new Error('Ungültiger Kontoabruf');
   if (snapshot.inboxEvents !== undefined) {
     const batch = commandRecord(snapshot.inboxEvents);
     if (

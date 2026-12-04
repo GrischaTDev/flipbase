@@ -602,3 +602,51 @@ test('freshSellingTreeAccountId returns the confirmed account id only when the s
     assert.equal(await writer.freshSellingTreeAccountId(scope, sessionId, now), expected);
   }
 });
+
+test('stores the wallet beside the account import and never inside its contract', async () => {
+  const wallet = {
+    availableCents: 1250,
+    pendingCents: 11500,
+    currency: 'EUR',
+    hasBankAccount: true,
+    observedAt: snapshot.observedAt,
+  };
+  for (const walletStatus of [204, 500]) {
+    const writes: { path: string; body: Record<string, unknown> }[] = [];
+    const writer = new SupabaseVintedImportWriter({
+      url: 'https://db.example.test',
+      publishableKey: 'public',
+      serviceRoleKey: 'server',
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith('marketplace_browser_session_check'))
+          return Response.json({
+            active: true,
+            id: sessionId,
+            workspaceId: scope.workspaceId,
+            connectionId: scope.connectionId,
+          });
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        writes.push({ path, body });
+        return path.endsWith('marketplace_save_vinted_wallet_balance')
+          ? new Response(null, { status: walletStatus })
+          : Response.json(counts);
+      },
+    });
+    // Ein Speicherfehler beim Geldbeutel nimmt den bestätigten Abgleich nicht zurück.
+    assert.deepEqual(await writer.write(scope, sessionId, { ...snapshot, wallet }), counts);
+    assert.equal(writes.length, 2);
+    assert.deepEqual(writes[0]?.body.p_snapshot, snapshot);
+    assert.equal(writes[1]?.path.endsWith('marketplace_save_vinted_wallet_balance'), true);
+    assert.deepEqual(writes[1]?.body, {
+      p_workspace_id: scope.workspaceId,
+      p_connection_id: scope.connectionId,
+      p_external_account_id: '123',
+      p_observed_at: snapshot.observedAt,
+      p_available_cents: 1250,
+      p_pending_cents: 11500,
+      p_currency: 'EUR',
+      p_has_bank_account: true,
+    });
+  }
+});

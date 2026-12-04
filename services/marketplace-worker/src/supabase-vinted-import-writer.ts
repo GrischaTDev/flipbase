@@ -281,7 +281,7 @@ export class SupabaseVintedImportWriter {
     snapshot: VintedAccountImport,
   ): Promise<Record<'profile' | 'publication' | 'conversation' | 'message' | 'sale', number>> {
     await this.assertActive(scope, sessionId);
-    const { sellingCategories, categoryFields, ...accountSnapshot } = snapshot;
+    const { sellingCategories, categoryFields, wallet, ...accountSnapshot } = snapshot;
     const categories =
       sellingCategories === undefined ? undefined : parseVintedSellingTree(sellingCategories);
     // Zugriff, Identität, Einträge und Abrufstände werden in derselben Transaktion geprüft.
@@ -396,6 +396,33 @@ export class SupabaseVintedImportWriter {
         if (!response.ok) throw new Error('Vinted-Auswahlwerte konnten nicht gespeichert werden');
       } catch {
         process.stderr.write('Vinted-Auswahlwerte konnten nicht gespeichert werden!\n');
+      }
+    }
+    if (wallet) {
+      // Der Geldbeutel ist ergänzend: ein Fehler darf den bestätigten Kontoabgleich nicht zurücknehmen.
+      try {
+        await this.assertActive(scope, sessionId);
+        const response = await this.request(
+          new URL('/rest/v1/rpc/marketplace_save_vinted_wallet_balance', this.baseUrl),
+          {
+            method: 'POST',
+            headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              p_workspace_id: scope.workspaceId,
+              p_connection_id: scope.connectionId,
+              p_external_account_id: snapshot.identity.id,
+              p_observed_at: wallet.observedAt,
+              p_available_cents: wallet.availableCents,
+              p_pending_cents: wallet.pendingCents,
+              p_currency: wallet.currency,
+              p_has_bank_account: wallet.hasBankAccount,
+            }),
+            signal: AbortSignal.timeout(10000),
+          },
+        );
+        if (!response.ok) throw new Error('Vinted-Geldbeutel konnte nicht gespeichert werden');
+      } catch {
+        process.stderr.write('Vinted-Geldbeutel konnte nicht gespeichert werden!\n');
       }
     }
     return counts;

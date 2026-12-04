@@ -36,6 +36,11 @@ import {
   isVintedConversationSaleTransaction,
   vintedConversationSaleRead,
 } from './vinted-conversation-sale-read.ts';
+import {
+  parseVintedWalletBalance,
+  vintedWalletBalancePath,
+  type VintedWalletBalance,
+} from './vinted-wallet-balance.ts';
 
 export type VintedImportKind = 'profile' | 'publication' | 'conversation' | 'message' | 'sale';
 
@@ -72,6 +77,8 @@ export interface VintedAccountImport {
   sourceReadFailures?: VintedSourceReadFailure[];
   inboxEvents?: MarketplaceInboxEventBatch & { readonly version: 1 };
   favoriteEvents?: VintedFavoriteEvent[];
+  /** Fehlt, wenn der Geldbeutel nicht gelesen wurde; kein Abrufbereich, damit er den Abgleich nie bremst. */
+  wallet?: VintedWalletBalance;
 }
 
 /**
@@ -1120,6 +1127,26 @@ async function vintedJson(
   return result;
 }
 
+/**
+ * Liest den Geldbeutel als letzten Abruf und getrennt vom Abrufkontext: Ein Fehler hier
+ * sperrt keine weiteren Abrufe, pausiert keinen Zeitplan und bricht den Abgleich nicht ab.
+ */
+async function readVintedWallet(
+  page: Page,
+  reads: SourceReadContext,
+  observedAt: string,
+): Promise<VintedWalletBalance | null> {
+  if (reads.blocked) return null;
+  // Eine abgelaufene Sitzungsfreigabe beendet den Abgleich wie bei jedem anderen Abruf.
+  await atImportStage('profile', reads.authorize);
+  reads.count++;
+  try {
+    return parseVintedWalletBalance(await vintedJson(page, vintedWalletBalancePath), observedAt);
+  } catch {
+    return null;
+  }
+}
+
 async function pages(
   page: Page,
   path: (number: number) => string,
@@ -1736,6 +1763,7 @@ export async function readVintedAccountImport(
         reads,
       );
   areas.feedback = feedbacks.result;
+  const wallet = requestedConversation ? null : await readVintedWallet(page, reads, observedAt);
   return atImportStage('parse', async () => {
     await onStage?.('sales');
     const snapshot = parseVintedAccountImport(
@@ -1778,6 +1806,7 @@ export async function readVintedAccountImport(
           eventBatches.every((batch) => batch.complete),
         coveredConversationIds: eventBatches.flatMap((batch) => batch.coveredConversationIds),
       },
+      ...(wallet ? { wallet } : {}),
       sourceRequestCount: reads.count,
       ...(reads.browserFailures.length ? { browserReadFailures: reads.browserFailures } : {}),
       ...(reads.sourceFailures.length ? { sourceReadFailures: reads.sourceFailures } : {}),
