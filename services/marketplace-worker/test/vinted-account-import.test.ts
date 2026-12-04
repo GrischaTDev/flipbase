@@ -1845,7 +1845,7 @@ test('retries a read once after navigation destroys its execution context', asyn
     authorizations++;
   });
   assert.equal(snapshot.identity.id, '123');
-  assert.equal(snapshot.sourceRequestCount, 5);
+  assert.equal(snapshot.sourceRequestCount, 6); // inklusive Geldbeutel
   assert.equal(loadWaits, 1);
   assert.ok(authorizations >= 6);
 });
@@ -1953,7 +1953,7 @@ test('erneuert eine vorhandene Sitzung nach initialer 401 ohne erneute Zugangsda
   });
   assert.equal(snapshot.identity.id, '123');
   assert.equal(profileReads, 2);
-  assert.equal(snapshot.sourceRequestCount, 5);
+  assert.equal(snapshot.sourceRequestCount, 6); // inklusive Geldbeutel
 });
 
 test('failed session reloads preserve only a fixed browser diagnosis without another read', async () => {
@@ -2323,7 +2323,7 @@ test('nutzt eine bereits geöffnete Vinted-Seite und liest das Profil nur einmal
   const result = await readVintedAccountImport(page, async () => undefined);
   assert.equal(result.identity.id, '123');
   assert.equal(navigations, 0);
-  assert.equal(requests, 4);
+  assert.equal(requests, 5); // inklusive Geldbeutel
 });
 
 test('unveränderte gelesene Gespräche bleiben aus dem Cache erhalten', async (t) => {
@@ -2358,7 +2358,7 @@ test('unveränderte gelesene Gespräche bleiben aus dem Cache erhalten', async (
       occurredAt: '2026-09-28T09:20:00Z',
     },
   ]);
-  assert.equal(requested.length, 4);
+  assert.equal(requested.length, 5); // inklusive Geldbeutel
   assert.equal(
     result.entries.find((entry) => entry.kind === 'conversation')?.body['text'],
     'Vollständige letzte Nachricht',
@@ -3085,7 +3085,7 @@ test('zwanzig volle Gesprächsseiten bleiben ohne belegtes Listenende ein Teilst
     failure: 'invalid_response',
   });
   assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 400);
-  assert.equal(snapshot.sourceRequestCount, 23);
+  assert.equal(snapshot.sourceRequestCount, 24); // inklusive Geldbeutel
 });
 
 test('wardrobe import enriches missing creation dates from the matching item page', async () => {

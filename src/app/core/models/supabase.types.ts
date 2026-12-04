@@ -6270,6 +6270,53 @@ export type Database = {
           },
         ]
       }
+      marketplace_wallet_balances: {
+        Row: {
+          available_cents: number
+          connection_id: string
+          currency: string
+          external_account_id: string
+          has_bank_account: boolean
+          id: number
+          observed_at: string
+          pending_cents: number
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          available_cents: number
+          connection_id: string
+          currency: string
+          external_account_id: string
+          has_bank_account: boolean
+          id?: never
+          observed_at: string
+          pending_cents: number
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          available_cents?: number
+          connection_id?: string
+          currency?: string
+          external_account_id?: string
+          has_bank_account?: boolean
+          id?: never
+          observed_at?: string
+          pending_cents?: number
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_wallet_balances_workspace_id_connection_id_fkey"
+            columns: ["workspace_id", "connection_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_connections"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
       marketplace_worker_runtime: {
         Row: {
           broker_capacity: number
@@ -14191,6 +14238,19 @@ export type Database = {
           p_connection_id: string
           p_external_account_id: string
           p_observed_at: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
+      marketplace_save_vinted_wallet_balance: {
+        Args: {
+          p_available_cents: number
+          p_connection_id: string
+          p_currency: string
+          p_external_account_id: string
+          p_has_bank_account: boolean
+          p_observed_at: string
+          p_pending_cents: number
           p_workspace_id: string
         }
         Returns: undefined

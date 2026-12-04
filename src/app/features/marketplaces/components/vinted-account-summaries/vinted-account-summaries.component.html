@@ -1,3 +1,24 @@
+@for (total of walletTotals(); track total.currency) {
+  <app-card variant="overview" padding="none" class="mb-4 block">
+    <section
+      [attr.aria-label]="'Vinted-Geldbeutel aller Konten (' + total.currency + ')'"
+      class="grid grid-cols-2 divide-x divide-fb-line"
+    >
+      <app-summary-metric
+        data-wallet-total-available
+        label="Guthaben gesamt"
+        [icon]="walletIcon"
+        [value]="(total.availableCents / 100 | currency: total.currency) ?? ''"
+      />
+      <app-summary-metric
+        data-wallet-total-pending
+        label="Ausstehend gesamt"
+        [icon]="pendingIcon"
+        [value]="(total.pendingCents / 100 | currency: total.currency) ?? ''"
+      />
+    </section>
+  </app-card>
+}
 <div class="grid min-w-0 gap-4" [class.lg:grid-cols-2]="!showReviews()">
   @for (tile of previews.tiles(); track tile.connection.connectionId) {
     @let accountLabel = labels().get(tile.connection.connectionId) ?? tile.connection.displayName;
@@ -59,6 +80,9 @@
                   <span aria-hidden="true"> · </span>
                   {{ preview.saleCount }} {{ preview.saleCount === 1 ? 'Verkauf' : 'Verkäufe' }}
                 </p>
+              }
+              @if (walletBalances().get(tile.connection.connectionId); as wallet) {
+                <app-vinted-wallet-balance class="mt-1" [balance]="wallet" />
               }
             </div>
           </div>

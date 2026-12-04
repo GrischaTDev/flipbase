@@ -15,6 +15,8 @@ import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedRatingComponent } from '../vinted-rating/vinted-rating.component';
 import { VintedAccountSummariesComponent } from '../vinted-account-summaries/vinted-account-summaries.component';
+import { VintedWalletBalanceComponent } from '../vinted-wallet-balance/vinted-wallet-balance.component';
+import { VintedWalletBalanceStore } from '../../services/vinted-wallet-balance.store';
 import { createVintedAccountList } from '../../services/vinted-addressed-list';
 import { vintedAccountEntryKey } from '../../models/vinted-account-list';
 import { vintedPublicationBadge } from '../../models/vinted-publication-state';
@@ -73,7 +75,9 @@ function latestEntries(entries: readonly MarketplaceEntry[]): readonly Marketpla
     ProductThumbnailComponent,
     VintedRatingComponent,
     VintedAccountSummariesComponent,
+    VintedWalletBalanceComponent,
   ],
+  providers: [VintedWalletBalanceStore],
   templateUrl: './vinted-overview.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -90,6 +94,11 @@ export class VintedOverviewComponent {
   readonly entryKey = vintedAccountEntryKey;
   readonly publicationBadge = vintedPublicationBadge;
   readonly userIcon = LucideUser;
+  private readonly wallets = inject(VintedWalletBalanceStore);
+  readonly selectedWallet = computed(() => {
+    const connection = this.store.selectedConnection();
+    return connection ? this.wallets.balanceFor(connection.connectionId) : null;
+  });
   readonly sections = computed(() => {
     const allAccounts = this.showAllAccounts();
     const snapshot = this.store.snapshot();

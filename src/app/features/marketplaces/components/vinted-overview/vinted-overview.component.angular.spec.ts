@@ -16,7 +16,10 @@ import { MarketplaceAccountStore } from '../../services/marketplace-account.stor
 import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedListFirstPages } from '../../services/vinted-list-first-pages';
+import { SupabaseService } from '../../../../core/services/supabase.service';
+import { SummaryMetricComponent } from '../../../../shared/components/summary-metric/summary-metric.component';
 import { VintedRatingComponent } from '../vinted-rating/vinted-rating.component';
+import { VintedWalletBalanceComponent } from '../vinted-wallet-balance/vinted-wallet-balance.component';
 import { VintedOverviewComponent } from './vinted-overview.component';
 
 const scope = { workspaceId: 'workspace-1', connectionId: 'connection-1' };
@@ -59,6 +62,23 @@ describe('VintedOverviewComponent', () => {
     { ...scope, displayName: 'Konto A' },
     { ...otherScope, displayName: 'Konto B' },
   ]);
+  const wallet = (connectionId: string, available: number, pending: number) => ({
+    connection_id: connectionId,
+    available_cents: available,
+    pending_cents: pending,
+    currency: 'EUR',
+    has_bank_account: true,
+    observed_at: '2026-12-04T10:00:00.000Z',
+  });
+  let walletRows: unknown[] = [];
+  const walletQuery = {
+    select: () => walletQuery,
+    in: () => walletQuery,
+    then: (resolve: (value: unknown) => unknown) =>
+      Promise.resolve({ data: walletRows, error: null }).then(resolve),
+  };
+  const supabase = { client: { from: () => walletQuery } };
+  const selectedConnection = signal({ ...scope, displayName: 'Konto A' });
 
   beforeAll(async () => {
     resetBindings = await prepareMarketplaceRendering([
@@ -74,6 +94,14 @@ describe('VintedOverviewComponent', () => {
         path: 'src/app/features/marketplaces/components/vinted-rating/vinted-rating.component.ts',
       },
       {
+        type: SummaryMetricComponent,
+        path: 'src/app/shared/components/summary-metric/summary-metric.component.ts',
+      },
+      {
+        type: VintedWalletBalanceComponent,
+        path: 'src/app/features/marketplaces/components/vinted-wallet-balance/vinted-wallet-balance.component.ts',
+      },
+      {
         type: VintedOverviewComponent,
         path: 'src/app/features/marketplaces/components/vinted-overview/vinted-overview.component.ts',
       },
@@ -87,6 +115,7 @@ describe('VintedOverviewComponent', () => {
     localInboxUnavailable.set(false);
     localSalesUnavailable.set(false);
     showAllAccounts.set(false);
+    walletRows = [];
     readVintedList.mockReset();
     readAccountPreview.mockReset().mockImplementation(async (accountScope) => ({
       workspaceId: accountScope.workspaceId,
@@ -105,6 +134,7 @@ describe('VintedOverviewComponent', () => {
           useValue: { currentWorkspace: signal({ id: scope.workspaceId }) },
         },
         { provide: VintedAccountViewService, useValue: { showAllAccounts } },
+        { provide: SupabaseService, useValue: supabase },
         { provide: MarketplaceApiService, useValue: { readVintedList, readAccountPreview } },
         {
           provide: MarketplaceAccountStore,
@@ -114,6 +144,7 @@ describe('VintedOverviewComponent', () => {
             localSalesUnavailable,
             canManage: signal(true),
             connections,
+            selectedConnection,
             vintedListFirstPages: new VintedListFirstPages(),
             observeCombinedImports: () => () => undefined,
           },
@@ -121,6 +152,51 @@ describe('VintedOverviewComponent', () => {
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(VintedOverviewComponent);
+  });
+
+  async function settle() {
+    for (let pass = 0; pass < 3; pass++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      for (let step = 0; step < 8; step++) await Promise.resolve();
+    }
+    fixture.detectChanges();
+  }
+
+  it('zeigt Guthaben und ausstehenden Betrag des gewählten Kontos', async () => {
+    accountSnapshot.set(
+      snapshot({
+        profile: {
+          ...scope,
+          username: 'shop',
+          displayName: 'Mein Shop',
+          feedbackCount: null,
+          feedbackReputation: null,
+        },
+      }),
+    );
+    walletRows = [wallet(scope.connectionId, 1250, 11500)];
+    await settle();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[data-wallet-available]')?.textContent).toMatch(/12[.,]50/);
+    expect(element.querySelector('[data-wallet-pending]')?.textContent).toMatch(/115[.,]00/);
+    expect(element.querySelector('[data-wallet-total-available]')).toBeNull();
+  });
+
+  it('zeigt bei allen Konten Geldbeutel je Karte und die Summe', async () => {
+    showAllAccounts.set(true);
+    readVintedList.mockResolvedValue({ ...emptyPage, filterCounts: {} });
+    walletRows = [
+      wallet(scope.connectionId, 1250, 11500),
+      wallet(otherScope.connectionId, 0, 4999),
+    ];
+    await settle();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelectorAll('[data-vinted-wallet]')).toHaveLength(2);
+    expect(element.querySelector('[data-wallet-total-available]')?.textContent).toMatch(/12[.,]50/);
+    expect(element.querySelector('[data-wallet-total-pending]')?.textContent).toMatch(/164[.,]99/);
+    const results = await axe.run(element, { runOnly: ['wcag2a', 'wcag2aa'] });
+    expect(results.violations).toEqual([]);
   });
 
   it('zeigt die Kontogesamtsummen und verlinkt Inserate und Verkäufe mit ihrem Namensbadge', async () => {

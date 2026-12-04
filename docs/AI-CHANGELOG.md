@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - Vinted-Geldbeutel je Konto anzeigen
+
+Wer mehrere Vinted-Konten pflegt, sieht in der Vinted-Übersicht jetzt je Konto das verfügbare Guthaben und den ausstehenden Betrag, bei mehreren Konten zusätzlich die Summe. Grundlage ist eine Live-Messung am eigenen Konto: Vinteds Geldbeutelseite liest beide Beträge aus `GET /api/v2/wallet/invoices/current`.
+
+Der Cloud-Abgleich liest diesen Stand als letzten Abruf und speichert nur Beträge in Cent, Währung und Bankkontohinweis in der neuen Tabelle `marketplace_wallet_balances`, nie Buchungen oder Bankdaten. Der Geldbeutel ist bewusst kein Abrufbereich: Ein abgelehnter Geldbeutelabruf pausiert keinen Zeitplan und bricht keinen Abgleich ab; der letzte Stand bleibt stehen. Lokale Konten (Erweiterung) und der Auszahlen-Knopf folgen getrennt. Plan, Messbefund und unabhängige Gegenprüfung stehen in `docs/implementation/vinted-wallet-balance-plan.md`.
+
 ## 2026-12-04 - Juna - Relist bei verlorener Vinted-Speicherantwort bestätigen
 
 Ein aktives Inserat blieb nach dem Relisten mit „Ergebnis unklar“ im Kleiderschrank. Die Antwort mit der neuen Artikelnummer fehlte. Nach Freigabe wurde die bereits eingelesene Anzeige der ursprünglichen Karte zugeordnet.

@@ -1,0 +1,17 @@
+<dl
+  data-vinted-wallet
+  class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-fb-text-secondary"
+>
+  <div class="flex gap-1">
+    <dt>Guthaben</dt>
+    <dd data-wallet-available class="font-semibold text-fb-text-primary">
+      {{ available() | currency: balance().currency }}
+    </dd>
+  </div>
+  <div class="flex gap-1">
+    <dt>Ausstehend</dt>
+    <dd data-wallet-pending class="font-semibold text-fb-text-primary">
+      {{ pending() | currency: balance().currency }}
+    </dd>
+  </div>
+</dl>
