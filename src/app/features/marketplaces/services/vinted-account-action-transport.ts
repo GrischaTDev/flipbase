@@ -141,6 +141,7 @@ export async function runVintedAccountAction(
   request: unknown,
   token: string,
   changed?: (action: VintedAccountAction) => void,
+  currentSessionToken?: () => Promise<string | null>,
 ): Promise<Response> {
   const kind = vintedAccountActionKind(path);
   const body = record(request);
@@ -202,19 +203,30 @@ export async function runVintedAccountAction(
   };
   // Ein einzelner Verbindungsaussetzer beendet das Warten nicht; der Auftrag läuft serverseitig weiter.
   let failedPolls = 0;
+  let statusToken = token;
+  const readStatus = () =>
+    post('/marketplace-browser/actions/status', { ...scope, actionId: action.id }, statusToken);
   while (pending(action)) {
     await new Promise<void>((resolve) => setTimeout(resolve, failedPolls ? 3000 : 1500));
     let status: Response | null;
     try {
-      status = await post(
-        '/marketplace-browser/actions/status',
-        { ...scope, actionId: action.id },
-        token,
-      );
+      status = await readStatus();
+      if (status.status === 401 && currentSessionToken) {
+        const renewed = await currentSessionToken();
+        const userId = subject(token);
+        if (renewed && renewed !== statusToken && userId && subject(renewed) === userId) {
+          statusToken = renewed;
+          status = await readStatus();
+        }
+      }
     } catch {
       status = null;
     }
     if (!status?.ok) {
+      if (status?.status === 401)
+        throw new Error(
+          'Prüfe Deine Flipbase-Anmeldung, um den gespeicherten Aktionsstatus zu laden.',
+        );
       const transient =
         !status || status.status >= 500 || status.status === 408 || status.status === 429;
       if (transient && ++failedPolls < statusPollAttempts) continue;

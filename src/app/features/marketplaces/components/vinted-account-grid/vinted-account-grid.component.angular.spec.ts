@@ -420,7 +420,7 @@ describe('Kompakte Vinted-Konten', () => {
     ).toEqual([
       'Testkonto A',
       'Verbindung',
-      'Benachrichtigungen',
+      'Benachrichtigungen für alle Vinted-Konten',
       'Kontoverwaltung',
       'Trennen und entfernen',
     ]);

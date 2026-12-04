@@ -501,7 +501,9 @@
         <app-vinted-message-send-settings [account]="account" />
       }
       <section aria-label="Benachrichtigungen">
-        <h3 class="mb-1 text-sm font-semibold text-fb-text-primary">Benachrichtigungen</h3>
+        <h3 class="mb-1 text-sm font-semibold text-fb-text-primary">
+          Benachrichtigungen für alle Vinted-Konten
+        </h3>
         <fieldset [disabled]="accounts.loading() || !accounts.canManage()">
           <app-vinted-favorite-settings [account]="account" />
           <app-vinted-message-settings [account]="account" />

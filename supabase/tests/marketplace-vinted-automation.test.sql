@@ -48,7 +48,10 @@ select is(public.marketplace_read_vinted_automation(pg_temp.workspace(), 'favori
 select is(public.marketplace_read_vinted_automation(pg_temp.workspace(), 'favorite_messages', false)->'legacyEnabledConnectionIds',
   jsonb_build_array(pg_temp.local_account()), 'Vor der Übernahme gelten nur die bestehenden Kontoregeln');
 select is(public.marketplace_read_listing_favorite_discount(pg_temp.workspace(), pg_temp.cloud_account(), '456')->>'enabled', 'false', 'Lesen aktiviert kein weiteres Konto');
-select lives_ok($$ select public.marketplace_save_vinted_automation(pg_temp.workspace(), 'favorite_messages', true, pg_temp.favorite_config(), 0) $$, 'Einmaliges Speichern aktiviert den Arbeitsbereich');
+reset role;
+\ir .generated/shared_vinted_automation.sql.inc
+set local role authenticated;
+select is(public.marketplace_read_vinted_automation(pg_temp.workspace(), 'favorite_messages')->'config', pg_temp.favorite_config(), 'Migration übernimmt Text und Rabatt der bisherigen aktiven Regel');
 select is(public.marketplace_read_vinted_automation(pg_temp.workspace(), 'favorite_messages')->>'legacy', 'false', 'Arbeitsbereich ist maßgeblich');
 select is(public.marketplace_read_vinted_automation(pg_temp.workspace(), 'favorite_messages')->>'version', '1', 'Gemeinsame Revision');
 select throws_ok($$ select public.marketplace_save_vinted_automation(pg_temp.workspace(), 'favorite_messages', false, pg_temp.favorite_config(), 0) $$,
@@ -100,6 +103,20 @@ select is(public.marketplace_read_favorite_messages(pg_temp.workspace(), pg_temp
 select is(public.marketplace_read_vinted_automation(pg_temp.workspace(), 'favorite_messages')->'events'->0->>'state', 'cancelled', 'Wartende Nachrichten werden beendet');
 select is(public.marketplace_read_listing_favorite_discount(pg_temp.workspace(), pg_temp.cloud_account(), '456')->>'discountPercent', '15', 'Individueller Rabatt bleibt gespeichert');
 reset role;
+
+-- Ein Konto verhandelte, ein anderes verschickte nur die Kaufnachricht.
+delete from public.marketplace_vinted_automation_settings where workspace_id = pg_temp.workspace() and automation = 'negotiation';
+update public.marketplace_negotiation_settings set enabled = (connection_id = pg_temp.local_account()),
+  config = case when connection_id = pg_temp.cloud_account()
+    then jsonb_set(pg_temp.negotiation_config(), '{messages,purchased}', '[{"templates":["Vielen Dank!"],"delaySeconds":10}]')
+    else public.marketplace_negotiation_default_config() end
+  where workspace_id = pg_temp.workspace();
+\ir .generated/shared_vinted_automation.sql.inc
+\ir .generated/shared_vinted_automation.sql.inc
+select is((select version from public.marketplace_vinted_automation_settings where workspace_id = pg_temp.workspace() and automation = 'favorite_messages'), 2::bigint, 'Erneute Übernahme bewahrt die gemeinsam ausgeschaltete Favoritenregel');
+select is((select count(*) from public.marketplace_negotiation_settings where workspace_id = pg_temp.workspace()
+  and enabled and (config->>'purchaseEnabled')::boolean and config#>>'{messages,purchased,0,templates,0}' = 'Vielen Dank!'),
+  3::bigint, 'Verhandlung und bisher getrennte Kaufnachricht gelten für alle freigegebenen Konten');
 
 select * from finish();
 rollback;

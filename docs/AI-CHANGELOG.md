@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - Aktionsstatus beim Relisten und Kartenbreite im Kleiderschrank
+
+Beim betroffenen Relist lief die Flipbase-Anmeldung während der Wartezeit ab. Der Browser fragte mit dem alten Token weiter. Der Server konnte das Inserat später einlesen, die Oberfläche legte aber keinen Relist-Auftrag an. Bei einer abgewiesenen Statusabfrage verwendet sie jetzt die erneuerte Sitzung desselben Nutzers und liest denselben Auftrag erneut.
+
+Die Mindestbreite der Karten ab Tabletgröße steigt von 224 auf 248 Pixel. Der Browsertest prüft die sechs Aktionen in einer Zeile und den Artikelrabatt in beiden Einzelkonten sowie in „Alle Konten“.
+
+Die Datenmigration übernimmt frühere Favoriten-, Verhandlungs- und Kaufnachrichtenregeln für den jeweiligen Arbeitsbereich. Bei mehreren aktiven Vorlagen übernimmt sie je Automatisierung die jüngste aktive. Bereits gemeinsam gespeicherte Einstellungen bleiben maßgeblich. Alle dafür freigegebenen Konten verwenden die Regel, auch später hinzugefügte. Im gemeldeten Arbeitsbereich wurde die Favoritenregel über die Oberfläche gespeichert und auf allen drei Konten bestätigt.
+
+Vinted-Benachrichtigungen werden einmal je Arbeitsbereich eingestellt, auch vor dem ersten Konto. Die Kontodialoge bearbeiten dieselbe Auswahl. Bei unterschiedlichen bisherigen Filtern bleibt eine ausgeschaltete Kategorie für alle Konten aus. Beim erneuten Aktivieren beginnt die Erfassung je Konto mit der passenden Zeitgrenze bzw. Favoritenbasis.
+
 ## 2026-12-03 - Juna - Responsive Breiten für Kleiderschrank und Feeds
 
 Normal ist etwas breiter, die volle Breite hat mehr Platz am Rand. Die frühere Wahl „Schmal“ fällt auf Normal zurück. Im Kleiderschrank kommen bei ausreichend Platz Spalten statt übergroßer Karten hinzu. Mehrere persönliche Vinted-Feeds ordnen sich in jeder Layoutbreite nebeneinander oder untereinander an. Die Einzelansicht und der separate Widescreen-Modus bleiben verfügbar.

@@ -6238,6 +6238,38 @@ export type Database = {
           },
         ]
       }
+      marketplace_vinted_notification_preferences: {
+        Row: {
+          id: number
+          preferences: Json
+          section: string
+          version: number
+          workspace_id: string
+        }
+        Insert: {
+          id?: never
+          preferences: Json
+          section: string
+          version?: number
+          workspace_id: string
+        }
+        Update: {
+          id?: never
+          preferences?: Json
+          section?: string
+          version?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_vinted_notification_preferences_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       marketplace_worker_runtime: {
         Row: {
           broker_capacity: number
@@ -12399,6 +12431,15 @@ export type Database = {
         Args: { p_worker_epoch: number; p_worker_id: string }
         Returns: number
       }
+      marketplace_apply_notification_preferences: {
+        Args: {
+          p_connection_id: string
+          p_preferences: Json
+          p_section: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       marketplace_apply_vinted_automation: {
         Args: {
           p_automation?: string
@@ -13894,6 +13935,10 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_read_vinted_notification_preferences: {
+        Args: { p_section: string; p_workspace_id: string }
+        Returns: Json
+      }
       marketplace_read_vinted_relisting_plans: {
         Args: { p_workspace_id: string }
         Returns: Json
@@ -14215,6 +14260,24 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: Json
+      }
+      marketplace_set_vinted_notification_preference: {
+        Args: {
+          p_category: string
+          p_enabled: boolean
+          p_expected_version: number
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      marketplace_share_notification_preferences: {
+        Args: {
+          p_patch: Json
+          p_section: string
+          p_source_connection_id?: string
+          p_workspace_id: string
+        }
+        Returns: undefined
       }
       marketplace_sync_authorization_valid: {
         Args: { p_user_id: string; p_workspace_id: string }

@@ -8,7 +8,7 @@ import type {
   FavoriteNotificationFeed,
   FavoriteNotificationSettings,
 } from '../models/marketplace-favorite-notifications';
-import type { AccountScope } from '../models/marketplace.models';
+import type { VintedNotificationScope } from '../models/marketplace-favorite-notifications';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 export class FavoriteNotificationApiError extends Error {
   constructor(readonly code: 'forbidden' | 'unavailable' | 'conflict' | 'request_failed') {
@@ -60,13 +60,18 @@ export class MarketplaceFavoriteNotificationApiService {
     if (!result || typeof result !== 'object' || !('ok' in result) || result.ok !== true)
       throw new MarketplaceResponseError();
   }
-  async readSettings(scope: AccountScope): Promise<FavoriteNotificationSettings> {
+  async readSettings(scope: VintedNotificationScope): Promise<FavoriteNotificationSettings> {
     return parseFavoriteNotificationSettings(
       response(
-        await this.client.rpc('marketplace_read_favorite_notification_settings', {
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
-        }),
+        scope.connectionId
+          ? await this.client.rpc('marketplace_read_favorite_notification_settings', {
+              p_workspace_id: scope.workspaceId,
+              p_connection_id: scope.connectionId,
+            })
+          : await this.client.rpc('marketplace_read_vinted_notification_preferences', {
+              p_workspace_id: scope.workspaceId,
+              p_section: 'favorites',
+            }),
       ),
       scope,
     );
@@ -77,12 +82,19 @@ export class MarketplaceFavoriteNotificationApiService {
   ): Promise<FavoriteNotificationSettings> {
     return parseFavoriteNotificationSettings(
       response(
-        await this.client.rpc('marketplace_set_favorite_notification_settings', {
-          p_workspace_id: settings.workspaceId,
-          p_connection_id: settings.connectionId,
-          p_enabled: enabled,
-          p_expected_version: settings.version,
-        }),
+        settings.connectionId
+          ? await this.client.rpc('marketplace_set_favorite_notification_settings', {
+              p_workspace_id: settings.workspaceId,
+              p_connection_id: settings.connectionId,
+              p_enabled: enabled,
+              p_expected_version: settings.version,
+            })
+          : await this.client.rpc('marketplace_set_vinted_notification_preference', {
+              p_workspace_id: settings.workspaceId,
+              p_category: 'favorites',
+              p_enabled: enabled,
+              p_expected_version: settings.version,
+            }),
       ),
       settings,
     );

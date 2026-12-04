@@ -94,7 +94,7 @@ describe('Kontoweise Favoriteneinstellung', () => {
     api.readSettings.mockRejectedValueOnce(new Error('Nicht verfügbar'));
     const fixture = await render();
     expect(fixture.componentInstance.settings()).toBeNull();
-    expect(fixture.nativeElement.querySelector('app-custom-checkbox')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[inert] app-custom-checkbox')).toBeTruthy();
     expect(fixture.nativeElement.textContent).toContain('Nicht verfügbar');
   });
   it('erhält den Schalter ohne neuen Abruf bei aktualisiertem Kontoobjekt', async () => {
