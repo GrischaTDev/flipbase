@@ -195,6 +195,17 @@
             class="pointer-events-auto max-h-24 overflow-auto overscroll-contain rounded-md border border-fb-critical-border bg-fb-critical-surface px-2.5 py-1 text-center text-xs whitespace-pre-line text-fb-critical shadow-sm"
             >{{ displayError() }}</span
           >
+          @if (allPhotos() && series.failures().size && !generating()) {
+            <div
+              class="pointer-events-auto flex max-h-24 flex-wrap justify-center gap-1 overflow-y-auto rounded-md bg-fb-surface"
+            >
+              @for (entry of series.failures(); track entry[0]) {
+                <app-button size="slim" [disabled]="busy()" (clicked)="generate(entry[0])"
+                  >{{ entry[1].label }} wiederholen</app-button
+                >
+              }
+            </div>
+          }
         </div>
       </div>
     </div>

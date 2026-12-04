@@ -2291,3 +2291,84 @@ test('zeigt eine laufende Veröffentlichung in der Entwurfsübersicht bis zur Be
   state.setOverviewDrafts([]);
   await expect(card).toHaveCount(0, { timeout: 15_000 });
 });
+
+test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @marketplace-preview', async ({
+  page,
+}) => {
+  const state = await mockDrafts(page, true);
+  await page.route('**/functions/v1/vinted-brand-search', (route) =>
+    route.fulfill({ json: { brands: [{ id: 254956, name: 'Jako' }] } }),
+  );
+  let requests = 0;
+  await page.route('**/functions/v1/vinted-listing-ai', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'usage')
+      return route.fulfill({
+        json: {
+          used: 2,
+          limit: 1000,
+          unknown: 0,
+          estimatedUsd: 0.0004,
+          prices: { rewrite: 1, details: 2, 'generate-background': 25 },
+          recent: [],
+        },
+      });
+    expect(body.action).toBe('details');
+    expect(body.photos[0]).toMatch(/^data:image\/jpeg;base64,/);
+    requests++;
+    return route.fulfill({
+      json: {
+        suggestion: {
+          title: 'Jeansjacke',
+          description: 'Blauer Denim mit Knöpfen.',
+          category: 'Jacken',
+          brand: 'Jako',
+          size: 'M',
+          color: 'Blau',
+          material: 'Baumwolle',
+        },
+      },
+    });
+  });
+  await page.goto('/marketplaces/vinted/listings/new');
+  const editor = page.locator('app-vinted-listing-editor');
+  const generate = editor.getByRole('button', { name: 'Details mit KI ergänzen' });
+  await expect(generate).toBeDisabled();
+  await editor
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'jacke.png', mimeType: 'image/png', buffer: state.pixel });
+  await editor.getByRole('combobox', { name: 'Zielkonto für diesen Entwurf' }).click();
+  await page.getByRole('option', { name: 'Testkonto A', exact: true }).click();
+  await generate.click();
+  const dialog = page.getByRole('dialog', { name: 'Details mit KI ergänzen' });
+  await expect(dialog.getByText('Jeansjacke')).toBeVisible();
+  await expect(dialog.getByText('Kleidung > Jacken')).toBeVisible();
+  await expect(dialog.getByText('M', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Jako', { exact: true })).toBeVisible();
+  await page.evaluate(axe.source);
+  expect(
+    (
+      await page.evaluate(() =>
+        (window as unknown as { axe: typeof axe }).axe.run('app-vinted-listing-ai'),
+      )
+    ).violations,
+  ).toEqual([]);
+  expect(requests).toBe(1);
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(editor.getByRole('textbox', { name: 'Titel', exact: false }).first()).toHaveValue(
+    'Jeansjacke',
+  );
+  await expect(
+    editor.getByRole('textbox', { name: 'Beschreibung', exact: false }).first(),
+  ).toHaveValue('Blauer Denim mit Knöpfen.');
+  await saveDraft(page);
+  expect(state.draft().content).toMatchObject({
+    categoryId: 2,
+    brandId: 254956,
+    sizeLabel: 'M',
+    colorLabels: ['Blau'],
+    materialLabels: ['Baumwolle'],
+  });
+  await editor.getByRole('button', { name: 'KI-Verbrauch' }).click();
+  await expect(page.getByText('2 von 1000 Credits')).toBeVisible();
+});

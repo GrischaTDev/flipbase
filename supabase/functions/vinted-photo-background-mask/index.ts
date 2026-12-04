@@ -1,4 +1,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
+import {
+  ListingCreditError,
+  recordListingUsage,
+  reserveListingCredits,
+} from '../_shared/listing-ai-credits.ts';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import {
   backgroundEditParameters,
@@ -54,7 +59,11 @@ export interface MaskDependencies {
   uploadMask(storagePath: string, bytes: Uint8Array): Promise<void>;
   downloadStoredMask(storagePath: string): Promise<Uint8Array>;
   generateMask(config: PhotoMaskProviderConfig, imageDataUrl: string): Promise<Uint8Array>;
-  editBackground(apiKey: string, input: BackgroundEditInput): Promise<Uint8Array>;
+  editBackground(
+    apiKey: string,
+    input: BackgroundEditInput,
+    charge: { id: string; userId: string; workspaceId: string; runId?: string },
+  ): Promise<Uint8Array>;
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -139,6 +148,17 @@ export function createMaskHandler(deps: MaskDependencies) {
       return respond({ error: 'authorization_unavailable' }, 503);
     }
 
+    const runId = body?.['runId'];
+    if (runId !== undefined && (typeof runId !== 'string' || !UUID.test(runId)))
+      return respond({ error: 'invalid_input' }, 400);
+    const retryId = body?.['retryId'];
+    if (
+      retryId !== undefined &&
+      (typeof retryId !== 'string' ||
+        !UUID.test(retryId) ||
+        (action !== 'extract-foreground' && action !== 'generate-background'))
+    )
+      return respond({ error: 'invalid_input' }, 400);
     let inputHash: string;
     let backgroundEdit: BackgroundEditInput | null = null;
     try {
@@ -160,6 +180,7 @@ export function createMaskHandler(deps: MaskDependencies) {
       inputHash = backgroundEdit
         ? await hashBackgroundEdit(backgroundEdit)
         : await sha256Hex(parseImageDataUri(imageDataUrl).bytes);
+      if (retryId) inputHash = await sha256Hex(new TextEncoder().encode(inputHash + retryId));
     } catch {
       return respond({ error: 'invalid_image' }, 400);
     }
@@ -208,7 +229,12 @@ export function createMaskHandler(deps: MaskDependencies) {
     let resultBytes: Uint8Array;
     try {
       resultBytes = backgroundEdit
-        ? await deps.editBackground(openAiKey, backgroundEdit)
+        ? await deps.editBackground(openAiKey, backgroundEdit, {
+            id: reservation.id,
+            runId,
+            userId,
+            workspaceId,
+          })
         : await deps.generateMask(provider!, imageDataUrl);
       if (!validOutput(resultBytes)) throw new Error('Ungueltiges Ergebnis-PNG.');
     } catch (error) {
@@ -216,7 +242,10 @@ export function createMaskHandler(deps: MaskDependencies) {
         error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
       let errorCode = timedOut ? 'provider_timeout' : 'provider_failed';
       let status = timedOut ? 504 : 502;
-      if (error instanceof UncertainForegroundError) {
+      if (error instanceof ListingCreditError) {
+        errorCode = error.code;
+        status = error.code === 'credit_limit' ? 429 : 503;
+      } else if (error instanceof UncertainForegroundError) {
         errorCode = 'foreground_uncertain';
         status = 422;
       } else if (error instanceof OpenAiBackgroundError) {
@@ -324,7 +353,20 @@ export function createProductionDependencies(): MaskDependencies {
       return new Uint8Array(await data.arrayBuffer());
     },
     generateMask: (config, imageDataUrl) => generateForegroundMask(config, imageDataUrl),
-    editBackground: generateEditedBackground,
+    async editBackground(key, input, charge) {
+      await reserveListingCredits(
+        admin,
+        charge.id,
+        charge.userId,
+        charge.workspaceId,
+        input.action,
+        OPENAI_BACKGROUND_MODEL,
+        charge.runId,
+      );
+      return generateEditedBackground(key, input, fetch, async (response, usage) => {
+        await recordListingUsage(admin, charge.id, true, response, usage);
+      });
+    },
   };
 }
 

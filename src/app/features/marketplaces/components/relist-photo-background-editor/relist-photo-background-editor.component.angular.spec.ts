@@ -132,3 +132,21 @@ it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie z
   expect(saved.map((photo) => photo.key)).toEqual(['0', '1', '2']);
   for (const [index, preview] of previews.entries()) expect(saved[index]!.file).toBe(preview);
 });
+
+it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async () => {
+  const { ui, click, generate, originals } = openEditor();
+  generate
+    .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
+    .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
+    .mockResolvedValueOnce(new Blob(['fertig']));
+  await click('Alle Fotos');
+  await click('Erstellen');
+  await click('Foto 3 wiederholen');
+  expect(generate.mock.calls.map((call) => call[1])).toEqual([
+    originals[1],
+    originals[2],
+    originals[2],
+  ]);
+  expect(ui.querySelector('[role="alert"]')?.textContent).toContain('Foto 2');
+  expect(ui.querySelector('[role="alert"]')?.textContent).not.toContain('Foto 3');
+});

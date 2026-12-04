@@ -3489,6 +3489,53 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await checkPage(page, errors);
 });
 
+test('übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlichung @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const title = 'Jacke mit Gebrauchsspuren';
+  const description = 'Kleines Loch am linken Ärmel.';
+  const errors = await prepareListing(page, { title, text: description, textState: 'loaded' });
+  let calls = 0;
+  await page.route('**/functions/v1/vinted-listing-ai', (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.action).toBe('rewrite');
+    expect(body.photos).toEqual([]);
+    expect(body.facts.description).toBe(description);
+    calls++;
+    return route.fulfill({
+      json: {
+        suggestion: {
+          title: 'Getragene Jacke',
+          description: 'Der linke Ärmel hat ein kleines Loch.',
+          category: '',
+          brand: '',
+          size: '',
+          color: '',
+          material: '',
+        },
+      },
+    });
+  });
+  await page.goto('/marketplaces/vinted/listings');
+  await page.getByRole('button', { name: title + ' relisten', exact: true }).click();
+  const editor = page.locator('app-vinted-listing-editor');
+  const action = editor.getByRole('button', { name: 'Titel und Beschreibung mit KI anpassen' });
+  expect(calls).toBe(0);
+  await action.click();
+  const preview = page.getByRole('dialog', { name: 'Titel und Beschreibung mit KI anpassen' });
+  await expect(preview.getByText('Getragene Jacke')).toBeVisible();
+  await expect(
+    editor.getByRole('textbox', { name: 'Titel', exact: true, includeHidden: true }),
+  ).toHaveValue(title);
+  await preview.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(editor.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
+    'Der linke Ärmel hat ein kleines Loch.',
+  );
+  expect(calls).toBe(1);
+  await checkPage(page, errors);
+});
+
 test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzögerten Veröffentlichung @marketplace-preview', async ({
   page,
 }) => {

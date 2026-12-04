@@ -36,3 +36,8 @@ export function fitAutomaticRelistPhoto(
     frameHeight: modelHeight,
   };
 }
+
+export const RELIST_ALIGNMENT_MESSAGE =
+  'Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.';
+export const RELIST_CUTOUT_MESSAGE =
+  'Der Artikel konnte nicht eindeutig erkannt werden. Du kannst ihn markieren.';

@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - KI-Vorschläge und Monatskontingent für Vinted-Inserate
+
+Neue Inserate und Entwürfe erhalten Vorschläge aus bis zu fünf Originalfotos. Beim Relisten kann der vorhandene Text umformuliert werden. Vorschläge werden im Editor geprüft und übernommen. Fehlgeschlagene Serienfotos lassen sich einzeln wiederholen.
+
+Flipbase reserviert vor jedem neuen OpenAI-Aufruf für diese Aktionen persönliche Beta-Credits und erfasst die zurückgemeldeten Tokens, die Anfragekennung und die geschätzten USD-Kosten. Der Editor zeigt Monatsverbrauch und die geschätzten Kosten je Aktion. Die Schritte einer Fotoserie werden zusammengezählt. Frühere Bildaufrufe ohne Verbrauchsdaten bleiben unbeziffert.
+
 ## 2026-12-04 - Juna - Vinted-Geldbeutel je Konto anzeigen
 
 Wer mehrere Vinted-Konten pflegt, sieht in der Vinted-Übersicht jetzt je Konto das verfügbare Guthaben und den ausstehenden Betrag, bei mehreren Konten zusätzlich die Summe. Grundlage ist eine Live-Messung am eigenen Konto: Vinteds Geldbeutelseite liest beide Beträge aus `GET /api/v2/wallet/invoices/current`.

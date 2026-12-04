@@ -313,8 +313,8 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 47);
-  assert.equal(selected.length, 28);
+  assert.equal(complete.selected.length, 48);
+  assert.equal(selected.length, 29);
   const completeKeys = new Set(keys(complete.selected));
   assert.ok(keys(selected).every((key) => completeKeys.has(key)));
   assert.ok(selected.some(([, title]) => title.includes('Großansicht behält den Tastaturfokus')));
@@ -325,6 +325,7 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
   );
   assert.ok(selected.some(([, title]) => title.includes('Bildfehlerrahmen')));
   for (const title of [
+    'übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlichung',
     'Relisting übernimmt Karte und Alter vor genau einem Erfolgstoast',
     'Bildbearbeitung liest bereits angezeigte private Originalfotos mit echtem Browsercache',
     'Unvollständigen Vinted-Entwurf direkt im Formular ergänzen bei 390px light',
@@ -664,7 +665,17 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Die beiden Bewegungsvarianten des Aktionsdrawers bleiben ebenfalls enthalten.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 83);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 85);
+  for (const useCase of [
+    'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
+    'übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlichung',
+  ]) {
+    assert.equal(
+      complete.selected.filter(([, title]) => title.includes(useCase)).length,
+      1,
+      useCase,
+    );
+  }
   for (const motion of ['no-preference', 'reduce'])
     assert.equal(
       complete.selected.filter(

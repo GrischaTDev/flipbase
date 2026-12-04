@@ -15,7 +15,10 @@ export class RelistPhotoBackgroundSeries {
     this.results().find((item) => item.key === this.selectedKey()),
   );
   readonly progress = signal('');
-  readonly failure = signal('');
+  readonly failures = signal<ReadonlyMap<string, { label: string; reason: string }>>(new Map());
+  readonly failure = computed(() =>
+    [...this.failures().values()].map((entry) => entry.label + ': ' + entry.reason).join('\n'),
+  );
 
   setTitle(result: RelistBackgroundReplacement): void {
     this.results.set([result]);
@@ -25,7 +28,7 @@ export class RelistPhotoBackgroundSeries {
   clear(): void {
     this.results.set([]);
     this.selectedKey.set('');
-    this.failure.set('');
+    this.failures.set(new Map());
     this.progress.set('');
   }
 
@@ -36,16 +39,21 @@ export class RelistPhotoBackgroundSeries {
     editor: VintedPhotoBackgroundEditService,
     signal: AbortSignal,
     loadTitleReplacement?: () => Promise<Blob>,
+    onlyKey?: string,
   ): Promise<void> {
+    const runId = crypto.randomUUID();
     const title = photos[0];
     if (!title) return;
-    const errors: string[] = [];
-    this.failure.set('');
+    const errors = onlyKey
+      ? new Map(this.failures())
+      : new Map<string, { label: string; reason: string }>();
+    if (onlyKey) errors.delete(onlyKey);
     let reference = this.results().find((item) => item.key === title.key)?.file;
     try {
       for (const [index, photo] of photos.entries()) {
         if (signal.aborted) return;
         if (this.results().some((item) => item.key === photo.key)) continue;
+        if (onlyKey && photo.key !== onlyKey) continue;
         const position = `${photo.label} (${index + 1}/${photos.length})`;
         try {
           this.progress.set(`${position} · Original wird geladen …`);
@@ -67,6 +75,7 @@ export class RelistPhotoBackgroundSeries {
               if (!signal.aborted) this.progress.set(`${position} · Hintergrund wird erstellt …`);
             },
             reference,
+            runId,
           );
           signal.throwIfAborted();
           if (index === 0) {
@@ -81,11 +90,11 @@ export class RelistPhotoBackgroundSeries {
             error instanceof Error
               ? error.message
               : 'Der Hintergrund konnte nicht erstellt werden.';
-          errors.push(`${photo.label}: ${reason}`);
+          errors.set(photo.key, { label: photo.label, reason });
           if (index === 0 || error instanceof RelistPhotoSeriesUnavailableError) break;
         }
       }
-      this.failure.set(errors.join('\n'));
+      this.failures.set(errors);
     } finally {
       if (!signal.aborted) this.progress.set('');
     }

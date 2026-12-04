@@ -1,0 +1,97 @@
+<div class="flex flex-wrap items-center gap-2">
+  <app-button
+    size="slim"
+    [icon]="icon"
+    [disabled]="!canSuggest() || busy()"
+    (clicked)="open('suggest')"
+    >{{ label() }}</app-button
+  >
+  <app-button size="slim" variant="ghost" [disabled]="busy()" (clicked)="open('usage')"
+    >KI-Verbrauch</app-button
+  >
+</div>
+@if (dialog(); as kind) {
+  <app-modal-shell
+    [title]="kind === 'usage' ? 'KI-Verbrauch' : label()"
+    size="md"
+    [hasFooter]="false"
+    (closed)="close()"
+  >
+    @if (kind === 'suggest') {
+      <div header-actions>
+        <app-button
+          variant="primary"
+          [disabled]="!rows().length || busy() || !canSuggest()"
+          (clicked)="accept()"
+          >Übernehmen</app-button
+        >
+      </div>
+    }
+    <div class="min-h-12" aria-live="polite">
+      @if (busy()) {
+        <p role="status">
+          {{ kind === 'usage' ? 'Verbrauch wird geladen …' : 'KI erstellt deinen Vorschlag …' }}
+        </p>
+      }
+      @if (error()) {
+        <p role="alert" class="text-fb-critical">{{ error() }}</p>
+      }
+      @if (patch()) {
+        @if (rows().length) {
+          <dl class="space-y-3">
+            @for (row of rows(); track row[0]) {
+              <div>
+                <dt class="text-xs text-fb-text-secondary">{{ row[0] }}</dt>
+                <dd class="whitespace-pre-line">{{ row[1] }}</dd>
+              </div>
+            }
+          </dl>
+        } @else {
+          <p>Die KI hat keine passenden Ergänzungen gefunden.</p>
+        }
+      }
+      @if (usage(); as balance) {
+        <p>
+          <strong>{{ balance.used }} von {{ balance.limit }} Credits</strong> in diesem
+          Kalendermonat (UTC)
+        </p>
+        <p>
+          Erfasste Kostenschätzung {{ balance.estimatedUsd | currency: 'USD' : 'symbol' : '1.2-6' }}
+          @if (balance.unknown) {
+            · Kosten für {{ balance.unknown }} Aufrufe offen
+          }
+        </p>
+        <p class="mt-2 text-sm">
+          Text überarbeiten {{ balance.prices['rewrite'] }} Credit · Details ergänzen
+          {{ balance.prices['details'] }} Credits · KI-Bildschritt
+          {{ balance.prices['generate-background'] }} Credits
+        </p>
+        @if (balance.recent.length) {
+          <h3 class="mt-4 font-medium">Letzte KI-Aktionen</h3>
+          <ul class="divide-y divide-fb-border-subtle">
+            @for (row of balance.recent; track $index) {
+              <li class="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                <span
+                  >{{ row.created_at | date: 'dd.MM. HH:mm' }} · {{ operations[row.operation] }}
+                  @if (row.requests > 1) {
+                    ({{ row.requests }} Aufrufe)
+                  }</span
+                ><span
+                  >{{ row.credits }} Credits ·
+                  {{
+                    row.estimated_cost_usd === null
+                      ? 'Kosten offen'
+                      : (row.estimated_cost_usd | currency: 'USD' : 'symbol' : '1.2-6')
+                  }}
+                  @if (row.unknown && row.estimated_cost_usd !== null) {
+                    · teilweise offen
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </div>
+  </app-modal-shell>
+}

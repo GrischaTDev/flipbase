@@ -450,7 +450,7 @@ export class RelistPhotoBackgroundEditorComponent {
     }
   }
 
-  protected async generate(): Promise<void> {
+  protected async generate(onlyKey?: string): Promise<void> {
     if (!this.canGenerate() || this.busy() || this.drawPointer || this.readyToAccept()) return;
     const controller = new AbortController();
     const manual = !this.allPhotos() && this.marked();
@@ -471,6 +471,7 @@ export class RelistPhotoBackgroundEditorComponent {
           this.editor,
           controller.signal,
           this.useSavedTitle() ? this.loadTitleReplacement() : undefined,
+          onlyKey,
         );
         return;
       }
