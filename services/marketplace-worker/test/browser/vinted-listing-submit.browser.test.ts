@@ -403,6 +403,67 @@ test('Ein veröffentlichter Relist mit verlorener Antwort liefert nur die Belege
   }
 });
 
+test('Auftrag 97 übernimmt nur die frische Formularquittung mit passendem Konto und allen drei Pulloverfotos', async () => {
+  const browser = await chromium.launch();
+  try {
+    const folders = ['a', 'b', 'c'].map((letter) => letter.repeat(33));
+    for (const [mode, url, changeSavedPhoto, status, confirmed] of [
+      ['fresh', '/member/123?promo_shown=true', false, 200, true],
+      ['stale', '/member/123', false, 200, false],
+      ['missing_session', '/member/123', false, 200, false],
+      ['ambiguous', '/member/123', false, 200, false],
+      ['fresh', '/member/124', false, 200, false],
+      ['fresh', '/member/123?another=true', false, 200, false],
+      ['fresh', '/member/123', true, 200, false],
+      ['fresh', '/member/123', false, 422, false],
+    ] as const) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+        uploadedPhotoFolders: folders,
+        formReceipt: mode,
+        saveContentType: 'text/plain',
+        saveResponse: { item: { id: 456 }, url },
+        changeSavedPhoto,
+        saveStatus: status,
+      });
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        { ...sweaterSnapshot, relistStage: 'publish' },
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 1200 },
+      );
+      assert.equal(
+        result.outcome,
+        confirmed ? 'confirmed' : 'outcome_unknown',
+        JSON.stringify({ mode, url, changeSavedPhoto, result }),
+      );
+      if (result.outcome === 'confirmed') {
+        assert.equal(result.externalId, '456');
+        assert.equal(result.externalAccountId, '123');
+        assert.equal(result.providerState, 'active');
+      } else {
+        assert.deepEqual(result, {
+          outcome: 'outcome_unknown',
+          errorCode: 'provider_unconfirmed_save_response',
+          ...(status === 422 ? {} : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
+        });
+      }
+      assert.equal(form.saves(), 1);
+      assert.equal(form.uploads(), 3);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Fotobeleg', async () => {
   const browser = await chromium.launch();
   try {

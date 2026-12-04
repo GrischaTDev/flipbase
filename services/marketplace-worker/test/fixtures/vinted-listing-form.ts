@@ -13,6 +13,8 @@ export async function createVintedListingFormFixture(
     noSaveNavigation?: boolean;
     saveRedirect?: 'profile' | 'foreign_profile' | 'other_item';
     saveResponse?: unknown;
+    formReceipt?: 'fresh' | 'stale' | 'missing_session' | 'ambiguous';
+    changeSavedPhoto?: boolean;
     saveStatus?: number;
     saveContentType?: string;
     lostSaveResponse?: boolean;
@@ -90,6 +92,11 @@ export async function createVintedListingFormFixture(
     if (path === '/api/v2/item_upload/items' && route.request().method() === 'POST') {
       saves++;
       savedBody = route.request().postData()!;
+      if (options.changeSavedPhoto)
+        savedBody = savedBody.replaceAll(
+          '/' + options.uploadedPhotoFolders![0] + '/',
+          '/' + 'x'.repeat(33) + '/',
+        );
       if (options.savedMain)
         savedBody = savedBody
           .replace('<div id="content">', '<main>')
@@ -221,6 +228,11 @@ export async function createVintedListingFormFixture(
       document.onkeydown=event=>{if(event.key==='Escape') hide();};
       if(!${!!options.nativePackage}) [2,3].forEach(id=>document.querySelector('#package-size-'+id).onclick=()=>{[2,3].forEach(other=>document.querySelector('#package_type_selector_'+other).checked=other===id);});
       if(${!!options.nativePackage}) document.querySelector('[name="price"]').oninput=()=>document.querySelectorAll('[data-package-recommendation],[data-package-information]').forEach(element=>element.remove());
+      const receiptMode=${JSON.stringify(options.formReceipt ?? null)};
+      if(receiptMode==='stale' && location.pathname==='/items/new'){
+        localStorage.setItem('uploaded_item_id','456');
+        localStorage.setItem('upload_session_id','12345678-0000-4000-8000-000000000001');
+      }
       document.querySelector('[data-testid="upload-form-save-button"]').onclick=async()=>{
         const clone=document.documentElement.cloneNode(true);
         document.querySelectorAll('input,textarea').forEach((source,index)=>{
@@ -229,7 +241,15 @@ export async function createVintedListingFormFixture(
           else target.textContent=source.value;
         });
         const response=await fetch('/api/v2/item_upload/items',{method:'POST',headers:{'X-Upload-Form':'true'},body:clone.outerHTML});
-        if(${options.publishing === true && !options.noSaveNavigation}) location.href=(await response.json()).url;
+        if(${options.publishing === true && !options.noSaveNavigation}){
+          const body=await response.json();
+          if(receiptMode && receiptMode!=='stale'){
+            if(receiptMode==='ambiguous') localStorage.setItem('uploaded_item_id','457');
+            localStorage.setItem('uploaded_item_id',String(body.item.id));
+            if(receiptMode!=='missing_session') localStorage.setItem('upload_session_id',crypto.randomUUID());
+          }
+          location.href=body.url;
+        }
       };
       if(${options.publishing === true}) document.querySelector('input[name="photos"]').onchange=async event=>{
         const grid=document.querySelector('[data-testid="media-upload-grid"]');

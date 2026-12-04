@@ -291,7 +291,7 @@ export class VintedActionOverviewHeaderStore {
         .filter((job) => {
           if (job.state === 'cancelled') return false;
           if (job.state === 'failed' || job.state === 'outcome_unknown')
-            return recentFailure(job.updatedAt);
+            return isVintedListingConfirmationPending(job) || recentFailure(job.updatedAt);
           if (job.state !== 'confirmed') return true;
           // Alte Erfolge beim Laden bleiben still; nur beobachtete Abschlüsse melden.
           if (!previousListings.some((entry) => entry.job.id === job.id)) return false;

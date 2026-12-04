@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - Vinted-Erstellungsnummer nach dem Speichern übernehmen
+
+Bei Auftrag 97 hatte das Vinted-Formular die neue Artikelnummer vor der Weiterleitung zum eigenen Profil hinterlegt. Flipbase las bisher nur die HTTP-Antwort. Beim Relist berücksichtigt der Worker jetzt auch die frische Formularquittung und prüft das eigene Konto, den gespeicherten Artikel, seine Fotos und den Aktivstatus. Fehlt ein eindeutiger Beleg, zeigt Flipbase während des zugehörigen Kontoabrufs „Veröffentlichung wird geprüft“ an.
+
 ## 2026-12-04 - Juna - Vinted-Guthaben auszahlen über Vinteds eigene Seite
 
 Bei einem verbundenen Cloud-Konto mit verfügbarem Guthaben und hinterlegtem Bankkonto steht unter dem Geldbeutel jetzt „Auszahlen“. Der Knopf öffnet dasselbe Vinted-Fenster wie die Anmeldung, springt nach dem Öffnen aber direkt auf `https://www.vinted.de/wallet/payouts/new`. Betrag, Inhaberprüfung und eine mögliche Freigabe in der Vinted-App bestätigt der Nutzer dort selbst; Flipbase schickt keine Auszahlung ab. „Fertig“ schließt die Sitzung und startet einen Kontoabgleich, der den Geldbeutel neu einliest.

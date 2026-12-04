@@ -56,7 +56,7 @@ export async function verifyVintedListingSavedContent(
   };
   await check(false);
   // Die bekannte Neuanlage ist bereits gespeichert, bevor ihre Bearbeitungsmaske verfügbar ist.
-  // Die Kennung stammt weiterhin zwingend aus der echten Veröffentlichungsantwort.
+  // Die Nummer aus der Formularquittung bleibt bis zur vollständigen Inhalts- und Fotoprüfung vorläufig.
   const hasMeasurements = !vintedListingMeasurementsMatch(snapshot.content.attributes, {});
   if (
     !hasMeasurements &&
@@ -94,12 +94,14 @@ export async function verifyVintedListingSavedContent(
       )
         return false;
       onStep('photos_match');
+      const uploadUrls = uploaded.map((photo) => photo.previewUrl);
       return (
         uploaded.length === snapshot.images.length &&
         uploaded.every((photo, index) => photo.sourceImageId === snapshot.images[index]?.id) &&
         mapVintedListingPhotoIds(
-          uploaded.map((photo) => photo.previewUrl),
+          uploadUrls,
           item.photos,
+          snapshot.relistStage === 'publish' ? uploadUrls : undefined,
         ) !== null
       );
     }

@@ -243,6 +243,30 @@ it('zeigt bei bekannter neuer Kennung die laufende Nachprüfung zeitlich begrenz
     );
 });
 
+it('zeigt den tatsächlichen Kontoabgleich auch ohne neue Artikelnummer und beendet ihn beim Abschluss', () => {
+  const snapshot = {
+    ...job,
+    executionMode: 'cloud',
+    state: 'outcome_unknown',
+    action: 'publish',
+    errorCode: 'provider_unconfirmed_save_response',
+    externalId: null,
+    confirmationPending: true,
+  };
+  const pending = parseVintedListingJob(snapshot, job.workspaceId);
+  const later = Date.parse(pending.updatedAt) + 10 * 60_000;
+  expect(vintedRelistingJobLabel(pending, later)).toBe('Veröffentlichung wird geprüft …');
+  const ended = parseVintedListingJob({ ...snapshot, confirmationPending: false }, job.workspaceId);
+  expect(vintedRelistingJobLabel(ended, later)).toBe('Ergebnis unklar');
+  // Auch eine bereits bekannte Kennung darf einen beendeten Abruf nicht erneut als laufend anzeigen.
+  expect(
+    vintedRelistingJobLabel(
+      { ...ended, externalId: '456', errorCode: 'provider_unconfirmed_saved_form' },
+      Date.parse(ended.updatedAt),
+    ),
+  ).toBe('Ergebnis unklar');
+});
+
 it('lässt nur sicher vor der Löschung gescheiterte Cloud-Relists verwerfen', () => {
   const failed = {
     ...parseVintedListingJob(job, job.workspaceId),

@@ -23,6 +23,7 @@ export interface VintedListingJob {
   readonly relistEntryId?: string | null;
   readonly relistDeletedAt?: string | null;
   readonly relistDelaySeconds?: number;
+  readonly confirmationPending?: boolean;
   readonly relistExternalId?: string | null;
   readonly itemTitle?: string;
   readonly imageUrl?: string | null;
@@ -191,6 +192,8 @@ export function parseVintedListingJob(
     relistDeletedAt: data['relistDeletedAt'] == null ? null : timestamp(data['relistDeletedAt']),
     relistDelaySeconds:
       data['relistDelaySeconds'] == null ? 0 : integer(data['relistDelaySeconds'], 0),
+    confirmationPending:
+      typeof data['confirmationPending'] === 'boolean' ? data['confirmationPending'] : undefined,
     relistExternalId: relistExternalId as string | null | undefined,
     itemTitle: typeof itemTitle === 'string' ? itemTitle : undefined,
     imageUrl: actionPreviewImageUrl(data['imageUrl']),
@@ -224,16 +227,17 @@ export function parseVintedListingJob(
         : null,
   };
 }
-/** Die native Erstellungskennung ist bekannt; ein begrenzter Nachabgleich läuft noch. */
+/** Der eigene Kontoabruf kann diesen Schreibversuch noch bestätigen. */
 export function isVintedListingConfirmationPending(
   job: VintedListingJob,
   now = Date.now(),
 ): boolean {
+  if (job.state !== 'outcome_unknown' || job.action !== 'publish' || job.executionMode !== 'cloud')
+    return false;
+  if (job.confirmationPending !== undefined) return job.confirmationPending;
+  // Ältere Server liefern den Zustand des Kontoabrufs noch nicht mit.
   const updatedAt = Date.parse(job.updatedAt);
   return (
-    job.state === 'outcome_unknown' &&
-    job.action === 'publish' &&
-    job.executionMode === 'cloud' &&
     job.externalId !== null &&
     job.externalId !== job.relistExternalId &&
     [
