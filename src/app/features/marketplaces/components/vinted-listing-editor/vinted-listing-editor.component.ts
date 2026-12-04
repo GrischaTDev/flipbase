@@ -140,6 +140,8 @@ const labels = (text: string) =>
     .map((value) => value.trim())
     .filter(Boolean);
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+import { VintedListingAiComponent } from '../vinted-listing-ai/vinted-listing-ai.component';
+import type { ListingAiInput, ListingAiPatch } from '../../services/vinted-listing-ai.service';
 import { VintedListingExtraFieldsComponent } from '../vinted-listing-extra-fields/vinted-listing-extra-fields.component';
 import {
   vintedListingExtraFieldErrors,
@@ -171,6 +173,7 @@ import {
     VintedListingBrandDialogComponent,
     VintedListingFieldsDialogComponent,
     VintedListingExtraFieldsComponent,
+    VintedListingAiComponent,
     VintedListingPublicationPreviewComponent,
     VintedListingScheduleDialogComponent,
   ],
@@ -1476,6 +1479,50 @@ export class VintedListingEditorComponent {
       this.generation++;
       this.photoUrls.forEach((url) => URL.revokeObjectURL(url));
     });
+  }
+  readonly listingAiScope = computed(() =>
+    JSON.stringify([this.context(), this.selectedAccount()?.connectionId, this.changed()]),
+  );
+  private readonly aiCategories = computed(() => {
+    const categories = this.categories();
+    const parents = new Set(categories.map((category) => category.parentId));
+    const publishable = this.publicationCategoryIds();
+    return categories.filter(
+      (category) => publishable.has(category.id) && !parents.has(category.id),
+    );
+  });
+  readonly listingAiInput = computed<ListingAiInput | null>(() => {
+    const workspaceId = this.workspaceId();
+    if (!workspaceId) return null;
+    return {
+      workspaceId,
+      mode: this.relisting() ? 'rewrite' : 'details',
+      content: this.content(),
+      photos: this.images(),
+      photoScope: this.photoScope(),
+      connectionId: this.selectedAccount()?.connectionId ?? null,
+      categories: this.aiCategories(),
+    };
+  });
+
+  applyListingAi(patch: ListingAiPatch): void {
+    if (!this.canSelectBrand() || this.publication()) return;
+    const controls = this.form.controls;
+    for (const field of ['title', 'description'] as const) {
+      const value = patch[field];
+      if (value && (this.relisting() || !controls[field].value.trim())) {
+        controls[field].markAsDirty();
+        controls[field].setValue(value);
+      }
+    }
+    if (this.relisting()) return;
+    if (patch.category && !controls.categoryId.value)
+      controls.categoryId.setValue(String(patch.category.id));
+    if (patch.brand && !controls.brand.value && this.brandAvailable())
+      this.selectInlineBrand({ brandId: patch.brand.id, brandLabel: patch.brand.name });
+    if (patch.size && !controls.size.value) controls.size.setValue(patch.size);
+    if (patch.color && !controls.colors.value) controls.colors.setValue(patch.color);
+    if (patch.material && !controls.materials.value) controls.materials.setValue(patch.material);
   }
   selectRelistTiming(timing: 'now' | 'delay' | 'scheduled'): void {
     this.relistTiming.set(timing);

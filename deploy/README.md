@@ -792,3 +792,11 @@ zcat db.sql.gz | docker exec -i supabase-db psql -U postgres
 
 Der Weg wurde vollständig durchgespielt: Datei vom zweiten Server geholt,
 entschlüsselt, geprüft – 32 Tabellen, 127 Policies, 16 Rollen vollständig.
+
+### KI-Kontingent für Vinted-Inserate
+
+Die Edge Functions `vinted-listing-ai` und `vinted-photo-background-mask` verwenden dieselbe Datenbank und denselben serverseitigen `OPENAI_API_KEY`. Die Migration muss zuerst verfügbar sein. `LISTING_AI_MONTHLY_CREDITS` legt für beide Funktionen das gemeinsame Beta-Limit je angemeldetem Nutzer und UTC-Kalendermonat fest. Standard sind 1.000 Credits. Der Wert 0 sperrt neue kostenpflichtige Aufrufe.
+
+Textüberarbeitung kostet einen Credit, das Lesen von bis zu fünf Fotos zwei und ein Bildschritt 25. Die automatische Hintergrundbearbeitung benötigt normalerweise zwei Schritte. Cachetreffer sind kostenlos. Bei eindeutig zurückgewiesenen Anbieteraufrufen wird die Reservierung freigegeben. Bei einem Verbindungsabbruch mit unklarem Ergebnis bleibt sie bestehen. Auch ein später lokal verworfenes Bild kann bereits Anbieterkosten verursacht haben.
+
+Die Kostenschätzung verwendet die gemeldeten Tokens und die Standardpreise vom 04.12.2026. Abweichende Vertragspreise können im OpenAI-Projekt unter Analytics → Spend abgeglichen werden. [Bildpreise](https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst) · [Textpreise](https://developers.openai.com/api/docs/models/gpt-6-luna).

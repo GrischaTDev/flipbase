@@ -3338,6 +3338,56 @@ export type Database = {
           },
         ]
       }
+      listing_ai_usage: {
+        Row: {
+          created_at: string
+          credits: number
+          estimated_cost_usd: number | null
+          id: string
+          model: string
+          operation: string
+          provider_request_id: string | null
+          run_id: string
+          usage_tokens: Json | null
+          user_id: string
+          workspace_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          credits: number
+          estimated_cost_usd?: number | null
+          id: string
+          model: string
+          operation: string
+          provider_request_id?: string | null
+          run_id: string
+          usage_tokens?: Json | null
+          user_id: string
+          workspace_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          credits?: number
+          estimated_cost_usd?: number | null
+          id?: string
+          model?: string
+          operation?: string
+          provider_request_id?: string | null
+          run_id?: string
+          usage_tokens?: Json | null
+          user_id?: string
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listing_ai_usage_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       listing_images: {
         Row: {
           created_at: string
@@ -12314,6 +12364,7 @@ export type Database = {
         }[]
       }
       list_size_references: { Args: { p_admin?: boolean }; Returns: Json }
+      listing_ai_month_usage: { Args: never; Returns: Json }
       lock_sniper_feed_changes: { Args: never; Returns: undefined }
       lock_workspace_shop: {
         Args: { p_workspace_id: string }
@@ -14895,6 +14946,19 @@ export type Database = {
       reserve_label_image: {
         Args: { p_input: Json; p_request_id: string }
         Returns: Json
+      }
+      reserve_listing_ai_credits: {
+        Args: {
+          p_credits: number
+          p_id: string
+          p_model: string
+          p_monthly_limit: number
+          p_operation: string
+          p_run_id?: string
+          p_user_id: string
+          p_workspace_id: string
+        }
+        Returns: string
       }
       reserve_vinted_photo_background_mask: {
         Args: {

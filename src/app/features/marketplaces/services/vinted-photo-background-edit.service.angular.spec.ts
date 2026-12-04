@@ -84,6 +84,7 @@ describe('VintedPhotoBackgroundEditService', () => {
     ).resolves.toBe(result);
 
     const request = {
+      runId: invoke.mock.calls[0]![1].body.runId,
       workspaceId,
       size: '1024x1536',
       imageDataUrl: `data:image/webp;base64,${btoa('original-webp')}`,
@@ -106,6 +107,24 @@ describe('VintedPhotoBackgroundEditService', () => {
       signal,
       undefined,
     );
+  });
+
+  it('holt nach lokal abgewiesener Zuordnung eine neue Variante, ohne den Cache regulärer Aufrufe zu ändern', async () => {
+    invoke.mockResolvedValue(providerResponse('png'));
+    vi.mocked(composeAutomaticRelistPhoto).mockRejectedValueOnce(
+      new Error('Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.'),
+    );
+    await expect(service.generateAutomatically(workspaceId, original, background)).rejects.toThrow(
+      'nicht sicher',
+    );
+    decode.mockResolvedValueOnce(bitmap(533, 800)).mockResolvedValue(bitmap(2, 1));
+    await service.generateAutomatically(workspaceId, original, background);
+    const bodies = invoke.mock.calls.map((call) => call[1].body);
+    expect(bodies[0].retryId).toBeUndefined();
+    expect(bodies[2].retryId).toEqual(expect.any(String));
+    expect(bodies[3].retryId).toBe(bodies[2].retryId);
+    expect(bodies[0].runId).toBe(bodies[1].runId);
+    expect(bodies[2].runId).not.toBe(bodies[0].runId);
   });
 
   it.each([0, 255])(
@@ -181,6 +200,7 @@ describe('VintedPhotoBackgroundEditService', () => {
       body: {
         workspaceId,
         size: '1536x1024',
+        runId: expect.any(String),
         action: 'extract-foreground',
         imageDataUrl: `data:image/png;base64,${btoa('resized-transparent-png')}`,
       },

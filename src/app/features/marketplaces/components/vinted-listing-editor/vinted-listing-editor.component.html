@@ -144,6 +144,15 @@
       {{ relisting() ? 'Inserat wird geladen …' : 'Entwurf wird geladen …' }}
     </p>
   } @else if (!loadError()) {
+    @if (!publication() && store.canManage() && listingAiInput(); as input) {
+      <app-vinted-listing-ai
+        class="mb-3 block"
+        [source]="input"
+        [scope]="listingAiScope()"
+        [disabled]="!canSelectBrand() || preparingTemplatePhotos()"
+        (applied)="applyListingAi($event)"
+      />
+    }
     @if (relisting()) {
       <div
         class="grid gap-6 lg:grid-cols-12 lg:items-start"
