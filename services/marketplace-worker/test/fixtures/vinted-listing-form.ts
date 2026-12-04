@@ -16,6 +16,7 @@ export async function createVintedListingFormFixture(
     saveStatus?: number;
     saveContentType?: string;
     lostSaveResponse?: boolean;
+    uploadedPhotoFolders?: readonly string[];
     brandSearch?: 'matching' | 'wrong_label' | 'custom_only';
     brandSearchStartsEmpty?: boolean;
     brandSearchPortal?: boolean;
@@ -77,7 +78,7 @@ export async function createVintedListingFormFixture(
       uploadedFileNames.push(new URL(route.request().url()).searchParams.get('name') ?? '');
       return route.fulfill({
         json: {
-          url: `https://images1.vinted.net/tc/fixtureAsset${uploads === 1 ? '' : uploads}/f800/1788288106.webp`,
+          url: `https://images1.vinted.net/tc/${options.uploadedPhotoFolders?.[uploads - 1] ?? 'fixtureAsset' + (uploads === 1 ? '' : uploads)}/f800/1788288106.webp`,
         },
       });
     }

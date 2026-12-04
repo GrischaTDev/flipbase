@@ -201,6 +201,99 @@ test('confirms the created item when Vinted redirects the successful publication
   }
 });
 
+test('Ein veröffentlichter Relist mit verlorener Antwort liefert nur die Belege der frischen Uploads', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const uploadedPhotoFolders = Array.from({ length: 12 }, (_, index) =>
+      String(index + 1).padStart(33, 'a'),
+    );
+    const form = await createVintedListingFormFixture(page, {
+      publishing: true,
+      lostSaveResponse: true,
+      uploadedPhotoFolders,
+    });
+    const first = listingClaimFixture.snapshot.images[0]!;
+    const images = uploadedPhotoFolders.map((_, index) => ({
+      ...first,
+      id: String(BigInt(first.id) + BigInt(index)),
+      storagePath: first.storagePath.replace(
+        /[^/]+$/,
+        '20000000-0000-4000-8000-' + String(index + 10).padStart(12, '0') + '.jpg',
+      ),
+    }));
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      {
+        ...listingClaimFixture.snapshot,
+        images,
+        relistExternalId: '98765',
+        relistStage: 'publish',
+      },
+      async () => undefined,
+      async () => undefined,
+      async (id) => ({
+        id,
+        fileName: first.fileName,
+        mimeType: first.mimeType,
+        bytes: new Uint8Array(first.byteSize),
+      }),
+      [5],
+      { saveTimeoutMs: 400 },
+    );
+    assert.deepEqual(result, {
+      outcome: 'outcome_unknown',
+      errorCode: 'provider_unconfirmed_save_response',
+      externalAccountId: '123',
+      uploadedPhotoFolders,
+    });
+    assert.equal(form.saves(), 1);
+    assert.equal(form.uploads(), images.length);
+    assert.equal(form.writes(), images.length + 1);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Fotobeleg', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const form = await createVintedListingFormFixture(page, {
+      publishing: true,
+      saveStatus: 422,
+      uploadedPhotoFolders: ['a'.repeat(33)],
+    });
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      { ...listingClaimFixture.snapshot, relistExternalId: '98765', relistStage: 'publish' },
+      async () => undefined,
+      async () => undefined,
+      async (id) => ({
+        id,
+        fileName: 'jacke.jpg',
+        mimeType: 'image/jpeg',
+        bytes: new Uint8Array(123),
+      }),
+      [5],
+      { saveTimeoutMs: 400 },
+    );
+    assert.deepEqual(result, {
+      outcome: 'outcome_unknown',
+      errorCode: 'provider_unconfirmed_save_response',
+    });
+    assert.equal(form.saves(), 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('a missing or invalid creation response and a foreign landing never confirm or repeat a publication', async () => {
   const browser = await chromium.launch({ headless: true });
   try {

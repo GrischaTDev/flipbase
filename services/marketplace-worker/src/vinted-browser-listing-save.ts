@@ -7,6 +7,7 @@ export async function observeVintedListingCreation(page: Page, timeout: number) 
   const result = new Promise<string | null>((resolve) => {
     finish = resolve;
   });
+  let rejected = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const { frameTree } = await session.send('Page.getFrameTree');
@@ -19,6 +20,13 @@ export async function observeVintedListingCreation(page: Page, timeout: number) 
         Object.entries(request.headers).some(
           ([key, value]) => key.toLowerCase() === 'x-upload-form' && value === 'true',
         );
+      if (
+        matches &&
+        event.responseStatusCode &&
+        event.responseStatusCode >= 400 &&
+        event.responseStatusCode < 500
+      )
+        rejected = true;
       let id: string | null = null;
       try {
         if (
@@ -72,6 +80,9 @@ export async function observeVintedListingCreation(page: Page, timeout: number) 
     timer = setTimeout(() => finish(null), timeout);
     return {
       result,
+      get rejected() {
+        return rejected;
+      },
       close: async () => {
         clearTimeout(timer);
         finish(null);
