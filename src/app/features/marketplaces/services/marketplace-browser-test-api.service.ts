@@ -7,7 +7,8 @@ import {
 } from './vinted-account-action-transport';
 import type { VintedListingEditIntent } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
 import type { VintedAccountAction } from '../models/vinted-account-action';
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   parseVintedProfileDetails,
   parseVintedProfileOptions,
@@ -303,6 +304,8 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 @Injectable({ providedIn: 'root' })
 export class MarketplaceBrowserTestApiService {
+  private readonly supabase = inject(SupabaseService);
+
   async openCloud(
     scope: BrowserTestScope,
     dialogId: string,
@@ -1434,7 +1437,11 @@ export class MarketplaceBrowserTestApiService {
       vintedAccountActionKind(path) &&
       (path !== basePath || (body && typeof body === 'object' && 'dialogId' in body))
     )
-      return runVintedAccountAction(path, body, accessToken, changed);
+      return runVintedAccountAction(path, body, accessToken, changed, async () => {
+        const { data, error } = await this.supabase.client.auth.getSession();
+        if (error) throw error;
+        return data.session?.access_token ?? null;
+      });
     if (body && typeof body === 'object' && 'cloudSetupId' in body) {
       const { cloudSetupId: _setupId, ...request } = body;
       body = request;

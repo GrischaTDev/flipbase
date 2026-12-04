@@ -221,6 +221,7 @@ begin
   elsif v_setting.enabled <> p_enabled then
     update public.marketplace_favorite_notification_settings set enabled = p_enabled, version = version + 1, baseline_pending = true where id = v_setting.id;
   end if;
+  perform public.marketplace_share_notification_preferences(p_workspace_id,'favorites',jsonb_build_object('favorites',p_enabled),p_connection_id);
   return public.marketplace_read_favorite_notification_settings(p_workspace_id,p_connection_id);
 end;
 $$;

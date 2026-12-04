@@ -1,21 +1,26 @@
-<section class="block" aria-label="Favoritenmeldungen">
+<section class="relative block" aria-label="Favoritenmeldungen">
   @if (loading()) {
-    <p role="status" class="text-[13px] text-fb-text-secondary">
+    <p role="status" class="absolute inset-x-0 top-0 text-[13px] text-fb-text-secondary">
       Favoriteneinstellung wird geladen …
     </p>
   }
-  @if (settings()) {
+  <div [class.invisible]="!settings()" [attr.inert]="settings() ? null : ''">
     <app-custom-checkbox
       label="Neue Favoriten"
       presentation="switch"
       [formControl]="enabledControl"
     />
-  }
+  </div>
   @if (busy()) {
-    <p role="status" class="mt-2 text-xs text-fb-text-secondary">Einstellung wird gespeichert …</p>
+    <p
+      role="status"
+      class="pointer-events-none absolute end-0 top-0 rounded bg-fb-surface px-2 text-xs text-fb-text-secondary"
+    >
+      Einstellung wird gespeichert …
+    </p>
   }
   @if (error(); as message) {
-    <app-notice-banner class="mt-2" announcement="alert">
+    <app-notice-banner class="absolute inset-x-0 top-0 z-10" announcement="alert">
       {{ message }}
       <app-button class="mt-2" [disabled]="loading() || busy()" (clicked)="reload()"
         >Erneut versuchen</app-button

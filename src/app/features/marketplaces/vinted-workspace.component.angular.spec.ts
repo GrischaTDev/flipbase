@@ -22,6 +22,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import axe from 'axe-core';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../core/services/auth.service';
+import { SupabaseService } from '../../core/services/supabase.service';
 import { AppDisplayPreferencesService } from '../../core/services/app-display-preferences.service';
 import { VintedActionOverviewApiService } from './services/vinted-action-overview-api.service';
 import { VintedActionOverviewComponent } from './components/vinted-action-overview/vinted-action-overview.component';
@@ -537,9 +538,14 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { element } = await render('/marketplaces/vinted/settings');
 
     expect(element.querySelector('h1')?.textContent).toContain('Vinted-Einstellungen');
+    const settings = element.querySelector('app-vinted-settings');
+    expect(settings?.querySelector('[role="combobox"]')).toBeNull();
+    expect(settings?.querySelectorAll('[role="switch"]').length).toBe(8);
     expect(
-      element.querySelector('app-vinted-settings a[href="/marketplaces/vinted/accounts"]'),
-    ).not.toBeNull();
+      TestBed.inject(MarketplaceFavoriteNotificationApiService).readSettings,
+    ).toHaveBeenCalledWith({
+      workspaceId: TestBed.inject(WorkspaceService).currentWorkspace()?.id,
+    });
     expect(element.querySelector('app-vinted-setup')).toBeNull();
     expect(api.readSnapshot).not.toHaveBeenCalled();
   });
@@ -1209,6 +1215,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     ).toContain('2xl:grid-cols-5');
   });
   it('zeigt den gespeicherten Fehlerschritt eines Hintergrundauftrags', async () => {
+    TestBed.overrideProvider(SupabaseService, { useValue: {} });
     const operationId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const request = vi
       .spyOn(globalThis, 'fetch')
@@ -1218,7 +1225,8 @@ describe('Vinted-Bereich in Flipbase', () => {
       );
     vi.useFakeTimers();
     try {
-      const result = new MarketplaceBrowserTestApiService().syncConnection(
+      const browser = TestBed.runInInjectionContext(() => new MarketplaceBrowserTestApiService());
+      const result = browser.syncConnection(
         {
           workspaceId: fixtureConnections[0].workspaceId,
           connectionId: fixtureConnections[0].connectionId,

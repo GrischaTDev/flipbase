@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { CloudSetupView } from '../models/marketplace-cloud-setup';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 import { MarketplaceAccountStore } from './marketplace-account.store';
@@ -118,6 +119,7 @@ beforeEach(async () => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: SupabaseService, useValue: {} },
       MarketplaceBrowserTestStore,
       {
         provide: MarketplaceAccountStore,
@@ -418,7 +420,10 @@ describe('Kontogebundener Browser-Testbereich', () => {
       );
     vi.stubGlobal('fetch', request);
     api.open.mockImplementationOnce((scope, token) =>
-      new MarketplaceBrowserTestApiService().open(scope, token),
+      TestBed.runInInjectionContext(() => new MarketplaceBrowserTestApiService()).open(
+        scope,
+        token,
+      ),
     );
 
     await store.startManualLogin();

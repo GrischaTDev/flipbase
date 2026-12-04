@@ -73,6 +73,14 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
 
   await page.goto('/marketplaces/vinted/listings');
   const accountView = page.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
+  for (const accountName of ['Testkonto A', 'Testkonto B']) {
+    await accountView.click();
+    await page.getByRole('option', { name: new RegExp(accountName) }).click();
+    await expect(accountView).toContainText(accountName);
+    await expect(
+      page.getByRole('button', { name: 'Rabatt anpassen für Vintage-Schal · Testartikel' }),
+    ).toBeVisible();
+  }
   await accountView.click();
   await page.getByRole('option', { name: 'Alle Konten', exact: true }).click();
   await expect(
@@ -81,6 +89,17 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
   const action = page.getByRole('button', {
     name: 'Rabatt anpassen für Vintage-Schal · Testartikel',
   });
+  const toolbar = page.locator('[data-listing-actions]').filter({ has: action });
+  await expect(toolbar.getByRole('button')).toHaveCount(6);
+  for (const width of [834, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const positions = await toolbar
+      .getByRole('button')
+      .evaluateAll((buttons) =>
+        buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
+      );
+    expect(new Set(positions).size, `Aktionsleiste bei ${width}px`).toBe(1);
+  }
   await action.click();
   const dialog = page.getByRole('dialog', { name: 'Rabatt anpassen' });
   const input = dialog.getByRole('spinbutton', { name: 'Individueller Rabatt' });

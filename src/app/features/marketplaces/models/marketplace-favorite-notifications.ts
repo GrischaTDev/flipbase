@@ -1,5 +1,4 @@
 import type { AppNotification } from '../../../core/models/webhook.models';
-import type { AccountScope } from './marketplace.models';
 import { MarketplaceResponseError } from './marketplace-response';
 
 export interface FavoriteNotificationListing {
@@ -21,7 +20,11 @@ export interface FavoriteNotificationFeed {
   readonly items: readonly FavoriteNotification[];
   readonly unreadCount: number;
 }
-export interface FavoriteNotificationSettings extends AccountScope {
+export interface VintedNotificationScope {
+  readonly workspaceId: string;
+  readonly connectionId?: string;
+}
+export interface FavoriteNotificationSettings extends VintedNotificationScope {
   readonly enabled: boolean;
   readonly version: number;
 }
@@ -95,7 +98,7 @@ export function parseFavoriteNotificationFeed(
 }
 export function parseFavoriteNotificationSettings(
   value: unknown,
-  scope: AccountScope,
+  scope: VintedNotificationScope,
 ): FavoriteNotificationSettings {
   const settings = record(value);
   if (

@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   BrowserTestSessionBusyError,
   BrowserTestSessionEndedError,
@@ -104,7 +106,11 @@ const scope = {
   connectionId: '25600000-0000-4000-8000-000000000021',
 };
 const id = '25600000-0000-4000-8000-000000000031';
-const api = new MarketplaceBrowserTestApiService();
+let api: MarketplaceBrowserTestApiService;
+beforeEach(() => {
+  TestBed.configureTestingModule({ providers: [{ provide: SupabaseService, useValue: {} }] });
+  api = TestBed.inject(MarketplaceBrowserTestApiService);
+});
 it('verbindet die Setup-Präsenz vor dem Start und liest geteilte SSE-Nachrichten kontogebunden', async () => {
   const setup = {
     ...scope,
@@ -596,6 +602,7 @@ it('akzeptiert die Mensch-Prüfung nach einer Codebestätigung', async () => {
 });
 
 afterEach(() => {
+  TestBed.resetTestingModule();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });

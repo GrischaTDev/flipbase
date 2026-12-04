@@ -212,6 +212,42 @@ it('wartet nach einem einzelnen fehlgeschlagenen Statusabruf weiter', async () =
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ status: 'confirmed' });
 });
+it.each(['user-a', 'user-b', null])(
+  'liest einen wartenden Auftrag nach Tokenablauf nur als ursprünglicher Nutzer weiter (%s)',
+  async (nextUser) => {
+    const refreshed =
+      nextUser && `header.${btoa(JSON.stringify({ sub: nextUser, exp: 999 }))}.signature`;
+    const sessionToken = vi.fn().mockResolvedValue(refreshed);
+    let requestId = '';
+    const submitted = vi.fn();
+    const pollTokens: string[] = [];
+    mockActionFetch(async (url, init) => {
+      if (url === path) {
+        submitted();
+        requestId = JSON.parse(String(init?.body)).requestId;
+        return Response.json({ action: action(requestId) }, { status: 202 });
+      }
+      const bearer = new Headers(init?.headers).get('Authorization')!;
+      pollTokens.push(bearer);
+      if (bearer === 'Bearer ' + token) return new Response(null, { status: 401 });
+      return Response.json({ action: action(requestId, 'succeeded', 2) });
+    });
+    const result = runVintedAccountAction(path, request, token, undefined, sessionToken);
+    const assertion =
+      nextUser === 'user-a'
+        ? expect(result.then((response) => response.status)).resolves.toBe(200)
+        : expect(result).rejects.toThrow('Anmeldung');
+    await vi.waitFor(() => expect(submitted).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(1500);
+    await assertion;
+    expect(sessionToken).toHaveBeenCalledOnce();
+    expect(submitted).toHaveBeenCalledOnce();
+    expect(pollTokens).toEqual(
+      nextUser === 'user-a' ? ['Bearer ' + token, 'Bearer ' + refreshed] : ['Bearer ' + token],
+    );
+    expect(localStorage.length).toBe(nextUser === 'user-a' ? 0 : 1);
+  },
+);
 it('bindet eine erneute Cloud-Anmeldung an die vorher angelegte Dialogkennung', async () => {
   const dialogId = '77777777-7777-4777-8777-777777777777';
   const request = vi.fn().mockResolvedValue(

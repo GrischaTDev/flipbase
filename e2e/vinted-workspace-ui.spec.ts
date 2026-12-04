@@ -289,61 +289,66 @@ for (const width of [1440, 390, 320]) {
           json: { ...schedule, connectionId: route.request().postDataJSON()['p_connection_id'] },
         }),
       );
-      const settings = new Map(
-        accountIds.map((connectionId) => [
-          connectionId,
-          { workspaceId, connectionId, enabled: true, version: 1 },
-        ]),
-      );
-      await page.route('**/rest/v1/rpc/marketplace_read_favorite_notification_settings', (route) =>
-        route.fulfill({ json: settings.get(route.request().postDataJSON()['p_connection_id']) }),
-      );
-      await page.route('**/rest/v1/rpc/marketplace_set_favorite_notification_settings', (route) => {
-        const body = route.request().postDataJSON();
-        expect(body['p_workspace_id']).toBe(workspaceId);
-        const setting = settings.get(body['p_connection_id'])!;
-        expect(body['p_expected_version']).toBe(setting.version);
-        setting.enabled = body['p_enabled'];
-        setting.version++;
-        return route.fulfill({ json: setting });
-      });
-      const messageSettings = new Map(
-        accountIds.map((connectionId) => [
-          connectionId,
-          {
-            workspaceId,
-            connectionId,
-            enabled: true,
-            version: 0,
-            categories: {
-              messages: true,
-              offers: true,
-              orders: true,
-              shipping: true,
-              payments: true,
-              feedback: true,
-              other: true,
-            },
-          },
-        ]),
-      );
-      await page.route('**/rest/v1/rpc/marketplace_read_message_notification_settings', (route) =>
+      const favorites = { workspaceId, enabled: true, version: 1 };
+      const messagePreferences = {
+        workspaceId,
+        enabled: true,
+        version: 0,
+        categories: {
+          messages: true,
+          offers: true,
+          orders: true,
+          shipping: true,
+          payments: true,
+          feedback: true,
+          other: true,
+        },
+      };
+      type Preference = typeof favorites;
+      const scope = (setting: Preference, connectionId?: string) =>
+        connectionId ? { ...setting, connectionId } : setting;
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_notification_preferences', (route) =>
         route.fulfill({
-          json: messageSettings.get(route.request().postDataJSON()['p_connection_id']),
+          json:
+            route.request().postDataJSON()['p_section'] === 'favorites'
+              ? favorites
+              : messagePreferences,
         }),
       );
-      await page.route('**/rest/v1/rpc/marketplace_set_notification_category_settings', (route) => {
-        const body = route.request().postDataJSON();
-        expect(body['p_workspace_id']).toBe(workspaceId);
-        const setting = messageSettings.get(body['p_connection_id'])!;
-        expect(body['p_expected_version']).toBe(setting.version);
-        const category = body['p_category'] as keyof typeof setting.categories;
-        expect(Object.keys(setting.categories)).toContain(category);
-        setting.categories[category] = body['p_enabled'];
-        setting.enabled = setting.categories.messages;
-        setting.version++;
-        return route.fulfill({ json: setting });
-      });
+      for (const [section, setting] of [
+        ['favorite', favorites],
+        ['message', messagePreferences],
+      ] as const) {
+        await page.route(
+          `**/rest/v1/rpc/marketplace_read_${section}_notification_settings`,
+          (route) =>
+            route.fulfill({
+              json: scope(setting, route.request().postDataJSON()['p_connection_id']),
+            }),
+        );
+      }
+      for (const rpc of [
+        'marketplace_set_vinted_notification_preference',
+        'marketplace_set_favorite_notification_settings',
+        'marketplace_set_notification_category_settings',
+      ]) {
+        await page.route(`**/rest/v1/rpc/${rpc}`, (route) => {
+          const body = route.request().postDataJSON();
+          expect(body['p_workspace_id']).toBe(workspaceId);
+          const category = body['p_category'] ?? 'favorites';
+          const setting = category === 'favorites' ? favorites : messagePreferences;
+          expect(body['p_expected_version']).toBe(setting.version);
+          if (category === 'favorites') favorites.enabled = body['p_enabled'];
+          else {
+            expect(Object.keys(messagePreferences.categories)).toContain(category);
+            messagePreferences.categories[category as keyof typeof messagePreferences.categories] =
+              body['p_enabled'];
+            messagePreferences.enabled = messagePreferences.categories.messages;
+          }
+          setting.version++;
+          return route.fulfill({ json: scope(setting, body['p_connection_id']) });
+        });
+      }
       const listing = {
         entryId: 'publication-1',
         title: 'Vintage-Schal · Testartikel',
@@ -440,11 +445,7 @@ for (const width of [1440, 390, 320]) {
       await expect(nav.getByText('Automatisierungen', { exact: true })).toBeVisible();
       await nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true }).click();
       const vintedSettings = page.locator('app-vinted-settings');
-      const settingsAccount = vintedSettings.getByRole('combobox', {
-        name: 'Vinted-Konto für Benachrichtigungen',
-      });
-      await settingsAccount.click();
-      await page.getByRole('option', { name: /Testkonto B/ }).click();
+      await expect(vintedSettings.getByRole('combobox')).toHaveCount(0);
       const settingsMessageSwitch = vintedSettings.getByRole('switch', {
         name: 'Neue Nachrichten',
         exact: true,
@@ -452,10 +453,9 @@ for (const width of [1440, 390, 320]) {
       await expect(settingsMessageSwitch).toBeChecked();
       await settingsMessageSwitch.click();
       await expect(settingsMessageSwitch).not.toBeChecked();
-      await expect.poll(() => messageSettings.get(accountIds[1])?.categories.messages).toBe(false);
-      expect(messageSettings.get(accountIds[0])?.categories.messages).toBe(true);
+      await expect.poll(() => messagePreferences.categories.messages).toBe(false);
       await settingsMessageSwitch.click();
-      await expect.poll(() => messageSettings.get(accountIds[1])?.categories.messages).toBe(true);
+      await expect.poll(() => messagePreferences.categories.messages).toBe(true);
       await checkSurface(page, 'app-vinted-settings');
       await openVintedSection(page, 'Übersicht', width);
       await expect(page.locator('app-vinted-overview')).toContainText('Frage zum Schal');
@@ -553,9 +553,9 @@ for (const width of [1440, 390, 320]) {
       await account.click();
       await page.getByRole('option', { name: /Testkonto B/ }).click();
       await settingsButton.click();
-      await expect(checkbox).toBeChecked();
-      await expect(messageSwitch).toBeChecked();
-      await expect(paymentSwitch).toBeChecked();
+      await expect(checkbox).not.toBeChecked();
+      await expect(messageSwitch).not.toBeChecked();
+      await expect(paymentSwitch).not.toBeChecked();
       await dialog.press('Escape');
       await account.click();
       await page.getByRole('option', { name: /Testkonto A/ }).click();
