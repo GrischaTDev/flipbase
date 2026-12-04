@@ -15,6 +15,12 @@ on:
         default: ''
         required: false
   workflow_call:
+    inputs:
+      pr_checks_reused:
+        description: Die CI hat erfolgreiche PR-Prüfungen für denselben Dateibaum und dieselbe Auswahl übernommen
+        type: boolean
+        default: false
+        required: false
     secrets:
       MARKETPLACE_DEPLOY_SSH_KEY:
         required: true
@@ -127,10 +133,18 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Bei übernommenem PR-Nachweis liefen Erweiterung und native Workerbrowser
+      # bereits für denselben Dateibaum und dieselbe Auswahl. Manuelle Läufe und
+      # Pushes ohne passenden Nachweis prüfen weiterhin vollständig.
       - name: Check local extension and worker forms before manual publication
         env:
           FLIPBASE_WORKER_BROWSERS_PATH: ${{ runner.temp }}/flipbase-worker-browsers
+          PR_CHECKS_REUSED: ${{ github.event_name == 'push' && inputs.pr_checks_reused == true }}
         run: |
+          if [ "$PR_CHECKS_REUSED" = "true" ]; then
+            echo "Erweiterung und native Workerbrowser: erfolgreicher PR-Nachweis für denselben Dateibaum übernommen." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           npm ci --ignore-scripts
           npm ci --prefix services/marketplace-worker --ignore-scripts
           npx playwright install --with-deps chromium

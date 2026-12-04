@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - Marketplace-Auslieferung übernimmt grüne PR-Prüfungen
+
+Jede Auslieferung mit Worker-Änderungen brauchte 19 bis 25 Minuten. Davon entfielen rund 15 Minuten auf einen Schritt vor dem Veröffentlichen der Abbilder, der alle 221 nativen Worker-Browsertests und die Erweiterungsprüfung vollständig wiederholte. Das geschah auch dann, wenn der Hauptzweiglauf die PR-Prüfungen für denselben Dateibaum bereits übernommen hatte; bei PR #779 war der ausgelieferte Stand Datei für Datei mit dem geprüften PR-Stand identisch.
+
+Die CI gibt ihren bestehenden Übernahmenachweis jetzt an den Abbild-Publisher weiter. Nur bei einem Push-Aufruf mit diesem Nachweis überspringt der Prüfschritt die Wiederholung und vermerkt das in der Laufzusammenfassung. Manuelle Läufe und Pushes ohne passenden Nachweis prüfen unverändert vollständig. Der Schrittname bleibt erhalten, damit der Veröffentlichungsnachweis für `deploy-existing` gültig bleibt; Abbild-Bau und -Prüfung vor dem Push laufen immer.
+
+Die Workflowtests liefen unter Windows und im Linux-Container (Node 24.22.3); der neue Shelltest belegt, dass mit Nachweis kein Prüfbefehl startet und ohne Nachweis sofort `npm ci` folgt.
+
 ## 2026-12-04 - Juna - Vinted-Erstellungsnummer nach dem Speichern übernehmen
 
 Bei Auftrag 97 hatte das Vinted-Formular die neue Artikelnummer vor der Weiterleitung zum eigenen Profil hinterlegt. Flipbase las bisher nur die HTTP-Antwort. Beim Relist berücksichtigt der Worker jetzt auch die frische Formularquittung und prüft das eigene Konto, den gespeicherten Artikel, seine Fotos und den Aktivstatus. Fehlt ein eindeutiger Beleg, zeigt Flipbase während des zugehörigen Kontoabrufs „Veröffentlichung wird geprüft“ an.
