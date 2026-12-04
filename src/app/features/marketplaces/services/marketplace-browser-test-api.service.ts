@@ -299,6 +299,8 @@ export type VintedVerificationResult =
   'submitted' | 'form_unavailable' | 'submission_unconfirmed' | 'interaction_required';
 
 const basePath = '/marketplace-browser/sessions';
+/** Feste Vinted-Seite, die eine Kontositzung nach dem Öffnen anzeigt; nie eine freie Adresse. */
+export type BrowserSessionTarget = 'wallet_payout';
 const frameLimit = 512 * 1024;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -516,10 +518,11 @@ export class MarketplaceBrowserTestApiService {
     accessToken: string,
     dialogId?: string,
     changed?: (action: VintedAccountAction) => void,
+    target?: BrowserSessionTarget,
   ): Promise<string> {
     const response = await this.post(
       basePath,
-      { ...scope, ...(dialogId ? { dialogId } : {}) },
+      { ...scope, ...(dialogId ? { dialogId } : {}), ...(dialogId && target ? { target } : {}) },
       accessToken,
       90_000,
       changed,

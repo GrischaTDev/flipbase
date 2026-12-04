@@ -11,6 +11,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -57,6 +58,7 @@ interface BrowserPointerGesture {
 })
 export class MarketplaceBrowserTestComponent {
   private credentialsConnectionId: string | undefined;
+  private walletPayoutStartedFor: string | undefined;
   private pointerGesture: BrowserPointerGesture | null = null;
   private focusedInteractionSessionId: string | null = null;
   private readonly browserPreview = viewChild<ElementRef<HTMLElement>>('browserPreview');
@@ -69,7 +71,10 @@ export class MarketplaceBrowserTestComponent {
   readonly pendingAccountName = input<string | null>(null);
   readonly cloudSetupId = input<string | null>(null);
   readonly newCloudAccount = input(false);
+  /** Öffnet das verbundene Konto auf Vinteds Auszahlseite statt einer Anmeldung. */
+  readonly walletPayout = input(false);
   readonly connectionCreated = output<string>();
+  readonly walletPayoutFinished = output<void>();
   readonly activeTab = signal<'credentials' | 'browser'>('credentials');
   readonly loginIcon = LucideArrowRight;
   readonly browserIcon = LucideExternalLink;
@@ -81,6 +86,7 @@ export class MarketplaceBrowserTestComponent {
       Boolean(
         this.store.session()?.frameUrl ||
         this.store.manualLogin() ||
+        this.store.walletPayout() ||
         this.store.interactionRequired(),
       ),
   );
@@ -154,6 +160,22 @@ export class MarketplaceBrowserTestComponent {
       this.reconnectRequested.set(
         this.reconnectOnOpen() && this.store.connection()?.status === 'connected',
       );
+    });
+    effect(() => {
+      const connection = this.store.connection();
+      if (
+        !this.walletPayout() ||
+        !connection ||
+        connection.connectionId === this.walletPayoutStartedFor ||
+        connection.status !== 'connected' ||
+        !this.store.availabilityChecked() ||
+        this.store.readOnly() ||
+        !this.store.canStart()
+      )
+        return;
+      // Nur einmal je Konto automatisch öffnen; nach einem Fehler startet der Nutzer erneut.
+      this.walletPayoutStartedFor = connection.connectionId;
+      untracked(() => void this.store.startWalletPayout());
     });
     effect(() => {
       const sessionId = this.store.session()?.id;
@@ -352,6 +374,10 @@ export class MarketplaceBrowserTestComponent {
 
   sendKey(key: 'Enter' | 'Tab' | 'Escape' | 'Backspace'): void {
     void this.store.input({ kind: 'press', key });
+  }
+
+  async finishWalletPayout(): Promise<void> {
+    if (await this.store.finishWalletPayout()) this.walletPayoutFinished.emit();
   }
 
   async openManualBrowser(): Promise<void> {

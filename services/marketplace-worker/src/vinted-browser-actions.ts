@@ -79,6 +79,9 @@ export async function replayBrowserDrag(page: Page, points: BrowserDragPoint[]):
 }
 
 /** Feste Kurzbeschreibung für ein gescheitertes Laden der Startseite, nur aus Wörtern. */
+/** Feste Vinted-Seite zum Auszahlen; die Auszahlung selbst bestätigt der Nutzer dort. */
+export const vintedWalletPayoutUrl = 'https://www.vinted.de/wallet/payouts/new';
+
 export function startPageFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   const network = /net::ERR_([A-Z]{2,24}(?:_[A-Z]{2,24}){0,5})\b/.exec(message)?.[1];
@@ -260,6 +263,17 @@ export function vintedBrowserActions(
         });
       } catch (error) {
         // Nur die feste Fehlerart des Browsers weitergeben, nie Adresse oder Meldungstext.
+        // eslint-disable-next-line preserve-caught-error
+        throw new Error(startPageFailure(error));
+      }
+    },
+    openWalletPayout: async () => {
+      try {
+        await currentPage().goto(vintedWalletPayoutUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: 20000,
+        });
+      } catch (error) {
         // eslint-disable-next-line preserve-caught-error
         throw new Error(startPageFailure(error));
       }

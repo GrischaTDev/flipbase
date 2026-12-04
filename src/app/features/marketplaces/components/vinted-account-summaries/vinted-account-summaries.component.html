@@ -82,7 +82,11 @@
                 </p>
               }
               @if (walletBalances().get(tile.connection.connectionId); as wallet) {
-                <app-vinted-wallet-balance class="mt-1" [balance]="wallet" />
+                <app-vinted-wallet-balance
+                  class="mt-1"
+                  [balance]="wallet"
+                  [payoutAvailable]="walletPayoutIds().has(tile.connection.connectionId)"
+                />
               }
             </div>
           </div>

@@ -93,6 +93,30 @@ describe('Vinted-Geldbeutel', () => {
     expect(store.balanceFor('fixture-account-a')?.pendingCents).toBe(11500);
   });
 
+  it('bietet Auszahlen nur für verbundene Cloudkonten mit Guthaben und Bankkonto an', async () => {
+    await settle();
+    expect(store.canPayout('fixture-account-a')).toBe(true);
+    expect(store.canPayout('fixture-account-b')).toBe(false);
+    connections.set(
+      fixtures.connections.map((account) =>
+        account.connectionId === 'fixture-account-a'
+          ? { ...account, executionMode: 'local' as const }
+          : account,
+      ),
+    );
+    await settle();
+    expect(store.canPayout('fixture-account-a')).toBe(false);
+    response = {
+      data: [{ ...row('fixture-account-a', 1250, 0), has_bank_account: false }],
+      error: null,
+    };
+    connections.set(
+      fixtures.connections.map((account) => ({ ...account, lastSyncedAt: '2026-12-04T12:00:00Z' })),
+    );
+    await settle();
+    expect(store.canPayout('fixture-account-a')).toBe(false);
+  });
+
   it('zeigt ohne Verwaltungsrecht nichts und fragt nichts ab', async () => {
     canManage.set(false);
     await settle();

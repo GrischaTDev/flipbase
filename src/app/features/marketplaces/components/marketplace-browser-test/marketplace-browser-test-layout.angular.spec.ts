@@ -24,6 +24,9 @@ const error = signal<string | null>(null);
 const mutationError = signal<string | null>(null);
 const cloudVerified = signal(false);
 const synchronizationOpen = signal(false);
+const walletPayout = signal(false);
+const startWalletPayout = vi.fn().mockResolvedValue(undefined);
+const finishWalletPayout = vi.fn().mockResolvedValue(true);
 let restoreRendering: (() => void) | undefined;
 
 afterEach(() => {
@@ -35,6 +38,9 @@ beforeEach(async () => {
   mutationError.set(null);
   synchronizationOpen.set(false);
   cloudVerified.set(false);
+  walletPayout.set(false);
+  startWalletPayout.mockClear();
+  finishWalletPayout.mockClear();
   session.set({
     id: 'fixture-session',
     frameUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
@@ -54,6 +60,9 @@ beforeEach(async () => {
     canStart: signal(true),
     dragSupported: signal(true),
     manualLogin: signal(false),
+    walletPayout,
+    startWalletPayout,
+    finishWalletPayout,
     awaitingLogin: signal(false),
     awaitingVerification: signal(false),
     interactionRequired: signal(false),
@@ -228,4 +237,48 @@ it('zeigt nach Anmeldung den bestehenden Fortschrittsdialog mit dem tatsächlich
   const progress = root.querySelector('app-marketplace-sync-progress');
   expect(progress?.textContent).toContain('Kontodaten aktualisieren');
   expect(progress?.textContent).toContain('Die Kontodaten wurden aktualisiert.');
+});
+
+it('zeigt im Auszahlmodus nur die Live-Ansicht mit Fertig statt der Anmeldung', async () => {
+  walletPayout.set(true);
+  error.set(null);
+  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'walletPayout').mockReturnValue(true);
+  let finished = 0;
+  fixture.componentInstance.walletPayoutFinished.subscribe(() => finished++);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  expect(root.querySelector('[aria-label="Vinted-Browseransicht"]')).not.toBeNull();
+  expect(root.querySelector('form')).toBeNull();
+  expect(root.textContent).not.toContain('Anmeldung prüfen');
+  expect(root.textContent).not.toContain('Anmeldung beenden');
+  expect(root.querySelector('img')?.getAttribute('alt')).toContain('Vinted-Auszahlung');
+  expect(root.querySelector('input[type="password"]')).toBeNull();
+  root.querySelector<HTMLButtonElement>('[data-wallet-payout-finish] button')?.click();
+  await fixture.whenStable();
+  expect(finishWalletPayout).toHaveBeenCalledTimes(1);
+  expect(finished).toBe(1);
+  const result = await axe.run(fixture.nativeElement, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  expect(result.violations).toEqual([]);
+});
+
+it('öffnet die Auszahlseite einmal automatisch und bietet danach nur einen erneuten Start an', () => {
+  session.set(null);
+  error.set(null);
+  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'walletPayout').mockReturnValue(true);
+  fixture.detectChanges();
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  expect(startWalletPayout).toHaveBeenCalledTimes(1);
+  expect(root.querySelector('form')).toBeNull();
+  expect(root.textContent).not.toContain('Dein Konto ist mit Vinted verknüpft');
+  expect(root.querySelector('[data-wallet-payout-open]')?.textContent).toContain(
+    'Auszahlseite öffnen',
+  );
 });

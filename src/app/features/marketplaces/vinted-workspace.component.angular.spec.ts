@@ -149,6 +149,8 @@ let api: {
 let browserApi: {
   available: ReturnType<typeof vi.fn>;
   syncConnection: ReturnType<typeof vi.fn>;
+  open: ReturnType<typeof vi.fn>;
+  listenBrowserSessionPresence: ReturnType<typeof vi.fn>;
 };
 let localApi: {
   read: ReturnType<typeof vi.fn>;
@@ -340,6 +342,15 @@ beforeEach(() => {
   browserApi = {
     available: vi.fn().mockResolvedValue({ available: false, readOnly: true }),
     syncConnection: vi.fn().mockResolvedValue(undefined),
+    open: vi.fn(),
+    listenBrowserSessionPresence: vi.fn(
+      async (_scope, _dialogId, _token, ready: () => void, signal: AbortSignal) => {
+        ready();
+        await new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      },
+    ),
   };
   api = {
     readAccountPreview: vi.fn().mockImplementation(async (scope: AccountScope) => ({
@@ -485,7 +496,8 @@ beforeEach(() => {
         provide: MarketplaceBrowserTestApiService,
         useValue: {
           available: browserApi.available,
-          open: vi.fn(),
+          open: browserApi.open,
+          listenBrowserSessionPresence: browserApi.listenBrowserSessionPresence,
           frame: vi.fn(),
           input: vi.fn(),
           close: vi.fn(),
@@ -1106,6 +1118,24 @@ describe('Vinted-Bereich in Flipbase', () => {
         (item) => item.impact === 'critical' || item.impact === 'serious',
       ),
     ).toEqual([]);
+  });
+  it('öffnet beim Auszahlen die Cloud-Sitzung direkt auf Vinteds Auszahlseite', async () => {
+    browserApi.available.mockResolvedValue({ available: true, readOnly: false });
+    browserApi.open.mockReturnValue(new Promise(() => undefined));
+    const { element, harness } = await render(
+      `/marketplaces/vinted/connect/${fixtureConnections[0].connectionId}?payout=1`,
+    );
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(element.querySelector('[role="dialog"]')?.textContent).toContain('Vinted-Auszahlung');
+    expect(element.textContent).not.toContain('Anmelden und Konto verbinden');
+    expect(element.querySelector('input[type="password"]')).toBeNull();
+    expect(browserApi.open).toHaveBeenCalledTimes(1);
+    expect(browserApi.open.mock.calls[0]?.[0]).toEqual({
+      workspaceId: fixtureConnections[0].workspaceId,
+      connectionId: fixtureConnections[0].connectionId,
+    });
+    expect(browserApi.open.mock.calls[0]?.[4]).toBe('wallet_payout');
   });
   it('öffnet keine erneute Anmeldung für eine fremde Kontoverbindung', async () => {
     browserApi.available.mockResolvedValue({ available: true, readOnly: false });

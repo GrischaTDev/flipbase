@@ -1454,3 +1454,36 @@ test('isolated import forwards a validated cachedSellingTreeAccountId and reject
     );
   }
 });
+
+test('payout page jump crosses the isolated transport only as a fixed action without arguments', async () => {
+  let opened = 0;
+  const browser = {
+    version: () => 'fixture',
+    openWalletPayout: async () => {
+      opened++;
+    },
+  };
+  const noWrite = async () => {
+    throw new Error('must not write');
+  };
+  assert.equal(
+    await executeBrowserAction(
+      browser,
+      { name: 'openWalletPayout', arguments: [] },
+      async () => undefined,
+      noWrite,
+    ),
+    null,
+  );
+  await assert.rejects(
+    executeBrowserAction(
+      browser,
+      { name: 'openWalletPayout', arguments: ['https://evil.example'] },
+      async () => undefined,
+      noWrite,
+    ),
+  );
+  assert.equal(opened, 1);
+  assert.equal(validateBrowserResult('openWalletPayout', null), null);
+  assert.throws(() => validateBrowserResult('openWalletPayout', 'unexpected'));
+});

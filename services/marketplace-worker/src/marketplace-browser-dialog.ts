@@ -10,8 +10,14 @@ import {
   type SupabaseMarketplaceAccountActionStore,
 } from './supabase-marketplace-account-action-store.ts';
 
+/** Feste Ziele, die eine sichtbare Kontositzung nach dem Öffnen anzeigen darf. Keine freien Adressen. */
+export type BrowserDialogTarget = 'wallet_payout';
+export function isBrowserDialogTarget(value: unknown): value is BrowserDialogTarget {
+  return value === 'wallet_payout';
+}
 interface DialogPresence {
   scope: BrowserSessionScope;
+  target?: BrowserDialogTarget;
   dialogId: string;
   response: ServerResponse;
   connected: boolean;
@@ -23,7 +29,7 @@ interface DialogOptions {
   profiles: { prepare(scope: BrowserSessionScope): Promise<void> };
   broker: Pick<
     MarketplaceBrowserSessionBroker,
-    'open' | 'close' | 'discardUnstartedAction' | 'handoffAccountSession'
+    'open' | 'close' | 'discardUnstartedAction' | 'handoffAccountSession' | 'run'
   >;
   wake(): void;
 }
@@ -135,11 +141,20 @@ export class MarketplaceBrowserDialog {
     }, 10_000);
     presence.heartbeat.unref();
   }
-  requestOpen(scope: BrowserSessionScope, dialogId: string): Promise<unknown> {
+  requestOpen(
+    scope: BrowserSessionScope,
+    dialogId: string,
+    target?: BrowserDialogTarget,
+  ): Promise<unknown> {
     return this.exclusive(this.key(scope), async () => {
       const presence = this.presences.get(this.key(scope));
       if (!presence || !this.present(presence, scope, actionUuid(dialogId)))
         throw new Error('Der Anmeldedialog ist nicht verbunden.');
+      if (target !== undefined && !isBrowserDialogTarget(target))
+        throw new Error('Unbekanntes Ziel der Kontositzung');
+      // Das Ziel gilt nur für diesen verbundenen Dialog und gelangt nie in den gespeicherten Auftrag.
+      if (target) presence.target = target;
+      else delete presence.target;
       await this.options.profiles.prepare(scope);
       if (!this.present(presence, scope, dialogId))
         throw new Error('Der Anmeldedialog wurde geschlossen.');
@@ -178,6 +193,13 @@ export class MarketplaceBrowserDialog {
         );
         handedOff = true;
         presence.sessionId = opened;
+        if (presence.target === 'wallet_payout')
+          // Scheitert nur der Seitenwechsel, bleibt die geöffnete Sitzung auf der Vinted-Startseite nutzbar.
+          await broker
+            .run(presence.scope, opened, (browser) =>
+              (browser.openWalletPayout?.() ?? Promise.resolve()).catch(() => undefined),
+            )
+            .catch(() => undefined);
         if (!this.present(presence, claim.scope, dialogId)) {
           await broker.close(presence.scope, opened);
           await actions.finish(claim.scope, 'failed', null, 'dialog_closed');

@@ -86,6 +86,27 @@
           Einrichtung abbrechen
         </app-button>
       </div>
+    } @else if (walletPayout() && !store.readOnly()) {
+      @if (selectedConnection?.status !== 'connected') {
+        <app-notice-banner announcement="alert">
+          Dieses Konto ist nicht verbunden. Melde Dich zuerst wieder bei Vinted an.
+        </app-notice-banner>
+      } @else if (store.session()) {
+        <ng-container *ngTemplateOutlet="sessionView" />
+      } @else if (store.busy()) {
+        <p role="status" class="text-sm text-fb-text-secondary">
+          {{ store.progress() ?? 'Auszahlseite wird geöffnet …' }}
+        </p>
+      } @else {
+        <app-button
+          variant="primary"
+          data-wallet-payout-open
+          [disabled]="!store.canStart()"
+          (clicked)="store.startWalletPayout()"
+        >
+          Auszahlseite öffnen
+        </app-button>
+      }
     } @else if (store.readOnly()) {
       <app-notice-banner class="mt-4">
         Dieser Test zeigt nur eine öffentliche Seite. Es werden keine Eingaben gesendet.
@@ -468,160 +489,169 @@
             <p role="status" class="mt-4 text-sm text-fb-text-secondary">{{ progress }}</p>
           }
         }
-        @if (store.session(); as session) {
-          @if (session.frameUrl) {
-            <div #browserPreview tabindex="-1" aria-label="Vinted-Browseransicht" class="mt-4">
-              <app-card title="Browser-Vorschau" padding="sm">
-                <div class="space-y-3">
-                  @if (store.error(); as error) {
-                    <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
-                  }
-                  @if (store.interactionRequired()) {
-                    <app-notice-banner announcement="status">
-                      Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung hier im Browser und
-                      klicke anschließend auf "Anmeldung prüfen &amp; verbinden".
-                    </app-notice-banner>
-                  }
-                  @if (store.progress(); as progress) {
-                    <p role="status" class="text-sm text-fb-text-secondary">{{ progress }}</p>
-                  }
-                  @if (store.manualLogin()) {
-                    <p class="text-xs text-fb-text-secondary">
-                      Wähle im Browser "Einloggen". Gib dort Deine Zugangsdaten und einen
-                      angeforderten SMS-Code ein. Sobald Du angemeldet bist, klicke auf "Anmeldung
-                      prüfen &amp; verbinden".
-                    </p>
-                  }
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p class="text-xs text-fb-text-secondary">
-                        @if (store.dragSupported()) {
-                          Klicke ins Bild oder halte und ziehe mit Maus oder Finger. Nach dem
-                          Loslassen wird Deine Bewegung übertragen und das Bild aktualisiert.
-                        } @else {
-                          Klicke ins Bild, um Vinted zu bedienen. Die Ziehfunktion ist momentan
-                          nicht verfügbar.
-                        }
-                      </p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <app-button
-                        size="slim"
-                        [disabled]="!store.canAct()"
-                        (clicked)="store.refresh()"
-                      >
-                        Bild aktualisieren
-                      </app-button>
-                      <app-button
-                        size="slim"
-                        variant="primary"
-                        [disabled]="!store.canAct()"
-                        (clicked)="store.confirmAccount()"
-                      >
-                        Anmeldung prüfen & verbinden
-                      </app-button>
-                    </div>
-                  </div>
-                  <div
-                    class="max-w-full overflow-auto rounded-lg border border-fb-border/60 bg-black/5"
-                  >
-                    <button
-                      type="button"
-                      class="relative block w-full cursor-pointer touch-none select-none focus-visible:outline-2 focus-visible:outline-fb-primary disabled:opacity-50"
-                      aria-label="Browserbild anklicken oder mit Maus oder Finger ziehen"
-                      [disabled]="!store.canAct()"
-                      (click)="clickFrame($event)"
-                      (pointerdown)="startPointer($event)"
-                      (pointermove)="movePointer($event)"
-                      (pointerup)="endPointer($event)"
-                      (pointercancel)="cancelPointer($event)"
-                      (lostpointercapture)="cancelPointer($event)"
-                    >
-                      <img
-                        [src]="session.frameUrl"
-                        alt="Aktuelles Browserbild der Vinted-Anmeldung"
-                        class="block w-full"
-                        [draggable]="false"
-                      />
-                      @if (pointerPosition(); as position) {
-                        <span
-                          class="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black bg-fb-primary"
-                          [style.left.%]="position.x * 100"
-                          [style.top.%]="position.y * 100"
-                          aria-hidden="true"
-                        ></span>
-                      }
-                    </button>
-                  </div>
-                  @if (pointerMessage(); as message) {
-                    <p role="status" class="text-sm text-fb-text-secondary">{{ message }}</p>
-                  }
-                  <p class="text-xs text-fb-text-secondary">
-                    Für Texte klicke zuerst das gewünschte Feld im Browserbild an. Füge dann E-Mail,
-                    Passwort oder Code unten ein und klicke auf "Senden". Wenn sich die Seite nach
-                    einer Eingabe weiter verändert, klicke auf "Bild aktualisieren".
-                  </p>
-                  <div class="flex flex-wrap items-center gap-2 pt-1">
-                    <app-text-field
-                      class="min-w-44 flex-1"
-                      label="Text in aktives Feld senden"
-                      type="password"
-                      autocomplete="off"
-                      [revealable]="true"
-                      [formControl]="manualTextInput"
-                      [maxLength]="256"
-                    />
-                    <app-button
-                      class="self-end"
-                      [disabled]="!store.canAct() || !manualTextInput.value"
-                      (clicked)="sendManualText()"
-                    >
-                      Senden
-                    </app-button>
-                    <div class="flex gap-1 self-end">
-                      <app-button
-                        size="slim"
-                        [disabled]="!store.canAct()"
-                        (clicked)="sendKey('Enter')"
-                        >Enter</app-button
-                      >
-                      <app-button
-                        size="slim"
-                        [disabled]="!store.canAct()"
-                        (clicked)="sendKey('Tab')"
-                        >Tab</app-button
-                      >
-                      <app-button
-                        size="slim"
-                        [disabled]="!store.canAct()"
-                        (clicked)="sendKey('Escape')"
-                        >Esc</app-button
-                      >
-                    </div>
-                  </div>
-                  <div class="flex justify-end pt-1">
-                    <app-button variant="destructive" size="slim" (clicked)="store.close()">
-                      Anmeldung beenden
-                    </app-button>
-                  </div>
-                </div>
-              </app-card>
-            </div>
-          } @else {
-            <div class="mt-4 flex flex-wrap gap-2">
-              <app-button [disabled]="!store.canAct()" (clicked)="store.refresh()">
-                Bild laden
-              </app-button>
-              <app-button variant="destructive" (clicked)="store.close()">
-                Anmeldung beenden
-              </app-button>
-            </div>
-          }
-        }
+        <ng-container *ngTemplateOutlet="sessionView" />
       }
     }
   } @else {
     <p class="text-sm text-fb-text-secondary">Wähle oben ein Konto aus.</p>
+  }
+</ng-template>
+
+<!-- Live-Ansicht der Kontositzung; Anmeldung und Auszahlung teilen dieselbe Bedienung. -->
+<ng-template #sessionView>
+  @if (store.session(); as session) {
+    @if (session.frameUrl) {
+      <div #browserPreview tabindex="-1" aria-label="Vinted-Browseransicht" class="mt-4">
+        <app-card title="Browser-Vorschau" padding="sm">
+          <div class="space-y-3">
+            @if (store.error(); as error) {
+              <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
+            }
+            @if (store.interactionRequired() && !store.walletPayout()) {
+              <app-notice-banner announcement="status">
+                Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung hier im Browser und klicke
+                anschließend auf "Anmeldung prüfen &amp; verbinden".
+              </app-notice-banner>
+            }
+            @if (store.progress(); as progress) {
+              <p role="status" class="text-sm text-fb-text-secondary">{{ progress }}</p>
+            }
+            @if (store.manualLogin()) {
+              <p class="text-xs text-fb-text-secondary">
+                Wähle im Browser "Einloggen". Gib dort Deine Zugangsdaten und einen angeforderten
+                SMS-Code ein. Sobald Du angemeldet bist, klicke auf "Anmeldung prüfen &amp;
+                verbinden".
+              </p>
+            }
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-xs text-fb-text-secondary">
+                  @if (store.dragSupported()) {
+                    Klicke ins Bild oder halte und ziehe mit Maus oder Finger. Nach dem Loslassen
+                    wird Deine Bewegung übertragen und das Bild aktualisiert.
+                  } @else {
+                    Klicke ins Bild, um Vinted zu bedienen. Die Ziehfunktion ist momentan nicht
+                    verfügbar.
+                  }
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <app-button size="slim" [disabled]="!store.canAct()" (clicked)="store.refresh()">
+                  Bild aktualisieren
+                </app-button>
+                @if (store.walletPayout()) {
+                  <app-button
+                    size="slim"
+                    variant="primary"
+                    data-wallet-payout-finish
+                    [disabled]="store.busy()"
+                    (clicked)="finishWalletPayout()"
+                  >
+                    Fertig
+                  </app-button>
+                } @else {
+                  <app-button
+                    size="slim"
+                    variant="primary"
+                    [disabled]="!store.canAct()"
+                    (clicked)="store.confirmAccount()"
+                  >
+                    Anmeldung prüfen & verbinden
+                  </app-button>
+                }
+              </div>
+            </div>
+            <div class="max-w-full overflow-auto rounded-lg border border-fb-border/60 bg-black/5">
+              <button
+                type="button"
+                class="relative block w-full cursor-pointer touch-none select-none focus-visible:outline-2 focus-visible:outline-fb-primary disabled:opacity-50"
+                aria-label="Browserbild anklicken oder mit Maus oder Finger ziehen"
+                [disabled]="!store.canAct()"
+                (click)="clickFrame($event)"
+                (pointerdown)="startPointer($event)"
+                (pointermove)="movePointer($event)"
+                (pointerup)="endPointer($event)"
+                (pointercancel)="cancelPointer($event)"
+                (lostpointercapture)="cancelPointer($event)"
+              >
+                <img
+                  [src]="session.frameUrl"
+                  [alt]="
+                    store.walletPayout()
+                      ? 'Aktuelles Browserbild der Vinted-Auszahlung'
+                      : 'Aktuelles Browserbild der Vinted-Anmeldung'
+                  "
+                  class="block w-full"
+                  [draggable]="false"
+                />
+                @if (pointerPosition(); as position) {
+                  <span
+                    class="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black bg-fb-primary"
+                    [style.left.%]="position.x * 100"
+                    [style.top.%]="position.y * 100"
+                    aria-hidden="true"
+                  ></span>
+                }
+              </button>
+            </div>
+            @if (pointerMessage(); as message) {
+              <p role="status" class="text-sm text-fb-text-secondary">{{ message }}</p>
+            }
+            <p class="text-xs text-fb-text-secondary">
+              Für Texte klicke zuerst das gewünschte Feld im Browserbild an. Füge dann
+              {{ store.walletPayout() ? 'den Betrag' : 'E-Mail, Passwort oder Code' }} unten ein und
+              klicke auf "Senden". Wenn sich die Seite nach einer Eingabe weiter verändert, klicke
+              auf "Bild aktualisieren".
+            </p>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <app-text-field
+                class="min-w-44 flex-1"
+                label="Text in aktives Feld senden"
+                [type]="store.walletPayout() ? 'text' : 'password'"
+                autocomplete="off"
+                [revealable]="!store.walletPayout()"
+                [formControl]="manualTextInput"
+                [maxLength]="256"
+              />
+              <app-button
+                class="self-end"
+                [disabled]="!store.canAct() || !manualTextInput.value"
+                (clicked)="sendManualText()"
+              >
+                Senden
+              </app-button>
+              <div class="flex gap-1 self-end">
+                <app-button size="slim" [disabled]="!store.canAct()" (clicked)="sendKey('Enter')"
+                  >Enter</app-button
+                >
+                <app-button size="slim" [disabled]="!store.canAct()" (clicked)="sendKey('Tab')"
+                  >Tab</app-button
+                >
+                <app-button size="slim" [disabled]="!store.canAct()" (clicked)="sendKey('Escape')"
+                  >Esc</app-button
+                >
+              </div>
+            </div>
+            @if (!store.walletPayout()) {
+              <div class="flex justify-end pt-1">
+                <app-button variant="destructive" size="slim" (clicked)="store.close()">
+                  Anmeldung beenden
+                </app-button>
+              </div>
+            }
+          </div>
+        </app-card>
+      </div>
+    } @else {
+      <div class="mt-4 flex flex-wrap gap-2">
+        <app-button [disabled]="!store.canAct()" (clicked)="store.refresh()">
+          Bild laden
+        </app-button>
+        <app-button variant="destructive" (clicked)="store.close()">
+          {{ store.walletPayout() ? 'Auszahlung schließen' : 'Anmeldung beenden' }}
+        </app-button>
+      </div>
+    }
   }
 </ng-template>
 

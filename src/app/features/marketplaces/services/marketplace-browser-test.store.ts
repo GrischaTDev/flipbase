@@ -3,7 +3,10 @@ import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import type { CloudSetupView } from '../models/marketplace-cloud-setup';
-import { vintedAccountActionStatus } from '../models/vinted-account-action';
+import {
+  vintedAccountActionStatus,
+  type VintedAccountAction,
+} from '../models/vinted-account-action';
 import {
   BrowserTestSessionBusyError,
   BrowserTestSessionEndedError,
@@ -18,6 +21,7 @@ import {
   type BrowserTestInput,
   type VintedLoginCredentials,
   type BrowserTestScope,
+  type BrowserSessionTarget,
 } from './marketplace-browser-test-api.service';
 
 interface BrowserTestSession {
@@ -68,6 +72,7 @@ export class MarketplaceBrowserTestStore {
   private readonly verificationKey = signal<string | null>(null);
   private readonly interactionRequiredKey = signal<string | null>(null);
   private readonly manualLoginKey = signal<string | null>(null);
+  private readonly walletPayoutKey = signal<string | null>(null);
   private loginDeadline = 0;
   private readonly progressState = signal<{ key: string; message: string } | null>(null);
   readonly progress = computed(() => {
@@ -89,6 +94,10 @@ export class MarketplaceBrowserTestStore {
   );
   readonly manualLogin = computed(
     () => this.session() !== null && this.manualLoginKey() === this.contextKey(),
+  );
+  /** Die geöffnete Sitzung zeigt Vinteds Auszahlseite statt einer Anmeldung. */
+  readonly walletPayout = computed(
+    () => this.session() !== null && this.walletPayoutKey() === this.contextKey(),
   );
 
   private readonly contextKey = computed(() => {
@@ -239,7 +248,7 @@ export class MarketplaceBrowserTestStore {
     }
   }
 
-  async start(loadPreview = true): Promise<void> {
+  async start(loadPreview = true, target?: BrowserSessionTarget): Promise<void> {
     const connection = this.connection();
     const key = this.contextKey();
     const token = this.auth.session()?.access_token;
@@ -254,6 +263,7 @@ export class MarketplaceBrowserTestStore {
     };
     const revision = ++this.revision;
     this.manualLoginKey.set(null);
+    this.walletPayoutKey.set(target === 'wallet_payout' ? key : null);
     this.busyState.set(key);
     this.errorState.set(null);
     try {
@@ -261,7 +271,7 @@ export class MarketplaceBrowserTestStore {
         ? await this.startCloud(scope, token, key, revision)
         : this.readOnly()
           ? await this.api.open(scope, token)
-          : await this.startConnectedSession(scope, token, key, revision);
+          : await this.startConnectedSession(scope, token, key, revision, target);
       if (!this.isCurrent(key, revision)) {
         void this.api.close(scope, id, token).catch(() => undefined);
         return;
@@ -281,6 +291,7 @@ export class MarketplaceBrowserTestStore {
     token: string,
     key: string,
     revision: number,
+    target?: BrowserSessionTarget,
   ): Promise<string> {
     this.cloudPresence?.abort();
     const presence = new AbortController();
@@ -313,10 +324,13 @@ export class MarketplaceBrowserTestStore {
       await ready;
       if (presence.signal.aborted || !this.isCurrent(key, revision))
         throw new Error('Die Vinted-Anmeldung wurde geschlossen.');
-      return await this.api.open(scope, token, dialogId, (action) => {
+      const changed = (action: VintedAccountAction) => {
         if (!presence.signal.aborted && this.isCurrent(key, revision))
           this.progressState.set({ key, message: vintedAccountActionStatus(action) });
-      });
+      };
+      return await (target
+        ? this.api.open(scope, token, dialogId, changed, target)
+        : this.api.open(scope, token, dialogId, changed));
     } catch (error) {
       presence.abort();
       throw error;
@@ -413,6 +427,30 @@ export class MarketplaceBrowserTestStore {
     const key = this.contextKey();
     await this.start(true);
     if (key && this.session()?.key === key) this.manualLoginKey.set(key);
+  }
+
+  /** Öffnet das verbundene Cloudkonto direkt auf Vinteds Auszahlseite; auszahlen bestätigt der Nutzer dort. */
+  async startWalletPayout(): Promise<void> {
+    const connection = this.connection();
+    if (
+      this.readOnly() ||
+      !this.canStart() ||
+      this.cloudSetupId() !== null ||
+      connection?.executionMode !== 'cloud' ||
+      connection.status !== 'connected'
+    )
+      return;
+    await this.start(true, 'wallet_payout');
+  }
+
+  /** Beendet die Auszahlsitzung und liest danach den Geldbeutel neu ein. */
+  async finishWalletPayout(): Promise<boolean> {
+    if (!this.walletPayout()) return false;
+    await this.close();
+    if (this.session()) return false;
+    this.walletPayoutKey.set(null);
+    void this.accounts.syncSelectedConnection();
+    return true;
   }
 
   async refresh(): Promise<void> {

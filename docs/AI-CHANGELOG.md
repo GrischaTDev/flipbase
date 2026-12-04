@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - Vinted-Guthaben auszahlen über Vinteds eigene Seite
+
+Bei einem verbundenen Cloud-Konto mit verfügbarem Guthaben und hinterlegtem Bankkonto steht unter dem Geldbeutel jetzt „Auszahlen“. Der Knopf öffnet dasselbe Vinted-Fenster wie die Anmeldung, springt nach dem Öffnen aber direkt auf `https://www.vinted.de/wallet/payouts/new`. Betrag, Inhaberprüfung und eine mögliche Freigabe in der Vinted-App bestätigt der Nutzer dort selbst; Flipbase schickt keine Auszahlung ab. „Fertig“ schließt die Sitzung und startet einen Kontoabgleich, der den Geldbeutel neu einliest.
+
+Das Ziel ist ein fester Name (`wallet_payout`), keine freie Adresse. Es bleibt im Worker beim verbundenen Dialog und gelangt nicht in den gespeicherten Auftrag; deshalb ist keine Datenbankänderung nötig. Scheitert nur der Seitenwechsel, bleibt die Sitzung auf der Vinted-Startseite nutzbar. Ein älterer Worker ignoriert das Ziel und öffnet die normale Sitzung. Umgesetzt ist damit Stufe 2a aus `docs/implementation/vinted-wallet-balance-plan.md`; die direkte Auszahlung aus Flipbase (2b) und lokale Konten bleiben offen.
+
 ## 2026-12-04 - Juna - KI-Verbrauch und Textvorschläge im Relist prüfen
 
 Der öffentliche Einstieg für die Inserate-KI fehlte nach dem Web-Release. Bereits die Browser-Vorabfrage scheiterte mit HTTP 500, bevor die Funktion den Verbrauch lesen oder einen Vorschlag erstellen konnte. Die Betriebsanleitung enthält jetzt die öffentliche Funktionsprüfung für beide KI-Endpunkte.
