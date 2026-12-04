@@ -85,7 +85,7 @@ for (const interruptedPath of ['/api/v2/users/current', '/api/v2/inbox']) {
         }),
       );
       assert.equal(interruptedReads, 2);
-      assert.equal(snapshot.sourceRequestCount, 5);
+      assert.equal(snapshot.sourceRequestCount, 6); // inklusive Geldbeutel
     } finally {
       await browser.close();
     }
