@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-04 - Juna - KI-Verbrauch und Textvorschläge im Relist prüfen
+
+Der öffentliche Einstieg für die Inserate-KI fehlte nach dem Web-Release. Bereits die Browser-Vorabfrage scheiterte mit HTTP 500, bevor die Funktion den Verbrauch lesen oder einen Vorschlag erstellen konnte. Die Betriebsanleitung enthält jetzt die öffentliche Funktionsprüfung für beide KI-Endpunkte.
+
+Beim Schließen des Verbrauchsdialogs starteten zwei Einblendeffekte des darunterliegenden Relist-Editors erneut. Die Einblendung beginnt jetzt beim Einfügen eines Dialogs. Der Browsertest prüft den Rückfokus und den Erhalt eines geänderten Titels bei Touchbedienung und beim Schließen mit Escape.
+
 ## 2026-12-04 - Juna - Breite und Länge bei Vinted-Relists erkennen
 
 Das Vinted-Formular für Pullover verwendete neue Feldnamen für Breite und Länge. Selbst leere, freiwillige Maßfelder stoppten den Relist bei der Vorbereitung. Flipbase erkennt beide Namensvarianten für alle Kategorien, liest vorhandene Maße mit und prüft sie vor dem Löschen des Originals sowie beim Bestätigen des neuen Inserats. Der Browsertest bildet den gemeldeten Pullover mit drei Fotos und hinterlegten Hintergründen nach.
