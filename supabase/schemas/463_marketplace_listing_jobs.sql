@@ -285,7 +285,21 @@ returns jsonb language sql stable security invoker set search_path='' as $$
         and entry.kind='publication' and entry.external_id=p_job.external_id),
       (select entry.body->>'imageUrl' from public.marketplace_account_entries entry where entry.workspace_id=p_job.workspace_id and entry.connection_id=p_job.connection_id
         and entry.kind='publication' and entry.external_id=p_job.snapshot->>'relistExternalId')),
-    'coverStoragePath',p_job.snapshot->'images'->0->>'storagePath')
+    'coverStoragePath',p_job.snapshot->'images'->0->>'storagePath',
+    'confirmationPending',case when p_job.state='outcome_unknown' and p_job.action='publish' and p_job.execution_mode='cloud'
+      and p_job.provider_result->>'externalAccountId'=p_job.external_account_id
+      and (not (p_job.snapshot ? 'relistExternalId') or (p_job.relist_imported_at is null and public.marketplace_relisting_job_is_latest(p_job)))
+      and ((p_job.external_id is not null and p_job.external_id is distinct from p_job.snapshot->>'relistExternalId'
+        and p_job.external_id=p_job.provider_result->>'externalId' and p_job.error_code in (
+          'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
+          'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
+        or (p_job.external_id is null and p_job.snapshot ? 'relistExternalId' and p_job.error_code='provider_unconfirmed_save_response'
+          and p_job.provider_result ? 'uploadedPhotoFolders'))
+      then exists(select 1 from public.marketplace_operations op
+        join public.marketplace_connections account on account.workspace_id=op.workspace_id and account.id=op.connection_id
+        where op.workspace_id=p_job.workspace_id and op.connection_id=p_job.connection_id and op.state in ('queued','running')
+          and account.status='connected' and account.external_account_id=p_job.external_account_id)
+      else false end)
     || (select jsonb_build_object('waitReason',case when blocker.id is not null then 'dependency_unresolved' end,'blockedByActionId',blocker.id)
       from (select public.marketplace_listing_job_blocker(p_job) as id) blocker);
 $$;

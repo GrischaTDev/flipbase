@@ -351,7 +351,7 @@ export class VintedListingJobPanelComponent {
   }
   private reason(job: VintedListingJob): string {
     if (isVintedListingConfirmationPending(job))
-      return 'Die neue Vinted-Kennung ist bekannt. Die Veröffentlichung wird automatisch geprüft.';
+      return 'Flipbase gleicht die Veröffentlichung mit Deinem Vinted-Konto ab.';
     if (job.errorCode?.startsWith('relisting_delete_'))
       return job.state === 'outcome_unknown'
         ? 'Die Löschung des bisherigen Inserats wurde nicht bestätigt. Es wurde kein neues Inserat veröffentlicht. Prüfe den ursprünglichen Artikel bei Vinted.'

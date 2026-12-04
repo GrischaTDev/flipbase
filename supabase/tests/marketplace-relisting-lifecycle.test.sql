@@ -117,6 +117,22 @@ select lives_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('
 select lives_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('a',33),repeat('c',33)))$$,'Doppelte Zustellung desselben Fotobelegs ist idempotent');
 select throws_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('b',33),repeat('c',33)))$$,'23505',null,'Ein anderer Beleg kann angenommene Fotos nicht ersetzen');
 select ok(exists(select 1 from public.marketplace_operations where connection_id='46900000-0000-4000-8000-000000000021' and state='queued'),'Fehlende Erstellungsnummer mit Fotobeleg fordert einen Kontoabruf an');
+create function pg_temp.confirmation_pending() returns boolean language sql as $$
+  select (public.marketplace_listing_job_document(j)->>'confirmationPending')::boolean from public.marketplace_listing_jobs j
+    where j.id=(select (job->>'id')::bigint from relist_context);
+$$;
+select is(pg_temp.confirmation_pending(),true,'Der wartende eigene Kontoabruf prüft den Relist ohne Erstellungsnummer');
+savepoint check_import_status;
+reset role;
+update public.marketplace_operations set state='running',started_at=clock_timestamp() where connection_id='46900000-0000-4000-8000-000000000021' and state='queued';
+select is(pg_temp.confirmation_pending(),true,'Die Anzeige bleibt während des laufenden Kontoabrufs aktiv');
+update public.marketplace_operations set state='failed',finished_at=clock_timestamp(),error_code='access' where connection_id='46900000-0000-4000-8000-000000000021' and state='running';
+insert into public.marketplace_connections(id,workspace_id,display_name,status,external_account_id)
+  values('46900000-0000-4000-8000-000000000024','46900000-0000-4000-8000-000000000011','Weiteres Konto','connected','46902');
+insert into public.marketplace_operations(workspace_id,connection_id,requested_by,authorization_kind,authorization_version)
+  values('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000024','46900000-0000-4000-8000-000000000001','manual_read',1);
+select is(pg_temp.confirmation_pending(),false,'Nach dem eigenen Abruffehler zählt kein fremder Kontoabruf als Nachprüfung');
+rollback to savepoint check_import_status;
 select throws_ok($$select pg_temp.finish_photo_receipt(jsonb_build_array(repeat('a',33),repeat('a',33)))$$,'22023',null,'Doppelte Fotoordner sind kein eindeutiger Beleg');
 select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('b',33))));
 select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33),jsonb_build_object('imageUrls',jsonb_build_array(
@@ -132,12 +148,14 @@ select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',r
 select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33))));
 select ok((select state='outcome_unknown' and external_id is null and error_code='provider_ambiguous_relist_photos' from public.marketplace_listing_jobs
   where id=(select (job->>'id')::bigint from relist_context)),'Zwei passende Galerien sperren die automatische Zuordnung dauerhaft');
+select is(pg_temp.confirmation_pending(),false,'Zwei passende Galerien beenden den Prüfstatus trotz offenem Kontoabruf');
 rollback to savepoint ambiguous_photo_receipt;
 select pg_temp.relist_import(jsonb_build_array(pg_temp.photo_candidate('46913',repeat('a',33))));
 select ok((select state='confirmed' and external_id='46913' and error_code is null and relist_imported_at is not null from public.marketplace_listing_jobs
   where id=(select (job->>'id')::bigint from relist_context)),'Eindeutige aktive Galerie bestätigt die fehlende Erstellungsnummer');
 select is((select external_id from public.marketplace_account_entries where id='46900000-0000-4000-8000-000000000041'),'46913','Die bestätigte Anbieterkennung übernimmt die ursprüngliche Flipbase-Karte');
 select is((select count(*) from public.marketplace_account_entries where connection_id='46900000-0000-4000-8000-000000000021' and kind='publication'),1::bigint,'Nach dem eigenen Abruf bleibt genau eine Karte');
+select is(pg_temp.confirmation_pending(),false,'Nach der Bestätigung endet die Prüfanzeige');
 rollback to savepoint missing_save_response;
 
 -- Native Erstellungskennung bleibt trotz nicht verfügbarer Nachprüfung erhalten.

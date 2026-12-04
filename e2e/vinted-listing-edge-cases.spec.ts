@@ -269,11 +269,14 @@ test('Relisting übernimmt Karte und Alter vor genau einem Erfolgstoast @marketp
     ...job,
     state: 'outcome_unknown',
     version: 2,
-    externalId: '45678',
-    errorCode: 'provider_unconfirmed_active_evidence',
+    externalId: null,
+    confirmationPending: true,
+    errorCode: 'provider_unconfirmed_save_response',
     updatedAt: await page.evaluate(() => new Date().toISOString()),
   };
   await page.clock.fastForward(6000);
+  await expect(plan).toContainText('Veröffentlichung wird geprüft');
+  await page.clock.fastForward(125_000);
   await expect(plan).toContainText('Veröffentlichung wird geprüft');
   await expect(plan).toHaveAttribute('aria-busy', 'true');
   await expect(wardrobe).not.toContainText('Ergebnis unklar');
@@ -305,6 +308,8 @@ test('Relisting übernimmt Karte und Alter vor genau einem Erfolgstoast @marketp
     ...job,
     state: 'confirmed',
     version: 3,
+    confirmationPending: false,
+    externalId: '45678',
     errorCode: null,
     providerState: 'active',
     verifiedAt: publicationTime,

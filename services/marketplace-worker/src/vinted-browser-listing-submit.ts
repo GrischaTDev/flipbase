@@ -5,7 +5,10 @@ import {
 } from './vinted-browser-listing-extras.ts';
 import { deleteVintedListing } from './vinted-browser-listing-delete.ts';
 import { resolveVintedScarfCategory } from './vinted-browser-listing-category.ts';
-import { observeVintedListingCreation } from './vinted-browser-listing-save.ts';
+import {
+  observeVintedListingCreation,
+  vintedListingSaveDestination,
+} from './vinted-browser-listing-save.ts';
 import { resolveFlipbaseVintedListingContent } from './vinted-listing-form-mapping.ts';
 import type {
   MarketplaceListingAction,
@@ -294,48 +297,49 @@ export async function submitVintedListing(
       // Die echte Formularantwort beobachten, keinen eigenen API-Schreibaufruf auslösen.
       // Vinted leitet eine Neuanlage auch zum eigenen Profil statt zur Artikeladresse weiter.
       const landed = page
-        .waitForURL(
-          (url) =>
-            url.origin === 'https://www.vinted.de' &&
-            !url.search &&
-            !url.hash &&
-            (url.pathname === '/member/' + accountId ||
-              /^\/items\/[1-9][0-9]{0,31}(?:-[^\s/?#]*)?$/.test(url.pathname)),
-          { timeout, waitUntil: 'domcontentloaded' },
-        )
+        .waitForURL((url) => vintedListingSaveDestination(url, accountId) !== null, {
+          timeout,
+          waitUntil: 'domcontentloaded',
+        })
         .then(
           () => true,
           () => false,
         );
-      const observer = await observeVintedListingCreation(page, timeout);
+      const observer = await observeVintedListingCreation(page, timeout, !!photoReceipt);
       let externalId: string | null;
       try {
         [externalId] = await Promise.all([
           observer.result.then((id) => {
-            createdExternalId = id;
-            return id;
+            createdExternalId = id === snapshot.relistExternalId ? null : id;
+            return createdExternalId;
           }),
           button.click({ timeout: 5000 }).then(() => {
             saveClicked = true;
           }),
         ]);
+        if (createdExternalId) confirmationStep = 'save_navigation';
+        const navigated = (externalId !== null || photoReceipt !== null) && (await landed);
+        saveRejected = observer.rejected;
+        if (saveRejected || !navigated) return unconfirmed();
+        const destination = vintedListingSaveDestination(new URL(page.url()), accountId);
+        if (externalId) {
+          confirmationStep = 'saved_url';
+          if (destination !== 'profile' && destination !== externalId) return unconfirmed();
+        } else {
+          const candidate = observer.formItemId;
+          if (
+            !photoReceipt ||
+            destination !== 'profile' ||
+            !candidate ||
+            candidate === snapshot.relistExternalId
+          )
+            return unconfirmed();
+          externalId = candidate;
+        }
       } finally {
         saveRejected = observer.rejected;
         await observer.close();
       }
-      if (!externalId) return unconfirmed();
-      confirmationStep = 'save_navigation';
-      if (!(await landed)) return unconfirmed();
-      const savedUrl = new URL(page.url());
-      const landedId = /^\/items\/([1-9][0-9]{0,31})(?:-[^\s/?#]*)?$/.exec(savedUrl.pathname)?.[1];
-      confirmationStep = 'saved_url';
-      if (
-        savedUrl.origin !== 'https://www.vinted.de' ||
-        savedUrl.search ||
-        savedUrl.hash ||
-        (savedUrl.pathname !== '/member/' + accountId && landedId !== externalId)
-      )
-        return unconfirmed();
       let verificationPage = page;
       try {
         const contentMatches = await verifyVintedListingSavedContent(
@@ -347,13 +351,15 @@ export async function submitVintedListing(
           categoryPath,
           authorize,
           (step) => {
-            confirmationStep = 'saved_' + step;
+            if (createdExternalId) confirmationStep = 'saved_' + step;
           },
         );
         if (!contentMatches) return unconfirmed();
+        createdExternalId = externalId;
       } catch (error) {
         // Ein fehlendes Formular ist kein Inhaltswiderspruch. Die bekannte neue ID
         // direkt im eigenen Aktiv-Filter prüfen, bevor der Gesamtabruf einspringt.
+        if (!createdExternalId) return unconfirmed();
         if (!['saved_navigation', 'saved_form'].includes(confirmationStep)) throw error;
         await authorize();
         verificationPage = await page.context().newPage();
