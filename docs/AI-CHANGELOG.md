@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Neue Vinted-Inserate nach unklarer Speicherantwort abgleichen
+
+Bricht die Antwort nach dem Abschicken eines neuen Cloud-Inserats ab, kann Vinted es trotzdem veröffentlichen. Flipbase merkt sich jetzt auch bei einer regulären Neuanlage die Kennungen der für diesen Versuch angenommenen Fotos und fordert einen lesenden Kontoabgleich an. Ein vollständiger Abgleich bestätigt den Auftrag nur, wenn auf demselben Konto genau ein neuer aktiver Treffer mit derselben Fotoreihenfolge und passenden gespeicherten Angaben erscheint. Bei zusammengesetzten Größenangaben wie „L / 40 / 12“ zählt, wenn vorhanden, die ausgewählte Größen-ID statt des Anzeigetexts. Der Vorgang speichert kein zweites Inserat. Alte Aufträge ohne Fotobeleg werden nicht geraten oder nachträglich automatisch umgestellt.
+
 ## 2026-12-05 - Juna - Ein nicht mehr lesbares Vinted-Gespräch färbt den Abruf nicht mehr rot
 
 Bei einem Vinted-Konto meldeten „Nachrichten laden“ und „Verkäufe abgleichen“ seit dem 21.11. bei fast jedem Abruf einen Fehler. Ursache war ein einziges von 237 Gesprächen: Vinted listet es weiter im Posteingang, beantwortet die Detailabfrage aber dauerhaft mit 404. Flipbase wertete das als unsicheren Abruf und markierte beide Bereiche, obwohl alle anderen Gespräche und Verkäufe gelesen wurden.

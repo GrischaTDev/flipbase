@@ -358,6 +358,32 @@ update relist_context set job=public.marketplace_enqueue_listing(draft->>'id',1,
 reset role;
 update public.marketplace_listing_jobs set state='writing',started_at=clock_timestamp() where id=(select (job->>'id')::bigint from relist_context);
 set local role service_role;
+-- Dieselbe normale Neuanlage ohne Erstellungs-ID, aber mit belegter Upload-Galerie.
+savepoint normal_publication_photo_receipt;
+select lives_ok($$select public.marketplace_listing_finish_job(j,jsonb_build_object('outcome','outcome_unknown',
+  'errorCode','provider_unconfirmed_save_response','externalAccountId','46901','uploadedPhotoFolders',jsonb_build_array(repeat('z',33))))
+  from public.marketplace_listing_jobs j where j.id=(select (job->>'id')::bigint from relist_context)$$,'Normale Neuveröffentlichung akzeptiert einen eindeutigen Fotobeleg');
+select ok((select (public.marketplace_listing_job_document(j)->>'confirmationPending')::boolean from public.marketplace_listing_jobs j
+  where j.id=(select (job->>'id')::bigint from relist_context)),'Der Fotobeleg startet einen lesenden Kontoabgleich');
+create function pg_temp.normal_photo_candidate(p_folder text) returns jsonb language sql as $$
+  select jsonb_build_object('kind','publication','externalId','46996','sortAt',clock_timestamp(),'body',jsonb_build_object(
+    'title','Cloudmonster Schuh','text','Neu und ungetragen','textState','loaded','price',98.9,'currency','EUR','size','45',
+    'brand','On Running','publicationState','active','imageUrls',jsonb_build_array('https://images2.vinted.net/t/'||p_folder||'/f800/abcd0123.jpeg')));
+$$;
+select pg_temp.relist_import(jsonb_build_array(pg_temp.normal_photo_candidate(repeat('z',33))),'partial');
+select pg_temp.relist_import(jsonb_build_array(pg_temp.normal_photo_candidate(repeat('y',33))));
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),
+  'outcome_unknown','Teilabruf und eine gleichnamige Anzeige mit anderem Foto bestätigen nichts');
+-- Dieselbe kompakte Karte kann trotz unterschiedlicher Detail-ID gleich aussehen.
+select pg_temp.relist_import(jsonb_build_array(jsonb_set(pg_temp.normal_photo_candidate(repeat('z',33)), '{body,listingContent}', '{"sizeId":785}')));
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),
+  'outcome_unknown','Abweichende Detail-Größen-ID schlägt einen zufällig gleichen Anzeigetext');
+select pg_temp.relist_import(jsonb_build_array(jsonb_set(pg_temp.normal_photo_candidate(repeat('z',33)), '{body}',
+  (pg_temp.normal_photo_candidate(repeat('z',33))->'body')||'{"size":"45 / 11 / 10","listingContent":{"sizeId":784}}'::jsonb)));
+select ok((select state='confirmed' and external_id='46996' and error_code is null and relist_imported_at is null
+  from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),
+  'Vollständiger aktiver Treffer mit Fotobeleg bestätigt die Neuanlage, ohne sie als Relist zu markieren');
+rollback to savepoint normal_publication_photo_receipt;
 update relist_context set job=public.marketplace_listing_finish_job((select listing_job from public.marketplace_listing_jobs listing_job where listing_job.id=(relist_context.job->>'id')::bigint),
   jsonb_build_object('outcome','outcome_unknown','errorCode','provider_unconfirmed_active_evidence','externalId','46999','externalAccountId','46901'));
 select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'outcome_unknown','Normale Neuveröffentlichung ohne Aktivnachweis bleibt zunächst unklar');
