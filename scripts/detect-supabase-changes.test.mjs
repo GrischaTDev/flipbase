@@ -629,6 +629,8 @@ test('reine Worker-Änderungen sparen Anwendungstests und Web-Release, geteilte 
   for (const shared of [
     'services/marketplace-worker/src/vinted-listing-contracts.ts',
     'services/marketplace-worker/src/vinted-negotiation-contracts.ts',
+    'services/marketplace-worker/src/marketplace-account-action-payload.ts',
+    'services/marketplace-worker/src/vinted-listing-photo-variants.ts',
     'services/marketplace-worker/test/fixtures/vinted-listing-current-content.ts',
     'services/marketplace-worker/test/fixtures/vinted-inbox-events/unread-conversation.json',
   ]) {

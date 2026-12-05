@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  MarketplaceAccountActionRunner,
-  validateAccountActionPayload,
-} from '../src/marketplace-account-action-runner.ts';
+import { MarketplaceAccountActionRunner } from '../src/marketplace-account-action-runner.ts';
+import { validateAccountActionPayload } from '../src/marketplace-account-action-payload.ts';
 import {
   parseAccountActionClaim,
   SupabaseMarketplaceAccountActionStore,

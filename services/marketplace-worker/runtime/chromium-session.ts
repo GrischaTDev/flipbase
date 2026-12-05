@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { lstat, readFile, unlink } from 'node:fs/promises';
+import { lstat, readFile, unlink, writeFile } from 'node:fs/promises';
 import { type Server } from 'node:http';
 import { execFile } from 'node:child_process';
 import { chromium, type Browser } from 'playwright';
@@ -13,6 +13,10 @@ import { connect } from 'node:net';
 import { createProxyForwarder } from '../../../tools/cloud-browser-pilot/proxy-forwarder.mjs';
 import { closeChromeSession } from './chrome-session-stop.ts';
 import { parseChromeSessionConfiguration } from './chrome-session-config.ts';
+import {
+  chromiumStartupStepFile,
+  type ChromiumStartupStep,
+} from '../src/chromium-startup-steps.ts';
 
 let browser: ChildProcess | undefined;
 let display: ChildProcess | undefined;
@@ -82,7 +86,12 @@ async function waitForSocket(address: string | number): Promise<void> {
   throw new Error('Chrome-Sitzungsdienst nicht bereit');
 }
 
+/** Hält nur die feste Startstufe fest; ein Schreibfehler darf den Start nicht beeinflussen. */
+async function markStartupStep(step: ChromiumStartupStep): Promise<void> {
+  await writeFile(chromiumStartupStepFile, step, { mode: 0o600 }).catch(() => undefined);
+}
 async function startup(): Promise<void> {
+  await markStartupStep('configuration');
   let serialized: string | undefined;
   const deadline = Date.now() + 60_000;
   while (!serialized && Date.now() < deadline && !finishing) {
@@ -105,12 +114,15 @@ async function startup(): Promise<void> {
       !/^ws:\/\/172\.30\.88\.3:4181\/session\/[0-9a-f-]{36}$/.test(configuration.remoteEndpoint)
     )
       throw new Error('Ungültiger GoLogin-Sitzungskanal');
+    await markStartupStep('devtools_socket');
     const connection = await chromium.connectOverCDP(configuration.remoteEndpoint, {
       timeout: 30000,
     });
     remoteConnection = connection;
+    await markStartupStep('devtools_connected');
     const page = connection.contexts()[0]?.pages()[0];
     if (!page) throw new Error('Browserseite fehlt');
+    await markStartupStep('commands');
     commandServer = await startSessionCommands(vintedBrowserActions(connection));
     isReady = true;
     return;
@@ -126,6 +138,7 @@ async function startup(): Promise<void> {
   process.env.HOME = '/home/node';
   process.env.TZ = 'Europe/Berlin';
   if (settings.proxy) {
+    await markStartupStep('proxy');
     proxy = createProxyForwarder(settings.proxy);
     proxy.on('error', () => {
       void finish(isReady ? 1 : 78);
@@ -133,6 +146,7 @@ async function startup(): Promise<void> {
     await new Promise<void>((resolve) => proxy?.listen(3128, '127.0.0.1', resolve));
   }
   if (finishing) return;
+  await markStartupStep('display');
   display = spawn(
     'Xvfb',
     [':99', '-screen', '0', `${settings.width}x${settings.height}x24`, '-nolisten', 'tcp', '-ac'],
@@ -146,6 +160,7 @@ async function startup(): Promise<void> {
   });
   await waitForSocket('/tmp/.X11-unix/X99');
   if (finishing) return;
+  await markStartupStep('window_manager');
   windowManager = spawn('openbox', [], { stdio: 'ignore' });
   windowManager.on('error', () => {
     void finish(isReady ? 1 : 78);
@@ -153,6 +168,7 @@ async function startup(): Promise<void> {
   windowManager.on('exit', () => {
     if (!finishing) void finish(isReady ? 1 : 78);
   });
+  await markStartupStep('chrome');
   browser = spawn('google-chrome-stable', settings.argumentsList, { stdio: 'ignore' });
   browser.on('error', () => {
     void finish(isReady ? 1 : 78);
@@ -162,11 +178,13 @@ async function startup(): Promise<void> {
   });
   await waitForSocket(9223);
   if (finishing) return;
+  await markStartupStep('devtools_socket');
   const connection = await chromium.connectOverCDP('http://127.0.0.1:9223', {
     timeout: 10000,
     noDefaults: true,
   });
   localConnection = connection;
+  await markStartupStep('devtools_connected');
   const page = connection.contexts()[0]?.pages()[0];
   if (!page) throw new Error('Browserseite fehlt');
   const desktop = new ChromiumDesktopControls({
@@ -189,6 +207,7 @@ async function startup(): Promise<void> {
         child.stdin?.end(input ?? '');
       }),
   });
+  await markStartupStep('commands');
   commandServer = await startSessionCommands(vintedBrowserActions(connection, desktop));
   isReady = true;
 }

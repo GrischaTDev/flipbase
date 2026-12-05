@@ -94,6 +94,31 @@ export class MarketplaceBrowserSessionBusyError extends Error {
   }
 }
 
+/**
+ * Der Browserstart ist gescheitert, der Browser ist nachweislich beendet und die
+ * Reservierung bestätigt freigegeben. Es lief kein Anbieterschritt; der Auftrag darf
+ * ohne Worker-Neustart abgeschlossen oder erneut eingereiht werden.
+ */
+export class MarketplaceBrowserStartFailedError extends Error {
+  constructor() {
+    super('Browserstart fehlgeschlagen');
+  }
+}
+
+/**
+ * Wie MarketplaceBrowserStartFailedError, nur ohne sauberen Profilabschluss. Bleibt ein
+ * CloudBrowserStoppedUncleanlyError, damit der Abgleich den Zeitplan des Kontos weiter pausiert.
+ */
+export class MarketplaceBrowserStartStoppedUncleanlyError extends CloudBrowserStoppedUncleanlyError {}
+
+/** Start gescheitert, Reservierung freigegeben, kein Anbieterschritt gelaufen. */
+export function isReleasedBrowserStartFailure(error: unknown): boolean {
+  return (
+    error instanceof MarketplaceBrowserStartFailedError ||
+    error instanceof MarketplaceBrowserStartStoppedUncleanlyError
+  );
+}
+
 export class MarketplaceBrowserSessionEndedError extends Error {
   readonly reason: 'expired' | 'interrupted';
   readonly isSessionClosed: boolean;
@@ -529,8 +554,9 @@ export class MarketplaceBrowserSessionBroker {
           throw new Error('Browserstart fehlgeschlagen');
         }
         if (error instanceof CloudBrowserStoppedUncleanlyError) {
+          startDetail ??= 'unclean_stop';
           await this.options.leases.release(lease);
-          throw error;
+          throw new MarketplaceBrowserStartStoppedUncleanlyError();
         }
         if (error instanceof CloudBrowserStopUncertainError) {
           if (profileId)
@@ -567,8 +593,7 @@ export class MarketplaceBrowserSessionBroker {
         }
         await this.options.leases.release(lease);
         // Anbieterfehler können Token enthalten; die öffentliche Fehlermeldung bleibt neutral.
-        // eslint-disable-next-line preserve-caught-error
-        throw new Error('Browserstart fehlgeschlagen');
+        throw new MarketplaceBrowserStartFailedError();
       }
     } catch (error) {
       try {
