@@ -6,6 +6,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
+import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
@@ -40,6 +41,9 @@ function setup() {
   const showAllAccounts = signal(false);
   const list = vi.fn().mockResolvedValue({ items: [row], nextCursor: null });
   const remove = vi.fn().mockResolvedValue(undefined);
+  const discardUncertain = vi.fn().mockResolvedValue(undefined);
+  const existingPublicationCandidate = vi.fn().mockResolvedValue(null);
+  const confirmExistingPublication = vi.fn().mockResolvedValue(undefined);
   const frage = vi.fn().mockResolvedValue(true);
   const thumbnailUrls = vi.fn().mockResolvedValue(new Map());
   TestBed.configureTestingModule({
@@ -55,13 +59,29 @@ function setup() {
         },
       },
       { provide: VintedAccountViewService, useValue: { showAllAccounts } },
-      { provide: VintedListingDraftService, useValue: { list, remove } },
+      { provide: VintedListingDraftService, useValue: { list, remove, discardUncertain } },
+      {
+        provide: VintedListingJobService,
+        useValue: { existingPublicationCandidate, confirmExistingPublication },
+      },
       { provide: VintedListingImageService, useValue: { thumbnailUrls } },
       { provide: ConfirmDialogService, useValue: { frage } },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDraftsComponent());
-  return { component, workspace, list, remove, frage, thumbnailUrls, account, showAllAccounts };
+  return {
+    component,
+    workspace,
+    list,
+    remove,
+    discardUncertain,
+    existingPublicationCandidate,
+    confirmExistingPublication,
+    frage,
+    thumbnailUrls,
+    account,
+    showAllAccounts,
+  };
 }
 afterEach(() => {
   vi.useRealTimers();
@@ -199,6 +219,58 @@ describe('Vinted-Entwurfsübersicht', () => {
     complete(new Map([[row.id, 'https://example.test/private-image']]));
     await settle();
     expect(component.thumbnails().size).toBe(0);
+  });
+  it('ordnet einen ungeklärten Entwurf direkt auf der bestehenden Entwurfsseite zu', async () => {
+    const {
+      component,
+      list,
+      frage,
+      existingPublicationCandidate,
+      confirmExistingPublication,
+      remove,
+    } = setup();
+    const job = {
+      ...publication('outcome_unknown'),
+      errorCode: 'provider_unconfirmed_save_response',
+    };
+    const pending = { ...row, connectionId: 'account-a', publication: job };
+    list.mockResolvedValueOnce({ items: [pending, olderRow], nextCursor: null });
+    await settle();
+    expect(component.canAssign(pending)).toBe(true);
+    await component.assignPublication(pending);
+    expect(component.actionError()).toContain('Kein eindeutiges aktives Inserat');
+    expect(confirmExistingPublication).not.toHaveBeenCalled();
+    existingPublicationCandidate.mockResolvedValue({ title: 'Meine Jacke', externalId: '456' });
+    frage.mockResolvedValueOnce(false);
+    await component.assignPublication(pending);
+    expect(confirmExistingPublication).not.toHaveBeenCalled();
+    expect(component.drafts()).toContain(pending);
+    await component.assignPublication(pending);
+    expect(confirmExistingPublication).toHaveBeenCalledExactlyOnceWith(job, '456');
+    expect(component.drafts()).toEqual([olderRow]);
+    expect(component.announcement()).toBe('Veröffentlichung bestätigt.');
+    expect(remove).not.toHaveBeenCalled();
+  });
+  it('verwirft einen ungeklärten Entwurf erst nach separater Bestätigung und nur in Flipbase', async () => {
+    const { component, list, frage, discardUncertain, remove } = setup();
+    const job = { ...publication('outcome_unknown'), executionMode: 'local' as const };
+    const pending = { ...row, connectionId: 'account-a', publication: job };
+    list.mockResolvedValueOnce({ items: [pending, olderRow], nextCursor: null });
+    await settle();
+    expect(component.canAssign(pending)).toBe(false);
+    frage.mockResolvedValueOnce(false);
+    await component.deleteDraft(pending);
+    expect(discardUncertain).not.toHaveBeenCalled();
+    await component.deleteDraft(pending);
+    expect(frage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        bestaetigenText: 'Nur Flipbase-Entwurf löschen',
+        text: expect.stringContaining('Vinted-Inserat bleibt bestehen'),
+      }),
+    );
+    expect(discardUncertain).toHaveBeenCalledExactlyOnceWith(pending, job);
+    expect(remove).not.toHaveBeenCalled();
+    expect(component.drafts()).toEqual([olderRow]);
   });
   it('leaves a draft untouched when deletion is cancelled', async () => {
     const { component, remove, frage } = setup();
