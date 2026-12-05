@@ -181,6 +181,65 @@ export class VintedListingJobService {
     if (new Set(jobs.map((job) => job.id)).size !== jobs.length) return invalid();
     return jobs;
   }
+  async existingPublicationCandidate(
+    job: VintedListingJob,
+  ): Promise<{ externalId: string; title: string } | null> {
+    const value = listingResponse(
+      await this.client.rpc('marketplace_reconcile_existing_publication', {
+        p_workspace_id: job.workspaceId,
+        p_job_id: listingIdentifier(job.id),
+        p_expected_version: job.version,
+      }),
+    );
+    if (!value || typeof value !== 'object' || Array.isArray(value) || !('status' in value))
+      return invalid();
+    if (value.status === 'unavailable') return null;
+    if (
+      value.status !== 'candidate' ||
+      !('externalId' in value) ||
+      !('title' in value) ||
+      typeof value.externalId !== 'string' ||
+      !/^[1-9][0-9]{0,31}$/.test(value.externalId) ||
+      typeof value.title !== 'string' ||
+      !value.title.trim()
+    )
+      return invalid();
+    return { externalId: value.externalId, title: value.title };
+  }
+  async confirmExistingPublication(
+    job: VintedListingJob,
+    externalId: string,
+  ): Promise<VintedListingJob> {
+    if (!/^[1-9][0-9]{0,31}$/.test(externalId)) return invalid();
+    const value = listingResponse(
+      await this.client.rpc('marketplace_reconcile_existing_publication', {
+        p_workspace_id: job.workspaceId,
+        p_job_id: listingIdentifier(job.id),
+        p_expected_version: job.version,
+        p_external_id: externalId,
+      }),
+    );
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      Array.isArray(value) ||
+      !('status' in value) ||
+      value.status !== 'confirmed' ||
+      !('job' in value)
+    )
+      return invalid();
+    const confirmed = parseVintedListingJob(value.job, job.workspaceId, job.draftId);
+    if (
+      confirmed.id !== job.id ||
+      confirmed.externalId !== externalId ||
+      confirmed.state !== 'confirmed' ||
+      confirmed.connectionId !== job.connectionId ||
+      confirmed.externalAccountId !== job.externalAccountId ||
+      confirmed.action !== 'publish'
+    )
+      return invalid();
+    return confirmed;
+  }
   async listPlans(
     workspaceId: string,
     connectionId: string,

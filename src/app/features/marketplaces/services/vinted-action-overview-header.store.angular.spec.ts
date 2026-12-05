@@ -18,6 +18,7 @@ import type { VintedListingJob } from '../models/vinted-listing-job';
 import { VintedListingDraftService } from './vinted-listing-draft.service';
 import { VintedListingActionOverviewComponent } from '../components/vinted-listing-action-overview/vinted-listing-action-overview.component';
 import { VintedListingOperationStore } from './vinted-listing-operation.store';
+import { ConfirmDialogService } from '../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 
 const accounts = createMarketplaceFixtures().connections;
@@ -645,4 +646,60 @@ it('meldet bestätigtes Relisting erst nach Übernahme der sichtbaren Karte einm
   expect(toast.toasts()).toHaveLength(1);
   await store.refresh();
   expect(toast.toasts()).toHaveLength(1);
+});
+
+it('ordnet einen eindeutigen aktiven Treffer erst nach ausdrücklicher Bestätigung zu', async () => {
+  const now = new Date().toISOString();
+  const job: VintedListingJob = {
+    id: '98',
+    workspaceId: accounts[0].workspaceId,
+    connectionId: accounts[0].connectionId,
+    draftId: '63',
+    draftRevision: 1,
+    executionMode: 'cloud',
+    externalAccountId: '123',
+    action: 'publish',
+    state: 'outcome_unknown',
+    version: 3,
+    scheduledAt: null,
+    timeZone: null,
+    latePolicy: 'pause_after_30_minutes',
+    errorCode: 'provider_unconfirmed_save_response',
+    externalId: null,
+    providerState: null,
+    verifiedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    replacesJobId: null,
+  };
+  const entry = signal({ job, accountName: 'Konto' });
+  const overview = TestBed.inject(VintedActionOverviewHeaderStore);
+  vi.spyOn(overview, 'context').mockReturnValue('scope');
+  const refresh = vi.spyOn(overview, 'refresh').mockResolvedValue(undefined);
+  const component = TestBed.runInInjectionContext(() => new VintedListingActionOverviewComponent());
+  vi.spyOn(component, 'entry').mockImplementation(() => entry());
+  const confirm = vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(false);
+  const existingPublicationCandidate = vi
+    .fn()
+    .mockResolvedValue({ externalId: '456', title: 'Schal' });
+  const confirmExistingPublication = vi.fn().mockResolvedValue(undefined);
+  Object.assign(TestBed.inject(VintedListingJobService), {
+    existingPublicationCandidate,
+    confirmExistingPublication,
+  });
+
+  expect(component.row().reconcilable).toBe(true);
+  await component.reconcile(job);
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({ text: expect.stringContaining('456') }),
+  );
+  expect(confirmExistingPublication).not.toHaveBeenCalled();
+
+  confirm.mockResolvedValue(true);
+  await component.reconcile(job);
+  expect(confirmExistingPublication).toHaveBeenCalledExactlyOnceWith(job, '456');
+  expect(refresh).toHaveBeenCalledOnce();
+
+  entry.set({ job: { ...job, relistExternalId: '123' }, accountName: 'Konto' });
+  expect(component.row().reconcilable).toBe(false);
 });

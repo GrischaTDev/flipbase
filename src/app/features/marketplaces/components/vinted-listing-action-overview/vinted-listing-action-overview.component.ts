@@ -63,6 +63,14 @@ export class VintedListingActionOverviewComponent {
       label: compactListingLabel(job),
       indicator: vintedListingJobIndicator(job),
       discardable: canDiscardFailedRelisting(job),
+      reconcilable:
+        job.state === 'outcome_unknown' &&
+        job.action === 'publish' &&
+        job.executionMode === 'cloud' &&
+        job.errorCode === 'provider_unconfirmed_save_response' &&
+        !job.externalId &&
+        !job.relistExternalId &&
+        !isVintedListingConfirmationPending(job),
       dismissible:
         job.state === 'failed' ||
         (job.state === 'outcome_unknown' && !isVintedListingConfirmationPending(job)),
@@ -83,6 +91,37 @@ export class VintedListingActionOverviewComponent {
       imageUrl: job.imageUrl ?? this.coverUrl(),
     };
   });
+  async reconcile(job: VintedListingJob): Promise<void> {
+    if (!this.row().reconcilable || !this.current(job) || this.busy()) return;
+    const context = this.overview.context();
+    this.busy.set(job.id);
+    this.error.set(null);
+    try {
+      const match = await this.jobsApi.existingPublicationCandidate(job);
+      if (context !== this.overview.context() || !this.current(job)) return;
+      if (!match) {
+        this.error.set(
+          'Kein eindeutiges aktives Inserat im Kleiderschrank gefunden. Es wurde nichts geändert.',
+        );
+        return;
+      }
+      const accepted = await this.confirm.frage({
+        titel: 'Veröffentlichtes Inserat zuordnen?',
+        text: `„${match.title}“ (Vinted-ID ${match.externalId}) ist bereits aktiv. Nur bestätigen, wenn es zu diesem Auftrag gehört. Es wird nichts neu inseriert.`,
+        bestaetigenText: 'Inserat zuordnen',
+      });
+      if (!accepted || context !== this.overview.context() || !this.current(job)) return;
+      await this.jobsApi.confirmExistingPublication(job, match.externalId);
+      if (context === this.overview.context()) await this.overview.refresh();
+    } catch {
+      if (context === this.overview.context())
+        this.error.set(
+          'Das Inserat konnte nicht zugeordnet werden. Aktualisiere den Auftragsstatus.',
+        );
+    } finally {
+      this.busy.set(null);
+    }
+  }
   async dismiss(job: VintedListingJob): Promise<void> {
     if (!canDiscardFailedRelisting(job)) {
       this.overview.dismiss(vintedListingDismissKey(job));

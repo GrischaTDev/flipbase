@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Aktives Vinted-Inserat einem alten Auftrag zuordnen
+
+Fehlen bei einer bereits veröffentlichten Cloud-Neuanlage sowohl die Artikelnummer im Auftrag als auch der Uploadbeleg, kann der Auftrag in „Laufende Aktionen“ anhand eines eindeutigen Treffers im eigenen Kleiderschrank ausdrücklich bestätigt werden. Der Server prüft Konto, Zeitpunkt, Artikelmerkmale und Bildanzahl beim Vorschlag und bei der Bestätigung. Unklare oder widersprüchliche Treffer bleiben offen. Die Zuordnung startet weder einen neuen Vinted-Auftrag noch eine Veröffentlichung.
+
 ## 2026-12-05 - Juna - Neue Vinted-Inserate nach unklarer Speicherantwort abgleichen
 
 Bricht die Antwort nach dem Abschicken eines neuen Cloud-Inserats ab, kann Vinted es trotzdem veröffentlichen. Flipbase merkt sich jetzt auch bei einer regulären Neuanlage die Kennungen der für diesen Versuch angenommenen Fotos und fordert einen lesenden Kontoabgleich an. Ein vollständiger Abgleich bestätigt den Auftrag nur, wenn auf demselben Konto genau ein neuer aktiver Treffer mit derselben Fotoreihenfolge und passenden gespeicherten Angaben erscheint. Bei zusammengesetzten Größenangaben wie „L / 40 / 12“ zählt, wenn vorhanden, die ausgewählte Größen-ID statt des Anzeigetexts. Der Vorgang speichert kein zweites Inserat. Alte Aufträge ohne Fotobeleg werden nicht geraten oder nachträglich automatisch umgestellt.

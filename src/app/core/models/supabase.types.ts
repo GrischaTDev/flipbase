@@ -14041,6 +14041,15 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: Json
       }
+      marketplace_reconcile_existing_publication: {
+        Args: {
+          p_expected_version: number
+          p_external_id?: string
+          p_job_id: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       marketplace_record_cloud_write_failure: {
         Args: {
           p_authorization_version: number
