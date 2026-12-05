@@ -138,6 +138,11 @@ export async function createVintedListingEditFormFixture(
       5000 + index,
     ]),
   );
+  /** Wie bei Vinted erhält ein neu hochgeladenes Foto beim Speichern eine neue Kennung. */
+  const photoId = (url: string) => {
+    if (!photoIds.has(url)) photoIds.set(url, 5000 + photoIds.size);
+    return photoIds.get(url);
+  };
   const option = (
     field: keyof typeof choices,
     role: 'radio' | 'checkbox',
@@ -188,7 +193,7 @@ export async function createVintedListingEditFormFixture(
               ? 'https://images1.vinted.net/other/' + index + '.webp'
               : (options.itemPhotoUrls?.get(photoUrl) ?? photoUrl);
           return {
-            id: photoIds.get(photoUrl),
+            id: photoId(photoUrl),
             url: address.includes('?') ? address : address + '?s=fixture',
             full_size_url: address,
             thumbnails: [{ type: 'thumb310', url: address }],
@@ -346,6 +351,15 @@ export async function createVintedListingEditFormFixture(
         const [photo]=photos.splice(from,1);photos.splice(to,0,photo);renderPhotos();
       };
       renderPhotos();
+      // Hochgeladene Dateien erscheinen nach kurzer Verarbeitung mit neuer Adresse am Ende.
+      window.fixtureUploads=[];
+      document.querySelector('[name=photos]').onchange=event=>{
+        for(const file of event.target.files){
+          const number=window.fixtureUploads.push({name:file.name,type:file.type,size:file.size});
+          setTimeout(()=>{photos.push('https://images1.vinted.net/tc/upload'+number+'/f800/'+(1788289000+number)+'.webp');renderPhotos();},200);
+        }
+        event.target.value='';
+      };
       // Am 25.10.2026 an der echten Bearbeitungsmaske beobachtet: Beim Fokussieren erscheint der
       // bisherige Preis mit Dezimalpunkt, beim Verlassen wieder mit Komma und Eurozeichen.
       // Die nächste Frame-Darstellung bildet das beobachtete Zurücksetzen bei direktem fill nach.

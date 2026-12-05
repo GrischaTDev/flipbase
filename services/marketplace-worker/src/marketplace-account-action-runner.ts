@@ -17,9 +17,12 @@ import {
   parseVintedListingEditContent,
 } from './vinted-listing-contracts.ts';
 import {
+  croppedVintedListingPhotoIndexes,
+  matchesCroppedVintedListingPhotos,
   parseVintedListingPhotoArrangement,
   sameVintedListingPhotoAssets,
   sameVintedListingPhotos,
+  type VintedListingPhotoArrangement,
 } from './vinted-browser-listing-photo-order.ts';
 import {
   parseVintedProfileChanges,
@@ -228,6 +231,16 @@ function sameJson(left: unknown, right: unknown): boolean {
   return JSON.stringify(normalized(left)) === JSON.stringify(normalized(right));
 }
 
+/** Gespeicherte Fotos gegen die gewünschte Anordnung; Zuschnitte verlangen neue Fotos. */
+function savedPhotosMatch(
+  saved: readonly string[],
+  photos: VintedListingPhotoArrangement,
+): boolean {
+  return croppedVintedListingPhotoIndexes(photos).length > 0
+    ? matchesCroppedVintedListingPhotos(saved, photos)
+    : sameVintedListingPhotoAssets(saved, photos.desired, photos.base);
+}
+
 function isPhotoOnlyListingEdit(
   intent: VintedListingEditIntent,
   accountId: string,
@@ -237,6 +250,7 @@ function isPhotoOnlyListingEdit(
   if (
     !base ||
     !photos ||
+    photos.crops ||
     sameVintedListingPhotos(photos.base, photos.desired) ||
     categoryEdit ||
     extras ||
@@ -552,13 +566,15 @@ export class MarketplaceAccountActionRunner {
           authorize,
           photos,
         );
-        return updateCache({ status }, () =>
+        return updateCache({ status }, async () =>
           this.listings.saveContent(
             scope,
             actionUuid(p.entryId),
             external,
             content,
-            photos?.desired,
+            croppedVintedListingPhotoIndexes(photos).length > 0
+              ? (await required(browser.readListingContent)(account, external, authorize)).photoUrls
+              : photos?.desired,
           ),
         );
       }
@@ -611,13 +627,16 @@ export class MarketplaceAccountActionRunner {
           authorize,
           resolved.photos ?? undefined,
         );
-        return updateCache({ status }, () =>
+        return updateCache({ status }, async () =>
           this.listings.saveContent(
             scope,
             actionUuid(p.entryId),
             external,
             resolved.content,
-            resolved.photos?.desired,
+            // Zugeschnittene Fotos erhalten bei Vinted neue Adressen; nur der frische Stand ist richtig.
+            croppedVintedListingPhotoIndexes(resolved.photos ?? undefined).length > 0
+              ? (await required(browser.readListingContent)(account, external, authorize)).photoUrls
+              : resolved.photos?.desired,
           ),
         );
       }
@@ -823,7 +842,7 @@ export class MarketplaceAccountActionRunner {
             : parseVintedListingPhotoArrangement(payload.photos);
         if (
           sameJson(current.content, parseVintedListingEditContent(payload.content)) &&
-          (!photos || sameVintedListingPhotoAssets(current.photoUrls, photos.desired, photos.base))
+          (!photos || savedPhotosMatch(current.photoUrls, photos))
         ) {
           resolution = 'succeeded';
           if (photos) confirmedPhotoUrls = current.photoUrls;
@@ -843,12 +862,7 @@ export class MarketplaceAccountActionRunner {
           });
           if (
             sameJson(current.content, desired.content) &&
-            (!desired.photos ||
-              sameVintedListingPhotoAssets(
-                current.photoUrls,
-                desired.photos.desired,
-                desired.photos.base,
-              ))
+            (!desired.photos || savedPhotosMatch(current.photoUrls, desired.photos))
           ) {
             resolution = 'succeeded';
             if (desired.photos) confirmedPhotoUrls = current.photoUrls;

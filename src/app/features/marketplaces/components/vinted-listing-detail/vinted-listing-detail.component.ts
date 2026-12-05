@@ -52,6 +52,8 @@ import {
 } from '../../models/vinted-listing-edit-form';
 import { storedVintedListingEdit } from '../../models/vinted-stored-listing-edit';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
+import type { ImageCrop } from '../../../../core/models/image-crop';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedListingMetricsComponent } from '../vinted-listings/vinted-listing-metrics.component';
 import { createVintedListingMetricDisplay } from '../vinted-listings/vinted-listing-metric-display';
@@ -110,6 +112,7 @@ export class VintedListingDetailComponent {
   private readonly categoryFields = inject(VintedCategoryFieldStore);
   private readonly favoriteMessages = inject(VintedFavoriteMessageApiService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly photoSource = inject(VintedListingPhotoSourceService);
   readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id ?? null);
   readonly categoryLoading = signal(false);
   private readonly categoryEdit = signal<VintedListingEditSnapshot | null>(null);
@@ -210,9 +213,13 @@ export class VintedListingDetailComponent {
   readonly canArrangePhotos = computed(
     () => this.editing() && this.current() !== null && !this.busy(),
   );
+  /** Zugeschnittene Fotos je Vinted-Adresse; bei Vinted ersetzt beim Speichern eine Kopie das Foto. */
+  private readonly croppedPhotos = signal<Readonly<Record<string, ProductImageDraft>>>({});
   /** Vorhandene Fotos für den gemeinsamen Bildeditor; der Schlüssel ist die Vinted-Adresse. */
   readonly photoDrafts = computed<readonly ProductImageDraft[]>(() =>
     this.photos().map((url, index) => {
+      const cropped = this.editing() ? this.croppedPhotos()[url] : undefined;
+      if (cropped) return { ...cropped, fileName: 'Foto ' + (index + 1) };
       const entry = this.entry();
       const originalIndex = entry?.providerImageUrls?.indexOf(url) ?? -1;
       return {
@@ -224,6 +231,23 @@ export class VintedListingDetailComponent {
       };
     }),
   );
+  /**
+   * Zugeschnitten wird die bei Vinted gespeicherte Fassung, denn nur auf sie passt der Ausschnitt
+   * beim Ersetzen. Das Original in Flipbase bleibt unverändert.
+   */
+  readonly readPhotoForCrop = async (image: ProductImageDraft): Promise<File> => {
+    const workspaceId = this.workspaceId();
+    if (!workspaceId)
+      throw new Error('Das Foto kann diesem Arbeitsbereich nicht zugeordnet werden.');
+    const blob = await this.photoSource.read(image.key, {
+      workspaceId,
+      connectionId: this.connectionId(),
+      entryId: this.entryId(),
+    });
+    const extension =
+      blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    return new File([blob], 'vinted-foto.' + extension, { type: blob.type });
+  };
   readonly selectedPhoto = signal<string | null>(null);
   readonly description = signal<VintedListingDescription | null>(null);
   readonly loading = signal(true);
@@ -336,6 +360,7 @@ export class VintedListingDetailComponent {
     return (
       this.brandPending() ||
       this.arrangedPhotos() !== null ||
+      Object.keys(this.croppedPhotos()).length > 0 ||
       Object.entries(extraValues?.values ?? {}).some(
         ([key, value]) => (storedAttributes?.[key] ?? '') !== value,
       ) ||
@@ -488,6 +513,7 @@ export class VintedListingDetailComponent {
     this.current.set(null);
     this.initialFields = null;
     this.arrangedPhotos.set(null);
+    this.croppedPhotos.set({});
     this.resetFavoriteDiscount();
   }
   private options(field: VintedListingEditField): SelectOption[] {
@@ -509,6 +535,14 @@ export class VintedListingDetailComponent {
       next.length === current.photoUrls.length &&
       next.every((url, index) => url === current.photoUrls[index]);
     this.arrangedPhotos.set(unchanged ? null : next);
+    // Entfernte Fotos verlieren ihren Ausschnitt; ein voller Ausschnitt ohne Drehung zählt nicht.
+    this.croppedPhotos.set(
+      Object.fromEntries(
+        drafts
+          .filter((draft) => next.includes(draft.key) && isRealCrop(draft.crop))
+          .map((draft) => [draft.key, draft]),
+      ),
+    );
   }
   private multipleOptions(field: 'color' | 'material'): readonly SelectOption[] {
     const current = this.editingSnapshot();
@@ -559,6 +593,7 @@ export class VintedListingDetailComponent {
     this.initialFields = null;
     this.error.set(null);
     this.arrangedPhotos.set(null);
+    this.croppedPhotos.set({});
     this.resetFavoriteDiscount();
     void this.router.navigate([returnLink]);
   }
@@ -612,6 +647,7 @@ export class VintedListingDetailComponent {
     this.categoryEdit.set(null);
     this.categoryLoading.set(false);
     this.arrangedPhotos.set(null);
+    this.croppedPhotos.set({});
     const selection = current ? vintedListingEditSelection(current) : null;
     this.form.reset(
       {
@@ -774,6 +810,7 @@ export class VintedListingDetailComponent {
     this.editing.set(false);
     this.current.set(null);
     this.arrangedPhotos.set(null);
+    this.croppedPhotos.set({});
     this.resetFavoriteDiscount();
     if (task) this.savingTask = this.operations.updateListing(entry, task).catch(() => undefined);
     await this.router.navigate([returnLink]);
@@ -798,14 +835,40 @@ export class VintedListingDetailComponent {
     const categoryEdit = this.categoryEdit();
     const extras = this.extraValues();
     const arranged = this.arrangedPhotos();
+    const desired = arranged ?? current?.photoUrls ?? [];
+    const crops = Object.fromEntries(
+      Object.entries(this.croppedPhotos()).flatMap(([url, draft]) =>
+        desired.includes(url) && draft.crop
+          ? [
+              [
+                url,
+                (({ x, y, width, height, rotation }) => ({ x, y, width, height, rotation }))(
+                  draft.crop,
+                ),
+              ],
+            ]
+          : [],
+      ),
+    );
+    const cropped = Object.keys(crops).length > 0;
     const intent = {
       base: current,
       fields,
       initialFields: initial,
       categoryEdit,
       extras,
-      photos: arranged && current ? { base: current.photoUrls, desired: arranged } : null,
+      photos:
+        (arranged || cropped) && current
+          ? { base: current.photoUrls, desired, ...(cropped ? { crops } : {}) }
+          : null,
     };
     return () => store.saveListingIntent(connectionId, entryId, intent);
   }
+}
+
+/** Ein Ausschnitt, der das Foto tatsächlich verändert. */
+function isRealCrop(crop: ImageCrop | null | undefined): crop is ImageCrop {
+  return (
+    !!crop && (crop.rotation !== 0 || crop.x > 0 || crop.y > 0 || crop.width < 1 || crop.height < 1)
+  );
 }

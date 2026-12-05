@@ -1267,7 +1267,15 @@ export class MarketplaceBrowserTestApiService {
           entryId,
           base,
           content,
-          ...(photos ? { photos: { base: photos.base, desired: photos.desired } } : {}),
+          ...(photos
+            ? {
+                photos: {
+                  base: photos.base,
+                  desired: photos.desired,
+                  ...(photos.crops ? { crops: photos.crops } : {}),
+                },
+              }
+            : {}),
         },
         accessToken,
       );

@@ -46,20 +46,21 @@
               [images]="photoDrafts()"
               [disabled]="!canArrangePhotos()"
               [canAdd]="false"
-              [canCrop]="false"
+              [canCrop]="canArrangePhotos()"
+              [preserveOriginal]="true"
+              [readCropFile]="readPhotoForCrop"
+              [cropAspectRatio]="2 / 3"
+              cropTitle="Bild für Vinted zuschneiden"
               [canOpenDetails]="false"
               [canDescribe]="false"
               [minimumImages]="1"
               (imagesChange)="onPhotoDraftsChanged($event)"
             />
-            <p class="mt-3 text-xs text-fb-text-muted">
-              @if (canArrangePhotos()) {
-                Neue Fotos und das Zuschneiden folgen; bisher lassen sich die vorhandenen Fotos
-                verschieben und entfernen.
-              } @else {
+            @if (!canArrangePhotos()) {
+              <p class="mt-3 text-xs text-fb-text-muted">
                 Die Fotos bleiben bei Vinted unverändert.
-              }
-            </p>
+              </p>
+            }
           </app-card>
           <app-card>
             <div class="space-y-4">

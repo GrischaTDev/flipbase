@@ -14,6 +14,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discount-field/vinted-favorite-discount-field.component';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
@@ -49,6 +50,11 @@ import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { listingCurrentContentFixture } from '../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 
 const account = createMarketplaceFixtures().connections[0];
+const photoSource = {
+  read: vi
+    .fn()
+    .mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })),
+};
 const entry = (id: string, text = '', listingContent?: MarketplaceEntry['listingContent']) =>
   parseMarketplacePage(
     {
@@ -208,6 +214,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       },
       { provide: MarketplaceAccountStore, useValue: store },
       { provide: VintedFavoriteMessageApiService, useValue: favoriteMessages },
+      { provide: VintedListingPhotoSourceService, useValue: photoSource },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDetailComponent());
@@ -594,6 +601,60 @@ describe('Reaktive Inseratdetails', () => {
       { base: [first, second], desired: [first] },
     );
   });
+  it('schneidet die bei Vinted gespeicherte Fassung zu und übergibt nur echte Ausschnitte', async () => {
+    const { component, store } = setup([
+      {
+        ...entry('a', 'Sehr gut erhalten.'),
+        title: 'Meine Schuhe',
+        price: 20.5,
+        listingContent: listingCurrentContentFixture().content,
+        imageUrls: listingCurrentContentFixture().photoUrls,
+      },
+    ]);
+    await settle();
+    const listing = listingCurrentContentFixture();
+    const [first, second] = listing.photoUrls;
+    component.edit();
+    // Gelesen wird die Vinted-Adresse im Bereich dieses Inserats, nie ein privates Original.
+    photoSource.read.mockClear();
+    const draft = component.photoDrafts()[1]!;
+    const file = await component.readPhotoForCrop(draft);
+    expect(photoSource.read).toHaveBeenCalledWith(second, {
+      workspaceId: account.workspaceId,
+      connectionId: account.connectionId,
+      entryId: 'a',
+    });
+    expect(file).toMatchObject({ type: 'image/png', name: 'vinted-foto.png' });
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
+    const drafts = component.photoDrafts();
+    // Ein voller Ausschnitt ohne Drehung verändert nichts und zählt nicht als Änderung.
+    component.onPhotoDraftsChanged([
+      { ...drafts[0]!, crop: { x: 0, y: 0, width: 1, height: 1, rotation: 0 } },
+      drafts[1]!,
+    ]);
+    expect(component['hasListingChanges']()).toBe(false);
+    component.onPhotoDraftsChanged([
+      drafts[0]!,
+      { ...drafts[1]!, crop, previewUrl: 'data:image/jpeg;base64,AA==' },
+    ]);
+    expect(component['hasListingChanges']()).toBe(true);
+    // Die Vorschau zeigt den Ausschnitt, der Schlüssel bleibt die Vinted-Adresse.
+    expect(component.photoDrafts()[1]).toMatchObject({
+      key: second,
+      previewUrl: 'data:image/jpeg;base64,AA==',
+      fileName: 'Foto 2',
+    });
+    await component.save();
+    await component.savingTask;
+    expect(store.saveListingContent).toHaveBeenCalledWith(
+      account.connectionId,
+      'a',
+      listing.content,
+      listing.content,
+      { base: [first, second], desired: [first, second], crops: { [second]: crop } },
+    );
+  });
+
   it('speichert im Hintergrund weiter, auch wenn danach ein anderes Inserat geöffnet wird', async () => {
     const listing = listingCurrentContentFixture();
     const { component, store, params } = setup([
@@ -657,20 +718,22 @@ describe('Reaktive Inseratdetails', () => {
     );
     // Derselbe Bild-Baustein wie auf der Produktseite: großes Hauptbild, Ziehen direkt am Bild.
     const editor = element.querySelector('app-product-media-editor')!;
-    // Vorhandene Fotos lassen sich verschieben und entfernen; eine Kachel zum Hinzufügen fehlt.
+    // Vorhandene Fotos lassen sich zuschneiden, verschieben und entfernen; eine Kachel zum Hinzufügen fehlt.
     expect(editor.querySelectorAll('li')).toHaveLength(2);
     expect(editor.querySelector('[data-add-media]')).toBeNull();
     expect(editor.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
     expect(
       [...editor.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')),
     ).toEqual([
+      'Foto 1 zuschneiden',
       'Foto 1 entfernen',
       'Hauptbild: Foto 1 verschieben',
+      'Foto 2 zuschneiden',
       'Foto 2 entfernen',
       'Bild 2: Foto 2 verschieben',
     ]);
-    // Ohne Bilddetails-Dialog erscheinen Löschen und Verschieben direkt am Bild, ohne Zuschneiden.
-    expect(editor.querySelector('[data-crop-media]')).toBeNull();
+    // Ohne Bilddetails-Dialog erscheinen alle Aktionen direkt am Bild.
+    expect(editor.querySelectorAll('[data-crop-media]')).toHaveLength(2);
     expect(element.querySelector('app-modal-shell')).toBeNull();
     // Marke ist eine Suche; Farben und Material sind Auswahlboxen, keine Checkbox-Listen.
     expect(element.querySelectorAll('app-attribute-picker')).toHaveLength(3);

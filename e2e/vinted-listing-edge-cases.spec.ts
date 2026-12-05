@@ -1758,15 +1758,53 @@ for (const width of [1440, 390]) {
       await description.fill(originalDescription);
       await expect.poll(async () => (await description.boundingBox())!.height).toBe(shortHeight);
       // Das zweite Foto wird Titelbild; gespeichert wird die neue Reihenfolge der vorhandenen Fotos.
-      // Derselbe Bild-Baustein wie auf der Produktseite; hinzufügen und zuschneiden entfallen noch.
+      // Derselbe Bild-Baustein wie auf der Produktseite; nur das Hinzufügen entfällt.
       const photos = detail.locator('app-product-media-editor');
       await expect(photos.locator('li')).toHaveCount(2);
       await expect(photos.locator('[data-add-media]')).toHaveCount(0);
-      await expect(photos.locator('[data-crop-media]')).toHaveCount(0);
+      await expect(photos.locator('[data-crop-media]')).toHaveCount(2);
       const reorderSecond = photos.getByRole('button', { name: 'Bild 2: Foto 2 verschieben' });
       await reorderSecond.focus();
       await page.keyboard.press('ArrowLeft');
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(photos.getByRole('img', { name: 'Hauptbild: Foto 1' })).toHaveAttribute(
+        'src',
+        /1788288107/,
+      );
+      // Zugeschnitten wird die bei Vinted gespeicherte Fassung des neuen Titelbilds.
+      const storedPhoto = Buffer.from(
+        await page.evaluate(() => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 300;
+          canvas.height = 300;
+          const context = canvas.getContext('2d')!;
+          context.fillStyle = '#2563eb';
+          context.fillRect(0, 0, 300, 300);
+          return canvas.toDataURL('image/jpeg').split(',')[1]!;
+        }),
+        'base64',
+      );
+      const cropReads: unknown[] = [];
+      await page.route('**/marketplace-browser/listings/photo/read', (route) => {
+        cropReads.push(route.request().postDataJSON());
+        return route.fulfill({ contentType: 'image/jpeg', body: storedPhoto });
+      });
+      await photos.getByRole('button', { name: 'Foto 1 zuschneiden', exact: true }).click();
+      const cropper = page.getByRole('dialog', { name: 'Bild für Vinted zuschneiden' });
+      await expect(cropper).toBeVisible();
+      await cropper.getByRole('button', { name: '90° drehen' }).click();
+      await cropper.getByRole('button', { name: 'Bild übernehmen' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(photos.locator('li img').first()).toHaveAttribute('src', /^data:image\//);
+      expect(cropReads).toEqual([
+        {
+          workspaceId,
+          connectionId: accountIds[0],
+          entryId,
+          photoUrl: listingCurrentContentFixture().photoUrls[1],
+        },
+      ]);
+      await page.unroute('**/marketplace-browser/listings/photo/read');
       await detail.getByRole('textbox', { name: 'Titel' }).fill('Neue Schuhe');
       await detail.getByLabel('Verkaufspreis').fill('18');
       // Nach dem Schließen des Bilddialogs startet die vorhandene Formular-Einblendung neu.
@@ -1814,6 +1852,15 @@ for (const width of [1440, 390]) {
         photos: {
           base: listingCurrentContentFixture().photoUrls,
           desired: [...listingCurrentContentFixture().photoUrls].reverse(),
+          crops: {
+            [listingCurrentContentFixture().photoUrls[1]!]: {
+              x: expect.any(Number),
+              y: expect.any(Number),
+              width: expect.any(Number),
+              height: expect.any(Number),
+              rotation: 90,
+            },
+          },
         },
       });
       await page.goto(detailPath);
