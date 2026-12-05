@@ -12,11 +12,9 @@ import { signal } from '@angular/core';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
-import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialog/vinted-listing-price-dialog.component';
 import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discount-field/vinted-favorite-discount-field.component';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
-import { VintedListingPriceChangedError } from '../../services/marketplace-browser-test-api.service';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
@@ -118,7 +116,6 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       .fn()
       .mockResolvedValue({ title: 'Fresh', description: 'Fresh', price: '12' }),
     saveListingEdit: vi.fn().mockResolvedValue(undefined),
-    saveListingPrice: vi.fn().mockResolvedValue(undefined),
     readListingContent: vi.fn().mockImplementation(async () => listingCurrentContentFixture()),
     saveListingContent: vi.fn().mockResolvedValue(undefined),
     saveListingIntent:
@@ -223,10 +220,6 @@ beforeAll(async () => {
     {
       type: CategoryPickerComponent,
       path: shared + 'category-picker/category-picker.component.ts',
-    },
-    {
-      type: VintedListingPriceDialogComponent,
-      path: 'src/app/features/marketplaces/components/vinted-listing-price-dialog/vinted-listing-price-dialog.component.ts',
     },
     {
       type: VintedFavoriteDiscountFieldComponent,
@@ -448,37 +441,37 @@ describe('Reaktive Inseratdetails', () => {
     component.cancelEdit();
     expect(navigate).toHaveBeenLastCalledWith(['/marketplaces/vinted/listings']);
   });
-  it('zeigt die Beschreibung ohne Aufklappen', async () => {
+  it('öffnet ein Inserat direkt in der Bearbeiten-Maske ohne eigene Detailansicht', async () => {
     setup([entry('a', 'Immer sichtbarer Text')]);
     const fixture = TestBed.createComponent(VintedListingDetailComponent);
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('details')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Immer sichtbarer Text');
-  });
-  it('öffnet Preisänderung ohne Abruf und erhält Eingaben nach einem Speicherfehler', async () => {
-    const { component, store } = setup([
-      { ...entry('a'), price: 20.5, currency: 'EUR', publicationState: 'active' },
+    const element = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.editing()).toBe(true);
+    expect(element.querySelector('h1')?.textContent).toContain('Inserat bearbeiten');
+    expect(element.querySelector('app-product-gallery')).toBeNull();
+    expect(element.querySelector('textarea')?.value).toBe('Immer sichtbarer Text');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    fixture.componentInstance.cancelEdit();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledExactlyOnceWith([
+      '/marketplaces/vinted/listings',
     ]);
+    expect(fixture.componentInstance.leaving()).toBe(true);
+  });
+  it('zeigt nicht bearbeitbare lokale Konten weiter lesend mit Beschreibung', async () => {
+    const { store } = setup([entry('a', 'Immer sichtbarer Text')]);
+    store.selectedConnection.set({ ...account, executionMode: 'local' });
+    const fixture = TestBed.createComponent(VintedListingDetailComponent);
+    fixture.detectChanges();
     await settle();
-    component.openPriceChange();
-    expect(component.changingPrice()).toBe(true);
-    expect(component.priceControl.value).toBe(20.5);
-    expect(store.readListingContent).not.toHaveBeenCalled();
-    component.priceControl.setValue(10);
-    store.saveListingPrice.mockRejectedValueOnce(new Error('Nicht bestätigt'));
-    await component.savePrice();
-    expect(component.changingPrice()).toBe(false);
-    expect(component.priceControl.value).toBe(10);
-    expect(component.priceError()).toBe('Nicht bestätigt');
-    expect(component.entry()?.price).toBe(20.5);
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenLastCalledWith(account.connectionId, 'a', 2050, 1000);
-    expect(component.changingPrice()).toBe(false);
-    expect(component.entry()?.price).toBe(10);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.editing()).toBe(false);
+    expect(element.querySelector('details')).toBeNull();
+    expect(element.textContent).toContain('Immer sichtbarer Text');
+    expect(element.textContent).not.toContain('Bearbeiten');
+    expect(element.textContent).not.toContain('Preis ändern');
   });
   it('öffnet die Bearbeitung unabhängig vom Beschreibungscache', async () => {
     const { component } = setup([entry('a')]);
@@ -508,23 +501,6 @@ describe('Reaktive Inseratdetails', () => {
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
   });
-  it('zeigt nach einem Konflikt den aktuellen Preis und nutzt ihn erst beim erneuten Speichern als Basis', async () => {
-    const { component, store } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
-    await settle();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    store.saveListingPrice.mockRejectedValueOnce(new VintedListingPriceChangedError(1800));
-    await component.savePrice();
-    expect(component.priceError()).toContain('18,00');
-    expect(component.priceControl.value).toBe(10);
-    expect(component.changingPrice()).toBe(false);
-    expect(store.saveListingPrice).toHaveBeenCalledOnce();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenLastCalledWith(account.connectionId, 'a', 1800, 1000);
-    expect(component.entry()?.price).toBe(10);
-  });
   it('öffnet unbekannte Beschreibungen ohne Vinted-Abruf und zeigt später den Hintergrundabgleich', async () => {
     const unknown = { ...entry('a'), text: null, textState: 'not_loaded' as const };
     const { component, store } = setup([unknown]);
@@ -553,31 +529,6 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.form.controls.title.value).toBe('a');
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
-  });
-  it('sperrt doppeltes Speichern und Schließen und ignoriert eine Antwort nach Routenwechsel', async () => {
-    const { component, store, params } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
-    await settle();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    let resolve!: () => void;
-    store.saveListingPrice.mockReturnValueOnce(
-      new Promise<void>((done) => {
-        resolve = done;
-      }),
-    );
-    const saving = component.savePrice();
-    component.closePriceChange();
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenCalledOnce();
-    expect(component.changingPrice()).toBe(false);
-    expect(component.priceControl.disabled).toBe(true);
-    params.next(convertToParamMap({ connectionId: account.connectionId, entryId: 'b' }));
-    await settle();
-    resolve();
-    await saving;
-    expect(component.entry()?.id).toBe('b');
-    expect(component.notice()).toBe(null);
-    expect(component.changingPrice()).toBe(false);
   });
   it('liest Vinted erst beim Speichern und zeigt Lesefehler in der Aktionsübersicht', async () => {
     const listing = listingCurrentContentFixture();

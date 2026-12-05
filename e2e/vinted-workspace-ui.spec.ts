@@ -597,27 +597,22 @@ for (const width of [1440, 390, 320]) {
       await screenshot(page, `vinted-listings-${width}-${theme}`);
       await expect(page.locator('app-vinted-listing-age:visible').first()).toContainText('2 T');
       await page.getByRole('link', { name: 'Inserat Vintage-Schal · Testartikel öffnen' }).click();
-      await expect(page.locator('app-vinted-listing-age:visible').first()).toContainText(
-        '2 Tage online',
-      );
+      // Ein Inserat öffnet direkt die Bearbeiten-Maske mit allen gespeicherten Angaben.
       const detail = page.locator('app-vinted-listing-detail');
-      await expect(detail).toContainText('Gespeicherte Beschreibung des Testschals.');
+      await expect(
+        detail.getByRole('heading', { name: 'Inserat bearbeiten', exact: true }),
+      ).toBeVisible();
+      await expect(detail.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
+        'Gespeicherte Beschreibung des Testschals.',
+      );
       await expect(detail).not.toContainText('Beschreibung wird');
       await expect(
         nav.getByRole('link', { name: 'Kleiderschrank', exact: true, includeHidden: true }),
       ).toHaveAttribute('aria-current', 'page');
-      const secondPhoto = detail.getByRole('button', { name: 'Foto 2 von 2 öffnen' });
-      await secondPhoto.click();
-      await expect(page.getByRole('dialog', { name: 'Artikelfotos' })).toBeVisible();
-      await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute(
-        'src',
-        imported.imageUrls[1],
-      );
-      await page.keyboard.press('Escape');
-      await expect(secondPhoto).toBeFocused();
+      await expect(detail.locator('app-product-media-editor li')).toHaveCount(2);
       await checkSurface(page, 'app-vinted-listing-detail');
       await screenshot(page, `vinted-detail-${width}-${theme}`);
-      await page.getByRole('link', { name: 'Zurück zu Inseraten' }).click();
+      await detail.getByRole('button', { name: 'Zurück zum Kleiderschrank', exact: true }).click();
       // Die Änderung gehört zum letzten Abruf und bleibt beim erneuten Öffnen sichtbar.
       await expect(page.locator('[data-metric-increase="views"]')).toContainText('+2');
       imported.observedAt = '2026-10-01T12:25:00Z';
@@ -764,6 +759,9 @@ for (const width of [1440, 390, 320]) {
         await expect(bell.locator('span')).toHaveCount(0);
         await secondPage.clock.runFor(30_000);
         await expect(secondBell.locator('span')).toHaveCount(0);
+        // „Alle gelesen“ schließt das Fenster; zum Leeren wird es neu geöffnet.
+        await expect(inbox).toBeHidden();
+        await bell.click();
         await inbox.getByRole('button', { name: 'Benachrichtigungsverlauf leeren' }).click();
         await expect(inbox).toContainText('Keine neuen Meldungen vorhanden.');
         await secondPage.close();
@@ -1021,10 +1019,11 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
     );
     await checkSurface(page, 'app-vinted-listings');
     await listingBLink.click();
-    await expect(page.locator('app-vinted-listing-detail')).toContainText(
+    const detail = page.locator('app-vinted-listing-detail');
+    await expect(detail.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
       'Gespeicherte Beschreibung aus Konto 2.',
     );
-    await page.getByRole('link', { name: 'Zurück zu Inseraten', exact: true }).click();
+    await detail.getByRole('button', { name: 'Zurück zum Kleiderschrank', exact: true }).click();
     await expect(view).toHaveText('Alle Konten');
     await expect(listings).toHaveCount(2);
 

@@ -1214,7 +1214,13 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(api.readPublication).not.toHaveBeenCalled();
     expect(element.querySelector('app-vinted-listing-detail')).not.toBeNull();
     expect(element.querySelector('app-route-tabs')).toBeNull();
-    expect(element.textContent).toContain('Testschal');
+    // Ein Klick auf ein Inserat öffnet direkt die Bearbeiten-Maske.
+    expect(element.textContent).toContain('Inserat bearbeiten');
+    expect(
+      [...element.querySelectorAll<HTMLInputElement>('app-vinted-listing-detail input')].map(
+        (input) => input.value,
+      ),
+    ).toContain('Testschal');
   });
   it('zeigt Verkäufe im dichten Kartenraster ohne den bisherigen Hinweis', async () => {
     api.readSnapshot.mockImplementation(async (scope: AccountScope) => ({

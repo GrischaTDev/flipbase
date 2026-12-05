@@ -82,7 +82,7 @@ export function vintedListingAge(
         new Date(date).toISOString().slice(0, 10) === publishedOn &&
         date <= today
       ) {
-        return { ...listingAgeInDays(today - date, false, false), dateOnly: true };
+        return { ...listingAgeInDays(today - date), dateOnly: true };
       }
     }
     const age = parseVintedPublicationAge(approximate);
@@ -98,8 +98,6 @@ export function vintedListingAge(
       return listingAgeInDays(
         age.value * unitDuration[age.unit] + now - Date.parse(age.observedAt),
         true,
-        (age.unit === 'minute' || age.unit === 'hour') &&
-          (age.value + 1) * unitDuration[age.unit] + now - Date.parse(age.observedAt) <= 24 * hour,
       );
     }
     const created = validListingTimestamp(createdAt, now);
@@ -123,16 +121,68 @@ export function vintedListingAge(
       overdue: false,
     };
   }
-  return listingAgeInDays(now - timestamp);
+  return exactListingAge(now - timestamp);
 }
 
-function listingAgeInDays(elapsed: number, approximate = false, showNew = true): VintedListingAge {
-  const days = Math.floor(elapsed / (24 * hour));
+const minute = 60_000;
+const day = 24 * hour;
+
+function plural(value: number, one: string, many: string): string {
+  return `${value} ${value === 1 ? one : many}`;
+}
+
+function ageTone(elapsed: number): Pick<VintedListingAge, 'tone' | 'overdue'> {
   return {
     tone: elapsed < 72 * hour ? 'success' : elapsed < 120 * hour ? 'caution' : 'critical',
-    compact: days === 0 ? (showNew ? 'Neu' : '< 1 Tag') : `${days} T`,
-    text: days === 0 ? 'Unter 1 Tag online' : `${days} ${days === 1 ? 'Tag' : 'Tage'} online`,
     overdue: elapsed >= 168 * hour,
+  };
+}
+
+/**
+ * Genaue, von Flipbase bestätigte Veröffentlichung: zuerst Sekunden, dann Minuten,
+ * volle Stunden, in der ersten Woche Tage mit Reststunden und danach nur noch Tage.
+ */
+function exactListingAge(elapsed: number): VintedListingAge {
+  if (elapsed < minute) {
+    const seconds = Math.floor(elapsed / 1000);
+    return {
+      ...ageTone(elapsed),
+      compact: `${seconds} Sek.`,
+      text: `${plural(seconds, 'Sekunde', 'Sekunden')} online`,
+    };
+  }
+  if (elapsed < hour) {
+    const minutes = Math.floor(elapsed / minute);
+    return {
+      ...ageTone(elapsed),
+      compact: `${minutes} Min.`,
+      text: `${plural(minutes, 'Minute', 'Minuten')} online`,
+    };
+  }
+  if (elapsed < day) {
+    const hours = Math.floor(elapsed / hour);
+    return {
+      ...ageTone(elapsed),
+      compact: `${hours} Std.`,
+      text: `${plural(hours, 'Stunde', 'Stunden')} online`,
+    };
+  }
+  const days = Math.floor(elapsed / day);
+  const hours = days < 7 ? Math.floor((elapsed % day) / hour) : 0;
+  return {
+    ...ageTone(elapsed),
+    compact: hours ? `${days} T ${hours} Std.` : `${days} T`,
+    text: `${plural(days, 'Tag', 'Tage')}${hours ? ` ${plural(hours, 'Stunde', 'Stunden')}` : ''} online`,
+  };
+}
+
+/** Gerundete Vinted-Angaben und reine Kalenderdaten bleiben bei vollen Tagen. */
+function listingAgeInDays(elapsed: number, approximate = false): VintedListingAge {
+  const days = Math.floor(elapsed / day);
+  return {
+    ...ageTone(elapsed),
+    compact: days === 0 ? '< 1 Tag' : `${days} T`,
+    text: days === 0 ? 'Unter 1 Tag online' : `${plural(days, 'Tag', 'Tage')} online`,
     ...(approximate ? { approximate: true } : {}),
   };
 }

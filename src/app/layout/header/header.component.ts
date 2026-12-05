@@ -279,6 +279,8 @@ export class HeaderComponent {
         return;
       }
       this.toast.success('Alle Benachrichtigungen wurden als gelesen markiert.');
+      // Nach dem erfolgreichen Markieren gibt es im Fenster nichts mehr zu tun.
+      this.isNotificationDropdownOpen.set(false);
     } catch (ursache: unknown) {
       const error = ursache instanceof Error ? ursache : new Error('Unbekannter Fehler');
       if (!this.syncStatus.istZentralGemeldet(error)) {

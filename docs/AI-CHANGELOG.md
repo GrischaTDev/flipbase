@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
+
+„Alle gelesen“ in der Benachrichtigungsglocke schließt das Fenster jetzt nach erfolgreichem Markieren; bei einem Fehler bleibt es für einen neuen Versuch offen.
+
+Das Altersbadge zeigt bei bekanntem Veröffentlichungszeitpunkt kein „Neu“ mehr. Grundlage bleibt der schon serverseitig gespeicherte Zeitpunkt der bestätigten Veröffentlichung. Angezeigt werden in der ersten Minute Sekunden, danach Minuten, ab einer Stunde nur volle Stunden, ab einem Tag Tage und Stunden („1 T 12 Std.“) und ab sieben Tagen nur noch Tage. Die gemeinsame Uhr tickt nur sekündlich, solange ein Badge Sekunden zeigt. Gerundete Vinted-Angaben und reine Datumswerte bleiben tagesgenau.
+
+Unter 640 px ersetzt ein breiter „Aktionen“-Knopf die Symbolleiste jeder Kachel. Er öffnet ein Auswahlfenster mit allen Aktionen untereinander in voller Breite. Die Listenansicht und breitere Bildschirme behalten die Symbolknöpfe.
+
+Ein Klick auf ein Inserat im Kleiderschrank öffnet direkt die Bearbeiten-Maske; Abbrechen und Speichern führen zurück zum Kleiderschrank beziehungsweise zu den Entwürfen. Der Knopf „Inserat bearbeiten“ entfällt. Die frühere Detailansicht mit Großansicht und eigenem Preisdialog bleibt nur noch als Leseansicht für Konten, die sich hier nicht bearbeiten lassen (lokal ausgeführt oder nicht verbunden).
+
+Geprüft: Vitest für Altersformat, Uhr, Badge, Glocke, Kleiderschrank und Bearbeiten-Seite; Chromium-Browsertests für Vinted-Inserate, Arbeitsbereich, Favoriten, Entwürfe und Posteingang gegen die lokale Supabase, einschließlich Handybreiten mit Bildschirmfotos des Aktionsfensters.
+
 ## 2026-12-05 - Juna - Aktives Vinted-Inserat einem alten Auftrag zuordnen
 
 Fehlen bei einer bereits veröffentlichten Cloud-Neuanlage sowohl die Artikelnummer im Auftrag als auch der Uploadbeleg, kann der Auftrag in „Laufende Aktionen“ anhand eines eindeutigen Treffers im eigenen Kleiderschrank ausdrücklich bestätigt werden. Der Server prüft Konto, Zeitpunkt, Artikelmerkmale und Bildanzahl beim Vorschlag und bei der Bestätigung. Unklare oder widersprüchliche Treffer bleiben offen. Die Zuordnung startet weder einen neuen Vinted-Auftrag noch eine Veröffentlichung.

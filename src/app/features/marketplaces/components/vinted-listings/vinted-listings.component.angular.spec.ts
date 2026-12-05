@@ -1415,20 +1415,21 @@ it('hält den Abschluss bei fehlender neuer Karte zurück und verwendet nach Kon
   expect(f.plans.plans()).toEqual([]);
 });
 
-it('öffnet die Bearbeiten-Maske direkt aus der Inseratliste', () => {
+it('sammelt die Kachelaktionen auf dem Handy in einem Auswahlfenster', () => {
   const { component, store } = setup('');
   store.selectedConnection.set({ ...accountA, status: 'connected', executionMode: 'cloud' });
   TestBed.tick();
-  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
   const entry = parseMarketplacePage(
     {
       items: [
         {
           ...accountA,
-          id: 'edit-1',
-          externalId: '9001',
-          title: 'Jeans',
+          id: 'sheet-1',
+          externalId: '9002',
+          title: 'Mütze',
           publicationState: 'active',
+          price: 12,
+          currency: 'EUR',
         },
       ],
       total: 1,
@@ -1436,15 +1437,15 @@ it('öffnet die Bearbeiten-Maske direkt aus der Inseratliste', () => {
     },
     accountA,
   ).items[0];
-  component.editListing(entry);
-  expect(navigate).toHaveBeenCalledWith(
-    ['/marketplaces/vinted/listings', accountA.connectionId, 'edit-1'],
-    { queryParams: { edit: 1 } },
-  );
+  expect(component.hasListingActions(entry)).toBe(true);
+  const trigger = document.createElement('button');
+  component.openMobileActions(entry, undefined, { target: trigger } as unknown as MouseEvent);
+  expect(component.mobileActions()).toEqual({ entry, plan: undefined });
+  component.changePriceFromSheet(entry);
+  expect(component.mobileActions()).toBeNull();
+  expect(component.priceEntry()).toBe(entry);
   store.canManage.set(false);
-  navigate.mockClear();
-  component.editListing(entry);
-  expect(navigate).not.toHaveBeenCalled();
+  expect(component.hasListingActions(entry)).toBe(false);
 });
 
 it('lässt den Kleiderschrank ohne aktive Relisting-Pläne im 5-Sekunden-Takt unverändert', async () => {

@@ -7,21 +7,15 @@ import { VintedListingBrandDialogComponent } from '../vinted-listing-brand-dialo
 import type { VintedListingBrandSelection } from '../../models/vinted-listing-brand-selection';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
 import { CurrencyPipe } from '@angular/common';
-import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialog/vinted-listing-price-dialog.component';
-import { createVintedListingPriceEditor } from '../../services/vinted-listing-price-editor';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  ElementRef,
-  Injector,
-  afterNextRender,
   computed,
   effect,
   inject,
   signal,
   untracked,
-  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -77,7 +71,6 @@ import {
 @Component({
   selector: 'app-vinted-listing-detail',
   imports: [
-    VintedListingPriceDialogComponent,
     CurrencyPipe,
     CategoryPickerComponent,
     ReactiveFormsModule,
@@ -112,7 +105,6 @@ export class VintedListingDetailComponent {
   private readonly operations = inject(VintedListingOperationStore);
   private readonly destroy = inject(DestroyRef);
   private readonly builder = inject(FormBuilder);
-  private readonly injector = inject(Injector);
   private readonly toast = inject(ToastService);
   private readonly categoryApi = inject(VintedListingCategoryService);
   private readonly categoryFields = inject(VintedCategoryFieldStore);
@@ -158,12 +150,6 @@ export class VintedListingDetailComponent {
       },
     };
   });
-  private readonly priceReturnLink = viewChild('priceReturnLink', {
-    read: ElementRef<HTMLElement>,
-  });
-  private readonly priceChangeTrigger = viewChild('priceChangeTrigger', {
-    read: ElementRef<HTMLElement>,
-  });
   private readonly params = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
@@ -177,13 +163,28 @@ export class VintedListingDetailComponent {
   private readonly queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
-  /** Die Inseratliste öffnet mit `?edit=1` direkt die Bearbeiten-Maske. */
-  private readonly editRequested = computed(() => this.queryParams().get('edit') === '1');
-  /** Bearbeiten wurde aus der Liste angefordert; bis die Maske offen ist, keine Detailansicht zeigen. */
+  /** Nur verbundene Cloud-Konten lassen sich hier bearbeiten; sonst bleibt die Leseansicht. */
+  private readonly canEditHere = computed(() => {
+    const connection = this.store.selectedConnection();
+    return connection?.status === 'connected' && connection.executionMode !== 'local';
+  });
+  /** Nach Abbrechen oder Speichern wird die Seite verlassen; die Maske öffnet nicht erneut. */
+  private readonly editDismissed = signal(false);
+  readonly leaving = this.editDismissed.asReadonly();
+  /** Ein Inserat öffnet direkt die Bearbeiten-Maske; eine eigene Detailansicht gibt es nicht mehr. */
+  private readonly editRequested = computed(
+    () => !this.editDismissed() && (this.queryParams().get('edit') === '1' || this.canEditHere()),
+  );
+  /** Bis die Maske offen ist, keine Leseansicht zeigen. */
   readonly openingEdit = computed(
     () => this.editRequested() && (this.loading() || this.entry() !== null),
   );
-  readonly editFromWardrobe = signal(false);
+  /** Entwürfe kehren zu den Entwürfen zurück, alle anderen Inserate zum Kleiderschrank. */
+  readonly returnLink = computed(() =>
+    this.entry()?.publicationState === 'draft'
+      ? '/marketplaces/vinted/listing-drafts'
+      : '/marketplaces/vinted/listings',
+  );
   private preparingEditVersion: number | null = null;
   private readonly loadedEntry = signal<MarketplaceEntry | null>(null);
   private readonly loadedSelection = signal(-1);
@@ -228,18 +229,6 @@ export class VintedListingDetailComponent {
   readonly loading = signal(true);
   readonly editing = signal(false);
   readonly busy = signal(false);
-  private readonly priceEditor = createVintedListingPriceEditor({
-    store: this.store,
-    entry: () => this.entry(),
-    busy: this.busy,
-    blocked: () => this.editing(),
-    priceRead: (price) => this.loadedEntry.update((entry) => (entry ? { ...entry, price } : entry)),
-    closed: () => this.restorePriceFocus(),
-  });
-  readonly changingPrice = this.priceEditor.open;
-  readonly priceError = this.priceEditor.error;
-  readonly priceForm = this.priceEditor.form;
-  readonly priceControl = this.priceEditor.control;
 
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -474,9 +463,8 @@ export class VintedListingDetailComponent {
     // Der Kontoabgleich kann das Objekt austauschen, während dasselbe Inserat geöffnet bleibt.
     if (!this.isCurrent(version) || this.entry()?.id !== entry.id || !this.editRequested()) return;
     this.edit();
-    if (!this.editing()) return;
-    this.editFromWardrobe.set(true);
-    // Erst verbrauchen, wenn die Maske geöffnet ist. Ein Neuladen zeigt wieder die Detailansicht.
+    if (!this.editing() || this.queryParams().get('edit') !== '1') return;
+    // Den alten Listenparameter erst verbrauchen, wenn die Maske geöffnet ist.
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { edit: null },
@@ -487,13 +475,12 @@ export class VintedListingDetailComponent {
 
   private reset(): void {
     this.requestVersion++;
-    this.editFromWardrobe.set(false);
+    this.editDismissed.set(false);
     this.loadedEntry.set(null);
     this.selectedPhoto.set(null);
     this.description.set(null);
     this.loading.set(true);
     this.editing.set(false);
-    this.priceEditor.reset();
     this.busy.set(false);
     this.error.set(null);
     this.notice.set(null);
@@ -563,10 +550,9 @@ export class VintedListingDetailComponent {
   }
   cancelEdit(): void {
     if (this.busy()) return;
-    if (this.editFromWardrobe()) {
-      void this.router.navigate(['/marketplaces/vinted/listings']);
-      return;
-    }
+    // Ohne Detailansicht führt Abbrechen immer zurück in die Liste.
+    this.editDismissed.set(true);
+    const returnLink = this.returnLink();
     this.requestVersion++;
     this.editing.set(false);
     this.current.set(null);
@@ -574,6 +560,7 @@ export class VintedListingDetailComponent {
     this.error.set(null);
     this.arrangedPhotos.set(null);
     this.resetFavoriteDiscount();
+    void this.router.navigate([returnLink]);
   }
   private resetFavoriteDiscount(): void {
     this.favoriteDiscount.set(null);
@@ -608,30 +595,10 @@ export class VintedListingDetailComponent {
       if (isCurrentEdit()) this.favoriteDiscountLoading.set(false);
     }
   }
-  openPriceChange(): void {
-    this.priceEditor.show();
-    if (this.changingPrice()) this.notice.set(null);
-  }
-  closePriceChange(): void {
-    this.priceEditor.close();
-  }
-  private restorePriceFocus(): void {
-    const saving = this.busy();
-    afterNextRender(
-      () => {
-        if (saving) this.priceReturnLink()?.nativeElement.querySelector('a')?.focus();
-        else this.priceChangeTrigger()?.nativeElement.querySelector('button')?.focus();
-      },
-      { injector: this.injector },
-    );
-  }
-  async savePrice(): Promise<void> {
-    await this.priceEditor.save();
-  }
   /** Öffnet ausschließlich den gespeicherten Stand; der Anbieter wird erst beim Speichern gelesen. */
   edit(): void {
     const entry = this.entry();
-    if (this.busy() || this.editing() || this.changingPrice() || !entry) return;
+    if (this.busy() || this.editing() || !entry) return;
     this.requestVersion++;
     this.error.set(null);
     this.notice.set(null);
@@ -802,12 +769,14 @@ export class VintedListingDetailComponent {
       }
       if (task && this.showRunningActionError(entry)) return;
     }
+    const returnLink = this.returnLink();
+    this.editDismissed.set(true);
     this.editing.set(false);
     this.current.set(null);
     this.arrangedPhotos.set(null);
     this.resetFavoriteDiscount();
     if (task) this.savingTask = this.operations.updateListing(entry, task).catch(() => undefined);
-    await this.router.navigate(['/marketplaces/vinted/listings']);
+    await this.router.navigate([returnLink]);
   }
 
   private showRunningActionError(entry: MarketplaceEntry): boolean {

@@ -175,6 +175,8 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
         description: 'Favoriten nicht erreichbar',
       });
       expect(component.isUpdatingNotifications()).toBe(false);
+      // Bei einem Fehler bleibt das Fenster offen, damit ein neuer Versuch möglich ist.
+      expect(component.isNotificationDropdownOpen()).toBe(true);
     },
   );
 
@@ -221,6 +223,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
       type: 'success',
       title: 'Alle Benachrichtigungen wurden als gelesen markiert.',
     });
+    expect(component.isNotificationDropdownOpen()).toBe(false);
     toast.toasts().forEach((meldung) => toast.dismiss(meldung.id));
     await component.onClearNotifications();
     expect(favoriteNotifications.clearNotifications).toHaveBeenCalledOnce();
