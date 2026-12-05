@@ -10,8 +10,8 @@ import {
 import {
   accountActionRoutes,
   restrictVintedImportToConversation,
-  validateAccountActionPayload,
 } from './marketplace-account-action-runner.ts';
+import { validateAccountActionPayload } from './marketplace-account-action-payload.ts';
 import {
   AccountActionRequestError,
   actionRecord,

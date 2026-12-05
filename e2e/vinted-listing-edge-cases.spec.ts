@@ -11,7 +11,7 @@ import {
   mockMarketplace,
   workspaceId,
 } from './support/marketplace-account-fixture';
-import { validateAccountActionPayload } from '../services/marketplace-worker/src/marketplace-account-action-runner';
+import { validateAccountActionPayload } from '../services/marketplace-worker/src/marketplace-account-action-payload';
 import { listingCurrentContentFixture } from '../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 import { emptyVintedListingContent } from '../src/app/features/marketplaces/models/vinted-listing-content';
 import type { VintedListingDraft } from '../src/app/features/marketplaces/models/vinted-listing-draft';

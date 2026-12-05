@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Reine Worker-Änderungen wählen keine Anwendungstests mehr aus
+
+Die Pflichtprüfung von PR #785 scheiterte mit „Gezielte Testauswahl widerspricht dem Anwendungsumfang“, obwohl alle Tests bestanden. Der E2E-Test für Vinted-Inserate importierte die Payload-Prüfung aus der kompletten Kontoaktionsdatei des Workers und damit über Laufzeitimporte auch Broker-, Abruf- und Browsercode. Jede Änderung daran wählte den UI-Browsertest aus, während die Änderungserkennung die Dateien weiterhin als reine Worker-Dateien einstufte.
+
+Die Payload-Prüfung liegt jetzt in `marketplace-account-action-payload.ts`. Die Liste der von der Anwendung genutzten Worker-Dateien enthält zusätzlich alle Dateien, die Anwendungscode und -tests über Laufzeitimporte erreichen, darunter die schon vorher fehlenden `vinted-listing-form-mapping.ts` und `vinted-listing-photo-variants.ts`. Ein neuer Test wertet das echte Repository aus und belegt, dass keine andere Worker-Datei Anwendungs-, Browser- oder PWA-Tests auswählt; ohne die Listenergänzung schlägt er fehl.
+
 ## 2026-12-05 - Juna - Gescheiterter Browserstart hält den Vinted-Worker nicht mehr an
 
 Am 04.12.2026 um 23:51 UTC schlug „Angebot annehmen“ mit `provider_unavailable` fehl. Der Chromium-Container wurde 60 Sekunden lang nicht bereit und endete mit Exitcode 75; an Vinted ging nichts. Danach beendete sich der ganze Marketplace-Worker (`marketplace_runtime_lost`, `run_failed`) und startete erst rund zwei Minuten später neu. In dieser Zeit lief für kein Konto ein Auftrag; eine direkt folgende Chatnachricht wartete 153 Sekunden, das Senden selbst dauerte drei Sekunden.
