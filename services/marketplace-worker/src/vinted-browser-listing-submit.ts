@@ -8,6 +8,7 @@ import { resolveVintedScarfCategory } from './vinted-browser-listing-category.ts
 import {
   observeVintedListingCreation,
   vintedListingSaveDestination,
+  type VintedListingSaveDiagnostic,
 } from './vinted-browser-listing-save.ts';
 import { resolveFlipbaseVintedListingContent } from './vinted-listing-form-mapping.ts';
 import type {
@@ -58,7 +59,10 @@ export async function submitVintedListing(
   authorize: () => Promise<void>,
   loadPhoto: (imageId: string) => Promise<MarketplaceListingPhoto>,
   storedCategoryPath: readonly number[],
-  options: { saveTimeoutMs?: number } = {},
+  options: {
+    saveTimeoutMs?: number;
+    onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
+  } = {},
 ): Promise<MarketplaceListingResult> {
   // Eine bestehende Benutzerseite darf weder überschrieben noch geschlossen werden.
   if (page.url() !== 'about:blank') throw new Error('Die Inseratseite ist nicht neu reserviert.');
@@ -284,15 +288,54 @@ export async function submitVintedListing(
       new Set(folders).size === folders.length
         ? folders
         : null;
-    const unconfirmed = (): MarketplaceListingResult => ({
-      outcome: 'outcome_unknown',
-      errorCode: 'provider_unconfirmed_' + confirmationStep,
-      ...(createdExternalId
-        ? { externalId: createdExternalId, externalAccountId: accountId }
-        : confirmationStep === 'save_response' && saveClicked && !saveRejected && photoReceipt
-          ? { uploadedPhotoFolders: photoReceipt, externalAccountId: accountId }
-          : {}),
-    });
+    let observer: Awaited<ReturnType<typeof observeVintedListingCreation>> | undefined;
+    const unconfirmed = async (): Promise<MarketplaceListingResult> => {
+      const result: MarketplaceListingResult = {
+        outcome: 'outcome_unknown',
+        errorCode: 'provider_unconfirmed_' + confirmationStep,
+        ...(createdExternalId
+          ? { externalId: createdExternalId, externalAccountId: accountId }
+          : confirmationStep === 'save_response' && saveClicked && !saveRejected && photoReceipt
+            ? { uploadedPhotoFolders: photoReceipt, externalAccountId: accountId }
+            : {}),
+      };
+      if (!options.onSaveUnconfirmed) return result;
+      // Nur feste Kategorien und Zahlen protokollieren, keine Adresse, Texte oder Kennungen.
+      const step = confirmationStep;
+      const response = observer?.response ?? 'none';
+      const status = observer?.responseStatus ?? null;
+      let destination: VintedListingSaveDiagnostic['destination'] = 'other';
+      try {
+        const landing = vintedListingSaveDestination(new URL(page.url()), accountId);
+        destination = landing === 'profile' ? 'profile' : landing ? 'item' : 'other';
+      } catch {
+        // Eine unlesbare Adresse bleibt "other".
+      }
+      let invalidFields: number | null = null;
+      try {
+        if (!page.isClosed())
+          invalidFields = Math.min(
+            100,
+            await page.locator(vintedListingFormSelector + ' [aria-invalid="true"]').count(),
+          );
+      } catch {
+        // Ein bereits gewechseltes Dokument liefert keine Formularfehler.
+      }
+      try {
+        options.onSaveUnconfirmed({
+          step,
+          relist: !!snapshot.relistExternalId,
+          clicked: saveClicked,
+          response,
+          status,
+          destination,
+          invalidFields,
+        });
+      } catch {
+        // Die Diagnose darf das Ergebnis nie verändern.
+      }
+      return result;
+    };
     try {
       // Die echte Formularantwort beobachten, keinen eigenen API-Schreibaufruf auslösen.
       // Vinted leitet eine Neuanlage auch zum eigenen Profil statt zur Artikeladresse weiter.
@@ -305,11 +348,12 @@ export async function submitVintedListing(
           () => true,
           () => false,
         );
-      const observer = await observeVintedListingCreation(page, timeout, !!photoReceipt);
+      const saveObserver = await observeVintedListingCreation(page, timeout, !!photoReceipt);
+      observer = saveObserver;
       let externalId: string | null;
       try {
         [externalId] = await Promise.all([
-          observer.result.then((id) => {
+          saveObserver.result.then((id) => {
             createdExternalId = id === snapshot.relistExternalId ? null : id;
             return createdExternalId;
           }),
@@ -319,26 +363,26 @@ export async function submitVintedListing(
         ]);
         if (createdExternalId) confirmationStep = 'save_navigation';
         const navigated = (externalId !== null || photoReceipt !== null) && (await landed);
-        saveRejected = observer.rejected;
-        if (saveRejected || !navigated) return unconfirmed();
+        saveRejected = saveObserver.rejected;
+        if (saveRejected || !navigated) return await unconfirmed();
         const destination = vintedListingSaveDestination(new URL(page.url()), accountId);
         if (externalId) {
           confirmationStep = 'saved_url';
-          if (destination !== 'profile' && destination !== externalId) return unconfirmed();
+          if (destination !== 'profile' && destination !== externalId) return await unconfirmed();
         } else {
-          const candidate = observer.formItemId;
+          const candidate = saveObserver.formItemId;
           if (
             !photoReceipt ||
             destination !== 'profile' ||
             !candidate ||
             candidate === snapshot.relistExternalId
           )
-            return unconfirmed();
+            return await unconfirmed();
           externalId = candidate;
         }
       } finally {
-        saveRejected = observer.rejected;
-        await observer.close();
+        saveRejected = saveObserver.rejected;
+        await saveObserver.close();
       }
       let verificationPage = page;
       try {
@@ -354,12 +398,12 @@ export async function submitVintedListing(
             if (createdExternalId) confirmationStep = 'saved_' + step;
           },
         );
-        if (!contentMatches) return unconfirmed();
+        if (!contentMatches) return await unconfirmed();
         createdExternalId = externalId;
       } catch (error) {
         // Ein fehlendes Formular ist kein Inhaltswiderspruch. Die bekannte neue ID
         // direkt im eigenen Aktiv-Filter prüfen, bevor der Gesamtabruf einspringt.
-        if (!createdExternalId) return unconfirmed();
+        if (!createdExternalId) return await unconfirmed();
         if (!['saved_navigation', 'saved_form'].includes(confirmationStep)) throw error;
         await authorize();
         verificationPage = await page.context().newPage();
@@ -377,7 +421,7 @@ export async function submitVintedListing(
             },
           ))
         )
-          return unconfirmed();
+          return await unconfirmed();
       } finally {
         if (verificationPage !== page) await verificationPage.close();
       }
@@ -392,7 +436,7 @@ export async function submitVintedListing(
     } catch (error) {
       if (error instanceof VintedListingReadError && vintedListingReadSteps.includes(error.step))
         confirmationStep += '_' + error.step;
-      return unconfirmed();
+      return await unconfirmed();
     }
   } catch (error) {
     if (

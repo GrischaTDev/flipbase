@@ -39,6 +39,9 @@ function fixture(
     requireCategory?: boolean;
     preflightError?: Error;
     result?: MarketplaceListingResult;
+    saveDiagnostic?: Parameters<
+      NonNullable<Parameters<NonNullable<BrowserInfo['submitListing']>>[7]>
+    >[0];
   } = {},
 ) {
   const calls: string[] = [],
@@ -59,6 +62,7 @@ function fixture(
             authorize,
             loadPhoto,
             categoryPath,
+            onSaveUnconfirmed,
           ) => {
             if (options.requireCategory) assert.deepEqual(categoryPath, [5, 6]);
             calls.push('preflight');
@@ -80,6 +84,7 @@ function fixture(
               throw options.providerThrows instanceof Error
                 ? options.providerThrows
                 : new Error('secret-provider-detail');
+            if (options.saveDiagnostic) onSaveUnconfirmed?.(options.saveDiagnostic);
             return options.result ?? confirmed;
           },
         } satisfies Pick<BrowserInfo, 'submitListing'>)),
@@ -426,4 +431,36 @@ test('persists the exact creation receipt after failed readback without retrying
   assert.deepEqual(f.results, [receipt]);
   assert.equal(f.calls.filter((call) => call === 'provider').length, 1);
   assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
+});
+
+test('an unconfirmed save logs only the job and the fixed save diagnostic', async () => {
+  const output: string[] = [];
+  const stderr = mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => {
+    output.push(String(chunk));
+    return true;
+  });
+  const saveDiagnostic = {
+    step: 'save_response',
+    relist: false,
+    clicked: true,
+    response: 'no_item_id' as const,
+    status: 200,
+    destination: 'other' as const,
+    invalidFields: 0,
+  };
+  const result: MarketplaceListingResult = {
+    outcome: 'outcome_unknown',
+    errorCode: 'provider_unconfirmed_save_response',
+  };
+  try {
+    const f = fixture({ saveDiagnostic, result });
+    await f.runner.run(claim);
+    assert.deepEqual(f.results, [result]);
+  } finally {
+    stderr.mock.restore();
+  }
+  assert.deepEqual(
+    output.map((line) => JSON.parse(line)),
+    [{ event: 'marketplace_listing_save_unconfirmed', jobId: claim.jobId, ...saveDiagnostic }],
+  );
 });

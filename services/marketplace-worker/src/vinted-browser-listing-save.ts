@@ -3,6 +3,56 @@ import type { Page } from 'playwright';
 const origin = 'https://www.vinted.de';
 const createPath = '/api/v2/item_upload/items';
 
+/** Feste Kategorie der beobachteten Vinted-Speicherantwort; keine Antwortdaten. */
+export type VintedListingSaveResponse =
+  'none' | 'item_id' | 'no_item_id' | 'rejected' | 'server_error' | 'failed' | 'other';
+
+/** Datenfreie Diagnose eines unbestätigten Speicherversuchs für das Workerprotokoll. */
+export interface VintedListingSaveDiagnostic {
+  readonly step: string;
+  readonly relist: boolean;
+  readonly clicked: boolean;
+  readonly response: VintedListingSaveResponse;
+  readonly status: number | null;
+  readonly destination: 'profile' | 'item' | 'other';
+  readonly invalidFields: number | null;
+}
+
+const saveResponses: readonly VintedListingSaveResponse[] = [
+  'none',
+  'item_id',
+  'no_item_id',
+  'rejected',
+  'server_error',
+  'failed',
+  'other',
+];
+
+/** Lässt nur die festen Diagnosefelder aus dem isolierten Browser zu. */
+export function parseVintedListingSaveDiagnostic(
+  input: unknown,
+): VintedListingSaveDiagnostic | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const value = input as Record<string, unknown>;
+  const keys = ['step', 'relist', 'clicked', 'response', 'status', 'destination', 'invalidFields'];
+  if (Object.keys(value).length !== keys.length || keys.some((key) => !Object.hasOwn(value, key)))
+    return null;
+  const count = (field: unknown, max: number) =>
+    field === null || (Number.isSafeInteger(field) && Number(field) >= 0 && Number(field) <= max);
+  if (
+    typeof value['step'] !== 'string' ||
+    !/^[a-z_]{1,80}$/.test(value['step']) ||
+    typeof value['relist'] !== 'boolean' ||
+    typeof value['clicked'] !== 'boolean' ||
+    !saveResponses.includes(value['response'] as VintedListingSaveResponse) ||
+    !count(value['status'], 599) ||
+    !['profile', 'item', 'other'].includes(String(value['destination'])) ||
+    !count(value['invalidFields'], 100)
+  )
+    return null;
+  return value as unknown as VintedListingSaveDiagnostic;
+}
+
 /** Erkennt ausschließlich das eigene Profil oder eine Artikeladresse nach dem Speichern. */
 export function vintedListingSaveDestination(url: URL, accountId: string): string | null {
   if (url.origin !== origin || url.hash) return null;
@@ -27,6 +77,8 @@ export async function observeVintedListingCreation(
   const receipt = new Map<string, string>();
   let ambiguousReceipt = false;
   let rejected = false;
+  let saveResponse: VintedListingSaveResponse = 'none';
+  let responseStatus: number | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const { frameTree } = await session.send('Page.getFrameTree');
@@ -77,6 +129,21 @@ export async function observeVintedListingCreation(
         event.responseStatusCode < 500
       )
         rejected = true;
+      if (matches) {
+        const status = event.responseStatusCode;
+        responseStatus = status && status >= 100 && status <= 599 ? status : null;
+        saveResponse = event.responseErrorReason
+          ? 'failed'
+          : !status
+            ? 'other'
+            : status >= 400 && status < 500
+              ? 'rejected'
+              : status >= 500
+                ? 'server_error'
+                : status >= 200 && status < 300
+                  ? 'no_item_id'
+                  : 'other';
+      }
       let id: string | null = null;
       try {
         if (
@@ -107,7 +174,10 @@ export async function observeVintedListingCreation(
                 : typeof value === 'number' && Number.isSafeInteger(value)
                   ? String(value)
                   : '';
-            if (/^[1-9][0-9]{0,31}$/.test(candidate)) id = candidate;
+            if (/^[1-9][0-9]{0,31}$/.test(candidate)) {
+              id = candidate;
+              saveResponse = 'item_id';
+            }
           }
         }
       } catch {
@@ -135,6 +205,12 @@ export async function observeVintedListingCreation(
       },
       get rejected() {
         return rejected;
+      },
+      get response() {
+        return saveResponse;
+      },
+      get responseStatus() {
+        return responseStatus;
       },
       close: async () => {
         clearTimeout(timer);
