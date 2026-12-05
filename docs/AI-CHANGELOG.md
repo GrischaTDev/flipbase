@@ -10,7 +10,9 @@ Unter 640 px ersetzt ein breiter „Aktionen“-Knopf die Symbolleiste jeder Kac
 
 Ein Klick auf ein Inserat im Kleiderschrank öffnet direkt die Bearbeiten-Maske; Abbrechen und Speichern führen zurück zum Kleiderschrank beziehungsweise zu den Entwürfen. Der Knopf „Inserat bearbeiten“ entfällt. Die frühere Detailansicht mit Großansicht und eigenem Preisdialog bleibt nur noch als Leseansicht für Konten, die sich hier nicht bearbeiten lassen (lokal ausgeführt oder nicht verbunden).
 
-Geprüft: Vitest für Altersformat, Uhr, Badge, Glocke, Kleiderschrank und Bearbeiten-Seite; Chromium-Browsertests für Vinted-Inserate, Arbeitsbereich, Favoriten, Entwürfe und Posteingang gegen die lokale Supabase, einschließlich Handybreiten mit Bildschirmfotos des Aktionsfensters.
+Ausgewählte Werte in der gemeinsamen Merkmalsauswahl, etwa Farben und Material, nutzen jetzt die eigene Chipfarbe `--fb-field-chip`. Bisher entsprach ihr Hintergrund im Dunkelmodus fast der Kartenfläche, sodass sie im Feld nicht als Chips erkennbar waren. Beschreibungsfelder in Bearbeiten-Maske und Relist-Editor wachsen über den neuen Eingang `autoGrow` des gemeinsamen Textfelds mit ihrem Text und zeigen ihn ohne Scrollen vollständig. Zuschneiden in der Bearbeiten-Maske bestehender Inserate war nie angebunden, weil der Worker beim Bearbeiten nur vorhandene Fotos umordnen oder entfernen kann; das bleibt eine eigene Aufgabe.
+
+Geprüft: Vitest für Altersformat, Uhr, Badge, Glocke, Kleiderschrank, Textfeld und Bearbeiten-Seite; Chromium-Browsertests für Vinted-Inserate, Arbeitsbereich, Favoriten, Entwürfe und Posteingang gegen die lokale Supabase, einschließlich Handybreiten mit Bildschirmfotos des Aktionsfensters.
 
 ## 2026-12-05 - Juna - Aktives Vinted-Inserat einem alten Auftrag zuordnen
 

@@ -1727,6 +1727,36 @@ for (const width of [1440, 390]) {
       await detail.getByRole('option', { name: 'Rot', exact: true }).click();
       await expect(detail.getByRole('button', { name: 'Rot entfernen' })).toBeVisible();
       await page.keyboard.press('Escape');
+      // Ausgewählte Werte heben sich in beiden Farbschemata sichtbar vom Eingabefeld ab.
+      const chipContrast = await detail
+        .getByRole('button', { name: 'Blau entfernen' })
+        .evaluate((button) => {
+          const luminance = (element: Element) => {
+            const [r, g, b] = (getComputedStyle(element).backgroundColor.match(/\d+/g) ?? [])
+              .slice(0, 3)
+              .map((channel) => {
+                const value = Number(channel) / 255;
+                return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+              });
+            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+          };
+          const chip = luminance(button.parentElement!);
+          const field = luminance(button.closest('.linear-input')!);
+          return (Math.max(chip, field) + 0.05) / (Math.min(chip, field) + 0.05);
+        });
+      expect(chipContrast).toBeGreaterThan(1.2);
+      // Die Beschreibung ist ohne Scrollen im Feld vollständig sichtbar.
+      const description = detail.getByRole('textbox', { name: 'Beschreibung', exact: true });
+      const hiddenDescription = () =>
+        description.evaluate((area) => area.scrollHeight - area.clientHeight);
+      expect(await hiddenDescription()).toBeLessThanOrEqual(1);
+      const shortHeight = (await description.boundingBox())!.height;
+      const originalDescription = await description.inputValue();
+      await description.fill(Array(25).fill('Ausführlich beschriebener Zustand.').join('\n'));
+      await expect.poll(hiddenDescription).toBeLessThanOrEqual(1);
+      expect((await description.boundingBox())!.height).toBeGreaterThan(shortHeight * 2);
+      await description.fill(originalDescription);
+      await expect.poll(async () => (await description.boundingBox())!.height).toBe(shortHeight);
       // Das zweite Foto wird Titelbild; gespeichert wird die neue Reihenfolge der vorhandenen Fotos.
       // Derselbe Bild-Baustein wie auf der Produktseite; hinzufügen und zuschneiden entfallen noch.
       const photos = detail.locator('app-product-media-editor');

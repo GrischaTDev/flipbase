@@ -37,6 +37,7 @@ describe('TextFieldComponent', () => {
       showPasswordLabel: ['showPasswordLabel', 1, null],
       hidePasswordLabel: ['hidePasswordLabel', 1, null],
       multiline: ['multiline', 1, null],
+      autoGrow: ['autoGrow', 1, null],
       prefix: ['prefix', 1, null],
       suffix: ['suffix', 1, null],
       prefixIcon: ['prefixIcon', 1, null],
@@ -60,6 +61,7 @@ describe('TextFieldComponent', () => {
       showPasswordLabel: 'showPasswordLabel',
       hidePasswordLabel: 'hidePasswordLabel',
       multiline: 'multiline',
+      autoGrow: 'autoGrow',
       prefix: 'prefix',
       suffix: 'suffix',
       prefixIcon: 'prefixIcon',
@@ -126,6 +128,23 @@ describe('TextFieldComponent', () => {
     const input = fixture.nativeElement.querySelector('input');
     expect(errorMsg.textContent).toContain('Ungültige Eingabe');
     expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('passt die Höhe eines wachsenden Textfelds an den vollständigen Text an', () => {
+    fixture.componentRef.setInput('multiline', 6);
+    fixture.componentRef.setInput('autoGrow', true);
+    fixture.detectChanges();
+    const textarea: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea');
+    let contentHeight = 120;
+    Object.defineProperty(textarea, 'scrollHeight', { get: () => contentHeight });
+    component.writeValue('Kurzer Text');
+    TestBed.tick();
+    expect(textarea.style.height).toBe('120px');
+    contentHeight = 480;
+    component.writeValue('Langer Text. '.repeat(30));
+    TestBed.tick();
+    expect(textarea.style.height).toBe('480px');
+    expect(textarea.className).toContain('resize-none');
   });
 
   it('should render textarea when multiline is true', () => {

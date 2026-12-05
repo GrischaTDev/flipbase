@@ -36,6 +36,8 @@
   --fb-control-menu-border: rgb(0 0 0 / 8%);
   --fb-field-bg: #fff;
   --fb-field-border: rgb(0 0 0 / 8%);
+  /* Ausgewählte Werte als Chips innerhalb eines Eingabefelds; muss sich vom Feld abheben. */
+  --fb-field-chip: #e8e8ed;
   --fb-field-error: #b42332;
 
   /* Dashboard-Plattformen: feste Identität statt rangabhängiger Diagrammfarben. */
@@ -134,6 +136,7 @@ html.dark {
   --fb-control-menu-border: rgb(255 255 255 / 12%);
   --fb-field-bg: #333336;
   --fb-field-border: rgb(255 255 255 / 12%);
+  --fb-field-chip: #4a4a4f;
   --fb-field-error: #ffadb3;
 
   --fb-dashboard-warning-text: #fcc601;
