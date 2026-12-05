@@ -1,5 +1,9 @@
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
-import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
+import {
+  isReleasedBrowserStartFailure,
+  type BrowserSessionScope,
+} from './marketplace-browser-session-broker.ts';
+import { BrowserStartRetryBudget, logBrowserStartRetry } from './browser-start-retry-budget.ts';
 import type {
   MarketplaceFavoriteMessageCommand,
   MarketplaceFavoriteOfferCommand,
@@ -35,9 +39,15 @@ interface FavoriteStore {
 export class MarketplaceFavoriteMessageRunner {
   private readonly broker: FavoriteBroker;
   private readonly store: FavoriteStore;
-  constructor(broker: FavoriteBroker, store: FavoriteStore) {
+  private readonly startRetries: BrowserStartRetryBudget;
+  constructor(
+    broker: FavoriteBroker,
+    store: FavoriteStore,
+    startRetries = new BrowserStartRetryBudget(),
+  ) {
     this.broker = broker;
     this.store = store;
+    this.startRetries = startRetries;
   }
   async run(claim: CloudFavoriteClaim): Promise<void> {
     const scope = claim.scope,
@@ -100,16 +110,27 @@ export class MarketplaceFavoriteMessageRunner {
               ? { outcome: 'outcome_unknown', errorCode: 'begin_unconfirmed' }
               : outcome;
           });
-      } catch {
+      } catch (error) {
+        // Gescheiterter Start ohne Anbieterschritt: Die Reservierung ist freigegeben,
+        // die Datenbank reiht die beanspruchte Phase beim nächsten Claim selbst wieder ein.
+        const startFailureReleased = !sessionId && isReleasedBrowserStartFailure(error);
+        if (
+          startFailureReleased &&
+          this.startRetries.claimRetry(`${claim.kind}:${claim.eventId}`)
+        ) {
+          logBrowserStartRetry('favorite');
+          return;
+        }
         result = {
           outcome: beginAttempted ? 'outcome_unknown' : 'failed',
           errorCode:
             beginAttempted && !beginConfirmed ? 'begin_unconfirmed' : 'provider_unavailable',
         };
-        if (!sessionId) requiresRecovery = true;
+        if (!sessionId && !startFailureReleased) requiresRecovery = true;
       }
       try {
         await this.store.finish(claim, result);
+        this.startRetries.forget(`${claim.kind}:${claim.eventId}`);
       } catch {
         requiresRecovery = true;
       }
