@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Ein nicht mehr lesbares Vinted-Gespräch färbt den Abruf nicht mehr rot
+
+Bei einem Vinted-Konto meldeten „Nachrichten laden“ und „Verkäufe abgleichen“ seit dem 21.11. bei fast jedem Abruf einen Fehler. Ursache war ein einziges von 237 Gesprächen: Vinted listet es weiter im Posteingang, beantwortet die Detailabfrage aber dauerhaft mit 404. Flipbase wertete das als unsicheren Abruf und markierte beide Bereiche, obwohl alle anderen Gespräche und Verkäufe gelesen wurden.
+
+Bestätigt die vollständige zweite Posteingangsliste, dass Vinted ein Gespräch weiter führt, dessen Details aber mit 404 oder 410 fehlen, überspringt der Abruf jetzt nur dieses Gespräch. Seine bisherigen Daten bleiben stehen, nichts wird gelöscht, und die feste Diagnose (Bereich, Fehlerart, Status) bleibt im Abrufprotokoll. Andere ungültige Antworten wie Serverfehler oder falsche Antwortformate sowie eine unvollständige Bestätigungsliste melden weiterhin einen Fehler.
+
+Der Chromium-Test unterscheidet den bestätigten 404/410-Fall vom weiterhin fehlerhaften HTTP-Status 422 und von ungültigen Antwortformaten. Er prüft die erhaltene Posteingangszeile und die Diagnose ohne Anbieterinhalte.
+
 ## 2026-12-05 - Juna - Reine Worker-Änderungen wählen keine Anwendungstests mehr aus
 
 Die Pflichtprüfung von PR #785 scheiterte mit „Gezielte Testauswahl widerspricht dem Anwendungsumfang“, obwohl alle Tests bestanden. Der E2E-Test für Vinted-Inserate importierte die Payload-Prüfung aus der kompletten Kontoaktionsdatei des Workers und damit über Laufzeitimporte auch Broker-, Abruf- und Browsercode. Jede Änderung daran wählte den UI-Browsertest aus, während die Änderungserkennung die Dateien weiterhin als reine Worker-Dateien einstufte.

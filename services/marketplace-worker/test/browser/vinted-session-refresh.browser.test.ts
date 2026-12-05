@@ -69,6 +69,8 @@ test('distinguishes HTTP, content type, JSON and conversation shape failures wit
   try {
     for (const [issue, status, contentType, body] of [
       ['http_status', 404, 'application/json', '{"private":"provider-content"}'],
+      ['http_status', 410, 'application/json', '{"private":"provider-content"}'],
+      ['http_status', 422, 'application/json', '{"private":"provider-content"}'],
       ['content_type', 200, 'text/html', '<p>private-provider-content</p>'],
       ['invalid_json', 200, 'application/json', 'private-invalid-json'],
       [
@@ -98,8 +100,17 @@ test('distinguishes HTTP, content type, JSON and conversation shape failures wit
       });
       await page.goto('https://www.vinted.de/');
       const snapshot = await readVintedAccountImport(page, async () => undefined);
-      assert.equal(snapshot.areas.messages.failure, 'invalid_response');
-      assert.equal(snapshot.areas.sales.failure, 'invalid_response');
+      const stillListedButUnavailable = status === 404 || status === 410;
+      const expectedFailure = stillListedButUnavailable ? undefined : 'invalid_response';
+      assert.equal(snapshot.areas.messages.failure, expectedFailure, `${issue} ${status}`);
+      assert.equal(snapshot.areas.sales.failure, expectedFailure, `${issue} ${status}`);
+      if (stillListedButUnavailable) {
+        const conversation = snapshot.entries.find(
+          (entry) => entry.kind === 'conversation' && entry.externalId === '700',
+        );
+        assert.ok(conversation, 'Die bestätigte Posteingangszeile bleibt erhalten');
+        assert.equal(conversation.body['detailCheckedAt'], null);
+      }
       assert.deepEqual(snapshot.sourceReadFailures, [
         { area: 'messages', issue, ...(issue === 'conversation_shape' ? {} : { status }) },
       ]);

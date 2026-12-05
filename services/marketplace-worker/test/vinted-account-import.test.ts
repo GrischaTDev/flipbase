@@ -466,14 +466,12 @@ for (const status of [404, 410]) {
         ),
         true,
       );
-      assert.equal(
-        snapshot.areas.messages.failure,
-        confirmation === 'removed' ? undefined : 'invalid_response',
-      );
-      assert.equal(
-        snapshot.areas.sales.failure,
-        confirmation === 'removed' ? undefined : 'invalid_response',
-      );
+      // Ein vollständig bestätigt weiter gelistetes, aber nicht mehr lesbares Gespräch
+      // betrifft nur sich selbst und färbt Nachrichten und Verkäufe nicht rot.
+      const expectedFailure =
+        confirmation === 'removed' || confirmation === 'present' ? undefined : 'invalid_response';
+      assert.equal(snapshot.areas.messages.failure, expectedFailure);
+      assert.equal(snapshot.areas.sales.failure, expectedFailure);
       assert.deepEqual(
         snapshot.sourceReadFailures,
         confirmation === 'removed'
@@ -484,6 +482,32 @@ for (const status of [404, 410]) {
         assert.equal(snapshot.areas.feedback.failure, confirmation);
     });
   }
+}
+
+for (const sourceReadFailure of [
+  { area: 'messages', issue: 'http_status', status: 500 },
+  { area: 'messages', issue: 'content_type', status: 200 },
+] as const) {
+  test(`a listed conversation with ${sourceReadFailure.issue} ${sourceReadFailure.status} still reports messages and sales as failed`, async () => {
+    const snapshot = await readVintedAccountImport(
+      importPage((path) => {
+        if (path.startsWith('/api/v2/inbox'))
+          return {
+            conversations: [700, 701].map((id) => ({ id, unread: false })),
+            pagination: { total_pages: 1 },
+          };
+        if (path === '/api/v2/conversations/700')
+          return { flipbaseRequestFailure: 'invalid_response', sourceReadFailure };
+        if (path === '/api/v2/conversations/701')
+          return { conversation: { id: 701, messages: [] } };
+        return undefined;
+      }),
+      async () => undefined,
+    );
+    assert.equal(snapshot.areas.messages.failure, 'invalid_response');
+    assert.equal(snapshot.areas.sales.failure, 'invalid_response');
+    assert.deepEqual(snapshot.sourceReadFailures, [sourceReadFailure]);
+  });
 }
 
 test('further list changes during removal confirmation never claim a mixed snapshot is complete', async () => {
