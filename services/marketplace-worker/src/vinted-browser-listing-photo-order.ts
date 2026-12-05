@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Page } from 'playwright';
+import type { VintedListingPhotoCrop } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import {
   vintedListingFormSelector,
   collectVintedListingPhotoState,
@@ -19,11 +20,44 @@ export {
 
 /**
  * Gewünschte Fotos eines bestehenden Inserats: `base` ist der Stand, auf dem die Änderung beruht,
- * `desired` eine Auswahl daraus in neuer Reihenfolge. Neue Fotos gehören nicht hierher.
+ * `desired` eine Auswahl daraus in neuer Reihenfolge. `crops` nennt je Foto aus `desired` einen
+ * Ausschnitt; dieses Foto wird durch eine zugeschnittene Kopie an derselben Stelle ersetzt.
+ * Andere neue Fotos gehören nicht hierher.
  */
 export interface VintedListingPhotoArrangement {
   readonly base: readonly string[];
   readonly desired: readonly string[];
+  readonly crops?: Readonly<Record<string, VintedListingPhotoCrop>>;
+}
+
+const rotations = [0, 90, 180, 270];
+const fraction = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+
+/** Ein Ausschnitt in Bildanteilen; er muss im Bild liegen und darf es nicht vollständig abdecken. */
+function parseCrop(input: unknown): VintedListingPhotoCrop {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
+  const keys = Object.keys(input);
+  if (
+    keys.length !== 5 ||
+    !['x', 'y', 'width', 'height', 'rotation'].every((key) => keys.includes(key))
+  )
+    throw invalid();
+  const { x, y, width, height, rotation } = input as Record<string, unknown>;
+  if (
+    !fraction(x) ||
+    !fraction(y) ||
+    !fraction(width) ||
+    !fraction(height) ||
+    width < 0.01 ||
+    height < 0.01 ||
+    x + width > 1.000001 ||
+    y + height > 1.000001 ||
+    !rotations.includes(rotation as number) ||
+    (x === 0 && y === 0 && width === 1 && height === 1 && rotation === 0)
+  )
+    throw invalid();
+  return { x, y, width, height, rotation: rotation as VintedListingPhotoCrop['rotation'] };
 }
 
 function invalid(): Error {
@@ -34,7 +68,8 @@ function invalid(): Error {
 export function parseVintedListingPhotoArrangement(input: unknown): VintedListingPhotoArrangement {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
   const keys = Object.keys(input);
-  if (keys.length !== 2 || !('base' in input) || !('desired' in input)) throw invalid();
+  if (keys.length !== ('crops' in input ? 3 : 2) || !('base' in input) || !('desired' in input))
+    throw invalid();
   const { base, desired } = input;
   if (
     !Array.isArray(base) ||
@@ -50,7 +85,67 @@ export function parseVintedListingPhotoArrangement(input: unknown): VintedListin
     desired.some((url) => !base.includes(url))
   )
     throw invalid();
-  return { base: [...base], desired: [...desired] };
+  if (!('crops' in input)) return { base: [...base], desired: [...desired] };
+  const crops = input.crops;
+  if (!crops || typeof crops !== 'object' || Array.isArray(crops)) throw invalid();
+  const entries = Object.entries(crops);
+  if (entries.length < 1 || entries.some(([url]) => !desired.includes(url))) throw invalid();
+  return {
+    base: [...base],
+    desired: [...desired],
+    crops: Object.fromEntries(entries.map(([url, crop]) => [url, parseCrop(crop)])),
+  };
+}
+
+/** Stellen in `desired`, deren Foto durch eine zugeschnittene Kopie ersetzt wird. */
+export function croppedVintedListingPhotoIndexes(
+  photos: VintedListingPhotoArrangement | undefined,
+): readonly number[] {
+  if (!photos?.crops) return [];
+  return photos.desired.flatMap((url, index) => (photos.crops![url] ? [index] : []));
+}
+
+/** Ob eine Fotoadresse weder eines der bisherigen Fotos noch ein anderes neues Foto zeigt. */
+export function isNewVintedListingPhoto(
+  urls: readonly string[],
+  known: readonly string[],
+): boolean {
+  const knownIdentities = new Set(known.map(photoIdentity));
+  return (
+    urls.length > 0 &&
+    urls.every((url) => {
+      const identity = photoIdentity(url);
+      return identity !== null && !knownIdentities.has(identity);
+    })
+  );
+}
+
+/**
+ * Prüft einen gespeicherten Fotostand gegen eine Änderung mit Zuschnitten: Nicht zugeschnittene
+ * Fotos stehen wie gewünscht, an zugeschnittenen Stellen steht jeweils ein neues Foto.
+ */
+export function matchesCroppedVintedListingPhotos(
+  saved: readonly string[],
+  photos: VintedListingPhotoArrangement,
+): boolean {
+  const cropped = new Set(croppedVintedListingPhotoIndexes(photos));
+  if (cropped.size === 0 || saved.length !== photos.desired.length) return false;
+  const kept = photos.desired.flatMap((_, index) => (cropped.has(index) ? [] : [index]));
+  if (
+    kept.length > 0 &&
+    !sameVintedListingPhotoAssets(
+      kept.map((index) => saved[index]!),
+      kept.map((index) => photos.desired[index]!),
+      photos.base,
+    )
+  )
+    return false;
+  const known = [...photos.base, ...kept.map((index) => saved[index]!)];
+  for (const index of cropped) {
+    if (!isNewVintedListingPhoto([saved[index]!], known)) return false;
+    known.push(saved[index]!);
+  }
+  return true;
 }
 
 export function sameVintedListingPhotos(
@@ -183,6 +278,124 @@ async function dragPhoto(
   }
 }
 
+/** Zieht das Foto an Stelle `from` nach vorn auf `target` und bestätigt das neue Raster. */
+async function movePhotoForward(
+  page: Page,
+  expected: readonly string[],
+  from: number,
+  target: number,
+): Promise<string[]> {
+  const moved = expected[from]!;
+  const next = expected.filter((_, position) => position !== from);
+  next.splice(target, 0, moved);
+  // Greift das Ablegen knapp vor der Mitte nicht, folgt ein zweiter Versuch am vorderen Rand.
+  for (const dropAt of [0.35, 0.15]) {
+    const before = await gridUrls(page);
+    if (!before || !sameVintedListingPhotos(before, expected)) throw invalid();
+    await dragPhoto(page, from, target, dropAt);
+    if (await gridShows(page, next, 3_000)) return next;
+    // Ein anderes Ergebnis als „unverändert“ wird nicht weiter verschoben.
+    if (!(await gridShows(page, expected, 1_500))) throw invalid();
+  }
+  throw invalid();
+}
+
+/** Eine zugeschnittene Kopie, die das Foto an Stelle `index` ersetzt. */
+export interface VintedListingPhotoReplacement {
+  readonly index: number;
+  readonly mimeType: 'image/jpeg';
+  readonly bytes: Uint8Array;
+  /** Zufälliger, eindeutiger Dateiname ohne Bezug zum Original. */
+  readonly fileName: string;
+}
+
+/**
+ * Ersetzt Fotos der geöffneten Bearbeitungsmaske durch zugeschnittene Kopien: altes Foto
+ * entfernen, Kopie hochladen und an dieselbe Stelle ziehen. Jeder Schritt wird am Raster
+ * geprüft; gespeichert wird hier nichts. Entfernt wird zuerst, damit auch bei 20 Fotos Platz
+ * für die Kopie ist. Liefert das neue Raster.
+ */
+export async function replaceVintedListingPhotos(
+  page: Page,
+  current: readonly string[],
+  replacements: readonly VintedListingPhotoReplacement[],
+  check: () => Promise<void>,
+  onStep: (step: 'remove' | 'upload' | 'move') => void = () => undefined,
+  uploadTimeoutMs = 20_000,
+): Promise<readonly string[]> {
+  const indexes = replacements.map((replacement) => replacement.index);
+  if (
+    replacements.length < 1 ||
+    new Set(indexes).size !== indexes.length ||
+    new Set(replacements.map((replacement) => replacement.fileName)).size !== indexes.length ||
+    indexes.some((index) => !Number.isSafeInteger(index) || index < 0 || index >= current.length)
+  )
+    throw invalid();
+  let expected = [...current];
+  await waitForGrid(page, expected);
+  const input = page.locator(`${vintedListingFormSelector} input[name="photos"][type="file"]`);
+  for (const replacement of [...replacements].sort((a, b) => a.index - b.index)) {
+    const { index } = replacement;
+    onStep('remove');
+    await check();
+    const remove = page.locator(
+      `${vintedListingFormSelector} [data-testid="media-select-grid-delete-button-${index}"]`,
+    );
+    if ((await remove.count()) !== 1 || !(await remove.isEnabled())) throw invalid();
+    await remove.click({ timeout: 5_000 });
+    const remaining = expected.filter((_, position) => position !== index);
+    await waitForGrid(page, remaining);
+    onStep('upload');
+    await check();
+    if ((await input.count()) !== 1 || !(await input.isEnabled())) throw invalid();
+    const accepted = (await input.getAttribute('accept'))
+      ?.split(',')
+      .map((type) => type.trim().toLowerCase());
+    if (accepted && !accepted.includes(replacement.mimeType)) throw invalid();
+    await input.setInputFiles(
+      {
+        name: replacement.fileName,
+        mimeType: replacement.mimeType,
+        buffer: Buffer.from(
+          replacement.bytes.buffer,
+          replacement.bytes.byteOffset,
+          replacement.bytes.byteLength,
+        ),
+      },
+      { timeout: 10_000 },
+    );
+    // Die Kopie erscheint am Ende; davor muss das Raster unverändert bleiben.
+    let uploaded: string | null = null;
+    for (const deadline = Date.now() + uploadTimeoutMs; Date.now() < deadline;) {
+      const state = await page.evaluate(collectVintedListingPhotoState);
+      if (
+        !state.valid ||
+        state.items.length > remaining.length + 1 ||
+        remaining.some((url, position) => state.items[position]?.url !== url)
+      )
+        throw invalid();
+      const last = state.items[remaining.length];
+      if (last?.ready && last.url && isNewVintedListingPhoto([last.url], current)) {
+        uploaded = last.url;
+        break;
+      }
+      await wait(150);
+    }
+    if (!uploaded) throw invalid();
+    const withUpload = [...remaining, uploaded];
+    await waitForGrid(page, withUpload);
+    onStep('move');
+    await check();
+    expected =
+      index === remaining.length
+        ? withUpload
+        : await movePhotoForward(page, withUpload, remaining.length, index);
+  }
+  await check();
+  await waitForGrid(page, expected);
+  return expected;
+}
+
 /**
  * Entfernt und verschiebt Fotos in der geöffneten Bearbeitungsmaske, bis sie `desired`
  * entsprechen. Jeder Schritt wird am Raster geprüft; gespeichert wird hier nichts. Am 12.10.2026
@@ -224,24 +437,7 @@ export async function arrangeVintedListingPhotos(
     if (from === target) continue;
     if (from < target) throw invalid();
     await check();
-    const moved = expected[from]!;
-    const next = expected.filter((_, position) => position !== from);
-    next.splice(target, 0, moved);
-    // Greift das Ablegen knapp vor der Mitte nicht, folgt ein zweiter Versuch am vorderen Rand.
-    let arranged = false;
-    for (const dropAt of [0.35, 0.15]) {
-      const before = await gridUrls(page);
-      if (!before || !sameVintedListingPhotos(before, expected)) throw invalid();
-      await dragPhoto(page, from, target, dropAt);
-      if (await gridShows(page, next, 3_000)) {
-        arranged = true;
-        break;
-      }
-      // Ein anderes Ergebnis als „unverändert“ wird nicht weiter verschoben.
-      if (!(await gridShows(page, expected, 1_500))) throw invalid();
-    }
-    if (!arranged) throw invalid();
-    expected = next;
+    expected = await movePhotoForward(page, expected, from, target);
   }
   if (!sameVintedListingPhotos(expected, desired)) throw invalid();
   await check();

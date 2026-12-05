@@ -1708,7 +1708,7 @@ it('synchronisiert die Altersuhr vor der Übernahme eines gerade bestätigten Re
     expect(clock.now()).toBe(currentTime);
     expect(
       vintedListingAge(store.snapshot()?.publications.items[0]?.publishedAt, clock.now()).compact,
-    ).toBe('Neu');
+    ).toBe('14 Sek.');
   } finally {
     time.mockRestore();
   }

@@ -351,7 +351,7 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
       1,
     );
   for (const photoCount of [0, 1, 2, 3, 4, 5]) {
-    const title = `Vinted-Galerie erhält alle Originale bei ${photoCount} Fotos`;
+    const title = `Bearbeiten-Maske erhält alle Originalfotos bei ${photoCount} Fotos`;
     assert.equal(selected.filter(([, actual]) => actual.includes(title)).length, 1, title);
   }
   for (const device of [

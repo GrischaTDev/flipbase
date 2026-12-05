@@ -12,11 +12,10 @@ import { signal } from '@angular/core';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
-import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialog/vinted-listing-price-dialog.component';
 import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discount-field/vinted-favorite-discount-field.component';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
-import { VintedListingPriceChangedError } from '../../services/marketplace-browser-test-api.service';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
@@ -51,6 +50,11 @@ import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { listingCurrentContentFixture } from '../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 
 const account = createMarketplaceFixtures().connections[0];
+const photoSource = {
+  read: vi
+    .fn()
+    .mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })),
+};
 const entry = (id: string, text = '', listingContent?: MarketplaceEntry['listingContent']) =>
   parseMarketplacePage(
     {
@@ -118,7 +122,6 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       .fn()
       .mockResolvedValue({ title: 'Fresh', description: 'Fresh', price: '12' }),
     saveListingEdit: vi.fn().mockResolvedValue(undefined),
-    saveListingPrice: vi.fn().mockResolvedValue(undefined),
     readListingContent: vi.fn().mockImplementation(async () => listingCurrentContentFixture()),
     saveListingContent: vi.fn().mockResolvedValue(undefined),
     saveListingIntent:
@@ -211,6 +214,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       },
       { provide: MarketplaceAccountStore, useValue: store },
       { provide: VintedFavoriteMessageApiService, useValue: favoriteMessages },
+      { provide: VintedListingPhotoSourceService, useValue: photoSource },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDetailComponent());
@@ -223,10 +227,6 @@ beforeAll(async () => {
     {
       type: CategoryPickerComponent,
       path: shared + 'category-picker/category-picker.component.ts',
-    },
-    {
-      type: VintedListingPriceDialogComponent,
-      path: 'src/app/features/marketplaces/components/vinted-listing-price-dialog/vinted-listing-price-dialog.component.ts',
     },
     {
       type: VintedFavoriteDiscountFieldComponent,
@@ -448,37 +448,37 @@ describe('Reaktive Inseratdetails', () => {
     component.cancelEdit();
     expect(navigate).toHaveBeenLastCalledWith(['/marketplaces/vinted/listings']);
   });
-  it('zeigt die Beschreibung ohne Aufklappen', async () => {
+  it('öffnet ein Inserat direkt in der Bearbeiten-Maske ohne eigene Detailansicht', async () => {
     setup([entry('a', 'Immer sichtbarer Text')]);
     const fixture = TestBed.createComponent(VintedListingDetailComponent);
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('details')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Immer sichtbarer Text');
-  });
-  it('öffnet Preisänderung ohne Abruf und erhält Eingaben nach einem Speicherfehler', async () => {
-    const { component, store } = setup([
-      { ...entry('a'), price: 20.5, currency: 'EUR', publicationState: 'active' },
+    const element = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.editing()).toBe(true);
+    expect(element.querySelector('h1')?.textContent).toContain('Inserat bearbeiten');
+    expect(element.querySelector('app-product-gallery')).toBeNull();
+    expect(element.querySelector('textarea')?.value).toBe('Immer sichtbarer Text');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    fixture.componentInstance.cancelEdit();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledExactlyOnceWith([
+      '/marketplaces/vinted/listings',
     ]);
+    expect(fixture.componentInstance.leaving()).toBe(true);
+  });
+  it('zeigt nicht bearbeitbare lokale Konten weiter lesend mit Beschreibung', async () => {
+    const { store } = setup([entry('a', 'Immer sichtbarer Text')]);
+    store.selectedConnection.set({ ...account, executionMode: 'local' });
+    const fixture = TestBed.createComponent(VintedListingDetailComponent);
+    fixture.detectChanges();
     await settle();
-    component.openPriceChange();
-    expect(component.changingPrice()).toBe(true);
-    expect(component.priceControl.value).toBe(20.5);
-    expect(store.readListingContent).not.toHaveBeenCalled();
-    component.priceControl.setValue(10);
-    store.saveListingPrice.mockRejectedValueOnce(new Error('Nicht bestätigt'));
-    await component.savePrice();
-    expect(component.changingPrice()).toBe(false);
-    expect(component.priceControl.value).toBe(10);
-    expect(component.priceError()).toBe('Nicht bestätigt');
-    expect(component.entry()?.price).toBe(20.5);
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenLastCalledWith(account.connectionId, 'a', 2050, 1000);
-    expect(component.changingPrice()).toBe(false);
-    expect(component.entry()?.price).toBe(10);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.editing()).toBe(false);
+    expect(element.querySelector('details')).toBeNull();
+    expect(element.textContent).toContain('Immer sichtbarer Text');
+    expect(element.textContent).not.toContain('Bearbeiten');
+    expect(element.textContent).not.toContain('Preis ändern');
   });
   it('öffnet die Bearbeitung unabhängig vom Beschreibungscache', async () => {
     const { component } = setup([entry('a')]);
@@ -508,23 +508,6 @@ describe('Reaktive Inseratdetails', () => {
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
   });
-  it('zeigt nach einem Konflikt den aktuellen Preis und nutzt ihn erst beim erneuten Speichern als Basis', async () => {
-    const { component, store } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
-    await settle();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    store.saveListingPrice.mockRejectedValueOnce(new VintedListingPriceChangedError(1800));
-    await component.savePrice();
-    expect(component.priceError()).toContain('18,00');
-    expect(component.priceControl.value).toBe(10);
-    expect(component.changingPrice()).toBe(false);
-    expect(store.saveListingPrice).toHaveBeenCalledOnce();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenLastCalledWith(account.connectionId, 'a', 1800, 1000);
-    expect(component.entry()?.price).toBe(10);
-  });
   it('öffnet unbekannte Beschreibungen ohne Vinted-Abruf und zeigt später den Hintergrundabgleich', async () => {
     const unknown = { ...entry('a'), text: null, textState: 'not_loaded' as const };
     const { component, store } = setup([unknown]);
@@ -553,31 +536,6 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.form.controls.title.value).toBe('a');
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
-  });
-  it('sperrt doppeltes Speichern und Schließen und ignoriert eine Antwort nach Routenwechsel', async () => {
-    const { component, store, params } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
-    await settle();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    let resolve!: () => void;
-    store.saveListingPrice.mockReturnValueOnce(
-      new Promise<void>((done) => {
-        resolve = done;
-      }),
-    );
-    const saving = component.savePrice();
-    component.closePriceChange();
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenCalledOnce();
-    expect(component.changingPrice()).toBe(false);
-    expect(component.priceControl.disabled).toBe(true);
-    params.next(convertToParamMap({ connectionId: account.connectionId, entryId: 'b' }));
-    await settle();
-    resolve();
-    await saving;
-    expect(component.entry()?.id).toBe('b');
-    expect(component.notice()).toBe(null);
-    expect(component.changingPrice()).toBe(false);
   });
   it('liest Vinted erst beim Speichern und zeigt Lesefehler in der Aktionsübersicht', async () => {
     const listing = listingCurrentContentFixture();
@@ -643,6 +601,60 @@ describe('Reaktive Inseratdetails', () => {
       { base: [first, second], desired: [first] },
     );
   });
+  it('schneidet die bei Vinted gespeicherte Fassung zu und übergibt nur echte Ausschnitte', async () => {
+    const { component, store } = setup([
+      {
+        ...entry('a', 'Sehr gut erhalten.'),
+        title: 'Meine Schuhe',
+        price: 20.5,
+        listingContent: listingCurrentContentFixture().content,
+        imageUrls: listingCurrentContentFixture().photoUrls,
+      },
+    ]);
+    await settle();
+    const listing = listingCurrentContentFixture();
+    const [first, second] = listing.photoUrls;
+    component.edit();
+    // Gelesen wird die Vinted-Adresse im Bereich dieses Inserats, nie ein privates Original.
+    photoSource.read.mockClear();
+    const draft = component.photoDrafts()[1]!;
+    const file = await component.readPhotoForCrop(draft);
+    expect(photoSource.read).toHaveBeenCalledWith(second, {
+      workspaceId: account.workspaceId,
+      connectionId: account.connectionId,
+      entryId: 'a',
+    });
+    expect(file).toMatchObject({ type: 'image/png', name: 'vinted-foto.png' });
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
+    const drafts = component.photoDrafts();
+    // Ein voller Ausschnitt ohne Drehung verändert nichts und zählt nicht als Änderung.
+    component.onPhotoDraftsChanged([
+      { ...drafts[0]!, crop: { x: 0, y: 0, width: 1, height: 1, rotation: 0 } },
+      drafts[1]!,
+    ]);
+    expect(component['hasListingChanges']()).toBe(false);
+    component.onPhotoDraftsChanged([
+      drafts[0]!,
+      { ...drafts[1]!, crop, previewUrl: 'data:image/jpeg;base64,AA==' },
+    ]);
+    expect(component['hasListingChanges']()).toBe(true);
+    // Die Vorschau zeigt den Ausschnitt, der Schlüssel bleibt die Vinted-Adresse.
+    expect(component.photoDrafts()[1]).toMatchObject({
+      key: second,
+      previewUrl: 'data:image/jpeg;base64,AA==',
+      fileName: 'Foto 2',
+    });
+    await component.save();
+    await component.savingTask;
+    expect(store.saveListingContent).toHaveBeenCalledWith(
+      account.connectionId,
+      'a',
+      listing.content,
+      listing.content,
+      { base: [first, second], desired: [first, second], crops: { [second]: crop } },
+    );
+  });
+
   it('speichert im Hintergrund weiter, auch wenn danach ein anderes Inserat geöffnet wird', async () => {
     const listing = listingCurrentContentFixture();
     const { component, store, params } = setup([
@@ -706,20 +718,22 @@ describe('Reaktive Inseratdetails', () => {
     );
     // Derselbe Bild-Baustein wie auf der Produktseite: großes Hauptbild, Ziehen direkt am Bild.
     const editor = element.querySelector('app-product-media-editor')!;
-    // Vorhandene Fotos lassen sich verschieben und entfernen; eine Kachel zum Hinzufügen fehlt.
+    // Vorhandene Fotos lassen sich zuschneiden, verschieben und entfernen; eine Kachel zum Hinzufügen fehlt.
     expect(editor.querySelectorAll('li')).toHaveLength(2);
     expect(editor.querySelector('[data-add-media]')).toBeNull();
     expect(editor.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
     expect(
       [...editor.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')),
     ).toEqual([
+      'Foto 1 zuschneiden',
       'Foto 1 entfernen',
       'Hauptbild: Foto 1 verschieben',
+      'Foto 2 zuschneiden',
       'Foto 2 entfernen',
       'Bild 2: Foto 2 verschieben',
     ]);
-    // Ohne Bilddetails-Dialog erscheinen Löschen und Verschieben direkt am Bild, ohne Zuschneiden.
-    expect(editor.querySelector('[data-crop-media]')).toBeNull();
+    // Ohne Bilddetails-Dialog erscheinen alle Aktionen direkt am Bild.
+    expect(editor.querySelectorAll('[data-crop-media]')).toHaveLength(2);
     expect(element.querySelector('app-modal-shell')).toBeNull();
     // Marke ist eine Suche; Farben und Material sind Auswahlboxen, keine Checkbox-Listen.
     expect(element.querySelectorAll('app-attribute-picker')).toHaveLength(3);

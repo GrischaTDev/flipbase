@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { VintedListingClockService } from '../../services/vinted-listing-clock.service';
@@ -17,7 +17,7 @@ beforeAll(async () => {
 });
 afterAll(() => restore?.());
 afterEach(() => TestBed.resetTestingModule());
-it('zeigt Neu grün bis zur 24-Stunden-Grenze und erhält den erklärenden Text', () => {
+it('zeigt volle Stunden grün bis zur 24-Stunden-Grenze und erhält den erklärenden Text', () => {
   const fixture = TestBed.createComponent(VintedListingAgeComponent);
   const clock = TestBed.inject(VintedListingClockService);
   fixture.componentRef.setInput('publicationState', 'active');
@@ -25,14 +25,40 @@ it('zeigt Neu grün bis zur 24-Stunden-Grenze und erhält den erklärenden Text'
   fixture.componentRef.setInput('publishedAt', '2026-10-22T10:00:00Z');
   clock.now.set(Date.parse('2026-10-23T09:59:00Z'));
   fixture.detectChanges();
-  expect(fixture.nativeElement.textContent.trim()).toBe('Neu');
+  expect(fixture.nativeElement.textContent.trim()).toBe('23 Std.');
   expect(fixture.componentInstance.age().tone).toBe('success');
   expect(fixture.nativeElement.querySelector('[aria-label]').getAttribute('aria-label')).toBe(
-    'Unter 1 Tag online',
+    '23 Stunden online',
   );
   clock.now.set(Date.parse('2026-10-23T10:00:00Z'));
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent.trim()).toBe('1 T');
+});
+
+it('zählt die erste Minute sekündlich und kehrt danach zum Minutentakt zurück', () => {
+  vi.useFakeTimers({ now: Date.parse('2026-10-22T10:00:05Z') });
+  try {
+    const fixture = TestBed.createComponent(VintedListingAgeComponent);
+    const clock = TestBed.inject(VintedListingClockService);
+    clock.refresh();
+    fixture.componentRef.setInput('publicationState', 'active');
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput('publishedAt', '2026-10-22T10:00:00Z');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent.trim()).toBe('5 Sek.');
+    vi.advanceTimersByTime(1000);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent.trim()).toBe('6 Sek.');
+    vi.advanceTimersByTime(55_000);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent.trim()).toBe('1 Min.');
+    const afterMinute = clock.now();
+    vi.advanceTimersByTime(5_000);
+    expect(clock.now()).toBe(afterMinute);
+    fixture.destroy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('nennt unbekannten Status oder bloße Erstellung nicht Neu', () => {

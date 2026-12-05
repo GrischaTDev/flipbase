@@ -33,8 +33,8 @@ import {
   LucideBadgePercent,
   LucideRotateCcw,
   LucideCopy,
+  LucideEllipsis,
   LucidePencil,
-  LucideSquarePen,
   LucideTrash2,
   LucideX,
 } from '@lucide/angular';
@@ -111,9 +111,15 @@ export class VintedListingsComponent {
   readonly relistIcon = LucideRotateCcw;
   readonly templateIcon = LucideCopy;
   readonly editIcon = LucidePencil;
-  readonly listingEditIcon = LucideSquarePen;
   readonly deleteIcon = LucideTrash2;
   readonly discardIcon = LucideX;
+  readonly actionsIcon = LucideEllipsis;
+  /** Auf dem Handy gesammelte Aktionen einer Kachel im Auswahlfenster. */
+  readonly mobileActions = signal<{
+    readonly entry: MarketplaceEntry;
+    readonly plan: VintedRelistingPlan | undefined;
+  } | null>(null);
+  private mobileActionsTrigger: HTMLElement | null = null;
   readonly canDiscardFailedRelisting = canDiscardFailedRelisting;
   readonly discardingFailedPlan = signal<string | null>(null);
   private readonly toast = inject(ToastService);
@@ -229,13 +235,6 @@ export class VintedListingsComponent {
         templateListingId: entry.id,
       },
       info: new VintedListingTemplateNavigation(entry, userId),
-    });
-  }
-  /** Öffnet die Bearbeiten-Maske direkt, ohne Umweg über die Detailansicht. */
-  editListing(entry: MarketplaceEntry): void {
-    if (!this.canCreateFrom(entry)) return;
-    void this.router.navigate(['/marketplaces/vinted/listings', entry.connectionId, entry.id], {
-      queryParams: { edit: 1 },
     });
   }
   editPlan(entry: MarketplaceEntry, plan: VintedRelistingPlan): void {
@@ -659,8 +658,36 @@ export class VintedListingsComponent {
     void this.accountList.refresh();
   }
 
+  hasListingActions(entry: MarketplaceEntry): boolean {
+    return (
+      this.priceActionVisible(entry) ||
+      this.favoriteDiscountActionVisible(entry) ||
+      this.actionsVisible(entry)
+    );
+  }
+  openMobileActions(
+    entry: MarketplaceEntry,
+    plan: VintedRelistingPlan | undefined,
+    event: MouseEvent,
+  ): void {
+    this.mobileActionsTrigger =
+      event.target instanceof Element ? event.target.closest('button') : null;
+    this.mobileActions.set({ entry, plan });
+  }
+  /** Schließt das Auswahlfenster; der Dialog gibt den Fokus an den Aktionen-Knopf zurück. */
+  closeMobileActions(): void {
+    this.mobileActions.set(null);
+  }
+  /** Der Preisdialog kehrt nach dem Schließen zum Aktionen-Knopf der Kachel zurück. */
+  changePriceFromSheet(entry: MarketplaceEntry): void {
+    const trigger = this.mobileActionsTrigger;
+    this.closeMobileActions();
+    this.openPrice(entry, trigger);
+  }
   changePrice(entry: MarketplaceEntry, event: MouseEvent): void {
-    const target = event.target instanceof Element ? event.target.closest('button') : null;
+    this.openPrice(entry, event.target instanceof Element ? event.target.closest('button') : null);
+  }
+  private openPrice(entry: MarketplaceEntry, target: HTMLElement | null): void {
     if (this.needsEntryAccount(entry) && this.canChangePrice(entry)) {
       void this.useEntryAccount(entry).then((current) => {
         if (current) this.showPrice(entry, target);

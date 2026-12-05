@@ -2,6 +2,7 @@ import type {
   VintedListingCategoryFields,
   VintedListingContent,
   VintedListingCurrentContent,
+  VintedListingPhotoCrop,
 } from './marketplace-listing-contracts.d.ts';
 export type VintedListingEditField =
   'accessory_department' | 'brand' | 'size' | 'condition' | 'package' | 'color' | 'material';
@@ -28,6 +29,8 @@ export interface VintedListingEditOption {
 export interface VintedListingPhotoArrangement {
   readonly base: readonly string[];
   readonly desired: readonly string[];
+  /** Zuschnitt je gewünschter Fotoadresse; das Foto wird durch eine zugeschnittene Kopie ersetzt. */
+  readonly crops?: Readonly<Record<string, VintedListingPhotoCrop>>;
 }
 export declare function vintedListingEditOptions(
   schema: VintedListingCategoryFields,

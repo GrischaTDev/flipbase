@@ -1,16 +1,8 @@
-@if (!editing() && !openingEdit()) {
+@if (!editing() && !openingEdit() && !leaving()) {
   <div class="mb-4 flex items-center justify-between gap-3">
-    <app-button
-      #priceReturnLink
-      [link]="
-        entry()?.publicationState === 'draft'
-          ? '/marketplaces/vinted/listing-drafts'
-          : '/marketplaces/vinted/listings'
-      "
-      >{{
-        entry()?.publicationState === 'draft' ? 'Zurück zu Entwürfen' : 'Zurück zu Inseraten'
-      }}</app-button
-    >
+    <app-button [link]="returnLink()">{{
+      entry()?.publicationState === 'draft' ? 'Zurück zu Entwürfen' : 'Zurück zu Inseraten'
+    }}</app-button>
   </div>
 }
 <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -28,7 +20,9 @@
   <app-entry-page-layout
     [title]="item.publicationState === 'draft' ? 'Vinted-Entwurf bearbeiten' : 'Inserat bearbeiten'"
     subtitle="Du änderst ein bestehendes Vinted-Inserat. Gespeichert ist erst, was Vinted bestätigt."
-    [backLabel]="editFromWardrobe() ? 'Zurück zum Kleiderschrank' : 'Bearbeitung abbrechen'"
+    [backLabel]="
+      item.publicationState === 'draft' ? 'Zurück zu Entwürfen' : 'Zurück zum Kleiderschrank'
+    "
     (cancelled)="cancelEdit()"
   >
     <div entry-header-actions class="flex flex-wrap items-center gap-2">
@@ -52,20 +46,21 @@
               [images]="photoDrafts()"
               [disabled]="!canArrangePhotos()"
               [canAdd]="false"
-              [canCrop]="false"
+              [canCrop]="canArrangePhotos()"
+              [preserveOriginal]="true"
+              [readCropFile]="readPhotoForCrop"
+              [cropAspectRatio]="2 / 3"
+              cropTitle="Bild für Vinted zuschneiden"
               [canOpenDetails]="false"
               [canDescribe]="false"
               [minimumImages]="1"
               (imagesChange)="onPhotoDraftsChanged($event)"
             />
-            <p class="mt-3 text-xs text-fb-text-muted">
-              @if (canArrangePhotos()) {
-                Neue Fotos und das Zuschneiden folgen; bisher lassen sich die vorhandenen Fotos
-                verschieben und entfernen.
-              } @else {
+            @if (!canArrangePhotos()) {
+              <p class="mt-3 text-xs text-fb-text-muted">
                 Die Fotos bleiben bei Vinted unverändert.
-              }
-            </p>
+              </p>
+            }
           </app-card>
           <app-card>
             <div class="space-y-4">
@@ -79,6 +74,7 @@
                 label="Beschreibung"
                 formControlName="description"
                 [multiline]="6"
+                [autoGrow]="true"
                 [maxLength]="2000"
                 [required]="current() !== null"
               />
@@ -224,7 +220,10 @@
       </app-two-column-layout>
     </form>
   </app-entry-page-layout>
+} @else if (leaving()) {
+  <!-- Nach Abbrechen oder Speichern läuft bereits die Rückkehr zur Liste. -->
 } @else if (entry(); as item) {
+  <!-- Leseansicht nur für Konten, die sich hier nicht bearbeiten lassen. -->
   <div class="mx-auto grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
     <app-product-gallery [images]="photos()" [title]="item.title" />
     <app-card class="min-w-0">
@@ -281,33 +280,6 @@
           <p class="mt-2 text-sm text-fb-text-secondary">Keine Beschreibung vorhanden.</p>
         }
       }
-      @if (
-        store.selectedConnection()?.status === 'connected' &&
-        store.selectedConnection()?.executionMode !== 'local'
-      ) {
-        <div class="mt-5 flex flex-wrap gap-2 border-t border-fb-line pt-4">
-          <app-button
-            variant="primary"
-            [fullWidth]="true"
-            size="touch"
-            [disabled]="busy()"
-            (clicked)="edit()"
-            >Bearbeiten</app-button
-          >
-          @if (
-            item.price !== null && item.currency === 'EUR' && item.publicationState !== 'draft'
-          ) {
-            <app-button
-              [fullWidth]="true"
-              size="touch"
-              [disabled]="busy()"
-              (clicked)="openPriceChange()"
-              #priceChangeTrigger
-              >Preis ändern</app-button
-            >
-          }
-        </div>
-      }
     </app-card>
   </div>
 } @else {
@@ -316,15 +288,4 @@
       Dieses Inserat ist für das ausgewählte Konto nicht verfügbar.
     </p></app-card
   >
-}
-
-@if (changingPrice()) {
-  <app-vinted-listing-price-dialog
-    [title]="entry()?.title ?? ''"
-    [form]="priceForm"
-    [busy]="busy()"
-    [error]="priceError()"
-    (closed)="closePriceChange()"
-    (saved)="savePrice()"
-  />
 }

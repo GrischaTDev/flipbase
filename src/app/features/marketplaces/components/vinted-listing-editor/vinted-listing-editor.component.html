@@ -169,6 +169,7 @@
           <app-text-field
             label="Beschreibung"
             [multiline]="7"
+            [autoGrow]="true"
             [error]="visibleFieldErrors()['description'] ?? null"
             [maxLength]="categorySchema()?.descriptionMaxLength ?? 20000"
             formControlName="description"
@@ -580,6 +581,7 @@
                   data-publication-field="description"
                   placeholder="Beschreibe Deinen Artikel und seinen Zustand."
                   [multiline]="12"
+                  [autoGrow]="true"
                   [error]="visibleFieldErrors()['description'] ?? null"
                   [helpText]="textLimitHelp('description')"
                   [maxLength]="categorySchema()?.descriptionMaxLength ?? 20000"

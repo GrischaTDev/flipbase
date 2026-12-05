@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import {
   validListingTimestamp,
@@ -27,6 +27,16 @@ export class VintedListingAgeComponent {
     const state = this.publicationState();
     return state === undefined || state === 'active' || state === 'reserved';
   });
+  /** Eine frische, genau bestätigte Veröffentlichung zählt ihre erste Minute sekündlich. */
+  private readonly showsSeconds = computed(() => {
+    if (!this.canShowPublication()) return false;
+    const now = this.clock.now();
+    const published = validListingTimestamp(this.publishedAt(), now);
+    return published !== null && now - published < 60_000;
+  });
+  private readonly secondTicks = effect((onCleanup) => {
+    if (this.showsSeconds()) onCleanup(this.clock.requestSecondTicks());
+  });
   readonly age = computed(() => {
     const age = vintedListingAge(
       this.canShowPublication() ? this.publishedAt() : null,
@@ -41,7 +51,6 @@ export class VintedListingAgeComponent {
     return this.publicationState() === 'unknown' && age.approximate
       ? {
           ...age,
-          compact: age.compact === 'Neu' ? '< 1 Tag' : age.compact,
           text: age.text.replace(' online', ' · Vinted-Angabe'),
           tone: 'neutral' as const,
           overdue: false,

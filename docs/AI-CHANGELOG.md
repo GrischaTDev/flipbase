@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
+
+„Alle gelesen“ in der Benachrichtigungsglocke schließt das Fenster jetzt nach erfolgreichem Markieren; bei einem Fehler bleibt es für einen neuen Versuch offen.
+
+Das Altersbadge zeigt bei bekanntem Veröffentlichungszeitpunkt kein „Neu“ mehr. Grundlage bleibt der schon serverseitig gespeicherte Zeitpunkt der bestätigten Veröffentlichung. Angezeigt werden in der ersten Minute Sekunden, danach Minuten, ab einer Stunde nur volle Stunden, ab einem Tag Tage und Stunden („1 T 12 Std.“) und ab sieben Tagen nur noch Tage. Die gemeinsame Uhr tickt nur sekündlich, solange ein Badge Sekunden zeigt. Gerundete Vinted-Angaben und reine Datumswerte bleiben tagesgenau.
+
+Unter 640 px ersetzt ein breiter „Aktionen“-Knopf die Symbolleiste jeder Kachel. Er öffnet ein Auswahlfenster mit allen Aktionen untereinander in voller Breite. Die Listenansicht und breitere Bildschirme behalten die Symbolknöpfe.
+
+Ein Klick auf ein Inserat im Kleiderschrank öffnet direkt die Bearbeiten-Maske; Abbrechen und Speichern führen zurück zum Kleiderschrank beziehungsweise zu den Entwürfen. Der Knopf „Inserat bearbeiten“ entfällt. Die frühere Detailansicht mit Großansicht und eigenem Preisdialog bleibt nur noch als Leseansicht für Konten, die sich hier nicht bearbeiten lassen (lokal ausgeführt oder nicht verbunden).
+
+Ausgewählte Werte in der gemeinsamen Merkmalsauswahl, etwa Farben und Material, nutzen jetzt die eigene Chipfarbe `--fb-field-chip`. Bisher entsprach ihr Hintergrund im Dunkelmodus fast der Kartenfläche, sodass sie im Feld nicht als Chips erkennbar waren. Beschreibungsfelder in Bearbeiten-Maske und Relist-Editor wachsen über den neuen Eingang `autoGrow` des gemeinsamen Textfelds mit ihrem Text und zeigen ihn ohne Scrollen vollständig. Zuschneiden in der Bearbeiten-Maske bestehender Inserate war nie angebunden, weil der Worker beim Bearbeiten nur vorhandene Fotos umordnen oder entfernen konnte.
+
+Die Bearbeiten-Maske kann vorhandene Fotos jetzt zuschneiden. Der Dialog lädt dafür die bei Vinted gespeicherte Fassung über den bestehenden Fotoleser, denn nur auf sie passt der Ausschnitt beim Ersetzen; das Original in Flipbase bleibt unverändert. Übergeben wird je Fotoadresse nur der normierte Ausschnitt (`photos.crops`), keine Bilddatei. Der Cloud-Worker lädt das Vinted-Foto, schneidet es mit demselben Renderer wie beim Veröffentlichen zu, entfernt das alte Foto in der Maske, lädt die Kopie hoch und zieht sie an dieselbe Stelle. Schnitt und Download laufen vor jeder Änderung an der Maske; als bestätigt gilt das Speichern nur, wenn an zugeschnittenen Stellen ein neues Foto mit neuer Kennung steht und alle übrigen Fotos wie gewünscht stehen. Danach liest der Worker den Stand neu, damit der Inseratcache die neuen Fotoadressen statt der alten speichert. Ob die echte Vinted-Bearbeitungsmaske das Dateifeld `photos` und neue Kacheln wie die Testmaske anbietet, ist nicht live gemessen; vor dem ersten Einsatz ist eine echte Abnahme nötig.
+
+Geprüft: Vitest für Altersformat, Uhr, Badge, Glocke, Kleiderschrank, Textfeld und Bearbeiten-Seite; Chromium-Browsertests für Vinted-Inserate, Arbeitsbereich, Favoriten, Entwürfe und Posteingang gegen die lokale Supabase, einschließlich Handybreiten mit Bildschirmfotos des Aktionsfensters.
+
 ## 2026-12-05 - Juna - Ungeklärte Vinted-Veröffentlichung direkt am Entwurf klären
 
 Auch wenn ein alter Auftrag aus „Laufende Aktionen“ verschwunden oder ausgeblendet ist, lässt sich ein aktives Inserat direkt an seinem Entwurf zuordnen. Bei einem beendeten ungeklärten Versuch kann der Nutzer nach einem separaten Warnhinweis stattdessen nur den Flipbase-Entwurf löschen. Der Server beendet diesen konkreten Auftrag und löscht den Entwurf in einer Transaktion. Laufende und inzwischen geänderte Aufträge bleiben geschützt. Eine bereits veröffentlichte Vinted-Anzeige bleibt in beiden Fällen unangetastet.
