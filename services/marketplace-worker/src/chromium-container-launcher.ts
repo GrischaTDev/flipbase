@@ -11,6 +11,11 @@ import {
 import { DockerSessionChannel } from './docker-session-channel.ts';
 import { ChromiumDesktopControls } from './chromium-desktop-controls.ts';
 import { ChromiumStopResults, type ChromiumStopResultStore } from './chromium-stop-results.ts';
+import {
+  chromiumStartupStepFile,
+  parseChromiumStartupStep,
+  type ChromiumStartupStep,
+} from './chromium-startup-steps.ts';
 
 type LaunchOptions = NonNullable<Parameters<typeof chromium.launchPersistentContext>[1]>;
 type DockerExecute = (argumentsList: string[], input?: string) => Promise<string>;
@@ -35,7 +40,10 @@ export interface ChromiumContainerLauncherOptions {
   execute?: DockerExecute;
   verifyFirewall?: () => Promise<void>;
   executeDesktop?: (argumentsList: string[], input?: string) => Promise<Buffer>;
-  onStartFailure?: (stage: ChromiumStartStage) => void;
+  onStartFailure?: (
+    stage: ChromiumStartStage,
+    startupStep?: ChromiumStartupStep | 'unknown' | 'unavailable',
+  ) => void;
   onUncleanStop?: (exitCode: number, oomKilled: boolean) => void;
   stopResults?: ChromiumStopResultStore;
 }
@@ -355,6 +363,7 @@ export class ChromiumContainerLauncher {
     remoteEndpoint?: string,
   ): Promise<void> {
     let stage: ChromiumStartStage = 'launch_options';
+    let startupStep: ChromiumStartupStep | 'unknown' | 'unavailable' | undefined;
     try {
       const profileId = this.profileId(directory);
       const launchOptions = this.safeLaunchOptions(options);
@@ -465,6 +474,9 @@ export class ChromiumContainerLauncher {
         }
         throw new Error('Chromium-Sitzung nicht bereit');
       } catch {
+        // Vor dem Stopp die zuletzt erreichte Startstufe lesen, damit hängende Starts
+        // eine Ursache im Protokoll haben. Nur feste Werte, nie Containerausgaben.
+        if (stage === 'browser_readiness') startupStep = await this.readStartupStep(containerId);
         let clean: boolean;
         try {
           clean = await this.stopAndRemove(containerId, profileId);
@@ -476,11 +488,31 @@ export class ChromiumContainerLauncher {
       }
     } catch (error) {
       try {
-        this.options.onStartFailure?.(stage);
+        if (startupStep) this.options.onStartFailure?.(stage, startupStep);
+        else this.options.onStartFailure?.(stage);
       } catch {
         // Diagnosefehler dürfen die bestätigte Containerbereinigung nicht verändern.
       }
       throw error;
+    }
+  }
+
+  private async readStartupStep(
+    containerId: string,
+  ): Promise<ChromiumStartupStep | 'unknown' | 'unavailable'> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const output = await Promise.race([
+        this.execute(['exec', containerId, 'cat', chromiumStartupStepFile]),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Startstufe nicht lesbar')), 5_000);
+        }),
+      ]);
+      return parseChromiumStartupStep(output);
+    } catch {
+      return 'unavailable';
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 

@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Gescheiterter Browserstart hält den Vinted-Worker nicht mehr an
+
+Am 04.12.2026 um 23:51 UTC schlug „Angebot annehmen“ mit `provider_unavailable` fehl. Der Chromium-Container wurde 60 Sekunden lang nicht bereit und endete mit Exitcode 75; an Vinted ging nichts. Danach beendete sich der ganze Marketplace-Worker (`marketplace_runtime_lost`, `run_failed`) und startete erst rund zwei Minuten später neu. In dieser Zeit lief für kein Konto ein Auftrag; eine direkt folgende Chatnachricht wartete 153 Sekunden, das Senden selbst dauerte drei Sekunden.
+
+Die Reservierung war in diesem Fall bereits bestätigt freigegeben. Der Neustart war also nicht nötig. Der Broker kennzeichnet solche Startfehler jetzt eigens. Läufer für Nachrichten, Verhandlungen und Favoriten schließen den Auftrag dann ohne Neustart ab. Beim ersten Fehlschlag bleibt der Auftrag beansprucht; die Datenbank reiht ihn beim nächsten Claim wie bisher selbst wieder ein. Der zweite Fehlschlag wird regulär als fehlgeschlagen gespeichert. Der Zähler lebt nur im Arbeitsspeicher. Ein unsauberer Profilabschluss bleibt ein `CloudBrowserStoppedUncleanlyError`, damit der Abgleich den Zeitplan des Kontos weiter pausiert. Ungeklärte Starts verlangen weiterhin die Wiederherstellung per Neustart.
+
+Der Grund des Hängens war nicht feststellbar, weil Startfehler bewusst ohne Details protokolliert werden. Die Chromium-Sitzung schreibt deshalb ihre zuletzt erreichte Startstufe in eine Datei. Der Container-Starter liest sie vor dem Abbruch und protokolliert nur Werte aus einer festen Liste. Ein unsauberer Abbruch erscheint im Worker-Protokoll als `unclean_stop`.
+
+Geprüft: Typprüfung des Workers und alle Worker-Tests mit Node 24.22.3. Neue Tests decken die einmalige Wiederholung, den weiterhin nötigen Neustart bei ungeklärtem Start, den echten Broker mit unsauberem Start und das Auslesen der Startstufe ab. Die eigentliche Ursache des hängenden Starts ist noch offen; die neue Protokollzeile soll sie beim nächsten Auftreten zeigen.
+
 ## 2026-12-04 - Juna - Vinted-Inseratstexte mit Artikelmerkmalen und Hashtags aufbauen
 
 Die Inserate-KI liefert einzelne Textbausteine. Flipbase setzt daraus Marke, Artikelart, Zielgruppe, Farbe und Inseratsgröße zusammen und hängt passende Suchbegriffe an. Unterschiede zwischen Etikett und Passform gehören in die Beschreibung. Der Emoji-Detailblock übernimmt vorhandene Angaben zu Größe, Farbe, Material und Zustand. Am Schluss stehen 20 bis 30 unterschiedliche, artikelbezogene Hashtags. Ein Live-Ranking der Vinted-Suchbegriffe ist nicht angebunden.
