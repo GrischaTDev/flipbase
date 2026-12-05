@@ -265,6 +265,16 @@
                         </time>
                       </p>
                     }
+                    @if (canAssign(draft)) {
+                      <app-button
+                        variant="secondary"
+                        size="slim"
+                        [disabled]="assigningId() !== null || deletingId() !== null"
+                        [loading]="assigningId() === draft.id"
+                        (clicked)="assignPublication(draft)"
+                        >Inserat zuordnen</app-button
+                      >
+                    }
                     <app-button
                       class="ml-auto"
                       variant="table-action"
@@ -274,7 +284,7 @@
                       [ariaLabel]="title + ' löschen'"
                       title="Entwurf löschen"
                       [loading]="deletingId() === draft.id"
-                      [disabled]="deletingId() !== null || !!status?.busy"
+                      [disabled]="deletingId() !== null || assigningId() !== null || !!status?.busy"
                       (clicked)="deleteDraft(draft, $event)"
                     />
                   </div>

@@ -16,6 +16,10 @@ Die Bearbeiten-Maske kann vorhandene Fotos jetzt zuschneiden. Der Dialog lädt d
 
 Geprüft: Vitest für Altersformat, Uhr, Badge, Glocke, Kleiderschrank, Textfeld und Bearbeiten-Seite; Chromium-Browsertests für Vinted-Inserate, Arbeitsbereich, Favoriten, Entwürfe und Posteingang gegen die lokale Supabase, einschließlich Handybreiten mit Bildschirmfotos des Aktionsfensters.
 
+## 2026-12-05 - Juna - Ungeklärte Vinted-Veröffentlichung direkt am Entwurf klären
+
+Auch wenn ein alter Auftrag aus „Laufende Aktionen“ verschwunden oder ausgeblendet ist, lässt sich ein aktives Inserat direkt an seinem Entwurf zuordnen. Bei einem beendeten ungeklärten Versuch kann der Nutzer nach einem separaten Warnhinweis stattdessen nur den Flipbase-Entwurf löschen. Der Server beendet diesen konkreten Auftrag und löscht den Entwurf in einer Transaktion. Laufende und inzwischen geänderte Aufträge bleiben geschützt. Eine bereits veröffentlichte Vinted-Anzeige bleibt in beiden Fällen unangetastet.
+
 ## 2026-12-05 - Juna - Aktives Vinted-Inserat einem alten Auftrag zuordnen
 
 Fehlen bei einer bereits veröffentlichten Cloud-Neuanlage sowohl die Artikelnummer im Auftrag als auch der Uploadbeleg, kann der Auftrag in „Laufende Aktionen“ anhand eines eindeutigen Treffers im eigenen Kleiderschrank ausdrücklich bestätigt werden. Der Server prüft Konto, Zeitpunkt, Artikelmerkmale und Bildanzahl beim Vorschlag und bei der Bestätigung. Unklare oder widersprüchliche Treffer bleiben offen. Die Zuordnung startet weder einen neuen Vinted-Auftrag noch eine Veröffentlichung.

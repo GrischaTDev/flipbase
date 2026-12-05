@@ -412,6 +412,23 @@ select pg_temp.relist_import(jsonb_build_array(pg_temp.manual_publication_candid
 set local role authenticated;
 select is(pg_temp.resolve_normal_publication('46995')->>'status','unavailable','Ein zweiter gleich passender Treffer verhindert die Zuordnung');
 rollback to savepoint ambiguous_manual_candidate;
+savepoint discard_unknown;
+create function pg_temp.discard_unknown(p_revision bigint default 1, p_version_offset integer default 0)
+returns void language sql as $$
+  select public.marketplace_discard_uncertain_listing_draft(j.workspace_id,j.draft_id::text,p_revision,j.id::text,j.version+p_version_offset)
+  from public.marketplace_listing_jobs j where j.id=(select (job->>'id')::bigint from relist_context);
+$$;
+select throws_ok($$select pg_temp.discard_unknown(1,-1)$$,'40001',null,'Veralteter Auftrag darf nicht geschlossen werden');
+select throws_ok($$select pg_temp.discard_unknown(999)$$,'40001',null,'Veralteter Entwurfsstand darf nicht gelöscht werden');
+select lives_ok($$select pg_temp.discard_unknown()$$,'Explizites Verwerfen beendet den ungeklärten Versuch und entfernt nur den Entwurf');
+select ok((select state='cancelled' and error_code='draft_discarded_after_unconfirmed_publish' from public.marketplace_listing_jobs
+  where id=(select (job->>'id')::bigint from relist_context)),'Der ursprüngliche unbekannte Ausgang bleibt im Verlauf unterscheidbar');
+select ok(exists(select 1 from public.marketplace_account_entries
+  where connection_id='46900000-0000-4000-8000-000000000021' and external_id='46995' and body->>'publicationState'='active'),
+  'Die bereits aktive Anbieterveröffentlichung bleibt unberührt');
+select ok(not exists(select 1 from jsonb_array_elements(public.marketplace_list_listing_drafts('46900000-0000-4000-8000-000000000011')->'items') row
+  where row->>'id'=(select draft->>'id' from relist_context)),'Der verworfene Entwurf erscheint nicht mehr in der Liste');
+rollback to savepoint discard_unknown;
 select is(pg_temp.resolve_normal_publication('46995')->>'status','confirmed','Explizite Bestätigung verbindet das bereits aktive Inserat mit dem Auftrag');
 select is((select external_id from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'46995','Die verifizierte Anbieter-ID steht am bestehenden Auftrag');
 select is(pg_temp.resolve_normal_publication('46995')->>'status','unavailable','Wiederholung erstellt oder verändert keinen weiteren Auftrag');
