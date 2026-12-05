@@ -136,6 +136,14 @@ export class MarketplaceListingRunner {
                 authorize,
                 loadPhoto,
                 categoryPath,
+                (diagnostic) =>
+                  process.stderr.write(
+                    JSON.stringify({
+                      event: 'marketplace_listing_save_unconfirmed',
+                      jobId: claim.jobId,
+                      ...diagnostic,
+                    }) + '\n',
+                  ),
               );
             } finally {
               adapterActive = false;

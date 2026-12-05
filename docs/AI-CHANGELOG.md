@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Grund eines unklaren Vinted-Speicherversuchs protokollieren
+
+Ein neues Schal-Inserat aus „Als Vorlage verwenden“ (Auftrag 98) endete mit „Ergebnis unklar“ und war auf Vinted weder aktiv noch Entwurf. Der Worker hielt nur den Schritt `save_response` fest, nicht ob Vinted keine Antwort, eine Antwort ohne Artikelnummer oder eine Ablehnung geschickt hatte. Die vorhandenen Browserfälle für Neuinserate (Weiterleitung zum Profil, Bestätigung über den Aktiv-Filter) bestehen weiterhin; der echte Grund bei Auftrag 98 bleibt ungeklärt.
+
+Bei jedem unbestätigten Speicherversuch schreibt der Worker jetzt eine feste Zeile `marketplace_listing_save_unconfirmed` mit Auftragsnummer, Prüfschritt, Relist ja/nein, ob der Speicherknopf geklickt wurde, der Art der Speicherantwort (keine, mit/ohne Artikelnummer, abgelehnt, Serverfehler, abgebrochen) samt HTTP-Status, der Art der Zielseite (Profil, Artikel, andere) und der Zahl als ungültig markierter Formularfelder. Adressen, Texte und Kennungen werden nicht protokolliert. Weil der isolierte Browser-Container keine eigenen Logs behält, reist die Diagnose als geprüftes Zusatzfeld neben dem Ergebnis zum Worker; ältere Worker ignorieren es, das Ergebnis selbst bleibt unverändert. Ob Vinted ungültige Felder mit `aria-invalid` markiert, ist am echten Formular noch nicht belegt.
+
 ## 2026-12-05 - Juna - Reine Worker-Änderungen wählen keine Anwendungstests mehr aus
 
 Die Pflichtprüfung von PR #785 scheiterte mit „Gezielte Testauswahl widerspricht dem Anwendungsumfang“, obwohl alle Tests bestanden. Der E2E-Test für Vinted-Inserate importierte die Payload-Prüfung aus der kompletten Kontoaktionsdatei des Workers und damit über Laufzeitimporte auch Broker-, Abruf- und Browsercode. Jede Änderung daran wählte den UI-Browsertest aus, während die Änderungserkennung die Dateien weiterhin als reine Worker-Dateien einstufte.

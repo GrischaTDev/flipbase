@@ -270,3 +270,85 @@ test('isolated transport retains an unconfirmed creation receipt after Begin and
     else await assert.rejects(result);
   }
 });
+
+test('isolated transport forwards only the fixed save diagnostic next to an unchanged result', async () => {
+  const receipt = {
+    outcome: 'outcome_unknown' as const,
+    errorCode: 'provider_unconfirmed_save_response',
+  };
+  const valid = {
+    step: 'save_response',
+    relist: false,
+    clicked: true,
+    response: 'rejected' as const,
+    status: 422,
+    destination: 'other' as const,
+    invalidFields: 2,
+  };
+  for (const [sent, expected] of [
+    [valid, [valid]],
+    [{ ...valid, url: 'https://www.vinted.de/items/new' }, []],
+    [{ ...valid, step: 'Speichern fehlgeschlagen' }, []],
+    [{ ...valid, status: 1000 }, []],
+    [undefined, []],
+  ] as const) {
+    const commands = new BrowserSessionCommands({
+      version: () => 'fixture',
+      submitListing: async (_a, _b, _c, beforeWrite, _d, _e, _f, onSaveUnconfirmed) => {
+        await beforeWrite();
+        if (sent) onSaveUnconfirmed?.(sent as typeof valid);
+        return receipt;
+      },
+    });
+    const browser = isolatedBrowserActions({ request: (input) => commands.request(input) });
+    const received: unknown[] = [];
+    const result = await browser.submitListing!(
+      '123',
+      'publish',
+      listingClaimFixture.snapshot,
+      () => Promise.resolve(),
+      () => Promise.resolve(),
+      () => Promise.reject(new Error('not used')),
+      [5],
+      (diagnostic) => received.push(diagnostic),
+    );
+    assert.deepEqual(result, receipt);
+    assert.deepEqual(received, expected, JSON.stringify(sent));
+  }
+});
+
+test('a caller without a diagnostic callback still receives the unchanged result', async () => {
+  const receipt = {
+    outcome: 'outcome_unknown' as const,
+    errorCode: 'provider_unconfirmed_save_response',
+  };
+  const commands = new BrowserSessionCommands({
+    version: () => 'fixture',
+    submitListing: async (_a, _b, _c, beforeWrite, _d, _e, _f, onSaveUnconfirmed) => {
+      await beforeWrite();
+      onSaveUnconfirmed?.({
+        step: 'save_response',
+        relist: true,
+        clicked: false,
+        response: 'none',
+        status: null,
+        destination: 'other',
+        invalidFields: null,
+      });
+      return receipt;
+    },
+  });
+  const browser = isolatedBrowserActions({ request: (input) => commands.request(input) });
+  assert.deepEqual(
+    await browser.submitListing!(
+      '123',
+      'publish',
+      listingClaimFixture.snapshot,
+      () => Promise.resolve(),
+      () => Promise.resolve(),
+      () => Promise.reject(new Error('not used')),
+      [5],
+    ),
+    receipt,
+  );
+});
