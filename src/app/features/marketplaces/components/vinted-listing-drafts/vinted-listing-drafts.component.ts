@@ -42,6 +42,7 @@ import type { VintedListingDraft } from '../../models/vinted-listing-draft';
 import {
   isVintedListingConfirmationPending,
   vintedListingJobLabel,
+  type VintedListingJob,
 } from '../../models/vinted-listing-job';
 
 /** Stand des jüngsten Veröffentlichungsauftrags auf der Entwurfskarte. */
@@ -52,6 +53,7 @@ export interface VintedDraftPublicationStatus {
 }
 /** Solange Vinted einen Auftrag bearbeitet, fragt die Übersicht in diesem Abstand neu ab. */
 const publicationRefreshMs = 5000;
+import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
 
 @Component({
@@ -82,6 +84,8 @@ export class VintedListingDraftsComponent {
   private readonly workspace = inject(WorkspaceService);
   private readonly api = inject(VintedListingDraftService);
   private readonly images = inject(VintedListingImageService);
+  private readonly jobs = inject(VintedListingJobService);
+  readonly assigningId = signal<string | null>(null);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -192,6 +196,87 @@ export class VintedListingDraftsComponent {
       ? 'Noch kein Konto'
       : (this.accountLabels().get(id) ?? 'Konto nicht verfügbar');
   }
+  private uncertainPublication(draft: VintedListingDraftOverview): VintedListingJob | null {
+    const job = draft.publication;
+    return job?.state === 'outcome_unknown' &&
+      job.action === 'publish' &&
+      !job.relistExternalId &&
+      !isVintedListingConfirmationPending(job)
+      ? job
+      : null;
+  }
+  canAssign(draft: VintedListingDraftOverview): boolean {
+    const job = this.uncertainPublication(draft);
+    return (
+      job?.executionMode === 'cloud' &&
+      job.errorCode === 'provider_unconfirmed_save_response' &&
+      !job.externalId
+    );
+  }
+  async assignPublication(draft: VintedListingDraftOverview): Promise<void> {
+    const context = this.context(),
+      generation = this.generation;
+    const job = this.uncertainPublication(draft);
+    if (
+      !job ||
+      !this.canAssign(draft) ||
+      !context ||
+      this.loading() ||
+      this.activeDelete ||
+      this.assigningId() ||
+      !this.currentPublication(draft, job)
+    )
+      return;
+    this.assigningId.set(draft.id);
+    this.actionError.set(null);
+    this.announcement.set('');
+    try {
+      const match = await this.jobs.existingPublicationCandidate(job);
+      if (!this.current(generation, context) || !this.currentPublication(draft, job)) return;
+      if (!match) {
+        this.actionError.set(
+          'Kein eindeutiges aktives Inserat auf diesem Konto gefunden. Prüfe Vinted. Du kannst den Flipbase-Entwurf auch separat löschen.',
+        );
+        return;
+      }
+      const accepted = await this.dialog.frage({
+        titel: 'Veröffentlichtes Inserat zuordnen?',
+        text: `„${match.title}“ (Vinted-ID ${match.externalId}) ist bereits aktiv. Die Zuordnung bestätigt nur diesen Auftrag. Auf Vinted ändert sich nichts.`,
+        bestaetigenText: 'Inserat zuordnen',
+      });
+      if (!accepted || !this.current(generation, context) || !this.currentPublication(draft, job))
+        return;
+      await this.jobs.confirmExistingPublication(job, match.externalId);
+      if (!this.current(generation, context)) return;
+      this.deletedIds.add(draft.id);
+      this.rows.update((rows) => rows.filter((row) => row.id !== draft.id));
+      this.thumbnails.update((urls) => new Map([...urls].filter(([id]) => id !== draft.id)));
+      this.announcement.set('Veröffentlichung bestätigt.');
+      if (!this.rows().length && this.nextCursor()) await this.loadMore();
+      afterNextRender(
+        () => {
+          if (this.current(generation, context)) this.viewSwitcher()?.nativeElement.focus();
+        },
+        { injector: this.injector },
+      );
+    } catch (error) {
+      if (this.current(generation, context))
+        this.actionError.set(
+          error instanceof Error ? error.message : 'Das Inserat konnte nicht zugeordnet werden.',
+        );
+    } finally {
+      this.assigningId.set(null);
+    }
+  }
+  private currentPublication(draft: VintedListingDraftOverview, job: VintedListingJob): boolean {
+    return this.drafts().some(
+      (row) =>
+        row.id === draft.id &&
+        row.revision === draft.revision &&
+        row.publication?.id === job.id &&
+        row.publication.version === job.version,
+    );
+  }
   async deleteDraft(draft: VintedListingDraft, event?: MouseEvent): Promise<void> {
     const context = this.context(),
       scope = this.scope(),
@@ -201,9 +286,12 @@ export class VintedListingDraftsComponent {
       !scope ||
       this.loading() ||
       this.activeDelete ||
+      this.assigningId() ||
       !this.drafts().some((row) => row.id === draft.id && row.revision === draft.revision)
     )
       return;
+    const currentDraft = this.drafts().find((row) => row.id === draft.id);
+    const unresolved = currentDraft ? this.uncertainPublication(currentDraft) : null;
     const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     const operation = { scope };
     let deleted = false;
@@ -212,14 +300,19 @@ export class VintedListingDraftsComponent {
     this.announcement.set('');
     try {
       const confirmed = await this.dialog.frage({
-        titel: 'Entwurf löschen?',
-        text: `Der Entwurf „${draft.content.title || 'Unbenannter Entwurf'}“ wird gelöscht.`,
-        bestaetigenText: 'Löschen',
+        titel: unresolved ? 'Ungeklärten Flipbase-Entwurf löschen?' : 'Entwurf löschen?',
+        text: unresolved
+          ? `Der Entwurf „${draft.content.title || 'Unbenannter Entwurf'}“ wird nur in Flipbase gelöscht und der ungeklärte Auftrag beendet. Ein eventuell bereits veröffentlichtes Vinted-Inserat bleibt bestehen. Ordne es stattdessen zu, falls du es auf Vinted findest.`
+          : `Der Entwurf „${draft.content.title || 'Unbenannter Entwurf'}“ wird gelöscht.`,
+        bestaetigenText: unresolved ? 'Nur Flipbase-Entwurf löschen' : 'Löschen',
         gefahr: true,
       });
       if (!confirmed || !this.current(generation, context)) return;
       this.deletingId.set(draft.id);
-      await this.api.remove(draft);
+      if (currentDraft && unresolved) {
+        if (!this.currentPublication(currentDraft, unresolved)) return;
+        await this.api.discardUncertain(currentDraft, unresolved);
+      } else await this.api.remove(draft);
       if (!this.currentDeletion(operation)) return;
       deleted = true;
       const removedIndex = this.rows().findIndex((row) => row.id === draft.id);

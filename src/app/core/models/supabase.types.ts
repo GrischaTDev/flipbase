@@ -13133,6 +13133,16 @@ export type Database = {
         Args: { p_image_id: string; p_options: Json }
         Returns: Json
       }
+      marketplace_discard_uncertain_listing_draft: {
+        Args: {
+          p_expected_job_version: number
+          p_expected_revision: number
+          p_id: string
+          p_job_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       marketplace_edit_relisting_plan: {
         Args: {
           p_editing: boolean
