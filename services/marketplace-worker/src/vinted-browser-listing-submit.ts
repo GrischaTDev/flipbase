@@ -273,12 +273,11 @@ export async function submitVintedListing(
     let saveClicked = false;
     let saveRejected = false;
     // Die Uploadordner sind von Vinted vergebene Kennungen der gerade angenommenen Fotos.
-    // Ohne vollständige, eindeutige Folge bleibt ein Relist ohne Erstellungsnummer offen.
+    // Ohne vollständige, eindeutige Folge bleibt ein Auftrag ohne Erstellungsnummer offen.
     const folders = uploaded.map(
       (photo) => vintedListingPhotoAssetKey(photo.previewUrl)?.split('/')[0],
     );
     const photoReceipt =
-      snapshot.relistStage === 'publish' &&
       folders.length > 0 &&
       folders.every((folder): folder is string => !!folder && /^[A-Za-z0-9_-]{33}$/.test(folder)) &&
       new Set(folders).size === folders.length
@@ -305,7 +304,9 @@ export async function submitVintedListing(
           () => true,
           () => false,
         );
-      const observer = await observeVintedListingCreation(page, timeout, !!photoReceipt);
+      // Nur Relists nutzen zusätzlich die im Formular beobachtete Kandidaten-ID.
+      const canVerifyFormCandidate = snapshot.relistStage === 'publish' && photoReceipt !== null;
+      const observer = await observeVintedListingCreation(page, timeout, canVerifyFormCandidate);
       let externalId: string | null;
       try {
         [externalId] = await Promise.all([
@@ -318,7 +319,7 @@ export async function submitVintedListing(
           }),
         ]);
         if (createdExternalId) confirmationStep = 'save_navigation';
-        const navigated = (externalId !== null || photoReceipt !== null) && (await landed);
+        const navigated = (externalId !== null || canVerifyFormCandidate) && (await landed);
         saveRejected = observer.rejected;
         if (saveRejected || !navigated) return unconfirmed();
         const destination = vintedListingSaveDestination(new URL(page.url()), accountId);
@@ -328,7 +329,7 @@ export async function submitVintedListing(
         } else {
           const candidate = observer.formItemId;
           if (
-            !photoReceipt ||
+            !canVerifyFormCandidate ||
             destination !== 'profile' ||
             !candidate ||
             candidate === snapshot.relistExternalId

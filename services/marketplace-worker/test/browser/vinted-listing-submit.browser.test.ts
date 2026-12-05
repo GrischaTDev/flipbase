@@ -464,6 +464,48 @@ test('Auftrag 97 übernimmt nur die frische Formularquittung mit passendem Konto
   }
 });
 
+test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Speicherantwort', async () => {
+  const browser = await chromium.launch();
+  try {
+    const folders = ['a'.repeat(33)];
+    for (const status of [200, 422]) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        uploadedPhotoFolders: folders,
+        lostSaveResponse: status === 200,
+        saveStatus: status,
+      });
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        listingClaimFixture.snapshot,
+        async () => undefined,
+        async () => undefined,
+        async (id) => ({
+          id,
+          fileName: 'jacke.jpg',
+          mimeType: 'image/jpeg',
+          bytes: new Uint8Array(123),
+        }),
+        [5],
+        { saveTimeoutMs: 1200 },
+      );
+      assert.deepEqual(result, {
+        outcome: 'outcome_unknown',
+        errorCode: 'provider_unconfirmed_save_response',
+        ...(status === 422 ? {} : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
+      });
+      assert.equal(form.saves(), 1);
+      assert.equal(form.uploads(), 1);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Fotobeleg', async () => {
   const browser = await chromium.launch();
   try {
