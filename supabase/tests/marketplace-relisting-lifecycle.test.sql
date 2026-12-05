@@ -384,6 +384,38 @@ select ok((select state='confirmed' and external_id='46996' and error_code is nu
   from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),
   'Vollständiger aktiver Treffer mit Fotobeleg bestätigt die Neuanlage, ohne sie als Relist zu markieren');
 rollback to savepoint normal_publication_photo_receipt;
+-- Historische Neuanlage: kein Uploadbeleg und keine Anbieter-ID im Job.
+savepoint normal_publication_manual_confirmation;
+select public.marketplace_listing_finish_job(j,'{"outcome":"outcome_unknown","errorCode":"provider_unconfirmed_save_response"}')
+  from public.marketplace_listing_jobs j where j.id=(select (job->>'id')::bigint from relist_context);
+create function pg_temp.manual_publication_candidate(p_id text) returns jsonb language sql as $$
+  select jsonb_build_object('kind','publication','externalId',p_id,'sortAt',clock_timestamp(),'body',jsonb_build_object(
+    'title','Cloudmonster Schuh','text','Neu und ungetragen','textState','loaded','price',98.9,'currency','EUR',
+    'publicationState','active','listingContent',jsonb_build_object('categoryId',1453,'brandId',331974,'sizeId',784),
+    'imageUrls',jsonb_build_array('https://images2.vinted.net/t/'||repeat('z',33)||'/f800/abcd0123.jpeg')));
+$$;
+select pg_temp.relist_import(jsonb_build_array(pg_temp.manual_publication_candidate('46995')));
+create function pg_temp.resolve_normal_publication(p_external_id text default null, p_version_offset integer default 0)
+returns jsonb language sql as $$
+  select public.marketplace_reconcile_existing_publication(j.workspace_id,j.id::text,j.version+p_version_offset,p_external_id)
+  from public.marketplace_listing_jobs j where j.id=(select (job->>'id')::bigint from relist_context);
+$$;
+set local role authenticated;
+select is(pg_temp.resolve_normal_publication()->>'externalId','46995','Eindeutiger eigener Kandidat wird im Vorschlag zurückgegeben');
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),
+  'outcome_unknown','Vorschlag allein ändert den Auftrag nicht');
+select is(pg_temp.resolve_normal_publication('46994')->>'status','unavailable','Eine andere Anbieter-ID lässt sich nicht bestätigen');
+select is(pg_temp.resolve_normal_publication('46995',-1)->>'status','unavailable','Eine veraltete Auftragsversion kann nicht bestätigt werden');
+savepoint ambiguous_manual_candidate;
+set local role service_role;
+select pg_temp.relist_import(jsonb_build_array(pg_temp.manual_publication_candidate('46995'),pg_temp.manual_publication_candidate('46994')));
+set local role authenticated;
+select is(pg_temp.resolve_normal_publication('46995')->>'status','unavailable','Ein zweiter gleich passender Treffer verhindert die Zuordnung');
+rollback to savepoint ambiguous_manual_candidate;
+select is(pg_temp.resolve_normal_publication('46995')->>'status','confirmed','Explizite Bestätigung verbindet das bereits aktive Inserat mit dem Auftrag');
+select is((select external_id from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'46995','Die verifizierte Anbieter-ID steht am bestehenden Auftrag');
+select is(pg_temp.resolve_normal_publication('46995')->>'status','unavailable','Wiederholung erstellt oder verändert keinen weiteren Auftrag');
+rollback to savepoint normal_publication_manual_confirmation;
 update relist_context set job=public.marketplace_listing_finish_job((select listing_job from public.marketplace_listing_jobs listing_job where listing_job.id=(relist_context.job->>'id')::bigint),
   jsonb_build_object('outcome','outcome_unknown','errorCode','provider_unconfirmed_active_evidence','externalId','46999','externalAccountId','46901'));
 select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'outcome_unknown','Normale Neuveröffentlichung ohne Aktivnachweis bleibt zunächst unklar');
