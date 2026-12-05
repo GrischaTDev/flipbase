@@ -1195,6 +1195,15 @@ async function pages(
   return { values, result: { status: 'partial', failure: 'invalid_response' } };
 }
 
+function isPermanentlyUnavailableConversation(error: VintedImportRequestError): boolean {
+  const failure = error.sourceReadFailure;
+  return (
+    failure?.area === 'messages' &&
+    failure.issue === 'http_status' &&
+    (failure.status === 404 || failure.status === 410)
+  );
+}
+
 function sourceFailure(
   stage: VintedImportStage,
   error: unknown,
@@ -1730,12 +1739,17 @@ export async function readVintedAccountImport(
     );
     const currentIds = new Set(current.values.map((value) => identifier(record(value)?.['id'])));
     const removedIds = new Set<string>();
+    const listConfirmed = current.result.status === 'complete' && !current.result.failure;
     for (const [id, error] of missingConversations) {
-      if (current.result.status === 'complete' && !current.result.failure && !currentIds.has(id)) {
+      if (listConfirmed && !currentIds.has(id)) {
         removedIds.add(id);
         reads.sourceFailures = reads.sourceFailures.filter(
           (failure) => failure !== error.sourceReadFailure,
         );
+      } else if (listConfirmed && isPermanentlyUnavailableConversation(error)) {
+        // Vinted listet das Gespräch weiter, liefert seine Details aber nicht mehr. Nur dieses
+        // Gespräch bleibt mit seinen bisherigen Daten stehen; die Diagnose bleibt erhalten.
+        continue;
       } else {
         if (!areas.messages.failure) areas.messages = sourceFailure('messages', error, true);
         if (!areas.sales.failure) areas.sales = sourceFailure('transaction', error, true);

@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-05 - Juna - Ein nicht mehr lesbares Vinted-Gespräch färbt den Abruf nicht mehr rot
+
+Bei einem Vinted-Konto meldeten „Nachrichten laden“ und „Verkäufe abgleichen“ seit dem 21.11. bei fast jedem Abruf einen Fehler. Ursache war ein einziges von 237 Gesprächen: Vinted listet es weiter im Posteingang, beantwortet die Detailabfrage aber dauerhaft mit 404. Flipbase wertete das als unsicheren Abruf und markierte beide Bereiche, obwohl alle anderen Gespräche und Verkäufe gelesen wurden.
+
+Bestätigt die vollständige zweite Posteingangsliste, dass Vinted ein Gespräch weiter führt, dessen Details aber mit 404 oder 410 fehlen, überspringt der Abruf jetzt nur dieses Gespräch. Seine bisherigen Daten bleiben stehen, nichts wird gelöscht, und die feste Diagnose (Bereich, Fehlerart, Status) bleibt im Abrufprotokoll. Andere ungültige Antworten wie Serverfehler oder falsche Antwortformate sowie eine unvollständige Bestätigungsliste melden weiterhin einen Fehler.
+
 ## 2026-12-04 - Juna - Vinted-Inseratstexte mit Artikelmerkmalen und Hashtags aufbauen
 
 Die Inserate-KI liefert einzelne Textbausteine. Flipbase setzt daraus Marke, Artikelart, Zielgruppe, Farbe und Inseratsgröße zusammen und hängt passende Suchbegriffe an. Unterschiede zwischen Etikett und Passform gehören in die Beschreibung. Der Emoji-Detailblock übernimmt vorhandene Angaben zu Größe, Farbe, Material und Zustand. Am Schluss stehen 20 bis 30 unterschiedliche, artikelbezogene Hashtags. Ein Live-Ranking der Vinted-Suchbegriffe ist nicht angebunden.
