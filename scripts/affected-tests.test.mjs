@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isCiToolingPath } from './ci-tooling-paths.mjs';
+import { classifyChanges } from './detect-supabase-changes.mjs';
 import {
   selectAffectedTests,
   buildUnitMatrix,
@@ -1485,4 +1486,21 @@ test('Systemzustand wählt die datenbankfreie Vinted-Zugriffsprüfung aus', () =
   }
   const changedSpec = selectAffectedTests([browserFile], sources);
   assert.deepEqual(changedSpec.changedUiBrowserFiles, [browserFile]);
+});
+
+test('worker files outside the application list never select application tests in the real repository', async () => {
+  // Sonst verlangt die CI Anwendungstests für eine reine Worker-Änderung, und die
+  // Pflichtprüfung meldet einen Widerspruch zum Anwendungsumfang.
+  const repository = fileURLToPath(new URL('..', import.meta.url));
+  const discovered = await readSelectionFiles(repository);
+  const workerOnly = Object.keys(discovered).filter(
+    (file) =>
+      file.startsWith('services/marketplace-worker/') && !classifyChanges([file]).application_tests,
+  );
+  assert.ok(workerOnly.length > 50);
+  const plan = selectAffectedTests(workerOnly, discovered);
+  assert.deepEqual(
+    { units: buildUnitMatrix(plan), browsers: buildBrowserMatrix(plan), pwa: plan.pwa },
+    { units: [], browsers: [], pwa: false },
+  );
 });
