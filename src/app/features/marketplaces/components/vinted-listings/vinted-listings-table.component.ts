@@ -50,4 +50,9 @@ export class VintedListingsTableComponent {
     input.required<TemplateRef<{ $implicit: MarketplaceEntry; plan?: VintedRelistingPlan }>>();
   readonly publicationBadge = vintedPublicationBadge;
   readonly entryKey = vintedAccountEntryKey;
+
+  /** Marke und Größe in einer Zeile; der Zustand steht daneben als eigener Wert. */
+  listingDetails(entry: MarketplaceEntry): string {
+    return [entry.brand, entry.size].filter(Boolean).join(' · ');
+  }
 }

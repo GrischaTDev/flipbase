@@ -22,6 +22,14 @@ Der nachgestellte Wechsel von „Windbreaker“ auf „Trainingsanzüge“ prüf
 
 Bei einer Kategorieänderung von „Windbreaker“ auf „Trainingsanzüge“ leerte die Bearbeiten-Maske die vorhandenen Merkmale und nahm den unvollständigen Auftrag an. Die lokale Prüfung mit den gespeicherten Angaben und den Auswahlfeldern der Zielkategorie meldete fehlende Marke, Größe, Zustand und Paketgröße. Der produktive Auftrag brach im Schritt „Merkmale wählen“ vor dem Speichern bei Vinted ab. Das Protokoll nennt kein einzelnes auslösendes Feld. Die Aktionsübersicht zeigt für den gespeicherten Fehlercode `provider_failed` nur „Fehlgeschlagen“. Zur Diagnose wurden die Meldung, der Auftrag und das Workerprotokoll gelesen und die Feldprüfung lokal ausgeführt.
 
+## 2026-12-06 - Juna - Kleiderschrank-Liste kompakter
+
+Die Aktionsspalte der Listenansicht ist auf das Drei-Punkte-Menü zugeschnitten (5 statt 12 rem). Jede Zeile hat nur noch zwei Textzeilen: Unter dem Titel stehen Konto, Veröffentlichungsstatus, „Gepusht“, Marke · Größe und Zustand nebeneinander; laufende oder geplante Aktionen ersetzen dort die Artikelangaben. Das Vorschaubild ist dafür kleiner (40 statt 56 px).
+
+Die feste Aktionszelle blieb in gestreiften Zeilen weiß. Sie übernimmt jetzt den Zeilenstreifen als deckende Ebene über der Kartenfarbe und den Hover nur dort, wo ihn auch die Zeile zeigt.
+
+Geprüft: Vitest für Kleiderschrank und Arbeitsbereich; Chromium-Browsertests für Vinted-Inserate, Favoriten, Kontenraster und Arbeitsbereich (84 bestanden) einschließlich neuer Prüfung, dass das Konto in der Liste direkt unter dem Titel steht; Bildschirmfotos und gemessene Zellfarben bei 390 und 1440 px.
+
 ## 2026-12-06 - Juna - Kleiderschrank-Aktionen und Zuschnitt-Dialog nachgeschärft
 
 Der gemeinsame Zuschnitt-Dialog hat keine Knöpfe „90° drehen“ und „Anderes Bild wählen“ mehr; der Bestätigungsknopf heißt jetzt „Bild zuschneiden“. Ausschnitte tragen damit immer die Drehung 0. Die Ablagefläche für ein erstes Bild bleibt.
