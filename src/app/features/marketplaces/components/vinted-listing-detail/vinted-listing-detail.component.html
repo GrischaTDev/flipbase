@@ -26,15 +26,14 @@
     (cancelled)="cancelEdit()"
   >
     <div entry-header-actions class="flex flex-wrap items-center gap-2">
-      <span role="status" aria-live="polite" class="text-xs text-fb-text-secondary">{{
-        editStatus()
-      }}</span>
+      <span
+        role="status"
+        aria-live="polite"
+        class="flex h-8 w-32 items-center justify-end text-end text-xs text-fb-text-secondary"
+        >{{ editStatus() }}</span
+      >
       <app-button [disabled]="busy()" (clicked)="cancelEdit()">Abbrechen</app-button>
-      <app-button
-        variant="primary"
-        [disabled]="(form.invalid && !isDiscountOnlyEdit()) || !canSave()"
-        [loading]="busy()"
-        (clicked)="save()"
+      <app-button variant="primary" [disabled]="!canSave()" [loading]="busy()" (clicked)="save()"
         >Speichern</app-button
       >
     </div>
@@ -67,12 +66,14 @@
               <app-text-field
                 label="Titel"
                 formControlName="title"
+                [error]="fieldErrors()['title'] ?? null"
                 [maxLength]="120"
                 [required]="true"
               />
               <app-text-field
                 label="Beschreibung"
                 formControlName="description"
+                [error]="fieldErrors()['description'] ?? null"
                 [multiline]="6"
                 [autoGrow]="true"
                 [maxLength]="2000"
@@ -88,19 +89,20 @@
                 label="Verkaufspreis"
                 suffix="€"
                 formControlName="price"
+                [error]="fieldErrors()['price'] ?? null"
                 [required]="true"
                 helpText="Zum Beispiel 24,50"
               />
               @if (packageChoice(); as choice) {
-                <div class="space-y-1.5">
-                  <p class="text-[13px] font-semibold text-fb-text-primary">{{ choice.label }}</p>
-                  <app-custom-select
-                    [ariaLabel]="choice.label"
-                    [options]="choice.options"
-                    [formControlName]="choice.field"
-                    size="md"
-                  />
-                </div>
+                <app-custom-select
+                  [label]="choice.label"
+                  [ariaLabel]="choice.label"
+                  [requiredIndicator]="categoryChanged()"
+                  [error]="fieldErrors()[choice.field] ?? null"
+                  [options]="choice.options"
+                  [formControlName]="choice.field"
+                  size="md"
+                />
               } @else {
                 <p class="text-sm text-fb-text-secondary">
                   Die Paketgröße bleibt bei Vinted unverändert.
@@ -135,14 +137,10 @@
               @if (current(); as loaded) {
                 <app-category-picker
                   label="Kategorie"
+                  [error]="fieldErrors()['category'] ?? null"
                   [source]="categorySource()"
                   formControlName="categoryId"
                 />
-                @if (categoryLoading()) {
-                  <p role="status" class="text-sm text-fb-text-secondary">
-                    Kategorieangaben werden geladen …
-                  </p>
-                }
                 <div class="grid gap-4">
                   @if (brandAvailable() && workspaceId(); as workspaceId) {
                     <app-vinted-listing-brand-dialog
@@ -150,25 +148,28 @@
                       [scopeKey]="brandScope()"
                       [workspaceId]="workspaceId"
                       [initialLabel]="brandLabel()"
-                      [fieldError]="brandPending() ? 'Wähle eine Marke aus der Suche.' : null"
+                      [requiredIndicator]="categoryChanged()"
+                      [fieldError]="
+                        brandPending()
+                          ? 'Wähle eine Marke aus der Suche.'
+                          : (fieldErrors()['brand'] ?? null)
+                      "
                       [disabled]="busy() || categoryLoading()"
                       (edited)="editBrand($event)"
                       (selected)="selectBrand($event)"
                     />
                   }
                   @for (choice of articleChoiceFields(); track choice.field) {
-                    <div class="space-y-1.5">
-                      <p class="text-[13px] font-semibold text-fb-text-primary">
-                        {{ choice.label }}
-                      </p>
-                      <app-custom-select
-                        [ariaLabel]="choice.label"
-                        [options]="choice.options"
-                        [searchable]="choice.options.length > 8"
-                        [formControlName]="choice.field"
-                        size="md"
-                      />
-                    </div>
+                    <app-custom-select
+                      [label]="choice.label"
+                      [ariaLabel]="choice.label"
+                      [requiredIndicator]="categoryChanged()"
+                      [error]="fieldErrors()[choice.field] ?? null"
+                      [options]="choice.options"
+                      [searchable]="choice.options.length > 8"
+                      [formControlName]="choice.field"
+                      size="md"
+                    />
                   }
                   @if (extraFields().length) {
                     <app-vinted-listing-extra-fields

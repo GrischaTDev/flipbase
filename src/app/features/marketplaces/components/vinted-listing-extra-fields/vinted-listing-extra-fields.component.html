@@ -28,6 +28,7 @@
   <app-text-field
     [label]="field.label"
     [suffix]="field.unit"
+    [requiredIndicator]="field.required === true"
     [maxLength]="200"
     [error]="errors()[field.key] ?? null"
     [formControl]="control(field.key)"

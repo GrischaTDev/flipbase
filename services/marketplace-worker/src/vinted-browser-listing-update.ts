@@ -716,8 +716,13 @@ export async function updateVintedListingContent(
     for (const field of schema.fields)
       if (changed.has(field.field))
         await selectVintedListingField(page, field, wanted(desired, field.field), check);
-    if (extrasChanged)
-      await fillVintedListingExtras(page, desired.attributes, current.content.attributes, check);
+    if (extrasChanged || categoryChanged)
+      await fillVintedListingExtras(
+        page,
+        desired.attributes,
+        categoryChanged ? {} : current.content.attributes,
+        check,
+      );
     await check();
     step = 'verify';
     const prepared = await readOpenVintedListingContent(

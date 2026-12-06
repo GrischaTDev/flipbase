@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-06 - Juna - Passende Angaben beim Wechsel der Vinted-Kategorie erhalten
+
+Die Bearbeiten-Maske ordnet die aktuelle Auswahl den erlaubten Werten der neuen Kategorie zu. Eine bekannte Marke bleibt auch dann gewählt, wenn sie erst über die Markensuche verfügbar ist. Gesperrte Werte entfallen. Fehlende Pflichtangaben stehen vor der Auftragsannahme am jeweiligen Feld und sperren das Speichern. Der Worker setzt übernommene Zusatzangaben in der neuen Kategorie erneut, auch wenn sie mit dem früheren Inserat übereinstimmen.
+
+Der nachgestellte Wechsel von „Windbreaker“ auf „Trainingsanzüge“ prüft den Auftrag mit übernommener Marke, Größe, Zustand, Paketgröße, KI-Fotokennzeichnung und geändertem Maß. Eine gesperrte Farbe entfällt. Eine lokale Chromium-Testmaske leert das Maß beim Kategoriewechsel und prüft den tatsächlich gespeicherten Wert. Die Browsertests prüfen auf Smartphone und Desktop, dass die fehlende Größe direkt am Feld steht und das Speichern erst nach Auswahl möglich ist.
+
+## 2026-12-06 - Juna - Fehlgeschlagene Kategorieänderung eines Vinted-Inserats untersucht
+
+Bei einer Kategorieänderung von „Windbreaker“ auf „Trainingsanzüge“ leerte die Bearbeiten-Maske die vorhandenen Merkmale und nahm den unvollständigen Auftrag an. Die lokale Prüfung mit den gespeicherten Angaben und den Auswahlfeldern der Zielkategorie meldete fehlende Marke, Größe, Zustand und Paketgröße. Der produktive Auftrag brach im Schritt „Merkmale wählen“ vor dem Speichern bei Vinted ab. Das Protokoll nennt kein einzelnes auslösendes Feld. Die Aktionsübersicht zeigt für den gespeicherten Fehlercode `provider_failed` nur „Fehlgeschlagen“. Zur Diagnose wurden die Meldung, der Auftrag und das Workerprotokoll gelesen und die Feldprüfung lokal ausgeführt.
+
 ## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
 
 „Alle gelesen“ in der Benachrichtigungsglocke schließt das Fenster jetzt nach erfolgreichem Markieren; bei einem Fehler bleibt es für einen neuen Versuch offen.

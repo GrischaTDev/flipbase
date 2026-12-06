@@ -1570,6 +1570,75 @@ for (const width of [390, 1440])
 for (const width of [1440, 390]) {
   test.describe('Inseratbearbeitung', () => {
     test.use({ hasTouch: width === 390 });
+    test(`Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px @marketplace-preview`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' });
+      const listing = listingCurrentContentFixture();
+      const errors = await prepareListing(page, {
+        title: listing.content.title,
+        text: listing.content.description,
+        textState: 'loaded',
+        listingContent: listing.content,
+      });
+      await page.route('**/rest/v1/vinted_listing_categories?*', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: 582,
+              parent_id: null,
+              title: 'Trainingsanzüge',
+              path: '',
+              tree_observed_at: '2026-12-01T10:00:00Z',
+            },
+          ],
+        }),
+      );
+      const schema = {
+        ...listing.schema,
+        categoryId: 582,
+        fields: listing.schema.fields.map((group) =>
+          group.field === 'size'
+            ? {
+                ...group,
+                choices: [
+                  { id: 209, label: 'L', selected: false, disabled: false, sizeGroupId: 31 },
+                ],
+              }
+            : group,
+        ),
+      };
+      await page.route('**/rest/v1/vinted_listing_category_fields?*', (route) =>
+        route.fulfill({ json: [] }),
+      );
+      await page.route('**/rest/v1/vinted_category_field_snapshots?*', (route) =>
+        route.fulfill({
+          json: {
+            fields:
+              new URL(route.request().url()).searchParams.get('category_id') === 'eq.582'
+                ? schema
+                : listing.schema,
+          },
+        }),
+      );
+      await page.goto(detailPath);
+      const detail = page.locator('app-vinted-listing-detail');
+      const save = detail.getByRole('button', { name: 'Speichern', exact: true });
+      await expect(save).toBeDisabled();
+      await detail.getByRole('button', { name: 'Kategorie Fußballschuhe' }).click();
+      await page.getByRole('combobox', { name: 'Kategorie suchen' }).fill('Trainingsanzüge');
+      await page.getByRole('option', { name: /Trainingsanzüge/ }).click();
+      const size = detail.getByRole('combobox', { name: 'Größe', exact: true });
+      await expect(size).toHaveAccessibleDescription(/Größe/);
+      await expect(save).toBeDisabled();
+      await expect(detail.getByRole('button', { name: 'Blau entfernen' })).toBeVisible();
+      await size.click();
+      await detail.getByRole('option', { name: 'L', exact: true }).click();
+      await expect(size).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(save).toBeEnabled();
+      await checkPage(page, errors);
+    });
     test(`Bestehendes Inserat vollständig bearbeiten und nur nach Vinted-Bestätigung übernehmen bei ${width}px @marketplace-preview`, async ({
       page,
     }) => {

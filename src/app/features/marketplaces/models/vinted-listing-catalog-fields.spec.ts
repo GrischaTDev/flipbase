@@ -10,6 +10,7 @@ import {
   type VintedListingCatalogRows,
 } from './vinted-listing-catalog-fields';
 import { parseVintedListingCategoryFields } from './vinted-listing-category-fields';
+import { transferVintedListingExtraValues } from './vinted-listing-category-change';
 import { parseVintedListingChoices } from '../../../../../services/marketplace-worker/src/vinted-listing-contracts';
 import { resolveFlipbaseVintedListingContent } from '../../../../../services/marketplace-worker/src/vinted-listing-form-mapping';
 import {
@@ -282,9 +283,19 @@ describe('Zusatzfelder einer Vinted-Kategorie', () => {
   });
 
   it('meldet nur fehlende Pflichtfelder und übernimmt oder entfernt Angaben', () => {
+    const bookFields = vintedListingCatalogExtraFields({
+      ...skirtRows,
+      fields: [{ field_code: 'isbn', position: 0, option_ids: null, required: true }],
+    });
+    expect(vintedListingExtraFieldErrors(bookFields, { text_isbn: ' ' })).toEqual({
+      text_isbn: 'Ergänze bitte: ISBN.',
+    });
     const extras = vintedListingCatalogExtraFields(skirtRows);
     expect(vintedListingExtraFieldErrors(extras, {})).toEqual({
       skirt_length: 'Ergänze bitte: Rocklänge.',
+    });
+    expect(transferVintedListingExtraValues({ skirt_length: '999,649,392' }, extras)).toEqual({
+      skirt_length: '649',
     });
     expect(vintedListingExtraFieldErrors(extras, { skirt_length: '392' })).toEqual({});
     expect(

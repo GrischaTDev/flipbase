@@ -161,6 +161,7 @@ export type VintedListingExtraField =
       readonly key: string;
       readonly label: string;
       readonly unit: string;
+      readonly required?: boolean;
     };
 
 /** Felder, die die Masken bereits eigens führen. */
@@ -198,7 +199,13 @@ export function vintedListingCatalogExtraFields(
     const texts = textFields[row.field_code];
     if (texts) {
       for (const text of texts)
-        extras.push({ kind: 'text', key: 'text_' + text.name, label: text.label, unit: text.unit });
+        extras.push({
+          kind: 'text',
+          key: 'text_' + text.name,
+          label: text.label,
+          unit: text.unit,
+          ...(row.required ? { required: true } : {}),
+        });
       continue;
     }
     const available = rows.options
@@ -230,7 +237,7 @@ export function vintedListingExtraFieldErrors(
 ): Readonly<Record<string, string>> {
   return Object.fromEntries(
     extras
-      .filter((field) => field.kind === 'choice' && field.required && !attributes[field.key])
+      .filter((field) => field.required && !attributes[field.key]?.trim())
       .map((field) => [
         field.key,
         'Ergänze bitte: ' + field.label.replace(/\s*\(empfohlen\)$/, '') + '.',

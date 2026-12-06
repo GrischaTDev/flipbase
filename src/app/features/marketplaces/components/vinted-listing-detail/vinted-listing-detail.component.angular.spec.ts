@@ -182,6 +182,13 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
                   path: 'Modeaccessoires > Tücher & Schals',
                   isLeaf: true,
                 },
+                {
+                  id: 582,
+                  parentId: null,
+                  title: 'Trainingsanzüge',
+                  path: 'Herren > Sportartikel > Trainingsanzüge',
+                  isLeaf: true,
+                },
               ];
               categories.forEach(remember);
               return vintedListingCategorySource(categories);
@@ -373,7 +380,10 @@ describe('Reaktive Inseratdetails', () => {
       await settle();
       component.edit();
       if (action === 'Abbrechen') component.cancelEdit();
-      else await component.save();
+      else {
+        component.form.patchValue({ title: 'Neuer Titel', price: '12' });
+        await component.save();
+      }
 
       component.edit();
       await settle();
@@ -412,7 +422,7 @@ describe('Reaktive Inseratdetails', () => {
     await component.edit();
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
-    expect(component.canSave()).toBe(true);
+    expect(component.canSave()).toBe(false);
     expect(component.form.controls.description.value).toBe('Gespeichert');
     expect(component.form.controls.title.value).toBe('a');
   });
@@ -841,7 +851,7 @@ describe('Reaktive Inseratdetails', () => {
     store.cachedListingDescription.mockImplementation(() => null);
     await settle();
     component.edit();
-    expect(component.canSave()).toBe(true);
+    expect(component.canSave()).toBe(false);
     expect(store.readListingEdit).not.toHaveBeenCalled();
     component.form.patchValue({ title: 'Neu' });
     await component.save();
@@ -946,7 +956,7 @@ it('ergaenzt den Preis auch im nur teilweise lesbaren nativen Entwurf ohne neue 
   f.store.readListingContent.mockRejectedValueOnce(new Error('Unvollstaendig'));
   f.store.readListingEdit.mockResolvedValueOnce({ title: 'Entwurf', description: '', price: '' });
   await f.component.edit();
-  expect(f.component.canSave()).toBe(true);
+  expect(f.component.canSave()).toBe(false);
   f.component.form.controls.price.setValue('18,00');
   expect(f.component.form.controls.price.value).toBe('18,00');
   expect(f.store.saveListingContent).not.toHaveBeenCalled();
@@ -1009,14 +1019,27 @@ it('loads the selected selling category and saves its explicit target group agai
     categoryLabel: 'Tücher & Schals',
   });
   expect(component.form.controls.size.value).toBe('');
-  component.form.patchValue({
-    accessory_department: '576',
+  expect(component.fieldErrors()['accessory_department']).toContain('Zielgruppe');
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  expect(component.form.getRawValue()).toMatchObject({
     brand: '254956',
     condition: '2',
     package: '2',
-    color: 'Blau',
     material: 'Acryl',
   });
+  expect(component.form.controls.color.value.split(' · ').sort()).toEqual(['Blau', 'Gelb']);
+  component.form.controls.categoryId.setValue(String(listing.content.categoryId));
+  await settle();
+  expect(component.form.controls.size.value).not.toBe('');
+  expect(component.canSave()).toBe(false);
+  component.form.controls.categoryId.setValue('5555');
+  await settle();
+  component.form.patchValue({
+    accessory_department: '576',
+  });
+  expect(component.canSave()).toBe(true);
   await component.save();
   expect(store.saveListingContent).toHaveBeenCalledWith(
     account.connectionId,
@@ -1024,7 +1047,95 @@ it('loads the selected selling category and saves its explicit target group agai
     listing.content,
     expect.objectContaining({
       categoryId: 5555,
+      sizeId: null,
+      brandId: 254956,
+      packageSizeId: 2,
+      colorIds: [1, 2],
+      materialIds: [149],
       attributes: { accessory_department: '576', accessory_department_label: 'Damen' },
+    }),
+  );
+});
+
+it('übernimmt beim Wechsel von Windbreaker zu Trainingsanzügen passende Angaben bis in den Speicherauftrag', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = {
+    ...listing.content,
+    categoryId: 2551,
+    aiPhoto: true,
+    categoryLabel: 'Windbreaker',
+    brandId: 53,
+    brandLabel: 'Nike',
+    sizeId: 209,
+    sizeLabel: 'L',
+    colorIds: [3, 26],
+    colorLabels: ['Grau (alt)', 'Hellblau'],
+    attributes: { text_height: '62', text_shoulder_width: '46' },
+  };
+  const { component, store } = setup([
+    { ...entry('a', content.description), listingContent: content },
+  ]);
+  const extras = TestBed.inject(VintedCategoryFieldStore);
+  vi.spyOn(extras, 'extraFields').mockImplementation((id) =>
+    id === 582 ? [{ kind: 'text', key: 'text_height', label: 'Länge', unit: 'cm' }] : [],
+  );
+  const choice = (id: number | null, label: string, disabled = false) => ({
+    id,
+    label,
+    disabled,
+    selected: false,
+    sizeGroupId: null,
+  });
+  vi.mocked(TestBed.inject(VintedListingCategoryService).read).mockResolvedValue({
+    ...listing.schema,
+    categoryId: 582,
+    fields: listing.schema.fields.map((group) => {
+      if (group.field === 'brand') return { ...group, choices: [choice(null, 'Keine Marke')] };
+      if (group.field === 'size')
+        return { ...group, choices: [{ ...choice(209, 'L / 52'), sizeGroupId: 31 }] };
+      if (group.field === 'color')
+        return { ...group, choices: [choice(3, 'Grau'), choice(26, 'Hellblau', true)] };
+      return group;
+    }),
+  });
+  store.readListingContent.mockResolvedValue({ ...listing, content });
+  await settle();
+  component.edit();
+  await component.categorySource().search('Trainingsanzüge');
+  component.changeExtras({ text_height: '65' });
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.form.getRawValue()).toMatchObject({
+    brand: '53',
+    size: '209',
+    condition: '2',
+    package: '2',
+    color: 'Grau',
+    material: 'Acryl',
+  });
+  expect(component.extraAttributes()).toEqual({ text_height: '65' });
+  expect(component.canSave()).toBe(true);
+  component.form.controls.size.setValue('');
+  expect(component.fieldErrors()['size']).toContain('Größe');
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  component.form.controls.size.setValue('209');
+  await component.save();
+  await component.savingTask;
+  expect(store.saveListingContent).toHaveBeenCalledWith(
+    account.connectionId,
+    'a',
+    content,
+    expect.objectContaining({
+      categoryId: 582,
+      aiPhoto: true,
+      sizeId: 209,
+      brandId: 53,
+      conditionId: 2,
+      packageSizeId: 2,
+      colorIds: [3],
+      attributes: { text_height: '65' },
     }),
   );
 });
