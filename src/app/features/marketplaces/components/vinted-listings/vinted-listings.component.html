@@ -59,7 +59,7 @@
     <app-vinted-listings-table
       [rows]="tableRows()"
       [periodLabel]="statistics.periodLabel()"
-      [actionsTemplate]="listingActions"
+      [actionsTemplate]="listingActionsMenu"
     />
   } @else {
     <div
@@ -193,7 +193,7 @@
                 [ngTemplateOutletContext]="{ $implicit: entry, plan: row.plan }"
               />
             </div>
-            @if (hasListingActions(entry)) {
+            @if (hasListingActions(entry, row.plan)) {
               <app-button
                 class="sm:hidden"
                 [fullWidth]="true"
@@ -214,14 +214,43 @@
     </div>
   }
   <!-- Ein Satz Aktionen: als Symbolleiste in Karte und Tabelle, im Handy-Auswahlfenster beschriftet. -->
-  <ng-template #listingActions let-entry let-plan="plan" let-sheet="sheet">
+  <!-- Listenansicht: dieselben Aktionen beschriftet hinter einem Drei-Punkte-Menü je Zeile. -->
+  <ng-template #listingActionsMenu let-entry let-plan="plan">
+    @if (hasListingActions(entry, plan)) {
+      <app-table-action-menu [label]="'Aktionen für ' + entry.title">
+        <ng-container
+          [ngTemplateOutlet]="listingActions"
+          [ngTemplateOutletContext]="{ $implicit: entry, plan, sheet: true, menu: true }"
+        />
+      </app-table-action-menu>
+    }
+  </ng-template>
+  <ng-template #listingActions let-entry let-plan="plan" let-sheet="sheet" let-menu="menu">
+    @if (vintedItemUrl(entry, plan); as url) {
+      <app-button
+        [variant]="sheet ? 'list-row' : 'table-action'"
+        tone="neutral"
+        [size]="sheet ? 'md' : 'slim'"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
+        [fullWidth]="!!sheet"
+        [icon]="vintedIcon"
+        [iconOnly]="!sheet"
+        [href]="url"
+        target="_blank"
+        [title]="sheet ? '' : 'Auf Vinted ansehen'"
+        [ariaLabel]="sheet ? '' : entry.title + ' auf Vinted ansehen'"
+        (clicked)="closeMobileActions()"
+        >Auf Vinted ansehen</app-button
+      >
+    }
     @if (priceActionVisible(entry)) {
       <app-button
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
         [size]="sheet ? 'md' : 'slim'"
-        density="compact"
-        contentAlign="start"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
         [fullWidth]="!!sheet"
         [icon]="priceIcon"
         [disabled]="savingPrice() || actionsBlocked(entry) || !canChangePrice(entry)"
@@ -229,7 +258,13 @@
         [title]="sheet ? '' : 'Preis ändern'"
         [ariaLabel]="sheet ? '' : 'Preis für ' + entry.title + ' ändern'"
         ariaHaspopup="dialog"
-        (clicked)="sheet ? changePriceFromSheet(entry) : changePrice(entry, $event)"
+        (clicked)="
+          menu
+            ? changePriceFromMenu(entry, $event)
+            : sheet
+              ? changePriceFromSheet(entry)
+              : changePrice(entry, $event)
+        "
         >Preis ändern</app-button
       >
     }
@@ -238,8 +273,8 @@
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
         [size]="sheet ? 'md' : 'slim'"
-        density="compact"
-        contentAlign="start"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
         [fullWidth]="!!sheet"
         [icon]="favoriteDiscountIcon"
         [iconOnly]="!sheet"
@@ -256,8 +291,8 @@
           [variant]="sheet ? 'list-row' : 'table-action'"
           tone="neutral"
           [size]="sheet ? 'md' : 'slim'"
-          density="compact"
-          contentAlign="start"
+          [density]="sheet ? 'compact' : 'default'"
+          [contentAlign]="sheet ? 'start' : 'center'"
           [fullWidth]="!!sheet"
           [icon]="plan ? editIcon : relistIcon"
           [iconOnly]="!sheet"
@@ -281,8 +316,8 @@
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
         [size]="sheet ? 'md' : 'slim'"
-        density="compact"
-        contentAlign="start"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
         [fullWidth]="!!sheet"
         [icon]="templateIcon"
         [iconOnly]="!sheet"
@@ -297,8 +332,8 @@
           [variant]="sheet ? 'list-row' : 'table-action'"
           [tone]="sheet ? 'critical' : 'neutral'"
           [size]="sheet ? 'md' : 'slim'"
-          density="compact"
-          contentAlign="start"
+          [density]="sheet ? 'compact' : 'default'"
+          [contentAlign]="sheet ? 'start' : 'center'"
           [fullWidth]="!!sheet"
           [icon]="discardIcon"
           [iconOnly]="!sheet"
@@ -315,8 +350,8 @@
           [variant]="sheet ? 'list-row' : 'table-action'"
           [tone]="sheet ? 'critical' : 'neutral'"
           [size]="sheet ? 'md' : 'slim'"
-          density="compact"
-          contentAlign="start"
+          [density]="sheet ? 'compact' : 'default'"
+          [contentAlign]="sheet ? 'start' : 'center'"
           [fullWidth]="!!sheet"
           [icon]="deleteIcon"
           [iconOnly]="!sheet"

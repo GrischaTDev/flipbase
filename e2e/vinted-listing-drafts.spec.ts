@@ -1540,7 +1540,7 @@ for (const width of [1440, 390])
       await expect(page.getByRole('dialog', { name: 'Bilddetails', exact: true })).toHaveCount(0);
       const dialog = page.getByRole('dialog', { name: 'Bild für Vinted zuschneiden', exact: true });
       await expect(
-        dialog.getByRole('button', { name: 'Bild übernehmen', exact: true }),
+        dialog.getByRole('button', { name: 'Bild zuschneiden', exact: true }),
       ).toBeEnabled();
       const frame = dialog.locator('.ngx-ic-cropper');
       const rect = await frame.boundingBox();

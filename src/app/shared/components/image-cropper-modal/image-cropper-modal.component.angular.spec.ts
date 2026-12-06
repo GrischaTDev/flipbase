@@ -75,12 +75,10 @@ describe('ImageCropperModalComponent', () => {
     TestBed.tick();
     expect(component.imageFile()).toBe(file);
     component.imageCropped(cropEvent(new Blob(['crop'])));
-    component.rotation.set(90);
     initialFile.set(new File(['next'], 'next.webp', { type: 'image/webp' }));
     TestBed.tick();
     expect(component.imageFile()?.name).toBe('next.webp');
     expect(component.croppedBlob()).toBeNull();
-    expect(component.rotation()).toBe(0);
     expect(component.maintainAspectRatio()).toBe(true);
   });
 

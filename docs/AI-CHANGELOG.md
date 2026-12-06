@@ -22,6 +22,18 @@ Der nachgestellte Wechsel von „Windbreaker“ auf „Trainingsanzüge“ prüf
 
 Bei einer Kategorieänderung von „Windbreaker“ auf „Trainingsanzüge“ leerte die Bearbeiten-Maske die vorhandenen Merkmale und nahm den unvollständigen Auftrag an. Die lokale Prüfung mit den gespeicherten Angaben und den Auswahlfeldern der Zielkategorie meldete fehlende Marke, Größe, Zustand und Paketgröße. Der produktive Auftrag brach im Schritt „Merkmale wählen“ vor dem Speichern bei Vinted ab. Das Protokoll nennt kein einzelnes auslösendes Feld. Die Aktionsübersicht zeigt für den gespeicherten Fehlercode `provider_failed` nur „Fehlgeschlagen“. Zur Diagnose wurden die Meldung, der Auftrag und das Workerprotokoll gelesen und die Feldprüfung lokal ausgeführt.
 
+## 2026-12-06 - Juna - Kleiderschrank-Aktionen und Zuschnitt-Dialog nachgeschärft
+
+Der gemeinsame Zuschnitt-Dialog hat keine Knöpfe „90° drehen“ und „Anderes Bild wählen“ mehr; der Bestätigungsknopf heißt jetzt „Bild zuschneiden“. Ausschnitte tragen damit immer die Drehung 0. Die Ablagefläche für ein erstes Bild bleibt.
+
+Die Symbolknöpfe unter den Kacheln im Kleiderschrank waren seit dem Handy-Auswahlfenster linksbündig, weil dessen linksbündige Ausrichtung auch für die Symbolleiste galt. Sie gilt jetzt nur noch im Auswahlfenster. In der Listenansicht liegen die Aktionen beschriftet hinter einem Drei-Punkte-Menü je Zeile (gemeinsames Aktionsmenü). Neu ist „Auf Vinted ansehen“: Der Link öffnet `vinted.de/items/<Artikelnummer>` in einem neuen Tab, auch für Mitglieder ohne Verwaltungsrecht; Entwürfe und geplante Relistings haben keinen.
+
+Zum Vinted-Hinweis „gefragt“ gibt es keine offizielle Schwelle; Nutzerberichte deuten auf Nachfrage in der Kategorie statt auf Favoriten des einzelnen Artikels. Ein eigenes Kennzeichen ist deshalb nicht gebaut.
+
+Der eBay-Smoke-Test erwartete nach „Gelesen“ noch die offene Glocke; seit „Alle gelesen“ das Fenster schließt, öffnet er sie zum Leeren neu (dieser Test lief im PR der Glockenänderung nicht mit).
+
+Geprüft: Vitest für Zuschnitt-Dialog, Medieneditor, Bearbeiten-Seite und Kleiderschrank; Chromium-Browsertests für Vinted-Inserate, Favoriten, Entwürfe und den Produkteditor gegen die lokale Supabase (115 bestanden), einschließlich Position des Drei-Punkte-Menüs.
+
 ## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
 
 „Alle gelesen“ in der Benachrichtigungsglocke schließt das Fenster jetzt nach erfolgreichem Markieren; bei einem Fehler bleibt es für einen neuen Versuch offen.

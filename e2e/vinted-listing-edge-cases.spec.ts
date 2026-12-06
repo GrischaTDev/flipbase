@@ -715,7 +715,10 @@ function relistAction(title: string) {
   return { name: `${title} relisten`, label: 'Relisten' };
 }
 
-/** Löst eine Inseratsaktion aus; unter 640 px liegt sie im Aktionsfenster der Kachel. */
+/**
+ * Löst eine Inseratsaktion aus. In der Liste liegt sie im Drei-Punkte-Menü der Zeile,
+ * im Raster unter 640 px im Aktionsfenster der Kachel.
+ */
 async function runListingAction(
   page: Page,
   title: string,
@@ -723,6 +726,15 @@ async function runListingAction(
   tap = false,
 ) {
   const press = (target: Locator) => (tap ? target.tap() : target.click());
+  const table = page.locator('app-vinted-listings-table');
+  if (await table.count()) {
+    await press(table.getByRole('button', { name: `Aktionen für ${title}`, exact: true }));
+    return press(
+      table
+        .getByRole('dialog', { name: `Aktionen für ${title}` })
+        .getByRole('button', { name: action.label, exact: true }),
+    );
+  }
   if ((page.viewportSize()?.width ?? 1280) >= 640)
     return press(page.getByRole('button', { name: action.name, exact: true }));
   await press(page.getByRole('button', { name: `Aktionen für ${title}`, exact: true }));
@@ -1471,13 +1483,19 @@ for (const width of [390, 1440])
           'Preis',
           'Aktionen',
         ]);
+        // In der Liste liegen die Aktionen beschriftet hinter dem Drei-Punkte-Menü der Zeile.
+        const listMenu = wardrobe
+          .locator('[data-listing-row] td')
+          .last()
+          .getByRole('button', { name: 'Aktionen für Jacke für Preisänderung', exact: true });
+        await listMenu.click();
+        const listMenuPanel = wardrobe.getByRole('dialog', {
+          name: 'Aktionen für Jacke für Preisänderung',
+        });
         await expect(
-          wardrobe
-            .locator('[data-listing-row] td')
-            .last()
-            .getByRole('button', { name: 'Preis für Jacke für Preisänderung ändern', exact: true }),
-        ).toBeVisible();
-        await quickPrice.click();
+          listMenuPanel.getByRole('link', { name: 'Auf Vinted ansehen', exact: true }),
+        ).toHaveAttribute('href', /^https:\/\/www\.vinted\.de\/items\//);
+        await listMenuPanel.getByRole('button', { name: 'Preis ändern', exact: true }).click();
         await input.fill('22');
         await input.press('Enter');
         await expect(dialog).not.toBeVisible();
@@ -1908,8 +1926,8 @@ for (const width of [1440, 390]) {
       await photos.getByRole('button', { name: 'Foto 1 zuschneiden', exact: true }).click();
       const cropper = page.getByRole('dialog', { name: 'Bild für Vinted zuschneiden' });
       await expect(cropper).toBeVisible();
-      await cropper.getByRole('button', { name: '90° drehen' }).click();
-      await cropper.getByRole('button', { name: 'Bild übernehmen' }).click();
+      // Das quadratische Foto wird auf das Vinted-Format 2:3 zugeschnitten.
+      await cropper.getByRole('button', { name: 'Bild zuschneiden' }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(photos.locator('li img').first()).toHaveAttribute('src', /^data:image\//);
       expect(cropReads).toEqual([
@@ -1972,9 +1990,9 @@ for (const width of [1440, 390]) {
             [listingCurrentContentFixture().photoUrls[1]!]: {
               x: expect.any(Number),
               y: expect.any(Number),
-              width: expect.any(Number),
-              height: expect.any(Number),
-              rotation: 90,
+              width: expect.closeTo(2 / 3, 1),
+              height: expect.closeTo(1, 1),
+              rotation: 0,
             },
           },
         },
@@ -2146,7 +2164,7 @@ for (const width of [390, 1440])
         await screenshot(page, `vinted-wardrobe-grid-${width}-${theme}`, wardrobe);
         await wardrobe.getByRole('button', { name: 'Listenansicht', exact: true }).click();
         const sourceActions = wardrobe.locator('[data-listing-row] td').last();
-        await expect(sourceActions.getByRole('button')).toHaveCount(4);
+        await expect(sourceActions.getByRole('button')).toHaveCount(1);
         const listActionsBefore = await sourceActions
           .locator('[data-listing-actions]')
           .boundingBox();
@@ -2159,8 +2177,27 @@ for (const width of [390, 1440])
             actionBounds!.x + actionBounds!.width,
           );
         }
-        await screenshot(page, `vinted-wardrobe-actions-${width}-${theme}`, wardrobe);
-        await wardrobe.getByRole('button', { name: 'Meine Schuhe relisten', exact: true }).click();
+        const listMenuTrigger = sourceActions.getByRole('button', {
+          name: 'Aktionen für Meine Schuhe',
+          exact: true,
+        });
+        await listMenuTrigger.click();
+        // Das Menü öffnet direkt unter seinem Knopf und bleibt im Bildschirm.
+        const triggerBox = (await listMenuTrigger.boundingBox())!;
+        const listMenuBox = () =>
+          wardrobe.getByRole('dialog', { name: 'Aktionen für Meine Schuhe' }).boundingBox();
+        await expect
+          .poll(async () => (await listMenuBox())!.y)
+          .toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
+        const openedMenu = (await listMenuBox())!;
+        expect(openedMenu.x + openedMenu.width).toBeLessThanOrEqual(
+          triggerBox.x + triggerBox.width + 1,
+        );
+        await screenshot(page, `vinted-wardrobe-actions-${width}-${theme}`);
+        await wardrobe
+          .getByRole('dialog', { name: 'Aktionen für Meine Schuhe' })
+          .getByRole('button', { name: 'Relisten', exact: true })
+          .click();
         const editor = page.locator('app-vinted-listing-editor');
         const aiPhoto = editor.getByRole('checkbox', {
           name: 'Meine Fotos wurden mit KI erstellt oder verändert',
@@ -2214,9 +2251,22 @@ for (const width of [390, 1440])
         await expect.poll(() => providerReads).toBe(1);
         await expect(editor).toHaveCount(0);
         await expect(page.locator('[data-action-overview-spinner]')).toBeVisible();
-        await expect(sourceActions.getByRole('button')).toHaveCount(4);
-        for (const button of await sourceActions.getByRole('button').all())
+        await expect(sourceActions.getByRole('button')).toHaveCount(1);
+        const sourceMenu = sourceActions.getByRole('button', {
+          name: 'Aktionen für Meine Schuhe',
+          exact: true,
+        });
+        await sourceMenu.click();
+        const sourceMenuPanel = wardrobe.getByRole('dialog', { name: 'Aktionen für Meine Schuhe' });
+        // Ansehen bei Vinted bleibt möglich, alle Änderungen sind während der Vorbereitung gesperrt.
+        await expect(
+          sourceMenuPanel.getByRole('link', { name: 'Auf Vinted ansehen' }),
+        ).toBeVisible();
+        await expect(sourceMenuPanel.getByRole('button')).toHaveCount(4);
+        for (const button of await sourceMenuPanel.getByRole('button').all())
           await expect(button).toBeDisabled();
+        await page.keyboard.press('Escape');
+        await expect(sourceMenuPanel).toBeHidden();
         const preparingActions = await sourceActions
           .locator('[data-listing-actions]')
           .boundingBox();
@@ -2228,7 +2278,8 @@ for (const width of [390, 1440])
         await expect(page.locator('[data-action-overview-error]')).toBeVisible();
         await expect(page.locator('[data-action-overview-spinner]')).toHaveCount(0);
         providerAvailable = true;
-        await wardrobe.getByRole('button', { name: 'Meine Schuhe relisten', exact: true }).click();
+        await sourceMenu.click();
+        await sourceMenuPanel.getByRole('button', { name: 'Relisten', exact: true }).click();
         await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
           'Meine Schuhe',
         );
@@ -2280,12 +2331,10 @@ for (const width of [390, 1440])
         await expect(editor).toHaveCount(0);
         await expect(page.getByRole('dialog', { name: 'Entwurf verlassen?' })).toHaveCount(0);
         const readsBeforeTemplate = { providerReads, originalPhotoReads };
-        await wardrobe
-          .getByRole('button', {
-            name: 'Meine Schuhe als Vorlage für neues Inserat verwenden',
-            exact: true,
-          })
-          .click();
+        await runListingAction(page, 'Meine Schuhe', {
+          name: 'Meine Schuhe als Vorlage für neues Inserat verwenden',
+          label: 'Als Vorlage verwenden',
+        });
         await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings\/new\?.*templateListingId=/);
         await expect(
           editor.getByRole('heading', { name: 'Inserat erstellen', exact: true }),
@@ -2634,24 +2683,24 @@ for (const width of [390, 1440])
             exact: true,
           }),
         ).toHaveCount(0);
-        await plan
-          .getByRole('button', {
-            name: `Planung für ${listing.content.title} bearbeiten`,
-            exact: true,
-          })
-          .click();
+        // In der Liste liegt „Planung bearbeiten“ im Drei-Punkte-Menü der Planungszeile.
+        const editPlanFromList = async () => {
+          await plan
+            .getByRole('button', { name: `Aktionen für ${listing.content.title}`, exact: true })
+            .click();
+          await plan
+            .getByRole('dialog', { name: `Aktionen für ${listing.content.title}` })
+            .getByRole('button', { name: 'Planung bearbeiten', exact: true })
+            .click();
+        };
+        await editPlanFromList();
         await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
           listing.content.title,
         );
         await page.keyboard.press('Escape');
         await expect(editor).toHaveCount(0);
         expect(edits).toEqual([true, false]);
-        await plan
-          .getByRole('button', {
-            name: `Planung für ${listing.content.title} bearbeiten`,
-            exact: true,
-          })
-          .click();
+        await editPlanFromList();
         await editor
           .getByRole('textbox', { name: 'Titel', exact: true })
           .fill('Neu geprüfte Schuhe');
@@ -2734,7 +2783,7 @@ for (const width of [390, 1440])
         ).toHaveCount(0);
         releaseImport();
         await expect(
-          wardrobe.getByRole('button', { name: 'Neu veröffentlicht relisten', exact: true }),
+          wardrobe.getByRole('button', { name: 'Aktionen für Neu veröffentlicht', exact: true }),
         ).toBeVisible();
         await expect(plan).toHaveCount(0);
         await checkPage(page, errors);

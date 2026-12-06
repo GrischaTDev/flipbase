@@ -75,7 +75,6 @@ export class ImageCropperModalComponent {
   private readonly sourceSize = signal<{ width: number; height: number } | null>(null);
   private readonly crop = signal<ImageCrop | null>(null);
   readonly croppedBlob = signal<Blob | null>(null);
-  readonly rotation = signal(0);
   readonly isProcessing = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly sourceVersion = signal(0);
@@ -131,7 +130,7 @@ export class ImageCropperModalComponent {
           y: event.imagePosition.y1 / size.height,
           width: (event.imagePosition.x2 - event.imagePosition.x1) / size.width,
           height: (event.imagePosition.y2 - event.imagePosition.y1) / size.height,
-          rotation: this.rotation() as ImageCrop['rotation'],
+          rotation: 0,
         });
     }
   }
@@ -149,12 +148,6 @@ export class ImageCropperModalComponent {
     this.errorMessage.set(
       'Das Bild konnte nicht geladen werden. Bitte wähle eine andere Bilddatei.',
     );
-  }
-
-  rotateClockwise(): void {
-    if (this.isProcessing()) return;
-    this.croppedBlob.set(null);
-    this.rotation.update((rotation) => (rotation + 90) % 360);
   }
 
   close(): void {
@@ -213,7 +206,6 @@ export class ImageCropperModalComponent {
     this.releaseLoadedImages();
     this.sourceVersion.update((version) => version + 1);
     const version = this.sourceVersion();
-    this.rotation.set(0);
     this.crop.set(null);
     this.sourceSize.set(null);
     this.croppedBlob.set(null);

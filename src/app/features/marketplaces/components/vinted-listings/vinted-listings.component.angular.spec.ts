@@ -13,7 +13,10 @@ import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
-import { VintedRelistingPlanStore } from '../../services/vinted-relisting-plan.store';
+import {
+  VintedRelistingPlanStore,
+  type VintedRelistingPlan,
+} from '../../services/vinted-relisting-plan.store';
 import { VintedListingsComponent } from './vinted-listings.component';
 import { VintedListingActionOverviewComponent } from '../vinted-listing-action-overview/vinted-listing-action-overview.component';
 import { VintedActionOverviewHeaderStore } from '../../services/vinted-action-overview-header.store';
@@ -1444,8 +1447,17 @@ it('sammelt die Kachelaktionen auf dem Handy in einem Auswahlfenster', () => {
   component.changePriceFromSheet(entry);
   expect(component.mobileActions()).toBeNull();
   expect(component.priceEntry()).toBe(entry);
+  const menu = document.createElement('app-table-action-menu');
+  menu.appendChild(document.createElement('button'));
+  const menuItem = menu.appendChild(document.createElement('div'));
+  component.changePriceFromMenu(entry, { target: menuItem } as unknown as MouseEvent);
+  expect(component.priceEntry()).toBe(entry);
+  // Ansehen bei Vinted bleibt auch ohne Verwaltungsrecht; Entwürfe und Planungen haben keine Seite.
   store.canManage.set(false);
-  expect(component.hasListingActions(entry)).toBe(false);
+  expect(component.vintedItemUrl(entry)).toBe('https://www.vinted.de/items/9002');
+  expect(component.hasListingActions(entry)).toBe(true);
+  expect(component.hasListingActions({ ...entry, publicationState: 'draft' })).toBe(false);
+  expect(component.vintedItemUrl(entry, {} as VintedRelistingPlan)).toBeNull();
 });
 
 it('lässt den Kleiderschrank ohne aktive Relisting-Pläne im 5-Sekunden-Takt unverändert', async () => {
