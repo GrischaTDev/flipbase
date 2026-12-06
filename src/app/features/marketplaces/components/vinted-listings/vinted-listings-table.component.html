@@ -21,7 +21,7 @@
         <col class="w-20" />
         <col class="w-20" />
         <col class="w-24" />
-        <col class="w-48" />
+        <col class="w-20" />
       </colgroup>
       <thead class="bg-fb-subtle text-left text-xs text-fb-text-secondary">
         <tr>
@@ -58,51 +58,58 @@
                 [attr.aria-disabled]="row.plan || row.running ? 'true' : null"
                 [attr.tabindex]="row.plan || row.running ? -1 : null"
                 class="flex min-w-0 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-fb-primary"
-                ><app-product-thumbnail [src]="entry.imageUrl" alt="" size="md" fit="cover" />
-                <div class="min-w-0">
+                ><app-product-thumbnail [src]="entry.imageUrl" alt="" size="sm" fit="cover" />
+                <div class="min-w-0 flex-1">
                   <span class="sr-only">Inserat </span>
                   <h2
-                    class="truncate text-sm font-semibold text-fb-text-primary"
+                    class="truncate text-sm font-semibold leading-5 text-fb-text-primary"
                     [attr.title]="entry.title"
                   >
                     {{ entry.title }}
                   </h2>
                   <span class="sr-only"> öffnen</span>
-                  @if (row.accountLabel) {
-                    <app-badge tone="neutral" class="mt-1 max-w-full [overflow-wrap:anywhere]">
-                      {{ row.accountLabel }}
-                    </app-badge>
-                  }
-                  <p
-                    [attr.role]="row.running || row.plan ? 'status' : null"
-                    class="mt-1 flex min-h-5 min-w-0 items-center gap-2 text-xs leading-5 text-fb-text-secondary"
+                  <!-- Zweite Zeile: Konto, Status und Artikelangaben nebeneinander statt untereinander. -->
+                  <div
+                    class="flex min-h-5 min-w-0 items-center gap-1.5 text-xs leading-5 text-fb-text-secondary"
                   >
-                    @if (row.running) {
-                      <app-loading-indicator />
+                    @if (row.accountLabel) {
+                      <app-badge
+                        tone="neutral"
+                        class="min-w-0 max-w-40 shrink-0 truncate"
+                        [attr.title]="row.accountLabel"
+                        >{{ row.accountLabel }}</app-badge
+                      >
                     }
-                    <span class="truncate">{{
-                      row.running || row.plan
-                        ? row.runningLabel
-                        : (entry.brand ?? '') + ' ' + (entry.size ?? '')
-                    }}</span>
-                  </p>
-                  <div class="mt-1 flex flex-wrap gap-1">
                     @if (publicationBadge(entry.publicationState); as badge) {
                       <app-badge
+                        class="shrink-0"
                         [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
                         [tone]="badge.tone"
                         >{{ badge.label }}</app-badge
                       >
                     }
                     @if (entry.promoted) {
-                      <app-badge tone="info">Gepusht</app-badge>
+                      <app-badge class="shrink-0" tone="info">Gepusht</app-badge>
                     }
-                    @if (entry.status) {
-                      <span
-                        class="truncate text-xs text-fb-text-secondary"
-                        [attr.title]="'Zustand: ' + entry.status"
-                        >{{ entry.status }}</span
-                      >
+                    @if (row.running || row.plan) {
+                      <span role="status" class="flex min-w-0 items-center gap-2">
+                        @if (row.running) {
+                          <app-loading-indicator />
+                        }
+                        <span class="truncate">{{ row.runningLabel }}</span>
+                      </span>
+                    } @else {
+                      @if (listingDetails(entry); as details) {
+                        <span class="truncate" [attr.title]="details">{{ details }}</span>
+                      }
+                      @if (entry.status) {
+                        @if (listingDetails(entry)) {
+                          <span aria-hidden="true">·</span>
+                        }
+                        <span class="shrink-0" [attr.title]="'Zustand: ' + entry.status">{{
+                          entry.status
+                        }}</span>
+                      }
                     }
                   </div>
                 </div></a
@@ -154,7 +161,10 @@
                 }}
               }
             </td>
-            <td class="sticky right-0 bg-fb-surface px-3 py-2">
+            <!-- Die feste Aktionszelle deckt beim Scrollen ab und übernimmt dafür Streifen und Hover der Zeile. -->
+            <td
+              class="sticky right-0 bg-fb-surface px-3 py-2 in-[tr:nth-child(odd):hover]:bg-fb-surface-hover in-[tr:nth-child(even)]:bg-[linear-gradient(var(--fb-table-alternate),var(--fb-table-alternate))]"
+            >
               <div class="flex flex-wrap items-center justify-end gap-1" data-listing-actions>
                 <ng-container
                   [ngTemplateOutlet]="actionsTemplate()"
