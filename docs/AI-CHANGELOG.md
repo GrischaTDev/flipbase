@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-06 - Juna - Gesperrte Vinted-Inserate nachgeschärft und Cloud-IP nach Sperre vor Wiederverwendung geschützt
+
+Im Kleiderschrank werden Inserate eines bei Vinted gesperrten Kontos (`account_banned = true`) jetzt in Kachel- und Listenansicht klar als nicht bearbeitbar hervorgehoben:
+
+- **Kleiderschrank-UI:** Konto-Badge und Status-/Sperr-Badge liegen in der Kachelansicht in einem gemeinsamen Flex-Container (`flex flex-wrap items-center gap-1.5`) ohne gegeneinander versetzte Abstände. Kacheln und Tabellenzeilen gesperrter Konten sind abgeblendet (`opacity-60`), nicht mehr anklickbar (`routerLink = null`, `aria-disabled="true"`), tragen den Hinweis „Gehört zu einem gesperrten Konto“ und bieten ausschließlich noch „Als Vorlage verwenden“ („Relisten“ und „Auf Vinted ansehen“ entfallen).
+- **Cloud-IP-Schutz & Kostenhinweis:** `public.marketplace_cloud_ips` führt die neue Spalte `retired_after_ban_at`. Sobald ein Cloud-Konto als gesperrt markiert wird (sowie rückwirkend für bereits gesperrte Cloud-Konten), wird die zugehörige IP vorgemerkt, bleibt für das laufende Konto (Postfach, Geldbeutel, Statusabruf) aber nutzbar. Nach Freigabe durch Wechsel auf Lokal oder Entfernen deaktiviert `marketplace_cloud_setup_update(..., 'cleanup')` die IP; `marketplace_cloud_setup_begin` und `marketplace_cloud_ip_purchase` schließen sie dauerhaft von Neuvergaben aus und blockieren Cloud-Wechsel für gesperrte lokale Konten, sodass die IP bei IPRoyal ohne Verlängerung ausläuft. Kontokarten, Kontoeinstellungen, Arbeitsbereich und der Wechsel-Dialog auf Lokal weisen entsprechend auf laufende Cloud-IP-Kosten und die fehlende Wiederverwendung hin.
+
+Geprüft: `npm run preflight` (Migrationsumfang, SQL-Paket mit 363 Migrationen, `lockfile:check`, `format:check`, `lint`, `typecheck`, `test:audit`, 5 Skriptverträge, Testorchestrierung, 1 Node- und 6 Angular-Testdateien mit 172/172 Tests einschließlich neuer DOM-Prüfungen für Kachel-/Listenansicht und Kontokarte sowie Produktionsbau einschließlich Angular-Vorlagen). Datenbank-pgTAP (`supabase/tests/marketplace-account-ban.test.sql`) und Browserprüfungen stehen regulär bis zur CI aus.
+
 ## 2026-12-06 - Juna - Neues Vinted-Konto über die eigene Cloud-IP registrieren
 
 Wer noch kein Vinted-Konto hat oder zum Beispiel das Konto eines Familienmitglieds mitverwalten will, kann es jetzt in Flipbase anlegen. Neben „Konto hinzufügen“ steht „Neues Konto registrieren“ (nur mit Cloud-Einrichtung). Der Dialog prüft und reserviert zuerst wie beim Cloudwechsel eine freie Cloud-IP oder bucht sie im Rahmen der vorhandenen Grenzen nach. Danach gibt die Person Mitgliedsname, E-Mail und Passwort ein und bestätigt selbst Vinted-AGB, Datenschutzhinweise und Mindestalter.

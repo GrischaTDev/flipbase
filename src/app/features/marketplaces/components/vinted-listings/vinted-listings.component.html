@@ -79,19 +79,20 @@
         >
           <a
             [routerLink]="
-              row.plan || row.running
+              row.plan || row.running || row.accountBanned
                 ? null
                 : ['/marketplaces/vinted/listings', entry.connectionId, entry.id]
             "
-            [attr.aria-disabled]="row.plan || row.running ? 'true' : null"
-            [attr.tabindex]="row.plan || row.running ? -1 : null"
+            [attr.aria-disabled]="row.plan || row.running || row.accountBanned ? 'true' : null"
+            [attr.tabindex]="row.plan || row.running || row.accountBanned ? -1 : null"
             class="block min-w-0 flex-1 rounded-t-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-primary"
+            [class.cursor-default]="row.accountBanned"
           >
             <div class="relative overflow-hidden">
               <!-- Nur Inhalt abblenden; der Statusbalken bleibt kräftig lesbar. -->
               <app-product-thumbnail
                 class="block w-full"
-                [class.opacity-60]="row.running || !!row.plan"
+                [class.opacity-60]="row.running || !!row.plan || row.accountBanned"
                 [src]="entry.imageUrl"
                 alt=""
                 size="listing"
@@ -109,7 +110,12 @@
                 />
               }
             </div>
-            <div class="p-3" [class.opacity-60]="!row.accountLabel && (row.running || !!row.plan)">
+            <div
+              class="p-3"
+              [class.opacity-60]="
+                row.accountBanned || (!row.accountLabel && (row.running || !!row.plan))
+              "
+            >
               <span class="sr-only">Inserat </span>
               <h2
                 class="truncate text-sm font-semibold text-fb-text-primary"
@@ -117,26 +123,37 @@
               >
                 {{ entry.title }}
               </h2>
-              <span class="sr-only"> öffnen</span>
-              @if (row.accountLabel) {
-                <app-badge tone="neutral" class="mt-1 max-w-full [overflow-wrap:anywhere]">
-                  {{ row.accountLabel }}
-                </app-badge>
+              @if (!row.accountBanned) {
+                <span class="sr-only"> öffnen</span>
+              }
+              @if (
+                row.accountLabel || row.accountBanned || publicationBadge(entry.publicationState)
+              ) {
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  @if (row.accountLabel) {
+                    <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
+                      {{ row.accountLabel }}
+                    </app-badge>
+                  }
+                  @if (row.accountBanned) {
+                    <app-badge
+                      [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
+                      tone="critical"
+                      >Konto gesperrt</app-badge
+                    >
+                  } @else if (publicationBadge(entry.publicationState); as badge) {
+                    <app-badge
+                      [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
+                      [tone]="badge.tone"
+                      >{{ badge.label }}</app-badge
+                    >
+                  }
+                </div>
               }
               @if (row.accountBanned) {
-                <app-badge
-                  class="mt-2"
-                  [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
-                  tone="critical"
-                  >Konto gesperrt</app-badge
-                >
-              } @else if (publicationBadge(entry.publicationState); as badge) {
-                <app-badge
-                  class="mt-2"
-                  [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
-                  [tone]="badge.tone"
-                  >{{ badge.label }}</app-badge
-                >
+                <p class="mt-1.5 text-xs text-fb-text-secondary">
+                  Gehört zu einem gesperrten Konto
+                </p>
               }
               <div class="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
                 @if (entry.brand || entry.size) {

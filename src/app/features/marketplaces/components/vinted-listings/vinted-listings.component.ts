@@ -180,13 +180,7 @@ export class VintedListingsComponent {
     );
   }
   relistActionVisible(entry: MarketplaceEntry, plan?: VintedRelistingPlan): boolean {
-    if (this.actionsVisible(entry)) return !!plan || entry.publicationState === 'active';
-    return (
-      !plan &&
-      entry.publicationState === 'active' &&
-      !!entry.externalId &&
-      this.canReuseBannedEntry(entry)
-    );
+    return this.actionsVisible(entry) && (!!plan || entry.publicationState === 'active');
   }
   templateActionVisible(entry: MarketplaceEntry): boolean {
     return this.actionsVisible(entry) || (!!entry.externalId && this.canReuseBannedEntry(entry));
@@ -696,9 +690,12 @@ export class VintedListingsComponent {
     void this.accountList.refresh();
   }
 
-  /** Öffentliche Vinted-Seite eines bestehenden Inserats; Entwürfe und Planungen haben keine. */
+  /** Öffentliche Vinted-Seite eines bestehenden Inserats; Entwürfe, Planungen und gesperrte Konten haben keine. */
   vintedItemUrl(entry: MarketplaceEntry, plan?: VintedRelistingPlan): string | null {
-    return entry.externalId && !plan && entry.publicationState !== 'draft'
+    return entry.externalId &&
+      !plan &&
+      entry.publicationState !== 'draft' &&
+      !this.isAccountBanned(entry.connectionId)
       ? 'https://www.vinted.de/items/' + encodeURIComponent(entry.externalId)
       : null;
   }
