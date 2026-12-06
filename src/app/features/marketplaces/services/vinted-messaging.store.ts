@@ -74,7 +74,7 @@ export class VintedMessagingStore {
   );
   private canDispatch(): boolean {
     const account = this.accounts.selectedConnection();
-    if (account?.status !== 'connected') return false;
+    if (account?.status !== 'connected' || account.accountBanned) return false;
     return account.executionMode === 'cloud'
       ? typeof account.externalAccountId === 'string' &&
           /^[1-9][0-9]{0,31}$/.test(account.externalAccountId)

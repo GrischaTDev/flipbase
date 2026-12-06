@@ -443,6 +443,29 @@
               Veröffentlichung
             </h3>
             <div class="space-y-4">
+              @if (!plannedJob()) {
+                <div class="space-y-1.5">
+                  <app-custom-select
+                    triggerId="vinted-relist-account"
+                    label="Zielkonto"
+                    ariaLabel="Zielkonto für dieses Relisting"
+                    [requiredIndicator]="true"
+                    [options]="relistAccountOptions()"
+                    [error]="
+                      publicationAttempted() || selectedAccount()?.accountBanned
+                        ? accountIssue()
+                        : null
+                    "
+                    formControlName="connectionId"
+                  />
+                  @if (relistingOnDifferentAccount()) {
+                    <p class="text-xs text-fb-text-secondary">
+                      Wird als neues Inserat auf dem gewählten Zielkonto veröffentlicht. Das
+                      bisherige Inserat bleibt auf seinem ursprünglichen Konto unverändert.
+                    </p>
+                  }
+                </div>
+              }
               <app-custom-select
                 label="Veröffentlichungszeitpunkt"
                 ariaLabel="Veröffentlichungszeitpunkt"
@@ -638,11 +661,17 @@
                   [requiredIndicator]="true"
                   data-publication-field="account"
                   ariaLabel="Zielkonto für diesen Entwurf"
-                  [error]="publicationAttempted() ? accountIssue() : null"
+                  [error]="
+                    publicationAttempted() || selectedAccount()?.accountBanned
+                      ? accountIssue()
+                      : null
+                  "
                   [options]="accountOptions()"
                   formControlName="connectionId"
                 />
-                @if (publicationAttempted() && accountIssue()) {
+                @if (
+                  (publicationAttempted() || selectedAccount()?.accountBanned) && accountIssue()
+                ) {
                   <app-button variant="secondary" link="/marketplaces/vinted/accounts"
                     >Vinted-Konten verwalten</app-button
                   >

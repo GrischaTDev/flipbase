@@ -20,11 +20,16 @@ export interface LocalExtensionEntry {
   readonly sortAt: string;
   readonly body: Readonly<Record<string, unknown>>;
 }
+export interface LocalExtensionAccountBan {
+  readonly banned: boolean;
+  readonly banDate: string | null;
+}
 export interface LocalExtensionSnapshot {
   readonly identity: { readonly id: string; readonly username: string };
   readonly observedAt: string;
   readonly entries: readonly LocalExtensionEntry[];
   readonly publicationsComplete: boolean;
+  readonly accountBan?: LocalExtensionAccountBan;
 }
 export type LocalSourceDetailsRequest = {
   readonly workspaceId: string;
@@ -690,9 +695,16 @@ export function parseLocalExtensionRequest(input: unknown): LocalExtensionReques
   )
     return null;
   const snapshot = input['snapshot'];
+  const validAccountBan = (value: unknown): boolean => {
+    if (value === undefined) return true;
+    if (!record(value) || !keys(value, ['banned', 'banDate'])) return false;
+    if (typeof value['banned'] !== 'boolean') return false;
+    if (value['banDate'] === null) return true;
+    return value['banned'] === true && date(value['banDate']);
+  };
   if (
     !record(snapshot) ||
-    !keys(snapshot, ['identity', 'observedAt', 'entries', 'publicationsComplete']) ||
+    !keys(snapshot, ['identity', 'observedAt', 'entries', 'publicationsComplete', 'accountBan']) ||
     !record(snapshot['identity']) ||
     !keys(snapshot['identity'], ['id', 'username']) ||
     typeof snapshot['identity']['id'] !== 'string' ||
@@ -701,6 +713,7 @@ export function parseLocalExtensionRequest(input: unknown): LocalExtensionReques
     !snapshot['identity']['username'] ||
     !date(snapshot['observedAt']) ||
     typeof snapshot['publicationsComplete'] !== 'boolean' ||
+    !validAccountBan(snapshot['accountBan']) ||
     !Array.isArray(snapshot['entries']) ||
     snapshot['entries'].length > 501
   )

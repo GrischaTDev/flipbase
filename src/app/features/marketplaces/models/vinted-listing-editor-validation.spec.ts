@@ -112,6 +112,7 @@ describe('Frühe Vinted-Veröffentlichungsprüfung', () => {
     [{ status: 'needs_login' }, 'erneut an'],
     [{ status: 'disconnected' }, 'erneut an'],
     [{ status: 'blocked' }, 'gesperrt'],
+    [{ accountBanned: true }, 'bei Vinted gesperrt'],
     [{ externalAccountId: null }, 'Kontoidentität'],
     [{ workspaceId: 'foreign' }, 'Arbeitsbereich'],
     [{ marketplace: 'ebay' }, 'Vinted-Konto'],

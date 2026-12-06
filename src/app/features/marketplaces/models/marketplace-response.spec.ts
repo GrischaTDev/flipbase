@@ -397,4 +397,45 @@ describe('Marktplatz-Antworten', () => {
       expect(result.profile?.feedbacks?.[0].isAutomatic).toBeNull();
     }
   });
+
+  it('übernimmt den Vinted-Sperrstatus der Verbindung und prüft ungültige Werte', () => {
+    const base = createMarketplaceFixtures().connections[0];
+    const banned = parseMarketplaceConnections(
+      {
+        canManage: true,
+        connections: [
+          {
+            ...base,
+            accountBanned: true,
+            accountBannedAt: '2026-12-06T13:00:00.000Z',
+            accountBanUntil: null,
+          },
+        ],
+      },
+      base.workspaceId,
+    ).connections[0];
+    expect(banned.accountBanned).toBe(true);
+    expect(banned.accountBannedAt).toBe('2026-12-06T13:00:00.000Z');
+    expect(banned.accountBanUntil).toBeNull();
+
+    const {
+      accountBanned: _banned,
+      accountBannedAt: _bannedAt,
+      accountBanUntil: _banUntil,
+      ...legacyPayload
+    } = base;
+    const legacy = parseMarketplaceConnections(
+      { canManage: true, connections: [legacyPayload] },
+      base.workspaceId,
+    ).connections[0];
+    expect(legacy.accountBanned).toBe(false);
+    expect(legacy.accountBannedAt).toBeNull();
+
+    expect(() =>
+      parseMarketplaceConnections(
+        { canManage: true, connections: [{ ...base, accountBanned: 'yes' }] },
+        base.workspaceId,
+      ),
+    ).toThrow();
+  });
 });

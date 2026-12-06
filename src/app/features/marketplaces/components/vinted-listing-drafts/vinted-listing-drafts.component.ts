@@ -109,6 +109,13 @@ export class VintedListingDraftsComponent {
     this.accountView.showAllAccounts() ? undefined : this.store.selectedConnection()?.connectionId,
   );
   private readonly accountLabels = computed(() => vintedAccountLabels(this.store.connections()));
+  isAccountBanned(connectionId: string | null): boolean {
+    if (!connectionId) return false;
+    const account = this.store
+      .connections()
+      .find((candidate) => candidate.connectionId === connectionId);
+    return account?.accountBanned === true && account.status !== 'disconnected';
+  }
   private readonly context = computed(() => {
     const scope = this.scope();
     return scope ? JSON.stringify([scope, this.query(), this.draftConnectionId()]) : null;

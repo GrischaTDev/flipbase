@@ -497,7 +497,19 @@
           </div>
         }
       </section>
-      @if (accounts.canManage() && account.status === 'connected' && account.externalAccountId) {
+      @if (account.accountBanned && account.status !== 'disconnected') {
+        <app-notice-banner announcement="alert"
+          >Dieses Vinted-Konto ist bei Vinted gesperrt. Schreibaktionen und Automatisierungen sind
+          deaktiviert; Chatverlauf und Geldbeutel werden weiter abgerufen. Nach einer Entsperrung
+          wird das Konto beim nächsten Abruf automatisch wieder freigegeben.</app-notice-banner
+        >
+      }
+      @if (
+        accounts.canManage() &&
+        account.status === 'connected' &&
+        !account.accountBanned &&
+        account.externalAccountId
+      ) {
         <app-vinted-message-send-settings [account]="account" />
       }
       <section aria-label="Benachrichtigungen">

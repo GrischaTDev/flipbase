@@ -54,6 +54,12 @@ export class VintedProviderDraftsComponent {
   readonly viewMode = input<'grid' | 'list'>('grid');
   readonly showAllAccounts = this.accountView.showAllAccounts;
   readonly accountLabels = computed(() => vintedAccountLabels(this.store.connections()));
+  isAccountBanned(connectionId: string): boolean {
+    const account = this.store
+      .connections()
+      .find((candidate) => candidate.connectionId === connectionId);
+    return account?.accountBanned === true && account.status !== 'disconnected';
+  }
   readonly listingKey = overviewListingKey;
   private readonly connectionId = computed(() =>
     this.showAllAccounts() ? null : (this.store.selectedConnection()?.connectionId ?? null),

@@ -60,9 +60,14 @@
           <div class="flex min-w-0 items-center gap-3.5">
             <app-product-thumbnail [src]="profile?.imageUrl ?? null" alt="" size="avatar" />
             <div class="min-w-0">
-              <h2 class="break-words text-base font-bold text-fb-text-primary">
-                {{ accountLabel }}
-              </h2>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="break-words text-base font-bold text-fb-text-primary">
+                  {{ accountLabel }}
+                </h2>
+                @if (tile.connection.accountBanned && tile.connection.status !== 'disconnected') {
+                  <app-badge size="sm" tone="critical">Bei Vinted gesperrt</app-badge>
+                }
+              </div>
               @if (profile?.username; as username) {
                 <p class="break-words text-xs text-fb-text-secondary">&#64;{{ username }}</p>
               }

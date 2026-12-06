@@ -174,10 +174,18 @@ export class VintedListingDetailComponent {
   private readonly queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
-  /** Nur verbundene Cloud-Konten lassen sich hier bearbeiten; sonst bleibt die Leseansicht. */
+  readonly accountBanned = computed(() => {
+    const connection = this.store.selectedConnection();
+    return connection?.accountBanned === true && connection.status !== 'disconnected';
+  });
+  /** Nur verbundene, nicht gesperrte Cloud-Konten lassen sich hier bearbeiten; sonst bleibt die Leseansicht. */
   private readonly canEditHere = computed(() => {
     const connection = this.store.selectedConnection();
-    return connection?.status === 'connected' && connection.executionMode !== 'local';
+    return (
+      connection?.status === 'connected' &&
+      !connection.accountBanned &&
+      connection.executionMode !== 'local'
+    );
   });
   /** Nach Abbrechen oder Speichern wird die Seite verlassen; die Maske öffnet nicht erneut. */
   private readonly editDismissed = signal(false);

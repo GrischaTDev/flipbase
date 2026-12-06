@@ -38,6 +38,7 @@ export function createVintedListingPriceEditor(options: {
       connection?.connectionId === entry.connectionId &&
       connection.workspaceId === entry.workspaceId &&
       connection.status === 'connected' &&
+      !connection.accountBanned &&
       connection.executionMode !== 'local'
     );
   };
