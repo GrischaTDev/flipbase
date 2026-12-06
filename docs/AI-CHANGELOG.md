@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-06 - Juna - Kleiderschrank-Aktionen und Zuschnitt-Dialog nachgeschärft
+
+Der gemeinsame Zuschnitt-Dialog hat keine Knöpfe „90° drehen“ und „Anderes Bild wählen“ mehr; der Bestätigungsknopf heißt jetzt „Bild zuschneiden“. Ausschnitte tragen damit immer die Drehung 0. Die Ablagefläche für ein erstes Bild bleibt.
+
+Die Symbolknöpfe unter den Kacheln im Kleiderschrank waren seit dem Handy-Auswahlfenster linksbündig, weil dessen linksbündige Ausrichtung auch für die Symbolleiste galt. Sie gilt jetzt nur noch im Auswahlfenster. In der Listenansicht liegen die Aktionen beschriftet hinter einem Drei-Punkte-Menü je Zeile (gemeinsames Aktionsmenü). Neu ist „Auf Vinted ansehen“: Der Link öffnet `vinted.de/items/<Artikelnummer>` in einem neuen Tab, auch für Mitglieder ohne Verwaltungsrecht; Entwürfe und geplante Relistings haben keinen.
+
+Zum Vinted-Hinweis „gefragt“ gibt es keine offizielle Schwelle; Nutzerberichte deuten auf Nachfrage in der Kategorie statt auf Favoriten des einzelnen Artikels. Ein eigenes Kennzeichen ist deshalb nicht gebaut.
+
+Geprüft: Vitest für Zuschnitt-Dialog, Medieneditor, Bearbeiten-Seite und Kleiderschrank; Chromium-Browsertests für Vinted-Inserate, Favoriten, Entwürfe und den Produkteditor gegen die lokale Supabase (115 bestanden), einschließlich Position des Drei-Punkte-Menüs.
+
 ## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
 
 „Alle gelesen“ in der Benachrichtigungsglocke schließt das Fenster jetzt nach erfolgreichem Markieren; bei einem Fehler bleibt es für einen neuen Versuch offen.
