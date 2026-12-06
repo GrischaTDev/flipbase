@@ -157,7 +157,7 @@ export async function readVintedListingItemPhotos(
   );
 }
 
-async function readVintedListingItemWithExtras(
+export async function readVintedListingItemWithExtras(
   page: Page,
   externalId: string,
 ): Promise<VintedListingItemWithExtras | null> {
@@ -167,7 +167,7 @@ async function readVintedListingItemWithExtras(
   );
 }
 
-function parseVintedListingItemRecord(
+export function parseVintedListingItemRecord(
   item: unknown,
   externalId: string,
 ): VintedListingItemWithExtras | null {

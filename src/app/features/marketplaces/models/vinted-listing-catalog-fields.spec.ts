@@ -10,6 +10,10 @@ import {
   type VintedListingCatalogRows,
 } from './vinted-listing-catalog-fields';
 import { parseVintedListingCategoryFields } from './vinted-listing-category-fields';
+import {
+  transferVintedListingChoices,
+  transferVintedListingExtraValues,
+} from './vinted-listing-category-change';
 import { parseVintedListingChoices } from '../../../../../services/marketplace-worker/src/vinted-listing-contracts';
 import { resolveFlipbaseVintedListingContent } from '../../../../../services/marketplace-worker/src/vinted-listing-form-mapping';
 import {
@@ -18,12 +22,19 @@ import {
   recommendedVintedPackageSizeId,
 } from './flipbase-vinted-listing-form';
 import { storedVintedListingEdit } from './vinted-stored-listing-edit';
-import { vintedListingEditSelection } from './vinted-listing-edit-form';
+import { vintedListingEditSelection, withVintedListingBrand } from './vinted-listing-edit-form';
 
 interface CatalogFixture {
   categories: Record<
     string,
-    { fields: { code: string; sizeGroupIds?: number[]; options?: unknown }[] }
+    {
+      path: string;
+      fields: {
+        code: string;
+        sizeGroupIds?: number[];
+        options?: string | { id: number; title: string }[];
+      }[];
+    }
   >;
   sizeGroups: Record<string, { title: string; options: { id: number; title: string }[] }>;
   options: Record<string, { id: number; title: string }[]>;
@@ -68,6 +79,95 @@ function rows(categoryId: number): VintedListingCatalogRows {
 }
 
 describe('Lokaler Vinted-Katalog in den Inseratmasken', () => {
+  const categories = Object.entries(fixture.categories).map(([id, category]) => {
+    const categoryId = Number(id);
+    const data = rows(categoryId);
+    const schema = vintedListingCatalogCategoryFields(categoryId, {
+      ...data,
+      fields: [
+        ...data.fields,
+        { field_code: 'package', position: data.fields.length, option_ids: [1, 2, 3] },
+      ],
+      options: [
+        ...data.options,
+        ...fixture.options['packageSizes'].map((option, position) => ({
+          ...option,
+          field_code: 'package',
+          position,
+        })),
+        ...category.fields.flatMap((field) =>
+          Array.isArray(field.options)
+            ? field.options.map((option, position) => ({
+                ...option,
+                field_code: field.code,
+                position,
+              }))
+            : [],
+        ),
+      ],
+    })!;
+    return {
+      schema,
+      photoUrls: [],
+      content: { ...emptyVintedListingContent(), categoryId, categoryLabel: category.path },
+    };
+  });
+  it.each(categories)('prüft alle Zielkategorien für $content.categoryLabel', (listing) => {
+    const brand = { brandId: 53, brandLabel: 'Nike' };
+    const sizes = listing.schema.fields.find((group) => group.field === 'size')?.choices ?? [];
+    const size = sizes.find((choice) => ['38', 'EU 38', 'L'].includes(choice.label)) ?? sizes[0];
+    const source = withVintedListingBrand(
+      {
+        ...listing,
+        content: {
+          ...listing.content,
+          ...brand,
+          sizeId: size?.id ?? null,
+          sizeLabel: size?.label ?? '',
+          colorIds: [3, 26],
+          colorLabels: ['Grau', 'Hellblau'],
+          materialIds: [149],
+          materialLabels: ['Acryl'],
+          conditionId: 2,
+          conditionLabel: 'Sehr gut',
+          packageSizeId: 2,
+        },
+      },
+      brand,
+    );
+    const current = {
+      brand: '53',
+      size: size ? String(size.id) : '',
+      condition: '2',
+      color: 'Grau · Hellblau',
+      material: 'Acryl',
+      package: '2',
+      accessory_department: '',
+    };
+    for (const target of categories.filter((other) => other !== listing)) {
+      const { fields } = transferVintedListingChoices(
+        source,
+        target,
+        current,
+        new Map([['53', 'Nike']]),
+        listing.schema.categoryId,
+      );
+      expect(fields, target.content.categoryLabel).toMatchObject({
+        brand: '53',
+        condition: '2',
+        color: 'Grau · Hellblau',
+        material: 'Acryl',
+        package: '2',
+        accessory_department: '',
+      });
+      const offered = target.schema.fields.find((group) => group.field === 'size')?.choices ?? [];
+      if (!offered.length || !size) expect(fields.size).toBe('');
+      else if (offered.some((choice) => choice.id === size.id))
+        expect(fields.size).toBe(String(size.id));
+      else if (fields.size)
+        expect(offered.some((choice) => String(choice.id) === fields.size)).toBe(true);
+    }
+  });
   it('zeigt bei Damenjeans alle sechs Größengruppen und doppelte Bezeichnungen nur einmal', () => {
     const fields = vintedListingCatalogCategoryFields(1845, rows(1845))!;
     const size = fields.fields.find((field) => field.field === 'size')!;
@@ -282,11 +382,34 @@ describe('Zusatzfelder einer Vinted-Kategorie', () => {
   });
 
   it('meldet nur fehlende Pflichtfelder und übernimmt oder entfernt Angaben', () => {
+    const bookFields = vintedListingCatalogExtraFields({
+      ...skirtRows,
+      fields: [{ field_code: 'isbn', position: 0, option_ids: null, required: true }],
+    });
+    expect(vintedListingExtraFieldErrors(bookFields, { text_isbn: ' ' })).toEqual({
+      text_isbn: 'Ergänze bitte: ISBN.',
+    });
+    expect(
+      vintedListingExtraFieldErrors(bookFields, { text_isbn: '1'.repeat(201) })['text_isbn'],
+    ).toContain('200 Zeichen');
     const extras = vintedListingCatalogExtraFields(skirtRows);
     expect(vintedListingExtraFieldErrors(extras, {})).toEqual({
       skirt_length: 'Ergänze bitte: Rocklänge.',
     });
+    expect(transferVintedListingExtraValues({ skirt_length: '999,649,392' }, extras)).toEqual({
+      skirt_length: '649',
+    });
     expect(vintedListingExtraFieldErrors(extras, { skirt_length: '392' })).toEqual({});
+    expect(
+      vintedListingExtraFieldErrors(extras, { skirt_length: '999' })['skirt_length'],
+    ).toContain('nicht mehr verfügbar');
+    expect(
+      vintedListingExtraFieldErrors(extras, { skirt_length: '392,649' })['skirt_length'],
+    ).toContain('höchstens 1');
+    const missingOptions = vintedListingCatalogExtraFields({ ...skirtRows, options: [] });
+    expect(vintedListingExtraFieldErrors(missingOptions, {})['skirt_length']).toContain(
+      'keine Auswahlwerte',
+    );
     expect(
       withVintedListingExtraValues(
         { skirt_length: '649', text_height: '60', accessory_department: '576' },

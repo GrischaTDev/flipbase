@@ -237,6 +237,7 @@ function setup(
       {
         provide: VintedCategoryFieldStore,
         useValue: {
+          colorSwatches: () => ({}),
           fields: () => null,
           extraFields: () => [],
           load: async () => null,
@@ -1863,7 +1864,33 @@ describe('Vinted-Inserateditor', () => {
     expect(component.fieldSelection()).toBeNull();
     expect(component.packageLabel()).toBe('Mittel');
   });
-  it('drops only edited choice IDs and clears all category choices after changing category', async () => {
+  it('übernimmt eine neu gewählte Schuhgröße auch nach dem Wechsel aus Kleidung', async () => {
+    const { component } = setup();
+    await settle();
+    component.form.patchValue({ connectionId: 'account-a', categoryId: '1223', size: 'M' });
+    await settle();
+    component.form.controls.categoryId.setValue('2738');
+    await settle();
+    const schema = component.categorySchema()!;
+    const size = schema.fields
+      .find((field) => field.field === 'size')!
+      .choices.find((choice) => choice.label === '38')!;
+    component.selectFields(
+      buildVintedListingFieldSelection(schema, {
+        sizeId: size.id,
+        conditionId: null,
+        colorIds: [],
+        materialIds: [],
+        packageSizeId: null,
+      }),
+    );
+    expect(component.content()).toMatchObject({
+      categoryId: 2738,
+      sizeLabel: '38',
+      sizeId: size.id,
+    });
+  });
+  it('behält beim Kategoriewechsel passende Felder und fordert die neue Schuhgröße an', async () => {
     const { component } = setup();
     await settle();
     component.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
@@ -1884,9 +1911,11 @@ describe('Vinted-Inserateditor', () => {
       conditionId: 3,
       colorIds: [9, 1],
       materialIds: [1],
-      packageSizeId: null,
+      packageSizeId: 2,
+      sizeId: null,
+      sizeLabel: '',
     });
-    expect(component.packageLabel()).toBe('Noch nicht festgelegt');
+    expect(component.packageLabel()).toBe('Mittel');
   });
   it.each(['workspace', 'connection', 'external-account', 'category'])(
     'ignores a previous field selection immediately after changing %s',
@@ -1986,7 +2015,7 @@ describe('Vinted-Inserateditor', () => {
     });
     expect(component.brandSelectionContext()).toBeNull();
   });
-  it('drops a selected brand ID after changing its text or category', async () => {
+  it('verwirft eine überschriebene Markenkennung und erhält eine bestätigte Marke beim Kategoriewechsel', async () => {
     const { component } = setup();
     await settle();
     component.openBrandSelection();
@@ -1998,7 +2027,7 @@ describe('Vinted-Inserateditor', () => {
     component.openBrandSelection();
     component.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
     component.form.controls.categoryId.setValue('1223');
-    expect(component.content().brandId).toBeNull();
+    expect(component.content().brandId).toBe(254956);
   });
   it('rejects an old brand selection immediately after a workspace change', async () => {
     const { component, workspace } = setup();
@@ -2031,6 +2060,219 @@ describe('Vinted-Inserateditor', () => {
     component.form.controls.categoryId.setValue('2738');
     await component.save();
     expect(create.mock.calls[0][1].attributes).toEqual({ flipbaseListingForm: '1' });
+  });
+  it('übernimmt passende aktuelle Zusatzangaben und nur angebotene Farben in den Entwurf der Zielkategorie', async () => {
+    const { component, create } = setup();
+    const store = TestBed.inject(VintedCategoryFieldStore);
+    const target = listingCategoryFixture(2738);
+    vi.spyOn(store, 'fields').mockImplementation((_, id) =>
+      id === 2738
+        ? {
+            ...target,
+            titleMaxLength: 8,
+            fields: target.fields.map((field) =>
+              field.field === 'color'
+                ? {
+                    ...field,
+                    choices: field.choices.map((choice) => ({
+                      ...choice,
+                      disabled: choice.label !== 'Blau',
+                    })),
+                  }
+                : field,
+            ),
+          }
+        : null,
+    );
+    vi.spyOn(store, 'extraFields').mockReturnValue([
+      { kind: 'text', key: 'text_height', label: 'Länge', unit: 'cm' },
+    ]);
+    await settle();
+    component.applyTemplate({
+      ...emptyVintedListingContent(),
+      categoryId: 1223,
+      title: 'Langer Titel',
+      priceCents: 1500,
+      brandId: 53,
+      brandLabel: 'Nike',
+      conditionLabel: 'Sehr gut',
+      packageSizeId: 2,
+      colorLabels: ['Blau', 'Schwarz'],
+      attributes: { text_height: '61', text_shoulder_width: '45' },
+    });
+    component.changeExtras({ text_height: '64' });
+    component.form.controls.connectionId.setValue('account-a');
+    component.form.controls.categoryId.setValue('2738');
+    await settle();
+    expect(component.textLimitHelp('title')).toBe('12 von 8 Zeichen.');
+    expect(component.fieldErrors()['title']).toContain('8 Zeichen');
+    await component.save();
+    expect(create.mock.calls[0][1]).toMatchObject({
+      categoryId: 2738,
+      title: 'Langer Titel',
+      priceCents: 1500,
+      brandId: null,
+      brandLabel: '',
+      conditionId: 2,
+      colorIds: [2],
+      colorLabels: ['Blau'],
+      packageSizeId: 2,
+      attributes: { text_height: '64' },
+    });
+    expect(create.mock.calls[0][1].attributes).toEqual({ text_height: '64' });
+  });
+  it('verwirft Zusatzangaben einer früheren Vorlage derselben Kategorie', async () => {
+    const { component, create } = setup();
+    await settle();
+    const source = {
+      ...emptyVintedListingContent(),
+      categoryId: 1223,
+      attributes: { text_height: '50' },
+    };
+    component.applyTemplate(source);
+    component.changeExtras({ text_height: '61' });
+    component.applyTemplate({
+      ...source,
+      title: 'Andere Jacke',
+      attributes: { text_height: '70' },
+    });
+    await component.save();
+    expect(create.mock.calls[0][1].attributes['text_height']).toBe('70');
+  });
+  it('ordnet eine offline gewählte Größe beim späteren Kontoanschluss nach ihrer Bezeichnung zu', async () => {
+    const { component } = setup();
+    const store = TestBed.inject(VintedCategoryFieldStore);
+    const target = listingCategoryFixture(1223);
+    vi.spyOn(store, 'fields').mockImplementation((connection, category) =>
+      connection && category === 1223
+        ? {
+            ...target,
+            fields: target.fields.map((field) =>
+              field.field === 'size'
+                ? {
+                    ...field,
+                    choices: [field.choices[0]!, { ...field.choices[0]!, label: 'S', id: 5 }],
+                  }
+                : field,
+            ),
+          }
+        : null,
+    );
+    await settle();
+    component.applyTemplate({
+      ...emptyVintedListingContent(),
+      categoryId: 1223,
+      categoryLabel: 'Damen > Kleidung > Jacken',
+    });
+    component.openFieldSelection();
+    const schema = component.categorySchema()!;
+    const localSize = schema.fields
+      .find((field) => field.field === 'size')!
+      .choices.find((choice) => choice.label === 'M')!;
+    component.selectFields(
+      buildVintedListingFieldSelection(schema, {
+        sizeId: localSize.id,
+        conditionId: null,
+        colorIds: [],
+        materialIds: [],
+        packageSizeId: null,
+      }),
+    );
+    expect(component.content().sizeLabel).toBe('M');
+    component.form.controls.connectionId.setValue('account-a');
+    await settle();
+    expect(component.content()).toMatchObject({ sizeLabel: 'M', sizeId: 208 });
+  });
+  it('lädt Merkmale bei reinem Kategoriewechsel und verwirft den veralteten Speicheraufruf', async () => {
+    const { component, create } = setup();
+    const store = TestBed.inject(VintedCategoryFieldStore);
+    let finish!: () => void;
+    const pending = new Promise<null>((resolve) => (finish = () => resolve(null)));
+    const load = vi
+      .spyOn(store, 'load')
+      .mockImplementation(async (_, id) => (id === 1223 ? pending : null));
+    await settle();
+    component.form.patchValue({ connectionId: 'account-a', categoryId: '1223', title: 'Jacke' });
+    await settle();
+    expect(load).toHaveBeenCalledWith('account-a', 1223);
+    expect(component.canSave()).toBe(false);
+    const old = component.save();
+    component.form.controls.categoryId.setValue('2738');
+    await settle();
+    expect(load).toHaveBeenCalledWith('account-a', 2738);
+    expect(component.canSave()).toBe(true);
+    finish();
+    await old;
+    expect(create).not.toHaveBeenCalled();
+    await component.save();
+    expect(create.mock.calls[0][1].categoryId).toBe(2738);
+  });
+  it('übernimmt nach Kategorie-Leeren und mehrstufigem Wechsel keine alte Kleidergröße als Schuhgröße und keine Geist-Marke', async () => {
+    const { component } = setup();
+    const store = TestBed.inject(VintedCategoryFieldStore);
+    const jacket = listingCategoryFixture(1223);
+    const boots = listingCategoryFixture(2738);
+    const sneakers = listingCategoryFixture(2739);
+    const books = {
+      ...listingCategoryFixture(2740),
+      fields: listingCategoryFixture(2740).fields.filter((field) => field.field !== 'brand'),
+    };
+    vi.spyOn(store, 'fields').mockImplementation((_, id) => {
+      if (id === 1223) return jacket;
+      if (id === 2738) return boots;
+      if (id === 2739) return sneakers;
+      if (id === 2740) return books;
+      return null;
+    });
+    await settle();
+    component.applyTemplate({
+      ...emptyVintedListingContent(),
+      categoryId: 1223,
+      categoryLabel: 'Damen > Kleidung > Jacken',
+      brandId: 53,
+      brandLabel: 'Nike',
+      sizeLabel: '38',
+      attributes: {
+        accessory_department: '1',
+        accessory_department_label: 'Damen',
+        text_height: '62',
+      },
+    });
+    component.form.controls.connectionId.setValue('account-a');
+    await settle();
+    // 1. Kategorie leeren und danach Schuhe wählen: Kleidergröße 38 und alte Attribute entfallen.
+    component.form.controls.categoryId.setValue(null);
+    await settle();
+    component.form.controls.categoryId.setValue('2738');
+    await settle();
+    expect(component.content().sizeLabel).toBe('');
+    expect(component.content().sizeId).toBeNull();
+    expect(component.content().attributes['accessory_department']).toBeUndefined();
+    expect(component.content().attributes['text_height']).toBeUndefined();
+    // 2. Weiterwechsel Stiefel -> Sneaker darf die alte Kleidergröße 38 nicht wieder aufleben lassen.
+    component.form.controls.categoryId.setValue('2739');
+    await settle();
+    expect(component.content().sizeLabel).toBe('');
+    expect(component.content().sizeId).toBeNull();
+    // 3. Wechsel über markenlose Kategorie -> Jacken darf keine unbestätigte Geist-Marke hinterlassen.
+    component.form.controls.categoryId.setValue('2740');
+    await settle();
+    expect(component.content().brandLabel).toBe('');
+    component.form.controls.categoryId.setValue('1223');
+    await settle();
+    expect(component.content().brandLabel).toBe('');
+    expect(component.content().brandId).toBeNull();
+  });
+  it('behält savedBrand während einer Marken-Bearbeitung und verwirft es erst beim Leeren', async () => {
+    const { component } = setup();
+    await settle();
+    component.selectInlineBrand({ brandId: 77, brandLabel: 'Burberry' });
+    expect(component.savedBrand()).toEqual({ brandId: 77, brandLabel: 'Burberry' });
+    component.editBrand('Burberr');
+    expect(component.content().brandId).toBeNull();
+    expect(component.savedBrand()).toEqual({ brandId: 77, brandLabel: 'Burberry' });
+    component.editBrand('');
+    expect(component.savedBrand()).toBeNull();
   });
   it('lässt die KI-Kennzeichnung beim Übernehmen einer Textvorlage unverändert', async () => {
     const { component } = setup();

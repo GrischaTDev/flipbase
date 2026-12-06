@@ -65,6 +65,28 @@ function setup() {
   return { fixture, component: fixture.componentInstance, search, selected, closed };
 }
 describe('Vinted listing brand dialog', () => {
+  it('bestätigt die bereits gespeicherte Marke mit ihrer Kennung auch während eine Suche läuft', async () => {
+    const f = setup();
+    f.fixture.componentRef.setInput('inline', true);
+    f.fixture.componentRef.setInput('initialLabel', 'Burberry');
+    f.fixture.componentRef.setInput('savedBrand', { brandId: 77, brandLabel: 'Burberry' });
+    f.fixture.detectChanges();
+    let finish!: (brands: VintedBrand[]) => void;
+    f.search.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    f.component.query.setValue('Burberry');
+    const pending = f.component.search();
+    expect(f.component.labels()).toContain('Burberry');
+    f.component.labelControl.setValue('Burberry');
+    expect(f.selected).toHaveBeenCalledExactlyOnceWith({ brandId: 77, brandLabel: 'Burberry' });
+    finish([{ id: 88, name: 'Burberry London' }]);
+    await pending;
+    expect(f.component.results()).toEqual([]);
+  });
   it('sucht direkt beim Tippen und bestätigt nur den gewählten Katalogtreffer', async () => {
     vi.useFakeTimers();
     const f = setup();

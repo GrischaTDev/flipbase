@@ -4,6 +4,12 @@ import type {
   VintedListingContent,
 } from '../../../../../supabase/functions/_shared/marketplace-listing-contracts';
 import { validVintedListingBrand } from './vinted-listing-brand-selection';
+import { catalogSizeForLabel } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
+import {
+  categorySizeForLabel,
+  transferVintedListingExtraValues,
+} from './vinted-listing-category-change';
+import type { VintedListingExtraField } from './vinted-listing-catalog-fields';
 
 const marker = 'flipbaseListingForm';
 const packages = ['Klein', 'Mittel', 'Groß'];
@@ -55,7 +61,7 @@ const materials = [
   'Polyamid',
   'Synthetik',
 ];
-type RealField = 'size' | 'condition' | 'color' | 'material' | 'package';
+type RealField = 'accessory_department' | 'size' | 'condition' | 'color' | 'material' | 'package';
 const range = (start: number, end: number, step = 1) =>
   Array.from({ length: Math.round((end - start) / step) + 1 }, (_, index) =>
     String(start + index * step).replace('.', ','),
@@ -162,7 +168,7 @@ export function flipbaseVintedListingFields(
   return {
     categoryId,
     fields: [
-      ...(/modeaccessoires/.test(path) || brand?.attributes?.['accessory_department']
+      ...(!real && (/modeaccessoires/.test(path) || brand?.attributes?.['accessory_department'])
         ? [
             {
               field: 'accessory_department' as const,
@@ -184,6 +190,7 @@ export function flipbaseVintedListingFields(
       // Mit echten Werten fehlen Felder, die Vinted für diese Kategorie nicht anbietet.
       ...(real
         ? [
+            realField('accessory_department'),
             realField('size'),
             realField('condition'),
             realField('color'),
@@ -222,10 +229,14 @@ export function flipbaseVintedListingFields(
             },
           ]),
     ],
-    unknownFields: [],
-    acceptedPhotoMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
-    titleMaxLength: 100,
-    descriptionMaxLength: 2000,
+    unknownFields: real?.unknownFields ?? [],
+    acceptedPhotoMimeTypes: real?.acceptedPhotoMimeTypes ?? [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ],
+    titleMaxLength: real ? real.titleMaxLength : 100,
+    descriptionMaxLength: real ? real.descriptionMaxLength : 2000,
     aiPhoto: false,
     bump: false,
   };
@@ -239,25 +250,29 @@ export function flipbaseVintedListingFields(
 export function prepareFlipbaseVintedListingContent(
   content: VintedListingContent,
   stored?: VintedListingCategoryFields | null,
+  categoryChange?: {
+    readonly sourceLabel: string;
+    readonly sourceSizeGroupId: number | null;
+    readonly extras: readonly VintedListingExtraField[];
+  },
 ): VintedListingContent {
   if (content.categoryId === null) return content;
   const schema = flipbaseVintedListingFields(
     content.categoryId,
     content.categoryLabel,
-    content,
+    categoryChange ? undefined : content,
     stored,
   );
-  const id = (field: string, label: string) =>
+  const choices = (field: string) =>
     schema.fields
       .find((entry) => entry.field === field)
-      ?.choices.find((choice) => choice.label === label)?.id ?? null;
+      ?.choices.filter((choice) => !choice.disabled) ?? [];
   // Bei Vinted gelesene Inhalte tragen Vinteds Kennungen; mit echten Katalogwerten zählen sie
   // vor der Bezeichnung. Entwürfe der eigenen Liste sind markiert und tragen eigene Kennungen.
   const catalog = stored?.categoryId === content.categoryId;
   const real = catalog && !content.attributes[marker];
   const known = (field: string, ids: readonly (number | null)[]) => {
-    const choices = schema.fields.find((entry) => entry.field === field)?.choices ?? [];
-    const found = ids.flatMap((value) => choices.filter((choice) => choice.id === value));
+    const found = ids.flatMap((value) => choices(field).filter((choice) => choice.id === value));
     return real && ids.length > 0 && found.length === ids.length ? found : null;
   };
   const realSize = known('size', content.sizeId === null ? [] : [content.sizeId])?.[0];
@@ -265,76 +280,95 @@ export function prepareFlipbaseVintedListingContent(
     'condition',
     content.conditionId === null ? [] : [content.conditionId],
   );
-  const realColors = known('color', content.colorIds);
-  const realMaterials = known('material', content.materialIds);
-  const allSizes = schema.fields.find((field) => field.field === 'size')?.choices ?? [];
-  // Zuerst nur die eigene Liste auswerten, damit „M / 38 / 10“ weiterhin als „M“ gilt.
-  const ownSizes = flipbaseVintedListingFields(
-    content.categoryId,
-    content.categoryLabel,
-    { ...content, sizeLabel: '' },
-    stored,
-  ).fields.find((field) => field.field === 'size')?.choices.length;
-  const sizes = allSizes.slice(0, ownSizes ?? 0);
-  const normalizeSize = (label: string) =>
-    label
-      .trim()
-      .toLocaleLowerCase('de')
-      .replace(/^eu\s*/, '')
-      .replace('.', ',');
-  const exact = sizes.find(
-    (choice) => normalizeSize(choice.label) === normalizeSize(content.sizeLabel),
-  );
-  const parts = content.sizeLabel.split('/').map(normalizeSize);
-  const matching = sizes.filter((choice) => parts.includes(normalizeSize(choice.label)));
-  // Eine kombinierte Konfektionsangabe wie „M / 38 / 10“ enthält die ausdrückliche Buchstabengröße.
-  // Zwei unterschiedliche Buchstabengrößen oder Zahlenbereiche werden nicht geraten.
-  const letters = matching.filter((choice) => /^\d*[a-z]+$/i.test(choice.label));
-  const size =
-    realSize ??
-    exact ??
-    (letters.length === 1
-      ? letters[0]
-      : allSizes.find((choice) => choice.label === content.sizeLabel.trim()));
+  const multiple = (
+    field: 'color' | 'material',
+    ids: readonly number[],
+    labels: readonly string[],
+  ) => {
+    const available = choices(field);
+    if (!labels.length && real)
+      return ids.flatMap((id) => available.filter((choice) => choice.id === id));
+    return labels.flatMap((label, index) => {
+      const byId =
+        real && ids.length === labels.length
+          ? available.find((choice) => choice.id === ids[index])
+          : undefined;
+      const byLabel = available.filter((choice) => choice.label === label);
+      const choice = byId ?? (byLabel.length === 1 ? byLabel[0] : null);
+      return choice?.id ? [choice] : [];
+    });
+  };
+  const colors = multiple('color', content.colorIds, content.colorLabels);
+  const materials = multiple('material', content.materialIds, content.materialLabels);
+  const allSizes = choices('size');
+  // Zuerst den Vorschlag aus der normalen Liste prüfen. Eine ergänzte Altbezeichnung
+  // wie „EU 38.5“ darf den eindeutigen Vorschlag „38,5“ nicht doppeln.
+  const normalSizes =
+    !catalog && !categoryChange
+      ? (flipbaseVintedListingFields(content.categoryId, content.categoryLabel).fields.find(
+          (group) => group.field === 'size',
+        )?.choices ?? [])
+      : allSizes;
+  const sizeId = categoryChange
+    ? categorySizeForLabel(
+        allSizes,
+        content.sizeLabel,
+        categoryChange.sourceLabel,
+        content.categoryLabel,
+        categoryChange.sourceSizeGroupId,
+      )
+    : (catalogSizeForLabel(normalSizes, content.sizeLabel) ??
+      catalogSizeForLabel(allSizes, content.sizeLabel));
+  const size = realSize ?? allSizes.find((choice) => sizeId !== null && choice.id === sizeId);
   const withoutBrand = catalog && !schema.fields.some((field) => field.field === 'brand');
   const conditionLabel = (label: string) =>
     label.replaceAll(',', '').trim().toLocaleLowerCase('de');
-  const matchingConditions =
-    schema.fields
-      .find((field) => field.field === 'condition')
-      ?.choices.filter(
-        (choice) => conditionLabel(choice.label) === conditionLabel(content.conditionLabel),
-      ) ?? [];
+  const matchingConditions = choices('condition').filter(
+    (choice) => conditionLabel(choice.label) === conditionLabel(content.conditionLabel),
+  );
   const condition =
     realCondition?.[0] ?? (matchingConditions.length === 1 ? matchingConditions[0] : null);
+  let attributes = content.attributes;
+  if (categoryChange) {
+    const department = choices('accessory_department').find(
+      (choice) => String(choice.id) === attributes['accessory_department'],
+    );
+    attributes = {
+      ...transferVintedListingExtraValues(attributes, categoryChange.extras),
+      ...(department
+        ? {
+            accessory_department: String(department.id),
+            accessory_department_label: department.label,
+          }
+        : {}),
+    };
+  }
   return {
     ...content,
     ...(withoutBrand ? { brandId: null, brandLabel: '' } : {}),
     packageSizeId: catalogPackageSizeId(content, stored),
     sizeId: size?.id ?? null,
-    sizeLabel: size?.label ?? content.sizeLabel,
+    sizeLabel: size?.label ?? (categoryChange ? '' : content.sizeLabel),
     conditionId: condition?.id ?? null,
-    ...(condition ? { conditionLabel: condition.label } : {}),
-    colorIds: realColors
-      ? realColors.map((choice) => choice.id as number)
-      : content.colorLabels.flatMap((label) => {
-          const value = id('color', label);
-          return value === null ? [] : [value];
-        }),
-    ...(realColors ? { colorLabels: realColors.map((choice) => choice.label) } : {}),
-    materialIds: realMaterials
-      ? realMaterials.map((choice) => choice.id as number)
-      : content.materialLabels.flatMap((label) => {
-          const value = id('material', label);
-          return value === null ? [] : [value];
-        }),
-    ...(realMaterials ? { materialLabels: realMaterials.map((choice) => choice.label) } : {}),
+    conditionLabel: condition?.label ?? (categoryChange ? '' : content.conditionLabel),
+    colorIds: colors.map((choice) => choice.id!),
+    colorLabels:
+      categoryChange || !content.colorLabels.length || colors.length === content.colorLabels.length
+        ? colors.map((choice) => choice.label)
+        : content.colorLabels,
+    materialIds: materials.map((choice) => choice.id!),
+    materialLabels:
+      categoryChange ||
+      !content.materialLabels.length ||
+      materials.length === content.materialLabels.length
+        ? materials.map((choice) => choice.label)
+        : content.materialLabels,
     // Mit Katalogwerten tragen alle Auswahlen Vinteds Kennungen; der Worker überträgt sie direkt.
     // Nur ohne Katalog bleibt der Merker, damit Vinted die eigenen Angaben über die Bezeichnung
     // zuordnet. Paketgröße (1–3), Zielgruppe und Marke tragen schon Vinteds Kennungen.
     attributes: catalog
-      ? Object.fromEntries(Object.entries(content.attributes).filter(([key]) => key !== marker))
-      : { ...content.attributes, [marker]: '1' },
+      ? Object.fromEntries(Object.entries(attributes).filter(([key]) => key !== marker))
+      : { ...attributes, [marker]: '1' },
   };
 }
 
@@ -351,9 +385,12 @@ function catalogPackageSizeId(
     stored?.categoryId === content.categoryId
       ? stored.fields.find((field) => field.field === 'package')
       : undefined;
-  if (!parcel || parcel.choices.some((choice) => choice.id === content.packageSizeId))
+  if (
+    !parcel ||
+    parcel.choices.some((choice) => !choice.disabled && choice.id === content.packageSizeId)
+  )
     return content.packageSizeId;
-  return parcel.choices.find((choice) => choice.selected)?.id ?? null;
+  return parcel.choices.find((choice) => !choice.disabled && choice.selected)?.id ?? null;
 }
 
 /** Vinteds Vorschlag für die Paketgröße einer Kategorie aus dem Katalog, sonst `null`. */

@@ -100,11 +100,12 @@ it('nimmt zuerst den zentralen Katalog mit allen Größengruppen und Vinted-Kenn
       { field_code: 'condition', id: 2, title: 'Sehr gut', position: 2 },
       { field_code: 'condition', id: 6, title: 'Neu, mit Etikett', position: 0 },
       { field_code: 'condition', id: 3, title: 'Gut', position: 3 },
-      { field_code: 'color', id: 1, title: 'Schwarz', position: 0 },
+      { field_code: 'color', id: 1, title: 'Schwarz', position: 0, hex: '000000' },
     ],
     vinted_category_field_snapshots: { fields: schema },
   });
   const fields = await f.store.load('account-a', 1819);
+  expect(f.store.colorSwatches()['Schwarz']).toBe('#000000');
   expect(fields?.fields.map((field) => field.field)).toEqual([
     'brand',
     'size',
@@ -127,6 +128,24 @@ it('nimmt zuerst den zentralen Katalog mit allen Größengruppen und Vinted-Kenn
     size_group_id: [77, 14],
   });
 });
+
+it.each(['size', 'condition'])(
+  'nutzt bei fehlenden Katalogwerten für das Pflichtfeld %s den vollständigen Kontostand',
+  async (field) => {
+    const f = setup({
+      vinted_listing_category_fields: [
+        { field_code: 'brand', position: 0, option_ids: null },
+        { field_code: field, position: 1, option_ids: null, required: true },
+      ],
+      vinted_category_field_snapshots: { fields: schema },
+    });
+    const loaded = await f.store.load('account-a', schema.categoryId);
+    expect(loaded?.fields.find((group) => group.field === field)?.choices.length).toBeGreaterThan(
+      0,
+    );
+    expect(snapshotReads(f.read)).toBe(1);
+  },
+);
 
 it('behandelt fehlende, fremde oder unlesbare Werte als nicht vorhanden', async () => {
   expect(

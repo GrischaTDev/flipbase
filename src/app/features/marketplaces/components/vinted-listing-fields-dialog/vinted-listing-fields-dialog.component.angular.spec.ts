@@ -333,6 +333,30 @@ describe('Vinted category field dialog', () => {
       }),
     );
   });
+  it('zeigt bei gleich benannten Größen die bestätigte Kennung der richtigen Gruppe', async () => {
+    const f = setup();
+    const schema = listingCategoryFixture();
+    f.fixture.componentRef.setInput('inline', true);
+    f.fixture.componentRef.setInput('fieldSchema', {
+      ...schema,
+      fields: schema.fields.map((field) =>
+        field.field === 'size'
+          ? {
+              ...field,
+              choices: [field.choices[0]!, { ...field.choices[0]!, id: 210, sizeGroupId: 99 }],
+            }
+          : field,
+      ),
+    });
+    f.fixture.componentRef.setInput('content', {
+      ...emptyVintedListingContent(),
+      categoryId: 1223,
+      sizeLabel: 'M',
+      sizeId: 210,
+    });
+    await settle(f);
+    expect(f.component.form.controls.sizeId.value).toBe(210);
+  });
   it('allows a failed read to be retried and disables applying while busy', async () => {
     const f = setup();
     f.read.mockRejectedValueOnce(new Error('Verbindung verloren'));

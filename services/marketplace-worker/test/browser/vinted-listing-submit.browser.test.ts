@@ -301,6 +301,61 @@ test('Bestätigt eingetragene Pullovermaße nur bei Übereinstimmung im gespeich
   }
 });
 
+test('bestätigt eine ISBN erst bei Übereinstimmung im gespeicherten Formular', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const persisted of ['', '9781234567897']) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+      });
+      await page.addInitScript((isbn) => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const root = document.querySelector('#content');
+          if (!root || !['/items/new', '/items/456/edit'].includes(location.pathname)) return;
+          const field =
+            document.querySelector<HTMLInputElement>('#isbn') ?? document.createElement('input');
+          field.id = 'isbn';
+          if (location.pathname === '/items/456/edit') field.value = isbn;
+          if (!field.isConnected) root.append(field);
+        });
+      }, persisted);
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        {
+          ...sweaterSnapshot,
+          content: {
+            ...sweaterSnapshot.content,
+            attributes: {
+              text_shoulder_width: '46',
+              text_height: '65',
+              text_isbn: '9781234567897',
+            },
+          },
+          relistStage: 'publish',
+        },
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 500 },
+      );
+      assert.equal(
+        result.outcome,
+        persisted ? 'confirmed' : 'outcome_unknown',
+        JSON.stringify(result),
+      );
+      assert.equal(form.saves(), 1);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('confirms the created item when Vinted redirects the successful publication to the owner profile', async () => {
   const browser = await chromium.launch({ headless: true });
   try {

@@ -156,6 +156,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       {
         provide: VintedCategoryFieldStore,
         useValue: {
+          colorSwatches: () => ({}),
           fields: () => null,
           extraFields: () => [],
           load: async () => null,
@@ -180,6 +181,13 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
                   parentId: 5496,
                   title: 'Tücher & Schals',
                   path: 'Modeaccessoires > Tücher & Schals',
+                  isLeaf: true,
+                },
+                {
+                  id: 582,
+                  parentId: null,
+                  title: 'Trainingsanzüge',
+                  path: 'Herren > Sportartikel > Trainingsanzüge',
                   isLeaf: true,
                 },
               ];
@@ -373,7 +381,10 @@ describe('Reaktive Inseratdetails', () => {
       await settle();
       component.edit();
       if (action === 'Abbrechen') component.cancelEdit();
-      else await component.save();
+      else {
+        component.form.patchValue({ title: 'Neuer Titel', price: '12' });
+        await component.save();
+      }
 
       component.edit();
       await settle();
@@ -412,7 +423,7 @@ describe('Reaktive Inseratdetails', () => {
     await component.edit();
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
-    expect(component.canSave()).toBe(true);
+    expect(component.canSave()).toBe(false);
     expect(component.form.controls.description.value).toBe('Gespeichert');
     expect(component.form.controls.title.value).toBe('a');
   });
@@ -841,7 +852,7 @@ describe('Reaktive Inseratdetails', () => {
     store.cachedListingDescription.mockImplementation(() => null);
     await settle();
     component.edit();
-    expect(component.canSave()).toBe(true);
+    expect(component.canSave()).toBe(false);
     expect(store.readListingEdit).not.toHaveBeenCalled();
     component.form.patchValue({ title: 'Neu' });
     await component.save();
@@ -946,7 +957,7 @@ it('ergaenzt den Preis auch im nur teilweise lesbaren nativen Entwurf ohne neue 
   f.store.readListingContent.mockRejectedValueOnce(new Error('Unvollstaendig'));
   f.store.readListingEdit.mockResolvedValueOnce({ title: 'Entwurf', description: '', price: '' });
   await f.component.edit();
-  expect(f.component.canSave()).toBe(true);
+  expect(f.component.canSave()).toBe(false);
   f.component.form.controls.price.setValue('18,00');
   expect(f.component.form.controls.price.value).toBe('18,00');
   expect(f.store.saveListingContent).not.toHaveBeenCalled();
@@ -1009,14 +1020,27 @@ it('loads the selected selling category and saves its explicit target group agai
     categoryLabel: 'Tücher & Schals',
   });
   expect(component.form.controls.size.value).toBe('');
-  component.form.patchValue({
-    accessory_department: '576',
+  expect(component.fieldErrors()['accessory_department']).toContain('Zielgruppe');
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  expect(component.form.getRawValue()).toMatchObject({
     brand: '254956',
     condition: '2',
     package: '2',
-    color: 'Blau',
     material: 'Acryl',
   });
+  expect(component.form.controls.color.value.split(' · ').sort()).toEqual(['Blau', 'Gelb']);
+  component.form.controls.categoryId.setValue(String(listing.content.categoryId));
+  await settle();
+  expect(component.form.controls.size.value).not.toBe('');
+  expect(component.canSave()).toBe(false);
+  component.form.controls.categoryId.setValue('5555');
+  await settle();
+  component.form.patchValue({
+    accessory_department: '576',
+  });
+  expect(component.canSave()).toBe(true);
   await component.save();
   expect(store.saveListingContent).toHaveBeenCalledWith(
     account.connectionId,
@@ -1024,7 +1048,320 @@ it('loads the selected selling category and saves its explicit target group agai
     listing.content,
     expect.objectContaining({
       categoryId: 5555,
+      sizeId: null,
+      brandId: 254956,
+      packageSizeId: 2,
+      colorIds: [1, 2],
+      materialIds: [149],
       attributes: { accessory_department: '576', accessory_department_label: 'Damen' },
+    }),
+  );
+});
+
+it('übernimmt beim Wechsel von Windbreaker zu Trainingsanzügen passende Angaben bis in den Speicherauftrag', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = {
+    ...listing.content,
+    categoryId: 2551,
+    aiPhoto: true,
+    categoryLabel: 'Windbreaker',
+    brandId: 53,
+    brandLabel: 'Nike',
+    sizeId: 209,
+    sizeLabel: 'L',
+    colorIds: [3, 26],
+    colorLabels: ['Grau (alt)', 'Hellblau'],
+    attributes: { text_height: '62', text_shoulder_width: '46' },
+  };
+  const { component, store } = setup([
+    { ...entry('a', content.description), listingContent: content },
+  ]);
+  const extras = TestBed.inject(VintedCategoryFieldStore);
+  vi.spyOn(extras, 'extraFields').mockImplementation((id) =>
+    id === 582 ? [{ kind: 'text', key: 'text_height', label: 'Länge', unit: 'cm' }] : [],
+  );
+  const choice = (id: number | null, label: string, disabled = false) => ({
+    id,
+    label,
+    disabled,
+    selected: false,
+    sizeGroupId: null,
+  });
+  vi.mocked(TestBed.inject(VintedListingCategoryService).read).mockResolvedValue({
+    ...listing.schema,
+    categoryId: 582,
+    fields: listing.schema.fields.map((group) => {
+      if (group.field === 'brand') return { ...group, choices: [choice(null, 'Keine Marke')] };
+      if (group.field === 'size')
+        return { ...group, choices: [{ ...choice(209, 'L / 52'), sizeGroupId: 31 }] };
+      if (group.field === 'color')
+        return { ...group, choices: [choice(3, 'Grau'), choice(26, 'Hellblau', true)] };
+      return group;
+    }),
+  });
+  store.readListingContent.mockResolvedValue({ ...listing, content });
+  await settle();
+  component.edit();
+  await component.categorySource().search('Trainingsanzüge');
+  component.changeExtras({ text_height: '65' });
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.form.getRawValue()).toMatchObject({
+    brand: '53',
+    size: '209',
+    condition: '2',
+    package: '2',
+    color: 'Grau',
+    material: 'Acryl',
+  });
+  expect(component.extraAttributes()).toEqual({ text_height: '65' });
+  expect(component.canSave()).toBe(true);
+  component.form.controls.size.setValue('');
+  expect(component.fieldErrors()['size']).toContain('Größe');
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  component.form.controls.size.setValue('209');
+  await component.save();
+  await component.savingTask;
+  expect(store.saveListingContent).toHaveBeenCalledWith(
+    account.connectionId,
+    'a',
+    content,
+    expect.objectContaining({
+      categoryId: 582,
+      aiPhoto: true,
+      sizeId: 209,
+      brandId: 53,
+      conditionId: 2,
+      packageSizeId: 2,
+      colorIds: [3],
+      attributes: { text_height: '65' },
+    }),
+  );
+});
+
+it('bewahrt bei der Rückkehr kategoriespezifische Größen und Teilmengen von Zusatzfeldern, aber keine bewusst entfernte Marke', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = { ...listing.content, attributes: { garment_details: '1,2' } };
+  const { component } = setup([entry('a', content.description, content)]);
+  const api = TestBed.inject(VintedListingCategoryService);
+  vi.mocked(api.read).mockResolvedValue({
+    ...listing.schema,
+    categoryId: 582,
+    fields: listing.schema.fields.map((group) =>
+      group.field !== 'size'
+        ? group
+        : {
+            ...group,
+            choices: [{ id: 209, label: 'L', selected: false, disabled: false, sizeGroupId: 31 }],
+          },
+    ),
+  });
+  vi.spyOn(TestBed.inject(VintedCategoryFieldStore), 'extraFields').mockImplementation((id) => [
+    {
+      key: 'garment_details',
+      kind: 'choice',
+      label: 'Details',
+      multiple: true,
+      required: false,
+      limit: 2,
+      options: (id === 582 ? [1, 3] : [1, 2]).map((id) => ({ id, label: String(id) })),
+    },
+  ]);
+  await settle();
+  component.edit();
+  const oldSize = component.form.controls.size.value;
+  await component.categorySource().search('Trainingsanzüge');
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.extraAttributes()['garment_details']).toBe('1');
+  component.form.controls.size.setValue('209');
+  component.changeExtras({ garment_details: '3' });
+  component.editBrand('');
+  component.form.controls.categoryId.setValue(String(content.categoryId));
+  await settle();
+  expect(component.form.controls.size.value).toBe(oldSize);
+  expect(component.extraAttributes()['garment_details']).toBe('2');
+  expect(component.form.controls.brand.value).toBe('');
+  expect(component.brandPending()).toBe(true);
+  expect(component.canSave()).toBe(false);
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.form.controls.size.value).toBe('209');
+  expect(component.extraAttributes()['garment_details']).toBe('3');
+});
+
+it('verwirft eine ältere Kategorieantwort und verlangt für getippten Markentext weiter einen Treffer', async () => {
+  const listing = listingCurrentContentFixture();
+  const { component, store } = setup([entry('a', listing.content.description, listing.content)]);
+  let release!: (value: typeof listing.schema) => void;
+  const api = TestBed.inject(VintedListingCategoryService);
+  vi.mocked(api.read)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ ...listing.schema, categoryId: 582 });
+  await settle();
+  component.edit();
+  await component.categorySource().search('Trainingsanzüge');
+  component.editBrand('Burber');
+  component.form.controls.categoryId.setValue('5555');
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  release({ ...listing.schema, categoryId: 5555 });
+  await settle();
+  expect(component.editingSnapshot()?.content.categoryId).toBe(582);
+  expect(component.categoryLoading()).toBe(false);
+  expect(component.form.controls.brand.value).toBe('');
+  expect(component.brandPending()).toBe(true);
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  component.selectBrand({ brandId: 22, brandLabel: 'Burberry' });
+  expect(component.canSave()).toBe(true);
+});
+
+it('prüft Titel und Beschreibung mit den Grenzen der gewählten Kategorie und lässt Alttexte vollständig im Feld', async () => {
+  const listing = listingCurrentContentFixture();
+  const { component, store } = setup([
+    { ...entry('a', listing.content.description, listing.content), title: listing.content.title },
+  ]);
+  vi.spyOn(TestBed.inject(VintedCategoryFieldStore), 'fields').mockReturnValue({
+    ...listing.schema,
+    titleMaxLength: 10,
+    descriptionMaxLength: 15,
+  });
+  vi.mocked(TestBed.inject(VintedListingCategoryService).read).mockResolvedValue({
+    ...listing.schema,
+    categoryId: 582,
+    titleMaxLength: 6,
+    descriptionMaxLength: 12,
+  });
+  await settle();
+  component.edit();
+  expect(component.form.controls.title.value).toBe(listing.content.title);
+  expect(component.form.controls.description.value).toBe(listing.content.description);
+  expect(component.fieldErrors()['title']).toContain('10');
+  expect(component.fieldErrors()['description']).toContain('15');
+  component.form.patchValue({ title: 'Testtitel', description: 'Gut erhalten.' });
+  expect(component.canSave()).toBe(true);
+  await component.categorySource().search('Trainingsanzüge');
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.fieldErrors()['title']).toContain('6');
+  expect(component.fieldErrors()['description']).toContain('12');
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  component.form.patchValue({ title: 'Jacke', description: 'Sehr gut.' });
+  expect(component.canSave()).toBe(true);
+});
+
+it('nennt die fehlende Kategorie nach dem Leeren am Feld und verwirft den ausstehenden Abruf', async () => {
+  const listing = listingCurrentContentFixture();
+  const { store } = setup([entry('a', listing.content.description, listing.content)]);
+  const fixture = TestBed.createComponent(VintedListingDetailComponent);
+  const component = fixture.componentInstance;
+  const api = fixture.debugElement.injector.get(VintedListingCategoryService);
+  vi.spyOn(api, 'source').mockImplementation(TestBed.inject(VintedListingCategoryService).source);
+  let release!: (value: typeof listing.schema) => void;
+  vi.spyOn(api, 'read')
+    .mockResolvedValueOnce({ ...listing.schema, categoryId: 5555 })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+  fixture.detectChanges();
+  await settle();
+  component.edit();
+  await component.categorySource().search('Trainingsanzüge');
+  component.form.controls.categoryId.setValue('5555');
+  await settle();
+  component.form.controls.categoryId.setValue('582');
+  fixture.detectChanges();
+  const clear = fixture.nativeElement.querySelector(
+    'button[aria-label="Kategorie entfernen"]',
+  ) as HTMLButtonElement;
+  clear.click();
+  release({ ...listing.schema, categoryId: 582 });
+  await settle();
+  fixture.detectChanges();
+  expect(component.fieldErrors()['category']).toContain('Kategorie');
+  expect(fixture.nativeElement.querySelector('app-category-picker')?.textContent).toContain(
+    component.fieldErrors()['category'],
+  );
+  expect(component.categoryLoading()).toBe(false);
+  expect(component.error()).toBeNull();
+  expect(api.read).toHaveBeenCalledTimes(2);
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+});
+
+it('stellt bei Rückkehr über zwei Zwischenkategorien automatisch entfallene Größe und Maße wieder her', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = { ...listing.content, attributes: { text_height: '65' } };
+  const { component } = setup([entry('a', content.description, content)]);
+  const api = TestBed.inject(VintedListingCategoryService);
+  const shoeSchema = {
+    ...listing.schema,
+    categoryId: 582,
+    fields: listing.schema.fields.map((group) =>
+      group.field !== 'size'
+        ? group
+        : {
+            ...group,
+            choices: [{ id: 901, label: '42', selected: false, disabled: false, sizeGroupId: 99 }],
+          },
+    ),
+  };
+  const sweaterSchema = { ...listing.schema, categoryId: 5555 };
+  vi.mocked(api.read).mockImplementation(async (_connectionId, id) =>
+    id === 582 ? shoeSchema : sweaterSchema,
+  );
+  vi.spyOn(TestBed.inject(VintedCategoryFieldStore), 'extraFields').mockImplementation((id) =>
+    id === 582 ? [] : [{ kind: 'text', key: 'text_height', label: 'Länge', unit: 'cm' }],
+  );
+  await settle();
+  component.edit();
+  const oldSize = component.form.controls.size.value;
+  await component.categorySource().search('Trainingsanzüge');
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.form.controls.size.value).toBe('');
+  component.form.controls.categoryId.setValue('5555');
+  await settle();
+  component.form.controls.categoryId.setValue(String(content.categoryId));
+  await settle();
+  expect(component.form.controls.size.value).toBe(oldSize);
+  expect(component.extraAttributes()['text_height']).toBe('65');
+});
+
+it('erlaubt bei markenlosem Inserat das Leeren einer Markensuche und trimmt Preise mit Randleerzeichen', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = { ...listing.content, brandId: null, brandLabel: '' };
+  const { component, store } = setup([entry('a', content.description, content)]);
+  await settle();
+  component.edit();
+  component.editBrand('Ni');
+  expect(component.brandPending()).toBe(true);
+  component.editBrand('');
+  expect(component.brandPending()).toBe(false);
+  component.form.controls.price.setValue(' 24,50 ');
+  expect(component.form.invalid).toBe(false);
+  expect(component.canSave()).toBe(true);
+  await component.save();
+  expect(store.saveListingIntent).toHaveBeenCalledWith(
+    expect.any(String),
+    'a',
+    expect.objectContaining({
+      fields: expect.objectContaining({ price: '24,50' }),
     }),
   );
 });

@@ -687,6 +687,7 @@
                       [scopeKey]="brandScope()"
                       [workspaceId]="workspaceId"
                       [initialLabel]="form.controls.brand.value"
+                      [savedBrand]="savedBrand()"
                       [fieldError]="visibleFieldErrors()['brand'] ?? null"
                       [requiredIndicator]="categorySchema() !== null && brandAvailable()"
                       [disabled]="!canSelectBrand()"
@@ -699,6 +700,7 @@
                   <app-vinted-listing-fields-dialog
                     [inline]="true"
                     section="details"
+                    [colorSwatches]="colorSwatches()"
                     [fieldSchema]="categorySchema()"
                     [scopeKey]="selection.scopeKey"
                     [connectionId]="selection.connectionId"

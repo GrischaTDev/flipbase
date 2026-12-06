@@ -17,6 +17,7 @@
       [ariaLabel]="field.label"
       [options]="options(field)"
       [searchable]="field.options.length > 8"
+      [keepSelectionWhileSearching]="true"
       [requiredIndicator]="field.required"
       [error]="errors()[field.key] ?? null"
       size="md"
@@ -28,6 +29,7 @@
   <app-text-field
     [label]="field.label"
     [suffix]="field.unit"
+    [requiredIndicator]="field.required === true"
     [maxLength]="200"
     [error]="errors()[field.key] ?? null"
     [formControl]="control(field.key)"

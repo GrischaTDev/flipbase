@@ -96,3 +96,49 @@ it('meldet Änderungen als Vinted-Kennungen und Text', () => {
     text_shoulder_width: '46',
   });
 });
+
+it('erhält ältere und gleichnamige Auswahlwerte beim Ändern eines anderen Feldes', () => {
+  const { component, fixture, emitted } = setup({ computer_ram: '3446,7788' });
+  const ram = fields[1];
+  if (ram.kind !== 'choice') throw new Error('RAM muss eine Auswahl sein.');
+  fixture.componentRef.setInput('fields', [
+    {
+      ...ram,
+      options: [
+        { id: 3445, label: '8 GB' },
+        { id: 3446, label: '8 GB' },
+      ],
+    },
+    fields[2],
+  ]);
+  fixture.detectChanges();
+  component.control('text_shoulder_width').setValue('45');
+  expect(emitted.at(-1)?.['computer_ram']).toBe('3446,7788');
+  const chips = component.control('computer_ram').value.split(' · ');
+  expect(chips).toHaveLength(2);
+  expect(chips[0]).toContain('8 GB');
+  component.control('computer_ram').setValue(chips[0]);
+  expect(emitted.at(-1)?.['computer_ram']).toBe('3446');
+});
+
+it('sperrt nachgeladene Zusatzfelder auch bei bereits gesperrtem Formular', () => {
+  const { component, fixture } = setup({});
+  fixture.componentRef.setInput('disabled', true);
+  fixture.detectChanges();
+  fixture.componentRef.setInput('fields', [
+    ...fields,
+    { kind: 'text', key: 'text_isbn', label: 'ISBN', unit: '' },
+  ]);
+  fixture.detectChanges();
+  expect(component.control('text_isbn').disabled).toBe(true);
+});
+
+it('zeigt bei einer entfallenen Einzelauswahl den Hinweis als wählbare Option an', () => {
+  const { component } = setup({ skirt_length: '999' });
+  const options = component.options(
+    fields[0] as Extract<(typeof fields)[number], { kind: 'choice' }>,
+  );
+  expect(options.some((option) => option.value === '999' && option.label.includes('999'))).toBe(
+    true,
+  );
+});

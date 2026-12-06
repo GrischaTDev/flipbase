@@ -780,20 +780,50 @@ test('changes an explicitly chosen category and confirms the persisted category 
     const fixture = await createVintedListingEditFormFixture(page, {
       modernControls: true,
       categoryChange: true,
+      state: { shoulderWidth: '45' },
     });
+    const measured = { ...base, attributes: { text_shoulder_width: '45' } };
     assert.equal(
       await updateVintedListingContent(
         page,
         '123',
         '98765',
-        base,
-        { ...base, categoryId: 2739, categoryLabel: 'Wanderschuhe' },
+        measured,
+        { ...measured, categoryId: 2739, categoryLabel: 'Wanderschuhe' },
         allow,
       ),
       'confirmed',
     );
     assert.equal(fixture.saves(), 1);
     assert.equal(fixture.state().categoryId, 2739);
+    assert.equal(fixture.state().shoulderWidth, '45');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('bestätigt ein geleertes Maß erst nach dem Nachlesen am gespeicherten Inserat', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const ignoreSave of [false, true]) {
+      const page = await newListingPage(browser);
+      const fixture = await createVintedListingEditFormFixture(page, {
+        state: { shoulderWidth: '45' },
+        ignoreSave,
+      });
+      const result = await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        { ...base, attributes: { text_shoulder_width: '45' } },
+        base,
+        allow,
+        600,
+      );
+      assert.equal(result, ignoreSave ? 'unconfirmed' : 'confirmed');
+      assert.equal(fixture.state().shoulderWidth, ignoreSave ? '45' : '');
+      assert.equal(fixture.saves(), 1);
+    }
   } finally {
     await browser.close();
   }
