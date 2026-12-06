@@ -775,6 +775,49 @@ test('revoked central authorization prevents the write and cancels the pending a
   assert.equal(writes, 0);
 });
 
+test('registration action crosses the transport only with accepted terms and fixed fields', async () => {
+  const registrations: unknown[] = [];
+  const browser = {
+    version: () => 'fixture',
+    register: async (details: unknown) => {
+      registrations.push(details);
+      return 'submitted';
+    },
+  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserInfo;
+  const details = {
+    username: 'synthetic1',
+    email: 'synthetic@example.com',
+    password: 'secret12',
+    termsAccepted: true,
+  };
+  for (const argumentsList of [
+    [{ ...details, termsAccepted: false }],
+    [{ ...details, newsletter: true }],
+    [details, 'extra'],
+  ])
+    await assert.rejects(
+      executeBrowserAction(
+        browser,
+        { name: 'register', arguments: argumentsList },
+        async () => undefined,
+        async () => undefined,
+      ),
+    );
+  assert.deepEqual(registrations, []);
+  assert.equal(
+    await executeBrowserAction(
+      browser,
+      { name: 'register', arguments: [details] },
+      async () => undefined,
+      async () => undefined,
+    ),
+    'submitted',
+  );
+  assert.deepEqual(registrations, [details]);
+  assert.equal(validateBrowserResult('register', 'submitted'), 'submitted');
+  assert.throws(() => validateBrowserResult('register', 'verification_required'));
+});
+
 test('fixed browser actions reject scripts, URLs, extra arguments and unknown fields', async () => {
   for (const input of [
     { name: 'evaluate', arguments: ['process.env'] },

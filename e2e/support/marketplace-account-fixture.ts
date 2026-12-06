@@ -340,6 +340,11 @@ export async function mockMarketplace(
       setup.submitted = true;
       return route.fulfill({ json: { status: 'submitted' } });
     }
+    if (path.endsWith('/register')) {
+      calls.push({ name: 'browser_register', body });
+      setup.submitted = true;
+      return route.fulfill({ json: { status: 'submitted' } });
+    }
     if (path.endsWith('/verify')) {
       calls.push({ name: 'browser_verify', body });
       setup.codeSubmitted = true;

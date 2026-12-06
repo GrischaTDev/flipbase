@@ -34,6 +34,7 @@ let api: {
   input: ReturnType<typeof vi.fn>;
   identify: ReturnType<typeof vi.fn>;
   login: ReturnType<typeof vi.fn>;
+  register: ReturnType<typeof vi.fn>;
   verify: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
   completeCloud: ReturnType<typeof vi.fn>;
@@ -110,6 +111,7 @@ beforeEach(async () => {
     input: vi.fn().mockResolvedValue(undefined),
     identify: vi.fn().mockResolvedValue({ externalAccountId: '12345', username: 'my-vinted' }),
     login: vi.fn().mockResolvedValue('submitted'),
+    register: vi.fn().mockResolvedValue('submitted'),
     verify: vi.fn().mockResolvedValue('submitted'),
     close: vi.fn().mockResolvedValue(undefined),
     completeCloud: vi.fn().mockResolvedValue({ state: 'completed' }),
@@ -606,6 +608,43 @@ describe('Kontogebundener Browser-Testbereich', () => {
     await store.confirmAccount();
     expect(store.interactionRequired()).toBe(false);
     expect(api.close).toHaveBeenCalledOnce();
+  });
+  it('lässt nach der Registrierung die Browseransicht offen und verbindet erst ein angemeldetes Konto', async () => {
+    const registration = {
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true as const,
+    };
+    api.identify.mockResolvedValueOnce(null);
+    await store.register(registration);
+    expect(api.register).toHaveBeenCalledOnce();
+    expect(api.login).not.toHaveBeenCalled();
+    expect(store.registration()).toBe(true);
+    expect(store.interactionRequired()).toBe(true);
+    expect(store.session()?.frameUrl).toBe('blob:test');
+    expect(store.error()).toBeNull();
+    await store.checkLogin();
+    expect(api.close).not.toHaveBeenCalled();
+    expect(store.registration()).toBe(true);
+    await store.register(registration);
+    expect(api.register).toHaveBeenCalledOnce();
+    await store.checkLogin();
+    expect(store.interactionRequired()).toBe(false);
+    expect(store.registration()).toBe(false);
+    expect(api.close).toHaveBeenCalledOnce();
+  });
+  it('sendet eine nicht bestätigte Registrierung nicht erneut', async () => {
+    api.register.mockResolvedValueOnce('submission_unconfirmed');
+    await store.register({
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true,
+    });
+    expect(store.error()).toContain('nicht automatisch erneut gesendet');
+    expect(store.registration()).toBe(false);
+    expect(store.canLogin()).toBe(false);
   });
   it('öffnet auch eine erst bei der Kontoprüfung erkannte Mensch-Prüfung automatisch', async () => {
     api.identify.mockRejectedValueOnce(new VintedInteractionRequiredError());

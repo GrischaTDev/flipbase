@@ -41,6 +41,7 @@ class AccountManagementStub {
   readonly upgrade = vi.fn();
   readonly openDelete = vi.fn();
   readonly openDialog = vi.fn();
+  readonly openRegistration = vi.fn();
 }
 Component({
   selector: 'app-marketplace-accounts',
@@ -251,6 +252,23 @@ describe('Kompakte Vinted-Konten', () => {
     expect(element.textContent).toContain('Cloud-Konten sind in der Beta noch nicht verfügbar.');
     expect(element.textContent).toContain('Konto hinzufügen');
     expect(element.querySelector('app-button')?.textContent).toContain('Konto hinzufügen');
+  });
+  it('bietet die Registrierung eines neuen Kontos nur mit Cloud-Einrichtung an', async () => {
+    const { fixture, element } = await render();
+    const registration = [...element.querySelectorAll('app-button button')].find((button) =>
+      button.textContent?.includes('Neues Konto registrieren'),
+    ) as HTMLButtonElement | undefined;
+    expect(registration).toBeDefined();
+    registration?.click();
+    const management = fixture.debugElement.query(By.directive(AccountManagementStub))
+      .componentInstance as AccountManagementStub;
+    expect(management.openRegistration).toHaveBeenCalledOnce();
+    expect(management.openDialog).not.toHaveBeenCalled();
+
+    fixture.destroy();
+    cloud.canSetup.set(false);
+    const withoutCloud = await render();
+    expect(withoutCloud.element.textContent).not.toContain('Neues Konto registrieren');
   });
   it('zeigt einen Status und eine Synchronisierungsaktion innerhalb der Karte ohne Kennzahlen oder Platzhalter', async () => {
     const { element } = await render();

@@ -11,18 +11,33 @@
         {{ accounts.remainingSlots() }} von {{ accounts.accountLimit }} Plätzen frei
       </p>
     </div>
-    <app-button
-      variant="primary"
-      [icon]="addIcon"
-      [disabled]="
-        !accounts.canManage() ||
-        accounts.loading() ||
-        accounts.busy() ||
-        accounts.remainingSlots() === 0
-      "
-      (clicked)="management()?.openDialog()"
-      >Konto hinzufügen</app-button
-    >
+    <div class="flex flex-wrap justify-end gap-2">
+      @if (cloud.canSetup()) {
+        <app-button
+          [icon]="registerIcon"
+          [disabled]="
+            !accounts.canManage() ||
+            accounts.loading() ||
+            accounts.busy() ||
+            accounts.remainingSlots() === 0
+          "
+          (clicked)="management()?.openRegistration()"
+          >Neues Konto registrieren</app-button
+        >
+      }
+      <app-button
+        variant="primary"
+        [icon]="addIcon"
+        [disabled]="
+          !accounts.canManage() ||
+          accounts.loading() ||
+          accounts.busy() ||
+          accounts.remainingSlots() === 0
+        "
+        (clicked)="management()?.openDialog()"
+        >Konto hinzufügen</app-button
+      >
+    </div>
     @if (accounts.connections().length > 1) {
       <p class="col-span-2 text-xs text-fb-text-secondary">
         Halte eine Karte kurz fest und ziehe sie an die gewünschte Position.

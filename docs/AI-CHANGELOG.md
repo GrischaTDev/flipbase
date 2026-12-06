@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-06 - Juna - Neues Vinted-Konto über die eigene Cloud-IP registrieren
+
+Wer noch kein Vinted-Konto hat oder zum Beispiel das Konto eines Familienmitglieds mitverwalten will, kann es jetzt in Flipbase anlegen. Neben „Konto hinzufügen“ steht „Neues Konto registrieren“ (nur mit Cloud-Einrichtung). Der Dialog prüft und reserviert zuerst wie beim Cloudwechsel eine freie Cloud-IP oder bucht sie im Rahmen der vorhandenen Grenzen nach. Danach gibt die Person Mitgliedsname, E-Mail und Passwort ein und bestätigt selbst Vinted-AGB, Datenschutzhinweise und Mindestalter.
+
+- **Worker:** `submitVintedRegistration` füllt Vinteds eigenes Formular `/member/register/email` genau einmal aus. Die Felder wurden am 06.12.2026 öffentlich ausgelesen, abgeschickt wurde dabei nichts. Der Newsletter bleibt aus. Ohne ausdrückliche AGB-Zustimmung lehnen HTTP-Endpunkt, isolierter Transport und Formularfunktion ab. Angaben werden nicht gespeichert.
+- **Weiterer Ablauf:** Nach dem Absenden bleibt die Browseransicht offen. Mensch-Prüfungen, E-Mail-Bestätigung oder Fehlermeldungen von Vinted erledigt die Person dort selbst. Flipbase verbindet das Konto, sobald Vinted es angemeldet zeigt. Eine automatische Umgehung von Prüfungen gibt es bewusst nicht.
+- **Prüfungen:** Worker-Einheitentests, ein Browsertest gegen eine eigene Nachbildung des Formulars (durchsichtige Kästchen wie bei Vinted), Endpunkt- und Transportprüfungen Angular-Tests für Maske, Store, Dialog und Kontenraster einschließlich axe sowie ein Playwright-Ablauf bei 1440 und 390 px (Knopf, IP-Reservierung, Pflichtprüfung des AGB-Hakens, offene Browseransicht, Verbindung nach Bestätigung).
+- **Offen:** Die erste echte Registrierung ist noch nicht live gemessen. Welche Bestätigung Vinted danach verlangt, ist unbekannt und wird in der Browseransicht bedient.
+
 ## 2026-12-06 - Juna - End-to-End-Prüfung der Vinted-Inseratformulare und Übergabe abgeschlossen
 
 Beim Bearbeiten und Erstellen von Vinted-Inseraten sowie bei der Übergabe an den Marketplace-Worker wurden Datenverluste und Randfälle in Auswahlfeldern, Kategoriewechseln und Zusatzangaben behoben:

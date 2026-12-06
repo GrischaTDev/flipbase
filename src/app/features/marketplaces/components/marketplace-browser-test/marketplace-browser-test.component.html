@@ -183,7 +183,102 @@
           !store.awaitingVerification() &&
           !store.interactionRequired()
         ) {
-          @if (compact()) {
+          @if (registration()) {
+            <form
+              class="space-y-4"
+              autocomplete="off"
+              aria-label="Neues Vinted-Konto"
+              novalidate
+              [formGroup]="registrationForm"
+              (ngSubmit)="register()"
+            >
+              <app-text-field
+                label="Mitgliedsname"
+                autocomplete="off"
+                [formControl]="registrationForm.controls.username"
+                [required]="true"
+                [maxLength]="64"
+                [error]="
+                  registrationSubmitted() && registrationForm.controls.username.invalid
+                    ? 'Verwende nur Buchstaben und Ziffern.'
+                    : null
+                "
+              />
+              <app-text-field
+                label="E-Mail-Adresse"
+                type="email"
+                autocomplete="email"
+                [formControl]="registrationForm.controls.email"
+                [required]="true"
+                [maxLength]="254"
+                [error]="
+                  registrationSubmitted() && registrationForm.controls.email.invalid
+                    ? 'Gib eine gültige E-Mail-Adresse ein.'
+                    : null
+                "
+              />
+              <app-text-field
+                label="Passwort"
+                type="password"
+                autocomplete="new-password"
+                [revealable]="true"
+                [formControl]="registrationForm.controls.password"
+                [required]="true"
+                [maxLength]="256"
+                [error]="
+                  registrationSubmitted() && registrationForm.controls.password.invalid
+                    ? 'Mindestens 7 Zeichen, davon ein Buchstabe und eine Ziffer.'
+                    : null
+                "
+              />
+              <app-form-field
+                controlId="vinted-registration-terms"
+                [error]="
+                  registrationSubmitted() && registrationForm.controls.termsAccepted.invalid
+                    ? 'Bestätige die Vinted-AGB, um Dich zu registrieren.'
+                    : null
+                "
+              >
+                <div class="flex items-start gap-2.5">
+                  <app-custom-checkbox
+                    id="vinted-registration-terms"
+                    class="mt-0.5 shrink-0"
+                    ariaLabel="Vinted-AGB akzeptieren"
+                    [formControl]="registrationForm.controls.termsAccepted"
+                  />
+                  <span class="text-xs leading-relaxed text-fb-text-secondary">
+                    Ich akzeptiere die
+                    <a
+                      class="font-medium text-fb-text-primary underline underline-offset-2"
+                      href="https://www.vinted.de/terms_and_conditions"
+                      target="_blank"
+                      rel="noopener"
+                      >Vinted-AGB</a
+                    >, habe die
+                    <a
+                      class="font-medium text-fb-text-primary underline underline-offset-2"
+                      href="https://www.vinted.de/privacy-policy"
+                      target="_blank"
+                      rel="noopener"
+                      >Datenschutzhinweise</a
+                    >
+                    gelesen und bin mindestens 18 Jahre alt.
+                  </span>
+                </div>
+              </app-form-field>
+              <app-button
+                [fullWidth]="true"
+                size="comfortable"
+                type="submit"
+                variant="primary"
+                [icon]="loginIcon"
+                iconPosition="end"
+                [disabled]="submitting() || !canSubmitLogin()"
+              >
+                Registrieren und Konto verbinden
+              </app-button>
+            </form>
+          } @else if (compact()) {
             <div class="space-y-4">
               <!-- Segmented Method Tabs (Umschalter zwischen den 2 Wegen) -->
               <div
@@ -507,7 +602,12 @@
             @if (store.error(); as error) {
               <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
             }
-            @if (store.interactionRequired() && !store.walletPayout()) {
+            @if (store.registration()) {
+              <app-notice-banner announcement="status">
+                Schließe die Registrierung hier im Browser ab. Sobald Vinted Dich angemeldet zeigt,
+                verbindet Flipbase das Konto.
+              </app-notice-banner>
+            } @else if (store.interactionRequired() && !store.walletPayout()) {
               <app-notice-banner announcement="status">
                 Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung hier im Browser und klicke
                 anschließend auf "Anmeldung prüfen &amp; verbinden".
