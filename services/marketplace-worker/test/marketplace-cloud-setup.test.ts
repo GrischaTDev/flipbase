@@ -101,6 +101,81 @@ test('a slow post-purchase registration stays pending and reserves one IP for th
   ]);
 });
 
+test('a confirmed purchase whose IP is not in the inventory yet keeps waiting instead of failing', async () => {
+  const request = {
+    workspaceId: '37100000-0000-4000-8000-000000000011',
+    displayName: 'Cloud',
+    requestId: '37100000-0000-4000-8000-000000000033',
+  };
+  const events: string[] = [];
+  let delivered = false;
+  const item = fixture();
+  const service = new MarketplaceCloudSetup({
+    refreshInventory: async () => {
+      events.push('refresh');
+    },
+    purchaseCompleted: async () => {
+      events.push('purchase-complete');
+    },
+    purchaseIp: async () => {
+      events.push('purchase');
+      return 'available';
+    },
+    store: {
+      availability: async () => true,
+      begin: async () => {
+        events.push('reserve');
+        return delivered ? { status: 'ready', setup: item.view() } : { status: 'no_capacity' };
+      },
+      read: async () => item.view(),
+      presence: async () => item.view(),
+      readAuthorized: async () => {
+        throw new Error('unused');
+      },
+      cancel: async () => item.view(),
+      step: async () => {
+        throw new Error('unused');
+      },
+      rows: async () => [],
+    },
+    profiles: {
+      prepareCloudSetup: async () => {
+        throw new Error('unused');
+      },
+      cleanupCloudSetup: async () => {
+        throw new Error('unused');
+      },
+    },
+    broker: {
+      open: async () => {
+        throw new Error('no browser during purchase');
+      },
+      run: async () => {
+        throw new Error('unused');
+      },
+      close: async () => {
+        throw new Error('unused');
+      },
+    },
+  });
+  assert.deepEqual(await service.begin(request, scope.userId, scope.userAccessToken), {
+    status: 'purchase_pending',
+  });
+  assert.equal(events.includes('purchase-complete'), false);
+  delivered = true;
+  assert.equal((await service.begin(request, scope.userId, scope.userAccessToken)).status, 'ready');
+  assert.deepEqual(events, [
+    'refresh',
+    'reserve',
+    'purchase',
+    'refresh',
+    'reserve',
+    'refresh',
+    'reserve',
+    'purchase-complete',
+  ]);
+});
+
 const scope = {
   workspaceId: '37100000-0000-4000-8000-000000000011',
   connectionId: '37100000-0000-4000-8000-000000000021',

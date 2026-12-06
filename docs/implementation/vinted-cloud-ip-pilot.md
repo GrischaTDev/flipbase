@@ -113,6 +113,13 @@ Ein technischer Fehler beim Prüfen oder Reservieren ist keine leere Kapazität:
 „Die Cloud-IP-Verfügbarkeit konnte nicht geprüft werden. Bitte versuche es erneut.“
 Ein erneuter Aufruf darf weder eine zweite IP reservieren noch ein zweites Profil anlegen.
 
+Direkt nach einem bestätigten Kauf liefert IPRoyal die Zugangsdaten teils noch nicht aus,
+oder die neue IP antwortet noch nicht. Das ist kein Prüffehler: Der Bestandsabgleich
+überspringt diese eine Bestellung, und die Einrichtung meldet `purchase_pending`. Die App
+fragt dann selbstständig alle zwei Sekunden erneut nach, ohne erneut zu kaufen. Bereits
+eingetragene IPs bleiben streng: Fehlen ihre Zugangsdaten oder antworten sie nicht, schlägt
+der Abgleich wie bisher ohne Änderungen fehl.
+
 Sperrt eine laufende Aktion des Kontos den Wechsel, meldet der Worker das getrennt
 (`cloud_switch_blocked`, HTTP 409): „Für dieses Konto läuft noch eine Aktion. Warte kurz
 oder beende sie und versuche den Wechsel erneut.“ Scheitert der Wechsel ohne offenen
