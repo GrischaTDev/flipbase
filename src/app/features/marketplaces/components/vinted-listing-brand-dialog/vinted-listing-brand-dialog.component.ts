@@ -43,7 +43,15 @@ export class VintedListingBrandDialogComponent {
   readonly inline = input(false);
   readonly edited = output<string>();
   readonly labelControl = new FormControl('', { nonNullable: true });
-  readonly labels = computed(() => ['Keine Marke', ...this.results().map((brand) => brand.name)]);
+  readonly savedLabel = input('');
+  private readonly inlineTerm = signal('');
+  readonly labels = computed(() => {
+    const term = this.inlineTerm().trim().toLocaleLowerCase('de');
+    const saved = this.savedLabel();
+    return [
+      ...new Set([saved, 'Keine Marke', ...this.results().map((brand) => brand.name)]),
+    ].filter((name) => name && name.toLocaleLowerCase('de').includes(term));
+  });
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   readonly scopeKey = input.required<string>();
   readonly workspaceId = input.required<string>();
@@ -100,12 +108,12 @@ export class VintedListingBrandDialogComponent {
   }
   searchText(query: string): void {
     if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.inlineTerm.set(query);
     this.query.setValue(query);
-    if (query.trim() && query !== 'Keine Marke')
-      this.searchTimer = setTimeout(() => {
-        this.searchTimer = null;
-        void this.search();
-      }, 200);
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = null;
+      void this.search();
+    }, 200);
   }
 
   async search(): Promise<void> {
@@ -116,7 +124,7 @@ export class VintedListingBrandDialogComponent {
       return;
     }
     const keyword = this.query.value.trim();
-    if (!keyword) {
+    if (!keyword && !this.inline()) {
       this.error.set('Gib einen Markennamen ein oder wähle „Keine Marke“.');
       return;
     }
@@ -137,7 +145,7 @@ export class VintedListingBrandDialogComponent {
           );
         choices.set(brand.id, brand);
       }
-      this.results.set([...choices.values()].slice(0, 20));
+      this.results.set([...choices.values()]);
       this.searched.set(true);
     } catch (error) {
       if (this.current(generation, binding))
@@ -198,6 +206,8 @@ export class VintedListingBrandDialogComponent {
     );
   }
   private invalidate(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = null;
     this.generation++;
     this.results.set([]);
     this.loading.set(false);

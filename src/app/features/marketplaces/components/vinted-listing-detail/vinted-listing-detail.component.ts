@@ -117,6 +117,7 @@ export class VintedListingDetailComponent {
   private readonly toast = inject(ToastService);
   private readonly categoryApi = inject(VintedListingCategoryService);
   private readonly categoryFields = inject(VintedCategoryFieldStore);
+  protected readonly colorSwatches = this.categoryFields.colorSwatches;
   private readonly favoriteMessages = inject(VintedFavoriteMessageApiService);
   private readonly workspace = inject(WorkspaceService);
   private readonly photoSource = inject(VintedListingPhotoSourceService);
@@ -878,7 +879,11 @@ export class VintedListingDetailComponent {
   }
   editBrand(label: string): void {
     if (!this.editing()) return;
-    this.brandPending.set(label !== this.brandLabel());
+    this.brandPending.set(!label || label !== this.brandLabel());
+    if (!label) {
+      this.form.controls.brand.setValue('');
+      this.brandValue.set('');
+    }
   }
   selectBrand(selection: VintedListingBrandSelection): void {
     if (!this.editing() || this.busy()) return;

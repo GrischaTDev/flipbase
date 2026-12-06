@@ -40,6 +40,7 @@
             <app-attribute-picker
               [label]="field.label"
               [options]="labelsFor(field.name)"
+              [swatches]="field.name === 'color' ? colorSwatches() : {}"
               [multiple]="true"
               [allowCustom]="false"
               [maxSelected]="field.maximum"

@@ -66,6 +66,7 @@ export class VintedListingFieldsDialogComponent {
   readonly inline = input(false);
   readonly section = input<'all' | 'details' | 'shipping'>('all');
   readonly fieldSchema = input<VintedListingCategoryFields | null>(null);
+  readonly colorSwatches = input<Readonly<Record<string, string>>>({});
   readonly fieldErrors = input<Readonly<Record<string, string>>>({});
   readonly scopeKey = input.required<string>();
   readonly connectionId = input.required<string>();

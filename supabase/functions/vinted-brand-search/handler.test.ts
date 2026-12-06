@@ -79,6 +79,25 @@ Deno.test(
   },
 );
 
+Deno.test('returns every available brand for an unfiltered listing search', async () => {
+  const brands = Array.from({ length: 25 }, (_, index) => ({
+    id: index + 1,
+    name: 'Marke ' + index,
+  }));
+  const handler = createBrandSearchHandler(
+    dependencies({
+      canManageWorkspace: () => Promise.resolve(true),
+      search: async (term) => {
+        assert.equal(term, '');
+        return brands;
+      },
+    }),
+  );
+  const response = await handler(request('', 'token', workspaceId));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { brands });
+});
+
 Deno.test(
   'listing search denies foreign or revoked workspace access even for an operator',
   async () => {
