@@ -4,29 +4,14 @@
   >
 }
 @if (!managementOnly()) {
-  <div
-    class="mb-4 grid grid-cols-1 items-start gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-y-1"
-  >
+  <div class="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1">
     <div class="space-y-1">
       <h2 class="text-sm font-semibold text-fb-text-primary">Deine Vinted-Konten</h2>
       <p class="text-[13px] text-fb-text-secondary">
         {{ accounts.remainingSlots() }} von {{ accounts.accountLimit }} Plätzen frei
       </p>
     </div>
-    <div class="flex flex-wrap gap-2 sm:justify-end">
-      @if (cloud.canSetup()) {
-        <app-button
-          [icon]="registerIcon"
-          [disabled]="
-            !accounts.canManage() ||
-            accounts.loading() ||
-            accounts.busy() ||
-            accounts.remainingSlots() === 0
-          "
-          (clicked)="management()?.openRegistration()"
-          >Neues Konto registrieren</app-button
-        >
-      }
+    <div class="contents sm:flex sm:gap-2">
       <app-button
         variant="primary"
         [icon]="addIcon"
@@ -39,9 +24,23 @@
         (clicked)="management()?.openDialog()"
         >Konto hinzufügen</app-button
       >
+      @if (cloud.canSetup()) {
+        <app-button
+          class="col-span-2 mt-1 justify-self-end sm:mt-0"
+          [icon]="registerIcon"
+          [disabled]="
+            !accounts.canManage() ||
+            accounts.loading() ||
+            accounts.busy() ||
+            accounts.remainingSlots() === 0
+          "
+          (clicked)="management()?.openRegistration()"
+          >Neues Konto registrieren</app-button
+        >
+      }
     </div>
     @if (accounts.connections().length > 1) {
-      <p class="text-xs text-fb-text-secondary sm:col-span-2">
+      <p class="col-span-2 text-xs text-fb-text-secondary">
         Halte eine Karte kurz fest und ziehe sie an die gewünschte Position.
       </p>
       <p class="sr-only">
