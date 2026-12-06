@@ -8,6 +8,7 @@ import {
   storedVintedListingEdit,
 } from './vinted-stored-listing-edit';
 import { vintedListingEditSelection, withVintedListingBrand } from './vinted-listing-edit-form';
+import type { VintedListingCategoryFields } from './vinted-listing-category-fields';
 import { resolveVintedListingEditIntent } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
 
 function fixture() {
@@ -477,15 +478,12 @@ describe('Gespeicherte Zusatzangaben beim Auflösen der Bearbeitung', () => {
   });
 
   it('löst accessory_department im Katalog auch über die gespeicherte ID bei abweichendem Label auf', () => {
-    const entry: MarketplaceEntry = {
-      id: 'entry-acc',
-      marketplace: 'vinted',
-      externalId: '100',
+    const { entry: baseEntry, current } = fixture();
+    const entry = {
+      ...baseEntry,
       title: 'Schal',
-      price: 15,
-      currency: 'EUR',
-      status: 'active',
       listingContent: {
+        ...current.content,
         categoryId: 222,
         categoryLabel: 'Modeaccessoires > Schals',
         conditionLabel: 'Sehr gut',
@@ -499,8 +497,8 @@ describe('Gespeicherte Zusatzangaben beim Auflösen der Bearbeitung', () => {
           field: 'accessory_department',
           sizeGroupId: null,
           choices: [
-            { id: 41, label: 'Damen', selected: false, disabled: false },
-            { id: 42, label: 'Jungen', selected: false, disabled: false },
+            { id: 41, label: 'Damen', selected: false, disabled: false, sizeGroupId: null },
+            { id: 42, label: 'Jungen', selected: false, disabled: false, sizeGroupId: null },
           ],
         },
       ],

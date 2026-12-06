@@ -57,7 +57,7 @@ export function vintedListingMeasurementsMatch(
   actual: Readonly<Record<string, string>>,
 ): boolean {
   return ['text_shoulder_width', 'text_height'].every(
-    (key) => (attributes[key] ?? '') === (actual[key] ?? ''),
+    (key) => (attributes[key]?.trim() ?? '') === (actual[key]?.trim() ?? ''),
   );
 }
 

@@ -59,7 +59,10 @@ export function catalogSizeForLabel(choices, label) {
   if (parts.length < 2) return null;
   const matching = choices.filter((choice) => parts.includes(normalizeSize(choice.label)));
   const letters = matching.filter((choice) => /^\d*[a-z]+$/i.test(choice.label.trim()));
-  const found = letters.length === 1 ? letters : matching.length === 1 ? matching : [];
+  // Reine Zahlenbereiche wie „176/182“ sind Doppelgrößen und werden nicht auf einen Teilwert gekürzt.
+  const numericRange = parts.every((part) => /^\d+(?:,\d+)?$/.test(part));
+  const found =
+    letters.length === 1 ? letters : !numericRange && matching.length === 1 ? matching : [];
   return found[0]?.id ?? null;
 }
 const unreadable = (field) =>
