@@ -44,20 +44,23 @@
             [attr.aria-label]="
               row.plan ? entry.title + (row.accountLabel ? ' · ' + row.accountLabel : '') : null
             "
-            [class.opacity-60]="!row.accountLabel && (row.running || !!row.plan)"
+            [class.opacity-60]="
+              row.accountBanned || (!row.accountLabel && (row.running || !!row.plan))
+            "
             [attr.aria-busy]="row.running ? 'true' : null"
             class="border-t border-fb-border-subtle"
           >
             <td class="px-3 py-2">
               <a
                 [routerLink]="
-                  row.plan || row.running
+                  row.plan || row.running || row.accountBanned
                     ? null
                     : ['/marketplaces/vinted/listings', entry.connectionId, entry.id]
                 "
-                [attr.aria-disabled]="row.plan || row.running ? 'true' : null"
-                [attr.tabindex]="row.plan || row.running ? -1 : null"
+                [attr.aria-disabled]="row.plan || row.running || row.accountBanned ? 'true' : null"
+                [attr.tabindex]="row.plan || row.running || row.accountBanned ? -1 : null"
                 class="flex min-w-0 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-fb-primary"
+                [class.cursor-default]="row.accountBanned"
                 ><app-product-thumbnail [src]="entry.imageUrl" alt="" size="sm" fit="cover" />
                 <div class="min-w-0 flex-1">
                   <span class="sr-only">Inserat </span>
@@ -67,7 +70,9 @@
                   >
                     {{ entry.title }}
                   </h2>
-                  <span class="sr-only"> öffnen</span>
+                  @if (!row.accountBanned) {
+                    <span class="sr-only"> öffnen</span>
+                  }
                   <!-- Zweite Zeile: Konto, Status und Artikelangaben nebeneinander statt untereinander. -->
                   <div
                     class="flex min-h-5 min-w-0 items-center gap-1.5 text-xs leading-5 text-fb-text-secondary"
@@ -105,6 +110,8 @@
                         }
                         <span class="truncate">{{ row.runningLabel }}</span>
                       </span>
+                    } @else if (row.accountBanned) {
+                      <span class="truncate">Gehört zu einem gesperrten Konto</span>
                     } @else {
                       @if (listingDetails(entry); as details) {
                         <span class="truncate" [attr.title]="details">{{ details }}</span>

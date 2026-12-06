@@ -204,6 +204,16 @@
                       <span>{{ syncText }}</span>
                     </div>
                   }
+                  @if (
+                    account.accountBanned &&
+                    account.executionMode === 'cloud' &&
+                    account.status !== 'disconnected'
+                  ) {
+                    <p class="text-xs leading-relaxed text-fb-text-secondary">
+                      Cloud-IP läuft weiter. Bei dauerhafter Sperre in den Einstellungen auf Lokal
+                      wechseln oder Konto entfernen.
+                    </p>
+                  }
                 </div>
               </div>
 
@@ -226,13 +236,16 @@
                         !cloud.canSetup() ||
                         cloud.busy() ||
                         accounts.busy() ||
+                        account.accountBanned === true ||
                         account.status === 'paused' ||
                         account.status === 'blocked'
                       "
                       [title]="
-                        cloud.canSetup()
-                          ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
-                          : 'Cloud-Einrichtung derzeit nicht verfügbar'
+                        account.accountBanned
+                          ? 'Gesperrte Konten können nicht in die Cloud wechseln'
+                          : cloud.canSetup()
+                            ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
+                            : 'Cloud-Einrichtung derzeit nicht verfügbar'
                       "
                       (clicked)="upgradeToCloud(account)"
                       >Auf Cloud wechseln</app-button
@@ -403,10 +416,18 @@
       {{ account.displayName }} wird danach wieder über die Erweiterung in Deinem Browserprofil
       ausgeführt. Sobald die lokale Verbindung bestätigt ist, wird die Cloud-Verbindung getrennt.
     </p>
-    <p class="mt-3 text-sm text-fb-text-secondary">
-      Die Cloud-IP dieses Kontos wird dann nicht mehr verlängert und läuft zum Ende der bezahlten
-      Zeit aus. Wechselst Du vorher zurück in die Cloud, wird dieselbe IP weiterverwendet.
-    </p>
+    @if (account.accountBanned) {
+      <p class="mt-3 text-sm text-fb-text-secondary">
+        Die Cloud-IP dieses gesperrten Kontos wird danach nicht mehr verlängert, nicht an andere
+        Konten vergeben und läuft zum Ende der bezahlten Zeit aus. Chatverlauf, Geldbeutel und
+        Sperrstatus kannst Du weiter lokal abrufen.
+      </p>
+    } @else {
+      <p class="mt-3 text-sm text-fb-text-secondary">
+        Die Cloud-IP dieses Kontos wird dann nicht mehr verlängert und läuft zum Ende der bezahlten
+        Zeit aus. Wechselst Du vorher zurück in die Cloud, wird dieselbe IP weiterverwendet.
+      </p>
+    }
     <div modal-footer class="flex justify-end gap-2">
       <app-button (clicked)="closeLocalSwitch()">Abbrechen</app-button>
       <app-button
@@ -474,13 +495,16 @@
                 !cloud.canSetup() ||
                 cloud.busy() ||
                 accounts.busy() ||
+                account.accountBanned === true ||
                 account.status === 'paused' ||
                 account.status === 'blocked'
               "
               [title]="
-                cloud.canSetup()
-                  ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
-                  : 'Cloud-Einrichtung derzeit nicht verfügbar'
+                account.accountBanned
+                  ? 'Gesperrte Konten können nicht in die Cloud wechseln'
+                  : cloud.canSetup()
+                    ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
+                    : 'Cloud-Einrichtung derzeit nicht verfügbar'
               "
               (clicked)="upgradeToCloud(account)"
               >Auf Cloud wechseln</app-button
@@ -514,11 +538,17 @@
         }
       </section>
       @if (account.accountBanned && account.status !== 'disconnected') {
-        <app-notice-banner announcement="alert"
-          >Dieses Vinted-Konto ist bei Vinted gesperrt. Schreibaktionen und Automatisierungen sind
+        <app-notice-banner announcement="alert">
+          Dieses Vinted-Konto ist bei Vinted gesperrt. Schreibaktionen und Automatisierungen sind
           deaktiviert; Chatverlauf und Geldbeutel werden weiter abgerufen. Nach einer Entsperrung
-          wird das Konto beim nächsten Abruf automatisch wieder freigegeben.</app-notice-banner
-        >
+          wird das Konto beim nächsten Abruf automatisch wieder freigegeben.
+          @if (account.executionMode === 'cloud') {
+            Die eigene Cloud-IP läuft im Cloud-Modus weiter und verursacht weiter Kosten. Bleibt die
+            Sperre dauerhaft, stelle das Konto auf eine lokale Verbindung um (Chatverlauf,
+            Geldbeutel und Sperrstatus bleiben lokal abrufbar) oder entferne es – die Cloud-IP wird
+            dann nicht mehr verlängert, nicht neu vergeben und läuft aus.
+          }
+        </app-notice-banner>
       }
       @if (
         accounts.canManage() &&

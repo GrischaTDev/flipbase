@@ -1,8 +1,29 @@
-import { computed, signal } from '@angular/core';
+import '@angular/compiler';
+import { Component, computed, signal, ɵresolveComponentResources } from '@angular/core';
+import { globSync, readFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, expect, it, vi } from 'vitest';
+import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
+import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { CardComponent } from '../../../../shared/components/card/card.component';
+import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
+import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
+import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
+import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
+import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
+import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
+import { TableActionMenuComponent } from '../../../../shared/components/table-action-menu/table-action-menu.component';
+import { VintedListingAgeComponent } from '../vinted-listing-age/vinted-listing-age.component';
+import { VintedListingEditorComponent } from '../vinted-listing-editor/vinted-listing-editor.component';
+import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialog/vinted-listing-price-dialog.component';
+import { VintedPhotoStatusComponent } from '../vinted-photo-status/vinted-photo-status.component';
+import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-favorite-discount-dialog.component';
+import { VintedListingMetricsComponent } from './vinted-listing-metrics.component';
+import { VintedListingsTableComponent } from './vinted-listings-table.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -1520,7 +1541,7 @@ it('zeigt in Alle Konten den gemerkten Kleiderschrank auch nach neuem Sync sofor
   }
 });
 
-it('kennzeichnet Inserate eines gesperrten Kontos und erlaubt weiterhin Relisten sowie Vorlage, aber keine Schreibaktionen am gesperrten Konto', async () => {
+it('kennzeichnet Inserate eines gesperrten Kontos, blendet sie ab und erlaubt nur noch die Verwendung als Vorlage', async () => {
   const { component, store } = setup('');
   const banned = { ...accountA, accountBanned: true };
   store.connections.set([banned]);
@@ -1550,7 +1571,237 @@ it('kennzeichnet Inserate eines gesperrten Kontos und erlaubt weiterhin Relisten
   const row = component.tableRows()[0]!;
   expect(row.accountBanned).toBe(true);
   expect(component.priceActionVisible(row.entry)).toBe(false);
+  expect(component.favoriteDiscountActionVisible(row.entry)).toBe(false);
   expect(component.actionsVisible(row.entry)).toBe(false);
-  expect(component.relistActionVisible(row.entry)).toBe(true);
+  expect(component.relistActionVisible(row.entry)).toBe(false);
+  expect(component.vintedItemUrl(row.entry)).toBeNull();
   expect(component.templateActionVisible(row.entry)).toBe(true);
+  expect(component.hasListingActions(row.entry)).toBe(true);
+});
+
+it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht anklickbar, mit ausgerichteten Badges und nur der Vorlage-Aktion', async () => {
+  class EditorStub {}
+  Component({ selector: 'app-vinted-listing-editor', template: '' })(EditorStub);
+  class PriceDialogStub {}
+  Component({ selector: 'app-vinted-listing-price-dialog', template: '' })(PriceDialogStub);
+  class DiscountDialogStub {}
+  Component({ selector: 'app-vinted-listing-favorite-discount-dialog', template: '' })(
+    DiscountDialogStub,
+  );
+  class ModalStub {}
+  Component({ selector: 'app-modal-shell', template: '' })(ModalStub);
+
+  const resourceFiles = new Map(
+    [...globSync('src/app/**/*.{html,scss}')].map((path) => [basename(path), resolve(path)]),
+  );
+  await ɵresolveComponentResources((url) => {
+    const path = resourceFiles.get(basename(url));
+    if (!path) throw new Error(`Unbekannte Komponentenvorlage: ${url}`);
+    return Promise.resolve(readFileSync(path, 'utf8'));
+  });
+  const restore = await prepareMarketplaceRendering([
+    {
+      type: VintedListingsComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listings/vinted-listings.component.ts',
+    },
+    {
+      type: VintedListingsTableComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listings/vinted-listings-table.component.ts',
+    },
+    {
+      type: VintedListingMetricsComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listings/vinted-listing-metrics.component.ts',
+    },
+    {
+      type: VintedListingAgeComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listing-age/vinted-listing-age.component.ts',
+    },
+    {
+      type: VintedPhotoStatusComponent,
+      path: 'src/app/features/marketplaces/components/vinted-photo-status/vinted-photo-status.component.ts',
+    },
+    ...[
+      [BadgeComponent, 'badge'],
+      [ButtonComponent, 'button'],
+      [CardComponent, 'card'],
+      [CustomSelectComponent, 'custom-select'],
+      [DataTableComponent, 'data-table'],
+      [LoadingIndicatorComponent, 'loading-indicator'],
+      [NoticeBannerComponent, 'notice-banner'],
+      [ProductThumbnailComponent, 'product-thumbnail'],
+      [TableActionMenuComponent, 'table-action-menu'],
+    ].map(([type, folder]) => ({
+      type,
+      path: `src/app/shared/components/${folder}/${folder}.component.ts`,
+    })),
+  ]);
+  const banned = { ...accountA, accountBanned: true };
+  const active = { ...accountB, accountBanned: false };
+  const entry = parseMarketplacePage(
+    {
+      items: [
+        {
+          ...banned,
+          id: 'banned-card-1',
+          externalId: '998877',
+          title: 'Gesperrter Pullover',
+          publicationState: 'active',
+        },
+      ],
+      total: 1,
+      nextCursor: null,
+    },
+    banned,
+  ).items[0]!;
+  const query = new BehaviorSubject(convertToParamMap({}));
+  const readVintedList = vi.fn<MarketplaceApiService['readVintedList']>().mockResolvedValue({
+    items: [entry],
+    total: 1,
+    nextCursor: null,
+    filterCounts: {},
+  });
+  const planStore = {
+    plans: signal([]),
+    error: signal(null),
+    combinedPublicationRevision: signal(0),
+    refresh: vi.fn(),
+    discardFailed: vi.fn().mockResolvedValue(undefined),
+    canEdit: VintedRelistingPlanStore.prototype.canEdit,
+  };
+  TestBed.configureTestingModule({
+    imports: [VintedListingsComponent],
+    providers: [
+      provideRouter([]),
+      { provide: VintedRelistingPlanStore, useValue: planStore },
+      { provide: AuthService, useValue: { currentUser: signal({ id: 'price-user' }) } },
+      MarketplaceListingStatisticsStore,
+      {
+        provide: MarketplaceApiService,
+        useValue: {
+          readListingStatistics: vi.fn<MarketplaceApiService['readListingStatistics']>(
+            async (scope, periodMinutes) => ({ ...scope, periodMinutes, items: [] }),
+          ),
+          readVintedList,
+          readPublication: vi.fn(),
+        },
+      },
+      {
+        provide: MarketplaceAccountStore,
+        useValue: {
+          connections: signal([banned, active]),
+          canManage: signal(true),
+          selectedConnection: signal(banned),
+          loading: signal(false),
+          loadingSnapshot: signal(false),
+          selectionVersion: signal(1),
+          snapshot: signal({
+            workspaceId: banned.workspaceId,
+            connectionId: banned.connectionId,
+            publications: { items: [entry], total: 1, nextCursor: null },
+          }),
+          listingMetricChanges: signal({}),
+          consumeListingMetricChanges: () => ({}),
+          vintedListFirstPages: new VintedListFirstPages(),
+          observeCombinedImports: () => () => undefined,
+          refreshStoredPublication: vi.fn().mockResolvedValue(undefined),
+          replaceStoredPublication: vi.fn(),
+          saveListingPrice: vi.fn().mockResolvedValue(undefined),
+          deleteListing: vi.fn().mockResolvedValue(undefined),
+          selectConnection: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+      {
+        provide: VintedFavoriteMessageApiService,
+        useValue: { read: vi.fn().mockResolvedValue(favoriteSettings(false)) },
+      },
+      {
+        provide: WorkspaceService,
+        useValue: { currentWorkspace: signal({ id: banned.workspaceId }) },
+      },
+      {
+        provide: ActivatedRoute,
+        useValue: { queryParamMap: query, snapshot: { queryParamMap: query.value } },
+      },
+    ],
+  })
+    .overrideComponent(VintedListingsComponent, {
+      remove: {
+        imports: [
+          VintedListingEditorComponent,
+          VintedListingPriceDialogComponent,
+          VintedListingFavoriteDiscountDialogComponent,
+          ModalShellComponent,
+        ],
+        providers: [VintedRelistingPlanStore],
+      },
+      add: {
+        imports: [EditorStub, PriceDialogStub, DiscountDialogStub, ModalStub],
+      },
+    })
+    .overrideComponent(VintedListingsComponent, {
+      set: {
+        templateUrl: undefined,
+        template: readFileSync(
+          resolve(
+            'src/app/features/marketplaces/components/vinted-listings/vinted-listings.component.html',
+          ),
+          'utf8',
+        ),
+      },
+    });
+  const view = TestBed.inject(VintedAccountViewService);
+  view.selectAccountView(true);
+  try {
+    const fixture = TestBed.createComponent(VintedListingsComponent);
+    fixture.detectChanges();
+    await settlePlans();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const card = element.querySelector('article[data-listing-row]')!;
+    const cardLink = card.querySelector('a')!;
+    expect(cardLink.getAttribute('aria-disabled')).toBe('true');
+    expect(cardLink.getAttribute('tabindex')).toBe('-1');
+    expect(cardLink.getAttribute('href')).toBeNull();
+    expect(card.querySelector('app-product-thumbnail')?.classList.contains('opacity-60')).toBe(
+      true,
+    );
+    expect(card.querySelector('div.p-3')?.classList.contains('opacity-60')).toBe(true);
+    expect(card.textContent).toContain('Gehört zu einem gesperrten Konto');
+
+    const badges = [...card.querySelectorAll('div.p-3 > div > app-badge')];
+    expect(badges.map((badge) => badge.textContent?.trim())).toEqual([
+      banned.displayName,
+      'Konto gesperrt',
+    ]);
+    expect(badges[0]!.parentElement).toBe(badges[1]!.parentElement);
+    expect(badges[0]!.parentElement?.classList.contains('flex')).toBe(true);
+    expect(badges[0]!.parentElement?.classList.contains('items-center')).toBe(true);
+    expect(badges[0]!.parentElement?.classList.contains('gap-1.5')).toBe(true);
+    expect(badges[0]!.classList.contains('mt-1')).toBe(false);
+    expect(badges[1]!.classList.contains('mt-2')).toBe(false);
+
+    const actionLabels = [...card.querySelectorAll('[data-listing-actions] button')].map((button) =>
+      button.getAttribute('aria-label'),
+    );
+    expect(actionLabels).toEqual([
+      'Gesperrter Pullover als Vorlage für neues Inserat verwenden',
+      'Aktionen für Gesperrter Pullover',
+    ]);
+
+    // Listenansicht prüft ebenfalls Abblendung, Deaktivierung des Links und Hinweis.
+    fixture.componentInstance.viewMode.set('list');
+    fixture.detectChanges();
+    const row = element.querySelector('tr[data-listing-row]')!;
+    const rowLink = row.querySelector('a')!;
+    expect(row.classList.contains('opacity-60')).toBe(true);
+    expect(rowLink.getAttribute('aria-disabled')).toBe('true');
+    expect(rowLink.getAttribute('tabindex')).toBe('-1');
+    expect(rowLink.getAttribute('href')).toBeNull();
+    expect(row.textContent).toContain('Konto gesperrt');
+    expect(row.textContent).toContain('Gehört zu einem gesperrten Konto');
+  } finally {
+    view.selectAccountView(false);
+    restore();
+  }
 });

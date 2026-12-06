@@ -516,4 +516,41 @@ describe('Kompakte Vinted-Konten', () => {
     primaryAction(element)?.click();
     expect(local.sync).not.toHaveBeenCalled();
   });
+  it('weist bei einem gesperrten Cloudkonto auf laufende IP-Kosten sowie die nicht wiederverwendbare IP hin und sperrt den Cloudwechsel bei lokal gesperrten Konten', async () => {
+    const bannedCloud = {
+      ...account,
+      executionMode: 'cloud' as const,
+      status: 'connected' as const,
+      accountBanned: true,
+    };
+    accountList.set([bannedCloud]);
+    const { element, fixture } = await render();
+    expect(element.textContent).toContain('Cloud-IP läuft weiter');
+
+    element.querySelector<HTMLButtonElement>('button[aria-label$="einstellen"]')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const settingsDialog = element.querySelector('[role="dialog"]');
+    expect(settingsDialog?.textContent).toContain('verursacht weiter Kosten');
+    expect(settingsDialog?.textContent).toContain('nicht neu vergeben');
+
+    [...element.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+      .find((button) => button.textContent?.includes('Auf lokale Verbindung umstellen'))
+      ?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const switchDialog = element.querySelector('[role="dialog"]');
+    expect(switchDialog?.textContent).toContain('nicht an andere Konten vergeben');
+    expect(switchDialog?.textContent).not.toContain('dieselbe IP weiterverwendet');
+
+    fixture.destroy();
+    accountList.set([{ ...account, executionMode: 'local', accountBanned: true }]);
+    const localView = await render();
+    const upgrade = [
+      ...localView.element.querySelectorAll<HTMLButtonElement>('app-card button'),
+    ].find((button) => button.textContent?.includes('Auf Cloud wechseln'));
+    expect(upgrade?.disabled).toBe(true);
+  });
 });
