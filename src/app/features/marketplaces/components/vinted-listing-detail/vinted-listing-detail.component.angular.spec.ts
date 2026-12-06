@@ -1365,3 +1365,13 @@ it('erlaubt bei markenlosem Inserat das Leeren einer Markensuche und trimmt Prei
     }),
   );
 });
+
+it('öffnet ein Inserat eines gesperrten Kontos nur lesend und zeigt Konto gesperrt', async () => {
+  const listing = listingCurrentContentFixture();
+  const { component, store } = setup([entry('a', listing.content.description, listing.content)]);
+  const current = store.selectedConnection()!;
+  store.selectedConnection.set({ ...current, accountBanned: true });
+  await settle();
+  expect(component.accountBanned()).toBe(true);
+  expect(component.editing()).toBe(false);
+});

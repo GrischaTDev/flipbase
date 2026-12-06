@@ -123,7 +123,14 @@
                   {{ row.accountLabel }}
                 </app-badge>
               }
-              @if (publicationBadge(entry.publicationState); as badge) {
+              @if (row.accountBanned) {
+                <app-badge
+                  class="mt-2"
+                  [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
+                  tone="critical"
+                  >Konto gesperrt</app-badge
+                >
+              } @else if (publicationBadge(entry.publicationState); as badge) {
                 <app-badge
                   class="mt-2"
                   [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
@@ -285,33 +292,33 @@
         >Rabatt anpassen</app-button
       >
     }
-    @if (actionsVisible(entry)) {
-      @if (plan || entry.publicationState === 'active') {
-        <app-button
-          [variant]="sheet ? 'list-row' : 'table-action'"
-          tone="neutral"
-          [size]="sheet ? 'md' : 'slim'"
-          [density]="sheet ? 'compact' : 'default'"
-          [contentAlign]="sheet ? 'start' : 'center'"
-          [fullWidth]="!!sheet"
-          [icon]="plan ? editIcon : relistIcon"
-          [iconOnly]="!sheet"
-          [disabled]="
-            plan ? !plans.canEdit(plan.job) || operations.isRunning(entry) : actionsBlocked(entry)
-          "
-          [title]="sheet ? '' : plan ? 'Planung bearbeiten' : 'Relisten'"
-          [ariaLabel]="
-            sheet
-              ? ''
-              : plan
-                ? 'Planung für ' + entry.title + ' bearbeiten'
-                : entry.title + ' relisten'
-          "
-          ariaHaspopup="dialog"
-          (clicked)="closeMobileActions(); plan ? editPlan(entry, plan) : openRelisting(entry)"
-          >{{ plan ? 'Planung bearbeiten' : 'Relisten' }}</app-button
-        >
-      }
+    @if (relistActionVisible(entry, plan)) {
+      <app-button
+        [variant]="sheet ? 'list-row' : 'table-action'"
+        tone="neutral"
+        [size]="sheet ? 'md' : 'slim'"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
+        [fullWidth]="!!sheet"
+        [icon]="plan ? editIcon : relistIcon"
+        [iconOnly]="!sheet"
+        [disabled]="
+          plan ? !plans.canEdit(plan.job) || operations.isRunning(entry) : actionsBlocked(entry)
+        "
+        [title]="sheet ? '' : plan ? 'Planung bearbeiten' : 'Relisten'"
+        [ariaLabel]="
+          sheet
+            ? ''
+            : plan
+              ? 'Planung für ' + entry.title + ' bearbeiten'
+              : entry.title + ' relisten'
+        "
+        ariaHaspopup="dialog"
+        (clicked)="closeMobileActions(); plan ? editPlan(entry, plan) : openRelisting(entry)"
+        >{{ plan ? 'Planung bearbeiten' : 'Relisten' }}</app-button
+      >
+    }
+    @if (templateActionVisible(entry)) {
       <app-button
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
@@ -327,6 +334,8 @@
         (clicked)="closeMobileActions(); openTemplate(entry)"
         >Als Vorlage verwenden</app-button
       >
+    }
+    @if (actionsVisible(entry)) {
       @if (plan && canDiscardFailedRelisting(plan.job)) {
         <app-button
           [variant]="sheet ? 'list-row' : 'table-action'"

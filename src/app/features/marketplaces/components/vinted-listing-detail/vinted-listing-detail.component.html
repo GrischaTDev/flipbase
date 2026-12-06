@@ -236,7 +236,13 @@
     <app-product-gallery [images]="photos()" [title]="item.title" />
     <app-card class="min-w-0">
       <h2 class="break-words text-xl font-semibold text-fb-text-primary">{{ item.title }}</h2>
-      @if (publicationBadge(item.publicationState); as badge) {
+      @if (accountBanned()) {
+        <app-badge class="mt-2" tone="critical">Konto gesperrt</app-badge>
+        <app-notice-banner class="mt-3 block" announcement="alert"
+          >Dieses Vinted-Konto ist bei Vinted gesperrt. Das Inserat wird dort nicht mehr ausgespielt
+          und kann auf diesem Konto nicht bearbeitet werden.</app-notice-banner
+        >
+      } @else if (publicationBadge(item.publicationState); as badge) {
         <app-badge class="mt-2" [tone]="badge.tone">{{
           item.publicationState === 'draft' ? 'Vinted-Entwurf' : badge.label
         }}</app-badge>

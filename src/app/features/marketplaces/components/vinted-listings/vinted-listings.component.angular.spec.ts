@@ -1519,3 +1519,38 @@ it('zeigt in Alle Konten den gemerkten Kleiderschrank auch nach neuem Sync sofor
     view.selectAccountView(false);
   }
 });
+
+it('kennzeichnet Inserate eines gesperrten Kontos und erlaubt weiterhin Relisten sowie Vorlage, aber keine Schreibaktionen am gesperrten Konto', async () => {
+  const { component, store } = setup('');
+  const banned = { ...accountA, accountBanned: true };
+  store.connections.set([banned]);
+  store.selectedConnection.set(banned);
+  const entry = parseMarketplacePage(
+    {
+      items: [
+        {
+          ...banned,
+          id: 'banned-item-1',
+          externalId: '998877',
+          title: 'Gesperrtes Inserat',
+          publicationState: 'active',
+        },
+      ],
+      total: 1,
+      nextCursor: null,
+    },
+    banned,
+  ).items[0]!;
+  store.snapshot.set({
+    workspaceId: banned.workspaceId,
+    connectionId: banned.connectionId,
+    publications: { items: [entry], total: 1, nextCursor: null },
+  } as never);
+  await settlePlans();
+  const row = component.tableRows()[0]!;
+  expect(row.accountBanned).toBe(true);
+  expect(component.priceActionVisible(row.entry)).toBe(false);
+  expect(component.actionsVisible(row.entry)).toBe(false);
+  expect(component.relistActionVisible(row.entry)).toBe(true);
+  expect(component.templateActionVisible(row.entry)).toBe(true);
+});

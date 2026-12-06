@@ -155,11 +155,41 @@ export class VintedListingsComponent {
       ?.focus();
   }
   readonly editorSource = signal<VintedListingEditorSource | null>(null);
+  isAccountBanned(connectionId: string): boolean {
+    const account = this.store
+      .connections()
+      .find((candidate) => candidate.connectionId === connectionId);
+    return account?.accountBanned === true && account.status !== 'disconnected';
+  }
   canCreateFrom(entry: MarketplaceEntry): boolean {
     return this.actionsVisible(entry) && !this.actionsBlocked(entry);
   }
   actionsVisible(entry: MarketplaceEntry): boolean {
     return this.canManageEntry(entry) && !!entry.externalId;
+  }
+  private canReuseBannedEntry(entry: MarketplaceEntry): boolean {
+    const account = this.accountList.showAllAccounts()
+      ? this.store.connections().find((candidate) => candidate.connectionId === entry.connectionId)
+      : this.store.selectedConnection();
+    return (
+      this.store.canManage() &&
+      entry.connectionId === account?.connectionId &&
+      entry.workspaceId === account.workspaceId &&
+      account.status !== 'disconnected' &&
+      account.accountBanned === true
+    );
+  }
+  relistActionVisible(entry: MarketplaceEntry, plan?: VintedRelistingPlan): boolean {
+    if (this.actionsVisible(entry)) return !!plan || entry.publicationState === 'active';
+    return (
+      !plan &&
+      entry.publicationState === 'active' &&
+      !!entry.externalId &&
+      this.canReuseBannedEntry(entry)
+    );
+  }
+  templateActionVisible(entry: MarketplaceEntry): boolean {
+    return this.actionsVisible(entry) || (!!entry.externalId && this.canReuseBannedEntry(entry));
   }
   private canManageEntry(entry: MarketplaceEntry): boolean {
     const account = this.accountList.showAllAccounts()
@@ -188,6 +218,7 @@ export class VintedListingsComponent {
       entry.workspaceId === settings.workspaceId &&
       entry.connectionId === account?.connectionId &&
       entry.workspaceId === account.workspaceId &&
+      !account.accountBanned &&
       !!account.externalAccountId &&
       (settings.legacy
         ? settings.legacyEnabledConnectionIds.includes(entry.connectionId)
@@ -221,10 +252,11 @@ export class VintedListingsComponent {
     };
   }
   openRelisting(entry: MarketplaceEntry): void {
-    if (!this.canCreateFrom(entry)) return;
+    if (!this.relistActionVisible(entry) || this.actionsBlocked(entry)) return;
     if (this.needsEntryAccount(entry)) {
       void this.useEntryAccount(entry).then((current) => {
-        if (current && this.canCreateFrom(entry)) this.editorSource.set({ entry, mode: 'relist' });
+        if (current && this.relistActionVisible(entry) && !this.actionsBlocked(entry))
+          this.editorSource.set({ entry, mode: 'relist' });
       });
       return;
     }
@@ -232,7 +264,7 @@ export class VintedListingsComponent {
   }
   openTemplate(entry: MarketplaceEntry): void {
     const userId = this.auth.currentUser()?.id;
-    if (!userId || !this.canCreateFrom(entry)) return;
+    if (!userId || !this.templateActionVisible(entry) || this.actionsBlocked(entry)) return;
     void this.router.navigate(['/marketplaces/vinted/listings/new'], {
       queryParams: {
         workspaceId: entry.workspaceId,
@@ -355,6 +387,7 @@ export class VintedListingsComponent {
       accountLabel: this.accountList.showAllAccounts()
         ? this.accountList.labels().get(entry.connectionId)
         : undefined,
+      accountBanned: this.isAccountBanned(entry.connectionId),
       change: this.statistics.change(entry),
       comparisonLabel: this.statistics.comparisonLabel(entry),
       highlighted: this.metricDisplay.highlighted().has(entry.id),
@@ -674,7 +707,9 @@ export class VintedListingsComponent {
       !!this.vintedItemUrl(entry, plan) ||
       this.priceActionVisible(entry) ||
       this.favoriteDiscountActionVisible(entry) ||
-      this.actionsVisible(entry)
+      this.actionsVisible(entry) ||
+      this.relistActionVisible(entry, plan) ||
+      this.templateActionVisible(entry)
     );
   }
   openMobileActions(

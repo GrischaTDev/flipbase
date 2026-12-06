@@ -1263,6 +1263,12 @@ export class VintedMessagesComponent {
         : this.local.hasValidBinding() && this.local.binding()?.messagesSend === true)
     );
   }
+  isAccountBanned(connectionId: string): boolean {
+    const account = this.store
+      .connections()
+      .find((candidate) => candidate.connectionId === connectionId);
+    return account?.accountBanned === true && account.status !== 'disconnected';
+  }
 
   /** Eigene Chatkachel für eine beauftragte Angebotsaktion, bis Vinted den neuen Stand zeigt. */
   offerActionTile(entry: MarketplaceEntry): {

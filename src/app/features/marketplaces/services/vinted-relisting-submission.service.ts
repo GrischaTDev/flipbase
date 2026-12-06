@@ -9,7 +9,11 @@ import { WorkspaceService } from '../../../core/services/workspace.service';
 import { VintedBrandSearchService } from '../../../core/services/vinted-brand-search.service';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import type { MarketplaceConnection } from '../models/marketplace.models';
-import { vintedListingPhotoDigest } from '../models/vinted-listing-source';
+import {
+  vintedListingPhotoDigest,
+  vintedListingSourceContent,
+} from '../models/vinted-listing-source';
+import { VintedCategoryFieldStore } from './vinted-category-field.store';
 import {
   flipbaseVintedListingFields,
   flipbaseVintedListingReviewContent,
@@ -66,6 +70,7 @@ export class VintedRelistingSubmissionService {
   private readonly browser = inject(MarketplaceBrowserTestApiService);
   private readonly operations = inject(VintedListingOperationStore);
   private readonly overview = inject(VintedActionOverviewHeaderStore);
+  private readonly categoryFields = inject(VintedCategoryFieldStore, { optional: true });
 
   start(input: VintedRelistingSubmission): Promise<void> {
     const submission = structuredClone(input);
@@ -117,7 +122,6 @@ export class VintedRelistingSubmissionService {
       target.status !== 'connected' ||
       target.accountBanned ||
       vintedListingAccountIssue(target, entry.workspaceId) ||
-      target.connectionId !== entry.connectionId ||
       !/^[1-9][0-9]{0,31}$/.test(entry.externalId ?? '')
     )
       throw new Error('Die Artikelauswahl oder Kontofreigabe hat sich geändert.');
@@ -132,33 +136,60 @@ export class VintedRelistingSubmissionService {
     userId: string,
   ): Promise<void> {
     const { entry } = submission;
+    const sameAccount = account.connectionId === entry.connectionId;
     current();
     if (entry.currency !== 'EUR')
       throw new Error('Die Währung dieses Inserats wird nicht unterstützt.');
-    // Vor einem Relisting die vollständigen aktuellen Anbietermerkmale lesen.
-    // Ältere lokale Stände kennen neu eingeführte Pflichtfelder noch nicht.
-    const token = this.auth.session()?.access_token;
-    if (!token) throw new Error('Melde Dich erneut bei Flipbase an.');
-    const source = await this.browser.readListingContent(
-      { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
-      entry.id,
-      account.externalAccountId!,
-      token,
-    );
-    current();
-    if (
-      source.externalId !== entry.externalId ||
-      source.externalAccountId !== account.externalAccountId
-    )
-      throw new Error('Die Artikelzuordnung hat sich geändert.');
-    const sourceContent = parseVintedListingContent({
-      ...source.content,
-      aiPhoto: submission.aiPhoto,
-    });
-    const photoUrls = source.photoUrls;
-    // Die gemeinsam mit dem Inserat gelesenen echten Auswahlwerte ersetzen die eigene Liste.
-    const realFields =
-      source.schema?.categoryId === sourceContent.categoryId ? source.schema : null;
+    let sourceContent: ReturnType<typeof parseVintedListingContent>;
+    let photoUrls: readonly string[];
+    let realFields: ReturnType<VintedCategoryFieldStore['fields']> = null;
+    if (sameAccount) {
+      // Vor einem Relisting auf demselben Konto die vollständigen aktuellen Anbietermerkmale lesen.
+      // Ältere lokale Stände kennen neu eingeführte Pflichtfelder noch nicht.
+      const token = this.auth.session()?.access_token;
+      if (!token) throw new Error('Melde Dich erneut bei Flipbase an.');
+      const source = await this.browser.readListingContent(
+        { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
+        entry.id,
+        account.externalAccountId!,
+        token,
+      );
+      current();
+      if (
+        source.externalId !== entry.externalId ||
+        source.externalAccountId !== account.externalAccountId
+      )
+        throw new Error('Die Artikelzuordnung hat sich geändert.');
+      sourceContent = parseVintedListingContent({
+        ...source.content,
+        aiPhoto: submission.aiPhoto,
+      });
+      photoUrls = source.photoUrls;
+      // Die gemeinsam mit dem Inserat gelesenen echten Auswahlwerte ersetzen die eigene Liste.
+      realFields = source.schema?.categoryId === sourceContent.categoryId ? source.schema : null;
+    } else {
+      // Beim Veröffentlichen auf einem anderen Zielkonto (z. B. nach Kontosperre) werden die
+      // gespeicherten Artikeldaten übernommen, ohne das ursprüngliche Konto abzufragen oder zu löschen.
+      sourceContent = parseVintedListingContent({
+        ...vintedListingSourceContent(
+          entry,
+          submission.descriptionKnown ? submission.description : null,
+        ),
+        aiPhoto: submission.aiPhoto,
+      });
+      photoUrls = entry.imageUrls?.length
+        ? entry.imageUrls
+        : entry.imageUrl
+          ? [entry.imageUrl]
+          : [];
+      if (sourceContent.categoryId !== null && this.categoryFields) {
+        await this.categoryFields
+          .load(account.connectionId, sourceContent.categoryId)
+          .catch(() => null);
+        current();
+        realFields = this.categoryFields.fields(account.connectionId, sourceContent.categoryId);
+      }
+    }
     const content = prepareFlipbaseVintedListingContent(
       {
         ...sourceContent,
@@ -252,16 +283,28 @@ export class VintedRelistingSubmissionService {
     );
     if (Object.keys(errors).length) throw new Error(Object.values(errors)[0]);
     current();
-    let draft = await this.drafts.createRelisting(
-      entry.workspaceId,
-      content,
-      entry.connectionId,
-      submission.requestId,
-      entry.externalId!,
-      submission.favoriteDiscountPercent,
-    );
+    let draft = sameAccount
+      ? await this.drafts.createRelisting(
+          entry.workspaceId,
+          content,
+          account.connectionId,
+          submission.requestId,
+          entry.externalId!,
+          submission.favoriteDiscountPercent,
+        )
+      : await this.drafts.create(
+          entry.workspaceId,
+          content,
+          account.connectionId,
+          submission.requestId,
+          undefined,
+          submission.favoriteDiscountPercent,
+        );
     current();
-    if (draft.connectionId !== entry.connectionId || draft.relistExternalId !== entry.externalId)
+    if (
+      draft.connectionId !== account.connectionId ||
+      (sameAccount && draft.relistExternalId !== entry.externalId)
+    )
       throw new Error('Der Relist-Entwurf gehört nicht zum gewählten Inserat.');
     if (
       JSON.stringify(draft.content) !== JSON.stringify(content) ||
@@ -271,7 +314,7 @@ export class VintedRelistingSubmissionService {
       draft = await this.drafts.save(
         draft,
         content,
-        entry.connectionId,
+        account.connectionId,
         submission.favoriteDiscountPercent,
       );
       current();
@@ -308,7 +351,7 @@ export class VintedRelistingSubmissionService {
       content.brandId === null
         ? Promise.resolve([])
         : this.brands.search(content.brandLabel.slice(0, 100), entry.workspaceId),
-      this.jobs.readPermission(entry.workspaceId, entry.connectionId),
+      this.jobs.readPermission(entry.workspaceId, account.connectionId),
       this.browser.available(),
       this.jobs.list(entry.workspaceId, draft.id),
     ]);
@@ -341,7 +384,7 @@ export class VintedRelistingSubmissionService {
     if (!permission.allowed) {
       const approved = await this.jobs.approve(
         entry.workspaceId,
-        entry.connectionId,
+        account.connectionId,
         account.externalAccountId!,
       );
       current();
@@ -352,12 +395,20 @@ export class VintedRelistingSubmissionService {
       throw new Error(
         'Der Termin liegt inzwischen in der Vergangenheit. Wähle einen neuen Termin.',
       );
+    const schedule =
+      !sameAccount && !submission.schedule && submission.delaySeconds > 0
+        ? {
+            scheduledAt: new Date(Date.now() + submission.delaySeconds * 1000).toISOString(),
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin',
+            latePolicy: 'pause_after_30_minutes' as const,
+          }
+        : submission.schedule;
     const intent: VintedListingJobIntent = {
       requestId: submission.requestId,
       action: 'publish',
       aiPhoto: submission.aiPhoto,
-      schedule: submission.schedule,
-      relistDelaySeconds: submission.delaySeconds,
+      schedule,
+      relistDelaySeconds: sameAccount ? submission.delaySeconds : 0,
     };
     await authorize();
     current();
@@ -370,6 +421,6 @@ export class VintedRelistingSubmissionService {
       throw new Error(
         'Die Auftragsantwort passt nicht zu Deinem Zielkonto. Prüfe den Auftragsverlauf.',
       );
-    this.operations.acceptRelisting(entry, accepted, draft, userId);
+    if (sameAccount) this.operations.acceptRelisting(entry, accepted, draft, userId);
   }
 }

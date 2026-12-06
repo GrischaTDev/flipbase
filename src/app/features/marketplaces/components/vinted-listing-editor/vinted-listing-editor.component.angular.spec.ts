@@ -2692,3 +2692,32 @@ it('sperrt Formularelemente ohne Wertverlust oder zusätzliche Inhaltsänderung'
   expect(changed).not.toHaveBeenCalled();
   subscription.unsubscribe();
 });
+
+it('kennzeichnet gesperrte Konten in der Zielkonto-Auswahl und erlaubt beim Relisten den Wechsel auf ein aktives Konto', async () => {
+  const f = setup();
+  const connections = f.connections();
+  const banned = { ...connections[0], accountBanned: true };
+  const active = {
+    ...connections[0],
+    connectionId: 'account-b',
+    externalAccountId: '999',
+    displayName: 'Aktives Konto',
+    accountBanned: false,
+  };
+  f.connections.set([banned, active]);
+  await settle();
+  expect(f.component.accountOptions()).toContainEqual({
+    value: banned.connectionId,
+    label: `${banned.displayName} (Konto gesperrt)`,
+  });
+  expect(f.component.relistAccountOptions()).toContainEqual({
+    value: banned.connectionId,
+    label: `${banned.displayName} (Konto gesperrt)`,
+  });
+  f.component.form.controls.connectionId.setValue(banned.connectionId);
+  await settle();
+  expect(f.component.canStartPublication()).toBe(false);
+  f.component.form.controls.connectionId.setValue(active.connectionId);
+  await settle();
+  expect(f.component.canStartPublication()).toBe(true);
+});
