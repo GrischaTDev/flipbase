@@ -801,3 +801,30 @@ test('changes an explicitly chosen category and confirms the persisted category 
     await browser.close();
   }
 });
+
+test('bestätigt ein geleertes Maß erst nach dem Nachlesen am gespeicherten Inserat', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const ignoreSave of [false, true]) {
+      const page = await newListingPage(browser);
+      const fixture = await createVintedListingEditFormFixture(page, {
+        state: { shoulderWidth: '45' },
+        ignoreSave,
+      });
+      const result = await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        { ...base, attributes: { text_shoulder_width: '45' } },
+        base,
+        allow,
+        600,
+      );
+      assert.equal(result, ignoreSave ? 'unconfirmed' : 'confirmed');
+      assert.equal(fixture.state().shoulderWidth, ignoreSave ? '45' : '');
+      assert.equal(fixture.saves(), 1);
+    }
+  } finally {
+    await browser.close();
+  }
+});

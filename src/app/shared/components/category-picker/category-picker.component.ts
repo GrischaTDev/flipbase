@@ -316,6 +316,7 @@ export class CategoryPickerComponent implements ControlValueAccessor {
         break;
       case 'Escape':
         event.preventDefault();
+        event.stopPropagation();
         this.close();
         break;
       case 'Tab':

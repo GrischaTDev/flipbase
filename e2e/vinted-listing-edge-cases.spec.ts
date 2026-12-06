@@ -1602,9 +1602,15 @@ for (const width of [1440, 390]) {
           group.field === 'size'
             ? {
                 ...group,
-                choices: [
-                  { id: 209, label: 'L', selected: false, disabled: false, sizeGroupId: 31 },
-                ],
+                choices: ['XXXS', 'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'].map(
+                  (label, index) => ({
+                    id: 204 + index,
+                    label,
+                    selected: false,
+                    disabled: false,
+                    sizeGroupId: 31,
+                  }),
+                ),
               }
             : group,
         ),
@@ -1635,6 +1641,9 @@ for (const width of [1440, 390]) {
       await expect(detail.getByRole('button', { name: 'Blau entfernen' })).toBeVisible();
       await size.click();
       await detail.getByRole('option', { name: 'L', exact: true }).click();
+      await size.fill('nicht angebotene Größe');
+      await size.press('Escape');
+      await expect(size).toHaveValue('L');
       await expect(size).not.toHaveAttribute('aria-invalid', 'true');
       await expect(save).toBeEnabled();
       await checkPage(page, errors);

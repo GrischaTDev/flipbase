@@ -43,11 +43,11 @@ export class VintedListingBrandDialogComponent {
   readonly inline = input(false);
   readonly edited = output<string>();
   readonly labelControl = new FormControl('', { nonNullable: true });
-  readonly savedLabel = input('');
+  readonly savedBrand = input<VintedListingBrandSelection | null>(null);
   private readonly inlineTerm = signal('');
   readonly labels = computed(() => {
     const term = this.inlineTerm().trim().toLocaleLowerCase('de');
-    const saved = this.savedLabel();
+    const saved = this.savedBrand()?.brandLabel ?? '';
     return [
       ...new Set([saved, 'Keine Marke', ...this.results().map((brand) => brand.name)]),
     ].filter((name) => name && name.toLocaleLowerCase('de').includes(term));
@@ -84,7 +84,18 @@ export class VintedListingBrandDialogComponent {
       if (this.inline()) untracked(() => this.labelControl.setValue(label, { emitEvent: false }));
     });
     this.labelControl.valueChanges.pipe(takeUntilDestroyed()).subscribe((label) => {
+      const saved = this.savedBrand();
       this.edited.emit(label);
+      if (
+        saved &&
+        label === saved.brandLabel &&
+        validVintedListingBrand(saved) &&
+        this.canChoose(true)
+      ) {
+        this.selected.emit({ brandId: saved.brandId, brandLabel: saved.brandLabel });
+        this.finishInlineSelection();
+        return;
+      }
       const brand = this.results().filter((brand) => brand.name === label);
       if (brand.length === 1) this.choose(brand[0]);
       if (label === 'Keine Marke') this.chooseNoBrand();
@@ -169,13 +180,7 @@ export class VintedListingBrandDialogComponent {
     if (this.inline()) this.finishInlineSelection();
   }
   chooseNoBrand(): void {
-    if (
-      this.canChoose() ||
-      (this.inline() &&
-        !this.disabled() &&
-        !this.destroyRef.destroyed &&
-        this.loadedBinding === this.binding())
-    ) {
+    if (this.canChoose(this.inline())) {
       this.selected.emit({ brandId: null, brandLabel: 'Keine Marke' });
       if (this.inline()) this.finishInlineSelection();
     }
@@ -186,12 +191,12 @@ export class VintedListingBrandDialogComponent {
     this.invalidate();
     this.closed.emit();
   }
-  private canChoose(): boolean {
+  private canChoose(knownChoice = false): boolean {
     return (
       !this.closing &&
       !this.destroyRef.destroyed &&
       !this.disabled() &&
-      !this.loading() &&
+      (!this.loading() || knownChoice) &&
       this.loadedBinding === this.binding()
     );
   }

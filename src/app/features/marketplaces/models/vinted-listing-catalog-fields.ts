@@ -94,7 +94,10 @@ export function vintedListingCatalogCategoryFields(
         )
         // Gleiche Bezeichnungen mehrerer Gruppen („Sonstige“, „Einheitsgröße“) nur einmal zeigen.
         .filter((size) => !seen.has(size.title) && !!seen.add(size.title));
-      if (!sizes.length) continue;
+      if (!sizes.length) {
+        if (row.required) return null;
+        continue;
+      }
       choices.push({
         field,
         sizeGroupId: sizes[0]!.size_group_id,
@@ -114,7 +117,10 @@ export function vintedListingCatalogCategoryFields(
     const allowed = row.option_ids
       ? row.option_ids.flatMap((id) => available.filter((option) => option.id === id))
       : available;
-    if (!allowed.length) continue;
+    if (!allowed.length) {
+      if (row.required) return null;
+      continue;
+    }
     choices.push({
       field,
       sizeGroupId: null,
@@ -216,7 +222,7 @@ export function vintedListingCatalogExtraFields(
         ? row.option_ids.flatMap((id) => available.filter((option) => option.id === id))
         : available
     ).map((option) => ({ id: option.id, label: option.title }));
-    if (!options.length) continue;
+    if (!options.length && !row.required) continue;
     extras.push({
       kind: 'choice',
       key: row.field_code,
@@ -230,19 +236,30 @@ export function vintedListingCatalogExtraFields(
   return extras;
 }
 
-/** Fehlende Pflicht-Zusatzfelder, als Fehlermeldung je Schlüssel. */
+/** Prüfbare Zusatzangaben mit der Beschriftung aus der gewählten Kategorie. */
 export function vintedListingExtraFieldErrors(
   extras: readonly VintedListingExtraField[],
   attributes: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> {
-  return Object.fromEntries(
-    extras
-      .filter((field) => field.required && !attributes[field.key]?.trim())
-      .map((field) => [
-        field.key,
-        'Ergänze bitte: ' + field.label.replace(/\s*\(empfohlen\)$/, '') + '.',
-      ]),
-  );
+  const errors: Record<string, string> = {};
+  for (const field of extras) {
+    const value = attributes[field.key]?.trim();
+    const label = field.label.replace(/\s*\(empfohlen\)$/, '');
+    if (field.kind === 'choice' && field.required && !field.options.length)
+      errors[field.key] = `Für das Pflichtfeld „${label}“ sind keine Auswahlwerte verfügbar.`;
+    else if (!value) {
+      if (field.required) errors[field.key] = 'Ergänze bitte: ' + label + '.';
+    } else if (field.kind === 'text' && value.length > 200) {
+      errors[field.key] = `Kürze „${label}“ auf höchstens 200 Zeichen.`;
+    } else if (field.kind === 'choice') {
+      const ids = value.split(',');
+      if (ids.some((id) => !field.options.some((option) => String(option.id) === id)))
+        errors[field.key] = `Prüfe „${label}“. Die bisherige Auswahl ist nicht mehr verfügbar.`;
+      else if (ids.length > field.limit || new Set(ids).size !== ids.length)
+        errors[field.key] = `Wähle für „${label}“ höchstens ${field.limit} unterschiedliche Werte.`;
+    }
+  }
+  return errors;
 }
 
 /** Übernimmt Zusatzangaben in `attributes`; leere Werte entfernen die Angabe. */

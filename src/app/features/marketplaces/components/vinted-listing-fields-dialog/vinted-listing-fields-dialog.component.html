@@ -22,6 +22,7 @@
           [options]="singleOptions(field.name)"
           [formControl]="form.controls[field.control]"
           [searchable]="field.name === 'size'"
+          [keepSelectionWhileSearching]="true"
           [error]="fieldErrors()[field.name] ?? null"
         />
         @if (!inline() && previousLabel(field.name); as previous) {

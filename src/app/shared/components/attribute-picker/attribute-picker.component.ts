@@ -136,6 +136,8 @@ export class AttributePickerComponent implements ControlValueAccessor {
     effect(() => {
       this.matches();
       this.customValue();
+      const count = this.optionCount();
+      if (this.activeIndex() >= count) this.activeIndex.set(Math.max(count - 1, 0));
       if (this.isOpen()) afterNextRender(() => this.positionPanel(), { injector: this.injector });
     });
     const updateOnViewportChange = (event: Event) => {
@@ -262,22 +264,28 @@ export class AttributePickerComponent implements ControlValueAccessor {
     const count = this.optionCount();
     if (event.key === 'Escape' && this.isOpen()) {
       event.preventDefault();
+      event.stopPropagation();
       this.close();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
-      this.open();
-      this.activeIndex.set(Math.min(this.activeIndex() + 1, Math.max(count - 1, 0)));
+      if (!this.isOpen()) {
+        this.open();
+      } else {
+        this.activeIndex.set(Math.min(this.activeIndex() + 1, Math.max(this.optionCount() - 1, 0)));
+      }
     } else if (event.key === 'ArrowUp' && this.isOpen()) {
       event.preventDefault();
       this.activeIndex.set(Math.max(this.activeIndex() - 1, 0));
-    } else if (event.key === 'Enter' && this.isOpen() && count) {
+    } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (this.hasClearOption() && this.activeIndex() === 0) {
-        this.clear();
-      } else {
-        this.choose(
-          this.matches()[this.activeIndex() - this.clearOffset()] ?? this.customValue() ?? '',
-        );
+      if (this.isOpen() && count) {
+        if (this.hasClearOption() && this.activeIndex() === 0) {
+          this.clear();
+        } else {
+          this.choose(
+            this.matches()[this.activeIndex() - this.clearOffset()] ?? this.customValue() ?? '',
+          );
+        }
       }
     } else if (event.key === 'Tab') {
       this.close(false);

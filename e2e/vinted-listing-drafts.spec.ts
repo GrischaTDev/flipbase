@@ -1294,6 +1294,9 @@ for (const width of [1440, 390])
       await size.click();
       await expect(page.getByRole('option', { name: 'L', exact: true })).toBeVisible();
       await page.getByRole('option', { name: 'M', exact: true }).click();
+      await size.fill('nicht angebotene Größe');
+      await size.press('Escape');
+      await expect(size).toHaveValue('M');
       await editor.getByRole('combobox', { name: 'Zustand', exact: true }).click();
       await page.getByRole('option', { name: 'Sehr gut', exact: true }).click();
       await editor.getByRole('combobox', { name: 'Paketgröße', exact: true }).click();

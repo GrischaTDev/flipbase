@@ -37,7 +37,7 @@
         >Speichern</app-button
       >
     </div>
-    <form [formGroup]="form" [inert]="busy()" (ngSubmit)="save()">
+    <form [formGroup]="form" [attr.inert]="busy() ? '' : null" (ngSubmit)="save()">
       <app-two-column-layout ratio="2-1">
         <div main class="space-y-4">
           <app-card title="Fotos">
@@ -67,7 +67,7 @@
                 label="Titel"
                 formControlName="title"
                 [error]="fieldErrors()['title'] ?? null"
-                [maxLength]="120"
+                [maxLength]="titleLimit()"
                 [required]="true"
               />
               <app-text-field
@@ -76,7 +76,7 @@
                 [error]="fieldErrors()['description'] ?? null"
                 [multiline]="6"
                 [autoGrow]="true"
-                [maxLength]="2000"
+                [maxLength]="descriptionLimit()"
                 [required]="current() !== null"
               />
             </div>
@@ -93,8 +93,9 @@
                 [required]="true"
                 helpText="Zum Beispiel 24,50"
               />
-              @if (packageChoice(); as choice) {
+              @if (form.controls.categoryId.value && packageChoice(); as choice) {
                 <app-custom-select
+                  [disabled]="categoryFieldsUnavailable()"
                   [label]="choice.label"
                   [ariaLabel]="choice.label"
                   [requiredIndicator]="categoryChanged()"
@@ -137,66 +138,70 @@
               @if (current(); as loaded) {
                 <app-category-picker
                   label="Kategorie"
+                  [requiredIndicator]="true"
                   [error]="fieldErrors()['category'] ?? null"
                   [source]="categorySource()"
                   formControlName="categoryId"
                 />
-                <div class="grid gap-4">
-                  @if (brandAvailable() && workspaceId(); as workspaceId) {
-                    <app-vinted-listing-brand-dialog
-                      [inline]="true"
-                      [scopeKey]="brandScope()"
-                      [workspaceId]="workspaceId"
-                      [initialLabel]="brandLabel()"
-                      [savedLabel]="brandLabel()"
-                      [requiredIndicator]="categoryChanged()"
-                      [fieldError]="
-                        brandPending()
-                          ? 'Wähle eine Marke aus der Suche.'
-                          : (fieldErrors()['brand'] ?? null)
-                      "
-                      [disabled]="busy() || categoryLoading()"
-                      (edited)="editBrand($event)"
-                      (selected)="selectBrand($event)"
-                    />
-                  }
-                  @for (choice of articleChoiceFields(); track choice.field) {
-                    <app-custom-select
-                      [label]="choice.label"
-                      [ariaLabel]="choice.label"
-                      [requiredIndicator]="categoryChanged()"
-                      [error]="fieldErrors()[choice.field] ?? null"
-                      [options]="choice.options"
-                      [searchable]="choice.options.length > 8"
-                      [formControlName]="choice.field"
-                      size="md"
-                    />
-                  }
-                  @if (extraFields().length) {
-                    <app-vinted-listing-extra-fields
-                      [fields]="extraFields()"
-                      [attributes]="extraAttributes()"
-                      [errors]="extraErrors()"
-                      [disabled]="busy() || categoryLoading()"
-                      (changed)="changeExtras($event)"
-                    />
-                  }
-                </div>
-                @if (multipleFields().length) {
-                  <div class="grid gap-4">
-                    @for (group of multipleFields(); track group.field) {
-                      <app-attribute-picker
-                        [label]="group.label + ' (höchstens ' + group.max + ')'"
-                        [options]="group.options"
-                        [swatches]="group.field === 'color' ? colorSwatches() : {}"
-                        [multiple]="true"
-                        [allowCustom]="false"
-                        [maxSelected]="group.max"
-                        placeholder="Auswählen oder suchen"
-                        [formControlName]="group.field"
+                @if (form.controls.categoryId.value) {
+                  <div class="grid gap-4" [attr.inert]="categoryFieldsUnavailable() ? '' : null">
+                    @if (brandAvailable() && workspaceId(); as workspaceId) {
+                      <app-vinted-listing-brand-dialog
+                        [inline]="true"
+                        [scopeKey]="brandScope()"
+                        [workspaceId]="workspaceId"
+                        [initialLabel]="pendingBrandText() ?? brandLabel()"
+                        [savedBrand]="savedBrand()"
+                        [requiredIndicator]="categoryChanged()"
+                        [fieldError]="
+                          brandPending()
+                            ? 'Wähle eine Marke aus der Suche.'
+                            : (fieldErrors()['brand'] ?? null)
+                        "
+                        [disabled]="busy() || categoryFieldsUnavailable()"
+                        (edited)="editBrand($event)"
+                        (selected)="selectBrand($event)"
+                      />
+                    }
+                    @for (choice of articleChoiceFields(); track choice.field) {
+                      <app-custom-select
+                        [label]="choice.label"
+                        [ariaLabel]="choice.label"
+                        [requiredIndicator]="categoryChanged()"
+                        [error]="fieldErrors()[choice.field] ?? null"
+                        [options]="choice.options"
+                        [searchable]="choice.options.length > 8"
+                        [keepSelectionWhileSearching]="true"
+                        [formControlName]="choice.field"
+                        size="md"
+                      />
+                    }
+                    @if (extraFields().length) {
+                      <app-vinted-listing-extra-fields
+                        [fields]="extraFields()"
+                        [attributes]="extraAttributes()"
+                        [errors]="extraErrors()"
+                        [disabled]="busy() || categoryFieldsUnavailable()"
+                        (changed)="changeExtras($event)"
                       />
                     }
                   </div>
+                  @if (multipleFields().length) {
+                    <div class="grid gap-4" [attr.inert]="categoryFieldsUnavailable() ? '' : null">
+                      @for (group of multipleFields(); track group.field) {
+                        <app-attribute-picker
+                          [label]="group.label + ' (höchstens ' + group.max + ')'"
+                          [options]="group.options"
+                          [swatches]="group.field === 'color' ? colorSwatches() : {}"
+                          [multiple]="true"
+                          [allowCustom]="false"
+                          [maxSelected]="group.max"
+                          placeholder="Auswählen oder suchen"
+                          [formControlName]="group.field"
+                        />
+                      }
+                    </div>
+                  }
                 }
               } @else {
                 <dl class="divide-y divide-fb-line text-sm">

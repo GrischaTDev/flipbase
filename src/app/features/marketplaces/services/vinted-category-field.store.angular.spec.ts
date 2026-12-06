@@ -129,6 +129,24 @@ it('nimmt zuerst den zentralen Katalog mit allen Größengruppen und Vinted-Kenn
   });
 });
 
+it.each(['size', 'condition'])(
+  'nutzt bei fehlenden Katalogwerten für das Pflichtfeld %s den vollständigen Kontostand',
+  async (field) => {
+    const f = setup({
+      vinted_listing_category_fields: [
+        { field_code: 'brand', position: 0, option_ids: null },
+        { field_code: field, position: 1, option_ids: null, required: true },
+      ],
+      vinted_category_field_snapshots: { fields: schema },
+    });
+    const loaded = await f.store.load('account-a', schema.categoryId);
+    expect(loaded?.fields.find((group) => group.field === field)?.choices.length).toBeGreaterThan(
+      0,
+    );
+    expect(snapshotReads(f.read)).toBe(1);
+  },
+);
+
 it('behandelt fehlende, fremde oder unlesbare Werte als nicht vorhanden', async () => {
   expect(
     await setup({ vinted_category_field_snapshots: null }).store.load(

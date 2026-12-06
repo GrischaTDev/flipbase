@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-06 - Juna - End-to-End-Prüfung der Vinted-Inseratformulare und Übergabe abgeschlossen
+
+Beim Bearbeiten und Erstellen von Vinted-Inseraten sowie bei der Übergabe an den Marketplace-Worker wurden Datenverluste und Randfälle in Auswahlfeldern, Kategoriewechseln und Zusatzangaben behoben:
+
+- **Auswahlfelder & Eingaben:** Durchsuchbare Auswahlfelder (`CustomSelect`) behalten in Inseratmasken und Zusatzfeldern ihre bestehende Auswahl während der Suche und beim Abbruch (`Escape`/Außenklick). `AttributePicker` verhindert `Enter`-Submits bei null Treffern, öffnet per `ArrowDown` beim ersten Eintrag, begrenzt den Fokusindex bei kürzeren Trefferlisten und stoppt `Escape`-Bubbling (ebenso `CategoryPicker`). Die Markenauswahl bestätigt bekannte gespeicherte Marken auch während laufender Suchen; in der Bearbeiten-Maske sperrt das Leeren einer Markensuche bei ursprünglich markenlosen Inseraten das Speichern nicht mehr, und Verkaufspreise mit Randleerzeichen werden akzeptiert und vor dem Speichern getrimmt.
+- **Kategoriewechsel (Bearbeiten & Erstellen):** Im Inserateditor bleibt der Ausgangsstand auch nach dem Leeren der Kategorie und bei mehrstufigen Wechseln konsistent, sodass weder alte Kleidergrößen zu Schuhgrößen noch veraltete Marken, Farben oder Zielgruppen (`accessory_department`) in die Zielkategorie übernommen werden. In der Bearbeiten-Maske bleiben automatisch entfallene Größen und Maße auch nach Rückkehr über mehrere Zwischenkategorien erhalten, während bewusst geleerte Pflichtfelder das Speichern sperren. Gespeicherte Zielgruppen werden mit Katalog auch per Kennung aufgelöst; entfallene Zusatzoptionen bleiben als Hinweis sichtbar und werden im Speicherdialog gegen Konflikte geprüft.
+- **Worker-Übergabe & Nachprüfung:** Beim Bearbeiten und Veröffentlichen werden gesuchte Marken und mehrgruppige Größen (`sizeId`) beim Gegenlesen und Nachlesen berücksichtigt, `<input name="isbn">` ohne `id` wird zugelassen, Zusatzangaben (Maße, ISBN, Mehrfach-Extras) werden getrimmt, sauber geleert und nach dem Speichern am Formular bestätigt.
+
 ## 2026-12-06 - Juna - Markensuche, Farbpunkte und Fokus in Auswahlfeldern
 
 Beim Bearbeiten öffnet das Markenfeld die zur aktuellen Marke passenden Treffer. Das X leert die Auswahl, hält den Fokus im Feld und öffnet die ungefilterten Vorschläge von Vinted. Farbfelder im Inserat zeigen die Farbe im Menü und bei ausgewählten Werten. Katalogfarbwerte haben Vorrang. Aktive Auswahlfelder erhalten den gelben Flipbase-Rahmen. Der Browsertest deckt die Suche, das Zurücksetzen, die Tastaturauswahl und die gerenderten Farbpunkte in der Bearbeiten-Maske ab.

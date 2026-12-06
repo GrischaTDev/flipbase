@@ -17,6 +17,7 @@
       [ariaLabel]="field.label"
       [options]="options(field)"
       [searchable]="field.options.length > 8"
+      [keepSelectionWhileSearching]="true"
       [requiredIndicator]="field.required"
       [error]="errors()[field.key] ?? null"
       size="md"

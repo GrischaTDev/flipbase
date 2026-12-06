@@ -378,12 +378,12 @@ export class VintedListingFieldsDialogComponent {
       label: string,
     ): number | null => {
       const matching = choices(field).filter(
-        (choice) =>
-          !choice.disabled &&
-          choice.label === label &&
-          (this.fieldSchema() !== null || id === null || choice.id === id),
+        (choice) => !choice.disabled && choice.label === label,
       );
-      return matching.length === 1 ? matching[0].id : null;
+      if (id !== null && matching.some((choice) => choice.id === id)) return id;
+      return matching.length === 1 && (this.fieldSchema() !== null || id === null)
+        ? matching[0].id
+        : null;
     };
     const many = (
       field: MultipleField,

@@ -687,6 +687,7 @@
                       [scopeKey]="brandScope()"
                       [workspaceId]="workspaceId"
                       [initialLabel]="form.controls.brand.value"
+                      [savedBrand]="savedBrand()"
                       [fieldError]="visibleFieldErrors()['brand'] ?? null"
                       [requiredIndicator]="categorySchema() !== null && brandAvailable()"
                       [disabled]="!canSelectBrand()"

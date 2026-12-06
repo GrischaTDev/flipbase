@@ -175,6 +175,27 @@ test('invalid saved payload cannot launch a browser or be retried', async () => 
     false,
   );
 });
+test('nimmt gekürzte Altbeschreibungen mit ihrem vollständigen Vergleichstext an', () => {
+  const fields = { title: 'Artikel', description: 'Kurz', price: '12' };
+  const initialFields = { ...fields, description: 'x'.repeat(2400) };
+  const intent = {
+    base: null,
+    fields,
+    initialFields,
+    extras: null,
+    photos: null,
+    categoryEdit: null,
+  };
+  assert.doesNotThrow(() =>
+    validateAccountActionPayload('listing_edit_intent', { entryId, intent }),
+  );
+  assert.throws(() =>
+    validateAccountActionPayload('listing_edit_intent', {
+      entryId,
+      intent: { ...intent, fields: initialFields },
+    }),
+  );
+});
 test('action claim is bound to worker, runner, session and server target', () => {
   const { claim } = fixture();
   assert.equal(claim.scope.userAccessToken, '');

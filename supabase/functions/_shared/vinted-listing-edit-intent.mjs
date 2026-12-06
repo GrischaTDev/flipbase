@@ -237,6 +237,12 @@ export function resolveVintedListingEditIntent(intent, live) {
   if (extras?.categoryId === content.categoryId) {
     const attributes = { ...content.attributes };
     for (const [key, value] of Object.entries(extras.values)) {
+      if (content.categoryId === base.content.categoryId) {
+        const previous = base.content.attributes[key] ?? '';
+        const current = live.content.attributes[key] ?? '';
+        if (value === previous || value === current) continue;
+        if (previous !== current) throw conflict();
+      }
       if (value) attributes[key] = value;
       else delete attributes[key];
     }
