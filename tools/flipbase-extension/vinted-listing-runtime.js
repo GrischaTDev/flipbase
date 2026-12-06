@@ -688,10 +688,10 @@
       const testId = element.getAttribute('data-testid');
       const extraField =
         element instanceof HTMLInputElement &&
-        /^[a-z][a-z0-9_]{0,39}$/.test(element.id) &&
-        (testId === 'category-' + element.id + '-single-list-input' ||
-          testId === 'category-' + element.id + '-multi-list-input' ||
-          (element.type === 'text' && element.id === 'isbn'));
+        ((/^[a-z][a-z0-9_]{0,39}$/.test(element.id) &&
+          (testId === 'category-' + element.id + '-single-list-input' ||
+            testId === 'category-' + element.id + '-multi-list-input')) ||
+          (element.type === 'text' && (element.id === 'isbn' || element.name === 'isbn')));
       if (
         !allowed.has(name) &&
         !measurementInputs.has(element) &&

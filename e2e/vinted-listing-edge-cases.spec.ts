@@ -1588,6 +1588,84 @@ for (const width of [390, 1440])
 for (const width of [1440, 390]) {
   test.describe('Inseratbearbeitung', () => {
     test.use({ hasTouch: width === 390 });
+    test(`Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px @marketplace-preview`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' });
+      const listing = listingCurrentContentFixture();
+      const errors = await prepareListing(page, {
+        title: listing.content.title,
+        text: listing.content.description,
+        textState: 'loaded',
+        listingContent: listing.content,
+      });
+      await page.route('**/rest/v1/vinted_listing_categories?*', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: 582,
+              parent_id: null,
+              title: 'Trainingsanzüge',
+              path: '',
+              tree_observed_at: '2026-12-01T10:00:00Z',
+            },
+          ],
+        }),
+      );
+      const schema = {
+        ...listing.schema,
+        categoryId: 582,
+        fields: listing.schema.fields.map((group) =>
+          group.field === 'size'
+            ? {
+                ...group,
+                choices: ['XXXS', 'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'].map(
+                  (label, index) => ({
+                    id: 204 + index,
+                    label,
+                    selected: false,
+                    disabled: false,
+                    sizeGroupId: 31,
+                  }),
+                ),
+              }
+            : group,
+        ),
+      };
+      await page.route('**/rest/v1/vinted_listing_category_fields?*', (route) =>
+        route.fulfill({ json: [] }),
+      );
+      await page.route('**/rest/v1/vinted_category_field_snapshots?*', (route) =>
+        route.fulfill({
+          json: {
+            fields:
+              new URL(route.request().url()).searchParams.get('category_id') === 'eq.582'
+                ? schema
+                : listing.schema,
+          },
+        }),
+      );
+      await page.goto(detailPath);
+      const detail = page.locator('app-vinted-listing-detail');
+      const save = detail.getByRole('button', { name: 'Speichern', exact: true });
+      await expect(save).toBeDisabled();
+      await detail.getByRole('button', { name: 'Kategorie Fußballschuhe' }).click();
+      await page.getByRole('combobox', { name: 'Kategorie suchen' }).fill('Trainingsanzüge');
+      await page.getByRole('option', { name: /Trainingsanzüge/ }).click();
+      const size = detail.getByRole('combobox', { name: 'Größe', exact: true });
+      await expect(size).toHaveAccessibleDescription(/Größe/);
+      await expect(save).toBeDisabled();
+      await expect(detail.getByRole('button', { name: 'Blau entfernen' })).toBeVisible();
+      await size.click();
+      await detail.getByRole('option', { name: 'L', exact: true }).click();
+      await size.fill('nicht angebotene Größe');
+      await size.press('Escape');
+      await expect(size).toHaveValue('L');
+      await expect(size).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(save).toBeEnabled();
+      await checkPage(page, errors);
+    });
     test(`Bestehendes Inserat vollständig bearbeiten und nur nach Vinted-Bestätigung übernehmen bei ${width}px @marketplace-preview`, async ({
       page,
     }) => {
@@ -1731,11 +1809,49 @@ for (const width of [1440, 390]) {
       for (const name of ['Marke', 'Größe', 'Zustand', 'Paketgröße'])
         await expect(detail.getByRole('combobox', { name, exact: true })).toBeVisible();
       await expect(detail.getByRole('combobox', { name: 'Material (höchstens 3)' })).toBeVisible();
+      const brand = detail.getByRole('combobox', { name: 'Marke', exact: true });
+      await page.route('**/functions/v1/vinted-brand-search', (route) => {
+        const { keyword } = route.request().postDataJSON() as { keyword: string };
+        const brands = [
+          { id: 254956, name: 'Jako' },
+          { id: 317425, name: 'Jako-o' },
+          { id: 53, name: 'Nike' },
+        ].filter((item) => item.name.toLowerCase().includes(keyword.toLowerCase()));
+        return route.fulfill({ json: { brands } });
+      });
+      const press = (item: Locator) => (width === 390 ? item.tap() : item.click());
+      await press(brand);
+      await expect(detail.getByRole('option', { name: 'Jako', exact: true })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await expect(detail.getByRole('option', { name: 'Jako-o' })).toBeVisible();
+      await expect(detail.getByRole('option', { name: 'Keine Marke' })).toHaveCount(0);
+      await brand.press('ArrowDown');
+      await brand.press('Enter');
+      await expect(brand).toHaveValue('Jako-o');
+      await press(detail.getByRole('button', { name: 'Marke entfernen' }));
+      await expect(brand).toHaveValue('');
+      await expect(brand).toBeFocused();
+      await expect(detail.getByRole('option', { name: 'Keine Marke' })).toBeVisible();
+      await expect(detail.getByRole('option', { name: 'Nike' })).toBeVisible();
+      await press(detail.getByRole('option', { name: 'Jako', exact: true }));
       // Farben sind eine Auswahlbox wie bei der Artikel-Erstellung, keine Checkbox-Liste.
       const colors = detail.getByRole('combobox', { name: 'Farben (höchstens 2)' });
       await expect(detail.getByRole('button', { name: 'Blau entfernen' })).toBeVisible();
       await expect(detail.getByRole('checkbox')).toHaveCount(0);
       await colors.click();
+      await expect(colors.locator('..')).toHaveCSS('box-shadow', /rgb\(252, 198, 1\)/);
+      const blueChip = detail.getByRole('button', { name: 'Blau entfernen' }).locator('..');
+      const blueOption = detail.getByRole('option', { name: 'Blau', exact: true });
+      await expect(blueChip.locator('span.rounded-full')).toHaveCSS(
+        'background-color',
+        'rgb(62, 128, 196)',
+      );
+      await expect(blueOption.locator('span.rounded-full')).toHaveCSS(
+        'background-color',
+        'rgb(62, 128, 196)',
+      );
       // Zwei Farben sind bereits gewählt; eine dritte lässt Vinted nicht zu.
       await expect(detail.getByRole('option', { name: 'Rot', exact: true })).toHaveAttribute(
         'aria-disabled',

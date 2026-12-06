@@ -1,8 +1,5 @@
 import type { Page } from 'playwright';
-import {
-  readVintedListingMeasurements,
-  vintedListingMeasurementsMatch,
-} from './vinted-browser-listing-extras.ts';
+import { vintedListingFormExtrasMatch } from './vinted-browser-listing-extras.ts';
 import { deleteVintedListing } from './vinted-browser-listing-delete.ts';
 import { resolveVintedScarfCategory } from './vinted-browser-listing-category.ts';
 import {
@@ -189,7 +186,7 @@ export async function submitVintedListing(
       accountId,
       snapshot.content.categoryId!,
       categoryPath,
-      { brand: snapshot.content },
+      { brand: snapshot.content, sizeId: snapshot.content.sizeId },
     );
     await check();
     if (deferredPackage) {
@@ -211,15 +208,12 @@ export async function submitVintedListing(
         accountId,
         snapshot.content.categoryId!,
         categoryPath,
-        { brand: snapshot.content },
+        { brand: snapshot.content, sizeId: snapshot.content.sizeId },
       );
       await check();
     }
     if (
-      !vintedListingMeasurementsMatch(
-        snapshot.content.attributes,
-        await readVintedListingMeasurements(page, true),
-      ) ||
+      !(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, check)) ||
       !vintedListingFormMatches(
         snapshot.content,
         snapshot.images,

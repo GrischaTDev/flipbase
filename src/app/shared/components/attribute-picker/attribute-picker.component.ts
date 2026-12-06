@@ -66,6 +66,9 @@ export class AttributePickerComponent implements ControlValueAccessor {
   readonly placeholder = input('Suchen oder eingeben');
   /** Externe Suche bekommt den Rohtext; bestehende Auswahlfelder behalten ihre Bedienung. */
   readonly queryChange = output<string>();
+  /** Beim Öffnen und Leeren auch die ungefilterten Vorschläge der externen Suche laden. */
+  readonly browseOnOpen = input(false);
+  readonly loading = input(false);
   readonly liveText = input(false);
   /** Ermöglicht im Einzelmodus das Abwählen per X-Button oder Leeren des Felds. */
   readonly clearable = input(false);
@@ -133,6 +136,8 @@ export class AttributePickerComponent implements ControlValueAccessor {
     effect(() => {
       this.matches();
       this.customValue();
+      const count = this.optionCount();
+      if (this.activeIndex() >= count) this.activeIndex.set(Math.max(count - 1, 0));
       if (this.isOpen()) afterNextRender(() => this.positionPanel(), { injector: this.injector });
     });
     const updateOnViewportChange = (event: Event) => {
@@ -175,6 +180,7 @@ export class AttributePickerComponent implements ControlValueAccessor {
     if (this.isDisabled() || this.isOpen()) return;
     this.isEditing.set(false);
     this.isOpen.set(true);
+    if (this.browseOnOpen()) this.queryChange.emit(this.query());
     this.activeIndex.set(0);
     afterNextRender(() => this.positionPanel(), { injector: this.injector });
   }
@@ -193,10 +199,16 @@ export class AttributePickerComponent implements ControlValueAccessor {
     if (this.isDisabled()) return;
     this.setValue('');
     this.query.set('');
-    this.queryChange.emit('');
     this.isEditing.set(false);
-    if (this.isOpen()) this.close(true);
-    else this.restoreFieldFocusWithoutOpening();
+    if (this.browseOnOpen()) {
+      if (this.isOpen()) this.queryChange.emit('');
+      else this.open();
+      this.field()?.nativeElement.focus();
+    } else {
+      this.queryChange.emit('');
+      if (this.isOpen()) this.close(true);
+      else this.restoreFieldFocusWithoutOpening();
+    }
   }
 
   onInput(event: Event): void {
@@ -252,22 +264,28 @@ export class AttributePickerComponent implements ControlValueAccessor {
     const count = this.optionCount();
     if (event.key === 'Escape' && this.isOpen()) {
       event.preventDefault();
+      event.stopPropagation();
       this.close();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
-      this.open();
-      this.activeIndex.set(Math.min(this.activeIndex() + 1, Math.max(count - 1, 0)));
+      if (!this.isOpen()) {
+        this.open();
+      } else {
+        this.activeIndex.set(Math.min(this.activeIndex() + 1, Math.max(this.optionCount() - 1, 0)));
+      }
     } else if (event.key === 'ArrowUp' && this.isOpen()) {
       event.preventDefault();
       this.activeIndex.set(Math.max(this.activeIndex() - 1, 0));
-    } else if (event.key === 'Enter' && this.isOpen() && count) {
+    } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (this.hasClearOption() && this.activeIndex() === 0) {
-        this.clear();
-      } else {
-        this.choose(
-          this.matches()[this.activeIndex() - this.clearOffset()] ?? this.customValue() ?? '',
-        );
+      if (this.isOpen() && count) {
+        if (this.hasClearOption() && this.activeIndex() === 0) {
+          this.clear();
+        } else {
+          this.choose(
+            this.matches()[this.activeIndex() - this.clearOffset()] ?? this.customValue() ?? '',
+          );
+        }
       }
     } else if (event.key === 'Tab') {
       this.close(false);

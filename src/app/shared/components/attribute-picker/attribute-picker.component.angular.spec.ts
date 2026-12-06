@@ -271,4 +271,41 @@ describe('AttributePickerComponent', () => {
     expect(values.at(-1)).toBe('');
     expect(field.value).toBe('');
   });
+
+  it('verhindert Enter-Submit bei 0 Treffern, startet ArrowDown bei Index 0 und stoppt Escape-Propagation', () => {
+    const fixture = TestBed.createComponent(AttributePickerComponent);
+    fixture.componentRef.setInput('label', 'Farben');
+    fixture.componentRef.setInput('options', ['Blau', 'Rot', 'Grün']);
+    fixture.componentRef.setInput('multiple', true);
+    fixture.componentRef.setInput('allowCustom', false);
+    fixture.detectChanges();
+
+    const field = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    // ArrowDown im geschlossenen Zustand öffnet bei Index 0 statt Eintrag 0 zu überspringen.
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isOpen()).toBe(true);
+    expect(fixture.componentInstance.activeIndex()).toBe(0);
+
+    // Bei 0 Treffern verhindert Enter trotzdem das Absenden eines umschließenden Formulars.
+    field.value = 'nicht-vorhanden';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    field.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+
+    // Escape schließt die Liste und stoppt Bubbling an umschließende Dialoge.
+    let bubbled = false;
+    const listener = () => {
+      bubbled = true;
+    };
+    fixture.nativeElement.parentElement?.addEventListener('keydown', listener);
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+    field.dispatchEvent(esc);
+    fixture.nativeElement.parentElement?.removeEventListener('keydown', listener);
+    expect(esc.defaultPrevented).toBe(true);
+    expect(bubbled).toBe(false);
+    expect(fixture.componentInstance.isOpen()).toBe(false);
+  });
 });

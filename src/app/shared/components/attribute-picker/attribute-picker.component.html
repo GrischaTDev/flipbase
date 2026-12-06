@@ -96,6 +96,7 @@
           #list
           [id]="listboxId()"
           role="listbox"
+          [attr.aria-busy]="loading()"
           [attr.aria-multiselectable]="multiple()"
           class="max-h-[min(16rem,calc(100dvh-26px))] overflow-y-auto overscroll-contain"
         >
@@ -160,10 +161,11 @@
             >
               „{{ custom }}“ übernehmen
             </button>
-          } @else if (matches().length === 0 && !hasClearOption()) {
+          } @else if (matches().length === 0 && !hasClearOption() && !loading()) {
             <p class="px-2.5 py-2 text-[13px] text-fb-text-muted">Keine Vorschläge gefunden.</p>
           }
         </div>
+        <ng-content select="[picker-status]" />
       </div>
     }
   </div>

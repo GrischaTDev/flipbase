@@ -132,7 +132,10 @@ export function validateAccountActionPayload(
           ([name, value]) =>
             !fieldNames.includes(name) ||
             typeof value !== 'string' ||
-            value.length > 2000 ||
+            value.length >
+              (values === initial && (name === 'title' || name === 'description')
+                ? 20_000
+                : 2000) ||
             (name === 'categoryId' && value !== '' && !/^[1-9][0-9]{0,15}$/.test(value)),
         )
       )

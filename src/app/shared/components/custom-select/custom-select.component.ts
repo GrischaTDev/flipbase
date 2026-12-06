@@ -75,6 +75,8 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
 
   readonly options = input.required<readonly SelectOption<T>[]>();
   readonly searchable = input(false);
+  /** Eine Suche im bestehenden Inserat ändert die Auswahl erst beim Bestätigen eines Treffers. */
+  readonly keepSelectionWhileSearching = input(false);
   readonly value = model<T | null>(null);
   readonly placeholder = input<string>('Bitte wählen...');
   readonly variant = input<'default' | 'pill' | 'filter' | 'toolbar'>('default');
@@ -413,7 +415,7 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   onSearchInput(event: Event): void {
     const term = (event.target as HTMLInputElement).value;
     if (!this.isOpen()) this.openDropdown('first');
-    if (this.value() !== null) {
+    if (!this.keepSelectionWhileSearching() && this.value() !== null) {
       this.value.set(null);
       this.onChange(null);
     }

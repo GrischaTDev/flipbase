@@ -43,7 +43,15 @@ export class VintedListingBrandDialogComponent {
   readonly inline = input(false);
   readonly edited = output<string>();
   readonly labelControl = new FormControl('', { nonNullable: true });
-  readonly labels = computed(() => ['Keine Marke', ...this.results().map((brand) => brand.name)]);
+  readonly savedBrand = input<VintedListingBrandSelection | null>(null);
+  private readonly inlineTerm = signal('');
+  readonly labels = computed(() => {
+    const term = this.inlineTerm().trim().toLocaleLowerCase('de');
+    const saved = this.savedBrand()?.brandLabel ?? '';
+    return [
+      ...new Set([saved, 'Keine Marke', ...this.results().map((brand) => brand.name)]),
+    ].filter((name) => name && name.toLocaleLowerCase('de').includes(term));
+  });
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   readonly scopeKey = input.required<string>();
   readonly workspaceId = input.required<string>();
@@ -76,7 +84,18 @@ export class VintedListingBrandDialogComponent {
       if (this.inline()) untracked(() => this.labelControl.setValue(label, { emitEvent: false }));
     });
     this.labelControl.valueChanges.pipe(takeUntilDestroyed()).subscribe((label) => {
+      const saved = this.savedBrand();
       this.edited.emit(label);
+      if (
+        saved &&
+        label === saved.brandLabel &&
+        validVintedListingBrand(saved) &&
+        this.canChoose(true)
+      ) {
+        this.selected.emit({ brandId: saved.brandId, brandLabel: saved.brandLabel });
+        this.finishInlineSelection();
+        return;
+      }
       const brand = this.results().filter((brand) => brand.name === label);
       if (brand.length === 1) this.choose(brand[0]);
       if (label === 'Keine Marke') this.chooseNoBrand();
@@ -100,12 +119,12 @@ export class VintedListingBrandDialogComponent {
   }
   searchText(query: string): void {
     if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.inlineTerm.set(query);
     this.query.setValue(query);
-    if (query.trim() && query !== 'Keine Marke')
-      this.searchTimer = setTimeout(() => {
-        this.searchTimer = null;
-        void this.search();
-      }, 200);
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = null;
+      void this.search();
+    }, 200);
   }
 
   async search(): Promise<void> {
@@ -116,7 +135,7 @@ export class VintedListingBrandDialogComponent {
       return;
     }
     const keyword = this.query.value.trim();
-    if (!keyword) {
+    if (!keyword && !this.inline()) {
       this.error.set('Gib einen Markennamen ein oder wähle „Keine Marke“.');
       return;
     }
@@ -137,7 +156,7 @@ export class VintedListingBrandDialogComponent {
           );
         choices.set(brand.id, brand);
       }
-      this.results.set([...choices.values()].slice(0, 20));
+      this.results.set([...choices.values()]);
       this.searched.set(true);
     } catch (error) {
       if (this.current(generation, binding))
@@ -161,13 +180,7 @@ export class VintedListingBrandDialogComponent {
     if (this.inline()) this.finishInlineSelection();
   }
   chooseNoBrand(): void {
-    if (
-      this.canChoose() ||
-      (this.inline() &&
-        !this.disabled() &&
-        !this.destroyRef.destroyed &&
-        this.loadedBinding === this.binding())
-    ) {
+    if (this.canChoose(this.inline())) {
       this.selected.emit({ brandId: null, brandLabel: 'Keine Marke' });
       if (this.inline()) this.finishInlineSelection();
     }
@@ -178,12 +191,12 @@ export class VintedListingBrandDialogComponent {
     this.invalidate();
     this.closed.emit();
   }
-  private canChoose(): boolean {
+  private canChoose(knownChoice = false): boolean {
     return (
       !this.closing &&
       !this.destroyRef.destroyed &&
       !this.disabled() &&
-      !this.loading() &&
+      (!this.loading() || knownChoice) &&
       this.loadedBinding === this.binding()
     );
   }
@@ -198,6 +211,8 @@ export class VintedListingBrandDialogComponent {
     );
   }
   private invalidate(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = null;
     this.generation++;
     this.results.set([]);
     this.loading.set(false);

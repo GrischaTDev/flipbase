@@ -12,8 +12,8 @@ import {
 } from './vinted-browser-reader.ts';
 import { VintedListingReadError, type VintedListingReadStep } from './vinted-listing-read-error.ts';
 import {
-  readVintedListingMeasurements,
-  vintedListingMeasurementsMatch,
+  readVintedListingTextAttributes,
+  vintedListingExtrasMatch,
 } from './vinted-browser-listing-extras.ts';
 import { readVintedListingCategoryFields } from './vinted-browser-listing-form.ts';
 import { vintedListingControlValue } from './vinted-listing-form-controls.ts';
@@ -185,7 +185,8 @@ export async function readOpenVintedListingContent(
   check: () => Promise<void>,
   /** Meldet den jeweils begonnenen Schritt, damit ein Abbruch eingeordnet werden kann. */
   onStep: (step: VintedListingReadStep) => void = () => undefined,
-  preparedContent?: Pick<VintedListingContent, 'categoryId' | 'brandId' | 'brandLabel'>,
+  preparedContent?: Pick<VintedListingContent, 'categoryId' | 'brandId' | 'brandLabel' | 'sizeId'>,
+  categoryChanged = preparedContent !== undefined,
 ): Promise<VintedListingCurrentContent> {
   onStep('values');
   const before = await page.evaluate(collectVintedListingFormValues, {
@@ -193,7 +194,7 @@ export async function readOpenVintedListingContent(
     allowMissingBump: true,
   });
   if (!before) throw invalid();
-  const measurements = await readVintedListingMeasurements(page);
+  const textAttributes = await readVintedListingTextAttributes(page);
   onStep('photos');
   const photosBefore = await loadedPhotos(page);
   if (photosBefore.items.some((item) => item.url === null)) throw invalid();
@@ -207,7 +208,7 @@ export async function readOpenVintedListingContent(
   const categoryLabel = await vintedListingControlValue(page, 'category');
   if (!item || !categoryLabel || categoryLabel.length > 200) throw invalid();
   const selectedCategory = {
-    id: preparedContent?.categoryId ?? item.categoryId,
+    id: (categoryChanged ? preparedContent?.categoryId : null) ?? item.categoryId,
     label: categoryLabel,
   };
   await check();
@@ -216,7 +217,8 @@ export async function readOpenVintedListingContent(
     await readVintedListingCategoryFields(page, accountId, selectedCategory.id, [], {
       authorize: check,
       onReadField: onStep,
-      ...(preparedContent ? {} : { readCategoryId }),
+      ...(categoryChanged ? {} : { readCategoryId }),
+      ...(preparedContent?.sizeId ? { sizeId: preparedContent.sizeId } : {}),
       // Eine Marke außerhalb der Vorschlagsliste erscheint erst nach der Suche.
       ...((preparedContent ?? item).brandId === null
         ? {}
@@ -237,10 +239,11 @@ export async function readOpenVintedListingContent(
     allowMissingBump: true,
   });
   const photosAfter = await page.evaluate(collectVintedListingPhotoState);
+  const textAfter = await readVintedListingTextAttributes(page);
   if (
     !sameValues(before, after) ||
     !samePhotos(photosBefore, photosAfter) ||
-    !vintedListingMeasurementsMatch(measurements, await readVintedListingMeasurements(page))
+    !vintedListingExtrasMatch(textAttributes, textAfter, textAfter)
   )
     throw invalid();
   onStep('parse');
@@ -276,7 +279,7 @@ export async function readOpenVintedListingContent(
       materialLabels: materials.map((choice) => choice.label),
       packageSizeId: selected('package')[0]?.id ?? null,
       attributes: {
-        ...measurements,
+        ...textAttributes,
         ...(department?.id
           ? {
               accessory_department: String(department.id),

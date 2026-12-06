@@ -1,5 +1,27 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-06 - Juna - End-to-End-Prüfung der Vinted-Inseratformulare und Übergabe abgeschlossen
+
+Beim Bearbeiten und Erstellen von Vinted-Inseraten sowie bei der Übergabe an den Marketplace-Worker wurden Datenverluste und Randfälle in Auswahlfeldern, Kategoriewechseln und Zusatzangaben behoben:
+
+- **Auswahlfelder & Eingaben:** Durchsuchbare Auswahlfelder (`CustomSelect`) behalten in Inseratmasken und Zusatzfeldern ihre bestehende Auswahl während der Suche und beim Abbruch (`Escape`/Außenklick). `AttributePicker` verhindert `Enter`-Submits bei null Treffern, öffnet per `ArrowDown` beim ersten Eintrag, begrenzt den Fokusindex bei kürzeren Trefferlisten und stoppt `Escape`-Bubbling (ebenso `CategoryPicker`). Die Markenauswahl bestätigt bekannte gespeicherte Marken auch während laufender Suchen; in der Bearbeiten-Maske sperrt das Leeren einer Markensuche bei ursprünglich markenlosen Inseraten das Speichern nicht mehr, und Verkaufspreise mit Randleerzeichen werden akzeptiert und vor dem Speichern getrimmt.
+- **Kategoriewechsel (Bearbeiten & Erstellen):** Im Inserateditor bleibt der Ausgangsstand auch nach dem Leeren der Kategorie und bei mehrstufigen Wechseln konsistent, sodass weder alte Kleidergrößen zu Schuhgrößen noch veraltete Marken, Farben oder Zielgruppen (`accessory_department`) in die Zielkategorie übernommen werden. In der Bearbeiten-Maske bleiben automatisch entfallene Größen und Maße auch nach Rückkehr über mehrere Zwischenkategorien erhalten, während bewusst geleerte Pflichtfelder das Speichern sperren. Gespeicherte Zielgruppen werden mit Katalog auch per Kennung aufgelöst; entfallene Zusatzoptionen bleiben als Hinweis sichtbar und werden im Speicherdialog gegen Konflikte geprüft.
+- **Worker-Übergabe & Nachprüfung:** Beim Bearbeiten und Veröffentlichen werden gesuchte Marken und mehrgruppige Größen (`sizeId`) beim Gegenlesen und Nachlesen berücksichtigt, `<input name="isbn">` ohne `id` wird zugelassen, Zusatzangaben (Maße, ISBN, Mehrfach-Extras) werden getrimmt, sauber geleert und nach dem Speichern am Formular bestätigt.
+
+## 2026-12-06 - Juna - Markensuche, Farbpunkte und Fokus in Auswahlfeldern
+
+Beim Bearbeiten öffnet das Markenfeld die zur aktuellen Marke passenden Treffer. Das X leert die Auswahl, hält den Fokus im Feld und öffnet die ungefilterten Vorschläge von Vinted. Farbfelder im Inserat zeigen die Farbe im Menü und bei ausgewählten Werten. Katalogfarbwerte haben Vorrang. Aktive Auswahlfelder erhalten den gelben Flipbase-Rahmen. Der Browsertest deckt die Suche, das Zurücksetzen, die Tastaturauswahl und die gerenderten Farbpunkte in der Bearbeiten-Maske ab.
+
+## 2026-12-06 - Juna - Passende Angaben beim Wechsel der Vinted-Kategorie erhalten
+
+Die Bearbeiten-Maske ordnet die aktuelle Auswahl den erlaubten Werten der neuen Kategorie zu. Eine bekannte Marke bleibt auch dann gewählt, wenn sie erst über die Markensuche verfügbar ist. Gesperrte Werte entfallen. Fehlende Pflichtangaben stehen vor der Auftragsannahme am jeweiligen Feld und sperren das Speichern. Der Worker setzt übernommene Zusatzangaben in der neuen Kategorie erneut, auch wenn sie mit dem früheren Inserat übereinstimmen.
+
+Der nachgestellte Wechsel von „Windbreaker“ auf „Trainingsanzüge“ prüft den Auftrag mit übernommener Marke, Größe, Zustand, Paketgröße, KI-Fotokennzeichnung und geändertem Maß. Eine gesperrte Farbe entfällt. Eine lokale Chromium-Testmaske leert das Maß beim Kategoriewechsel und prüft den tatsächlich gespeicherten Wert. Die Browsertests prüfen auf Smartphone und Desktop, dass die fehlende Größe direkt am Feld steht und das Speichern erst nach Auswahl möglich ist.
+
+## 2026-12-06 - Juna - Fehlgeschlagene Kategorieänderung eines Vinted-Inserats untersucht
+
+Bei einer Kategorieänderung von „Windbreaker“ auf „Trainingsanzüge“ leerte die Bearbeiten-Maske die vorhandenen Merkmale und nahm den unvollständigen Auftrag an. Die lokale Prüfung mit den gespeicherten Angaben und den Auswahlfeldern der Zielkategorie meldete fehlende Marke, Größe, Zustand und Paketgröße. Der produktive Auftrag brach im Schritt „Merkmale wählen“ vor dem Speichern bei Vinted ab. Das Protokoll nennt kein einzelnes auslösendes Feld. Die Aktionsübersicht zeigt für den gespeicherten Fehlercode `provider_failed` nur „Fehlgeschlagen“. Zur Diagnose wurden die Meldung, der Auftrag und das Workerprotokoll gelesen und die Feldprüfung lokal ausgeführt.
+
 ## 2026-12-06 - Juna - Kleiderschrank-Liste kompakter
 
 Die Aktionsspalte der Listenansicht ist auf das Drei-Punkte-Menü zugeschnitten (5 statt 12 rem). Jede Zeile hat nur noch zwei Textzeilen: Unter dem Titel stehen Konto, Veröffentlichungsstatus, „Gepusht“, Marke · Größe und Zustand nebeneinander; laufende oder geplante Aktionen ersetzen dort die Artikelangaben. Das Vorschaubild ist dafür kleiner (40 statt 56 px).

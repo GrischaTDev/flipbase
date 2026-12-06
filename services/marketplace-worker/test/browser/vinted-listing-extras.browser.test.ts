@@ -4,6 +4,8 @@ import { chromium } from 'playwright';
 import {
   fillVintedListingExtras,
   readVintedListingMeasurements,
+  readVintedListingTextAttributes,
+  vintedListingFormExtrasMatch,
   vintedListingExtraAttributes,
 } from '../../src/vinted-browser-listing-extras.ts';
 
@@ -94,6 +96,52 @@ test('setzt nur geänderte Zusatzmerkmale und prüft die Übernahme', async () =
     await assert.rejects(
       fillVintedListingExtras(page, { video_game_platform: '1259' }, {}, check),
       /fehlt/,
+    );
+  } finally {
+    await browser.close();
+  }
+});
+
+test('liest ISBN und leert optionale Text- und Mehrfachwerte ausdrücklich', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<main id="content">
+      <input name="isbn" value="9781234567897"><input id="shoulder_width" type="number" value="45">
+      <input id="computer_ram" readonly onclick="document.querySelector('#ram-list').hidden=false">
+      <div id="ram-list" hidden>
+        <button role="checkbox" id="computer_ram-8" aria-checked="false" disabled onclick="this.setAttribute('aria-checked', String(this.getAttribute('aria-checked') !== 'true'))">8 GB</button>
+        <button role="checkbox" id="computer_ram-4" aria-checked="true" onclick="this.setAttribute('aria-checked','false'); document.querySelector('#computer_ram-8').disabled=false">4 GB</button>
+      </div>
+      </main>`);
+    const check = () => Promise.resolve();
+    const before = { text_shoulder_width: '45', text_isbn: '9781234567897', computer_ram: '4' };
+    assert.equal(await vintedListingFormExtrasMatch(page, before, check), true);
+    const replaced = { ...before, computer_ram: '8' };
+    await fillVintedListingExtras(page, replaced, before, check);
+    assert.equal(await vintedListingFormExtrasMatch(page, replaced, check), true);
+    await fillVintedListingExtras(page, {}, replaced, check);
+    assert.deepEqual(await readVintedListingTextAttributes(page), {});
+    assert.equal(await page.getAttribute('#computer_ram-4', 'aria-checked'), 'false');
+    assert.equal(await vintedListingFormExtrasMatch(page, before, check), false);
+    assert.equal(await vintedListingFormExtrasMatch(page, {}, check, before), true);
+    // Getrimmte Texte und in der Zielkategorie fehlende Altfelder bestehen den Kategoriewechsel-Abgleich.
+    await fillVintedListingExtras(
+      page,
+      { text_shoulder_width: ' 45 ' },
+      { ...before, skirt_length: '392' },
+      check,
+      true,
+    );
+    assert.equal(
+      await vintedListingFormExtrasMatch(
+        page,
+        { text_shoulder_width: ' 45 ' },
+        check,
+        { ...before, skirt_length: '392' },
+        true,
+      ),
+      true,
     );
   } finally {
     await browser.close();
