@@ -32,7 +32,6 @@
         [aspectRatio]="aspectRatio()"
         format="jpeg"
         output="blob"
-        [transform]="{ rotate: rotation() }"
         [disabled]="isProcessing()"
         imageAltText="Produktbild zum Zuschneiden"
         cropperFrameAriaLabel="Bildausschnitt. Pfeiltasten verschieben, Umschalt und Pfeiltasten ändern die Größe."
@@ -47,12 +46,6 @@
       Ziehe die Ecken für den gewünschten Ausschnitt. Mit den Pfeiltasten kannst du ihn verschieben.
       Umschalt und Pfeiltasten ändern die Größe.
     </p>
-    <div class="flex flex-wrap gap-2">
-      <app-button [disabled]="isProcessing()" (clicked)="rotateClockwise()">90° drehen</app-button>
-      <app-button [disabled]="isProcessing()" (clicked)="fileInput.click()"
-        >Anderes Bild wählen</app-button
-      >
-    </div>
   } @else {
     <div
       (drop)="onDrop($event)"
@@ -71,7 +64,7 @@
       [disabled]="!croppedBlob()"
       [loading]="isProcessing()"
       (clicked)="applyCropAndCompress()"
-      >Bild übernehmen</app-button
+      >Bild zuschneiden</app-button
     >
   </ng-container>
 </app-modal-shell>

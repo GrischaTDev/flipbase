@@ -34,11 +34,13 @@ import {
   LucideRotateCcw,
   LucideCopy,
   LucideEllipsis,
+  LucideExternalLink,
   LucidePencil,
   LucideTrash2,
   LucideX,
 } from '@lucide/angular';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
+import { TableActionMenuComponent } from '../../../../shared/components/table-action-menu/table-action-menu.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { VintedListingEditorComponent } from '../vinted-listing-editor/vinted-listing-editor.component';
 import {
@@ -94,6 +96,7 @@ import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-f
     VintedListingEditorComponent,
     VintedPhotoStatusComponent,
     NoticeBannerComponent,
+    TableActionMenuComponent,
   ],
   templateUrl: './vinted-listings.component.html',
   providers: [MarketplaceListingStatisticsStore, VintedRelistingPlanStore],
@@ -114,6 +117,7 @@ export class VintedListingsComponent {
   readonly deleteIcon = LucideTrash2;
   readonly discardIcon = LucideX;
   readonly actionsIcon = LucideEllipsis;
+  readonly vintedIcon = LucideExternalLink;
   /** Auf dem Handy gesammelte Aktionen einer Kachel im Auswahlfenster. */
   readonly mobileActions = signal<{
     readonly entry: MarketplaceEntry;
@@ -658,8 +662,15 @@ export class VintedListingsComponent {
     void this.accountList.refresh();
   }
 
-  hasListingActions(entry: MarketplaceEntry): boolean {
+  /** Öffentliche Vinted-Seite eines bestehenden Inserats; Entwürfe und Planungen haben keine. */
+  vintedItemUrl(entry: MarketplaceEntry, plan?: VintedRelistingPlan): string | null {
+    return entry.externalId && !plan && entry.publicationState !== 'draft'
+      ? 'https://www.vinted.de/items/' + encodeURIComponent(entry.externalId)
+      : null;
+  }
+  hasListingActions(entry: MarketplaceEntry, plan?: VintedRelistingPlan): boolean {
     return (
+      !!this.vintedItemUrl(entry, plan) ||
       this.priceActionVisible(entry) ||
       this.favoriteDiscountActionVisible(entry) ||
       this.actionsVisible(entry)
@@ -683,6 +694,12 @@ export class VintedListingsComponent {
     const trigger = this.mobileActionsTrigger;
     this.closeMobileActions();
     this.openPrice(entry, trigger);
+  }
+  /** Aus dem Drei-Punkte-Menü kehrt der Preisdialog zum Menüknopf der Zeile zurück. */
+  changePriceFromMenu(entry: MarketplaceEntry, event: MouseEvent): void {
+    const menu =
+      event.target instanceof Element ? event.target.closest('app-table-action-menu') : null;
+    this.openPrice(entry, menu?.querySelector<HTMLElement>('button') ?? null);
   }
   changePrice(entry: MarketplaceEntry, event: MouseEvent): void {
     this.openPrice(entry, event.target instanceof Element ? event.target.closest('button') : null);

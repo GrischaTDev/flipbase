@@ -676,6 +676,9 @@ test('prepares a new linked eBay sale with owned reservation and personal bell @
         ).data?.read_at,
     )
     .not.toBeNull();
+  // „Alle gelesen“ schließt das Fenster; zum Leeren wird es neu geöffnet.
+  await expect(page.locator('#header-notification-menu')).toBeHidden();
+  await page.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
   await page.getByRole('button', { name: 'Benachrichtigungsverlauf leeren', exact: true }).click();
   await expect(
     page.locator('#header-notification-menu').getByRole('link', { name: /eBay-Verkauf prüfen/ }),
