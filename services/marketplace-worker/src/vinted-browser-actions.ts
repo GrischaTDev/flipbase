@@ -317,7 +317,7 @@ export function vintedBrowserActions(
         requestedConversation,
         { previousPublications },
       );
-      if (!requestedConversation) {
+      if (!requestedConversation && !snapshot.accountBan?.banned) {
         const context = connection.contexts?.()[0];
         if (context) {
           await syncVintedListingDetails(

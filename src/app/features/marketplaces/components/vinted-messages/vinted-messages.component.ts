@@ -1015,6 +1015,7 @@ export class VintedMessagesComponent {
       !account ||
       !this.messaging.canSend() ||
       account.status !== 'connected' ||
+      account.accountBanned ||
       !conversationId ||
       !key ||
       !this.store.canManage() ||
@@ -1226,6 +1227,7 @@ export class VintedMessagesComponent {
       this.isRefreshingConversation() ||
       this.conversationReadError() ||
       account.status !== 'connected' ||
+      account.accountBanned ||
       entry.workspaceId !== account.workspaceId ||
       entry.connectionId !== account.connectionId ||
       entry.conversationId !== conversation.id ||
@@ -1260,6 +1262,12 @@ export class VintedMessagesComponent {
         ? this.messaging.cloudSendAllowed()
         : this.local.hasValidBinding() && this.local.binding()?.messagesSend === true)
     );
+  }
+  isAccountBanned(connectionId: string): boolean {
+    const account = this.store
+      .connections()
+      .find((candidate) => candidate.connectionId === connectionId);
+    return account?.accountBanned === true && account.status !== 'disconnected';
   }
 
   /** Eigene Chatkachel für eine beauftragte Angebotsaktion, bis Vinted den neuen Stand zeigt. */

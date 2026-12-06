@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { LucideHourglass, LucideUser, LucideWallet } from '@lucide/angular';
+import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { SummaryMetricComponent } from '../../../../shared/components/summary-metric/summary-metric.component';
@@ -17,6 +18,7 @@ import { VintedWalletBalanceComponent } from '../vinted-wallet-balance/vinted-wa
   selector: 'app-vinted-account-summaries',
   imports: [
     CurrencyPipe,
+    BadgeComponent,
     ButtonComponent,
     CardComponent,
     ProductThumbnailComponent,

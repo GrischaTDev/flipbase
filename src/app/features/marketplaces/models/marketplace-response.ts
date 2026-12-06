@@ -136,6 +136,13 @@ export function parseMarketplaceConnections(
       item['allowedActions'].some((action) => !capabilities.includes(action as Capability))
     )
       throw new MarketplaceResponseError();
+    if (item['accountBanned'] !== undefined && typeof item['accountBanned'] !== 'boolean')
+      throw new MarketplaceResponseError();
+    const accountBanned = item['accountBanned'] === true;
+    const accountBannedAt =
+      item['accountBannedAt'] === undefined ? null : timestamp(item['accountBannedAt']);
+    const accountBanUntil =
+      item['accountBanUntil'] === undefined ? null : timestamp(item['accountBanUntil']);
     return Object.freeze({
       ...scope,
       marketplace: 'vinted',
@@ -146,6 +153,9 @@ export function parseMarketplaceConnections(
       capabilities: Object.freeze(verifiedStates) as CapabilityMap,
       allowedActions: Object.freeze([...item['allowedActions']]) as readonly Capability[],
       lastSyncedAt: timestamp(item['lastSyncedAt']),
+      accountBanned,
+      accountBannedAt,
+      accountBanUntil,
     });
   });
   if (!data['canManage'] && connections.length) throw new MarketplaceResponseError();

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test, mock } from 'node:test';
 import type { Page } from 'playwright';
 import {
+  isVintedAccountBanState,
+  parseVintedAccountBan,
   parseVintedAccountImport,
   readVintedAccountImport,
   vintedFieldNames,
@@ -3647,4 +3649,97 @@ test('reused conversation previews with unknown activity keep a valid provider p
   assert.equal(conversation?.sortAt, sourceUpdatedAt);
   assert.equal(conversation?.body['occurredAt'], null);
   assert.equal(conversation?.body['text'], 'Bekannte Vorschau');
+});
+
+test('parseVintedAccountBan und isVintedAccountBanState erkennen Sperren und Entwarnungen sicher', () => {
+  assert.deepEqual(
+    parseVintedAccountBan({ user: { id: 123, is_account_banned: true, account_ban_date: null } }),
+    { banned: true, banDate: null },
+  );
+  assert.deepEqual(
+    parseVintedAccountBan({
+      user: { id: 123, is_account_banned: true, account_ban_date: '2026-12-20T12:00:00Z' },
+    }),
+    { banned: true, banDate: '2026-12-20T12:00:00.000Z' },
+  );
+  assert.deepEqual(
+    parseVintedAccountBan({
+      user: { id: 123, is_account_banned: false, account_ban_date: '2026-12-20T12:00:00Z' },
+    }),
+    { banned: false, banDate: null },
+  );
+  assert.equal(parseVintedAccountBan({ user: { id: 123 } }), null);
+  assert.equal(isVintedAccountBanState({ banned: true, banDate: null }), true);
+  assert.equal(
+    isVintedAccountBanState({ banned: true, banDate: '2026-12-20T12:00:00.000Z' }),
+    true,
+  );
+  assert.equal(
+    isVintedAccountBanState({ banned: false, banDate: '2026-12-20T12:00:00.000Z' }),
+    false,
+  );
+  assert.equal(isVintedAccountBanState({ banned: true, banDate: null, extra: 1 }), false);
+});
+
+test('gesperrtes Vinted-Konto überspringt Kleiderschrank und Bewertungen, liest aber Postfach und Geldbeutel weiter', async () => {
+  const paths: string[] = [];
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      paths.push(path);
+      if (path === '/api/v2/users/current') {
+        return {
+          user: {
+            id: 123,
+            login: 'wiehenvintage',
+            is_account_banned: true,
+            account_ban_date: null,
+            item_count: 0,
+          },
+        };
+      }
+      if (path.startsWith('/api/v2/inbox?')) {
+        return {
+          conversations: [{ id: 51, updated_at: '2026-12-06T12:00:00Z', unread: true }],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path === '/api/v2/wallet/invoices/current') {
+        return {
+          balance: { amount: '12.50', currency_code: 'EUR' },
+          pending_balance: { amount: '40.00', currency_code: 'EUR' },
+          has_bank_account: true,
+        };
+      }
+      if (path.includes('/wardrobe/') || path.includes('/feedbacks')) {
+        return { flipbaseRequestFailure: 'forbidden' };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.ok(!paths.some((path) => path.includes('/wardrobe/')));
+  assert.ok(!paths.some((path) => path.includes('/feedbacks')));
+  assert.ok(paths.some((path) => path.startsWith('/api/v2/inbox?')));
+  assert.ok(paths.includes('/api/v2/wallet/invoices/current'));
+  assert.deepEqual(snapshot.areas.publications, { status: 'partial' });
+  assert.deepEqual(snapshot.areas.feedback, { status: 'partial' });
+  assert.deepEqual(snapshot.areas.conversations, { status: 'complete' });
+  assert.equal(snapshot.wallet?.availableCents, 1250);
+  assert.equal(snapshot.wallet?.pendingCents, 4000);
+});
+
+test('entsperrtes Vinted-Konto meldet banned: false für die automatische Freigabe', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path === '/api/v2/users/current') {
+        return {
+          user: { id: 123, login: 'wiehenvintage', is_account_banned: false },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.accountBan, { banned: false, banDate: null });
 });

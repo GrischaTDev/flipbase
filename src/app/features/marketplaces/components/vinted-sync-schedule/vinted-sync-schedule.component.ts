@@ -73,8 +73,11 @@ export class VintedSyncScheduleComponent {
     return reason ? MARKETPLACE_SYNC_PAUSE_LABELS[reason] : null;
   });
   readonly headerStatus = computed<{ label: string; tone: BadgeTone } | null>(() => {
-    const status = this.account().status;
+    const account = this.account();
+    const status = account.status;
     const schedule = this.store.schedule();
+    if (account.accountBanned && status !== 'disconnected')
+      return { label: 'Bei Vinted gesperrt', tone: 'critical' };
     if (status === 'blocked') return { label: 'Kontoprüfung erforderlich', tone: 'critical' };
     if (status === 'paused' || (schedule && !schedule.enabled))
       return { label: 'Automatik pausiert', tone: 'caution' };

@@ -171,12 +171,17 @@
                             <span class="sr-only">Zustand: </span>{{ draft.content.conditionLabel }}
                           </p>
                         }
-                        <p
-                          class="mt-2 truncate text-xs text-fb-text-secondary"
-                          [attr.title]="accountName(draft.connectionId)"
-                        >
-                          {{ accountName(draft.connectionId) }}
-                        </p>
+                        <div class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
+                          <p
+                            class="min-w-0 truncate text-xs text-fb-text-secondary"
+                            [attr.title]="accountName(draft.connectionId)"
+                          >
+                            {{ accountName(draft.connectionId) }}
+                          </p>
+                          @if (isAccountBanned(draft.connectionId)) {
+                            <app-badge tone="critical">Konto gesperrt</app-badge>
+                          }
+                        </div>
                       </div>
                     } @else {
                       <app-product-thumbnail
@@ -228,12 +233,17 @@
                             </p>
                           }
                         </div>
-                        <p
-                          class="mt-1 truncate text-xs text-fb-text-secondary"
-                          [attr.title]="accountName(draft.connectionId)"
-                        >
-                          {{ accountName(draft.connectionId) }}
-                        </p>
+                        <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+                          <p
+                            class="min-w-0 truncate text-xs text-fb-text-secondary"
+                            [attr.title]="accountName(draft.connectionId)"
+                          >
+                            {{ accountName(draft.connectionId) }}
+                          </p>
+                          @if (isAccountBanned(draft.connectionId)) {
+                            <app-badge tone="critical">Konto gesperrt</app-badge>
+                          }
+                        </div>
                         <p class="mt-1 text-xs text-fb-text-muted">
                           Erstellt
                           <time

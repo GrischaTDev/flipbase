@@ -16,6 +16,7 @@ import { LoadingIndicatorComponent } from '../../../../shared/components/loading
 export interface VintedWardrobeTableRow {
   readonly entry: MarketplaceEntry;
   readonly accountLabel?: string;
+  readonly accountBanned?: boolean;
   readonly change: VintedListingMetricChange | null;
   readonly comparisonLabel: string | null;
   readonly highlighted: boolean;

@@ -1530,3 +1530,44 @@ test('payout page jump crosses the isolated transport only as a fixed action wit
   assert.equal(validateBrowserResult('openWalletPayout', null), null);
   assert.throws(() => validateBrowserResult('openWalletPayout', 'unexpected'));
 });
+
+test('isolated import validates accountBan across the browser action boundary', () => {
+  const base = {
+    identity: { id: '123', username: 'wiehenvintage' },
+    observedAt: '2026-12-06T13:00:00.000Z',
+    entries: [],
+    areas: {
+      profile: { status: 'complete' },
+      publications: { status: 'partial' },
+      conversations: { status: 'complete' },
+      messages: { status: 'partial' },
+      sales: { status: 'partial' },
+      feedback: { status: 'partial' },
+    },
+  };
+  assert.deepEqual(
+    (
+      validateBrowserResult('importAccount', {
+        ...base,
+        accountBan: { banned: true, banDate: null },
+      }) as VintedAccountImport
+    ).accountBan,
+    { banned: true, banDate: null },
+  );
+  assert.deepEqual(
+    (
+      validateBrowserResult('importAccount', {
+        ...base,
+        accountBan: { banned: false, banDate: null },
+      }) as VintedAccountImport
+    ).accountBan,
+    { banned: false, banDate: null },
+  );
+  for (const invalid of [
+    { banned: 'yes', banDate: null },
+    { banned: false, banDate: '2026-12-20T12:00:00.000Z' },
+    { banned: true, banDate: null, reason: 'extra' },
+  ]) {
+    assert.throws(() => validateBrowserResult('importAccount', { ...base, accountBan: invalid }));
+  }
+});

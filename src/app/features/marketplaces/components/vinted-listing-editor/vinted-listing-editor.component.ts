@@ -1004,6 +1004,11 @@ export class VintedListingEditorComponent {
     materials: new FormControl('', textOptions),
     connectionId: new FormControl<string | null>(null),
   });
+  private accountOptionLabel(account: MarketplaceConnection): string {
+    return account.accountBanned && account.status !== 'disconnected'
+      ? `${account.displayName} (Konto gesperrt)`
+      : account.displayName;
+  }
   readonly accountOptions = computed(() => [
     { value: null, label: 'Noch kein Konto auswählen' },
     ...this.store
@@ -1011,8 +1016,29 @@ export class VintedListingEditorComponent {
       .filter(
         (account) => account.marketplace === 'vinted' && account.workspaceId === this.workspaceId(),
       )
-      .map((account) => ({ value: account.connectionId, label: account.displayName })),
+      .map((account) => ({
+        value: account.connectionId,
+        label: this.accountOptionLabel(account),
+      })),
   ]);
+  readonly relistAccountOptions = computed(() =>
+    this.store
+      .connections()
+      .filter(
+        (account) => account.marketplace === 'vinted' && account.workspaceId === this.workspaceId(),
+      )
+      .map((account) => ({
+        value: account.connectionId,
+        label: this.accountOptionLabel(account),
+      })),
+  );
+  readonly relistingOnDifferentAccount = computed(() => {
+    const source = this.source();
+    const selected = this.selectedAccount();
+    return (
+      source?.mode === 'relist' && !!selected && selected.connectionId !== source.entry.connectionId
+    );
+  });
   readonly selectedAccount = computed(() => {
     this.changed();
     return this.store
@@ -1367,6 +1393,7 @@ export class VintedListingEditorComponent {
   readonly canStartPublication = computed(
     () =>
       this.canSelectBrand() &&
+      !this.selectedAccount()?.accountBanned &&
       !this.categoryLoading() &&
       !this.catalogLoading() &&
       !this.preparingTemplatePhotos() &&
@@ -1414,7 +1441,8 @@ export class VintedListingEditorComponent {
     });
     effect(() => {
       const photoDisabled = this.saving() || this.imageEditing();
-      const accountDisabled = this.relisting();
+      const accountDisabled =
+        !!this.plannedJob() || this.saving() || this.imageEditing() || this.preparingPhotos();
       untracked(() => {
         const controls = [
           { control: this.form.controls.aiPhoto, disabled: photoDisabled },
@@ -1633,7 +1661,14 @@ export class VintedListingEditorComponent {
           description.dirty ||
           description.value !== this.sourceDescription;
         const errors = this.fieldErrors();
-        if (errors['title'] || (descriptionKnown && errors['description']) || this.form.invalid) {
+        const targetAccount = this.selectedAccount();
+        if (
+          !targetAccount ||
+          this.accountIssue() ||
+          errors['title'] ||
+          (descriptionKnown && errors['description']) ||
+          this.form.invalid
+        ) {
           this.focusFirstIssue();
           return;
         }
@@ -1645,9 +1680,7 @@ export class VintedListingEditorComponent {
           Object.keys(currentOptions.backgroundReplacements ?? {}).length > 0;
         const pending = this.relistingSubmission.start({
           entry: source.entry,
-          account: this.store
-            .connections()
-            .find((account) => account.connectionId === source.entry.connectionId)!,
+          account: targetAccount,
           title: this.form.controls.title.value,
           description: description.value,
           descriptionKnown,

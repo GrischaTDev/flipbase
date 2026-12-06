@@ -270,6 +270,7 @@ export class VintedAccountGridComponent {
           ...presentVintedCloudStatus(
             account.status,
             this.syncStatus.schedule(account.connectionId),
+            account.accountBanned === true,
           ),
           action: 'settings' as const,
         };

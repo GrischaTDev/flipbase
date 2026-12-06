@@ -1431,3 +1431,65 @@ test(
     }
   },
 );
+
+test('local extension import validates optional accountBan strictly', () => {
+  const baseSnapshot = {
+    identity: { id: '93053425', username: 'wiehenvintage' },
+    observedAt: '2026-12-06T13:00:00.000Z',
+    publicationsComplete: false,
+    entries: [
+      {
+        kind: 'profile',
+        externalId: '93053425',
+        sortAt: '2026-12-06T13:00:00.000Z',
+        body: {
+          username: 'wiehenvintage',
+          displayName: 'wiehenvintage',
+          location: null,
+          bio: null,
+          bioState: 'not_loaded',
+          imageUrl: null,
+          feedbackCount: 0,
+          feedbackReputation: null,
+          positiveFeedbackCount: 0,
+          neutralFeedbackCount: 0,
+          negativeFeedbackCount: 0,
+          itemCount: 0,
+          observedAt: '2026-12-06T13:00:00.000Z',
+        },
+      },
+    ],
+  };
+  assert.ok(
+    parseLocalExtensionRequest({
+      action: 'import',
+      workspaceId,
+      connectionId,
+      snapshot: { ...baseSnapshot, accountBan: { banned: true, banDate: null } },
+    }),
+  );
+  assert.ok(
+    parseLocalExtensionRequest({
+      action: 'import',
+      workspaceId,
+      connectionId,
+      snapshot: { ...baseSnapshot, accountBan: { banned: false, banDate: null } },
+    }),
+  );
+  for (const invalid of [
+    { banned: true },
+    { banned: false, banDate: '2026-12-20T12:00:00.000Z' },
+    { banned: 'true', banDate: null },
+    { banned: true, banDate: null, extra: true },
+  ]) {
+    assert.equal(
+      parseLocalExtensionRequest({
+        action: 'import',
+        workspaceId,
+        connectionId,
+        snapshot: { ...baseSnapshot, accountBan: invalid },
+      }),
+      null,
+    );
+  }
+});

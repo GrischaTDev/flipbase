@@ -52,6 +52,7 @@ import type {
 import {
   VintedImportReadError,
   VintedImportRequestError,
+  isVintedAccountBanState,
   isVintedSourceReadFailure,
   type VintedAccountImport,
 } from './vinted-account-import.ts';
@@ -1494,6 +1495,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
           'sellingCategories',
           'categoryFields',
           'wallet',
+          'accountBan',
         ].includes(key),
     ) ||
     !Array.isArray(snapshot.entries) ||
@@ -1502,6 +1504,8 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     throw new Error('Ungültiger Kontoabruf');
   identity(snapshot.identity);
   if (snapshot.wallet !== undefined && !isVintedWalletBalance(snapshot.wallet))
+    throw new Error('Ungültiger Kontoabruf');
+  if (snapshot.accountBan !== undefined && !isVintedAccountBanState(snapshot.accountBan))
     throw new Error('Ungültiger Kontoabruf');
   if (snapshot.inboxEvents !== undefined) {
     const batch = commandRecord(snapshot.inboxEvents);

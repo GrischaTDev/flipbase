@@ -61,6 +61,11 @@ export interface VintedImportEntry {
   body: Record<string, unknown>;
 }
 
+export interface VintedAccountBanState {
+  readonly banned: boolean;
+  readonly banDate: string | null;
+}
+
 export interface VintedAccountImport {
   sellingCategories?: import('../../../supabase/functions/_shared/vinted-selling-tree.mjs').VintedSellingTreeNode[];
   /** Echte Auswahlwerte je Kategorie aus den Detailabrufen dieses Abgleichs. */
@@ -69,6 +74,8 @@ export interface VintedAccountImport {
   observedAt: string;
   entries: VintedImportEntry[];
   areas: VintedImportAreas;
+  /** Direkt von Vinteds `/api/v2/users/current` gelesener Sperrstatus (`is_account_banned`). */
+  accountBan?: VintedAccountBanState;
   rejectedSaleIds?: string[];
   sourceRequestCount?: number;
   /** Nur Feldnamen des ersten Inserats aus Vinteds Liste, keine Werte; dient der Einordnung. */
@@ -524,6 +531,45 @@ function isUnavailableItemNotice(body: Record<string, unknown>): boolean {
   return (
     ['status_message', 'action_message', 'payment_message'].includes(String(body['messageType'])) &&
     (isUnavailableItemText(body['title']) || isUnavailableItemText(body['text']))
+  );
+}
+
+/** Liest den eindeutigen Vinted-Sperrstatus (`is_account_banned`) aus `/api/v2/users/current`. */
+export function parseVintedAccountBan(profileValue: unknown): VintedAccountBanState | null {
+  const user = record(record(profileValue)?.['user']);
+  if (typeof user?.['is_account_banned'] !== 'boolean') return null;
+  const banned = user['is_account_banned'];
+  if (!banned) return { banned: false, banDate: null };
+  const rawDate = user['account_ban_date'];
+  let banDate: string | null = null;
+  if (typeof rawDate === 'string' && rawDate.trim()) {
+    const parsed = /^\d{10,13}$/.test(rawDate.trim())
+      ? Number(rawDate.trim()) < 10_000_000_000
+        ? Number(rawDate.trim()) * 1000
+        : Number(rawDate.trim())
+      : Date.parse(rawDate.trim());
+    if (Number.isFinite(parsed) && parsed > 0) banDate = new Date(parsed).toISOString();
+  } else if (typeof rawDate === 'number' && Number.isFinite(rawDate) && rawDate > 0) {
+    const ms = rawDate < 10_000_000_000 ? rawDate * 1000 : rawDate;
+    if (Number.isFinite(ms)) banDate = new Date(ms).toISOString();
+  }
+  return { banned: true, banDate };
+}
+
+/** Prüft einen bereits geparsten Kontosperrstatus an Prozessgrenzen erneut, ohne Zusatzfelder. */
+export function isVintedAccountBanState(value: unknown): value is VintedAccountBanState {
+  const ban = record(value);
+  return (
+    ban !== null &&
+    Object.keys(ban).length === 2 &&
+    Object.hasOwn(ban, 'banned') &&
+    Object.hasOwn(ban, 'banDate') &&
+    typeof ban['banned'] === 'boolean' &&
+    (ban['banDate'] === null ||
+      (ban['banned'] === true &&
+        typeof ban['banDate'] === 'string' &&
+        /^\d{4}-\d{2}-\d{2}T/.test(ban['banDate']) &&
+        Number.isFinite(Date.parse(ban['banDate']))))
   );
 }
 
@@ -1324,20 +1370,23 @@ export async function readVintedAccountImport(
       throw new Error('Vinted-Konto stimmt nicht überein');
     return account;
   });
+  const accountBan = parseVintedAccountBan(profile);
+  const isAccountBanned = accountBan?.banned === true;
   const observedAt = new Date().toISOString();
-  if (!requestedConversation) await onStage?.('publications');
-  // Beim Öffnen eines Gesprächs sind Inserate und Bewertungen unabhängige
-  // Datenbereiche. Teilstände erhalten ihre gespeicherten Einträge beim Import.
-  const items = requestedConversation
-    ? { values: [], result: { status: 'partial' as const } }
-    : await pages(
-        page,
-        (number) => `/api/v2/wardrobe/${identity.id}/items?page=${number}&per_page=20`,
-        'items',
-        authorize,
-        'publications',
-        reads,
-      );
+  if (!requestedConversation && !isAccountBanned) await onStage?.('publications');
+  // Beim Öffnen eines Gesprächs oder bei einer Vinted-Kontosperre bleiben gespeicherte
+  // Inserate und Bewertungen als Teilstand erhalten, während Postfach und Geldbeutel weiterlaufen.
+  const items =
+    requestedConversation || isAccountBanned
+      ? { values: [], result: { status: 'partial' as const } }
+      : await pages(
+          page,
+          (number) => `/api/v2/wardrobe/${identity.id}/items?page=${number}&per_page=20`,
+          'items',
+          authorize,
+          'publications',
+          reads,
+        );
   if (items.values.some((item) => identifier(record(item)?.['user_id']) !== identity.id))
     items.result = { status: 'partial', failure: 'invalid_response' };
   const previousPublications = new Map(
@@ -1766,16 +1815,17 @@ export async function readVintedAccountImport(
     )
       conversations.result.status = 'partial';
   }
-  const feedbacks = requestedConversation
-    ? { values: [], result: { status: 'partial' as const } }
-    : await pages(
-        page,
-        (number) => `/api/v2/feedbacks?user_id=${identity.id}&page=${number}&per_page=20`,
-        'user_feedbacks',
-        authorize,
-        'profile',
-        reads,
-      );
+  const feedbacks =
+    requestedConversation || isAccountBanned
+      ? { values: [], result: { status: 'partial' as const } }
+      : await pages(
+          page,
+          (number) => `/api/v2/feedbacks?user_id=${identity.id}&page=${number}&per_page=20`,
+          'user_feedbacks',
+          authorize,
+          'profile',
+          reads,
+        );
   areas.feedback = feedbacks.result;
   const wallet = requestedConversation ? null : await readVintedWallet(page, reads, observedAt);
   return atImportStage('parse', async () => {
@@ -1810,6 +1860,7 @@ export async function readVintedAccountImport(
     }
     return {
       ...snapshot,
+      ...(accountBan ? { accountBan } : {}),
       inboxEvents: {
         version: 1,
         observedAt,

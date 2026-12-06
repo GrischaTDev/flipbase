@@ -80,7 +80,14 @@
                         >{{ row.accountLabel }}</app-badge
                       >
                     }
-                    @if (publicationBadge(entry.publicationState); as badge) {
+                    @if (row.accountBanned) {
+                      <app-badge
+                        class="shrink-0"
+                        [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
+                        tone="critical"
+                        >Konto gesperrt</app-badge
+                      >
+                    } @else if (publicationBadge(entry.publicationState); as badge) {
                       <app-badge
                         class="shrink-0"
                         [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
