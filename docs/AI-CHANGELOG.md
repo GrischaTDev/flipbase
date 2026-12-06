@@ -8,6 +8,8 @@ Die Symbolknöpfe unter den Kacheln im Kleiderschrank waren seit dem Handy-Auswa
 
 Zum Vinted-Hinweis „gefragt“ gibt es keine offizielle Schwelle; Nutzerberichte deuten auf Nachfrage in der Kategorie statt auf Favoriten des einzelnen Artikels. Ein eigenes Kennzeichen ist deshalb nicht gebaut.
 
+Der eBay-Smoke-Test erwartete nach „Gelesen“ noch die offene Glocke; seit „Alle gelesen“ das Fenster schließt, öffnet er sie zum Leeren neu (dieser Test lief im PR der Glockenänderung nicht mit).
+
 Geprüft: Vitest für Zuschnitt-Dialog, Medieneditor, Bearbeiten-Seite und Kleiderschrank; Chromium-Browsertests für Vinted-Inserate, Favoriten, Entwürfe und den Produkteditor gegen die lokale Supabase (115 bestanden), einschließlich Position des Drei-Punkte-Menüs.
 
 ## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
