@@ -194,6 +194,11 @@ async function setup(
       inputs.push(`login:${credentials.username}`);
       return 'submitted';
     },
+    register: async (details, authorize) => {
+      await authorize();
+      inputs.push(`register:${details.username}:${details.email}:${details.termsAccepted}`);
+      return 'submitted';
+    },
     verify: async (_code, authorize) => {
       await authorize();
       inputs.push('verification-submitted');
@@ -1517,6 +1522,42 @@ test('binds one login submission to its user, workspace and account without retu
       ).status,
       400,
     );
+  } finally {
+    await api.close();
+  }
+});
+
+test('submits one registration only with accepted terms and valid details', async () => {
+  const api = await setup();
+  try {
+    const scope = { workspaceId: workspaceA, connectionId: accountA };
+    await api.request('/marketplace-browser/sessions', scope);
+    const path = `/marketplace-browser/sessions/${sessionId}/register`;
+    const registration = {
+      username: 'synthetic1',
+      email: 'synthetic@example.com',
+      password: 'secret12',
+      termsAccepted: true,
+    };
+    for (const invalid of [
+      { ...registration, termsAccepted: false },
+      { ...registration, termsAccepted: 'true' },
+      { ...registration, username: 'with space' },
+      { ...registration, email: 'no-at-sign' },
+      { ...registration, password: 'short1' },
+      { ...registration, newsletter: true },
+    ])
+      assert.equal((await api.request(path, { ...scope, registration: invalid })).status, 400);
+    assert.deepEqual(api.inputs, []);
+    for (const other of [
+      { ...scope, workspaceId: workspaceB },
+      { ...scope, connectionId: accountB },
+    ])
+      assert.equal((await api.request(path, { ...other, registration })).status, 409);
+    const response = await api.request(path, { ...scope, registration });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'submitted' });
+    assert.deepEqual(api.inputs, ['register:synthetic1:synthetic@example.com:true']);
   } finally {
     await api.close();
   }

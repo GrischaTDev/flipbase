@@ -22,6 +22,8 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
+import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
+import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import type { BrowserDragPoint } from '../../services/marketplace-browser-test-api.service';
@@ -49,6 +51,8 @@ interface BrowserPointerGesture {
     CardComponent,
     NoticeBannerComponent,
     TextFieldComponent,
+    CustomCheckboxComponent,
+    FormFieldComponent,
     ReactiveFormsModule,
   ],
   providers: [MarketplaceBrowserTestStore],
@@ -73,6 +77,8 @@ export class MarketplaceBrowserTestComponent {
   readonly newCloudAccount = input(false);
   /** Öffnet das verbundene Konto auf Vinteds Auszahlseite statt einer Anmeldung. */
   readonly walletPayout = input(false);
+  /** Zeigt statt der Anmeldung die Registrierung eines neuen Vinted-Kontos. */
+  readonly registration = input(false);
   readonly connectionCreated = output<string>();
   readonly walletPayoutFinished = output<void>();
   readonly activeTab = signal<'credentials' | 'browser'>('credentials');
@@ -110,6 +116,36 @@ export class MarketplaceBrowserTestComponent {
     validators: [Validators.required, Validators.pattern(/^[0-9]{4,8}$/)],
   });
   readonly codeForm = new FormGroup({ code: this.code });
+  readonly registrationSubmitted = signal(false);
+  readonly registrationForm = new FormGroup({
+    username: new FormControl('', {
+      nonNullable: true,
+      // Vinted verlangt Buchstaben und/oder Ziffern.
+      validators: [
+        Validators.required,
+        Validators.maxLength(64),
+        Validators.pattern(/^[\p{L}\p{N}]+$/u),
+      ],
+    }),
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email, Validators.maxLength(254)],
+    }),
+    password: new FormControl('', {
+      nonNullable: true,
+      // Vinted: mindestens 7 Zeichen, davon mindestens ein Buchstabe und eine Ziffer.
+      validators: [
+        Validators.required,
+        Validators.minLength(7),
+        Validators.maxLength(256),
+        Validators.pattern(/^(?=.*\p{L})(?=.*\p{N}).+$/u),
+      ],
+    }),
+    termsAccepted: new FormControl(false, {
+      nonNullable: true,
+      validators: [Validators.requiredTrue],
+    }),
+  });
   readonly manualTextInput = new FormControl('', { nonNullable: true });
   readonly loginForm = new FormGroup({
     username: new FormControl('', {
@@ -146,6 +182,7 @@ export class MarketplaceBrowserTestComponent {
       clearInterval(interval);
       this.resetPointer();
       this.loginForm.reset();
+      this.registrationForm.reset();
       this.code.reset();
       this.manualTextInput.reset();
     });
@@ -155,6 +192,8 @@ export class MarketplaceBrowserTestComponent {
       this.credentialsConnectionId = connectionId;
       this.activeTab.set('credentials');
       this.loginForm.reset();
+      this.registrationForm.reset();
+      this.registrationSubmitted.set(false);
       this.code.reset();
       this.manualTextInput.reset();
       this.reconnectRequested.set(
@@ -217,6 +256,34 @@ export class MarketplaceBrowserTestComponent {
       this.submitting.set(false);
       credentials.username = '';
       credentials.password = '';
+    }
+  }
+
+  async register(): Promise<void> {
+    this.registrationSubmitted.set(true);
+    if (this.registrationForm.invalid || !this.canSubmitLogin()) return;
+    const { username, email, password } = this.registrationForm.getRawValue();
+    const details = {
+      username: username.trim(),
+      email: email.trim(),
+      password,
+      termsAccepted: true as const,
+    };
+    this.submitting.set(true);
+    try {
+      const pendingName = this.pendingAccountName();
+      if (pendingName) {
+        const connectionId = await this.accounts.createConnection(pendingName);
+        if (!connectionId) return;
+        if (this.accounts.selectedConnection()?.connectionId !== connectionId) return;
+        this.connectionCreated.emit(connectionId);
+      }
+      this.registrationForm.reset();
+      this.registrationSubmitted.set(false);
+      await this.store.register(details);
+    } finally {
+      this.submitting.set(false);
+      details.password = '';
     }
   }
 

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <title>Eigene Flipbase-Registrierungstestseite</title>
+    <style>
+      label {
+        position: relative;
+        display: block;
+      }
+      /* Wie bei Vinted am 06.12.2026: echte Kästchen liegen durchsichtig über eigenen Symbolen. */
+      input[type='checkbox'] {
+        opacity: 0;
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Eigene Testseite – kein Vinted-Zugriff</h1>
+    <form action="/synthetic-registration" method="post">
+      <input name="login" type="text" placeholder="Mitgliedsname" />
+      <input name="email" type="text" placeholder="E-Mail-Adresse" />
+      <input name="password" type="password" placeholder="Passwort" />
+      <label
+        ><input name="subscribeToNewsletter" type="checkbox" checked /><span
+          >Newsletter</span
+        ></label
+      >
+      <label><input name="agreeRules" type="checkbox" /><span>Vinted-AGB</span></label>
+      <button type="submit">Weiter</button>
+    </form>
+  </body>
+</html>

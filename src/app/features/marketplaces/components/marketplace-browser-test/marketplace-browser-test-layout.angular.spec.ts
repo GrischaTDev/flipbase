@@ -14,6 +14,8 @@ import { CardComponent } from '../../../../shared/components/card/card.component
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
+import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
+import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
@@ -66,6 +68,7 @@ beforeEach(async () => {
     awaitingLogin: signal(false),
     awaitingVerification: signal(false),
     interactionRequired: signal(false),
+    registration: signal(false),
     progress: signal(null),
     synchronizationOpen,
     cloudCancelled: signal(false),
@@ -135,6 +138,11 @@ beforeEach(async () => {
     },
     { type: NoticeBannerComponent, path: `${shared}/notice-banner/notice-banner.component.ts` },
     { type: TextFieldComponent, path: `${shared}/text-field/text-field.component.ts` },
+    {
+      type: CustomCheckboxComponent,
+      path: `${shared}/custom-checkbox/custom-checkbox.component.ts`,
+    },
+    { type: FormFieldComponent, path: `${shared}/form-field/form-field.component.ts` },
   ]);
 });
 
@@ -223,6 +231,41 @@ it('passes the DOM accessibility checks for the login and browser cards', async 
   const result = await axe.run(fixture.nativeElement, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
     // JSDOM kann den tatsächlichen Farbkontrast nicht messen.
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  expect(result.violations).toEqual([]);
+});
+
+it('zeigt bei der Registrierung nur Vinteds Pflichtangaben mit AGB-Bestätigung', async () => {
+  session.set({ id: 'fixture-session', frameUrl: null });
+  error.set(null);
+  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'registration').mockReturnValue(true);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const form = root.querySelector<HTMLFormElement>('form[aria-label="Neues Vinted-Konto"]');
+  expect(form).not.toBeNull();
+  expect([...form!.querySelectorAll('label')].map((label) => label.textContent?.trim())).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('Mitgliedsname'),
+      expect.stringContaining('E-Mail-Adresse'),
+      expect.stringContaining('Passwort'),
+    ]),
+  );
+  expect(root.textContent).not.toContain('Zugangsdaten eingeben');
+  expect(form!.querySelector('[role="checkbox"]')?.getAttribute('aria-checked')).toBe('false');
+  const links = [...form!.querySelectorAll('a')];
+  expect(links.map((link) => link.getAttribute('href'))).toEqual([
+    'https://www.vinted.de/terms_and_conditions',
+    'https://www.vinted.de/privacy-policy',
+  ]);
+  expect(links.every((link) => link.getAttribute('rel') === 'noopener')).toBe(true);
+  form!.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+  fixture.detectChanges();
+  expect(root.textContent).toContain('Bestätige die Vinted-AGB, um Dich zu registrieren.');
+  const result = await axe.run(fixture.nativeElement, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
     rules: { 'color-contrast': { enabled: false } },
   });
   expect(result.violations).toEqual([]);

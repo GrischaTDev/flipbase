@@ -20,6 +20,7 @@ import {
   MarketplaceBrowserTestApiService,
   type BrowserTestInput,
   type VintedLoginCredentials,
+  type VintedRegistrationDetails,
   type BrowserTestScope,
   type BrowserSessionTarget,
 } from './marketplace-browser-test-api.service';
@@ -73,6 +74,7 @@ export class MarketplaceBrowserTestStore {
   private readonly interactionRequiredKey = signal<string | null>(null);
   private readonly manualLoginKey = signal<string | null>(null);
   private readonly walletPayoutKey = signal<string | null>(null);
+  private readonly registrationKey = signal<string | null>(null);
   private loginDeadline = 0;
   private readonly progressState = signal<{ key: string; message: string } | null>(null);
   readonly progress = computed(() => {
@@ -94,6 +96,10 @@ export class MarketplaceBrowserTestStore {
   );
   readonly manualLogin = computed(
     () => this.session() !== null && this.manualLoginKey() === this.contextKey(),
+  );
+  /** Die Browseransicht zeigt Vinteds Registrierung nach dem automatischen Ausfüllen. */
+  readonly registration = computed(
+    () => this.interactionRequired() && this.registrationKey() === this.contextKey(),
   );
   /** Die geöffnete Sitzung zeigt Vinteds Auszahlseite statt einer Anmeldung. */
   readonly walletPayout = computed(
@@ -526,6 +532,7 @@ export class MarketplaceBrowserTestStore {
     this.loginPagePendingKey.set(null);
     this.verificationKey.set(null);
     this.interactionRequiredKey.set(null);
+    this.registrationKey.set(null);
     this.progressState.set({ key, message: 'Die Anmeldung bei Vinted läuft im Hintergrund …' });
     let confirmedByWorker = false;
     try {
@@ -579,6 +586,88 @@ export class MarketplaceBrowserTestStore {
           message: confirmedByWorker
             ? 'Dein Vinted-Konto wurde bestätigt, aber die Browsersitzung konnte nicht sicher beendet werden. Beende den Versuch.'
             : 'Die Anmeldung ist nicht bestätigt. Deine Eingaben werden nicht automatisch erneut gesendet. Beende den Versuch, bevor Du Dich erneut anmeldest.',
+        });
+      }
+    } finally {
+      if (this.isCurrent(key, revision)) this.busyState.set(null);
+    }
+  }
+
+  /**
+   * Füllt Vinteds Registrierung im Cloud-Profil dieses Kontos aus. Danach bleibt die
+   * Browseransicht offen: Bestätigungen von Vinted erledigt die Person dort selbst, und
+   * Flipbase verbindet das Konto, sobald Vinted es angemeldet zeigt.
+   */
+  async register(registration: VintedRegistrationDetails): Promise<void> {
+    const key = this.contextKey();
+    if (
+      !key ||
+      this.readOnly() ||
+      this.busy() ||
+      registration.termsAccepted !== true ||
+      !registration.username.trim() ||
+      !registration.email.trim() ||
+      !registration.password
+    )
+      return;
+    if (!this.canLogin()) return;
+    this.progressState.set({ key, message: 'Deine Kontoverbindung wird vorbereitet …' });
+    if (!this.session()) await this.start(false);
+    const active = this.session();
+    if (!active || active.key !== key || this.busy()) return;
+    const revision = ++this.revision;
+    this.busyState.set(key);
+    this.errorState.set(null);
+    this.loginKey.set(key);
+    this.loginPagePendingKey.set(null);
+    this.verificationKey.set(null);
+    this.interactionRequiredKey.set(null);
+    this.registrationKey.set(key);
+    this.progressState.set({ key, message: 'Die Registrierung bei Vinted wird ausgefüllt …' });
+    let confirmedByWorker = false;
+    try {
+      const result = await this.api.register(
+        active.scope,
+        active.id,
+        registration,
+        this.currentToken(),
+      );
+      if (!this.isCurrent(key, revision)) return;
+      if (result === 'already_authenticated') {
+        confirmedByWorker = true;
+        this.registrationKey.set(null);
+        await this.completeConfirmedAccount(active, revision, this.currentToken());
+        return;
+      }
+      if (result === 'submitted' || result === 'interaction_required') {
+        await this.pauseForInteraction(active, revision);
+        return;
+      }
+      this.loginKey.set(null);
+      this.registrationKey.set(null);
+      await this.loadFrame(key, revision, active.scope, active.id, this.currentToken()).catch(
+        () => undefined,
+      );
+      this.loginNeedsClose.set(key);
+      this.errorState.set({
+        key,
+        message:
+          result === 'form_unavailable'
+            ? 'Das Vinted-Registrierungsformular konnte nicht automatisch ausgefüllt werden. Beende den Versuch und starte die Registrierung erneut.'
+            : 'Die Registrierung wurde abgeschickt, aber nicht bestätigt. Prüfe das Ergebnis in der Browseransicht. Deine Angaben werden nicht automatisch erneut gesendet.',
+      });
+    } catch (error) {
+      if (this.isCurrent(key, revision)) {
+        this.loginKey.set(null);
+        this.registrationKey.set(null);
+      }
+      if (this.isCurrent(key, revision) && !this.handleConfirmedEnd(error, key)) {
+        this.loginNeedsClose.set(key);
+        this.errorState.set({
+          key,
+          message: confirmedByWorker
+            ? 'Dein Vinted-Konto wurde bestätigt, aber die Browsersitzung konnte nicht sicher beendet werden. Beende den Versuch.'
+            : 'Die Registrierung ist nicht bestätigt. Deine Angaben werden nicht automatisch erneut gesendet. Beende den Versuch, bevor Du es erneut versuchst.',
         });
       }
     } finally {

@@ -325,6 +325,15 @@ test('normal purchase entry restores buffered inputs without a separate local dr
     page.getByRole('link', { name: 'Lokale Einkaufsentwürfe', exact: true }),
   ).toHaveCount(0);
   expect(creates).toBe(0);
+  // Nach dem Neuladen blendet die Seite noch ein; axe würde sonst Zwischenfarben messen.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
   await page.addScriptTag({ url: '/api/__pwa_test__/axe.js' });
   expect(
     await page.evaluate(

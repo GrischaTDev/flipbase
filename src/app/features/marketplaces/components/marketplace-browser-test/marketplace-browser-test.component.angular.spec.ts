@@ -15,6 +15,10 @@ const manualLogin = signal(false);
 const interactionRequired = signal(false);
 const startManualLogin = vi.fn().mockResolvedValue(undefined);
 const checkLogin = vi.fn().mockResolvedValue(undefined);
+const registrations: unknown[] = [];
+const register = vi.fn(async (details: object) => {
+  registrations.push({ ...details });
+});
 let browserImage: HTMLButtonElement;
 let component: MarketplaceBrowserTestComponent;
 
@@ -48,6 +52,8 @@ beforeEach(async () => {
   interactionRequired.set(false);
   startManualLogin.mockClear();
   checkLogin.mockClear();
+  register.mockClear();
+  registrations.length = 0;
   TestBed.configureTestingModule({
     providers: [
       {
@@ -82,6 +88,7 @@ beforeEach(async () => {
           checkAvailability: vi.fn(),
           configureCloudSetup: vi.fn(),
           checkLogin,
+          register,
           input: sendInput,
         },
       },
@@ -263,4 +270,56 @@ it('übernimmt nach Zeigerabbruch weiterhin den Tastaturklick', () => {
   Object.defineProperty(event, 'currentTarget', { value: browserImage });
   component.clickFrame(event);
   expect(sendInput).toHaveBeenCalledExactlyOnceWith({ kind: 'click', x: 0.5, y: 0.5 });
+});
+
+it('sendet eine Registrierung erst mit gültigen Angaben und bestätigten Vinted-AGB', async () => {
+  component.registrationForm.setValue({
+    username: 'neuesKonto1',
+    email: 'neu@example.com',
+    password: 'geheim12',
+    termsAccepted: false,
+  });
+  await component.register();
+  expect(register).not.toHaveBeenCalled();
+  expect(component.registrationSubmitted()).toBe(true);
+
+  component.registrationForm.setValue({
+    username: 'mit leerzeichen',
+    email: 'neu@example.com',
+    password: 'geheim12',
+    termsAccepted: true,
+  });
+  await component.register();
+  component.registrationForm.setValue({
+    username: 'neuesKonto1',
+    email: 'neu@example.com',
+    password: 'nurbuchstaben',
+    termsAccepted: true,
+  });
+  await component.register();
+  expect(register).not.toHaveBeenCalled();
+
+  component.registrationForm.setValue({
+    username: 'neuesKonto1',
+    email: 'neu@example.com',
+    password: 'geheim12',
+    termsAccepted: true,
+  });
+  await component.register();
+  expect(register).toHaveBeenCalledOnce();
+  expect(registrations).toEqual([
+    {
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true,
+    },
+  ]);
+  expect(component.registrationForm.getRawValue()).toEqual({
+    username: '',
+    email: '',
+    password: '',
+    termsAccepted: false,
+  });
+  expect(component.registrationSubmitted()).toBe(false);
 });

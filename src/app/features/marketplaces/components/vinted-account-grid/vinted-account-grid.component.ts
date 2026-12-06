@@ -20,7 +20,13 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { LucideRefreshCw, LucideSettings, LucidePlus, LucideTrash2 } from '@lucide/angular';
+import {
+  LucideRefreshCw,
+  LucideSettings,
+  LucidePlus,
+  LucideTrash2,
+  LucideUserPlus,
+} from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -154,6 +160,7 @@ export class VintedAccountGridComponent {
   readonly dragStartDelay = { mouse: 0, touch: 250 } as const;
   readonly settingsIcon = LucideSettings;
   readonly addIcon = LucidePlus;
+  readonly registerIcon = LucideUserPlus;
   readonly deleteIcon = LucideTrash2;
 
   constructor() {

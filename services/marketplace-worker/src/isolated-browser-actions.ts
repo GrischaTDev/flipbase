@@ -251,6 +251,7 @@ export async function executeBrowserAction(
     identify: [0],
     importAccount: [2, 3, 4],
     login: [1],
+    register: [1],
     verify: [1],
     readListingEdit: [2],
     readListingPresence: [2],
@@ -555,6 +556,25 @@ export async function executeBrowserAction(
         throw new Error('Ungültige Anmeldung');
       return required(browser.login)(
         { username: text(credentials.username, 1024), password: text(credentials.password, 1024) },
+        authorize,
+      );
+    }
+    case 'register': {
+      const details = commandRecord(argumentsList[0]);
+      if (
+        Object.keys(details).some(
+          (key) => !['username', 'email', 'password', 'termsAccepted'].includes(key),
+        ) ||
+        details.termsAccepted !== true
+      )
+        throw new Error('Ungültige Registrierung');
+      return required(browser.register)(
+        {
+          username: text(details.username, 1024),
+          email: text(details.email, 1024),
+          password: text(details.password, 1024),
+          termsAccepted: true,
+        },
         authorize,
       );
     }
@@ -1163,6 +1183,10 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       (await run('login', [credentials], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['login']>>
       >,
+    register: async (details, authorize) =>
+      (await run('register', [details], authorize)) as Awaited<
+        ReturnType<NonNullable<BrowserInfo['register']>>
+      >,
     verify: async (code, authorize) =>
       (await run('verify', [code], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['verify']>>
@@ -1403,7 +1427,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
       identifier(value['externalId']),
     );
   }
-  if (name === 'login' || name === 'verify') {
+  if (name === 'login' || name === 'verify' || name === 'register') {
     const result = text(input, 32);
     if (
       ![

@@ -1763,6 +1763,86 @@ for (const width of [1440, 390]) {
   });
 }
 
+for (const width of [1440, 390]) {
+  test(`Neues Konto registrieren reserviert eine Cloud-IP und verbindet nach Vinteds Bestätigung bei ${width}px @marketplace-preview`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const calls = await mockMarketplace(page, true);
+    const jpeg = Buffer.from(
+      await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1280;
+        canvas.height = 800;
+        return canvas.toDataURL('image/jpeg').split(',')[1];
+      }),
+      'base64',
+    );
+    await page.route('**/marketplace-browser/cloud-setups/*/frame', (route) =>
+      route.fulfill({ contentType: 'image/jpeg', body: jpeg }),
+    );
+    await page.goto('/marketplaces/vinted/accounts');
+    await page.getByRole('button', { name: 'Neues Konto registrieren', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Neues Vinted-Konto registrieren' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('combobox', { name: 'Verbindung' })).toHaveCount(0);
+    await dialog
+      .getByRole('textbox', { name: 'Interner Name in Flipbase', exact: true })
+      .fill('Konto Mama');
+    await dialog.getByRole('button', { name: 'Weiter zur Registrierung', exact: true }).click();
+    const form = page.getByRole('form', { name: 'Neues Vinted-Konto' });
+    await expect(form).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByLabel('Vinted-Passwort')).toHaveCount(0);
+    await form.getByRole('textbox', { name: 'Mitgliedsname', exact: true }).fill('kontomama1');
+    await form
+      .getByRole('textbox', { name: 'E-Mail-Adresse', exact: true })
+      .fill('mama@example.com');
+    await form.locator('input[type="password"]').fill('geheim12');
+    await form.getByRole('button', { name: 'Registrieren und Konto verbinden' }).click();
+    await expect(form).toContainText('Bestätige die Vinted-AGB, um Dich zu registrieren.');
+    expect(calls.filter((call) => call.name === 'browser_register')).toHaveLength(0);
+    await form.getByRole('checkbox', { name: 'Vinted-AGB akzeptieren' }).click();
+    await evidence(page, `vinted-registration-form-${width}`);
+    await page.addScriptTag({ content: axe.source });
+    const violations = await page.evaluate(
+      async () =>
+        (
+          await (window as unknown as { axe: typeof axe }).axe.run(
+            document.querySelector('[role="dialog"]') as HTMLElement,
+          )
+        ).violations,
+    );
+    expect(violations).toEqual([]);
+    await form.getByRole('button', { name: 'Registrieren und Konto verbinden' }).click();
+    await expect(page.locator('app-marketplace-browser-test img')).toHaveCount(1, {
+      timeout: 15_000,
+    });
+    await expect(page.getByText('Schließe die Registrierung hier im Browser ab.')).toBeVisible();
+    await evidence(page, `vinted-registration-browser-${width}`);
+    const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
+    await expect(progress).toBeVisible({ timeout: 15_000 });
+    await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+    const registrations = calls.filter((call) => call.name === 'browser_register');
+    expect(registrations).toHaveLength(1);
+    expect(registrations[0].body).toEqual({
+      workspaceId,
+      connectionId: '25000000-0000-4000-8000-000000000024',
+      registration: {
+        username: 'kontomama1',
+        email: 'mama@example.com',
+        password: 'geheim12',
+        termsAccepted: true,
+      },
+    });
+    expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(0);
+    expect(calls.filter((call) => call.name === 'browser_cloud_setup_complete')).toHaveLength(1);
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('geheim12');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  });
+}
+
 test('new Cloud account returns from a human check to SMS and completes automatically @marketplace-preview @core-smoke', async ({
   page,
 }) => {

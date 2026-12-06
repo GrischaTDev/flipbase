@@ -73,6 +73,21 @@ export interface VintedLoginCredentials {
   password: string;
 }
 
+/** Angaben für ein neues, eigenes Vinted-Konto; Flipbase speichert sie nicht. */
+export interface VintedRegistrationDetails {
+  username: string;
+  email: string;
+  password: string;
+  termsAccepted: true;
+}
+
+export type VintedRegistrationResult =
+  | 'submitted'
+  | 'form_unavailable'
+  | 'submission_unconfirmed'
+  | 'interaction_required'
+  | 'already_authenticated';
+
 export interface VintedListingEditFields {
   title: string;
   description: string;
@@ -667,6 +682,34 @@ export class MarketplaceBrowserTestApiService {
         body.status !== 'verification_required')
     )
       throw new Error('Ungültige Anmeldeantwort');
+    return body.status;
+  }
+
+  async register(
+    scope: BrowserTestScope,
+    sessionId: string,
+    registration: VintedRegistrationDetails,
+    accessToken: string,
+  ): Promise<VintedRegistrationResult> {
+    const response = await this.post(
+      this.sessionPath(scope, sessionId, 'register'),
+      { ...scope, registration },
+      accessToken,
+    );
+    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (!response.ok) throw new Error('Registrierung konnte nicht bestätigt werden');
+    const body: unknown = await response.json();
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('status' in body) ||
+      (body.status !== 'submitted' &&
+        body.status !== 'interaction_required' &&
+        body.status !== 'form_unavailable' &&
+        body.status !== 'submission_unconfirmed' &&
+        body.status !== 'already_authenticated')
+    )
+      throw new Error('Ungültige Registrierungsantwort');
     return body.status;
   }
 
