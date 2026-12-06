@@ -4,20 +4,28 @@
     placeholder="Marke suchen"
     [options]="labels()"
     [liveText]="true"
+    [clearable]="true"
+    [browseOnOpen]="true"
+    [loading]="loading()"
     [closeOnSelection]="true"
     [requiredIndicator]="requiredIndicator()"
     [error]="fieldError()"
     [allowCustom]="false"
     [formControl]="labelControl"
     (queryChange)="searchText($event)"
-  />
-  @if (loading()) {
-    <p role="status" class="mt-1 text-xs text-fb-text-secondary">Marken werden gesucht …</p>
-  }
-  @if (error()) {
-    <p role="alert" class="mt-1 text-xs text-fb-critical">{{ error() }}</p>
-    <app-button variant="secondary" size="slim" (clicked)="search()">Erneut suchen</app-button>
-  }
+  >
+    <div picker-status>
+      @if (loading()) {
+        <p role="status" class="px-2.5 py-1 text-xs text-fb-text-secondary">
+          Marken werden gesucht …
+        </p>
+      }
+      @if (error()) {
+        <p role="alert" class="px-2.5 py-1 text-xs text-fb-critical">{{ error() }}</p>
+        <app-button variant="secondary" size="slim" (clicked)="search()">Erneut suchen</app-button>
+      }
+    </div>
+  </app-attribute-picker>
 } @else {
   <app-modal-shell title="Vinted-Marke wählen" size="md" (closed)="close()">
     <div class="space-y-4">

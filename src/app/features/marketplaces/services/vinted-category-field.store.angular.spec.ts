@@ -100,11 +100,12 @@ it('nimmt zuerst den zentralen Katalog mit allen Größengruppen und Vinted-Kenn
       { field_code: 'condition', id: 2, title: 'Sehr gut', position: 2 },
       { field_code: 'condition', id: 6, title: 'Neu, mit Etikett', position: 0 },
       { field_code: 'condition', id: 3, title: 'Gut', position: 3 },
-      { field_code: 'color', id: 1, title: 'Schwarz', position: 0 },
+      { field_code: 'color', id: 1, title: 'Schwarz', position: 0, hex: '000000' },
     ],
     vinted_category_field_snapshots: { fields: schema },
   });
   const fields = await f.store.load('account-a', 1819);
+  expect(f.store.colorSwatches()['Schwarz']).toBe('#000000');
   expect(fields?.fields.map((field) => field.field)).toEqual([
     'brand',
     'size',

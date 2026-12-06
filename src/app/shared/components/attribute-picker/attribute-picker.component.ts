@@ -66,6 +66,9 @@ export class AttributePickerComponent implements ControlValueAccessor {
   readonly placeholder = input('Suchen oder eingeben');
   /** Externe Suche bekommt den Rohtext; bestehende Auswahlfelder behalten ihre Bedienung. */
   readonly queryChange = output<string>();
+  /** Beim Öffnen und Leeren auch die ungefilterten Vorschläge der externen Suche laden. */
+  readonly browseOnOpen = input(false);
+  readonly loading = input(false);
   readonly liveText = input(false);
   /** Ermöglicht im Einzelmodus das Abwählen per X-Button oder Leeren des Felds. */
   readonly clearable = input(false);
@@ -175,6 +178,7 @@ export class AttributePickerComponent implements ControlValueAccessor {
     if (this.isDisabled() || this.isOpen()) return;
     this.isEditing.set(false);
     this.isOpen.set(true);
+    if (this.browseOnOpen()) this.queryChange.emit(this.query());
     this.activeIndex.set(0);
     afterNextRender(() => this.positionPanel(), { injector: this.injector });
   }
@@ -193,10 +197,16 @@ export class AttributePickerComponent implements ControlValueAccessor {
     if (this.isDisabled()) return;
     this.setValue('');
     this.query.set('');
-    this.queryChange.emit('');
     this.isEditing.set(false);
-    if (this.isOpen()) this.close(true);
-    else this.restoreFieldFocusWithoutOpening();
+    if (this.browseOnOpen()) {
+      if (this.isOpen()) this.queryChange.emit('');
+      else this.open();
+      this.field()?.nativeElement.focus();
+    } else {
+      this.queryChange.emit('');
+      if (this.isOpen()) this.close(true);
+      else this.restoreFieldFocusWithoutOpening();
+    }
   }
 
   onInput(event: Event): void {

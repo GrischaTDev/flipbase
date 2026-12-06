@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-06 - Juna - Markensuche, Farbpunkte und Fokus in Auswahlfeldern
+
+Beim Bearbeiten öffnet das Markenfeld die zur aktuellen Marke passenden Treffer. Das X leert die Auswahl, hält den Fokus im Feld und öffnet die ungefilterten Vorschläge von Vinted. Farbfelder im Inserat zeigen die Farbe im Menü und bei ausgewählten Werten. Katalogfarbwerte haben Vorrang. Aktive Auswahlfelder erhalten den gelben Flipbase-Rahmen. Der Browsertest deckt die Suche, das Zurücksetzen, die Tastaturauswahl und die gerenderten Farbpunkte in der Bearbeiten-Maske ab.
+
 ## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
 
 „Alle gelesen“ in der Benachrichtigungsglocke schließt das Fenster jetzt nach erfolgreichem Markieren; bei einem Fehler bleibt es für einen neuen Versuch offen.

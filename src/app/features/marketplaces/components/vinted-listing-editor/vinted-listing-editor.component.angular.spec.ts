@@ -237,6 +237,7 @@ function setup(
       {
         provide: VintedCategoryFieldStore,
         useValue: {
+          colorSwatches: () => ({}),
           fields: () => null,
           extraFields: () => [],
           load: async () => null,

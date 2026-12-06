@@ -156,6 +156,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       {
         provide: VintedCategoryFieldStore,
         useValue: {
+          colorSwatches: () => ({}),
           fields: () => null,
           extraFields: () => [],
           load: async () => null,

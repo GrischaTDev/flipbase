@@ -150,6 +150,7 @@
                       [scopeKey]="brandScope()"
                       [workspaceId]="workspaceId"
                       [initialLabel]="brandLabel()"
+                      [savedLabel]="brandLabel()"
                       [fieldError]="brandPending() ? 'Wähle eine Marke aus der Suche.' : null"
                       [disabled]="busy() || categoryLoading()"
                       (edited)="editBrand($event)"
@@ -186,6 +187,7 @@
                       <app-attribute-picker
                         [label]="group.label + ' (höchstens ' + group.max + ')'"
                         [options]="group.options"
+                        [swatches]="group.field === 'color' ? colorSwatches() : {}"
                         [multiple]="true"
                         [allowCustom]="false"
                         [maxSelected]="group.max"

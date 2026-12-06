@@ -891,6 +891,7 @@ export class VintedListingEditorComponent {
   private readonly liveCategoryApi = inject(VintedListingCategoryService);
   private readonly backgroundMaskApi = inject(VintedPhotoBackgroundMaskService);
   private readonly categoryFields = inject(VintedCategoryFieldStore);
+  protected readonly colorSwatches = this.categoryFields.colorSwatches;
   private readonly dialog = inject(ConfirmDialogService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
