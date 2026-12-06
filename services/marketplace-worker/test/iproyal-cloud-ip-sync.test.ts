@@ -66,6 +66,7 @@ async function fixture(existing = false) {
   let responseOverride: unknown;
   let pageResponses: unknown[] | undefined;
   let probeExit = { ip, countryCode: 'DE' };
+  let probeFails = false;
   const fetcher: typeof fetch = async (input, options) => {
     const url = new URL(String(input));
     const method = options?.method ?? 'GET';
@@ -105,7 +106,10 @@ async function fixture(existing = false) {
     url: 'https://database.test',
     serviceRoleKey: 'fixture-service-key',
     fetch: fetcher,
-    probe: async () => probeExit,
+    probe: async () => {
+      if (probeFails) throw new Error('Proxy antwortet noch nicht');
+      return probeExit;
+    },
     now: () => Date.parse('2026-10-05T00:00:00Z'),
   });
   return {
@@ -129,6 +133,9 @@ async function fixture(existing = false) {
     },
     setPages: (next: unknown[]) => {
       pageResponses = next;
+    },
+    failProbe: (fails: boolean) => {
+      probeFails = fails;
     },
   };
 }
@@ -224,6 +231,72 @@ test('rejects private proxy addresses, non-German exits and changed physical exi
     } finally {
       await rm(item.root, { recursive: true, force: true });
     }
+  }
+});
+
+test('a confirmed order without delivered proxy details is skipped until IPRoyal provides them', async () => {
+  for (const proxyData of [null, [], { ports: {}, proxies: [] }]) {
+    const item = await fixture();
+    try {
+      const before = await readFile(item.file, 'utf8');
+      item.setOrders([{ ...order, proxy_data: proxyData }]);
+      await item.service.refresh();
+      assert.equal(item.rows.length, 0);
+      assert.equal(await readFile(item.file, 'utf8'), before);
+      item.setOrders([order]);
+      await item.service.refresh();
+      assert.equal(item.rows.length, 1);
+      assert.equal(item.rows[0]?.['order_reference'], '123');
+    } finally {
+      await rm(item.root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('an already registered IP whose proxy details disappear never expires as provisioning', async () => {
+  const item = await fixture(true);
+  try {
+    const before = JSON.stringify(item.rows);
+    item.setOrders([{ ...order, proxy_data: null }]);
+    await assert.rejects(item.service.refresh(), /IPRoyal/);
+    assert.equal(JSON.stringify(item.rows), before);
+    assert.equal(
+      item.requests.some((request) => request.method !== 'GET'),
+      false,
+    );
+  } finally {
+    await rm(item.root, { recursive: true, force: true });
+  }
+});
+
+test('a freshly purchased IP that does not answer yet is added on the next refresh only', async () => {
+  const item = await fixture();
+  try {
+    const before = await readFile(item.file, 'utf8');
+    item.failProbe(true);
+    await item.service.refresh();
+    assert.equal(item.rows.length, 0);
+    assert.equal(await readFile(item.file, 'utf8'), before);
+    item.failProbe(false);
+    await item.service.refresh();
+    assert.equal(item.rows.length, 1);
+    assert.equal(item.networks.resolve(String(item.rows[0]?.['network_id'])).kind, 'proxy');
+  } finally {
+    await rm(item.root, { recursive: true, force: true });
+  }
+});
+
+test('an existing IP that stops answering still fails the refresh without changes', async () => {
+  const item = await fixture(true);
+  try {
+    const before = JSON.stringify(item.rows);
+    const file = await readFile(item.file, 'utf8');
+    item.failProbe(true);
+    await assert.rejects(item.service.refresh(), /IPRoyal/);
+    assert.equal(JSON.stringify(item.rows), before);
+    assert.equal(await readFile(item.file, 'utf8'), file);
+  } finally {
+    await rm(item.root, { recursive: true, force: true });
   }
 });
 

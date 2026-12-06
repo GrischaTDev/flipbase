@@ -144,6 +144,8 @@ export class MarketplaceCloudSetup {
       if (purchase !== 'available') return { status: purchase };
       await this.options.refreshInventory?.();
       result = await this.options.store.begin(request, accessToken);
+      // Eine bezahlte IP fehlt kurz nach der Bestätigung oft noch; die App wartet dann weiter.
+      if (result.status === 'no_capacity') return { status: 'purchase_pending' };
     }
     if (result.status === 'ready') await this.options.purchaseCompleted?.(request, userId);
     return result;

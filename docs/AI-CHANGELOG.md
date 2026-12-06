@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Frisch gekaufte Cloud-IP abwarten statt Fehler melden
+
+Nach einem bestätigten IPRoyal-Kauf meldete die Einrichtung oft „Die Cloud-IP-Verfügbarkeit konnte nicht geprüft werden“; erst ein späterer Versuch übernahm die IP. Ursache: Der Bestandsabgleich verlangte für jede bestätigte Bestellung sofort vollständige Zugangsdaten und eine antwortende IP und brach sonst insgesamt ab.
+
+- **Bestandsabgleich:** Bestätigte Bestellungen ohne ausgelieferte Zugangsdaten und neue IPs, deren Probeabruf noch scheitert, werden übersprungen und beim nächsten Abgleich übernommen. Bereits eingetragene IPs bleiben streng; falsche IP oder falsches Land bleiben Fehler.
+- **Einrichtung:** Fehlt die bezahlte IP nach dem Kauf noch im Bestand, meldet der Worker `purchase_pending`. Die App wartet damit selbstständig weiter; ein zweiter Kauf entsteht nicht, weil die bestehende Bestellung wiederverwendet wird.
+- **Prüfungen:** Neue Worker-Tests für fehlende Zugangsdaten, eine noch nicht antwortende IP, eine verschwundene bestehende IP und das Weiterwarten nach dem Kauf; die drei Ablauf-Tests schlagen auf dem alten Stand fehl.
+
 ## 2026-12-06 - Juna - Gesperrte Vinted-Inserate nachgeschärft und Cloud-IP nach Sperre vor Wiederverwendung geschützt
 
 Im Kleiderschrank werden Inserate eines bei Vinted gesperrten Kontos (`account_banned = true`) jetzt in Kachel- und Listenansicht klar als nicht bearbeitbar hervorgehoben:
