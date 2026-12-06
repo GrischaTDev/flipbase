@@ -1018,6 +1018,19 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
       `/marketplaces/vinted/listings/${accountIds[1]}/${accountEntries[1].publication.id}`,
     );
     await checkSurface(page, 'app-vinted-listings');
+    // In der Liste steht das Konto mit den Artikelangaben in der Zeile direkt unter dem Titel.
+    await page.getByRole('button', { name: 'Listenansicht', exact: true }).click();
+    const listRowB = page
+      .locator('app-vinted-listings-table [data-listing-row]')
+      .filter({ hasText: 'Testkonto B' });
+    const listTitle = (await listRowB.getByRole('heading').boundingBox())!;
+    const listAccount = (await listRowB.getByText('Testkonto B', { exact: true }).boundingBox())!;
+    expect(listAccount.y).toBeGreaterThanOrEqual(listTitle.y + listTitle.height - 1);
+    expect(listAccount.y + listAccount.height).toBeLessThanOrEqual(
+      listTitle.y + listTitle.height + 24,
+    );
+    await checkSurface(page, 'app-vinted-listings');
+    await page.getByRole('button', { name: 'Rasteransicht', exact: true }).click();
     await listingBLink.click();
     const detail = page.locator('app-vinted-listing-detail');
     await expect(detail.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
