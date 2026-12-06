@@ -124,6 +124,7 @@ export class VintedSalesComponent {
     return (
       this.store.canManage() &&
       connection?.status === 'connected' &&
+      !connection.accountBanned &&
       connection.executionMode === 'cloud' &&
       entry.workspaceId === connection.workspaceId &&
       entry.connectionId === connection.connectionId &&

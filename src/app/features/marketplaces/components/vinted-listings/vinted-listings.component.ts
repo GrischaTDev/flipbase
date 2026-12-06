@@ -170,6 +170,7 @@ export class VintedListingsComponent {
       entry.connectionId === account?.connectionId &&
       entry.workspaceId === account.workspaceId &&
       account.status === 'connected' &&
+      !account.accountBanned &&
       account.executionMode === 'cloud'
     );
   }

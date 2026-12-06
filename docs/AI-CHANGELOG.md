@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-06 - Juna - Vinted-Kontosperre beim Abruf erkennen
+
+Beim Abruf von `/api/v2/users/current` werten Cloud-Worker und lokale Erweiterung jetzt das von Vinted gelieferte Feld `is_account_banned` (samt optionalem `account_ban_date`) aus. Bei einem gesperrten Konto überspringt der Abgleich die von Vinted mit HTTP 403 (`code: 10`) abgewiesenen Bereiche Kleiderschrank, Artikeldetails, Bewertungen, Favoriten, Verkaufsbaum und Katalog, hält aber Postfach, Gesprächsverläufe und Geldbeutel weiterhin aktuell. Sobald Vinted `is_account_banned: false` meldet, wird die Sperrmarkierung beim nächsten Abruf automatisch wieder aufgehoben.
+
+In `public.marketplace_connections` speichern die neuen Spalten `account_banned`, `account_banned_at` und `account_ban_until` den Zustand getrennt vom Verbindungsstatus. Schreib- und Automatikpfade (Inserate, Relistings, Preisänderungen, Profilbearbeitung, Nachrichtenversand, Favoritennachrichten und Verhandlungen) werden bei gesetzter Sperre blockiert und wartende Schreibaufträge abgebrochen; Gesprächsabruf, Geldbeutel und Live-Browser bleiben nutzbar. Die Oberfläche zeigt gesperrte Konten mit dem roten Hinweis „Bei Vinted gesperrt“ sowie einem Warnbanner und blendet gesperrte Schreibaktionen aus.
+
+Geprüft: `npm run preflight` (Migrationsumfang, SQL-Paket mit 362 Migrationen, `lockfile:check`, `format:check`, `lint`, `typecheck`, `test:audit`, 13 Skriptverträge, 36 Node-, 1 DOM- und 108 Angular-Testdateien sowie Produktionsbau einschließlich Angular-Vorlagen); zusätzlich `node --test` für Worker-Import/Sync-Runner/Isolation (182/182 bestanden) und `node --experimental-transform-types --test` für `marketplace-local-extension/handler.test.ts` (25/25 bestanden, 1 Deno-Fall übersprungen). Datenbank-pgTAP (`supabase/tests/marketplace-account-ban.test.sql`), Worker-Browserfälle und E2E-Prüfungen stehen regulär bis zur CI aus.
+
 ## 2026-12-06 - Juna - Kleiderschrank-Liste kompakter
 
 Die Aktionsspalte der Listenansicht ist auf das Drei-Punkte-Menü zugeschnitten (5 statt 12 rem). Jede Zeile hat nur noch zwei Textzeilen: Unter dem Titel stehen Konto, Veröffentlichungsstatus, „Gepusht“, Marke · Größe und Zustand nebeneinander; laufende oder geplante Aktionen ersetzen dort die Artikelangaben. Das Vorschaubild ist dafür kleiner (40 statt 56 px).

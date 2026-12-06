@@ -186,7 +186,10 @@ export class MarketplaceSyncRunner {
         }
       });
       if (!snapshot) throw new Error('Vinted-Datenabruf fehlgeschlagen');
-      if (await this.imports.favoriteSettingsActive?.(scope, currentSessionId)) {
+      if (
+        !snapshot.accountBan?.banned &&
+        (await this.imports.favoriteSettingsActive?.(scope, currentSessionId))
+      ) {
         const favoriteRead = await this.broker.run(scope, currentSessionId, async (browser) => {
           try {
             if (!browser.readFavoriteEvents) throw new VintedImportRequestError('invalid_response');
@@ -208,7 +211,8 @@ export class MarketplaceSyncRunner {
         if (favoriteRead.failure) favoriteReadFailure = favoriteRead.failure;
         else snapshot.favoriteEvents = favoriteRead.events;
       }
-      await this.refreshListingCatalog(scope, currentSessionId, snapshot.identity.id);
+      if (!snapshot.accountBan?.banned)
+        await this.refreshListingCatalog(scope, currentSessionId, snapshot.identity.id);
       failedStage = 'access';
       await this.broker.run(scope, currentSessionId, async () => undefined);
       failedStage = 'persist';

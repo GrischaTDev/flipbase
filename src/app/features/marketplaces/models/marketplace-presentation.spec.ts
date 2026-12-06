@@ -44,4 +44,14 @@ describe('Schild eines Vinted-Cloud-Kontos', () => {
     ).toBe('Pausiert');
     expect(presentVintedCloudStatus('needs_login', null).label).toBe('Anmeldung ausstehend');
   });
+
+  it('zeigt eine erkannte Vinted-Kontosperre vor dem normalen Verbindungsstatus', () => {
+    expect(
+      presentVintedCloudStatus('connected', { enabled: true, pausedReason: null }, true),
+    ).toEqual({ label: 'Bei Vinted gesperrt', tone: 'critical' });
+    expect(presentVintedCloudStatus('disconnected', null, true)).toEqual({
+      label: 'Getrennt',
+      tone: 'neutral',
+    });
+  });
 });

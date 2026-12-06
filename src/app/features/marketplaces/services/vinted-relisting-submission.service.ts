@@ -90,6 +90,7 @@ export class VintedRelistingSubmissionService {
           !account ||
           vintedListingAccountIssue(account, submission.entry.workspaceId) ||
           account.status !== 'connected' ||
+          account.accountBanned ||
           account.externalAccountId !== target.externalAccountId
         )
           throw new Error('Die Kontofreigabe hat sich geändert.');
@@ -114,6 +115,7 @@ export class VintedRelistingSubmissionService {
       workspace.id !== entry.workspaceId ||
       !target ||
       target.status !== 'connected' ||
+      target.accountBanned ||
       vintedListingAccountIssue(target, entry.workspaceId) ||
       target.connectionId !== entry.connectionId ||
       !/^[1-9][0-9]{0,31}$/.test(entry.externalId ?? '')

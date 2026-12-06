@@ -1015,6 +1015,7 @@ export class VintedMessagesComponent {
       !account ||
       !this.messaging.canSend() ||
       account.status !== 'connected' ||
+      account.accountBanned ||
       !conversationId ||
       !key ||
       !this.store.canManage() ||
@@ -1226,6 +1227,7 @@ export class VintedMessagesComponent {
       this.isRefreshingConversation() ||
       this.conversationReadError() ||
       account.status !== 'connected' ||
+      account.accountBanned ||
       entry.workspaceId !== account.workspaceId ||
       entry.connectionId !== account.connectionId ||
       entry.conversationId !== conversation.id ||

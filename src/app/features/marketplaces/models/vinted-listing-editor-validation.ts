@@ -57,7 +57,7 @@ export function validateVintedListingEditor(
 
 type EditorAccount = Pick<
   MarketplaceConnection,
-  'marketplace' | 'workspaceId' | 'executionMode' | 'status' | 'externalAccountId'
+  'marketplace' | 'workspaceId' | 'executionMode' | 'status' | 'externalAccountId' | 'accountBanned'
 >;
 
 /** Keine Anbieterfreigabe ableiten: Diese wird weiterhin in der Veröffentlichungsvorschau geprüft. */
@@ -79,6 +79,8 @@ export function vintedListingAccountIssue(
     case 'blocked':
       return 'Die Verbindung dieses Kontos ist gesperrt. Prüfe den Hinweis in der Vinted-Kontoverwaltung.';
   }
+  if (account.accountBanned)
+    return 'Dieses Vinted-Konto ist bei Vinted gesperrt. Inserate können erst nach Aufhebung der Sperre wieder veröffentlicht werden.';
   if (!/^[1-9][0-9]{0,31}$/.test(account.externalAccountId ?? ''))
     return 'Die Vinted-Kontoidentität ist noch nicht bestätigt. Verbinde das Konto in der Vinted-Kontoverwaltung erneut.';
   return null;

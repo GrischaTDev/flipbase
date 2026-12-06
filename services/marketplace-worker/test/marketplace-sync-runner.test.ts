@@ -693,3 +693,65 @@ test('nutzt den aktuellen Verkaufsbaum beim geplanten Abruf und holt ihn beim Ko
   });
   assert.equal(receivedOptions, undefined);
 });
+
+test('überspringt Favoriten- und Katalogabruf bei gesperrtem Vinted-Konto', async () => {
+  let favoriteChecks = 0;
+  let catalogChecks = 0;
+  let writes = 0;
+  const dispatched = {
+    ...scope,
+    userAccessToken: '',
+    syncRead: {
+      operationId,
+      authorizationKind: 'scheduled_read' as const,
+      runnerId: operationId,
+      workerEpoch: 2,
+      sessionId,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      absoluteExpiresAt: new Date(Date.now() + 600000).toISOString(),
+    },
+  };
+  const runner = new MarketplaceSyncRunner(
+    {
+      open: async () => sessionId,
+      run: async (_scope, _id, operation) =>
+        operation({
+          version: () => 'fixture',
+          importAccount: async () => ({
+            identity: { id: '123', username: 'wiehenvintage' },
+            observedAt: '2026-12-06T13:00:00Z',
+            entries: [],
+            areas,
+            accountBan: { banned: true, banDate: null },
+          }),
+          readFavoriteEvents: async () => assert.fail('Favoriten dürfen bei Sperre nicht laufen'),
+        }),
+      close: async () => undefined,
+    },
+    {
+      favoriteSettingsActive: async () => {
+        favoriteChecks += 1;
+        return true;
+      },
+      listingCatalogWork: async () => {
+        catalogChecks += 1;
+        return null;
+      },
+      write: async () => {
+        writes += 1;
+        return { profile: 1, publication: 0, conversation: 0, message: 0, sale: 0 };
+      },
+    },
+    {
+      claim: async () => true,
+      stage: async () => undefined,
+      succeed: async () => undefined,
+      fail: async () => assert.fail('Der Abgleich muss gelingen'),
+    } as unknown as SupabaseMarketplaceOperationStore,
+    { record: () => undefined },
+  );
+  await runner.runDispatched(dispatched);
+  assert.equal(favoriteChecks, 0);
+  assert.equal(catalogChecks, 0);
+  assert.equal(writes, 1);
+});
