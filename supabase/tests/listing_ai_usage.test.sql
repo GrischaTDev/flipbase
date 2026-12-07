@@ -22,5 +22,18 @@ select is((public.listing_ai_month_usage()->>'used')::integer,4,'Eigene Credits 
 select is((public.listing_ai_month_usage()->'recent'->0->>'requests')::integer,2,'Mehrere Aufrufe derselben Aktion werden gemeinsam angezeigt');
 select set_config('request.jwt.claim.sub','59600000-0000-4000-8000-000000000002',true);
 select is((public.listing_ai_month_usage()->>'used')::integer,0,'Fremder Verbrauch bleibt privat');
+select is((public.listing_ai_month_usage()->>'unlimited')::boolean,false,'Monatslimit gilt für reguläre Nutzer');
+reset role;
+insert into public.platform_operators(user_id) values ('59600000-0000-4000-8000-000000000001');
+set local role service_role;
+select is(public.reserve_listing_ai_credits('59600000-0000-4000-8000-000000000024','59600000-0000-4000-8000-000000000001',null,'generate-background','test',25,0),'reserved','Plattformbetreiber können auch über dem Limit Bild-Credits buchen');
+select is(public.reserve_listing_ai_credits('59600000-0000-4000-8000-000000000024','59600000-0000-4000-8000-000000000001',null,'generate-background','test',25,0),'already_requested','Auch für Betreiber nur eine Buchung je Anfrage');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','59600000-0000-4000-8000-000000000001',true);
+select is((public.listing_ai_month_usage()->>'used')::integer,29,'Auch oberhalb des Limits erfasst der Betreiberbericht alle Credits');
+select is((public.listing_ai_month_usage()->>'unlimited')::boolean,true,'Der Betreiber sieht das aufgehobene Monatslimit');
+reset role;
+delete from public.platform_operators where user_id = '59600000-0000-4000-8000-000000000001';
+select is(public.reserve_listing_ai_credits('59600000-0000-4000-8000-000000000025','59600000-0000-4000-8000-000000000001',null,'rewrite','test',1,4),'credit_limit','Nach Entzug der Betreiberrolle gilt das Monatslimit sofort');
 select * from finish();
 rollback;

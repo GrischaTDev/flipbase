@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Monatliches KI-Kontingent für Plattformbetreiber aufgehoben
+
+Bei der Credit-Reservierung prüft die Datenbank die bestehende Betreiberrolle. Text- und Fotoaktionen werden weiterhin vollständig gebucht. Der Monatsbericht weist das unbegrenzte Kontingent aus. Rollentzug, Kontingentgrenze und Schutz vor Doppelbuchungen sind im SQL-Test erfasst.
+
 ## 2026-12-05 - Juna - Grund eines unklaren Vinted-Speicherversuchs protokollieren
 
 Ein neues Schal-Inserat aus „Als Vorlage verwenden“ (Auftrag 98) endete mit „Ergebnis unklar“ und war auf Vinted weder aktiv noch Entwurf. Der Worker hielt nur den Schritt `save_response` fest, nicht ob Vinted keine Antwort, eine Antwort ohne Artikelnummer oder eine Ablehnung geschickt hatte. Die vorhandenen Browserfälle für Neuinserate (Weiterleitung zum Profil, Bestätigung über den Aktiv-Filter) bestehen weiterhin; der echte Grund bei Auftrag 98 bleibt ungeklärt.
@@ -14,6 +18,12 @@ Im Vinted-Inserateditor gab es bislang keine kompakte Übersicht, welche Pflicht
 - **Kompakte Health-Check-Karte (`vinted-listing-health-card`):** Zeigt rechts einen animierten SVG-Fortschrittsring (`0–100 %`), klappt per Klick die sortierte Checkliste auf und springt beim Klick auf einen offenen Punkt über `focusPublicationField` direkt ins betroffene Formularfeld.
 - **Editor-Seitenleiste (`vinted-listing-editor`):** Platziert `<app-vinted-listing-health-card>` samt eingebetteter KI-Steuerung („Inserat mit KI vervollständigen“ / „Inserat mit KI optimieren“ + „KI-Verbrauch“) direkt über „Preis und Versand“, damit beide Aktionen sofort sichtbar bleiben.
 - **Prüfungen:** Neue Unit- und Angular-Tests (`vinted-listing-health.spec.ts` 3/3, `vinted-listing-health-card.component.angular.spec.ts` 2/2, erweiterter Integrationstest in `vinted-listing-editor.component.angular.spec.ts` 91/91) sowie lokaler `npm run preflight`.
+
+## 2026-12-07 - Juna - Kleiderschrankfotos in Vorlagen und Sperrkennzeichnung am Zielkonto
+
+Bei einer bestätigten Vinted-Bilderliste ohne gespeicherten Flipbase-Bildsatz verwendet die Vorlage die vorhandenen Inseratfotos. Bei einem Fehler beim Lesen eines gespeicherten Originalsatzes bleibt die Fehlermeldung erhalten. Der Inserats-Check zählt verknüpfte Quellfotos bereits vor dem Download. Beim Speichern werden die tatsächlichen Dateien geprüft. Die Zielkontoauswahl kennzeichnet gesperrte Konten im Feld und im Menü mit einem roten Badge.
+
+Die KI-Funktion auf dem Produktionsserver kannte nur die alten Aktionen. Auf Freigabe wurde die in PR #808 integrierte Version ausgerollt. Elf Vorschlagstests, Bündelung mit der eingesetzten Edge Runtime, Dateiabgleich und öffentliche Antworten auf OPTIONS (200) und unangemeldetes POST (401) geprüft.
 
 ## 2026-12-07 - Juna - KI-System-Prompts für Inserat vervollständigen und optimieren nachgeschärft
 
