@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { LucideSparkles } from '@lucide/angular';
+import { LucideCoins, LucideSparkles } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
@@ -36,6 +36,7 @@ export class VintedListingAiComponent {
   readonly disabled = input(false);
   readonly applied = output<ListingAiPatch>();
   protected readonly icon = LucideSparkles;
+  protected readonly usageIcon = LucideCoins;
   protected readonly label = computed(() =>
     this.source().mode === 'optimize'
       ? 'Inserat mit KI optimieren'
@@ -87,6 +88,7 @@ export class VintedListingAiComponent {
     'extract-foreground': 'Freistellung',
     'generate-background': 'Hintergrund',
     'replace-background': 'Manuell markierter Hintergrund',
+    'generate-tryon': 'KI-Tragebild',
   };
   private readonly api = inject(VintedListingAiService);
   private controller: AbortController | null = null;

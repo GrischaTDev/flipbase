@@ -3388,6 +3388,65 @@ export type Database = {
           },
         ]
       }
+      marketplace_photo_tryon_templates: {
+        Row: {
+          byte_size: number
+          created_at: string
+          created_by: string
+          framing: string
+          garment_slot: string
+          id: string
+          mime_type: string
+          name: string
+          notes: string
+          setting: string
+          storage_path: string
+          style: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          byte_size: number
+          created_at?: string
+          created_by?: string
+          framing?: string
+          garment_slot: string
+          id?: string
+          mime_type: string
+          name: string
+          notes?: string
+          setting?: string
+          storage_path: string
+          style?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          byte_size?: number
+          created_at?: string
+          created_by?: string
+          framing?: string
+          garment_slot?: string
+          id?: string
+          mime_type?: string
+          name?: string
+          notes?: string
+          setting?: string
+          storage_path?: string
+          style?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_photo_tryon_templates_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       listing_images: {
         Row: {
           created_at: string
@@ -15875,6 +15934,15 @@ export type Database = {
         Returns: boolean
       }
       web_push_health: { Args: never; Returns: Json }
+      web_push_renew_subscription: {
+        Args: {
+          p_key_id: string
+          p_old_auth: string
+          p_old_endpoint_hash: string
+          p_subscription: Json
+        }
+        Returns: string
+      }
       web_push_revoke_binding: {
         Args: { p_generation_id: string; p_token_hash: string }
         Returns: undefined

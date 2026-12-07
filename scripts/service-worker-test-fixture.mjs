@@ -136,6 +136,10 @@ export function createWorker({
   const template = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
   vm.runInContext(
     template
+      .replaceAll(
+        '__PWA_PUSH_SETTINGS_URL_JSON__',
+        JSON.stringify('https://api.flipbase.test/functions/v1/push-settings'),
+      )
       .replaceAll('__PWA_BUILD_ID__', inventory.buildId)
       .replaceAll('__PWA_VERSION_JSON__', JSON.stringify('0.42.7'))
       .replaceAll('__PWA_INVENTORY_SHA256__', hash(inventoryText)),

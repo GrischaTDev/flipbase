@@ -2801,18 +2801,35 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
   const root = f.fixture!.nativeElement as HTMLElement;
   const sidebar = root.querySelector('[sidebar]');
   expect(sidebar).not.toBeNull();
+  const aiBlock = sidebar?.querySelector('app-vinted-listing-ai');
   const healthCard = sidebar?.querySelector('app-vinted-listing-health-card');
+  const photoStudioCard = sidebar?.querySelector('app-card[data-photo-studio-opener]');
   const priceCard = [...(sidebar?.querySelectorAll('app-card') ?? [])].find((card) =>
     card.textContent?.includes('Preis und Versand'),
   );
+  expect(aiBlock).not.toBeNull();
   expect(healthCard).not.toBeNull();
+  expect(photoStudioCard).not.toBeNull();
   expect(priceCard).toBeDefined();
   expect(
-    healthCard && priceCard
-      ? Boolean(healthCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING)
+    aiBlock && healthCard
+      ? Boolean(aiBlock.compareDocumentPosition(healthCard) & Node.DOCUMENT_POSITION_FOLLOWING)
       : false,
   ).toBe(true);
-  expect(healthCard?.querySelector('app-vinted-listing-ai')).not.toBeNull();
+  expect(
+    healthCard && photoStudioCard
+      ? Boolean(
+          healthCard.compareDocumentPosition(photoStudioCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+      : false,
+  ).toBe(true);
+  expect(
+    photoStudioCard && priceCard
+      ? Boolean(
+          photoStudioCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+      : false,
+  ).toBe(true);
 
   const initialScore = f.component.listingHealth().score;
   f.component.form.controls.title.setValue('Damen Kaschmir Schal');
@@ -2831,4 +2848,92 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
     '#vinted-listing-health-checklist button',
   );
   expect(checklistButtons?.length ?? 0).toBeGreaterThan(0);
+});
+
+it('öffnet das KI-Fotostudio auch bei neuen Inseraten verlustfrei und erlaubt KI-Hintergrundbearbeitung', async () => {
+  const f = setup({}, undefined, false, { render: true });
+  await settle();
+
+  const file = new File([new Uint8Array([1, 2, 3])], 'schal.jpg', { type: 'image/jpeg' });
+  f.component.images.set([
+    {
+      key: 'photo-new-1',
+      storagePath: null,
+      file,
+      originalFile: file,
+      fileName: 'schal.jpg',
+      previewUrl: 'blob:schal',
+    },
+  ]);
+  f.component.form.controls.title.setValue('Kaschmirschal Beige');
+  f.component.form.controls.price.setValue('35,00');
+  await settle();
+
+  const root = f.fixture!.nativeElement as HTMLElement;
+  const studioButton = root.querySelector<HTMLButtonElement>('[data-photo-studio-opener] button');
+  expect(studioButton).not.toBeNull();
+  expect(studioButton?.disabled).toBe(false);
+
+  studioButton?.click();
+  await settle();
+
+  expect(f.component.photoStudioOpen()).toBe(true);
+  expect(root.querySelector('app-vinted-photo-studio')).not.toBeNull();
+
+  await f.component.openBackgroundEditor();
+  await settle();
+  expect(f.component.backgroundEditor()).not.toBeNull();
+  f.component.closeBackgroundEditor();
+
+  f.component.closePhotoStudio();
+  await settle();
+
+  expect(f.component.photoStudioOpen()).toBe(false);
+  expect(f.component.form.controls.title.value).toBe('Kaschmirschal Beige');
+  expect(f.component.form.controls.price.value).toBe('35,00');
+});
+
+it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Auswahlfelder bei Teilauswahl stabil sichtbar', async () => {
+  const { component } = setup();
+  await settle();
+  component.form.patchValue({
+    connectionId: 'account-a',
+    categoryId: '1223',
+    colors: 'Schwarz, Weiß',
+    materials: 'Baumwolle, Polyester',
+  });
+  await settle();
+
+  component.form.controls.categoryId.setValue('2738');
+  await settle();
+
+  expect(component.form.controls.colors.value).toBe('Schwarz, Weiß');
+  expect(component.content().categoryId).toBe(2738);
+  expect(component.content().colorLabels).toEqual(['Schwarz', 'Weiß']);
+  expect(component.content().materialLabels).toEqual(['Baumwolle', 'Polyester']);
+
+  // Auch wenn ein anderes Feld ein nicht auflösbares Alt-Label trägt, darf die Inline-Farbauswahl
+  // die Kategorie-Auswahlfelder nicht ausblenden oder einen Auswahlfehler auslösen.
+  component.form.controls.materials.setValue('Unbekannter Altstoff');
+  const schema = component.categorySchema()!;
+  const chosenColor = schema.fields
+    .find((field) => field.field === 'color')!
+    .choices.find((choice) => choice.label === 'Blau')!;
+  const fullSelection = buildVintedListingFieldSelection(schema, {
+    sizeId: null,
+    conditionId: null,
+    colorIds: [chosenColor.id!],
+    materialIds: [],
+    packageSizeId: null,
+  });
+  component.selectFields({ ...fullSelection, fields: ['color'] }, true);
+  await settle();
+
+  expect(component.contentError()).toBeNull();
+  expect(component.content().categoryId).toBe(2738);
+  expect(component.content().colorLabels).toEqual(['Blau']);
+  expect(component.categorySchema()?.categoryId).toBe(2738);
+  expect(component.categorySchema()?.fields.map((field) => field.field)).toEqual(
+    expect.arrayContaining(['size', 'condition', 'color', 'material', 'package']),
+  );
 });

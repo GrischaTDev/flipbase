@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium, type Page } from 'playwright';
 import { submitVintedListing } from '../../src/vinted-browser-listing-submit.ts';
+import type { VintedListingSaveDiagnostic } from '../../src/vinted-browser-listing-save.ts';
 import { createVintedListingFormFixture } from '../fixtures/vinted-listing-form.ts';
 import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
 import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
@@ -366,6 +367,7 @@ test('confirms the created item when Vinted redirects the successful publication
         saveResponse: { item: { id }, url: '/member/123' },
       });
       await page.goto('about:blank');
+      const diagnostics: VintedListingSaveDiagnostic[] = [];
       let begins = 0;
       const result = await submitVintedListing(
         page,
@@ -383,7 +385,10 @@ test('confirms the created item when Vinted redirects the successful publication
           bytes: new Uint8Array(123),
         }),
         [5],
-        { saveTimeoutMs: 400 },
+        {
+          saveTimeoutMs: 400,
+          onSaveUnconfirmed: (diagnostic) => diagnostics.push(diagnostic),
+        },
       );
       assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
       if (result.outcome === 'confirmed') {
@@ -391,6 +396,8 @@ test('confirms the created item when Vinted redirects the successful publication
         assert.equal(result.externalAccountId, '123');
         assert.equal(result.providerState, 'active');
       }
+      // Ein bestätigtes Neuinserat erzeugt keine Diagnose.
+      assert.deepEqual(diagnostics, []);
       assert.equal(begins, 1);
       assert.equal(form.uploads(), 1);
       assert.equal(form.saves(), 1);
@@ -600,19 +607,33 @@ test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Foto
 test('a missing or invalid creation response and a foreign landing never confirm or repeat a publication', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [options, code] of [
-      [{ lostSaveResponse: true }, 'save_response'],
-      [{ saveResponse: { url: '/member/123' } }, 'save_response'],
-      [{ saveResponse: { item: { id: '0456' }, url: '/member/123' } }, 'save_response'],
-      [{ saveResponse: { item: { id: 456.5 }, url: '/member/123' } }, 'save_response'],
-      [{ saveStatus: 422 }, 'save_response'],
-      [{ saveContentType: 'text/html' }, 'save_response'],
-      [{ saveRedirect: 'foreign_profile' }, 'save_navigation'],
-      [{ saveRedirect: 'other_item' }, 'saved_url'],
+    // Die Diagnose nennt nur feste Kategorien: Antwortart, HTTP-Status und Zielseitenart.
+    for (const [options, code, response, status, destination] of [
+      [{ lostSaveResponse: true }, 'save_response', 'failed', null, 'other'],
+      [{ saveResponse: { url: '/member/123' } }, 'save_response', 'no_item_id', 200, 'other'],
+      [
+        { saveResponse: { item: { id: '0456' }, url: '/member/123' } },
+        'save_response',
+        'no_item_id',
+        200,
+        'other',
+      ],
+      [
+        { saveResponse: { item: { id: 456.5 }, url: '/member/123' } },
+        'save_response',
+        'no_item_id',
+        200,
+        'other',
+      ],
+      [{ saveStatus: 422 }, 'save_response', 'rejected', 422, 'other'],
+      [{ saveContentType: 'text/html' }, 'save_response', 'no_item_id', 200, 'other'],
+      [{ saveRedirect: 'foreign_profile' }, 'save_navigation', 'item_id', 200, 'other'],
+      [{ saveRedirect: 'other_item' }, 'saved_url', 'item_id', 200, 'item'],
     ] as const) {
       const page = await browser.newPage();
       const form = await createVintedListingFormFixture(page, { publishing: true, ...options });
       await page.goto('about:blank');
+      const diagnostics: VintedListingSaveDiagnostic[] = [];
       let begins = 0;
       const result = await submitVintedListing(
         page,
@@ -630,7 +651,10 @@ test('a missing or invalid creation response and a foreign landing never confirm
           bytes: new Uint8Array(123),
         }),
         [5],
-        { saveTimeoutMs: 400 },
+        {
+          saveTimeoutMs: 400,
+          onSaveUnconfirmed: (diagnostic) => diagnostics.push(diagnostic),
+        },
       );
       assert.deepEqual(
         result,
@@ -641,6 +665,21 @@ test('a missing or invalid creation response and a foreign landing never confirm
             ? { externalId: '456', externalAccountId: '123' }
             : {}),
         },
+        JSON.stringify(options),
+      );
+      assert.deepEqual(
+        diagnostics,
+        [
+          {
+            step: code,
+            relist: false,
+            clicked: true,
+            response,
+            status,
+            destination,
+            invalidFields: 0,
+          },
+        ],
         JSON.stringify(options),
       );
       assert.equal(begins, 1);

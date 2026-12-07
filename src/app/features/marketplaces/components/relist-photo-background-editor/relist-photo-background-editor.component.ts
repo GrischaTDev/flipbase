@@ -27,6 +27,7 @@ import {
 } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
+import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import {
@@ -68,6 +69,7 @@ const KEY_DIRECTIONS: Record<string, readonly [number, number]> = {
   imports: [
     ButtonComponent,
     CustomSelectComponent,
+    LoadingIndicatorComponent,
     ModalShellComponent,
     NgTemplateOutlet,
     TextFieldComponent,

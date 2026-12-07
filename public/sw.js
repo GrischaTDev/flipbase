@@ -525,16 +525,16 @@ self.addEventListener('message', (event) => {
     );
 });
 
+const pushIdentifier = (value) =>
+  typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 function validatedPush(candidate) {
-  const uuid = (value) =>
-    typeof value === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
   if (
     !candidate ||
     typeof candidate !== 'object' ||
     candidate.version !== 1 ||
-    !uuid(candidate.eventId) ||
-    !uuid(candidate.workspaceId) ||
+    !pushIdentifier(candidate.eventId) ||
+    !pushIdentifier(candidate.workspaceId) ||
     typeof candidate.title !== 'string' ||
     candidate.title.length > 80 ||
     typeof candidate.body !== 'string' ||
@@ -553,20 +553,20 @@ function validatedPush(candidate) {
     (target.kind === 'store_orders' && candidate.category === 'order' && count === 1) ||
     (target.kind === 'vinted_message' &&
       candidate.category === 'message' &&
-      uuid(target.connectionId) &&
-      uuid(target.conversationId) &&
+      pushIdentifier(target.connectionId) &&
+      pushIdentifier(target.conversationId) &&
       count === 3) ||
     (target.kind === 'ebay_orders' &&
       candidate.category === 'order' &&
-      uuid(target.connectionId) &&
+      pushIdentifier(target.connectionId) &&
       count === 2) ||
     (target.kind === 'vinted_favorites' &&
       candidate.category === 'favorite' &&
-      uuid(target.connectionId) &&
+      pushIdentifier(target.connectionId) &&
       count === 2) ||
     (target.kind === 'connection' &&
       candidate.category === 'connection' &&
-      uuid(target.connectionId) &&
+      pushIdentifier(target.connectionId) &&
       count === 2);
   return valid ? candidate : null;
 }
@@ -595,6 +595,98 @@ const vintedMessageNotificationTitles = new Set([
   'Artikel nicht verfügbar',
   'Status bei Vinted aktualisiert',
 ]);
+// Bei einem Adresswechsel kann der Browser den Worker auch ohne geöffnetes Fenster wecken.
+const PUSH_SETTINGS_URL = __PWA_PUSH_SETTINGS_URL_JSON__;
+const PUSH_RENEWAL_SYNC = 'flipbase-push-renewal';
+
+async function pushRenewalStore(mode, operation) {
+  const db = await new Promise((resolve, reject) => {
+    const open = indexedDB.open('flipbase-push-renewal', 1);
+    open.onupgradeneeded = () =>
+      open.result.createObjectStore('pending', { keyPath: 'oldEndpointHash' });
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('pending', mode);
+      const request = operation(tx.objectStore('pending'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function renewBrowserPush(previous, replacement) {
+  if (self.Notification.permission !== 'granted') return;
+  const manager = self.registration.pushManager;
+  const subscription =
+    (await manager.getSubscription()) ??
+    replacement ??
+    (await manager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: previous.applicationServerKey,
+    }));
+  const { endpoint, keys } = subscription.toJSON();
+  const response = await fetch(PUSH_SETTINGS_URL, {
+    method: 'POST',
+    credentials: 'omit',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10000),
+    headers: { 'Content-Type': 'application/json', Authorization: 'PushSubscription' },
+    body: JSON.stringify({
+      oldEndpointHash: previous.oldEndpointHash,
+      oldAuth: previous.oldAuth,
+      subscription: { endpoint, auth: keys.auth, p256dh: keys.p256dh },
+    }),
+  });
+  if (!response.ok) throw new Error('Das Push-Abo konnte nicht erneuert werden.');
+  const result = await response.json();
+  if (result.deviceId !== null && !pushIdentifier(result.deviceId))
+    throw new Error('Ungültige Gerätebestätigung.');
+}
+
+async function flushPushRenewals(replacement) {
+  const pending = await pushRenewalStore('readonly', (store) => store.getAll());
+  for (const previous of pending) {
+    await renewBrowserPush(previous, replacement);
+    await pushRenewalStore('readwrite', (store) => store.delete(previous.oldEndpointHash));
+  }
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const old = event.oldSubscription;
+  if (!old || self.Notification.permission !== 'granted') return;
+  event.waitUntil(
+    self.navigator.locks.request('flipbase-push-device', async () => {
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(old.endpoint));
+      const previous = {
+        oldEndpointHash: Array.from(new Uint8Array(hash), (byte) =>
+          byte.toString(16).padStart(2, '0'),
+        ).join(''),
+        oldAuth: old.toJSON().keys.auth,
+        applicationServerKey: old.options.applicationServerKey,
+      };
+      await pushRenewalStore('readwrite', (store) => store.put(previous));
+      try {
+        await flushPushRenewals(event.newSubscription);
+      } catch (error) {
+        if (!self.registration.sync) throw error;
+        await self.registration.sync.register(PUSH_RENEWAL_SYNC);
+      }
+    }),
+  );
+});
+
+self.addEventListener('sync', (event) => {
+  if (event.tag === PUSH_RENEWAL_SYNC)
+    event.waitUntil(
+      self.navigator.locks.request('flipbase-push-device', () => flushPushRenewals()),
+    );
+});
+
 self.addEventListener('push', (event) =>
   event.waitUntil(
     (async () => {
