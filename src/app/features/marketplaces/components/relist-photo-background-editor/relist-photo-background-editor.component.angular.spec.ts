@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
+import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import type { RelistBackgroundReplacement } from '../../models/relist-photo-background-style';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
 import { RelistPhotoBackgroundEditorComponent } from './relist-photo-background-editor.component';
@@ -11,6 +12,10 @@ beforeAll(async () => {
     {
       type: RelistPhotoBackgroundEditorComponent,
       path: 'src/app/features/marketplaces/components/relist-photo-background-editor/relist-photo-background-editor.component.ts',
+    },
+    {
+      type: LoadingIndicatorComponent,
+      path: 'src/app/shared/components/loading-indicator/loading-indicator.component.ts',
     },
   ]);
 });
@@ -149,4 +154,35 @@ it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async (
   ]);
   expect(ui.querySelector('[role="alert"]')?.textContent).toContain('Foto 2');
   expect(ui.querySelector('[role="alert"]')?.textContent).not.toContain('Foto 3');
+});
+
+it('zeigt den Fortschritt zentriert über dem ausgegrauten Bildbereich', async () => {
+  const { ui, fixture, generate } = openEditor();
+  let finish!: (file: Blob) => void;
+  generate.mockReturnValueOnce(
+    new Promise<Blob>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  fixture.componentInstance['sourceReady'].set(true);
+  fixture.detectChanges();
+
+  const createButton = [...ui.querySelectorAll('button')].find(
+    (node) => (node.getAttribute('aria-label') || node.textContent?.trim()) === 'Erstellen',
+  );
+  createButton!.click();
+  fixture.detectChanges();
+
+  const overlay = ui.querySelector('[data-background-progress-overlay]');
+  expect(overlay).not.toBeNull();
+  expect(overlay?.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+    'Artikel wird erkannt …',
+  );
+  expect(ui.querySelector('[aria-label="Bildausschnitt"]')?.className).toContain('grayscale');
+
+  finish(new Blob(['fertig']));
+  await fixture.whenStable();
+  fixture.detectChanges();
+
+  expect(ui.querySelector('[data-background-progress-overlay]')).toBeNull();
 });

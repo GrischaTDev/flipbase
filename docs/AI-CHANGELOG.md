@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Sidebar-Layout im Vinted-Editor, zentriertes Foto-Ladeoverlay und verifizierter Hintergrund-Fallback
+
+Beim Live-Test im Vinted-Editor fielen drei Punkte auf: Die beiden KI-Buttons oben rechts sollten als gleichwertige volle Breite über dem Inserats-Check stehen, „KI-Bild erstellen & bearbeiten“ als eigene klickbare Card darunter, und der automatische KI-Hintergrundtausch brach bei gemusterten Hintergründen (z. B. geblümter Bettwäsche) oder glatten Artikeln im OpenCV-Worker mit „Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.“ ab.
+
+- **Sidebar-Struktur (`vinted-listing-ai`, `vinted-listing-editor`, `vinted-listing-health-card`):** Die beiden Aktionen „Inserat mit KI optimieren/vervollständigen“ und „KI-Verbrauch“ sitzen nun als zwei gleich breite Buttons oberhalb des Inserats-Checks. Darunter folgt die eigenständige Inserats-Check-Card und darunter „KI-Bild erstellen & bearbeiten“ als eigene klickbare Card im gleichen Stil wie der Inserats-Check.
+- **Zentriertes Lade- & Fehler-Overlay (`relist-photo-background-editor`):** Während „Artikel wird erkannt …“ und „Hintergrund wird erstellt …“ wird das Bild leicht ausgegraut (`grayscale`) und der Status zentriert mit `LoadingIndicatorComponent` in der Mitte des Bildbereichs eingeblendet (analog zu den Kleinanzeigen-Aktionen).
+- **Verifizierter Fallback bei der automatischen Hintergrund-Zuordnung (`automatic-relist-photo-fallback.ts`, `automatic-relist-photo-composite.worker.ts`):** Scheitert der strenge GrabCut-/ORB-Primärpfad an stark gemusterten Hintergründen, glatten Stoffen ohne genügend ORB-Keypoints oder Randkontakt, greift ein geprüfter Ausweichpfad mit texturunabhängiger Translationsschätzung, Vordergrund-Farb-/Quadranten-/Block-Konsistenzprüfung und Masken-Überdeckung auf Basis der registrierten OpenAI-Freistellung. Übermalte oder stark verschobene Artikelteile werden weiterhin sicher abgewiesen.
+- **Prüfungen:** Neue OpenCV-Tests (`automatic-relist-photo-fallback.spec.ts`), aktualisierte Angular-Tests (`vinted-listing-editor`, `relist-photo-background-editor`, `vinted-listing-ai`, `vinted-listing-health-card`), Prettier-Formatierung und lokaler `npm run preflight`.
+
 ## 2026-12-07 - Juna - Vinted Feed: höchstens drei Feeds nebeneinander, Handyansicht entschlackt
 
 Alle Feeds lagen bisher als Kacheln im Raster und rutschten ab dem dritten untereinander. Auf dem Handy belegten Kopfzeile, eigene „Neuer Feed“-Zeile, Feed-Leiste, Feed-Kopf und die offenen Live-Filter fast den ganzen Bildschirm.

@@ -1,5 +1,4 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { LucideImage } from '@lucide/angular';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import {
   ChangeDetectionStrategy,
@@ -275,7 +274,6 @@ export class VintedListingEditorComponent {
       this.routeRelisting() ||
       this.routeEditingPlan(),
   );
-  readonly photoStudioIcon = LucideImage;
   readonly photoStudioOpen = signal(false);
   readonly photoStudioInitialTab = signal<VintedPhotoStudioTab>('background');
   readonly pageTitle = computed(() =>

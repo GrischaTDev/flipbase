@@ -1,13 +1,23 @@
-<div class="flex flex-wrap items-center gap-2">
+<div class="grid grid-cols-2 gap-2">
   <app-button
     size="slim"
+    variant="secondary"
+    [fullWidth]="true"
+    [wrapLabel]="true"
     [icon]="icon"
     [title]="actionTitle()"
     [disabled]="!canSuggest() || busy()"
     (clicked)="open('suggest')"
     >{{ label() }}</app-button
   >
-  <app-button size="slim" variant="ghost" [disabled]="busy()" (clicked)="open('usage')"
+  <app-button
+    size="slim"
+    variant="secondary"
+    [fullWidth]="true"
+    [wrapLabel]="true"
+    [icon]="usageIcon"
+    [disabled]="busy()"
+    (clicked)="open('usage')"
     >KI-Verbrauch</app-button
   >
 </div>
