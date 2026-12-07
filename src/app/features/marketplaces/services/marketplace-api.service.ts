@@ -196,6 +196,16 @@ export class MarketplaceApiService {
       }),
     );
   }
+  /** Blendet ein aus einem gesperrten Konto neu eingestelltes Inserat aus; die Lesekopie bleibt. */
+  async markBannedEntryReposted(scope: AccountScope, entryId: string): Promise<void> {
+    confirmWrite(
+      await this.client.rpc('marketplace_mark_banned_entry_reposted', {
+        p_workspace_id: scope.workspaceId,
+        p_connection_id: scope.connectionId,
+        p_entry_id: entryId,
+      }),
+    );
+  }
   async setPaused(scope: AccountScope, paused: boolean): Promise<void> {
     confirmWrite(
       await this.client.rpc('marketplace_set_paused', {
@@ -471,6 +481,7 @@ export class MarketplaceApiService {
           p_oldest_first: request.oldestFirst,
           p_connection_id: request.connectionId,
           p_entry_id: request.entryId,
+          p_include_banned: request.includeBanned,
         }),
       ),
       request.workspaceId,

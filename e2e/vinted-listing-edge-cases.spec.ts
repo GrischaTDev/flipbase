@@ -712,7 +712,7 @@ async function prepareListing(page: Page, listing: ListingFixture) {
 }
 
 function relistAction(title: string) {
-  return { name: `${title} relisten`, label: 'Relisten' };
+  return { name: `${title} neu einstellen`, label: 'Neu einstellen' };
 }
 
 /**
@@ -1402,7 +1402,9 @@ for (const width of [390, 1440])
           if (!narrow) return quickPrice.click();
           await mobileActions.click();
           const sheet = page.getByRole('dialog', { name: 'Jacke für Preisänderung' });
-          await expect(sheet.getByRole('button', { name: 'Relisten', exact: true })).toBeVisible();
+          await expect(
+            sheet.getByRole('button', { name: 'Neu einstellen', exact: true }),
+          ).toBeVisible();
           await sheet.getByRole('button', { name: 'Preis ändern', exact: true }).click();
           await expect(sheet).toHaveCount(0);
         };
@@ -2080,17 +2082,9 @@ for (const width of [390, 1440])
         };
         let providerReads = 0;
         let originalPhotoReads = 0;
-        let providerAvailable = false;
-        let releaseProvider!: () => void;
-        const blockedProvider = new Promise<void>((resolve) => {
-          releaseProvider = resolve;
-        });
-        await page.route('**/marketplace-browser/listings/content/read', async (route) => {
+        // Die volle Maske übernimmt die gespeicherte Lesekopie und fragt Vinted nicht erneut.
+        await page.route('**/marketplace-browser/listings/content/read', (route) => {
           providerReads++;
-          if (!providerAvailable) {
-            await blockedProvider;
-            return route.fulfill({ json: { listing: null } });
-          }
           return route.fulfill({ json: { listing } });
         });
         await page.route('https://images1.vinted.net/tc/relistTest/f800/1788288106.jpg', (route) =>
@@ -2196,138 +2190,24 @@ for (const width of [390, 1440])
         await screenshot(page, `vinted-wardrobe-actions-${width}-${theme}`);
         await wardrobe
           .getByRole('dialog', { name: 'Aktionen für Meine Schuhe' })
-          .getByRole('button', { name: 'Relisten', exact: true })
+          .getByRole('button', { name: 'Neu einstellen', exact: true })
           .click();
         const editor = page.locator('app-vinted-listing-editor');
         const aiPhoto = editor.getByRole('checkbox', {
           name: 'Meine Fotos wurden mit KI erstellt oder verändert',
         });
-        await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings\/relist\//);
-        await expect(
-          editor.getByRole('heading', { name: 'Artikel relisten', exact: true }),
-        ).toBeVisible();
-        await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
-          'Meine Schuhe',
-        );
-        await expect(aiPhoto).toHaveAttribute('aria-checked', 'false');
-        await expect(
-          editor.getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true }),
-        ).toBeVisible();
-        await expect(editor.getByText('Veröffentlichung', { exact: true })).toBeVisible();
-        await expect(
-          editor.getByRole('textbox', { name: 'Beschreibung', exact: true }),
-        ).toHaveValue('Sehr gut erhalten.');
-        expect(providerReads).toBe(0);
-        await expect(editor.getByLabel('Marke', { exact: true })).toHaveCount(0);
-        await expect(
-          editor.getByRole('textbox', { name: 'Verkaufspreis', exact: true }),
-        ).toHaveCount(0);
-        await expect(
-          editor.getByRole('button', { name: 'Daten übernehmen', exact: true }),
-        ).toHaveCount(0);
-        await expect(
-          editor.getByRole('button', { name: 'Entwurf speichern', exact: true }),
-        ).toHaveCount(0);
-        await expect(editor.getByRole('button', { name: 'Relisten', exact: true })).toBeVisible();
-        const preview = editor.locator('app-vinted-listing-photo-preview img');
-        await expect(preview).toBeVisible();
-        await expect(preview).toHaveJSProperty('naturalHeight', 200);
-        await screenshot(page, `vinted-relist-details-${width}-${theme}`, editor);
-        // Ein nicht erreichbarer Anbieter darf erst nach dem ausdrücklichen Auftrag stören.
-        await editor.getByRole('textbox', { name: 'Titel', exact: true }).fill('Mein neuer Titel');
-        await editor.getByRole('button', { name: 'Relisten', exact: true }).click();
-        await expect.poll(() => providerReads).toBe(1);
-        await expect(editor).toHaveCount(0);
-        await expect(page.locator('[data-action-overview-spinner]')).toBeVisible();
-        await wardrobe.getByRole('button', { name: 'Listenansicht', exact: true }).click();
-        await expect(sourceActions.getByRole('button')).toHaveCount(1);
-        const sourceMenu = sourceActions.getByRole('button', {
-          name: 'Aktionen für Meine Schuhe',
-          exact: true,
-        });
-        await sourceMenu.click();
-        const sourceMenuPanel = wardrobe.getByRole('dialog', { name: 'Aktionen für Meine Schuhe' });
-        // Ansehen bei Vinted bleibt möglich, alle Änderungen sind während der Vorbereitung gesperrt.
-        await expect(
-          sourceMenuPanel.getByRole('link', { name: 'Auf Vinted ansehen' }),
-        ).toBeVisible();
-        await expect(sourceMenuPanel.getByRole('button')).toHaveCount(4);
-        for (const button of await sourceMenuPanel.getByRole('button').all())
-          await expect(button).toBeDisabled();
-        await page.keyboard.press('Escape');
-        await expect(sourceMenuPanel).toBeHidden();
-        const preparingActions = await sourceActions
-          .locator('[data-listing-actions]')
-          .boundingBox();
-        expect(preparingActions!.height).toBe(listActionsBefore!.height);
-        expect((await wardrobe.locator('[data-listing-row]').boundingBox())!.height).toBe(
-          listRowBefore!.height,
-        );
-        releaseProvider();
-        await expect(page.locator('[data-action-overview-error]')).toBeVisible();
-        await expect(page.locator('[data-action-overview-spinner]')).toHaveCount(0);
-        providerAvailable = true;
-        await sourceMenu.click();
-        await sourceMenuPanel.getByRole('button', { name: 'Relisten', exact: true }).click();
-        await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
-          'Meine Schuhe',
-        );
-        expect(providerReads).toBe(1);
-        await editor
-          .getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true })
-          .click();
-        await editor.getByRole('tab', { name: 'Optik & Zuschnitt', exact: true }).click();
-        await expect(
-          editor.getByRole('combobox', { name: 'Auflösung', exact: true }),
-        ).toContainText('Keine Änderung');
-        await expect(editor.getByRole('checkbox', { name: 'Bildauflösung anpassen' })).toHaveCount(
-          0,
-        );
-        const outputPreview = editor.locator('app-vinted-listing-photo-preview img');
-        await expect(outputPreview).toBeVisible();
-        await editor.getByRole('combobox', { name: 'Filter', exact: true }).click();
-        await page.getByRole('option', { name: 'Heller', exact: true }).click();
-        await editor.getByRole('combobox', { name: 'Weißer Rahmen', exact: true }).click();
-        await page.getByRole('option', { name: 'Mittel', exact: true }).click();
-        await editor.getByRole('combobox', { name: 'Auflösung', exact: true }).click();
-        await page.getByRole('option', { name: '1600 Pixel', exact: true }).click();
-        await expect(outputPreview).toBeVisible();
-        await expect(outputPreview).toHaveJSProperty('naturalHeight', 1600);
-        await editor.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
-        await editor
-          .getByRole('combobox', { name: 'Veröffentlichungszeitpunkt', exact: true })
-          .click();
-        await page.getByRole('option', { name: 'Verzögert relisten', exact: true }).click();
-        await editor.getByRole('combobox', { name: 'Wartezeit', exact: true }).click();
-        await page.getByRole('option', { name: '10 Min.', exact: true }).click();
-        await editor
-          .getByRole('combobox', { name: 'Veröffentlichungszeitpunkt', exact: true })
-          .click();
-        await page.getByRole('option', { name: 'Relisting planen', exact: true }).click();
-        await expect(editor.getByLabel('Uhrzeit', { exact: true })).toHaveAttribute('type', 'time');
-        await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
-          'Meine Schuhe',
-        );
-        await page.evaluate(axe.source);
-        expect(
-          (
-            await page.evaluate(() =>
-              (window as unknown as { axe: typeof axe }).axe.run('app-vinted-listing-editor'),
-            )
-          ).violations,
-        ).toEqual([]);
-        await screenshot(page, `vinted-relist-${width}-${theme}`, editor);
-        await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
-        await expect(editor).toHaveCount(0);
-        await expect(page.getByRole('dialog', { name: 'Entwurf verwerfen?' })).toHaveCount(0);
         const readsBeforeTemplate = { providerReads, originalPhotoReads };
-        await runListingAction(page, 'Meine Schuhe', {
-          name: 'Meine Schuhe als Vorlage für neues Inserat verwenden',
-          label: 'Als Vorlage verwenden',
-        });
+        // „Neu einstellen“ öffnet immer die volle Inseratmaske mit dem Artikel als Vorlage.
         await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings\/new\?.*templateListingId=/);
         await expect(
-          editor.getByRole('heading', { name: 'Inserat erstellen', exact: true }),
+          editor.getByRole('heading', { name: 'Inserat neu einstellen', exact: true }),
+        ).toBeVisible();
+        // Im selben Konto ersetzt das neue Inserat standardmäßig das bisherige.
+        await expect(
+          editor.getByRole('checkbox', { name: 'Bisheriges Inserat löschen', exact: true }),
+        ).toHaveAttribute('aria-checked', 'true');
+        await expect(
+          editor.getByRole('combobox', { name: 'Wartezeit nach dem Löschen', exact: true }),
         ).toBeVisible();
         await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
           'Meine Schuhe',
@@ -2417,17 +2297,16 @@ for (const width of [390, 1440])
           'Meine Schuhe',
         );
         expect(providerReads).toBe(readsBeforeCachedRelist);
-        await expect(editor.locator('app-vinted-listing-photo-preview img')).toHaveAttribute(
+        // Die Maske beginnt mit dem privaten Original statt der von Vinted bearbeiteten Ausgabe.
+        const templatePhoto = editor.locator('app-product-media-editor img').first();
+        await expect(templatePhoto).toHaveAttribute(
           'src',
           /storage\/v1\/object\/sign\/marketplace-listing-media\//,
         );
-        await expect(editor.locator('app-vinted-listing-photo-preview img')).toHaveJSProperty(
-          'naturalHeight',
-          200,
-        );
+        await expect(templatePhoto).toHaveJSProperty('naturalHeight', 200);
         await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
+        await page.getByRole('button', { name: 'Entwurf verwerfen', exact: true }).click();
         await expect(editor).toHaveCount(0);
-        await expect(page.getByRole('dialog', { name: 'Entwurf verwerfen?' })).toHaveCount(0);
         const createdAt = new Date().toISOString();
         let plannedDraft = {
           id: '20',
@@ -2580,7 +2459,7 @@ for (const width of [390, 1440])
           .filter({ hasText: /Meine Schuhe|Neu geprüfte Schuhe/ });
         await expect(plan).toContainText('Wird in 5 Minuten relistet');
         // Auf dem Handy bündelt ein einzelner Knopf alle Kachelaktionen.
-        await expect(plan.getByRole('button')).toHaveCount(width < 640 ? 1 : 4);
+        await expect(plan.getByRole('button')).toHaveCount(width < 640 ? 1 : 3);
         const planImageBox = await plan.locator('app-product-thumbnail').boundingBox();
         const planStatusBox = await plan.getByRole('status').boundingBox();
         expect(planImageBox).not.toBeNull();
@@ -2643,7 +2522,7 @@ for (const width of [390, 1440])
           }),
         ).toHaveCount(0);
         await expect(
-          wardrobe.getByRole('button', { name: 'Meine Schuhe relisten', exact: true }),
+          wardrobe.getByRole('button', { name: 'Meine Schuhe neu einstellen', exact: true }),
         ).toHaveCount(0);
         await wardrobe.getByRole('button', { name: 'Listenansicht', exact: true }).click();
         await expect(plan).toContainText('Wird in 5 Minuten relistet');
@@ -2737,7 +2616,7 @@ for (const width of [390, 1440])
         };
         await expect(plan).toContainText('Veröffentlicht', { timeout: 15000 });
         await expect(
-          wardrobe.getByRole('button', { name: 'Meine Schuhe relisten', exact: true }),
+          wardrobe.getByRole('button', { name: 'Meine Schuhe neu einstellen', exact: true }),
         ).toHaveCount(0);
         let releaseImport!: () => void;
         const importReady = new Promise<void>((resolve) => {
@@ -2773,7 +2652,7 @@ for (const width of [390, 1440])
         await pendingImport;
         await expect(plan).toContainText('Veröffentlicht');
         await expect(
-          wardrobe.getByRole('button', { name: 'Meine Schuhe relisten', exact: true }),
+          wardrobe.getByRole('button', { name: 'Meine Schuhe neu einstellen', exact: true }),
         ).toHaveCount(0);
         releaseImport();
         await expect(
@@ -3812,13 +3691,19 @@ for (const [width, theme] of [
   });
 }
 
-test('übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlichung @marketplace-preview', async ({
+test('übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung @marketplace-preview', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const title = 'Jacke mit Gebrauchsspuren';
   const description = 'Kleines Loch am linken Ärmel.';
-  const errors = await prepareListing(page, { title, text: description, textState: 'loaded' });
+  // Ohne Fotos prüft der Vorschlag nur die übernommenen Texte.
+  const errors = await prepareListing(page, {
+    title,
+    text: description,
+    textState: 'loaded',
+    imageUrls: [],
+  });
   let calls = 0;
   await page.route('**/functions/v1/vinted-listing-ai', (route) => {
     const body = route.request().postDataJSON();
@@ -3848,7 +3733,7 @@ test('übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlich
   await action.click();
   const preview = page.getByRole('dialog', { name: 'Inserat mit KI optimieren' });
   await expect(preview.getByText('Getragene Jacke')).toBeVisible();
-  await expect(editor.locator('[data-publication-field="title"] input')).toHaveValue(title);
+  await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(title);
   await preview.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(editor.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
     'Der linke Ärmel hat ein kleines Loch.',
@@ -3938,10 +3823,6 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
   const uploadedPhotos: Buffer[] = [];
   const creations: Record<string, unknown>[] = [];
   const enqueues: Record<string, unknown>[] = [];
-  let releaseCreation!: () => void;
-  const blockedCreation = new Promise<void>((resolve) => {
-    releaseCreation = resolve;
-  });
   const currentListing = listingCurrentContentFixture();
   await page.route('**/marketplace-browser/listings/**', (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -4036,7 +3917,6 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
       p_external_id: '98765',
     });
     draft = { ...draft, content: body.p_content };
-    await blockedCreation;
     return route.fulfill({ json: draft });
   });
   await page.route('**/rest/v1/rpc/marketplace_reserve_listing_image', (route) => {
@@ -4077,6 +3957,22 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
   await page.route('**/functions/v1/vinted-brand-search', (route) =>
     route.fulfill({ json: { brands: [{ id: 254956, name: 'Jako' }] } }),
   );
+  await page.route('**/rest/v1/vinted_selling_category_snapshots*', (route) =>
+    route.fulfill({ status: 503, json: { message: 'Keine Baumkopie für dieses Konto' } }),
+  );
+  await page.route('**/rest/v1/vinted_listing_categories?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 2738,
+          parent_id: null,
+          title: 'Fußballschuhe',
+          path: 'Fußballschuhe',
+          tree_observed_at: '2026-11-04T12:00:00Z',
+        },
+      ],
+    }),
+  );
   await page.route('**/marketplace-browser/healthz', (route) =>
     route.fulfill({
       json: {
@@ -4097,7 +3993,7 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
     expect(body).toEqual({
       p_draft_id: '70',
       p_expected_revision: 3,
-      p_request_id: creations[0]['p_request_id'],
+      p_request_id: expect.any(String),
       p_ai_photo: false,
       p_delay_seconds: 300,
     });
@@ -4133,13 +4029,16 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
   const wardrobe = page.locator('app-vinted-listings');
   const cover = wardrobe.locator('app-product-thumbnail img');
   await expect(cover).toHaveAttribute('src', new RegExp(originalPath));
-  await wardrobe.getByRole('button', { name: 'Meine Schuhe relisten', exact: true }).click();
+  await wardrobe.getByRole('button', { name: 'Meine Schuhe neu einstellen', exact: true }).click();
   const editor = page.locator('app-vinted-listing-editor');
   await expect(editor.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
     'Sehr gut erhalten.',
   );
   expect(providerCalls).toEqual([]);
   expect(creations).toEqual([]);
+  await expect(
+    editor.getByRole('checkbox', { name: 'Bisheriges Inserat löschen', exact: true }),
+  ).toHaveAttribute('aria-checked', 'true');
   await editor.getByRole('textbox', { name: 'Titel', exact: true }).fill('Neu geprüfte Schuhe');
   await editor
     .getByRole('textbox', { name: 'Beschreibung', exact: true })
@@ -4159,53 +4058,27 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
     1200,
   );
   await editor.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
-  for (const [label, option] of [
-    ['Veröffentlichungszeitpunkt', 'Verzögert relisten'],
-    ['Wartezeit', '5 Min.'],
-  ]) {
-    await editor.getByRole('combobox', { name: label, exact: true }).click();
-    await page.getByRole('option', { name: option, exact: true }).click();
-  }
-  await editor.getByRole('button', { name: 'Relisten', exact: true }).click();
-  await expect(editor).toHaveCount(0);
-  await expect.poll(() => creations.length).toBe(1);
-  expect(uploadedPhotos).toEqual([]);
-  expect(enqueues).toEqual([]);
-  await expect(wardrobe.locator('article[aria-busy="true"]')).toContainText(
-    'Relisting wird vorbereitet',
-  );
-  await expect(page.locator('[data-action-overview-spinner]')).toBeVisible();
-  await page
-    .locator('app-vinted-action-overview-menu')
-    .getByRole('button', { name: /Laufende Aktionen/ })
-    .click();
-  // Aktion und Artikel stehen in der Seitenleiste als getrennte Zeilen.
-  const relisting = page
-    .getByRole('dialog', { name: 'Aktionen', exact: true })
-    .locator('li')
-    .filter({ hasText: 'Relisting' });
-  await expect(relisting.getByText('Meine Schuhe', { exact: true })).toBeVisible();
-  releaseCreation();
+  await editor.getByRole('combobox', { name: 'Wartezeit nach dem Löschen', exact: true }).click();
+  await page.getByRole('option', { name: '5 Min.', exact: true }).click();
+  await editor.getByRole('button', { name: 'Jetzt veröffentlichen', exact: true }).click();
+  // Der Relist-Entwurf entsteht beim Veröffentlichen; danach löscht der Auftrag das alte Inserat.
   await expect.poll(() => enqueues.length).toBe(1);
-  const overview = page.locator('app-vinted-listing-action-overview');
-  await expect(overview).toContainText('Neu geprüfte Schuhe');
-  await expect(overview).toContainText('Wird vorbereitet');
-  await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
+  expect(creations).toHaveLength(1);
+  await expect(editor).toHaveCount(0);
+  await expect(
+    wardrobe.locator('article').filter({ hasText: 'Neu geprüfte Schuhe' }),
+  ).toContainText('Wird vorbereitet');
+  await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);
   expect(draft.content).toMatchObject({
     title: 'Neu geprüfte Schuhe',
     description: 'Vor dem Relisten angepasster Text.',
-    attributes: {
-      accessory_department: '575',
-      accessory_department_label: 'Herren',
-    },
   });
-  // Mit Katalogwerten überträgt der Worker die IDs direkt, ohne Formular-Markierung.
-  expect(draft.content.attributes).not.toHaveProperty('flipbaseListingForm');
   expect(uploadedPhotos).toHaveLength(1);
   expect(uploadedPhotos[0]).toEqual(photo);
   expect(uploadedPhotos[0].includes(metadata)).toBe(true);
   expect(source.images[0].storagePath).toBe(originalPath);
   await expect(cover).toHaveAttribute('src', new RegExp(originalPath));
-  expect(providerCalls).toEqual(['/marketplace-browser/listings/content/read']);
+  // Die volle Maske arbeitet mit der gespeicherten Lesekopie, ohne Vinted erneut zu lesen.
+  expect(providerCalls).toEqual([]);
   await checkPage(page, errors);
 });

@@ -16,6 +16,15 @@
       Kleiderschrank ({{ publications.total }})
     </h2>
     <div class="flex max-w-full flex-wrap items-center justify-end gap-3">
+      @if (accountList.showAllAccounts() && hasBannedAccount()) {
+        <app-button
+          size="slim"
+          [icon]="showBannedAccounts() ? hideBannedIcon : showBannedIcon"
+          (clicked)="showBannedAccounts.set(!showBannedAccounts())"
+        >
+          {{ showBannedAccounts() ? 'Gesperrte Konten ausblenden' : 'Gesperrte Konten einblenden' }}
+        </app-button>
+      }
       <div class="flex items-center gap-2">
         <span class="text-xs text-fb-text-secondary">Änderungen</span>
         <app-custom-select
@@ -309,7 +318,7 @@
         >Rabatt anpassen</app-button
       >
     }
-    @if (relistActionVisible(entry, plan)) {
+    @if (plan && relistActionVisible(entry, plan)) {
       <app-button
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
@@ -317,24 +326,15 @@
         [density]="sheet ? 'compact' : 'default'"
         [contentAlign]="sheet ? 'start' : 'center'"
         [fullWidth]="!!sheet"
-        [icon]="plan ? editIcon : relistIcon"
+        [icon]="editIcon"
         [iconOnly]="!sheet"
-        [disabled]="
-          plan ? !plans.canEdit(plan.job) || operations.isRunning(entry) : actionsBlocked(entry)
-        "
-        [title]="sheet ? '' : plan ? 'Planung bearbeiten' : 'Relisten'"
-        [ariaLabel]="
-          sheet
-            ? ''
-            : plan
-              ? 'Planung für ' + entry.title + ' bearbeiten'
-              : entry.title + ' relisten'
-        "
-        (clicked)="closeMobileActions(); plan ? editPlan(entry, plan) : openRelisting(entry)"
-        >{{ plan ? 'Planung bearbeiten' : 'Relisten' }}</app-button
+        [disabled]="!plans.canEdit(plan.job) || operations.isRunning(entry)"
+        [title]="sheet ? '' : 'Planung bearbeiten'"
+        [ariaLabel]="sheet ? '' : 'Planung für ' + entry.title + ' bearbeiten'"
+        (clicked)="closeMobileActions(); editPlan(entry, plan)"
+        >Planung bearbeiten</app-button
       >
-    }
-    @if (templateActionVisible(entry)) {
+    } @else if (templateActionVisible(entry)) {
       <app-button
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
@@ -342,13 +342,13 @@
         [density]="sheet ? 'compact' : 'default'"
         [contentAlign]="sheet ? 'start' : 'center'"
         [fullWidth]="!!sheet"
-        [icon]="templateIcon"
+        [icon]="relistIcon"
         [iconOnly]="!sheet"
         [disabled]="actionsBlocked(entry)"
-        [title]="sheet ? '' : 'Als Vorlage für neues Inserat verwenden'"
-        [ariaLabel]="sheet ? '' : entry.title + ' als Vorlage für neues Inserat verwenden'"
+        [title]="sheet ? '' : 'Neu einstellen'"
+        [ariaLabel]="sheet ? '' : entry.title + ' neu einstellen'"
         (clicked)="closeMobileActions(); openTemplate(entry)"
-        >Als Vorlage verwenden</app-button
+        >Neu einstellen</app-button
       >
     }
     @if (actionsVisible(entry)) {
