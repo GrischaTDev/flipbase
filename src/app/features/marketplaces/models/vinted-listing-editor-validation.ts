@@ -12,9 +12,11 @@ export function validateVintedListingEditor(
   content: VintedListingContent,
   photos: readonly VintedListingPhotoMetadata[],
   schema: VintedListingCategoryFields | null,
+  pendingPhotoCount = 0,
 ): Readonly<Record<string, string>> {
+  const photoCount = photos.length + pendingPhotoCount;
   if (schema) {
-    return Object.fromEntries(
+    const errors = Object.fromEntries(
       validateVintedListingSubmission(
         {
           ...content,
@@ -25,6 +27,10 @@ export function validateVintedListingEditor(
         photos,
         schema,
       )
+        .filter(
+          (issue) =>
+            !(issue.field === 'photos' && issue.code === 'missing' && pendingPhotoCount > 0),
+        )
         .filter(
           (issue) =>
             // Die Kategorieauswahl enthält nur eine kurze Markenliste. Die Vorschau sucht
@@ -38,6 +44,9 @@ export function validateVintedListingEditor(
         )
         .map((issue) => [issue.field, vintedListingValidationMessage(issue, schema)]),
     );
+    if (photoCount > 20)
+      errors['photos'] = vintedListingValidationMessage({ field: 'photos', code: 'limit' });
+    return errors;
   }
   const errors: Record<string, string> = {};
   for (const field of ['title', 'description'] as const) {
@@ -49,8 +58,8 @@ export function validateVintedListingEditor(
   if (content.priceCents === null) errors['price'] = 'Ergänze bitte: Verkaufspreis.';
   else if (content.priceCents <= 0) errors['price'] = 'Der Verkaufspreis muss größer als 0 € sein.';
   if (content.categoryId === null) errors['category'] = 'Wähle eine Vinted-Kategorie aus.';
-  if (!photos.length) errors['photos'] = 'Füge mindestens ein Artikelfoto hinzu.';
-  else if (photos.length > 20)
+  if (!photoCount) errors['photos'] = 'Füge mindestens ein Artikelfoto hinzu.';
+  else if (photoCount > 20)
     errors['photos'] = vintedListingValidationMessage({ field: 'photos', code: 'limit' });
   return errors;
 }

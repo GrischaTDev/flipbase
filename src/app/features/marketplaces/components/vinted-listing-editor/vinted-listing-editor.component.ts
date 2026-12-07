@@ -1011,23 +1011,6 @@ export class VintedListingEditorComponent {
     materials: new FormControl('', textOptions),
     connectionId: new FormControl<string | null>(null),
   });
-  private accountOptionLabel(account: MarketplaceConnection): string {
-    return account.accountBanned && account.status !== 'disconnected'
-      ? `${account.displayName} (Konto gesperrt)`
-      : account.displayName;
-  }
-  readonly accountOptions = computed(() => [
-    { value: null, label: 'Noch kein Konto auswählen' },
-    ...this.store
-      .connections()
-      .filter(
-        (account) => account.marketplace === 'vinted' && account.workspaceId === this.workspaceId(),
-      )
-      .map((account) => ({
-        value: account.connectionId,
-        label: this.accountOptionLabel(account),
-      })),
-  ]);
   readonly relistAccountOptions = computed(() =>
     this.store
       .connections()
@@ -1036,9 +1019,17 @@ export class VintedListingEditorComponent {
       )
       .map((account) => ({
         value: account.connectionId,
-        label: this.accountOptionLabel(account),
+        label: account.displayName,
+        badge:
+          account.accountBanned && account.status !== 'disconnected'
+            ? { text: 'Konto gesperrt', tone: 'critical' as const }
+            : undefined,
       })),
   );
+  readonly accountOptions = computed(() => [
+    { value: null, label: 'Noch kein Konto auswählen' },
+    ...this.relistAccountOptions(),
+  ]);
   readonly relistingOnDifferentAccount = computed(() => {
     const source = this.source();
     const selected = this.selectedAccount();
@@ -1278,15 +1269,26 @@ export class VintedListingEditorComponent {
   }
   readonly fieldErrors = computed(() => {
     const stored = this.draft()?.images ?? [];
-    const photos = this.images().map((image) => {
+    const images = this.images();
+    const photos = images.flatMap((image) => {
       const saved = stored.find((entry) => entry.id === image.key);
-      return {
-        mimeType: image.file?.type ?? saved?.mimeType ?? '',
-        byteSize: image.file?.size ?? saved?.byteSize ?? 0,
-      };
+      const file = image.originalFile ?? image.file;
+      // Bei Vorlagen und Relists werden die Quelldateien erst beim Speichern gelesen.
+      if (!file && !saved && image.previewUrl && this.photoScope()) return [];
+      return [
+        {
+          mimeType: file?.type ?? saved?.mimeType ?? '',
+          byteSize: file?.size ?? saved?.byteSize ?? 0,
+        },
+      ];
     });
     const errors = {
-      ...validateVintedListingEditor(this.content(), photos, this.categorySchema()),
+      ...validateVintedListingEditor(
+        this.content(),
+        photos,
+        this.categorySchema(),
+        images.length - photos.length,
+      ),
       ...vintedListingExtraFieldErrors(this.extraFields(), this.content().attributes),
     };
     const categoryId = this.currentCategoryId();
@@ -2490,26 +2492,11 @@ export class VintedListingEditorComponent {
         this.referenceContent.set(content);
         this.patch(content, account.connectionId);
         this.dirty.set(true);
-        const photos = entry.imageUrls?.length
-          ? entry.imageUrls
-          : entry.imageUrl
-            ? [entry.imageUrl]
-            : [];
-        if (!entry.listingPhotosEdited) {
-          this.images.set(
-            photos.map((previewUrl, index) => ({
-              key: crypto.randomUUID(),
-              storagePath: null,
-              file: null,
-              fileName: `photo-${index + 1}.jpg`,
-              previewUrl,
-            })),
-          );
-        }
         this.changed.update((value) => value + 1);
-        // Die erste sichtbare Kleiderschrankseite kann vor den gespeicherten Originalen eintreffen.
-        if (entry.listingPhotosEdited || (fromNavigation && !entry.providerImageUrls))
+        // Navigationsdaten können unvollständig sein oder abgelaufene signierte URLs enthalten.
+        if (entry.externalId && (fromNavigation || entry.listingPhotosEdited))
           void this.loadTemplateSource(entry, description, generation, context);
+        else this.setListingSourcePhotos(this.entryPhotos(entry));
       } else if (source) {
         if (source.entry.workspaceId !== workspaceId)
           throw new Error('Der Arbeitsbereich hat sich geändert.');
@@ -2525,11 +2512,6 @@ export class VintedListingEditorComponent {
         this.sourceDescription = content.description;
         this.referenceContent.set(content);
         this.patch(content, source.entry.connectionId);
-        const urls = source.entry.imageUrls?.length
-          ? source.entry.imageUrls
-          : source.entry.imageUrl
-            ? [source.entry.imageUrl]
-            : [];
         const originals =
           source.entry.listingPhotosEdited && source.entry.externalId
             ? await this.originals.read(
@@ -2538,18 +2520,7 @@ export class VintedListingEditorComponent {
               )
             : null;
         if (!this.current(generation, context)) return;
-        const photos =
-          originals ??
-          urls.map((previewUrl, index) => ({ previewUrl, fileName: `photo-${index + 1}.jpg` }));
-        this.images.set(
-          photos.map(({ previewUrl, fileName }) => ({
-            key: crypto.randomUUID(),
-            storagePath: null,
-            file: null,
-            fileName,
-            previewUrl,
-          })),
-        );
+        this.setListingSourcePhotos(originals ?? this.entryPhotos(source.entry));
         this.dirty.set(true);
         this.loading.set(false);
         return;
@@ -2611,6 +2582,27 @@ export class VintedListingEditorComponent {
     this.loading.set(false);
     await this.reloadCategories();
   }
+  private entryPhotos(entry: MarketplaceEntry, providerUrls?: readonly string[]) {
+    const urls =
+      providerUrls ??
+      (entry.imageUrls?.length ? entry.imageUrls : entry.imageUrl ? [entry.imageUrl] : []);
+    return urls.map((previewUrl, index) => ({ previewUrl, fileName: `photo-${index + 1}.jpg` }));
+  }
+
+  private setListingSourcePhotos(
+    photos: readonly Pick<ListingImageDraft, 'previewUrl' | 'fileName'>[],
+  ): void {
+    this.images.set(
+      photos.map(({ previewUrl, fileName }) => ({
+        key: crypto.randomUUID(),
+        storagePath: null,
+        file: null,
+        fileName,
+        previewUrl,
+      })),
+    );
+  }
+
   private async loadTemplateSource(
     entry: MarketplaceEntry,
     description: string | null,
@@ -2627,10 +2619,11 @@ export class VintedListingEditorComponent {
       );
       if (!this.current(generation, context)) return;
       if (!source) {
-        if (entry.listingPhotosEdited)
-          throw new Error(
-            'Die gespeicherten Originalfotos wurden nicht gefunden. Du kannst Fotos hinzufügen.',
-          );
+        const photos = this.entryPhotos(entry, entry.providerImageUrls);
+        if (!photos.length && entry.listingPhotosEdited)
+          throw new Error('Die Vorlage enthält keine Fotos. Du kannst Fotos hinzufügen.');
+        this.setListingSourcePhotos(photos);
+        this.changed.update((value) => value + 1);
         return;
       }
       if (!entry.listingContent && this.changed() === revision) {
@@ -2643,15 +2636,7 @@ export class VintedListingEditorComponent {
       }
       const photos = await this.imageApi.previews(source);
       if (!this.current(generation, context)) return;
-      this.images.set(
-        photos.map(({ previewUrl, fileName }) => ({
-          key: crypto.randomUUID(),
-          storagePath: null,
-          file: null,
-          fileName,
-          previewUrl,
-        })),
-      );
+      this.setListingSourcePhotos(photos);
       this.changed.update((value) => value + 1);
     } catch (error) {
       if (this.current(generation, context))

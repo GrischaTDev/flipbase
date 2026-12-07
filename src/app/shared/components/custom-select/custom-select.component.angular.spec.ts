@@ -139,6 +139,27 @@ function optionElements(fixture: ReturnType<typeof createSelect>): HTMLButtonEle
   );
 }
 
+it('zeigt den Status der Option im Menü und beschreibt die ausgewählte Option am Auslöser', () => {
+  const fixture = createSelect({
+    value: 'blocked',
+    options: [
+      { value: 'blocked', label: 'Konto A', badge: { text: 'Konto gesperrt', tone: 'critical' } },
+      { value: 'open', label: 'Konto B' },
+    ],
+  });
+  const trigger = triggerOf(fixture);
+  expect(trigger.getAttribute('aria-describedby')).toBe(trigger.querySelector('app-badge')?.id);
+  trigger.click();
+  fixture.detectChanges();
+  const [blocked, open] = optionElements(fixture);
+  expect(blocked.querySelector('app-badge')?.textContent?.trim()).toBe('Konto gesperrt');
+  expect(open.querySelector('app-badge')).toBeNull();
+  open.click();
+  fixture.detectChanges();
+  expect(trigger.querySelector('app-badge')).toBeNull();
+  expect(trigger.hasAttribute('aria-describedby')).toBe(false);
+});
+
 it('zeigt das Auswahlhäkchen ausschließlich bei der gewählten Option', () => {
   const fixture = createSelect({ value: 'ebay' });
   triggerOf(fixture).click();

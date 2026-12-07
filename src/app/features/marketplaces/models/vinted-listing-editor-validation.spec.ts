@@ -45,6 +45,15 @@ describe('Frühe Vinted-Veröffentlichungsprüfung', () => {
       '20',
     );
   });
+  it('zählt noch zu ladende Fotos mit und prüft bereits bekannte Dateidaten', () => {
+    const schema = listingCategoryFixture();
+    expect(validateVintedListingEditor(content, [], schema, 2)).toEqual({});
+    expect(validateVintedListingEditor(content, [], schema)['photos']).toBeTruthy();
+    expect(validateVintedListingEditor(content, [photo], schema, 20)['photos']).toContain('20');
+    expect(
+      validateVintedListingEditor(content, [{ ...photo, byteSize: 0 }], schema, 2)['photos'],
+    ).toBeTruthy();
+  });
   it('verwendet die tatsächlich gelesenen Textgrenzen einschließlich ihrer Randwerte', () => {
     const schema = { ...listingCategoryFixture(), titleMaxLength: 5, descriptionMaxLength: 13 };
     expect(validateVintedListingEditor(content, [photo], schema)).toEqual({});

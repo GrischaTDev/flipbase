@@ -1,3 +1,4 @@
+import { BadgeComponent, type BadgeTone } from '../badge/badge.component';
 import { FormFieldComponent } from '../form-field/form-field.component';
 import {
   ChangeDetectionStrategy,
@@ -30,6 +31,7 @@ export interface SelectOption<T = string> {
   label: string;
   searchText?: string;
   badgeClass?: string;
+  badge?: { readonly text: string; readonly tone: BadgeTone };
   colorClass?: string;
   icon?: LucideIconInput;
   description?: string;
@@ -39,7 +41,7 @@ let nextCustomSelectId = 0;
 
 @Component({
   selector: 'app-custom-select',
-  imports: [LucideDynamicIcon, FormFieldComponent],
+  imports: [LucideDynamicIcon, FormFieldComponent, BadgeComponent],
   templateUrl: './custom-select.component.html',
   styleUrl: './custom-select.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,6 +76,12 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   protected readonly panelPosition = signal({ left: 0, top: 0, width: 160, maxHeight: 240 });
 
   readonly options = input.required<readonly SelectOption<T>[]>();
+  protected readonly triggerDescription = computed(() => {
+    const id = this.resolvedTriggerId();
+    const field = this.error() ? id + '-error' : this.helpText() ? id + '-help' : '';
+    const badge = this.selectedOption()?.badge ? id + '-badge' : '';
+    return [field, badge].filter(Boolean).join(' ') || null;
+  });
   readonly searchable = input(false);
   /** Eine Suche im bestehenden Inserat ändert die Auswahl erst beim Bestätigen eines Treffers. */
   readonly keepSelectionWhileSearching = input(false);
