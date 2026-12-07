@@ -105,7 +105,8 @@ async function submitVintedLoginOnce(
     currentStep = 'wait_controls';
     const username = page.locator('input[name="username"]');
     const password = page.locator('input[name="password"][type="password"]');
-    const submit = page.getByRole('button', { name: 'Weiter', exact: true });
+    // Der Cloud-Browser zeigt Vinted je nach Profil auf Deutsch oder Englisch.
+    const submit = page.locator('form:has(input[name="username"]) button[type="submit"]');
     // Paralleles Warten kann den Cookie-Handler mehrfach gleichzeitig auslösen.
     for (const control of [username, password, submit]) {
       await control.waitFor({ state: 'visible', timeout: 10_000 });
