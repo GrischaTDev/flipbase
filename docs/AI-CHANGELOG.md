@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Monatliches KI-Kontingent für Plattformbetreiber aufgehoben
+
+Bei der Credit-Reservierung prüft die Datenbank die bestehende Betreiberrolle. Text- und Fotoaktionen werden weiterhin vollständig gebucht. Der Monatsbericht weist das unbegrenzte Kontingent aus. Rollentzug, Kontingentgrenze und Schutz vor Doppelbuchungen sind im SQL-Test erfasst.
+
 ## 2026-12-07 - Juna - Inserats-Check mit Fortschrittsring und KI-Block über „Preis und Versand“
 
 Im Vinted-Inserateditor gab es bislang keine kompakte Übersicht, welche Pflichtangaben und empfohlenen Verkaufsdetails noch fehlen; außerdem stand die KI-Steuerung lose oberhalb des Formulars statt thematisch gebündelt in der rechten Spalte.

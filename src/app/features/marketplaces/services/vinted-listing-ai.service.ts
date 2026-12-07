@@ -29,6 +29,7 @@ export interface ListingAiPatch {
 export interface ListingAiUsage {
   used: number;
   limit: number;
+  unlimited?: boolean;
   unknown: number;
   estimatedUsd: number;
   prices: Record<string, number>;
