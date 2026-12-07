@@ -25,6 +25,9 @@ import {
   type BrowserSessionTarget,
 } from './marketplace-browser-test-api.service';
 
+/** Nachladezeitpunkte des Browserbilds nach einer bestätigten Eingabe. */
+export const frameReloadDelaysAfterInputMs = [700, 2000] as const;
+
 interface BrowserTestSession {
   key: string;
   userId: string;
@@ -499,6 +502,7 @@ export class MarketplaceBrowserTestStore {
       const token = this.currentToken();
       await this.api.input(active.scope, active.id, input, token);
       await this.loadFrame(active.key, revision, active.scope, active.id, token);
+      this.reloadFrameAfterInput(active, revision, token);
     } catch (error) {
       if (this.isCurrent(active.key, revision) && !this.handleConfirmedEnd(error, active.key))
         this.errorState.set({
@@ -895,6 +899,25 @@ export class MarketplaceBrowserTestStore {
     } finally {
       if (this.isCurrent(active.key, revision)) this.busyState.set(null);
     }
+  }
+
+  /**
+   * Der Cloud-Browser zeichnet die Seite nach einer Eingabe oft erst kurz danach neu.
+   * Deshalb wird das Bild zweimal nachgeladen, solange keine neuere Aktion begonnen hat.
+   */
+  private reloadFrameAfterInput(active: BrowserTestSession, revision: number, token: string): void {
+    for (const delay of frameReloadDelaysAfterInputMs)
+      setTimeout(() => {
+        if (
+          !this.isCurrent(active.key, revision) ||
+          this.busy() ||
+          this.session()?.id !== active.id
+        )
+          return;
+        void this.loadFrame(active.key, revision, active.scope, active.id, token).catch(
+          () => undefined,
+        );
+      }, delay);
   }
 
   private async loadFrame(

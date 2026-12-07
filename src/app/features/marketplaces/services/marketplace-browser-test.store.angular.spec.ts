@@ -15,7 +15,10 @@ import {
   VintedInteractionRequiredError,
   VintedVerificationRequiredError,
 } from './marketplace-browser-test-api.service';
-import { MarketplaceBrowserTestStore } from './marketplace-browser-test.store';
+import {
+  MarketplaceBrowserTestStore,
+  frameReloadDelaysAfterInputMs,
+} from './marketplace-browser-test.store';
 
 const [accountA, accountB] = createMarketplaceFixtures().connections;
 const id = '25600000-0000-4000-8000-000000000031';
@@ -766,6 +769,25 @@ describe('Kontogebundener Browser-Testbereich', () => {
       'token-a',
     );
     expect(api.frame).toHaveBeenCalledOnce();
+  });
+  it('lädt das Browserbild nach einer Eingabe kurz danach erneut, bis eine neue Aktion beginnt', async () => {
+    await store.start();
+    vi.useFakeTimers();
+    try {
+      api.frame.mockClear();
+      await store.input({ kind: 'type', value: 'synthetic' });
+      expect(api.frame).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(frameReloadDelaysAfterInputMs[1]);
+      expect(api.frame).toHaveBeenCalledTimes(3);
+      api.frame.mockClear();
+      await store.input({ kind: 'press', key: 'Tab' });
+      await store.refresh();
+      expect(api.frame).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(frameReloadDelaysAfterInputMs[1]);
+      expect(api.frame).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('zeigt eine Vinted-Codeanforderung an und sendet den Code nur für die aktive Verbindung', async () => {
     api.identify.mockRejectedValueOnce(new VintedVerificationRequiredError());

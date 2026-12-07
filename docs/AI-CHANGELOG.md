@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Browseransicht lädt das Bild nach Eingaben selbst nach
+
+Beim Registrieren in der Cloud-Browseransicht zeigte das Bild nach Tippen oder Klicken oft noch den alten Stand. Man musste jedes Mal „Bild aktualisieren“ drücken. Ursache: Flipbase holte das Bild sofort nach der bestätigten Eingabe, der Cloud-Browser zeichnete die Seite aber erst kurz danach neu.
+
+- **App:** Nach jeder bestätigten Eingabe wird das Bild nach 0,7 und nach 2 Sekunden noch einmal geladen. Beginnt vorher eine neue Eingabe oder ein manuelles Aktualisieren, entfallen die alten Nachladungen.
+- **Prüfungen:** Store-Tests der Browseransicht (69 bestanden, neu: Nachladen nach einer Eingabe und Abbruch durch eine neuere Aktion).
+
 ## 2026-12-07 - Juna - Kontosperre beim ersten Nachtabruf sichern und Sync-Fortschrittsmodal in der Kontenübersicht ergänzen
 
 Nach einer nächtlichen Vinted-Kontosperre (`Maike Vintage`, Sperrnachricht um 04:31 Uhr) brachen alle vier folgenden Abrufe (drei geplante Nachtläufe sowie ein manueller Abruf aus der Kontenübersicht) mit `error_code: "messages"` ab. Dadurch lief der Zeitplan in `retry_limit` („Abruf angehalten“), während `account_banned` erst nach dem Lesen der Sperrnachricht übernommen wurde. Zusätzlich öffnete „Synchronisieren“ in der Kontenübersicht bisher kein Fortschrittsmodal, sodass Fehler dort unsichtbar blieben.
