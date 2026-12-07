@@ -622,7 +622,11 @@ for (const theme of ['light', 'dark'] as const) {
           await expect(edit.getByRole('button', { name: 'Feed speichern' })).toBeDisabled();
           await edit.getByRole('textbox', { name: 'Name des Feeds' }).fill('Umbenannt');
           await edit.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-          await page.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+          const discard = page.getByRole('dialog', { name: 'Änderungen verwerfen?' });
+          await expect(
+            discard.getByRole('button', { name: 'Weiter bearbeiten', exact: true }),
+          ).toBeFocused();
+          await discard.getByRole('button', { name: 'Verwerfen', exact: true }).click();
           await expect(edit).toHaveCount(0);
           await expect(page.getByRole('tab', { name: /Meine Nike-Suche/ })).toHaveAttribute(
             'aria-selected',

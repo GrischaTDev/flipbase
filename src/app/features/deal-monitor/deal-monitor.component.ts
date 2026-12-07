@@ -266,6 +266,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
         text: 'Deine ungespeicherten Änderungen gehen verloren.',
         bestaetigenText: 'Verwerfen',
         abbrechenText: 'Weiter bearbeiten',
+        keepEditingPrimary: true,
         gefahr: true,
       }))
     )

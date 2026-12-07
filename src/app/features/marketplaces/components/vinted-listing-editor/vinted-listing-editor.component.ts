@@ -2383,10 +2383,11 @@ export class VintedListingEditorComponent {
     const confirmed =
       (!this.hasUnsavedChanges() && !this.imageEditing()) ||
       (await this.dialog.frage({
-        titel: 'Entwurf verlassen?',
+        titel: 'Entwurf verwerfen?',
         text: 'Deine letzten Änderungen sind noch nicht gespeichert. Wenn Du die Seite verlässt, gehen diese Eingaben verloren.',
-        bestaetigenText: 'Seite verlassen',
+        bestaetigenText: 'Entwurf verwerfen',
         abbrechenText: 'Weiter bearbeiten',
+        keepEditingPrimary: true,
       }));
     if (!confirmed) return false;
     const waiting = this.waitingPlan();

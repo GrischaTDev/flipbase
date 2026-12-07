@@ -374,6 +374,7 @@ export class ListingTransferDialogComponent {
         text: 'Deine ungespeicherten Änderungen werden verworfen. Gespeicherte Entwürfe bleiben erhalten.',
         bestaetigenText: 'Änderungen verwerfen',
         abbrechenText: 'Weiter bearbeiten',
+        keepEditingPrimary: true,
       }))
     )
       return;
@@ -793,6 +794,7 @@ export class ListingTransferDialogComponent {
         text: 'Deine ungespeicherten Änderungen werden verworfen. Bereits gespeicherte Entwürfe bleiben erhalten.',
         bestaetigenText: 'Änderungen verwerfen',
         abbrechenText: 'Weiter bearbeiten',
+        keepEditingPrimary: true,
       }))
     )
       return;

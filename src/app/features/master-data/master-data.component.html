@@ -247,11 +247,11 @@
 
     <div modal-footer class="flex items-center gap-2">
       @if (askingDiscard()) {
-        <app-button variant="secondary" (clicked)="askingDiscard.set(false)">
-          Weiter bearbeiten
-        </app-button>
         <app-button variant="destructive" (clicked)="dismissDialog()">
           Änderungen verwerfen
+        </app-button>
+        <app-button variant="primary" (clicked)="askingDiscard.set(false)">
+          Weiter bearbeiten
         </app-button>
       } @else {
         <app-button variant="secondary" [disabled]="saving()" (clicked)="requestClose()">
