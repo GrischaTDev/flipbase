@@ -21,7 +21,7 @@ create table public.marketplace_photo_tryon_templates (
   ),
   mime_type text not null check (mime_type in ('image/png', 'image/jpeg', 'image/webp')),
   byte_size integer not null check (byte_size between 1 and 15728640),
-  created_by uuid not null default (select auth.uid()) references auth.users(id),
+  created_by uuid not null default auth.uid() references auth.users(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

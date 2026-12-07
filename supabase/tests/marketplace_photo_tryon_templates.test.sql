@@ -1,11 +1,11 @@
+\set ON_ERROR_STOP on
 begin;
-create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select no_plan();
 
-insert into auth.users(id, aud, role, email) values
-  ('61000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'tryon-a@example.test'),
-  ('61000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'tryon-b@example.test');
+insert into auth.users(id, aud, role, email, raw_app_meta_data, raw_user_meta_data) values
+  ('61000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'tryon-a@example.test', '{}', '{}'),
+  ('61000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'tryon-b@example.test', '{}', '{}');
 
 insert into public.platform_operators(user_id) values
   ('61000000-0000-4000-8000-000000000001'),
@@ -36,11 +36,12 @@ select is(
 );
 
 -- RLS & Mandantentrennung für Tragebild-Vorlagen
+reset role;
 set local role authenticated;
-select set_config('request.jwt.claim.sub', '61000000-0000-4000-8000-000000000001', true);
+select set_config('request.jwt.claims', '{"sub":"61000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 
 insert into public.marketplace_photo_tryon_templates(
-  id, workspace_id, name, garment_slot, framing, style, setting, notes, storage_path, mime_type, byte_size, created_by
+  id, workspace_id, name, garment_slot, framing, style, setting, notes, storage_path, mime_type, byte_size
 ) values (
   '61000000-0000-4000-8000-000000000031',
   '61000000-0000-4000-8000-000000000011',
@@ -52,8 +53,7 @@ insert into public.marketplace_photo_tryon_templates(
   'Schal locker über dem Regenmantel',
   '61000000-0000-4000-8000-000000000011/61000000-0000-4000-8000-000000000031.png',
   'image/png',
-  12345,
-  '61000000-0000-4000-8000-000000000001'
+  12345
 );
 
 select is(
@@ -64,22 +64,21 @@ select is(
 
 select throws_ok(
   $$insert into public.marketplace_photo_tryon_templates(
-    workspace_id, name, garment_slot, storage_path, mime_type, byte_size, created_by
+    workspace_id, name, garment_slot, storage_path, mime_type, byte_size
   ) values (
     '61000000-0000-4000-8000-000000000011',
     'Fremder Pfad',
     'scarf',
     '61000000-0000-4000-8000-000000000012/61000000-0000-4000-8000-000000000032.png',
     'image/png',
-    500,
-    '61000000-0000-4000-8000-000000000001'
+    500
   )$$,
   '42501',
   null,
   'Storage-Pfad aus fremdem Arbeitsbereich wird abgewiesen'
 );
 
-select set_config('request.jwt.claim.sub', '61000000-0000-4000-8000-000000000002', true);
+select set_config('request.jwt.claims', '{"sub":"61000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 select is(
   (select count(*)::integer from public.marketplace_photo_tryon_templates),
   0,
