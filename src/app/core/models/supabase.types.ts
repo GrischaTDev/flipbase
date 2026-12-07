@@ -4173,6 +4173,7 @@ export type Database = {
           network_id: string
           order_reference: string
           provider: string
+          retired_after_ban_at: string | null
           verified_at: string | null
         }
         Insert: {
@@ -4186,6 +4187,7 @@ export type Database = {
           network_id: string
           order_reference: string
           provider?: string
+          retired_after_ban_at?: string | null
           verified_at?: string | null
         }
         Update: {
@@ -4199,6 +4201,7 @@ export type Database = {
           network_id?: string
           order_reference?: string
           provider?: string
+          retired_after_ban_at?: string | null
           verified_at?: string | null
         }
         Relationships: []
@@ -4358,6 +4361,9 @@ export type Database = {
       }
       marketplace_connections: {
         Row: {
+          account_ban_until: string | null
+          account_banned: boolean
+          account_banned_at: string | null
           browser_dialog_id: string | null
           browser_dialog_user_id: string | null
           browser_presence_expires_at: string | null
@@ -4376,6 +4382,9 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          account_ban_until?: string | null
+          account_banned?: boolean
+          account_banned_at?: string | null
           browser_dialog_id?: string | null
           browser_dialog_user_id?: string | null
           browser_presence_expires_at?: string | null
@@ -4394,6 +4403,9 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          account_ban_until?: string | null
+          account_banned?: boolean
+          account_banned_at?: string | null
           browser_dialog_id?: string | null
           browser_dialog_user_id?: string | null
           browser_presence_expires_at?: string | null
@@ -6361,7 +6373,7 @@ export type Database = {
           {
             foreignKeyName: "marketplace_wallet_balances_workspace_id_connection_id_fkey"
             columns: ["workspace_id", "connection_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "marketplace_connections"
             referencedColumns: ["workspace_id", "id"]
           },
@@ -12529,6 +12541,10 @@ export type Database = {
         Args: { p_worker_epoch: number; p_worker_id: string }
         Returns: number
       }
+      marketplace_account_ban_apply: {
+        Args: { p_ban: Json; p_connection_id: string; p_observed_at: string }
+        Returns: undefined
+      }
       marketplace_apply_notification_preferences: {
         Args: {
           p_connection_id: string
@@ -12556,7 +12572,10 @@ export type Database = {
         }
         Returns: Json
       }
-      marketplace_apply_vinted_listing_category_redirects: { Args: never; Returns: undefined }
+      marketplace_apply_vinted_listing_category_redirects: {
+        Args: never
+        Returns: undefined
+      }
       marketplace_apply_vinted_sync_import: {
         Args: {
           p_operation_id: string
@@ -13129,10 +13148,6 @@ export type Database = {
         Args: { p_image_id: string }
         Returns: string
       }
-      marketplace_drop_photo_option_image: {
-        Args: { p_image_id: string; p_options: Json }
-        Returns: Json
-      }
       marketplace_discard_uncertain_listing_draft: {
         Args: {
           p_expected_job_version: number
@@ -13142,6 +13157,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: undefined
+      }
+      marketplace_drop_photo_option_image: {
+        Args: { p_image_id: string; p_options: Json }
+        Returns: Json
       }
       marketplace_edit_relisting_plan: {
         Args: {
@@ -15555,6 +15574,12 @@ export type Database = {
         Args: { p_query_id: string }
         Returns: undefined
       }
+      sniper_protected_feed_listing_ids: {
+        Args: never
+        Returns: {
+          listing_id: string
+        }[]
+      }
       sniper_purge_expired_listings: {
         Args: { p_batch_size?: number }
         Returns: number
@@ -15607,10 +15632,19 @@ export type Database = {
         }
         Returns: boolean
       }
-      sniper_watchlist_source_keys: {
-        Args: { p_audience: string; p_catalog_id: number }
-        Returns: string[]
-      }
+      sniper_watchlist_source_keys:
+        | {
+            Args: { p_audience: string; p_catalog_id: number }
+            Returns: string[]
+          }
+        | {
+            Args: {
+              p_audience: string
+              p_brand_id: number
+              p_catalog_id: number
+            }
+            Returns: string[]
+          }
       stock_lot_reserved_quantity: {
         Args: { p_lot_id: string }
         Returns: number

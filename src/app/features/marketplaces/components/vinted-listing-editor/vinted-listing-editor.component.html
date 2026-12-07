@@ -364,7 +364,7 @@
                       [requiredIndicator]="true"
                       [options]="relistAccountOptions()"
                       [error]="
-                        publicationAttempted() || selectedAccount()?.accountBanned
+                        publicationAttempted() && !selectedAccount()?.accountBanned
                           ? accountIssue()
                           : null
                       "
@@ -466,16 +466,14 @@
                   data-publication-field="account"
                   ariaLabel="Zielkonto für diesen Entwurf"
                   [error]="
-                    publicationAttempted() || selectedAccount()?.accountBanned
+                    publicationAttempted() && !selectedAccount()?.accountBanned
                       ? accountIssue()
                       : null
                   "
                   [options]="accountOptions()"
                   formControlName="connectionId"
                 />
-                @if (
-                  (publicationAttempted() || selectedAccount()?.accountBanned) && accountIssue()
-                ) {
+                @if (publicationAttempted() && accountIssue()) {
                   <app-button variant="secondary" link="/marketplaces/vinted/accounts"
                     >Vinted-Konten verwalten</app-button
                   >

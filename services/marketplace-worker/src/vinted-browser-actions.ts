@@ -198,7 +198,16 @@ export function vintedBrowserActions(
       },
     ),
     submitListing: afterSessionRenewal(
-      async (accountId, action, snapshot, beforeWrite, authorize, loadPhoto, categoryPath) => {
+      async (
+        accountId,
+        action,
+        snapshot,
+        beforeWrite,
+        authorize,
+        loadPhoto,
+        categoryPath,
+        onSaveUnconfirmed,
+      ) => {
         if (action !== 'publish') return { outcome: 'failed', errorCode: 'unsupported' };
         await authorize();
         const contexts = connection.contexts?.();
@@ -213,6 +222,7 @@ export function vintedBrowserActions(
           authorize,
           loadPhoto,
           categoryPath,
+          { onSaveUnconfirmed },
         );
       },
     ),

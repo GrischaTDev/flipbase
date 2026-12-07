@@ -2,6 +2,10 @@ import { parseVintedTransferSource } from '../../../supabase/functions/_shared/k
 import { isVintedWalletBalance } from './vinted-wallet-balance.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import { parseVintedListingDeleteResult } from './vinted-browser-listing-delete.ts';
+import {
+  parseVintedListingSaveDiagnostic,
+  type VintedListingSaveDiagnostic,
+} from './vinted-browser-listing-save.ts';
 import type { VintedListingPriceUnconfirmedReason } from './vinted-browser-listing-price.ts';
 import { parseVintedWriteRequestShapes } from './vinted-write-request-shape.ts';
 import {
@@ -102,7 +106,7 @@ export type BrowserActionEvent =
       sequence: number;
       stage: 'profile' | 'publications' | 'conversations' | 'sales';
     }
-  | { kind: 'result'; value: unknown }
+  | { kind: 'result'; value: unknown; saveDiagnostic?: VintedListingSaveDiagnostic }
   | {
       kind: 'error';
       code: string;
@@ -233,6 +237,7 @@ export async function executeBrowserAction(
       offset: number,
       asset?: ListingPhotoAsset,
     ) => Promise<unknown>;
+    onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
   },
   beforeWrite?: () => Promise<void>,
 ): Promise<unknown> {
@@ -412,6 +417,7 @@ export async function executeBrowserAction(
           return receiveVintedListingPhoto(original, listing.readPhotoChunk, snapshot.photoOptions);
         },
         parents as number[],
+        listing.onSaveUnconfirmed,
       );
     }
     case 'sendNegotiation': {
@@ -961,6 +967,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     listing?: {
       beforeWrite: () => Promise<void>;
       photoChunk: (imageId: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
+      onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
     },
   ): Promise<unknown> {
     await authorize();
@@ -1042,6 +1049,21 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           sequence += 1;
           continue;
         }
+        if (
+          event.kind === 'result' &&
+          name === 'submitListing' &&
+          event.saveDiagnostic !== undefined
+        ) {
+          // Nur die festen Diagnosefelder übernehmen; ein ungültiger Wert ändert das Ergebnis nicht.
+          const diagnostic = parseVintedListingSaveDiagnostic(event.saveDiagnostic);
+          if (diagnostic) {
+            try {
+              listing?.onSaveUnconfirmed?.(diagnostic);
+            } catch {
+              // Das Protokoll darf das Inseratergebnis nicht verändern.
+            }
+          }
+        }
         // Ein bereits belegtes Ergebnis erteilt keine neue Browserfreigabe.
         if (
           event.kind === 'result' &&
@@ -1075,6 +1097,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       authorize,
       loadPhoto,
       categoryPath,
+      onSaveUnconfirmed,
     ) => {
       let beginReserved = false,
         beginConfirmed = false;
@@ -1099,6 +1122,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
               beginConfirmed = true;
             },
             photoChunk: sender.chunk,
+            ...(onSaveUnconfirmed ? { onSaveUnconfirmed } : {}),
           },
         );
         if (

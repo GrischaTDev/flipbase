@@ -56,6 +56,9 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     authorize: () => Promise<void>,
     loadPhoto: (imageId: string) => Promise<MarketplaceListingPhoto>,
     categoryPath: readonly number[],
+    onSaveUnconfirmed?: (
+      diagnostic: import('./vinted-browser-listing-save.ts').VintedListingSaveDiagnostic,
+    ) => void,
   ): Promise<
     import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').MarketplaceListingResult
   >;

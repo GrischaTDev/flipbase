@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
 import type { ListingPhotoAsset } from './vinted-listing-photo-transfer.ts';
+import type { VintedListingSaveDiagnostic } from './vinted-browser-listing-save.ts';
 import {
   browserActionError,
   browserCommandLimit,
@@ -13,6 +14,7 @@ interface PendingAction {
   id: string;
   sequence: number;
   event?: BrowserActionEvent;
+  saveDiagnostic?: VintedListingSaveDiagnostic;
   acknowledge?: (payload?: unknown) => void;
   reject?: (error: Error) => void;
   changed?: () => void;
@@ -51,13 +53,21 @@ export class BrowserSessionCommands {
           beforeWrite: () => this.pause(pending, 'listing_begin'),
           readPhotoChunk: (imageId, offset, asset) =>
             this.pausePhoto(pending, imageId, offset, asset),
+          onSaveUnconfirmed: (diagnostic) => {
+            pending.saveDiagnostic = diagnostic;
+          },
         },
         () => this.pause(pending, 'before_write'),
       )
         .then((value) => {
           if (Buffer.byteLength(JSON.stringify(value) ?? '') > browserCommandLimit)
             throw new Error('Browserantwort zu groß');
-          this.publish(pending, { kind: 'result', value });
+          // Ältere Controller ignorieren die zusätzliche, datenfreie Diagnose neben dem Ergebnis.
+          this.publish(pending, {
+            kind: 'result',
+            value,
+            ...(pending.saveDiagnostic ? { saveDiagnostic: pending.saveDiagnostic } : {}),
+          });
         })
         .catch((error) => this.publish(pending, browserActionError(error)));
       return { id: pending.id };
