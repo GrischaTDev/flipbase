@@ -4,6 +4,12 @@
 
 Bei der Credit-Reservierung prüft die Datenbank die bestehende Betreiberrolle. Text- und Fotoaktionen werden weiterhin vollständig gebucht. Der Monatsbericht weist das unbegrenzte Kontingent aus. Rollentzug, Kontingentgrenze und Schutz vor Doppelbuchungen sind im SQL-Test erfasst.
 
+## 2026-12-05 - Juna - Grund eines unklaren Vinted-Speicherversuchs protokollieren
+
+Ein neues Schal-Inserat aus „Als Vorlage verwenden“ (Auftrag 98) endete mit „Ergebnis unklar“ und war auf Vinted weder aktiv noch Entwurf. Der Worker hielt nur den Schritt `save_response` fest, nicht ob Vinted keine Antwort, eine Antwort ohne Artikelnummer oder eine Ablehnung geschickt hatte. Die vorhandenen Browserfälle für Neuinserate (Weiterleitung zum Profil, Bestätigung über den Aktiv-Filter) bestehen weiterhin; der echte Grund bei Auftrag 98 bleibt ungeklärt.
+
+Bei jedem unbestätigten Speicherversuch schreibt der Worker jetzt eine feste Zeile `marketplace_listing_save_unconfirmed` mit Auftragsnummer, Prüfschritt, Relist ja/nein, ob der Speicherknopf geklickt wurde, der Art der Speicherantwort (keine, mit/ohne Artikelnummer, abgelehnt, Serverfehler, abgebrochen) samt HTTP-Status, der Art der Zielseite (Profil, Artikel, andere) und der Zahl als ungültig markierter Formularfelder. Adressen, Texte und Kennungen werden nicht protokolliert. Weil der isolierte Browser-Container keine eigenen Logs behält, reist die Diagnose als geprüftes Zusatzfeld neben dem Ergebnis zum Worker; ältere Worker ignorieren es, das Ergebnis selbst bleibt unverändert. Ob Vinted ungültige Felder mit `aria-invalid` markiert, ist am echten Formular noch nicht belegt.
+
 ## 2026-12-07 - Juna - Inserats-Check mit Fortschrittsring und KI-Block über „Preis und Versand“
 
 Im Vinted-Inserateditor gab es bislang keine kompakte Übersicht, welche Pflichtangaben und empfohlenen Verkaufsdetails noch fehlen; außerdem stand die KI-Steuerung lose oberhalb des Formulars statt thematisch gebündelt in der rechten Spalte.
