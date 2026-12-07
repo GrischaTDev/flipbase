@@ -17,6 +17,12 @@ import {
   UncertainForegroundError,
 } from './background-edit.ts';
 import {
+  generateTryonImage,
+  isTryonEditResult,
+  parseTryonEditInput,
+  type TryonEditInput,
+} from './tryon-edit.ts';
+import {
   encodeBase64,
   generateForegroundMask,
   hasPngSignature,
@@ -62,6 +68,11 @@ export interface MaskDependencies {
   editBackground(
     apiKey: string,
     input: BackgroundEditInput,
+    charge: { id: string; userId: string; workspaceId: string; runId?: string },
+  ): Promise<Uint8Array>;
+  generateTryon?(
+    apiKey: string,
+    input: TryonEditInput,
     charge: { id: string; userId: string; workspaceId: string; runId?: string },
   ): Promise<Uint8Array>;
 }
@@ -137,7 +148,8 @@ export function createMaskHandler(deps: MaskDependencies) {
       (action !== undefined &&
         action !== 'replace-background' &&
         action !== 'extract-foreground' &&
-        action !== 'generate-background')
+        action !== 'generate-background' &&
+        action !== 'generate-tryon')
     ) {
       return respond({ error: 'invalid_input' }, 400);
     }
@@ -159,6 +171,53 @@ export function createMaskHandler(deps: MaskDependencies) {
         (action !== 'extract-foreground' && action !== 'generate-background'))
     )
       return respond({ error: 'invalid_input' }, 400);
+    if (action === 'generate-tryon') {
+      const requestId = body?.['requestId'];
+      if (requestId !== undefined && (typeof requestId !== 'string' || !UUID.test(requestId)))
+        return respond({ error: 'invalid_input' }, 400);
+      let tryonInput: TryonEditInput;
+      try {
+        tryonInput = parseTryonEditInput(body!);
+      } catch {
+        return respond({ error: 'invalid_image' }, 400);
+      }
+      const openAiKey = deps.openAiKey();
+      if (!openAiKey || !deps.generateTryon) return respond({ error: 'not_configured' }, 503);
+      try {
+        const bytes = await deps.generateTryon(openAiKey, tryonInput, {
+          id: requestId ?? crypto.randomUUID(),
+          runId,
+          userId,
+          workspaceId,
+        });
+        if (!isTryonEditResult(bytes, tryonInput)) throw new Error('Ungueltiges Ergebnis-PNG.');
+        return respond({
+          imageBase64: encodeBase64(bytes),
+          imageMimeType: 'image/png',
+          cached: false,
+        });
+      } catch (error) {
+        const timedOut =
+          error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+        let errorCode = timedOut ? 'provider_timeout' : 'provider_failed';
+        let status = timedOut ? 504 : 502;
+        if (error instanceof ListingCreditError) {
+          errorCode = error.code;
+          status = error.code === 'credit_limit' ? 429 : 503;
+        } else if (error instanceof OpenAiBackgroundError) {
+          if ([401, 403, 404].includes(error.status)) {
+            errorCode = 'provider_access_denied';
+            status = 503;
+          } else if (error.status === 429) {
+            errorCode = 'provider_rate_limited';
+            status = 429;
+          } else if ([400, 422].includes(error.status)) {
+            errorCode = 'provider_rejected';
+          }
+        }
+        return respond({ error: errorCode }, status);
+      }
+    }
     let inputHash: string;
     let backgroundEdit: BackgroundEditInput | null = null;
     try {
@@ -364,6 +423,20 @@ export function createProductionDependencies(): MaskDependencies {
         charge.runId,
       );
       return generateEditedBackground(key, input, fetch, async (response, usage) => {
+        await recordListingUsage(admin, charge.id, true, response, usage);
+      });
+    },
+    async generateTryon(key, input, charge) {
+      await reserveListingCredits(
+        admin,
+        charge.id,
+        charge.userId,
+        charge.workspaceId,
+        'generate-tryon',
+        OPENAI_BACKGROUND_MODEL,
+        charge.runId,
+      );
+      return generateTryonImage(key, input, fetch, async (response, usage) => {
         await recordListingUsage(admin, charge.id, true, response, usage);
       });
     },

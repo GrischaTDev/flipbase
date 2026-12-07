@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { LucideImage } from '@lucide/angular';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import {
   ChangeDetectionStrategy,
@@ -27,6 +28,8 @@ import { VintedListingJobService } from '../../services/vinted-listing-job.servi
 import {
   vintedListingPhotoDigest,
   vintedListingSourceContent,
+  VintedListingRelistNavigation,
+  VintedListingRelistPlanNavigation,
   VintedListingTemplateNavigation,
   type VintedListingEditorSource,
 } from '../../models/vinted-listing-source';
@@ -142,6 +145,10 @@ const labels = (text: string) =>
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 import { VintedListingAiComponent } from '../vinted-listing-ai/vinted-listing-ai.component';
 import { VintedListingHealthCardComponent } from '../vinted-listing-health-card/vinted-listing-health-card.component';
+import {
+  VintedPhotoStudioComponent,
+  type VintedPhotoStudioTab,
+} from '../vinted-photo-studio/vinted-photo-studio.component';
 import { evaluateVintedListingHealth } from '../../models/vinted-listing-health';
 import type {
   ListingAiInput,
@@ -181,6 +188,7 @@ import {
     VintedListingExtraFieldsComponent,
     VintedListingAiComponent,
     VintedListingHealthCardComponent,
+    VintedPhotoStudioComponent,
     VintedListingPublicationPreviewComponent,
     VintedListingScheduleDialogComponent,
   ],
@@ -249,12 +257,64 @@ export class VintedListingEditorComponent {
   });
   private readonly jobsApi = inject(VintedListingJobService);
   readonly source = input<VintedListingEditorSource | null>(null);
+  private readonly routeRelistSource = signal<VintedListingEditorSource | null>(null);
+  private readonly routePlannedJob = signal<VintedListingJob | null>(null);
+  readonly activeSource = computed(() => this.source() ?? this.routeRelistSource());
+  readonly activePlannedJob = computed(() => this.plannedJob() ?? this.routePlannedJob());
+  readonly routeRelisting = computed(
+    () => !!this.params().get('connectionId') && !!this.params().get('entryId'),
+  );
+  readonly routeEditingPlan = computed(() => !!this.params().get('jobId'));
   readonly closed = output<void>();
   readonly publicationReturned = output<void>();
   readonly relisting = computed(
     () =>
-      this.source()?.mode === 'relist' || !!this.plannedJob() || !!this.draft()?.relistExternalId,
+      this.activeSource()?.mode === 'relist' ||
+      !!this.activePlannedJob() ||
+      !!this.draft()?.relistExternalId ||
+      this.routeRelisting() ||
+      this.routeEditingPlan(),
   );
+  readonly photoStudioIcon = LucideImage;
+  readonly photoStudioOpen = signal(false);
+  readonly photoStudioInitialTab = signal<VintedPhotoStudioTab>('background');
+  readonly pageTitle = computed(() =>
+    this.activePlannedJob() || this.routeEditingPlan()
+      ? 'Geplantes Relisting'
+      : this.relisting()
+        ? 'Artikel relisten'
+        : this.openedSavedDraft()
+          ? 'Entwurf bearbeiten'
+          : 'Inserat erstellen',
+  );
+  readonly pageBackLabel = computed(() =>
+    this.relisting() || this.copyingListing()
+      ? 'Zum Kleiderschrank'
+      : this.copyingSale()
+        ? 'Zu Verkäufen'
+        : 'Zur Entwurfsübersicht',
+  );
+  readonly hasPhotoStudioEdits = computed(
+    () => !isNeutralVintedListingPhotoOptions(this.photoOptions()),
+  );
+  readonly photoStudioReplacedCount = computed(
+    () => Object.keys(this.photoBackgroundReplacements()).length,
+  );
+  readonly relistSummaryItems = computed(() => {
+    const content = this.content();
+    const items: { readonly label: string; readonly value: string }[] = [];
+    if (content.priceCents !== null && content.priceCents > 0) {
+      items.push({
+        label: 'Preis',
+        value: `${(content.priceCents / 100).toFixed(2).replace('.', ',')} €`,
+      });
+    }
+    if (content.brandLabel.trim()) items.push({ label: 'Marke', value: content.brandLabel.trim() });
+    if (content.sizeLabel.trim()) items.push({ label: 'Größe', value: content.sizeLabel.trim() });
+    if (content.conditionLabel.trim())
+      items.push({ label: 'Zustand', value: content.conditionLabel.trim() });
+    return items;
+  });
   readonly photoSize = signal<number | null>(null);
   readonly preparingPhotos = signal(false);
   readonly preparingSource = signal(false);
@@ -266,7 +326,7 @@ export class VintedListingEditorComponent {
   private readonly relistingSubmission = inject(VintedRelistingSubmissionService);
   private readonly photoSources = inject(VintedListingPhotoSourceService);
   readonly photoScope = computed(() => {
-    const entry = this.source()?.entry ?? this.templateEntry();
+    const entry = this.activeSource()?.entry ?? this.templateEntry();
     return entry
       ? { workspaceId: entry.workspaceId, connectionId: entry.connectionId, entryId: entry.id }
       : null;
@@ -405,13 +465,54 @@ export class VintedListingEditorComponent {
     this.selectedPhotoIndex.set(index);
   }
 
+  openPhotoStudio(tab: VintedPhotoStudioTab = 'background'): void {
+    if (
+      !this.images().length ||
+      this.saving() ||
+      this.preparingPhotos() ||
+      this.preparingTemplatePhotos() ||
+      this.publication()
+    )
+      return;
+    this.photoStudioInitialTab.set(tab);
+    this.photoStudioOpen.set(true);
+  }
+
+  addStudioPhoto(file: File): void {
+    const list = this.images();
+    if (list.length >= 20 || this.saving() || this.preparingPhotos()) return;
+    const previewUrl = URL.createObjectURL(file);
+    this.photoUrls.add(previewUrl);
+    const added: ListingImageDraft = {
+      key: crypto.randomUUID(),
+      storagePath: null,
+      file,
+      originalFile: file,
+      fileName: file.name,
+      previewUrl,
+    };
+    this.images.set([...list, added]);
+    this.selectedPhotoIndex.set(list.length);
+    this.markChanged();
+    this.toast.success('Tragebild als zusätzliches Foto hinzugefügt.');
+  }
+
+  closePhotoStudio(): void {
+    if (this.savingBackgroundPhoto()) return;
+    this.photoStudioOpen.set(false);
+    setTimeout(() =>
+      this.host?.nativeElement
+        .querySelector<HTMLElement>('[data-photo-studio-opener] button')
+        ?.focus(),
+    );
+  }
+
   async openBackgroundEditor(): Promise<void> {
     const workspaceId = this.workspaceId();
     const photo = this.selectedPhoto();
     if (
       !workspaceId ||
       !photo ||
-      !this.relisting() ||
       this.saving() ||
       this.preparingPhotos() ||
       this.calmingBackground() ||
@@ -498,7 +599,7 @@ export class VintedListingEditorComponent {
     const generation = this.generation;
     const context = this.loadedContext;
     const active = () => this.current(generation, context) && this.backgroundEditor() === editor;
-    const needsDigest = this.source()?.mode === 'relist';
+    const needsDigest = this.activeSource()?.mode === 'relist';
     this.savingBackgroundPhoto.set(true);
     this.backgroundPhotoError.set(null);
     try {
@@ -919,6 +1020,9 @@ export class VintedListingEditorComponent {
           user.id,
           workspace.id,
           this.params().get('draftId'),
+          this.params().get('connectionId'),
+          this.params().get('entryId'),
+          this.params().get('jobId'),
           this.plannedJob()?.id,
           this.source()?.entry.connectionId,
           this.source()?.entry.id,
@@ -1031,7 +1135,7 @@ export class VintedListingEditorComponent {
     ...this.relistAccountOptions(),
   ]);
   readonly relistingOnDifferentAccount = computed(() => {
-    const source = this.source();
+    const source = this.activeSource();
     const selected = this.selectedAccount();
     return (
       source?.mode === 'relist' && !!selected && selected.connectionId !== source.entry.connectionId
@@ -1082,7 +1186,7 @@ export class VintedListingEditorComponent {
       : null;
   });
   private readonly relistingDiscountItemId = computed(() => {
-    const source = this.source();
+    const source = this.activeSource();
     return source?.mode === 'relist'
       ? (source.entry.externalId ?? undefined)
       : (this.draft()?.relistExternalId ?? undefined);
@@ -1185,7 +1289,7 @@ export class VintedListingEditorComponent {
               : 'Noch kein Entwurf angelegt',
   );
   readonly hasUnsavedChanges = computed(() =>
-    this.plannedJob() ? this.hasPlannedRelistingChanges() : this.dirty(),
+    this.activePlannedJob() ? this.hasPlannedRelistingChanges() : this.dirty(),
   );
   readonly canSave = computed(
     () =>
@@ -1318,6 +1422,7 @@ export class VintedListingEditorComponent {
       accountIssue: this.accountIssue(),
       schema: this.categorySchema(),
       brandAvailable: this.brandAvailable(),
+      relisting: this.relisting(),
     }),
   );
   readonly additionalFieldErrors = computed(() =>
@@ -1419,7 +1524,7 @@ export class VintedListingEditorComponent {
       !this.publication() &&
       !this.backgroundEditor() &&
       !this.loadingBackgroundPhoto() &&
-      (!this.plannedJob() || this.hasPlannedRelistingChanges()) &&
+      (!this.activePlannedJob() || this.hasPlannedRelistingChanges()) &&
       !this.hasVisibleInvalidFavoriteDiscount(),
   );
   private readonly publicationScope = computed(() =>
@@ -1461,7 +1566,7 @@ export class VintedListingEditorComponent {
     effect(() => {
       const photoDisabled = this.saving() || this.imageEditing();
       const accountDisabled =
-        !!this.plannedJob() || this.saving() || this.imageEditing() || this.preparingPhotos();
+        !!this.activePlannedJob() || this.saving() || this.imageEditing() || this.preparingPhotos();
       untracked(() => {
         const controls = [
           { control: this.form.controls.aiPhoto, disabled: photoDisabled },
@@ -1506,7 +1611,7 @@ export class VintedListingEditorComponent {
       );
     });
     effect(() => {
-      const source = this.source();
+      const source = this.activeSource();
       const snapshot = this.store.snapshot();
       if (source?.mode !== 'relist' || !snapshot) return;
       const entry = snapshot.publications.items.find(
@@ -1656,7 +1761,7 @@ export class VintedListingEditorComponent {
       this.preparingPhotos() ||
       this.saving() ||
       this.publication() ||
-      (this.plannedJob() && !this.hasPlannedRelistingChanges())
+      (this.activePlannedJob() && !this.hasPlannedRelistingChanges())
     )
       return;
     this.error.set(null);
@@ -1676,7 +1781,7 @@ export class VintedListingEditorComponent {
             }
           : null,
       );
-      const source = this.source();
+      const source = this.activeSource();
       if (source?.mode === 'relist') {
         if (!this.canStartPublication()) return;
         this.publicationAttempted.set(true);
@@ -1703,6 +1808,9 @@ export class VintedListingEditorComponent {
           Object.keys(currentOptions.photoAdjustments ?? {}).length > 0 ||
           Object.keys(currentOptions.backgroundCalm ?? {}).length > 0 ||
           Object.keys(currentOptions.backgroundReplacements ?? {}).length > 0;
+        const additionalPhotos = this.images()
+          .filter((image) => image.file !== null)
+          .map((image) => image.originalFile ?? image.file!);
         const pending = this.relistingSubmission.start({
           entry: source.entry,
           account: targetAccount,
@@ -1715,18 +1823,24 @@ export class VintedListingEditorComponent {
           ...(currentOptions.backgroundReplacements
             ? { backgroundSourceDigests: Object.fromEntries(this.backgroundSourceDigests) }
             : {}),
+          ...(additionalPhotos.length ? { additionalPhotos } : {}),
           schedule: this.publicationSchedule(),
           delaySeconds: this.relistTiming() === 'delay' ? this.relistMinutes() * 60 : 0,
           requestId: this.requestId,
           favoriteDiscountPercent: this.favoriteDiscountForSave(),
         });
         this.preparingSource.set(true);
-        this.closed.emit();
+        if (this.source()) {
+          this.closed.emit();
+        } else {
+          this.dirty.set(false);
+          void this.router.navigate(['/marketplaces/vinted/listings']);
+        }
         // Fortschritt und Fehler gehören ab jetzt dem appweiten Auftrag, auch nach Destroy.
         await pending.catch(() => undefined);
         return;
       }
-      if (this.plannedJob() && !this.plannedRelistingDraftChanged()) this.dirty.set(false);
+      if (this.activePlannedJob() && !this.plannedRelistingDraftChanged()) this.dirty.set(false);
       await this.openPublication();
     } catch (error) {
       this.error.set(
@@ -1816,6 +1930,9 @@ export class VintedListingEditorComponent {
     const account = this.store
       .connections()
       .find((value) => value.connectionId === draft.connectionId)!;
+    this.photoStudioOpen.set(false);
+    this.routeRelistSource.set(null);
+    this.routePlannedJob.set(null);
     this.publicationAnnouncement.set('');
     this.publication.set({
       scopeKey: this.publicationScope(),
@@ -1899,6 +2016,14 @@ export class VintedListingEditorComponent {
     if (this.source() || this.plannedJob()) {
       this.waitingPlan.set(null);
       this.closed.emit();
+      return;
+    }
+    if (this.routeRelisting() || this.routeEditingPlan()) {
+      this.waitingPlan.set(null);
+      this.plannedRelistingBaseline.set(null);
+      this.dirty.set(false);
+      this.publicationBusy.set(false);
+      void this.router.navigate(['/marketplaces/vinted/listings']);
       return;
     }
     // Der Entwurf bleibt in der Übersicht sichtbar und zeigt dort den Stand, bis Vinted bestätigt.
@@ -2073,8 +2198,8 @@ export class VintedListingEditorComponent {
     const original = this.draft();
     if (
       !original ||
-      this.source() ||
-      this.plannedJob() ||
+      this.activeSource() ||
+      this.activePlannedJob() ||
       this.activeSave ||
       this.saving() ||
       this.imageEditing() ||
@@ -2162,17 +2287,31 @@ export class VintedListingEditorComponent {
   async canLeave(): Promise<boolean> {
     if (this.publicationBusy() || this.publicationIntentLocked()) return false;
     if (this.activeSave) await this.activeSave;
-    return (
+    if (this.routeRelisting()) return true;
+    const confirmed =
       (!this.hasUnsavedChanges() && !this.imageEditing()) ||
       (await this.dialog.frage({
         titel: 'Entwurf verlassen?',
         text: 'Deine letzten Änderungen sind noch nicht gespeichert. Wenn Du die Seite verlässt, gehen diese Eingaben verloren.',
         bestaetigenText: 'Seite verlassen',
         abbrechenText: 'Weiter bearbeiten',
-      }))
-    );
+      }));
+    if (!confirmed) return false;
+    const waiting = this.waitingPlan();
+    if (waiting && !this.plannedJob()) {
+      try {
+        await this.jobsApi.editPlan(waiting, false);
+        this.waitingPlan.set(null);
+      } catch (error) {
+        this.error.set(
+          error instanceof Error ? error.message : 'Die Planung konnte nicht fortgesetzt werden.',
+        );
+        return false;
+      }
+    }
+    return true;
   }
-  /** Das Relist-Modal hat keinen Entwurf; Schließen verwirft die Eingaben ohne Rückfrage. */
+  /** Das Relisting hat keinen gespeicherten Entwurf; Abbrechen verwirft die Eingaben ohne Rückfrage. */
   private async canCloseRelisting(): Promise<boolean> {
     if (this.publicationBusy() || this.publicationIntentLocked()) return false;
     if (this.activeSave) await this.activeSave;
@@ -2199,6 +2338,10 @@ export class VintedListingEditorComponent {
         }
         this.closed.emit();
       }
+      return;
+    }
+    if (this.routeRelisting() || this.routeEditingPlan()) {
+      await this.router.navigate(['/marketplaces/vinted/listings']);
       return;
     }
     await this.router.navigate([
@@ -2280,6 +2423,9 @@ export class VintedListingEditorComponent {
     this.closeBrandSelection();
     this.closeFieldSelection();
     this.closePublication();
+    this.photoStudioOpen.set(false);
+    this.routeRelistSource.set(null);
+    this.routePlannedJob.set(null);
     this.publicationAnnouncement.set('');
     this.publicationSchedule.set(null);
     this.planningPublication.set(false);
@@ -2341,9 +2487,31 @@ export class VintedListingEditorComponent {
       return;
     }
     const workspaceId = this.workspaceId()!;
-    const id = idOverride ?? this.plannedJob()?.draftId ?? this.params().get('draftId');
     try {
-      const plan = this.plannedJob();
+      let plan = this.plannedJob();
+      const routeJobId = this.params().get('jobId');
+      if (!plan && routeJobId) {
+        const navigation = this.templateNavigation;
+        if (
+          navigation instanceof VintedListingRelistPlanNavigation &&
+          navigation.userId === this.auth.currentUser()?.id &&
+          navigation.job.workspaceId === workspaceId &&
+          navigation.job.id === routeJobId
+        ) {
+          plan = navigation.job;
+        } else {
+          const plans = await this.jobsApi.listWorkspaceRelistingPlans(workspaceId);
+          if (!this.current(generation, context)) return;
+          const found = plans.find((candidate) => candidate.job.id === routeJobId);
+          if (!found)
+            throw new Error(
+              'Das geplante Relisting wurde nicht gefunden oder ist bereits abgeschlossen.',
+            );
+          plan = found.job;
+        }
+        this.routePlannedJob.set(plan);
+      }
+      const id = idOverride ?? plan?.draftId ?? this.params().get('draftId');
       if (plan) {
         let paused = this.waitingPlan();
         if (!paused) {
@@ -2369,7 +2537,40 @@ export class VintedListingEditorComponent {
           this.relistScheduleForm.reset();
         }
       }
-      const source = this.source();
+      let source = this.source();
+      const routeConnectionId = this.params().get('connectionId');
+      const routeEntryId = this.params().get('entryId');
+      if (!source && !id && routeConnectionId && routeEntryId) {
+        const account = this.store
+          .connections()
+          .find(
+            (candidate) =>
+              candidate.workspaceId === workspaceId &&
+              candidate.connectionId === routeConnectionId &&
+              candidate.marketplace === 'vinted',
+          );
+        if (!account) throw new Error('Das Vinted-Konto dieses Inserats ist nicht mehr verfügbar.');
+        const matches = (entry: MarketplaceEntry) =>
+          entry.id === routeEntryId &&
+          entry.workspaceId === workspaceId &&
+          entry.connectionId === account.connectionId;
+        const navigation = this.templateNavigation;
+        const fromNavigation =
+          navigation instanceof VintedListingRelistNavigation &&
+          navigation.userId === this.auth.currentUser()?.id &&
+          matches(navigation.entry);
+        const entry = fromNavigation
+          ? navigation.entry
+          : await this.marketplaceApi.readPublication(
+              { workspaceId, connectionId: account.connectionId },
+              routeEntryId,
+            );
+        if (!this.current(generation, context)) return;
+        if (!entry || !matches(entry) || !entry.externalId || entry.publicationState === 'draft')
+          throw new Error('Das Inserat konnte nicht zum Relisten geladen werden.');
+        source = { entry, mode: 'relist' };
+        this.routeRelistSource.set(source);
+      }
       if (!id && this.copyingSale()) {
         const connectionId = this.query().get('connectionId');
         const account = this.store
@@ -2733,13 +2934,13 @@ export class VintedListingEditorComponent {
       let draft = this.draft();
       draft = draft
         ? await this.api.save(draft, content, connectionId, favoriteDiscountPercent)
-        : this.source()?.mode === 'relist'
+        : this.activeSource()?.mode === 'relist'
           ? await this.api.createRelisting(
               workspaceId,
               content,
               connectionId!,
               this.requestId,
-              this.source()!.entry.externalId!,
+              this.activeSource()!.entry.externalId!,
               favoriteDiscountPercent,
             )
           : await this.api.create(

@@ -91,8 +91,8 @@ export class WebPushService {
           userId && workspaceId ? `${userId}:${this.sessionId()}:${workspaceId}` : null;
         this.pwa?.swRegistered();
         untracked(() => {
-          this.generation++;
           if (contextIdentity !== this.contextIdentity) {
+            this.generation++;
             this.contextIdentity = contextIdentity;
             this.preferencesPending = false;
             this.serverSettings.set(null);
@@ -109,6 +109,10 @@ export class WebPushService {
       };
       const storageChanged = (event: StorageEvent) => {
         if (event.key !== null && !event.key.startsWith('flipbase_push_')) return;
+        if (this.isBusy()) {
+          this.refreshRequested = true;
+          return;
+        }
         this.generation++;
         this.deviceStatus.set('checking');
         refresh();
@@ -203,14 +207,15 @@ export class WebPushService {
     this.refreshRequested = false;
     const userId = this.auth?.currentUser()?.id;
     const workspaceId = this.workspace?.currentWorkspace()?.id;
-    if (!userId || !workspaceId) return;
+    const sessionId = this.sessionId();
+    if (!userId || !workspaceId || !sessionId) return;
     const sequence = ++this.generation;
     this.deviceStatus.set('checking');
     try {
       const bindings = this.store.listBindings();
       for (const binding of bindings)
-        if (binding.userId !== userId || binding.sessionId !== this.sessionId())
-          this.store.markForRevoke(binding.userId);
+        if (binding.userId !== userId || binding.sessionId !== sessionId)
+          this.store.markBindingForRevoke(binding.generationId);
       const cleaned = await this.store.flush((generationId, token) =>
         this.api
           ? this.api.revokeBinding(generationId, token)
@@ -271,14 +276,33 @@ export class WebPushService {
             binding.sessionId === this.sessionId() &&
             binding.generationId === settings.binding?.deviceId,
         );
-      if (
-        subscription &&
+      const bindingMatches =
         local?.state === 'active' &&
-        settings.binding?.active &&
-        settings.binding.keyId === settings.keyId &&
+        settings.binding &&
         local.keyId === settings.keyId &&
-        JSON.stringify(local.subscription) === JSON.stringify(this.subscriptionFields(subscription))
-      )
+        settings.binding.keyId === settings.keyId;
+      let active = Boolean(
+        bindingMatches &&
+        settings.binding?.active &&
+        subscription &&
+        this.matchesSubscription(local, subscription),
+      );
+      if (
+        !active &&
+        bindingMatches &&
+        registration?.active &&
+        Notification.permission === 'granted' &&
+        (settings.binding?.active || settings.binding?.subscriptionExpired)
+      ) {
+        active = await this.repairSubscription(local, workspaceId, registration, sequence);
+        if (sequence !== this.generation) return;
+        if (active && settings.binding)
+          this.serverSettings.set({
+            ...settings,
+            binding: { ...settings.binding, active: true, subscriptionExpired: false },
+          });
+      }
+      if (active)
         this.deviceStatus.set(
           this.preferencesPending ||
             !settings.preferences.some((preference) => preference.workspaceId === workspaceId)
@@ -304,6 +328,80 @@ export class WebPushService {
         );
       }
     }
+  }
+
+  private matchesSubscription(
+    binding: WebPushLocalBinding,
+    subscription: PushSubscription,
+  ): boolean {
+    const fields = this.subscriptionFields(subscription);
+    return (
+      fields.endpoint === binding.subscription.endpoint &&
+      fields.auth === binding.subscription.auth &&
+      fields.p256dh === binding.subscription.p256dh
+    );
+  }
+
+  private async repairSubscription(
+    local: WebPushLocalBinding,
+    workspaceId: string,
+    registration: ServiceWorkerRegistration,
+    sequence: number,
+  ): Promise<boolean> {
+    const api = this.api;
+    const store = this.store;
+    if (!api || !store) return false;
+    const current = () =>
+      sequence === this.generation &&
+      this.auth?.currentUser()?.id === local.userId &&
+      this.sessionId() === local.sessionId &&
+      this.workspace?.currentWorkspace()?.id === workspaceId &&
+      store
+        .listBindings()
+        .some((b) => b.generationId === local.generationId && b.state === 'active');
+    return store.runExclusive(async () => {
+      if (!current()) return false;
+      const settings = await api.loadSettings(local.installationId, workspaceId);
+      const binding = settings.binding;
+      if (
+        !current() ||
+        !settings.enabled ||
+        binding?.deviceId !== local.generationId ||
+        (!binding.active && !binding.subscriptionExpired) ||
+        local.keyId !== settings.keyId ||
+        binding.keyId !== settings.keyId ||
+        Notification.permission !== 'granted'
+      )
+        return false;
+      const subscribe = () =>
+        registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: this.applicationServerKey(settings.publicKey),
+        });
+      const renew = (fields: WebPushSubscription) =>
+        api.renewSubscription(local.generationId, local.keyId, local.tokenHash, fields);
+      const existing = await registration.pushManager.getSubscription();
+      if (!current()) return false;
+      const subscription = existing ?? (await subscribe());
+      if (!current()) return false;
+      let fields = this.subscriptionFields(subscription);
+      if ((await renew(fields)) === 'expired') {
+        // Erst die bestätigte abgelaufene Adresse ersetzen. Der Browser kann schon selbst gewechselt haben.
+        if (!current() || !(await subscription.unsubscribe()) || !current()) return false;
+        fields = this.subscriptionFields(await subscribe());
+        if (!current() || (await renew(fields)) !== 'active') return false;
+      }
+      return current() && store.updateSubscription(local.generationId, fields);
+    });
+  }
+
+  private applicationServerKey(publicKey: string): Uint8Array<ArrayBuffer> {
+    const bytes = Uint8Array.from(
+      atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')),
+      (character) => character.charCodeAt(0),
+    );
+    if (bytes.length !== 65) throw new Error('Der öffentliche Push-Schlüssel ist ungültig.');
+    return bytes;
   }
 
   async activateDevice(): Promise<boolean> {
@@ -339,6 +437,7 @@ export class WebPushService {
     this.deviceStatus.set('registering');
     let binding: WebPushLocalBinding | undefined;
     let subscription: PushSubscription | null = null;
+    let createdSubscription: PushSubscription | null = null;
     try {
       const result = await permission;
       if (!sameContext() || sequence !== this.generation) return false;
@@ -466,18 +565,14 @@ export class WebPushService {
         }
         if (!sameUser()) return false;
         if (!subscription) {
-          const bytes = Uint8Array.from(
-            atob(settings.publicKey.replace(/-/g, '+').replace(/_/g, '/')),
-            (character) => character.charCodeAt(0),
-          );
-          if (bytes.length !== 65) throw new Error('Der öffentliche Push-Schlüssel ist ungültig.');
           subscription = await registration.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: bytes,
+            applicationServerKey: this.applicationServerKey(settings.publicKey),
           });
+          createdSubscription = subscription;
         }
         if (!sameUser()) {
-          await subscription.unsubscribe();
+          await createdSubscription?.unsubscribe();
           return false;
         }
         binding =
@@ -489,7 +584,7 @@ export class WebPushService {
             this.subscriptionFields(subscription),
           ));
         if (!sameUser()) {
-          store.markForRevoke(userId);
+          store.markBindingForRevoke(binding.generationId);
           throw new Error('Die Anmeldung hat sich geändert.');
         }
         const {
@@ -507,7 +602,7 @@ export class WebPushService {
           subscription: storedSubscription,
         });
         if (!sameUser()) {
-          store.markForRevoke(userId);
+          store.markBindingForRevoke(binding.generationId);
           return false;
         }
         if (!confirmed.active || !store.confirm(generationId))
@@ -524,7 +619,7 @@ export class WebPushService {
       });
     } catch (reason) {
       if (!binding)
-        await (subscription as PushSubscription | null)?.unsubscribe().catch(() => false);
+        await (createdSubscription as PushSubscription | null)?.unsubscribe().catch(() => false);
       if (sequence === this.generation) {
         this.deviceStatus.set(binding ? 'pending' : 'error');
         this.deviceMessage.set(

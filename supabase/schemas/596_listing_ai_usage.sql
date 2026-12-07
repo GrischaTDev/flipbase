@@ -4,7 +4,7 @@ create table public.listing_ai_usage (
   run_id uuid not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   workspace_id uuid references public.workspaces(id) on delete set null,
-  operation text not null check (operation in ('details', 'rewrite', 'extract-foreground', 'generate-background', 'replace-background')),
+  operation text not null check (operation in ('details', 'rewrite', 'extract-foreground', 'generate-background', 'replace-background', 'generate-tryon')),
   model text not null,
   credits integer not null check (credits >= 0),
   created_at timestamptz not null default now(),
