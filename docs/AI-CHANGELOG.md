@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Vinted-Veröffentlichung: verdeckendes Pop-up neuer Konten schließen
+
+Das erste Inserat des heute angelegten Vinted-Kontos (Auftrag 105) scheiterte nach 28 s mit `provider_unavailable` in der Stufe `brand_open_covered`: Direkt nach der Kategoriewahl fing ein anderes Element den Klick auf die Markenauswahl ab. Der Worker verwarf dabei, welches Element das war. Gemeldet ist, dass Vinted neuen Konten nach der Registrierung ein Werbe-Pop-up („Behalte 100 % deiner Einnahmen …“) zeigt, das im Cloud-Browser niemand wegklickt. Belegt ist das Pop-up als Ursache nicht.
+
+Fängt beim Öffnen eines Auswahlfelds etwas den Klick ab, schließt der Worker jetzt einen sichtbaren Vinted-Dialog außerhalb der Maske über Escape oder dessen eigenen Schließen-Knopf, nie über eine Aktion im Dialog, und öffnet das Feld einmal erneut. Ohne Schließen-Knopf bleibt es beim festen Fehler. Zusätzlich protokolliert `vinted_listing_choice_covered` Tag, Rolle, Test-ID und CSS-Klassen des verdeckenden Elements, ohne Seitentext.
+
+Geprüft: `test/browser/vinted-listing-choices.browser.test.ts` 30/30 (neu: Werbedialog wird geschlossen, Dialog ohne Schließen-Knopf bleibt Fehler, Beschreibung ohne Seitentext). Ein echter Lauf gegen das neue Konto steht nach dem Deployment aus.
+
+## 2026-12-07 - Juna - „Entwurf verwerfen“ statt „Entwurf verlassen“, Weiterbearbeiten als Hauptaktion
+
+Beim Zurückgehen aus dem Vinted-Inserat hieß die Rückfrage „Entwurf verlassen?“, obwohl die Eingaben dabei verworfen werden. Außerdem war die gelbe Hauptaktion rechts das Verwerfen und bekam damit die Aufmerksamkeit; „Weiter bearbeiten“ stand grau links und hatte nur zufällig den Fokus.
+
+Vinted- und eBay-Erstellen fragen jetzt „Entwurf verwerfen?“ mit der Schaltfläche „Entwurf verwerfen“. Alle Rückfragen mit „Weiter bearbeiten“ (Inseratseditoren, Übertragung, Einkauf, Feed-Editor, Seitenwechsel-Wächter, Stammdaten) zeigen das Verwerfen links und „Weiter bearbeiten“ rechts als gelbe, fokussierte Hauptaktion. Der gemeinsame Dialog erhält dafür `keepEditingPrimary`; die Dialogdirektive fokussiert ein mit `data-initial-focus` markiertes Element zuerst. Andere Rückfragen bleiben unverändert.
+
+Geprüft: neuer Komponententest des Bestätigungsdialogs (Reihenfolge, Fokus, Antwort), `npm run preflight` mit Exitcode 0 (u. a. Angular 1719/1719), Feed-Browsertest bei 390 und 1440 px hell/dunkel mit Fokusprüfung auf „Weiter bearbeiten“ und Sichtprüfung der Screenshots.
+
 ## 2026-12-07 - Juna - Vinted-Mediathek (500 MB, WebP) und sofortige KI-Bildvorschau in der Galerie
 
 Um bereits erzeugte KI-Bilder (Hintergründe und Tragebilder) auch bei Abbrüchen oder für spätere Inserate zuverlässig zu bewahren und hochgeladene Artikelfotos vorab sammeln zu können, erhält der Vinted-Bereich eine eigene Mediathek sowie eine direkte Vorschau aktiver KI-Bilder in der Inseratsgalerie.

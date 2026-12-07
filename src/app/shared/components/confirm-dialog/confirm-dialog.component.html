@@ -35,17 +35,29 @@
         </div>
       </div>
       <div class="flex shrink-0 flex-wrap justify-end gap-2 px-5 pt-1 pb-5">
-        @if (!anfrage.nurHinweis) {
-          <app-button variant="secondary" (clicked)="dialog.antworte(false)">
-            {{ anfrage.abbrechenText || 'Abbrechen' }}
+        @if (anfrage.keepEditingPrimary) {
+          <app-button
+            [variant]="anfrage.gefahr ? 'destructive' : 'secondary'"
+            (clicked)="dialog.antworte(true)"
+          >
+            {{ anfrage.bestaetigenText || 'Verwerfen' }}
+          </app-button>
+          <app-button variant="primary" data-initial-focus (clicked)="dialog.antworte(false)">
+            {{ anfrage.abbrechenText || 'Weiter bearbeiten' }}
+          </app-button>
+        } @else {
+          @if (!anfrage.nurHinweis) {
+            <app-button variant="secondary" (clicked)="dialog.antworte(false)">
+              {{ anfrage.abbrechenText || 'Abbrechen' }}
+            </app-button>
+          }
+          <app-button
+            [variant]="anfrage.gefahr ? 'destructive' : 'primary'"
+            (clicked)="dialog.antworte(true)"
+          >
+            {{ anfrage.bestaetigenText || 'Bestätigen' }}
           </app-button>
         }
-        <app-button
-          [variant]="anfrage.gefahr ? 'destructive' : 'primary'"
-          (clicked)="dialog.antworte(true)"
-        >
-          {{ anfrage.bestaetigenText || 'Bestätigen' }}
-        </app-button>
       </div>
     </div>
   </div>
