@@ -1828,7 +1828,7 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
     ]);
 
     // Listenansicht prüft ebenfalls Abblendung, Deaktivierung des Links und Hinweis.
-    fixture.componentInstance.viewMode.set('list');
+    fixture.componentInstance.setViewMode('list');
     fixture.detectChanges();
     const row = element.querySelector('tr[data-listing-row]')!;
     const rowLink = row.querySelector('a')!;

@@ -74,6 +74,7 @@ import { VintedPhotoStatusComponent } from '../vinted-photo-status/vinted-photo-
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import type { FavoriteMessageSettings } from '../../models/vinted-favorite-messages';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-favorite-discount-dialog.component';
 
 @Component({
@@ -104,8 +105,12 @@ import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-f
 })
 export class VintedListingsComponent {
   readonly accountList = createVintedAccountList(() => ({ kind: 'publication' }));
+  private readonly accountView = inject(VintedAccountViewService);
   readonly entryKey = vintedAccountEntryKey;
-  readonly viewMode = signal<'grid' | 'list'>('grid');
+  readonly viewMode = this.accountView.listingsViewMode;
+  setViewMode(mode: 'grid' | 'list'): void {
+    this.accountView.selectListingsViewMode(mode);
+  }
   readonly gridIcon = LucideLayoutGrid;
   readonly listIcon = LucideList;
   readonly priceIcon = LucideBadgeEuro;

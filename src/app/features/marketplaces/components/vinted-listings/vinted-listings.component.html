@@ -40,7 +40,7 @@
           ariaLabel="Rasteransicht"
           title="Rasteransicht"
           [ariaPressed]="viewMode() === 'grid'"
-          (clicked)="viewMode.set('grid')"
+          (clicked)="setViewMode('grid')"
         />
         <app-button
           variant="segment"
@@ -50,7 +50,7 @@
           ariaLabel="Listenansicht"
           title="Listenansicht"
           [ariaPressed]="viewMode() === 'list'"
-          (clicked)="viewMode.set('list')"
+          (clicked)="setViewMode('list')"
         />
       </div>
     </div>
