@@ -335,29 +335,27 @@
           />
 
           <app-card data-photo-studio-opener padding="none">
-            <button
-              type="button"
-              aria-label="KI-Bild erstellen & bearbeiten"
-              aria-describedby="vinted-photo-studio-card-hint"
-              class="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-fb-subtle/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-focus disabled:cursor-not-allowed disabled:opacity-55"
-              [title]="
-                images().length
-                  ? 'Fotos im KI-Fotostudio bearbeiten'
-                  : 'Füge mindestens ein Foto hinzu, um das KI-Fotostudio zu öffnen.'
-              "
-              [disabled]="
-                !images().length || saving() || preparingPhotos() || preparingTemplatePhotos()
-              "
-              (click)="openPhotoStudio()"
+            <div
+              class="group relative flex items-center justify-between gap-3 px-4 py-3.5 transition-colors has-[button:not(:disabled)]:hover:bg-fb-subtle/50 has-[button:disabled]:opacity-55"
             >
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-semibold text-fb-text-primary">
-                  KI-Bild erstellen &amp; bearbeiten
-                </span>
-                <span
-                  id="vinted-photo-studio-card-hint"
-                  class="mt-0.5 block text-xs text-fb-text-secondary"
+              <div class="min-w-0 flex-1">
+                <button
+                  type="button"
+                  aria-describedby="vinted-photo-studio-card-hint"
+                  class="block w-full text-left text-sm font-semibold text-fb-text-primary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-fb-focus disabled:cursor-not-allowed"
+                  [title]="
+                    images().length
+                      ? 'Fotos im KI-Fotostudio bearbeiten'
+                      : 'Füge mindestens ein Foto hinzu, um das KI-Fotostudio zu öffnen.'
+                  "
+                  [disabled]="
+                    !images().length || saving() || preparingPhotos() || preparingTemplatePhotos()
+                  "
+                  (click)="openPhotoStudio()"
                 >
+                  KI-Bild erstellen &amp; bearbeiten
+                </button>
+                <p id="vinted-photo-studio-card-hint" class="mt-0.5 text-xs text-fb-text-secondary">
                   @if (!images().length) {
                     Füge zuerst mindestens ein Foto hinzu
                   } @else if (photoStudioReplacedCount() > 0) {
@@ -372,11 +370,11 @@
                   } @else {
                     Hintergründe, Optik &amp; Tragebilder
                   }
-                </span>
-              </span>
+                </p>
+              </div>
               <span
                 aria-hidden="true"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fb-subtle text-fb-text-primary transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fb-subtle text-fb-text-primary transition-transform group-has-[button:not(:disabled)]:group-hover:translate-x-0.5 motion-reduce:transition-none"
               >
                 <svg viewBox="0 0 16 16" fill="none" class="h-4 w-4">
                   <path
@@ -388,7 +386,7 @@
                   />
                 </svg>
               </span>
-            </button>
+            </div>
           </app-card>
 
           @if (relisting()) {
