@@ -27,12 +27,13 @@ import {
   untracked,
 } from '@angular/core';
 import {
+  LucideEye,
+  LucideEyeOff,
   LucideLayoutGrid,
   LucideList,
   LucideBadgeEuro,
   LucideBadgePercent,
   LucideRotateCcw,
-  LucideCopy,
   LucideEllipsis,
   LucideExternalLink,
   LucidePencil,
@@ -43,7 +44,6 @@ import { ConfirmDialogService } from '../../../../shared/components/confirm-dial
 import { TableActionMenuComponent } from '../../../../shared/components/table-action-menu/table-action-menu.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import {
-  VintedListingRelistNavigation,
   VintedListingRelistPlanNavigation,
   VintedListingTemplateNavigation,
 } from '../../models/vinted-listing-source';
@@ -104,7 +104,17 @@ import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-f
   host: { class: 'relative block min-w-0 w-full max-w-full overflow-hidden' },
 })
 export class VintedListingsComponent {
-  readonly accountList = createVintedAccountList(() => ({ kind: 'publication' }));
+  /** Gesperrte Konten bleiben in „Alle Konten“ ausgeblendet, bis sie eingeblendet werden. */
+  readonly showBannedAccounts = signal(false);
+  readonly hasBannedAccount = computed(() =>
+    this.store
+      .connections()
+      .some((account) => account.accountBanned === true && account.status !== 'disconnected'),
+  );
+  readonly accountList = createVintedAccountList(() => ({
+    kind: 'publication',
+    ...(this.hasBannedAccount() && !this.showBannedAccounts() ? { includeBanned: false } : {}),
+  }));
   private readonly accountView = inject(VintedAccountViewService);
   readonly entryKey = vintedAccountEntryKey;
   readonly viewMode = this.accountView.listingsViewMode;
@@ -112,11 +122,12 @@ export class VintedListingsComponent {
     this.accountView.selectListingsViewMode(mode);
   }
   readonly gridIcon = LucideLayoutGrid;
+  readonly showBannedIcon = LucideEye;
+  readonly hideBannedIcon = LucideEyeOff;
   readonly listIcon = LucideList;
   readonly priceIcon = LucideBadgeEuro;
   readonly favoriteDiscountIcon = LucideBadgePercent;
   readonly relistIcon = LucideRotateCcw;
-  readonly templateIcon = LucideCopy;
   readonly editIcon = LucidePencil;
   readonly deleteIcon = LucideTrash2;
   readonly discardIcon = LucideX;
@@ -235,16 +246,6 @@ export class VintedListingsComponent {
       label: vintedRelistingJobLabel(job, now),
       countdownSeconds: waitMs > 0 && waitMs < 60_000 ? Math.ceil(waitMs / 1000) : undefined,
     };
-  }
-  openRelisting(entry: MarketplaceEntry): void {
-    const userId = this.auth.currentUser()?.id;
-    if (!userId || !this.relistActionVisible(entry) || this.actionsBlocked(entry)) return;
-    void this.router.navigate(
-      ['/marketplaces/vinted/listings/relist', entry.connectionId, entry.id],
-      {
-        info: new VintedListingRelistNavigation(entry, userId),
-      },
-    );
   }
   openTemplate(entry: MarketplaceEntry): void {
     const userId = this.auth.currentUser()?.id;

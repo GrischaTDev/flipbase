@@ -8,6 +8,23 @@ Der Bildentwurf zeigt vier gleich hohe Kontozeilen mit Verbindungsart, Status un
 
 Auf dem Handy sitzen Name und Benutzername neben dem Avatar mit Verbindungszeichen. Status, letzter Abruf und der aufrufbare IP-Kostenhinweis teilen sich eine zweite Zeile. Die Kopfaktionen stehen nebeneinander, die Platzanzeige bleibt zweispaltig. Vier gleich hohe Beispielkonten wurden bei 320, 390 und 1440 Pixeln im Browser geprüft, auf dem Handy einschließlich mindestens 44 Pixel großer Sync-Fläche. Die beiden betroffenen Angular-Komponenten bestanden 84 Tests, die Datenbankprüfungen für Cloud-Einrichtung und Abo 97.
 
+## 2026-12-07 - Juna - „Neu einstellen“ in der vollen Inseratmaske, gesperrte Konten ausblendbar
+
+„Relisten“ und „Als Vorlage verwenden“ taten fast dasselbe, aber Relisten öffnete eine Kurzmaske mit festen „Übernommenen Artikeldetails“. Im Kleiderschrank gibt es jetzt nur noch „Neu einstellen“. Es öffnet immer die volle Maske wie beim Erstellen, vorausgefüllt aus der gespeicherten Lesekopie. Zielkonto und alle Angaben sind änderbar. Im selben, verbundenen Konto ist „Bisheriges Inserat löschen“ vorausgewählt, dazu eine Wartezeit nach dem Löschen. Dann entsteht ein Relist-Entwurf, und der bestehende Auftrag löscht das alte Inserat und stellt neu ein. Ohne Haken oder in einem anderen Konto entsteht ein unabhängiger Entwurf. „Planung bearbeiten“ bleibt in der Kurzmaske. Abwägung: Beim Veröffentlichen wird Vinted nicht mehr erneut gelesen; die Pflichtfeldprüfung der Maske deckt fehlende Angaben ab.
+
+In „Alle Konten“ sind Inserate gesperrter Konten zunächst ausgeblendet. Der Knopf „Gesperrte Konten einblenden/ausblenden“ erscheint nur, wenn ein Konto gesperrt ist. Ein direkt gewähltes gesperrtes Konto zeigt seine Inserate weiter. Wird ein Inserat eines gesperrten Kontos in einem anderen Konto neu eingestellt, wird es als neu eingestellt markiert (`marketplace_reposted_account_entries`) und ausgeblendet. Gelöscht wird nichts. Nach einer Entsperrung synchronisiert der Abgleich das Konto wieder.
+
+Geprüft: pgTAP `marketplace-vinted-combined-lists.test.sql` 25/25 auf einer eigenen lokalen Datenbank mit allen Migrationen, Angular-Tests für Editor, Kleiderschrank und Listenversion 160/160. Diese Browsertests liefen lokal gegen den bestehenden Stack:
+
+- Beschreibungscache;
+- Preisdialog 390 hell;
+- Relist-Editor in vier Varianten;
+- KI-Hintergrund;
+- KI-Textvorschlag;
+- Relist-Auftrag.
+
+Den eBay-Testanbieter ersetzte dabei ein Platzhalter. Eine Sichtprüfung der neuen Maske erfolgte bei 1440 px dunkel und 390 px hell. Ein echter Vinted-Lauf steht aus.
+
 ## 2026-12-07 - Juna - Vinted-Veröffentlichung: verdeckendes Pop-up neuer Konten schließen
 
 Das erste Inserat des heute angelegten Vinted-Kontos (Auftrag 105) scheiterte nach 28 s mit `provider_unavailable` in der Stufe `brand_open_covered`: Direkt nach der Kategoriewahl fing ein anderes Element den Klick auf die Markenauswahl ab. Der Worker verwarf dabei, welches Element das war. Gemeldet ist, dass Vinted neuen Konten nach der Registrierung ein Werbe-Pop-up („Behalte 100 % deiner Einnahmen …“) zeigt, das im Cloud-Browser niemand wegklickt. Belegt ist das Pop-up als Ursache nicht.

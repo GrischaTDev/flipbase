@@ -74,6 +74,54 @@ select throws_ok(
 select throws_ok(
   $$ select public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000012','conversation') $$,
   '42501','Kontozugriff verweigert','Fremder Workspace ist auch ohne Kontoauswahl gesperrt');
+
+-- Gesperrte Konten und aus ihnen neu eingestellte Inserate.
+reset role;
+update public.marketplace_connections set account_banned=true, account_banned_at='2026-12-01T10:00:00Z'
+where id='57300000-0000-4000-8000-000000000022';
+set local role authenticated;
+select is((public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000011','publication')->>'total')::integer,2,
+  'Ohne Angabe zeigt die Gesamtansicht auch gesperrte Konten');
+select is((public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000011','publication',
+  p_include_banned=>false)->>'total')::integer,1,
+  'Gesamtansicht blendet gesperrte Konten auf Wunsch aus');
+select is((public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000011','publication',
+  p_connection_id=>'57300000-0000-4000-8000-000000000022',p_include_banned=>false)->>'total')::integer,1,
+  'Ein gezielt gewähltes gesperrtes Konto zeigt seine Inserate weiter');
+select throws_ok(
+  $$ select public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000011','conversation',
+    public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000011','conversation')->>'nextCursor',
+    p_include_banned=>false) $$,
+  '22023','Ungültiger Vinted-Listenzeiger','Cursor gehört zur gewählten Sperranzeige');
+select throws_ok(
+  $$ select public.marketplace_mark_banned_entry_reposted('57300000-0000-4000-8000-000000000011',
+    '57300000-0000-4000-8000-000000000021',
+    (select id from public.marketplace_account_entries where connection_id='57300000-0000-4000-8000-000000000021'
+      and kind='publication' and external_id='80')) $$,
+  '42501',null,'Inserate nicht gesperrter Konten werden nicht als neu eingestellt markiert');
+select lives_ok(
+  $$ select public.marketplace_mark_banned_entry_reposted('57300000-0000-4000-8000-000000000011',
+    '57300000-0000-4000-8000-000000000022',
+    (select id from public.marketplace_account_entries where connection_id='57300000-0000-4000-8000-000000000022'
+      and kind='publication' and external_id='80')) $$,
+  'Inserat eines gesperrten Kontos lässt sich als neu eingestellt markieren');
+select lives_ok(
+  $$ select public.marketplace_mark_banned_entry_reposted('57300000-0000-4000-8000-000000000011',
+    '57300000-0000-4000-8000-000000000022',
+    (select id from public.marketplace_account_entries where connection_id='57300000-0000-4000-8000-000000000022'
+      and kind='publication' and external_id='80')) $$,
+  'Erneutes Markieren bleibt ohne Fehler');
+select is((public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000011','publication',
+  p_connection_id=>'57300000-0000-4000-8000-000000000022')->>'total')::integer,0,
+  'Neu eingestellte Inserate sind auch im gesperrten Konto ausgeblendet');
+select is((select count(*)::integer from public.marketplace_account_entries
+  where connection_id='57300000-0000-4000-8000-000000000022' and kind='publication' and external_id='80'),1,
+  'Die Lesekopie des neu eingestellten Inserats bleibt erhalten');
+select throws_ok(
+  $$ insert into public.marketplace_reposted_account_entries(workspace_id,connection_id,entry_id)
+    select workspace_id,connection_id,id from public.marketplace_account_entries
+    where connection_id='57300000-0000-4000-8000-000000000021' and kind='publication' $$,
+  '42501',null,'Markierungen entstehen nur über die geprüfte Funktion');
 reset role;
 select * from finish();
 rollback;

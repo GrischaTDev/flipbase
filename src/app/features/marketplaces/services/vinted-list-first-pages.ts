@@ -29,8 +29,15 @@ export function vintedAccountListVersion(
       input.filter ?? 'all',
       input.oldestFirst ?? false,
       connections.map((account) => [account.connectionId, account.externalAccountId]),
+      ...(input.includeBanned === false ? ['without-banned'] : []),
     ]),
-    freshness: JSON.stringify(connections.map((account) => account.lastSyncedAt)),
+    freshness: JSON.stringify(
+      connections.map((account) =>
+        input.includeBanned === false
+          ? [account.lastSyncedAt, account.accountBanned === true, account.status]
+          : account.lastSyncedAt,
+      ),
+    ),
   };
 }
 

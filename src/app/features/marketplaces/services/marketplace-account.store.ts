@@ -1230,6 +1230,15 @@ export class MarketplaceAccountStore {
     return result;
   }
   /** Entfernt die Lesekopie erst nach bestätigter Löschung beim Anbieter. */
+  /** Inserat eines gesperrten Kontos nach „Neu einstellen“ in einem anderen Konto ausblenden. */
+  async markBannedListingReposted(entry: MarketplaceEntry): Promise<void> {
+    await this.api.markBannedEntryReposted(
+      { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
+      entry.id,
+    );
+    this.rememberDeletion(entry.connectionId, entry.id);
+    this.vintedListFirstPages.clear();
+  }
   async deleteListing(connectionId: string, entryId: string): Promise<void> {
     const key = this.contextKey();
     const selection = this.selectionRevision;

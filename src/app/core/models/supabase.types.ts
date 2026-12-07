@@ -6246,6 +6246,45 @@ export type Database = {
           },
         ]
       }
+      marketplace_reposted_account_entries: {
+        Row: {
+          connection_id: string
+          entry_id: string
+          id: number
+          reposted_at: string
+          workspace_id: string
+        }
+        Insert: {
+          connection_id: string
+          entry_id: string
+          id?: never
+          reposted_at?: string
+          workspace_id: string
+        }
+        Update: {
+          connection_id?: string
+          entry_id?: string
+          id?: never
+          reposted_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_reposted_account__workspace_id_connection_id_e_fkey"
+            columns: ["workspace_id", "connection_id", "entry_id"]
+            isOneToOne: true
+            referencedRelation: "marketplace_account_entries"
+            referencedColumns: ["workspace_id", "connection_id", "id"]
+          },
+          {
+            foreignKeyName: "marketplace_reposted_account__workspace_id_connection_id_e_fkey"
+            columns: ["workspace_id", "connection_id", "entry_id"]
+            isOneToOne: true
+            referencedRelation: "marketplace_visible_account_entries"
+            referencedColumns: ["workspace_id", "connection_id", "id"]
+          },
+        ]
+      }
       marketplace_shipping_labels: {
         Row: {
           byte_size: number
@@ -13969,6 +14008,14 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: undefined
       }
+      marketplace_mark_banned_entry_reposted: {
+        Args: {
+          p_connection_id: string
+          p_entry_id: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       marketplace_mark_conversation_read: {
         Args: {
           p_connection_id: string
@@ -14274,6 +14321,7 @@ export type Database = {
           p_cursor?: string
           p_entry_id?: string
           p_filter?: string
+          p_include_banned?: boolean
           p_kind: string
           p_oldest_first?: boolean
           p_query?: string

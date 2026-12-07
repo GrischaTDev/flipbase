@@ -361,6 +361,7 @@ function setup(
           snapshot,
           readListingContent,
           cachedListingDescription: vi.fn().mockReturnValue(null),
+          markBannedListingReposted: vi.fn().mockResolvedValue(undefined),
         },
       },
       {
@@ -829,6 +830,107 @@ it('befüllt die Erstellseite aus der Lesekopie und übernimmt das Foto erst bei
   expect(f.component.images()[0]).toMatchObject({ key: '2', storagePath: 'workspace-a/1/2.jpg' });
   expect(f.component.error()).toBeNull();
   expect(f.component.hasUnsavedChanges()).toBe(false);
+});
+
+function activeTemplate() {
+  return {
+    ...localRelisting().entry,
+    publicationState: 'active' as const,
+    listingContent: listingCurrentContentFixture().content,
+  };
+}
+
+function acceptUploads(f: ReturnType<typeof setup>) {
+  vi.mocked(f.imageApi.upload).mockImplementation(async (draft) => draft);
+}
+
+it('stellt im selben Konto neu ein und löscht das bisherige Inserat standardmäßig', async () => {
+  const entry = activeTemplate();
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
+  await settle();
+  acceptUploads(f);
+  expect(f.component.pageTitle()).toBe('Inserat neu einstellen');
+  expect(f.component.canReplaceOriginal()).toBe(true);
+  expect(f.component.replacesOriginal()).toBe(true);
+  f.component.repostDelayMinutes.set(2);
+  expect(f.component.relistDelaySeconds()).toBe(120);
+  await f.component.save();
+  const createRelisting = TestBed.inject(VintedListingDraftService).createRelisting;
+  expect(createRelisting).toHaveBeenCalledWith(
+    'workspace-a',
+    expect.anything(),
+    'account-a',
+    expect.any(String),
+    entry.externalId,
+    undefined,
+  );
+  expect(f.create).not.toHaveBeenCalled();
+  f.component.deleteOriginal.set(false);
+  expect(f.component.replacesOriginal()).toBe(true);
+});
+
+it('legt ohne Löschen des bisherigen Inserats einen unabhängigen Entwurf an', async () => {
+  const entry = activeTemplate();
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
+  await settle();
+  acceptUploads(f);
+  f.component.deleteOriginal.set(false);
+  expect(f.component.replacesOriginal()).toBe(false);
+  expect(f.component.relistDelaySeconds()).toBe(0);
+  await f.component.save();
+  expect(f.create).toHaveBeenCalled();
+  expect(TestBed.inject(VintedListingDraftService).createRelisting).not.toHaveBeenCalled();
+});
+
+it('bietet in einem anderen Konto kein Löschen an und legt einen neuen Entwurf an', async () => {
+  const entry = activeTemplate();
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
+  f.connections.set([account, { ...account, connectionId: 'account-b' }]);
+  await settle();
+  acceptUploads(f);
+  f.component.form.controls.connectionId.setValue('account-b');
+  await settle();
+  expect(f.component.canReplaceOriginal()).toBe(false);
+  expect(f.component.replacesOriginal()).toBe(false);
+  await f.component.save();
+  expect(f.create).toHaveBeenCalledWith(
+    'workspace-a',
+    expect.anything(),
+    'account-b',
+    expect.any(String),
+    undefined,
+    undefined,
+  );
+  expect(TestBed.inject(VintedListingDraftService).createRelisting).not.toHaveBeenCalled();
+});
+
+it('blendet das Inserat eines gesperrten Kontos nach dem Neu-Einstellen in einem anderen Konto aus', async () => {
+  const entry = activeTemplate();
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
+  const bannedAccount = { ...account, accountBanned: true };
+  f.connections.set([bannedAccount, { ...account, connectionId: 'account-b' }]);
+  await settle();
+  await publicationInput(f);
+  f.component.form.controls.connectionId.setValue('account-b');
+  await settle();
+  expect(f.component.canReplaceOriginal()).toBe(false);
+  await f.component.openPublication();
+  expect(f.component.publication()?.draft.connectionId).toBe('account-b');
+  f.component.publicationAccepted({
+    ...queuedJob(f.component.draft()!.revision),
+    connectionId: 'account-b',
+  });
+  expect(TestBed.inject(MarketplaceAccountStore).markBannedListingReposted).toHaveBeenCalledWith(
+    entry,
+  );
 });
 
 it('liefert beim Neuladen die Vorlage aus dem gespeicherten Inserat ohne Anbieterabruf', async () => {

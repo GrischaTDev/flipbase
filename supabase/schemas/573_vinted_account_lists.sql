@@ -7,7 +7,8 @@ create or replace function public.marketplace_read_vinted_list(
   p_filter text default 'all',
   p_oldest_first boolean default false,
   p_connection_id uuid default null,
-  p_entry_id uuid default null
+  p_entry_id uuid default null,
+  p_include_banned boolean default true
 )
 returns jsonb
 language plpgsql
@@ -30,6 +31,7 @@ begin
     or p_filter is null or p_filter not in ('all', 'unread', 'questions', 'negotiating', 'sold', 'system')
     or (p_kind <> 'conversation' and p_filter <> 'all')
     or p_oldest_first is null
+    or p_include_banned is null
     or length(v_query) > 160
     or (p_entry_id is not null and (p_connection_id is null or p_cursor is not null)) then
     raise exception 'Ungültige Vinted-Liste' using errcode = '22023';
@@ -44,7 +46,7 @@ begin
   v_scope := jsonb_build_array(p_workspace_id, p_kind, v_query, p_filter, p_oldest_first, p_connection_id,
     (select jsonb_agg(c.id order by c.id) from public.marketplace_connections c
      where c.workspace_id=p_workspace_id and c.marketplace='vinted'
-       and (p_connection_id is null or c.id=p_connection_id)));
+       and (p_connection_id is null or c.id=p_connection_id)), p_include_banned);
   if p_cursor is not null then
     if length(p_cursor) > 1200 then
       raise exception 'Ungültiger Vinted-Listenzeiger' using errcode = '22023';
@@ -74,6 +76,9 @@ begin
       and c.marketplace='vinted'
     where e.parent_id is null
       and (p_connection_id is null or e.connection_id=p_connection_id)
+      -- Gesperrte Konten blendet nur die Gesamtansicht auf Wunsch aus; ein gewähltes Konto zeigt alles.
+      and (p_include_banned or p_connection_id is not null
+        or not (c.account_banned and c.status<>'disconnected'))
       and (p_entry_id is null or e.id=p_entry_id)
       and (p_kind <> 'sale' or e.body->>'saleState' is distinct from 'relisted')
       and (v_query = '' or strpos(lower(concat_ws(' ',e.body->>'title',
@@ -145,8 +150,8 @@ begin
   return v_result;
 end;
 $$;
-revoke all on function public.marketplace_read_vinted_list(uuid,text,text,text,text,boolean,uuid,uuid) from public, anon;
-grant execute on function public.marketplace_read_vinted_list(uuid,text,text,text,text,boolean,uuid,uuid) to authenticated;
+revoke all on function public.marketplace_read_vinted_list(uuid,text,text,text,text,boolean,uuid,uuid,boolean) from public, anon;
+grant execute on function public.marketplace_read_vinted_list(uuid,text,text,text,text,boolean,uuid,uuid,boolean) to authenticated;
 
 -- Reine Leseansicht. Die kontospezifische Wiederaufnahme alter Aufträge bleibt im Einzelkonto-Ablauf.
 create or replace function public.marketplace_read_vinted_relisting_plans(p_workspace_id uuid)

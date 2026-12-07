@@ -17,6 +17,8 @@ export interface VintedAccountListRequest {
   readonly oldestFirst?: boolean;
   readonly connectionId?: string;
   readonly entryId?: string;
+  /** Nur für die Gesamtansicht: Inserate gesperrter Konten mitladen. */
+  readonly includeBanned?: boolean;
 }
 
 export interface VintedAccountListPage extends MarketplacePage<MarketplaceEntry> {

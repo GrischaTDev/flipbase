@@ -329,7 +329,7 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
   );
   assert.ok(selected.some(([, title]) => title.includes('Bildfehlerrahmen')));
   for (const title of [
-    'übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlichung',
+    'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung',
     'schließt nur den KI-Verbrauch und erhält die Eingabe (dark)',
     'schließt nur den KI-Verbrauch und erhält die Eingabe (light)',
     'Relisting übernimmt Karte und Alter vor genau einem Erfolgstoast',
@@ -674,7 +674,7 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 89);
   for (const useCase of [
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
-    'übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlichung',
+    'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung',
   ]) {
     assert.equal(
       complete.selected.filter(([, title]) => title.includes(useCase)).length,

@@ -33,6 +33,7 @@ import {
   type VintedListingEditorSource,
 } from '../../models/vinted-listing-source';
 import { VintedRelistingSubmissionService } from '../../services/vinted-relisting-submission.service';
+import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import {
   VintedPhotoBackgroundMaskService,
@@ -273,13 +274,53 @@ export class VintedListingEditorComponent {
   readonly routeEditingPlan = computed(() => !!this.params().get('jobId'));
   readonly closed = output<void>();
   readonly publicationReturned = output<void>();
+  /**
+   * Die kompakte Relisten-Maske (nur Texte und Fotostudio). „Neu einstellen“ aus dem
+   * Kleiderschrank nutzt dagegen immer die volle Maske, auch wenn sein Entwurf das
+   * bisherige Inserat ersetzt.
+   */
   readonly relisting = computed(
     () =>
-      this.activeSource()?.mode === 'relist' ||
-      !!this.activePlannedJob() ||
-      !!this.draft()?.relistExternalId ||
-      this.routeRelisting() ||
-      this.routeEditingPlan(),
+      !this.copyingListing() &&
+      (this.activeSource()?.mode === 'relist' ||
+        !!this.activePlannedJob() ||
+        !!this.draft()?.relistExternalId ||
+        this.routeRelisting() ||
+        this.routeEditingPlan()),
+  );
+  /** Beim Neu-Einstellen auf demselben Konto wird das bisherige Inserat standardmäßig gelöscht. */
+  readonly deleteOriginal = signal(true);
+  readonly repostDelayMinutes = signal(0);
+  readonly repostDelayOptions = [0, 1, 2, 3, 5, 10].map((value) => ({
+    value,
+    label: value === 0 ? 'Sofort' : `${value} Min.`,
+  }));
+  readonly canReplaceOriginal = computed(() => {
+    const entry = this.templateEntry();
+    const account = this.selectedAccount();
+    return (
+      this.copyingListing() &&
+      !!entry?.externalId &&
+      entry.publicationState === 'active' &&
+      account?.connectionId === entry.connectionId &&
+      account.status === 'connected' &&
+      !account.accountBanned
+    );
+  });
+  /** Ein bereits gespeicherter Entwurf legt fest, ob er das bisherige Inserat ersetzt. */
+  readonly replacesOriginal = computed(() => {
+    const draft = this.draft();
+    if (draft && this.copyingListing()) return !!draft.relistExternalId;
+    return this.canReplaceOriginal() && this.deleteOriginal();
+  });
+  readonly relistDelaySeconds = computed(() =>
+    this.relisting()
+      ? this.relistTiming() === 'delay'
+        ? this.relistMinutes() * 60
+        : 0
+      : this.replacesOriginal()
+        ? this.repostDelayMinutes() * 60
+        : 0,
   );
   readonly photoStudioOpen = signal(false);
   readonly photoStudioInitialTab = signal<VintedPhotoStudioTab>('background');
@@ -301,9 +342,11 @@ export class VintedListingEditorComponent {
       ? 'Geplantes Relisting'
       : this.relisting()
         ? 'Artikel relisten'
-        : this.openedSavedDraft()
-          ? 'Entwurf bearbeiten'
-          : 'Inserat erstellen',
+        : this.copyingListing()
+          ? 'Inserat neu einstellen'
+          : this.openedSavedDraft()
+            ? 'Entwurf bearbeiten'
+            : 'Inserat erstellen',
   );
   readonly pageBackLabel = computed(() =>
     this.relisting() || this.copyingListing()
@@ -1052,6 +1095,7 @@ export class VintedListingEditorComponent {
   private readonly photoUrls = new Set<string>();
   readonly store = inject(MarketplaceAccountStore);
   private readonly auth = inject(AuthService);
+  private readonly operations = inject(VintedListingOperationStore);
   private readonly workspace = inject(WorkspaceService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -2106,7 +2150,25 @@ export class VintedListingEditorComponent {
       this.closed.emit();
       return;
     }
-    if (this.routeRelisting() || this.routeEditingPlan()) {
+    if (this.routeRelisting() || this.routeEditingPlan() || this.copyingListing()) {
+      const entry = this.templateEntry();
+      const userId = this.auth.currentUser()?.id;
+      if (this.copyingListing() && entry && userId && job.relistExternalId) {
+        try {
+          // Der Kleiderschrank zeigt den Artikel bis zur Bestätigung als „wird neu eingestellt“.
+          this.operations.acceptRelisting(entry, job, opened.draft, userId);
+        } catch {
+          // Die Auftragsübersicht zeigt den Stand auch ohne Kleiderschrank-Markierung.
+        }
+      }
+      if (this.copyingListing() && entry && entry.connectionId !== job.connectionId) {
+        const source = this.store
+          .connections()
+          .find((account) => account.connectionId === entry.connectionId);
+        // Aus gesperrten Konten neu eingestellte Inserate verschwinden aus dem Kleiderschrank.
+        if (source?.accountBanned === true)
+          void this.store.markBannedListingReposted(entry).catch(() => undefined);
+      }
       this.waitingPlan.set(null);
       this.plannedRelistingBaseline.set(null);
       this.dirty.set(false);
@@ -3042,13 +3104,13 @@ export class VintedListingEditorComponent {
       let draft = this.draft();
       draft = draft
         ? await this.api.save(draft, content, connectionId, favoriteDiscountPercent)
-        : this.activeSource()?.mode === 'relist'
+        : this.activeSource()?.mode === 'relist' || this.replacesOriginal()
           ? await this.api.createRelisting(
               workspaceId,
               content,
               connectionId!,
               this.requestId,
-              this.activeSource()!.entry.externalId!,
+              (this.activeSource()?.entry ?? this.templateEntry())!.externalId!,
               favoriteDiscountPercent,
             )
           : await this.api.create(
