@@ -9,6 +9,10 @@ Beim Live-Test im Vinted-Editor fielen drei Punkte auf: Die beiden KI-Buttons ob
 - **Verifizierter Fallback bei der automatischen Hintergrund-Zuordnung (`automatic-relist-photo-fallback.ts`, `automatic-relist-photo-composite.worker.ts`):** Scheitert der strenge GrabCut-/ORB-Primärpfad an stark gemusterten Hintergründen, glatten Stoffen ohne genügend ORB-Keypoints oder Randkontakt, greift ein geprüfter Ausweichpfad mit texturunabhängiger Translationsschätzung, Vordergrund-Farb-/Quadranten-/Block-Konsistenzprüfung und Masken-Überdeckung auf Basis der registrierten OpenAI-Freistellung. Übermalte oder stark verschobene Artikelteile werden weiterhin sicher abgewiesen.
 - **Prüfungen:** Neue OpenCV-Tests (`automatic-relist-photo-fallback.spec.ts`), aktualisierte Angular-Tests (`vinted-listing-editor`, `relist-photo-background-editor`, `vinted-listing-ai`, `vinted-listing-health-card`), Prettier-Formatierung und lokaler `npm run preflight`.
 
+## 2026-12-07 - Juna - Push-Abos bei Adresswechseln auf Android erneuern
+
+Nach einer vom Anbieter abgelehnten Geräteadresse fehlte ein aktives Zustellziel. Der Service Worker meldet einen vom Browser ausgelösten Adresswechsel auch bei geschlossener App. Bei vorübergehenden Verbindungsfehlern puffert er die Erneuerung. Bereits aktivierte Geräte gleichen ihr Abo zusätzlich beim App-Start und bei der Rückkehr ab. Die Datenbank behält die gewählten Kategorien und stellt noch gültige Aufträge nach der Erneuerung wieder zu. Ein Sitzungsentzug oder bewusster Widerruf bleibt wirksam. Der Linux-Browsertest prüft eine Bestellung bei wartendem Update und eine Nachricht nach dem Versionswechsel bei geschlossenem App-Fenster, auch mit emuliertem Android.
+
 ## 2026-12-07 - Juna - KI-Tragebilder und wiederverwendbare Tragebild-Vorlagen im KI-Fotostudio
 
 Zusätzlich zu Optik/Zuschnitt und KI-Hintergrundtausch sollen Verkäufer im KI-Fotostudio realistische Tragebilder für ihre Artikel erstellen und einmal angelegte Tragebild-Szenen (z. B. Regenmantel draußen mit austauschbarem Schal) als Vorlage für weitere Artikel wiederverwenden können.
