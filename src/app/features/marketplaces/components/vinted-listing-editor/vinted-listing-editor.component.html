@@ -48,6 +48,7 @@
     (backgroundCalmWheel)="onBackgroundCalmWheel($event)"
     (backgroundCalmSliderReset)="resetBackgroundCalmSlider()"
     (backgroundCalmRemoved)="removeBackgroundCalm()"
+    (photoAdded)="addStudioPhoto($event)"
   />
 } @else if (modalActions()) {
   <ng-container [ngTemplateOutlet]="feedback" />

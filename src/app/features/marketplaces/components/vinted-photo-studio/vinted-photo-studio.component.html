@@ -14,7 +14,7 @@
       <div
         role="tablist"
         aria-label="Bereiche im KI-Fotostudio"
-        class="grid grid-cols-2 gap-1 rounded-lg bg-fb-well p-1"
+        class="grid grid-cols-3 gap-1 rounded-lg bg-fb-well p-1"
       >
         <button
           type="button"
@@ -23,7 +23,7 @@
           aria-controls="vinted-photo-studio-panel-background"
           [attr.aria-selected]="activeTab() === 'background'"
           (click)="selectTab('background')"
-          class="flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
+          class="flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
           [class]="
             activeTab() === 'background'
               ? 'bg-fb-surface text-fb-text-primary shadow-sm'
@@ -39,7 +39,7 @@
           aria-controls="vinted-photo-studio-panel-adjust"
           [attr.aria-selected]="activeTab() === 'adjust'"
           (click)="selectTab('adjust')"
-          class="flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
+          class="flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
           [class]="
             activeTab() === 'adjust'
               ? 'bg-fb-surface text-fb-text-primary shadow-sm'
@@ -47,6 +47,22 @@
           "
         >
           <span>Optik &amp; Zuschnitt</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="vinted-photo-studio-tab-tryon"
+          aria-controls="vinted-photo-studio-panel-tryon"
+          [attr.aria-selected]="activeTab() === 'tryon'"
+          (click)="selectTab('tryon')"
+          class="flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
+          [class]="
+            activeTab() === 'tryon'
+              ? 'bg-fb-surface text-fb-text-primary shadow-sm'
+              : 'text-fb-text-secondary hover:text-fb-text-primary'
+          "
+        >
+          <span>Tragebilder (KI)</span>
         </button>
       </div>
 
@@ -164,7 +180,7 @@
             </div>
           </app-card>
         </div>
-      } @else {
+      } @else if (activeTab() === 'adjust') {
         <div
           role="tabpanel"
           id="vinted-photo-studio-panel-adjust"
@@ -290,6 +306,23 @@
               </div>
             </div>
           </app-card>
+        </div>
+      } @else {
+        <div
+          role="tabpanel"
+          id="vinted-photo-studio-panel-tryon"
+          aria-labelledby="vinted-photo-studio-tab-tryon"
+          class="space-y-4"
+        >
+          <app-vinted-photo-studio-tryon
+            [workspaceId]="workspaceId()"
+            [selectedPhoto]="selectedPhoto()"
+            [selectedPhotoIndex]="selectedPhotoIndex()"
+            [photoCount]="images().length"
+            [photoScope]="photoScope()"
+            [busy]="busy()"
+            (photoAdded)="photoAdded.emit($event)"
+          />
         </div>
       }
     </div>

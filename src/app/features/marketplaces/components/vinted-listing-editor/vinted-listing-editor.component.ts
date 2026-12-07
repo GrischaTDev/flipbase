@@ -478,6 +478,25 @@ export class VintedListingEditorComponent {
     this.photoStudioOpen.set(true);
   }
 
+  addStudioPhoto(file: File): void {
+    const list = this.images();
+    if (list.length >= 20 || this.saving() || this.preparingPhotos()) return;
+    const previewUrl = URL.createObjectURL(file);
+    this.photoUrls.add(previewUrl);
+    const added: ListingImageDraft = {
+      key: crypto.randomUUID(),
+      storagePath: null,
+      file,
+      originalFile: file,
+      fileName: file.name,
+      previewUrl,
+    };
+    this.images.set([...list, added]);
+    this.selectedPhotoIndex.set(list.length);
+    this.markChanged();
+    this.toast.success('Tragebild als zusätzliches Foto hinzugefügt.');
+  }
+
   closePhotoStudio(): void {
     if (this.savingBackgroundPhoto()) return;
     this.photoStudioOpen.set(false);
@@ -1789,6 +1808,9 @@ export class VintedListingEditorComponent {
           Object.keys(currentOptions.photoAdjustments ?? {}).length > 0 ||
           Object.keys(currentOptions.backgroundCalm ?? {}).length > 0 ||
           Object.keys(currentOptions.backgroundReplacements ?? {}).length > 0;
+        const additionalPhotos = this.images()
+          .filter((image) => image.file !== null)
+          .map((image) => image.originalFile ?? image.file!);
         const pending = this.relistingSubmission.start({
           entry: source.entry,
           account: targetAccount,
@@ -1801,6 +1823,7 @@ export class VintedListingEditorComponent {
           ...(currentOptions.backgroundReplacements
             ? { backgroundSourceDigests: Object.fromEntries(this.backgroundSourceDigests) }
             : {}),
+          ...(additionalPhotos.length ? { additionalPhotos } : {}),
           schedule: this.publicationSchedule(),
           delaySeconds: this.relistTiming() === 'delay' ? this.relistMinutes() * 60 : 0,
           requestId: this.requestId,
