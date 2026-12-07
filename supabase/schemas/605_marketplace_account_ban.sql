@@ -1011,3 +1011,37 @@ begin
 end $$;
 revoke all on function public.ai_connection_context() from public,authenticated,service_role;
 grant execute on function public.ai_connection_context() to anon;
+
+-- „Neu einstellen“ aus einem gesperrten Konto: Quellinserat ausblenden, Lesekopie behalten.
+create or replace function public.marketplace_mark_banned_entry_reposted(
+  p_workspace_id uuid,
+  p_connection_id uuid,
+  p_entry_id uuid
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.marketplace_can_manage(p_workspace_id) then
+    raise exception 'Kontozugriff verweigert' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.marketplace_account_entries e
+    join public.marketplace_connections c on c.workspace_id = e.workspace_id and c.id = e.connection_id
+      and c.marketplace = 'vinted' and c.account_banned
+    where e.workspace_id = p_workspace_id and e.connection_id = p_connection_id
+      and e.id = p_entry_id and e.kind = 'publication'
+  ) then
+    raise exception 'Nur Inserate gesperrter Konten können als neu eingestellt markiert werden' using errcode = '42501';
+  end if;
+  insert into public.marketplace_reposted_account_entries (workspace_id, connection_id, entry_id)
+  values (p_workspace_id, p_connection_id, p_entry_id)
+  on conflict (workspace_id, connection_id, entry_id) do nothing;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+revoke all on function public.marketplace_mark_banned_entry_reposted(uuid,uuid,uuid) from public, anon;
+grant execute on function public.marketplace_mark_banned_entry_reposted(uuid,uuid,uuid) to authenticated;

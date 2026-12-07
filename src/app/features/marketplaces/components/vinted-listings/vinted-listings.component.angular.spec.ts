@@ -223,7 +223,7 @@ it('öffnet die Vorlage eines anderen Kontos aus Alle Konten, ohne zuerst die Ko
   expect(store.selectedConnection()).toBe(accountA);
 });
 
-it('navigiert beim Relisten eines Artikels auf die Vollseiten-Relist-Route', () => {
+it('öffnet „Neu einstellen“ immer in der vollen Inseratmaske mit dem Artikel als Vorlage', () => {
   const { component, navigate, store } = setup('');
   const entry = parseMarketplacePage(
     {
@@ -245,14 +245,16 @@ it('navigiert beim Relisten eines Artikels auf die Vollseiten-Relist-Route', () 
   TestBed.inject(VintedAccountViewService).selectAccountView(true);
   TestBed.tick();
 
-  component.openRelisting(entry);
+  component.openTemplate(entry);
 
-  expect(navigate).toHaveBeenCalledExactlyOnceWith(
-    ['/marketplaces/vinted/listings/relist', accountB.connectionId, entry.id],
-    {
-      info: expect.objectContaining({ entry, userId: 'price-user' }),
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(['/marketplaces/vinted/listings/new'], {
+    queryParams: {
+      workspaceId: entry.workspaceId,
+      connectionId: accountB.connectionId,
+      templateListingId: entry.id,
     },
-  );
+    info: expect.objectContaining({ entry, userId: 'price-user' }),
+  });
   expect(store.selectedConnection()).toBe(accountA);
 });
 
@@ -1111,7 +1113,6 @@ it('sperrt die angenommene Übergabe schon vor dem nächsten Component-Takt gege
   );
   expect(component.plans.plans()).toEqual([]);
   expect(component.actionsBlocked(entry)).toBe(true);
-  component.openRelisting(entry);
   component.openTemplate(entry);
   component.changePrice(entry, new MouseEvent('click'));
   expect(navigate).not.toHaveBeenCalled();
@@ -1151,7 +1152,6 @@ it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Aus
   expect(component.priceActionVisible(source)).toBe(true);
   expect(component.canCreateFrom(source)).toBe(false);
   expect(component.tableRows()[1]?.running).toBe(true);
-  component.openRelisting(source);
   component.openTemplate(source);
   component.changePrice(source, new MouseEvent('click'));
   expect(navigate).not.toHaveBeenCalled();
@@ -1579,6 +1579,35 @@ it('zeigt in Alle Konten den gemerkten Kleiderschrank auch nach neuem Sync sofor
   }
 });
 
+it('filtert in Alle Konten nur dann nach gesperrten Konten, wenn eines gesperrt ist', async () => {
+  const { component, store, readVintedList } = setup('');
+  const view = TestBed.inject(VintedAccountViewService);
+  readVintedList.mockResolvedValue({ items: [], total: 0, nextCursor: null, filterCounts: {} });
+  store.connections.set([accountA, accountB]);
+  try {
+    view.selectAccountView(true);
+    await settlePlans();
+    expect(component.hasBannedAccount()).toBe(false);
+    expect(readVintedList.mock.lastCall?.[0]).not.toHaveProperty('includeBanned');
+
+    store.connections.set([accountA, { ...accountB, accountBanned: true }]);
+    await settlePlans();
+    expect(component.hasBannedAccount()).toBe(true);
+    expect(readVintedList.mock.lastCall?.[0]).toMatchObject({ includeBanned: false });
+
+    // Eingeblendet lädt die Gesamtansicht wieder alle Konten.
+    component.showBannedAccounts.set(true);
+    await settlePlans();
+    expect(readVintedList.mock.lastCall?.[0]).not.toHaveProperty('includeBanned');
+
+    // Ein getrenntes Konto gilt nicht mehr als gesperrt.
+    store.connections.set([accountA, { ...accountB, accountBanned: true, status: 'disconnected' }]);
+    expect(component.hasBannedAccount()).toBe(false);
+  } finally {
+    view.selectAccountView(false);
+  }
+});
+
 it('kennzeichnet Inserate eines gesperrten Kontos, blendet sie ab und erlaubt nur noch die Verwendung als Vorlage', async () => {
   const { component, store } = setup('');
   const banned = { ...accountA, accountBanned: true };
@@ -1823,9 +1852,19 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
       button.getAttribute('aria-label'),
     );
     expect(actionLabels).toEqual([
-      'Gesperrter Pullover als Vorlage für neues Inserat verwenden',
+      'Gesperrter Pullover neu einstellen',
       'Aktionen für Gesperrter Pullover',
     ]);
+
+    // Gesperrte Konten sind in „Alle Konten“ zunächst ausgeblendet und lassen sich einblenden.
+    expect(readVintedList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'publication', includeBanned: false }),
+    );
+    expect(
+      [...element.querySelectorAll('button')].some(
+        (button) => button.textContent?.trim() === 'Gesperrte Konten einblenden',
+      ),
+    ).toBe(true);
 
     // Listenansicht prüft ebenfalls Abblendung, Deaktivierung des Links und Hinweis.
     fixture.componentInstance.setViewMode('list');

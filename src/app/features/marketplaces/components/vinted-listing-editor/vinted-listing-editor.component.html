@@ -167,7 +167,7 @@
       [images]="opened.images"
       [initialSchedule]="publicationSchedule()"
       [replacesJob]="waitingPlan()"
-      [relistDelaySeconds]="relisting() && relistTiming() === 'delay' ? relistMinutes() * 60 : 0"
+      [relistDelaySeconds]="relistDelaySeconds()"
       (scheduleChange)="publicationSchedule.set($event)"
       (busyChange)="publicationBusy.set($event)"
       (intentLockedChange)="publicationIntentLocked.set($event)"
@@ -527,6 +527,25 @@
                   <app-button variant="secondary" link="/marketplaces/vinted/accounts"
                     >Vinted-Konten verwalten</app-button
                   >
+                }
+                @if (canReplaceOriginal() || (copyingListing() && draft()?.relistExternalId)) {
+                  <app-custom-checkbox
+                    id="vinted-repost-delete-original"
+                    label="Bisheriges Inserat löschen"
+                    [checked]="replacesOriginal()"
+                    [disabled]="saving() || !!draft()"
+                    (checkedChange)="deleteOriginal.set($event)"
+                  />
+                  @if (replacesOriginal()) {
+                    <app-custom-select
+                      label="Wartezeit nach dem Löschen"
+                      ariaLabel="Wartezeit nach dem Löschen"
+                      [options]="repostDelayOptions"
+                      [value]="repostDelayMinutes()"
+                      (valueChange)="repostDelayMinutes.set($event ?? 0)"
+                      [disabled]="saving()"
+                    />
+                  }
                 }
                 <div
                   data-publication-field="category"
