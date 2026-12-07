@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Push-Abos bei Adresswechseln auf Android erneuern
+
+Nach einer vom Anbieter abgelehnten Geräteadresse fehlte ein aktives Zustellziel. Der Service Worker meldet einen vom Browser ausgelösten Adresswechsel auch bei geschlossener App. Bei vorübergehenden Verbindungsfehlern puffert er die Erneuerung. Bereits aktivierte Geräte gleichen ihr Abo zusätzlich beim App-Start und bei der Rückkehr ab. Die Datenbank behält die gewählten Kategorien und stellt noch gültige Aufträge nach der Erneuerung wieder zu. Ein Sitzungsentzug oder bewusster Widerruf bleibt wirksam. Der Linux-Browsertest prüft eine Bestellung bei wartendem Update und eine Nachricht nach dem Versionswechsel bei geschlossenem App-Fenster, auch mit emuliertem Android.
+
 ## 2026-12-07 - Juna - KI-Tragebilder und wiederverwendbare Tragebild-Vorlagen im KI-Fotostudio
 
 Zusätzlich zu Optik/Zuschnitt und KI-Hintergrundtausch sollen Verkäufer im KI-Fotostudio realistische Tragebilder für ihre Artikel erstellen und einmal angelegte Tragebild-Szenen (z. B. Regenmantel draußen mit austauschbarem Schal) als Vorlage für weitere Artikel wiederverwenden können.

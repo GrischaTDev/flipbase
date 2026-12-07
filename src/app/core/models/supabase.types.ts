@@ -15934,6 +15934,15 @@ export type Database = {
         Returns: boolean
       }
       web_push_health: { Args: never; Returns: Json }
+      web_push_renew_subscription: {
+        Args: {
+          p_key_id: string
+          p_old_auth: string
+          p_old_endpoint_hash: string
+          p_subscription: Json
+        }
+        Returns: string
+      }
       web_push_revoke_binding: {
         Args: { p_generation_id: string; p_token_hash: string }
         Returns: undefined

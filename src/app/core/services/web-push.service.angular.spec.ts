@@ -39,6 +39,7 @@ function setup() {
       deviceId: registration.generationId,
       active: true,
     })),
+    renewSubscription: vi.fn(async (): Promise<'active' | 'expired'> => 'active'),
     revokeBinding: vi.fn(async () => undefined),
     revoke: vi.fn(async () => undefined),
     savePreferences: vi.fn(async (): Promise<void> => undefined),
@@ -111,6 +112,107 @@ afterEach(() => {
 });
 
 describe('Server-confirmed push devices', () => {
+  it('repairs an expired address with the existing consent and category choices', async () => {
+    const { service, api, store, requestPermission, pushManager } = setup();
+    await service.refreshDevice();
+    expect(await service.activateDevice()).toBe(true);
+    const local = store.listBindings()[0]!;
+    const previous = subscription!;
+    const replacement = {
+      toJSON: () => ({
+        endpoint: 'https://fcm.googleapis.com/renewed',
+        keys: { auth: 'new', p256dh: 'new-key' },
+      }),
+      unsubscribe: vi.fn(),
+    };
+    pushManager.subscribe.mockImplementationOnce(async () => {
+      subscription = replacement;
+      return replacement;
+    });
+    vi.stubGlobal('Notification', { permission: 'granted', requestPermission });
+    api.loadSettings.mockResolvedValue({
+      ...settings,
+      binding: {
+        deviceId: local.generationId,
+        active: false,
+        subscriptionExpired: true,
+        keyId: 'key1',
+      },
+      preferences: [{ workspaceId, categories: ['order'] }],
+    } as unknown as typeof settings);
+    api.renewSubscription.mockResolvedValueOnce('expired').mockResolvedValue('active');
+    await service.refreshDevice();
+    expect(previous.unsubscribe).toHaveBeenCalledOnce();
+    expect(requestPermission).toHaveBeenCalledOnce();
+    expect(api.renewSubscription).toHaveBeenLastCalledWith(
+      local.generationId,
+      local.keyId,
+      local.tokenHash,
+      {
+        endpoint: 'https://fcm.googleapis.com/renewed',
+        auth: 'new',
+        p256dh: 'new-key',
+      },
+    );
+    expect(store.listBindings()[0]?.subscription.endpoint).toBe(
+      'https://fcm.googleapis.com/renewed',
+    );
+    expect(service.categories()).toEqual(['order']);
+    expect(service.isActive()).toBe(true);
+    expect(api.savePreferences).toHaveBeenCalledTimes(1);
+    expect(api.revoke).not.toHaveBeenCalled();
+    api.loadSettings.mockResolvedValue({
+      ...settings,
+      binding: { deviceId: local.generationId, active: false, keyId: 'key1' },
+    } as unknown as typeof settings);
+    await service.refreshDevice();
+    expect(service.isActive()).toBe(false);
+    expect(api.renewSubscription).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a confirmed subscription across worker updates and an incomplete session restore', async () => {
+    const { service, api, store, auth, requestPermission, pushManager } = setup();
+    await service.refreshDevice();
+    expect(await service.activateDevice()).toBe(true);
+    const binding = store.listBindings()[0]!;
+    api.loadSettings.mockResolvedValue({
+      ...settings,
+      binding: { deviceId: binding.generationId, active: true, keyId: 'key1' },
+      preferences: [{ workspaceId, categories: ['order'] }],
+    } as unknown as typeof settings);
+    vi.stubGlobal('Notification', { permission: 'granted', requestPermission });
+    auth.session.set({ user: { id: userId }, access_token: '' });
+    await service.refreshDevice();
+    auth.session.set({ user: { id: userId }, access_token: token });
+    navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    await service.refreshDevice();
+    expect(service.isActive()).toBe(true);
+    expect(store.listBindings()[0]?.generationId).toBe(binding.generationId);
+    expect(api.revokeBinding).not.toHaveBeenCalled();
+    expect(api.renewSubscription).not.toHaveBeenCalled();
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(1);
+    expect(subscription?.unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it('finishes an in-flight registration when the worker or the token of the same session refreshes', async () => {
+    const { service, api, store, auth } = setup();
+    await service.refreshDevice();
+    api.register.mockImplementationOnce(async ({ generationId }) => {
+      auth.session.set({
+        user: { id: userId },
+        access_token: token.replace('signature', 'refreshed'),
+      });
+      TestBed.inject(PwaService).swRegistered.set(false);
+      TestBed.tick();
+      window.dispatchEvent(new StorageEvent('storage', { key: 'flipbase_push_installation' }));
+      return { deviceId: generationId, active: true };
+    });
+    expect(await service.activateDevice()).toBe(true);
+    expect(store.listBindings()[0]?.state).toBe('active');
+    expect(api.revokeBinding).not.toHaveBeenCalled();
+    expect(api.savePreferences).toHaveBeenCalledOnce();
+  });
+
   it('offers the initial selection again after registration without any confirmed preferences', async () => {
     const { service, api } = setup();
     api.loadSettings.mockResolvedValue({

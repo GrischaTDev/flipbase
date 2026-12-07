@@ -1,4 +1,4 @@
-import { readLimitedJson, validatePushInput } from './contracts.ts';
+import { readLimitedJson, validatePushInput, validatePushRenewal } from './contracts.ts';
 export class PushSettingsError extends Error {
   constructor(
     readonly status: number,
@@ -10,6 +10,7 @@ export class PushSettingsError extends Error {
 export interface PushSettingsDependencies {
   authenticate(bearer: string): Promise<{ userId: string; sessionId: string } | null>;
   execute(userId: string, sessionId: string, input: Record<string, unknown>): Promise<unknown>;
+  renew(input: ReturnType<typeof validatePushRenewal>): Promise<string | null>;
   publicKey: string;
   keyId: string;
   enabled: boolean;
@@ -38,6 +39,20 @@ export function createPushSettingsHandler(dependencies: PushSettingsDependencies
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (request.method !== 'POST') return reply({ error: 'method' }, 405);
     const bearer = request.headers.get('authorization');
+    if (bearer === 'PushSubscription') {
+      if (!dependencies.enabled) return reply({ error: 'configuration' }, 409);
+      let renewal;
+      try {
+        renewal = validatePushRenewal(await readLimitedJson(request));
+      } catch {
+        return reply({ error: 'validation' }, 400);
+      }
+      try {
+        return reply({ deviceId: await dependencies.renew(renewal) });
+      } catch {
+        return reply({ error: 'unavailable' }, 503);
+      }
+    }
     if (!bearer?.startsWith('Bearer ')) return reply({ error: 'unauthorized' }, 401);
     try {
       const identity = await dependencies.authenticate(bearer);
@@ -64,6 +79,13 @@ export function createPushSettingsHandler(dependencies: PushSettingsDependencies
           (await deviceAdmitted(
             input.action === 'register' ? input.generationId : input.deviceId,
           )));
+      if (
+        input.action === 'renew' &&
+        (!configured ||
+          input.keyId !== dependencies.keyId ||
+          !(userAdmitted || (dependencies.pilotDevices ?? []).includes(String(input.deviceId))))
+      )
+        return reply({ error: 'configuration' }, 409);
       if (input.action === 'test' && (!configured || !admitted))
         return reply({ error: 'configuration' }, 409);
       if (
@@ -72,6 +94,12 @@ export function createPushSettingsHandler(dependencies: PushSettingsDependencies
       )
         return reply({ error: 'configuration' }, 409);
       const result = await dependencies.execute(identity.userId, identity.sessionId, input);
+      const binding = (result as { binding?: { deviceId?: string; subscriptionExpired?: boolean } })
+        ?.binding;
+      const expiredPilot =
+        binding?.subscriptionExpired === true &&
+        typeof binding.deviceId === 'string' &&
+        (dependencies.pilotDevices ?? []).includes(binding.deviceId);
       return reply(
         input.action === 'settings'
           ? {
@@ -81,6 +109,7 @@ export function createPushSettingsHandler(dependencies: PushSettingsDependencies
               enabled:
                 configured &&
                 (userAdmitted ||
+                  expiredPilot ||
                   (await deviceAdmitted(
                     (result as { binding?: { deviceId?: string } }).binding?.deviceId,
                   ))),

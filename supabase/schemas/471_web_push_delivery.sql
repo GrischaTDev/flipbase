@@ -77,7 +77,7 @@ begin
  end if;
  insert into public.web_push_deliveries(event_id,device_id,binding_generation)
  select v_id,d.id,d.id from public.web_push_devices d join public.web_push_generations g on g.id=d.id
- where d.active and g.revoked_at is null and (p_device_id is null or d.id=p_device_id)
+ where g.revoked_at is null and (p_device_id is null or d.id=p_device_id)
  and public.web_push_can_deliver(d.user_id,p_workspace_id,p_category,p_connection_id,d.session_id)
  and (p_category='test' or exists(select 1 from public.web_push_preferences p where p.device_id=d.id and p.workspace_id=p_workspace_id and p_category=any(p.categories)))
  on conflict(event_id,device_id) do nothing;
@@ -112,7 +112,7 @@ begin
   and (d.lease_until is null or d.lease_until<=clock_timestamp()) and d.attempts<5 and e.expires_at>clock_timestamp()
   and device.active and g.revoked_at is null
   and (p_allow_all or device.user_id=any(p_pilot_users) or device.id=any(p_pilot_devices))
-  order by d.next_attempt_at,d.id for update of d skip locked limit 4
+  order by d.next_attempt_at,d.id for update of d,device skip locked limit 4
  )
  update public.web_push_deliveries d set status='claimed',attempts=d.attempts+1,claim_token=extensions.gen_random_uuid(),lease_until=clock_timestamp()+interval '60 seconds'
  from candidates c where d.id=c.id returning d.id,d.binding_generation,d.claim_token;
@@ -154,6 +154,8 @@ returns boolean language plpgsql security definer set search_path = '' as $$
 declare v_delivery public.web_push_deliveries%rowtype; v_expiry timestamptz; v_delay interval; v_status text:=p_result;
 begin
  if p_result not in ('accepted','retry','expired','configuration_error') then raise exception 'Push result denied' using errcode='22023'; end if;
+ -- Adresswechsel und verspätete 404/410 dürfen sich nicht gegenseitig überholen.
+ if p_result='expired' then perform pg_catalog.pg_advisory_xact_lock(470,0); end if;
  select * into v_delivery from public.web_push_deliveries where id=p_delivery_id and binding_generation=p_generation and claim_token=p_claim_token and status='claimed' and lease_until>clock_timestamp() for update;
  if not found then return false; end if;
  select expires_at into v_expiry from public.web_push_events where id=v_delivery.event_id;
@@ -168,9 +170,8 @@ begin
  last_error_class=case when v_status='accepted' then null when v_status='expired' and p_result='retry' then 'attempt_limit' else p_result end
  where id=p_delivery_id;
  if p_result='expired' then
-  -- Nur der konkrete Providerendpunkt ist abgelaufen; die Generation bleibt terminal.
-  update public.web_push_devices set active=false where id=p_generation;
-  update public.web_push_generations set revoked_at=coalesce(revoked_at,clock_timestamp()) where id=p_generation;
+  -- Der Anbieter beendet die Adresse. Ein bewusster Widerruf bleibt gesondert terminal.
+  update public.web_push_devices set active=false,last_confirmed_at=clock_timestamp() where id=p_generation and active;
  end if;
  return true;
 end;
@@ -191,8 +192,55 @@ begin
  -- Kontrollierte Batches; kompakte Generationstombstones werden niemals geloescht.
  delete from public.web_push_deliveries where id in(select id from public.web_push_deliveries where finished_at<now()-interval '7 days' order by finished_at limit 1000);
  delete from public.web_push_events where id in(select e.id from public.web_push_events e where created_at<now()-interval '30 days' and not exists(select 1 from public.web_push_deliveries where event_id=e.id) order by created_at limit 1000);
+ update public.web_push_generations g set revoked_at=d.last_confirmed_at
+ from public.web_push_devices d where d.id=g.id and not d.active and g.revoked_at is null and d.last_confirmed_at<now()-interval '30 days';
  delete from public.web_push_devices where id in(select d.id from public.web_push_devices d join public.web_push_generations g on g.id=d.id where not d.active and g.revoked_at<now()-interval '30 days' and not exists(select 1 from public.web_push_deliveries where device_id=d.id) order by g.revoked_at limit 1000);
 end;
 $$;
 revoke all on function public.web_push_can_deliver(uuid,uuid,text,uuid,uuid),public.web_push_enqueue_event(text,uuid,text,uuid,jsonb,uuid),public.web_push_enqueue_test(uuid,uuid),public.web_push_claim(text,boolean,uuid[],uuid[]),public.web_push_authorize(uuid,uuid,uuid),public.web_push_finish(uuid,uuid,uuid,text,bigint),public.web_push_health(),public.web_push_cleanup() from public,anon,authenticated;
 grant execute on function public.web_push_can_deliver(uuid,uuid,text,uuid,uuid),public.web_push_enqueue_event(text,uuid,text,uuid,jsonb,uuid),public.web_push_enqueue_test(uuid,uuid),public.web_push_claim(text,boolean,uuid[],uuid[]),public.web_push_authorize(uuid,uuid,uuid),public.web_push_finish(uuid,uuid,uuid,text,bigint),public.web_push_health(),public.web_push_cleanup() to service_role;
+
+-- Der Browser belegt seine alte Adresse mit dem geheimen Auth-Schlüssel des Abos.
+-- Die Erneuerung betrifft nur den Transport. Konto, Sitzung und Kategorien bleiben gebunden.
+create function public.web_push_renew_subscription(p_old_endpoint_hash text,p_old_auth text,p_key_id text,p_subscription jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+ v_device public.web_push_devices%rowtype;
+ v_endpoint text:=p_subscription->>'endpoint';
+ v_auth text:=p_subscription->>'auth';
+ v_key text:=p_subscription->>'p256dh';
+begin
+ perform pg_catalog.pg_advisory_xact_lock(470,0);
+ select d.* into v_device from public.web_push_devices d
+ join public.web_push_generations g on g.id=d.id and g.revoked_at is null
+ join auth.sessions s on s.id=d.session_id and s.user_id=d.user_id and (s.not_after is null or s.not_after>now())
+ where d.endpoint_fingerprint=p_old_endpoint_hash and d.auth=p_old_auth and d.vapid_key_id=p_key_id
+ and not exists(select 1 from public.web_push_devices previous where previous.id<>d.id
+  and previous.endpoint_fingerprint=p_old_endpoint_hash and previous.auth=p_old_auth)
+ for update of d;
+ if not found then
+  -- Wiederholung nach verlorener Antwort bestätigt ausschließlich die bereits gespeicherte Adresse.
+  select d.id into v_device.id from public.web_push_devices d
+  join public.web_push_generations g on g.id=d.id and g.revoked_at is null
+  join auth.sessions s on s.id=d.session_id and s.user_id=d.user_id and (s.not_after is null or s.not_after>now())
+  where d.endpoint_fingerprint=encode(extensions.digest(v_endpoint,'sha256'),'hex')
+  and d.endpoint=v_endpoint and d.auth=v_auth and d.p256dh=v_key and d.active and d.vapid_key_id=p_key_id;
+  return v_device.id;
+ end if;
+ if v_device.endpoint=v_endpoint and v_device.auth=v_auth and v_device.p256dh=v_key then
+  return case when v_device.active then v_device.id end;
+ end if;
+ if exists(select 1 from public.web_push_devices where id<>v_device.id and endpoint=v_endpoint) then return null; end if;
+ -- Alte Claims dürfen einen Erfolg oder Fehler der alten Adresse nicht mehr quittieren.
+ update public.web_push_deliveries d set status='waiting',attempts=0,claim_token=null,lease_until=null,
+  next_attempt_at=clock_timestamp(),last_error_class=null,finished_at=null
+ from public.web_push_events e where e.id=d.event_id and d.device_id=v_device.id and e.expires_at>clock_timestamp()
+ and (d.status in ('claimed','retry') or (d.status='expired' and d.last_error_class='expired'));
+ update public.web_push_devices set active=true,endpoint=v_endpoint,p256dh=v_key,auth=v_auth,
+  endpoint_fingerprint=encode(extensions.digest(v_endpoint,'sha256'),'hex'),last_confirmed_at=clock_timestamp()
+ where id=v_device.id;
+ return v_device.id;
+end;
+$$;
+revoke all on function public.web_push_renew_subscription(text,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.web_push_renew_subscription(text,text,text,jsonb) to service_role;

@@ -6,6 +6,7 @@ const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 test('unverified auth and unknown payload fields never reach database', async () => {
   let executions = 0;
   const handler = createPushSettingsHandler({
+    renew: async () => null,
     origins: [],
     publicKey: 'B'.repeat(87),
     keyId: 'v1',
@@ -41,6 +42,7 @@ test('unverified auth and unknown payload fields never reach database', async ()
 });
 test('settings returns server key rotation and current binding without secrets', async () => {
   const handler = createPushSettingsHandler({
+    renew: async () => null,
     origins: [],
     publicKey: 'public',
     keyId: 'v2',
@@ -79,6 +81,7 @@ test('database authorization and throttling retain their HTTP status', async () 
   const { PushSettingsError } = await import('./handler.ts');
   for (const status of [403, 429, 503]) {
     const handler = createPushSettingsHandler({
+      renew: async () => null,
       origins: [],
       publicKey: 'B'.repeat(87),
       keyId: 'v1',
@@ -104,6 +107,7 @@ test('database authorization and throttling retain their HTTP status', async () 
 test('pilot settings stay disabled and activation/test are blocked for other users', async () => {
   let executions = 0;
   const handler = createPushSettingsHandler({
+    renew: async () => null,
     origins: [],
     publicKey: 'B'.repeat(87),
     keyId: 'v1',
@@ -136,6 +140,7 @@ test('pilot settings stay disabled and activation/test are blocked for other use
 test('pilot device admission needs server-confirmed ownership; revoke stays available', async () => {
   for (const ownsDevice of [false, true]) {
     const handler = createPushSettingsHandler({
+      renew: async () => null,
       origins: [],
       publicKey: 'B'.repeat(87),
       keyId: 'v1',
@@ -167,6 +172,7 @@ test('pilot device admission needs server-confirmed ownership; revoke stays avai
 test('pilot user can activate only with complete public configuration', async () => {
   for (const publicKey of ['', 'B'.repeat(87)]) {
     const handler = createPushSettingsHandler({
+      renew: async () => null,
       origins: [],
       publicKey,
       keyId: 'v1',
@@ -184,4 +190,96 @@ test('pilot user can activate only with complete public configuration', async ()
     );
     assert.equal((await response.json()).enabled, !!publicKey);
   }
+});
+
+test('subscription renewal accepts only provider subscriptions and never executes account actions', async () => {
+  const calls: unknown[] = [];
+  const handler = createPushSettingsHandler({
+    origins: [],
+    publicKey: 'B'.repeat(87),
+    keyId: 'v1',
+    enabled: true,
+    renew: async (input) => {
+      calls.push(input);
+      return id;
+    },
+    authenticate: async () => {
+      throw new Error('unexpected authentication');
+    },
+    execute: async () => {
+      throw new Error('unexpected account action');
+    },
+  });
+  const body = {
+    oldAuth: 'x'.repeat(22),
+    oldEndpointHash: 'b'.repeat(64),
+    subscription: {
+      endpoint: 'https://fcm.googleapis.com/changed',
+      p256dh: 'y'.repeat(87),
+      auth: 'z'.repeat(22),
+    },
+  };
+  const send = (payload: unknown) =>
+    handler(
+      new Request('https://example.test', {
+        method: 'POST',
+        headers: { authorization: 'PushSubscription' },
+        body: JSON.stringify(payload),
+      }),
+    );
+  assert.equal((await send({ ...body, action: 'register' })).status, 400);
+  assert.equal(
+    (
+      await send({
+        ...body,
+        subscription: { ...body.subscription, endpoint: 'https://example.test/' },
+      })
+    ).status,
+    400,
+  );
+  assert.deepEqual(await (await send(body)).json(), { deviceId: id });
+  assert.deepEqual(calls, [body]);
+});
+
+test('authenticated renewal requires the configured key and an admitted user or device', async () => {
+  const calls: unknown[] = [];
+  const handler = createPushSettingsHandler({
+    origins: [],
+    publicKey: 'B'.repeat(87),
+    keyId: 'v1',
+    enabled: true,
+    pilotDevices: [id],
+    authenticate: async () => ({ userId: id, sessionId: id }),
+    renew: async () => null,
+    execute: async (_user, _session, input) => {
+      calls.push(input);
+      return { deviceId: id, status: 'active' };
+    },
+  });
+  const body = {
+    action: 'renew',
+    deviceId: id,
+    keyId: 'v1',
+    tokenHash: 'f'.repeat(64),
+    subscription: {
+      endpoint: 'https://fcm.googleapis.com/current',
+      p256dh: 'p'.repeat(87),
+      auth: 'a'.repeat(22),
+    },
+  };
+  const send = (payload: unknown) =>
+    handler(
+      new Request('https://example.test', {
+        method: 'POST',
+        headers: { authorization: 'Bearer checked' },
+        body: JSON.stringify(payload),
+      }),
+    );
+  assert.equal((await send({ ...body, keyId: 'old' })).status, 409);
+  assert.equal(
+    (await send({ ...body, deviceId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' })).status,
+    409,
+  );
+  assert.deepEqual(await (await send(body)).json(), { deviceId: id, status: 'active' });
+  assert.deepEqual(calls, [body]);
 });

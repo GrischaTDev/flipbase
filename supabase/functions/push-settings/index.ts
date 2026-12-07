@@ -56,6 +56,16 @@ Deno.serve(
         return null;
       return { userId: data.user.id, sessionId: claims.session_id };
     },
+    async renew(input) {
+      const { data, error } = await service.rpc('web_push_renew_subscription', {
+        p_old_endpoint_hash: input.oldEndpointHash,
+        p_old_auth: input.oldAuth,
+        p_key_id: Deno.env.get('WEB_PUSH_VAPID_KEY_ID') ?? '',
+        p_subscription: input.subscription,
+      });
+      if (error) throw error;
+      return data;
+    },
     async execute(userId, sessionId, input) {
       const { data, error } = await service.rpc('web_push_settings', {
         p_user_id: userId,
