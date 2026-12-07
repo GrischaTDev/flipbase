@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Neues Vinted-Konto auch direkt im Browser registrieren
+
+Bei einem Registrierungsversuch über die neue Cloud-IP zeigte Vinted „Your session has been blocked … unusual or automated activity“. Je IP einmal die Vinted-Startseite abzurufen (nur gelesen) brachte bei allen vier IPs die volle Seite. Die neue IP läuft aber über das Netz „NTT America“, die funktionierenden über Telekom und 1&1. Um zu prüfen, ob die Sperre an der IP oder am automatischen Ausfüllen liegt, soll man sich auch selbst registrieren können.
+
+- **App:** Der Registrierungsschritt bietet jetzt dieselbe Auswahl wie die Anmeldung: „Daten eingeben“ (bisheriges Formular) oder „Direkt im Browser“. Der Browser-Weg öffnet das Cloud-Fenster mit der IP des Kontos. Die Person registriert sich dort selbst und verbindet das Konto danach wie bei der Anmeldung mit „Anmeldung prüfen & verbinden“.
+- **IPRoyal (nur gelesen):** Für „ISP Dedicated“ in Deutschland lassen sich Städte wählen, lieferbar ist derzeit aber nur Frankfurt. Den Netzbetreiber kann man über die Schnittstelle nicht wählen. Die Kaufauswahl bleibt deshalb unverändert.
+- **Prüfungen:** Angular-Tests der Browser-Anmeldemaske (29 bestanden, neu: Auswahl „Direkt im Browser“ bei der Registrierung).
+
 ## 2026-12-07 - Juna - Lesendes MCP-Werkzeug für Vinted-Synchronisations- und Sperrstatus
 
 Über die bestehende MCP-Anbindung ließen sich bisher nur gespeicherte Kontodaten (`read_vinted_entries`), Entwürfe und Inserataufträge abrufen, jedoch weder der Synchronisationszeitplan (`paused_reason`, Fehlerzähler), noch bereichsbezogene Quellenstände oder die letzten Abrufläufe (`stage`, `error_code`, `source_results`). Bei Störungen (z. B. angehaltenen Nachtabrufen nach einer Kontosperre) fehlte dadurch die direkte Diagnose.
