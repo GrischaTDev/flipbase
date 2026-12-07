@@ -80,10 +80,12 @@
           role="region"
           aria-label="Bildausschnitt"
           [attr.tabindex]="zoomed() ? 0 : null"
+          [attr.aria-busy]="busy() ? 'true' : null"
           [class.overflow-auto]="zoomed()"
           [class.overflow-hidden]="!zoomed()"
           [class.cursor-grab]="panning()"
-          class="absolute inset-0 overscroll-contain [container-type:size] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fb-control-focus)]"
+          [class.grayscale]="busy()"
+          class="absolute inset-0 overscroll-contain transition-[filter] duration-200 [container-type:size] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fb-control-focus)]"
           (pointerdown)="startPan($event)"
           (pointermove)="movePan($event)"
           (pointerup)="endPan($event)"
@@ -181,32 +183,58 @@
           Pfeiltasten bewegen den Pinsel. Eingabe oder Leertaste setzt einen Punkt. Mit Umschalt und
           den Pfeiltasten zeichnest du eine Linie.
         </span>
-        <div class="pointer-events-none absolute inset-x-2 bottom-2 grid justify-items-center">
-          <span
-            role="status"
-            [class.sr-only]="!status() || !!displayError()"
-            class="rounded-md border border-fb-border-subtle bg-fb-surface px-2.5 py-1 text-center text-xs text-fb-text-secondary shadow-sm"
-            >{{ displayError() ? '' : status() }}</span
+        @if (busy() && !displayError()) {
+          <div
+            data-background-progress-overlay
+            class="absolute inset-0 z-10 flex items-center justify-center bg-fb-surface/65 p-4"
           >
-          <span
-            role="alert"
-            [class.sr-only]="!displayError()"
-            [attr.tabindex]="displayError() ? 0 : null"
-            class="pointer-events-auto max-h-24 overflow-auto overscroll-contain rounded-md border border-fb-critical-border bg-fb-critical-surface px-2.5 py-1 text-center text-xs whitespace-pre-line text-fb-critical shadow-sm"
-            >{{ displayError() }}</span
-          >
-          @if (allPhotos() && series.failures().size && !generating()) {
             <div
-              class="pointer-events-auto flex max-h-24 flex-wrap justify-center gap-1 overflow-y-auto rounded-md bg-fb-surface"
+              class="inline-flex max-w-full items-center gap-2 rounded-lg border border-fb-border-subtle bg-fb-surface px-3.5 py-2 text-center text-xs font-medium text-fb-text-primary shadow-md"
             >
-              @for (entry of series.failures(); track entry[0]) {
-                <app-button size="slim" [disabled]="busy()" (clicked)="generate(entry[0])"
-                  >{{ entry[1].label }} wiederholen</app-button
-                >
-              }
+              <app-loading-indicator />
+              <span role="status">{{ status() }}</span>
             </div>
-          }
-        </div>
+          </div>
+          <span role="alert" class="sr-only"></span>
+        } @else if (displayError()) {
+          <span role="status" class="sr-only"></span>
+          <div
+            data-background-error-overlay
+            [class]="
+              view() === 'mask'
+                ? 'pointer-events-none absolute inset-x-2 bottom-2 z-10 grid justify-items-center gap-2'
+                : 'absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-fb-surface/60 p-4'
+            "
+          >
+            <span
+              role="alert"
+              tabindex="0"
+              class="pointer-events-auto max-h-32 max-w-md overflow-auto overscroll-contain rounded-lg border border-fb-critical-border bg-fb-critical-surface px-3.5 py-2 text-center text-xs whitespace-pre-line text-fb-critical shadow-md"
+              >{{ displayError() }}</span
+            >
+            @if (allPhotos() && series.failures().size && !generating()) {
+              <div
+                class="pointer-events-auto flex max-h-24 flex-wrap justify-center gap-1.5 overflow-y-auto rounded-lg bg-fb-surface/90 p-1.5 shadow-sm"
+              >
+                @for (entry of series.failures(); track entry[0]) {
+                  <app-button size="slim" [disabled]="busy()" (clicked)="generate(entry[0])"
+                    >{{ entry[1].label }} wiederholen</app-button
+                  >
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="pointer-events-none absolute inset-x-2 bottom-2 grid justify-items-center">
+            <span
+              role="status"
+              [class.sr-only]="!status()"
+              class="rounded-md border border-fb-border-subtle bg-fb-surface px-2.5 py-1 text-center text-xs text-fb-text-secondary shadow-sm"
+              >{{ status() }}</span
+            >
+            <span role="alert" class="sr-only"></span>
+          </div>
+        }
       </div>
     </div>
 

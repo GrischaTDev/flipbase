@@ -320,38 +320,76 @@
           </app-card>
         </div>
         <div sidebar class="space-y-4">
+          @if (!publication() && store.canManage() && listingAiInput(); as input) {
+            <app-vinted-listing-ai
+              [source]="input"
+              [scope]="listingAiScope()"
+              [disabled]="!canSelectBrand() || preparingTemplatePhotos()"
+              (applied)="applyListingAi($event)"
+            />
+          }
+
           <app-vinted-listing-health-card
             [summary]="listingHealth()"
             (fieldSelected)="focusPublicationField($event)"
-          >
-            <div class="space-y-2.5">
-              @if (!publication() && store.canManage() && listingAiInput(); as input) {
-                <app-vinted-listing-ai
-                  [source]="input"
-                  [scope]="listingAiScope()"
-                  [disabled]="!canSelectBrand() || preparingTemplatePhotos()"
-                  (applied)="applyListingAi($event)"
-                />
-              }
-              <app-button
-                data-photo-studio-opener
-                variant="secondary"
-                size="slim"
-                [fullWidth]="true"
-                [icon]="photoStudioIcon"
-                [title]="
-                  images().length
-                    ? 'Fotos im KI-Fotostudio bearbeiten'
-                    : 'Füge mindestens ein Foto hinzu, um das KI-Fotostudio zu öffnen.'
-                "
-                [disabled]="
-                  !images().length || saving() || preparingPhotos() || preparingTemplatePhotos()
-                "
-                (clicked)="openPhotoStudio()"
-                >KI-Bild erstellen &amp; bearbeiten</app-button
+          />
+
+          <app-card data-photo-studio-opener padding="none">
+            <button
+              type="button"
+              aria-label="KI-Bild erstellen & bearbeiten"
+              aria-describedby="vinted-photo-studio-card-hint"
+              class="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-fb-subtle/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-focus disabled:cursor-not-allowed disabled:opacity-55"
+              [title]="
+                images().length
+                  ? 'Fotos im KI-Fotostudio bearbeiten'
+                  : 'Füge mindestens ein Foto hinzu, um das KI-Fotostudio zu öffnen.'
+              "
+              [disabled]="
+                !images().length || saving() || preparingPhotos() || preparingTemplatePhotos()
+              "
+              (click)="openPhotoStudio()"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-semibold text-fb-text-primary">
+                  KI-Bild erstellen &amp; bearbeiten
+                </span>
+                <span
+                  id="vinted-photo-studio-card-hint"
+                  class="mt-0.5 block text-xs text-fb-text-secondary"
+                >
+                  @if (!images().length) {
+                    Füge zuerst mindestens ein Foto hinzu
+                  } @else if (photoStudioReplacedCount() > 0) {
+                    {{ photoStudioReplacedCount() }}
+                    {{
+                      photoStudioReplacedCount() === 1
+                        ? 'KI-Hintergrund aktiv'
+                        : 'KI-Hintergründe aktiv'
+                    }}
+                  } @else if (hasPhotoStudioEdits()) {
+                    Fotoanpassungen aktiv
+                  } @else {
+                    Hintergründe, Optik &amp; Tragebilder
+                  }
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fb-subtle text-fb-text-primary transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
               >
-            </div>
-          </app-vinted-listing-health-card>
+                <svg viewBox="0 0 16 16" fill="none" class="h-4 w-4">
+                  <path
+                    d="M6 3.5L10.5 8 6 12.5"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </span>
+            </button>
+          </app-card>
 
           @if (relisting()) {
             <app-card title="Veröffentlichung">

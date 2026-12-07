@@ -2801,18 +2801,35 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
   const root = f.fixture!.nativeElement as HTMLElement;
   const sidebar = root.querySelector('[sidebar]');
   expect(sidebar).not.toBeNull();
+  const aiBlock = sidebar?.querySelector('app-vinted-listing-ai');
   const healthCard = sidebar?.querySelector('app-vinted-listing-health-card');
+  const photoStudioCard = sidebar?.querySelector('app-card[data-photo-studio-opener]');
   const priceCard = [...(sidebar?.querySelectorAll('app-card') ?? [])].find((card) =>
     card.textContent?.includes('Preis und Versand'),
   );
+  expect(aiBlock).not.toBeNull();
   expect(healthCard).not.toBeNull();
+  expect(photoStudioCard).not.toBeNull();
   expect(priceCard).toBeDefined();
   expect(
-    healthCard && priceCard
-      ? Boolean(healthCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING)
+    aiBlock && healthCard
+      ? Boolean(aiBlock.compareDocumentPosition(healthCard) & Node.DOCUMENT_POSITION_FOLLOWING)
       : false,
   ).toBe(true);
-  expect(healthCard?.querySelector('app-vinted-listing-ai')).not.toBeNull();
+  expect(
+    healthCard && photoStudioCard
+      ? Boolean(
+          healthCard.compareDocumentPosition(photoStudioCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+      : false,
+  ).toBe(true);
+  expect(
+    photoStudioCard && priceCard
+      ? Boolean(
+          photoStudioCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+      : false,
+  ).toBe(true);
 
   const initialScore = f.component.listingHealth().score;
   f.component.form.controls.title.setValue('Damen Kaschmir Schal');
