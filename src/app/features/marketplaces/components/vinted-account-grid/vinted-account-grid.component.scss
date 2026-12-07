@@ -1,0 +1,157 @@
+.cloud-capacity {
+  background: color-mix(in srgb, var(--fb-bg-surface) 93%, #279fff);
+}
+.account-columns {
+  display: grid;
+  align-items: center;
+  column-gap: 0.75rem;
+  padding-inline: 1rem;
+  grid-template-areas: 'identity actions actions' 'status status time';
+  grid-template-columns: minmax(0, 1fr) 0.875rem minmax(4.25rem, max-content);
+}
+.account-row {
+  position: relative;
+  min-width: 0;
+  row-gap: 0.25rem;
+  border-top: 1px solid var(--fb-line);
+  background: var(--fb-bg-surface);
+  padding-block: 0.75rem;
+  min-height: 5.25rem;
+}
+.account-identity {
+  grid-area: identity;
+}
+.account-mode {
+  grid-area: mode;
+}
+.short-status,
+.short-hint,
+.mobile-time-icon {
+  display: none;
+}
+.account-status {
+  grid-area: status;
+}
+.account-time {
+  grid-area: time;
+  justify-self: end;
+}
+.row-actions {
+  grid-area: actions;
+}
+.column-titles {
+  display: none;
+}
+.account-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+@container (max-width: 44.999rem) {
+  .account-columns {
+    column-gap: 0.375rem;
+    padding-inline: 0.75rem;
+  }
+  .account-row {
+    align-content: center;
+    row-gap: 0;
+    padding-block: 0.25rem;
+  }
+  .account-grip,
+  .full-hint {
+    display: none;
+  }
+
+  .short-status,
+  .short-hint,
+  .mobile-time-icon {
+    display: inline;
+  }
+  .account-mode {
+    // Kleines Verbindungszeichen auf dem Avatar. Der Kontolink bleibt darüber bedienbar.
+    grid-area: identity;
+    display: grid;
+    place-items: center;
+    justify-self: start;
+    position: relative;
+    pointer-events: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 1.5rem 0 0 1.25rem;
+    border: 1px solid var(--fb-line);
+    border-radius: 50%;
+    background: var(--fb-bg-surface);
+    svg {
+      width: 0.75rem;
+      height: 0.75rem;
+    }
+  }
+
+  .account-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.375rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+  .account-status > div {
+    min-height: 1.25rem;
+    min-width: 0;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .cloud-hint {
+    padding-left: 0.25rem;
+  }
+  .account-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+  .account-time,
+  .account-status {
+    min-height: 1.75rem;
+  }
+}
+@container (max-width: 20rem) {
+  .hint-prefix {
+    display: none;
+  }
+}
+@container (min-width: 45rem) {
+  .account-columns {
+    grid-template-areas: 'identity mode status time actions';
+    grid-template-columns: 1.65fr 0.78fr 1.45fr 0.82fr var(--row-actions-width);
+    padding-inline: 1.25rem;
+  }
+  .column-titles {
+    display: grid;
+  }
+  .column-titles > :first-child {
+    padding-left: 1.5rem;
+  }
+  .account-time {
+    justify-self: start;
+  }
+
+  .account-row {
+    min-height: 4.875rem;
+  }
+}
+:host {
+  --row-actions-width: 4.5rem;
+}
+.row-actions {
+  width: var(--row-actions-width);
+  justify-content: flex-end;
+}
+@media (pointer: coarse) {
+  :host {
+    --row-actions-width: 5.5rem;
+  }
+}

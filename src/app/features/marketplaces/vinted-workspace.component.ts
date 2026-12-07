@@ -293,7 +293,14 @@ export class VintedWorkspaceComponent {
       if (!this.showingLocalConnection()) {
         const account = this.store.selectedConnection();
         this.local.connection.set(account?.executionMode === 'local' ? account : null);
-        if (account?.executionMode === 'local') this.extension.checkInstallation();
+        if (
+          account?.executionMode === 'local' ||
+          (this.showingAccounts() &&
+            this.store.canManage() &&
+            this.store.connections().some((connection) => connection.executionMode === 'local'))
+        ) {
+          this.extension.checkInstallation();
+        }
       }
     });
     // Hält den kombinierten Kleiderschrank in „Alle Konten“ wie beim Einzelkonto vorab bereit.

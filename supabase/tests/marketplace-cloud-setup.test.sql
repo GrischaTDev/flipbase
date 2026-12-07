@@ -36,6 +36,8 @@ select ok(not has_function_privilege('authenticated','public.marketplace_cloud_n
 select ok(not has_sequence_privilege('authenticated','public.marketplace_cloud_ips_id_seq','usage'),'App cannot use private inventory sequence');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"37100000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select results_eq($$ select * from public.vinted_cloud_account_capacity('37100000-0000-4000-8000-000000000011') $$,
+  $$ values (0,1) $$,'Nur die freie deutsche IP mit gültiger Laufzeit zählt als verfügbar');
 select public.marketplace_approve_local_extension('37100000-0000-4000-8000-000000000011','37100000-0000-4000-8000-000000000021',repeat('a',64),'123');
 select is(pg_temp.begin_setup()->>'status','ready','First account reserves the eligible IP');
 select is(pg_temp.begin_setup()->'setup'->>'state','reserved','Repeated request returns the original reservation');

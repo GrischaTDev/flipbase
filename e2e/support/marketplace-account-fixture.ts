@@ -669,6 +669,11 @@ export async function mockMarketplace(
       ].includes(name)
     )
       json = { ok: true };
+    if (name === 'vinted_cloud_account_capacity')
+      json = {
+        used_slots: accounts.filter((account) => account.executionMode === 'cloud').length,
+        free_slots: browserLogin ? 1 : 0,
+      };
     if (name === 'marketplace_list_connections') json = { canManage: true, connections: accounts };
     if (name === 'marketplace_reorder_connections') {
       const identifiers = body['p_connection_ids'];

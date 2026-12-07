@@ -135,6 +135,7 @@ const makeSnapshot = (scope: AccountScope) =>
   );
 let resetBindings: (() => void) | undefined;
 let api: {
+  readCloudAccountCapacity: ReturnType<typeof vi.fn>;
   readAccountPreview: ReturnType<typeof vi.fn>;
   readListingStatistics: ReturnType<typeof vi.fn>;
   listConnections: ReturnType<typeof vi.fn>;
@@ -353,6 +354,7 @@ beforeEach(() => {
     ),
   };
   api = {
+    readCloudAccountCapacity: vi.fn().mockResolvedValue({ used: 1, free: 0 }),
     readAccountPreview: vi.fn().mockImplementation(async (scope: AccountScope) => ({
       ...scope,
       profile: makeSnapshot(scope).profile,
@@ -876,7 +878,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       element.querySelector('app-vinted-account-grid a[href="/settings/marketplaces"]'),
     ).toBeNull();
     const links = [
-      ...element.querySelectorAll('app-vinted-account-grid app-card a[aria-label$="öffnen"]'),
+      ...element.querySelectorAll('app-vinted-account-grid .account-row a[aria-label$="öffnen"]'),
     ];
     expect(links).toHaveLength(2);
     expect(links[1].getAttribute('href')).toContain(
@@ -941,7 +943,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { harness, element } = await render('/marketplaces/vinted/accounts');
     element
       .querySelectorAll<HTMLAnchorElement>(
-        'app-vinted-account-grid app-card a[aria-label$="öffnen"]',
+        'app-vinted-account-grid .account-row a[aria-label$="öffnen"]',
       )[1]
       .click();
     await harness.fixture.whenStable();
@@ -967,7 +969,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     api.readAccountPreview.mockRejectedValueOnce(new Error('preview failed'));
     const { element } = await render('/marketplaces/vinted/accounts');
     expect(
-      element.querySelectorAll('app-vinted-account-grid app-card a[aria-label$="öffnen"]'),
+      element.querySelectorAll('app-vinted-account-grid .account-row a[aria-label$="öffnen"]'),
     ).toHaveLength(2);
     expect(element.textContent).toContain('Vorschau gerade nicht verfügbar');
     expect(element.querySelector('app-vinted-account-grid dd')).toBeNull();
@@ -1105,7 +1107,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(element.textContent).toContain('Anmelden und Konto verbinden');
     const background = element.querySelector('app-vinted-account-grid');
     expect(background?.querySelector('[aria-label="Vinted-Konten"]')).not.toBeNull();
-    expect(background?.querySelectorAll('app-card')).toHaveLength(2);
+    expect(background?.querySelectorAll('.account-row')).toHaveLength(2);
     expect(background?.textContent).toContain('Testkonto A');
     expect(background?.textContent).toContain('Testkonto B');
     expect(background?.closest('[role="dialog"]')).toBeNull();
@@ -1319,7 +1321,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       button.textContent?.includes('Konto hinzufügen'),
     );
     expect(add).toBeDefined();
-    expect(element.querySelector('app-vinted-account-grid h2')?.textContent).toContain(
+    expect(element.querySelector('app-vinted-account-grid h1')?.textContent).toContain(
       'Vinted-Konten',
     );
     expect(add?.closest('[data-card-header]')).toBeNull();
@@ -1335,7 +1337,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { element, harness } = await render('/marketplaces/vinted/accounts');
     expect(element.querySelector('button[aria-label="Testkonto A einstellen"]')).not.toBeNull();
     expect(element.querySelector('button[aria-label="Testkonto B einstellen"]')).not.toBeNull();
-    const badgeLabels = [...element.querySelectorAll('app-vinted-account-grid app-badge')].map(
+    const badgeLabels = [...element.querySelectorAll('app-vinted-account-grid .account-mode')].map(
       (badge) => badge.textContent?.trim(),
     );
     expect(badgeLabels).toContain('Lokal');
@@ -1397,7 +1399,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       })),
     });
     const { element } = await render('/marketplaces/vinted/accounts');
-    expect(element.textContent).toContain('0 von 10 Plätzen frei');
+    expect(element.textContent).toContain('10 von 10 belegt');
     const add = [...element.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent?.trim() === 'Konto hinzufügen',
     );
@@ -1415,7 +1417,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { element, harness } = await render('/marketplaces/vinted/accounts');
     const reads = api.readAccountPreview.mock.calls.length;
     element
-      .querySelector<HTMLAnchorElement>('app-card a[aria-label="Testkonto A öffnen"]')
+      .querySelector<HTMLAnchorElement>('.account-row a[aria-label="Testkonto A öffnen"]')
       ?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
       );
@@ -1586,7 +1588,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(dialog?.textContent).not.toContain('Melde Dich an, um Dein Vinted-Konto zu verbinden');
     expect(dialog?.querySelector('a[href="/marketplaces/vinted/profile"]')).not.toBeNull();
     expect(dialog?.querySelector('input[type="password"]')).toBeNull();
-    expect(element.querySelectorAll('app-vinted-account-grid app-card')).toHaveLength(2);
+    expect(element.querySelectorAll('app-vinted-account-grid .account-row')).toHaveLength(2);
   });
   it('öffnet bei einer fremden Konto-ID keinen Browser', async () => {
     const { element } = await render(

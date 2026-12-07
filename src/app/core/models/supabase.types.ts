@@ -16023,6 +16023,13 @@ export type Database = {
         Args: { p_content: Json; p_publish: boolean }
         Returns: Json
       }
+      vinted_cloud_account_capacity: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          free_slots: number
+          used_slots: number
+        }[]
+      }
       vinted_listing_catalog_status: { Args: never; Returns: Json }
       vinted_media_library_usage: {
         Args: { p_workspace_id: string }
