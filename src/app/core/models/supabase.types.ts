@@ -9961,6 +9961,56 @@ export type Database = {
           },
         ]
       }
+      vinted_media_library: {
+        Row: {
+          byte_size: number
+          created_at: string
+          created_by: string
+          height: number | null
+          id: string
+          label: string
+          mime_type: string
+          source: string
+          storage_path: string
+          width: number | null
+          workspace_id: string
+        }
+        Insert: {
+          byte_size: number
+          created_at?: string
+          created_by?: string
+          height?: number | null
+          id?: string
+          label?: string
+          mime_type: string
+          source: string
+          storage_path: string
+          width?: number | null
+          workspace_id: string
+        }
+        Update: {
+          byte_size?: number
+          created_at?: string
+          created_by?: string
+          height?: number | null
+          id?: string
+          label?: string
+          mime_type?: string
+          source?: string
+          storage_path?: string
+          width?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_media_library_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vinted_photo_background_masks: {
         Row: {
           byte_size: number | null
@@ -15974,6 +16024,10 @@ export type Database = {
         Returns: Json
       }
       vinted_listing_catalog_status: { Args: never; Returns: Json }
+      vinted_media_library_usage: {
+        Args: { p_workspace_id: string }
+        Returns: Json
+      }
       vinted_photo_background_mask_usage: {
         Args: { p_workspace_id: string }
         Returns: Json

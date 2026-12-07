@@ -11,7 +11,13 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
-import { LucideLogIn, LucideStore, LucideMessagesSquare, LucideSettings } from '@lucide/angular';
+import {
+  LucideImage,
+  LucideLogIn,
+  LucideStore,
+  LucideMessagesSquare,
+  LucideSettings,
+} from '@lucide/angular';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { presentVintedLocalReadiness } from './models/vinted-local-readiness';
 import { NoticeBannerComponent } from '../../shared/components/notice-banner/notice-banner.component';
@@ -117,6 +123,7 @@ export class VintedWorkspaceComponent {
     ].includes(this.currentPath()),
   );
   readonly showingSettings = computed(() => this.currentPath() === '/marketplaces/vinted/settings');
+  readonly showingMedia = computed(() => this.currentPath() === '/marketplaces/vinted/media');
   readonly showingDraftList = computed(
     () => this.currentPath() === '/marketplaces/vinted/listing-drafts',
   );
@@ -126,6 +133,7 @@ export class VintedWorkspaceComponent {
   );
   readonly pageTitle = computed(() => {
     if (this.showingSettings()) return 'Vinted-Einstellungen';
+    if (this.showingMedia()) return 'Vinted-Mediathek';
     if (this.showingShippingLabels()) return 'Versandscheine';
     if (this.showingMessages()) return 'Nachrichten';
     if (this.showingListings()) return 'Kleiderschrank';
@@ -150,6 +158,7 @@ export class VintedWorkspaceComponent {
     () =>
       this.showingAccounts() ||
       this.showingSettings() ||
+      this.showingMedia() ||
       this.showingAutomations() ||
       this.showingSetup() ||
       this.showingLocalConnection() ||
@@ -160,9 +169,11 @@ export class VintedWorkspaceComponent {
   readonly pageIcon = computed(() =>
     this.showingSettings()
       ? LucideSettings
-      : this.showingMessages()
-        ? LucideMessagesSquare
-        : LucideStore,
+      : this.showingMedia()
+        ? LucideImage
+        : this.showingMessages()
+          ? LucideMessagesSquare
+          : LucideStore,
   );
   readonly loginIcon = LucideLogIn;
   readonly syncModalOpen = signal(false);

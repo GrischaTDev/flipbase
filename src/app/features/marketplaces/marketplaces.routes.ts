@@ -158,6 +158,13 @@ export const MARKETPLACES_ROUTES: Routes = [
           ),
       },
       {
+        path: 'media',
+        loadComponent: () =>
+          import('./components/vinted-media-library/vinted-media-library.component').then(
+            (m) => m.VintedMediaLibraryComponent,
+          ),
+      },
+      {
         path: 'local-connect/:connectionId',
         loadComponent: () =>
           import('./components/vinted-local-connect/vinted-local-connect.component').then(

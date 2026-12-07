@@ -232,7 +232,19 @@
               </div>
             } @else {
               <span id="vinted-draft-photos-required" class="sr-only">Pflichtfeld</span>
-              <p class="mb-3 text-xs text-fb-text-secondary">{{ images().length }} von 20 Fotos</p>
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs text-fb-text-secondary">{{ images().length }} von 20 Fotos</p>
+                @if (workspaceId() && store.canManage() && images().length < 20) {
+                  <app-button
+                    data-media-library-picker-opener
+                    size="slim"
+                    variant="secondary"
+                    [disabled]="saving() || preparingTemplatePhotos()"
+                    (clicked)="openMediaLibraryPicker()"
+                    >Aus Mediathek wählen</app-button
+                  >
+                }
+              </div>
               <app-vinted-listing-media
                 role="group"
                 aria-labelledby="vinted-draft-photos-label"
@@ -244,6 +256,7 @@
                 "
                 [attr.data-listing-issue]="visibleFieldErrors()['photos'] ? '' : null"
                 [images]="images()"
+                [previewOverrides]="galleryPreviewOverrides()"
                 [disabled]="saving() || preparingTemplatePhotos()"
                 [attr.aria-busy]="preparingTemplatePhotos() ? 'true' : null"
                 [readCropFile]="copyingListing() ? readTemplatePhoto : null"
@@ -633,6 +646,14 @@
     [maintainAspectRatio]="false"
     (imageReady)="applySelectedPhotoCrop($event)"
     (closed)="closeSelectedPhotoCropper()"
+  />
+}
+@if (mediaLibraryPickerOpen() && workspaceId(); as workspaceId) {
+  <app-vinted-media-picker-modal
+    [workspaceId]="workspaceId"
+    [maxSelectable]="20 - images().length"
+    (confirmed)="addMediaLibraryPhotos($event)"
+    (dismissed)="closeMediaLibraryPicker()"
   />
 }
 @if (planningPublication()) {

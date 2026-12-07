@@ -157,6 +157,11 @@ import type {
 } from '../../services/vinted-listing-ai.service';
 import { VintedListingExtraFieldsComponent } from '../vinted-listing-extra-fields/vinted-listing-extra-fields.component';
 import {
+  VintedMediaPickerModalComponent,
+  type VintedMediaPickerResult,
+} from '../vinted-media-library/vinted-media-picker-modal.component';
+import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
+import {
   vintedListingExtraFieldErrors,
   withVintedListingExtraValues,
 } from '../../models/vinted-listing-catalog-fields';
@@ -189,6 +194,7 @@ import {
     VintedListingAiComponent,
     VintedListingHealthCardComponent,
     VintedPhotoStudioComponent,
+    VintedMediaPickerModalComponent,
     VintedListingPublicationPreviewComponent,
     VintedListingScheduleDialogComponent,
   ],
@@ -277,6 +283,19 @@ export class VintedListingEditorComponent {
   );
   readonly photoStudioOpen = signal(false);
   readonly photoStudioInitialTab = signal<VintedPhotoStudioTab>('background');
+  readonly mediaLibraryPickerOpen = signal(false);
+  private readonly backgroundReplacementUrls = signal<Readonly<Record<string, string>>>({});
+  private readonly loadingReplacementIds = new Set<string>();
+  readonly galleryPreviewOverrides = computed<Readonly<Record<string, string>>>(() => {
+    const replacements = this.photoBackgroundReplacements();
+    const urls = this.backgroundReplacementUrls();
+    const overrides: Record<string, string> = {};
+    for (const [photoKey, replacementId] of Object.entries(replacements)) {
+      const url = urls[replacementId];
+      if (url) overrides[photoKey] = url;
+    }
+    return overrides;
+  });
   readonly pageTitle = computed(() =>
     this.activePlannedJob() || this.routeEditingPlan()
       ? 'Geplantes Relisting'
@@ -496,6 +515,48 @@ export class VintedListingEditorComponent {
     this.toast.success('Tragebild als zusätzliches Foto hinzugefügt.');
   }
 
+  openMediaLibraryPicker(): void {
+    if (
+      !this.workspaceId() ||
+      !this.store.canManage() ||
+      this.saving() ||
+      this.preparingTemplatePhotos() ||
+      this.images().length >= 20
+    )
+      return;
+    this.mediaLibraryPickerOpen.set(true);
+  }
+
+  closeMediaLibraryPicker(): void {
+    this.mediaLibraryPickerOpen.set(false);
+  }
+
+  addMediaLibraryPhotos(result: VintedMediaPickerResult): void {
+    this.mediaLibraryPickerOpen.set(false);
+    const remaining = Math.max(0, 20 - this.images().length);
+    const files = result.files.slice(0, remaining);
+    if (!files.length) return;
+    const added: ListingImageDraft[] = files.map((file) => {
+      const previewUrl = URL.createObjectURL(file);
+      this.photoUrls.add(previewUrl);
+      return {
+        key: crypto.randomUUID(),
+        storagePath: null,
+        file,
+        originalFile: file,
+        fileName: file.name,
+        previewUrl,
+      };
+    });
+    this.images.update((current) => [...current, ...added]);
+    this.markChanged();
+    this.toast.success(
+      added.length === 1
+        ? '1 Bild aus der Mediathek hinzugefügt.'
+        : `${added.length} Bilder aus der Mediathek hinzugefügt.`,
+    );
+  }
+
   closePhotoStudio(): void {
     if (this.savingBackgroundPhoto()) return;
     this.photoStudioOpen.set(false);
@@ -612,7 +673,13 @@ export class VintedListingEditorComponent {
           id = await this.imageApi.uploadBackgroundReplacement(editor.workspaceId, file);
           if (!active()) return;
           editor.uploadedFiles.set(file, id);
+          const title = this.form.controls.title.value.trim();
+          void this.mediaLibrary.saveBestEffort(editor.workspaceId, file, {
+            source: 'ai_background',
+            label: title ? `KI-Hintergrund · ${title}` : 'KI-Hintergrund',
+          });
         }
+        this.rememberBackgroundReplacementPreview(id, file);
         replacements[key] = id;
       }
       for (const [key, digest] of digests) this.backgroundSourceDigests.set(key, digest);
@@ -1011,6 +1078,7 @@ export class VintedListingEditorComponent {
   readonly copyingSale = computed(() => this.query().has('copySaleId'));
   readonly copyingListing = computed(() => this.query().has('templateListingId'));
   private readonly soldItems = inject(VintedSoldItemCopyService);
+  private readonly mediaLibrary = inject(VintedMediaLibraryService);
   private readonly context = computed(() => {
     const user = this.auth.currentUser();
     const workspace = this.workspace.currentWorkspace();
@@ -1670,6 +1738,27 @@ export class VintedListingEditorComponent {
       if (next !== null && !this.catalogScope()) this.syncCategoryControls();
     });
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.markChanged());
+    effect(() => {
+      const workspaceId = this.workspaceId();
+      const replacements = this.photoBackgroundReplacements();
+      if (!workspaceId) return;
+      const missingIds = [...new Set(Object.values(replacements))].filter(
+        (id) => !this.backgroundReplacementUrls()[id] && !this.loadingReplacementIds.has(id),
+      );
+      if (!missingIds.length) return;
+      untracked(() => {
+        for (const id of missingIds) {
+          this.loadingReplacementIds.add(id);
+          void this.imageApi
+            .readBackgroundReplacement(workspaceId, id)
+            .then((blob) => {
+              if (!this.destroyRef.destroyed) this.rememberBackgroundReplacementPreview(id, blob);
+            })
+            .catch(() => undefined)
+            .finally(() => this.loadingReplacementIds.delete(id));
+        }
+      });
+    });
     this.destroyRef.onDestroy(() => {
       this.generation++;
       this.photoUrls.forEach((url) => URL.revokeObjectURL(url));
@@ -2775,6 +2864,21 @@ export class VintedListingEditorComponent {
           this.error.set(
             'Das ausgewählte Vinted-Konto ist nicht mehr verfügbar. Wähle ein Konto für diesen Arbeitsbereich.',
           );
+        const staged = this.mediaLibrary.consumeStagedForNewListing();
+        if (staged.length) {
+          const downloaded: File[] = [];
+          for (const asset of staged.slice(0, 20)) {
+            try {
+              downloaded.push(await this.mediaLibrary.downloadAsFile(asset));
+            } catch {
+              // Fehlende Einzelbilder überspringen, restliche übernehmen.
+            }
+            if (!this.current(generation, context)) return;
+          }
+          if (downloaded.length) {
+            this.addMediaLibraryPhotos({ files: downloaded, includesAi: false });
+          }
+        }
       }
     } catch (error) {
       if (this.current(generation, context))
@@ -3259,6 +3363,12 @@ export class VintedListingEditorComponent {
       { emitEvent: false },
     );
     this.changed.update((value) => value + 1);
+  }
+  private rememberBackgroundReplacementPreview(id: string, blob: Blob): void {
+    if (this.backgroundReplacementUrls()[id]) return;
+    const url = URL.createObjectURL(blob);
+    this.photoUrls.add(url);
+    this.backgroundReplacementUrls.update((current) => ({ ...current, [id]: url }));
   }
   private currentCategoryId(): number | null {
     const value = this.form.controls.categoryId.value;
