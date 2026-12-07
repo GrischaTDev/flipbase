@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Vinted Feed: höchstens drei Feeds nebeneinander, Handyansicht entschlackt
+
+Alle Feeds lagen bisher als Kacheln im Raster und rutschten ab dem dritten untereinander. Auf dem Handy belegten Kopfzeile, eigene „Neuer Feed“-Zeile, Feed-Leiste, Feed-Kopf und die offenen Live-Filter fast den ganzen Bildschirm.
+
+Jetzt stehen höchstens drei Feeds nebeneinander (ab 1200 px drei, ab 768 px zwei, darunter einer), jeweils über die volle Höhe. Welche Feeds sichtbar sind, merkt sich der Browser je Arbeitsbereich. Ein Klick auf einen ausgeblendeten Feed in der Leiste füllt eine freie Spalte; sind alle belegt, erscheint „X anzeigen statt …“ mit den sichtbaren Feeds zur Auswahl. Jede Spalte hat zusätzlich ein Tauschmenü mit „Aus Ansicht nehmen“. Die Umschaltung „Nebeneinander/Einzelansicht“ entfällt. Auf dem Handy steht immer ein Feed, die Leiste wechselt ihn, die Filter liegen hinter „Filtern“, der doppelte Feedname im Spaltenkopf ist nur noch für Screenreader da und „Neuer Feed“ sitzt neben dem Titel.
+
+Geprüft: Angular-Tests `src/app/features/deal-monitor` (61/61, neu: Höchstzahl, Tauschen, Ausblenden, gespeicherte Ansicht, Handy-Wechsel, neuer Feed bei voller Ansicht) und `e2e/deal-monitor.spec.ts` gegen Mocks bei 390 und 1440 px, hell/dunkel inkl. axe (alle bestanden); Sichtprüfung per Screenshot mit vier Feeds.
+
 ## 2026-12-07 - Juna - Monatliches KI-Kontingent für Plattformbetreiber aufgehoben
 
 Bei der Credit-Reservierung prüft die Datenbank die bestehende Betreiberrolle. Text- und Fotoaktionen werden weiterhin vollständig gebucht. Der Monatsbericht weist das unbegrenzte Kontingent aus. Rollentzug, Kontingentgrenze und Schutz vor Doppelbuchungen sind im SQL-Test erfasst.

@@ -383,15 +383,22 @@ for (const width of [390, 1440]) {
       await expect(heading).toBeVisible();
 
       const lists = page.getByRole('region', { name: 'Artikel im Vinted Feed' });
-      await expect(lists).toHaveCount(2);
       const grid = page.locator('[data-feed-grid]');
       const panels = grid.locator('> section');
-      const firstPanel = (await panels.first().boundingBox())!;
-      const secondPanel = (await panels.nth(1).boundingBox())!;
       if (mobile) {
-        expect(secondPanel.x).toBeCloseTo(firstPanel.x, 0);
-        expect(secondPanel.y).toBeGreaterThan(firstPanel.y);
+        // Auf dem Handy steht immer genau ein Feed; die Leiste wechselt ihn.
+        await expect(lists).toHaveCount(1);
+        const tabs = page.getByRole('tablist', { name: 'Persönliche Feeds' });
+        await tabs.getByRole('tab', { name: /Weitere Sneaker/ }).click();
+        await expect(panels).toHaveCount(1);
+        await expect(panels.first()).toHaveAccessibleName('Feed Weitere Sneaker');
+        await tabs.getByRole('tab', { name: /Nike live/ }).click();
+        await expect(panels.first()).toHaveAccessibleName('Feed Nike live');
+        await expect(page.getByRole('searchbox', { name: 'Im Feed suchen' })).toHaveCount(0);
       } else {
+        await expect(lists).toHaveCount(2);
+        const firstPanel = (await panels.first().boundingBox())!;
+        const secondPanel = (await panels.nth(1).boundingBox())!;
         expect(secondPanel.x).toBeGreaterThan(firstPanel.x);
         expect(secondPanel.y).toBeCloseTo(firstPanel.y, 0);
         await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
@@ -574,6 +581,10 @@ for (const theme of ['light', 'dark'] as const) {
           await expect(preview).toBeFocused();
 
           const feed = page.locator('app-deal-feed-search');
+          if (width < 768) {
+            // Auf dem Handy liegen die Live-Filter eingeklappt hinter „Filtern“.
+            await feed.getByRole('button', { name: 'Filtern', exact: true }).click();
+          }
           const search = feed.getByRole('searchbox', { name: 'Im Feed suchen' });
           const minimum = feed.getByRole('spinbutton', { name: 'Min €' });
           const maximum = feed.getByRole('spinbutton', { name: 'Max €' });

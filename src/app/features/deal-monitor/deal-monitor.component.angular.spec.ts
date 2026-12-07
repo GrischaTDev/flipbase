@@ -62,6 +62,8 @@ describe('Persönliche Vinted-Feeds', () => {
     });
     TestBed.overrideComponent(DealMonitorComponent, { set: { template: '', imports: [] } });
     page = TestBed.inject(DealMonitorComponent);
+    // Desktop-Breite: drei Feeds passen nebeneinander.
+    page.slotCount.set(3);
   });
 
   afterEach(() => TestBed.resetTestingModule());
@@ -151,7 +153,7 @@ describe('Persönliche Vinted-Feeds', () => {
     expect(page.selectedFeed()).toBeUndefined();
   });
 
-  it('zeigt mehrere Feeds ohne Widescreen und behält die Auswahl beim Pausieren', async () => {
+  it('zeigt mehrere Feeds nebeneinander und behält die Ansicht beim Pausieren', async () => {
     const second: PersonalFeed = {
       ...pausedFeed,
       id: 'feed-2',
@@ -169,6 +171,7 @@ describe('Persönliche Vinted-Feeds', () => {
     TestBed.tick();
     await Promise.resolve();
     expect(page.selectedFeed()?.id).toBe('feed-2');
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['feed-2', 'feed-1']);
     expect(page.showColumns()).toBe(true);
 
     // Beim Pausieren eines Feeds bleibt die Nebeneinander-Ansicht erhalten.
@@ -178,6 +181,89 @@ describe('Persönliche Vinted-Feeds', () => {
 
     page.selectFeed(firstActive);
     expect(localStorage.getItem('flipbase:vinted-feed:selected:workspace-1')).toBe('feed-1');
+  });
+
+  it('zeigt höchstens drei Feeds und tauscht weitere gezielt ein', async () => {
+    const rows = ['a', 'b', 'c', 'd'].map((id): PersonalFeed => ({
+      ...pausedFeed,
+      id,
+      title: `Feed ${id}`,
+    }));
+    api.personalFeeds.mockResolvedValueOnce(rows);
+    TestBed.tick();
+    await Promise.resolve();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+    expect(page.hiddenFeeds().map(({ id }) => id)).toEqual(['d']);
+
+    // Bei voller Ansicht fragt die Leiste nach dem Tauschpartner, statt still zu ersetzen.
+    page.selectFeed(rows[3]);
+    expect(page.replacementCandidate()?.id).toBe('d');
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+    page.replaceFeed(rows[1], rows[3]);
+    expect(page.replacementCandidate()).toBeNull();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'd', 'c']);
+    expect(JSON.parse(localStorage.getItem('flipbase:vinted-feed:visible:workspace-1')!)).toEqual([
+      'a',
+      'd',
+      'c',
+    ]);
+
+    // Ein ausgeblendeter Feed gibt seine Spalte frei; der nächste Klick füllt sie.
+    page.hideFeed(rows[0]);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'c']);
+    page.selectFeed(rows[1]);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'c', 'b']);
+
+    // Die letzte Spalte bleibt immer stehen.
+    page.hideFeed(rows[3]);
+    page.hideFeed(rows[2]);
+    page.hideFeed(rows[1]);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['b']);
+  });
+
+  it('stellt die gespeicherte Ansicht wieder her und zeigt auf schmalen Bildschirmen einen Feed', async () => {
+    const rows = ['a', 'b', 'c', 'd'].map((id): PersonalFeed => ({
+      ...pausedFeed,
+      id,
+      title: `Feed ${id}`,
+    }));
+    localStorage.setItem(
+      'flipbase:vinted-feed:visible:workspace-1',
+      JSON.stringify(['d', 'x', 'b']),
+    );
+    api.personalFeeds.mockResolvedValueOnce(rows);
+    TestBed.tick();
+    await Promise.resolve();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'b']);
+
+    page.slotCount.set(1);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d']);
+    expect(page.compactFeeds()).toBe(true);
+    expect(page.canSwapFeeds()).toBe(false);
+    page.selectFeed(rows[2]);
+    expect(page.replacementCandidate()).toBeNull();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['c']);
+
+    // Zurück auf dem Desktop bleibt die vorherige Auswahl hinter dem neuen Feed erhalten.
+    page.slotCount.set(3);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['c', 'd', 'b']);
+  });
+
+  it('zeigt einen neu gespeicherten Feed statt des letzten in voller Ansicht', async () => {
+    const rows = ['a', 'b', 'c'].map((id): PersonalFeed => ({
+      ...pausedFeed,
+      id,
+      title: `Feed ${id}`,
+    }));
+    api.personalFeeds.mockResolvedValueOnce(rows);
+    TestBed.tick();
+    await Promise.resolve();
+    const created: PersonalFeed = { ...pausedFeed, id: 'new', title: 'Neu' };
+    api.save.mockResolvedValue('new');
+    api.personalFeeds.mockResolvedValueOnce([...rows, created]);
+    const { workspace_id, is_active, started_at, ...draft } = created;
+    await page.save({ ...draft, id: null });
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'new']);
   });
 
   it('markiert Feeds mit geänderter oder entfernter Vinted-Kategorie als prüfbedürftig', async () => {
