@@ -21,6 +21,12 @@ export const VINTED_WORKSPACE_MAIN_LINKS: readonly VintedNavigationItem[] = [
     ariaLabel: 'Vinted-Einstellungen',
     icon: 'settings',
   },
+  {
+    path: '/marketplaces/vinted/media',
+    label: 'Mediathek',
+    ariaLabel: 'Vinted-Mediathek',
+    icon: 'image',
+  },
 ];
 
 export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[] = [

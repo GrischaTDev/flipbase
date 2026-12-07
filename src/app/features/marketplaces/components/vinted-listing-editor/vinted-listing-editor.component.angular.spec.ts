@@ -2937,3 +2937,36 @@ it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Ausw
     expect.arrayContaining(['size', 'condition', 'color', 'material', 'package']),
   );
 });
+
+it('zeigt übernommene KI-Hintergründe sofort in der Galerie-Vorschau und übernimmt Fotos aus der Mediathek', async () => {
+  const f = setup({}, undefined, false, { render: true });
+  await settle();
+
+  const original = new File([new Uint8Array([1, 2, 3])], 'hoodie.jpg', { type: 'image/jpeg' });
+  f.component.images.set([
+    {
+      key: 'photo-gallery-1',
+      storagePath: null,
+      file: original,
+      originalFile: original,
+      fileName: 'hoodie.jpg',
+      previewUrl: 'blob:original-hoodie',
+    },
+  ]);
+  await settle();
+
+  await f.component.openBackgroundEditor();
+  await f.component.acceptBackgroundReplacement(new Blob(['ai-bg'], { type: 'image/png' }));
+  await settle();
+
+  expect(f.component.galleryPreviewOverrides()['photo-gallery-1']).toMatch(/^blob:/);
+
+  const fromLibrary = new File([new Uint8Array([4, 5, 6])], 'ki-bild.webp', {
+    type: 'image/webp',
+  });
+  f.component.addMediaLibraryPhotos({ files: [fromLibrary], includesAi: true });
+  await settle();
+
+  expect(f.component.images()).toHaveLength(2);
+  expect(f.component.images()[1]?.fileName).toBe('ki-bild.webp');
+});
