@@ -46,7 +46,12 @@ export interface WebPushServerSettings {
   enabled: boolean;
   publicKey: string;
   keyId: string;
-  binding: { deviceId: string; active: boolean; keyId: string } | null;
+  binding: {
+    deviceId: string;
+    active: boolean;
+    subscriptionExpired?: boolean;
+    keyId: string;
+  } | null;
   allowedCategories: WebPushCategory[];
   preferences: { workspaceId: string; categories: WebPushCategory[] }[];
 }

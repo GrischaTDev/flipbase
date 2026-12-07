@@ -70,6 +70,36 @@ select throws_ok($$select public.web_push_settings('a7000000-0000-4000-8000-0000
 create temporary table expired_endpoint as select * from public.web_push_claim('v1',true,'{}','{}');
 select ok(public.web_push_finish((select id from expired_endpoint limit 1),(select binding_generation from expired_endpoint limit 1),(select claim_token from expired_endpoint limit 1),'expired',null),'404/410 konkret abgeschlossen');
 select ok(not (select active from public.web_push_devices limit 1),'404/410 deaktiviert genau Bindung');
+create function pg_temp.renew(p_old_hash text,p_old_auth text,p_endpoint text) returns uuid language sql as $$
+ select public.web_push_renew_subscription(p_old_hash,p_old_auth,'v1',
+  jsonb_build_object('endpoint',p_endpoint,'p256dh',repeat('y',87),'auth',repeat('y',22)));
+$$;
+select is(pg_temp.renew('fixture',repeat('z',22),'https://fcm.googleapis.com/new'),null::uuid,'Falscher Aboschlüssel erneuert die Adresse nicht');
+select is((public.web_push_settings('a7000000-0000-4000-8000-000000000001','a7100000-0000-4000-8000-000000000001',
+ '{"action":"settings","installationId":"a7400000-0000-4000-8000-000000000001"}')#>>'{binding,subscriptionExpired}')::boolean,true,'Ablauf ist von der Abmeldung unterscheidbar');
+insert into public.web_push_preferences(device_id,workspace_id,categories)
+ values('a7300000-0000-4000-8000-000000000001','a7200000-0000-4000-8000-000000000001',array['order']);
+select public.web_push_enqueue_event('order-during-rotation','a7200000-0000-4000-8000-000000000001','order',null,'{"kind":"store_orders"}');
+select is((select count(*) from public.web_push_claim('v1',true)),0::bigint,'Abgelaufene Adresse wird nicht beliefert');
+select is(pg_temp.renew('fixture',repeat('x',22),'https://fcm.googleapis.com/new'),'a7300000-0000-4000-8000-000000000001'::uuid,'Neue Adresse übernimmt die bestätigte Gerätebindung');
+select is(pg_temp.renew('fixture',repeat('x',22),'https://fcm.googleapis.com/new'),'a7300000-0000-4000-8000-000000000001'::uuid,'Verlorene Antwort bleibt wiederholbar');
+create temporary table renewed_claims as select * from public.web_push_claim('v1',true);
+select ok(exists(select 1 from renewed_claims c join public.web_push_deliveries d on d.id=c.id
+ join public.web_push_events e on e.id=d.event_id where e.source_key='order-during-rotation' and
+ public.web_push_authorize(c.id,c.binding_generation,c.claim_token)->>'endpoint'='https://fcm.googleapis.com/new'),'Bestellung während des Ausfalls geht an die erneuerte Adresse');
+select is(pg_temp.renew(encode(extensions.digest('https://fcm.googleapis.com/new','sha256'),'hex'),repeat('y',22),'https://fcm.googleapis.com/next'),'a7300000-0000-4000-8000-000000000001'::uuid,'Aktiver Endpunkt kann im Hintergrund wechseln');
+select ok(not public.web_push_finish((select id from renewed_claims limit 1),(select binding_generation from renewed_claims limit 1),(select claim_token from renewed_claims limit 1),'expired',null),'Späte Anbieterantwort widerruft keine neue Adresse');
+select throws_ok($q$select public.web_push_settings('a7000000-0000-4000-8000-000000000001','a7100000-0000-4000-8000-000000000001',
+ jsonb_build_object('action','renew','deviceId','a7300000-0000-4000-8000-000000000001','keyId','v1','tokenHash',repeat('b',64),'subscription','{}'::jsonb))$q$,
+ '42501','Push binding denied','Angemeldeter Ersatz benötigt die passende lokale Gerätebindung');
+select is(public.web_push_settings('a7000000-0000-4000-8000-000000000001','a7100000-0000-4000-8000-000000000001',
+ jsonb_build_object('action','renew','deviceId','a7300000-0000-4000-8000-000000000001','keyId','v1','tokenHash',repeat('a',64),'subscription',
+ jsonb_build_object('endpoint','https://fcm.googleapis.com/current','auth',repeat('y',22),'p256dh',repeat('y',87))))->>'status',
+ 'active','Dasselbe Gerät kann auch nach mehreren Wechseln die aktuelle Adresse bestätigen');
+select public.web_push_revoke_binding('a7300000-0000-4000-8000-000000000001',repeat('a',64));
+select is(pg_temp.renew(encode(extensions.digest('https://fcm.googleapis.com/current','sha256'),'hex'),repeat('y',22),'https://fcm.googleapis.com/again'),null::uuid,'Bewusster Widerruf bleibt endgültig');
+select ok(not has_function_privilege('authenticated','public.web_push_renew_subscription(text,text,text,jsonb)','execute') and
+ not has_function_privilege('anon','public.web_push_renew_subscription(text,text,text,jsonb)','execute'),'Nur der Pushdienst kann den geprüften Wechsel anwenden');
 update public.web_push_generations set revoked_at=now()-interval '31 days';
 update public.web_push_deliveries set status='expired',finished_at=now()-interval '8 days';
 update public.web_push_events set created_at=now()-interval '31 days';

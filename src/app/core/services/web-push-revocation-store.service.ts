@@ -99,18 +99,27 @@ export class WebPushRevocationStoreService {
     this.persist({ ...binding, state: 'active' });
     return true;
   }
+  updateSubscription(generationId: string, subscription: WebPushSubscription): boolean {
+    const binding = this.listBindings().find(
+      (candidate) => candidate.generationId === generationId,
+    );
+    if (binding?.state !== 'active') return false;
+    this.persist({ ...binding, subscription });
+    return true;
+  }
   markForRevoke(userId?: string): void {
     if (this.corruptedGenerationIds().length)
       throw new Error(
         'Die lokale Push-Zuordnung ist beschädigt. Deaktiviere dieses Gerät zuerst online.',
       );
     for (const binding of this.listBindings()) {
-      if (!userId || binding.userId === userId) {
-        localStorage.setItem(revokePrefix + binding.generationId, 'pending');
-        if (localStorage.getItem(revokePrefix + binding.generationId) !== 'pending')
-          throw new Error('Die Deaktivierung konnte nicht lokal gesichert werden.');
-      }
+      if (!userId || binding.userId === userId) this.markBindingForRevoke(binding.generationId);
     }
+  }
+  markBindingForRevoke(generationId: string): void {
+    localStorage.setItem(revokePrefix + generationId, 'pending');
+    if (localStorage.getItem(revokePrefix + generationId) !== 'pending')
+      throw new Error('Die Deaktivierung konnte nicht lokal gesichert werden.');
   }
   remove(generationId: string): void {
     localStorage.removeItem(bindingPrefix + generationId);

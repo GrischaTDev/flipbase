@@ -89,7 +89,7 @@ declare
 begin
  if v_api_version not in (1,2) then raise exception 'Push API version denied' using errcode='22023'; end if;
  if not exists(select 1 from auth.sessions where id=p_session_id and user_id=p_user_id and (not_after is null or not_after>now())) then raise exception 'Push session denied' using errcode='42501'; end if;
- if v_action in ('register','revoke','preferences','test') then perform pg_catalog.pg_advisory_xact_lock(470,0); end if;
+ if v_action in ('register','renew','revoke','preferences','test') then perform pg_catalog.pg_advisory_xact_lock(470,0); end if;
  if v_action='register' then
   v_id:=(p_input->>'generationId')::uuid;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_id::text,470));
@@ -110,10 +110,25 @@ begin
   insert into public.web_push_devices(id,user_id,session_id,installation_id,endpoint_fingerprint,endpoint,p256dh,auth,vapid_key_id)
   values(v_id,p_user_id,p_session_id,(p_input->>'installationId')::uuid,encode(extensions.digest(p_input#>>'{subscription,endpoint}','sha256'),'hex'),p_input#>>'{subscription,endpoint}',p_input#>>'{subscription,p256dh}',p_input#>>'{subscription,auth}',p_input->>'keyId');
   return jsonb_build_object('deviceId',v_id,'active',true);
+ elsif v_action='renew' then
+  -- Ein angemeldetes Gerät kann auch nach mehreren Adresswechseln seine bestehende Auswahl weiterverwenden.
+  select d.* into v_device from public.web_push_devices d join public.web_push_generations g on g.id=d.id
+   where d.id=(p_input->>'deviceId')::uuid and d.user_id=p_user_id and d.session_id=p_session_id
+   and d.vapid_key_id=p_input->>'keyId' and g.revoked_at is null and public.web_push_hash_equal(g.token_hash,p_input->>'tokenHash');
+  if not found then raise exception 'Push binding denied' using errcode='42501'; end if;
+  if not v_device.active and v_device.endpoint=p_input#>>'{subscription,endpoint}'
+   and v_device.auth=p_input#>>'{subscription,auth}' and v_device.p256dh=p_input#>>'{subscription,p256dh}' then
+   return jsonb_build_object('deviceId',v_device.id,'status','expired');
+  end if;
+  v_id:=public.web_push_renew_subscription(v_device.endpoint_fingerprint,v_device.auth,v_device.vapid_key_id,p_input->'subscription');
+  if v_id is distinct from v_device.id then raise exception 'Push binding denied' using errcode='42501'; end if;
+  return jsonb_build_object('deviceId',v_id,'status','active');
  elsif v_action='settings' then
   if p_input ? 'workspaceId' then v_workspace:=(p_input->>'workspaceId')::uuid; end if;
   select * into v_device from public.web_push_devices where user_id=p_user_id and installation_id=(p_input->>'installationId')::uuid order by last_confirmed_at desc,id desc limit 1;
-  return jsonb_build_object('binding',case when v_device.id is null then null else jsonb_build_object('deviceId',v_device.id,'active',v_device.active and v_device.session_id=p_session_id,'keyId',v_device.vapid_key_id) end,'allowedCategories',case when v_workspace is null then '{}'::text[] else array(select category from unnest(public.web_push_allowed_categories(p_user_id,v_workspace)) category where v_api_version=2 or category<>'favorite') end,'preferences',coalesce((select jsonb_agg(jsonb_build_object('workspaceId',workspace_id,'categories',array(select category from unnest(categories) category where v_api_version=2 or category<>'favorite'))) from public.web_push_preferences where device_id=v_device.id and public.user_can_access_workspace(workspace_id,p_user_id)),'[]'::jsonb));
+  return jsonb_build_object('binding',case when v_device.id is null then null else jsonb_build_object('deviceId',v_device.id,'active',v_device.active and v_device.session_id=p_session_id,
+   'subscriptionExpired',not v_device.active and v_device.session_id=p_session_id and exists(select 1 from public.web_push_generations g where g.id=v_device.id and g.revoked_at is null),
+   'keyId',v_device.vapid_key_id) end,'allowedCategories',case when v_workspace is null then '{}'::text[] else array(select category from unnest(public.web_push_allowed_categories(p_user_id,v_workspace)) category where v_api_version=2 or category<>'favorite') end,'preferences',coalesce((select jsonb_agg(jsonb_build_object('workspaceId',workspace_id,'categories',array(select category from unnest(categories) category where v_api_version=2 or category<>'favorite'))) from public.web_push_preferences where device_id=v_device.id and public.user_can_access_workspace(workspace_id,p_user_id)),'[]'::jsonb));
  elsif v_action in ('preferences','revoke','test') then
   v_id:=(p_input->>'deviceId')::uuid;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_id::text,470));
