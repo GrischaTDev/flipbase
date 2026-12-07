@@ -15,7 +15,10 @@ import {
   VintedInteractionRequiredError,
   VintedVerificationRequiredError,
 } from './marketplace-browser-test-api.service';
-import { MarketplaceBrowserTestStore } from './marketplace-browser-test.store';
+import {
+  MarketplaceBrowserTestStore,
+  frameReloadDelaysAfterInputMs,
+} from './marketplace-browser-test.store';
 
 const [accountA, accountB] = createMarketplaceFixtures().connections;
 const id = '25600000-0000-4000-8000-000000000031';
@@ -34,7 +37,9 @@ let api: {
   input: ReturnType<typeof vi.fn>;
   identify: ReturnType<typeof vi.fn>;
   login: ReturnType<typeof vi.fn>;
+  register: ReturnType<typeof vi.fn>;
   verify: ReturnType<typeof vi.fn>;
+  registrationStep: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
   completeCloud: ReturnType<typeof vi.fn>;
 };
@@ -110,7 +115,9 @@ beforeEach(async () => {
     input: vi.fn().mockResolvedValue(undefined),
     identify: vi.fn().mockResolvedValue({ externalAccountId: '12345', username: 'my-vinted' }),
     login: vi.fn().mockResolvedValue('submitted'),
+    register: vi.fn().mockResolvedValue('submitted'),
     verify: vi.fn().mockResolvedValue('submitted'),
+    registrationStep: vi.fn().mockResolvedValue('submitted'),
     close: vi.fn().mockResolvedValue(undefined),
     completeCloud: vi.fn().mockResolvedValue({ state: 'completed' }),
   };
@@ -607,6 +614,62 @@ describe('Kontogebundener Browser-Testbereich', () => {
     expect(store.interactionRequired()).toBe(false);
     expect(api.close).toHaveBeenCalledOnce();
   });
+  it('lässt nach der Registrierung die Browseransicht offen und verbindet erst ein angemeldetes Konto', async () => {
+    const registration = {
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true as const,
+    };
+    api.identify.mockResolvedValueOnce(null);
+    await store.register(registration);
+    expect(api.register).toHaveBeenCalledOnce();
+    expect(api.login).not.toHaveBeenCalled();
+    expect(store.registration()).toBe(true);
+    expect(store.interactionRequired()).toBe(true);
+    expect(store.session()?.frameUrl).toBe('blob:test');
+    expect(store.error()).toBeNull();
+    await store.checkLogin();
+    expect(api.close).not.toHaveBeenCalled();
+    expect(store.registration()).toBe(true);
+    await store.register(registration);
+    expect(api.register).toHaveBeenCalledOnce();
+    await store.checkLogin();
+    expect(store.interactionRequired()).toBe(false);
+    expect(store.registration()).toBe(false);
+    expect(api.close).toHaveBeenCalledOnce();
+  });
+  it('sendet eine nicht bestätigte Registrierung nicht erneut', async () => {
+    api.register.mockResolvedValueOnce('submission_unconfirmed');
+    await store.register({
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true,
+    });
+    expect(store.error()).toContain('nicht automatisch erneut gesendet');
+    expect(store.registration()).toBe(false);
+    expect(store.canLogin()).toBe(false);
+  });
+  it('lässt nach einem nicht ausgefüllten Formular einen neuen Versuch im selben Fenster zu', async () => {
+    const registration = {
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true,
+    } as const;
+    api.register.mockResolvedValueOnce('form_unavailable');
+    await store.register(registration);
+    expect(store.error()).toContain('Es wurde nichts an Vinted gesendet');
+    expect(store.canLogin()).toBe(true);
+    expect(api.close).not.toHaveBeenCalled();
+    api.register.mockResolvedValueOnce('submitted');
+    await store.register(registration);
+    expect(api.register).toHaveBeenCalledTimes(2);
+    expect(api.open).toHaveBeenCalledOnce();
+    expect(store.registration()).toBe(true);
+    expect(store.error()).toBeNull();
+  });
   it('öffnet auch eine erst bei der Kontoprüfung erkannte Mensch-Prüfung automatisch', async () => {
     api.identify.mockRejectedValueOnce(new VintedInteractionRequiredError());
     await store.login({ username: 'synthetic', password: 'synthetic' });
@@ -708,6 +771,52 @@ describe('Kontogebundener Browser-Testbereich', () => {
       'token-a',
     );
     expect(api.frame).toHaveBeenCalledOnce();
+  });
+  it('lädt das Browserbild nach einer Eingabe kurz danach erneut, bis eine neue Aktion beginnt', async () => {
+    await store.start();
+    vi.useFakeTimers();
+    try {
+      api.frame.mockClear();
+      await store.input({ kind: 'type', value: 'synthetic' });
+      expect(api.frame).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(frameReloadDelaysAfterInputMs[1]);
+      expect(api.frame).toHaveBeenCalledTimes(3);
+      api.frame.mockClear();
+      await store.input({ kind: 'press', key: 'Tab' });
+      await store.refresh();
+      expect(api.frame).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(frameReloadDelaysAfterInputMs[1]);
+      expect(api.frame).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('trägt Registrierungscodes und Handynummer nur gültig ein und meldet das Ergebnis', async () => {
+    await store.start();
+    expect(await store.submitRegistrationStep('code', '12ab')).toBe(false);
+    expect(await store.submitRegistrationStep('phone_number', '0170')).toBe(false);
+    expect(api.registrationStep).not.toHaveBeenCalled();
+    api.frame.mockClear();
+    expect(await store.submitRegistrationStep('code', '123456')).toBe(true);
+    expect(api.registrationStep).toHaveBeenCalledWith(
+      { workspaceId: accountA.workspaceId, connectionId: accountA.connectionId },
+      id,
+      'code',
+      '123456',
+      'token-a',
+    );
+    expect(api.frame).toHaveBeenCalledOnce();
+    expect(store.registrationStepStatus()).toBe('Der Code wurde an Vinted gesendet.');
+    api.registrationStep.mockResolvedValueOnce('filled');
+    expect(await store.submitRegistrationStep('phone_number', '1701234567')).toBe(true);
+    expect(store.registrationStepStatus()).toContain('Bestätige sie im Browserbild');
+    api.registrationStep.mockResolvedValueOnce('form_unavailable');
+    expect(await store.submitRegistrationStep('code', '1234')).toBe(false);
+    expect(store.error()).toContain('kein Codefeld');
+    api.registrationStep.mockRejectedValueOnce(new Error('private provider detail'));
+    expect(await store.submitRegistrationStep('code', '1234')).toBe(false);
+    expect(store.error()).toContain('nicht sicher bestätigt');
+    expect(store.error()).not.toContain('private provider detail');
   });
   it('zeigt eine Vinted-Codeanforderung an und sendet den Code nur für die aktive Verbindung', async () => {
     api.identify.mockRejectedValueOnce(new VintedVerificationRequiredError());

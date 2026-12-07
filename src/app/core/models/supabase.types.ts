@@ -13133,6 +13133,16 @@ export type Database = {
         Args: { p_image_id: string; p_options: Json }
         Returns: Json
       }
+      marketplace_discard_uncertain_listing_draft: {
+        Args: {
+          p_expected_job_version: number
+          p_expected_revision: number
+          p_id: string
+          p_job_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       marketplace_edit_relisting_plan: {
         Args: {
           p_editing: boolean
@@ -14039,6 +14049,15 @@ export type Database = {
       }
       marketplace_read_vinted_relisting_plans: {
         Args: { p_workspace_id: string }
+        Returns: Json
+      }
+      marketplace_reconcile_existing_publication: {
+        Args: {
+          p_expected_version: number
+          p_external_id?: string
+          p_job_id: string
+          p_workspace_id: string
+        }
         Returns: Json
       }
       marketplace_record_cloud_write_failure: {

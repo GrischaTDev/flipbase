@@ -1,8 +1,5 @@
 import type { Page } from 'playwright';
-import {
-  readVintedListingMeasurements,
-  vintedListingMeasurementsMatch,
-} from './vinted-browser-listing-extras.ts';
+import { vintedListingFormExtrasMatch } from './vinted-browser-listing-extras.ts';
 import { deleteVintedListing } from './vinted-browser-listing-delete.ts';
 import { resolveVintedScarfCategory } from './vinted-browser-listing-category.ts';
 import {
@@ -193,7 +190,7 @@ export async function submitVintedListing(
       accountId,
       snapshot.content.categoryId!,
       categoryPath,
-      { brand: snapshot.content },
+      { brand: snapshot.content, sizeId: snapshot.content.sizeId },
     );
     await check();
     if (deferredPackage) {
@@ -215,15 +212,12 @@ export async function submitVintedListing(
         accountId,
         snapshot.content.categoryId!,
         categoryPath,
-        { brand: snapshot.content },
+        { brand: snapshot.content, sizeId: snapshot.content.sizeId },
       );
       await check();
     }
     if (
-      !vintedListingMeasurementsMatch(
-        snapshot.content.attributes,
-        await readVintedListingMeasurements(page, true),
-      ) ||
+      !(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, check)) ||
       !vintedListingFormMatches(
         snapshot.content,
         snapshot.images,
@@ -277,12 +271,11 @@ export async function submitVintedListing(
     let saveClicked = false;
     let saveRejected = false;
     // Die Uploadordner sind von Vinted vergebene Kennungen der gerade angenommenen Fotos.
-    // Ohne vollständige, eindeutige Folge bleibt ein Relist ohne Erstellungsnummer offen.
+    // Ohne vollständige, eindeutige Folge bleibt ein Auftrag ohne Erstellungsnummer offen.
     const folders = uploaded.map(
       (photo) => vintedListingPhotoAssetKey(photo.previewUrl)?.split('/')[0],
     );
     const photoReceipt =
-      snapshot.relistStage === 'publish' &&
       folders.length > 0 &&
       folders.every((folder): folder is string => !!folder && /^[A-Za-z0-9_-]{33}$/.test(folder)) &&
       new Set(folders).size === folders.length
@@ -348,7 +341,13 @@ export async function submitVintedListing(
           () => true,
           () => false,
         );
-      const saveObserver = await observeVintedListingCreation(page, timeout, !!photoReceipt);
+      // Nur Relists nutzen zusätzlich die im Formular beobachtete Kandidaten-ID.
+      const canVerifyFormCandidate = snapshot.relistStage === 'publish' && photoReceipt !== null;
+      const saveObserver = await observeVintedListingCreation(
+        page,
+        timeout,
+        canVerifyFormCandidate,
+      );
       observer = saveObserver;
       let externalId: string | null;
       try {
@@ -362,7 +361,7 @@ export async function submitVintedListing(
           }),
         ]);
         if (createdExternalId) confirmationStep = 'save_navigation';
-        const navigated = (externalId !== null || photoReceipt !== null) && (await landed);
+        const navigated = (externalId !== null || canVerifyFormCandidate) && (await landed);
         saveRejected = saveObserver.rejected;
         if (saveRejected || !navigated) return await unconfirmed();
         const destination = vintedListingSaveDestination(new URL(page.url()), accountId);
@@ -372,7 +371,7 @@ export async function submitVintedListing(
         } else {
           const candidate = saveObserver.formItemId;
           if (
-            !photoReceipt ||
+            !canVerifyFormCandidate ||
             destination !== 'profile' ||
             !candidate ||
             candidate === snapshot.relistExternalId

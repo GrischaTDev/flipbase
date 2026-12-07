@@ -27,6 +27,7 @@
           </div>
           @if (
             store.selectedConnection()?.status === 'connected' &&
+            !store.selectedConnection()?.accountBanned &&
             store.selectedConnection()?.executionMode !== 'local'
           ) {
             <app-vinted-profile-editor [connectionId]="snapshot.connectionId" />

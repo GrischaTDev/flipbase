@@ -302,6 +302,61 @@ test('Bestätigt eingetragene Pullovermaße nur bei Übereinstimmung im gespeich
   }
 });
 
+test('bestätigt eine ISBN erst bei Übereinstimmung im gespeicherten Formular', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const persisted of ['', '9781234567897']) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+      });
+      await page.addInitScript((isbn) => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const root = document.querySelector('#content');
+          if (!root || !['/items/new', '/items/456/edit'].includes(location.pathname)) return;
+          const field =
+            document.querySelector<HTMLInputElement>('#isbn') ?? document.createElement('input');
+          field.id = 'isbn';
+          if (location.pathname === '/items/456/edit') field.value = isbn;
+          if (!field.isConnected) root.append(field);
+        });
+      }, persisted);
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        {
+          ...sweaterSnapshot,
+          content: {
+            ...sweaterSnapshot.content,
+            attributes: {
+              text_shoulder_width: '46',
+              text_height: '65',
+              text_isbn: '9781234567897',
+            },
+          },
+          relistStage: 'publish',
+        },
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 500 },
+      );
+      assert.equal(
+        result.outcome,
+        persisted ? 'confirmed' : 'outcome_unknown',
+        JSON.stringify(result),
+      );
+      assert.equal(form.saves(), 1);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('confirms the created item when Vinted redirects the successful publication to the owner profile', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -465,6 +520,48 @@ test('Auftrag 97 übernimmt nur die frische Formularquittung mit passendem Konto
       }
       assert.equal(form.saves(), 1);
       assert.equal(form.uploads(), 3);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Speicherantwort', async () => {
+  const browser = await chromium.launch();
+  try {
+    const folders = ['a'.repeat(33)];
+    for (const status of [200, 422]) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        uploadedPhotoFolders: folders,
+        lostSaveResponse: status === 200,
+        saveStatus: status,
+      });
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        listingClaimFixture.snapshot,
+        async () => undefined,
+        async () => undefined,
+        async (id) => ({
+          id,
+          fileName: 'jacke.jpg',
+          mimeType: 'image/jpeg',
+          bytes: new Uint8Array(123),
+        }),
+        [5],
+        { saveTimeoutMs: 1200 },
+      );
+      assert.deepEqual(result, {
+        outcome: 'outcome_unknown',
+        errorCode: 'provider_unconfirmed_save_response',
+        ...(status === 422 ? {} : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
+      });
+      assert.equal(form.saves(), 1);
+      assert.equal(form.uploads(), 1);
     }
   } finally {
     await browser.close();

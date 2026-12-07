@@ -293,7 +293,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
         and p_job.external_id=p_job.provider_result->>'externalId' and p_job.error_code in (
           'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
           'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
-        or (p_job.external_id is null and p_job.snapshot ? 'relistExternalId' and p_job.error_code='provider_unconfirmed_save_response'
+        or (p_job.external_id is null and p_job.error_code='provider_unconfirmed_save_response'
           and p_job.provider_result ? 'uploadedPhotoFolders'))
       then exists(select 1 from public.marketplace_operations op
         join public.marketplace_connections account on account.workspace_id=op.workspace_id and account.id=op.connection_id
@@ -556,7 +556,7 @@ begin
     or (p_job.state='outcome_unknown' and (p_job.provider_result->>'externalId' is distinct from p_job.external_id
       or p_job.provider_result->>'externalAccountId' is distinct from p_job.external_account_id))
     or p_job.action<>'publish' or p_job.execution_mode<>'cloud'
-    or (not (p_job.snapshot ? 'relistExternalId') and p_job.state='outcome_unknown' and coalesce(p_job.error_code,'') not in (
+    or (not (p_job.snapshot ? 'relistExternalId') and p_job.state='outcome_unknown' and not coalesce(p_job.provider_result ? 'uploadedPhotoFolders',false) and coalesce(p_job.error_code,'') not in (
       'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
       'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
     or ((p_job.snapshot ? 'relistExternalId') and (not public.marketplace_relisting_job_is_latest(p_job) or p_job.relist_imported_at is not null))

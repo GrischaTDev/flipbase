@@ -775,6 +775,49 @@ test('revoked central authorization prevents the write and cancels the pending a
   assert.equal(writes, 0);
 });
 
+test('registration action crosses the transport only with accepted terms and fixed fields', async () => {
+  const registrations: unknown[] = [];
+  const browser = {
+    version: () => 'fixture',
+    register: async (details: unknown) => {
+      registrations.push(details);
+      return 'submitted';
+    },
+  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserInfo;
+  const details = {
+    username: 'synthetic1',
+    email: 'synthetic@example.com',
+    password: 'secret12',
+    termsAccepted: true,
+  };
+  for (const argumentsList of [
+    [{ ...details, termsAccepted: false }],
+    [{ ...details, newsletter: true }],
+    [details, 'extra'],
+  ])
+    await assert.rejects(
+      executeBrowserAction(
+        browser,
+        { name: 'register', arguments: argumentsList },
+        async () => undefined,
+        async () => undefined,
+      ),
+    );
+  assert.deepEqual(registrations, []);
+  assert.equal(
+    await executeBrowserAction(
+      browser,
+      { name: 'register', arguments: [details] },
+      async () => undefined,
+      async () => undefined,
+    ),
+    'submitted',
+  );
+  assert.deepEqual(registrations, [details]);
+  assert.equal(validateBrowserResult('register', 'submitted'), 'submitted');
+  assert.throws(() => validateBrowserResult('register', 'verification_required'));
+});
+
 test('fixed browser actions reject scripts, URLs, extra arguments and unknown fields', async () => {
   for (const input of [
     { name: 'evaluate', arguments: ['process.env'] },
@@ -1486,4 +1529,45 @@ test('payout page jump crosses the isolated transport only as a fixed action wit
   assert.equal(opened, 1);
   assert.equal(validateBrowserResult('openWalletPayout', null), null);
   assert.throws(() => validateBrowserResult('openWalletPayout', 'unexpected'));
+});
+
+test('isolated import validates accountBan across the browser action boundary', () => {
+  const base = {
+    identity: { id: '123', username: 'wiehenvintage' },
+    observedAt: '2026-12-06T13:00:00.000Z',
+    entries: [],
+    areas: {
+      profile: { status: 'complete' },
+      publications: { status: 'partial' },
+      conversations: { status: 'complete' },
+      messages: { status: 'partial' },
+      sales: { status: 'partial' },
+      feedback: { status: 'partial' },
+    },
+  };
+  assert.deepEqual(
+    (
+      validateBrowserResult('importAccount', {
+        ...base,
+        accountBan: { banned: true, banDate: null },
+      }) as VintedAccountImport
+    ).accountBan,
+    { banned: true, banDate: null },
+  );
+  assert.deepEqual(
+    (
+      validateBrowserResult('importAccount', {
+        ...base,
+        accountBan: { banned: false, banDate: null },
+      }) as VintedAccountImport
+    ).accountBan,
+    { banned: false, banDate: null },
+  );
+  for (const invalid of [
+    { banned: 'yes', banDate: null },
+    { banned: false, banDate: '2026-12-20T12:00:00.000Z' },
+    { banned: true, banDate: null, reason: 'extra' },
+  ]) {
+    assert.throws(() => validateBrowserResult('importAccount', { ...base, accountBan: invalid }));
+  }
 });

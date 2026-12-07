@@ -87,6 +87,8 @@ export class MarketplaceAccountsComponent {
     mode: 'create' | 'rename' | 'login' | 'local_login' | 'delete';
     newAccount: boolean;
     cloudSetupId?: string;
+    /** Neues Vinted-Konto über die eigene Cloud-IP registrieren statt anmelden. */
+    registration?: boolean;
   } | null>(null);
   readonly dialog = computed(() =>
     this.canKeepDialogOpen() && this.dialogState()?.context === this.context()
@@ -159,6 +161,13 @@ export class MarketplaceAccountsComponent {
       mode: connection ? 'rename' : 'create',
       newAccount: !connection,
     });
+  }
+  /** Registrierung eines neuen Vinted-Kontos; läuft immer über eine eigene Cloud-IP. */
+  openRegistration(): void {
+    if (this.controlsDisabled() || !this.cloud.canSetup()) return;
+    this.openDialog(undefined, 'cloud');
+    const dialog = this.dialogState();
+    if (dialog?.mode === 'create') this.dialogState.set({ ...dialog, registration: true });
   }
   openLocalLogin(connection: MarketplaceConnection): void {
     if (
@@ -255,7 +264,7 @@ export class MarketplaceAccountsComponent {
       return;
     if (dialog.mode === 'create') {
       if (this.creationBlocked()) return;
-      if (this.connectionMethod.value === 'local') {
+      if (this.connectionMethod.value === 'local' && !dialog.registration) {
         const connectionId = await this.store.createConnection(this.name.value);
         if (!connectionId || this.dialog() !== dialog || !this.store.canManage()) return;
         if (this.embedded()) this.dialogState.set({ ...dialog, connectionId, mode: 'local_login' });

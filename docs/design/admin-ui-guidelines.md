@@ -81,7 +81,7 @@ Eine Listbox enthält Auswahloptionen. Ergänzende Aktionen wie „Verkäufer er
 
 ## Farben und Zustände
 
-Das Logo-Gelb **#fcc601** bleibt der primäre Markenakzent. Keine ungefragte Ersetzung durch Orange/Goldbraun. Warnungen verwenden Markengelb mit neutralem gut lesbarem Text; kein Braun/Orange als alter Warnakzent. Normale Kennzahlen wie offene Ausgaben und Haltedauer sind neutral. Auswahlflächen sind neutral grau hervorgehoben; Menüs haben feine Kontur und ruhigen Schatten. Normale Inhaltsbuttons sind keine Kapseln. Ein einzelner blauer Fokus ersetzt schwarz-gelbe Doppelrahmen; Fehler besitzen zusätzlich eine sichtbare Meldung. Eigene Buttons unterscheiden Normal, Hover, Gedrückt, Fokus, deaktiviert und Laden. Gedrückt darf keinen Layoutsprung verursachen.
+Das Logo-Gelb **#fcc601** bleibt der primäre Markenakzent. Keine ungefragte Ersetzung durch Orange/Goldbraun. Warnungen verwenden Markengelb mit neutralem gut lesbarem Text; kein Braun/Orange als alter Warnakzent. Normale Kennzahlen wie offene Ausgaben und Haltedauer sind neutral. Auswahlflächen sind neutral grau hervorgehoben; Menüs haben feine Kontur und ruhigen Schatten. Aktive Auswahlfelder erhalten einen gelben Fokusring, auf hellen Flächen mit einer feinen neutralen Außenkante für den Kontrast. Andere Bedienelemente verwenden ihren bisherigen Fokus. Normale Inhaltsbuttons sind keine Kapseln. Fehler besitzen zusätzlich eine sichtbare Meldung. Eigene Buttons unterscheiden Normal, Hover, Gedrückt, Fokus, deaktiviert und Laden. Gedrückt darf keinen Layoutsprung verursachen.
 
 ## Bewusst erhaltene Sonderrollen
 

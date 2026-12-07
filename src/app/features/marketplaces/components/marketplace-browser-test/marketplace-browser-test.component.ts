@@ -22,6 +22,8 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
+import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
+import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import type { BrowserDragPoint } from '../../services/marketplace-browser-test-api.service';
@@ -49,6 +51,8 @@ interface BrowserPointerGesture {
     CardComponent,
     NoticeBannerComponent,
     TextFieldComponent,
+    CustomCheckboxComponent,
+    FormFieldComponent,
     ReactiveFormsModule,
   ],
   providers: [MarketplaceBrowserTestStore],
@@ -73,6 +77,8 @@ export class MarketplaceBrowserTestComponent {
   readonly newCloudAccount = input(false);
   /** Öffnet das verbundene Konto auf Vinteds Auszahlseite statt einer Anmeldung. */
   readonly walletPayout = input(false);
+  /** Zeigt statt der Anmeldung die Registrierung eines neuen Vinted-Kontos. */
+  readonly registration = input(false);
   readonly connectionCreated = output<string>();
   readonly walletPayoutFinished = output<void>();
   readonly activeTab = signal<'credentials' | 'browser'>('credentials');
@@ -110,7 +116,49 @@ export class MarketplaceBrowserTestComponent {
     validators: [Validators.required, Validators.pattern(/^[0-9]{4,8}$/)],
   });
   readonly codeForm = new FormGroup({ code: this.code });
+  readonly registrationSubmitted = signal(false);
+  readonly registrationForm = new FormGroup({
+    username: new FormControl('', {
+      nonNullable: true,
+      // Vinted verlangt Buchstaben und/oder Ziffern.
+      validators: [
+        Validators.required,
+        Validators.maxLength(64),
+        Validators.pattern(/^[\p{L}\p{N}]+$/u),
+      ],
+    }),
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email, Validators.maxLength(254)],
+    }),
+    password: new FormControl('', {
+      nonNullable: true,
+      // Vinted: mindestens 7 Zeichen, davon mindestens ein Buchstabe und eine Ziffer.
+      validators: [
+        Validators.required,
+        Validators.minLength(7),
+        Validators.maxLength(256),
+        Validators.pattern(/^(?=.*\p{L})(?=.*\p{N}).+$/u),
+      ],
+    }),
+    termsAccepted: new FormControl(false, {
+      nonNullable: true,
+      validators: [Validators.requiredTrue],
+    }),
+  });
   readonly manualTextInput = new FormControl('', { nonNullable: true });
+  readonly registrationCodeForm = new FormGroup({
+    code: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^\s*[0-9]{4,8}\s*$/)],
+    }),
+  });
+  readonly registrationPhoneForm = new FormGroup({
+    phoneNumber: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^[0-9+()\s/-]{5,20}$/)],
+    }),
+  });
   readonly loginForm = new FormGroup({
     username: new FormControl('', {
       nonNullable: true,
@@ -146,8 +194,11 @@ export class MarketplaceBrowserTestComponent {
       clearInterval(interval);
       this.resetPointer();
       this.loginForm.reset();
+      this.registrationForm.reset();
       this.code.reset();
       this.manualTextInput.reset();
+      this.registrationCodeForm.reset();
+      this.registrationPhoneForm.reset();
     });
     effect(() => {
       const connectionId = this.store.connection()?.connectionId;
@@ -155,8 +206,12 @@ export class MarketplaceBrowserTestComponent {
       this.credentialsConnectionId = connectionId;
       this.activeTab.set('credentials');
       this.loginForm.reset();
+      this.registrationForm.reset();
+      this.registrationSubmitted.set(false);
       this.code.reset();
       this.manualTextInput.reset();
+      this.registrationCodeForm.reset();
+      this.registrationPhoneForm.reset();
       this.reconnectRequested.set(
         this.reconnectOnOpen() && this.store.connection()?.status === 'connected',
       );
@@ -217,6 +272,34 @@ export class MarketplaceBrowserTestComponent {
       this.submitting.set(false);
       credentials.username = '';
       credentials.password = '';
+    }
+  }
+
+  async register(): Promise<void> {
+    this.registrationSubmitted.set(true);
+    if (this.registrationForm.invalid || !this.canSubmitLogin()) return;
+    const { username, email, password } = this.registrationForm.getRawValue();
+    const details = {
+      username: username.trim(),
+      email: email.trim(),
+      password,
+      termsAccepted: true as const,
+    };
+    this.submitting.set(true);
+    try {
+      const pendingName = this.pendingAccountName();
+      if (pendingName) {
+        const connectionId = await this.accounts.createConnection(pendingName);
+        if (!connectionId) return;
+        if (this.accounts.selectedConnection()?.connectionId !== connectionId) return;
+        this.connectionCreated.emit(connectionId);
+      }
+      this.registrationForm.reset();
+      this.registrationSubmitted.set(false);
+      await this.store.register(details);
+    } finally {
+      this.submitting.set(false);
+      details.password = '';
     }
   }
 
@@ -380,6 +463,20 @@ export class MarketplaceBrowserTestComponent {
     if (await this.store.finishWalletPayout()) this.walletPayoutFinished.emit();
   }
 
+  async sendRegistrationCode(): Promise<void> {
+    if (this.registrationCodeForm.invalid) return;
+    const code = this.registrationCodeForm.controls.code.value.trim();
+    if (await this.store.submitRegistrationStep('code', code)) this.registrationCodeForm.reset();
+  }
+
+  async sendRegistrationPhoneNumber(): Promise<void> {
+    if (this.registrationPhoneForm.invalid) return;
+    const phoneNumber = nationalPhoneNumber(this.registrationPhoneForm.controls.phoneNumber.value);
+    if (!phoneNumber) return;
+    if (await this.store.submitRegistrationStep('phone_number', phoneNumber))
+      this.registrationPhoneForm.reset();
+  }
+
   async openManualBrowser(): Promise<void> {
     this.activeTab.set('browser');
     this.loginForm.reset();
@@ -387,4 +484,17 @@ export class MarketplaceBrowserTestComponent {
     this.manualTextInput.reset();
     await this.store.startManualLogin();
   }
+}
+
+/**
+ * Vinted wählt die deutsche Vorwahl selbst und erwartet im Feld nur die Ziffern danach.
+ * Eine eingegebene +49/0049 oder die führende 0 der Inlandsnummer fällt deshalb weg.
+ */
+export function nationalPhoneNumber(value: string): string | null {
+  const digits = value
+    .trim()
+    .replace(/^(\+|00)49/, '')
+    .replace(/\D/g, '')
+    .replace(/^0/, '');
+  return /^[0-9]{5,15}$/.test(digits) ? digits : null;
 }

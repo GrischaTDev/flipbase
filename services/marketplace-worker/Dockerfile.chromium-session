@@ -11,6 +11,8 @@ RUN npm install --global "$(node -p "require('./package.json').packageManager")"
     && apt-get update \
     && apt-get install -y --no-install-recommends google-chrome-stable xvfb openbox wmctrl xdotool imagemagick fonts-liberation \
     && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /etc/opt/chrome/policies/managed \
+    && printf '%s\n' '{"ForcedLanguages":["de-DE","de","en-US","en"]}' > /etc/opt/chrome/policies/managed/flipbase-languages.json \
     && mkdir -p /profile \
     && chown node:node /profile
 COPY runtime ./runtime
@@ -22,6 +24,6 @@ COPY --from=shared marketplace-inbox-notification-kinds.mjs /supabase/functions/
 COPY --from=shared vinted-selling-tree.mjs /supabase/functions/_shared/
 COPY --from=extension vinted-listing-runtime.js /tools/flipbase-extension/
 COPY --from=shared vinted-listing-photo-renderer.mts kleinanzeigen-listing-validation.mts /supabase/functions/_shared/
-ENV DISPLAY=:99 HOME=/home/node TZ=Europe/Berlin
+ENV DISPLAY=:99 HOME=/home/node TZ=Europe/Berlin LANG=de_DE.UTF-8 LANGUAGE=de_DE:de
 USER node
 CMD ["node", "--experimental-strip-types", "runtime/chromium-session.ts"]

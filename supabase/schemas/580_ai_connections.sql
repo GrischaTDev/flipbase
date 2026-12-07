@@ -296,7 +296,7 @@ declare
   ws uuid:=(ctx->>'workspace_id')::uuid; actor uuid:=(ctx->>'user_id')::uuid;
   result jsonb; prior public.ai_connection_requests; entity text; row_data jsonb; source_id uuid;
   account_id uuid; queued_action_id uuid; draft public.marketplace_listing_drafts; saved public.sale_drafts;
-  write_action boolean:=p_action not in ('read_records','read_vinted_draft','list_vinted_drafts','read_vinted_job','read_vinted_entries','export_audit_snapshot','read_action_result','read_file');
+  write_action boolean:=p_action not in ('read_records','read_vinted_draft','list_vinted_drafts','read_vinted_job','read_vinted_entries','read_vinted_sync_status','export_audit_snapshot','read_action_result','read_file');
   invoice_data jsonb; invoice_items jsonb; subtotal numeric; shipping numeric; item public.inventory_items;
   bank public.bank_transactions; target_amount numeric; target_title text; target_type text; order_id uuid; tax_mode text;
 begin
@@ -518,6 +518,62 @@ begin
       select coalesce(jsonb_agg(to_jsonb(e)),'[]'::jsonb) into result from (select e.* from public.marketplace_account_entries e
         where e.workspace_id=ws and e.connection_id=account_id and e.kind=p_input->>'kind'
           and (nullif(p_input->>'id','') is null or e.id::text=p_input->>'id') order by e.sort_at desc,e.id limit 50 offset greatest(0,least(coalesce((p_input->>'offset')::integer,0),10000))) e;
+    elsif p_action='read_vinted_sync_status' then
+      if account_id is null then raise insufficient_privilege; end if;
+      select jsonb_build_object(
+        'account', jsonb_build_object(
+          'id', c.id,
+          'display_name', c.display_name,
+          'status', c.status,
+          'execution_mode', c.execution_mode,
+          'last_synced_at', c.last_synced_at,
+          'account_banned', c.account_banned,
+          'account_banned_at', c.account_banned_at,
+          'account_ban_until', c.account_ban_until,
+          'updated_at', c.updated_at
+        ),
+        'schedule', (
+          select jsonb_build_object(
+            'enabled', s.enabled,
+            'interval_minutes', s.interval_minutes,
+            'next_due_at', s.next_due_at,
+            'last_attempt_at', s.last_attempt_at,
+            'last_success_at', s.last_success_at,
+            'paused_reason', s.paused_reason,
+            'retry_after', s.retry_after,
+            'consecutive_failures', s.consecutive_failures,
+            'updated_at', s.updated_at
+          )
+          from public.marketplace_sync_schedules s
+          where s.workspace_id=ws and s.connection_id=account_id
+        ),
+        'sources', coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'area', src.area,
+            'status', src.status,
+            'failure', src.failure,
+            'observed_at', src.observed_at,
+            'last_success_at', src.last_success_at,
+            'last_complete_at', src.last_complete_at
+          ) order by src.area)
+          from public.marketplace_account_sync_sources src
+          where src.workspace_id=ws and src.connection_id=account_id
+        ), '[]'::jsonb),
+        'operations', case when public.marketplace_can_manage_cloud(ws) then coalesce((
+          select jsonb_agg(to_jsonb(op) order by op.created_at desc, op.id desc)
+          from (
+            select o.id, o.kind, o.state, o.stage, o.error_code, o.authorization_kind,
+              o.counts, o.source_results, o.observed_at, o.created_at, o.started_at, o.finished_at
+            from public.marketplace_operations o
+            where o.workspace_id=ws and o.connection_id=account_id
+            order by o.created_at desc, o.id desc
+            limit greatest(1, least(coalesce(nullif(p_input->>'limit','')::bigint, 20), 50))
+          ) op
+        ), '[]'::jsonb) else '[]'::jsonb end
+      ) into result
+      from public.marketplace_connections c
+      where c.workspace_id=ws and c.id=account_id and c.marketplace='vinted';
+      if result is null then raise no_data_found; end if;
     elsif p_action='import_vinted_original_photos' then
       if draft.relist_external_id is null or draft.connection_id is null then raise invalid_parameter_value; end if;
       if draft.revision is distinct from (p_input->>'expected_revision')::bigint then raise serialization_failure; end if;

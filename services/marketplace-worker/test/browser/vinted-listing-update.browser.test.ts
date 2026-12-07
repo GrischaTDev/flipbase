@@ -6,7 +6,10 @@ import {
   createVintedListingEditFormFixture,
   editFormPhotoUrls,
 } from '../fixtures/vinted-listing-edit-form.ts';
-import { parseVintedListingPhotoArrangement } from '../../src/vinted-browser-listing-photo-order.ts';
+import {
+  matchesCroppedVintedListingPhotos,
+  parseVintedListingPhotoArrangement,
+} from '../../src/vinted-browser-listing-photo-order.ts';
 import { listingCurrentContentFixture } from '../fixtures/vinted-listing-current-content.ts';
 
 const base = listingCurrentContentFixture().content;
@@ -581,6 +584,143 @@ test('refuses to remove a photo when the CDN variants share a repeated folder', 
   }
 });
 
+/** Ein echtes PNG mit 40 × 30 Pixeln als gespeicherte Vinted-Fassung. */
+async function storedPhoto(browser: Browser) {
+  const page = await browser.newPage();
+  try {
+    const dataUrl = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 40;
+      canvas.height = 30;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#c00';
+      context.fillRect(0, 0, 40, 30);
+      return canvas.toDataURL('image/png');
+    });
+    return new Uint8Array(Buffer.from(dataUrl.split(',')[1]!, 'base64'));
+  } finally {
+    await page.close();
+  }
+}
+
+for (const itemApi of ['full', 'reference'] as const) {
+  test(`replaces a cropped photo by an uploaded copy at the same place with ${itemApi} item data`, async () => {
+    const [first, second, third] = editFormPhotoUrls;
+    const browser = await chromium.launch();
+    try {
+      const bytes = await storedPhoto(browser);
+      const downloads: string[] = [];
+      const page = await newListingPage(browser),
+        f = await createVintedListingEditFormFixture(page, {
+          state: { photos: [first, second, third] },
+          ...(itemApi === 'reference' ? { itemApi } : {}),
+        });
+      const status = await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        base,
+        base,
+        allow,
+        20_000,
+        {
+          base: [first, second, third],
+          desired: [third, second],
+          crops: { [second]: { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 90 } },
+        },
+        undefined,
+        (url) => {
+          downloads.push(url);
+          return Promise.resolve({ bytes, mimeType: 'image/png' });
+        },
+      );
+      assert.equal(status, 'confirmed');
+      assert.deepEqual(downloads, [second]);
+      assert.equal(f.saves(), 1);
+      // Die Kopie ersetzt das zweite Foto; das erste Foto bleibt unverändert erhalten.
+      assert.equal(f.state().photos.length, 2);
+      assert.equal(f.state().photos[0], third);
+      assert.match(f.state().photos[1]!, /\/tc\/upload1\//);
+      assert.equal(f.state().title, 'Meine Schuhe');
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test('does not save when a cropped photo cannot be downloaded', async () => {
+  const [first, second] = editFormPhotoUrls;
+  const browser = await chromium.launch();
+  try {
+    const page = await newListingPage(browser),
+      f = await createVintedListingEditFormFixture(page, { state: { photos: [first, second] } });
+    await assert.rejects(
+      updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        base,
+        base,
+        allow,
+        20_000,
+        {
+          base: [first, second],
+          desired: [first, second],
+          crops: { [first]: { x: 0, y: 0, width: 0.5, height: 0.5, rotation: 0 } },
+        },
+        undefined,
+        () => Promise.reject(new Error('offline')),
+      ),
+    );
+    assert.equal(f.saves(), 0);
+    assert.equal(f.writes(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('accepts crops only for desired photos and as a real cut-out', () => {
+  const [first, second] = editFormPhotoUrls;
+  const crop = { x: 0.1, y: 0.2, width: 0.5, height: 0.6, rotation: 180 };
+  assert.deepEqual(
+    parseVintedListingPhotoArrangement({
+      base: [first, second],
+      desired: [second, first],
+      crops: { [first]: crop },
+    }),
+    { base: [first, second], desired: [second, first], crops: { [first]: crop } },
+  );
+  for (const crops of [
+    {},
+    { [second]: crop },
+    { [first]: { ...crop, rotation: 45 } },
+    { [first]: { ...crop, width: 0 } },
+    { [first]: { ...crop, x: 0.6 } },
+    { [first]: { ...crop, extra: 1 } },
+    { [first]: { x: 0, y: 0, width: 1, height: 1, rotation: 0 } },
+    { [first]: null },
+  ])
+    assert.throws(
+      () => parseVintedListingPhotoArrangement({ base: [first, second], desired: [first], crops }),
+      JSON.stringify(crops),
+    );
+});
+
+test('confirms a cropped arrangement only with a new photo at the cropped place', () => {
+  const [first, second, third] = editFormPhotoUrls;
+  const photos = parseVintedListingPhotoArrangement({
+    base: [first, second, third],
+    desired: [third, first],
+    crops: { [first]: { x: 0, y: 0, width: 0.5, height: 1, rotation: 0 } },
+  });
+  const upload = 'https://images1.vinted.net/tc/upload1/f800/1788289001.webp';
+  assert.equal(matchesCroppedVintedListingPhotos([third, upload], photos), true);
+  assert.equal(matchesCroppedVintedListingPhotos([third, first], photos), false);
+  assert.equal(matchesCroppedVintedListingPhotos([third, second], photos), false);
+  assert.equal(matchesCroppedVintedListingPhotos([upload, upload], photos), false);
+  assert.equal(matchesCroppedVintedListingPhotos([third], photos), false);
+});
+
 test('accepts only an arrangement of the known photos', () => {
   const [first, second] = editFormPhotoUrls;
   assert.deepEqual(
@@ -640,20 +780,50 @@ test('changes an explicitly chosen category and confirms the persisted category 
     const fixture = await createVintedListingEditFormFixture(page, {
       modernControls: true,
       categoryChange: true,
+      state: { shoulderWidth: '45' },
     });
+    const measured = { ...base, attributes: { text_shoulder_width: '45' } };
     assert.equal(
       await updateVintedListingContent(
         page,
         '123',
         '98765',
-        base,
-        { ...base, categoryId: 2739, categoryLabel: 'Wanderschuhe' },
+        measured,
+        { ...measured, categoryId: 2739, categoryLabel: 'Wanderschuhe' },
         allow,
       ),
       'confirmed',
     );
     assert.equal(fixture.saves(), 1);
     assert.equal(fixture.state().categoryId, 2739);
+    assert.equal(fixture.state().shoulderWidth, '45');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('bestätigt ein geleertes Maß erst nach dem Nachlesen am gespeicherten Inserat', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const ignoreSave of [false, true]) {
+      const page = await newListingPage(browser);
+      const fixture = await createVintedListingEditFormFixture(page, {
+        state: { shoulderWidth: '45' },
+        ignoreSave,
+      });
+      const result = await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        { ...base, attributes: { text_shoulder_width: '45' } },
+        base,
+        allow,
+        600,
+      );
+      assert.equal(result, ignoreSave ? 'unconfirmed' : 'confirmed');
+      assert.equal(fixture.state().shoulderWidth, ignoreSave ? '45' : '');
+      assert.equal(fixture.saves(), 1);
+    }
   } finally {
     await browser.close();
   }

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import type { Page } from 'playwright';
 import { submitVintedLogin } from '../src/vinted-browser-login.ts';
 
+const submitSelector = 'form:has(input[name="username"]) button[type="submit"]';
+
 function pageFixture(origin = 'https://www.vinted.de', missingForm = false) {
   const actions: string[] = [];
   const page = {
@@ -22,15 +24,8 @@ function pageFixture(origin = 'https://www.vinted.de', missingForm = false) {
       fill: async (value: string) => {
         actions.push(`${selector}:${value}`);
       },
-    }),
-    getByRole: () => ({
-      count: async () => (missingForm ? 0 : 1),
-      isVisible: async () => !missingForm,
-      waitFor: async () => {
-        if (missingForm) throw new Error('timeout');
-      },
       click: async () => {
-        actions.push('submit');
+        if (selector === submitSelector) actions.push('submit');
       },
     }),
   } as unknown as Page;
@@ -82,15 +77,19 @@ test('leaves an unexpected form or challenge for the user without entering crede
 test('does not repeat submission or expose credentials on an ambiguous error', async () => {
   const { page } = pageFixture();
   let submissions = 0;
-  page.getByRole = (() => ({
-    count: async () => 1,
-    isVisible: async () => true,
-    waitFor: async () => undefined,
-    click: async () => {
-      submissions++;
-      throw new Error('synthetic-secret');
-    },
-  })) as unknown as Page['getByRole'];
+  const locate = page.locator.bind(page);
+  page.locator = ((selector: string) =>
+    selector === submitSelector
+      ? {
+          count: async () => 1,
+          isVisible: async () => true,
+          waitFor: async () => undefined,
+          click: async () => {
+            submissions++;
+            throw new Error('synthetic-secret');
+          },
+        }
+      : locate(selector)) as unknown as Page['locator'];
   assert.equal(
     await submitVintedLogin(page, { username: 'own-test', password: 'synthetic-secret' }),
     'submission_unconfirmed',

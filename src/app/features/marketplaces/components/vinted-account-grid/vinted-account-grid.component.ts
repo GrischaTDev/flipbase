@@ -9,6 +9,7 @@ import {
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -20,7 +21,13 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { LucideRefreshCw, LucideSettings, LucidePlus, LucideTrash2 } from '@lucide/angular';
+import {
+  LucideRefreshCw,
+  LucideSettings,
+  LucidePlus,
+  LucideTrash2,
+  LucideUserPlus,
+} from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -32,6 +39,7 @@ import { NoticeBannerComponent } from '../../../../shared/components/notice-bann
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceConnection } from '../../models/marketplace.models';
 import { presentVintedCloudStatus } from '../../models/marketplace-presentation';
+import { marketplaceSyncWarningSources } from '../../models/marketplace-sync-results';
 import { VintedAccountSyncStatusStore } from '../../services/vinted-account-sync-status.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
@@ -41,6 +49,7 @@ import { presentVintedLocalReadiness } from '../../models/vinted-local-readiness
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedAccountPreviewsStore } from '../../services/vinted-account-previews.store';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
+import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
@@ -62,6 +71,7 @@ import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
     ProductThumbnailComponent,
     VintedSetupComponent,
     MarketplaceAccountsComponent,
+    MarketplaceSyncProgressComponent,
     VintedFavoriteSettingsComponent,
     VintedMessageSettingsComponent,
     VintedMessageSendSettingsComponent,
@@ -98,6 +108,7 @@ export class VintedAccountGridComponent {
   readonly previews = inject(VintedAccountPreviewsStore);
   readonly management = viewChild(MarketplaceAccountsComponent);
   private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly workspace = inject(WorkspaceService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -144,6 +155,15 @@ export class VintedAccountGridComponent {
         ) ?? null
     );
   });
+  private readonly syncModalContext = signal<string | null>(null);
+  readonly syncModalOpen = computed(() => this.syncModalContext() === this.context());
+  readonly syncReconnectLink = computed(() => {
+    const account = this.accounts.selectedConnection();
+    return account
+      ? `/marketplaces/vinted/${account.executionMode === 'local' ? 'local-connect' : 'connect'}/${account.connectionId}`
+      : null;
+  });
+  private syncCloseTimer: ReturnType<typeof setTimeout> | null = null;
   readonly orderNotice = signal<string | null>(null);
   readonly connectionIds = computed(() =>
     this.accounts.connections().map((account) => account.connectionId),
@@ -154,9 +174,11 @@ export class VintedAccountGridComponent {
   readonly dragStartDelay = { mouse: 0, touch: 250 } as const;
   readonly settingsIcon = LucideSettings;
   readonly addIcon = LucidePlus;
+  readonly registerIcon = LucideUserPlus;
   readonly deleteIcon = LucideTrash2;
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.clearSyncCloseTimer());
     effect(() => {
       const key = JSON.stringify([this.context(), this.managedConnectionId(), this.addAccount()]);
       const management = this.management();
@@ -263,6 +285,7 @@ export class VintedAccountGridComponent {
           ...presentVintedCloudStatus(
             account.status,
             this.syncStatus.schedule(account.connectionId),
+            account.accountBanned === true,
           ),
           action: 'settings' as const,
         };
@@ -331,7 +354,36 @@ export class VintedAccountGridComponent {
       selected.status !== 'connected'
     )
       return;
-    await this.accounts.syncSelectedConnection();
+    this.clearSyncCloseTimer();
+    this.syncModalContext.set(context);
+    const succeeded = await this.accounts.syncSelectedConnection();
+    const progress = this.accounts.syncProgress();
+    if (
+      succeeded &&
+      progress?.state === 'succeeded' &&
+      progress.errorCode !== 'cleanup' &&
+      !marketplaceSyncWarningSources(progress.sourceResults).length
+    ) {
+      this.syncCloseTimer = setTimeout(() => {
+        const current = this.accounts.syncProgress();
+        if (
+          current?.id === progress.id &&
+          current.state === 'succeeded' &&
+          current.errorCode !== 'cleanup' &&
+          !marketplaceSyncWarningSources(current.sourceResults).length
+        )
+          this.closeSyncModal();
+      }, 1_500);
+    }
+  }
+  closeSyncModal(): void {
+    this.clearSyncCloseTimer();
+    this.syncModalContext.set(null);
+  }
+  private clearSyncCloseTimer(): void {
+    if (this.syncCloseTimer === null) return;
+    clearTimeout(this.syncCloseTimer);
+    this.syncCloseTimer = null;
   }
   async checkLocalConnection(): Promise<void> {
     this.extension.checkInstallation();

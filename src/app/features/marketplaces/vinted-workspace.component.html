@@ -102,6 +102,16 @@
         <app-notice-banner>{{ notice }}</app-notice-banner>
       }
     }
+    @if (account.accountBanned && account.status !== 'disconnected') {
+      <app-notice-banner announcement="alert">
+        Dieses Vinted-Konto ist bei Vinted gesperrt. Schreibaktionen und Automatisierungen sind
+        deaktiviert; Chatverlauf und Geldbeutel werden weiter abgerufen. Sobald Vinted die Sperre
+        aufhebt, wird das Konto beim nächsten Abruf automatisch wieder freigegeben.
+        @if (account.executionMode === 'cloud') {
+          Die Cloud-IP läuft bis zum Wechsel auf Lokal oder zum Entfernen des Kontos weiter.
+        }
+      </app-notice-banner>
+    }
     @if (account.status === 'paused') {
       <app-notice-banner
         >Diese Kontoverbindung ist pausiert. Gespeicherte Daten bleiben lesbar.</app-notice-banner

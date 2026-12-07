@@ -12,11 +12,10 @@ import { signal } from '@angular/core';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
-import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialog/vinted-listing-price-dialog.component';
 import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discount-field/vinted-favorite-discount-field.component';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
-import { VintedListingPriceChangedError } from '../../services/marketplace-browser-test-api.service';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
@@ -51,6 +50,11 @@ import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { listingCurrentContentFixture } from '../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 
 const account = createMarketplaceFixtures().connections[0];
+const photoSource = {
+  read: vi
+    .fn()
+    .mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })),
+};
 const entry = (id: string, text = '', listingContent?: MarketplaceEntry['listingContent']) =>
   parseMarketplacePage(
     {
@@ -118,7 +122,6 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       .fn()
       .mockResolvedValue({ title: 'Fresh', description: 'Fresh', price: '12' }),
     saveListingEdit: vi.fn().mockResolvedValue(undefined),
-    saveListingPrice: vi.fn().mockResolvedValue(undefined),
     readListingContent: vi.fn().mockImplementation(async () => listingCurrentContentFixture()),
     saveListingContent: vi.fn().mockResolvedValue(undefined),
     saveListingIntent:
@@ -153,6 +156,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       {
         provide: VintedCategoryFieldStore,
         useValue: {
+          colorSwatches: () => ({}),
           fields: () => null,
           extraFields: () => [],
           load: async () => null,
@@ -177,6 +181,13 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
                   parentId: 5496,
                   title: 'Tücher & Schals',
                   path: 'Modeaccessoires > Tücher & Schals',
+                  isLeaf: true,
+                },
+                {
+                  id: 582,
+                  parentId: null,
+                  title: 'Trainingsanzüge',
+                  path: 'Herren > Sportartikel > Trainingsanzüge',
                   isLeaf: true,
                 },
               ];
@@ -211,6 +222,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       },
       { provide: MarketplaceAccountStore, useValue: store },
       { provide: VintedFavoriteMessageApiService, useValue: favoriteMessages },
+      { provide: VintedListingPhotoSourceService, useValue: photoSource },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDetailComponent());
@@ -223,10 +235,6 @@ beforeAll(async () => {
     {
       type: CategoryPickerComponent,
       path: shared + 'category-picker/category-picker.component.ts',
-    },
-    {
-      type: VintedListingPriceDialogComponent,
-      path: 'src/app/features/marketplaces/components/vinted-listing-price-dialog/vinted-listing-price-dialog.component.ts',
     },
     {
       type: VintedFavoriteDiscountFieldComponent,
@@ -373,7 +381,10 @@ describe('Reaktive Inseratdetails', () => {
       await settle();
       component.edit();
       if (action === 'Abbrechen') component.cancelEdit();
-      else await component.save();
+      else {
+        component.form.patchValue({ title: 'Neuer Titel', price: '12' });
+        await component.save();
+      }
 
       component.edit();
       await settle();
@@ -412,7 +423,7 @@ describe('Reaktive Inseratdetails', () => {
     await component.edit();
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
-    expect(component.canSave()).toBe(true);
+    expect(component.canSave()).toBe(false);
     expect(component.form.controls.description.value).toBe('Gespeichert');
     expect(component.form.controls.title.value).toBe('a');
   });
@@ -448,37 +459,37 @@ describe('Reaktive Inseratdetails', () => {
     component.cancelEdit();
     expect(navigate).toHaveBeenLastCalledWith(['/marketplaces/vinted/listings']);
   });
-  it('zeigt die Beschreibung ohne Aufklappen', async () => {
+  it('öffnet ein Inserat direkt in der Bearbeiten-Maske ohne eigene Detailansicht', async () => {
     setup([entry('a', 'Immer sichtbarer Text')]);
     const fixture = TestBed.createComponent(VintedListingDetailComponent);
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('details')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Immer sichtbarer Text');
-  });
-  it('öffnet Preisänderung ohne Abruf und erhält Eingaben nach einem Speicherfehler', async () => {
-    const { component, store } = setup([
-      { ...entry('a'), price: 20.5, currency: 'EUR', publicationState: 'active' },
+    const element = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.editing()).toBe(true);
+    expect(element.querySelector('h1')?.textContent).toContain('Inserat bearbeiten');
+    expect(element.querySelector('app-product-gallery')).toBeNull();
+    expect(element.querySelector('textarea')?.value).toBe('Immer sichtbarer Text');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    fixture.componentInstance.cancelEdit();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledExactlyOnceWith([
+      '/marketplaces/vinted/listings',
     ]);
+    expect(fixture.componentInstance.leaving()).toBe(true);
+  });
+  it('zeigt nicht bearbeitbare lokale Konten weiter lesend mit Beschreibung', async () => {
+    const { store } = setup([entry('a', 'Immer sichtbarer Text')]);
+    store.selectedConnection.set({ ...account, executionMode: 'local' });
+    const fixture = TestBed.createComponent(VintedListingDetailComponent);
+    fixture.detectChanges();
     await settle();
-    component.openPriceChange();
-    expect(component.changingPrice()).toBe(true);
-    expect(component.priceControl.value).toBe(20.5);
-    expect(store.readListingContent).not.toHaveBeenCalled();
-    component.priceControl.setValue(10);
-    store.saveListingPrice.mockRejectedValueOnce(new Error('Nicht bestätigt'));
-    await component.savePrice();
-    expect(component.changingPrice()).toBe(false);
-    expect(component.priceControl.value).toBe(10);
-    expect(component.priceError()).toBe('Nicht bestätigt');
-    expect(component.entry()?.price).toBe(20.5);
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenLastCalledWith(account.connectionId, 'a', 2050, 1000);
-    expect(component.changingPrice()).toBe(false);
-    expect(component.entry()?.price).toBe(10);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.editing()).toBe(false);
+    expect(element.querySelector('details')).toBeNull();
+    expect(element.textContent).toContain('Immer sichtbarer Text');
+    expect(element.textContent).not.toContain('Bearbeiten');
+    expect(element.textContent).not.toContain('Preis ändern');
   });
   it('öffnet die Bearbeitung unabhängig vom Beschreibungscache', async () => {
     const { component } = setup([entry('a')]);
@@ -508,23 +519,6 @@ describe('Reaktive Inseratdetails', () => {
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
   });
-  it('zeigt nach einem Konflikt den aktuellen Preis und nutzt ihn erst beim erneuten Speichern als Basis', async () => {
-    const { component, store } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
-    await settle();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    store.saveListingPrice.mockRejectedValueOnce(new VintedListingPriceChangedError(1800));
-    await component.savePrice();
-    expect(component.priceError()).toContain('18,00');
-    expect(component.priceControl.value).toBe(10);
-    expect(component.changingPrice()).toBe(false);
-    expect(store.saveListingPrice).toHaveBeenCalledOnce();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenLastCalledWith(account.connectionId, 'a', 1800, 1000);
-    expect(component.entry()?.price).toBe(10);
-  });
   it('öffnet unbekannte Beschreibungen ohne Vinted-Abruf und zeigt später den Hintergrundabgleich', async () => {
     const unknown = { ...entry('a'), text: null, textState: 'not_loaded' as const };
     const { component, store } = setup([unknown]);
@@ -553,31 +547,6 @@ describe('Reaktive Inseratdetails', () => {
     expect(component.form.controls.title.value).toBe('a');
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
-  });
-  it('sperrt doppeltes Speichern und Schließen und ignoriert eine Antwort nach Routenwechsel', async () => {
-    const { component, store, params } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
-    await settle();
-    component.openPriceChange();
-    component.priceControl.setValue(10);
-    let resolve!: () => void;
-    store.saveListingPrice.mockReturnValueOnce(
-      new Promise<void>((done) => {
-        resolve = done;
-      }),
-    );
-    const saving = component.savePrice();
-    component.closePriceChange();
-    await component.savePrice();
-    expect(store.saveListingPrice).toHaveBeenCalledOnce();
-    expect(component.changingPrice()).toBe(false);
-    expect(component.priceControl.disabled).toBe(true);
-    params.next(convertToParamMap({ connectionId: account.connectionId, entryId: 'b' }));
-    await settle();
-    resolve();
-    await saving;
-    expect(component.entry()?.id).toBe('b');
-    expect(component.notice()).toBe(null);
-    expect(component.changingPrice()).toBe(false);
   });
   it('liest Vinted erst beim Speichern und zeigt Lesefehler in der Aktionsübersicht', async () => {
     const listing = listingCurrentContentFixture();
@@ -643,6 +612,60 @@ describe('Reaktive Inseratdetails', () => {
       { base: [first, second], desired: [first] },
     );
   });
+  it('schneidet die bei Vinted gespeicherte Fassung zu und übergibt nur echte Ausschnitte', async () => {
+    const { component, store } = setup([
+      {
+        ...entry('a', 'Sehr gut erhalten.'),
+        title: 'Meine Schuhe',
+        price: 20.5,
+        listingContent: listingCurrentContentFixture().content,
+        imageUrls: listingCurrentContentFixture().photoUrls,
+      },
+    ]);
+    await settle();
+    const listing = listingCurrentContentFixture();
+    const [first, second] = listing.photoUrls;
+    component.edit();
+    // Gelesen wird die Vinted-Adresse im Bereich dieses Inserats, nie ein privates Original.
+    photoSource.read.mockClear();
+    const draft = component.photoDrafts()[1]!;
+    const file = await component.readPhotoForCrop(draft);
+    expect(photoSource.read).toHaveBeenCalledWith(second, {
+      workspaceId: account.workspaceId,
+      connectionId: account.connectionId,
+      entryId: 'a',
+    });
+    expect(file).toMatchObject({ type: 'image/png', name: 'vinted-foto.png' });
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
+    const drafts = component.photoDrafts();
+    // Ein voller Ausschnitt ohne Drehung verändert nichts und zählt nicht als Änderung.
+    component.onPhotoDraftsChanged([
+      { ...drafts[0]!, crop: { x: 0, y: 0, width: 1, height: 1, rotation: 0 } },
+      drafts[1]!,
+    ]);
+    expect(component['hasListingChanges']()).toBe(false);
+    component.onPhotoDraftsChanged([
+      drafts[0]!,
+      { ...drafts[1]!, crop, previewUrl: 'data:image/jpeg;base64,AA==' },
+    ]);
+    expect(component['hasListingChanges']()).toBe(true);
+    // Die Vorschau zeigt den Ausschnitt, der Schlüssel bleibt die Vinted-Adresse.
+    expect(component.photoDrafts()[1]).toMatchObject({
+      key: second,
+      previewUrl: 'data:image/jpeg;base64,AA==',
+      fileName: 'Foto 2',
+    });
+    await component.save();
+    await component.savingTask;
+    expect(store.saveListingContent).toHaveBeenCalledWith(
+      account.connectionId,
+      'a',
+      listing.content,
+      listing.content,
+      { base: [first, second], desired: [first, second], crops: { [second]: crop } },
+    );
+  });
+
   it('speichert im Hintergrund weiter, auch wenn danach ein anderes Inserat geöffnet wird', async () => {
     const listing = listingCurrentContentFixture();
     const { component, store, params } = setup([
@@ -706,20 +729,22 @@ describe('Reaktive Inseratdetails', () => {
     );
     // Derselbe Bild-Baustein wie auf der Produktseite: großes Hauptbild, Ziehen direkt am Bild.
     const editor = element.querySelector('app-product-media-editor')!;
-    // Vorhandene Fotos lassen sich verschieben und entfernen; eine Kachel zum Hinzufügen fehlt.
+    // Vorhandene Fotos lassen sich zuschneiden, verschieben und entfernen; eine Kachel zum Hinzufügen fehlt.
     expect(editor.querySelectorAll('li')).toHaveLength(2);
     expect(editor.querySelector('[data-add-media]')).toBeNull();
     expect(editor.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
     expect(
       [...editor.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')),
     ).toEqual([
+      'Foto 1 zuschneiden',
       'Foto 1 entfernen',
       'Hauptbild: Foto 1 verschieben',
+      'Foto 2 zuschneiden',
       'Foto 2 entfernen',
       'Bild 2: Foto 2 verschieben',
     ]);
-    // Ohne Bilddetails-Dialog erscheinen Löschen und Verschieben direkt am Bild, ohne Zuschneiden.
-    expect(editor.querySelector('[data-crop-media]')).toBeNull();
+    // Ohne Bilddetails-Dialog erscheinen alle Aktionen direkt am Bild.
+    expect(editor.querySelectorAll('[data-crop-media]')).toHaveLength(2);
     expect(element.querySelector('app-modal-shell')).toBeNull();
     // Marke ist eine Suche; Farben und Material sind Auswahlboxen, keine Checkbox-Listen.
     expect(element.querySelectorAll('app-attribute-picker')).toHaveLength(3);
@@ -827,7 +852,7 @@ describe('Reaktive Inseratdetails', () => {
     store.cachedListingDescription.mockImplementation(() => null);
     await settle();
     component.edit();
-    expect(component.canSave()).toBe(true);
+    expect(component.canSave()).toBe(false);
     expect(store.readListingEdit).not.toHaveBeenCalled();
     component.form.patchValue({ title: 'Neu' });
     await component.save();
@@ -932,7 +957,7 @@ it('ergaenzt den Preis auch im nur teilweise lesbaren nativen Entwurf ohne neue 
   f.store.readListingContent.mockRejectedValueOnce(new Error('Unvollstaendig'));
   f.store.readListingEdit.mockResolvedValueOnce({ title: 'Entwurf', description: '', price: '' });
   await f.component.edit();
-  expect(f.component.canSave()).toBe(true);
+  expect(f.component.canSave()).toBe(false);
   f.component.form.controls.price.setValue('18,00');
   expect(f.component.form.controls.price.value).toBe('18,00');
   expect(f.store.saveListingContent).not.toHaveBeenCalled();
@@ -995,14 +1020,27 @@ it('loads the selected selling category and saves its explicit target group agai
     categoryLabel: 'Tücher & Schals',
   });
   expect(component.form.controls.size.value).toBe('');
-  component.form.patchValue({
-    accessory_department: '576',
+  expect(component.fieldErrors()['accessory_department']).toContain('Zielgruppe');
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  expect(component.form.getRawValue()).toMatchObject({
     brand: '254956',
     condition: '2',
     package: '2',
-    color: 'Blau',
     material: 'Acryl',
   });
+  expect(component.form.controls.color.value.split(' · ').sort()).toEqual(['Blau', 'Gelb']);
+  component.form.controls.categoryId.setValue(String(listing.content.categoryId));
+  await settle();
+  expect(component.form.controls.size.value).not.toBe('');
+  expect(component.canSave()).toBe(false);
+  component.form.controls.categoryId.setValue('5555');
+  await settle();
+  component.form.patchValue({
+    accessory_department: '576',
+  });
+  expect(component.canSave()).toBe(true);
   await component.save();
   expect(store.saveListingContent).toHaveBeenCalledWith(
     account.connectionId,
@@ -1010,7 +1048,330 @@ it('loads the selected selling category and saves its explicit target group agai
     listing.content,
     expect.objectContaining({
       categoryId: 5555,
+      sizeId: null,
+      brandId: 254956,
+      packageSizeId: 2,
+      colorIds: [1, 2],
+      materialIds: [149],
       attributes: { accessory_department: '576', accessory_department_label: 'Damen' },
     }),
   );
+});
+
+it('übernimmt beim Wechsel von Windbreaker zu Trainingsanzügen passende Angaben bis in den Speicherauftrag', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = {
+    ...listing.content,
+    categoryId: 2551,
+    aiPhoto: true,
+    categoryLabel: 'Windbreaker',
+    brandId: 53,
+    brandLabel: 'Nike',
+    sizeId: 209,
+    sizeLabel: 'L',
+    colorIds: [3, 26],
+    colorLabels: ['Grau (alt)', 'Hellblau'],
+    attributes: { text_height: '62', text_shoulder_width: '46' },
+  };
+  const { component, store } = setup([
+    { ...entry('a', content.description), listingContent: content },
+  ]);
+  const extras = TestBed.inject(VintedCategoryFieldStore);
+  vi.spyOn(extras, 'extraFields').mockImplementation((id) =>
+    id === 582 ? [{ kind: 'text', key: 'text_height', label: 'Länge', unit: 'cm' }] : [],
+  );
+  const choice = (id: number | null, label: string, disabled = false) => ({
+    id,
+    label,
+    disabled,
+    selected: false,
+    sizeGroupId: null,
+  });
+  vi.mocked(TestBed.inject(VintedListingCategoryService).read).mockResolvedValue({
+    ...listing.schema,
+    categoryId: 582,
+    fields: listing.schema.fields.map((group) => {
+      if (group.field === 'brand') return { ...group, choices: [choice(null, 'Keine Marke')] };
+      if (group.field === 'size')
+        return { ...group, choices: [{ ...choice(209, 'L / 52'), sizeGroupId: 31 }] };
+      if (group.field === 'color')
+        return { ...group, choices: [choice(3, 'Grau'), choice(26, 'Hellblau', true)] };
+      return group;
+    }),
+  });
+  store.readListingContent.mockResolvedValue({ ...listing, content });
+  await settle();
+  component.edit();
+  await component.categorySource().search('Trainingsanzüge');
+  component.changeExtras({ text_height: '65' });
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.form.getRawValue()).toMatchObject({
+    brand: '53',
+    size: '209',
+    condition: '2',
+    package: '2',
+    color: 'Grau',
+    material: 'Acryl',
+  });
+  expect(component.extraAttributes()).toEqual({ text_height: '65' });
+  expect(component.canSave()).toBe(true);
+  component.form.controls.size.setValue('');
+  expect(component.fieldErrors()['size']).toContain('Größe');
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  component.form.controls.size.setValue('209');
+  await component.save();
+  await component.savingTask;
+  expect(store.saveListingContent).toHaveBeenCalledWith(
+    account.connectionId,
+    'a',
+    content,
+    expect.objectContaining({
+      categoryId: 582,
+      aiPhoto: true,
+      sizeId: 209,
+      brandId: 53,
+      conditionId: 2,
+      packageSizeId: 2,
+      colorIds: [3],
+      attributes: { text_height: '65' },
+    }),
+  );
+});
+
+it('bewahrt bei der Rückkehr kategoriespezifische Größen und Teilmengen von Zusatzfeldern, aber keine bewusst entfernte Marke', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = { ...listing.content, attributes: { garment_details: '1,2' } };
+  const { component } = setup([entry('a', content.description, content)]);
+  const api = TestBed.inject(VintedListingCategoryService);
+  vi.mocked(api.read).mockResolvedValue({
+    ...listing.schema,
+    categoryId: 582,
+    fields: listing.schema.fields.map((group) =>
+      group.field !== 'size'
+        ? group
+        : {
+            ...group,
+            choices: [{ id: 209, label: 'L', selected: false, disabled: false, sizeGroupId: 31 }],
+          },
+    ),
+  });
+  vi.spyOn(TestBed.inject(VintedCategoryFieldStore), 'extraFields').mockImplementation((id) => [
+    {
+      key: 'garment_details',
+      kind: 'choice',
+      label: 'Details',
+      multiple: true,
+      required: false,
+      limit: 2,
+      options: (id === 582 ? [1, 3] : [1, 2]).map((id) => ({ id, label: String(id) })),
+    },
+  ]);
+  await settle();
+  component.edit();
+  const oldSize = component.form.controls.size.value;
+  await component.categorySource().search('Trainingsanzüge');
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.extraAttributes()['garment_details']).toBe('1');
+  component.form.controls.size.setValue('209');
+  component.changeExtras({ garment_details: '3' });
+  component.editBrand('');
+  component.form.controls.categoryId.setValue(String(content.categoryId));
+  await settle();
+  expect(component.form.controls.size.value).toBe(oldSize);
+  expect(component.extraAttributes()['garment_details']).toBe('2');
+  expect(component.form.controls.brand.value).toBe('');
+  expect(component.brandPending()).toBe(true);
+  expect(component.canSave()).toBe(false);
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.form.controls.size.value).toBe('209');
+  expect(component.extraAttributes()['garment_details']).toBe('3');
+});
+
+it('verwirft eine ältere Kategorieantwort und verlangt für getippten Markentext weiter einen Treffer', async () => {
+  const listing = listingCurrentContentFixture();
+  const { component, store } = setup([entry('a', listing.content.description, listing.content)]);
+  let release!: (value: typeof listing.schema) => void;
+  const api = TestBed.inject(VintedListingCategoryService);
+  vi.mocked(api.read)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ ...listing.schema, categoryId: 582 });
+  await settle();
+  component.edit();
+  await component.categorySource().search('Trainingsanzüge');
+  component.editBrand('Burber');
+  component.form.controls.categoryId.setValue('5555');
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  release({ ...listing.schema, categoryId: 5555 });
+  await settle();
+  expect(component.editingSnapshot()?.content.categoryId).toBe(582);
+  expect(component.categoryLoading()).toBe(false);
+  expect(component.form.controls.brand.value).toBe('');
+  expect(component.brandPending()).toBe(true);
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  component.selectBrand({ brandId: 22, brandLabel: 'Burberry' });
+  expect(component.canSave()).toBe(true);
+});
+
+it('prüft Titel und Beschreibung mit den Grenzen der gewählten Kategorie und lässt Alttexte vollständig im Feld', async () => {
+  const listing = listingCurrentContentFixture();
+  const { component, store } = setup([
+    { ...entry('a', listing.content.description, listing.content), title: listing.content.title },
+  ]);
+  vi.spyOn(TestBed.inject(VintedCategoryFieldStore), 'fields').mockReturnValue({
+    ...listing.schema,
+    titleMaxLength: 10,
+    descriptionMaxLength: 15,
+  });
+  vi.mocked(TestBed.inject(VintedListingCategoryService).read).mockResolvedValue({
+    ...listing.schema,
+    categoryId: 582,
+    titleMaxLength: 6,
+    descriptionMaxLength: 12,
+  });
+  await settle();
+  component.edit();
+  expect(component.form.controls.title.value).toBe(listing.content.title);
+  expect(component.form.controls.description.value).toBe(listing.content.description);
+  expect(component.fieldErrors()['title']).toContain('10');
+  expect(component.fieldErrors()['description']).toContain('15');
+  component.form.patchValue({ title: 'Testtitel', description: 'Gut erhalten.' });
+  expect(component.canSave()).toBe(true);
+  await component.categorySource().search('Trainingsanzüge');
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.fieldErrors()['title']).toContain('6');
+  expect(component.fieldErrors()['description']).toContain('12');
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+  component.form.patchValue({ title: 'Jacke', description: 'Sehr gut.' });
+  expect(component.canSave()).toBe(true);
+});
+
+it('nennt die fehlende Kategorie nach dem Leeren am Feld und verwirft den ausstehenden Abruf', async () => {
+  const listing = listingCurrentContentFixture();
+  const { store } = setup([entry('a', listing.content.description, listing.content)]);
+  const fixture = TestBed.createComponent(VintedListingDetailComponent);
+  const component = fixture.componentInstance;
+  const api = fixture.debugElement.injector.get(VintedListingCategoryService);
+  vi.spyOn(api, 'source').mockImplementation(TestBed.inject(VintedListingCategoryService).source);
+  let release!: (value: typeof listing.schema) => void;
+  vi.spyOn(api, 'read')
+    .mockResolvedValueOnce({ ...listing.schema, categoryId: 5555 })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+  fixture.detectChanges();
+  await settle();
+  component.edit();
+  await component.categorySource().search('Trainingsanzüge');
+  component.form.controls.categoryId.setValue('5555');
+  await settle();
+  component.form.controls.categoryId.setValue('582');
+  fixture.detectChanges();
+  const clear = fixture.nativeElement.querySelector(
+    'button[aria-label="Kategorie entfernen"]',
+  ) as HTMLButtonElement;
+  clear.click();
+  release({ ...listing.schema, categoryId: 582 });
+  await settle();
+  fixture.detectChanges();
+  expect(component.fieldErrors()['category']).toContain('Kategorie');
+  expect(fixture.nativeElement.querySelector('app-category-picker')?.textContent).toContain(
+    component.fieldErrors()['category'],
+  );
+  expect(component.categoryLoading()).toBe(false);
+  expect(component.error()).toBeNull();
+  expect(api.read).toHaveBeenCalledTimes(2);
+  expect(component.canSave()).toBe(false);
+  await component.save();
+  expect(store.saveListingIntent).not.toHaveBeenCalled();
+});
+
+it('stellt bei Rückkehr über zwei Zwischenkategorien automatisch entfallene Größe und Maße wieder her', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = { ...listing.content, attributes: { text_height: '65' } };
+  const { component } = setup([entry('a', content.description, content)]);
+  const api = TestBed.inject(VintedListingCategoryService);
+  const shoeSchema = {
+    ...listing.schema,
+    categoryId: 582,
+    fields: listing.schema.fields.map((group) =>
+      group.field !== 'size'
+        ? group
+        : {
+            ...group,
+            choices: [{ id: 901, label: '42', selected: false, disabled: false, sizeGroupId: 99 }],
+          },
+    ),
+  };
+  const sweaterSchema = { ...listing.schema, categoryId: 5555 };
+  vi.mocked(api.read).mockImplementation(async (_connectionId, id) =>
+    id === 582 ? shoeSchema : sweaterSchema,
+  );
+  vi.spyOn(TestBed.inject(VintedCategoryFieldStore), 'extraFields').mockImplementation((id) =>
+    id === 582 ? [] : [{ kind: 'text', key: 'text_height', label: 'Länge', unit: 'cm' }],
+  );
+  await settle();
+  component.edit();
+  const oldSize = component.form.controls.size.value;
+  await component.categorySource().search('Trainingsanzüge');
+  component.form.controls.categoryId.setValue('582');
+  await settle();
+  expect(component.form.controls.size.value).toBe('');
+  component.form.controls.categoryId.setValue('5555');
+  await settle();
+  component.form.controls.categoryId.setValue(String(content.categoryId));
+  await settle();
+  expect(component.form.controls.size.value).toBe(oldSize);
+  expect(component.extraAttributes()['text_height']).toBe('65');
+});
+
+it('erlaubt bei markenlosem Inserat das Leeren einer Markensuche und trimmt Preise mit Randleerzeichen', async () => {
+  const listing = listingCurrentContentFixture();
+  const content = { ...listing.content, brandId: null, brandLabel: '' };
+  const { component, store } = setup([entry('a', content.description, content)]);
+  await settle();
+  component.edit();
+  component.editBrand('Ni');
+  expect(component.brandPending()).toBe(true);
+  component.editBrand('');
+  expect(component.brandPending()).toBe(false);
+  component.form.controls.price.setValue(' 24,50 ');
+  expect(component.form.invalid).toBe(false);
+  expect(component.canSave()).toBe(true);
+  await component.save();
+  expect(store.saveListingIntent).toHaveBeenCalledWith(
+    expect.any(String),
+    'a',
+    expect.objectContaining({
+      fields: expect.objectContaining({ price: '24,50' }),
+    }),
+  );
+});
+
+it('öffnet ein Inserat eines gesperrten Kontos nur lesend und zeigt Konto gesperrt', async () => {
+  const listing = listingCurrentContentFixture();
+  const { component, store } = setup([entry('a', listing.content.description, listing.content)]);
+  const current = store.selectedConnection()!;
+  store.selectedConnection.set({ ...current, accountBanned: true });
+  await settle();
+  expect(component.accountBanned()).toBe(true);
+  expect(component.editing()).toBe(false);
 });

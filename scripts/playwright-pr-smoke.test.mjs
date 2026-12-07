@@ -313,8 +313,12 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 50);
-  assert.equal(selected.length, 31);
+  assert.equal(complete.selected.length, 52);
+  assert.equal(selected.length, 33);
+  for (const width of [390, 1440]) {
+    const categoryChange = `Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px`;
+    assert.equal(selected.filter(([, title]) => title.includes(categoryChange)).length, 1);
+  }
   const completeKeys = new Set(keys(complete.selected));
   assert.ok(keys(selected).every((key) => completeKeys.has(key)));
   assert.ok(selected.some(([, title]) => title.includes('Großansicht behält den Tastaturfokus')));
@@ -351,7 +355,7 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
       1,
     );
   for (const photoCount of [0, 1, 2, 3, 4, 5]) {
-    const title = `Vinted-Galerie erhält alle Originale bei ${photoCount} Fotos`;
+    const title = `Bearbeiten-Maske erhält alle Originalfotos bei ${photoCount} Fotos`;
     assert.equal(selected.filter(([, actual]) => actual.includes(title)).length, 1, title);
   }
   for (const device of [
@@ -667,7 +671,7 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer und KI-Verbrauch behalten jeweils beide Bedienvarianten.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 87);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 89);
   for (const useCase of [
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
     'übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlichung',

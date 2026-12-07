@@ -3,7 +3,7 @@ begin;
 -- Diese Ablauf-Fixtures verwenden synthetische Artikeldaten. Die Katalogprüfung hat einen eigenen Test.
 delete from public.vinted_listing_categories;
 set local search_path=public,extensions;
-select plan(5);
+select plan(6);
 do $$
 declare
   actor uuid:=gen_random_uuid(); other_actor uuid:=gen_random_uuid(); ws uuid:=gen_random_uuid(); other_ws uuid:=gen_random_uuid();
@@ -348,5 +348,65 @@ begin
   end if;
 end $$;
 select pass('Freigabeänderung schützt Eigentümer, Workspace, Rolle und Konflikte und gilt sofort für dieselbe MCP-Sitzung');
+do $$
+declare
+  actor uuid:=gen_random_uuid(); client uuid:=gen_random_uuid(); ws uuid:=gen_random_uuid(); grant_id uuid:=gen_random_uuid(); session uuid:=gen_random_uuid();
+  account uuid:=gen_random_uuid(); unselected_account uuid:=gen_random_uuid();
+  op_old uuid:=gen_random_uuid(); op_new uuid:=gen_random_uuid();
+  claims jsonb; status_data jsonb;
+begin
+  insert into auth.users(id,email) values(actor,actor::text||'@example.test');
+  insert into public.workspaces(id,name) values(ws,'Sync-Diagnose');
+  insert into public.workspace_members(workspace_id,user_id,role) values(ws,actor,'owner');
+  insert into public.platform_operators(user_id) values(actor);
+  insert into auth.oauth_clients(id,registration_type,redirect_uris,grant_types,client_type,token_endpoint_auth_method)
+    values(client,'manual','http://127.0.0.1:57777/callback','authorization_code,refresh_token','public','none');
+  insert into public.ai_connections(id,user_id,client_id,workspace_id,access_mode,session_id,authorization_id)
+    values(grant_id,actor,client,ws,'read',session,gen_random_uuid()::text);
+  insert into auth.sessions(id,user_id,oauth_client_id,created_at) values(session,actor,client,clock_timestamp()+interval '1 second');
+  insert into public.marketplace_connections(id,workspace_id,marketplace,display_name,execution_mode,status,account_banned,account_banned_at,last_synced_at)
+    values(account,ws,'vinted','Gesperrtes Cloud-Konto','cloud','connected',true,'2026-12-07T03:31:17Z','2026-12-07T03:30:03Z'),
+          (unselected_account,ws,'vinted','Nicht freigegeben','cloud','connected',false,null,null);
+  insert into public.ai_connection_accounts(ai_connection_id,connection_id) values(grant_id,account);
+  insert into public.marketplace_sync_schedules(workspace_id,connection_id,enabled,activated_by,interval_minutes,paused_reason,consecutive_failures,last_attempt_at,last_success_at)
+    values(ws,account,true,actor,15,'retry_limit',3,'2026-12-07T04:15:00Z','2026-12-07T03:30:03Z');
+  insert into public.marketplace_account_sync_sources(workspace_id,connection_id,area,status,failure,observed_at,last_success_at,last_complete_at)
+    values(ws,account,'profile','complete',null,'2026-12-07T03:30:03Z','2026-12-07T03:30:03Z','2026-12-07T03:30:03Z'),
+          (ws,account,'messages','failed','invalid_response','2026-12-07T03:45:00Z','2026-12-07T03:30:03Z','2026-12-07T03:30:03Z');
+  insert into public.marketplace_operations(id,workspace_id,connection_id,requested_by,state,stage,error_code,authorization_kind,authorization_version,runner_id,worker_epoch,browser_session_id,source_results,created_at,finished_at)
+    values(op_old,ws,account,actor,'succeeded','cleanup',null,'scheduled_read',1,gen_random_uuid(),7,gen_random_uuid(),'{"profile":{"status":"complete"}}','2026-12-07T03:30:00Z','2026-12-07T03:30:03Z'),
+          (op_new,ws,account,actor,'failed','conversations','messages','scheduled_read',1,gen_random_uuid(),8,gen_random_uuid(),'{"messages":{"status":"failed","failure":"invalid_response"}}','2026-12-07T03:45:00Z','2026-12-07T03:45:10Z');
+  claims:=jsonb_build_object('sub',grant_id,'role','anon','client_id',client,'session_id',session);
+  perform set_config('request.jwt.claims',claims::text,true);
+  begin
+    perform public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',unselected_account));
+    raise exception 'Nicht freigegebenes Konto im Sync-Status gelesen';
+  exception when insufficient_privilege then null; end;
+  status_data:=public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account,'limit',1));
+  if status_data->'account'->>'account_banned'<>'true'
+    or status_data->'schedule'->>'paused_reason'<>'retry_limit'
+    or (status_data->'schedule'->>'consecutive_failures')::integer<>3
+    or jsonb_array_length(status_data->'sources')<>2
+    or jsonb_array_length(status_data->'operations')<>1
+    or status_data->'operations'->0->>'id'<>op_new::text
+    or status_data->'operations'->0->>'error_code'<>'messages'
+    or status_data->'operations'->0 ? 'runner_id'
+    or status_data->'operations'->0 ? 'worker_epoch'
+    or status_data->'operations'->0 ? 'requested_by'
+    or status_data->'operations'->0 ? 'browser_session_id' then
+    raise exception 'Sync-Status unvollständig oder gibt interne Felder preis: %',status_data;
+  end if;
+  delete from public.platform_operators where user_id=actor;
+  status_data:=public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account));
+  if status_data->'operations'<>'[]'::jsonb or status_data->'schedule'->>'paused_reason'<>'retry_limit' then
+    raise exception 'Nicht-Betreiber erhält interne Cloud-Abrufläufe oder verliert Zeitplan';
+  end if;
+  update public.workspace_members set role='member' where workspace_id=ws and user_id=actor;
+  begin
+    perform public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account));
+    raise exception 'Mitglied darf Vinted-Sync-Status lesen';
+  exception when insufficient_privilege then null; end;
+end $$;
+select pass('read_vinted_sync_status liefert Kontosperre, Zeitplan, Quellenstände und begrenzte Abrufläufe nur innerhalb der Freigabe- und Betreibergrenzen');
 select * from finish();
 rollback;

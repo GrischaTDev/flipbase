@@ -180,7 +180,11 @@ export function createBrandSearchHandler(dependencies: BrandSearchDependencies) 
           return respond({ error: 'authorization_unavailable' }, 503, origin);
         }
       }
-      return respond({ brands }, 200, origin);
+      return respond(
+        { brands: scopedSearch && !feedSearch ? brands : brands.slice(0, 20) },
+        200,
+        origin,
+      );
     } catch {
       return respond({ error: 'brand_search_failed' }, 502, origin);
     }

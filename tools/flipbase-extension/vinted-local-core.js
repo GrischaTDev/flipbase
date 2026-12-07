@@ -269,6 +269,26 @@
     return item.is_visible === true ? 'active' : 'unknown';
   }
 
+  function parseAccountBan(profile) {
+    const user = record(profile) && record(profile.user) ? profile.user : null;
+    if (typeof user?.is_account_banned !== 'boolean') return null;
+    if (!user.is_account_banned) return { banned: false, banDate: null };
+    const raw = user.account_ban_date;
+    let banDate = null;
+    if (typeof raw === 'string' && raw.trim()) {
+      const parsed = /^\d{10,13}$/.test(raw.trim())
+        ? Number(raw.trim()) < 10_000_000_000
+          ? Number(raw.trim()) * 1000
+          : Number(raw.trim())
+        : Date.parse(raw.trim());
+      if (Number.isFinite(parsed) && parsed > 0) banDate = new Date(parsed).toISOString();
+    } else if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+      const ms = raw < 10_000_000_000 ? raw * 1000 : raw;
+      if (Number.isFinite(ms)) banDate = new Date(ms).toISOString();
+    }
+    return { banned: true, banDate };
+  }
+
   function parseSnapshot(identity, profile, items, observedAt, publicationsComplete) {
     if (parseIdentity(profile).id !== identity.id)
       throw new Error('Das Vinted-Konto wurde gewechselt. Verbinde es erneut.');
@@ -342,7 +362,14 @@
         },
       });
     }
-    return { identity, observedAt, entries, publicationsComplete };
+    const accountBan = parseAccountBan(profile);
+    return {
+      identity,
+      observedAt,
+      entries,
+      publicationsComplete,
+      ...(accountBan ? { accountBan } : {}),
+    };
   }
 
   async function readSnapshot(readJson, expectedId, now = () => new Date().toISOString()) {
@@ -350,6 +377,10 @@
     const identity = parseIdentity(profile);
     if (identity.id !== expectedId)
       throw new Error('Das Vinted-Konto wurde gewechselt. Verbinde es erneut.');
+    const accountBan = parseAccountBan(profile);
+    if (accountBan?.banned) {
+      return parseSnapshot(identity, profile, [], now(), false);
+    }
     const items = [];
     let complete = false;
     let totalPages;

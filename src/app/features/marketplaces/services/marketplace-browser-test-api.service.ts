@@ -73,6 +73,21 @@ export interface VintedLoginCredentials {
   password: string;
 }
 
+/** Angaben für ein neues, eigenes Vinted-Konto; Flipbase speichert sie nicht. */
+export interface VintedRegistrationDetails {
+  username: string;
+  email: string;
+  password: string;
+  termsAccepted: true;
+}
+
+export type VintedRegistrationResult =
+  | 'submitted'
+  | 'form_unavailable'
+  | 'submission_unconfirmed'
+  | 'interaction_required'
+  | 'already_authenticated';
+
 export interface VintedListingEditFields {
   title: string;
   description: string;
@@ -294,6 +309,11 @@ export class MarketplaceImportError extends Error {
     );
   }
 }
+
+/** Was Vinted nach dem Absenden einer Registrierung verlangt. */
+export type VintedRegistrationStep = 'code' | 'phone_number';
+export type VintedRegistrationStepResult =
+  'submitted' | 'filled' | 'interaction_required' | 'form_unavailable' | 'submission_unconfirmed';
 
 export type VintedVerificationResult =
   'submitted' | 'form_unavailable' | 'submission_unconfirmed' | 'interaction_required';
@@ -670,6 +690,34 @@ export class MarketplaceBrowserTestApiService {
     return body.status;
   }
 
+  async register(
+    scope: BrowserTestScope,
+    sessionId: string,
+    registration: VintedRegistrationDetails,
+    accessToken: string,
+  ): Promise<VintedRegistrationResult> {
+    const response = await this.post(
+      this.sessionPath(scope, sessionId, 'register'),
+      { ...scope, registration },
+      accessToken,
+    );
+    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (!response.ok) throw new Error('Registrierung konnte nicht bestätigt werden');
+    const body: unknown = await response.json();
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('status' in body) ||
+      (body.status !== 'submitted' &&
+        body.status !== 'interaction_required' &&
+        body.status !== 'form_unavailable' &&
+        body.status !== 'submission_unconfirmed' &&
+        body.status !== 'already_authenticated')
+    )
+      throw new Error('Ungültige Registrierungsantwort');
+    return body.status;
+  }
+
   async frame(scope: BrowserTestScope, sessionId: string, accessToken: string): Promise<Blob> {
     const response = await this.post(
       this.sessionPath(scope, sessionId, 'frame'),
@@ -716,6 +764,35 @@ export class MarketplaceBrowserTestApiService {
         body.status !== 'submission_unconfirmed')
     )
       throw new Error('Ungültige Bestätigungsantwort');
+    return body.status;
+  }
+
+  async registrationStep(
+    scope: BrowserTestScope,
+    sessionId: string,
+    step: VintedRegistrationStep,
+    value: string,
+    accessToken: string,
+  ): Promise<VintedRegistrationStepResult> {
+    const response = await this.post(
+      this.sessionPath(scope, sessionId, 'registration-step'),
+      { ...scope, step, value },
+      accessToken,
+    );
+    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (!response.ok) throw new Error('Registrierungsschritt konnte nicht gesendet werden');
+    const body: unknown = await response.json();
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('status' in body) ||
+      (body.status !== 'submitted' &&
+        body.status !== 'filled' &&
+        body.status !== 'form_unavailable' &&
+        body.status !== 'interaction_required' &&
+        body.status !== 'submission_unconfirmed')
+    )
+      throw new Error('Ungültige Antwort zum Registrierungsschritt');
     return body.status;
   }
 
@@ -1267,7 +1344,15 @@ export class MarketplaceBrowserTestApiService {
           entryId,
           base,
           content,
-          ...(photos ? { photos: { base: photos.base, desired: photos.desired } } : {}),
+          ...(photos
+            ? {
+                photos: {
+                  base: photos.base,
+                  desired: photos.desired,
+                  ...(photos.crops ? { crops: photos.crops } : {}),
+                },
+              }
+            : {}),
         },
         accessToken,
       );

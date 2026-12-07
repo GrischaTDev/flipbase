@@ -94,6 +94,14 @@ function setup() {
   };
   const read = vi.fn().mockResolvedValue(fixture);
   const create = vi.fn().mockImplementation(async (_workspace, content) => ({ ...draft, content }));
+  const createNew = vi
+    .fn()
+    .mockImplementation(async (_workspace, content, connectionId: string) => ({
+      ...draft,
+      connectionId,
+      relistExternalId: null,
+      content,
+    }));
   const photo = new Blob(['original'], { type: 'image/jpeg' });
   const photos = { read: vi.fn().mockResolvedValue(photo) };
   const originals = {
@@ -191,7 +199,10 @@ function setup() {
             .mockImplementation(async () => ({ connections: connections(), canManage: true })),
         },
       },
-      { provide: VintedListingDraftService, useValue: { createRelisting: create, save } },
+      {
+        provide: VintedListingDraftService,
+        useValue: { createRelisting: create, create: createNew, save },
+      },
       {
         provide: VintedListingImageService,
         useValue: { upload, savePhotoOptions: saveOptions, setOrder },
@@ -217,7 +228,9 @@ function setup() {
     connections,
     read,
     create,
+    createNew,
     draft,
+    account,
     save,
     setOrder,
     photos,
@@ -635,5 +648,55 @@ describe('Appweiter Relist-Auftrag', () => {
         },
       },
     });
+  });
+
+  it('veröffentlicht ein Inserat eines gesperrten Kontos als neues Inserat auf einem gewählten aktiven Zielkonto', async () => {
+    const f = setup();
+    const bannedSource: MarketplaceConnection = {
+      ...f.account,
+      accountBanned: true,
+      accountBannedAt: '2026-12-06T12:00:00Z',
+    };
+    const activeTarget: MarketplaceConnection = {
+      ...f.account,
+      connectionId: 'account-b',
+      externalAccountId: '456',
+      displayName: 'Zweitkonto',
+      accountBanned: false,
+    };
+    f.connections.set([bannedSource, activeTarget]);
+    f.jobs.enqueue.mockImplementationOnce(async (current: VintedListingDraft) => ({
+      ...f.acceptedJob(current),
+      connectionId: activeTarget.connectionId,
+      externalAccountId: activeTarget.externalAccountId!,
+      relistExternalId: null,
+      relistDelaySeconds: 0,
+    }));
+
+    await f.service.start({
+      ...f.input,
+      account: activeTarget,
+      delaySeconds: 300,
+    });
+
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.createNew).toHaveBeenCalledWith(
+      'workspace-a',
+      expect.objectContaining({ title: f.input.title }),
+      'account-b',
+      f.input.requestId,
+      undefined,
+      undefined,
+    );
+    expect(f.jobs.readPermission).toHaveBeenCalledWith('workspace-a', 'account-b');
+    expect(f.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ connectionId: 'account-b', relistExternalId: null }),
+      expect.objectContaining({
+        relistDelaySeconds: 0,
+        schedule: expect.objectContaining({ latePolicy: 'pause_after_30_minutes' }),
+      }),
+    );
+    expect(f.operations.acceptedRelistings()).toEqual([]);
   });
 });

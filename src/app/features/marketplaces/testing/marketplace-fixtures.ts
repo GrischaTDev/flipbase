@@ -23,6 +23,9 @@ export function createMarketplaceFixtures(): {
         capabilities: { 'profile.read': 'verified', 'messages.sendText': 'verified' },
         allowedActions: ['profile.read', 'messages.sendText'],
         lastSyncedAt: null,
+        accountBanned: false,
+        accountBannedAt: null,
+        accountBanUntil: null,
       },
       {
         executionMode: 'cloud',
@@ -35,6 +38,9 @@ export function createMarketplaceFixtures(): {
         capabilities: { 'profile.read': 'verified', 'messages.sendText': 'unknown' },
         allowedActions: ['profile.read'],
         lastSyncedAt: null,
+        accountBanned: false,
+        accountBannedAt: null,
+        accountBanUntil: null,
       },
     ],
     publications: [

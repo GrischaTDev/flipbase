@@ -33,12 +33,14 @@ import {
   LucideBadgePercent,
   LucideRotateCcw,
   LucideCopy,
+  LucideEllipsis,
+  LucideExternalLink,
   LucidePencil,
-  LucideSquarePen,
   LucideTrash2,
   LucideX,
 } from '@lucide/angular';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
+import { TableActionMenuComponent } from '../../../../shared/components/table-action-menu/table-action-menu.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { VintedListingEditorComponent } from '../vinted-listing-editor/vinted-listing-editor.component';
 import {
@@ -94,6 +96,7 @@ import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-f
     VintedListingEditorComponent,
     VintedPhotoStatusComponent,
     NoticeBannerComponent,
+    TableActionMenuComponent,
   ],
   templateUrl: './vinted-listings.component.html',
   providers: [MarketplaceListingStatisticsStore, VintedRelistingPlanStore],
@@ -111,9 +114,16 @@ export class VintedListingsComponent {
   readonly relistIcon = LucideRotateCcw;
   readonly templateIcon = LucideCopy;
   readonly editIcon = LucidePencil;
-  readonly listingEditIcon = LucideSquarePen;
   readonly deleteIcon = LucideTrash2;
   readonly discardIcon = LucideX;
+  readonly actionsIcon = LucideEllipsis;
+  readonly vintedIcon = LucideExternalLink;
+  /** Auf dem Handy gesammelte Aktionen einer Kachel im Auswahlfenster. */
+  readonly mobileActions = signal<{
+    readonly entry: MarketplaceEntry;
+    readonly plan: VintedRelistingPlan | undefined;
+  } | null>(null);
+  private mobileActionsTrigger: HTMLElement | null = null;
   readonly canDiscardFailedRelisting = canDiscardFailedRelisting;
   readonly discardingFailedPlan = signal<string | null>(null);
   private readonly toast = inject(ToastService);
@@ -145,11 +155,35 @@ export class VintedListingsComponent {
       ?.focus();
   }
   readonly editorSource = signal<VintedListingEditorSource | null>(null);
+  isAccountBanned(connectionId: string): boolean {
+    const account = this.store
+      .connections()
+      .find((candidate) => candidate.connectionId === connectionId);
+    return account?.accountBanned === true && account.status !== 'disconnected';
+  }
   canCreateFrom(entry: MarketplaceEntry): boolean {
     return this.actionsVisible(entry) && !this.actionsBlocked(entry);
   }
   actionsVisible(entry: MarketplaceEntry): boolean {
     return this.canManageEntry(entry) && !!entry.externalId;
+  }
+  private canReuseBannedEntry(entry: MarketplaceEntry): boolean {
+    const account = this.accountList.showAllAccounts()
+      ? this.store.connections().find((candidate) => candidate.connectionId === entry.connectionId)
+      : this.store.selectedConnection();
+    return (
+      this.store.canManage() &&
+      entry.connectionId === account?.connectionId &&
+      entry.workspaceId === account.workspaceId &&
+      account.status !== 'disconnected' &&
+      account.accountBanned === true
+    );
+  }
+  relistActionVisible(entry: MarketplaceEntry, plan?: VintedRelistingPlan): boolean {
+    return this.actionsVisible(entry) && (!!plan || entry.publicationState === 'active');
+  }
+  templateActionVisible(entry: MarketplaceEntry): boolean {
+    return this.actionsVisible(entry) || (!!entry.externalId && this.canReuseBannedEntry(entry));
   }
   private canManageEntry(entry: MarketplaceEntry): boolean {
     const account = this.accountList.showAllAccounts()
@@ -160,6 +194,7 @@ export class VintedListingsComponent {
       entry.connectionId === account?.connectionId &&
       entry.workspaceId === account.workspaceId &&
       account.status === 'connected' &&
+      !account.accountBanned &&
       account.executionMode === 'cloud'
     );
   }
@@ -177,6 +212,7 @@ export class VintedListingsComponent {
       entry.workspaceId === settings.workspaceId &&
       entry.connectionId === account?.connectionId &&
       entry.workspaceId === account.workspaceId &&
+      !account.accountBanned &&
       !!account.externalAccountId &&
       (settings.legacy
         ? settings.legacyEnabledConnectionIds.includes(entry.connectionId)
@@ -210,10 +246,11 @@ export class VintedListingsComponent {
     };
   }
   openRelisting(entry: MarketplaceEntry): void {
-    if (!this.canCreateFrom(entry)) return;
+    if (!this.relistActionVisible(entry) || this.actionsBlocked(entry)) return;
     if (this.needsEntryAccount(entry)) {
       void this.useEntryAccount(entry).then((current) => {
-        if (current && this.canCreateFrom(entry)) this.editorSource.set({ entry, mode: 'relist' });
+        if (current && this.relistActionVisible(entry) && !this.actionsBlocked(entry))
+          this.editorSource.set({ entry, mode: 'relist' });
       });
       return;
     }
@@ -221,7 +258,7 @@ export class VintedListingsComponent {
   }
   openTemplate(entry: MarketplaceEntry): void {
     const userId = this.auth.currentUser()?.id;
-    if (!userId || !this.canCreateFrom(entry)) return;
+    if (!userId || !this.templateActionVisible(entry) || this.actionsBlocked(entry)) return;
     void this.router.navigate(['/marketplaces/vinted/listings/new'], {
       queryParams: {
         workspaceId: entry.workspaceId,
@@ -229,13 +266,6 @@ export class VintedListingsComponent {
         templateListingId: entry.id,
       },
       info: new VintedListingTemplateNavigation(entry, userId),
-    });
-  }
-  /** Öffnet die Bearbeiten-Maske direkt, ohne Umweg über die Detailansicht. */
-  editListing(entry: MarketplaceEntry): void {
-    if (!this.canCreateFrom(entry)) return;
-    void this.router.navigate(['/marketplaces/vinted/listings', entry.connectionId, entry.id], {
-      queryParams: { edit: 1 },
     });
   }
   editPlan(entry: MarketplaceEntry, plan: VintedRelistingPlan): void {
@@ -351,6 +381,7 @@ export class VintedListingsComponent {
       accountLabel: this.accountList.showAllAccounts()
         ? this.accountList.labels().get(entry.connectionId)
         : undefined,
+      accountBanned: this.isAccountBanned(entry.connectionId),
       change: this.statistics.change(entry),
       comparisonLabel: this.statistics.comparisonLabel(entry),
       highlighted: this.metricDisplay.highlighted().has(entry.id),
@@ -659,8 +690,54 @@ export class VintedListingsComponent {
     void this.accountList.refresh();
   }
 
+  /** Öffentliche Vinted-Seite eines bestehenden Inserats; Entwürfe, Planungen und gesperrte Konten haben keine. */
+  vintedItemUrl(entry: MarketplaceEntry, plan?: VintedRelistingPlan): string | null {
+    return entry.externalId &&
+      !plan &&
+      entry.publicationState !== 'draft' &&
+      !this.isAccountBanned(entry.connectionId)
+      ? 'https://www.vinted.de/items/' + encodeURIComponent(entry.externalId)
+      : null;
+  }
+  hasListingActions(entry: MarketplaceEntry, plan?: VintedRelistingPlan): boolean {
+    return (
+      !!this.vintedItemUrl(entry, plan) ||
+      this.priceActionVisible(entry) ||
+      this.favoriteDiscountActionVisible(entry) ||
+      this.actionsVisible(entry) ||
+      this.relistActionVisible(entry, plan) ||
+      this.templateActionVisible(entry)
+    );
+  }
+  openMobileActions(
+    entry: MarketplaceEntry,
+    plan: VintedRelistingPlan | undefined,
+    event: MouseEvent,
+  ): void {
+    this.mobileActionsTrigger =
+      event.target instanceof Element ? event.target.closest('button') : null;
+    this.mobileActions.set({ entry, plan });
+  }
+  /** Schließt das Auswahlfenster; der Dialog gibt den Fokus an den Aktionen-Knopf zurück. */
+  closeMobileActions(): void {
+    this.mobileActions.set(null);
+  }
+  /** Der Preisdialog kehrt nach dem Schließen zum Aktionen-Knopf der Kachel zurück. */
+  changePriceFromSheet(entry: MarketplaceEntry): void {
+    const trigger = this.mobileActionsTrigger;
+    this.closeMobileActions();
+    this.openPrice(entry, trigger);
+  }
+  /** Aus dem Drei-Punkte-Menü kehrt der Preisdialog zum Menüknopf der Zeile zurück. */
+  changePriceFromMenu(entry: MarketplaceEntry, event: MouseEvent): void {
+    const menu =
+      event.target instanceof Element ? event.target.closest('app-table-action-menu') : null;
+    this.openPrice(entry, menu?.querySelector<HTMLElement>('button') ?? null);
+  }
   changePrice(entry: MarketplaceEntry, event: MouseEvent): void {
-    const target = event.target instanceof Element ? event.target.closest('button') : null;
+    this.openPrice(entry, event.target instanceof Element ? event.target.closest('button') : null);
+  }
+  private openPrice(entry: MarketplaceEntry, target: HTMLElement | null): void {
     if (this.needsEntryAccount(entry) && this.canChangePrice(entry)) {
       void this.useEntryAccount(entry).then((current) => {
         if (current) this.showPrice(entry, target);

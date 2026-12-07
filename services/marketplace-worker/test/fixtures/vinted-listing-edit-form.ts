@@ -2,6 +2,7 @@ import type { Page } from 'playwright';
 
 interface EditFormState {
   categoryId?: number;
+  shoulderWidth?: string;
   title: string;
   description: string;
   price: string;
@@ -138,6 +139,11 @@ export async function createVintedListingEditFormFixture(
       5000 + index,
     ]),
   );
+  /** Wie bei Vinted erhält ein neu hochgeladenes Foto beim Speichern eine neue Kennung. */
+  const photoId = (url: string) => {
+    if (!photoIds.has(url)) photoIds.set(url, 5000 + photoIds.size);
+    return photoIds.get(url);
+  };
   const option = (
     field: keyof typeof choices,
     role: 'radio' | 'checkbox',
@@ -188,7 +194,7 @@ export async function createVintedListingEditFormFixture(
               ? 'https://images1.vinted.net/other/' + index + '.webp'
               : (options.itemPhotoUrls?.get(photoUrl) ?? photoUrl);
           return {
-            id: photoIds.get(photoUrl),
+            id: photoId(photoUrl),
             url: address.includes('?') ? address : address + '?s=fixture',
             full_size_url: address,
             thumbnails: [{ type: 'thumb310', url: address }],
@@ -294,6 +300,7 @@ export async function createVintedListingEditFormFixture(
       body: `<main id="content">
       <input name="photos" type="file" accept="image/jpeg,image/png">
       ${contentControls}
+      ${state.shoulderWidth === undefined ? '' : `<input type="number" id="shoulder_width" value="${state.shoulderWidth}">`}
       ${options.missingAiPhoto ? '' : '<input id="ai_photo" type="checkbox">'}${options.missingBump ? '' : `<input id="bump" type="checkbox"${options.bumpChecked ? ' checked' : ''}>`}${options.unknownCheckbox ? '<input id="boost" type="checkbox">' : ''}
       ${selectionControls}
       <div id="category-options" hidden>${options.categoryChange ? `<input id="catalog-search-input"><div role="radio" id="catalog-search-2739-result" aria-label="Wanderschuhe" aria-checked="${state.categoryId === 2739}">Wanderschuhe</div>` : ''}<div role="radio" id="catalog-suggestion-2738" aria-checked="false"><span class="web_ui__Cell__title">Fußballschuhe</span></div><div role="button" id="catalog-1193">Kinder</div></div>
@@ -346,6 +353,15 @@ export async function createVintedListingEditFormFixture(
         const [photo]=photos.splice(from,1);photos.splice(to,0,photo);renderPhotos();
       };
       renderPhotos();
+      // Hochgeladene Dateien erscheinen nach kurzer Verarbeitung mit neuer Adresse am Ende.
+      window.fixtureUploads=[];
+      document.querySelector('[name=photos]').onchange=event=>{
+        for(const file of event.target.files){
+          const number=window.fixtureUploads.push({name:file.name,type:file.type,size:file.size});
+          setTimeout(()=>{photos.push('https://images1.vinted.net/tc/upload'+number+'/f800/'+(1788289000+number)+'.webp');renderPhotos();},200);
+        }
+        event.target.value='';
+      };
       // Am 25.10.2026 an der echten Bearbeitungsmaske beobachtet: Beim Fokussieren erscheint der
       // bisherige Preis mit Dezimalpunkt, beim Verlassen wieder mit Komma und Eurozeichen.
       // Die nächste Frame-Darstellung bildet das beobachtete Zurücksetzen bei direktem fill nach.
@@ -378,7 +394,13 @@ export async function createVintedListingEditFormFixture(
       names.forEach(name=>{
         control(name).onclick=()=>{fetch('/fixture/list-open');hide();document.querySelector('#'+name+'-options').hidden=false;};
         if(name==='category'){
-          if(modernControls) options(name).filter(node=>node.getAttribute('role')==='radio').forEach(node=>node.onclick=()=>{options(name).forEach(other=>other.setAttribute('aria-checked','false'));node.setAttribute('aria-checked','true');reflect(name);hide();});
+          if(modernControls) options(name).filter(node=>node.getAttribute('role')==='radio').forEach(node=>node.onclick=()=>{
+            options(name).forEach(other=>other.setAttribute('aria-checked','false'));
+            node.setAttribute('aria-checked','true');
+            const width=document.getElementById('shoulder_width');
+            if(width) width.value='';
+            reflect(name);hide();
+          });
           return;
         }
         options(name).forEach(node=>node.onclick=()=>{
@@ -411,6 +433,7 @@ export async function createVintedListingEditFormFixture(
         const one=name=>selected(name).map(identifier)[0]??null;
         await fetch(${options.saveApi ? "'/api/v2/item_upload/items/98765'" : "'/fixture/save'"},{method:${options.saveApi ? "'PUT',headers:{'Content-Type':'application/json'}" : "'POST'"},body:JSON.stringify({
           ${options.categoryChange ? "categoryId:one('category')," : ''}
+          ${state.shoulderWidth === undefined ? '' : "shoulderWidth:document.getElementById('shoulder_width').value,"}
           title:document.querySelector('[name=title]').value,description:document.querySelector('[name=description]').value,price:document.querySelector('[name=price]').value,
           brand:one('brand'),size:one('size'),condition:one('condition'),colors:selected('color').map(identifier),materials:selected('material').map(identifier),
           packageSize:[2,3].find(id=>document.querySelector('#package_type_selector_'+id).checked)??null,photos})});

@@ -33,6 +33,7 @@ beforeEach(() => {
     ...metadata.inputs,
     options: ['options', 1, null],
     searchable: ['searchable', 1, null],
+    keepSelectionWhileSearching: ['keepSelectionWhileSearching', 1, null],
     value: ['value', 1, null],
     placeholder: ['placeholder', 1, null],
     variant: ['variant', 1, null],
@@ -49,6 +50,7 @@ beforeEach(() => {
     ...metadata.declaredInputs,
     options: 'options',
     searchable: 'searchable',
+    keepSelectionWhileSearching: 'keepSelectionWhileSearching',
     value: 'value',
     placeholder: 'placeholder',
     variant: 'variant',
@@ -177,6 +179,33 @@ async function flushQueuedFocus(fixture: ReturnType<typeof createSelect>): Promi
 }
 
 describe('CustomSelectComponent', () => {
+  it('behält eine Inseratauswahl beim Abbruch der Suche und übernimmt erst den gewählten Treffer', async () => {
+    const fixture = createSelect({
+      searchable: true,
+      value: '38',
+      options: [
+        { value: '38', label: 'Schuhgröße 38' },
+        { value: '42', label: 'Schuhgröße 42' },
+      ],
+    });
+    fixture.componentRef.setInput('keepSelectionWhileSearching', true);
+    fixture.detectChanges();
+    const changed = vi.fn();
+    fixture.componentInstance.registerOnChange(changed);
+    const field = triggerOf(fixture) as HTMLInputElement;
+    for (const key of ['Escape', 'Enter']) {
+      field.click();
+      field.value = '42';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.value()).toBe('38');
+      expect(changed).not.toHaveBeenCalled();
+      keydown(fixture, key);
+      await flushQueuedFocus(fixture);
+      expect(field.value).toBe(key === 'Escape' ? 'Schuhgröße 38' : 'Schuhgröße 42');
+    }
+    expect(changed).toHaveBeenCalledExactlyOnceWith('42');
+  });
   it('sucht im Auswahlfeld und übernimmt nur einen tatsächlich gewählten Eintrag', async () => {
     const fixture = createSelect({
       searchable: true,

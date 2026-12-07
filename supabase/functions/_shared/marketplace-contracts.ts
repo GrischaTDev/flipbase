@@ -31,6 +31,10 @@ export interface MarketplaceConnection extends AccountScope {
   /** Serverseitig ermittelte Nutzerrechte; kein Beleg für eine Plattformfreigabe. */
   readonly allowedActions: readonly Capability[];
   readonly lastSyncedAt: string | null;
+  /** Vom Anbieter gemeldete Kontosperre; Schreibaktionen und Automatisierungen sind gesperrt. */
+  readonly accountBanned?: boolean;
+  readonly accountBannedAt?: string | null;
+  readonly accountBanUntil?: string | null;
 }
 
 export interface PageRequest {

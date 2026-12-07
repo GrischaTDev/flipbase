@@ -1,3 +1,8 @@
+import type { VintedRegistrationDetails } from './vinted-browser-registration.ts';
+import {
+  isVintedRegistrationStep,
+  isVintedRegistrationStepValue,
+} from './vinted-browser-registration-steps.ts';
 import type {
   ShippingLabelSale,
   SupabaseShippingLabelStore,
@@ -634,7 +639,7 @@ export class MarketplaceBrowserHttpApi {
       }
       let accounts = this.accounts;
       const setupMatch = path.match(
-        /^\/marketplace-browser\/cloud-setups\/([0-9a-f-]{36})\/(presence|read|open|complete|cancel|frame|input|login|verify|identify)$/i,
+        /^\/marketplace-browser\/cloud-setups\/([0-9a-f-]{36})\/(presence|read|open|complete|cancel|frame|input|login|register|registration-step|verify|identify)$/i,
       );
       if (setupMatch) {
         const setupId = setupMatch[1];
@@ -1644,7 +1649,7 @@ export class MarketplaceBrowserHttpApi {
         return;
       }
       const match = path.match(
-        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|verify|identify|close)$/i,
+        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|close)$/i,
       );
       if (!match || !uuidPattern.test(match[1] ?? '')) throw new RequestError(404);
       const sessionId = match[1]!;
@@ -1714,6 +1719,63 @@ export class MarketplaceBrowserHttpApi {
             login.username = '';
             login.password = '';
           }
+          return;
+        }
+        if (match[2] === 'register') {
+          if (this.readOnly) throw new RequestError(403);
+          const registration = parseRegistration(body['registration']);
+          if (!registration) throw new RequestError(400);
+          const submitted = body['registration'];
+          delete body['registration'];
+          if (isRecord(submitted))
+            for (const key of ['username', 'email', 'password']) submitted[key] = '';
+          try {
+            const result = await this.broker.run(scope, sessionId, async (browser) => {
+              if (accounts && browser.identify) {
+                try {
+                  const identity = await browser.identify();
+                  if (identity) return { status: 'already_authenticated' as const, identity };
+                } catch (error) {
+                  if (error instanceof VintedInteractionRequiredError)
+                    return { status: 'interaction_required' as const };
+                  if (!(
+                    error instanceof VintedVerificationRequiredError ||
+                    error instanceof VintedLoginPendingError ||
+                    error instanceof VintedLoginRejectedError
+                  ))
+                    throw error;
+                }
+              }
+              if (!browser.register) throw new Error('Registrierung nicht verfügbar');
+              const status = await browser.register(registration, () =>
+                this.broker.run(scope, sessionId, async () => undefined),
+              );
+              return { status };
+            });
+            if (result.status === 'already_authenticated' && accounts)
+              await accounts.confirm(scope, sessionId, result.identity);
+            json(response, 200, { status: result.status });
+          } finally {
+            registration.username = '';
+            registration.email = '';
+            registration.password = '';
+          }
+          return;
+        }
+        if (match[2] === 'registration-step') {
+          if (this.readOnly) throw new RequestError(403);
+          const step = body['step'];
+          const value = body['value'];
+          if (!isVintedRegistrationStep(step) || !isVintedRegistrationStepValue(step, value))
+            throw new RequestError(400);
+          body['value'] = '';
+          const status = await this.broker.run(scope, sessionId, async (browser) => {
+            if (!browser.registrationStep) throw new Error('Registrierungsschritt nicht verfügbar');
+            return browser.registrationStep(step, value, () =>
+              this.broker.run(scope, sessionId, async () => undefined),
+            );
+          });
+          json(response, 200, { status });
           return;
         }
         if (match[2] === 'verify') {
@@ -1979,4 +2041,31 @@ export class SupabaseBrowserUserVerifier implements BrowserUserVerifier {
     if (!isRecord(value) || typeof value['id'] !== 'string') throw new Error('Anmeldung ungültig');
     return value['id'];
   }
+}
+
+/** Prüft die Registrierungsangaben streng; nur ausdrücklich bestätigte AGB werden angenommen. */
+function parseRegistration(value: unknown): VintedRegistrationDetails | null {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some(
+      (key) => !['username', 'email', 'password', 'termsAccepted'].includes(key),
+    ) ||
+    value['termsAccepted'] !== true ||
+    typeof value['username'] !== 'string' ||
+    typeof value['email'] !== 'string' ||
+    typeof value['password'] !== 'string'
+  )
+    return null;
+  const username = value['username'].trim();
+  const email = value['email'].trim();
+  const password = value['password'];
+  if (
+    !/^[\p{L}\p{N}]{1,64}$/u.test(username) ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    password.length < 7 ||
+    password.length > 256
+  )
+    return null;
+  return { username, email, password, termsAccepted: true };
 }

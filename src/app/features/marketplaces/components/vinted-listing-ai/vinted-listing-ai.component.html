@@ -2,6 +2,7 @@
   <app-button
     size="slim"
     [icon]="icon"
+    [title]="actionTitle()"
     [disabled]="!canSuggest() || busy()"
     (clicked)="open('suggest')"
     >{{ label() }}</app-button
@@ -21,7 +22,7 @@
       <div header-actions>
         <app-button
           variant="primary"
-          [disabled]="!rows().length || busy() || !canSuggest()"
+          [disabled]="!selectedCount() || busy() || !canSuggest()"
           (clicked)="accept()"
           >Übernehmen</app-button
         >
@@ -38,16 +39,25 @@
       }
       @if (patch()) {
         @if (rows().length) {
-          <dl class="space-y-3">
-            @for (row of rows(); track row[0]) {
-              <div>
-                <dt class="text-xs text-fb-text-secondary">{{ row[0] }}</dt>
-                <dd class="whitespace-pre-line">{{ row[1] }}</dd>
+          <div class="space-y-3">
+            @for (row of rows(); track row.key) {
+              <div class="rounded-md border border-fb-border-subtle bg-fb-subtle/40 p-3">
+                <app-custom-checkbox
+                  [label]="row.label"
+                  [checked]="isSelected(row.key)"
+                  (checkedChange)="toggleField(row.key, $event)"
+                />
+                <p
+                  class="mt-1.5 pl-6 text-sm whitespace-pre-line text-fb-text-primary"
+                  [class.opacity-50]="!isSelected(row.key)"
+                >
+                  {{ row.value }}
+                </p>
               </div>
             }
-          </dl>
+          </div>
         } @else {
-          <p>Die KI hat keine passenden Ergänzungen gefunden.</p>
+          <p>Die KI hat keine abweichenden Vorschläge zu deinen Angaben gefunden.</p>
         }
       }
       @if (usage(); as balance) {
@@ -62,7 +72,7 @@
           }
         </p>
         <p class="mt-2 text-sm">
-          Text überarbeiten {{ balance.prices['rewrite'] }} Credit · Details ergänzen
+          Text optimieren {{ balance.prices['rewrite'] }} Credit · Mit Fotos vervollständigen
           {{ balance.prices['details'] }} Credits · KI-Bildschritt
           {{ balance.prices['generate-background'] }} Credits
         </p>

@@ -57,7 +57,7 @@ async function fixture(
       200,
       stale
         ? `<script>setTimeout(() => { location.href = '${target}'; }, 50);</script>`
-        : `<input name="username"><input name="password" type="password"><button type="button" onclick="fetch('/fixture/login',{method:'POST'})">Weiter</button>`,
+        : `<form onsubmit="event.preventDefault();fetch('/fixture/login',{method:'POST'})"><input name="username"><input name="password" type="password"><button type="submit">Weiter</button></form>`,
     );
   });
   await session.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });

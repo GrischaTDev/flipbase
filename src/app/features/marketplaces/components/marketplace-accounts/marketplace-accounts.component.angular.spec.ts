@@ -13,6 +13,8 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TableActionButtonComponent } from '../../../../shared/components/table-action-button/table-action-button.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
+import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
+import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { signal } from '@angular/core';
@@ -236,6 +238,43 @@ it('beachtet die Kontogrenze auch nach Öffnen und erlaubt weiterhin Umbenennen'
   await fixture.componentInstance.save();
   expect(renameConnection).toHaveBeenCalledWith(account.connectionId, 'Neuer Name');
 });
+it('registriert ein neues Konto immer über eine reservierte Cloud-IP', async () => {
+  const fixture = await createFixture();
+  fixture.componentInstance.openRegistration();
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  expect(fixture.componentInstance.dialog()).toMatchObject({ mode: 'create', registration: true });
+  expect(root.textContent).toContain('Neues Vinted-Konto registrieren');
+  expect(root.textContent).not.toContain('Verbindung');
+  expect(root.textContent).toContain('Weiter zur Registrierung');
+  cloud.begin.mockResolvedValueOnce({
+    status: 'ready',
+    setup: {
+      workspaceId: account.workspaceId,
+      connectionId: account.connectionId,
+      setupId: '37100000-0000-4000-8000-000000000032',
+      sessionId: null,
+      startActionId: '70000000-0000-4000-8000-000000000002',
+      startState: 'idle',
+      waitReason: null,
+      version: 1,
+      state: 'reserved',
+    },
+  });
+  fixture.componentInstance.name.setValue('Konto Mama');
+  await fixture.componentInstance.save();
+  expect(createConnection).not.toHaveBeenCalled();
+  expect(cloud.begin).toHaveBeenCalledWith(
+    expect.objectContaining({ displayName: 'Konto Mama' }),
+    expect.any(String),
+  );
+  expect(fixture.componentInstance.dialog()).toMatchObject({
+    mode: 'login',
+    registration: true,
+    cloudSetupId: '37100000-0000-4000-8000-000000000032',
+  });
+});
+
 it('übernimmt die gewählte Cloudmethode und zeigt bei der Reservierung einen Wartedialog', async () => {
   const fixture = await createFixture();
   let resolve: (result: { status: 'no_capacity' }) => void = () => undefined;
@@ -631,6 +670,14 @@ beforeAll(async () => {
     {
       type: CustomSelectComponent,
       path: 'src/app/shared/components/custom-select/custom-select.component.ts',
+    },
+    {
+      type: CustomCheckboxComponent,
+      path: 'src/app/shared/components/custom-checkbox/custom-checkbox.component.ts',
+    },
+    {
+      type: FormFieldComponent,
+      path: 'src/app/shared/components/form-field/form-field.component.ts',
     },
   ]);
 });

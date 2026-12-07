@@ -6,6 +6,185 @@ Ein neues Schal-Inserat aus „Als Vorlage verwenden“ (Auftrag 98) endete mit 
 
 Bei jedem unbestätigten Speicherversuch schreibt der Worker jetzt eine feste Zeile `marketplace_listing_save_unconfirmed` mit Auftragsnummer, Prüfschritt, Relist ja/nein, ob der Speicherknopf geklickt wurde, der Art der Speicherantwort (keine, mit/ohne Artikelnummer, abgelehnt, Serverfehler, abgebrochen) samt HTTP-Status, der Art der Zielseite (Profil, Artikel, andere) und der Zahl als ungültig markierter Formularfelder. Adressen, Texte und Kennungen werden nicht protokolliert. Weil der isolierte Browser-Container keine eigenen Logs behält, reist die Diagnose als geprüftes Zusatzfeld neben dem Ergebnis zum Worker; ältere Worker ignorieren es, das Ergebnis selbst bleibt unverändert. Ob Vinted ungültige Felder mit `aria-invalid` markiert, ist am echten Formular noch nicht belegt.
 
+## 2026-12-07 - Juna - KI-System-Prompts für Inserat vervollständigen und optimieren nachgeschärft
+
+Bei „Als Vorlage verwenden“ und vorbefüllten Entwürfen verwarf der bisherige `details`-Pfad Titel, Beschreibung und belegte Attribute nach dem OpenAI-Aufruf und meldete fälschlich „Die KI hat keine passenden Ergänzungen gefunden“. Zudem fehlte für das Optimieren beim Relisten/Kopieren eine gezielte Variation gegen 1:1-Textduplikate bei gleichzeitigem Erhalt eigener Icon-Detailzeilen und Hashtags.
+
+- **Dedizierte System-Prompts (`supabase/functions/vinted-listing-ai/prompts.ts`):** Sauber getrennte Prompts für `complete` („Inserat mit KI vervollständigen“ – arbeitet mit Fotos und/oder Text als Anhaltspunkt) und `optimize` („Inserat mit KI optimieren“ – variiert Titel und Beschreibung leicht, behält Kerninhalte, Mängel und alle Icon-Detailzeilen bei, erhält vorhandene Verkäufer-Hashtags und ordnet sie gezielt neu an).
+- **Nachbearbeitung & Abwärtskompatibilität (`listing-copy.ts`, `listing-suggestion.ts`, `index.ts`):** Zusätzliche Emoji-Detailzeilen (z. B. `🏷️ Marke`, `📐 Maße`, `📦 Versand`) bleiben erhalten und werden nicht im Intro dupliziert; identische Titel und unveränderte Hashtag-Reihenfolgen werden im Optimierungsmodus deterministisch variiert. Credits buchen ohne Datenbankmigration weiter sauber als `details` (mit Fotos) bzw. `rewrite` (nur Text); ältere `details`/`rewrite`-Aufrufe bleiben kompatibel.
+- **Editor & Vorschau (`vinted-listing-ai`, `vinted-listing-editor`):** Kontextabhängige Wahl zwischen „Inserat mit KI vervollständigen“ (Neu-Inserat) und „Inserat mit KI optimieren“ (Relist, Vorlage, vorbefüllter Entwurf). Keine stillen Leer-Patches mehr für vorbefüllte Texte; im Vorschlagsmodal lassen sich vorgeschlagene Felder einzeln ab- und anwählen.
+- **Prüfungen:** `deno test` (11/11), `deno check` auf `prompts.ts`/`listing-copy.ts`/`listing-suggestion.ts`, neue Angular-Suite `vinted-listing-ai.component.angular.spec.ts` (2/2), aktualisierte E2E-Selektoren in `e2e/vinted-listing-drafts.spec.ts` und `e2e/vinted-listing-edge-cases.spec.ts` sowie lokaler `npm run preflight`. Live-Sichtung der Prompt-Ausgaben gegen `gpt-6-luna` erfolgt direkt nach dem Server-Rollout, da `OPENAI_API_KEY` ausschließlich serverseitig vorliegt.
+
+## 2026-12-07 - Juna - Cloud-Browser läuft auf Deutsch
+
+Im Cloud-Browser zeigte Vinted die Seiten auf Englisch, obwohl die IP in Deutschland liegt. Ursache: Chrome unter Linux ignoriert den Startschalter `--lang=de-DE` und nimmt die Sprache aus der Systemumgebung, und dort war keine gesetzt. Die bestehenden Profile auf dem Server haben deshalb „en-US, en“ als Sprachliste gespeichert, und Chrome schickt das bei jedem Seitenaufruf an Vinted.
+
+- **Sitzungsabbild:** `LANG=de_DE.UTF-8` und `LANGUAGE=de_DE:de` gesetzt, im Abbild und beim Start der Sitzung. Neue Profile starten damit auf Deutsch.
+- **Chrome-Richtlinie:** `ForcedLanguages` mit „de-DE, de, en-US, en“ unter `/etc/opt/chrome/policies/managed/`. Laut Chromium-Richtliniendefinition gilt sie auch unter Linux (seit Chrome 91) und je Profil. Damit senden auch schon angelegte Profile Deutsch als bevorzugte Sprache.
+- **Vorab gemessen:** Wegwerf-Container ohne Netzwerk aus dem aktuellen Sitzungsabbild auf dem Server. `navigator.languages` ergab ohne Änderung `en-US|en`, mit Umgebung, mit Richtlinie und mit beidem jeweils `de-DE|de|en-US|en`.
+- **Prüfungen:** Neuer Test in `chrome-session-config.test.ts` sichert beide Einstellungen im Dockerfile ab, Worker-Typprüfung, Preflight.
+- **Offen:** Wirkt erst nach Bau und Auslieferung des neuen Sitzungsabbilds. Die Bildprüfung des Abbilds läuft nur in der GitHub-CI.
+
+## 2026-12-07 - Juna - Codes und Handynummer nach der Vinted-Registrierung direkt in Flipbase eingeben
+
+Nach dem Absenden einer Registrierung verlangt Vinted zuerst einen Code aus der E-Mail und dann die Handynummer mit einem SMS-Code. Das hat der Nutzer am 07.12.2026 bei einer echten Registrierung beobachtet. Bisher ging das nur über „Text in aktives Feld senden“: zuerst ins Bild klicken, dann tippen.
+
+- **Gemessen statt geraten:** Die Felder stammen aus Vinteds öffentlich ausgelieferten Seitendateien (nur gelesen). E-Mail-Code auf `/users/verification/email_code` mit `autocomplete="one-time-code"` und Absendeknopf. SMS-Code als ein überlagertes `one-time-code`-Feld, das bei voller Länge selbst absendet. Handynummer in `input[name="number"]` (nur Ziffern), die Vorwahl wählt Vinted nach Standort.
+- **Worker:** Neuer Schritt `registration-step` (`code` oder `phone_number`). Er füllt nur, wenn auf einer `www.vinted.de`-Seite genau ein passendes Feld steht. Gibt es einen eindeutigen Absendeknopf, klickt er ihn, ohne Knopf meldet er bei der Nummer `filled`. Werte werden nie gespeichert oder protokolliert, Fehlversuche nur mit Schritt, Seitenpfad und Grund. Nichts wird automatisch wiederholt.
+- **App:** In der Registrierungs-Browseransicht stehen die Felder „Code von Vinted“ und „Handynummer“. Die Nummer wird ohne +49/0049 und ohne führende 0 übergeben.
+- **Prüfungen:** 4 neue Worker-Browserfälle mit Nachbildungen der Felder, HTTP-Test für Gültigkeit und Kontobindung, Store-, Masken- und axe-Tests.
+- **Offen:** Mit einer echten Vinted-Registrierung noch nicht durchgespielt.
+
+## 2026-12-07 - Juna - Browseransicht lädt das Bild nach Eingaben selbst nach
+
+Beim Registrieren in der Cloud-Browseransicht zeigte das Bild nach Tippen oder Klicken oft noch den alten Stand. Man musste jedes Mal „Bild aktualisieren“ drücken. Ursache: Flipbase holte das Bild sofort nach der bestätigten Eingabe, der Cloud-Browser zeichnete die Seite aber erst kurz danach neu.
+
+- **App:** Nach jeder bestätigten Eingabe wird das Bild nach 0,7 und nach 2 Sekunden noch einmal geladen. Beginnt vorher eine neue Eingabe oder ein manuelles Aktualisieren, entfallen die alten Nachladungen.
+- **Prüfungen:** Store-Tests der Browseransicht (69 bestanden, neu: Nachladen nach einer Eingabe und Abbruch durch eine neuere Aktion).
+
+## 2026-12-07 - Juna - Kontosperre beim ersten Nachtabruf sichern und Sync-Fortschrittsmodal in der Kontenübersicht ergänzen
+
+Nach einer nächtlichen Vinted-Kontosperre (`Maike Vintage`, Sperrnachricht um 04:31 Uhr) brachen alle vier folgenden Abrufe (drei geplante Nachtläufe sowie ein manueller Abruf aus der Kontenübersicht) mit `error_code: "messages"` ab. Dadurch lief der Zeitplan in `retry_limit` („Abruf angehalten“), während `account_banned` erst nach dem Lesen der Sperrnachricht übernommen wurde. Zusätzlich öffnete „Synchronisieren“ in der Kontenübersicht bisher kein Fortschrittsmodal, sodass Fehler dort unsichtbar blieben.
+
+- **Worker (`services/marketplace-worker/src/vinted-account-import.ts`):** Ursache war die strikte Unread-Gegenprüfung (`read_by_current_user === false` / `opposite_user`) für ungelesene Gespräche, die bei Vinteds `portal_message`-Sperrnachricht außerhalb des Fehlerfangs abbrach und den gesamten Import inklusive `accountBan: { banned: true }` verwarf. Systemnachrichten (`portal_message`) mit weiterhin ungelesenem Posteingangseintrag und gesperrte Konten brechen den Abruf nicht mehr ab: Bei `isAccountBanned` bleiben `accountBan`, Profil, Postfach und Geldbeutel auch bei gestörter Unread-Gegenprüfung erhalten (weitere ungelesene Chats werden dann in diesem Lauf nicht angefasst).
+- **Kontenübersicht (`vinted-account-grid`):** Beim Klick auf „Synchronisieren“ an einem Cloud-Konto öffnet sich nun dasselbe `<app-marketplace-sync-progress>`-Modal wie im geöffneten Konto, schließt bei fehler- und warnungsfreiem Abschluss nach 1,5 Sekunden automatisch und bleibt bei Fehlern oder Teilwarnungen bis zum Schließen offen.
+- **Prüfungen:** `services/marketplace-worker` (`npm run typecheck`, `npm run build`, `npm test` inklusive 3 neuer Fälle in `vinted-account-import.test.ts`), `vinted-account-grid.component.angular.spec.ts` (29/29 inkl. 2 neuer Fälle für das Sync-Modal) sowie lokaler `npm run preflight`.
+
+## 2026-12-07 - Juna - Neues Vinted-Konto auch direkt im Browser registrieren
+
+Bei einem Registrierungsversuch über die neue Cloud-IP zeigte Vinted „Your session has been blocked … unusual or automated activity“. Je IP einmal die Vinted-Startseite abzurufen (nur gelesen) brachte bei allen vier IPs die volle Seite. Die neue IP läuft aber über das Netz „NTT America“, die funktionierenden über Telekom und 1&1. Um zu prüfen, ob die Sperre an der IP oder am automatischen Ausfüllen liegt, soll man sich auch selbst registrieren können.
+
+- **App:** Der Registrierungsschritt bietet jetzt dieselbe Auswahl wie die Anmeldung: „Daten eingeben“ (bisheriges Formular) oder „Direkt im Browser“. Der Browser-Weg öffnet das Cloud-Fenster mit der IP des Kontos. Die Person registriert sich dort selbst und verbindet das Konto danach wie bei der Anmeldung mit „Anmeldung prüfen & verbinden“.
+- **IPRoyal (nur gelesen):** Für „ISP Dedicated“ in Deutschland lassen sich Städte wählen, lieferbar ist derzeit aber nur Frankfurt. Den Netzbetreiber kann man über die Schnittstelle nicht wählen. Die Kaufauswahl bleibt deshalb unverändert.
+- **Prüfungen:** Angular-Tests der Browser-Anmeldemaske (29 bestanden, neu: Auswahl „Direkt im Browser“ bei der Registrierung).
+
+## 2026-12-07 - Juna - Lesendes MCP-Werkzeug für Vinted-Synchronisations- und Sperrstatus
+
+Über die bestehende MCP-Anbindung ließen sich bisher nur gespeicherte Kontodaten (`read_vinted_entries`), Entwürfe und Inserataufträge abrufen, jedoch weder der Synchronisationszeitplan (`paused_reason`, Fehlerzähler), noch bereichsbezogene Quellenstände oder die letzten Abrufläufe (`stage`, `error_code`, `source_results`). Bei Störungen (z. B. angehaltenen Nachtabrufen nach einer Kontosperre) fehlte dadurch die direkte Diagnose.
+
+- **MCP & SQL:** Neues rein lesendes Werkzeug `read_vinted_sync_status` in `supabase/functions/ai-connection/tools.ts` und `public.ai_connection_call` (`supabase/schemas/580_ai_connections.sql`, Migration `20261207082000_ai_connection_vinted_sync_status.sql`). Liefert für ein ausdrücklich freigegebenes Vinted-Konto den Kontostand inklusive Sperrstatus, den Abrufzeitplan, die Quellenstände je Bereich sowie – nur für Cloud-Berechtigte entsprechend der bestehenden RLS-Grenze – die letzten Abrufläufe (1..50, Standard 20) ohne interne Worker-/Sitzungskennungen oder Betreibergeheimnisse.
+- **Prüfungen:** `node --test supabase/functions/ai-connection/handler.test.ts` (11/11 bestanden, inkl. neuem Test für Nur-lesen-Verhalten, Rollenbegrenzung und `limit`-Validierung), neue pgTAP-Prüfung in `supabase/tests/ai_connections.test.sql` (Kontofreigabe, interne Feldausschlüsse, Betreiber- und Rollengrenzen) sowie lokaler `npm run preflight`. Datenbank-pgTAP und Edge-Deployment-Prüfung laufen regulär in der CI.
+
+## 2026-12-07 - Juna - Vinted-Registrierung und -Anmeldung auch auf englischer Vinted-Seite
+
+Beim ersten echten Registrierungsversuch zeigte der Cloud-Browser Vinted auf Englisch („Sign up with email“). Der Worker suchte den deutschen Knopf „Weiter“, brach vor dem Ausfüllen ab und die App verlangte, den ganzen Versuch neu zu starten.
+
+- **Worker:** Registrierung und Anmeldung finden den Absendeknopf jetzt sprachunabhängig als Absendeknopf des Formulars mit dem jeweiligen Namensfeld. Am 07.12.2026 auf den öffentlichen Seiten `/member/register/email` und `/member/login/email` geprüft (nur gelesen): beide Formulare haben genau einen `type="submit"`-Knopf, die Feldnamen hängen nicht von der Sprache ab.
+- **App:** Scheitert das Ausfüllen, bevor etwas abgeschickt wurde, bleibt das Fenster offen und die Registrierung lässt sich direkt erneut absenden. Nach einem abgeschickten, unbestätigten Versuch bleibt es beim Beenden.
+- **Prüfungen:** Worker-Typen, `npm test` 1033 bestanden, alle 234 Worker-Browserfälle (neu: Registrierung und Anmeldung auf englischer Seite; eine alte Login-Testseite ohne Formular an das echte Vorbild angepasst), Store-Test für den neuen Versuch im selben Fenster.
+
+## 2026-12-07 - Juna - Frisch gekaufte Cloud-IP abwarten statt Fehler melden
+
+Nach einem bestätigten IPRoyal-Kauf meldete die Einrichtung oft „Die Cloud-IP-Verfügbarkeit konnte nicht geprüft werden“; erst ein späterer Versuch übernahm die IP. Ursache: Der Bestandsabgleich verlangte für jede bestätigte Bestellung sofort vollständige Zugangsdaten und eine antwortende IP und brach sonst insgesamt ab.
+
+- **Bestandsabgleich:** Bestätigte Bestellungen ohne ausgelieferte Zugangsdaten und neue IPs, deren Probeabruf noch scheitert, werden übersprungen und beim nächsten Abgleich übernommen. Bereits eingetragene IPs bleiben streng; falsche IP oder falsches Land bleiben Fehler.
+- **Einrichtung:** Fehlt die bezahlte IP nach dem Kauf noch im Bestand, meldet der Worker `purchase_pending`. Die App wartet damit selbstständig weiter; ein zweiter Kauf entsteht nicht, weil die bestehende Bestellung wiederverwendet wird.
+- **Prüfungen:** Neue Worker-Tests für fehlende Zugangsdaten, eine noch nicht antwortende IP, eine verschwundene bestehende IP und das Weiterwarten nach dem Kauf; die drei Ablauf-Tests schlagen auf dem alten Stand fehl.
+
+## 2026-12-06 - Juna - Gesperrte Vinted-Inserate nachgeschärft und Cloud-IP nach Sperre vor Wiederverwendung geschützt
+
+Im Kleiderschrank werden Inserate eines bei Vinted gesperrten Kontos (`account_banned = true`) jetzt in Kachel- und Listenansicht klar als nicht bearbeitbar hervorgehoben:
+
+- **Kleiderschrank-UI:** Konto-Badge und Status-/Sperr-Badge liegen in der Kachelansicht in einem gemeinsamen Flex-Container (`flex flex-wrap items-center gap-1.5`) ohne gegeneinander versetzte Abstände. Kacheln und Tabellenzeilen gesperrter Konten sind abgeblendet (`opacity-60`), nicht mehr anklickbar (`routerLink = null`, `aria-disabled="true"`), tragen den Hinweis „Gehört zu einem gesperrten Konto“ und bieten ausschließlich noch „Als Vorlage verwenden“ („Relisten“ und „Auf Vinted ansehen“ entfallen).
+- **Cloud-IP-Schutz & Kostenhinweis:** `public.marketplace_cloud_ips` führt die neue Spalte `retired_after_ban_at`. Sobald ein Cloud-Konto als gesperrt markiert wird (sowie rückwirkend für bereits gesperrte Cloud-Konten), wird die zugehörige IP vorgemerkt, bleibt für das laufende Konto (Postfach, Geldbeutel, Statusabruf) aber nutzbar. Nach Freigabe durch Wechsel auf Lokal oder Entfernen deaktiviert `marketplace_cloud_setup_update(..., 'cleanup')` die IP; `marketplace_cloud_setup_begin` und `marketplace_cloud_ip_purchase` schließen sie dauerhaft von Neuvergaben aus und blockieren Cloud-Wechsel für gesperrte lokale Konten, sodass die IP bei IPRoyal ohne Verlängerung ausläuft. Kontokarten, Kontoeinstellungen, Arbeitsbereich und der Wechsel-Dialog auf Lokal weisen entsprechend auf laufende Cloud-IP-Kosten und die fehlende Wiederverwendung hin.
+
+Geprüft: `npm run preflight` (Migrationsumfang, SQL-Paket mit 363 Migrationen, `lockfile:check`, `format:check`, `lint`, `typecheck`, `test:audit`, 5 Skriptverträge, Testorchestrierung, 1 Node- und 6 Angular-Testdateien mit 172/172 Tests einschließlich neuer DOM-Prüfungen für Kachel-/Listenansicht und Kontokarte sowie Produktionsbau einschließlich Angular-Vorlagen). Datenbank-pgTAP (`supabase/tests/marketplace-account-ban.test.sql`) und Browserprüfungen stehen regulär bis zur CI aus.
+
+## 2026-12-06 - Juna - Neues Vinted-Konto über die eigene Cloud-IP registrieren
+
+Wer noch kein Vinted-Konto hat oder zum Beispiel das Konto eines Familienmitglieds mitverwalten will, kann es jetzt in Flipbase anlegen. Neben „Konto hinzufügen“ steht „Neues Konto registrieren“ (nur mit Cloud-Einrichtung). Der Dialog prüft und reserviert zuerst wie beim Cloudwechsel eine freie Cloud-IP oder bucht sie im Rahmen der vorhandenen Grenzen nach. Danach gibt die Person Mitgliedsname, E-Mail und Passwort ein und bestätigt selbst Vinted-AGB, Datenschutzhinweise und Mindestalter.
+
+- **Worker:** `submitVintedRegistration` füllt Vinteds eigenes Formular `/member/register/email` genau einmal aus. Die Felder wurden am 06.12.2026 öffentlich ausgelesen, abgeschickt wurde dabei nichts. Der Newsletter bleibt aus. Ohne ausdrückliche AGB-Zustimmung lehnen HTTP-Endpunkt, isolierter Transport und Formularfunktion ab. Angaben werden nicht gespeichert.
+- **Weiterer Ablauf:** Nach dem Absenden bleibt die Browseransicht offen. Mensch-Prüfungen, E-Mail-Bestätigung oder Fehlermeldungen von Vinted erledigt die Person dort selbst. Flipbase verbindet das Konto, sobald Vinted es angemeldet zeigt. Eine automatische Umgehung von Prüfungen gibt es bewusst nicht.
+- **Prüfungen:** Worker-Einheitentests, ein Browsertest gegen eine eigene Nachbildung des Formulars (durchsichtige Kästchen wie bei Vinted), Endpunkt- und Transportprüfungen Angular-Tests für Maske, Store, Dialog und Kontenraster einschließlich axe sowie ein Playwright-Ablauf bei 1440 und 390 px (Knopf, IP-Reservierung, Pflichtprüfung des AGB-Hakens, offene Browseransicht, Verbindung nach Bestätigung).
+- **Offen:** Die erste echte Registrierung ist noch nicht live gemessen. Welche Bestätigung Vinted danach verlangt, ist unbekannt und wird in der Browseransicht bedient.
+
+## 2026-12-06 - Juna - Vinted-Kontosperre beim Abruf erkennen
+
+Beim Abruf von `/api/v2/users/current` werten Cloud-Worker und lokale Erweiterung jetzt das von Vinted gelieferte Feld `is_account_banned` (samt optionalem `account_ban_date`) aus. Bei einem gesperrten Konto überspringt der Abgleich die von Vinted mit HTTP 403 (`code: 10`) abgewiesenen Bereiche Kleiderschrank, Artikeldetails, Bewertungen, Favoriten, Verkaufsbaum und Katalog, hält aber Postfach, Gesprächsverläufe und Geldbeutel weiterhin aktuell. Sobald Vinted `is_account_banned: false` meldet, wird die Sperrmarkierung beim nächsten Abruf automatisch wieder aufgehoben.
+
+In `public.marketplace_connections` speichern die neuen Spalten `account_banned`, `account_banned_at` und `account_ban_until` den Zustand getrennt vom Verbindungsstatus. Schreib- und Automatikpfade (Inserate, Relistings, Preisänderungen, Profilbearbeitung, Nachrichtenversand, Favoritennachrichten und Verhandlungen) werden bei gesetzter Sperre blockiert und wartende Schreibaufträge abgebrochen; Gesprächsabruf, Geldbeutel und Live-Browser bleiben nutzbar. Die Oberfläche kennzeichnet gesperrte Konten mit dem roten Hinweis „Bei Vinted gesperrt“ bzw. „Konto gesperrt“ an Kontokarten, Inseraten (Kachel- und Listenansicht), Flipbase- und Vinted-Entwürfen, Chats (Liste und Gesprächskopf) sowie in der Leseansicht des Inserats. In der Zielkonto-Auswahl beim Erstellen, Bearbeiten von Entwürfen und beim Relisten werden gesperrte Konten als „(Konto gesperrt)“ markiert und fürs Veröffentlichen blockiert; beim Relisten lässt sich ein anderes aktives Zielkonto wählen, um den Artikel als neues Inserat dorthin zu veröffentlichen, ohne das gesperrte Quellkonto anzutasten.
+
+Geprüft: `npm run preflight` (Migrationsumfang, SQL-Paket mit 362 Migrationen, `lockfile:check`, `format:check`, `lint`, `typecheck`, `test:audit`, 13 Skriptverträge, 36 Node-, 1 DOM- und 108 Angular-Testdateien sowie Produktionsbau einschließlich Angular-Vorlagen); zusätzlich `node --test` für Worker-Import/Sync-Runner/Isolation (182/182 bestanden) und `node --experimental-transform-types --test` für `marketplace-local-extension/handler.test.ts` (25/25 bestanden, 1 Deno-Fall übersprungen). Datenbank-pgTAP (`supabase/tests/marketplace-account-ban.test.sql`), Worker-Browserfälle und E2E-Prüfungen stehen regulär bis zur CI aus.
+
+## 2026-12-06 - Juna - End-to-End-Prüfung der Vinted-Inseratformulare und Übergabe abgeschlossen
+
+Beim Bearbeiten und Erstellen von Vinted-Inseraten sowie bei der Übergabe an den Marketplace-Worker wurden Datenverluste und Randfälle in Auswahlfeldern, Kategoriewechseln und Zusatzangaben behoben:
+
+- **Auswahlfelder & Eingaben:** Durchsuchbare Auswahlfelder (`CustomSelect`) behalten in Inseratmasken und Zusatzfeldern ihre bestehende Auswahl während der Suche und beim Abbruch (`Escape`/Außenklick). `AttributePicker` verhindert `Enter`-Submits bei null Treffern, öffnet per `ArrowDown` beim ersten Eintrag, begrenzt den Fokusindex bei kürzeren Trefferlisten und stoppt `Escape`-Bubbling (ebenso `CategoryPicker`). Die Markenauswahl bestätigt bekannte gespeicherte Marken auch während laufender Suchen; in der Bearbeiten-Maske sperrt das Leeren einer Markensuche bei ursprünglich markenlosen Inseraten das Speichern nicht mehr, und Verkaufspreise mit Randleerzeichen werden akzeptiert und vor dem Speichern getrimmt.
+- **Kategoriewechsel (Bearbeiten & Erstellen):** Im Inserateditor bleibt der Ausgangsstand auch nach dem Leeren der Kategorie und bei mehrstufigen Wechseln konsistent, sodass weder alte Kleidergrößen zu Schuhgrößen noch veraltete Marken, Farben oder Zielgruppen (`accessory_department`) in die Zielkategorie übernommen werden. In der Bearbeiten-Maske bleiben automatisch entfallene Größen und Maße auch nach Rückkehr über mehrere Zwischenkategorien erhalten, während bewusst geleerte Pflichtfelder das Speichern sperren. Gespeicherte Zielgruppen werden mit Katalog auch per Kennung aufgelöst; entfallene Zusatzoptionen bleiben als Hinweis sichtbar und werden im Speicherdialog gegen Konflikte geprüft.
+- **Worker-Übergabe & Nachprüfung:** Beim Bearbeiten und Veröffentlichen werden gesuchte Marken und mehrgruppige Größen (`sizeId`) beim Gegenlesen und Nachlesen berücksichtigt, `<input name="isbn">` ohne `id` wird zugelassen, Zusatzangaben (Maße, ISBN, Mehrfach-Extras) werden getrimmt, sauber geleert und nach dem Speichern am Formular bestätigt.
+
+## 2026-12-06 - Juna - Markensuche, Farbpunkte und Fokus in Auswahlfeldern
+
+Beim Bearbeiten öffnet das Markenfeld die zur aktuellen Marke passenden Treffer. Das X leert die Auswahl, hält den Fokus im Feld und öffnet die ungefilterten Vorschläge von Vinted. Farbfelder im Inserat zeigen die Farbe im Menü und bei ausgewählten Werten. Katalogfarbwerte haben Vorrang. Aktive Auswahlfelder erhalten den gelben Flipbase-Rahmen. Der Browsertest deckt die Suche, das Zurücksetzen, die Tastaturauswahl und die gerenderten Farbpunkte in der Bearbeiten-Maske ab.
+
+## 2026-12-06 - Juna - Passende Angaben beim Wechsel der Vinted-Kategorie erhalten
+
+Die Bearbeiten-Maske ordnet die aktuelle Auswahl den erlaubten Werten der neuen Kategorie zu. Eine bekannte Marke bleibt auch dann gewählt, wenn sie erst über die Markensuche verfügbar ist. Gesperrte Werte entfallen. Fehlende Pflichtangaben stehen vor der Auftragsannahme am jeweiligen Feld und sperren das Speichern. Der Worker setzt übernommene Zusatzangaben in der neuen Kategorie erneut, auch wenn sie mit dem früheren Inserat übereinstimmen.
+
+Der nachgestellte Wechsel von „Windbreaker“ auf „Trainingsanzüge“ prüft den Auftrag mit übernommener Marke, Größe, Zustand, Paketgröße, KI-Fotokennzeichnung und geändertem Maß. Eine gesperrte Farbe entfällt. Eine lokale Chromium-Testmaske leert das Maß beim Kategoriewechsel und prüft den tatsächlich gespeicherten Wert. Die Browsertests prüfen auf Smartphone und Desktop, dass die fehlende Größe direkt am Feld steht und das Speichern erst nach Auswahl möglich ist.
+
+## 2026-12-06 - Juna - Fehlgeschlagene Kategorieänderung eines Vinted-Inserats untersucht
+
+Bei einer Kategorieänderung von „Windbreaker“ auf „Trainingsanzüge“ leerte die Bearbeiten-Maske die vorhandenen Merkmale und nahm den unvollständigen Auftrag an. Die lokale Prüfung mit den gespeicherten Angaben und den Auswahlfeldern der Zielkategorie meldete fehlende Marke, Größe, Zustand und Paketgröße. Der produktive Auftrag brach im Schritt „Merkmale wählen“ vor dem Speichern bei Vinted ab. Das Protokoll nennt kein einzelnes auslösendes Feld. Die Aktionsübersicht zeigt für den gespeicherten Fehlercode `provider_failed` nur „Fehlgeschlagen“. Zur Diagnose wurden die Meldung, der Auftrag und das Workerprotokoll gelesen und die Feldprüfung lokal ausgeführt.
+
+## 2026-12-06 - Juna - Kleiderschrank-Liste kompakter
+
+Die Aktionsspalte der Listenansicht ist auf das Drei-Punkte-Menü zugeschnitten (5 statt 12 rem). Jede Zeile hat nur noch zwei Textzeilen: Unter dem Titel stehen Konto, Veröffentlichungsstatus, „Gepusht“, Marke · Größe und Zustand nebeneinander; laufende oder geplante Aktionen ersetzen dort die Artikelangaben. Das Vorschaubild ist dafür kleiner (40 statt 56 px).
+
+Die feste Aktionszelle blieb in gestreiften Zeilen weiß. Sie übernimmt jetzt den Zeilenstreifen als deckende Ebene über der Kartenfarbe und den Hover nur dort, wo ihn auch die Zeile zeigt.
+
+Geprüft: Vitest für Kleiderschrank und Arbeitsbereich; Chromium-Browsertests für Vinted-Inserate, Favoriten, Kontenraster und Arbeitsbereich (84 bestanden) einschließlich neuer Prüfung, dass das Konto in der Liste direkt unter dem Titel steht; Bildschirmfotos und gemessene Zellfarben bei 390 und 1440 px.
+
+## 2026-12-06 - Juna - Kleiderschrank-Aktionen und Zuschnitt-Dialog nachgeschärft
+
+Der gemeinsame Zuschnitt-Dialog hat keine Knöpfe „90° drehen“ und „Anderes Bild wählen“ mehr; der Bestätigungsknopf heißt jetzt „Bild zuschneiden“. Ausschnitte tragen damit immer die Drehung 0. Die Ablagefläche für ein erstes Bild bleibt.
+
+Die Symbolknöpfe unter den Kacheln im Kleiderschrank waren seit dem Handy-Auswahlfenster linksbündig, weil dessen linksbündige Ausrichtung auch für die Symbolleiste galt. Sie gilt jetzt nur noch im Auswahlfenster. In der Listenansicht liegen die Aktionen beschriftet hinter einem Drei-Punkte-Menü je Zeile (gemeinsames Aktionsmenü). Neu ist „Auf Vinted ansehen“: Der Link öffnet `vinted.de/items/<Artikelnummer>` in einem neuen Tab, auch für Mitglieder ohne Verwaltungsrecht; Entwürfe und geplante Relistings haben keinen.
+
+Zum Vinted-Hinweis „gefragt“ gibt es keine offizielle Schwelle; Nutzerberichte deuten auf Nachfrage in der Kategorie statt auf Favoriten des einzelnen Artikels. Ein eigenes Kennzeichen ist deshalb nicht gebaut.
+
+Der eBay-Smoke-Test erwartete nach „Gelesen“ noch die offene Glocke; seit „Alle gelesen“ das Fenster schließt, öffnet er sie zum Leeren neu (dieser Test lief im PR der Glockenänderung nicht mit).
+
+Geprüft: Vitest für Zuschnitt-Dialog, Medieneditor, Bearbeiten-Seite und Kleiderschrank; Chromium-Browsertests für Vinted-Inserate, Favoriten, Entwürfe und den Produkteditor gegen die lokale Supabase (115 bestanden), einschließlich Position des Drei-Punkte-Menüs.
+
+## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
+
+„Alle gelesen“ in der Benachrichtigungsglocke schließt das Fenster jetzt nach erfolgreichem Markieren; bei einem Fehler bleibt es für einen neuen Versuch offen.
+
+Das Altersbadge zeigt bei bekanntem Veröffentlichungszeitpunkt kein „Neu“ mehr. Grundlage bleibt der schon serverseitig gespeicherte Zeitpunkt der bestätigten Veröffentlichung. Angezeigt werden in der ersten Minute Sekunden, danach Minuten, ab einer Stunde nur volle Stunden, ab einem Tag Tage und Stunden („1 T 12 Std.“) und ab sieben Tagen nur noch Tage. Die gemeinsame Uhr tickt nur sekündlich, solange ein Badge Sekunden zeigt. Gerundete Vinted-Angaben und reine Datumswerte bleiben tagesgenau.
+
+Unter 640 px ersetzt ein breiter „Aktionen“-Knopf die Symbolleiste jeder Kachel. Er öffnet ein Auswahlfenster mit allen Aktionen untereinander in voller Breite. Die Listenansicht und breitere Bildschirme behalten die Symbolknöpfe.
+
+Ein Klick auf ein Inserat im Kleiderschrank öffnet direkt die Bearbeiten-Maske; Abbrechen und Speichern führen zurück zum Kleiderschrank beziehungsweise zu den Entwürfen. Der Knopf „Inserat bearbeiten“ entfällt. Die frühere Detailansicht mit Großansicht und eigenem Preisdialog bleibt nur noch als Leseansicht für Konten, die sich hier nicht bearbeiten lassen (lokal ausgeführt oder nicht verbunden).
+
+Ausgewählte Werte in der gemeinsamen Merkmalsauswahl, etwa Farben und Material, nutzen jetzt die eigene Chipfarbe `--fb-field-chip`. Bisher entsprach ihr Hintergrund im Dunkelmodus fast der Kartenfläche, sodass sie im Feld nicht als Chips erkennbar waren. Beschreibungsfelder in Bearbeiten-Maske und Relist-Editor wachsen über den neuen Eingang `autoGrow` des gemeinsamen Textfelds mit ihrem Text und zeigen ihn ohne Scrollen vollständig. Zuschneiden in der Bearbeiten-Maske bestehender Inserate war nie angebunden, weil der Worker beim Bearbeiten nur vorhandene Fotos umordnen oder entfernen konnte.
+
+Die Bearbeiten-Maske kann vorhandene Fotos jetzt zuschneiden. Der Dialog lädt dafür die bei Vinted gespeicherte Fassung über den bestehenden Fotoleser, denn nur auf sie passt der Ausschnitt beim Ersetzen; das Original in Flipbase bleibt unverändert. Übergeben wird je Fotoadresse nur der normierte Ausschnitt (`photos.crops`), keine Bilddatei. Der Cloud-Worker lädt das Vinted-Foto, schneidet es mit demselben Renderer wie beim Veröffentlichen zu, entfernt das alte Foto in der Maske, lädt die Kopie hoch und zieht sie an dieselbe Stelle. Schnitt und Download laufen vor jeder Änderung an der Maske; als bestätigt gilt das Speichern nur, wenn an zugeschnittenen Stellen ein neues Foto mit neuer Kennung steht und alle übrigen Fotos wie gewünscht stehen. Danach liest der Worker den Stand neu, damit der Inseratcache die neuen Fotoadressen statt der alten speichert. Ob die echte Vinted-Bearbeitungsmaske das Dateifeld `photos` und neue Kacheln wie die Testmaske anbietet, ist nicht live gemessen; vor dem ersten Einsatz ist eine echte Abnahme nötig.
+
+Geprüft: Vitest für Altersformat, Uhr, Badge, Glocke, Kleiderschrank, Textfeld und Bearbeiten-Seite; Chromium-Browsertests für Vinted-Inserate, Arbeitsbereich, Favoriten, Entwürfe und Posteingang gegen die lokale Supabase, einschließlich Handybreiten mit Bildschirmfotos des Aktionsfensters.
+
+## 2026-12-05 - Juna - Ungeklärte Vinted-Veröffentlichung direkt am Entwurf klären
+
+Auch wenn ein alter Auftrag aus „Laufende Aktionen“ verschwunden oder ausgeblendet ist, lässt sich ein aktives Inserat direkt an seinem Entwurf zuordnen. Bei einem beendeten ungeklärten Versuch kann der Nutzer nach einem separaten Warnhinweis stattdessen nur den Flipbase-Entwurf löschen. Der Server beendet diesen konkreten Auftrag und löscht den Entwurf in einer Transaktion. Laufende und inzwischen geänderte Aufträge bleiben geschützt. Eine bereits veröffentlichte Vinted-Anzeige bleibt in beiden Fällen unangetastet.
+
+## 2026-12-05 - Juna - Aktives Vinted-Inserat einem alten Auftrag zuordnen
+
+Fehlen bei einer bereits veröffentlichten Cloud-Neuanlage sowohl die Artikelnummer im Auftrag als auch der Uploadbeleg, kann der Auftrag in „Laufende Aktionen“ anhand eines eindeutigen Treffers im eigenen Kleiderschrank ausdrücklich bestätigt werden. Der Server prüft Konto, Zeitpunkt, Artikelmerkmale und Bildanzahl beim Vorschlag und bei der Bestätigung. Unklare oder widersprüchliche Treffer bleiben offen. Die Zuordnung startet weder einen neuen Vinted-Auftrag noch eine Veröffentlichung.
+
+## 2026-12-05 - Juna - Neue Vinted-Inserate nach unklarer Speicherantwort abgleichen
+
+Bricht die Antwort nach dem Abschicken eines neuen Cloud-Inserats ab, kann Vinted es trotzdem veröffentlichen. Flipbase merkt sich jetzt auch bei einer regulären Neuanlage die Kennungen der für diesen Versuch angenommenen Fotos und fordert einen lesenden Kontoabgleich an. Ein vollständiger Abgleich bestätigt den Auftrag nur, wenn auf demselben Konto genau ein neuer aktiver Treffer mit derselben Fotoreihenfolge und passenden gespeicherten Angaben erscheint. Bei zusammengesetzten Größenangaben wie „L / 40 / 12“ zählt, wenn vorhanden, die ausgewählte Größen-ID statt des Anzeigetexts. Der Vorgang speichert kein zweites Inserat. Alte Aufträge ohne Fotobeleg werden nicht geraten oder nachträglich automatisch umgestellt.
+
+## 2026-12-05 - Juna - Ein nicht mehr lesbares Vinted-Gespräch färbt den Abruf nicht mehr rot
+
+Bei einem Vinted-Konto meldeten „Nachrichten laden“ und „Verkäufe abgleichen“ seit dem 21.11. bei fast jedem Abruf einen Fehler. Ursache war ein einziges von 237 Gesprächen: Vinted listet es weiter im Posteingang, beantwortet die Detailabfrage aber dauerhaft mit 404. Flipbase wertete das als unsicheren Abruf und markierte beide Bereiche, obwohl alle anderen Gespräche und Verkäufe gelesen wurden.
+
+Bestätigt die vollständige zweite Posteingangsliste, dass Vinted ein Gespräch weiter führt, dessen Details aber mit 404 oder 410 fehlen, überspringt der Abruf jetzt nur dieses Gespräch. Seine bisherigen Daten bleiben stehen, nichts wird gelöscht, und die feste Diagnose (Bereich, Fehlerart, Status) bleibt im Abrufprotokoll. Andere ungültige Antworten wie Serverfehler oder falsche Antwortformate sowie eine unvollständige Bestätigungsliste melden weiterhin einen Fehler.
+
+Der Chromium-Test unterscheidet den bestätigten 404/410-Fall vom weiterhin fehlerhaften HTTP-Status 422 und von ungültigen Antwortformaten. Er prüft die erhaltene Posteingangszeile und die Diagnose ohne Anbieterinhalte.
+
 ## 2026-12-05 - Juna - Reine Worker-Änderungen wählen keine Anwendungstests mehr aus
 
 Die Pflichtprüfung von PR #785 scheiterte mit „Gezielte Testauswahl widerspricht dem Anwendungsumfang“, obwohl alle Tests bestanden. Der E2E-Test für Vinted-Inserate importierte die Payload-Prüfung aus der kompletten Kontoaktionsdatei des Workers und damit über Laufzeitimporte auch Broker-, Abruf- und Browsercode. Jede Änderung daran wählte den UI-Browsertest aus, während die Änderungserkennung die Dateien weiterhin als reine Worker-Dateien einstufte.

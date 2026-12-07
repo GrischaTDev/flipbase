@@ -79,7 +79,7 @@ for (const width of [1440, 390]) {
     await frame.press('ArrowRight');
     await accessibility(page, '[role=dialog]');
     await page.screenshot({ path: testInfo.outputPath(`crop-${width}.png`) });
-    await crop.getByRole('button', { name: 'Bild übernehmen', exact: true }).click();
+    await crop.getByRole('button', { name: 'Bild zuschneiden', exact: true }).click();
     await expect(crop).toHaveCount(0);
     await gallery.getByRole('button', { name: /Bild 2: back.png, Details öffnen/ }).click();
     const details = page.getByRole('dialog');

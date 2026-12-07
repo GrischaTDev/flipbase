@@ -1244,6 +1244,38 @@ html.dark .linear-kpi::before {
   border-color: transparent;
   box-shadow: 0 0 0 2px var(--fb-control-focus);
 }
+/* Gemeinsame Auswahlfelder tragen beim Bedienen die Markenfarbe. Die feine
+   Außenkante macht den gelben Ring auch auf hellen Flächen erkennbar. */
+:where(
+  app-custom-select,
+  app-attribute-picker,
+  app-brand-picker,
+  app-category-picker,
+  app-search-multi-select,
+  select
+) {
+  --fb-control-focus: var(--fb-brand-yellow);
+  --fb-border-focus: var(--fb-brand-yellow);
+}
+:where(
+    app-custom-select,
+    app-attribute-picker,
+    app-brand-picker,
+    app-category-picker,
+    app-search-multi-select
+  )
+  :is(.linear-input, .fb-select-trigger):is(
+    :focus-within,
+    [aria-expanded='true'],
+    :has(> [aria-expanded='true'])
+  ):not([aria-invalid='true']),
+select:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  box-shadow:
+    0 0 0 2px var(--fb-brand-yellow),
+    0 0 0 3px var(--fb-select-focus-edge);
+}
 .linear-input[aria-invalid='true'] {
   border-color: var(--fb-field-error);
 }

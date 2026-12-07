@@ -90,7 +90,8 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
     name: 'Rabatt anpassen für Vintage-Schal · Testartikel',
   });
   const toolbar = page.locator('[data-listing-actions]').filter({ has: action });
-  await expect(toolbar.getByRole('button')).toHaveCount(6);
+  // Bearbeiten öffnet sich per Klick auf die Kachel; der Aktionen-Knopf gilt nur auf dem Handy.
+  await expect(toolbar.getByRole('button')).toHaveCount(5);
   for (const width of [834, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const positions = await toolbar

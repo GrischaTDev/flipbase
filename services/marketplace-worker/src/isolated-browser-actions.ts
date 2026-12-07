@@ -56,6 +56,7 @@ import type {
 import {
   VintedImportReadError,
   VintedImportRequestError,
+  isVintedAccountBanState,
   isVintedSourceReadFailure,
   type VintedAccountImport,
 } from './vinted-account-import.ts';
@@ -66,6 +67,10 @@ import {
   VintedVerificationRequiredError,
 } from './vinted-browser-reader.ts';
 import { parseVintedListingPhotoArrangement } from './vinted-browser-listing-photo-order.ts';
+import {
+  isVintedRegistrationStep,
+  isVintedRegistrationStepValue,
+} from './vinted-browser-registration-steps.ts';
 import {
   parseVintedShippingCarrier,
   parseVintedShippingLabelResult,
@@ -255,7 +260,9 @@ export async function executeBrowserAction(
     identify: [0],
     importAccount: [2, 3, 4],
     login: [1],
+    register: [1],
     verify: [1],
+    registrationStep: [2],
     readListingEdit: [2],
     readListingPresence: [2],
     readListingCategory: [3, 4],
@@ -563,8 +570,34 @@ export async function executeBrowserAction(
         authorize,
       );
     }
+    case 'register': {
+      const details = commandRecord(argumentsList[0]);
+      if (
+        Object.keys(details).some(
+          (key) => !['username', 'email', 'password', 'termsAccepted'].includes(key),
+        ) ||
+        details.termsAccepted !== true
+      )
+        throw new Error('Ungültige Registrierung');
+      return required(browser.register)(
+        {
+          username: text(details.username, 1024),
+          email: text(details.email, 1024),
+          password: text(details.password, 1024),
+          termsAccepted: true,
+        },
+        authorize,
+      );
+    }
     case 'verify':
       return required(browser.verify)(text(argumentsList[0], 8), authorize);
+    case 'registrationStep': {
+      const step = argumentsList[0];
+      const value = text(argumentsList[1], 16);
+      if (!isVintedRegistrationStep(step) || !isVintedRegistrationStepValue(step, value))
+        throw new Error('Ungültiger Registrierungsschritt');
+      return required(browser.registrationStep)(step, value, authorize);
+    }
     case 'readListingEdit':
       return required(browser.readListingEdit)(
         identifier(argumentsList[0]),
@@ -1186,9 +1219,17 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       (await run('login', [credentials], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['login']>>
       >,
+    register: async (details, authorize) =>
+      (await run('register', [details], authorize)) as Awaited<
+        ReturnType<NonNullable<BrowserInfo['register']>>
+      >,
     verify: async (code, authorize) =>
       (await run('verify', [code], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['verify']>>
+      >,
+    registrationStep: async (step, value, authorize) =>
+      (await run('registrationStep', [step, value], authorize)) as Awaited<
+        ReturnType<NonNullable<BrowserInfo['registrationStep']>>
       >,
     readListingEdit: async (itemId, accountId) =>
       (await run('readListingEdit', [itemId, accountId])) as Awaited<
@@ -1426,7 +1467,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
       identifier(value['externalId']),
     );
   }
-  if (name === 'login' || name === 'verify') {
+  if (name === 'login' || name === 'verify' || name === 'register' || name === 'registrationStep') {
     const result = text(input, 32);
     if (
       ![
@@ -1435,6 +1476,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
         'form_unavailable',
         'submission_unconfirmed',
         ...(name === 'login' ? ['verification_required'] : []),
+        ...(name === 'registrationStep' ? ['filled'] : []),
       ].includes(result)
     )
       throw new Error('Ungültiges Anmeldeergebnis');
@@ -1494,6 +1536,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
           'sellingCategories',
           'categoryFields',
           'wallet',
+          'accountBan',
         ].includes(key),
     ) ||
     !Array.isArray(snapshot.entries) ||
@@ -1502,6 +1545,8 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     throw new Error('Ungültiger Kontoabruf');
   identity(snapshot.identity);
   if (snapshot.wallet !== undefined && !isVintedWalletBalance(snapshot.wallet))
+    throw new Error('Ungültiger Kontoabruf');
+  if (snapshot.accountBan !== undefined && !isVintedAccountBanState(snapshot.accountBan))
     throw new Error('Ungültiger Kontoabruf');
   if (snapshot.inboxEvents !== undefined) {
     const batch = commandRecord(snapshot.inboxEvents);

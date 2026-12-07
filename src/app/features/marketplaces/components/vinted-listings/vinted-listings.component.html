@@ -59,7 +59,7 @@
     <app-vinted-listings-table
       [rows]="tableRows()"
       [periodLabel]="statistics.periodLabel()"
-      [actionsTemplate]="listingActions"
+      [actionsTemplate]="listingActionsMenu"
     />
   } @else {
     <div
@@ -79,19 +79,20 @@
         >
           <a
             [routerLink]="
-              row.plan || row.running
+              row.plan || row.running || row.accountBanned
                 ? null
                 : ['/marketplaces/vinted/listings', entry.connectionId, entry.id]
             "
-            [attr.aria-disabled]="row.plan || row.running ? 'true' : null"
-            [attr.tabindex]="row.plan || row.running ? -1 : null"
+            [attr.aria-disabled]="row.plan || row.running || row.accountBanned ? 'true' : null"
+            [attr.tabindex]="row.plan || row.running || row.accountBanned ? -1 : null"
             class="block min-w-0 flex-1 rounded-t-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-primary"
+            [class.cursor-default]="row.accountBanned"
           >
             <div class="relative overflow-hidden">
               <!-- Nur Inhalt abblenden; der Statusbalken bleibt kräftig lesbar. -->
               <app-product-thumbnail
                 class="block w-full"
-                [class.opacity-60]="row.running || !!row.plan"
+                [class.opacity-60]="row.running || !!row.plan || row.accountBanned"
                 [src]="entry.imageUrl"
                 alt=""
                 size="listing"
@@ -109,7 +110,12 @@
                 />
               }
             </div>
-            <div class="p-3" [class.opacity-60]="!row.accountLabel && (row.running || !!row.plan)">
+            <div
+              class="p-3"
+              [class.opacity-60]="
+                row.accountBanned || (!row.accountLabel && (row.running || !!row.plan))
+              "
+            >
               <span class="sr-only">Inserat </span>
               <h2
                 class="truncate text-sm font-semibold text-fb-text-primary"
@@ -117,19 +123,37 @@
               >
                 {{ entry.title }}
               </h2>
-              <span class="sr-only"> öffnen</span>
-              @if (row.accountLabel) {
-                <app-badge tone="neutral" class="mt-1 max-w-full [overflow-wrap:anywhere]">
-                  {{ row.accountLabel }}
-                </app-badge>
+              @if (!row.accountBanned) {
+                <span class="sr-only"> öffnen</span>
               }
-              @if (publicationBadge(entry.publicationState); as badge) {
-                <app-badge
-                  class="mt-2"
-                  [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
-                  [tone]="badge.tone"
-                  >{{ badge.label }}</app-badge
-                >
+              @if (
+                row.accountLabel || row.accountBanned || publicationBadge(entry.publicationState)
+              ) {
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  @if (row.accountLabel) {
+                    <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
+                      {{ row.accountLabel }}
+                    </app-badge>
+                  }
+                  @if (row.accountBanned) {
+                    <app-badge
+                      [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
+                      tone="critical"
+                      >Konto gesperrt</app-badge
+                    >
+                  } @else if (publicationBadge(entry.publicationState); as badge) {
+                    <app-badge
+                      [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
+                      [tone]="badge.tone"
+                      >{{ badge.label }}</app-badge
+                    >
+                  }
+                </div>
+              }
+              @if (row.accountBanned) {
+                <p class="mt-1.5 text-xs text-fb-text-secondary">
+                  Gehört zu einem gesperrten Konto
+                </p>
               }
               <div class="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
                 @if (entry.brand || entry.size) {
@@ -183,14 +207,27 @@
             </div>
           </a>
           <div
-            class="flex flex-wrap items-center gap-2 border-t border-fb-border-subtle bg-fb-subtle/50 p-2"
+            class="border-t border-fb-border-subtle bg-fb-subtle/50 p-2"
             [class.opacity-60]="row.running || !!row.plan"
             data-listing-actions
           >
-            <ng-container
-              [ngTemplateOutlet]="listingActions"
-              [ngTemplateOutletContext]="{ $implicit: entry, plan: row.plan }"
-            />
+            <div class="hidden flex-wrap items-center gap-2 sm:flex">
+              <ng-container
+                [ngTemplateOutlet]="listingActions"
+                [ngTemplateOutletContext]="{ $implicit: entry, plan: row.plan }"
+              />
+            </div>
+            @if (hasListingActions(entry, row.plan)) {
+              <app-button
+                class="sm:hidden"
+                [fullWidth]="true"
+                [icon]="actionsIcon"
+                ariaHaspopup="dialog"
+                [ariaLabel]="'Aktionen für ' + entry.title"
+                (clicked)="openMobileActions(entry, row.plan, $event)"
+                >Aktionen</app-button
+              >
+            }
           </div>
         </article>
       } @empty {
@@ -200,107 +237,176 @@
       }
     </div>
   }
-  <ng-template #listingActions let-entry let-plan="plan">
+  <!-- Ein Satz Aktionen: als Symbolleiste in Karte und Tabelle, im Handy-Auswahlfenster beschriftet. -->
+  <!-- Listenansicht: dieselben Aktionen beschriftet hinter einem Drei-Punkte-Menü je Zeile. -->
+  <ng-template #listingActionsMenu let-entry let-plan="plan">
+    @if (hasListingActions(entry, plan)) {
+      <app-table-action-menu [label]="'Aktionen für ' + entry.title">
+        <ng-container
+          [ngTemplateOutlet]="listingActions"
+          [ngTemplateOutletContext]="{ $implicit: entry, plan, sheet: true, menu: true }"
+        />
+      </app-table-action-menu>
+    }
+  </ng-template>
+  <ng-template #listingActions let-entry let-plan="plan" let-sheet="sheet" let-menu="menu">
+    @if (vintedItemUrl(entry, plan); as url) {
+      <app-button
+        [variant]="sheet ? 'list-row' : 'table-action'"
+        tone="neutral"
+        [size]="sheet ? 'md' : 'slim'"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
+        [fullWidth]="!!sheet"
+        [icon]="vintedIcon"
+        [iconOnly]="!sheet"
+        [href]="url"
+        target="_blank"
+        [title]="sheet ? '' : 'Auf Vinted ansehen'"
+        [ariaLabel]="sheet ? '' : entry.title + ' auf Vinted ansehen'"
+        (clicked)="closeMobileActions()"
+        >Auf Vinted ansehen</app-button
+      >
+    }
     @if (priceActionVisible(entry)) {
       <app-button
-        variant="table-action"
+        [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
-        size="slim"
+        [size]="sheet ? 'md' : 'slim'"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
+        [fullWidth]="!!sheet"
         [icon]="priceIcon"
         [disabled]="savingPrice() || actionsBlocked(entry) || !canChangePrice(entry)"
-        [iconOnly]="true"
-        title="Preis ändern"
-        [ariaLabel]="'Preis für ' + entry.title + ' ändern'"
+        [iconOnly]="!sheet"
+        [title]="sheet ? '' : 'Preis ändern'"
+        [ariaLabel]="sheet ? '' : 'Preis für ' + entry.title + ' ändern'"
         ariaHaspopup="dialog"
-        (clicked)="changePrice(entry, $event)"
-      />
+        (clicked)="
+          menu
+            ? changePriceFromMenu(entry, $event)
+            : sheet
+              ? changePriceFromSheet(entry)
+              : changePrice(entry, $event)
+        "
+        >Preis ändern</app-button
+      >
     }
     @if (favoriteDiscountActionVisible(entry)) {
       <app-button
-        variant="table-action"
+        [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
-        size="slim"
+        [size]="sheet ? 'md' : 'slim'"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
+        [fullWidth]="!!sheet"
         [icon]="favoriteDiscountIcon"
-        [iconOnly]="true"
-        title="Rabatt anpassen"
-        [ariaLabel]="'Rabatt anpassen für ' + entry.title"
+        [iconOnly]="!sheet"
+        [title]="sheet ? '' : 'Rabatt anpassen'"
+        [ariaLabel]="sheet ? '' : 'Rabatt anpassen für ' + entry.title"
         ariaHaspopup="dialog"
-        (clicked)="openFavoriteDiscount(entry)"
-      />
+        (clicked)="closeMobileActions(); openFavoriteDiscount(entry)"
+        >Rabatt anpassen</app-button
+      >
+    }
+    @if (relistActionVisible(entry, plan)) {
+      <app-button
+        [variant]="sheet ? 'list-row' : 'table-action'"
+        tone="neutral"
+        [size]="sheet ? 'md' : 'slim'"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
+        [fullWidth]="!!sheet"
+        [icon]="plan ? editIcon : relistIcon"
+        [iconOnly]="!sheet"
+        [disabled]="
+          plan ? !plans.canEdit(plan.job) || operations.isRunning(entry) : actionsBlocked(entry)
+        "
+        [title]="sheet ? '' : plan ? 'Planung bearbeiten' : 'Relisten'"
+        [ariaLabel]="
+          sheet
+            ? ''
+            : plan
+              ? 'Planung für ' + entry.title + ' bearbeiten'
+              : entry.title + ' relisten'
+        "
+        ariaHaspopup="dialog"
+        (clicked)="closeMobileActions(); plan ? editPlan(entry, plan) : openRelisting(entry)"
+        >{{ plan ? 'Planung bearbeiten' : 'Relisten' }}</app-button
+      >
+    }
+    @if (templateActionVisible(entry)) {
+      <app-button
+        [variant]="sheet ? 'list-row' : 'table-action'"
+        tone="neutral"
+        [size]="sheet ? 'md' : 'slim'"
+        [density]="sheet ? 'compact' : 'default'"
+        [contentAlign]="sheet ? 'start' : 'center'"
+        [fullWidth]="!!sheet"
+        [icon]="templateIcon"
+        [iconOnly]="!sheet"
+        [disabled]="actionsBlocked(entry)"
+        [title]="sheet ? '' : 'Als Vorlage für neues Inserat verwenden'"
+        [ariaLabel]="sheet ? '' : entry.title + ' als Vorlage für neues Inserat verwenden'"
+        (clicked)="closeMobileActions(); openTemplate(entry)"
+        >Als Vorlage verwenden</app-button
+      >
     }
     @if (actionsVisible(entry)) {
-      @if (!plan) {
-        <app-button
-          variant="table-action"
-          tone="neutral"
-          size="slim"
-          [icon]="listingEditIcon"
-          [iconOnly]="true"
-          [disabled]="actionsBlocked(entry)"
-          title="Inserat bearbeiten"
-          [ariaLabel]="entry.title + ' bearbeiten'"
-          (clicked)="editListing(entry)"
-        />
-      }
-      @if (plan || entry.publicationState === 'active') {
-        <app-button
-          variant="table-action"
-          tone="neutral"
-          size="slim"
-          [icon]="plan ? editIcon : relistIcon"
-          [iconOnly]="true"
-          [disabled]="
-            plan ? !plans.canEdit(plan.job) || operations.isRunning(entry) : actionsBlocked(entry)
-          "
-          [title]="plan ? 'Planung bearbeiten' : 'Relisten'"
-          [ariaLabel]="
-            plan ? 'Planung für ' + entry.title + ' bearbeiten' : entry.title + ' relisten'
-          "
-          ariaHaspopup="dialog"
-          (clicked)="plan ? editPlan(entry, plan) : openRelisting(entry)"
-        />
-      }
-      <app-button
-        variant="table-action"
-        tone="neutral"
-        size="slim"
-        [icon]="templateIcon"
-        [iconOnly]="true"
-        [disabled]="actionsBlocked(entry)"
-        title="Als Vorlage für neues Inserat verwenden"
-        [ariaLabel]="entry.title + ' als Vorlage für neues Inserat verwenden'"
-        (clicked)="openTemplate(entry)"
-      />
       @if (plan && canDiscardFailedRelisting(plan.job)) {
         <app-button
-          variant="table-action"
-          tone="neutral"
-          size="slim"
+          [variant]="sheet ? 'list-row' : 'table-action'"
+          [tone]="sheet ? 'critical' : 'neutral'"
+          [size]="sheet ? 'md' : 'slim'"
+          [density]="sheet ? 'compact' : 'default'"
+          [contentAlign]="sheet ? 'start' : 'center'"
+          [fullWidth]="!!sheet"
           [icon]="discardIcon"
-          [iconOnly]="true"
+          [iconOnly]="!sheet"
           [disabled]="!!discardingFailedPlan() || operations.isRunning(entry)"
           [loading]="discardingFailedPlan() === plan.job.id"
-          title="Fehlgeschlagenes Relisting verwerfen"
-          [ariaLabel]="'Fehlgeschlagenes Relisting für ' + entry.title + ' verwerfen'"
+          [title]="sheet ? '' : 'Fehlgeschlagenes Relisting verwerfen'"
+          [ariaLabel]="sheet ? '' : 'Fehlgeschlagenes Relisting für ' + entry.title + ' verwerfen'"
           ariaHaspopup="dialog"
-          (clicked)="discardFailedRelisting(entry, plan)"
-        />
+          (clicked)="closeMobileActions(); discardFailedRelisting(entry, plan)"
+          >Relisting verwerfen</app-button
+        >
       } @else {
         <app-button
-          variant="table-action"
-          tone="neutral"
-          size="slim"
+          [variant]="sheet ? 'list-row' : 'table-action'"
+          [tone]="sheet ? 'critical' : 'neutral'"
+          [size]="sheet ? 'md' : 'slim'"
+          [density]="sheet ? 'compact' : 'default'"
+          [contentAlign]="sheet ? 'start' : 'center'"
+          [fullWidth]="!!sheet"
           [icon]="deleteIcon"
-          [iconOnly]="true"
+          [iconOnly]="!sheet"
           [disabled]="actionsBlocked(entry)"
-          title="Inserat löschen"
-          [ariaLabel]="entry.title + ' löschen'"
+          [title]="sheet ? '' : 'Inserat löschen'"
+          [ariaLabel]="sheet ? '' : entry.title + ' löschen'"
           ariaHaspopup="dialog"
-          (clicked)="deleteListing(entry)"
-        />
+          (clicked)="closeMobileActions(); deleteListing(entry)"
+          >Inserat löschen</app-button
+        >
       }
     }
   </ng-template>
+  @if (mobileActions(); as target) {
+    <app-modal-shell
+      [title]="target.entry.title"
+      presentation="sheet"
+      [closeOnBackdrop]="true"
+      [hasFooter]="false"
+      (closed)="closeMobileActions()"
+    >
+      <div class="grid gap-1 pb-2" data-mobile-listing-actions>
+        <ng-container
+          [ngTemplateOutlet]="listingActions"
+          [ngTemplateOutletContext]="{ $implicit: target.entry, plan: target.plan, sheet: true }"
+        />
+      </div>
+    </app-modal-shell>
+  }
   @if (priceEditor.open()) {
     <app-vinted-listing-price-dialog
       [title]="(priceEntry()?.title ?? '') + listingAccountSuffix(priceEntry()?.connectionId)"

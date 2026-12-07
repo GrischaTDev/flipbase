@@ -109,10 +109,17 @@
                       >
                     }
                   </span>
-                  @if (accountList.showAllAccounts()) {
-                    <app-badge tone="neutral" class="mt-1 max-w-full [overflow-wrap:anywhere]">
-                      {{ accountList.labels().get(entry.connectionId) }}
-                    </app-badge>
+                  @if (accountList.showAllAccounts() || isAccountBanned(entry.connectionId)) {
+                    <span class="mt-1 flex flex-wrap items-center gap-1.5">
+                      @if (accountList.showAllAccounts()) {
+                        <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
+                          {{ accountList.labels().get(entry.connectionId) }}
+                        </app-badge>
+                      }
+                      @if (isAccountBanned(entry.connectionId)) {
+                        <app-badge tone="critical">Konto gesperrt</app-badge>
+                      }
+                    </span>
                   }
                   <span class="mt-1 flex items-center justify-between gap-2">
                     <span class="min-w-0 flex-1 truncate text-xs text-fb-text-secondary">{{
@@ -184,10 +191,19 @@
                   >
                     {{ conversation.title }}
                   </h2>
-                  @if (accountList.showAllAccounts()) {
-                    <app-badge tone="neutral" class="mt-1 max-w-full [overflow-wrap:anywhere]">
-                      {{ accountList.labels().get(conversation.connectionId) }}
-                    </app-badge>
+                  @if (
+                    accountList.showAllAccounts() || isAccountBanned(conversation.connectionId)
+                  ) {
+                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                      @if (accountList.showAllAccounts()) {
+                        <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
+                          {{ accountList.labels().get(conversation.connectionId) }}
+                        </app-badge>
+                      }
+                      @if (isAccountBanned(conversation.connectionId)) {
+                        <app-badge tone="critical">Konto gesperrt</app-badge>
+                      }
+                    </div>
                   }
                   <p
                     data-partner-activity

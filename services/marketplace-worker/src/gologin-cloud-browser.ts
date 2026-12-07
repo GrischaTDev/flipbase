@@ -8,7 +8,15 @@ import {
 } from './vinted-account-import.ts';
 import { type VintedAccountIdentity } from './vinted-browser-reader.ts';
 import { type VintedLoginCredentials, type VintedLoginResult } from './vinted-browser-login.ts';
+import type {
+  VintedRegistrationDetails,
+  VintedRegistrationResult,
+} from './vinted-browser-registration.ts';
 import { type VintedVerificationResult } from './vinted-browser-verification.ts';
+import type {
+  VintedRegistrationStep,
+  VintedRegistrationStepResult,
+} from './vinted-browser-registration-steps.ts';
 import {
   type VintedListingEditFields,
   type VintedEditResult,
@@ -120,7 +128,18 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     credentials: VintedLoginCredentials,
     authorize: () => Promise<void>,
   ): Promise<VintedLoginResult>;
+  /** Neues, eigenes Vinted-Konto im Cloud-Profil registrieren; Angaben werden nie gespeichert. */
+  register?(
+    details: VintedRegistrationDetails,
+    authorize: () => Promise<void>,
+  ): Promise<VintedRegistrationResult>;
   verify?(code: string, authorize: () => Promise<void>): Promise<VintedVerificationResult>;
+  /** Code oder Telefonnummer, die Vinted nach einer Registrierung verlangt. */
+  registrationStep?(
+    step: VintedRegistrationStep,
+    value: string,
+    authorize: () => Promise<void>,
+  ): Promise<VintedRegistrationStepResult>;
   readListingEdit?(itemId: string, accountId: string): Promise<VintedListingEditFields>;
   readListingPresence?(
     accountId: string,

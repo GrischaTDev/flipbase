@@ -89,7 +89,7 @@ Deno.serve(async (request) => {
       id,
       actor.id,
       body.workspaceId,
-      input.mode,
+      input.creditOperation,
       listingTextModel,
     );
     const response = await fetch('https://api.openai.com/v1/responses', {

@@ -23,7 +23,7 @@ export function storedVintedListingEdit(
     accessory_department: content.attributes['accessory_department_label']
       ? [content.attributes['accessory_department_label']]
       : [],
-    brand: [content.brandLabel || 'Keine Marke'],
+    brand: content.brandLabel ? [content.brandLabel] : [],
     size: content.sizeLabel ? [content.sizeLabel] : [],
     condition: content.conditionLabel ? [content.conditionLabel] : [],
     color: content.colorLabels,
@@ -41,8 +41,11 @@ export function storedVintedListingEdit(
           content.sizeLabel,
         )
       : null;
+  const departmentId = Number(content.attributes['accessory_department']);
   const selectedIds: Partial<Record<VintedListingEditField, readonly number[]>> = real
     ? {
+        accessory_department:
+          Number.isSafeInteger(departmentId) && departmentId > 0 ? [departmentId] : [],
         size: content.sizeId !== null ? [content.sizeId] : combinedSize ? [combinedSize] : [],
         condition: content.conditionId === null ? [] : [content.conditionId],
         color: content.colorIds,
@@ -60,19 +63,36 @@ export function storedVintedListingEdit(
       (entry.imageUrls?.length ? entry.imageUrls : entry.imageUrl ? [entry.imageUrl] : []),
     schema: {
       ...schema,
+      titleMaxLength:
+        stored?.categoryId === schema.categoryId
+          ? (stored.titleMaxLength ?? schema.titleMaxLength)
+          : schema.titleMaxLength,
+      descriptionMaxLength:
+        stored?.categoryId === schema.categoryId
+          ? (stored.descriptionMaxLength ?? schema.descriptionMaxLength)
+          : schema.descriptionMaxLength,
       fields: fields.map((field) => {
         if (field.field === 'category') return field;
         const labels = selected[field.field];
         const ids = selectedIds[field.field] ?? [];
-        const byId = ids.length > 0 && field.choices.some((choice) => ids.includes(choice.id ?? 0));
+        const byId = field.choices.filter((choice) => ids.includes(choice.id ?? 0));
+        // Jede gespeicherte Kennung einzeln auflösen. Eine bekannte Farbe darf die
+        // zweite ältere Farbe ohne aktuellen Katalogtreffer nicht ausblenden.
+        const matchedIds = new Set(byId.map((choice) => choice.id));
+        const fallbackLabels =
+          ids.length === labels.length
+            ? labels.filter((_, index) => !matchedIds.has(ids[index]!))
+            : labels
+                .filter((label) => !byId.some((choice) => choice.label === label))
+                .slice(0, Math.max(0, labels.length - byId.length));
         const choices = field.choices.map((choice) => ({
           ...choice,
-          selected: byId
-            ? ids.includes(choice.id ?? 0)
-            : labels.includes(field.field === 'package' ? String(choice.id) : choice.label),
+          selected:
+            matchedIds.has(choice.id) ||
+            fallbackLabels.includes(field.field === 'package' ? String(choice.id) : choice.label),
         }));
         // Ungewöhnliche gespeicherte Größen und Materialien bleiben sichtbar und ausgewählt.
-        for (const label of byId ? [] : labels) {
+        for (const label of fallbackLabels) {
           if (field.field !== 'package' && !choices.some((choice) => choice.label === label))
             choices.push({
               // Eine freie Kennung, die mit keinem echten Vinted-Wert dieses Felds zusammenfällt.

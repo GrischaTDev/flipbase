@@ -14,10 +14,15 @@ import { CardComponent } from '../../../../shared/components/card/card.component
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
+import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
+import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
-import { MarketplaceBrowserTestComponent } from './marketplace-browser-test.component';
+import {
+  MarketplaceBrowserTestComponent,
+  nationalPhoneNumber,
+} from './marketplace-browser-test.component';
 
 const session = signal<{ id: string; frameUrl: string | null } | null>(null);
 const error = signal<string | null>(null);
@@ -56,6 +61,7 @@ beforeEach(async () => {
     readOnly: signal(false),
     busy: signal(false),
     canAct: signal(true),
+    registrationStepStatus: signal<string | null>(null),
     canLogin: signal(true),
     canStart: signal(true),
     dragSupported: signal(true),
@@ -66,6 +72,7 @@ beforeEach(async () => {
     awaitingLogin: signal(false),
     awaitingVerification: signal(false),
     interactionRequired: signal(false),
+    registration: signal(false),
     progress: signal(null),
     synchronizationOpen,
     cloudCancelled: signal(false),
@@ -135,6 +142,11 @@ beforeEach(async () => {
     },
     { type: NoticeBannerComponent, path: `${shared}/notice-banner/notice-banner.component.ts` },
     { type: TextFieldComponent, path: `${shared}/text-field/text-field.component.ts` },
+    {
+      type: CustomCheckboxComponent,
+      path: `${shared}/custom-checkbox/custom-checkbox.component.ts`,
+    },
+    { type: FormFieldComponent, path: `${shared}/form-field/form-field.component.ts` },
   ]);
 });
 
@@ -226,6 +238,85 @@ it('passes the DOM accessibility checks for the login and browser cards', async 
     rules: { 'color-contrast': { enabled: false } },
   });
   expect(result.violations).toEqual([]);
+});
+
+it('zeigt bei der Registrierung nur Vinteds Pflichtangaben mit AGB-Bestätigung', async () => {
+  session.set({ id: 'fixture-session', frameUrl: null });
+  error.set(null);
+  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'registration').mockReturnValue(true);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const form = root.querySelector<HTMLFormElement>('form[aria-label="Neues Vinted-Konto"]');
+  expect(form).not.toBeNull();
+  expect([...form!.querySelectorAll('label')].map((label) => label.textContent?.trim())).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('Mitgliedsname'),
+      expect.stringContaining('E-Mail-Adresse'),
+      expect.stringContaining('Passwort'),
+    ]),
+  );
+  expect(root.textContent).not.toContain('Zugangsdaten eingeben');
+  expect(form!.querySelector('[role="checkbox"]')?.getAttribute('aria-checked')).toBe('false');
+  const links = [...form!.querySelectorAll('a')];
+  expect(links.map((link) => link.getAttribute('href'))).toEqual([
+    'https://www.vinted.de/terms_and_conditions',
+    'https://www.vinted.de/privacy-policy',
+  ]);
+  expect(links.every((link) => link.getAttribute('rel') === 'noopener')).toBe(true);
+  form!.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+  fixture.detectChanges();
+  expect(root.textContent).toContain('Bestätige die Vinted-AGB, um Dich zu registrieren.');
+  const result = await axe.run(fixture.nativeElement, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  expect(result.violations).toEqual([]);
+});
+
+it('bietet bei der Registrierung auch den Weg direkt im Browser an', () => {
+  session.set({ id: 'fixture-session', frameUrl: null });
+  error.set(null);
+  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'registration').mockReturnValue(true);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const browserTab = [...root.querySelectorAll('button')].find((button) =>
+    button.textContent?.includes('Direkt im Browser'),
+  );
+  expect(browserTab).toBeDefined();
+  browserTab!.click();
+  fixture.detectChanges();
+  const text = root.textContent?.replace(/\s+/g, ' ') ?? '';
+  expect(root.querySelector('form[aria-label="Neues Vinted-Konto"]')).toBeNull();
+  expect(text).toContain('Du registrierst Dich dort selbst auf Vinted.');
+  expect(text).toContain('Browser-Sitzung starten');
+});
+
+it('bietet in der Registrierungsansicht Eingaben für Vinted-Code und Handynummer', async () => {
+  session.set({ id: 'fixture-session', frameUrl: 'blob:frame' });
+  error.set(null);
+  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'registration').mockReturnValue(true);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  expect(root.querySelector('form[aria-label="Code von Vinted"]')).not.toBeNull();
+  expect(root.querySelector('form[aria-label="Handynummer für Vinted"]')).not.toBeNull();
+  const result = await axe.run(fixture.nativeElement, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  expect(result.violations).toEqual([]);
+});
+
+it('übergibt Vinted die Handynummer ohne Ländervorwahl und führende Null', () => {
+  expect(nationalPhoneNumber('0170 1234567')).toBe('1701234567');
+  expect(nationalPhoneNumber('+49 170 123-4567')).toBe('1701234567');
+  expect(nationalPhoneNumber('0049 (170) 1234567')).toBe('1701234567');
+  expect(nationalPhoneNumber('12')).toBeNull();
 });
 
 it('zeigt nach Anmeldung den bestehenden Fortschrittsdialog mit dem tatsächlichen Abrufstand', () => {
