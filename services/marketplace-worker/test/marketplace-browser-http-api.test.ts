@@ -268,10 +268,12 @@ async function setup(
     scheduledSync,
     readOnly,
     users: {
+      isOperator: async (token) => token !== 'token-member',
       userId: async (token) => {
         if (token === 'token-a' || token === 'token-a-renewed')
           return '25600000-0000-4000-8000-000000000001';
         if (token === 'token-b') return '25600000-0000-4000-8000-000000000002';
+        if (token === 'token-member') return '25600000-0000-4000-8000-000000000003';
         throw new Error('invalid');
       },
     },
@@ -1527,6 +1529,28 @@ test('binds one login submission to its user, workspace and account without retu
       ).status,
       400,
     );
+  } finally {
+    await api.close();
+  }
+});
+
+test('requires operator access for both registration routes in an owned session', async () => {
+  const api = await setup();
+  try {
+    const scope = { workspaceId: workspaceA, connectionId: accountA };
+    assert.equal(
+      (await api.request('/marketplace-browser/sessions', scope, 'token-member')).status,
+      201,
+    );
+    for (const route of ['register', 'registration-step']) {
+      const response = await api.request(
+        `/marketplace-browser/sessions/${sessionId}/${route}`,
+        scope,
+        'token-member',
+      );
+      assert.equal(response.status, 403);
+    }
+    assert.deepEqual(api.inputs, []);
   } finally {
     await api.close();
   }

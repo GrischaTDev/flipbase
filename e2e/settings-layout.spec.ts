@@ -516,3 +516,59 @@ for (const hasTouch of [false, true]) {
     });
   }
 }
+
+test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das Abo @pwa-layout', async ({
+  page,
+}) => {
+  await settingsBackend(page);
+  let paid = false;
+  const actions: string[] = [];
+  await page.route('**/functions/v1/cloud-billing', async (route) => {
+    const { action, workspaceId: requestedId } = route.request().postDataJSON();
+    expect(requestedId).toBe(workspaceId);
+    actions.push(action);
+    if (action === 'status')
+      return route.fulfill({
+        json: {
+          owner: true,
+          eligible: true,
+          canBook: true,
+          capacity: true,
+          paid,
+          used: paid ? 1 : 0,
+          accountName: paid ? 'Mein Betakonto' : null,
+          status: paid ? 'active' : null,
+          paidUntil: paid ? '2027-01-07T12:00:00Z' : null,
+          cancelsAt: null,
+          hasCustomer: paid,
+        },
+      });
+    return route.fulfill({
+      json: {
+        url:
+          action === 'checkout'
+            ? 'https://checkout.stripe.com/c/test-beta'
+            : 'https://billing.stripe.com/p/session/test-beta',
+      },
+    });
+  });
+  await page.route('https://checkout.stripe.com/c/test-beta', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Test-Checkout</h1>' }),
+  );
+  await page.route('https://billing.stripe.com/p/session/test-beta', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Test-Kundenportal</h1>' }),
+  );
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: 'Cloud-Beta', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Flipbase Cloud-Beta' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cloud-Abo buchen' }).click();
+  await expect(page.getByRole('heading', { name: 'Test-Checkout' })).toBeVisible();
+  paid = true;
+  await page.goto('/settings/cloud-subscription?checkout=success');
+  await expect(page.getByText('1 von 1 belegt')).toBeVisible();
+  await expect(page.getByText('Mein Betakonto')).toBeVisible();
+  await page.getByRole('button', { name: 'Abo und Rechnungen verwalten' }).click();
+  await expect(page.getByRole('heading', { name: 'Test-Kundenportal' })).toBeVisible();
+  expect(actions).toContain('checkout');
+  expect(actions).toContain('portal');
+});

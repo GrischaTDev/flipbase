@@ -48,6 +48,11 @@
       <app-button variant="primary" [loading]="loading()" (clicked)="retry()">{{
         'BETA.RETRY' | translate
       }}</app-button>
+      <app-button
+        variant="secondary"
+        href="https://api.flipbase.de/functions/v1/cloud-billing/portal"
+        >Cloud-Abo verwalten</app-button
+      >
       <app-button variant="secondary" (clicked)="logout()">{{
         'AUTH.LOGOUT' | translate
       }}</app-button>

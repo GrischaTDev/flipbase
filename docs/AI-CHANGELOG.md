@@ -16,6 +16,18 @@ Vinted- und eBay-Erstellen fragen jetzt „Entwurf verwerfen?“ mit der Schaltf
 
 Geprüft: neuer Komponententest des Bestätigungsdialogs (Reihenfolge, Fokus, Antwort), `npm run preflight` mit Exitcode 0 (u. a. Angular 1719/1719), Feed-Browsertest bei 390 und 1440 px hell/dunkel mit Fokusprüfung auf „Weiter bearbeiten“ und Sichtprüfung der Screenshots.
 
+## 2026-12-07 - Juna - Cloud-Beta über Stripe im Arbeitsplatz buchen
+
+Das optionale Abo für 9,99 Euro pro Monat verbindet eine deutsche IP mit einem Vinted-Konto. Die Startseite und die bestehende Anwendung führen zur Abo-Verwaltung. Stripe-Zahlungsbestätigung, Arbeitsplatzrechte und die tatsächliche bezahlte Laufzeit steuern die Freischaltung und die IP-Verlängerung. Der Pilot wird über freigegebene Arbeitsplätze und getrennte Stripe-Testdaten konfiguriert. Eine mit der Stripe-Testkarte gezahlte Monatsrechnung schaltete in der isolierten Flipbase-Instanz genau einen Platz frei. Die wiederholte Zustellung und ein zweiter Arbeitsplatz desselben Inhabers wurden geprüft. Der Produktionsbau des Marketplace-Workers und 53 HTTP-Tests bestätigen die Korrektur der Routenprüfung. Beide Registrierungsrouten erfordern auch bei einer eigenen Sitzung Operatorrechte. Das Releasepaket enthält die drei benötigten Quelldateien für die Abrechnung. Die Prüfung des Docker-Kontexts wurde mit dem erzeugten Paket wiederholt.
+
+## 2026-12-07 - Juna - Stripe-Umsetzung für die Cloud-Beta geplant
+
+Der [Umsetzungsplan](implementation/cloud-beta-subscription.md) beschreibt ein Cloud-Abo für 9,99 Euro pro Monat mit einem Vinted-Konto und einer deutschen IP. Öffentliche Startseite, Übersicht, Vinted-Konten und Einstellungen führen zur selben Buchung. Stripe Checkout, Freischaltung pro Arbeitsplatz, Kündigung sowie die unterschiedlichen Laufzeiten von Beta, Abo und IP sind anhand des Hauptzweigs und der Stripe-Dokumentation abgeglichen.
+
+## 2026-12-07 - Juna - Cloud-Abo für einen Betatester kalkuliert
+
+Für den ersten Tester wurde ein optionaler Zugang für 9,99 Euro je 30 Tage mit einer deutschen IP für ein Vinted-Konto betrachtet. Der dokumentierte IPRoyal-Kauf kostete 4 USD. Die IP-Grenze je Arbeitsplatz ist vorhanden, die Cloud-Einrichtung setzt im Hauptzweig jedoch die Plattformbetreiberrolle voraus. Ein befristetes Cloud-Recht für den Arbeitsplatz wäre der erste Umsetzungsschritt. Vor einem Verkauf sind die Kostenlos-Aussage der Betaseite und die Einordnung der Kontosynchronisierung durch Whop zu klären. Grundlage waren der SQL-Zugriffsschutz, die Kaufdokumentation, die Betaseite und die aktuellen Whop-Bedingungen.
+
 ## 2026-12-07 - Juna - Vinted-Mediathek (500 MB, WebP) und sofortige KI-Bildvorschau in der Galerie
 
 Um bereits erzeugte KI-Bilder (Hintergründe und Tragebilder) auch bei Abbrüchen oder für spätere Inserate zuverlässig zu bewahren und hochgeladene Artikelfotos vorab sammeln zu können, erhält der Vinted-Bereich eine eigene Mediathek sowie eine direkte Vorschau aktiver KI-Bilder in der Inseratsgalerie.

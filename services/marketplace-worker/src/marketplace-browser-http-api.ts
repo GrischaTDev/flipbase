@@ -103,6 +103,7 @@ interface BrowserBroker {
 
 interface BrowserUserVerifier {
   userId(accessToken: string): Promise<string>;
+  isOperator?(accessToken: string): Promise<boolean>;
 }
 
 interface BrowserApiOptions {
@@ -1721,6 +1722,11 @@ export class MarketplaceBrowserHttpApi {
           }
           return;
         }
+        if (
+          (match[2] === 'register' || match[2] === 'registration-step') &&
+          !(await this.users.isOperator?.(token))
+        )
+          throw new RequestError(403);
         if (match[2] === 'register') {
           if (this.readOnly) throw new RequestError(403);
           const registration = parseRegistration(body['registration']);
@@ -2031,6 +2037,19 @@ export class SupabaseBrowserUserVerifier implements BrowserUserVerifier {
     this.request = request;
   }
 
+  async isOperator(accessToken: string): Promise<boolean> {
+    const response = await this.request(new URL('/rest/v1/rpc/is_platform_operator', this.url), {
+      method: 'POST',
+      headers: {
+        apikey: this.publishableKey,
+        Authorization: 'Bearer ' + accessToken,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+      signal: AbortSignal.timeout(5000),
+    });
+    return response.ok && (await response.json()) === true;
+  }
   async userId(accessToken: string): Promise<string> {
     const response = await this.request(new URL('/auth/v1/user', this.url), {
       headers: { apikey: this.publishableKey, Authorization: `Bearer ${accessToken}` },

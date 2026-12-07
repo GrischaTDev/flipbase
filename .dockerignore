@@ -71,6 +71,12 @@ supabase/functions/_shared/*
 !supabase/functions/_shared/ebay-order-source.ts
 
 # Das private Releasepaket enthaelt nur die expliziten Functionquellen, keine Tests.
+!supabase/functions/_shared/limited-request-body.ts
+!supabase/functions/cloud-billing/
+supabase/functions/cloud-billing/*
+!supabase/functions/cloud-billing/index.ts
+!supabase/functions/cloud-billing/stripe-subscription.ts
+
 !supabase/functions/push-settings/
 supabase/functions/push-settings/*
 !supabase/functions/push-settings/index.ts

@@ -1,0 +1,83 @@
+<app-card padding="lg"
+  ><section class="space-y-4" aria-labelledby="cloud-plan-title">
+    <header>
+      <h2 id="cloud-plan-title" class="text-lg font-semibold">Flipbase Cloud-Beta</h2>
+      <p class="text-sm text-fb-text-secondary">{{ workspace()?.name }}</p>
+      <div class="min-h-12 text-sm">
+        <span role="alert" class="text-fb-critical">{{ error() }}</span>
+        <span role="status">{{ notice() }}</span>
+      </div>
+    </header>
+    <p><strong class="text-xl">9,99 €</strong> im Monat · monatlich kündbar</p>
+    <p>Ein Vinted-Konto mit eigener deutscher IP.</p>
+    @if (subscription(); as plan) {
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt>Cloud-Plätze</dt>
+        <dd>{{ plan.used }} von 1 belegt</dd>
+        @if (plan.accountName) {
+          <dt>Vinted-Konto</dt>
+          <dd>{{ plan.accountName }}</dd>
+        }
+        <dt>Abo</dt>
+        <dd>
+          {{
+            plan.paid
+              ? plan.cancelsAt
+                ? 'Kündigung vorgemerkt'
+                : 'Aktiv'
+              : plan.status === 'past_due'
+                ? 'Zahlung offen'
+                : plan.status === 'canceled'
+                  ? 'Beendet'
+                  : 'Nicht aktiv'
+          }}
+        </dd>
+        @if (plan.paidUntil && plan.paid) {
+          <dt>{{ plan.cancelsAt ? 'Nutzbar bis' : 'Bezahlt bis' }}</dt>
+          <dd>{{ plan.cancelsAt || plan.paidUntil | date: 'dd.MM.yyyy' }}</dd>
+        }
+      </dl>
+      <div class="flex flex-wrap gap-2">
+        @if (plan.paid) {
+          <app-button variant="primary" link="/marketplaces/vinted/accounts">{{
+            plan.used ? 'Vinted-Konten öffnen' : 'Vinted-Konto verbinden'
+          }}</app-button>
+        } @else if (
+          plan.owner &&
+          (!plan.hasCustomer ||
+            ['available', 'canceled', 'incomplete_expired'].includes(plan.status || 'available'))
+        ) {
+          <app-button
+            variant="primary"
+            [disabled]="!plan.canBook || busy()"
+            (clicked)="open('checkout')"
+            >Cloud-Abo buchen</app-button
+          >
+        }
+        @if (plan.owner && plan.hasCustomer) {
+          <app-button [disabled]="busy()" (clicked)="open('portal')"
+            >Abo und Rechnungen verwalten</app-button
+          >
+        }
+        @if (!plan.paid && notice()) {
+          <app-button (clicked)="reload()">Status aktualisieren</app-button>
+        }
+      </div>
+      @if (!plan.paid && !plan.canBook && !plan.hasCustomer) {
+        <p class="text-sm text-fb-text-secondary">
+          {{
+            !plan.owner
+              ? 'Buchen kann der Inhaber dieses Arbeitsplatzes.'
+              : !plan.eligible
+                ? 'Für die Buchung muss dein Beta-Zugang noch einen vollen Abrechnungsmonat gelten.'
+                : !plan.capacity
+                  ? 'Derzeit ist kein Cloud-Platz frei.'
+                  : 'Die Buchung wird für deinen Arbeitsplatz noch freigeschaltet.'
+          }}
+        </p>
+      }
+    } @else if (error()) {
+      <app-button (clicked)="reload()">Erneut laden</app-button>
+    }
+  </section></app-card
+>

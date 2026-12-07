@@ -77,7 +77,7 @@ export class IpRoyalCloudIpRenewal {
 
   private async synchronize(): Promise<CloudIpRenewalResult> {
     const inventory = await this.database(
-      'marketplace_cloud_ips?select=order_reference,marketplace_cloud_setups(state)&provider=eq.iproyal&limit=129',
+      'marketplace_cloud_ips?select=order_reference,expires_at,marketplace_cloud_setups(state,cloud_subscription_id,cloud_beta_subscriptions(paid_until,cancels_at,subscription_status))&provider=eq.iproyal&limit=129',
     );
     // Eine bezahlte IP, die noch auf ihre Kontoeinrichtung wartet, gilt als genutzt.
     const waiting = new Set(
@@ -100,9 +100,25 @@ export class IpRoyalCloudIpRenewal {
       if (!orderPattern.test(reference)) continue;
       const used =
         waiting.has(reference) ||
-        row['marketplace_cloud_setups'].some(
-          (setup: unknown) => record(setup) && setup['state'] !== 'cancelled',
-        );
+        row['marketplace_cloud_setups'].some((setup: unknown) => {
+          if (!record(setup) || setup['state'] === 'cancelled') return false;
+          if (setup['cloud_subscription_id'] == null) return true;
+          const booking = setup['cloud_beta_subscriptions'];
+          if (
+            !record(booking) ||
+            !['active', 'past_due'].includes(String(booking['subscription_status']))
+          )
+            return false;
+          const paidUntil = Date.parse(String(booking['paid_until']));
+          const providerEnd = Date.parse(String(row['expires_at']));
+          const cancelAt = booking['cancels_at']
+            ? Date.parse(String(booking['cancels_at']))
+            : Infinity;
+          return (
+            setup['state'] !== 'cleanup_pending' &&
+            Math.min(paidUntil, cancelAt) > Math.max(Date.now(), providerEnd)
+          );
+        });
       try {
         const response = await this.provider(`orders/${reference}`);
         const order: unknown = response.ok ? await response.json() : undefined;

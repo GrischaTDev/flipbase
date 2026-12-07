@@ -988,6 +988,77 @@ export type Database = {
           },
         ]
       }
+      cloud_beta_subscriptions: {
+        Row: {
+          attempt_started_at: string
+          cancels_at: string | null
+          checkout_attempt: string
+          checkout_session_id: string | null
+          customer_id: string | null
+          id: number
+          paid_until: string | null
+          reconciled_at: string | null
+          revision: number
+          subscription_id: string | null
+          subscription_status: string
+          workspace_id: string
+        }
+        Insert: {
+          attempt_started_at?: string
+          cancels_at?: string | null
+          checkout_attempt?: string
+          checkout_session_id?: string | null
+          customer_id?: string | null
+          id?: never
+          paid_until?: string | null
+          reconciled_at?: string | null
+          revision?: number
+          subscription_id?: string | null
+          subscription_status?: string
+          workspace_id: string
+        }
+        Update: {
+          attempt_started_at?: string
+          cancels_at?: string | null
+          checkout_attempt?: string
+          checkout_session_id?: string | null
+          customer_id?: string | null
+          id?: never
+          paid_until?: string | null
+          reconciled_at?: string | null
+          revision?: number
+          subscription_id?: string | null
+          subscription_status?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cloud_beta_subscriptions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cloud_beta_webhook_receipts: {
+        Row: {
+          event_id: string
+          id: number
+          received_at: string
+        }
+        Insert: {
+          event_id: string
+          id?: never
+          received_at?: string
+        }
+        Update: {
+          event_id?: string
+          id?: never
+          received_at?: string
+        }
+        Relationships: []
+      }
       ebay_article_mappings: {
         Row: {
           catalog_product_id: string | null
@@ -3388,115 +3459,6 @@ export type Database = {
           },
         ]
       }
-      marketplace_photo_tryon_templates: {
-        Row: {
-          byte_size: number
-          created_at: string
-          created_by: string
-          framing: string
-          garment_slot: string
-          id: string
-          mime_type: string
-          name: string
-          notes: string
-          setting: string
-          storage_path: string
-          style: string
-          updated_at: string
-          workspace_id: string
-        }
-        Insert: {
-          byte_size: number
-          created_at?: string
-          created_by?: string
-          framing?: string
-          garment_slot: string
-          id?: string
-          mime_type: string
-          name: string
-          notes?: string
-          setting?: string
-          storage_path: string
-          style?: string
-          updated_at?: string
-          workspace_id: string
-        }
-        Update: {
-          byte_size?: number
-          created_at?: string
-          created_by?: string
-          framing?: string
-          garment_slot?: string
-          id?: string
-          mime_type?: string
-          name?: string
-          notes?: string
-          setting?: string
-          storage_path?: string
-          style?: string
-          updated_at?: string
-          workspace_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "marketplace_photo_tryon_templates_workspace_id_fkey"
-            columns: ["workspace_id"]
-            isOneToOne: false
-            referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      vinted_media_library: {
-        Row: {
-          byte_size: number
-          created_at: string
-          created_by: string
-          height: number | null
-          id: string
-          label: string
-          mime_type: string
-          source: string
-          storage_path: string
-          width: number | null
-          workspace_id: string
-        }
-        Insert: {
-          byte_size: number
-          created_at?: string
-          created_by?: string
-          height?: number | null
-          id?: string
-          label?: string
-          mime_type: string
-          source: string
-          storage_path: string
-          width?: number | null
-          workspace_id: string
-        }
-        Update: {
-          byte_size?: number
-          created_at?: string
-          created_by?: string
-          height?: number | null
-          id?: string
-          label?: string
-          mime_type?: string
-          source?: string
-          storage_path?: string
-          width?: number | null
-          workspace_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "vinted_media_library_workspace_id_fkey"
-            columns: ["workspace_id"]
-            isOneToOne: false
-            referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       listing_images: {
         Row: {
           created_at: string
@@ -4377,6 +4339,7 @@ export type Database = {
           browser_dialog_id: string | null
           browser_presence_expires_at: string | null
           cloud_ip_id: number
+          cloud_subscription_id: number | null
           connection_id: string
           created_at: string
           expected_external_account_id: string | null
@@ -4403,6 +4366,7 @@ export type Database = {
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id: number
+          cloud_subscription_id?: number | null
           connection_id: string
           created_at?: string
           expected_external_account_id?: string | null
@@ -4429,6 +4393,7 @@ export type Database = {
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id?: number
+          cloud_subscription_id?: number | null
           connection_id?: string
           created_at?: string
           expected_external_account_id?: string | null
@@ -4457,6 +4422,13 @@ export type Database = {
             columns: ["cloud_ip_id"]
             isOneToOne: false
             referencedRelation: "marketplace_cloud_ips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_cloud_setups_cloud_subscription_id_fkey"
+            columns: ["cloud_subscription_id"]
+            isOneToOne: false
+            referencedRelation: "cloud_beta_subscriptions"
             referencedColumns: ["id"]
           },
           {
@@ -6212,6 +6184,65 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "marketplace_connections"
             referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      marketplace_photo_tryon_templates: {
+        Row: {
+          byte_size: number
+          created_at: string
+          created_by: string
+          framing: string
+          garment_slot: string
+          id: string
+          mime_type: string
+          name: string
+          notes: string
+          setting: string
+          storage_path: string
+          style: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          byte_size: number
+          created_at?: string
+          created_by?: string
+          framing?: string
+          garment_slot: string
+          id?: string
+          mime_type: string
+          name: string
+          notes?: string
+          setting?: string
+          storage_path: string
+          style?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          byte_size?: number
+          created_at?: string
+          created_by?: string
+          framing?: string
+          garment_slot?: string
+          id?: string
+          mime_type?: string
+          name?: string
+          notes?: string
+          setting?: string
+          storage_path?: string
+          style?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_photo_tryon_templates_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -9930,6 +9961,56 @@ export type Database = {
           },
         ]
       }
+      vinted_media_library: {
+        Row: {
+          byte_size: number
+          created_at: string
+          created_by: string
+          height: number | null
+          id: string
+          label: string
+          mime_type: string
+          source: string
+          storage_path: string
+          width: number | null
+          workspace_id: string
+        }
+        Insert: {
+          byte_size: number
+          created_at?: string
+          created_by?: string
+          height?: number | null
+          id?: string
+          label?: string
+          mime_type: string
+          source: string
+          storage_path: string
+          width?: number | null
+          workspace_id: string
+        }
+        Update: {
+          byte_size?: number
+          created_at?: string
+          created_by?: string
+          height?: number | null
+          id?: string
+          label?: string
+          mime_type?: string
+          source?: string
+          storage_path?: string
+          width?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_media_library_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vinted_photo_background_masks: {
         Row: {
           byte_size: number | null
@@ -11174,6 +11255,35 @@ export type Database = {
       clear_sniper_favorites: {
         Args: { p_expected_user_id: string; p_workspace_id: string }
         Returns: boolean
+      }
+      cloud_beta_checkout_attempt: {
+        Args: { p_actor: string; p_workspace_id: string }
+        Returns: {
+          attempt_started_at: string
+          cancels_at: string | null
+          checkout_attempt: string
+          checkout_session_id: string | null
+          customer_id: string | null
+          id: number
+          paid_until: string | null
+          reconciled_at: string | null
+          revision: number
+          subscription_id: string | null
+          subscription_status: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cloud_beta_subscriptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      cloud_beta_is_paid: { Args: { p_workspace_id: string }; Returns: boolean }
+      cloud_beta_release_expired: { Args: never; Returns: undefined }
+      cloud_beta_workspace: {
+        Args: { p_actor: string; p_workspace_id: string }
+        Returns: Json
       }
       company_document_party: {
         Args: { p_workspace_id: string }
@@ -12486,7 +12596,6 @@ export type Database = {
       }
       list_size_references: { Args: { p_admin?: boolean }; Returns: Json }
       listing_ai_month_usage: { Args: never; Returns: Json }
-      vinted_media_library_usage: { Args: { p_workspace_id: string }; Returns: Json }
       lock_sniper_feed_changes: { Args: never; Returns: undefined }
       lock_workspace_shop: {
         Args: { p_workspace_id: string }
@@ -15915,6 +16024,10 @@ export type Database = {
         Returns: Json
       }
       vinted_listing_catalog_status: { Args: never; Returns: Json }
+      vinted_media_library_usage: {
+        Args: { p_workspace_id: string }
+        Returns: Json
+      }
       vinted_photo_background_mask_usage: {
         Args: { p_workspace_id: string }
         Returns: Json

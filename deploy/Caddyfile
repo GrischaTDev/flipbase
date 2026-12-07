@@ -69,6 +69,15 @@
 	handle @oauth_other {
 		respond 404
 	}
+	@cloud_billing path /functions/v1/cloud-billing /functions/v1/cloud-billing/portal
+	handle @cloud_billing {
+		request_body {
+			max_size 256KB
+		}
+		reverse_proxy flipbase-push-gateway:4177 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
 	@push_requests path /functions/v1/push-settings /functions/v1/push-settings/* /functions/v1/push-revoke /functions/v1/push-revoke/*
 	handle @push_requests {
 		request_body {

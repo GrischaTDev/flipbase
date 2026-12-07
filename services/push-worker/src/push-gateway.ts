@@ -56,13 +56,17 @@ export function createPushGateway(options: {
       path === '/functions/v1/ai-connection/oauth/token' ||
       path === '/functions/v1/ai-connection' ||
       path === '/functions/v1/ai-connection/.well-known/oauth-protected-resource';
-    const name = aiConnection
+    const billing =
+      path === '/functions/v1/cloud-billing' || path === '/functions/v1/cloud-billing/portal';
+    const name = billing
       ? path.slice('/functions/v1/'.length)
-      : path === '/functions/v1/push-settings'
-        ? 'push-settings'
-        : path === '/functions/v1/push-revoke'
-          ? 'push-revoke'
-          : null;
+      : aiConnection
+        ? path.slice('/functions/v1/'.length)
+        : path === '/functions/v1/push-settings'
+          ? 'push-settings'
+          : path === '/functions/v1/push-revoke'
+            ? 'push-revoke'
+            : null;
     if (!name) {
       response.writeHead(404).end();
       return;
@@ -71,12 +75,12 @@ export function createPushGateway(options: {
     if (
       request.method !== 'POST' &&
       request.method !== 'OPTIONS' &&
-      !(aiConnection && request.method === 'GET')
+      !(request.method === 'GET' && (aiConnection || name === 'cloud-billing/portal'))
     ) {
       response.writeHead(405).end();
       return;
     }
-    const limit = aiConnection ? 300000 : name === 'push-revoke' ? 512 : 4096;
+    const limit = billing ? 262144 : aiConnection ? 300000 : name === 'push-revoke' ? 512 : 4096;
     if (Number(request.headers['content-length'] ?? 0) > limit) {
       response.writeHead(413).end();
       request.resume();
@@ -128,6 +132,7 @@ export function createPushGateway(options: {
             : 'application/json',
       };
       for (const header of [
+        ...(billing ? ['stripe-signature'] : []),
         'authorization',
         'accept',
         'mcp-protocol-version',
@@ -143,7 +148,7 @@ export function createPushGateway(options: {
         headers,
         body: request.method === 'POST' ? Buffer.concat(chunks) : undefined,
         signal: AbortSignal.timeout(aiConnection ? 20000 : 10000),
-        redirect: 'error',
+        redirect: name === 'cloud-billing/portal' ? 'manual' : 'error',
       });
       const resultHeaders: Record<string, string> = { 'Cache-Control': 'no-store' };
       for (const header of [
@@ -153,6 +158,7 @@ export function createPushGateway(options: {
         'access-control-allow-headers',
         'vary',
         'retry-after',
+        ...(name === 'cloud-billing/portal' ? ['location'] : []),
         'www-authenticate',
         'access-control-expose-headers',
       ]) {

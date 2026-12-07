@@ -282,8 +282,9 @@ begin
         and s.authorization_version=o.schedule_authorization_version and s.activated_by=o.requested_by))
   ) then raise exception 'Auftragsfreigabe widerrufen' using errcode='42501'; end if;
   -- Lesesperren verhindern Rechteentzug zwischen Prüfung und abschließendem Schreiben.
-  perform 1 from public.platform_operators where user_id = p_user_id for share;
-  if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
+  if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) then
+    raise exception 'Kontozugriff verweigert' using errcode = '42501';
+  end if;
   perform 1 from public.workspace_members where workspace_id = p_workspace_id and user_id = p_user_id and role in ('owner', 'admin') for share;
   if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   perform 1 from public.workspaces where id = p_workspace_id and archived_at is null for share;

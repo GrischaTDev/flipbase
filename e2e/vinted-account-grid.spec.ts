@@ -41,8 +41,11 @@ for (const width of [1440, 390]) {
             )
             .toBe(true);
         await expect(
-          grid.getByText('Cloud-Konten sind in der Beta noch nicht verfügbar.', { exact: true }),
+          grid.getByRole('link', { name: 'Cloud-Beta ansehen', exact: true }).first(),
         ).toBeVisible();
+        await expect(
+          grid.getByRole('button', { name: 'Neues Konto registrieren', exact: true }),
+        ).toHaveCount(0);
         for (const button of await grid
           .getByRole('button', { name: 'Auf Cloud wechseln', exact: true })
           .all())
@@ -50,7 +53,7 @@ for (const width of [1440, 390]) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
-        await page.addScriptTag({ content: axe.source });
+        await page.evaluate(axe.source);
         expect(
           await page.evaluate(
             async () =>

@@ -26,7 +26,7 @@ grant execute on function public.marketplace_confirmed_publication_time(uuid,uui
 
 create or replace function public.marketplace_publication_versions(p_workspace_id uuid,p_connection_id uuid,p_session_id uuid)
 returns table(external_id text,body jsonb,flipbase_published_at timestamptz)
-language plpgsql stable security invoker set search_path='' as $$
+language plpgsql volatile security invoker set search_path='' as $$
 declare v_session public.marketplace_browser_sessions; v_account_id text;
 begin
   select c.external_account_id into v_account_id from public.marketplace_connections c
@@ -38,7 +38,7 @@ begin
       and s.state='active' and s.expires_at>statement_timestamp()
       and (s.absolute_expires_at is null or s.absolute_expires_at>statement_timestamp());
   if not found then raise exception 'Sitzungszugriff verweigert' using errcode='42501'; end if;
-  if not exists(select 1 from public.platform_operators o where o.user_id=v_session.started_by)
+  if not public.marketplace_sync_authorization_valid(p_workspace_id,v_session.started_by)
     or not exists(select 1 from public.workspace_members m where m.workspace_id=p_workspace_id and m.user_id=v_session.started_by and m.role in ('owner','admin'))
     or not exists(select 1 from public.workspaces w where w.id=p_workspace_id and w.archived_at is null)
   then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;

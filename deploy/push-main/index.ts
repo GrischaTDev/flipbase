@@ -14,10 +14,14 @@ Deno.serve(async (request: Request) => {
   const path = new URL(request.url).pathname;
   if (path === '/healthz')
     return Response.json({ healthy: true, commit: Deno.env.get('FLIPBASE_COMMIT') ?? '' });
-  const functionName =
-    path === '/ai-connection/oauth/token' ||
-    path === '/ai-connection' ||
-    path === '/ai-connection/.well-known/oauth-protected-resource'
+  const billing = ['/cloud-billing', '/cloud-billing/reconcile', '/cloud-billing/portal'].includes(
+    path,
+  );
+  const functionName = billing
+    ? 'cloud-billing'
+    : path === '/ai-connection/oauth/token' ||
+        path === '/ai-connection' ||
+        path === '/ai-connection/.well-known/oauth-protected-resource'
       ? 'ai-connection'
       : path === '/push-settings'
         ? 'push-settings'
@@ -30,7 +34,10 @@ Deno.serve(async (request: Request) => {
   if (
     request.method !== 'POST' &&
     request.method !== 'OPTIONS' &&
-    !(functionName === 'ai-connection' && request.method === 'GET')
+    !(
+      request.method === 'GET' &&
+      (functionName === 'ai-connection' || path === '/cloud-billing/portal')
+    )
   )
     return new Response(null, { status: 405 });
   try {
@@ -44,7 +51,9 @@ Deno.serve(async (request: Request) => {
             ? 85000
             : 15000,
       noModuleCache: false,
-      envVars: Object.entries(Deno.env.toObject()),
+      envVars: Object.entries(Deno.env.toObject()).filter(
+        ([name]) => billing || !(name.startsWith('STRIPE_') || name.startsWith('CLOUD_BILLING_')),
+      ),
     });
     return await worker.fetch(request);
   } catch {

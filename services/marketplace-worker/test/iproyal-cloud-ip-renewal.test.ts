@@ -4,7 +4,16 @@ import { IpRoyalCloudIpRenewal } from '../src/iproyal-cloud-ip-renewal.ts';
 
 interface Row {
   order_reference: string;
-  marketplace_cloud_setups: { state: string }[];
+  expires_at?: string;
+  marketplace_cloud_setups: {
+    state: string;
+    cloud_subscription_id?: number;
+    cloud_beta_subscriptions?: {
+      paid_until: string;
+      cancels_at: string | null;
+      subscription_status: string;
+    };
+  }[];
 }
 function fixture(
   rows: Row[],
@@ -140,4 +149,33 @@ test('an unreadable inventory changes nothing and exposes no provider details', 
     assert.ok(failure instanceof Error && !failure.message.includes('private'));
     return true;
   });
+});
+
+test('bezahlte Cloud-Plätze verlängern nur zur Deckung der gebuchten Zeit', async () => {
+  const expiry = new Date(Date.now() + 86400000).toISOString();
+  const paid = new Date(Date.now() + 2 * 86400000).toISOString();
+  const row = (id: string, end: string, cancel: string | null): Row => ({
+    order_reference: id,
+    expires_at: expiry,
+    marketplace_cloud_setups: [
+      {
+        state: 'completed',
+        cloud_subscription_id: 1,
+        cloud_beta_subscriptions: {
+          paid_until: end,
+          cancels_at: cancel,
+          subscription_status: 'active',
+        },
+      },
+    ],
+  });
+  const { renewal, toggles } = fixture(
+    [row('501', paid, null), row('502', paid, expiry), row('503', expiry, null)],
+    { '501': order(501, false), '502': order(502, true), '503': order(503, true) },
+  );
+  assert.deepEqual(await renewal.reconcile(), { enabled: 1, disabled: 2, failed: 0 });
+  assert.deepEqual(
+    toggles.map((toggle) => toggle['order_id']),
+    [501, 502, 503],
+  );
 });

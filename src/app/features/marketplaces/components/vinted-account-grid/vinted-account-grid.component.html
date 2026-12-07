@@ -1,6 +1,6 @@
-@if (!operator()) {
-  <app-notice-banner class="mb-4"
-    >Cloud-Konten sind in der Beta noch nicht verfügbar.</app-notice-banner
+@if (!cloud.canSetup()) {
+  <app-button class="mb-3" size="slim" link="/settings/cloud-subscription"
+    >Cloud-Beta ansehen</app-button
   >
 }
 @if (!managementOnly()) {
@@ -24,7 +24,7 @@
         (clicked)="management()?.openDialog()"
         >Konto hinzufügen</app-button
       >
-      @if (cloud.canSetup()) {
+      @if (cloud.canSetup() && operator()) {
         <app-button
           class="col-span-2 mt-1 justify-self-end sm:mt-0"
           [icon]="registerIcon"
@@ -227,29 +227,35 @@
                   class="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-center gap-2"
                 >
                   @if (account.executionMode === 'local') {
-                    <app-button
-                      size="slim"
-                      [fullWidth]="true"
-                      class="flex-1 min-w-0"
-                      [disabled]="
-                        !accounts.canManage() ||
-                        !cloud.canSetup() ||
-                        cloud.busy() ||
-                        accounts.busy() ||
-                        account.accountBanned === true ||
-                        account.status === 'paused' ||
-                        account.status === 'blocked'
-                      "
-                      [title]="
-                        account.accountBanned
-                          ? 'Gesperrte Konten können nicht in die Cloud wechseln'
-                          : cloud.canSetup()
-                            ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
-                            : 'Cloud-Einrichtung derzeit nicht verfügbar'
-                      "
-                      (clicked)="upgradeToCloud(account)"
-                      >Auf Cloud wechseln</app-button
-                    >
+                    @if (!cloud.canSetup() && !account.accountBanned) {
+                      <app-button size="slim" link="/settings/cloud-subscription"
+                        >Cloud-Beta ansehen</app-button
+                      >
+                    } @else {
+                      <app-button
+                        size="slim"
+                        [fullWidth]="true"
+                        class="flex-1 min-w-0"
+                        [disabled]="
+                          !accounts.canManage() ||
+                          !cloud.canSetup() ||
+                          cloud.busy() ||
+                          accounts.busy() ||
+                          account.accountBanned === true ||
+                          account.status === 'paused' ||
+                          account.status === 'blocked'
+                        "
+                        [title]="
+                          account.accountBanned
+                            ? 'Gesperrte Konten können nicht in die Cloud wechseln'
+                            : cloud.canSetup()
+                              ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
+                              : 'Cloud-Einrichtung derzeit nicht verfügbar'
+                        "
+                        (clicked)="upgradeToCloud(account)"
+                        >Auf Cloud wechseln</app-button
+                      >
+                    }
                   }
                   @if (account.status === 'paused' || account.status === 'blocked') {
                     <app-button
@@ -488,27 +494,33 @@
                 >Freigabe erneuern</app-button
               >
             }
-            <app-button
-              size="slim"
-              [disabled]="
-                !accounts.canManage() ||
-                !cloud.canSetup() ||
-                cloud.busy() ||
-                accounts.busy() ||
-                account.accountBanned === true ||
-                account.status === 'paused' ||
-                account.status === 'blocked'
-              "
-              [title]="
-                account.accountBanned
-                  ? 'Gesperrte Konten können nicht in die Cloud wechseln'
-                  : cloud.canSetup()
-                    ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
-                    : 'Cloud-Einrichtung derzeit nicht verfügbar'
-              "
-              (clicked)="upgradeToCloud(account)"
-              >Auf Cloud wechseln</app-button
-            >
+            @if (!cloud.canSetup() && !account.accountBanned) {
+              <app-button size="slim" link="/settings/cloud-subscription"
+                >Cloud-Beta ansehen</app-button
+              >
+            } @else {
+              <app-button
+                size="slim"
+                [disabled]="
+                  !accounts.canManage() ||
+                  !cloud.canSetup() ||
+                  cloud.busy() ||
+                  accounts.busy() ||
+                  account.accountBanned === true ||
+                  account.status === 'paused' ||
+                  account.status === 'blocked'
+                "
+                [title]="
+                  account.accountBanned
+                    ? 'Gesperrte Konten können nicht in die Cloud wechseln'
+                    : cloud.canSetup()
+                      ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
+                      : 'Cloud-Einrichtung derzeit nicht verfügbar'
+                "
+                (clicked)="upgradeToCloud(account)"
+                >Auf Cloud wechseln</app-button
+              >
+            }
           </div>
         } @else {
           <div class="flex flex-wrap gap-2">
