@@ -271,6 +271,26 @@ it('zeigt bei der Registrierung nur Vinteds Pflichtangaben mit AGB-Bestätigung'
   expect(result.violations).toEqual([]);
 });
 
+it('bietet bei der Registrierung auch den Weg direkt im Browser an', () => {
+  session.set({ id: 'fixture-session', frameUrl: null });
+  error.set(null);
+  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'registration').mockReturnValue(true);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const browserTab = [...root.querySelectorAll('button')].find((button) =>
+    button.textContent?.includes('Direkt im Browser'),
+  );
+  expect(browserTab).toBeDefined();
+  browserTab!.click();
+  fixture.detectChanges();
+  const text = root.textContent?.replace(/\s+/g, ' ') ?? '';
+  expect(root.querySelector('form[aria-label="Neues Vinted-Konto"]')).toBeNull();
+  expect(text).toContain('Du registrierst Dich dort selbst auf Vinted.');
+  expect(text).toContain('Browser-Sitzung starten');
+});
+
 it('zeigt nach Anmeldung den bestehenden Fortschrittsdialog mit dem tatsächlichen Abrufstand', () => {
   synchronizationOpen.set(true);
   error.set(null);
