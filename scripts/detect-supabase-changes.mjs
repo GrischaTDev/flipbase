@@ -153,6 +153,7 @@ export function pathsSelectPush(paths) {
         (sharedValidationPaths.has(path) ||
           path.startsWith('services/push-worker/') ||
           path.startsWith('supabase/functions/push-') ||
+          path.startsWith('supabase/functions/cloud-billing/') ||
           path.startsWith('supabase/functions/ai-connection/') ||
           path.startsWith('supabase/functions/ebay-order-observer/') ||
           path.startsWith('supabase/functions/_shared/') ||

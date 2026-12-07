@@ -255,13 +255,16 @@ function primaryAction(element: HTMLElement): HTMLElement | null {
   );
 }
 describe('Kompakte Vinted-Konten', () => {
-  it('zeigt Beta-Nutzern den Cloud-Hinweis und behält die lokale Kontoanlage', async () => {
+  it('verlinkt für Beta-Nutzer das Cloud-Abo und behält die lokale Kontoanlage', async () => {
     operator.set(false);
     cloud.canSetup.set(false);
     const { element } = await render();
-    expect(element.textContent).toContain('Cloud-Konten sind in der Beta noch nicht verfügbar.');
-    expect(element.textContent).toContain('Konto hinzufügen');
-    expect(element.querySelector('app-button')?.textContent).toContain('Konto hinzufügen');
+    const offer = element.querySelector('a[href="/settings/cloud-subscription"]');
+    expect(offer?.textContent).toContain('Cloud-Beta ansehen');
+    const add = [...element.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Konto hinzufügen'),
+    );
+    expect(add?.disabled).toBe(false);
   });
   it('bietet die Registrierung eines neuen Kontos nur mit Cloud-Einrichtung an', async () => {
     const { fixture, element } = await render();
@@ -459,13 +462,16 @@ describe('Kompakte Vinted-Konten', () => {
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
   });
-  it('zeigt einen nicht verfügbaren Cloudwechsel ohne die lokale Synchronisierung zu sperren', async () => {
+  it('verlinkt bei fehlendem Cloud-Zugang das Abo und erlaubt die lokale Synchronisierung', async () => {
     cloud.canSetup.set(false);
     const { element } = await render();
-    const upgrade = [...element.querySelectorAll<HTMLButtonElement>('app-card button')].find(
-      (button) => button.textContent?.includes('Auf Cloud wechseln'),
-    );
-    expect(upgrade?.disabled).toBe(true);
+    const offer = element.querySelector('app-card a[href="/settings/cloud-subscription"]');
+    expect(offer?.textContent).toContain('Cloud-Beta ansehen');
+    expect(
+      [...element.querySelectorAll('app-card button')].some((button) =>
+        button.textContent?.includes('Auf Cloud wechseln'),
+      ),
+    ).toBe(false);
     expect((primaryAction(element) as HTMLButtonElement).disabled).toBe(false);
     primaryAction(element)?.click();
     await Promise.resolve();

@@ -164,6 +164,11 @@
               [options]="connectionMethods()"
               [formControl]="connectionMethod"
             />
+            @if (!cloud.canSetup()) {
+              <app-button class="mt-2" size="slim" link="/settings/cloud-subscription"
+                >Cloud-Beta ansehen</app-button
+              >
+            }
           </div>
           @if (connectionMethod.value === 'local') {
             @if (extension.localAccount(); as binding) {

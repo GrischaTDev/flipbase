@@ -9,6 +9,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   LucideBell,
+  LucideCloud,
   LucideLink,
   LucideMonitor,
   LucideHash,
@@ -67,6 +68,12 @@ export const SETTINGS_NAVIGATION: readonly SettingsNavigationItem[] = [
     label: 'Nummernkreise',
     description: 'Formate und Zähler',
     icon: LucideHash,
+  },
+  {
+    path: 'cloud-subscription',
+    label: 'Cloud-Abo',
+    description: 'Cloud-Zugang und Rechnungen',
+    icon: LucideCloud,
   },
   { path: 'team', label: 'Team & Rollen', description: 'Zugriffe verwalten', icon: LucideUsers },
   {

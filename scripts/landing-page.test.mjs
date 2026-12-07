@@ -983,12 +983,12 @@ test('keeps local landing assets intact', async () => {
   }
 });
 
-test('keeps the footer compact and focused on legal links and consent settings', () => {
+test('provides subscription management, legal links and consent settings in the footer', () => {
   const dom = new JSDOM(html);
   const footer = dom.window.document.querySelector('footer');
   assert.deepEqual(
     [...footer.querySelectorAll('a')].map((link) => link.getAttribute('href')),
-    ['/impressum', '/datenschutz'],
+    ['https://api.flipbase.de/functions/v1/cloud-billing/portal', '/impressum', '/datenschutz'],
   );
   assert.ok(footer.querySelector('#analytics-settings'));
   assert.match(footer.textContent, /© 2026 Flipbase/u);
@@ -1624,10 +1624,7 @@ test('pricing keeps three clear packages, prices and free beta access without ro
     assert.match(card.textContent, /Beta: 0 €/u);
     assert.equal(card.querySelector('.pricing-cta').getAttribute('href'), '#beta-anmeldung');
   }
-  assert.match(
-    pricing.textContent,
-    /Während der Beta nutzt du alle verfügbaren Funktionen kostenlos/u,
-  );
+  assert.match(pricing.textContent, /Die Beta mit lokaler Verbindung ist kostenlos/u);
   dom.window.close();
 });
 

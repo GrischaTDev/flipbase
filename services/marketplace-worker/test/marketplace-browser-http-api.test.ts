@@ -268,6 +268,7 @@ async function setup(
     scheduledSync,
     readOnly,
     users: {
+      isOperator: async () => true,
       userId: async (token) => {
         if (token === 'token-a' || token === 'token-a-renewed')
           return '25600000-0000-4000-8000-000000000001';

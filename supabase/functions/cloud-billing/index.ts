@@ -1,0 +1,224 @@
+import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
+import Stripe from 'npm:stripe@23.2.0';
+import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
+import {
+  checkout,
+  checkoutEnabled,
+  newStripe,
+  readBooking,
+  reconcile,
+  type Booking,
+} from './stripe-subscription.ts';
+
+const appUrl = Deno.env.get('CLOUD_BILLING_APP_URL') ?? 'https://app.flipbase.de';
+const origins = new Set([appUrl, 'https://flipbase.de']);
+const workspacePattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const database = () =>
+  createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+Deno.serve(async (request) => {
+  const origin = request.headers.get('origin');
+  const reply = (value: unknown, status = 200) =>
+    Response.json(value, {
+      status,
+      headers: {
+        'Cache-Control': 'no-store',
+        Vary: 'Origin',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+        ...(origin && origins.has(origin) ? { 'Access-Control-Allow-Origin': origin } : {}),
+      },
+    });
+  if (origin && !origins.has(origin)) return reply({ error: 'origin' }, 403);
+  if (request.method === 'GET' && new URL(request.url).pathname.endsWith('/portal')) {
+    const portal = Deno.env.get('CLOUD_BILLING_PORTAL_URL') ?? '';
+    if (!/^https:\/\/billing\.stripe\.com\/p\/login\/[a-zA-Z0-9_]+$/.test(portal))
+      return reply({ error: 'portal_unavailable' }, 503);
+    return new Response(null, {
+      status: 303,
+      headers: { Location: portal, 'Cache-Control': 'no-store' },
+    });
+  }
+  if (request.method === 'OPTIONS') return reply({});
+  if (request.method !== 'POST') return reply({ error: 'method' }, 405);
+  const price = Deno.env.get('STRIPE_CLOUD_PRICE_ID') ?? '';
+  try {
+    const db = database();
+    const signature = request.headers.get('stripe-signature');
+    if (signature) {
+      const secret = Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET');
+      if (!secret || !price) return reply({ error: 'configuration' }, 503);
+      const stripe = newStripe();
+      let event: Stripe.Event;
+      try {
+        event = await stripe.webhooks.constructEventAsync(
+          await request.text(),
+          signature,
+          secret,
+          300,
+          Stripe.createSubtleCryptoProvider(),
+        );
+      } catch {
+        return reply({ error: 'signature' }, 400);
+      }
+      let subId: string | null = null;
+      let customerId: string | null = null;
+      if (
+        event.type === 'invoice.paid' ||
+        event.type === 'invoice.payment_failed' ||
+        event.type === 'invoice.finalized'
+      ) {
+        const invoice = event.data.object;
+        const id = invoice.parent?.subscription_details?.subscription;
+        subId = typeof id === 'string' ? id : null;
+        customerId = typeof invoice.customer === 'string' ? invoice.customer : null;
+      } else if (
+        event.type === 'customer.subscription.created' ||
+        event.type === 'customer.subscription.updated' ||
+        event.type === 'customer.subscription.deleted'
+      ) {
+        subId = event.data.object.id;
+        customerId =
+          typeof event.data.object.customer === 'string' ? event.data.object.customer : null;
+      } else if (event.type === 'checkout.session.completed') {
+        const session = event.data.object;
+        subId = typeof session.subscription === 'string' ? session.subscription : null;
+        customerId = typeof session.customer === 'string' ? session.customer : null;
+      }
+      if (customerId && subId) {
+        const { data, error } = await db
+          .from('cloud_beta_subscriptions')
+          .select('*')
+          .eq('customer_id', customerId)
+          .maybeSingle();
+        if (error) throw error;
+        if (data) {
+          const { data: seen, error: readError } = await db
+            .from('cloud_beta_webhook_receipts')
+            .select('id')
+            .eq('event_id', event.id)
+            .maybeSingle();
+          if (readError) throw readError;
+          if (!seen) {
+            await reconcile(stripe, db, data as Booking, subId, price);
+            const { error: recordError } = await db
+              .from('cloud_beta_webhook_receipts')
+              .upsert({ event_id: event.id }, { onConflict: 'event_id', ignoreDuplicates: true });
+            if (recordError) throw recordError;
+          }
+        }
+      }
+      return reply({ received: true });
+    }
+    const token = request.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1];
+    if (!token) return reply({ error: 'auth' }, 401);
+    const internal = new URL(request.url).pathname.endsWith('/reconcile');
+    if (internal) {
+      if (token !== Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN'))
+        return reply({ error: 'auth' }, 403);
+      if (!price) return reply({ processed: 0 });
+      const { error: cleanupError } = await db.rpc('cloud_beta_release_expired');
+      if (cleanupError) throw cleanupError;
+      const { data, error } = await db
+        .from('cloud_beta_subscriptions')
+        .select('*')
+        .not('customer_id', 'is', null)
+        .not('subscription_status', 'in', '(canceled,incomplete_expired)')
+        .or(
+          'reconciled_at.is.null,reconciled_at.lt.' +
+            new Date(Date.now() - 10 * 60000).toISOString(),
+        )
+        .order('reconciled_at', { nullsFirst: true })
+        .limit(5);
+      if (error) throw error;
+      const stripe = newStripe();
+      for (const row of data ?? []) {
+        const id =
+          row.subscription_id ??
+          (
+            await stripe.subscriptions.list({ customer: row.customer_id, status: 'all', limit: 10 })
+          ).data.find((s) => s.metadata.attempt === row.checkout_attempt)?.id;
+        if (id) await reconcile(stripe, db, row, id, price);
+        else {
+          const { error: writeError } = await db
+            .from('cloud_beta_subscriptions')
+            .update({ reconciled_at: new Date().toISOString() })
+            .eq('id', row.id)
+            .eq('revision', row.revision);
+          if (writeError) throw writeError;
+        }
+      }
+      return reply({ processed: data?.length ?? 0 });
+    }
+    const {
+      data: { user },
+      error: authError,
+    } = await db.auth.getUser(token);
+    if (authError || !user || user.is_anonymous) return reply({ error: 'auth' }, 401);
+    const body = (await readLimitedJsonBody(request, 2048)) as Record<string, unknown>;
+    const ws = body?.workspaceId;
+    if (typeof ws !== 'string' || !workspacePattern.test(ws))
+      return reply({ error: 'workspace' }, 400);
+    const { data: state, error } = await db.rpc('cloud_beta_workspace', {
+      p_workspace_id: ws,
+      p_actor: user.id,
+    });
+    if (error) throw error;
+    if (!state) return reply({ error: 'workspace' }, 403);
+    const enabled = Boolean(
+      price &&
+      Deno.env.get('CLOUD_BILLING_PORTAL_URL') &&
+      Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN') &&
+      Deno.env.get('STRIPE_CLOUD_PORTAL_CONFIGURATION') &&
+      Deno.env.get('STRIPE_SECRET_KEY') &&
+      Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET') &&
+      checkoutEnabled(ws, Deno.env.get('CLOUD_BILLING_WORKSPACES')),
+    );
+    if (body.action === 'status') {
+      let accountName: string | null = null;
+      if (state.paid && state.used > 0) {
+        const { data: setup, error: setupError } = await db
+          .from('marketplace_cloud_setups')
+          .select('marketplace_connections!inner(display_name)')
+          .eq('workspace_id', ws)
+          .neq('state', 'cancelled')
+          .not('cloud_subscription_id', 'is', null)
+          .limit(1)
+          .maybeSingle();
+        if (setupError) throw setupError;
+        const connection = Array.isArray(setup?.marketplace_connections)
+          ? setup.marketplace_connections[0]
+          : setup?.marketplace_connections;
+        accountName = connection?.display_name ?? null;
+      }
+      return reply({
+        accountName,
+        ...state,
+        canBook: enabled && state.owner && state.eligible && state.capacity,
+      });
+    }
+    if (!state.owner) return reply({ error: 'owner' }, 403);
+    if (body.action === 'portal') {
+      const row = await readBooking(db, ws);
+      if (!row?.customer_id) return reply({ error: 'customer' }, 409);
+      const session = await newStripe().billingPortal.sessions.create({
+        customer: row.customer_id,
+        return_url: appUrl + '/settings/cloud-subscription',
+        configuration: Deno.env.get('STRIPE_CLOUD_PORTAL_CONFIGURATION') || undefined,
+      });
+      return reply({ url: session.url });
+    }
+    if (body.action !== 'checkout') return reply({ error: 'action' }, 400);
+    if (!enabled || !state.eligible || !state.capacity) return reply({ error: 'unavailable' }, 409);
+    const { data: row, error: claimError } = await db.rpc('cloud_beta_checkout_attempt', {
+      p_workspace_id: ws,
+      p_actor: user.id,
+    });
+    if (claimError || !row) return reply({ error: 'unavailable' }, 409);
+    return reply({ url: await checkout(newStripe(), db, row, appUrl, price) });
+  } catch {
+    return reply({ error: 'billing_unavailable' }, 503);
+  }
+});

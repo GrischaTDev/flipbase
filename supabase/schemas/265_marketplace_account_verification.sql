@@ -45,7 +45,7 @@ begin
     raise exception 'Browsersitzung nicht verfügbar' using errcode = '42501';
   end if;
 
-  if not exists (select 1 from public.platform_operators where user_id = p_user_id)
+  if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id)
     or not exists (
       select 1 from public.workspace_members
       where workspace_id = p_workspace_id and user_id = p_user_id and role in ('owner', 'admin')
