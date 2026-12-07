@@ -637,6 +637,59 @@
                 verbinden".
               </p>
             }
+            @if (registration() && !store.readOnly()) {
+              <div class="grid gap-3 sm:grid-cols-2">
+                <form
+                  class="flex items-end gap-2"
+                  aria-label="Code von Vinted"
+                  novalidate
+                  [formGroup]="registrationCodeForm"
+                  (ngSubmit)="sendRegistrationCode()"
+                >
+                  <app-text-field
+                    class="min-w-0 flex-1"
+                    label="Code von Vinted"
+                    type="tel"
+                    autocomplete="one-time-code"
+                    [formControl]="registrationCodeForm.controls.code"
+                    [maxLength]="8"
+                  />
+                  <app-button
+                    type="submit"
+                    variant="primary"
+                    [disabled]="!store.canAct() || registrationCodeForm.invalid"
+                  >
+                    Code senden
+                  </app-button>
+                </form>
+                <form
+                  class="flex items-end gap-2"
+                  aria-label="Handynummer für Vinted"
+                  novalidate
+                  [formGroup]="registrationPhoneForm"
+                  (ngSubmit)="sendRegistrationPhoneNumber()"
+                >
+                  <app-text-field
+                    class="min-w-0 flex-1"
+                    label="Handynummer"
+                    type="tel"
+                    autocomplete="tel-national"
+                    [formControl]="registrationPhoneForm.controls.phoneNumber"
+                    [maxLength]="20"
+                  />
+                  <app-button
+                    type="submit"
+                    variant="primary"
+                    [disabled]="!store.canAct() || registrationPhoneForm.invalid"
+                  >
+                    Nummer senden
+                  </app-button>
+                </form>
+              </div>
+              @if (store.registrationStepStatus(); as status) {
+                <p role="status" class="text-sm text-fb-text-secondary">{{ status }}</p>
+              }
+            }
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p class="text-xs text-fb-text-secondary">

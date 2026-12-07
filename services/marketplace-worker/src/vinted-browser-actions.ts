@@ -20,6 +20,7 @@ import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { submitVintedLogin } from './vinted-browser-login.ts';
 import { submitVintedRegistration } from './vinted-browser-registration.ts';
 import { submitVintedVerificationCode } from './vinted-browser-verification.ts';
+import { submitVintedRegistrationStep } from './vinted-browser-registration-steps.ts';
 import { readVintedListingEdit, updateVintedListing } from './vinted-browser-listing-edit.ts';
 import { submitVintedListing } from './vinted-browser-listing-submit.ts';
 import { readVintedListingNewCategory } from './vinted-browser-listing-category.ts';
@@ -367,6 +368,8 @@ export function vintedBrowserActions(
     login: (credentials, authorize) => submitVintedLogin(currentPage(), credentials, authorize),
     register: (details, authorize) => submitVintedRegistration(currentPage(), details, authorize),
     verify: (code, authorize) => submitVintedVerificationCode(currentPage(), code, authorize),
+    registrationStep: (step, value, authorize) =>
+      submitVintedRegistrationStep(currentPage(), step, value, authorize),
     readListingEdit: afterSessionRenewal((itemId, accountId) =>
       readVintedListingEdit(currentPage(), itemId, accountId),
     ),

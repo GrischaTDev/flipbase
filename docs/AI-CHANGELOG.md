@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Codes und Handynummer nach der Vinted-Registrierung direkt in Flipbase eingeben
+
+Nach dem Absenden einer Registrierung verlangt Vinted zuerst einen Code aus der E-Mail und dann die Handynummer mit einem SMS-Code. Das hat der Nutzer am 07.12.2026 bei einer echten Registrierung beobachtet. Bisher ging das nur über „Text in aktives Feld senden“: zuerst ins Bild klicken, dann tippen.
+
+- **Gemessen statt geraten:** Die Felder stammen aus Vinteds öffentlich ausgelieferten Seitendateien (nur gelesen). E-Mail-Code auf `/users/verification/email_code` mit `autocomplete="one-time-code"` und Absendeknopf. SMS-Code als ein überlagertes `one-time-code`-Feld, das bei voller Länge selbst absendet. Handynummer in `input[name="number"]` (nur Ziffern), die Vorwahl wählt Vinted nach Standort.
+- **Worker:** Neuer Schritt `registration-step` (`code` oder `phone_number`). Er füllt nur, wenn auf einer `www.vinted.de`-Seite genau ein passendes Feld steht. Gibt es einen eindeutigen Absendeknopf, klickt er ihn, ohne Knopf meldet er bei der Nummer `filled`. Werte werden nie gespeichert oder protokolliert, Fehlversuche nur mit Schritt, Seitenpfad und Grund. Nichts wird automatisch wiederholt.
+- **App:** In der Registrierungs-Browseransicht stehen die Felder „Code von Vinted“ und „Handynummer“. Die Nummer wird ohne +49/0049 und ohne führende 0 übergeben.
+- **Prüfungen:** 4 neue Worker-Browserfälle mit Nachbildungen der Felder, HTTP-Test für Gültigkeit und Kontobindung, Store-, Masken- und axe-Tests.
+- **Offen:** Mit einer echten Vinted-Registrierung noch nicht durchgespielt.
+
 ## 2026-12-07 - Juna - Browseransicht lädt das Bild nach Eingaben selbst nach
 
 Beim Registrieren in der Cloud-Browseransicht zeigte das Bild nach Tippen oder Klicken oft noch den alten Stand. Man musste jedes Mal „Bild aktualisieren“ drücken. Ursache: Flipbase holte das Bild sofort nach der bestätigten Eingabe, der Cloud-Browser zeichnete die Seite aber erst kurz danach neu.

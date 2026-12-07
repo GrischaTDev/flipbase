@@ -39,6 +39,7 @@ let api: {
   login: ReturnType<typeof vi.fn>;
   register: ReturnType<typeof vi.fn>;
   verify: ReturnType<typeof vi.fn>;
+  registrationStep: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
   completeCloud: ReturnType<typeof vi.fn>;
 };
@@ -116,6 +117,7 @@ beforeEach(async () => {
     login: vi.fn().mockResolvedValue('submitted'),
     register: vi.fn().mockResolvedValue('submitted'),
     verify: vi.fn().mockResolvedValue('submitted'),
+    registrationStep: vi.fn().mockResolvedValue('submitted'),
     close: vi.fn().mockResolvedValue(undefined),
     completeCloud: vi.fn().mockResolvedValue({ state: 'completed' }),
   };
@@ -788,6 +790,33 @@ describe('Kontogebundener Browser-Testbereich', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it('trägt Registrierungscodes und Handynummer nur gültig ein und meldet das Ergebnis', async () => {
+    await store.start();
+    expect(await store.submitRegistrationStep('code', '12ab')).toBe(false);
+    expect(await store.submitRegistrationStep('phone_number', '0170')).toBe(false);
+    expect(api.registrationStep).not.toHaveBeenCalled();
+    api.frame.mockClear();
+    expect(await store.submitRegistrationStep('code', '123456')).toBe(true);
+    expect(api.registrationStep).toHaveBeenCalledWith(
+      { workspaceId: accountA.workspaceId, connectionId: accountA.connectionId },
+      id,
+      'code',
+      '123456',
+      'token-a',
+    );
+    expect(api.frame).toHaveBeenCalledOnce();
+    expect(store.registrationStepStatus()).toBe('Der Code wurde an Vinted gesendet.');
+    api.registrationStep.mockResolvedValueOnce('filled');
+    expect(await store.submitRegistrationStep('phone_number', '1701234567')).toBe(true);
+    expect(store.registrationStepStatus()).toContain('Bestätige sie im Browserbild');
+    api.registrationStep.mockResolvedValueOnce('form_unavailable');
+    expect(await store.submitRegistrationStep('code', '1234')).toBe(false);
+    expect(store.error()).toContain('kein Codefeld');
+    api.registrationStep.mockRejectedValueOnce(new Error('private provider detail'));
+    expect(await store.submitRegistrationStep('code', '1234')).toBe(false);
+    expect(store.error()).toContain('nicht sicher bestätigt');
+    expect(store.error()).not.toContain('private provider detail');
   });
   it('zeigt eine Vinted-Codeanforderung an und sendet den Code nur für die aktive Verbindung', async () => {
     api.identify.mockRejectedValueOnce(new VintedVerificationRequiredError());

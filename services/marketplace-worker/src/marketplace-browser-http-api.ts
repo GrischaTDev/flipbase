@@ -1,4 +1,8 @@
 import type { VintedRegistrationDetails } from './vinted-browser-registration.ts';
+import {
+  isVintedRegistrationStep,
+  isVintedRegistrationStepValue,
+} from './vinted-browser-registration-steps.ts';
 import type {
   ShippingLabelSale,
   SupabaseShippingLabelStore,
@@ -635,7 +639,7 @@ export class MarketplaceBrowserHttpApi {
       }
       let accounts = this.accounts;
       const setupMatch = path.match(
-        /^\/marketplace-browser\/cloud-setups\/([0-9a-f-]{36})\/(presence|read|open|complete|cancel|frame|input|login|register|verify|identify)$/i,
+        /^\/marketplace-browser\/cloud-setups\/([0-9a-f-]{36})\/(presence|read|open|complete|cancel|frame|input|login|register|registration-step|verify|identify)$/i,
       );
       if (setupMatch) {
         const setupId = setupMatch[1];
@@ -1645,7 +1649,7 @@ export class MarketplaceBrowserHttpApi {
         return;
       }
       const match = path.match(
-        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|verify|identify|close)$/i,
+        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|close)$/i,
       );
       if (!match || !uuidPattern.test(match[1] ?? '')) throw new RequestError(404);
       const sessionId = match[1]!;
@@ -1756,6 +1760,22 @@ export class MarketplaceBrowserHttpApi {
             registration.email = '';
             registration.password = '';
           }
+          return;
+        }
+        if (match[2] === 'registration-step') {
+          if (this.readOnly) throw new RequestError(403);
+          const step = body['step'];
+          const value = body['value'];
+          if (!isVintedRegistrationStep(step) || !isVintedRegistrationStepValue(step, value))
+            throw new RequestError(400);
+          body['value'] = '';
+          const status = await this.broker.run(scope, sessionId, async (browser) => {
+            if (!browser.registrationStep) throw new Error('Registrierungsschritt nicht verfügbar');
+            return browser.registrationStep(step, value, () =>
+              this.broker.run(scope, sessionId, async () => undefined),
+            );
+          });
+          json(response, 200, { status });
           return;
         }
         if (match[2] === 'verify') {

@@ -21,6 +21,7 @@ import {
   type BrowserTestInput,
   type VintedLoginCredentials,
   type VintedRegistrationDetails,
+  type VintedRegistrationStep,
   type BrowserTestScope,
   type BrowserSessionTarget,
 } from './marketplace-browser-test-api.service';
@@ -80,6 +81,12 @@ export class MarketplaceBrowserTestStore {
   private readonly registrationKey = signal<string | null>(null);
   private loginDeadline = 0;
   private readonly progressState = signal<{ key: string; message: string } | null>(null);
+  private readonly registrationStepState = signal<{ key: string; message: string } | null>(null);
+  /** Ergebnis des zuletzt gesendeten Codes oder der Handynummer nach einer Registrierung. */
+  readonly registrationStepStatus = computed(() => {
+    const state = this.registrationStepState();
+    return state?.key === this.contextKey() && !this.error() ? state.message : null;
+  });
   readonly progress = computed(() => {
     const state = this.progressState();
     return state?.key === this.contextKey() &&
@@ -704,6 +711,63 @@ export class MarketplaceBrowserTestStore {
     }
     if (this.awaitingVerification()) return;
     await this.confirmAccount(true);
+  }
+
+  /**
+   * Trägt einen Code oder die Telefonnummer, die Vinted nach einer Registrierung verlangt,
+   * in das aktuelle Vinted-Feld ein. Unklare Ergebnisse werden nie automatisch wiederholt.
+   */
+  async submitRegistrationStep(step: VintedRegistrationStep, value: string): Promise<boolean> {
+    const active = this.session();
+    const valid = step === 'code' ? /^[0-9]{4,8}$/.test(value) : /^[0-9]{5,15}$/.test(value);
+    if (!active || this.readOnly() || this.busy() || this.cloudVerified() || !valid) return false;
+    const revision = ++this.revision;
+    this.busyState.set(active.key);
+    this.errorState.set(null);
+    this.registrationStepState.set(null);
+    try {
+      const token = this.currentToken();
+      const result = await this.api.registrationStep(active.scope, active.id, step, value, token);
+      if (!this.isCurrent(active.key, revision)) return false;
+      await this.loadFrame(active.key, revision, active.scope, active.id, token).catch(
+        () => undefined,
+      );
+      this.reloadFrameAfterInput(active, revision, token);
+      if (result === 'submitted' || result === 'filled' || result === 'interaction_required') {
+        this.registrationStepState.set({
+          key: active.key,
+          message:
+            result === 'filled'
+              ? 'Die Telefonnummer ist eingetragen. Bestätige sie im Browserbild.'
+              : result === 'interaction_required'
+                ? 'Vinted braucht Deine Bestätigung im Browserbild.'
+                : step === 'code'
+                  ? 'Der Code wurde an Vinted gesendet.'
+                  : 'Die Telefonnummer wurde an Vinted gesendet.',
+        });
+        return true;
+      }
+      this.errorState.set({
+        key: active.key,
+        message:
+          result === 'form_unavailable'
+            ? step === 'code'
+              ? 'Vinted zeigt gerade kein Codefeld. Es wurde nichts gesendet.'
+              : 'Vinted zeigt gerade kein Feld für die Telefonnummer. Es wurde nichts gesendet.'
+            : 'Ob Vinted die Eingabe angenommen hat, ist unklar. Prüfe das Browserbild, bevor Du es erneut versuchst.',
+      });
+      return false;
+    } catch (error) {
+      if (this.isCurrent(active.key, revision) && !this.handleConfirmedEnd(error, active.key))
+        this.errorState.set({
+          key: active.key,
+          message:
+            'Die Eingabe ist nicht sicher bestätigt. Prüfe zuerst das Browserbild, bevor Du es erneut versuchst.',
+        });
+      return false;
+    } finally {
+      if (this.isCurrent(active.key, revision)) this.busyState.set(null);
+    }
   }
 
   async verifyCode(code: string): Promise<void> {
