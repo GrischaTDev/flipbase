@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - KI-System-Prompts für Inserat vervollständigen und optimieren nachgeschärft
+
+Bei „Als Vorlage verwenden“ und vorbefüllten Entwürfen verwarf der bisherige `details`-Pfad Titel, Beschreibung und belegte Attribute nach dem OpenAI-Aufruf und meldete fälschlich „Die KI hat keine passenden Ergänzungen gefunden“. Zudem fehlte für das Optimieren beim Relisten/Kopieren eine gezielte Variation gegen 1:1-Textduplikate bei gleichzeitigem Erhalt eigener Icon-Detailzeilen und Hashtags.
+
+- **Dedizierte System-Prompts (`supabase/functions/vinted-listing-ai/prompts.ts`):** Sauber getrennte Prompts für `complete` („Inserat mit KI vervollständigen“ – arbeitet mit Fotos und/oder Text als Anhaltspunkt) und `optimize` („Inserat mit KI optimieren“ – variiert Titel und Beschreibung leicht, behält Kerninhalte, Mängel und alle Icon-Detailzeilen bei, erhält vorhandene Verkäufer-Hashtags und ordnet sie gezielt neu an).
+- **Nachbearbeitung & Abwärtskompatibilität (`listing-copy.ts`, `listing-suggestion.ts`, `index.ts`):** Zusätzliche Emoji-Detailzeilen (z. B. `🏷️ Marke`, `📐 Maße`, `📦 Versand`) bleiben erhalten und werden nicht im Intro dupliziert; identische Titel und unveränderte Hashtag-Reihenfolgen werden im Optimierungsmodus deterministisch variiert. Credits buchen ohne Datenbankmigration weiter sauber als `details` (mit Fotos) bzw. `rewrite` (nur Text); ältere `details`/`rewrite`-Aufrufe bleiben kompatibel.
+- **Editor & Vorschau (`vinted-listing-ai`, `vinted-listing-editor`):** Kontextabhängige Wahl zwischen „Inserat mit KI vervollständigen“ (Neu-Inserat) und „Inserat mit KI optimieren“ (Relist, Vorlage, vorbefüllter Entwurf). Keine stillen Leer-Patches mehr für vorbefüllte Texte; im Vorschlagsmodal lassen sich vorgeschlagene Felder einzeln ab- und anwählen.
+- **Prüfungen:** `deno test` (11/11), `deno check` auf `prompts.ts`/`listing-copy.ts`/`listing-suggestion.ts`, neue Angular-Suite `vinted-listing-ai.component.angular.spec.ts` (2/2), aktualisierte E2E-Selektoren in `e2e/vinted-listing-drafts.spec.ts` und `e2e/vinted-listing-edge-cases.spec.ts` sowie lokaler `npm run preflight`. Live-Sichtung der Prompt-Ausgaben gegen `gpt-6-luna` erfolgt direkt nach dem Server-Rollout, da `OPENAI_API_KEY` ausschließlich serverseitig vorliegt.
+
 ## 2026-12-07 - Juna - Codes und Handynummer nach der Vinted-Registrierung direkt in Flipbase eingeben
 
 Nach dem Absenden einer Registrierung verlangt Vinted zuerst einen Code aus der E-Mail und dann die Handynummer mit einem SMS-Code. Das hat der Nutzer am 07.12.2026 bei einer echten Registrierung beobachtet. Bisher ging das nur über „Text in aktives Feld senden“: zuerst ins Bild klicken, dann tippen.

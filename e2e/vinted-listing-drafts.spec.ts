@@ -2316,7 +2316,7 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
           recent: [],
         },
       });
-    expect(body.action).toBe('details');
+    expect(body.action).toBe('complete');
     expect(body.photos[0]).toMatch(/^data:image\/jpeg;base64,/);
     requests++;
     return route.fulfill({
@@ -2335,7 +2335,7 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
   });
   await page.goto('/marketplaces/vinted/listings/new');
   const editor = page.locator('app-vinted-listing-editor');
-  const generate = editor.getByRole('button', { name: 'Details mit KI ergänzen' });
+  const generate = editor.getByRole('button', { name: 'Inserat mit KI vervollständigen' });
   await expect(generate).toBeDisabled();
   await editor
     .locator('input[type=file]')
@@ -2343,7 +2343,7 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
   await editor.getByRole('combobox', { name: 'Zielkonto für diesen Entwurf' }).click();
   await page.getByRole('option', { name: 'Testkonto A', exact: true }).click();
   await generate.click();
-  const dialog = page.getByRole('dialog', { name: 'Details mit KI ergänzen' });
+  const dialog = page.getByRole('dialog', { name: 'Inserat mit KI vervollständigen' });
   await expect(dialog.getByText('Jeansjacke')).toBeVisible();
   await expect(dialog.getByText('Kleidung > Jacken')).toBeVisible();
   await expect(dialog.getByText('M', { exact: true })).toBeVisible();

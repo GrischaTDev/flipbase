@@ -141,7 +141,11 @@ const labels = (text: string) =>
     .filter(Boolean);
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 import { VintedListingAiComponent } from '../vinted-listing-ai/vinted-listing-ai.component';
-import type { ListingAiInput, ListingAiPatch } from '../../services/vinted-listing-ai.service';
+import type {
+  ListingAiInput,
+  ListingAiMode,
+  ListingAiPatch,
+} from '../../services/vinted-listing-ai.service';
 import { VintedListingExtraFieldsComponent } from '../vinted-listing-extra-fields/vinted-listing-extra-fields.component';
 import {
   vintedListingExtraFieldErrors,
@@ -1563,12 +1567,18 @@ export class VintedListingEditorComponent {
       (category) => publishable.has(category.id) && !parents.has(category.id),
     );
   });
+  readonly listingAiMode = computed<ListingAiMode>(() => {
+    if (this.relisting() || this.copyingListing() || this.copyingSale()) return 'optimize';
+    const content = this.content();
+    return content.title.trim() && content.description.trim() ? 'optimize' : 'complete';
+  });
   readonly listingAiInput = computed<ListingAiInput | null>(() => {
     const workspaceId = this.workspaceId();
     if (!workspaceId) return null;
     return {
       workspaceId,
-      mode: this.relisting() ? 'rewrite' : 'details',
+      mode: this.listingAiMode(),
+      textOnly: this.relisting(),
       content: this.content(),
       photos: this.images(),
       photoScope: this.photoScope(),
@@ -1582,7 +1592,7 @@ export class VintedListingEditorComponent {
     const controls = this.form.controls;
     for (const field of ['title', 'description'] as const) {
       const value = patch[field];
-      if (value && (this.relisting() || !controls[field].value.trim())) {
+      if (value) {
         controls[field].markAsDirty();
         controls[field].setValue(value);
       }
