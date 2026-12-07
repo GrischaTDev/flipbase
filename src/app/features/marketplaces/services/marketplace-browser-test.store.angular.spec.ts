@@ -646,6 +646,25 @@ describe('Kontogebundener Browser-Testbereich', () => {
     expect(store.registration()).toBe(false);
     expect(store.canLogin()).toBe(false);
   });
+  it('lässt nach einem nicht ausgefüllten Formular einen neuen Versuch im selben Fenster zu', async () => {
+    const registration = {
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true,
+    } as const;
+    api.register.mockResolvedValueOnce('form_unavailable');
+    await store.register(registration);
+    expect(store.error()).toContain('Es wurde nichts an Vinted gesendet');
+    expect(store.canLogin()).toBe(true);
+    expect(api.close).not.toHaveBeenCalled();
+    api.register.mockResolvedValueOnce('submitted');
+    await store.register(registration);
+    expect(api.register).toHaveBeenCalledTimes(2);
+    expect(api.open).toHaveBeenCalledOnce();
+    expect(store.registration()).toBe(true);
+    expect(store.error()).toBeNull();
+  });
   it('öffnet auch eine erst bei der Kontoprüfung erkannte Mensch-Prüfung automatisch', async () => {
     api.identify.mockRejectedValueOnce(new VintedInteractionRequiredError());
     await store.login({ username: 'synthetic', password: 'synthetic' });

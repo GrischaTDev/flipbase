@@ -648,12 +648,13 @@ export class MarketplaceBrowserTestStore {
       await this.loadFrame(key, revision, active.scope, active.id, this.currentToken()).catch(
         () => undefined,
       );
-      this.loginNeedsClose.set(key);
+      // Ohne Absenden ist bei Vinted nichts entstanden; ein neuer Versuch bleibt im selben Fenster.
+      if (result !== 'form_unavailable') this.loginNeedsClose.set(key);
       this.errorState.set({
         key,
         message:
           result === 'form_unavailable'
-            ? 'Das Vinted-Registrierungsformular konnte nicht automatisch ausgefüllt werden. Beende den Versuch und starte die Registrierung erneut.'
+            ? 'Das Vinted-Registrierungsformular konnte nicht automatisch ausgefüllt werden. Es wurde nichts an Vinted gesendet. Gib Dein Passwort erneut ein und versuche es noch einmal.'
             : 'Die Registrierung wurde abgeschickt, aber nicht bestätigt. Prüfe das Ergebnis in der Browseransicht. Deine Angaben werden nicht automatisch erneut gesendet.',
       });
     } catch (error) {

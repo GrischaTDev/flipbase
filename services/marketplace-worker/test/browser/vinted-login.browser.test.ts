@@ -35,6 +35,31 @@ test('dismisses an initially visible cookie banner exactly once before filling t
   }
 });
 
+test('submits the login form once on an English Vinted page', async () => {
+  const browser = await chromium.launch({ headless: true });
+  const fixture = (
+    await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8')
+  ).replace('>Weiter</button>', '>Continue</button>');
+  try {
+    const page = await browser.newPage();
+    let submissions = 0;
+    await page.route('**/*', (route) => {
+      if (new URL(route.request().url()).pathname === '/member/login/email')
+        return route.fulfill({ contentType: 'text/html', body: fixture });
+      submissions++;
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Confirmed</h1>' });
+    });
+    assert.equal(
+      await submitVintedLogin(page, { username: 'synthetic', password: 'synthetic' }),
+      'submitted',
+    );
+    await page.waitForURL('https://www.vinted.de/synthetic-session');
+    assert.equal(submissions, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('waits for the form and dismisses a late cookie overlay without a screenshot or manual input', async () => {
   const browser = await chromium.launch({ headless: true });
   const fixture = await readFile(

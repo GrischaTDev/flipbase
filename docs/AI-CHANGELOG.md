@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Vinted-Registrierung und -Anmeldung auch auf englischer Vinted-Seite
+
+Beim ersten echten Registrierungsversuch zeigte der Cloud-Browser Vinted auf Englisch („Sign up with email“). Der Worker suchte den deutschen Knopf „Weiter“, brach vor dem Ausfüllen ab und die App verlangte, den ganzen Versuch neu zu starten.
+
+- **Worker:** Registrierung und Anmeldung finden den Absendeknopf jetzt sprachunabhängig als Absendeknopf des Formulars mit dem jeweiligen Namensfeld. Am 07.12.2026 auf den öffentlichen Seiten `/member/register/email` und `/member/login/email` geprüft (nur gelesen): beide Formulare haben genau einen `type="submit"`-Knopf, die Feldnamen hängen nicht von der Sprache ab.
+- **App:** Scheitert das Ausfüllen, bevor etwas abgeschickt wurde, bleibt das Fenster offen und die Registrierung lässt sich direkt erneut absenden. Nach einem abgeschickten, unbestätigten Versuch bleibt es beim Beenden.
+- **Prüfungen:** Worker-Typen, `npm test` 1033 bestanden, alle 234 Worker-Browserfälle (neu: Registrierung und Anmeldung auf englischer Seite; eine alte Login-Testseite ohne Formular an das echte Vorbild angepasst), Store-Test für den neuen Versuch im selben Fenster.
+
 ## 2026-12-07 - Juna - Frisch gekaufte Cloud-IP abwarten statt Fehler melden
 
 Nach einem bestätigten IPRoyal-Kauf meldete die Einrichtung oft „Die Cloud-IP-Verfügbarkeit konnte nicht geprüft werden“; erst ein späterer Versuch übernahm die IP. Ursache: Der Bestandsabgleich verlangte für jede bestätigte Bestellung sofort vollständige Zugangsdaten und eine antwortende IP und brach sonst insgesamt ab.
