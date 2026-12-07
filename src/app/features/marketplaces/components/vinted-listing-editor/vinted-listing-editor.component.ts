@@ -141,6 +141,8 @@ const labels = (text: string) =>
     .filter(Boolean);
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 import { VintedListingAiComponent } from '../vinted-listing-ai/vinted-listing-ai.component';
+import { VintedListingHealthCardComponent } from '../vinted-listing-health-card/vinted-listing-health-card.component';
+import { evaluateVintedListingHealth } from '../../models/vinted-listing-health';
 import type {
   ListingAiInput,
   ListingAiMode,
@@ -178,6 +180,7 @@ import {
     VintedListingFieldsDialogComponent,
     VintedListingExtraFieldsComponent,
     VintedListingAiComponent,
+    VintedListingHealthCardComponent,
     VintedListingPublicationPreviewComponent,
     VintedListingScheduleDialogComponent,
   ],
@@ -1305,6 +1308,16 @@ export class VintedListingEditorComponent {
       };
     return errors;
   });
+  readonly listingHealth = computed(() =>
+    evaluateVintedListingHealth({
+      content: this.content(),
+      photoCount: this.images().length,
+      fieldErrors: this.fieldErrors(),
+      accountIssue: this.accountIssue(),
+      schema: this.categorySchema(),
+      brandAvailable: this.brandAvailable(),
+    }),
+  );
   readonly additionalFieldErrors = computed(() =>
     Object.entries(this.visibleFieldErrors())
       .filter(

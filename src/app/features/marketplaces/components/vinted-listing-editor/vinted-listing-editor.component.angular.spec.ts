@@ -2721,3 +2721,42 @@ it('kennzeichnet gesperrte Konten in der Zielkonto-Auswahl und erlaubt beim Reli
   await settle();
   expect(f.component.canStartPublication()).toBe(true);
 });
+
+it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktualisiert den Stand live', async () => {
+  const f = setup({}, undefined, false, { render: true });
+  await settle();
+
+  const root = f.fixture!.nativeElement as HTMLElement;
+  const sidebar = root.querySelector('[sidebar]');
+  expect(sidebar).not.toBeNull();
+  const healthCard = sidebar?.querySelector('app-vinted-listing-health-card');
+  const priceCard = [...(sidebar?.querySelectorAll('app-card') ?? [])].find((card) =>
+    card.textContent?.includes('Preis und Versand'),
+  );
+  expect(healthCard).not.toBeNull();
+  expect(priceCard).toBeDefined();
+  expect(
+    healthCard && priceCard
+      ? Boolean(healthCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING)
+      : false,
+  ).toBe(true);
+  expect(healthCard?.querySelector('app-vinted-listing-ai')).not.toBeNull();
+
+  const initialScore = f.component.listingHealth().score;
+  f.component.form.controls.title.setValue('Damen Kaschmir Schal');
+  f.component.form.controls.description.setValue(
+    'Weicher Kaschmir-Schal in sehr gepflegtem Zustand, ideal für kühle Tage.\n\n#kaschmir #schal #damen #winter #accessoires',
+  );
+  f.component.form.controls.price.setValue('29,00');
+  await settle();
+
+  expect(f.component.listingHealth().score).toBeGreaterThan(initialScore);
+
+  healthCard?.querySelector<HTMLButtonElement>('[data-health-toggle]')?.click();
+  await settle();
+
+  const checklistButtons = healthCard?.querySelectorAll<HTMLButtonElement>(
+    '#vinted-listing-health-checklist button',
+  );
+  expect(checklistButtons?.length ?? 0).toBeGreaterThan(0);
+});

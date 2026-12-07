@@ -6,6 +6,15 @@ Ein neues Schal-Inserat aus „Als Vorlage verwenden“ (Auftrag 98) endete mit 
 
 Bei jedem unbestätigten Speicherversuch schreibt der Worker jetzt eine feste Zeile `marketplace_listing_save_unconfirmed` mit Auftragsnummer, Prüfschritt, Relist ja/nein, ob der Speicherknopf geklickt wurde, der Art der Speicherantwort (keine, mit/ohne Artikelnummer, abgelehnt, Serverfehler, abgebrochen) samt HTTP-Status, der Art der Zielseite (Profil, Artikel, andere) und der Zahl als ungültig markierter Formularfelder. Adressen, Texte und Kennungen werden nicht protokolliert. Weil der isolierte Browser-Container keine eigenen Logs behält, reist die Diagnose als geprüftes Zusatzfeld neben dem Ergebnis zum Worker; ältere Worker ignorieren es, das Ergebnis selbst bleibt unverändert. Ob Vinted ungültige Felder mit `aria-invalid` markiert, ist am echten Formular noch nicht belegt.
 
+## 2026-12-07 - Juna - Inserats-Check mit Fortschrittsring und KI-Block über „Preis und Versand“
+
+Im Vinted-Inserateditor gab es bislang keine kompakte Übersicht, welche Pflichtangaben und empfohlenen Verkaufsdetails noch fehlen; außerdem stand die KI-Steuerung lose oberhalb des Formulars statt thematisch gebündelt in der rechten Spalte.
+
+- **Health-Check-Modell (`vinted-listing-health.ts`):** Pure Live-Bewertung `evaluateVintedListingHealth` (0–100 %, gedeckelt auf höchstens 95 % bei offenen Pflichtangaben) mit klarer Einordnung in fehlende Pflichtangaben (rot: Zielkonto, mindestens 1 Foto, Titel, Beschreibung, Verkaufspreis, Kategorie sowie kategorieabhängig Paketgröße, Zustand, Größe), empfohlene Details (gelb/orange: mindestens 4 Fotos, Marke, Farbe, Material, ausführliche Beschreibung, Hashtags) und erledigte Punkte (grün).
+- **Kompakte Health-Check-Karte (`vinted-listing-health-card`):** Zeigt rechts einen animierten SVG-Fortschrittsring (`0–100 %`), klappt per Klick die sortierte Checkliste auf und springt beim Klick auf einen offenen Punkt über `focusPublicationField` direkt ins betroffene Formularfeld.
+- **Editor-Seitenleiste (`vinted-listing-editor`):** Platziert `<app-vinted-listing-health-card>` samt eingebetteter KI-Steuerung („Inserat mit KI vervollständigen“ / „Inserat mit KI optimieren“ + „KI-Verbrauch“) direkt über „Preis und Versand“, damit beide Aktionen sofort sichtbar bleiben.
+- **Prüfungen:** Neue Unit- und Angular-Tests (`vinted-listing-health.spec.ts` 3/3, `vinted-listing-health-card.component.angular.spec.ts` 2/2, erweiterter Integrationstest in `vinted-listing-editor.component.angular.spec.ts` 91/91) sowie lokaler `npm run preflight`.
+
 ## 2026-12-07 - Juna - KI-System-Prompts für Inserat vervollständigen und optimieren nachgeschärft
 
 Bei „Als Vorlage verwenden“ und vorbefüllten Entwürfen verwarf der bisherige `details`-Pfad Titel, Beschreibung und belegte Attribute nach dem OpenAI-Aufruf und meldete fälschlich „Die KI hat keine passenden Ergänzungen gefunden“. Zudem fehlte für das Optimieren beim Relisten/Kopieren eine gezielte Variation gegen 1:1-Textduplikate bei gleichzeitigem Erhalt eigener Icon-Detailzeilen und Hashtags.
