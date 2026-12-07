@@ -646,3 +646,11 @@
     </app-modal-shell>
   }
 }
+@if (syncModalOpen()) {
+  <app-marketplace-sync-progress
+    [progress]="accounts.syncProgress()"
+    [error]="accounts.mutationError()"
+    [reconnectLink]="syncReconnectLink()"
+    (closed)="closeSyncModal()"
+  />
+}

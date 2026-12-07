@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Kontosperre beim ersten Nachtabruf sichern und Sync-Fortschrittsmodal in der Kontenübersicht ergänzen
+
+Nach einer nächtlichen Vinted-Kontosperre (`Maike Vintage`, Sperrnachricht um 04:31 Uhr) brachen alle vier folgenden Abrufe (drei geplante Nachtläufe sowie ein manueller Abruf aus der Kontenübersicht) mit `error_code: "messages"` ab. Dadurch lief der Zeitplan in `retry_limit` („Abruf angehalten“), während `account_banned` erst nach dem Lesen der Sperrnachricht übernommen wurde. Zusätzlich öffnete „Synchronisieren“ in der Kontenübersicht bisher kein Fortschrittsmodal, sodass Fehler dort unsichtbar blieben.
+
+- **Worker (`services/marketplace-worker/src/vinted-account-import.ts`):** Ursache war die strikte Unread-Gegenprüfung (`read_by_current_user === false` / `opposite_user`) für ungelesene Gespräche, die bei Vinteds `portal_message`-Sperrnachricht außerhalb des Fehlerfangs abbrach und den gesamten Import inklusive `accountBan: { banned: true }` verwarf. Systemnachrichten (`portal_message`) mit weiterhin ungelesenem Posteingangseintrag und gesperrte Konten brechen den Abruf nicht mehr ab: Bei `isAccountBanned` bleiben `accountBan`, Profil, Postfach und Geldbeutel auch bei gestörter Unread-Gegenprüfung erhalten (weitere ungelesene Chats werden dann in diesem Lauf nicht angefasst).
+- **Kontenübersicht (`vinted-account-grid`):** Beim Klick auf „Synchronisieren“ an einem Cloud-Konto öffnet sich nun dasselbe `<app-marketplace-sync-progress>`-Modal wie im geöffneten Konto, schließt bei fehler- und warnungsfreiem Abschluss nach 1,5 Sekunden automatisch und bleibt bei Fehlern oder Teilwarnungen bis zum Schließen offen.
+- **Prüfungen:** `services/marketplace-worker` (`npm run typecheck`, `npm run build`, `npm test` inklusive 3 neuer Fälle in `vinted-account-import.test.ts`), `vinted-account-grid.component.angular.spec.ts` (29/29 inkl. 2 neuer Fälle für das Sync-Modal) sowie lokaler `npm run preflight`.
+
 ## 2026-12-07 - Juna - Neues Vinted-Konto auch direkt im Browser registrieren
 
 Bei einem Registrierungsversuch über die neue Cloud-IP zeigte Vinted „Your session has been blocked … unusual or automated activity“. Je IP einmal die Vinted-Startseite abzurufen (nur gelesen) brachte bei allen vier IPs die volle Seite. Die neue IP läuft aber über das Netz „NTT America“, die funktionierenden über Telekom und 1&1. Um zu prüfen, ob die Sperre an der IP oder am automatischen Ausfüllen liegt, soll man sich auch selbst registrieren können.
