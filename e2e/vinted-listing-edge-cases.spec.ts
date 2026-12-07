@@ -3841,7 +3841,7 @@ test('übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlich
   let calls = 0;
   await page.route('**/functions/v1/vinted-listing-ai', (route) => {
     const body = route.request().postDataJSON();
-    expect(body.action).toBe('rewrite');
+    expect(body.action).toBe('optimize');
     expect(body.photos).toEqual([]);
     expect(body.facts.description).toBe(description);
     calls++;
@@ -3862,10 +3862,10 @@ test('übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlich
   await page.goto('/marketplaces/vinted/listings');
   await runListingAction(page, title, relistAction(title));
   const editor = page.locator('app-vinted-listing-editor');
-  const action = editor.getByRole('button', { name: 'Titel und Beschreibung mit KI anpassen' });
+  const action = editor.getByRole('button', { name: 'Inserat mit KI optimieren' });
   expect(calls).toBe(0);
   await action.click();
-  const preview = page.getByRole('dialog', { name: 'Titel und Beschreibung mit KI anpassen' });
+  const preview = page.getByRole('dialog', { name: 'Inserat mit KI optimieren' });
   await expect(preview.getByText('Getragene Jacke')).toBeVisible();
   await expect(
     editor.getByRole('textbox', { name: 'Titel', exact: true, includeHidden: true }),

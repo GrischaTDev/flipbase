@@ -247,3 +247,102 @@ Deno.test('Kosten unterscheiden Bild und Text sowie unbekannte Messwerte', () =>
   assertEquals(estimateListingCost(true, { input_tokens: 100, output_tokens: 100 }), null);
   assertEquals(estimateListingCost(false, undefined), null);
 });
+
+Deno.test(
+  'Optimieren erhält zusätzliche Icon-Detailzeilen, ordnet bestehende Verkäufer-Hashtags neu an und variiert identische Titel',
+  () => {
+    const existingTags = golfCopy.hashtags
+      .slice(0, 6)
+      .map((t) => (t.startsWith('#') ? t : `#${t.replace(/\s+/gu, '')}`));
+    const sourceDescription = [
+      'Toller Vintage Pullover aus Wolle.',
+      '📏 Größe: S · Etikett XL, fällt wie S aus',
+      '🎨 Farbe: Beige',
+      '🧵 Material: 70 % Wolle',
+      '✨ Zustand: Gut',
+      '🏷️ Marke: Nike Golf',
+      '📐 Maße: Achsel zu Achsel 54 cm, Länge 68 cm',
+      existingTags.join(' '),
+    ].join('\n');
+    const input = readSuggestionInput({
+      action: 'optimize',
+      facts: {
+        ...golfFacts,
+        title: 'Nike Wollpullover Herren Beige S Golf Vintage',
+        description: sourceDescription,
+      },
+      photos: [],
+    });
+    assertEquals(input.creditOperation, 'rewrite');
+    const req = listingSuggestionRequest(input);
+    assertEquals(req.instructions.includes('AUFGABE – INSERAT OPTIMIEREN'), true);
+    const suggestion = parseSuggestionResult(
+      providerResult({
+        ...golfCopy,
+        intro: `${golfCopy.intro}\n🏷️ Marke: Nike Golf`,
+      }),
+      input,
+    );
+    // Identischer Titel wird gezielt variiert, behält aber Marke, Artikelart und Größe.
+    assertEquals(
+      suggestion.title.toLowerCase() !== 'nike wollpullover herren beige s golf vintage',
+      true,
+    );
+    assertEquals(suggestion.title.includes('Nike'), true);
+    assertEquals(suggestion.title.includes('Wollpullover'), true);
+    assertEquals(suggestion.title.length <= 100, true);
+    // Zusätzliche Nutzer-Icon-Zeilen bleiben im Detailblock erhalten und werden im Intro nicht dupliziert.
+    const [intro, details, footer] = suggestion.description.split('\n\n');
+    assertEquals(intro.includes('🏷️ Marke:'), false);
+    assertEquals(details.includes('🏷️ Marke: Nike Golf'), true);
+    assertEquals(details.includes('📐 Maße: Achsel zu Achsel 54 cm, Länge 68 cm'), true);
+    // Alle ursprünglichen Verkäufer-Hashtags bleiben erhalten, stehen aber in neuer Reihenfolge.
+    const resultTags = footer.split(' ');
+    const lowerResult = resultTags.map((tag) => tag.toLowerCase());
+    const uniqueSource = [...new Set(existingTags.map((tag) => tag.toLowerCase()))];
+    for (const tag of uniqueSource) assertEquals(lowerResult.includes(tag), true);
+    const sourcePositions = lowerResult.filter((tag) => uniqueSource.includes(tag));
+    assertEquals(
+      sourcePositions.every((tag, index) => tag === uniqueSource[index]),
+      false,
+    );
+  },
+);
+
+Deno.test(
+  'complete und optimize akzeptieren Foto und/oder Text und ordnen Credits sauber zu',
+  () => {
+    const textOnlyComplete = readSuggestionInput({
+      action: 'complete',
+      facts: { ...facts, title: 'Burberry Kaschmirschal', description: '' },
+      photos: [],
+    });
+    assertEquals(textOnlyComplete.creditOperation, 'rewrite');
+    assertEquals(
+      listingSuggestionRequest(textOnlyComplete).instructions.includes(
+        'AUFGABE – INSERAT VERVOLLSTÄNDIGEN',
+      ),
+      true,
+    );
+
+    const photoOptimize = readSuggestionInput({
+      action: 'optimize',
+      facts: { ...golfFacts, material: '' },
+      photos: [photo],
+    });
+    assertEquals(photoOptimize.creditOperation, 'details');
+    assertEquals(photoOptimize.images.length, 1);
+    const suggestion = parseSuggestionResult(providerResult(golfCopy), photoOptimize);
+    assertEquals(suggestion.material, 'Wolle');
+
+    for (const action of ['complete', 'optimize']) {
+      assertThrows(() =>
+        readSuggestionInput({
+          action,
+          facts: { ...facts, title: '', description: '' },
+          photos: [],
+        }),
+      );
+    }
+  },
+);
