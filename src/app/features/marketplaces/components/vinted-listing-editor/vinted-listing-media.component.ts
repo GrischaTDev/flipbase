@@ -13,23 +13,25 @@ import { vintedDraftImageError } from '../../services/vinted-listing-image.servi
 })
 export class VintedListingMediaComponent {
   readonly images = input<readonly ListingImageDraft[]>([]);
+  readonly previewOverrides = input<Readonly<Record<string, string>>>({});
   readonly disabled = input(false);
   readonly readCropFile = input<((image: ListingImageDraft) => Promise<File>) | null>(null);
   readonly imagesChange = output<readonly ListingImageDraft[]>();
   readonly editingChange = output<boolean>();
   readonly validateFile = vintedDraftImageError;
-  readonly media = computed<readonly ProductImageDraft[]>(() =>
-    this.images().map((image) => ({
+  readonly media = computed<readonly ProductImageDraft[]>(() => {
+    const overrides = this.previewOverrides();
+    return this.images().map((image) => ({
       key: image.key,
       media: null,
       file: image.file,
       originalFile: image.originalFile,
       originalPreviewUrl: image.originalPreviewUrl,
       crop: image.crop,
-      previewUrl: image.previewUrl,
+      previewUrl: overrides[image.key] || image.previewUrl,
       fileName: image.fileName,
-    })),
-  );
+    }));
+  });
   readonly cropFileReader = computed(() => {
     const read = this.readCropFile();
     return read
@@ -52,6 +54,10 @@ export class VintedListingMediaComponent {
                 lastModified: image.file.lastModified,
               })
             : image.file;
+        const keepOriginalPreview =
+          previous &&
+          this.previewOverrides()[image.key] === image.previewUrl &&
+          image.file === previous.file;
         return {
           key: image.key,
           originalFile: image.originalFile,
@@ -59,7 +65,7 @@ export class VintedListingMediaComponent {
           crop: image.crop,
           file,
           fileName,
-          previewUrl: image.previewUrl,
+          previewUrl: keepOriginalPreview ? previous.previewUrl : image.previewUrl,
           storagePath: file ? null : (previous?.storagePath ?? null),
         };
       }),

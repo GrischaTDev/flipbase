@@ -7,10 +7,11 @@ import {
 } from './vinted-workspace-navigation';
 
 describe('Vinted-Bereichsgrenzen', () => {
-  it('ordnet Konten und Einstellungen vor den fachlichen Gruppen', () => {
-    expect(VINTED_WORKSPACE_NAVIGATION.slice(0, 2).map((item) => item.label)).toEqual([
+  it('ordnet Konten, Einstellungen und Mediathek vor den fachlichen Gruppen', () => {
+    expect(VINTED_WORKSPACE_NAVIGATION.slice(0, 3).map((item) => item.label)).toEqual([
       'Konten',
       'Einstellungen',
+      'Mediathek',
     ]);
     expect(VINTED_WORKSPACE_NAVIGATION_GROUPS.map((group) => group.label)).toEqual([
       'Konto',
@@ -36,7 +37,7 @@ describe('Vinted-Bereichsgrenzen', () => {
       'handshake',
       'messageCircle',
     ]);
-    expect(VINTED_WORKSPACE_NAVIGATION.slice(2)).toEqual(
+    expect(VINTED_WORKSPACE_NAVIGATION.slice(3)).toEqual(
       VINTED_WORKSPACE_NAVIGATION_GROUPS.flatMap((group) => group.items),
     );
   });

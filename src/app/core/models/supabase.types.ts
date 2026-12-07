@@ -3447,6 +3447,56 @@ export type Database = {
           },
         ]
       }
+      vinted_media_library: {
+        Row: {
+          byte_size: number
+          created_at: string
+          created_by: string
+          height: number | null
+          id: string
+          label: string
+          mime_type: string
+          source: string
+          storage_path: string
+          width: number | null
+          workspace_id: string
+        }
+        Insert: {
+          byte_size: number
+          created_at?: string
+          created_by?: string
+          height?: number | null
+          id?: string
+          label?: string
+          mime_type: string
+          source: string
+          storage_path: string
+          width?: number | null
+          workspace_id: string
+        }
+        Update: {
+          byte_size?: number
+          created_at?: string
+          created_by?: string
+          height?: number | null
+          id?: string
+          label?: string
+          mime_type?: string
+          source?: string
+          storage_path?: string
+          width?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_media_library_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       listing_images: {
         Row: {
           created_at: string
@@ -12436,6 +12486,7 @@ export type Database = {
       }
       list_size_references: { Args: { p_admin?: boolean }; Returns: Json }
       listing_ai_month_usage: { Args: never; Returns: Json }
+      vinted_media_library_usage: { Args: { p_workspace_id: string }; Returns: Json }
       lock_sniper_feed_changes: { Args: never; Returns: undefined }
       lock_workspace_shop: {
         Args: { p_workspace_id: string }
