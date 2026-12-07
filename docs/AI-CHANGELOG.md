@@ -9,6 +9,16 @@ Bei „Als Vorlage verwenden“ und vorbefüllten Entwürfen verwarf der bisheri
 - **Editor & Vorschau (`vinted-listing-ai`, `vinted-listing-editor`):** Kontextabhängige Wahl zwischen „Inserat mit KI vervollständigen“ (Neu-Inserat) und „Inserat mit KI optimieren“ (Relist, Vorlage, vorbefüllter Entwurf). Keine stillen Leer-Patches mehr für vorbefüllte Texte; im Vorschlagsmodal lassen sich vorgeschlagene Felder einzeln ab- und anwählen.
 - **Prüfungen:** `deno test` (11/11), `deno check` auf `prompts.ts`/`listing-copy.ts`/`listing-suggestion.ts`, neue Angular-Suite `vinted-listing-ai.component.angular.spec.ts` (2/2), aktualisierte E2E-Selektoren in `e2e/vinted-listing-drafts.spec.ts` und `e2e/vinted-listing-edge-cases.spec.ts` sowie lokaler `npm run preflight`. Live-Sichtung der Prompt-Ausgaben gegen `gpt-6-luna` erfolgt direkt nach dem Server-Rollout, da `OPENAI_API_KEY` ausschließlich serverseitig vorliegt.
 
+## 2026-12-07 - Juna - Cloud-Browser läuft auf Deutsch
+
+Im Cloud-Browser zeigte Vinted die Seiten auf Englisch, obwohl die IP in Deutschland liegt. Ursache: Chrome unter Linux ignoriert den Startschalter `--lang=de-DE` und nimmt die Sprache aus der Systemumgebung, und dort war keine gesetzt. Die bestehenden Profile auf dem Server haben deshalb „en-US, en“ als Sprachliste gespeichert, und Chrome schickt das bei jedem Seitenaufruf an Vinted.
+
+- **Sitzungsabbild:** `LANG=de_DE.UTF-8` und `LANGUAGE=de_DE:de` gesetzt, im Abbild und beim Start der Sitzung. Neue Profile starten damit auf Deutsch.
+- **Chrome-Richtlinie:** `ForcedLanguages` mit „de-DE, de, en-US, en“ unter `/etc/opt/chrome/policies/managed/`. Laut Chromium-Richtliniendefinition gilt sie auch unter Linux (seit Chrome 91) und je Profil. Damit senden auch schon angelegte Profile Deutsch als bevorzugte Sprache.
+- **Vorab gemessen:** Wegwerf-Container ohne Netzwerk aus dem aktuellen Sitzungsabbild auf dem Server. `navigator.languages` ergab ohne Änderung `en-US|en`, mit Umgebung, mit Richtlinie und mit beidem jeweils `de-DE|de|en-US|en`.
+- **Prüfungen:** Neuer Test in `chrome-session-config.test.ts` sichert beide Einstellungen im Dockerfile ab, Worker-Typprüfung, Preflight.
+- **Offen:** Wirkt erst nach Bau und Auslieferung des neuen Sitzungsabbilds. Die Bildprüfung des Abbilds läuft nur in der GitHub-CI.
+
 ## 2026-12-07 - Juna - Codes und Handynummer nach der Vinted-Registrierung direkt in Flipbase eingeben
 
 Nach dem Absenden einer Registrierung verlangt Vinted zuerst einen Code aus der E-Mail und dann die Handynummer mit einem SMS-Code. Das hat der Nutzer am 07.12.2026 bei einer echten Registrierung beobachtet. Bisher ging das nur über „Text in aktives Feld senden“: zuerst ins Bild klicken, dann tippen.

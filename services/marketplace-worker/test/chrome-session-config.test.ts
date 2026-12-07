@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { parseChromeSessionConfiguration } from '../runtime/chrome-session-config.ts';
 
@@ -49,4 +50,18 @@ test('rejects unknown settings, invalid dimensions, headless mode and unsafe pro
     { ...configuration, proxy: { server: 'http://196.44.122.35:12323', password: 123 } },
   ])
     assert.throws(() => parseChromeSessionConfiguration(invalid));
+});
+
+test('keeps the cloud Chrome in German for new and existing profiles', async () => {
+  const dockerfile = await readFile(
+    new URL('../Dockerfile.chromium-session', import.meta.url),
+    'utf8',
+  );
+  // Linux-Chrome ignoriert --lang; die Oberfläche folgt LANG/LANGUAGE.
+  assert.match(dockerfile, /^ENV .* LANG=de_DE\.UTF-8 LANGUAGE=de_DE:de$/mu);
+  // Bestehende Profile behalten sonst ihre gespeicherte englische Sprachliste.
+  assert.match(
+    dockerfile,
+    /'\{"ForcedLanguages":\["de-DE","de","en-US","en"\]\}' > \/etc\/opt\/chrome\/policies\/managed\/flipbase-languages\.json/u,
+  );
 });

@@ -137,6 +137,8 @@ async function startup(): Promise<void> {
   process.env.DISPLAY = ':99';
   process.env.HOME = '/home/node';
   process.env.TZ = 'Europe/Berlin';
+  process.env.LANG = 'de_DE.UTF-8';
+  process.env.LANGUAGE = 'de_DE:de';
   if (settings.proxy) {
     await markStartupStep('proxy');
     proxy = createProxyForwarder(settings.proxy);
