@@ -844,6 +844,44 @@ it('liefert beim Neuladen die Vorlage aus dem gespeicherten Inserat ohne Anbiete
   expect(f.component.images()[0].previewUrl).toBe(entry.imageUrl);
 });
 
+it('übernimmt bei bestätigter Bilderliste ohne eigenen Originalsatz beide Anbieterfotos', async () => {
+  const entry = {
+    ...localRelisting().entry,
+    listingPhotosEdited: true,
+    imageUrls: ['https://images1.vinted.net/first.jpg', 'https://images2.vinted.net/second.jpg'],
+    listingContent: listingCurrentContentFixture().content,
+  };
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
+  await settle();
+  expect(f.component.images().map((image) => image.previewUrl)).toEqual(entry.imageUrls);
+  expect(f.component.categorySchema()).not.toBeNull();
+  expect(
+    f.component.listingHealth().items.find((item) => item.id === 'photos-required'),
+  ).toMatchObject({
+    severity: 'done',
+    detail: '2 Fotos hinzugefügt.',
+  });
+  await f.component.readTemplatePhoto(f.component.images()[1]);
+  expect(f.photoSources.read).toHaveBeenCalledWith(entry.imageUrls[1], {
+    workspaceId: entry.workspaceId,
+    connectionId: entry.connectionId,
+    entryId: entry.id,
+  });
+});
+
+it('behält bei einem Lesefehler für bekannte Originale die Anbieterbilder aus der Vorlage heraus', async () => {
+  const entry = { ...localRelisting().entry, listingPhotosEdited: true };
+  const f = setup(templateQuery(entry), undefined, false, { storedListing: entry });
+  vi.mocked(TestBed.inject(VintedListingOriginalPhotoService).readSource).mockRejectedValueOnce(
+    new Error('Speicher nicht erreichbar'),
+  );
+  await settle();
+  expect(f.component.images()).toEqual([]);
+  expect(f.component.preparingTemplatePhotos()).toBe(false);
+});
+
 it('zeigt den Text sofort und übernimmt nachgeladene Originale bei bearbeiteten Bildern', async () => {
   const entry = { ...localRelisting().entry, listingPhotosEdited: true };
   const f = setup(templateQuery(entry), undefined, false, {
@@ -876,6 +914,33 @@ it('zeigt den Text sofort und übernimmt nachgeladene Originale bei bearbeiteten
   expect(f.component.form.controls.title.value).toBe('Mein neuer Titel');
   expect(f.component.images()[0]).toMatchObject({ fileName: 'Kamera.jpg', storagePath: null });
   expect(f.photoSources.read).not.toHaveBeenCalled();
+});
+
+it('erneuert signierte Originalfotos aus dem Kleiderschrank beim Öffnen der Vorlage', async () => {
+  const entry = {
+    ...localRelisting().entry,
+    providerImageUrls: ['https://images1.vinted.net/source.jpg'],
+    imageUrls: ['https://storage.example.test/expired.jpg'],
+  };
+  const f = setup(templateQuery(entry), undefined, false, {
+    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  });
+  vi.mocked(TestBed.inject(VintedListingOriginalPhotoService).readSource).mockResolvedValueOnce(
+    draft,
+  );
+  vi.mocked(f.imageApi.previews).mockResolvedValueOnce([
+    {
+      key: '1',
+      storagePath: 'original.jpg',
+      previewUrl: 'https://storage.example.test/fresh.jpg',
+      fileName: 'Kamera.jpg',
+      file: null,
+    },
+  ]);
+  await settle();
+  expect(f.component.images().map((image) => image.previewUrl)).toEqual([
+    'https://storage.example.test/fresh.jpg',
+  ]);
 });
 
 it('ergänzt aus einem gespeicherten Originalentwurf fehlende Details der ersten Lesekopie', async () => {
@@ -2694,7 +2759,7 @@ it('sperrt Formularelemente ohne Wertverlust oder zusätzliche Inhaltsänderung'
 });
 
 it('kennzeichnet gesperrte Konten in der Zielkonto-Auswahl und erlaubt beim Relisten den Wechsel auf ein aktives Konto', async () => {
-  const f = setup();
+  const f = setup({}, undefined, false, { render: true });
   const connections = f.connections();
   const banned = { ...connections[0], accountBanned: true };
   const active = {
@@ -2708,15 +2773,22 @@ it('kennzeichnet gesperrte Konten in der Zielkonto-Auswahl und erlaubt beim Reli
   await settle();
   expect(f.component.accountOptions()).toContainEqual({
     value: banned.connectionId,
-    label: `${banned.displayName} (Konto gesperrt)`,
+    label: banned.displayName,
+    badge: { text: 'Konto gesperrt', tone: 'critical' },
   });
   expect(f.component.relistAccountOptions()).toContainEqual({
     value: banned.connectionId,
-    label: `${banned.displayName} (Konto gesperrt)`,
+    label: banned.displayName,
+    badge: { text: 'Konto gesperrt', tone: 'critical' },
   });
   f.component.form.controls.connectionId.setValue(banned.connectionId);
   await settle();
   expect(f.component.canStartPublication()).toBe(false);
+  f.fixture!.detectChanges();
+  const root = f.fixture!.nativeElement as HTMLElement;
+  const trigger = root.querySelector<HTMLButtonElement>('#vinted-draft-account')!;
+  expect(trigger.querySelector('app-badge')?.textContent?.trim()).toBe('Konto gesperrt');
+  expect(root.querySelector('#vinted-draft-account-error')).toBeNull();
   f.component.form.controls.connectionId.setValue(active.connectionId);
   await settle();
   expect(f.component.canStartPublication()).toBe(true);

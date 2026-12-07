@@ -17,6 +17,7 @@ beforeAll(async () => {
   const queue = ɵclearResolutionOfComponentResourcesQueue();
   ɵrestoreComponentResolutionQueue(queue);
   const sharedPaths = new Map([
+    ['BadgeComponent', 'src/app/shared/components/badge/badge.component.ts'],
     ['ButtonComponent', 'src/app/shared/components/button/button.component.ts'],
     ['FormFieldComponent', 'src/app/shared/components/form-field/form-field.component.ts'],
   ]);
