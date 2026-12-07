@@ -189,3 +189,36 @@ test('every write requires a request UUID and advertises its side effect', () =>
     assert.equal(tool.annotations.destructiveHint, true);
   }
 });
+
+test('read_vinted_sync_status is read-only for owner/admin and validates optional limit', async () => {
+  const { send, calls } = fixture('read', 'owner');
+  const invalid = await (
+    await send('tools/call', {
+      name: 'read_vinted_sync_status',
+      arguments: { connection_id: requestId, limit: -1 },
+    })
+  ).json();
+  assert.equal(invalid.error.code, -32602);
+  assert.equal(calls.length, 0);
+
+  const valid = await (
+    await send('tools/call', {
+      name: 'read_vinted_sync_status',
+      arguments: { connection_id: requestId, limit: 10 },
+    })
+  ).json();
+  assert.equal(valid.result.isError, undefined);
+  assert.deepEqual(calls, [
+    {
+      token: 'valid',
+      action: 'read_vinted_sync_status',
+      input: { connection_id: requestId, limit: 10 },
+      id: null,
+    },
+  ]);
+
+  const memberCatalog = await (await fixture('read', 'member').send('tools/list')).json();
+  assert.ok(
+    !memberCatalog.result.tools.some((t: { name: string }) => t.name === 'read_vinted_sync_status'),
+  );
+});

@@ -8,6 +8,13 @@ Bei einem Registrierungsversuch über die neue Cloud-IP zeigte Vinted „Your se
 - **IPRoyal (nur gelesen):** Für „ISP Dedicated“ in Deutschland lassen sich Städte wählen, lieferbar ist derzeit aber nur Frankfurt. Den Netzbetreiber kann man über die Schnittstelle nicht wählen. Die Kaufauswahl bleibt deshalb unverändert.
 - **Prüfungen:** Angular-Tests der Browser-Anmeldemaske (29 bestanden, neu: Auswahl „Direkt im Browser“ bei der Registrierung).
 
+## 2026-12-07 - Juna - Lesendes MCP-Werkzeug für Vinted-Synchronisations- und Sperrstatus
+
+Über die bestehende MCP-Anbindung ließen sich bisher nur gespeicherte Kontodaten (`read_vinted_entries`), Entwürfe und Inserataufträge abrufen, jedoch weder der Synchronisationszeitplan (`paused_reason`, Fehlerzähler), noch bereichsbezogene Quellenstände oder die letzten Abrufläufe (`stage`, `error_code`, `source_results`). Bei Störungen (z. B. angehaltenen Nachtabrufen nach einer Kontosperre) fehlte dadurch die direkte Diagnose.
+
+- **MCP & SQL:** Neues rein lesendes Werkzeug `read_vinted_sync_status` in `supabase/functions/ai-connection/tools.ts` und `public.ai_connection_call` (`supabase/schemas/580_ai_connections.sql`, Migration `20261207082000_ai_connection_vinted_sync_status.sql`). Liefert für ein ausdrücklich freigegebenes Vinted-Konto den Kontostand inklusive Sperrstatus, den Abrufzeitplan, die Quellenstände je Bereich sowie – nur für Cloud-Berechtigte entsprechend der bestehenden RLS-Grenze – die letzten Abrufläufe (1..50, Standard 20) ohne interne Worker-/Sitzungskennungen oder Betreibergeheimnisse.
+- **Prüfungen:** `node --test supabase/functions/ai-connection/handler.test.ts` (11/11 bestanden, inkl. neuem Test für Nur-lesen-Verhalten, Rollenbegrenzung und `limit`-Validierung), neue pgTAP-Prüfung in `supabase/tests/ai_connections.test.sql` (Kontofreigabe, interne Feldausschlüsse, Betreiber- und Rollengrenzen) sowie lokaler `npm run preflight`. Datenbank-pgTAP und Edge-Deployment-Prüfung laufen regulär in der CI.
+
 ## 2026-12-07 - Juna - Vinted-Registrierung und -Anmeldung auch auf englischer Vinted-Seite
 
 Beim ersten echten Registrierungsversuch zeigte der Cloud-Browser Vinted auf Englisch („Sign up with email“). Der Worker suchte den deutschen Knopf „Weiter“, brach vor dem Ausfüllen ab und die App verlangte, den ganzen Versuch neu zu starten.
