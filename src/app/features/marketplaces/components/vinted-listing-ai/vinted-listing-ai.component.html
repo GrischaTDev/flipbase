@@ -62,8 +62,13 @@
       }
       @if (usage(); as balance) {
         <p>
-          <strong>{{ balance.used }} von {{ balance.limit }} Credits</strong> in diesem
-          Kalendermonat (UTC)
+          @if (balance.unlimited) {
+            <strong>{{ balance.used }} Credits</strong> in diesem Kalendermonat (UTC) · Ohne
+            Monatslimit
+          } @else {
+            <strong>{{ balance.used }} von {{ balance.limit }} Credits</strong> in diesem
+            Kalendermonat (UTC)
+          }
         </p>
         <p>
           Erfasste Kostenschätzung {{ balance.estimatedUsd | currency: 'USD' : 'symbol' : '1.2-6' }}
