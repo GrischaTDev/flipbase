@@ -64,6 +64,10 @@ import {
 } from './vinted-browser-reader.ts';
 import { parseVintedListingPhotoArrangement } from './vinted-browser-listing-photo-order.ts';
 import {
+  isVintedRegistrationStep,
+  isVintedRegistrationStepValue,
+} from './vinted-browser-registration-steps.ts';
+import {
   parseVintedShippingCarrier,
   parseVintedShippingLabelResult,
 } from './vinted-shipping-label-contracts.ts';
@@ -253,6 +257,7 @@ export async function executeBrowserAction(
     login: [1],
     register: [1],
     verify: [1],
+    registrationStep: [2],
     readListingEdit: [2],
     readListingPresence: [2],
     readListingCategory: [3, 4],
@@ -580,6 +585,13 @@ export async function executeBrowserAction(
     }
     case 'verify':
       return required(browser.verify)(text(argumentsList[0], 8), authorize);
+    case 'registrationStep': {
+      const step = argumentsList[0];
+      const value = text(argumentsList[1], 16);
+      if (!isVintedRegistrationStep(step) || !isVintedRegistrationStepValue(step, value))
+        throw new Error('Ungültiger Registrierungsschritt');
+      return required(browser.registrationStep)(step, value, authorize);
+    }
     case 'readListingEdit':
       return required(browser.readListingEdit)(
         identifier(argumentsList[0]),
@@ -1191,6 +1203,10 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       (await run('verify', [code], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['verify']>>
       >,
+    registrationStep: async (step, value, authorize) =>
+      (await run('registrationStep', [step, value], authorize)) as Awaited<
+        ReturnType<NonNullable<BrowserInfo['registrationStep']>>
+      >,
     readListingEdit: async (itemId, accountId) =>
       (await run('readListingEdit', [itemId, accountId])) as Awaited<
         ReturnType<NonNullable<BrowserInfo['readListingEdit']>>
@@ -1427,7 +1443,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
       identifier(value['externalId']),
     );
   }
-  if (name === 'login' || name === 'verify' || name === 'register') {
+  if (name === 'login' || name === 'verify' || name === 'register' || name === 'registrationStep') {
     const result = text(input, 32);
     if (
       ![
@@ -1436,6 +1452,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
         'form_unavailable',
         'submission_unconfirmed',
         ...(name === 'login' ? ['verification_required'] : []),
+        ...(name === 'registrationStep' ? ['filled'] : []),
       ].includes(result)
     )
       throw new Error('Ungültiges Anmeldeergebnis');

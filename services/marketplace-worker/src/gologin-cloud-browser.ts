@@ -13,6 +13,10 @@ import type {
   VintedRegistrationResult,
 } from './vinted-browser-registration.ts';
 import { type VintedVerificationResult } from './vinted-browser-verification.ts';
+import type {
+  VintedRegistrationStep,
+  VintedRegistrationStepResult,
+} from './vinted-browser-registration-steps.ts';
 import {
   type VintedListingEditFields,
   type VintedEditResult,
@@ -127,6 +131,12 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     authorize: () => Promise<void>,
   ): Promise<VintedRegistrationResult>;
   verify?(code: string, authorize: () => Promise<void>): Promise<VintedVerificationResult>;
+  /** Code oder Telefonnummer, die Vinted nach einer Registrierung verlangt. */
+  registrationStep?(
+    step: VintedRegistrationStep,
+    value: string,
+    authorize: () => Promise<void>,
+  ): Promise<VintedRegistrationStepResult>;
   readListingEdit?(itemId: string, accountId: string): Promise<VintedListingEditFields>;
   readListingPresence?(
     accountId: string,

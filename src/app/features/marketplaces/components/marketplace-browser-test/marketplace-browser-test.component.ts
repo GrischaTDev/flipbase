@@ -147,6 +147,18 @@ export class MarketplaceBrowserTestComponent {
     }),
   });
   readonly manualTextInput = new FormControl('', { nonNullable: true });
+  readonly registrationCodeForm = new FormGroup({
+    code: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^\s*[0-9]{4,8}\s*$/)],
+    }),
+  });
+  readonly registrationPhoneForm = new FormGroup({
+    phoneNumber: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^[0-9+()\s/-]{5,20}$/)],
+    }),
+  });
   readonly loginForm = new FormGroup({
     username: new FormControl('', {
       nonNullable: true,
@@ -185,6 +197,8 @@ export class MarketplaceBrowserTestComponent {
       this.registrationForm.reset();
       this.code.reset();
       this.manualTextInput.reset();
+      this.registrationCodeForm.reset();
+      this.registrationPhoneForm.reset();
     });
     effect(() => {
       const connectionId = this.store.connection()?.connectionId;
@@ -196,6 +210,8 @@ export class MarketplaceBrowserTestComponent {
       this.registrationSubmitted.set(false);
       this.code.reset();
       this.manualTextInput.reset();
+      this.registrationCodeForm.reset();
+      this.registrationPhoneForm.reset();
       this.reconnectRequested.set(
         this.reconnectOnOpen() && this.store.connection()?.status === 'connected',
       );
@@ -447,6 +463,20 @@ export class MarketplaceBrowserTestComponent {
     if (await this.store.finishWalletPayout()) this.walletPayoutFinished.emit();
   }
 
+  async sendRegistrationCode(): Promise<void> {
+    if (this.registrationCodeForm.invalid) return;
+    const code = this.registrationCodeForm.controls.code.value.trim();
+    if (await this.store.submitRegistrationStep('code', code)) this.registrationCodeForm.reset();
+  }
+
+  async sendRegistrationPhoneNumber(): Promise<void> {
+    if (this.registrationPhoneForm.invalid) return;
+    const phoneNumber = nationalPhoneNumber(this.registrationPhoneForm.controls.phoneNumber.value);
+    if (!phoneNumber) return;
+    if (await this.store.submitRegistrationStep('phone_number', phoneNumber))
+      this.registrationPhoneForm.reset();
+  }
+
   async openManualBrowser(): Promise<void> {
     this.activeTab.set('browser');
     this.loginForm.reset();
@@ -454,4 +484,17 @@ export class MarketplaceBrowserTestComponent {
     this.manualTextInput.reset();
     await this.store.startManualLogin();
   }
+}
+
+/**
+ * Vinted wählt die deutsche Vorwahl selbst und erwartet im Feld nur die Ziffern danach.
+ * Eine eingegebene +49/0049 oder die führende 0 der Inlandsnummer fällt deshalb weg.
+ */
+export function nationalPhoneNumber(value: string): string | null {
+  const digits = value
+    .trim()
+    .replace(/^(\+|00)49/, '')
+    .replace(/\D/g, '')
+    .replace(/^0/, '');
+  return /^[0-9]{5,15}$/.test(digits) ? digits : null;
 }

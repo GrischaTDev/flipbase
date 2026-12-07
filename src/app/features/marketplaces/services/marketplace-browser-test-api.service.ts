@@ -310,6 +310,11 @@ export class MarketplaceImportError extends Error {
   }
 }
 
+/** Was Vinted nach dem Absenden einer Registrierung verlangt. */
+export type VintedRegistrationStep = 'code' | 'phone_number';
+export type VintedRegistrationStepResult =
+  'submitted' | 'filled' | 'interaction_required' | 'form_unavailable' | 'submission_unconfirmed';
+
 export type VintedVerificationResult =
   'submitted' | 'form_unavailable' | 'submission_unconfirmed' | 'interaction_required';
 
@@ -759,6 +764,35 @@ export class MarketplaceBrowserTestApiService {
         body.status !== 'submission_unconfirmed')
     )
       throw new Error('Ungültige Bestätigungsantwort');
+    return body.status;
+  }
+
+  async registrationStep(
+    scope: BrowserTestScope,
+    sessionId: string,
+    step: VintedRegistrationStep,
+    value: string,
+    accessToken: string,
+  ): Promise<VintedRegistrationStepResult> {
+    const response = await this.post(
+      this.sessionPath(scope, sessionId, 'registration-step'),
+      { ...scope, step, value },
+      accessToken,
+    );
+    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (!response.ok) throw new Error('Registrierungsschritt konnte nicht gesendet werden');
+    const body: unknown = await response.json();
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('status' in body) ||
+      (body.status !== 'submitted' &&
+        body.status !== 'filled' &&
+        body.status !== 'form_unavailable' &&
+        body.status !== 'interaction_required' &&
+        body.status !== 'submission_unconfirmed')
+    )
+      throw new Error('Ungültige Antwort zum Registrierungsschritt');
     return body.status;
   }
 

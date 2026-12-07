@@ -204,6 +204,11 @@ async function setup(
       inputs.push('verification-submitted');
       return 'submitted';
     },
+    registrationStep: async (step, _value, authorize) => {
+      await authorize();
+      inputs.push(`registration-step:${step}`);
+      return step === 'code' ? 'submitted' : 'filled';
+    },
     importAccount: importAccount
       ? async (authorize) => {
           await authorize();
@@ -1733,6 +1738,35 @@ test('bindet die Codebestätigung an Nutzer, Workspace und Konto', async () => {
     assert.equal((await api.request(path, { ...scope, code: 'abc' })).status, 400);
     assert.equal((await api.request(`${path.replace('/verify', '/close')}`, scope)).status, 204);
     assert.equal((await api.request(path, { ...scope, code: '123456' })).status, 409);
+  } finally {
+    await api.close();
+  }
+});
+
+test('nimmt Registrierungscodes und Telefonnummern nur gültig und kontogebunden an', async () => {
+  const api = await setup();
+  try {
+    const scope = { workspaceId: workspaceA, connectionId: accountA };
+    await api.request('/marketplace-browser/sessions', scope);
+    const path = `/marketplace-browser/sessions/${sessionId}/registration-step`;
+    assert.equal(
+      (await api.request(path, { ...scope, step: 'code', value: '1234' }, 'token-b')).status,
+      409,
+    );
+    for (const invalid of [
+      { step: 'code', value: 'abc' },
+      { step: 'code', value: '123' },
+      { step: 'phone_number', value: '+49 170' },
+      { step: 'password', value: '1234' },
+    ])
+      assert.equal((await api.request(path, { ...scope, ...invalid })).status, 400);
+    assert.deepEqual(api.inputs, []);
+    const code = await api.request(path, { ...scope, step: 'code', value: '1234' });
+    assert.equal(code.status, 200);
+    assert.deepEqual(await code.json(), { status: 'submitted' });
+    const phone = await api.request(path, { ...scope, step: 'phone_number', value: '1701234567' });
+    assert.deepEqual(await phone.json(), { status: 'filled' });
+    assert.deepEqual(api.inputs, ['registration-step:code', 'registration-step:phone_number']);
   } finally {
     await api.close();
   }
