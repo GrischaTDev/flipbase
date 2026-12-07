@@ -3848,9 +3848,7 @@ test('übernimmt einen KI-Textvorschlag im Relist ohne Fotos oder Veröffentlich
   await action.click();
   const preview = page.getByRole('dialog', { name: 'Inserat mit KI optimieren' });
   await expect(preview.getByText('Getragene Jacke')).toBeVisible();
-  await expect(
-    editor.getByRole('textbox', { name: 'Titel', exact: true, includeHidden: true }),
-  ).toHaveValue(title);
+  await expect(editor.locator('[data-publication-field="title"] input')).toHaveValue(title);
   await preview.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(editor.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
     'Der linke Ärmel hat ein kleines Loch.',
