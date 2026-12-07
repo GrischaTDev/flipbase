@@ -1,5 +1,6 @@
 import type { MarketplaceEntry } from './marketplace-read.models';
 import { emptyVintedListingContent, type VintedListingContent } from './vinted-listing-content';
+import type { VintedListingJob } from './vinted-listing-job';
 
 export interface VintedListingEditorSource {
   readonly entry: MarketplaceEntry;
@@ -10,6 +11,22 @@ export interface VintedListingEditorSource {
 export class VintedListingTemplateNavigation {
   constructor(
     readonly entry: MarketplaceEntry,
+    readonly userId: string,
+  ) {}
+}
+
+/** Übergibt das ausgewählte Inserat beim Wechsel auf die Vollseiten-Relist-Ansicht. */
+export class VintedListingRelistNavigation {
+  constructor(
+    readonly entry: MarketplaceEntry,
+    readonly userId: string,
+  ) {}
+}
+
+/** Übergibt den geplanten Relist-Auftrag beim Wechsel auf die Vollseiten-Planungsansicht. */
+export class VintedListingRelistPlanNavigation {
+  constructor(
+    readonly job: VintedListingJob,
     readonly userId: string,
   ) {}
 }

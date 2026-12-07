@@ -2202,17 +2202,18 @@ for (const width of [390, 1440])
         const aiPhoto = editor.getByRole('checkbox', {
           name: 'Meine Fotos wurden mit KI erstellt oder verändert',
         });
+        await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings\/relist\//);
+        await expect(
+          editor.getByRole('heading', { name: 'Artikel relisten', exact: true }),
+        ).toBeVisible();
         await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
           'Meine Schuhe',
         );
         await expect(aiPhoto).toHaveAttribute('aria-checked', 'false');
-        await expect(editor.locator('app-card')).toHaveCount(0);
         await expect(
-          editor.getByRole('region', { name: 'Bildbearbeitung', exact: true }),
+          editor.getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true }),
         ).toBeVisible();
-        await expect(
-          editor.getByRole('region', { name: 'Veröffentlichung', exact: true }),
-        ).toBeVisible();
+        await expect(editor.getByText('Veröffentlichung', { exact: true })).toBeVisible();
         await expect(
           editor.getByRole('textbox', { name: 'Beschreibung', exact: true }),
         ).toHaveValue('Sehr gut erhalten.');
@@ -2227,30 +2228,18 @@ for (const width of [390, 1440])
         await expect(
           editor.getByRole('button', { name: 'Entwurf speichern', exact: true }),
         ).toHaveCount(0);
-        await expect(
-          page
-            .getByRole('dialog', { name: 'Artikel relisten', exact: true })
-            .locator('footer')
-            .getByRole('button', { name: 'Relisten', exact: true }),
-        ).toBeVisible();
+        await expect(editor.getByRole('button', { name: 'Relisten', exact: true })).toBeVisible();
         const preview = editor.locator('app-vinted-listing-photo-preview img');
         await expect(preview).toBeVisible();
         await expect(preview).toHaveJSProperty('naturalHeight', 200);
-        await screenshot(
-          page,
-          `vinted-relist-details-${width}-${theme}`,
-          page.locator('[data-modal-surface]'),
-        );
+        await screenshot(page, `vinted-relist-details-${width}-${theme}`, editor);
         // Ein nicht erreichbarer Anbieter darf erst nach dem ausdrücklichen Auftrag stören.
         await editor.getByRole('textbox', { name: 'Titel', exact: true }).fill('Mein neuer Titel');
-        await page
-          .getByRole('dialog', { name: 'Artikel relisten', exact: true })
-          .locator('footer')
-          .getByRole('button', { name: 'Relisten', exact: true })
-          .click();
+        await editor.getByRole('button', { name: 'Relisten', exact: true }).click();
         await expect.poll(() => providerReads).toBe(1);
         await expect(editor).toHaveCount(0);
         await expect(page.locator('[data-action-overview-spinner]')).toBeVisible();
+        await wardrobe.getByRole('button', { name: 'Listenansicht', exact: true }).click();
         await expect(sourceActions.getByRole('button')).toHaveCount(1);
         const sourceMenu = sourceActions.getByRole('button', {
           name: 'Aktionen für Meine Schuhe',
@@ -2284,6 +2273,10 @@ for (const width of [390, 1440])
           'Meine Schuhe',
         );
         expect(providerReads).toBe(1);
+        await editor
+          .getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true })
+          .click();
+        await editor.getByRole('tab', { name: 'Optik & Zuschnitt', exact: true }).click();
         await expect(
           editor.getByRole('combobox', { name: 'Auflösung', exact: true }),
         ).toContainText('Keine Änderung');
@@ -2300,6 +2293,7 @@ for (const width of [390, 1440])
         await page.getByRole('option', { name: '1600 Pixel', exact: true }).click();
         await expect(outputPreview).toBeVisible();
         await expect(outputPreview).toHaveJSProperty('naturalHeight', 1600);
+        await editor.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
         await editor
           .getByRole('combobox', { name: 'Veröffentlichungszeitpunkt', exact: true })
           .click();
@@ -2322,12 +2316,8 @@ for (const width of [390, 1440])
             )
           ).violations,
         ).toEqual([]);
-        await screenshot(
-          page,
-          `vinted-relist-${width}-${theme}`,
-          page.locator('[data-modal-surface]'),
-        );
-        await page.keyboard.press('Escape');
+        await screenshot(page, `vinted-relist-${width}-${theme}`, editor);
+        await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
         await expect(editor).toHaveCount(0);
         await expect(page.getByRole('dialog', { name: 'Entwurf verlassen?' })).toHaveCount(0);
         const readsBeforeTemplate = { providerReads, originalPhotoReads };
@@ -2435,7 +2425,7 @@ for (const width of [390, 1440])
           'naturalHeight',
           200,
         );
-        await page.keyboard.press('Escape');
+        await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
         await expect(editor).toHaveCount(0);
         await expect(page.getByRole('dialog', { name: 'Entwurf verlassen?' })).toHaveCount(0);
         const createdAt = new Date().toISOString();
@@ -2685,6 +2675,7 @@ for (const width of [390, 1440])
         ).toHaveCount(0);
         // In der Liste liegt „Planung bearbeiten“ im Drei-Punkte-Menü der Planungszeile.
         const editPlanFromList = async () => {
+          await wardrobe.getByRole('button', { name: 'Listenansicht', exact: true }).click();
           await plan
             .getByRole('button', { name: `Aktionen für ${listing.content.title}`, exact: true })
             .click();
@@ -2694,16 +2685,21 @@ for (const width of [390, 1440])
             .click();
         };
         await editPlanFromList();
+        await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings\/relist-plan\/30/);
         await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
           listing.content.title,
         );
-        await page.keyboard.press('Escape');
+        await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
         await expect(editor).toHaveCount(0);
         expect(edits).toEqual([true, false]);
         await editPlanFromList();
         await editor
           .getByRole('textbox', { name: 'Titel', exact: true })
           .fill('Neu geprüfte Schuhe');
+        await editor
+          .getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true })
+          .click();
+        await editor.getByRole('tab', { name: 'Optik & Zuschnitt', exact: true }).click();
         await expect(editor.getByRole('combobox', { name: 'Filter', exact: true })).toContainText(
           'Dunkler',
         );
@@ -2714,12 +2710,10 @@ for (const width of [390, 1440])
         await page.getByRole('option', { name: 'Weicher', exact: true }).click();
         await editor.getByRole('combobox', { name: 'Weißer Rahmen', exact: true }).click();
         await page.getByRole('option', { name: 'Groß', exact: true }).click();
+        await editor.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
         await expect(aiPhoto).toHaveAttribute('aria-checked', 'false');
         await aiPhoto.click();
-        await page
-          .getByRole('dialog', { name: 'Geplantes Relisting', exact: true })
-          .getByRole('button', { name: 'Änderungen speichern', exact: true })
-          .click();
+        await editor.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
         await expect(editor).toHaveCount(0);
         expect(plannedDraft.content.priceCents).toBe(listing.content.priceCents);
         expect(plannedDraft.content.title).toBe('Neu geprüfte Schuhe');
@@ -3234,7 +3228,10 @@ for (const [width, theme] of [
         theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/,
       );
       await runListingAction(page, title, relistAction(title));
-      const editor = page.getByRole('dialog', { name: 'Artikel relisten', exact: true });
+      const editor = page.locator('app-vinted-listing-editor');
+      await editor
+        .getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true })
+        .click();
       if (photoIndex !== 0) {
         await editor.getByRole('button', { name: 'Foto 2 auswählen', exact: true }).click();
       }
@@ -3630,7 +3627,8 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   );
   await page.goto('/marketplaces/vinted/listings');
   await runListingAction(page, title, relistAction(title), true);
-  const editor = page.getByRole('dialog', { name: 'Artikel relisten', exact: true });
+  const editor = page.locator('app-vinted-listing-editor');
+  await editor.getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true }).tap();
   const galleryButton = (index: number) =>
     editor.getByRole('button', { name: `Foto ${index + 1} auswählen`, exact: true });
   await galleryButton(1).tap();
@@ -3796,7 +3794,7 @@ for (const [width, theme] of [
       });
       await page.goto('/marketplaces/vinted/listings');
       await runListingAction(page, title, relistAction(title));
-      const relist = page.getByRole('dialog', { name: /^Artikel relisten/ });
+      const relist = page.locator('app-vinted-listing-editor');
       const titleField = relist.getByRole('textbox', { name: 'Titel', exact: true });
       await titleField.fill('Mein geänderter Titel');
       const opener = relist.getByRole('button', { name: 'KI-Verbrauch' });
@@ -3804,28 +3802,11 @@ for (const [width, theme] of [
       else await opener.click();
       const usage = page.getByRole('dialog', { name: 'KI-Verbrauch', exact: true });
       await expect(usage.getByText('0 von 1000 Credits')).toBeVisible();
-      const parentEntries = await relist.evaluateHandle((overlay) => {
-        const surface = overlay.querySelector('[data-modal-surface]');
-        const entries: string[] = [];
-        for (const event of ['animationstart', 'transitionrun']) {
-          overlay.addEventListener(event, (e) => {
-            if (e.target === overlay || e.target === surface) entries.push(e.type);
-          });
-        }
-        return entries;
-      });
       if (width < 1024) await usage.getByRole('button', { name: 'Dialog schließen' }).tap();
       else await page.keyboard.press('Escape');
       await expect(usage).toHaveCount(0);
       await expect(opener).toBeFocused();
       await expect(titleField).toHaveValue('Mein geänderter Titel');
-      await relist.evaluate(
-        () =>
-          new Promise<void>((done) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => done())),
-          ),
-      );
-      expect(await parentEntries.jsonValue()).toEqual([]);
       await checkPage(page, errors);
     });
   });
@@ -4165,12 +4146,12 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
   await editor
     .getByRole('textbox', { name: 'Beschreibung', exact: true })
     .fill('Vor dem Relisten angepasster Text.');
+  await editor.getByRole('button', { name: 'KI-Bild erstellen & bearbeiten', exact: true }).click();
+  await editor.getByRole('tab', { name: 'Optik & Zuschnitt', exact: true }).click();
   for (const [label, option] of [
     ['Auflösung', '1200 Pixel'],
     ['Filter', 'Weicher'],
     ['Weißer Rahmen', 'Klein'],
-    ['Veröffentlichungszeitpunkt', 'Verzögert relisten'],
-    ['Wartezeit', '5 Min.'],
   ]) {
     await editor.getByRole('combobox', { name: label, exact: true }).click();
     await page.getByRole('option', { name: option, exact: true }).click();
@@ -4179,11 +4160,15 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
     'naturalHeight',
     1200,
   );
-  await page
-    .getByRole('dialog', { name: 'Artikel relisten', exact: true })
-    .locator('footer')
-    .getByRole('button', { name: 'Relisten', exact: true })
-    .click();
+  await editor.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
+  for (const [label, option] of [
+    ['Veröffentlichungszeitpunkt', 'Verzögert relisten'],
+    ['Wartezeit', '5 Min.'],
+  ]) {
+    await editor.getByRole('combobox', { name: label, exact: true }).click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+  }
+  await editor.getByRole('button', { name: 'Relisten', exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect.poll(() => creations.length).toBe(1);
   expect(uploadedPhotos).toEqual([]);

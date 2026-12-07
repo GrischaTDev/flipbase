@@ -221,7 +221,39 @@ it('öffnet die Vorlage eines anderen Kontos aus Alle Konten, ohne zuerst die Ko
     info: expect.objectContaining({ entry, userId: 'price-user' }),
   });
   expect(store.selectedConnection()).toBe(accountA);
-  expect(component.editorSource()).toBeNull();
+});
+
+it('navigiert beim Relisten eines Artikels auf die Vollseiten-Relist-Route', () => {
+  const { component, navigate, store } = setup('');
+  const entry = parseMarketplacePage(
+    {
+      items: [
+        {
+          ...accountB,
+          id: 'listing-b',
+          externalId: '123',
+          title: 'Aus Konto B',
+          publicationState: 'active',
+        },
+      ],
+      total: 1,
+      nextCursor: null,
+    },
+    accountB,
+  ).items[0]!;
+  store.connections.set([accountA, accountB]);
+  TestBed.inject(VintedAccountViewService).selectAccountView(true);
+  TestBed.tick();
+
+  component.openRelisting(entry);
+
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    ['/marketplaces/vinted/listings/relist', accountB.connectionId, entry.id],
+    {
+      info: expect.objectContaining({ entry, userId: 'price-user' }),
+    },
+  );
+  expect(store.selectedConnection()).toBe(accountA);
 });
 
 it('wählt das Konto aus einem Favoritenlink nach dem Laden einmalig und respektiert danach Deinen Kontowechsel', async () => {
@@ -1079,14 +1111,14 @@ it('sperrt die angenommene Übergabe schon vor dem nächsten Component-Takt gege
   );
   expect(component.plans.plans()).toEqual([]);
   expect(component.actionsBlocked(entry)).toBe(true);
+  component.openRelisting(entry);
   component.openTemplate(entry);
   component.changePrice(entry, new MouseEvent('click'));
   expect(navigate).not.toHaveBeenCalled();
-  expect(component.editorSource()).toBeNull();
   expect(component.priceEditor.open()).toBe(false);
 });
 it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Ausführung kontogebunden', async () => {
-  const { component, store } = setup('');
+  const { component, navigate, store } = setup('');
   const page = parseMarketplacePage(
     {
       items: ['vorher', 'quelle', 'nachher'].map((id, index) => ({
@@ -1119,9 +1151,10 @@ it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Aus
   expect(component.priceActionVisible(source)).toBe(true);
   expect(component.canCreateFrom(source)).toBe(false);
   expect(component.tableRows()[1]?.running).toBe(true);
+  component.openRelisting(source);
   component.openTemplate(source);
   component.changePrice(source, new MouseEvent('click'));
-  expect(component.editorSource()).toBeNull();
+  expect(navigate).not.toHaveBeenCalled();
   expect(component.priceEditor.open()).toBe(false);
   finish();
   await preparing;
@@ -1179,7 +1212,7 @@ it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Aus
   expect(component.tableRows()).toEqual([]);
 });
 it('öffnet einen inzwischen gestarteten Plan auch bei einem verspäteten Bearbeitungsklick nicht', () => {
-  const { component } = setup('');
+  const { component, navigate } = setup('');
   const record = acceptedPlan();
   const entry = parseMarketplacePage(
     {
@@ -1197,11 +1230,16 @@ it('öffnet einen inzwischen gestarteten Plan auch bei einem verspäteten Bearbe
   };
   component.plans.plans.set([plan]);
   component.editPlan(entry, plan);
-  expect(component.editingPlan()).toEqual(plan.job);
-  component.editingPlan.set(null);
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    ['/marketplaces/vinted/listings/relist-plan', plan.job.id],
+    {
+      info: expect.objectContaining({ job: plan.job, userId: 'price-user' }),
+    },
+  );
+  navigate.mockClear();
   component.plans.plans.set([{ ...plan, job: { ...plan.job, state: 'writing' } }]);
   component.editPlan(entry, plan);
-  expect(component.editingPlan()).toBeNull();
+  expect(navigate).not.toHaveBeenCalled();
 });
 it('hält den Preis-Aktionsplatz bei fehlendem Listenpreis sichtbar und verwendet vorhandene Details zum Relisten', () => {
   const { component } = setup('');

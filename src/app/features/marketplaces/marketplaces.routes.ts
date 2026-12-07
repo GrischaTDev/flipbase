@@ -90,6 +90,22 @@ export const MARKETPLACES_ROUTES: Routes = [
           ),
       },
       {
+        path: 'listings/relist/:connectionId/:entryId',
+        canDeactivate: [vintedListingEditorGuard],
+        loadComponent: () =>
+          import('./components/vinted-listing-editor/vinted-listing-editor.component').then(
+            (module) => module.VintedListingEditorComponent,
+          ),
+      },
+      {
+        path: 'listings/relist-plan/:jobId',
+        canDeactivate: [vintedListingEditorGuard],
+        loadComponent: () =>
+          import('./components/vinted-listing-editor/vinted-listing-editor.component').then(
+            (module) => module.VintedListingEditorComponent,
+          ),
+      },
+      {
         path: 'listing-drafts/:draftId',
         canDeactivate: [vintedListingEditorGuard],
         loadComponent: () =>

@@ -42,10 +42,10 @@ import {
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { TableActionMenuComponent } from '../../../../shared/components/table-action-menu/table-action-menu.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
-import { VintedListingEditorComponent } from '../vinted-listing-editor/vinted-listing-editor.component';
 import {
+  VintedListingRelistNavigation,
+  VintedListingRelistPlanNavigation,
   VintedListingTemplateNavigation,
-  type VintedListingEditorSource,
 } from '../../models/vinted-listing-source';
 import { AuthService } from '../../../../core/services/auth.service';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -93,7 +93,6 @@ import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-f
     VintedListingPriceDialogComponent,
     VintedListingFavoriteDiscountDialogComponent,
     ModalShellComponent,
-    VintedListingEditorComponent,
     VintedPhotoStatusComponent,
     NoticeBannerComponent,
     TableActionMenuComponent,
@@ -130,7 +129,6 @@ export class VintedListingsComponent {
   private readonly auth = inject(AuthService);
   private readonly confirm = inject(ConfirmDialogService);
   readonly plans = inject(VintedRelistingPlanStore);
-  readonly editingPlan = signal<VintedListingJob | null>(null);
   private readonly relistingNow = signal<number | null>(null);
   private readonly hasRelistingCountdown = computed(
     () =>
@@ -143,18 +141,6 @@ export class VintedListingsComponent {
       (entry) => !plans.some(({ job }) => this.matchesPlan(job, entry)),
     );
   });
-  closeEditor(): void {
-    this.editorSource.set(null);
-    this.editingPlan.set(null);
-    void this.plans.refresh();
-    void this.accountList.refresh();
-  }
-  focusEditorAction(): void {
-    this.element?.nativeElement
-      .querySelector<HTMLButtonElement>('app-modal-shell [data-review-opener] button')
-      ?.focus();
-  }
-  readonly editorSource = signal<VintedListingEditorSource | null>(null);
   isAccountBanned(connectionId: string): boolean {
     const account = this.store
       .connections()
@@ -246,15 +232,14 @@ export class VintedListingsComponent {
     };
   }
   openRelisting(entry: MarketplaceEntry): void {
-    if (!this.relistActionVisible(entry) || this.actionsBlocked(entry)) return;
-    if (this.needsEntryAccount(entry)) {
-      void this.useEntryAccount(entry).then((current) => {
-        if (current && this.relistActionVisible(entry) && !this.actionsBlocked(entry))
-          this.editorSource.set({ entry, mode: 'relist' });
-      });
-      return;
-    }
-    this.editorSource.set({ entry, mode: 'relist' });
+    const userId = this.auth.currentUser()?.id;
+    if (!userId || !this.relistActionVisible(entry) || this.actionsBlocked(entry)) return;
+    void this.router.navigate(
+      ['/marketplaces/vinted/listings/relist', entry.connectionId, entry.id],
+      {
+        info: new VintedListingRelistNavigation(entry, userId),
+      },
+    );
   }
   openTemplate(entry: MarketplaceEntry): void {
     const userId = this.auth.currentUser()?.id;
@@ -269,13 +254,8 @@ export class VintedListingsComponent {
     });
   }
   editPlan(entry: MarketplaceEntry, plan: VintedRelistingPlan): void {
-    if (!this.canManageEntry(entry) || this.operations.isRunning(entry)) return;
-    if (this.needsEntryAccount(entry)) {
-      void this.useEntryAccount(entry).then((current) => {
-        if (current) this.editPlan(entry, plan);
-      });
-      return;
-    }
+    const userId = this.auth.currentUser()?.id;
+    if (!userId || !this.canManageEntry(entry) || this.operations.isRunning(entry)) return;
     const current = this.plans
       .plans()
       .find(
@@ -286,7 +266,11 @@ export class VintedListingsComponent {
           this.matchesPlan(candidate.job, entry),
       );
     // Ein bereits gestarteter Auftrag darf auch über einen alten Klickstand nicht geöffnet werden.
-    if (current && this.plans.canEdit(current.job)) this.editingPlan.set(current.job);
+    if (current && this.plans.canEdit(current.job)) {
+      void this.router.navigate(['/marketplaces/vinted/listings/relist-plan', current.job.id], {
+        info: new VintedListingRelistPlanNavigation(current.job, userId),
+      });
+    }
   }
   readonly store = inject(MarketplaceAccountStore);
   readonly operations = inject(VintedListingOperationStore);

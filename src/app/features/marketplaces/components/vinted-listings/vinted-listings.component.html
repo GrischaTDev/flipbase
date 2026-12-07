@@ -330,7 +330,6 @@
               ? 'Planung für ' + entry.title + ' bearbeiten'
               : entry.title + ' relisten'
         "
-        ariaHaspopup="dialog"
         (clicked)="closeMobileActions(); plan ? editPlan(entry, plan) : openRelisting(entry)"
         >{{ plan ? 'Planung bearbeiten' : 'Relisten' }}</app-button
       >
@@ -438,60 +437,4 @@
 }
 @if (plans.error(); as error) {
   <p role="alert" class="mt-3 text-sm text-fb-critical">{{ error }}</p>
-}
-@if (editingPlan(); as job) {
-  <app-modal-shell
-    [title]="'Geplantes Relisting' + listingAccountSuffix(job.connectionId)"
-    size="2xl"
-    [hasFooter]="false"
-    (closed)="plannedEditor.cancel()"
-  >
-    <app-button
-      header-actions
-      data-review-opener
-      variant="primary"
-      [class.invisible]="
-        !plannedEditor.hasPlannedRelistingChanges() || !!plannedEditor.publication()
-      "
-      [disabled]="!plannedEditor.canStartPublication() || plannedEditor.preparingPhotos()"
-      [loading]="
-        plannedEditor.saving() || plannedEditor.preparingPhotos() || plannedEditor.preparingSource()
-      "
-      (clicked)="plannedEditor.submitRelisting()"
-      >Änderungen speichern</app-button
-    >
-    <app-vinted-listing-editor
-      #plannedEditor
-      [modalActions]="true"
-      [plannedJob]="job"
-      (publicationReturned)="focusEditorAction()"
-      (closed)="closeEditor()"
-    />
-  </app-modal-shell>
-}
-@if (editorSource(); as source) {
-  <app-modal-shell
-    [title]="'Artikel relisten' + listingAccountSuffix(source.entry.connectionId)"
-    size="2xl"
-    [hasFooter]="!editor.publication()"
-    (closed)="editor.cancel()"
-  >
-    <div modal-footer class="flex flex-wrap items-center justify-end gap-2">
-      <app-button
-        variant="primary"
-        data-review-opener
-        [disabled]="!editor.canStartPublication() || editor.preparingPhotos()"
-        [loading]="editor.saving() || editor.preparingPhotos() || editor.preparingSource()"
-        (clicked)="editor.submitRelisting()"
-        >Relisten</app-button
-      >
-    </div>
-    <app-vinted-listing-editor
-      #editor
-      [modalActions]="true"
-      [source]="source"
-      (publicationReturned)="focusEditorAction()"
-      (closed)="closeEditor()"
-    />
-  </app-modal-shell>
 }

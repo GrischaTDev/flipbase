@@ -2760,3 +2760,46 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
   );
   expect(checklistButtons?.length ?? 0).toBeGreaterThan(0);
 });
+
+it('öffnet das KI-Fotostudio auch bei neuen Inseraten verlustfrei und erlaubt KI-Hintergrundbearbeitung', async () => {
+  const f = setup({}, undefined, false, { render: true });
+  await settle();
+
+  const file = new File([new Uint8Array([1, 2, 3])], 'schal.jpg', { type: 'image/jpeg' });
+  f.component.images.set([
+    {
+      key: 'photo-new-1',
+      storagePath: null,
+      file,
+      originalFile: file,
+      fileName: 'schal.jpg',
+      previewUrl: 'blob:schal',
+    },
+  ]);
+  f.component.form.controls.title.setValue('Kaschmirschal Beige');
+  f.component.form.controls.price.setValue('35,00');
+  await settle();
+
+  const root = f.fixture!.nativeElement as HTMLElement;
+  const studioButton = root.querySelector<HTMLButtonElement>('[data-photo-studio-opener] button');
+  expect(studioButton).not.toBeNull();
+  expect(studioButton?.disabled).toBe(false);
+
+  studioButton?.click();
+  await settle();
+
+  expect(f.component.photoStudioOpen()).toBe(true);
+  expect(root.querySelector('app-vinted-photo-studio')).not.toBeNull();
+
+  await f.component.openBackgroundEditor();
+  await settle();
+  expect(f.component.backgroundEditor()).not.toBeNull();
+  f.component.closeBackgroundEditor();
+
+  f.component.closePhotoStudio();
+  await settle();
+
+  expect(f.component.photoStudioOpen()).toBe(false);
+  expect(f.component.form.controls.title.value).toBe('Kaschmirschal Beige');
+  expect(f.component.form.controls.price.value).toBe('35,00');
+});
