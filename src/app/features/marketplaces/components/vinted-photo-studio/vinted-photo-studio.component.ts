@@ -23,8 +23,9 @@ import {
 import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
 import type { ForegroundPhotoMask } from '../../services/vinted-photo-background-mask.service';
 import { VintedListingPhotoPreviewComponent } from '../vinted-listing-editor/vinted-listing-photo-preview.component';
+import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
-export type VintedPhotoStudioTab = 'background' | 'adjust';
+export type VintedPhotoStudioTab = 'background' | 'adjust' | 'tryon';
 
 export interface VintedPhotoAdjustmentSliderSpec {
   readonly key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>;
@@ -43,6 +44,7 @@ export interface VintedPhotoAdjustmentSliderSpec {
     CustomSelectComponent,
     EntryPageLayoutComponent,
     VintedListingPhotoPreviewComponent,
+    VintedPhotoStudioTryonComponent,
   ],
   templateUrl: './vinted-photo-studio.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -104,6 +106,7 @@ export class VintedPhotoStudioComponent {
   readonly backgroundCalmWheel = output<WheelEvent>();
   readonly backgroundCalmSliderReset = output<void>();
   readonly backgroundCalmRemoved = output<void>();
+  readonly photoAdded = output<File>();
 
   protected readonly icons = {
     background: LucideSparkles,

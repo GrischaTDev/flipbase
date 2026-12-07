@@ -2,7 +2,12 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.112.3';
 
 export const listingTextModel = 'gpt-6-luna';
 type ListingAiOperation =
-  'details' | 'rewrite' | 'extract-foreground' | 'generate-background' | 'replace-background';
+  | 'details'
+  | 'rewrite'
+  | 'extract-foreground'
+  | 'generate-background'
+  | 'replace-background'
+  | 'generate-tryon';
 
 export function betaMonthlyCredits(): number {
   const value = Deno.env.get('LISTING_AI_MONTHLY_CREDITS') ?? '1000';
@@ -16,6 +21,7 @@ export const listingAiPrices: Record<ListingAiOperation, number> = {
   'extract-foreground': 25,
   'generate-background': 25,
   'replace-background': 25,
+  'generate-tryon': 25,
 };
 
 export class ListingCreditError extends Error {

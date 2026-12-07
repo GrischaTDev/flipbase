@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - KI-Tragebilder und wiederverwendbare Tragebild-Vorlagen im KI-Fotostudio
+
+Zusätzlich zu Optik/Zuschnitt und KI-Hintergrundtausch sollen Verkäufer im KI-Fotostudio realistische Tragebilder für ihre Artikel erstellen und einmal angelegte Tragebild-Szenen (z. B. Regenmantel draußen mit austauschbarem Schal) als Vorlage für weitere Artikel wiederverwenden können.
+
+- **Datenbank, Storage & Credits (`596_listing_ai_usage.sql`, `610_marketplace_photo_tryon_templates.sql`, Migration `20261207143000_vinted_photo_tryon_templates.sql`):** Neue mandantengetrennte Tabelle `public.marketplace_photo_tryon_templates` und privater Bucket `marketplace-listing-tryon-templates` (RLS über `marketplace_can_manage(workspace_id)`). `listing_ai_usage` erlaubt die neue Operation `generate-tryon` (25 Credits, Betreiber weiterhin ohne Monatslimit).
+- **Tragebild-KI & System-Prompts (`supabase/functions/vinted-photo-background-mask/tryon-edit.ts`, `index.ts`):** Neue Aktion `generate-tryon` über OpenAI `/v1/images/edits` (`image[]`) mit zwei dedizierten Modi: **Modus A (Vorlage wiederverwenden)** behält Person, Pose, übrige Kleidung, Licht und Umgebung aus Bild 1 bei und tauscht gezielt nur den gewählten Artikeltyp gegen das echte Produkt aus Bild 2; **Modus B (Nach Optionen)** erzeugt ein neues Tragebild nach Artikeltyp, Bildausschnitt, Darstellung (inkl. neutral ohne Gesicht) und Umgebung bei strikter Produkt-Treue.
+- **Tab 3 „Tragebilder (KI)“ im KI-Fotostudio (`vinted-photo-studio-tryon`, `vinted-photo-studio`, `vinted-listing-editor`, `vinted-relisting-submission`):** Verwaltung eigener Tragebild-Vorlagen (hochladen, auswählen, löschen, oder ein erzeugtes Tragebild direkt als Vorlage speichern), Vorher/Nachher-Vorschau vor Übernahme und Übernahme als zusätzliches Artikelfoto in allen Inseratsmodi (Neu, Entwurf, Vorlage, Relisten) ohne Veränderung der Originalfotos.
+- **Prüfungen:** Deno-Typprüfung und 20/20 Deno-Tests (`tryon-edit.test.ts`, `index.test.ts`, `provider.test.ts`, registriert in `scripts/ci-checks.mjs`), neue pgTAP-Datei `supabase/tests/marketplace_photo_tryon_templates.test.sql`, neue Angular-Tests (`vinted-photo-tryon.service.angular.spec.ts`, `vinted-photo-studio-tryon.component.angular.spec.ts`, `vinted-photo-studio.component.angular.spec.ts`) sowie lokaler `npm run preflight`. Datenbank-pgTAP, Edge-Deployment und Browser-Checks laufen regulär in der CI.
+
 ## 2026-12-07 - Juna - Relisten als Vollseite und KI-Fotostudio-Unteransicht für alle Inseratsmodi
 
 Relisten und das Bearbeiten geplanter Relistings liefen bisher in einem engen `<app-modal-shell>`-Dialog mit einem separaten Layout, und die Bildbearbeitung inklusive KI-Hintergrundtausch war auf den Relist-Modus beschränkt.

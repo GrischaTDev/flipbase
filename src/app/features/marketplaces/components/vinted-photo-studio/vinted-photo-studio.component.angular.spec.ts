@@ -17,8 +17,10 @@ import {
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import { VintedPhotoBackgroundMaskService } from '../../services/vinted-photo-background-mask.service';
+import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
 import { VintedListingPhotoPreviewComponent } from '../vinted-listing-editor/vinted-listing-photo-preview.component';
 import { VintedPhotoStudioComponent } from './vinted-photo-studio.component';
+import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
 let restore: (() => void) | undefined;
 
@@ -56,6 +58,10 @@ beforeAll(async () => {
       type: VintedListingPhotoPreviewComponent,
       path: 'src/app/features/marketplaces/components/vinted-listing-editor/vinted-listing-photo-preview.component.ts',
     },
+    {
+      type: VintedPhotoStudioTryonComponent,
+      path: 'src/app/features/marketplaces/components/vinted-photo-studio/vinted-photo-studio-tryon.component.ts',
+    },
   ]);
 });
 
@@ -68,6 +74,7 @@ beforeEach(() => {
       { provide: VintedListingPhotoSourceService, useValue: { read: vi.fn() } },
       { provide: VintedPhotoBackgroundMaskService, useValue: { readMask: vi.fn() } },
       { provide: VintedListingImageService, useValue: { readBackgroundReplacement: vi.fn() } },
+      { provide: VintedPhotoTryonService, useValue: { listTemplates: vi.fn(async () => []) } },
     ],
   });
 });
@@ -119,6 +126,10 @@ describe('VintedPhotoStudioComponent', () => {
     expect(rotateButton).toBeDefined();
     rotateButton?.click();
     expect(rotated).toHaveBeenCalledTimes(1);
+
+    root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-tryon')?.click();
+    fixture.detectChanges();
+    expect(root.querySelector('#vinted-photo-studio-panel-tryon')).not.toBeNull();
 
     const backButton = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
       button.textContent?.includes('Fertig & zurück'),

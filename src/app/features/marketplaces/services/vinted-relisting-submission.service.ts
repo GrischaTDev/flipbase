@@ -49,6 +49,7 @@ export interface VintedRelistingSubmission {
   readonly photoOptions: VintedListingPhotoOptions;
   readonly photoKeys?: readonly string[];
   readonly backgroundSourceDigests?: Readonly<Record<string, string>>;
+  readonly additionalPhotos?: readonly File[];
   readonly schedule: VintedListingJobIntent['schedule'];
   readonly delaySeconds: number;
   readonly requestId: string;
@@ -262,6 +263,12 @@ export class VintedRelistingSubmissionService {
         if ((await vintedListingPhotoDigest(galleryPhoto)) !== expected) throw new Error(changed);
         current();
         files[index] = new File([galleryPhoto], file.name, { type: galleryPhoto.type });
+      }
+    }
+    if (submission.additionalPhotos?.length) {
+      for (const extra of submission.additionalPhotos) {
+        if (files.length >= 20) break;
+        files.push(extra);
       }
     }
     const schema =
