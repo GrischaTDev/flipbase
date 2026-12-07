@@ -1723,7 +1723,7 @@ export class MarketplaceBrowserHttpApi {
           return;
         }
         if (
-          ['register', 'registration-step'].includes(match[2]) &&
+          (match[2] === 'register' || match[2] === 'registration-step') &&
           !(await this.users.isOperator?.(token))
         )
           throw new RequestError(403);

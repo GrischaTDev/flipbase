@@ -2,7 +2,7 @@
 
 ## 2026-12-07 - Juna - Cloud-Beta über Stripe im Arbeitsplatz buchen
 
-Das optionale Abo für 9,99 Euro pro Monat verbindet eine deutsche IP mit einem Vinted-Konto. Die Startseite und die bestehende Anwendung führen zur Abo-Verwaltung. Stripe-Zahlungsbestätigung, Arbeitsplatzrechte und die tatsächliche bezahlte Laufzeit steuern die Freischaltung und die IP-Verlängerung. Der Pilot wird über freigegebene Arbeitsplätze und getrennte Stripe-Testdaten konfiguriert. Eine mit der Stripe-Testkarte gezahlte Monatsrechnung schaltete in der isolierten Flipbase-Instanz genau einen Platz frei. Die wiederholte Zustellung und ein zweiter Arbeitsplatz desselben Inhabers wurden geprüft.
+Das optionale Abo für 9,99 Euro pro Monat verbindet eine deutsche IP mit einem Vinted-Konto. Die Startseite und die bestehende Anwendung führen zur Abo-Verwaltung. Stripe-Zahlungsbestätigung, Arbeitsplatzrechte und die tatsächliche bezahlte Laufzeit steuern die Freischaltung und die IP-Verlängerung. Der Pilot wird über freigegebene Arbeitsplätze und getrennte Stripe-Testdaten konfiguriert. Eine mit der Stripe-Testkarte gezahlte Monatsrechnung schaltete in der isolierten Flipbase-Instanz genau einen Platz frei. Die wiederholte Zustellung und ein zweiter Arbeitsplatz desselben Inhabers wurden geprüft. Der Produktionsbau des Marketplace-Workers und 53 HTTP-Tests bestätigen die Korrektur der Routenprüfung. Beide Registrierungsrouten erfordern auch bei einer eigenen Sitzung Operatorrechte. Das Releasepaket enthält die drei benötigten Quelldateien für die Abrechnung. Die Prüfung des Docker-Kontexts wurde mit dem erzeugten Paket wiederholt.
 
 ## 2026-12-07 - Juna - Stripe-Umsetzung für die Cloud-Beta geplant
 
