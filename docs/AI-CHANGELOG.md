@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Vinted-Mediathek (500 MB, WebP) und sofortige KI-Bildvorschau in der Galerie
+
+Um bereits erzeugte KI-Bilder (Hintergründe und Tragebilder) auch bei Abbrüchen oder für spätere Inserate zuverlässig zu bewahren und hochgeladene Artikelfotos vorab sammeln zu können, erhält der Vinted-Bereich eine eigene Mediathek sowie eine direkte Vorschau aktiver KI-Bilder in der Inseratsgalerie.
+
+- **Datenbank, Storage & 500-MiB-Kontingent (`611_vinted_media_library.sql`, Migration `20261207182000_vinted_media_library.sql`, `vinted_media_library.test.sql`):** Neue mandantengetrennte Tabelle `public.vinted_media_library` (`upload`, `ai_background`, `ai_tryon`), privater Bucket `vinted-media-library` (RLS über `marketplace_can_manage`), Trigger-Kontingentprüfung `enforce_vinted_media_library_quota()` mit hartem 500-MiB-Limit pro Arbeitsbereich und Verbrauchs-RPC `vinted_media_library_usage`.
+- **Mediathek-Service mit WebP-Optimierung (`vinted-media-library.ts`, `vinted-media-library.service.ts`):** Automatische speicherschonende Komprimierung beim Speichern (WebP, Qualität 88 %, max. 1600 px, JPEG-Fallback), automatisches Best-Effort-Sichern neuer KI-Hintergründe und KI-Tragebilder sowie sauberes Aufräumen bei Kontingentfehlern oder Löschung.
+- **Vinted-Hauptmenü & Mediathek-Ansicht (`vinted-workspace-navigation.ts`, `vinted-media-library`):** Neuer Menüpunkt **Mediathek** (`/marketplaces/vinted/media`) direkt links in der Vinted-Hauptmenüleiste mit Speicherbalken, Filter-Tabs (_Alle_, _KI-Bilder_, _Hochgeladen_), Drag-&-Drop-Upload, Mehrfach-Löschen und _„Inserat erstellen“_ aus der Auswahl.
+- **Inserats-Editor (`vinted-listing-editor`, `vinted-listing-media`, `vinted-media-picker-modal`, `vinted-photo-studio-tryon`):** Neuer Button **„Aus Mediathek wählen“** direkt im Foto-Bereich, automatisches Sichern erzeugter KI-Bilder in der Mediathek sowie **sofortige Anzeige übernommener KI-Hintergründe in der Foto-Galerie** über `previewOverrides` (Originale bleiben im Hintergrund erhalten).
+- **Prüfungen:** Neue Unit- und Angular-Tests (`vinted-media-library.service.angular.spec.ts`, `vinted-media-library.component.angular.spec.ts`, `vinted-listing-editor.component.angular.spec.ts`), neuer pgTAP-Test `supabase/tests/vinted_media_library.test.sql`, Prettier-Formatierung und lokaler `npm run preflight`.
+
 ## 2026-12-07 - Juna - Vinted-Kategoriewechsel: Farben/Materialien erhalten und Auswahlfelder stabil halten
 
 Beim Wechsel einer Vinted-Kategorie (z. B. von Fleecejacken auf Hoodies & Sweater) wurden mehrere Farben/Materialien geleert; wählte man anschließend eine Farbe neu aus, verschwanden alle Auswahlfelder unterhalb von Marke und beim Veröffentlichen erschien „Die Vinted-Auswahl passt nicht mehr zu diesem Entwurf. Lade die Angaben erneut.“.

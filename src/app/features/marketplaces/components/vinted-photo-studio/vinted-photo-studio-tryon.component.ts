@@ -38,6 +38,7 @@ import {
   VintedListingPhotoSourceService,
   type VintedListingPhotoScope,
 } from '../../services/vinted-listing-photo-source.service';
+import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
 
 @Component({
@@ -58,6 +59,7 @@ export class VintedPhotoStudioTryonComponent {
 
   private readonly tryonApi = inject(VintedPhotoTryonService);
   private readonly photoSources = inject(VintedListingPhotoSourceService);
+  private readonly mediaLibrary = inject(VintedMediaLibraryService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly icons = {
@@ -240,6 +242,10 @@ export class VintedPhotoStudioTryonComponent {
         customPrompt: this.customPrompt(),
       });
       this.setGeneratedResult(result);
+      void this.mediaLibrary.saveBestEffort(workspaceId, result, {
+        source: 'ai_tryon',
+        label: template ? `KI-Tragebild · ${template.name}` : 'KI-Tragebild',
+      });
       this.statusMessage.set('KI-Tragebild erstellt. Prüfe die Vorschau vor der Übernahme.');
     } catch (error) {
       this.generateError.set(

@@ -425,6 +425,7 @@ for (const width of [1440, 390, 320]) {
       await expect(nav.locator('a[href^="/marketplaces/vinted/"]')).toHaveText([
         'Konten',
         'Einstellungen',
+        'Mediathek',
         'Übersicht',
         'Postfach',
         'Kleiderschrank',

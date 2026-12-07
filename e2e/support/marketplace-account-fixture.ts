@@ -478,12 +478,39 @@ export async function mockMarketplace(
     }
   >();
   await page.route(`${backend.origin}/**`, async (route) => {
-    const name = new URL(route.request().url()).pathname.split('/').at(-1) ?? '';
-    const body =
-      route.request().method() === 'POST'
-        ? (route.request().postDataJSON() as Record<string, unknown>)
-        : {};
+    const url = new URL(route.request().url());
+    const name = url.pathname.split('/').at(-1) ?? '';
+    let body: Record<string, unknown> = {};
+    if (route.request().method() === 'POST') {
+      try {
+        body = (route.request().postDataJSON() as Record<string, unknown>) ?? {};
+      } catch {
+        body = {};
+      }
+    }
+    if (url.pathname.includes('/storage/v1/object/sign/vinted-media-library/')) {
+      return route.fulfill({
+        json: { signedURL: `/object/sign/vinted-media-library/${name}?token=test` },
+      });
+    }
+    if (url.pathname.includes('/storage/v1/object/vinted-media-library/')) {
+      return route.fulfill({
+        json: { Id: name, Key: `vinted-media-library/${name}` },
+      });
+    }
     let json: unknown = [];
+    if (name === 'vinted_media_library' && route.request().method() === 'POST') {
+      json = { ...body, created_at: new Date().toISOString() };
+    }
+    if (name === 'vinted_media_library_usage') {
+      json = {
+        usedBytes: 0,
+        limitBytes: 524_288_000,
+        totalCount: 0,
+        aiCount: 0,
+        uploadCount: 0,
+      };
+    }
     if (name === 'ebay-account' && body['action'] === 'status')
       json = { configured: false, connection: null };
     if (name === 'ebay_reservations_read') json = [];
