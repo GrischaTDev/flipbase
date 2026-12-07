@@ -3743,3 +3743,159 @@ test('entsperrtes Vinted-Konto meldet banned: false für die automatische Freiga
   );
   assert.deepEqual(snapshot.accountBan, { banned: false, banDate: null });
 });
+
+test('gesperrtes Konto mit ungelesener Vinted-Sperrnachricht (portal_message ohne read_by_current_user: false) speichert Sperre und Nachricht bereits beim ersten Abruf', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path === '/api/v2/users/current') {
+        return {
+          user: {
+            id: 123,
+            login: 'maikevintage',
+            is_account_banned: true,
+            account_ban_date: null,
+          },
+        };
+      }
+      if (path.startsWith('/api/v2/inbox?')) {
+        return {
+          conversations: [
+            {
+              id: 501966373417,
+              updated_at: '2026-12-07T03:31:17Z',
+              unread: true,
+              opposite_user: { id: 11872585, login: 'Vinted' },
+              description: 'Wir haben deinen Account dauerhaft von Vinted gesperrt.',
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path === '/api/v2/conversations/501966373417') {
+        return {
+          conversation: {
+            id: 501966373417,
+            opposite_user: { id: 11872585, login: 'Vinted' },
+            read_by_current_user: true,
+            messages: [
+              {
+                entity_type: 'portal_message',
+                created_at_ts: '2026-12-07T03:31:17Z',
+                entity: {
+                  id: 77361716389,
+                  body: 'Wir haben deinen Account dauerhaft von Vinted gesperrt.',
+                },
+              },
+            ],
+          },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.equal(snapshot.areas.messages.failure, undefined);
+  assert.ok(
+    snapshot.entries.some(
+      (entry) => entry.kind === 'message' && entry.parentExternalId === '501966373417',
+    ),
+  );
+});
+
+test('gesperrtes Konto verwirft die Kontosperre auch dann nicht, wenn die Unread-Gegenprüfung umschlägt, und fasst weitere ungelesene Chats nicht an', async () => {
+  const detailPaths: string[] = [];
+  let inboxReads = 0;
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path === '/api/v2/users/current') {
+        return {
+          user: {
+            id: 123,
+            login: 'maikevintage',
+            is_account_banned: true,
+            account_ban_date: null,
+          },
+        };
+      }
+      if (path.startsWith('/api/v2/inbox?')) {
+        inboxReads++;
+        return {
+          conversations: [
+            {
+              id: 501,
+              updated_at: '2026-12-07T03:31:17Z',
+              unread: inboxReads === 1,
+              opposite_user: { id: 11872585, login: 'Vinted' },
+            },
+            {
+              id: 502,
+              updated_at: '2026-12-07T03:30:00Z',
+              unread: true,
+              opposite_user: { id: 99, login: 'buyer' },
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path.startsWith('/api/v2/conversations/')) {
+        detailPaths.push(path);
+        const id = Number(path.split('/').at(-1));
+        return {
+          conversation: {
+            id,
+            opposite_user: { id: id === 501 ? 11872585 : 99 },
+            read_by_current_user: false,
+            messages: [],
+          },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.equal(snapshot.areas.messages.failure, 'invalid_response');
+  assert.deepEqual(detailPaths, ['/api/v2/conversations/501']);
+});
+
+test('ungelesene Vinted-Systemnachricht (portal_message) ohne read_by_current_user: false bricht normalen Hintergrundabruf nicht ab, solange der Posteingang ungelesen bleibt', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path.startsWith('/api/v2/inbox?')) {
+        return {
+          conversations: [
+            {
+              id: 710,
+              updated_at: '2026-12-07T03:31:17Z',
+              unread: true,
+              opposite_user: { id: 11872585, login: 'Vinted' },
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path === '/api/v2/conversations/710') {
+        return {
+          conversation: {
+            id: 710,
+            opposite_user: { id: 11872585, login: 'Vinted' },
+            messages: [
+              {
+                entity_type: 'portal_message',
+                created_at_ts: '2026-12-07T03:31:17Z',
+                entity: { id: 999, body: 'Systemhinweis von Vinted' },
+              },
+            ],
+          },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.equal(snapshot.areas.messages.failure, undefined);
+  assert.ok(
+    snapshot.entries.some((entry) => entry.kind === 'message' && entry.parentExternalId === '710'),
+  );
+});

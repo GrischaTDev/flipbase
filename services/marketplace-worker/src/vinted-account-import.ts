@@ -1264,6 +1264,14 @@ function sourceFailure(
   };
 }
 
+function isVintedPortalConversation(relation: Record<string, unknown> | null): boolean {
+  const messages = relation?.['messages'];
+  return (
+    Array.isArray(messages) &&
+    messages.some((message) => record(message)?.['entity_type'] === 'portal_message')
+  );
+}
+
 export async function readVintedAccountImport(
   page: Page,
   authorize: () => Promise<void>,
@@ -1647,10 +1655,12 @@ export async function readVintedAccountImport(
     .sort((left, right) => left.priority - right.priority || left.checkedAt - right.checkedAt);
   const detailReadLimit =
     candidates.filter((candidate) => candidate.needsCatchUp).length > 5 ? 10 : 5;
+  let stopUnreadDetailReads = false;
   for (const { id, index, wasUnread, partnerId, previous, skipForCache } of candidates) {
     if (requestedConversation && id !== requestedConversation.externalId) continue;
     if (!requestedConversation && (detailReads >= detailReadLimit || !canReadDetail())) break;
     if (!requestedConversation && skipForCache) continue;
+    if (!requestedConversation && wasUnread && stopUnreadDetailReads) continue;
     await atImportStage('messages', authorize);
     if (!requestedConversation && !canReadDetail()) break;
     detailReads++;
@@ -1682,22 +1692,44 @@ export async function readVintedAccountImport(
     const relation = record(record(conversation)?.['conversation']);
     if (!requestedConversation && wasUnread) {
       await atImportStage('messages', authorize);
-      const check = record(
-        await vintedJson(
-          page,
-          `/api/v2/inbox?page=${Math.floor(index / 20) + 1}&per_page=20`,
-          reads,
-        ),
-      );
+      let check: Record<string, unknown> | null;
+      try {
+        check = record(
+          await vintedJson(
+            page,
+            `/api/v2/inbox?page=${Math.floor(index / 20) + 1}&per_page=20`,
+            reads,
+          ),
+        );
+      } catch (error) {
+        if (!isAccountBanned) throw error;
+        areas.messages = sourceFailure('messages', error, true);
+        stopUnreadDetailReads = true;
+        continue;
+      }
       const rows = check?.['conversations'];
       const same = Array.isArray(rows)
         ? rows.find((candidate) => identifier(record(candidate)?.['id']) === id)
         : null;
+      const inboxStillUnread = record(same)?.['unread'] === true;
+      const partnerMatches = identifier(record(relation?.['opposite_user'])?.['id']) === partnerId;
+      const detailPreservedUnread = relation?.['read_by_current_user'] === false;
+      const allowPortalUnreadDetail =
+        inboxStillUnread && (isAccountBanned || isVintedPortalConversation(relation));
       if (
-        record(same)?.['unread'] !== true ||
-        relation?.['read_by_current_user'] !== false ||
-        identifier(record(relation?.['opposite_user'])?.['id']) !== partnerId
+        !inboxStillUnread ||
+        (!allowPortalUnreadDetail && (!detailPreservedUnread || !partnerMatches))
       ) {
+        if (isAccountBanned) {
+          // Eine erkannte Kontosperre darf nicht durch eine nachgelagerte Nachrichtenprüfung verworfen werden.
+          areas.messages = sourceFailure(
+            'messages',
+            new VintedImportRequestError('invalid_response'),
+            true,
+          );
+          stopUnreadDetailReads = true;
+          continue;
+        }
         throw new VintedImportReadError(
           'messages',
           new VintedImportRequestError('invalid_response'),

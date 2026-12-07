@@ -22,6 +22,7 @@ import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog
 import type { MarketplaceConnection } from '../../models/marketplace.models';
 import type { VintedLocalReadiness } from '../../models/vinted-local-readiness';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import type { MarketplaceSyncProgress } from '../../services/marketplace-browser-test-api.service';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedAccountPreviewsStore } from '../../services/vinted-account-previews.store';
 import { VintedAccountSyncStatusStore } from '../../services/vinted-account-sync-status.store';
@@ -31,6 +32,7 @@ import { VintedLocalExtensionStore } from '../../services/vinted-local-extension
 import { VintedLocalRuntimeStore } from '../../services/vinted-local-runtime.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
+import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
@@ -88,14 +90,15 @@ const accounts = {
   loading: signal(false),
   busy: signal(false),
   error: signal(null),
-  mutationError: signal(null),
+  mutationError: signal<string | null>(null),
+  syncProgress: signal<MarketplaceSyncProgress | null>(null),
   selectedConnection: selected,
   selectConnection: vi.fn(async (connectionId: string) => {
     selected.set(
       accountList().find((connection) => connection.connectionId === connectionId) ?? null,
     );
   }),
-  syncSelectedConnection: vi.fn(),
+  syncSelectedConnection: vi.fn().mockResolvedValue(true),
   reorderConnections: vi.fn().mockResolvedValue(true),
   setPaused: vi.fn(),
 };
@@ -132,6 +135,10 @@ beforeAll(async () => {
       type: VintedAccountGridComponent,
       path: 'src/app/features/marketplaces/components/vinted-account-grid/vinted-account-grid.component.ts',
     },
+    {
+      type: MarketplaceSyncProgressComponent,
+      path: 'src/app/features/marketplaces/components/marketplace-sync-progress/marketplace-sync-progress.component.ts',
+    },
     ...[
       [BadgeComponent, 'badge'],
       [ButtonComponent, 'button'],
@@ -155,6 +162,9 @@ beforeEach(() => {
   workspace.set({ id: account.workspaceId });
   selected.set(null);
   accounts.busy.set(false);
+  accounts.mutationError.set(null);
+  accounts.syncProgress.set(null);
+  accounts.syncSelectedConnection.mockResolvedValue(true);
   runtime.checking.set(false);
   cloud.canSetup.set(true);
   operator.set(true);
@@ -552,5 +562,87 @@ describe('Kompakte Vinted-Konten', () => {
       ...localView.element.querySelectorAll<HTMLButtonElement>('app-card button'),
     ].find((button) => button.textContent?.includes('Auf Cloud wechseln'));
     expect(upgrade?.disabled).toBe(true);
+  });
+  it('öffnet bei Cloud-Synchronisierung in der Kontenübersicht das Fortschrittsmodal und schließt es nach fehlerfreiem Abschluss automatisch', async () => {
+    vi.useFakeTimers();
+    try {
+      accountList.set([{ ...account, executionMode: 'cloud', status: 'connected' }]);
+      accounts.syncSelectedConnection.mockImplementationOnce(async () => {
+        accounts.syncProgress.set({
+          id: 'op-sync-1',
+          state: 'succeeded',
+          stage: 'cleanup',
+          errorCode: null,
+          sourceResults: {
+            profile: { status: 'complete' },
+            publications: { status: 'complete' },
+            conversations: { status: 'complete' },
+            messages: { status: 'complete' },
+            sales: { status: 'complete' },
+            feedback: { status: 'complete' },
+          },
+        });
+        return true;
+      });
+      const { element, fixture } = await render();
+      primaryAction(element)?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(element.querySelector('app-marketplace-sync-progress')?.textContent).toContain(
+        'Profil abrufen',
+      );
+      vi.advanceTimersByTime(1_500);
+      fixture.detectChanges();
+      expect(element.querySelector('app-marketplace-sync-progress')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('hält das Fortschrittsmodal bei Fehler oder Teilwarnung offen bis zum manuellen Schließen', async () => {
+    vi.useFakeTimers();
+    try {
+      accountList.set([{ ...account, executionMode: 'cloud', status: 'connected' }]);
+      accounts.syncSelectedConnection.mockImplementationOnce(async () => {
+        accounts.mutationError.set('Nachrichten konnten nicht geladen werden.');
+        accounts.syncProgress.set({
+          id: 'op-sync-2',
+          state: 'failed',
+          stage: 'conversations',
+          errorCode: 'messages',
+          sourceResults: {
+            profile: { status: 'complete' },
+            publications: { status: 'partial' },
+            conversations: { status: 'complete' },
+            messages: { status: 'failed', failure: 'invalid_response' },
+            sales: { status: 'partial' },
+            feedback: { status: 'partial' },
+          },
+        });
+        return false;
+      });
+      const { element, fixture } = await render();
+      primaryAction(element)?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      vi.advanceTimersByTime(2_000);
+      fixture.detectChanges();
+      const dialog = element.querySelector('app-marketplace-sync-progress');
+      expect(dialog).not.toBeNull();
+      expect(dialog?.textContent).toContain('Nachrichten konnten nicht geladen werden.');
+
+      const closeButton = dialog?.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dialog schließen"]',
+      );
+      expect(closeButton).not.toBeNull();
+      closeButton?.click();
+      fixture.detectChanges();
+      expect(element.querySelector('app-marketplace-sync-progress')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
