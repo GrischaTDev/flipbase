@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - „Entwurf verwerfen“ statt „Entwurf verlassen“, Weiterbearbeiten als Hauptaktion
+
+Beim Zurückgehen aus dem Vinted-Inserat hieß die Rückfrage „Entwurf verlassen?“, obwohl die Eingaben dabei verworfen werden. Außerdem war die gelbe Hauptaktion rechts das Verwerfen und bekam damit die Aufmerksamkeit; „Weiter bearbeiten“ stand grau links und hatte nur zufällig den Fokus.
+
+Vinted- und eBay-Erstellen fragen jetzt „Entwurf verwerfen?“ mit der Schaltfläche „Entwurf verwerfen“. Alle Rückfragen mit „Weiter bearbeiten“ (Inseratseditoren, Übertragung, Einkauf, Feed-Editor, Seitenwechsel-Wächter, Stammdaten) zeigen das Verwerfen links und „Weiter bearbeiten“ rechts als gelbe, fokussierte Hauptaktion. Der gemeinsame Dialog erhält dafür `keepEditingPrimary`; die Dialogdirektive fokussiert ein mit `data-initial-focus` markiertes Element zuerst. Andere Rückfragen bleiben unverändert.
+
+Geprüft: neuer Komponententest des Bestätigungsdialogs (Reihenfolge, Fokus, Antwort), `npm run preflight` mit Exitcode 0 (u. a. Angular 1719/1719), Feed-Browsertest bei 390 und 1440 px hell/dunkel mit Fokusprüfung auf „Weiter bearbeiten“ und Sichtprüfung der Screenshots.
+
 ## 2026-12-07 - Juna - Vinted-Kategoriewechsel: Farben/Materialien erhalten und Auswahlfelder stabil halten
 
 Beim Wechsel einer Vinted-Kategorie (z. B. von Fleecejacken auf Hoodies & Sweater) wurden mehrere Farben/Materialien geleert; wählte man anschließend eine Farbe neu aus, verschwanden alle Auswahlfelder unterhalb von Marke und beim Veröffentlichen erschien „Die Vinted-Auswahl passt nicht mehr zu diesem Entwurf. Lade die Angaben erneut.“.

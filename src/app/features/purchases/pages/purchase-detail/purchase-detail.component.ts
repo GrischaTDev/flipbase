@@ -393,6 +393,7 @@ export class PurchaseDetailComponent {
         text: 'Die nicht gespeicherten Änderungen an diesem Einkauf gehen verloren.',
         bestaetigenText: 'Verwerfen',
         abbrechenText: 'Weiter bearbeiten',
+        keepEditingPrimary: true,
       }))
     )
       return;

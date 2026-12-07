@@ -55,6 +55,7 @@ export const unsavedEntryGuard: CanDeactivateFn<UnsavedEntryPage> = (
         text: 'Deine nicht gespeicherten Eingaben gehen verloren.',
         bestaetigenText: 'Seite verlassen',
         abbrechenText: 'Weiter bearbeiten',
+        keepEditingPrimary: true,
       }),
     nextState?.url,
   );

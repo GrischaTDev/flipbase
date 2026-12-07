@@ -2319,7 +2319,7 @@ for (const width of [390, 1440])
         await screenshot(page, `vinted-relist-${width}-${theme}`, editor);
         await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
         await expect(editor).toHaveCount(0);
-        await expect(page.getByRole('dialog', { name: 'Entwurf verlassen?' })).toHaveCount(0);
+        await expect(page.getByRole('dialog', { name: 'Entwurf verwerfen?' })).toHaveCount(0);
         const readsBeforeTemplate = { providerReads, originalPhotoReads };
         await runListingAction(page, 'Meine Schuhe', {
           name: 'Meine Schuhe als Vorlage für neues Inserat verwenden',
@@ -2361,7 +2361,7 @@ for (const width of [390, 1440])
         ).toEqual([]);
         await screenshot(page, `vinted-template-${width}-${theme}`, editor);
         await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
-        await page.getByRole('button', { name: 'Seite verlassen', exact: true }).click();
+        await page.getByRole('button', { name: 'Entwurf verwerfen', exact: true }).click();
         await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);
         const originalSource = {
           id: '40',
@@ -2427,7 +2427,7 @@ for (const width of [390, 1440])
         );
         await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
         await expect(editor).toHaveCount(0);
-        await expect(page.getByRole('dialog', { name: 'Entwurf verlassen?' })).toHaveCount(0);
+        await expect(page.getByRole('dialog', { name: 'Entwurf verwerfen?' })).toHaveCount(0);
         const createdAt = new Date().toISOString();
         let plannedDraft = {
           id: '20',

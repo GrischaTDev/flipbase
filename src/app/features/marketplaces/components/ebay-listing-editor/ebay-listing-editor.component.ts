@@ -201,6 +201,7 @@ export class EbayListingEditorComponent {
       text: 'Deine noch nicht gespeicherten Änderungen am eBay-Inserat gehen verloren.',
       bestaetigenText: 'Verwerfen',
       abbrechenText: 'Weiter bearbeiten',
+      keepEditingPrimary: true,
     });
   }
   beforeUnload(event: BeforeUnloadEvent): void {
