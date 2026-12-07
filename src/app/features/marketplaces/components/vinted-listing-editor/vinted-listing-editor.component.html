@@ -144,7 +144,7 @@
       {{ relisting() ? 'Inserat wird geladen …' : 'Entwurf wird geladen …' }}
     </p>
   } @else if (!loadError()) {
-    @if (!publication() && store.canManage() && listingAiInput(); as input) {
+    @if (relisting() && !publication() && store.canManage() && listingAiInput(); as input) {
       <app-vinted-listing-ai
         class="mb-3 block"
         [source]="input"
@@ -619,6 +619,19 @@
             </app-card>
           </div>
           <div sidebar class="space-y-4">
+            <app-vinted-listing-health-card
+              [summary]="listingHealth()"
+              (fieldSelected)="focusPublicationField($event)"
+            >
+              @if (!publication() && store.canManage() && listingAiInput(); as input) {
+                <app-vinted-listing-ai
+                  [source]="input"
+                  [scope]="listingAiScope()"
+                  [disabled]="!canSelectBrand() || preparingTemplatePhotos()"
+                  (applied)="applyListingAi($event)"
+                />
+              }
+            </app-vinted-listing-health-card>
             <app-card title="Preis und Versand">
               <div class="space-y-4">
                 <app-text-field
