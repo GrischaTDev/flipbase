@@ -2892,3 +2892,48 @@ it('öffnet das KI-Fotostudio auch bei neuen Inseraten verlustfrei und erlaubt K
   expect(f.component.form.controls.title.value).toBe('Kaschmirschal Beige');
   expect(f.component.form.controls.price.value).toBe('35,00');
 });
+
+it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Auswahlfelder bei Teilauswahl stabil sichtbar', async () => {
+  const { component } = setup();
+  await settle();
+  component.form.patchValue({
+    connectionId: 'account-a',
+    categoryId: '1223',
+    colors: 'Schwarz, Weiß',
+    materials: 'Baumwolle, Polyester',
+  });
+  await settle();
+
+  component.form.controls.categoryId.setValue('2738');
+  await settle();
+
+  expect(component.form.controls.colors.value).toBe('Schwarz, Weiß');
+  expect(component.content().categoryId).toBe(2738);
+  expect(component.content().colorLabels).toEqual(['Schwarz', 'Weiß']);
+  expect(component.content().materialLabels).toEqual(['Baumwolle', 'Polyester']);
+
+  // Auch wenn ein anderes Feld ein nicht auflösbares Alt-Label trägt, darf die Inline-Farbauswahl
+  // die Kategorie-Auswahlfelder nicht ausblenden oder einen Auswahlfehler auslösen.
+  component.form.controls.materials.setValue('Unbekannter Altstoff');
+  const schema = component.categorySchema()!;
+  const chosenColor = schema.fields
+    .find((field) => field.field === 'color')!
+    .choices.find((choice) => choice.label === 'Blau')!;
+  const fullSelection = buildVintedListingFieldSelection(schema, {
+    sizeId: null,
+    conditionId: null,
+    colorIds: [chosenColor.id!],
+    materialIds: [],
+    packageSizeId: null,
+  });
+  component.selectFields({ ...fullSelection, fields: ['color'] }, true);
+  await settle();
+
+  expect(component.contentError()).toBeNull();
+  expect(component.content().categoryId).toBe(2738);
+  expect(component.content().colorLabels).toEqual(['Blau']);
+  expect(component.categorySchema()?.categoryId).toBe(2738);
+  expect(component.categorySchema()?.fields.map((field) => field.field)).toEqual(
+    expect.arrayContaining(['size', 'condition', 'color', 'material', 'package']),
+  );
+});

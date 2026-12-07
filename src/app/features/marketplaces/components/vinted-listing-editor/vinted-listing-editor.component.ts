@@ -120,6 +120,7 @@ import type { VintedListingJob } from '../../models/vinted-listing-job';
 import {
   applyVintedListingFieldSelection,
   type VintedListingFieldSelection,
+  type VintedListingSelectionField,
 } from '../../models/vinted-listing-field-selection';
 import {
   validVintedListingBrand,
@@ -138,7 +139,7 @@ import {
 const textOptions = { nonNullable: true as const, validators: [Validators.maxLength(20000)] };
 const labels = (text: string) =>
   text
-    .split(',')
+    .split(/[,·]/)
     .map((value) => value.trim())
     .filter(Boolean);
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
@@ -2067,33 +2068,37 @@ export class VintedListingEditorComponent {
           emitEvent: false,
         });
       const previous = this.selectedFields();
+      const mergedFields: readonly VintedListingSelectionField[] = [
+        ...new Set([
+          ...(previous?.categoryId === selection.categoryId ? previous.fields : []),
+          ...selection.fields,
+        ]),
+      ];
+      const has = (field: VintedListingSelectionField) => mergedFields.includes(field);
       this.selectedFields.set({
         categoryId: selection.categoryId,
         localIds: !this.categoryFields.fields(
           this.selectedAccount()?.connectionId,
           selection.categoryId,
         ),
-        fields: [
-          ...new Set([
-            ...(previous?.categoryId === selection.categoryId ? previous.fields : []),
-            ...selection.fields,
-          ]),
-        ],
+        fields: mergedFields,
         values: {
-          attributes: Object.fromEntries(
-            Object.entries(content.attributes).filter(
-              ([key]) => key === 'accessory_department' || key === 'accessory_department_label',
-            ),
-          ),
-          sizeId: content.sizeId,
-          sizeLabel: content.sizeLabel,
-          conditionId: content.conditionId,
-          conditionLabel: content.conditionLabel,
-          colorIds: content.colorIds,
-          colorLabels: content.colorLabels,
-          materialIds: content.materialIds,
-          materialLabels: content.materialLabels,
-          packageSizeId: content.packageSizeId,
+          attributes: has('accessory_department')
+            ? Object.fromEntries(
+                Object.entries(content.attributes).filter(
+                  ([key]) => key === 'accessory_department' || key === 'accessory_department_label',
+                ),
+              )
+            : {},
+          sizeId: has('size') ? content.sizeId : null,
+          sizeLabel: has('size') ? content.sizeLabel : '',
+          conditionId: has('condition') ? content.conditionId : null,
+          conditionLabel: has('condition') ? content.conditionLabel : '',
+          colorIds: has('color') ? content.colorIds : [],
+          colorLabels: has('color') ? content.colorLabels : [],
+          materialIds: has('material') ? content.materialIds : [],
+          materialLabels: has('material') ? content.materialLabels : [],
+          packageSizeId: has('package') ? content.packageSizeId : null,
         },
         packageLabel: selection.fields.includes('package')
           ? selection.packageLabel
@@ -3119,8 +3124,8 @@ export class VintedListingEditorComponent {
         ...(this.brandEdited ? {} : { brand: resolved.brandLabel }),
         size: resolved.sizeLabel,
         condition: resolved.conditionLabel,
-        colors: resolved.colorLabels.join(' · '),
-        materials: resolved.materialLabels.join(' · '),
+        colors: resolved.colorLabels.join(', '),
+        materials: resolved.materialLabels.join(', '),
       },
       { emitEvent: false },
     );
