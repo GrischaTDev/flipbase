@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Vinted-Kategoriewechsel: Farben/Materialien erhalten und Auswahlfelder stabil halten
+
+Beim Wechsel einer Vinted-Kategorie (z. B. von Fleecejacken auf Hoodies & Sweater) wurden mehrere Farben/Materialien geleert; wählte man anschließend eine Farbe neu aus, verschwanden alle Auswahlfelder unterhalb von Marke und beim Veröffentlichen erschien „Die Vinted-Auswahl passt nicht mehr zu diesem Entwurf. Lade die Angaben erneut.“.
+
+- **Trennzeichen in `syncCategoryControls` (`vinted-listing-editor.component.ts`):** `colors` und `materials` werden nach einem Kategoriewechsel nun konsistent mit `, ` statt `·` in die Formularfelder geschrieben, und `labels()` trennt defensiv an Komma und Mittelpunkt, sodass Mehrfachwerte nicht mehr zu einem ungültigen Einzellabel verschmelzen.
+- **Teilauswahl in `selectFields` (`vinted-listing-editor.component.ts`):** `selectedFields.values` speichert nun ausschließlich Werte der tatsächlich ausgewählten Felder (`mergedFields`), statt unberührte oder noch unaufgelöste Alt-Labels (mit leeren IDs) mitzuführen. Dadurch wirft `applyVintedListingFieldSelection` keinen falschen Auswahlfehler mehr, `content()` fällt nicht auf die alte Kategorie zurück und `categorySchema()` bleibt stabil auf der gewählten Zielkategorie.
+- **Prüfungen:** Neuer Regressionstest in `vinted-listing-editor.component.angular.spec.ts` sowie lokaler `npm run preflight`.
+
 ## 2026-12-07 - Juna - Sidebar-Layout im Vinted-Editor, zentriertes Foto-Ladeoverlay und verifizierter Hintergrund-Fallback
 
 Beim Live-Test im Vinted-Editor fielen drei Punkte auf: Die beiden KI-Buttons oben rechts sollten als gleichwertige volle Breite über dem Inserats-Check stehen, „KI-Bild erstellen & bearbeiten“ als eigene klickbare Card darunter, und der automatische KI-Hintergrundtausch brach bei gemusterten Hintergründen (z. B. geblümter Bettwäsche) oder glatten Artikeln im OpenCV-Worker mit „Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.“ ab.
