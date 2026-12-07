@@ -336,13 +336,13 @@
 
           <app-card data-photo-studio-opener padding="none">
             <div
-              class="group relative flex items-center justify-between gap-3 px-4 py-3.5 transition-colors has-[button:not(:disabled)]:hover:bg-fb-subtle/50 has-[button:disabled]:opacity-55"
+              class="group relative flex items-center justify-between gap-3 px-4 py-3.5 transition-colors has-[button:not(:disabled)]:hover:bg-fb-subtle/50"
             >
               <div class="min-w-0 flex-1">
                 <button
                   type="button"
                   aria-describedby="vinted-photo-studio-card-hint"
-                  class="block w-full text-left text-sm font-semibold text-fb-text-primary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-fb-focus disabled:cursor-not-allowed"
+                  class="block w-full text-left text-sm font-semibold text-fb-text-primary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-fb-focus disabled:cursor-not-allowed disabled:opacity-55"
                   [title]="
                     images().length
                       ? 'Fotos im KI-Fotostudio bearbeiten'
@@ -374,7 +374,7 @@
               </div>
               <span
                 aria-hidden="true"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fb-subtle text-fb-text-primary transition-transform group-has-[button:not(:disabled)]:group-hover:translate-x-0.5 motion-reduce:transition-none"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fb-subtle text-fb-text-primary transition-transform group-has-[button:disabled]:opacity-50 group-has-[button:not(:disabled)]:group-hover:translate-x-0.5 motion-reduce:transition-none"
               >
                 <svg viewBox="0 0 16 16" fill="none" class="h-4 w-4">
                   <path
