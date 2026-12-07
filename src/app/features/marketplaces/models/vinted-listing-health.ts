@@ -14,6 +14,7 @@ export interface VintedListingHealthInput {
   readonly accountIssue: string | null;
   readonly schema: VintedListingCategoryFields | null;
   readonly brandAvailable: boolean;
+  readonly relisting?: boolean;
 }
 
 export interface VintedListingHealthItem {
@@ -70,7 +71,8 @@ function hashtagCount(description: string): number {
 export function evaluateVintedListingHealth(
   input: VintedListingHealthInput,
 ): VintedListingHealthSummary {
-  const { content, photoCount, fieldErrors, accountIssue, schema, brandAvailable } = input;
+  const { content, photoCount, fieldErrors, accountIssue, schema, brandAvailable, relisting } =
+    input;
   const items: VintedListingHealthItem[] = [];
 
   const push = (
@@ -130,81 +132,83 @@ export function evaluateVintedListingHealth(
     12,
   );
 
-  const priceMissing =
-    content.priceCents === null || content.priceCents <= 0 || Boolean(fieldErrors['price']);
-  push(
-    'price',
-    'Verkaufspreis',
-    priceMissing
-      ? (fieldErrors['price'] ?? 'Lege einen Verkaufspreis über 0 € fest.')
-      : 'Verkaufspreis festgelegt.',
-    priceMissing ? 'required' : 'done',
-    'price',
-    10,
-  );
-
-  const categoryMissing = content.categoryId === null || Boolean(fieldErrors['category']);
-  push(
-    'category',
-    'Kategorie',
-    categoryMissing
-      ? (fieldErrors['category'] ?? 'Wähle eine passende Vinted-Kategorie aus.')
-      : 'Kategorie ausgewählt.',
-    categoryMissing ? 'required' : 'done',
-    'category',
-    8,
-  );
-
-  if (schemaHasField(schema, 'package') || fieldErrors['package']) {
-    const packageMissing = content.packageSizeId === null || Boolean(fieldErrors['package']);
+  if (!relisting) {
+    const priceMissing =
+      content.priceCents === null || content.priceCents <= 0 || Boolean(fieldErrors['price']);
     push(
-      'package',
-      'Paketgröße',
-      packageMissing
-        ? (fieldErrors['package'] ?? 'Wähle eine Paketgröße für den Versand.')
-        : 'Paketgröße ausgewählt.',
-      packageMissing ? 'required' : 'done',
-      'package',
+      'price',
+      'Verkaufspreis',
+      priceMissing
+        ? (fieldErrors['price'] ?? 'Lege einen Verkaufspreis über 0 € fest.')
+        : 'Verkaufspreis festgelegt.',
+      priceMissing ? 'required' : 'done',
+      'price',
+      10,
+    );
+
+    const categoryMissing = content.categoryId === null || Boolean(fieldErrors['category']);
+    push(
+      'category',
+      'Kategorie',
+      categoryMissing
+        ? (fieldErrors['category'] ?? 'Wähle eine passende Vinted-Kategorie aus.')
+        : 'Kategorie ausgewählt.',
+      categoryMissing ? 'required' : 'done',
+      'category',
       8,
     );
-  }
 
-  if (schemaHasField(schema, 'condition') || fieldErrors['condition']) {
-    const conditionMissing = content.conditionId === null || Boolean(fieldErrors['condition']);
-    push(
-      'condition',
-      'Zustand',
-      conditionMissing
-        ? (fieldErrors['condition'] ?? 'Wähle den Artikelzustand aus.')
-        : 'Zustand angegeben.',
-      conditionMissing ? 'required' : 'done',
-      'condition',
-      6,
-    );
-  }
+    if (schemaHasField(schema, 'package') || fieldErrors['package']) {
+      const packageMissing = content.packageSizeId === null || Boolean(fieldErrors['package']);
+      push(
+        'package',
+        'Paketgröße',
+        packageMissing
+          ? (fieldErrors['package'] ?? 'Wähle eine Paketgröße für den Versand.')
+          : 'Paketgröße ausgewählt.',
+        packageMissing ? 'required' : 'done',
+        'package',
+        8,
+      );
+    }
 
-  if ((schema && schemaHasField(schema, 'size')) || fieldErrors['size']) {
-    const sizeFilled = content.sizeId !== null || Boolean(content.sizeLabel.trim());
-    const sizeMissing = !sizeFilled || Boolean(fieldErrors['size']);
-    push(
-      'size',
-      'Größe',
-      sizeMissing ? (fieldErrors['size'] ?? 'Wähle eine Größe aus.') : 'Größe angegeben.',
-      sizeMissing ? 'required' : 'done',
-      'size',
-      6,
-    );
-  }
+    if (schemaHasField(schema, 'condition') || fieldErrors['condition']) {
+      const conditionMissing = content.conditionId === null || Boolean(fieldErrors['condition']);
+      push(
+        'condition',
+        'Zustand',
+        conditionMissing
+          ? (fieldErrors['condition'] ?? 'Wähle den Artikelzustand aus.')
+          : 'Zustand angegeben.',
+        conditionMissing ? 'required' : 'done',
+        'condition',
+        6,
+      );
+    }
 
-  if (fieldErrors['accessory_department']) {
-    push(
-      'accessory_department',
-      'Zielgruppe',
-      fieldErrors['accessory_department'],
-      'required',
-      'accessory_department',
-      4,
-    );
+    if ((schema && schemaHasField(schema, 'size')) || fieldErrors['size']) {
+      const sizeFilled = content.sizeId !== null || Boolean(content.sizeLabel.trim());
+      const sizeMissing = !sizeFilled || Boolean(fieldErrors['size']);
+      push(
+        'size',
+        'Größe',
+        sizeMissing ? (fieldErrors['size'] ?? 'Wähle eine Größe aus.') : 'Größe angegeben.',
+        sizeMissing ? 'required' : 'done',
+        'size',
+        6,
+      );
+    }
+
+    if (fieldErrors['accessory_department']) {
+      push(
+        'accessory_department',
+        'Zielgruppe',
+        fieldErrors['accessory_department'],
+        'required',
+        'accessory_department',
+        4,
+      );
+    }
   }
 
   // Empfohlene Qualitätskriterien (orange/gelb, wenn offen)
@@ -222,7 +226,7 @@ export function evaluateVintedListingHealth(
     8,
   );
 
-  if (brandAvailable || fieldErrors['brand']) {
+  if (!relisting && (brandAvailable || fieldErrors['brand'])) {
     const brandFilled = content.brandId !== null || Boolean(content.brandLabel.trim());
     const brandError = fieldErrors['brand'];
     push(
@@ -239,7 +243,7 @@ export function evaluateVintedListingHealth(
     );
   }
 
-  if (schemaHasField(schema, 'color') || fieldErrors['color']) {
+  if (!relisting && (schemaHasField(schema, 'color') || fieldErrors['color'])) {
     const colorFilled = content.colorIds.length > 0 || content.colorLabels.length > 0;
     const colorError = fieldErrors['color'];
     push(
@@ -256,7 +260,7 @@ export function evaluateVintedListingHealth(
     );
   }
 
-  if (schemaHasField(schema, 'material') || fieldErrors['material']) {
+  if (!relisting && (schemaHasField(schema, 'material') || fieldErrors['material'])) {
     const materialFilled = content.materialIds.length > 0 || content.materialLabels.length > 0;
     const materialError = fieldErrors['material'];
     push(

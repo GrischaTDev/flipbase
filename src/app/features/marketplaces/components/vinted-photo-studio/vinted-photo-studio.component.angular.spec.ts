@@ -1,0 +1,130 @@
+import '@angular/compiler';
+import { ɵresolveComponentResources } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { globSync, readFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { CardComponent } from '../../../../shared/components/card/card.component';
+import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
+import { EntryPageLayoutComponent } from '../../../../shared/components/entry-page-layout/entry-page-layout.component';
+import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
+import {
+  emptyVintedListingPhotoAdjustment,
+  emptyVintedListingPhotoOptions,
+} from '../../models/vinted-listing-photo-options';
+import { VintedListingImageService } from '../../services/vinted-listing-image.service';
+import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
+import { VintedPhotoBackgroundMaskService } from '../../services/vinted-photo-background-mask.service';
+import { VintedListingPhotoPreviewComponent } from '../vinted-listing-editor/vinted-listing-photo-preview.component';
+import { VintedPhotoStudioComponent } from './vinted-photo-studio.component';
+
+let restore: (() => void) | undefined;
+
+beforeAll(async () => {
+  const resourceFiles = new Map(
+    [...globSync('src/app/**/*.{html,scss}')].map((path) => [basename(path), resolve(path)]),
+  );
+  await ɵresolveComponentResources((url) => {
+    const path = resourceFiles.get(basename(url));
+    if (!path) throw new Error(`Unbekannte Komponentenvorlage: ${url}`);
+    return Promise.resolve(readFileSync(path, 'utf8'));
+  });
+  restore = await prepareMarketplaceRendering([
+    {
+      type: VintedPhotoStudioComponent,
+      path: 'src/app/features/marketplaces/components/vinted-photo-studio/vinted-photo-studio.component.ts',
+    },
+    {
+      type: ButtonComponent,
+      path: 'src/app/shared/components/button/button.component.ts',
+    },
+    {
+      type: CardComponent,
+      path: 'src/app/shared/components/card/card.component.ts',
+    },
+    {
+      type: CustomSelectComponent,
+      path: 'src/app/shared/components/custom-select/custom-select.component.ts',
+    },
+    {
+      type: EntryPageLayoutComponent,
+      path: 'src/app/shared/components/entry-page-layout/entry-page-layout.component.ts',
+    },
+    {
+      type: VintedListingPhotoPreviewComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listing-editor/vinted-listing-photo-preview.component.ts',
+    },
+  ]);
+});
+
+afterAll(() => restore?.());
+afterEach(() => TestBed.resetTestingModule());
+
+beforeEach(() => {
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: VintedListingPhotoSourceService, useValue: { read: vi.fn() } },
+      { provide: VintedPhotoBackgroundMaskService, useValue: { readMask: vi.fn() } },
+      { provide: VintedListingImageService, useValue: { readBackgroundReplacement: vi.fn() } },
+    ],
+  });
+});
+
+function createImage(key: string): ListingImageDraft {
+  return {
+    key,
+    storagePath: null,
+    file: new File([new Uint8Array([1, 2, 3])], `${key}.jpg`, { type: 'image/jpeg' }),
+    fileName: `${key}.jpg`,
+    previewUrl: `blob:${key}`,
+  };
+}
+
+describe('VintedPhotoStudioComponent', () => {
+  it('wechselt zwischen Hintergrund- und Optik-Tab und meldet Benutzeraktionen weiter', () => {
+    const photo = createImage('photo-1');
+    const fixture = TestBed.createComponent(VintedPhotoStudioComponent);
+    const closed = vi.fn();
+    const bgRequested = vi.fn();
+    const rotated = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+    fixture.componentInstance.backgroundEditorRequested.subscribe(bgRequested);
+    fixture.componentInstance.rotate90.subscribe(rotated);
+
+    fixture.componentRef.setInput('images', [photo]);
+    fixture.componentRef.setInput('selectedPhoto', photo);
+    fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.componentRef.setInput('photoOptions', emptyVintedListingPhotoOptions());
+    fixture.componentRef.setInput('activePhotoAdjustment', emptyVintedListingPhotoAdjustment());
+    fixture.componentRef.setInput('canAdjustSelectedPhoto', true);
+    fixture.componentRef.setInput('canAdjustPhotoTarget', true);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#vinted-photo-studio-panel-background')).not.toBeNull();
+    expect(root.querySelector('#vinted-photo-studio-panel-adjust')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-relist-background-opener] button')?.click();
+    expect(bgRequested).toHaveBeenCalledTimes(1);
+
+    root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-adjust')?.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('#vinted-photo-studio-panel-adjust')).not.toBeNull();
+    const rotateButton = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('90° drehen'),
+    );
+    expect(rotateButton).toBeDefined();
+    rotateButton?.click();
+    expect(rotated).toHaveBeenCalledTimes(1);
+
+    const backButton = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Fertig & zurück'),
+    );
+    expect(backButton).toBeDefined();
+    backButton?.click();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+});

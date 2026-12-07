@@ -99,4 +99,26 @@ describe('evaluateVintedListingHealth', () => {
     expect(summary.recommendedMissingCount).toBe(0);
     expect(summary.headline).toBe('Vollständig ausgefüllt');
   });
+
+  it('wertet beim Relisten keine vom Original übernommenen Pflichtfelder als fehlend', () => {
+    const summary = evaluateVintedListingHealth({
+      content: {
+        ...emptyVintedListingContent(),
+        title: 'Damen Wollmantel',
+        description:
+          'Gepflegter Wollmantel in Schwarz mit Gürtel, selten getragen.\n\n#wollmantel #mantel #winter #schwarz #damen',
+      },
+      photoCount: 4,
+      fieldErrors: {},
+      accountIssue: null,
+      schema: null,
+      brandAvailable: true,
+      relisting: true,
+    });
+
+    expect(summary.requiredMissingCount).toBe(0);
+    expect(summary.recommendedMissingCount).toBe(0);
+    expect(summary.score).toBe(100);
+    expect(summary.tone).toBe('success');
+  });
 });

@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Relisten als Vollseite und KI-Fotostudio-Unteransicht für alle Inseratsmodi
+
+Relisten und das Bearbeiten geplanter Relistings liefen bisher in einem engen `<app-modal-shell>`-Dialog mit einem separaten Layout, und die Bildbearbeitung inklusive KI-Hintergrundtausch war auf den Relist-Modus beschränkt.
+
+- **Vollseiten-Routen für Relisten & Planung (`marketplaces.routes.ts`, `vinted-listings`, `vinted-listing-source.ts`):** Neue Routen `/marketplaces/vinted/listings/relist/:connectionId/:entryId` und `/marketplaces/vinted/listings/relist-plan/:jobId` (mit `vintedListingEditorGuard` und sofortiger Navigationsübergabe ohne Zusatzabruf). Die beiden Relist-Modals im Kleiderschrank entfallen vollständig.
+- **Vollseiten-Unteransicht KI-Fotostudio (`vinted-photo-studio`):** Eigene Unteransicht innerhalb des Editors (`Zurück zum Inserat` ohne Verlust ungespeicherter Formulardaten) mit den Tabs **Hintergrund (KI)** (KI-Hintergrund für 1 oder alle Fotos austauschen, KI-Hintergrund entfernen, Untergrund beruhigen) und **Optik & Zuschnitt** (Alle/Einzelfoto, 90° drehen, spiegeln, zuschneiden, Auflösung, Filter, weißer Rahmen, Regler, Zurücksetzen) samt Live-Vorschau.
+- **Einheitlicher Editor & zweiter Sidebar-Button (`vinted-listing-editor`, `vinted-listing-health`):** Alle Modi (Neu-Inserat, Entwurf, Vorlage, Relisten, geplantes Relisting) nutzen nun das gemeinsame 2-Spalten-Layout mit Health-Check, KI-Textbutton und darunter dem neuen Button **„KI-Bild erstellen & bearbeiten“** direkt über „Preis und Versand“ bzw. „Veröffentlichung“. KI-Hintergrundbearbeitung steht jetzt auch bei neuen Inseraten, Vorlagen und Entwürfen zur Verfügung.
+- **Prüfungen:** Aktualisierte Unit-, Angular- und E2E-Tests (`vinted-listing-health.spec.ts`, `vinted-photo-studio.component.angular.spec.ts`, `vinted-listings.component.angular.spec.ts`, `vinted-listing-editor.component.angular.spec.ts`, `e2e/vinted-listing-edge-cases.spec.ts`) sowie lokaler `npm run preflight`.
+
 ## 2026-12-07 - Juna - Monatliches KI-Kontingent für Plattformbetreiber aufgehoben
 
 Bei der Credit-Reservierung prüft die Datenbank die bestehende Betreiberrolle. Text- und Fotoaktionen werden weiterhin vollständig gebucht. Der Monatsbericht weist das unbegrenzte Kontingent aus. Rollentzug, Kontingentgrenze und Schutz vor Doppelbuchungen sind im SQL-Test erfasst.
