@@ -273,6 +273,15 @@ export const tools = [
     ['connection_id', 'kind'],
   ),
   tool(
+    'read_vinted_sync_status',
+    'Liest den gespeicherten Synchronisations- und Sperrstatus eines freigegebenen Vinted-Kontos einschließlich Zeitplan, Quellenständen und den letzten Abrufläufen. Keine neue Synchronisierung.',
+    {
+      connection_id: text('Freigegebene Vinted-Konto-UUID.'),
+      limit: integer('Optional: Anzahl der letzten Abrufläufe, 1..50 (Standard 20).'),
+    },
+    ['connection_id'],
+  ),
+  tool(
     'read_vinted_draft',
     'Liest einen Vinted-Entwurf einschließlich vorhandener Bilder und Revision.',
     { draft_id: text('Numerische Entwurfs-ID als Text.') },
