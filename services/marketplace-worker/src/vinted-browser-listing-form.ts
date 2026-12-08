@@ -178,6 +178,52 @@ async function readVisibleListingChoices(
   }
 }
 
+async function clickVintedListingChoiceTrigger(
+  page: Page,
+  field: Exclude<VintedListingChoiceField, 'package'>,
+  timeoutMs: number,
+): Promise<void> {
+  let input = page.locator(`#${field}`);
+  try {
+    input = (await vintedListingFormControl(page, field))!.locator;
+    // Verankerte Auswahllisten brauchen unter dem Kontrollfeld Platz im Viewport.
+    await input.evaluate(
+      (element) =>
+        element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }),
+      undefined,
+      { timeout: Math.max(1, timeoutMs) },
+    );
+    await input.click({ timeout: Math.max(1, timeoutMs) });
+  } catch (error) {
+    if (error instanceof VintedListingControlError) {
+      const step = vintedListingReadSteps.find(
+        (candidate) => candidate === `${field}_open_${error.reason}`,
+      );
+      throw step ? new VintedListingReadError(step) : vintedListingChoiceReadError(field, 'open');
+    }
+    throw await listingChoiceOpenError(page, input, field, error);
+  }
+}
+
+export async function openVintedListingChoiceTrigger(
+  page: Page,
+  field: Exclude<VintedListingChoiceField, 'package'>,
+  timeoutMs: number,
+  authorize?: () => Promise<void>,
+): Promise<void> {
+  try {
+    await clickVintedListingChoiceTrigger(page, field, timeoutMs);
+  } catch (error) {
+    // Nur ein tatsächlich geschlossener Vinted-Dialog erlaubt einen zweiten Klick.
+    if (!(error instanceof VintedListingReadError) || error.step !== `${field}_open_covered`)
+      throw error;
+    await authorize?.();
+    if (!(await dismissCoveringVintedDialog(page))) throw error;
+    await authorize?.();
+    await clickVintedListingChoiceTrigger(page, field, 5000);
+  }
+}
+
 /** Öffnet eine aktuelle Auswahl; der Aufrufer schließt sie auch bei Fehlern mit Escape. */
 export async function openVintedListingChoices(
   page: Page,
@@ -202,45 +248,8 @@ export async function openVintedListingChoices(
     if (!choices) throw new VintedListingReadError('package_parse');
     return choices;
   }
-  let input = page.locator(`#${field}`);
-  const openingStartedAt = performance.now();
   const openingTimeout = field === 'brand' ? 15_000 : 5000;
-  const openTrigger = async (timeoutMs: number): Promise<void> => {
-    try {
-      input = (await vintedListingFormControl(page, field))!.locator;
-      // Verankerte Auswahllisten brauchen unter dem Kontrollfeld Platz im Viewport.
-      await input.evaluate(
-        (element) =>
-          element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }),
-        undefined,
-        { timeout: Math.max(1, timeoutMs) },
-      );
-      // Die Markenauswahl wird nach einem Kategorienwechsel sichtbar, bevor ihre Daten geladen sind.
-      await input.click({
-        timeout: Math.max(1, timeoutMs),
-      });
-    } catch (error) {
-      if (error instanceof VintedListingControlError) {
-        const step = vintedListingReadSteps.find(
-          (candidate) => candidate === `${field}_open_${error.reason}`,
-        );
-        throw step ? new VintedListingReadError(step) : vintedListingChoiceReadError(field, 'open');
-      }
-      throw await listingChoiceOpenError(page, input, field, error);
-    }
-  };
-  try {
-    await openTrigger(openingTimeout - (performance.now() - openingStartedAt));
-  } catch (error) {
-    // Nur ein tatsächlich geschlossener Vinted-Dialog erlaubt einen zweiten Klick.
-    // Andere Verdeckungen bleiben ein fester Fehler ohne Wiederholung.
-    if (!(error instanceof VintedListingReadError) || error.step !== `${field}_open_covered`)
-      throw error;
-    await options.authorize?.();
-    if (!(await dismissCoveringVintedDialog(page))) throw error;
-    await options.authorize?.();
-    await openTrigger(5000);
-  }
+  await openVintedListingChoiceTrigger(page, field, openingTimeout, options.authorize);
   if (field === 'category') {
     for (const parentId of categoryPath) {
       // Kategoriegruppen öffnen; Endkategorien niemals zur bloßen Prüfung auswählen.
@@ -307,7 +316,7 @@ export async function openVintedListingChoices(
           )
             throw error;
           await options.authorize?.();
-          await openTrigger(retryBudget);
+          await clickVintedListingChoiceTrigger(page, field, retryBudget);
         }
       }
     } else {

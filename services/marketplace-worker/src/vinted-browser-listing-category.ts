@@ -20,6 +20,7 @@ import {
   readVintedListingCategoryFields,
   readVintedListingChoices,
   openVintedListingChoices,
+  openVintedListingChoiceTrigger,
 } from './vinted-browser-listing-form.ts';
 import {
   vintedListingControlValue,
@@ -31,7 +32,14 @@ function invalid(): Error {
   return new Error('Die Vinted-Kategorie konnte nicht sicher ausgewählt werden.');
 }
 
-/** Manche Verkaufsformulare führen Schals je Zielgruppe statt unter „Modeaccessoires“. */
+const sharedScarfCategory = { id: 5555, path: [5496] } as const;
+const scarfCategoryLabel = 'Tücher & Schals';
+const legacyScarfCategories = [
+  { id: 89, path: [1904, 1187], departmentId: '576', department: 'Damen' },
+  { id: 87, path: [5, 82], departmentId: '575', department: 'Herren' },
+] as const;
+
+/** Vinted verwendet je Konto einen gemeinsamen oder nach Zielgruppe getrennten Verkaufsbaum. */
 export async function resolveVintedScarfCategory(
   page: Page,
   content: VintedListingContent,
@@ -39,16 +47,23 @@ export async function resolveVintedScarfCategory(
   authorize: () => Promise<void>,
 ): Promise<{ content: VintedListingContent; categoryPath: readonly number[] }> {
   const original = { content, categoryPath };
-  if (content.categoryId !== 5555 || categoryPath.length !== 1 || categoryPath[0] !== 5496)
-    return original;
+  const isOriginalCategory = ({ id, path }: { id: number; path: readonly number[] }) =>
+    content.categoryId === id &&
+    path.length === categoryPath.length &&
+    path.every((id, index) => id === categoryPath[index]);
+  const legacyCategory = legacyScarfCategories.find(isOriginalCategory);
+  if (!legacyCategory && !isOriginalCategory(sharedScarfCategory)) return original;
 
-  await authorize();
-  const control = await vintedListingFormControl(page, 'category');
-  if (!control) throw invalid();
   const groups = page.getByRole('button').and(page.locator('[id^="catalog-"]'));
   const visibleChoices = groups
     .or(page.getByRole('radio').and(page.locator('[id^="catalog-"]')))
+    .filter({ visible: true })
     .first();
+  const openMenu = async () => {
+    await authorize();
+    await openVintedListingChoiceTrigger(page, 'category', 5000, authorize);
+    await groups.filter({ visible: true }).first().waitFor({ state: 'visible', timeout: 5000 });
+  };
   const closeMenu = async () => {
     await closeVintedListingChoices(page, 'category');
     if (await visibleChoices.isVisible()) {
@@ -58,29 +73,68 @@ export async function resolveVintedScarfCategory(
       await visibleChoices.waitFor({ state: 'hidden', timeout: 1000 });
     }
   };
-  await control.locator.click({ timeout: 5000 });
-  try {
-    await groups.first().waitFor({ state: 'visible', timeout: 5000 });
-    const sharedGroup = groups.and(page.locator('#catalog-5496'));
-    if (await sharedGroup.isVisible()) {
-      await authorize();
-      await sharedGroup.click({ timeout: 5000 });
-      const leaves = page.getByRole('radio').and(page.locator('[id^="catalog-"]'));
-      await leaves.first().waitFor({ state: 'visible', timeout: 5000 });
-      if (await leaves.and(page.locator('#catalog-5555')).isVisible()) return original;
-      await closeMenu();
-      await control.locator.click({ timeout: 5000 });
+  const waitForChoice = async (choice: Locator) => {
+    try {
+      await choice.waitFor({ state: 'visible', timeout: 5000 });
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError') return false;
+      throw error;
     }
-
+    return true;
+  };
+  const hasCategory = async ({ id, path }: { id: number; path: readonly number[] }) => {
+    for (const [level, parentId] of path.entries()) {
+      const group = groups.and(page.locator(`#catalog-${parentId}`));
+      const visible = level === 0 ? await group.isVisible() : await waitForChoice(group);
+      if (!visible) return false;
+      if (!(await group.isEnabled())) throw invalid();
+      await authorize();
+      await group.click({ timeout: 5000 });
+    }
+    const leaf = page
+      .getByRole('radio', { name: scarfCategoryLabel, exact: true })
+      .and(page.locator(`#catalog-${id}`));
+    if (!(await waitForChoice(leaf))) return false;
+    if (!(await leaf.isEnabled())) throw invalid();
+    return true;
+  };
+  try {
+    await openMenu();
+    if (await hasCategory(legacyCategory ?? sharedScarfCategory)) return original;
+    await closeMenu();
+    await openMenu();
     const {
       accessory_department: departmentId,
       accessory_department_label: department,
       ...attributes
     } = content.attributes;
-    if (!(
-      (departmentId === '576' && department === 'Damen') ||
-      (departmentId === '575' && department === 'Herren')
-    ))
+    if (legacyCategory) {
+      if (
+        (departmentId !== undefined && departmentId !== legacyCategory.departmentId) ||
+        (department !== undefined && department !== legacyCategory.department) ||
+        !(await hasCategory(sharedScarfCategory))
+      )
+        throw invalid();
+      return {
+        content: {
+          ...content,
+          categoryId: sharedScarfCategory.id,
+          categoryLabel: scarfCategoryLabel,
+          attributes: {
+            ...attributes,
+            accessory_department: legacyCategory.departmentId,
+            accessory_department_label: legacyCategory.department,
+          },
+        },
+        categoryPath: sharedScarfCategory.path,
+      };
+    }
+
+    if (
+      !legacyScarfCategories.some(
+        (category) => category.departmentId === departmentId && category.department === department,
+      )
+    )
       throw invalid();
 
     // Gleichnamige Kategorien kommen auch im Sport- und Kinderbereich vor.
@@ -100,13 +154,13 @@ export async function resolveVintedScarfCategory(
       await group.click({ timeout: 5000 });
     }
     await authorize();
-    const leaf = page.getByRole('radio', { name: 'Tücher & Schals', exact: true });
+    const leaf = page.getByRole('radio', { name: scarfCategoryLabel, exact: true });
     const categoryId = await readId(leaf);
     return {
       content: {
         ...content,
         categoryId,
-        categoryLabel: 'Tücher & Schals',
+        categoryLabel: scarfCategoryLabel,
         attributes: { ...attributes, flipbaseListingForm: '1' },
       },
       categoryPath: nativePath,
