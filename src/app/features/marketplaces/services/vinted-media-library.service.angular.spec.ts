@@ -6,6 +6,7 @@ import {
   mediaUsagePercent,
   VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
 } from '../models/vinted-media-library';
+import { isVintedTryonFileName } from '../models/vinted-photo-tryon';
 import { VintedMediaLibraryService } from './vinted-media-library.service';
 
 function createSupabaseMock() {
@@ -148,6 +149,28 @@ describe('VintedMediaLibraryService', () => {
       service.save('ws-1', photo, { source: 'upload', label: 'pullover.webp' }),
     ).rejects.toThrow('500 MB');
     expect(mock.remove).toHaveBeenCalledOnce();
+  });
+
+  it('erhält die Tragebild-Herkunft beim Import unabhängig von der Beschriftung', async () => {
+    const mock = createSupabaseMock();
+    TestBed.configureTestingModule({
+      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+    });
+    const service = TestBed.inject(VintedMediaLibraryService);
+    const { items } = await service.load('ws-1');
+    const original = items[0]!;
+    const label = 'Wollschal am Fenster';
+    const product = await service.downloadAsFile({ ...original, label });
+    const tryon = await service.downloadAsFile({
+      ...original,
+      source: 'ai_tryon',
+      id: 'a18479ed-37bb-4aeb-ae50-8b2a01f7f8e4',
+      label,
+    });
+    expect(product.name).toBe('Wollschal-am-Fenster.webp');
+    expect(isVintedTryonFileName(product.name)).toBe(false);
+    expect(isVintedTryonFileName(tryon.name)).toBe(true);
+    expect(isVintedTryonFileName('KI-Tragebild-Vorlage.webp')).toBe(true);
   });
 
   it('blockiert bei saveBestEffort keine laufende Bearbeitung, wenn das Limit voll ist', async () => {

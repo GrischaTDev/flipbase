@@ -26,12 +26,11 @@ const GARMENT_SLOT_DESCRIPTIONS: Readonly<Record<TryonGarmentSlot, string>> = {
 };
 
 const FRAMING_DESCRIPTIONS: Readonly<Record<TryonFraming, string>> = {
-  full_body:
-    'Full-body vertical framing showing the complete outfit cleanly from shoulders to shoes.',
+  full_body: 'Full-body vertical framing showing the complete outfit from shoulders to shoes.',
   upper_body:
     'Upper-body waist-up framing focused clearly on the garment, drape, neckline, and fabric texture.',
   closeup:
-    'Close-up worn detail framing showing the item prominently with crisp fabric weave, pattern, and trims.',
+    'Close-up worn detail framing showing the item prominently with its original fabric weave, pattern, and trims.',
   flatlay:
     'Natural styled outfit flatlay arranged cleanly on a calm matte surface with minimal complementary basics.',
 };
@@ -55,6 +54,13 @@ const SETTING_DESCRIPTIONS: Readonly<Record<TryonSetting, string>> = {
   neutral_wall:
     'Plain matte off-white or warm light-grey wall with even soft natural daylight and subtle shadow.',
 };
+
+const PRODUCT_FIDELITY_RULES = [
+  'Product fidelity is mandatory and takes precedence over lighting, styling, and aesthetic preferences. Reproduce the same individual second-hand item from the product photograph, including its cut, dimensions, fabric thickness, exact pattern and stripe placement, seams, trims, fasteners, labels, and genuine markings.',
+  'Preserve the exact hue, saturation, and relative tones of every part of the item, including muted colors, faded areas, mottling, and variations in the yarn. Light the scene naturally while keeping the item color-accurate. Never recolor, color-grade, or retouch the item, including through white-balance, contrast, whitening, or saturation adjustments.',
+  'Preserve the actual weave or knit and all visible details of the fabric and edges: wool fuzz, loose fibers, pilling, irregular hems, worn seams, fringe, stains, repairs, and other signs of wear. No smoothing, denoising, or beautifying of the item. Do not remove or add visible wear or make the item look newer.',
+  'Adjust only the drape, folds, occlusion, and local contact shadows needed to show the item being worn naturally. Do not invent markings or add text or watermarks.',
+];
 
 export interface TryonEditInput {
   readonly productImage: Uint8Array;
@@ -151,27 +157,19 @@ export function tryonEditParameters(input: TryonEditInput) {
   const slotDescription = GARMENT_SLOT_DESCRIPTIONS[input.garmentSlot];
   const promptLines = input.templateImage
     ? [
-        'Edit ONLY the first photograph (the reusable scene template). The second photograph shows the exact real second-hand item being sold.',
+        'Edit ONLY the first photograph (the reusable scene template). The second photograph is the sole reference for the item being sold, including its color, material, and condition.',
         `Replace ONLY the ${slotDescription} in the first photograph with the exact real item from the second photograph.`,
         'Preserve the person, pose, body proportions, camera framing, lighting, background, and every other garment or accessory in the first photograph unchanged (for example, keep any coat, jacket, top, or background exactly as in image 1).',
-        'Product fidelity is mandatory: reproduce the exact colors, pattern, check/stripe alignment, fabric weave/knit texture, drape, fringes, buttons, zippers, seams, and genuine visible logos from the second photograph. Never invent logos, alter the colorway, smooth away real knit/fabric texture, or add text/watermarks.',
-        'Blend the replaced item naturally onto the body with realistic folds, gravity, occlusion behind hair or collars, and contact shadows matching the exact light direction and lens grain of the first photograph.',
+        'Blend the replaced item naturally onto the body with realistic folds, gravity, occlusion behind hair or collars, and contact shadows matching the light direction of the first photograph.',
         'The final image must look like an authentic, natural private second-hand listing try-on photo, never like a glossy CGI advertisement.',
-        ...(input.customPrompt
-          ? [`Additional styling note: ${JSON.stringify(input.customPrompt)}`]
-          : []),
       ]
     : [
         `Create one realistic, natural second-hand marketplace try-on photograph featuring the exact real item shown in the supplied photograph (${slotDescription}).`,
         FRAMING_DESCRIPTIONS[input.framing],
         STYLE_DESCRIPTIONS[input.style],
         SETTING_DESCRIPTIONS[input.setting],
-        'Product fidelity is mandatory: keep the exact colors, pattern, print/check alignment, fabric thickness, texture, cut, length, buttons, seams, fringes, and genuine visible markings of the real item from the supplied photograph. Never invent brand logos, alter colors, add price tags, watermarks, or overlaid text.',
         'Pair the featured item only with understated, plain neutral everyday basics that never distract from or cover the item being sold.',
-        'Match natural smartphone daylight photography with authentic fabric folds, realistic shadows, and natural skin/fabric texture suitable for a private Vinted listing.',
-        ...(input.customPrompt
-          ? [`Additional styling note: ${JSON.stringify(input.customPrompt)}`]
-          : []),
+        'Match natural smartphone daylight photography suitable for a private Vinted listing.',
       ];
 
   return {
@@ -180,7 +178,15 @@ export function tryonEditParameters(input: TryonEditInput) {
     quality: 'high',
     output_format: 'png',
     background: 'opaque',
-    prompt: promptLines.join('\n'),
+    prompt: [
+      ...promptLines,
+      ...PRODUCT_FIDELITY_RULES,
+      ...(input.customPrompt
+        ? [
+            `The styling note applies only to the scene and how the item is worn. Follow it only where it preserves the item's original appearance: ${JSON.stringify(input.customPrompt)}`,
+          ]
+        : []),
+    ].join('\n'),
   };
 }
 

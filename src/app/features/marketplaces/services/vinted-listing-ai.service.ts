@@ -104,7 +104,11 @@ export class VintedListingAiService {
     return this.request<ListingAiUsage>({ action: 'usage', workspaceId });
   }
 
-  async suggest(input: ListingAiInput, signal: AbortSignal): Promise<ListingAiPatch> {
+  async suggest(
+    input: ListingAiInput,
+    signal: AbortSignal,
+    articleNotes?: string,
+  ): Promise<ListingAiPatch> {
     const { content, workspaceId, mode } = input;
     const includePhotos =
       !input.textOnly &&
@@ -136,7 +140,14 @@ export class VintedListingAiService {
     };
     signal.throwIfAborted();
     const { suggestion } = await this.request<{ suggestion: Suggestion }>(
-      { action: mode, requestId: crypto.randomUUID(), workspaceId, facts, photos },
+      {
+        action: mode,
+        requestId: crypto.randomUUID(),
+        workspaceId,
+        facts,
+        photos,
+        ...(mode === 'optimize' && articleNotes ? { articleNotes } : {}),
+      },
       signal,
     );
     signal.throwIfAborted();

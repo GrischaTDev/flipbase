@@ -90,3 +90,10 @@ export const TRYON_SETTING_OPTIONS: readonly {
 export function tryonGarmentSlotLabel(slot: VintedTryonGarmentSlot): string {
   return TRYON_GARMENT_SLOT_OPTIONS.find((item) => item.value === slot)?.label ?? 'Artikel';
 }
+
+export function isVintedTryonFileName(fileName: string): boolean {
+  // Entwürfe behalten den beim Generieren oder Mediathek-Import vergebenen Dateinamen.
+  return /^(?:tragebild-(?:\d+|[\da-f-]{36})|ki-tragebild(?:-.+)?)\.(?:png|webp|jpg)$/iu.test(
+    fileName,
+  );
+}

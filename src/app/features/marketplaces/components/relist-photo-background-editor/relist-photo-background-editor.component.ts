@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -28,7 +27,6 @@ import {
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
-import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import {
   relistBackgroundStyles,
@@ -66,14 +64,7 @@ const KEY_DIRECTIONS: Record<string, readonly [number, number]> = {
 
 @Component({
   selector: 'app-relist-photo-background-editor',
-  imports: [
-    ButtonComponent,
-    CustomSelectComponent,
-    LoadingIndicatorComponent,
-    ModalShellComponent,
-    NgTemplateOutlet,
-    TextFieldComponent,
-  ],
+  imports: [ButtonComponent, CustomSelectComponent, LoadingIndicatorComponent, TextFieldComponent],
   templateUrl: './relist-photo-background-editor.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -82,6 +73,7 @@ export class RelistPhotoBackgroundEditorComponent {
   readonly photoLabel = input.required<string>();
   readonly photoKey = input('');
   readonly seriesPhotos = input<readonly RelistBackgroundPhoto[]>([]);
+  readonly excludedPhotoCount = input(0);
   readonly loadTitleReplacement = input<(() => Promise<Blob>) | undefined>();
   readonly workspaceId = input.required<string>();
   readonly accepting = input(false);
@@ -101,6 +93,7 @@ export class RelistPhotoBackgroundEditorComponent {
     zoomIn: LucideZoomIn,
     zoomOut: LucideZoomOut,
   };
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly sizes = [
     { value: 'fine' as const, label: 'Fein' },
     { value: 'medium' as const, label: 'Mittel' },
@@ -233,6 +226,7 @@ export class RelistPhotoBackgroundEditorComponent {
   private generation: AbortController | null = null;
 
   constructor() {
+    afterNextRender(() => this.heading().nativeElement.focus());
     effect(() => {
       this.source();
       this.seriesPhotos();

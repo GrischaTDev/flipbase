@@ -78,7 +78,7 @@ it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich di
   const { ui, click, originals, loadTitle, titleReplacement, generate, accepted } = openEditor();
   const detail = new Blob(['edited-detail']);
   generate.mockRejectedValueOnce(new Error('Zuordnung unsicher.')).mockResolvedValueOnce(detail);
-  await click('Alle Fotos');
+  await click('Alle Artikelfotos');
   expect(ui.textContent).toContain('Vom Titelbild');
   expect(loadTitle).not.toHaveBeenCalled();
   await click('Erstellen');
@@ -101,7 +101,7 @@ it('behält eine vor dem Umfangwechsel eingegebene Beschreibung bei und erstellt
   field.value = 'Mattgrüne Studiofläche';
   field.dispatchEvent(new Event('input'));
   fixture.detectChanges();
-  await click('Alle Fotos');
+  await click('Alle Artikelfotos');
   generate.mockResolvedValue(new Blob(['result']));
   await click('Erstellen');
   expect(loadTitle).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie z
   await click('Erstellen');
   expect(generate).toHaveBeenCalledOnce();
   expect(generate.mock.calls[0]![1]).toBe(originals[0]);
-  await click('Alle Fotos');
+  await click('Alle Artikelfotos');
   await click('Erstellen');
   expect(loadTitle).not.toHaveBeenCalled();
   expect(generate).toHaveBeenCalledTimes(3);
@@ -144,7 +144,7 @@ it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async (
     .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
     .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
     .mockResolvedValueOnce(new Blob(['fertig']));
-  await click('Alle Fotos');
+  await click('Alle Artikelfotos');
   await click('Erstellen');
   await click('Foto 3 wiederholen');
   expect(generate.mock.calls.map((call) => call[1])).toEqual([

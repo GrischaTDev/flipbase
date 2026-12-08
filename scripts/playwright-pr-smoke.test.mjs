@@ -313,8 +313,8 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 52);
-  assert.equal(selected.length, 33);
+  assert.equal(complete.selected.length, 53);
+  assert.equal(selected.length, 34);
   for (const width of [390, 1440]) {
     const categoryChange = `Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px`;
     assert.equal(selected.filter(([, title]) => title.includes(categoryChange)).length, 1);
@@ -329,7 +329,8 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
   );
   assert.ok(selected.some(([, title]) => title.includes('Bildfehlerrahmen')));
   for (const title of [
-    'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung',
+    'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (dark)',
+    'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (light)',
     'schließt nur den KI-Verbrauch und erhält die Eingabe (dark)',
     'schließt nur den KI-Verbrauch und erhält die Eingabe (light)',
     'Relisting übernimmt Karte und Alter vor genau einem Erfolgstoast',
@@ -670,11 +671,12 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Archivkopien, importierte Verkäufe, der Sprung zum gespeicherten Versandschein und die Kopie
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
-  // Aktionsdrawer und KI-Verbrauch behalten jeweils beide Bedienvarianten.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 89);
+  // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 90);
   for (const useCase of [
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
-    'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung',
+    'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (dark)',
+    'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (light)',
   ]) {
     assert.equal(
       complete.selected.filter(([, title]) => title.includes(useCase)).length,

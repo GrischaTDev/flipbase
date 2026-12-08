@@ -1,40 +1,27 @@
-<app-modal-shell
-  title="KI-Hintergrund"
-  [subtitle]="allPhotos() ? 'Alle Fotos (' + seriesPhotos().length + ')' : photoLabel()"
-  size="xl"
-  [hasFooter]="false"
-  (closed)="close()"
+<section
+  aria-labelledby="vinted-studio-background-title"
+  class="min-w-0 space-y-3 rounded-xl border border-fb-border-subtle bg-fb-surface p-3 sm:p-4"
 >
-  <div header-actions class="w-11 sm:w-36">
-    <ng-template #primaryAction let-iconOnly>
-      <app-button
-        variant="primary"
-        [fullWidth]="true"
-        [iconOnly]="iconOnly"
-        [icon]="readyToAccept() ? icons.accepted : icons.generated"
-        [ariaLabel]="primaryLabel()"
-        [title]="primaryLabel()"
-        [loading]="generating() || accepting()"
-        [disabled]="busy() || (!readyToAccept() && !canGenerate())"
-        (clicked)="readyToAccept() ? accept() : generate()"
-        >{{ primaryLabel() }}</app-button
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="min-w-0">
+      <h2
+        #heading
+        id="vinted-studio-background-title"
+        tabindex="-1"
+        class="text-sm font-semibold focus:outline-none"
       >
-    </ng-template>
-    <div class="sm:hidden">
-      <ng-container
-        [ngTemplateOutlet]="primaryAction"
-        [ngTemplateOutletContext]="{ $implicit: true }"
-      />
+        KI-Hintergrund
+      </h2>
+      <p class="text-xs text-fb-text-secondary">
+        {{ allPhotos() ? 'Artikelfotos (' + seriesPhotos().length + ')' : photoLabel() }}
+      </p>
     </div>
-    <div class="hidden sm:block">
-      <ng-container
-        [ngTemplateOutlet]="primaryAction"
-        [ngTemplateOutletContext]="{ $implicit: false }"
-      />
-    </div>
+    <app-button size="slim" [disabled]="accepting()" (clicked)="close()"
+      >Zurück zur Fotovorschau</app-button
+    >
   </div>
 
-  <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
+  <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,23rem)]">
     <div class="flex min-w-0 flex-col gap-2">
       <div
         class="grid gap-1 rounded-lg bg-fb-well p-1"
@@ -261,9 +248,14 @@
             [ariaPressed]="allPhotos()"
             [disabled]="busy()"
             (clicked)="selectScope(true)"
-            >Alle Fotos</app-button
+            >Alle Artikelfotos</app-button
           >
         </div>
+      }
+      @if (excludedPhotoCount(); as count) {
+        <p class="text-xs text-fb-text-secondary">
+          {{ count === 1 ? '1 KI-Tragebild' : count + ' KI-Tragebilder' }} von der Serie ausgenommen
+        </p>
       }
       <app-custom-select
         label="Hintergrundstil"
@@ -330,9 +322,22 @@
           />
         </div>
       }
-      <app-button [fullWidth]="true" [disabled]="!result() || busy()" (clicked)="discardResult()"
-        >Vorschau verwerfen</app-button
-      >
+      <div class="flex flex-wrap justify-end gap-2">
+        <app-button [disabled]="!result() || busy()" (clicked)="discardResult()"
+          >Vorschau verwerfen</app-button
+        >
+        <div class="w-34">
+          <app-button
+            variant="primary"
+            [fullWidth]="true"
+            [icon]="readyToAccept() ? icons.accepted : icons.generated"
+            [loading]="generating() || accepting()"
+            [disabled]="busy() || (!readyToAccept() && !canGenerate())"
+            (clicked)="readyToAccept() ? accept() : generate()"
+            >{{ primaryLabel() }}</app-button
+          >
+        </div>
+      </div>
       @if (allPhotos()) {
         <div class="min-h-7 pointer-coarse:min-h-11">
           @if (partialAcceptLabel(); as label) {
@@ -344,4 +349,4 @@
       }
     </div>
   </div>
-</app-modal-shell>
+</section>

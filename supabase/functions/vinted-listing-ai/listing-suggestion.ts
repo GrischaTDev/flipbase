@@ -4,6 +4,7 @@ import { formatListingCopy, listingCopySchema, type ListingCopyMode } from './li
 import { listingSystemPrompt } from './prompts.ts';
 
 const fields = ['title', 'description', 'category', 'brand', 'size', 'color', 'material'] as const;
+const MAX_ARTICLE_NOTES_LENGTH = 1000;
 type Field = (typeof fields)[number];
 export type ListingSuggestion = Record<Field, string>;
 
@@ -47,17 +48,25 @@ export function readSuggestionInput(body: Record<string, unknown>) {
   const condition = (body.facts as Record<string, unknown>).condition ?? '';
   if (typeof condition !== 'string' || condition.length > 160)
     throw new Error('Ungültiger Zustand.');
+  const articleNotes =
+    mode === 'optimize' && body.articleNotes !== undefined ? body.articleNotes : '';
+  if (typeof articleNotes !== 'string' || articleNotes.length > MAX_ARTICLE_NOTES_LENGTH)
+    throw new Error('Ungültige Artikelhinweise.');
   return {
     mode: mode as ListingCopyMode,
     promptMode: mode === 'optimize' || mode === 'rewrite' ? 'optimize' : 'complete',
     creditOperation: images.length > 0 ? ('details' as const) : ('rewrite' as const),
     facts: { ...facts, condition },
+    articleNotes: articleNotes.trim(),
     images,
   } as const;
 }
 
 export function listingSuggestionRequest(input: ReturnType<typeof readSuggestionInput>) {
   const instructions = listingSystemPrompt(input.promptMode, input.images.length > 0);
+  const facts = input.articleNotes
+    ? { ...input.facts, articleNotes: input.articleNotes }
+    : input.facts;
   return {
     model: listingTextModel,
     store: false,
@@ -67,7 +76,7 @@ export function listingSuggestionRequest(input: ReturnType<typeof readSuggestion
     input: [
       {
         role: 'user',
-        content: [{ type: 'input_text', text: JSON.stringify(input.facts) }, ...input.images],
+        content: [{ type: 'input_text', text: JSON.stringify(facts) }, ...input.images] as const,
       },
     ],
     text: {

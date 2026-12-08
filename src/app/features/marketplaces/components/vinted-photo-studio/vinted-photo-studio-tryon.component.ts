@@ -97,7 +97,7 @@ export class VintedPhotoStudioTryonComponent {
   protected readonly generateError = signal<string | null>(null);
   protected readonly statusMessage = signal('');
   protected readonly generatedBlob = signal<Blob | null>(null);
-  protected readonly generatedPreviewUrl = signal<string | null>(null);
+  readonly generatedPreviewUrl = signal<string | null>(null);
 
   protected readonly savingResultTemplate = signal(false);
   protected readonly saveResultOpen = signal(false);
@@ -241,11 +241,12 @@ export class VintedPhotoStudioTryonComponent {
         setting: template?.setting ?? this.setting(),
         customPrompt: this.customPrompt(),
       });
-      this.setGeneratedResult(result);
       void this.mediaLibrary.saveBestEffort(workspaceId, result, {
         source: 'ai_tryon',
         label: template ? `KI-Tragebild · ${template.name}` : 'KI-Tragebild',
       });
+      if (this.destroyRef.destroyed) return;
+      this.setGeneratedResult(result);
       this.statusMessage.set('KI-Tragebild erstellt. Prüfe die Vorschau vor der Übernahme.');
     } catch (error) {
       this.generateError.set(

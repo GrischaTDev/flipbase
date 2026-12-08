@@ -330,7 +330,10 @@ export class VintedMediaLibraryService {
       .replace(/[^a-zA-Z0-9äöüÄÖÜß_-]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 60);
-    const fileName = `${baseName || 'vinted-mediathek'}.${ext}`;
+    const fileName =
+      asset.source === 'ai_tryon'
+        ? `tragebild-${asset.id}.${ext}`
+        : `${baseName || 'vinted-mediathek'}.${ext}`;
     return new File([data], fileName, { type: asset.mimeType });
   }
 

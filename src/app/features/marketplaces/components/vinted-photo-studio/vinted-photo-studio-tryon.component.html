@@ -218,20 +218,9 @@
   </div>
 </app-card>
 
-@if (generatedPreviewUrl(); as previewUrl) {
-  <app-card title="Vorschau: Neues KI-Tragebild">
+@if (generatedPreviewUrl()) {
+  <app-card title="KI-Tragebild übernehmen">
     <div class="space-y-3">
-      <p class="text-xs text-fb-text-secondary">
-        Prüfe Farben, Muster und Details vor der Übernahme. Beim Übernehmen wird das Tragebild als
-        zusätzliches Foto ergänzt – dein Original bleibt erhalten.
-      </p>
-      <div class="overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle">
-        <img
-          [src]="previewUrl"
-          alt="Vorschau des erzeugten KI-Tragebilds"
-          class="mx-auto max-h-96 w-auto object-contain"
-        />
-      </div>
       <div class="flex flex-wrap items-center gap-2">
         <app-button
           data-tryon-accept
