@@ -540,7 +540,9 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       const actions: string[] = [];
       await page.route('**/functions/v1/cloud-billing', (route) => {
         actions.push(route.request().postDataJSON().action);
-        return route.fulfill({ json: { canBook: false, owner: true, hasCustomer: false } });
+        return route.fulfill({
+          json: { canBook: false, capacity: 0, owner: true, hasCustomer: false },
+        });
       });
       await page.goto('/settings/subscription');
       await page
@@ -673,6 +675,8 @@ test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das
   const actions: string[] = [];
   await page.route('**/functions/v1/cloud-billing', async (route) => {
     const { action, workspaceId: requestedId } = route.request().postDataJSON();
+    if (action === 'account_status')
+      return route.fulfill({ json: { canBook: false, capacity: 0 } });
     expect(requestedId).toBe(workspaceId);
     actions.push(action);
     if (action === 'status')
@@ -722,4 +726,72 @@ test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das
   await expect(page.getByRole('heading', { name: 'Test-Kundenportal' })).toBeVisible();
   expect(actions).toContain('checkout');
   expect(actions).toContain('portal');
+});
+
+test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vertrag @pwa-layout', async ({
+  page,
+}) => {
+  await settingsBackend(page);
+  let paid = false;
+  let attempts = 0;
+  await page.route('**/functions/v1/cloud-billing', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'status')
+      return route.fulfill({ json: { owner: true, hasCustomer: false, canBook: false } });
+    expect(body.workspaceId).toBeUndefined();
+    if (body.action === 'account_status')
+      return route.fulfill({
+        json: {
+          canBook: !paid,
+          eligible: true,
+          capacity: 3,
+          seats: paid ? 3 : 0,
+          used: paid ? 2 : 0,
+          paid,
+          hasCustomer: paid,
+          status: paid ? 'active' : null,
+          paidUntil: paid ? '2027-01-08T12:00:00Z' : null,
+        },
+      });
+    if (body.action === 'account_checkout') {
+      expect(body.seats).toBe(3);
+      if (++attempts === 1) return route.fulfill({ status: 409, json: { error: 'unavailable' } });
+      return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/account-test' } });
+    }
+    expect(body.action).toBe('account_portal');
+    return route.fulfill({ json: { url: 'https://billing.stripe.com/p/session/account-test' } });
+  });
+  for (const url of [
+    'https://checkout.stripe.com/c/account-test',
+    'https://billing.stripe.com/p/session/account-test',
+  ]) {
+    await page.route(url, (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<main>Stripe-Testseite</main>' }),
+    );
+  }
+  await page.goto('/plans');
+  const beta = page.getByRole('article').first();
+  await beta.getByRole('spinbutton').fill('4');
+  await beta.getByRole('button', { name: 'Beta auswählen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Buchung prüfen' });
+  await expect(dialog.getByRole('button', { name: 'Zur Kasse' })).toBeDisabled();
+  await dialog.getByRole('spinbutton').fill('2');
+  await expect(dialog).toContainText(/29,99\s*€/);
+  await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
+  await expect(dialog.getByRole('status')).toContainText(
+    'Die Buchung konnte nicht gestartet werden.',
+  );
+  await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
+  await expect(page).toHaveURL('https://checkout.stripe.com/c/account-test');
+  await page.goto('/settings/subscription?checkout=success');
+  await expect(page.getByText('Zahlungsbestätigung steht aus.', { exact: false })).toBeVisible();
+  paid = true;
+  await page.getByRole('button', { name: 'Status aktualisieren' }).click();
+  await expect(
+    page.getByText('2 von 3 Cloud-Plätzen belegt · 100 KI-Credits pro Monat'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Kontoweites Abo verwalten' }).click();
+  await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
+  await page.goto('/plans');
+  await expect(beta.getByRole('link', { name: 'Abo verwalten' })).toBeVisible();
 });

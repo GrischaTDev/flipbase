@@ -26,6 +26,7 @@ export interface FeatureInteraction extends FeatureSelection {
 })
 export class PlanCardComponent {
   readonly plan = input.required<SubscriptionPlan>();
+  readonly paid = input(false);
   readonly paused = input(false);
   readonly selected = input.required<FeatureSelection>();
   readonly seats = model<number | null>(1);

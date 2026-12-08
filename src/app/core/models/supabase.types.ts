@@ -990,46 +990,58 @@ export type Database = {
       }
       cloud_beta_subscriptions: {
         Row: {
+          account_id: string | null
           attempt_started_at: string
           cancels_at: string | null
           checkout_attempt: string
           checkout_session_id: string | null
           customer_id: string | null
           id: number
+          paid_from: string | null
           paid_until: string | null
+          pilot_reserved_until: string | null
           reconciled_at: string | null
           revision: number
+          seats: number
           subscription_id: string | null
           subscription_status: string
-          workspace_id: string
+          workspace_id: string | null
         }
         Insert: {
+          account_id?: string | null
           attempt_started_at?: string
           cancels_at?: string | null
           checkout_attempt?: string
           checkout_session_id?: string | null
           customer_id?: string | null
           id?: never
+          paid_from?: string | null
           paid_until?: string | null
+          pilot_reserved_until?: string | null
           reconciled_at?: string | null
           revision?: number
+          seats?: number
           subscription_id?: string | null
           subscription_status?: string
-          workspace_id: string
+          workspace_id?: string | null
         }
         Update: {
+          account_id?: string | null
           attempt_started_at?: string
           cancels_at?: string | null
           checkout_attempt?: string
           checkout_session_id?: string | null
           customer_id?: string | null
           id?: never
+          paid_from?: string | null
           paid_until?: string | null
+          pilot_reserved_until?: string | null
           reconciled_at?: string | null
           revision?: number
+          seats?: number
           subscription_id?: string | null
           subscription_status?: string
-          workspace_id?: string
+          workspace_id?: string | null
         }
         Relationships: [
           {
@@ -3417,6 +3429,8 @@ export type Database = {
           id: string
           model: string
           operation: string
+          plan_credits: number
+          plan_period_start: string | null
           provider_request_id: string | null
           run_id: string
           usage_tokens: Json | null
@@ -3430,6 +3444,8 @@ export type Database = {
           id: string
           model: string
           operation: string
+          plan_credits?: number
+          plan_period_start?: string | null
           provider_request_id?: string | null
           run_id: string
           usage_tokens?: Json | null
@@ -3443,6 +3459,8 @@ export type Database = {
           id?: string
           model?: string
           operation?: string
+          plan_credits?: number
+          plan_period_start?: string | null
           provider_request_id?: string | null
           run_id?: string
           usage_tokens?: Json | null
@@ -10975,6 +10993,55 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      account_beta_checkout_capacity: {
+        Args: { p_actor: string }
+        Returns: number
+      }
+      account_beta_checkout_claim: {
+        Args: { p_actor: string; p_seats: number }
+        Returns: {
+          account_id: string | null
+          attempt_started_at: string
+          cancels_at: string | null
+          checkout_attempt: string
+          checkout_session_id: string | null
+          customer_id: string | null
+          id: number
+          paid_from: string | null
+          paid_until: string | null
+          pilot_reserved_until: string | null
+          reconciled_at: string | null
+          revision: number
+          seats: number
+          subscription_id: string | null
+          subscription_status: string
+          workspace_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cloud_beta_subscriptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      account_beta_credit_balance: {
+        Args: { p_actor: string; p_workspace: string }
+        Returns: Json
+      }
+      account_beta_free_inventory: { Args: never; Returns: number }
+      account_beta_has_access: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+        }
+        Returns: boolean
+      }
+      account_beta_license: { Args: { p_actor: string }; Returns: Json }
+      account_beta_owns_workspace: {
+        Args: { p_actor: string; p_workspace: string }
+        Returns: boolean
+      }
+      account_beta_status: { Args: { p_actor: string }; Returns: Json }
+      account_beta_used: { Args: { p_booking: number }; Returns: number }
       activate_beta_access: {
         Args: never
         Returns: {
@@ -11298,18 +11365,22 @@ export type Database = {
       cloud_beta_checkout_attempt: {
         Args: { p_actor: string; p_workspace_id: string }
         Returns: {
+          account_id: string | null
           attempt_started_at: string
           cancels_at: string | null
           checkout_attempt: string
           checkout_session_id: string | null
           customer_id: string | null
           id: number
+          paid_from: string | null
           paid_until: string | null
+          pilot_reserved_until: string | null
           reconciled_at: string | null
           revision: number
+          seats: number
           subscription_id: string | null
           subscription_status: string
-          workspace_id: string
+          workspace_id: string | null
         }
         SetofOptions: {
           from: "*"

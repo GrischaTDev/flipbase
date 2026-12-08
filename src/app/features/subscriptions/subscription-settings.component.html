@@ -5,13 +5,67 @@
       <app-button link="/plans" variant="primary">Tarife entdecken</app-button>
     </div>
     <div class="flex min-h-11 items-center gap-2 text-sm text-fb-text-secondary" role="status">
-      {{ status() }}
+      {{
+        billing.message() ||
+          (billing.state.error()
+            ? 'Kontoweites Abo konnte nicht geladen werden.'
+            : awaitingPayment()
+              ? 'Zahlungsbestätigung steht aus.'
+              : status())
+      }}
+      @if (billing.state.error() || awaitingPayment()) {
+        <app-button size="slim" (clicked)="billing.state.reload()">Status aktualisieren</app-button>
+      }
       @if (subscriptions.error()) {
         <app-button size="slim" (clicked)="retry()">Erneut laden</app-button>
       }
     </div>
-    @if (subscriptions.hasValue() && !status() && !contracts().length) {
+    @if (
+      subscriptions.hasValue() &&
+      !status() &&
+      billing.subscription() &&
+      !billing.subscription()?.hasCustomer &&
+      !contracts().length
+    ) {
       <p class="text-sm">Kein Abonnement</p>
+    }
+    @if (billing.subscription(); as plan) {
+      @if (plan.hasCustomer) {
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+        >
+          <div>
+            <h3 class="font-semibold">Beta · Mein Flipbase-Konto</h3>
+            @if (plan.paid) {
+              <p class="text-sm">
+                {{ plan.used }} von {{ plan.seats }} Cloud-Plätzen belegt · 100 KI-Credits pro Monat
+              </p>
+              <p class="text-sm text-fb-text-secondary">
+                {{ plan.cancelsAt ? 'Nutzbar bis' : 'Bezahlt bis' }}
+                {{ plan.cancelsAt || plan.paidUntil | date: 'dd.MM.yyyy' }}
+              </p>
+            } @else {
+              <p class="text-sm">
+                {{
+                  plan.status === 'canceled'
+                    ? 'Beendet'
+                    : plan.status === 'past_due'
+                      ? 'Zahlung offen'
+                      : plan.status === 'checkout_pending'
+                        ? 'Buchung begonnen'
+                        : 'Kein bezahltes Abo'
+                }}
+              </p>
+            }
+          </div>
+          <app-button
+            size="slim"
+            [disabled]="billing.pending()"
+            (clicked)="billing.open('account_portal')"
+            >Kontoweites Abo verwalten</app-button
+          >
+        </div>
+      }
     }
     @if (pilot(); as offer) {
       <div

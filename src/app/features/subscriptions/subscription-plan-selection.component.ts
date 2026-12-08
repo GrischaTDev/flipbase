@@ -1,3 +1,4 @@
+import { AccountSubscriptionService } from './account-subscription.service';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -41,6 +42,7 @@ const motionKey = 'flipbase.tariff-motion';
   },
 })
 export class SubscriptionPlanSelectionComponent {
+  readonly billing = inject(AccountSubscriptionService);
   readonly plans = plans;
   readonly auth = inject(AuthService);
   readonly seats = signal<number | null>(1);

@@ -93,15 +93,21 @@
       }
     </ul>
     <div class="action">
-      <app-button
-        [variant]="beta ? 'primary' : 'secondary'"
-        [disabled]="!beta || price() === null"
-        [fullWidth]="true"
-        [icon]="beta ? arrow : null"
-        iconPosition="end"
-        (clicked)="book.emit()"
-        >{{ beta ? 'Beta auswählen' : 'Geplant' }}</app-button
-      >
+      @if (beta && paid()) {
+        <app-button variant="primary" [fullWidth]="true" link="/settings/subscription"
+          >Abo verwalten</app-button
+        >
+      } @else {
+        <app-button
+          [variant]="beta ? 'primary' : 'secondary'"
+          [disabled]="!beta || price() === null"
+          [fullWidth]="true"
+          [icon]="beta ? arrow : null"
+          iconPosition="end"
+          (clicked)="book.emit()"
+          >{{ beta ? 'Beta auswählen' : 'Geplant' }}</app-button
+        >
+      }
       <p>Monatlich kündbar</p>
     </div>
     @if (beta) {

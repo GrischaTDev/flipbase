@@ -1,6 +1,10 @@
+import { AccountSubscriptionService } from './account-subscription.service';
+import { ActivatedRoute } from '@angular/router';
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  effect,
   computed,
   inject,
   resource,
@@ -14,14 +18,31 @@ import { CloudSubscriptionService } from '../settings/services/cloud-subscriptio
 
 @Component({
   selector: 'app-subscription-settings',
-  imports: [CardComponent, ButtonComponent],
+  imports: [CardComponent, ButtonComponent, DatePipe],
   templateUrl: './subscription-settings.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SubscriptionSettingsComponent {
+  readonly billing = inject(AccountSubscriptionService);
+  private readonly returned =
+    inject(ActivatedRoute).snapshot.queryParamMap.get('checkout') === 'success';
+  private attempts = 0;
+  readonly awaitingPayment = computed(() => this.returned && !this.billing.subscription()?.paid);
+  constructor() {
+    this.billing.message.set('');
+    this.billing.state.reload();
+    effect((onCleanup) => {
+      if (!this.awaitingPayment() || this.billing.state.isLoading() || this.attempts >= 8) return;
+      const timer = setTimeout(() => {
+        this.attempts++;
+        this.billing.state.reload();
+      }, 2000);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
   private readonly auth = inject(AuthService);
   private readonly spaces = inject(WorkspaceService);
-  private readonly billing = inject(CloudSubscriptionService);
+  private readonly pilotBilling = inject(CloudSubscriptionService);
   readonly subscriptions = resource({
     params: () => ({
       owner: this.auth.currentUser()?.id,
@@ -35,7 +56,7 @@ export class SubscriptionSettingsComponent {
       const results = await Promise.all(
         params.spaces.map(async (space) => ({
           space,
-          contract: await this.billing.status(space.id),
+          contract: await this.pilotBilling.status(space.id),
         })),
       );
       return results.filter(({ contract }) => contract.owner);
@@ -79,7 +100,7 @@ export class SubscriptionSettingsComponent {
     this.busy.set(id);
     this.error.set('');
     try {
-      const url = await this.billing.paymentPage('portal', id);
+      const url = await this.pilotBilling.paymentPage('portal', id);
       if (owner === this.auth.currentUser()?.id) window.location.assign(url);
     } catch {
       if (owner === this.auth.currentUser()?.id)

@@ -1,3 +1,13 @@
+import {
+  accountCheckout,
+  accountPortalConfiguration,
+  accountPrices,
+  accountSalesEnabled,
+  reconcileAccount,
+  refreshAccount,
+  validSeats,
+  type AccountBooking,
+} from './account-subscription.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import Stripe from 'npm:stripe@23.2.0';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
@@ -49,7 +59,8 @@ Deno.serve(async (request) => {
     const signature = request.headers.get('stripe-signature');
     if (signature) {
       const secret = Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET');
-      if (!secret || !price) return reply({ error: 'configuration' }, 503);
+      if (!secret || (!price && !accountPrices().base))
+        return reply({ error: 'configuration' }, 503);
       const stripe = newStripe();
       let event: Stripe.Event;
       try {
@@ -102,7 +113,14 @@ Deno.serve(async (request) => {
             .maybeSingle();
           if (readError) throw readError;
           if (!seen) {
-            await reconcile(stripe, db, data as Booking, subId, price);
+            if (data.account_id) {
+              const prices = accountPrices();
+              if (!prices.base || !prices.extra) throw new Error('Tarifkonfiguration fehlt');
+              await reconcileAccount(stripe, db, data as AccountBooking, subId, prices);
+            } else {
+              if (!price) throw new Error('Pilotpreis fehlt');
+              await reconcile(stripe, db, data as Booking, subId, price);
+            }
             const { error: recordError } = await db
               .from('cloud_beta_webhook_receipts')
               .upsert({ event_id: event.id }, { onConflict: 'event_id', ignoreDuplicates: true });
@@ -118,12 +136,34 @@ Deno.serve(async (request) => {
     if (internal) {
       if (token !== Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN'))
         return reply({ error: 'auth' }, 403);
-      if (!price) return reply({ processed: 0 });
+
       const { error: cleanupError } = await db.rpc('cloud_beta_release_expired');
       if (cleanupError) throw cleanupError;
+      const prices = accountPrices();
+      let processed = 0;
+      if (prices.base && prices.extra) {
+        const { data: accounts, error: accountError } = await db
+          .from('cloud_beta_subscriptions')
+          .select('*')
+          .not('account_id', 'is', null)
+          .not('subscription_status', 'in', '(available,canceled,incomplete_expired)')
+          .or(
+            'reconciled_at.is.null,reconciled_at.lt.' +
+              new Date(Date.now() - 10 * 60000).toISOString(),
+          )
+          .order('reconciled_at', { nullsFirst: true })
+          .limit(5);
+        if (accountError) throw accountError;
+        for (const row of accounts ?? []) {
+          await refreshAccount(newStripe(), db, row, prices);
+          processed++;
+        }
+      }
+      if (!price) return reply({ processed });
       const { data, error } = await db
         .from('cloud_beta_subscriptions')
         .select('*')
+        .is('account_id', null)
         .not('customer_id', 'is', null)
         .not('subscription_status', 'in', '(canceled,incomplete_expired)')
         .or(
@@ -150,7 +190,7 @@ Deno.serve(async (request) => {
           if (writeError) throw writeError;
         }
       }
-      return reply({ processed: data?.length ?? 0 });
+      return reply({ processed: processed + (data?.length ?? 0) });
     }
     const {
       data: { user },
@@ -158,6 +198,40 @@ Deno.serve(async (request) => {
     } = await db.auth.getUser(token);
     if (authError || !user || user.is_anonymous) return reply({ error: 'auth' }, 401);
     const body = (await readLimitedJsonBody(request, 2048)) as Record<string, unknown>;
+    if (['account_status', 'account_checkout', 'account_portal'].includes(String(body?.action))) {
+      const prices = accountPrices();
+      if (body.action === 'account_portal') {
+        const { data, error } = await db
+          .from('cloud_beta_subscriptions')
+          .select('customer_id')
+          .eq('account_id', user.id)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data?.customer_id) return reply({ error: 'customer' }, 409);
+        const stripe = newStripe();
+        const session = await stripe.billingPortal.sessions.create({
+          customer: data.customer_id,
+          configuration: await accountPortalConfiguration(stripe),
+          return_url: appUrl + '/settings/subscription',
+        });
+        return reply({ url: session.url });
+      }
+      const { data: state, error } = await db.rpc('account_beta_status', { p_actor: user.id });
+      if (error || !state) throw new Error('Abostatus fehlt');
+      const enabled = accountSalesEnabled(user.id, prices);
+      const canBook =
+        enabled &&
+        state.eligible &&
+        [null, 'checkout_pending', 'available', 'canceled', 'incomplete_expired'].includes(
+          state.status,
+        );
+      if (body.action === 'account_status') return reply({ ...state, canBook });
+      if (!validSeats(body.seats)) return reply({ error: 'quantity' }, 400);
+      if (!canBook || body.seats > state.capacity) return reply({ error: 'unavailable' }, 409);
+      return reply({
+        url: await accountCheckout(newStripe(), db, user.id, body.seats, prices, appUrl),
+      });
+    }
     const ws = body?.workspaceId;
     if (typeof ws !== 'string' || !workspacePattern.test(ws))
       return reply({ error: 'workspace' }, 400);

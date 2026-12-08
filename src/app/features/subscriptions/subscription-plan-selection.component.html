@@ -20,6 +20,7 @@
   @for (p of plans; track p.id) {
     <app-plan-card
       [plan]="p"
+      [paid]="billing.subscription()?.paid === true"
       [paused]="paused()"
       [selected]="selected()"
       [(seats)]="seats"

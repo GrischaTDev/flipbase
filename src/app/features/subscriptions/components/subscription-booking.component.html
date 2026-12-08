@@ -62,9 +62,18 @@
       <strong class="text-xl">{{ total() !== null ? money(total()!) : '–' }}</strong>
     </div>
   </div>
-  <div modal-footer class="flex w-full items-center justify-between gap-3">
-    <span class="text-xs text-fb-text-secondary"
-      >Die Buchung des kontoweiten Beta-Abos wird noch freigeschaltet.</span
-    ><app-button class="shrink-0" variant="primary" [disabled]="true">Zur Kasse</app-button>
+  <div modal-footer class="flex min-h-12 w-full items-center justify-between gap-3">
+    <span role="status" class="text-xs text-fb-text-secondary">{{ availability() }}</span>
+    @if (billing.state.error()) {
+      <app-button size="slim" (clicked)="billing.state.reload()">Erneut laden</app-button>
+    }
+    <app-button
+      class="shrink-0"
+      variant="primary"
+      [loading]="billing.pending()"
+      [disabled]="!canCheckout()"
+      (clicked)="checkout()"
+      >Zur Kasse</app-button
+    >
   </div>
 </app-modal-shell>

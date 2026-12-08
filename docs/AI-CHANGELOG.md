@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Kontoweiten Beta-Tarif buchen
+
+Die Tarifauswahl übergibt Grundpreis und zusätzliche Plätze an Stripe. Eine bezahlte Monatsrechnung schaltet das gemeinsame Platzkontingent und 100 KI-Credits frei. Bestehende Pilotverträge behalten ihre Zuordnung. Datenbank- und Zahlungsfälle prüfen Reservierung, Belegung über mehrere Arbeitsbereiche, Monatswechsel und wiederholte Zahlungsbestätigungen.
+
 ## 2026-12-08 - Juna - Tarifauswahl in Flipbase
 
 Die Tarifseite übernimmt den freigegebenen Vergleich mit vier Tarifen, Funktionsdetails und einer Buchungsübersicht für zusätzliche Vinted-Cloud-Konten. Unter Abonnement bleiben bestehende Cloud-Pilotverträge verwaltbar. Für den bestehenden Pilot zugelassene Tester erreichen ihr Angebot weiterhin über Abonnement. Der neue kontoweite Tarif wartet auf die zugehörige Zahlungs- und Leistungsfreischaltung. Browserfälle prüfen die Tarifauswahl bei 320, 390, 1024, 1280 und 1440 Pixeln, Preisänderungen, Funktionsdetails, Hell- und Dunkelansicht sowie den getrennten Pilotablauf.
