@@ -21,8 +21,9 @@ export class ProductThumbnailComponent {
   readonly garmentPlaceholder = computed(() =>
     ['sm', 'md', 'listing', 'listing-detail', 'gallery'].includes(this.size()),
   );
+  readonly neutralPlaceholder = input(false);
   readonly placeholderColor = computed(() => {
-    if (!this.garmentPlaceholder()) return null;
+    if (this.neutralPlaceholder() || !this.garmentPlaceholder()) return null;
     const colors = ['#e6d6bf', '#d2d9dc', '#b7c2b0', '#b3c3d6', '#d8cbc7'];
     const hash = Array.from(this.alt()).reduce(
       (value, char) => (value * 31 + char.charCodeAt(0)) >>> 0,

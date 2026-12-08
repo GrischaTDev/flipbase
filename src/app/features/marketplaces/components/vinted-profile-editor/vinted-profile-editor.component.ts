@@ -8,7 +8,11 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, map, of, startWith, switchMap, timer } from 'rxjs';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
@@ -17,12 +21,13 @@ import { CustomSelectComponent } from '../../../../shared/components/custom-sele
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
-import { LucidePencil } from '@lucide/angular';
+import { LucideCamera, LucidePencil } from '@lucide/angular';
 import type {
   VintedProfileDetails,
   VintedProfilePhoto,
   VintedProfileOption,
 } from '../../models/vinted-profile-edit.models';
+import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
 import { prepareVintedProfilePhoto } from '../../services/vinted-profile-photo';
 import {
   VintedEditUnconfirmedError,
@@ -41,36 +46,51 @@ import { parseVintedAccountAction } from '../../models/vinted-account-action';
     CustomSelectComponent,
     CustomCheckboxComponent,
     ModalShellComponent,
+    MarketplaceBrowserTestComponent,
     ProductThumbnailComponent,
   ],
   templateUrl: './vinted-profile-editor.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedProfileEditorComponent {
+  readonly username = input<string | null>(null);
   readonly connectionId = input.required<string>();
   readonly store = inject(MarketplaceAccountStore);
   private readonly builder = inject(FormBuilder);
   readonly form = this.builder.nonNullable.group({
     about: ['', [Validators.maxLength(2000)]],
-    cityId: [''],
     showCity: [true],
     language: ['', Validators.required],
   });
-  readonly citySearch = this.builder.nonNullable.control('', [
-    Validators.minLength(2),
-    Validators.maxLength(80),
-  ]);
   readonly original = signal<VintedProfileDetails | null>(null);
-  readonly cities = signal<readonly VintedProfileOption[]>([]);
+  readonly selectedCity = signal<VintedProfileOption | null>(null);
+  readonly cityQuery = signal('');
   readonly photo = signal<VintedProfilePhoto | null>(null);
   readonly preview = signal<string | null>(null);
   readonly requiresReload = signal(false);
-  readonly cachePending = signal(false);
-  readonly citySearched = signal(false);
+  readonly usernameDialogOpen = signal(false);
+  private readonly usernameBrowser = viewChild<MarketplaceBrowserTestComponent>('usernameBrowser');
+  readonly returnToUsername = signal(false);
+  private readonly toast = inject(ToastService);
+  readonly photoFocus = signal(false);
+  readonly cameraIcon = LucideCamera;
+  private readonly fields = toSignal(this.form.valueChanges, {
+    initialValue: this.form.getRawValue(),
+  });
+  readonly hasChanges = computed(() => {
+    const original = this.original();
+    const fields = this.fields();
+    const city = this.selectedCity()?.label;
+    return (
+      !!original &&
+      (!!this.photo() ||
+        fields.about !== original.about ||
+        fields.language !== original.language ||
+        fields.showCity !== original.showCity ||
+        (!!city && city !== original.city))
+    );
+  });
   readonly pencilIcon = LucidePencil;
-  readonly cityOptions = computed(() =>
-    this.cities().map((city) => ({ value: city.id, label: city.label })),
-  );
   readonly languageOptions = computed(
     () =>
       this.original()?.languages.map((language) => ({
@@ -81,7 +101,55 @@ export class VintedProfileEditorComponent {
   readonly editing = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
-  readonly saved = signal(false);
+  private readonly cityRequest = computed(() => {
+    const query = this.cityQuery().trim();
+    return this.editing() && query.length >= 2 && query.length <= 80
+      ? { query, connectionId: this.connectionId(), selection: this.store.selectionVersion() }
+      : null;
+  });
+  private readonly cityResults = toSignal(
+    toObservable(this.cityRequest).pipe(
+      switchMap((request) =>
+        request
+          ? timer(350).pipe(
+              switchMap(() => this.store.searchProfileCities(request.connectionId, request.query)),
+              map((cities) => ({ request, cities, error: '' })),
+              catchError(() =>
+                of({ request, cities: [], error: 'Städte konnten nicht geladen werden.' }),
+              ),
+              startWith(null),
+            )
+          : of(null),
+      ),
+    ),
+  );
+  private readonly matchingCities = computed(() => {
+    const result = this.cityResults();
+    return result?.request === this.cityRequest() ? result : null;
+  });
+  readonly citySearchLabel = computed(() => {
+    const term = this.cityQuery().trim();
+    if (term.length < 2) return 'Mindestens zwei Zeichen eingeben';
+    if (term.length > 80) return 'Höchstens 80 Zeichen eingeben';
+    const result = this.matchingCities();
+    return result ? result.error || 'Keine Stadt gefunden' : 'Städte werden gesucht …';
+  });
+  readonly cityOptions = computed(() => {
+    const selected = this.selectedCity();
+    const original = this.original()?.city;
+    const matches = this.matchingCities();
+    return [
+      ...(original || selected ? [{ value: '', label: original || 'Kein Standort' }] : []),
+      ...(selected ? [{ value: selected.id, label: selected.label }] : []),
+      ...(matches?.cities ?? [])
+        .filter((city) => city.id !== selected?.id && city.label !== original)
+        .map((city) => ({
+          value: city.id,
+          label: city.label,
+          searchText: matches?.request.query,
+        })),
+    ];
+  });
   private revision = 0;
   private pendingSave: number | null = null;
 
@@ -94,13 +162,11 @@ export class VintedProfileEditorComponent {
         this.pendingSave = null;
         this.busy.set(false);
         this.editing.set(false);
-        this.saved.set(false);
         this.error.set(null);
         this.original.set(null);
         this.photo.set(null);
         this.preview.set(null);
         this.requiresReload.set(false);
-        this.cachePending.set(false);
       });
     });
     const accepted = (event: Event) => {
@@ -124,35 +190,38 @@ export class VintedProfileEditorComponent {
     });
   }
 
-  async open(): Promise<void> {
+  async open(photoFocus = false): Promise<void> {
     if (this.busy()) return;
+    this.photoFocus.set(photoFocus);
     const revision = ++this.revision;
     const selection = this.store.selectionVersion();
     this.busy.set(true);
     this.error.set(null);
-    this.saved.set(false);
     const connectionId = this.connectionId();
     try {
       const profile = await this.store.readProfileDetails(connectionId);
       if (revision !== this.revision || !this.isCurrent(connectionId, selection)) return;
       this.original.set(profile);
+      if (photoFocus && !profile.canUploadPhoto) {
+        this.toast.info('Vinted gibt den Profilbild-Upload für dieses Konto derzeit nicht frei.');
+        return;
+      }
       this.form.reset({
         about: profile.about,
-        cityId: '',
         showCity: profile.showCity,
         language: profile.language,
       });
-      this.citySearch.reset('');
-      this.cities.set([]);
+      this.cityQuery.set('');
+      this.selectedCity.set(null);
       this.photo.set(null);
       this.preview.set(null);
       this.requiresReload.set(false);
-      this.cachePending.set(false);
-      this.citySearched.set(false);
+      this.usernameDialogOpen.set(false);
+      this.returnToUsername.set(false);
       this.editing.set(true);
     } catch (error) {
       if (revision === this.revision && this.isCurrent(connectionId, selection))
-        this.error.set(
+        this.toast.error(
           error instanceof Error
             ? error.message
             : 'Das Profilformular konnte nicht geladen werden.',
@@ -164,7 +233,14 @@ export class VintedProfileEditorComponent {
 
   async save(): Promise<void> {
     const original = this.original();
-    if (!original || this.form.invalid || this.busy() || this.requiresReload()) return;
+    if (
+      !original ||
+      !this.hasChanges() ||
+      this.form.invalid ||
+      this.busy() ||
+      this.requiresReload()
+    )
+      return;
     const revision = ++this.revision;
     const selection = this.store.selectionVersion();
     this.pendingSave = revision;
@@ -173,8 +249,7 @@ export class VintedProfileEditorComponent {
     const connectionId = this.connectionId();
     try {
       const fields = this.form.getRawValue();
-      const city = this.cities().find((option) => option.id === fields.cityId);
-      if (fields.cityId && !city) throw new Error('Wähle eine Stadt aus der Liste.');
+      const city = this.selectedCity();
       const photo = this.photo();
       const result = await this.store.saveProfileDetails(
         connectionId,
@@ -189,9 +264,12 @@ export class VintedProfileEditorComponent {
         original,
       );
       if (revision !== this.revision || !this.isCurrent(connectionId, selection)) return;
-      this.cachePending.set(result.cachePending);
+      if (result.cachePending)
+        this.toast.warning(
+          'Bei Vinted gespeichert. Der lokale Profilstand konnte noch nicht gesichert werden.',
+        );
+      else this.toast.success('Dein Profil wurde bei Vinted gespeichert.');
       this.editing.set(false);
-      this.saved.set(true);
     } catch (error) {
       if (revision === this.revision && this.isCurrent(connectionId, selection)) {
         this.requiresReload.set(
@@ -225,28 +303,26 @@ export class VintedProfileEditorComponent {
     await this.open();
   }
 
-  async searchCities(): Promise<void> {
-    if (this.busy() || this.citySearch.invalid || this.citySearch.value.trim().length < 2) return;
-    this.busy.set(true);
-    this.error.set(null);
-    const connectionId = this.connectionId();
-    const selection = this.store.selectionVersion();
-    try {
-      const cities = await this.store.searchProfileCities(
-        connectionId,
-        this.citySearch.value.trim(),
-      );
-      if (!this.isCurrent(connectionId, selection)) return;
-      this.cities.set(cities);
-      this.form.controls.cityId.setValue('');
-      this.citySearched.set(true);
-    } catch (error) {
-      if (this.isCurrent(connectionId, selection))
-        this.error.set(
-          error instanceof Error ? error.message : 'Die Städte konnten nicht geladen werden.',
-        );
-    } finally {
-      this.busy.set(false);
+  requestUsernameClose(): void {
+    const browser = this.usernameBrowser();
+    if (browser?.store.accountPage()) {
+      if (!browser.store.busy()) void browser.finishAccountPage();
+    } else {
+      this.closeUsernameDialog();
+    }
+  }
+
+  closeUsernameDialog(): void {
+    this.returnToUsername.set(true);
+    this.photoFocus.set(false);
+    this.usernameDialogOpen.set(false);
+  }
+
+  chooseCity(id: string | null): void {
+    if (!id) this.selectedCity.set(null);
+    else if (id !== this.selectedCity()?.id) {
+      const match = this.matchingCities()?.cities.find((city) => city.id === id);
+      if (match) this.selectedCity.set(match);
     }
   }
 
@@ -258,20 +334,21 @@ export class VintedProfileEditorComponent {
     if (!file) return;
     const connectionId = this.connectionId();
     const selection = this.store.selectionVersion();
+    const revision = this.revision;
     this.busy.set(true);
     this.error.set(null);
     try {
       const prepared = await prepareVintedProfilePhoto(file);
-      if (!this.isCurrent(connectionId, selection)) return;
+      if (revision !== this.revision || !this.isCurrent(connectionId, selection)) return;
       this.photo.set(prepared.photo);
       this.preview.set(prepared.preview);
     } catch (error) {
-      if (this.isCurrent(connectionId, selection))
+      if (revision === this.revision && this.isCurrent(connectionId, selection))
         this.error.set(
           error instanceof Error ? error.message : 'Das Profilbild konnte nicht geladen werden.',
         );
     } finally {
-      this.busy.set(false);
+      if (revision === this.revision) this.busy.set(false);
     }
   }
 

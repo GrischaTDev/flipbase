@@ -91,6 +91,10 @@ function fixture(startGate?: Promise<void>, navigation?: () => Promise<void>) {
         assert.equal(runScope.accountAction, undefined);
         return operation({
           version: () => 'test',
+          openUsernameChange: async (accountId: string) => {
+            calls.push('username-' + accountId);
+            await navigation?.();
+          },
           openWalletPayout: async () => {
             calls.push('wallet-payout');
             await navigation?.();
@@ -184,6 +188,21 @@ test('a payout dialog opens the fixed Vinted payout page before reporting succes
   await f.service.requestOpen(f.scope, dialogId, 'wallet_payout');
   await f.service.run(f.claim);
   assert.deepEqual(f.calls.slice(-4), ['start', 'handoff', 'wallet-payout', 'succeeded']);
+});
+test('the username dialog opens only for the bound Vinted member and releases the session on failure', async () => {
+  for (const outcome of ['ready', 'account-missing', 'navigation-failed']) {
+    const f = fixture(undefined, async () => {
+      if (outcome === 'navigation-failed') throw new Error('dialog unavailable');
+    });
+    f.claim.target.accountId = outcome === 'account-missing' ? null : '123';
+    await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
+    await f.service.requestOpen(f.scope, dialogId, 'username_change');
+    await f.service.run(f.claim);
+    assert.equal(f.calls.includes('username-123'), outcome !== 'account-missing');
+    assert.equal(f.calls.includes('succeeded'), outcome === 'ready');
+    assert.equal(f.calls.includes('close-user'), outcome !== 'ready');
+    f.response.end();
+  }
 });
 test('a failed payout page jump still keeps the opened session usable', async () => {
   const f = fixture(undefined, async () => {

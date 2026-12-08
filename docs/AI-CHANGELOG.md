@@ -1,5 +1,19 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Entwurf für die Vinted-Kontoübersicht mit Bewertungen
+
+Der klickbare Entwurf bündelt Übersicht und Bewertungen unter einem gemeinsamen Profilkopf. Guthaben, ausstehender Betrag, Bewertung und Verbindung nutzen die volle Breite. Profilbild und Profilbeschreibung sind im Beispiel bearbeitbar. Der bestehende Cloud-Editor unterstützt den Bildwechsel, wenn Vinted den Upload freigibt. Der Entwurf verwendet fiktive Kontodaten und Beispielbilder.
+
+Im Browser bei 320, 390 und 1280 Pixeln geprüft, darunter Hell- und Dunkelansicht, Tabwechsel per Tastatur, Bewertungsfilter und die Bildauswahl mit Vorschau, Abbrechen und lokalem Speichern. Die automatisierten Barrierefreiheitsprüfungen für Übersicht, Bewertungen und Editor meldeten keine Verstöße. Mockup und Ansichten wurden im Chat bereitgestellt.
+
+**Umsetzung.** Kontoübersicht und Bewertungen teilen sich den Profilkopf und die direkte Profilbearbeitung. Die Kontodaten und die Bedienelemente für Kontowechsel, Aktualisierung und Einstellungen bleiben in beiden Bereichen erreichbar. Vorhandene Bewertungslinks öffnen den passenden Verlauf. Das Kamerasymbol führt zum Bildupload für bearbeitbare Cloud-Konten. Die Beträge verwenden die gespeicherten Geldbeutelstände. „Neues Inserat“ übergibt das ausgewählte Konto an den Inserateditor.
+
+22 Browserfälle mit Testkonten bestanden. Übersicht, Bewertungen und Editor wurden bei 320, 390 und 1440 Pixeln im Hell- und Dunkelmodus mit axe geprüft. Der Profiltest prüft außerdem die Touchflächen, den Bildwechsel mit Vorschau und den Speichervorgang mit simulierter Vinted-Bestätigung.
+
+**Mobile Überarbeitung.** Der Profileditor zeigt Beschreibung, Sprache und Standort untereinander. Die Stadtsuche übernimmt nur ausgewählte Vinted-Treffer. „Ändern“ öffnet Vinteds eigenen Namensdialog in der verbundenen Cloud-Sitzung. Der Dienst gleicht vorher die Vinted-Konto-ID ab. Beim Zurückkehren bleiben die übrigen Formulareingaben erhalten. Die gemeinsamen Standardbuttons und Auswahlknöpfe bekommen auf Touchgeräten eine kompaktere sichtbare Fläche. Die Größen für Handy und Tablet sind mit Apple, Android und WCAG im Maßvertrag dokumentiert.
+
+57 Browserfälle mit Testkonten bestanden. Der Profileditor wurde bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel mit axe geprüft. Handy und Tablet decken die Eingabe im simulierten Vinted-Dialog, beide Schließwege, den aktualisierten Namen und den erhaltenen Profilentwurf ab. Der Worker-Browsertest prüft außerdem, dass ein abweichendes Vinted-Konto den Namensdialog nicht öffnen kann. Im Einkauf deckt die Browserprüfung den sichtbaren Radius von sechs Pixeln und die transparente Touchfläche für Verkäuferfilter und Hauptaktion ab. Auf der Kontoübersicht öffnet sich die feste Statusanzeige auch für den Fortschritt und die Bestätigung eines lokalen Abrufs.
+
 ## 2026-12-07 - Juna - Vinted-Kontenliste nach dem freigegebenen Entwurf
 
 Der Bildentwurf zeigt vier gleich hohe Kontozeilen mit Verbindungsart, Status und letztem Abruf. Bei gesperrten Cloud-Konten bleibt der Hinweis auf die weiterlaufende IP in einer zweiten Statuszeile sichtbar. Eine kompakte Synchronisationsaktion und das Kontomenü sitzen am rechten Rand. Oberhalb der Liste sind freie Kontoplätze und freie Cloud-Plätze getrennt ausgewiesen. Namen, Status und Cloud-Kapazität sind Beispieldaten. Der Entwurf wurde mit der bestehenden Kontenansicht, dem Limit von zehn Konten und der Gestaltungsrichtlinie abgeglichen und als Bild im Chat bereitgestellt.

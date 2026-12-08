@@ -358,11 +358,20 @@ for (const hasTouch of [false, true]) {
         await expect(filter).toBeVisible();
         expect(await readShell()).toEqual(shell);
         expect((await filter.boundingBox())!.width).toBeLessThanOrEqual(224);
-        await expect(filter).toHaveCSS('border-radius', '6px');
         const primary = page
           .locator('app-page-header')
           .getByRole('button', { name: 'Neuer Einkauf', exact: true });
-        await expect(primary).toHaveCSS('border-radius', '6px');
+        for (const control of [filter, primary]) {
+          if (hasTouch) {
+            // Der Außenradius berücksichtigt den transparenten Rand um die 6px gerundete Füllung.
+            await expect(control).toHaveCSS('border-radius', '7px / 11px');
+            await expect(control).toHaveCSS('border-width', '5px 1px');
+            await expect(control).toHaveCSS('background-clip', 'padding-box');
+            await expect(control).toHaveCSS('height', '44px');
+          } else {
+            await expect(control).toHaveCSS('border-radius', '6px');
+          }
+        }
         await filter.click();
         const filterMenu = page.getByRole('listbox', {
           name: 'Nach Verkäufer filtern',

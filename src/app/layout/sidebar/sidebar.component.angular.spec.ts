@@ -471,7 +471,9 @@ describe('SidebarComponent', () => {
       'Konto',
       'Automatisierungen',
     ]);
-    expect(groups[0]?.querySelectorAll('a')).toHaveLength(10);
+    expect(groups[0]?.querySelectorAll('a')).toHaveLength(9);
+    expect(groups[0]?.querySelector('a[href="/marketplaces/vinted/overview"]')).not.toBeNull();
+    expect(groups[0]?.querySelector('a[href="/marketplaces/vinted/profile"]')).toBeNull();
     expect(groups[1]?.querySelectorAll('a')).toHaveLength(2);
     expect(
       groups[1]

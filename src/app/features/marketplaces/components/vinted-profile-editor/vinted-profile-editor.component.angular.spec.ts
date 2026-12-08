@@ -1,3 +1,4 @@
+import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -86,9 +87,12 @@ function editor() {
 it('speichert nur die gewählte Vinted-Stadt mit dem ursprünglichen Profil als Konfliktschutz', async () => {
   const component = editor();
   await component.open();
-  component.citySearch.setValue('Hamburg');
-  await component.searchCities();
-  component.form.controls.cityId.setValue('796');
+  component.cityQuery.set('Hamburg');
+  TestBed.tick();
+  await vi.waitFor(() =>
+    expect(component.cityOptions().some((city) => city.value === '796')).toBe(true),
+  );
+  component.chooseCity('796');
   component.form.controls.showCity.setValue(false);
   await component.save();
   expect(store.saveProfileDetails).toHaveBeenCalledWith(
@@ -96,6 +100,37 @@ it('speichert nur die gewählte Vinted-Stadt mit dem ursprünglichen Profil als 
     { about: 'Shop', city: 'Hamburg', cityId: '796', showCity: false, language: 'de-DE' },
     original,
   );
+});
+
+it('behält den gewählten Standort bei einer überholten Suche und erlaubt die Rückkehr zum Ausgangswert', async () => {
+  let finishEarlierSearch!: (cities: { id: string; label: string }[]) => void;
+  store.searchProfileCities.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishEarlierSearch = resolve;
+      }),
+  );
+  const component = editor();
+  await component.open();
+  component.cityQuery.set('Han');
+  TestBed.tick();
+  await vi.waitFor(() =>
+    expect(store.searchProfileCities).toHaveBeenCalledWith('account-a', 'Han'),
+  );
+  component.cityQuery.set('Ham');
+  TestBed.tick();
+  await vi.waitFor(() =>
+    expect(component.cityOptions().some((city) => city.value === '796')).toBe(true),
+  );
+  component.chooseCity('796');
+  component.cityQuery.set('');
+  TestBed.tick();
+  finishEarlierSearch([{ id: '80', label: 'Hannover' }]);
+  await Promise.resolve();
+  expect(component.cityOptions().map((city) => city.label)).toEqual(['Berlin', 'Hamburg']);
+  expect(component.hasChanges()).toBe(true);
+  component.chooseCity('');
+  expect(component.hasChanges()).toBe(false);
 });
 
 it('verwirft verspätete Profildaten nach einem Kontowechsel', async () => {
@@ -149,6 +184,7 @@ it('schließt nach gespeicherter Annahme und lässt ein späteres Ergebnis keine
       complete = resolve;
     }),
   );
+  component.form.controls.about.setValue('Geänderter Text');
   const saving = component.save();
   window.dispatchEvent(
     new CustomEvent('flipbase-account-action-accepted', {
@@ -177,12 +213,24 @@ it('schließt nach gespeicherter Annahme und lässt ein späteres Ergebnis keine
   );
   expect(component.editing()).toBe(false);
   expect(component.busy()).toBe(false);
-  expect(component.saved()).toBe(false);
+  expect(TestBed.inject(ToastService).toasts()).toHaveLength(0);
   await component.open();
   component.form.controls.about.setValue('Neue Eingabe');
   complete({ profile: original, cachePending: false });
   await saving;
   expect(component.editing()).toBe(true);
   expect(component.form.controls.about.value).toBe('Neue Eingabe');
-  expect(component.saved()).toBe(false);
+  expect(TestBed.inject(ToastService).toasts()).toHaveLength(0);
+});
+
+it('aktiviert Speichern erst bei einer wirksamen Änderung und sperrt es nach dem Zurücksetzen', async () => {
+  const component = editor();
+  await component.open();
+  expect(component.hasChanges()).toBe(false);
+  component.form.controls.about.setValue('Geändert');
+  expect(component.hasChanges()).toBe(true);
+  component.form.controls.about.setValue(original.about);
+  expect(component.hasChanges()).toBe(false);
+  await component.save();
+  expect(store.saveProfileDetails).not.toHaveBeenCalled();
 });

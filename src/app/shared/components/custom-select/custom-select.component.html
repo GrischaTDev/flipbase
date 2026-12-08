@@ -31,7 +31,7 @@
           (input)="onSearchInput($event)"
           (keydown)="onSearchKeydown($event)"
           (blur)="onTriggerBlur()"
-          class="linear-input min-h-7 w-full py-1 pl-2.5 pr-9 text-[13px] font-medium outline-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
+          class="linear-input fb-touch-surface min-h-7 w-full py-1 pl-2.5 pr-9 text-[13px] font-medium outline-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
         />
         @if (selectedOption()?.badge; as badge) {
           <span class="sr-only" [id]="resolvedTriggerId() + '-badge'">{{ badge.text }}</span>
@@ -84,9 +84,7 @@
             badge.text
           }}</app-badge>
         }
-        <span
-          class="ml-auto flex h-6 w-7 shrink-0 items-center justify-center pointer-coarse:h-10 pointer-coarse:w-11"
-        >
+        <span class="ml-auto flex h-6 w-7 shrink-0 items-center justify-center">
           <svg [lucideIcon]="popupChevron" class="size-3" aria-hidden="true"></svg>
         </span>
       </button>
@@ -157,7 +155,7 @@
               aria-selected="false"
               class="px-2.5 py-2 text-[13px] text-fb-text-muted"
             >
-              Keine passenden Einträge
+              {{ emptyLabel() }}
             </div>
           }
         </div>

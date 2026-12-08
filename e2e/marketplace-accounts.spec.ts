@@ -1073,7 +1073,9 @@ test('aktiviert und pausiert automatische Vinted-Abrufe je Konto zugänglich @ma
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/marketplaces/vinted/overview');
     await expect(page).toHaveURL(/\/marketplaces\/vinted\/overview$/);
-    await expect(page.getByRole('heading', { name: 'Vinted', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Profil Testkonto A', exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole('region', { name: 'Automatische Vinted-Aktualisierung' }),
     ).toHaveCount(0);
@@ -1542,7 +1544,9 @@ for (const width of [1440, 390]) {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/marketplaces/vinted/overview');
-    await expect(page.getByRole('heading', { name: 'Vinted', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Profil Testkonto A', exact: true }),
+    ).toBeVisible();
     await expect(page.locator('app-sidebar a[href="/dashboard"]')).toContainText(
       'Zurück zu Flipbase',
     );
@@ -1551,8 +1555,12 @@ for (const width of [1440, 390]) {
     await select.focus();
     await select.press('Enter');
     await page.getByRole('option', { name: /Testkonto B/ }).click();
-    await openVintedSection(page, 'Profil', width);
-    await expect(page.locator('app-vinted-profile')).toContainText('Profil Testkonto B');
+    await page
+      .getByRole('navigation', { name: 'Kontobereiche' })
+      .getByRole('link', { name: /Bewertungen/ })
+      .click();
+    await expect(page.locator('app-vinted-account-header')).toContainText('Profil Testkonto B');
+    await expect(page.locator('app-vinted-profile')).toBeVisible();
     await page.addScriptTag({ content: axe.source });
     expect(
       await page.evaluate(

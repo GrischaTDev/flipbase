@@ -26,7 +26,10 @@ import { CustomCheckboxComponent } from '../../../../shared/components/custom-ch
 import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import type { BrowserDragPoint } from '../../services/marketplace-browser-test-api.service';
+import type {
+  BrowserDragPoint,
+  BrowserSessionTarget,
+} from '../../services/marketplace-browser-test-api.service';
 
 interface BrowserPointerGesture {
   sessionId: string;
@@ -62,7 +65,7 @@ interface BrowserPointerGesture {
 })
 export class MarketplaceBrowserTestComponent {
   private credentialsConnectionId: string | undefined;
-  private walletPayoutStartedFor: string | undefined;
+  private pageStartedFor: string | undefined;
   private pointerGesture: BrowserPointerGesture | null = null;
   private focusedInteractionSessionId: string | null = null;
   private readonly browserPreview = viewChild<ElementRef<HTMLElement>>('browserPreview');
@@ -75,12 +78,33 @@ export class MarketplaceBrowserTestComponent {
   readonly pendingAccountName = input<string | null>(null);
   readonly cloudSetupId = input<string | null>(null);
   readonly newCloudAccount = input(false);
-  /** Öffnet das verbundene Konto auf Vinteds Auszahlseite statt einer Anmeldung. */
-  readonly walletPayout = input(false);
+  readonly accountPage = input<BrowserSessionTarget | null>(null);
+  readonly pageLabels = computed(() => {
+    switch (this.accountPage()) {
+      case 'wallet_payout':
+        return {
+          open: 'Auszahlseite öffnen',
+          loading: 'Auszahlseite wird geöffnet …',
+          frame: 'Aktuelles Browserbild der Vinted-Auszahlung',
+          input: 'den Betrag',
+          close: 'Auszahlung schließen',
+        };
+      case 'username_change':
+        return {
+          open: 'Namensänderung öffnen',
+          loading: 'Vinteds Namensdialog wird geöffnet …',
+          frame: 'Aktuelles Browserbild der Vinted-Namensänderung',
+          input: 'den neuen Benutzernamen',
+          close: 'Namensdialog schließen',
+        };
+      default:
+        return null;
+    }
+  });
   /** Zeigt statt der Anmeldung die Registrierung eines neuen Vinted-Kontos. */
   readonly registration = input(false);
   readonly connectionCreated = output<string>();
-  readonly walletPayoutFinished = output<void>();
+  readonly accountPageFinished = output<void>();
   readonly activeTab = signal<'credentials' | 'browser'>('credentials');
   readonly loginIcon = LucideArrowRight;
   readonly browserIcon = LucideExternalLink;
@@ -92,7 +116,7 @@ export class MarketplaceBrowserTestComponent {
       Boolean(
         this.store.session()?.frameUrl ||
         this.store.manualLogin() ||
-        this.store.walletPayout() ||
+        this.store.accountPage() ||
         this.store.interactionRequired(),
       ),
   );
@@ -180,6 +204,7 @@ export class MarketplaceBrowserTestComponent {
       // Eine sichtbare Browseransicht bleibt für manuelle Eingaben frei.
       if (
         document.visibilityState === 'visible' &&
+        !this.accountPage() &&
         !this.store.manualLogin() &&
         !this.pointerGesture &&
         (!this.store.session()?.frameUrl || this.store.interactionRequired())
@@ -218,19 +243,24 @@ export class MarketplaceBrowserTestComponent {
     });
     effect(() => {
       const connection = this.store.connection();
+      const page = this.accountPage();
+      const key =
+        connection && page
+          ? [connection.workspaceId, connection.connectionId, page].join(':')
+          : null;
       if (
-        !this.walletPayout() ||
+        !key ||
+        !page ||
         !connection ||
-        connection.connectionId === this.walletPayoutStartedFor ||
+        this.pageStartedFor === key ||
         connection.status !== 'connected' ||
         !this.store.availabilityChecked() ||
         this.store.readOnly() ||
         !this.store.canStart()
       )
         return;
-      // Nur einmal je Konto automatisch öffnen; nach einem Fehler startet der Nutzer erneut.
-      this.walletPayoutStartedFor = connection.connectionId;
-      untracked(() => void this.store.startWalletPayout());
+      this.pageStartedFor = key;
+      untracked(() => void this.store.startAccountPage(page));
     });
     effect(() => {
       const sessionId = this.store.session()?.id;
@@ -459,8 +489,8 @@ export class MarketplaceBrowserTestComponent {
     void this.store.input({ kind: 'press', key });
   }
 
-  async finishWalletPayout(): Promise<void> {
-    if (await this.store.finishWalletPayout()) this.walletPayoutFinished.emit();
+  async finishAccountPage(): Promise<void> {
+    if (await this.store.finishAccountPage()) this.accountPageFinished.emit();
   }
 
   async sendRegistrationCode(): Promise<void> {

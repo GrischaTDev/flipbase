@@ -77,7 +77,7 @@ export class MarketplaceBrowserTestStore {
   private readonly verificationKey = signal<string | null>(null);
   private readonly interactionRequiredKey = signal<string | null>(null);
   private readonly manualLoginKey = signal<string | null>(null);
-  private readonly walletPayoutKey = signal<string | null>(null);
+  private readonly pageTarget = signal<{ key: string; target: BrowserSessionTarget } | null>(null);
   private readonly registrationKey = signal<string | null>(null);
   private loginDeadline = 0;
   private readonly progressState = signal<{ key: string; message: string } | null>(null);
@@ -111,10 +111,10 @@ export class MarketplaceBrowserTestStore {
   readonly registration = computed(
     () => this.interactionRequired() && this.registrationKey() === this.contextKey(),
   );
-  /** Die geöffnete Sitzung zeigt Vinteds Auszahlseite statt einer Anmeldung. */
-  readonly walletPayout = computed(
-    () => this.session() !== null && this.walletPayoutKey() === this.contextKey(),
-  );
+  readonly accountPage = computed(() => {
+    const page = this.pageTarget();
+    return page && page.key === this.contextKey() && this.session() ? page.target : null;
+  });
 
   private readonly contextKey = computed(() => {
     const userId = this.auth.currentUser()?.id;
@@ -279,7 +279,7 @@ export class MarketplaceBrowserTestStore {
     };
     const revision = ++this.revision;
     this.manualLoginKey.set(null);
-    this.walletPayoutKey.set(target === 'wallet_payout' ? key : null);
+    this.pageTarget.set(target ? { key, target } : null);
     this.busyState.set(key);
     this.errorState.set(null);
     try {
@@ -445,26 +445,26 @@ export class MarketplaceBrowserTestStore {
     if (key && this.session()?.key === key) this.manualLoginKey.set(key);
   }
 
-  /** Öffnet das verbundene Cloudkonto direkt auf Vinteds Auszahlseite; auszahlen bestätigt der Nutzer dort. */
-  async startWalletPayout(): Promise<void> {
+  async startAccountPage(target: BrowserSessionTarget): Promise<void> {
     const connection = this.connection();
     if (
       this.readOnly() ||
       !this.canStart() ||
       this.cloudSetupId() !== null ||
       connection?.executionMode !== 'cloud' ||
-      connection.status !== 'connected'
+      connection.status !== 'connected' ||
+      (target === 'username_change' && (connection.accountBanned || !connection.externalAccountId))
     )
       return;
-    await this.start(true, 'wallet_payout');
+    await this.start(true, target);
   }
 
-  /** Beendet die Auszahlsitzung und liest danach den Geldbeutel neu ein. */
-  async finishWalletPayout(): Promise<boolean> {
-    if (!this.walletPayout()) return false;
+  async finishAccountPage(): Promise<boolean> {
+    const key = this.contextKey();
+    if (!this.accountPage()) return false;
     await this.close();
-    if (this.session()) return false;
-    this.walletPayoutKey.set(null);
+    if (this.session() || key !== this.contextKey()) return false;
+    this.pageTarget.set(null);
     void this.accounts.syncSelectedConnection();
     return true;
   }
@@ -957,7 +957,9 @@ export class MarketplaceBrowserTestStore {
         this.loginNeedsClose.set(active.key);
         this.errorState.set({
           key: active.key,
-          message: 'Das Beenden der Anmeldung ist nicht bestätigt. Versuche das Beenden erneut.',
+          message: this.accountPage()
+            ? 'Die Kontositzung konnte nicht geschlossen werden. Versuche es erneut.'
+            : 'Das Beenden der Anmeldung ist nicht bestätigt. Versuche das Beenden erneut.',
         });
       }
     } finally {

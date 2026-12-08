@@ -181,6 +181,13 @@ export class ButtonComponent {
       width,
       this.wrapLabel() ? 'max-w-full min-w-0 py-2' : '',
       variantStyles[this.variant()],
+      (this.variant() === 'primary' || this.variant() === 'secondary') &&
+      (this.size() === 'slim' || this.size() === 'md') &&
+      this.shape() === 'default'
+        ? this.iconOnly()
+          ? 'fb-touch-surface fb-touch-square'
+          : 'fb-touch-surface'
+        : '',
       this.variant() === 'table-action' ? tableActionToneStyles[this.tone()] : '',
       this.variant() === 'list-row'
         ? this.density() === 'menu'

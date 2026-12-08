@@ -1,5 +1,5 @@
 <div data-account-controls class="flex min-w-0 flex-wrap items-center justify-end gap-2">
-  @if (showAccountTools()) {
+  @if (showAccountTools() && showStatusBadge()) {
     @if (headerStatus(); as status) {
       <app-badge class="max-w-full" [tone]="status.tone" size="sm">{{ status.label }}</app-badge>
     }

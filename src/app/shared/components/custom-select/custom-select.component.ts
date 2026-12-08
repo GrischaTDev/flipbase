@@ -83,6 +83,8 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
     return [field, badge].filter(Boolean).join(' ') || null;
   });
   readonly searchable = input(false);
+  readonly queryChange = output<string>();
+  readonly emptyLabel = input('Keine passenden Einträge');
   /** Eine Suche im bestehenden Inserat ändert die Auswahl erst beim Bestätigen eines Treffers. */
   readonly keepSelectionWhileSearching = input(false);
   readonly value = model<T | null>(null);
@@ -105,12 +107,12 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
     if (this.variant() === 'filter' || this.variant() === 'toolbar') {
       return (
         base +
-        ' min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)]'
+        ' fb-touch-surface min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)]'
       );
     }
     return (
       base +
-      ' rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)] ' +
+      ' fb-touch-surface rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)] ' +
       'min-h-7'
     );
   });
@@ -311,6 +313,7 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
 
   closeDropdown(restoreFocus = true): void {
     this.isOpen.set(false);
+    if (this.query()) this.queryChange.emit('');
     this.query.set('');
     this.clearActiveOption();
     if (!restoreFocus) return;
@@ -428,6 +431,7 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
       this.onChange(null);
     }
     this.query.set(term);
+    this.queryChange.emit(term);
     this.setActiveIndex(0);
   }
 

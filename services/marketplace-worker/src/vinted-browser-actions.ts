@@ -32,7 +32,11 @@ import {
 } from './vinted-browser-listing-update.ts';
 import { updateVintedListingPrice } from './vinted-browser-listing-price.ts';
 import { VintedListingReadError } from './vinted-listing-read-error.ts';
-import { readVintedProfileAbout, updateVintedProfileAbout } from './vinted-browser-profile-edit.ts';
+import {
+  openVintedUsernameChange,
+  readVintedProfileAbout,
+  updateVintedProfileAbout,
+} from './vinted-browser-profile-edit.ts';
 import {
   readVintedProfileDetails,
   readVintedProfileCities,
@@ -279,6 +283,9 @@ export function vintedBrowserActions(
         throw new Error(startPageFailure(error));
       }
     },
+    openUsernameChange: afterSessionRenewal((accountId: string) =>
+      openVintedUsernameChange(currentPage(), accountId),
+    ),
     openWalletPayout: async () => {
       try {
         await currentPage().goto(vintedWalletPayoutUrl, {

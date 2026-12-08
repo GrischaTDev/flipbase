@@ -1,145 +1,153 @@
 <app-button
   variant="primary"
+  size="slim"
+  [fullWidth]="true"
+  ariaLabel="Profil bearbeiten"
   [icon]="pencilIcon"
   [loading]="busy() && !editing()"
   ariaHaspopup="dialog"
   (clicked)="open()"
-  >Profil bearbeiten</app-button
+  ><span class="sm:hidden">Bearbeiten</span
+  ><span class="hidden sm:inline">Profil bearbeiten</span></app-button
 >
-@if (saved()) {
-  <p role="status" class="mt-2 text-xs text-fb-text-secondary">
-    Dein Profil wurde bei Vinted gespeichert.
-  </p>
-}
-@if (cachePending()) {
-  <p role="status" class="mt-2 max-w-sm text-xs text-fb-text-secondary">
-    Bei Vinted gespeichert. Der lokale Profilstand konnte noch nicht gesichert werden; aktualisiere
-    die Kontodaten später erneut.
-  </p>
-}
-@if (!editing() && error(); as message) {
-  <app-notice-banner announcement="alert" class="mt-3">{{ message }}</app-notice-banner>
-}
-@if (editing()) {
-  <app-modal-shell
-    title="Profil bearbeiten"
-    subtitle="Änderungen werden erst beim Speichern an Vinted übertragen."
-    [icon]="pencilIcon"
-    iconTone="neutral"
-    (closed)="close()"
-  >
-    @if (error(); as message) {
-      <app-notice-banner announcement="alert">{{ message }}</app-notice-banner>
-    }
-    @if (requiresReload()) {
-      <app-button [disabled]="busy()" (clicked)="reload()">Profildaten neu laden</app-button>
-    }
-    @if (original(); as profile) {
-      <form id="vinted-profile-edit" [formGroup]="form" (ngSubmit)="save()" class="space-y-5">
-        <fieldset [disabled]="busy() || requiresReload()" class="min-w-0 space-y-5">
-          <legend class="sr-only">Vinted-Profildaten</legend>
-          <div class="flex flex-wrap items-center gap-4">
-            <app-product-thumbnail
-              [src]="preview() ?? profile.imageUrl"
-              alt="Dein Profilbild"
-              size="profile"
-            />
-            @if (profile.canUploadPhoto) {
-              <div class="space-y-2">
-                <input
-                  #photoInput
-                  type="file"
-                  hidden
-                  accept="image/jpeg,image/png,image/webp"
-                  (change)="selectPhoto($event)"
-                />
-                <app-button [disabled]="busy() || requiresReload()" (clicked)="photoInput.click()"
-                  >Profilbild ändern</app-button
-                >
-                <p class="text-xs text-fb-text-muted">JPG, PNG oder WebP · bis 5 MB</p>
-              </div>
+@if (editing() && !usernameDialogOpen()) {
+  <app-modal-shell size="sm" title="Profil bearbeiten" [hasFooter]="false" (closed)="close()">
+    <div>
+      <div class="sticky top-0 z-10 h-0">
+        @if (error(); as message) {
+          <app-notice-banner announcement="alert"
+            >{{ message }}
+            @if (requiresReload()) {
+              <app-button [disabled]="busy()" (clicked)="reload()"
+                >Profildaten neu laden</app-button
+              >
+            } @else {
+              <app-button size="slim" variant="plain" (clicked)="error.set(null)"
+                >Schließen</app-button
+              >
             }
-          </div>
-          <app-text-field
-            label="Über dieses Konto"
-            formControlName="about"
-            [multiline]="6"
-            [maxLength]="2000"
-            helpText="Höchstens 2.000 Zeichen."
-          />
-          <div>
-            <p class="text-[13px] font-medium text-fb-text-primary">Standort</p>
-            <p class="mt-1 text-[13px] text-fb-text-secondary">
-              {{ profile.city || 'Keine Stadt hinterlegt' }} · {{ profile.country }}
-            </p>
-          </div>
-          <div class="flex items-end gap-2">
+          </app-notice-banner>
+        }
+      </div>
+      @if (original(); as profile) {
+        <form id="vinted-profile-edit" [formGroup]="form" (ngSubmit)="save()">
+          <fieldset [disabled]="busy() || requiresReload()" class="grid min-w-0 gap-3">
+            <legend class="sr-only">Vinted-Profildaten</legend>
+            <div class="flex items-center gap-3">
+              <app-product-thumbnail
+                [src]="preview() ?? profile.imageUrl"
+                alt="Dein Profilbild"
+                size="avatar"
+              />
+              @if (profile.canUploadPhoto) {
+                <div class="min-w-0">
+                  <input
+                    #photoInput
+                    type="file"
+                    hidden
+                    accept="image/jpeg,image/png,image/webp"
+                    (change)="selectPhoto($event)"
+                  />
+                  <app-button
+                    [attr.data-initial-focus]="photoFocus() ? '' : null"
+                    variant="plain"
+                    size="slim"
+                    [icon]="cameraIcon"
+                    [disabled]="busy() || requiresReload()"
+                    (clicked)="photoInput.click()"
+                    >Profilbild ändern</app-button
+                  >
+                  <p class="text-xs text-fb-text-muted">JPG, PNG oder WebP · bis 5 MB</p>
+                </div>
+              }
+            </div>
             <app-text-field
-              class="min-w-0 flex-1"
-              label="Andere Stadt suchen"
-              [formControl]="citySearch"
-              [maxLength]="80"
-              placeholder="Mindestens zwei Zeichen"
+              label="Über dieses Konto"
+              formControlName="about"
+              [multiline]="4"
+              [maxLength]="2000"
             />
-            <app-button
-              [disabled]="
-                busy() ||
-                requiresReload() ||
-                citySearch.invalid ||
-                citySearch.value.trim().length < 2
-              "
-              (clicked)="searchCities()"
-              >Suchen</app-button
-            >
-          </div>
-          @if (cityOptions().length) {
             <app-custom-select
-              label="Neue Stadt"
-              ariaLabel="Neue Stadt"
-              [options]="cityOptions()"
-              formControlName="cityId"
-              [searchable]="true"
-              placeholder="Stadt auswählen"
+              label="Vinted-Sprache"
+              ariaLabel="Vinted-Sprache"
+              [options]="languageOptions()"
+              formControlName="language"
             />
-          } @else if (citySearched()) {
-            <p role="status" class="text-[13px] text-fb-text-secondary">
-              Keine passende Stadt gefunden. Dein bisheriger Standort bleibt erhalten.
-            </p>
-          }
-          <app-custom-checkbox
-            label="Stadt im Profil anzeigen"
-            formControlName="showCity"
-            [disabled]="busy() || requiresReload()"
-          />
-          <app-custom-select
-            label="Vinted-Sprache"
-            ariaLabel="Vinted-Sprache"
-            [options]="languageOptions()"
-            formControlName="language"
-          />
-          <p class="text-xs text-fb-text-muted">
-            Deinen Benutzernamen verwaltest Du separat bei Vinted. Dort gelten die aktuellen
-            Kontobedingungen.
-          </p>
-          <app-button
-            href="https://www.vinted.de/settings/profile/username_change"
-            target="_blank"
-            variant="plain"
-            >Benutzername bei Vinted verwalten</app-button
-          >
-        </fieldset>
-      </form>
-    }
-    <ng-container modal-footer>
-      <app-button [disabled]="busy()" (clicked)="close()">Abbrechen</app-button>
+            <div>
+              <app-custom-select
+                label="Standort"
+                ariaLabel="Standort"
+                placeholder="Stadt suchen"
+                [searchable]="true"
+                [keepSelectionWhileSearching]="true"
+                [options]="cityOptions()"
+                [value]="selectedCity()?.id ?? ''"
+                [emptyLabel]="citySearchLabel()"
+                [disabled]="busy() || requiresReload()"
+                [helpText]="profile.country"
+                (queryChange)="cityQuery.set($event)"
+                (valueChange)="chooseCity($event)"
+              />
+              <app-custom-checkbox
+                label="Stadt im Profil anzeigen"
+                formControlName="showCity"
+                [disabled]="busy() || requiresReload()"
+              />
+            </div>
+            <div class="flex items-center justify-between gap-2 border-t border-fb-line pt-2">
+              <dl class="min-w-0">
+                <dt class="fb-field-label">Benutzername</dt>
+                <dd class="break-all text-[13px] text-fb-text-secondary">
+                  {{ username() ? '@' + username() : '—' }}
+                </dd>
+              </dl>
+              <app-button
+                size="slim"
+                variant="plain"
+                [attr.data-initial-focus]="returnToUsername() ? '' : null"
+                ariaLabel="Benutzernamen ändern"
+                ariaHaspopup="dialog"
+                [disabled]="busy() || requiresReload()"
+                (clicked)="usernameDialogOpen.set(true)"
+              >
+                Ändern
+              </app-button>
+            </div>
+          </fieldset>
+        </form>
+      }
+    </div>
+    <ng-container header-actions>
+      <span class="hidden sm:inline-flex"
+        ><app-button [disabled]="busy()" (clicked)="close()">Abbrechen</app-button>
+      </span>
       <app-button
         variant="primary"
         type="submit"
         formId="vinted-profile-edit"
-        [loading]="busy()"
-        [disabled]="form.invalid || requiresReload()"
-        >Profil speichern</app-button
+        ariaLabel="Profil speichern"
+        [disabled]="busy() || form.invalid || requiresReload() || !hasChanges()"
+        >Speichern</app-button
       >
     </ng-container>
+  </app-modal-shell>
+} @else if (editing()) {
+  <app-modal-shell
+    size="xl"
+    title="Benutzernamen ändern"
+    [subtitle]="username() ? '@' + username() : ''"
+    [hasFooter]="false"
+    (closed)="requestUsernameClose()"
+  >
+    @defer (on immediate) {
+      <app-marketplace-browser-test
+        #usernameBrowser
+        [compact]="true"
+        accountPage="username_change"
+        (accountPageFinished)="closeUsernameDialog()"
+      />
+    } @placeholder {
+      <p role="status">Kontositzung wird vorbereitet …</p>
+    }
   </app-modal-shell>
 }

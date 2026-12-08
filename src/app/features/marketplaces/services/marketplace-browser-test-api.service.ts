@@ -320,7 +320,7 @@ export type VintedVerificationResult =
 
 const basePath = '/marketplace-browser/sessions';
 /** Feste Vinted-Seite, die eine Kontositzung nach dem Öffnen anzeigt; nie eine freie Adresse. */
-export type BrowserSessionTarget = 'wallet_payout';
+export type BrowserSessionTarget = 'wallet_payout' | 'username_change';
 const frameLimit = 512 * 1024;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

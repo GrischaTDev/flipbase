@@ -29,9 +29,9 @@ const error = signal<string | null>(null);
 const mutationError = signal<string | null>(null);
 const cloudVerified = signal(false);
 const synchronizationOpen = signal(false);
-const walletPayout = signal(false);
-const startWalletPayout = vi.fn().mockResolvedValue(undefined);
-const finishWalletPayout = vi.fn().mockResolvedValue(true);
+const accountPage = signal<'wallet_payout' | 'username_change' | null>(null);
+const startAccountPage = vi.fn().mockResolvedValue(undefined);
+const finishAccountPage = vi.fn().mockResolvedValue(true);
 let restoreRendering: (() => void) | undefined;
 
 afterEach(() => {
@@ -43,9 +43,9 @@ beforeEach(async () => {
   mutationError.set(null);
   synchronizationOpen.set(false);
   cloudVerified.set(false);
-  walletPayout.set(false);
-  startWalletPayout.mockClear();
-  finishWalletPayout.mockClear();
+  accountPage.set(null);
+  startAccountPage.mockClear();
+  finishAccountPage.mockClear();
   session.set({
     id: 'fixture-session',
     frameUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
@@ -66,9 +66,9 @@ beforeEach(async () => {
     canStart: signal(true),
     dragSupported: signal(true),
     manualLogin: signal(false),
-    walletPayout,
-    startWalletPayout,
-    finishWalletPayout,
+    accountPage,
+    startAccountPage,
+    finishAccountPage,
     awaitingLogin: signal(false),
     awaitingVerification: signal(false),
     interactionRequired: signal(false),
@@ -198,7 +198,7 @@ it('zeigt den verknüpften Status ohne doppelte Kontoleiste und bietet die erneu
   expect(root.textContent).toContain('Dein Konto ist mit Vinted verknüpft');
   expect(root.querySelectorAll('app-action-status-indicator')).toHaveLength(1);
   expect(root.textContent).not.toContain('Konto:');
-  expect(root.querySelector('a[href="/marketplaces/vinted/profile"]')).not.toBeNull();
+  expect(root.querySelector('a[href="/marketplaces/vinted/overview"]')).not.toBeNull();
   const reconnect = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
     button.textContent?.includes('Anmeldung erneuern'),
   );
@@ -331,13 +331,13 @@ it('zeigt nach Anmeldung den bestehenden Fortschrittsdialog mit dem tatsächlich
 });
 
 it('zeigt im Auszahlmodus nur die Live-Ansicht mit Fertig statt der Anmeldung', async () => {
-  walletPayout.set(true);
+  accountPage.set('wallet_payout');
   error.set(null);
   const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
   vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
-  vi.spyOn(fixture.componentInstance, 'walletPayout').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'accountPage').mockReturnValue('wallet_payout');
   let finished = 0;
-  fixture.componentInstance.walletPayoutFinished.subscribe(() => finished++);
+  fixture.componentInstance.accountPageFinished.subscribe(() => finished++);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   expect(root.querySelector('[aria-label="Vinted-Browseransicht"]')).not.toBeNull();
@@ -346,9 +346,11 @@ it('zeigt im Auszahlmodus nur die Live-Ansicht mit Fertig statt der Anmeldung', 
   expect(root.textContent).not.toContain('Anmeldung beenden');
   expect(root.querySelector('img')?.getAttribute('alt')).toContain('Vinted-Auszahlung');
   expect(root.querySelector('input[type="password"]')).toBeNull();
-  root.querySelector<HTMLButtonElement>('[data-wallet-payout-finish] button')?.click();
+  root
+    .querySelector<HTMLButtonElement>('[data-account-page-finish="wallet_payout"] button')
+    ?.click();
   await fixture.whenStable();
-  expect(finishWalletPayout).toHaveBeenCalledTimes(1);
+  expect(finishAccountPage).toHaveBeenCalledTimes(1);
   expect(finished).toBe(1);
   const result = await axe.run(fixture.nativeElement, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
@@ -362,11 +364,11 @@ it('öffnet die Auszahlseite einmal automatisch und bietet danach nur einen erne
   error.set(null);
   const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
   vi.spyOn(fixture.componentInstance, 'compact').mockReturnValue(true);
-  vi.spyOn(fixture.componentInstance, 'walletPayout').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'accountPage').mockReturnValue('wallet_payout');
   fixture.detectChanges();
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
-  expect(startWalletPayout).toHaveBeenCalledTimes(1);
+  expect(startAccountPage).toHaveBeenCalledTimes(1);
   expect(root.querySelector('form')).toBeNull();
   expect(root.textContent).not.toContain('Dein Konto ist mit Vinted verknüpft');
   expect(root.querySelector('[data-wallet-payout-open]')?.textContent).toContain(

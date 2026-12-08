@@ -543,8 +543,12 @@ export class MarketplaceAccountStore {
         }
       }
       if (!isCurrent()) return;
-      if (pageRevision !== this.pageRevision || this.loadingPage()) {
-        // Nachladen während des Hintergrundabrufs zuerst abschließen und dann neu lesen.
+      if (
+        pageRevision !== this.pageRevision ||
+        this.loadingPage() ||
+        previous?.profile !== this.snapshot()?.profile
+      ) {
+        // Während des Abrufs nachgeladene Seiten oder bestätigte Profiländerungen frisch einlesen.
         const queued = this.pendingImport();
         if (!queued || Date.parse(queued.lastSyncedAt ?? '') < Date.parse(lastSyncedAt ?? ''))
           this.pendingImport.set(pending);

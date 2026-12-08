@@ -629,7 +629,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     await parent.runtime.check();
     await harness.fixture.whenStable();
     harness.detectChanges();
-    const row = element.querySelector('[data-account-controls]');
+    const row = element.querySelector('[data-connection-status]');
     expect(row?.textContent).toContain('Erweiterung verbunden');
     request.mockResolvedValue({
       ...readiness,
@@ -659,8 +659,8 @@ describe('Vinted-Bereich in Flipbase', () => {
       authorizationVersion: 1,
     }));
     const { element } = await render('/marketplaces/vinted/overview');
-    const header = element.querySelector('app-page-header');
-    expect(header?.querySelector('[data-account-controls] app-badge')?.textContent).toContain(
+    const header = element.querySelector('app-vinted-account-header');
+    expect(header?.querySelector('[data-connection-status]')?.textContent).toContain(
       'Automatik pausiert',
     );
     expect(header?.querySelector('app-notice-banner')).toBeNull();
@@ -955,15 +955,19 @@ describe('Vinted-Bereich in Flipbase', () => {
     );
     expect(harness.routeNativeElement?.querySelector('app-vinted-overview')).not.toBeNull();
     expect(
-      harness.routeNativeElement?.querySelector('a[href^="/marketplaces/vinted/accounts"]'),
-    ).toBeNull();
+      harness.routeNativeElement?.querySelector(
+        'nav[aria-label="Brotkrumennavigation"] a[href="/marketplaces/vinted/accounts"]',
+      ),
+    ).not.toBeNull();
     await harness.navigateByUrl('/marketplaces/vinted/profile');
     expect(parent.store.selectedConnection()?.connectionId).toBe(
       fixtureConnections[1].connectionId,
     );
     expect(
-      harness.routeNativeElement?.querySelector('a[href^="/marketplaces/vinted/accounts"]'),
-    ).toBeNull();
+      harness.routeNativeElement?.querySelector(
+        'nav[aria-label="Brotkrumennavigation"] a[href="/marketplaces/vinted/accounts"]',
+      ),
+    ).not.toBeNull();
   });
   it('hält andere Kontokacheln erreichbar, wenn eine Vorschau scheitert', async () => {
     api.readAccountPreview.mockRejectedValueOnce(new Error('preview failed'));
@@ -1147,11 +1151,11 @@ describe('Vinted-Bereich in Flipbase', () => {
   });
   it('zeigt echte Konten, Kontowechsler und die vorgesehenen Bereiche', async () => {
     const { element, harness } = await render('/marketplaces/vinted/overview');
-    expect(element.querySelector('h1')?.textContent).toContain('Vinted');
+    expect(element.querySelector('h1')?.textContent).toContain('Profil fixture-account-a');
     expect(element.querySelector('[role="combobox"]')?.textContent).toContain('Testkonto A');
     expect(
-      [...element.querySelectorAll('app-route-tabs a')].map((a) => a.textContent?.trim()),
-    ).toEqual([]);
+      [...element.querySelectorAll('app-route-tabs a')].map((a) => a.getAttribute('href')),
+    ).toEqual(['/marketplaces/vinted/overview', '/marketplaces/vinted/profile']);
     element
       .querySelector<HTMLButtonElement>('button[aria-label="Vinted-Kontoeinstellungen"]')
       ?.click();
@@ -1169,11 +1173,12 @@ describe('Vinted-Bereich in Flipbase', () => {
   });
   it('zeigt die normierte Vinted-Bewertung als fünf Sterne', async () => {
     const { element } = await render('/marketplaces/vinted/profile');
-    expect(element.textContent).toContain('1 Bewertung');
-    expect(element.querySelector('app-vinted-profile')).not.toBeNull();
-    const rating = element.querySelector('[aria-label="5,0 von 5 Sternen"]');
-    expect(rating).not.toBeNull();
-    expect(rating?.querySelectorAll('svg.fill-current')).toHaveLength(5);
+    expect(
+      element.querySelector('nav[aria-label="Kontobereiche"] [aria-current="page"]')?.textContent,
+    ).toMatch(/Bewertungen\s*1/);
+    expect(element.querySelector('app-vinted-profile .metric-value')?.textContent?.trim()).toBe(
+      '5,0 / 5',
+    );
   });
   it('zeigt einen ehrlichen Leerzustand statt eingebauter Beispielkonten', async () => {
     api.listConnections.mockResolvedValue({ canManage: true, connections: [] });
@@ -1586,7 +1591,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     );
     expect(dialog?.textContent).not.toContain('Konto:');
     expect(dialog?.textContent).not.toContain('Melde Dich an, um Dein Vinted-Konto zu verbinden');
-    expect(dialog?.querySelector('a[href="/marketplaces/vinted/profile"]')).not.toBeNull();
+    expect(dialog?.querySelector('a[href="/marketplaces/vinted/overview"]')).not.toBeNull();
     expect(dialog?.querySelector('input[type="password"]')).toBeNull();
     expect(element.querySelectorAll('app-vinted-account-grid .account-row')).toHaveLength(2);
   });

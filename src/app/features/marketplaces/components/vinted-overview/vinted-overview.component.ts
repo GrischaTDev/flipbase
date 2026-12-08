@@ -1,21 +1,14 @@
+import { SummaryMetricComponent } from '../../../../shared/components/summary-metric/summary-metric.component';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import {
-  LucideDynamicIcon,
-  LucideMessageCircle,
-  LucideShirt,
-  LucideShoppingBag,
-  LucideUser,
-} from '@lucide/angular';
+import { LucideMessageCircle, LucideShirt, LucideShoppingBag, LucidePlus } from '@lucide/angular';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { VintedRatingComponent } from '../vinted-rating/vinted-rating.component';
 import { VintedAccountSummariesComponent } from '../vinted-account-summaries/vinted-account-summaries.component';
-import { VintedWalletBalanceComponent } from '../vinted-wallet-balance/vinted-wallet-balance.component';
 import { VintedWalletBalanceStore } from '../../services/vinted-wallet-balance.store';
 import { createVintedAccountList } from '../../services/vinted-addressed-list';
 import { vintedAccountEntryKey } from '../../models/vinted-account-list';
@@ -27,7 +20,7 @@ const overviewSections = [
     title: 'Inserate',
     previewTitle: 'Neueste Inserate',
     link: '/marketplaces/vinted/listings',
-    action: 'Kleiderschrank ansehen',
+    action: 'Kleiderschrank öffnen',
     icon: LucideShirt,
     emptyMessage: 'Noch keine Vinted-Inserate gespeichert.',
   },
@@ -36,7 +29,7 @@ const overviewSections = [
     title: 'Gespräche',
     previewTitle: 'Letzte Gespräche',
     link: '/marketplaces/vinted/messages',
-    action: 'Nachrichten ansehen',
+    action: 'Nachrichten öffnen',
     icon: LucideMessageCircle,
     emptyMessage: 'Noch keine Vinted-Gespräche gespeichert.',
   },
@@ -45,7 +38,7 @@ const overviewSections = [
     title: 'Verkäufe',
     previewTitle: 'Letzte Verkäufe',
     link: '/marketplaces/vinted/sales',
-    action: 'Verkäufe ansehen',
+    action: 'Verkäufe öffnen',
     icon: LucideShoppingBag,
     emptyMessage: 'Noch keine Vinted-Verkäufe gespeichert.',
   },
@@ -68,19 +61,17 @@ function latestEntries(entries: readonly MarketplaceEntry[]): readonly Marketpla
   imports: [
     CurrencyPipe,
     DatePipe,
-    LucideDynamicIcon,
+    SummaryMetricComponent,
     BadgeComponent,
     ButtonComponent,
     CardComponent,
     ProductThumbnailComponent,
-    VintedRatingComponent,
     VintedAccountSummariesComponent,
-    VintedWalletBalanceComponent,
   ],
   providers: [VintedWalletBalanceStore],
   templateUrl: './vinted-overview.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block min-w-0' },
+  host: { class: '@container block min-w-0' },
 })
 export class VintedOverviewComponent {
   readonly store = inject(MarketplaceAccountStore);
@@ -93,16 +84,7 @@ export class VintedOverviewComponent {
   readonly accountLabels = this.accountLists.publication.labels;
   readonly entryKey = vintedAccountEntryKey;
   readonly publicationBadge = vintedPublicationBadge;
-  readonly userIcon = LucideUser;
-  private readonly wallets = inject(VintedWalletBalanceStore);
-  readonly selectedWallet = computed(() => {
-    const connection = this.store.selectedConnection();
-    return connection ? this.wallets.balanceFor(connection.connectionId) : null;
-  });
-  readonly selectedWalletPayout = computed(() => {
-    const connection = this.store.selectedConnection();
-    return connection ? this.wallets.canPayout(connection.connectionId) : false;
-  });
+  readonly plusIcon = LucidePlus;
   readonly sections = computed(() => {
     const allAccounts = this.showAllAccounts();
     const snapshot = this.store.snapshot();

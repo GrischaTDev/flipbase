@@ -291,18 +291,16 @@ for (const width of [1440, 1024, 768, 390, 320]) {
     await expect(select).toContainText('Testkonto B');
     await page.reload();
     await expect(select).toContainText('Testkonto B');
-    if (width < 768)
-      await page
-        .locator('app-bottom-nav')
-        .getByRole('button', { name: 'Menü', exact: true })
-        .click();
-    await page.locator('app-sidebar').getByRole('link', { name: 'Profil', exact: true }).click();
-    await expect(page.locator('app-vinted-profile')).toContainText('Profil Testkonto B');
+    await page
+      .getByRole('navigation', { name: 'Kontobereiche' })
+      .getByRole('link', { name: /Bewertungen/ })
+      .click();
+    await expect(page.locator('app-vinted-account-header')).toContainText('Profil Testkonto B');
     await page.reload();
     await expect(select).toContainText('Testkonto B');
     await select.click();
     await page.getByRole('option', { name: /Testkonto A/ }).click();
-    await expect(page.locator('app-vinted-profile')).toContainText('Profil Testkonto A');
+    await expect(page.locator('app-vinted-account-header')).toContainText('Profil Testkonto A');
     await page.reload();
     await expect(select).toContainText('Testkonto A');
     await expect(page.getByRole('link', { name: 'Alle Konten', exact: true })).toHaveCount(0);
