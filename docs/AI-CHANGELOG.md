@@ -40,7 +40,7 @@ Im Browser bei 320, 390 und 1280 Pixeln geprüft, darunter Hell- und Dunkelansic
 
 Der klickbare Entwurf überträgt den Aufbau des einzelnen Profils auf die Ansicht „Alle Konten“. Im Kartenkopf stehen Profil und Bewertung links und der Verbindungsstatus rechts. Inserate, Verkäufe und Geldbeutelbeträge verteilen sich über die Kartenbreite. Die Beschreibung steht in der Detailübersicht. Ein Klick auf die Karte wechselt in die Übersicht des ausgewählten Kontos. Bewertungen bleiben als Tab erreichbar.
 
-Der eigenständige Entwurf verwendet Beispieldaten. Getestet wurden Kartenklick, Touch, Tastatur, Rücknavigation und axe bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel. Die Umsetzung in Flipbase wartet auf die Rückmeldung zum Entwurf.
+Der eigenständige Entwurf verwendet Beispieldaten. Getestet wurden Kartenklick, Touch, Tastatur, Rücknavigation und axe bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel. Im Beispiel bleibt ein bei Vinted gesperrtes Konto sichtbar und zur Detailübersicht anklickbar. Rechts kennzeichnen Schloss und roter Text die Sperre. Die gespeicherten Kennzahlen bleiben sichtbar. Die Darstellung der Sperre und die Detailnavigation wurden bei denselben vier Breiten in Hell und Dunkel geprüft. Die Umsetzung in Flipbase wartet auf die Rückmeldung zum Entwurf.
 
 ## 2026-12-08 - Juna - Profilbeschreibung im Kontokopf und schneller Profileditor
 
