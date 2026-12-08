@@ -1,4 +1,9 @@
-<app-modal-shell title="Inserieren" [subtitle]="stepTitle()" size="xl" (closed)="close()">
+<app-modal-shell
+  title="Auch woanders anbieten"
+  [subtitle]="stepTitle()"
+  size="xl"
+  (closed)="close()"
+>
   @if (step() === 'platform') {
     <app-marketplace-platform-picker
       [platforms]="availablePlatforms()"

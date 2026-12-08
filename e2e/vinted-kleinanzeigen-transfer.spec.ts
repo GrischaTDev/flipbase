@@ -39,15 +39,12 @@ async function expectTransferForm(dialog: Locator) {
 async function open(page: Page, waitForPreview = true, useMouse = false) {
   const activate = (element: Locator) => (useMouse ? element.click() : element.tap());
   await page.goto('/marketplaces/overview');
-  await activate(
-    page.getByRole('button', { name: 'Inserate von Testkonto A anzeigen', exact: true }),
-  );
   const action = page.getByRole('button', {
-    name: 'A Jacke 01 inserieren',
+    name: 'A Jacke 01 – Auch woanders anbieten',
     exact: true,
   });
   await activate(action);
-  const dialog = page.getByRole('dialog', { name: 'Inserieren' });
+  const dialog = page.getByRole('dialog', { name: 'Auch woanders anbieten' });
   await activate(dialog.getByRole('button', { name: 'Kleinanzeigen', exact: true }));
   await expect(dialog.getByRole('combobox', { name: 'Konto', exact: true })).toContainText(
     'Konto auswählen',
@@ -405,6 +402,7 @@ test('Zentrale Übersicht zeigt echte Kleinanzeigen-Konten und den bestätigten 
 }) => {
   const f = await mockKleinanzeigenTransfer(page);
   await page.goto('/marketplaces/overview');
+  await page.getByRole('tab', { name: 'Kleinanzeigen', exact: true }).click();
   const target = page.getByRole('region', { name: 'Kleinanzeigen', exact: true });
   await expect(
     target.getByRole('heading', { name: 'Kleinanzeigen Privatkonto', exact: true }),
@@ -413,9 +411,7 @@ test('Zentrale Übersicht zeigt echte Kleinanzeigen-Konten und den bestätigten 
   await dialog.getByRole('button', { name: 'Inserieren', exact: true }).click();
   await expect(dialog.getByText('Bei Kleinanzeigen veröffentlicht', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Schließen', exact: true }).last().click();
-  await target
-    .getByRole('button', { name: 'Inserate von Kleinanzeigen Privatkonto anzeigen', exact: true })
-    .click();
+  await page.getByRole('tab', { name: 'Kleinanzeigen', exact: true }).click();
   await target
     .getByRole('button', { name: 'Aktionen für Vinted-Jacke vollständig', exact: true })
     .click();

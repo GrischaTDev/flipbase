@@ -41,6 +41,7 @@ export class MarketplaceOverviewStore {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private generation = 0;
+  private readonly openedPlatforms = new Set<MarketplaceId>();
   private readonly owner = signal<{ userId: string; workspaceId: string } | null>(null);
   private readonly requests = new Map<string, number>();
   private readonly platformRequests = new Map<MarketplaceId, number>();
@@ -68,6 +69,7 @@ export class MarketplaceOverviewStore {
     this.owner.set(userId ? { userId, workspaceId } : null);
     this.sectionState.set({});
     this.requests.clear();
+    this.openedPlatforms.clear();
     this.platformState.set(
       enabled.map((platform) => ({ platform, accounts: [], loading: true, error: null })),
     );
@@ -170,6 +172,17 @@ export class MarketplaceOverviewStore {
   section(account: MarketplaceOverviewAccount): MarketplaceOverviewSection | undefined {
     return this.sections()[overviewAccountKey(account)];
   }
+  openFirstAccount(platform: MarketplaceId): void {
+    if (this.openedPlatforms.has(platform)) return;
+    const accounts = this.platforms().find((group) => group.platform === platform)?.accounts ?? [];
+    const first =
+      accounts.find((account) => !account.accountBanned && account.status === 'connected') ??
+      accounts[0];
+    if (!first || !this.section(first)) return;
+    this.openedPlatforms.add(platform);
+    if (!this.section(first)?.expanded) void this.expand(first);
+  }
+
   async expand(account: MarketplaceOverviewAccount): Promise<void> {
     const key = overviewAccountKey(account);
     const section = this.section(account);

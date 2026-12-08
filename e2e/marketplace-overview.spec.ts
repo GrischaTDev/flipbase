@@ -51,7 +51,7 @@ for (const theme of ['light', 'dark'] as const)
             .getByText('Pausiert', { exact: true }),
         ).toBeVisible();
         const accountBadges = await page
-          .locator('app-marketplace-listing-section > app-card:first-child app-badge')
+          .locator('app-marketplace-listing-section > app-card:first-child [data-account-status]')
           .evaluateAll((elements) =>
             elements.map((element) => {
               const bounds = element.getBoundingClientRect();
@@ -73,7 +73,20 @@ for (const theme of ['light', 'dark'] as const)
           expect(metricColumns.length).toBeGreaterThanOrEqual(2);
           expect(Math.max(...metricColumns) - Math.min(...metricColumns)).toBeLessThanOrEqual(1);
         }
-        await vinted.getByRole('button', { name: 'Inserate von Testkonto A anzeigen' }).tap();
+        const grid = vinted.getByRole('button', { name: 'Rasteransicht' });
+        await grid.tap();
+        await expect(grid).toHaveAttribute('aria-pressed', 'true');
+        const coat = vinted.getByRole('article', { name: 'A Jacke 01', exact: true });
+        await expect(coat.getByText('Sehr gut', { exact: true })).toBeVisible();
+        await expect(coat.getByRole('group', { name: '0 Favoriten', exact: true })).toBeVisible();
+        await expect(
+          vinted.getByRole('article', { name: 'A Jacke 01', exact: true }),
+        ).toBeVisible();
+        await page.getByRole('tab', { name: 'eBay', exact: true }).click();
+        await expect(page.getByRole('tabpanel', { name: 'eBay', exact: true })).toBeVisible();
+        await page.getByRole('tab', { name: 'Vinted', exact: true }).click();
+        await expect(grid).toHaveAttribute('aria-pressed', 'true');
+        await vinted.getByRole('button', { name: 'Listenansicht' }).tap();
         const embeddedTable = vinted.locator('[data-data-table]');
         await expect(embeddedTable).not.toHaveClass(/linear-surface/);
         await expect(embeddedTable).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -218,9 +231,9 @@ for (const theme of ['light', 'dark'] as const)
 test('Sichtbarkeit bleibt nach Neuladen erhalten und alle Accountlisten bleiben getrennt @core-smoke', async ({
   page,
 }) => {
-  const { requests } = await mockMarketplaceOverview(page);
+  const { requests } = await mockMarketplaceOverview(page, { bannedSecondAccount: true });
   await page.goto('/marketplaces/overview');
-  await page.getByRole('button', { name: 'Inserate von Testkonto A anzeigen' }).click();
+
   await expect(
     page.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
   ).toBeVisible();
@@ -236,16 +249,17 @@ test('Sichtbarkeit bleibt nach Neuladen erhalten und alle Accountlisten bleiben 
     page.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
   ).toBeChecked();
   expect(requests.length).toBe(2);
+  await expect(page.getByText('Gesperrt', { exact: true })).toBeVisible();
   await expect(page.locator('app-marketplace-platform-picker')).toHaveCount(0);
   await page.getByRole('button', { name: 'Marktplätze verwalten', exact: true }).click();
   const platforms = page.getByRole('dialog', { name: 'Marktplätze verwalten', exact: true });
   await expect(platforms.getByRole('link')).toHaveCount(0);
   await platforms.getByRole('button', { name: 'Kleinanzeigen Sichtbar', exact: true }).click();
   await platforms.getByRole('button', { name: 'Schließen', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Vinted', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Vinted', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Testkonto A', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Testkonto B', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Inserat erstellen', exact: true }).click();
@@ -253,8 +267,11 @@ test('Sichtbarkeit bleibt nach Neuladen erhalten und alle Accountlisten bleiben 
   await expect(
     createDialog.getByRole('button', { name: 'Kleinanzeigen', exact: true }),
   ).toHaveCount(0);
-  await createDialog.getByRole('button', { name: 'Vinted', exact: true }).click();
+
   await expect(createDialog.getByRole('heading', { name: 'Vinted – Konto wählen' })).toBeVisible();
+  await expect(createDialog.getByRole('button', { name: 'Testkonto B', exact: true })).toHaveCount(
+    0,
+  );
   await expect(page).toHaveURL(/marketplaces\/overview$/);
   await createDialog.getByRole('button', { name: 'Testkonto A', exact: true }).click();
   await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings\/new\?/);
@@ -270,7 +287,7 @@ test('Ein Vinted-Ausfall erhält die eBay-Inserate und bietet keine fremden Filt
   await expect(
     page.getByRole('region', { name: 'Vinted', exact: true }).getByRole('alert'),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Inserate von eBay-Testkonto anzeigen' }).click();
+  await page.getByRole('tab', { name: 'eBay', exact: true }).click();
   await expect(
     page.getByRole('checkbox', { name: 'eBay Hemd 01 auswählen', exact: true }),
   ).toBeVisible();
@@ -279,12 +296,17 @@ test('Ein Vinted-Ausfall erhält die eBay-Inserate und bietet keine fremden Filt
   await expect(account.getByRole('combobox')).toHaveCount(0);
   await expect(account.locator('dt').getByText('Aktive Inserate', { exact: true })).toBeVisible();
   await expect(account.locator('dd').getByText('30', { exact: true })).toBeVisible();
+  const first = account.getByRole('row').filter({ hasText: 'eBay Hemd 01' });
+  await expect(
+    first.getByRole('group', { name: '17 Aufrufe (30 Tage)', exact: true }),
+  ).toBeVisible();
   await expect(
     account.getByRole('link', { name: 'eBay Hemd 01 auf eBay ansehen' }),
   ).toHaveAttribute('href', 'https://www.ebay.de/itm/2000');
   const checkbox = account.getByRole('checkbox', { name: 'eBay Hemd 01 auswählen', exact: true });
   await checkbox.click();
   await expect(account.getByText('1 ausgewählt', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Vinted', exact: true }).click();
   const retryResponse = page.waitForResponse((response) =>
     response.url().endsWith('/rpc/marketplace_list_connections'),
   );
@@ -293,6 +315,7 @@ test('Ein Vinted-Ausfall erhält die eBay-Inserate und bietet keine fremden Filt
     .getByRole('button', { name: 'Erneut versuchen', exact: true })
     .click();
   await retryResponse;
+  await page.getByRole('tab', { name: 'eBay', exact: true }).click();
   await expect(checkbox).toBeChecked();
   await expect(account.getByText('1 ausgewählt', { exact: true })).toBeVisible();
 });
@@ -314,7 +337,7 @@ for (const theme of ['light', 'dark'] as const)
           (theme) => document.documentElement.classList.toggle('dark', theme === 'dark'),
           theme,
         );
-        await page.getByRole('button', { name: 'Inserate von Testkonto A anzeigen' }).click();
+
         await expect(
           page.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
         ).toBeVisible();
@@ -343,28 +366,22 @@ for (const theme of ['light', 'dark'] as const)
           ),
         ).toEqual([]);
         await platforms.getByRole('button', { name: 'Schließen', exact: true }).click();
-        await expect(page.getByRole('heading', { name: 'Kleinanzeigen', exact: true })).toHaveCount(
-          0,
-        );
+        await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
         await page
           .locator('app-header')
           .getByRole('button', { name: /Test-Workspace 1/ })
           .click();
         await page.getByRole('button', { name: 'Test-Workspace 2', exact: true }).click();
-        await expect(
-          page.getByRole('heading', { name: 'Kleinanzeigen', exact: true }),
-        ).toBeVisible();
+        await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toBeVisible();
         await expect(page.getByText('1 ausgewählt', { exact: true })).toHaveCount(0);
         await page
           .locator('app-header')
           .getByRole('button', { name: /Test-Workspace 2/ })
           .click();
         await page.getByRole('button', { name: 'Test-Workspace 1', exact: true }).click();
-        await expect(page.getByRole('heading', { name: 'Kleinanzeigen', exact: true })).toHaveCount(
-          0,
-        );
+        await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
         await expect(
-          page.getByRole('button', { name: 'Inserate von Testkonto A anzeigen' }),
+          page.getByRole('button', { name: 'Inserate von Testkonto A ausblenden' }),
         ).toBeVisible();
       },
     );
@@ -391,7 +408,7 @@ test('Kontextnavigation führt aus Vinted und eBay zur Übersicht zurück @core-
       page.getByRole('heading', { name: 'Marktplatzübersicht', exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: 'Inserate von Testkonto A anzeigen' }),
+      page.getByRole('button', { name: 'Inserate von Testkonto A ausblenden' }),
     ).toBeVisible();
   }
   await page.getByRole('button', { name: 'Konto Testkonto B verwalten', exact: true }).click();
@@ -409,6 +426,7 @@ test('Kontextnavigation führt aus Vinted und eBay zur Übersicht zurück @core-
       ),
   ).toEqual([]);
   await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'eBay', exact: true }).click();
   await page.getByRole('button', { name: 'Konto eBay-Testkonto verwalten', exact: true }).click();
   const ebayDialog = page.getByRole('dialog', {
     name: 'Konto eBay-Testkonto verwalten',
@@ -428,6 +446,7 @@ test('Kontextnavigation führt aus Vinted und eBay zur Übersicht zurück @core-
     ),
   ).toEqual([]);
   await ebayDialog.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
+  await page.getByRole('tab', { name: 'Kleinanzeigen', exact: true }).click();
   await page
     .getByRole('button', { name: 'Konto Kleinanzeigen Testkonto B verwalten', exact: true })
     .click();
@@ -488,9 +507,11 @@ test('Fehlende Vinted-Freigabe bietet keinen Erstellungseinstieg an @core-smoke'
   ).toBeVisible();
   await page.getByRole('button', { name: 'Inserat erstellen', exact: true }).click();
   const createDialog = page.getByRole('dialog', { name: 'Inserat erstellen', exact: true });
-  await createDialog.getByRole('button', { name: 'Vinted', exact: true }).click();
+
   await expect(createDialog.getByRole('heading', { name: 'Vinted – Konto wählen' })).toBeVisible();
-  await expect(createDialog.getByText('Noch kein Konto verbunden.', { exact: true })).toBeVisible();
+  await expect(
+    createDialog.getByText('Kein verwendbares Zielkonto vorhanden.', { exact: true }),
+  ).toBeVisible();
   await expect(
     createDialog.getByRole('button', { name: 'Konto hinzufügen', exact: true }),
   ).toBeVisible();

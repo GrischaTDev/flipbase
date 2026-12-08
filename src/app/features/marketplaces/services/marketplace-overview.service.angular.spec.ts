@@ -130,7 +130,10 @@ describe('Zentrale Marktplatzdaten', () => {
         completeness: 'partial',
       });
       await service.loadListings(vintedAccount, query);
-      expect(api.readOverviewPublications).toHaveBeenCalledWith(vintedAccount, query);
+      expect(api.readOverviewPublications).toHaveBeenCalledWith(
+        { workspaceId: vintedAccount.workspaceId, connectionId: vintedAccount.connectionId },
+        query,
+      );
       await expect(service.loadListings(account, query)).rejects.toThrow('Inseratauswahl');
       await expect(
         service.loadListings({ ...account, platform: 'kleinanzeigen' }, query),
