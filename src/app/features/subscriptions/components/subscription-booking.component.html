@@ -1,0 +1,70 @@
+<app-modal-shell title="Buchung prüfen" size="md" [closeOnBackdrop]="true" (closed)="closed.emit()">
+  <div class="space-y-4 text-sm">
+    <div class="flex flex-wrap items-center gap-2">
+      <svg [lucideIcon]="userIcon" class="size-4" aria-hidden="true"></svg
+      ><strong class="break-all">{{ identity() }}</strong
+      ><span class="text-fb-text-secondary">Flipbase-Konto</span>
+    </div>
+    <div class="flex items-center gap-3 rounded-xl border border-fb-border bg-fb-surface-alt p-3">
+      <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-[#fcc601] text-[#202431]"
+        ><svg [lucideIcon]="betaIcon" class="size-5" aria-hidden="true"></svg
+      ></span>
+      <div class="grow">
+        <h3 class="font-semibold">Beta</h3>
+        <span class="text-xs text-fb-text-secondary"
+          >1 Vinted-Cloud-Konto mit eigener Proxy-IP</span
+        >
+      </div>
+      <div class="shrink-0 text-right">
+        <strong>{{ money(plan.price) }}</strong><small class="block">pro Monat</small>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <label for="booking-extra" class="font-semibold">Zusätzliche Vinted-Cloud-Konten</label>
+        <p class="text-xs text-fb-text-secondary">
+          Je Konto mit eigener Proxy-IP · {{ money(unit) }} im Monat
+        </p>
+      </div>
+      <app-cloud-seat-count
+        fieldId="booking-extra"
+        label="Zusätzliche Vinted-Cloud-Konten"
+        [minimum]="0"
+        [(value)]="extras"
+      />
+    </div>
+    <dl class="space-y-2 border-y border-fb-border py-3">
+      <div class="flex justify-between gap-2">
+        <dt>Grundpreis Beta</dt>
+        <dd>{{ money(plan.price) }}</dd>
+      </div>
+      <div class="flex justify-between gap-2">
+        <dt>
+          Zusatzkonten
+          @if (total() !== null) {
+            · {{ extras() }} × {{ money(unit) }}
+          }
+        </dt>
+        <dd>{{ total() !== null ? money(total()! - plan.price) : '–' }}</dd>
+      </div>
+    </dl>
+    <div aria-live="polite" aria-atomic="true" class="flex justify-between gap-3">
+      <div>
+        <strong>Monatlich gesamt</strong
+        ><small class="block text-fb-text-secondary">
+          @if (total() !== null) {
+            {{ extras()! + 1 }} {{ extras() === 0 ? 'Cloud-Konto' : 'Cloud-Konten' }} insgesamt
+          } @else {
+            Gib eine gültige Anzahl ab 0 ein.
+          }
+        </small>
+      </div>
+      <strong class="text-xl">{{ total() !== null ? money(total()!) : '–' }}</strong>
+    </div>
+  </div>
+  <div modal-footer class="flex w-full items-center justify-between gap-3">
+    <span class="text-xs text-fb-text-secondary"
+      >Die Buchung des kontoweiten Beta-Abos wird noch freigeschaltet.</span
+    ><app-button class="shrink-0" variant="primary" [disabled]="true">Zur Kasse</app-button>
+  </div>
+</app-modal-shell>

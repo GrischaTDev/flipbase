@@ -1,0 +1,113 @@
+@let p = plan(); @let beta = p.id === 'beta';
+<article [attr.aria-label]="p.name">
+  <app-plan-header [plan]="p" [paused]="paused()" />
+  <div class="inside">
+    <p class="status">{{ beta ? 'Beta-Programm' : 'Nach der Beta' }}</p>
+    <div class="price" [attr.aria-live]="beta ? 'polite' : null">
+      {{ price() !== null ? money(price()!) : '–' }} <small>/ Monat</small>
+    </div>
+    <p class="audience">{{ p.audience }}</p>
+    <div class="quota">
+      <button
+        type="button"
+        class="cloud"
+        aria-controls="feature-details"
+        (mouseenter)="show('cloud', $event)"
+        (mouseleave)="leave.emit()"
+        (focus)="show('cloud', $event)"
+        (blur)="leave.emit()"
+        (click)="show('cloud', $event, true)"
+      >
+        Cloud-Konten mit Proxy
+      </button>
+      @if (beta) {
+        <app-cloud-seat-count
+          fieldId="cloud-seats"
+          label="Cloud-Konten insgesamt"
+          [minimum]="1"
+          [(value)]="seats"
+        />
+      } @else {
+        <strong>{{ p.seats }}</strong>
+      }
+    </div>
+    <p class="quota-note">
+      {{ p.seats === 1 ? '1 Konto' : p.seats + ' Konten' }} inklusive · je weiteres 10 €
+    </p>
+    <p class="market-label">Marktplätze</p>
+    <div class="markets">
+      @for (key of markets; track key) {
+        <button
+          type="button"
+          [class]="key"
+          [attr.aria-label]="p.name + ' · ' + features[key].name + ' · Details'"
+          aria-controls="feature-details"
+          (mouseenter)="show(key, $event)"
+          (mouseleave)="leave.emit()"
+          (focus)="show(key, $event)"
+          (blur)="leave.emit()"
+          (click)="show(key, $event, true)"
+        >
+          {{ features[key].name }}
+        </button>
+      }
+    </div>
+    <ul aria-label="Leistungen">
+      @for (key of rows; track key) {
+        @let f = features[key]; @let available = included(p, key);
+        <li>
+          <button
+            type="button"
+            class="feature"
+            [class.missing]="!available"
+            [class.selected]="selected().key === key && selected().plan.id === p.id"
+            [attr.aria-label]="
+              f.name +
+              ' – ' +
+              (available
+                ? 'in ' + p.name + ' enthalten'
+                : 'im Tarif ' + p.name + ' nicht enthalten')
+            "
+            aria-controls="feature-details"
+            (mouseenter)="show(key, $event)"
+            (mouseleave)="leave.emit()"
+            (focus)="show(key, $event)"
+            (blur)="leave.emit()"
+            (click)="show(key, $event, true)"
+          >
+            <span class="label"
+              >{{ f.name }}
+              @if (f.caption) {
+                <small>{{ f.caption }}</small>
+              }
+            </span>
+            @if (!available) {
+              <span class="dash" aria-hidden="true">–</span>
+            } @else if (key === 'credits') {
+              <strong class="credit">{{ p.credits }}</strong>
+            } @else if (key === 'feed' || key === 'areas') {
+              <svg [lucideIcon]="check" class="ml-auto size-3.5 shrink-0" aria-hidden="true"></svg>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+    <div class="action">
+      <app-button
+        [variant]="beta ? 'primary' : 'secondary'"
+        [disabled]="!beta || price() === null"
+        [fullWidth]="true"
+        [icon]="beta ? arrow : null"
+        iconPosition="end"
+        (clicked)="book.emit()"
+        >{{ beta ? 'Beta auswählen' : 'Geplant' }}</app-button
+      >
+      <p>Monatlich kündbar</p>
+    </div>
+    @if (beta) {
+      <span class="validation" role="status">{{
+        price() === null ? 'Gib eine gültige Anzahl ab 1 ein.' : ''
+      }}</span>
+    }
+  </div>
+</article>

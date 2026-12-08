@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Tarifauswahl in Flipbase
+
+Die Tarifseite übernimmt den freigegebenen Vergleich mit vier Tarifen, Funktionsdetails und einer Buchungsübersicht für zusätzliche Vinted-Cloud-Konten. Unter Abonnement bleiben bestehende Cloud-Pilotverträge verwaltbar. Für den bestehenden Pilot zugelassene Tester erreichen ihr Angebot weiterhin über Abonnement. Der neue kontoweite Tarif wartet auf die zugehörige Zahlungs- und Leistungsfreischaltung. Browserfälle prüfen die Tarifauswahl bei 320, 390, 1024, 1280 und 1440 Pixeln, Preisänderungen, Funktionsdetails, Hell- und Dunkelansicht sowie den getrennten Pilotablauf.
+
 ## 2026-12-08 - Juna - Entwurf für die Vinted-Kontoübersicht mit Bewertungen
 
 Der klickbare Entwurf bündelt Übersicht und Bewertungen unter einem gemeinsamen Profilkopf. Guthaben, ausstehender Betrag, Bewertung und Verbindung nutzen die volle Breite. Profilbild und Profilbeschreibung sind im Beispiel bearbeitbar. Der bestehende Cloud-Editor unterstützt den Bildwechsel, wenn Vinted den Upload freigibt. Der Entwurf verwendet fiktive Kontodaten und Beispielbilder.

@@ -418,7 +418,7 @@ describe('SidebarComponent', () => {
         [...(lower?.querySelectorAll('[data-sidebar-divider] a') ?? [])].map((link) =>
           link.getAttribute('href'),
         ),
-      ).toEqual(['/master-data', '/settings']);
+      ).toEqual(['/master-data', '/plans', '/settings']);
       expect(lower?.querySelector('a[href="/admin"]')).toBeNull();
     },
   );

@@ -1,0 +1,56 @@
+import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
+import { LucideArrowRight, LucideCheck, LucideDynamicIcon } from '@lucide/angular';
+import { ButtonComponent } from '../../../shared/components/button/button.component';
+import { PlanHeaderComponent } from './plan-header.component';
+import { CloudSeatCountComponent } from './cloud-seat-count.component';
+import { features, featureOrder, type FeatureKey } from '../models/subscription-features';
+import {
+  betaTotal,
+  includesFeature,
+  money,
+  type FeatureSelection,
+  type SubscriptionPlan,
+} from '../models/subscription-plans';
+
+export interface FeatureInteraction extends FeatureSelection {
+  trigger: HTMLElement;
+  keyboard: boolean;
+}
+@Component({
+  selector: 'app-plan-card',
+  imports: [PlanHeaderComponent, ButtonComponent, CloudSeatCountComponent, LucideDynamicIcon],
+  templateUrl: './plan-card.component.html',
+  styleUrl: './plan-card.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[attr.data-tier]': 'plan().id' },
+})
+export class PlanCardComponent {
+  readonly plan = input.required<SubscriptionPlan>();
+  readonly paused = input(false);
+  readonly selected = input.required<FeatureSelection>();
+  readonly seats = model<number | null>(1);
+  readonly preview = output<FeatureInteraction>();
+  readonly inspect = output<FeatureInteraction>();
+  readonly leave = output<void>();
+  readonly book = output<void>();
+  readonly markets = ['vinted', 'ebay', 'kleinanzeigen'] as const;
+  readonly features = features;
+  readonly rows = featureOrder;
+  readonly included = includesFeature;
+  readonly arrow = LucideArrowRight;
+  readonly check = LucideCheck;
+  readonly price = computed(() =>
+    this.plan().id === 'beta' ? betaTotal(this.seats()) : this.plan().price,
+  );
+  readonly money = money;
+  show(key: FeatureKey, event: Event, open = false) {
+    const trigger = event.currentTarget;
+    if (trigger instanceof HTMLElement)
+      (open ? this.inspect : this.preview).emit({
+        key,
+        plan: this.plan(),
+        trigger,
+        keyboard: event instanceof MouseEvent && event.detail === 0,
+      });
+  }
+}

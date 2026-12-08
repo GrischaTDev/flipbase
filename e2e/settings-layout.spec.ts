@@ -526,6 +526,145 @@ for (const hasTouch of [false, true]) {
   }
 }
 
+for (const width of [320, 390, 1024, 1280, 1440]) {
+  test.describe(`Tarifauswahl ${width}px`, () => {
+    test.use({
+      viewport: { width, height: 950 },
+      hasTouch: width <= 390,
+      isMobile: width <= 390,
+    });
+    test('vergleicht Tarife und prüft den kontoweiten Monatspreis @pwa-layout', async ({
+      page,
+    }, testInfo) => {
+      await settingsBackend(page);
+      const actions: string[] = [];
+      await page.route('**/functions/v1/cloud-billing', (route) => {
+        actions.push(route.request().postDataJSON().action);
+        return route.fulfill({ json: { canBook: false, owner: true, hasCustomer: false } });
+      });
+      await page.goto('/settings/subscription');
+      await page
+        .getByRole('region', { name: 'Mein Flipbase-Konto' })
+        .getByRole('link', { name: 'Tarife entdecken' })
+        .click();
+      const grid = page.getByRole('region', { name: 'Tarife im Vergleich' });
+      const cards = grid.getByRole('article');
+      await expect(cards).toHaveCount(4);
+      await expect(grid.getByRole('button', { name: 'Geplant', exact: true })).toHaveCount(3);
+      const rects = await cards.evaluateAll((els) =>
+        els.map((el) => ({
+          top: el.getBoundingClientRect().top,
+          height: el.getBoundingClientRect().height,
+        })),
+      );
+      expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(
+        width <= 390 ? 4 : width === 1024 ? 2 : 1,
+      );
+      if (width === 1440) expect(new Set(rects.map((r) => Math.round(r.height))).size).toBe(1);
+      const beta = cards.first();
+      await expect(beta).toContainText(/9,99\s*€/);
+      await page.screenshot({
+        path: testInfo.outputPath('tarife.png'),
+        animations: 'disabled',
+        fullPage: true,
+      });
+      const studio = beta.getByRole('button', { name: 'KI-Fotostudio – in Beta enthalten' });
+      await expect(studio).toHaveText('KI-Fotostudio');
+      await expect(
+        cards
+          .nth(1)
+          .getByRole('button', { name: 'Vinted-Live-Feed – im Tarif Standard nicht enthalten' }),
+      ).toContainText('–');
+      if (width === 1440) {
+        await page.getByRole('button', { name: 'Tarifanimationen pausieren' }).click();
+        await expect(beta.locator('.particle').first()).toHaveCSS('animation-play-state', 'paused');
+        await page.reload();
+        await expect(
+          page.getByRole('button', { name: 'Tarifanimationen abspielen' }),
+        ).toBeVisible();
+        const header = await beta.boundingBox();
+        await studio.hover();
+        await expect(page.locator('#feature-details h2')).toHaveText(
+          'Aus deinem Artikelfoto ein Modelbild erstellen',
+        );
+        expect((await beta.boundingBox())?.height).toBe(header?.height);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.bubble')).toHaveCount(0);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(beta.locator('.particle').first()).toHaveCSS('animation-name', 'none');
+      }
+      await studio.scrollIntoViewIfNeeded();
+      const panelVisible = await page.locator('#feature-details').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
+      });
+      await studio.click();
+      const detail = page.getByRole('dialog', {
+        name: 'Aus deinem Artikelfoto ein Modelbild erstellen',
+      });
+      if (!panelVisible) {
+        await expect(detail).toBeVisible();
+        await expect(
+          detail.getByText('Das Original bleibt erhalten.', { exact: false }),
+        ).toBeVisible();
+        await page.keyboard.press('Escape');
+      } else {
+        await expect(page.locator('#feature-details h2')).toHaveText(
+          'Aus deinem Artikelfoto ein Modelbild erstellen',
+        );
+      }
+      const qty = beta.getByRole('spinbutton', { name: 'Cloud-Konten insgesamt' });
+      await qty.fill('0');
+      await expect(beta.getByRole('button', { name: 'Beta auswählen' })).toBeDisabled();
+      await qty.fill('3');
+      await expect(beta).toContainText(/29,99\s*€/);
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate((value) => {
+          document.documentElement.classList.toggle('dark', value === 'dark');
+          document.documentElement.setAttribute('data-theme', value);
+        }, theme);
+        await page.evaluate(axe.source);
+        const issues = await grid.evaluate(async (el) =>
+          (
+            await window.axe.run(el, {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+            })
+          ).violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })),
+        );
+        expect(issues, theme).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+      }
+      await page.evaluate(() => {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.setAttribute('data-theme', 'light');
+      });
+      await beta.getByRole('button', { name: 'Beta auswählen' }).click();
+      const booking = page.getByRole('dialog', { name: 'Buchung prüfen' });
+      await expect(booking.getByRole('spinbutton')).toHaveValue('2');
+      await booking
+        .getByRole('button', { name: 'Zusätzliche Vinted-Cloud-Konten erhöhen' })
+        .click();
+      await expect(booking).toContainText(/39,99\s*€/);
+      await page.evaluate(axe.source);
+      const dialogViolations = await booking.evaluate(async (el) =>
+        (
+          await window.axe.run(el, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+          })
+        ).violations.map((v) => v.id),
+      );
+      expect(dialogViolations).toEqual([]);
+      await expect(booking.getByRole('button', { name: 'Zur Kasse' })).toBeDisabled();
+      await page.screenshot({ path: testInfo.outputPath('buchung.png'), animations: 'disabled' });
+      await page.keyboard.press('Escape');
+      await expect(beta.getByRole('button', { name: 'Beta auswählen' })).toBeFocused();
+      expect(actions).not.toContain('checkout');
+    });
+  });
+}
+
 test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das Abo @pwa-layout', async ({
   page,
 }) => {
@@ -567,8 +706,8 @@ test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das
   await page.route('https://billing.stripe.com/p/session/test-beta', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<h1>Test-Kundenportal</h1>' }),
   );
-  await page.goto('/dashboard');
-  await page.getByRole('link', { name: 'Cloud-Beta', exact: true }).click();
+  await page.goto('/settings/subscription');
+  await page.getByRole('link', { name: 'Pilotangebot ansehen' }).click();
   await expect(page.getByRole('heading', { name: 'Flipbase Cloud-Beta' })).toBeVisible();
   await page.getByRole('button', { name: 'Cloud-Abo buchen' }).click();
   await expect(page.getByRole('heading', { name: 'Test-Checkout' })).toBeVisible();
@@ -576,6 +715,9 @@ test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das
   await page.goto('/settings/cloud-subscription?checkout=success');
   await expect(page.getByText('1 von 1 belegt')).toBeVisible();
   await expect(page.getByText('Mein Betakonto')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Abo und Rechnungen verwalten' })).toBeVisible();
+  await page.goto('/settings/subscription');
+  await expect(page.getByRole('heading', { name: /Cloud-Beta ·/ })).toBeVisible();
   await page.getByRole('button', { name: 'Abo und Rechnungen verwalten' }).click();
   await expect(page.getByRole('heading', { name: 'Test-Kundenportal' })).toBeVisible();
   expect(actions).toContain('checkout');

@@ -41,7 +41,7 @@ for (const width of [1440, 390]) {
             )
             .toBe(true);
         await expect(
-          grid.getByRole('link', { name: 'Cloud-Beta ansehen', exact: true }).first(),
+          grid.getByRole('link', { name: 'Tarife ansehen', exact: true }).first(),
         ).toBeVisible();
         await expect(
           grid.getByRole('button', { name: 'Neues Konto registrieren', exact: true }),

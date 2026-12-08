@@ -252,6 +252,15 @@
             [ngTemplateOutlet]="navigationItem"
             [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
           />
+          <a
+            routerLink="/plans"
+            routerLinkActive="font-bold"
+            ariaCurrentWhenActive="page"
+            (click)="closed.emit()"
+            class="my-1 flex items-center gap-2 rounded-md border border-fb-border-subtle bg-fb-surface-alt px-2 py-1 text-[13px] font-semibold text-fb-text-primary hover:bg-fb-surface-hover"
+            ><svg [lucideIcon]="plansIcon" class="size-4 shrink-0" aria-hidden="true"></svg>Tarife
+            entdecken</a
+          >
           <ng-container
             [ngTemplateOutlet]="navigationItem"
             [ngTemplateOutletContext]="{ $implicit: settingsItem, indented: false }"

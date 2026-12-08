@@ -9,6 +9,13 @@ export const SETTINGS_ROUTES: Routes = [
     children: [
       { path: '', redirectTo: 'account', pathMatch: 'full' },
       {
+        path: 'subscription',
+        loadComponent: () =>
+          import('../subscriptions/subscription-settings.component').then(
+            (m) => m.SubscriptionSettingsComponent,
+          ),
+      },
+      {
         path: 'cloud-subscription',
         loadComponent: () =>
           import('./pages/cloud-subscription/cloud-subscription.component').then(
