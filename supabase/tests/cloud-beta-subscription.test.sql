@@ -32,6 +32,11 @@ values ('beta-seat-a',repeat('a',64),'beta-seat-test-a','DE',now()+interval '40 
        ('beta-seat-b',repeat('b',64),'beta-seat-test-b','DE',now()+interval '40 days',true,now());
 set local role authenticated;
 select set_config('request.jwt.claim.sub','62100000-0000-4000-8000-000000000001',true);
+select results_eq($$ select * from public.vinted_cloud_account_capacity('62100000-0000-4000-8000-000000000011') $$,
+  $$ values (0,1) $$,'Zwei verfügbare IPs ergeben beim Einzelabo einen freien Platz');
+select throws_ok($$ select * from public.vinted_cloud_account_capacity('62100000-0000-4000-8000-000000000099') $$,
+  '42501',null,'Keine Kapazitätsauskunft für fremde Arbeitsplätze');
+select ok(not has_function_privilege('anon','public.vinted_cloud_account_capacity(uuid)','EXECUTE'),'Keine anonyme Kapazitätsauskunft');
 select is(public.marketplace_cloud_setup_begin('62100000-0000-4000-8000-000000000011',null,'62100000-0000-4000-8000-000000000031','Testkonto')->>'status',
  'ready','Der bezahlte Arbeitsplatz kann einen Platz einrichten');
 select is(public.marketplace_cloud_setup_begin('62100000-0000-4000-8000-000000000011',null,'62100000-0000-4000-8000-000000000031','Testkonto')->>'status',
@@ -40,6 +45,8 @@ select is(public.marketplace_cloud_setup_begin('62100000-0000-4000-8000-00000000
  'limit_reached','Ein zweites Konto belegt trotz freier IP keinen weiteren Platz');
 select throws_ok($$ select public.marketplace_cloud_setup_begin('62100000-0000-4000-8000-000000000012',null,gen_random_uuid(),'Anderer Arbeitsplatz') $$,
  '42501',null,'Der berechtigte Inhaber kann den Platz nicht auf einen anderen Arbeitsplatz übertragen');
+select results_eq($$ select * from public.vinted_cloud_account_capacity('62100000-0000-4000-8000-000000000011') $$,
+  $$ values (1,0) $$,'Eine laufende Reservierung belegt den Platz bereits');
 reset role;
 select is((select count(*) from public.marketplace_cloud_setups c join public.cloud_beta_subscriptions s
  on s.id=c.cloud_subscription_id and s.workspace_id=c.workspace_id where s.workspace_id='62100000-0000-4000-8000-000000000011'),1::bigint,

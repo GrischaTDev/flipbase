@@ -100,12 +100,12 @@ for (const width of [1440, 320]) {
     await mockMarketplace(page, false, false, false, false, [], undefined, true, 10);
     await page.goto('/marketplaces/vinted/accounts');
     const grid = page.locator('app-vinted-account-grid');
-    await expect(grid.locator('app-card')).toHaveCount(10);
-    await expect(grid).toContainText('0 von 10 Plätzen frei');
+    await expect(grid.locator('.account-row')).toHaveCount(10);
+    await expect(grid).toContainText('10 von 10 belegt');
     await expect(
       page.getByRole('button', { name: 'Konto hinzufügen', exact: true }),
     ).toBeDisabled();
-    const positions = await grid.locator('app-card').evaluateAll((cards) =>
+    const positions = await grid.locator('.account-row').evaluateAll((cards) =>
       cards.map((card) => {
         const bounds = card.getBoundingClientRect();
         return { top: bounds.top, left: bounds.left, right: bounds.right, width: bounds.width };
@@ -114,7 +114,7 @@ for (const width of [1440, 320]) {
     expect(positions.every((position) => position.left >= 0 && position.right <= width)).toBe(true);
     if (width === 1440) expect(positions.every((position) => position.width >= 272)).toBe(true);
     const firstRow = positions.filter((position) => Math.abs(position.top - positions[0].top) <= 1);
-    expect(firstRow.length).toBe(width === 320 ? 1 : 4);
+    expect(firstRow.length).toBe(1);
     await grid.getByRole('button', { name: 'Testkonto J einstellen', exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText('Testkonto J');
   });
@@ -128,20 +128,18 @@ for (const width of [1440, 390, 320]) {
     const calls = await mockMarketplace(page, true, false, false, false, [], undefined, true);
     await page.goto('/marketplaces/vinted/accounts');
     const actions = page
-      .locator('app-vinted-account-grid app-card')
+      .locator('app-vinted-account-grid .account-row')
       .first()
-      .locator('button')
-      .filter({ hasNot: page.locator('svg.lucide-settings') });
+      .locator('.row-actions button');
     await expect(actions).toHaveCount(2);
-    if (width > 320) {
-      const positions = await actions.evaluateAll((buttons) =>
-        buttons.map((button) => button.getBoundingClientRect().top),
-      );
-      expect(Math.abs(positions[0] - positions[1])).toBeLessThanOrEqual(1);
-    }
+    const positions = await actions.evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect()),
+    );
+    expect(Math.abs(positions[0].top - positions[1].top)).toBeLessThanOrEqual(1);
+    expect(positions[0].width).toBeLessThanOrEqual(48);
+    await page.getByRole('button', { name: 'Testkonto A einstellen' }).click();
     await page
-      .locator('app-vinted-account-grid app-card')
-      .first()
+      .getByRole('dialog')
       .getByRole('button', { name: 'Auf Cloud wechseln', exact: true })
       .click();
     await expect(page).toHaveURL(/\/marketplaces\/vinted\/accounts$/);
@@ -246,13 +244,13 @@ for (const width of [1440, 1024, 768, 390, 320]) {
     await page.goto('/marketplaces/vinted');
     await expect(page).toHaveURL(/\/marketplaces\/vinted\/accounts$/);
     const grid = page.locator('app-vinted-account-grid');
-    await expect(grid.locator('app-card')).toHaveCount(2);
+    await expect(grid.locator('.account-row')).toHaveCount(2);
     await expect(grid).toContainText('@maike.vintage');
     await expect(grid).toContainText('@vintage.studio');
-    await expect(grid.locator('app-card dd')).toHaveCount(0);
-    await expect(grid.locator('app-card').last()).not.toContainText('Inserate');
-    await expect(grid.locator('app-card').last()).not.toContainText('Verkäufe');
-    const firstCard = grid.locator('app-card').first();
+    await expect(grid.locator('.account-row dd')).toHaveCount(0);
+    await expect(grid.locator('.account-row').last()).not.toContainText('Inserate');
+    await expect(grid.locator('.account-row').last()).not.toContainText('Verkäufe');
+    const firstCard = grid.locator('.account-row').first();
     const action = await firstCard
       .getByRole('button', { name: 'Synchronisieren', exact: true })
       .boundingBox();
@@ -371,14 +369,12 @@ for (const width of [390, 320]) {
     );
     await page.goto('/marketplaces/vinted/accounts');
     const status = page
-      .locator('app-vinted-account-grid app-card')
+      .locator('app-vinted-account-grid .account-row')
       .first()
-      .locator('app-badge')
-      .last()
-      .locator('span');
+      .locator('.status-label');
     await expect(status).toHaveText('In anderem Browserprofil verknüpft');
     const bounds = await status.evaluate((element) => {
-      const badge = element.getBoundingClientRect();
+      const badge = element.parentElement!.getBoundingClientRect();
       const text = document.createRange();
       text.selectNodeContents(element);
       const label = text.getBoundingClientRect();
@@ -396,5 +392,125 @@ for (const width of [390, 320]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+  });
+}
+
+for (const width of [1440, 390, 320]) {
+  test.describe(`Kontenliste ${width}px`, () => {
+    test.use({ hasTouch: width < 640 });
+    test(`vier Vinted-Konten behalten mit Cloud-Hinweisen gleiche Zeilenhöhen bei ${width}px @marketplace-preview`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockMarketplace(page, true, false, false, false, [], undefined, false, 4);
+      const names = ['Studio Nord', 'Fundstück', 'Nebenan', 'Kleiderkreis'];
+      const handles = ['studionord', 'fundstueck', 'nebenan', 'kleiderkreis'];
+      const rows = names.map((displayName, i) => ({
+        connectionId: `25000000-0000-4000-8000-${String(21 + i).padStart(12, '0')}`,
+        workspaceId,
+        displayName,
+        marketplace: 'vinted',
+        executionMode: i === 2 ? 'local' : 'cloud',
+        externalAccountId: String(100 + i),
+        status: 'connected',
+        accountBanned: i === 1 || i === 3,
+        lastSyncedAt: new Date(Date.now() - [2, 8, 12, 18][i] * 60_000).toISOString(),
+        capabilities: {},
+        allowedActions: [],
+      }));
+      await page.route('**/rest/v1/rpc/marketplace_list_connections', (route) =>
+        route.fulfill({ json: { canManage: true, connections: rows } }),
+      );
+      await page.route('**/rest/v1/rpc/vinted_cloud_account_capacity', (route) =>
+        route.fulfill({ json: { used_slots: 3, free_slots: 1 } }),
+      );
+      await page.route('**/rest/v1/marketplace_*account_entries*', (route) => {
+        const q = new URL(route.request().url()).searchParams;
+        const i = rows.findIndex((row) => q.get('connection_id') === 'eq.' + row.connectionId);
+        return route.fulfill(
+          q.get('kind') === 'eq.profile' && i >= 0
+            ? { json: [{ body: { username: handles[i] } }] }
+            : {
+                headers: {
+                  'content-range': '*/0',
+                  'access-control-expose-headers': 'content-range',
+                },
+                body: '',
+              },
+        );
+      });
+      await page.addInitScript(
+        ({ workspaceId, connectionId }) => {
+          window.addEventListener('message', (event) => {
+            if (event.source !== window || event.origin !== location.origin) return;
+            if (event.data?.type === 'FLIPBASE_CHECK_EXTENSION')
+              window.postMessage(
+                {
+                  type: 'FLIPBASE_EXTENSION_STATUS',
+                  installed: true,
+                  vintedLocal: true,
+                  localAccount: null,
+                },
+                location.origin,
+              );
+            if (
+              ['FLIPBASE_VINTED_LOCAL_READINESS', 'FLIPBASE_VINTED_LOCAL_RECHECK'].includes(
+                event.data?.type,
+              )
+            )
+              window.postMessage(
+                {
+                  type: 'FLIPBASE_VINTED_LOCAL_RESULT',
+                  requestId: event.data.requestId,
+                  success: true,
+                  result: {
+                    state: 'ready',
+                    workspaceId,
+                    connectionId,
+                    externalAccountId: '102',
+                    checkedAt: new Date().toISOString(),
+                    version: '1.6.0',
+                  },
+                },
+                location.origin,
+              );
+          });
+        },
+        { workspaceId, connectionId: rows[2].connectionId },
+      );
+      await page.goto('/marketplaces/vinted/accounts');
+      const list = page.getByRole('list', { name: 'Vinted-Konten', exact: true });
+      const accounts = list.getByRole('listitem');
+      await expect(accounts).toHaveCount(4);
+      await expect(page.getByText('3 von 4 belegt', { exact: true })).toBeVisible();
+      await expect(page.getByText('4 von 10 belegt', { exact: true })).toBeVisible();
+      await expect(list.getByText('Bei Vinted gesperrt', { exact: true })).toHaveCount(2);
+      await expect(accounts.nth(2).getByRole('button', { name: 'Synchronisieren' })).toBeEnabled();
+      await expect(list.getByText('@kleiderkreis')).toBeVisible();
+      const heights = await accounts.evaluateAll((elements) =>
+        elements.map((el) => el.getBoundingClientRect().height),
+      );
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+      const controls = list.getByRole('button', { name: 'Synchronisieren', exact: true });
+      await expect(controls).toHaveCount(4);
+      expect((await controls.first().boundingBox())!.width).toBeLessThanOrEqual(48);
+      const imagePath = testInfo.outputPath('vinted-accounts.png');
+      if (width < 640) {
+        const firstRow = await accounts.first().boundingBox();
+        expect(firstRow!.height).toBeLessThanOrEqual(104);
+        const sync = await controls.first().boundingBox();
+        expect(sync!.width).toBeGreaterThanOrEqual(44);
+        expect(sync!.height).toBeGreaterThanOrEqual(44);
+        await page.screenshot({ path: imagePath });
+      } else {
+        await page.locator('app-vinted-account-grid').screenshot({ path: imagePath });
+      }
+      await list.getByRole('button', { name: 'Cloud-IP läuft weiter' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Cloud-IP läuft weiter' });
+      await expect(dialog).toContainText('Fundstück');
+      await expect(dialog).toContainText('Kosten');
+      await dialog.press('Escape');
+      await expect(dialog).not.toBeVisible();
+    });
   });
 }

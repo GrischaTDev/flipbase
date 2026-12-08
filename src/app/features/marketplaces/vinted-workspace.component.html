@@ -1,4 +1,4 @@
-@if (!showingDraftWorkspace()) {
+@if (!showingDraftWorkspace() && !showingAccounts()) {
   <app-page-header [title]="pageTitle()" [icon]="pageTitle() === 'Vinted' ? null : pageIcon()">
     @if (pageTitle() === 'Vinted') {
       <app-marketplace-platform-identity
@@ -23,9 +23,18 @@
     <ng-container [ngTemplateOutlet]="accountControls" />
   </div>
 }
-<div class="space-y-4" [class.mt-4]="!showingDraftWorkspace()">
+<div class="space-y-4" [class.mt-4]="!showingDraftWorkspace() && !showingAccounts()">
   @if (store.loading() && !showingShippingLabels()) {
-    <p role="status" class="text-[13px] text-fb-text-secondary">Vinted-Konten werden geladen …</p>
+    <p
+      role="status"
+      [class.fixed]="showingAccounts()"
+      [class.bottom-20]="showingAccounts()"
+      [class.right-4]="showingAccounts()"
+      [class.z-50]="showingAccounts()"
+      class="rounded-md bg-fb-surface text-[13px] text-fb-text-secondary"
+    >
+      Vinted-Konten werden geladen …
+    </p>
   }
   @if ((!viewingAllAccounts() && !showingSettings()) || !store.canManage()) {
     @if (store.error(); as error) {

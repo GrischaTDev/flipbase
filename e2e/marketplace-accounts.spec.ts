@@ -14,9 +14,9 @@ for (const width of [1440, 390]) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const calls = await mockMarketplace(page, false, false, false, false, [], undefined, true);
     await page.goto('/marketplaces/vinted/accounts');
-    await expect(page.getByText('8 von 10 Plätzen frei')).toBeVisible();
+    await expect(page.getByText('2 von 10 belegt', { exact: true })).toBeVisible();
     await expect(
-      page.locator('app-vinted-account-grid app-badge').getByText('Lokal', { exact: true }),
+      page.locator('app-vinted-account-grid').getByText('Lokal', { exact: true }),
     ).toHaveCount(2);
     await expect(page.getByRole('link', { name: 'Konten verwalten', exact: true })).toHaveCount(0);
     await expect(page.locator('app-vinted-account-grid [cdkDragHandle]')).toHaveCount(0);
@@ -180,20 +180,20 @@ for (const width of [1440, 390]) {
       route.fulfill({ json: { status: 'no_capacity' } }),
     );
     await page.goto('/marketplaces/vinted/accounts');
-    const existingAccount = page.locator('app-vinted-account-grid app-card').first();
-    await existingAccount.getByRole('button', { name: 'Auf Cloud wechseln', exact: true }).click();
+    const existingAccount = page.locator('app-vinted-account-grid .account-row').first();
+    await existingAccount.getByRole('button', { name: 'Testkonto A einstellen' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Auf Cloud wechseln', exact: true })
+      .click();
     await expect(
       page.getByText('Aktuell sind keine freien Cloud-IPs vorhanden.', { exact: true }),
     ).toBeVisible();
-    await expect(
-      existingAccount.locator('app-badge').getByText('Lokal', { exact: true }),
-    ).toBeVisible();
-    await expect(page.locator('app-vinted-account-grid app-card')).toHaveCount(2);
+    await expect(existingAccount.getByText('Lokal', { exact: true })).toBeVisible();
+    await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
     await expect(page.locator('app-marketplace-browser-test')).toHaveCount(0);
     await page.reload();
-    await expect(
-      existingAccount.locator('app-badge').getByText('Lokal', { exact: true }),
-    ).toBeVisible();
+    await expect(existingAccount.getByText('Lokal', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Konto hinzufügen', exact: true }).click();
     await page.getByRole('textbox', { name: 'Interner Name in Flipbase' }).fill('Cloudtest');
     await chooseCloudConnection(page);
@@ -1594,7 +1594,7 @@ for (const width of [1440, 390]) {
       .getByRole('dialog', { name: 'Vinted-Kontoeinstellungen', exact: true })
       .getByRole('link', { name: 'Kontenübersicht', exact: true })
       .click();
-    const accountsHeading = page.getByRole('heading', { name: 'Deine Vinted-Konten', exact: true });
+    const accountsHeading = page.getByRole('heading', { name: 'Vinted-Konten', exact: true });
     await expect(accountsHeading).toBeVisible();
     expect(
       await accountsHeading.evaluate((element) => element.scrollWidth <= element.clientWidth),
@@ -1900,7 +1900,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await mockMarketplace(page, true);
     await page.goto(`/marketplaces/vinted/connect/${accountIds[0]}`);
-    await expect(page.locator('app-vinted-account-grid app-card')).toHaveCount(2);
+    await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
     await expect(page.locator('app-vinted-account-grid')).toContainText('Testkonto A');
     await expect(page.locator('app-vinted-account-grid')).toContainText('Testkonto B');
     expect(
@@ -1980,7 +1980,7 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByText('Dein Konto ist mit Vinted verknüpft', { exact: true }),
     ).toBeVisible();
-    await expect(page.locator('app-vinted-account-grid app-card')).toHaveCount(2);
+    await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
     await expect(page.getByRole('dialog').getByText('Konto:', { exact: true })).toHaveCount(0);
     expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(2);
   });

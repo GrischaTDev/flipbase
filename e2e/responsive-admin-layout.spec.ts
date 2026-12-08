@@ -80,11 +80,11 @@ for (const width of [320, 390, 768, 834, 1024, 1194, 1440]) {
     await mockResponsiveWorkspace(page);
     await page.goto('/marketplaces/vinted/accounts');
     const grid = page.getByLabel('Vinted-Konten', { exact: true });
-    await expect(grid.locator('app-card')).toHaveCount(3);
+    await expect(grid.locator('.account-row')).toHaveCount(3);
     await screenshot(page, `accounts-${width}`);
     const geometry = await grid.evaluate((element) => ({
       grid: element.getBoundingClientRect().toJSON(),
-      cards: [...element.querySelectorAll('app-card')].map((card) =>
+      cards: [...element.querySelectorAll('.account-row')].map((card) =>
         card.getBoundingClientRect().toJSON(),
       ),
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -94,16 +94,10 @@ for (const width of [320, 390, 768, 834, 1024, 1194, 1440]) {
       (card) => Math.abs(card.top - geometry.cards[0].top) < 1,
     );
     expect(Math.abs(firstRow.at(-1)!.right - geometry.grid.right)).toBeLessThan(1);
-    if (width < 640) {
-      expect(firstRow).toHaveLength(1);
-      expect(Math.abs(firstRow[0].width - geometry.grid.width)).toBeLessThan(1);
-      const title = await page.getByRole('heading', { name: 'Deine Vinted-Konten' }).boundingBox();
-      const add = await page
-        .getByRole('button', { name: 'Konto hinzufügen', exact: true })
-        .boundingBox();
-      expect(Math.abs(title!.y - add!.y)).toBeLessThan(10);
-    }
-    if (width >= 1194) expect(firstRow).toHaveLength(3);
+    expect(firstRow).toHaveLength(1);
+    expect(geometry.cards.every((row) => Math.abs(row.width - geometry.grid.width) < 1)).toBe(true);
+    await expect(page.getByRole('heading', { name: 'Vinted-Konten', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Konto hinzufügen', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Testkonto C einstellen', exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText('Testkonto C');
   });
@@ -218,7 +212,7 @@ test.describe('Lokale Konten mit Touch', () => {
       await mockResponsiveWorkspace(page, true);
       await page.setViewportSize({ width, height: 1000 });
       await page.goto('/marketplaces/vinted/accounts');
-      const cards = page.locator('app-vinted-account-grid app-card');
+      const cards = page.locator('app-vinted-account-grid .account-row');
       await expect(cards).toHaveCount(3);
       for (const card of await cards.all()) {
         const bounds = await card.boundingBox();

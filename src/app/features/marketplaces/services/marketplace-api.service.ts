@@ -161,6 +161,24 @@ export class MarketplaceApiService {
       true
     );
   }
+  async readCloudAccountCapacity(workspaceId: string): Promise<{ used: number; free: number }> {
+    const { data, error } = await this.client
+      .rpc('vinted_cloud_account_capacity', {
+        p_workspace_id: workspaceId,
+      })
+      .single();
+    if (
+      error ||
+      !data ||
+      !Number.isSafeInteger(data.used_slots) ||
+      !Number.isSafeInteger(data.free_slots) ||
+      data.used_slots < 0 ||
+      data.free_slots < 0
+    )
+      throw new Error('Die Cloud-Plätze konnten nicht geladen werden.');
+    return { used: data.used_slots, free: data.free_slots };
+  }
+
   async listConnections(workspaceId: string): Promise<MarketplaceConnectionList> {
     return parseMarketplaceConnections(
       dataOf(

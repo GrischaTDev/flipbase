@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-07 - Juna - Vinted-Kontenliste nach dem freigegebenen Entwurf
+
+Der Bildentwurf zeigt vier gleich hohe Kontozeilen mit Verbindungsart, Status und letztem Abruf. Bei gesperrten Cloud-Konten bleibt der Hinweis auf die weiterlaufende IP in einer zweiten Statuszeile sichtbar. Eine kompakte Synchronisationsaktion und das Kontomenü sitzen am rechten Rand. Oberhalb der Liste sind freie Kontoplätze und freie Cloud-Plätze getrennt ausgewiesen. Namen, Status und Cloud-Kapazität sind Beispieldaten. Der Entwurf wurde mit der bestehenden Kontenansicht, dem Limit von zehn Konten und der Gestaltungsrichtlinie abgeglichen und als Bild im Chat bereitgestellt.
+
+**Umsetzung.** Die Kontenübersicht übernimmt den Entwurf mit reservierter Statuszeile, direkt erreichbarem Kostenhinweis, Synchronisieren als Symbol und Kontoeinstellungen hinter den drei Punkten. Der Arbeitsbereich kann freie und belegte Cloud-Plätze über eine lesende Datenbankfunktion abfragen. Die Zahl berücksichtigt verwendbare deutsche IPs, laufende Reservierungen, Arbeitsplatzgrenze und bezahlten Einzelplatz. Ein Abruffehler wird als unbekannte Belegung angezeigt. Die bestehenden Konto-, Anmelde-, Reparatur- und Sortierabläufe bleiben erreichbar.
+
+Auf dem Handy sitzen Name und Benutzername neben dem Avatar mit Verbindungszeichen. Status, letzter Abruf und der aufrufbare IP-Kostenhinweis teilen sich eine zweite Zeile. Die Kopfaktionen stehen nebeneinander, die Platzanzeige bleibt zweispaltig. Vier gleich hohe Beispielkonten wurden bei 320, 390 und 1440 Pixeln im Browser geprüft, auf dem Handy einschließlich mindestens 44 Pixel großer Sync-Fläche. Die beiden betroffenen Angular-Komponenten bestanden 84 Tests, die Datenbankprüfungen für Cloud-Einrichtung und Abo 97.
+
 ## 2026-12-07 - Juna - „Neu einstellen“ in der vollen Inseratmaske, gesperrte Konten ausblendbar
 
 „Relisten“ und „Als Vorlage verwenden“ taten fast dasselbe, aber Relisten öffnete eine Kurzmaske mit festen „Übernommenen Artikeldetails“. Im Kleiderschrank gibt es jetzt nur noch „Neu einstellen“. Es öffnet immer die volle Maske wie beim Erstellen, vorausgefüllt aus der gespeicherten Lesekopie. Zielkonto und alle Angaben sind änderbar. Im selben, verbundenen Konto ist „Bisheriges Inserat löschen“ vorausgewählt, dazu eine Wartezeit nach dem Löschen. Dann entsteht ein Relist-Entwurf, und der bestehende Auftrag löscht das alte Inserat und stellt neu ein. Ohne Haken oder in einem anderen Konto entsteht ein unabhängiger Entwurf. „Planung bearbeiten“ bleibt in der Kurzmaske. Abwägung: Beim Veröffentlichen wird Vinted nicht mehr erneut gelesen; die Pflichtfeldprüfung der Maske deckt fehlende Angaben ab.
