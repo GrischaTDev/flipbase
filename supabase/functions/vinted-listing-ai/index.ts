@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
+import { listAiSystemPrompts, loadAiSystemPrompts } from '../_shared/ai-system-prompts.ts';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import {
   betaMonthlyCredits,
@@ -58,6 +59,16 @@ Deno.serve(async (request) => {
       body = (await readLimitedJsonBody(request, 5_100_000)) as Record<string, unknown>;
     } catch {
       return reply({ error: 'invalid_input' }, 400);
+    }
+    if (body?.action === 'system_prompts') {
+      // Standardtexte und Betreiberfassungen für den Admin-Reiter „Systemprompts“.
+      const operator = await user.rpc('is_platform_operator');
+      if (operator.error) throw operator.error;
+      if (operator.data !== true) return reply({ error: 'forbidden' }, 403);
+      const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        auth: { persistSession: false },
+      });
+      return reply({ prompts: await listAiSystemPrompts(admin) });
     }
     if (body?.action === 'credit_summary') {
       const operator = await user.rpc('is_platform_operator');
@@ -133,10 +144,11 @@ Deno.serve(async (request) => {
       input.creditOperation,
       listingTextModel,
     );
+    const prompts = await loadAiSystemPrompts(admin);
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(listingSuggestionRequest(input)),
+      body: JSON.stringify(listingSuggestionRequest(input, prompts)),
       signal: AbortSignal.timeout(60000),
       redirect: 'error',
     });

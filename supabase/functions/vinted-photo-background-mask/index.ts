@@ -4,6 +4,7 @@ import {
   recordListingUsage,
   reserveListingCredits,
 } from '../_shared/listing-ai-credits.ts';
+import { loadAiSystemPrompts, type AiSystemPromptTexts } from '../_shared/ai-system-prompts.ts';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import {
   backgroundEditParameters,
@@ -54,6 +55,8 @@ export interface MaskDependencies {
   authorize(token: string, workspaceId: string): Promise<boolean>;
   provider(): PhotoMaskProviderConfig | null;
   openAiKey(): string;
+  /** Betreiberfassungen der Bild-Prompts; fehlt die Abfrage, gelten die Standardtexte. */
+  loadPrompts?(): Promise<AiSystemPromptTexts>;
   reserve(
     userId: string,
     workspaceId: string,
@@ -183,6 +186,7 @@ export function createMaskHandler(deps: MaskDependencies) {
       }
       const openAiKey = deps.openAiKey();
       if (!openAiKey || !deps.generateTryon) return respond({ error: 'not_configured' }, 503);
+      if (deps.loadPrompts) tryonInput = { ...tryonInput, prompts: await deps.loadPrompts() };
       try {
         const bytes = await deps.generateTryon(openAiKey, tryonInput, {
           id: requestId ?? crypto.randomUUID(),
@@ -236,6 +240,8 @@ export function createMaskHandler(deps: MaskDependencies) {
           backgroundReferenceDataUrl,
         );
       }
+      if (backgroundEdit && deps.loadPrompts)
+        backgroundEdit = { ...backgroundEdit, prompts: await deps.loadPrompts() };
       inputHash = backgroundEdit
         ? await hashBackgroundEdit(backgroundEdit)
         : await sha256Hex(parseImageDataUri(imageDataUrl).bytes);
@@ -364,6 +370,7 @@ export function createProductionDependencies(): MaskDependencies {
   return {
     provider: () => resolvePhotoMaskProvider(),
     openAiKey: () => Deno.env.get('OPENAI_API_KEY')?.trim() ?? '',
+    loadPrompts: () => loadAiSystemPrompts(admin),
     async authenticate(token) {
       const { data, error } = await user(token).auth.getUser();
       return error ? null : (data.user?.id ?? null);

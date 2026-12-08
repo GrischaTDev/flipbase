@@ -39,6 +39,14 @@ export const platformAdminRoutes: Routes = [
         (component) => component.ServerStorageComponent,
       ),
   },
+  { path: 'system-prompts', redirectTo: 'system-prompts/listing-rules', pathMatch: 'full' },
+  {
+    path: 'system-prompts/:prompt',
+    loadComponent: () =>
+      import('./pages/ai-system-prompt/ai-system-prompt.component').then(
+        (m) => m.AiSystemPromptComponent,
+      ),
+  },
   {
     path: 'applications',
     loadComponent: () =>

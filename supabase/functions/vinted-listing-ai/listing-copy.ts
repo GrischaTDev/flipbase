@@ -7,8 +7,8 @@ const textFields = [
   'condition',
   'sizeNote',
 ] as const;
-const minTags = 20;
-const maxTags = 30;
+const minTags = 5;
+const maxTags = 10;
 const titleLimit = 100;
 const descriptionLimit = 2000;
 
@@ -83,8 +83,14 @@ function assembleTitle(sequence: readonly string[]): string {
 function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
   const brand = facts.brand || copy.brand;
   const color = facts.color || copy.color;
+  // Nur das Hauptmaterial in den Titel; Mischangaben bleiben im Detailblock.
+  // „Wolle“ entfällt beim „Wollpullover“, sonst stünde es doppelt im Titel.
+  const mainMaterial = (facts.material || copy.material).split(/[,/]/u)[0]?.trim() ?? '';
+  const materialStem = mainMaterial.toLowerCase().replace(/e$/u, '');
+  const material =
+    materialStem && !copy.articleType.toLowerCase().includes(materialStem) ? mainMaterial : '';
   const size = titleSize(copy, facts);
-  const parts = [brand, copy.articleType, copy.audience, color, size];
+  const parts = [brand, copy.articleType, copy.audience, color, material, size];
   // Belegte Begriffe aus dem alten Titel (z. B. „Golf“ in #NikeGolf) auch dann
   // erhalten, wenn das Modell sie nur für den Hashtagblock geliefert hat.
   const tagKeys = new Set(copy.hashtags.map((tag) => tag.replace(/[#\s-]/gu, '').toLowerCase()));
@@ -112,17 +118,27 @@ function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
         copy.articleType,
         copy.audience,
         color,
+        material,
         size,
         ...keywords.slice(1),
       ],
-      [brand, copy.audience, copy.articleType, ...keywords, color, size],
-      [brand, copy.articleType, color, copy.audience, size ? `Gr. ${size}` : '', ...keywords],
+      [brand, copy.audience, copy.articleType, material, ...keywords, color, size],
+      [
+        brand,
+        copy.articleType,
+        color,
+        material,
+        copy.audience,
+        size ? `Gr. ${size}` : '',
+        ...keywords,
+      ],
       [
         ...keywords.slice(0, 1),
         brand,
         copy.articleType,
         copy.audience,
         color,
+        material,
         size,
         ...keywords.slice(1),
       ],

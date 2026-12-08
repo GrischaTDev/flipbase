@@ -40,6 +40,7 @@ const routes: Routes = [
       { path: 'overview', component: TestPageComponent },
       { path: 'system', component: TestPageComponent },
       { path: 'system/:area', component: TestPageComponent },
+      { path: 'system-prompts/:prompt', component: TestPageComponent },
       { path: 'applications', component: TestPageComponent },
       { path: 'users', component: TestPageComponent },
       { path: 'users/:userId', component: TestPageComponent },
@@ -133,6 +134,7 @@ describe('SidebarComponent', () => {
       'Nutzer',
       'Vinted-Katalog',
       'Server-Speicher',
+      'Systemprompts',
       'Referenzbibliothek',
     ]);
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
@@ -142,6 +144,7 @@ describe('SidebarComponent', () => {
       '/admin/users',
       '/admin/vinted-catalog',
       '/admin/server-storage',
+      '/admin/system-prompts',
       '/tools/brand-labels/admin',
     ]);
     expect(element.querySelector('a[href="/dashboard"]')?.textContent).toContain(
@@ -167,13 +170,58 @@ describe('SidebarComponent', () => {
         link.getAttribute('aria-current'),
       );
     const applications = await renderAt('/admin/applications');
-    expect(current(applications.element)).toEqual([null, null, 'page', null, null, null, null]);
+    expect(current(applications.element)).toEqual([
+      null,
+      null,
+      'page',
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(applications.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
     TestBed.resetTestingModule();
     const userDetails = await renderAt('/admin/users/example');
-    expect(current(userDetails.element)).toEqual([null, null, null, 'page', null, null, null]);
+    expect(current(userDetails.element)).toEqual([
+      null,
+      null,
+      null,
+      'page',
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(userDetails.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
+  it('klappt unter Systemprompts je Prompt einen Unterpunkt auf', async () => {
+    const { element } = await renderAt('/admin/system-prompts/listing-optimize');
+    const children = Array.from(
+      element.querySelectorAll<HTMLAnchorElement>(
+        '[data-admin-navigation] [data-sub-navigation] a',
+      ),
+    );
+    expect(children.map((link) => link.textContent?.trim())).toEqual([
+      'Inserat-Grundregeln',
+      'Inserat vervollständigen',
+      'Inserat optimieren',
+      'Artikel freistellen',
+      'Hintergrund erzeugen',
+      'Hintergrund nach Titelbild',
+      'Hintergrund ersetzen',
+      'Anprobe',
+    ]);
+    expect(children[2].getAttribute('href')).toBe('/admin/system-prompts/listing-optimize');
+    expect(children[2].getAttribute('aria-current')).toBe('page');
+    expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(
+      element
+        .querySelector('[data-admin-navigation] a[href="/admin/system"]')
+        ?.getAttribute('aria-current'),
+    ).toBeNull();
   });
 
   it('klappt unter Systemzustand die Fehlerprotokolle je Bereich auf', async () => {
