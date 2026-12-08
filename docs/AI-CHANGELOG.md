@@ -1,5 +1,23 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Ruhige Sidebar und einheitlicher Preis für Cloud-Konten
+
+Seitennavigation und Hover verwenden neutrale Grautöne in Hell und Dunkel. „Tarife entdecken“ bleibt auf der Tarifseite in Flipbase-Gelb sichtbar. Die Glanzpartikel im Link und in den Tarifköpfen lassen sich gemeinsam pausieren.
+
+Der Beta-Tarif kostet bei neuen Buchungen je Cloud-Konto 9,99 Euro im Monat. Stripe rechnet die gewählte Menge mit dem vorhandenen Monatspreis ab. Rechnungen bereits abgeschlossener Abos mit dem bisherigen Zusatzpreis werden weiterhin erkannt.
+
+## 2026-12-08 - Juna - Apple-Vorgaben für Navigationszustände
+
+Die Apple-Hinweise zu [Fokus und Auswahl](https://developer.apple.com/design/human-interface-guidelines/focus-and-selection/), [Seitenleisten](https://developer.apple.com/design/human-interface-guidelines/sidebars) und [Dunkelmodus](https://developer.apple.com/design/human-interface-guidelines/dark-mode) wurden mit dem Flipbase-Webvertrag abgeglichen. Ruhiges Grau verwendet für Hover und die aktive Seite unterschiedlich starke neutrale Flächen. Gelb bleibt für hervorgehobene Aktionen vorgesehen.
+
+## 2026-12-08 - Juna - Varianten für die Navigation
+
+Drei klickbare Menüausschnitte zeigen eine dezente graue Fläche, eine schmale gelbe Markierung oder einen neutralen Punkt zur Kennzeichnung der aktiven Seite. Die Icons behalten in allen Varianten ihre neutrale Farbe. Die Vorschau zeigt die Zustände für Hover und Auswahl in Hell und Dunkel.
+
+## 2026-12-08 - Juna - Vorschau für aktive Navigation und Tarifpartikel
+
+Der klickbare Entwurf zeigt aktive Menüpunkte auf grauer Fläche mit einem Icon in Flipbase-Gelb. Der aktive Tariflink bleibt gelb. Die Partikel im Tariflink und in den Tarifköpfen sind sichtbarer. Die Buchungsvorschau rechnet je Zusatzkonto mit 9,99 Euro im Monat. Der Entwurf liegt bei den Vorschauen dieses Chats.
+
 ## 2026-12-08 - Juna - Tarifnavigation und KI-Verbrauch im Profil
 
 „Tarife entdecken“ steht in Flipbase-Gelb direkt unter „Ideen“. Die Tarifseite verwendet in allen Layoutmodi die Standardbreite. Das Profilmenü zeigt den KI-Verbrauch und das Gesamtkontingent des Kontos. Nur die Verbrauchszahl wechselt ab 50 Prozent zu Gelb und ab 90 Prozent zu Rot. Bei Plattform-Admins steht der laufende Monatsverbrauch neben einem Unendlichzeichen.

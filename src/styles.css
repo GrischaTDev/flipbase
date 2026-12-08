@@ -819,19 +819,6 @@ html:not(.dark) .fb-admin .bg-indigo-600.text-white {
   color: var(--fb-text-on-accent);
 }
 
-/* Aktive Navigation: Marken-Gelb traegt die Flaeche. Im hellen Theme bleiben
-   Text und Icon dunkel, damit der Zustand zum restlichen Admin-Design passt
-   und gleichzeitig gut lesbar bleibt. */
-.fb-admin app-sidebar nav a[aria-current='page'] {
-  background-color: var(--fb-nav-accent-surface);
-  border-color: transparent;
-  color: var(--fb-nav-badge-text);
-}
-
-.fb-admin app-sidebar nav a[aria-current='page'] > svg {
-  color: var(--fb-nav-badge-text);
-}
-
 .fb-admin app-bottom-nav a[aria-current='page'] {
   border-radius: 0.375rem;
   background-color: var(--fb-color-brand);
@@ -847,23 +834,6 @@ html:not(.dark) .fb-admin .bg-indigo-600.text-white {
   font-size: 0.75rem;
   line-height: 1rem;
   letter-spacing: 0.01em;
-}
-
-.fb-admin app-sidebar nav a {
-  min-height: 1.75rem;
-  border-radius: 0.5rem;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease;
-}
-
-/* Im mobilen Drawer bleiben die Beruehrungsflaechen gross genug; nur auf
-   Desktop gilt die kompakte 32-Pixel-Dichte. */
-@media (max-width: 767px) {
-  .fb-admin app-sidebar nav a {
-    min-height: 2.75rem;
-  }
 }
 
 .fb-admin app-sidebar nav a > svg {

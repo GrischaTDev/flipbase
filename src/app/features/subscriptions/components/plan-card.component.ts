@@ -6,6 +6,7 @@ import { CloudSeatCountComponent } from './cloud-seat-count.component';
 import { features, featureOrder, type FeatureKey } from '../models/subscription-features';
 import {
   betaTotal,
+  extraSeatPrice,
   includesFeature,
   money,
   type FeatureSelection,
@@ -44,6 +45,7 @@ export class PlanCardComponent {
     this.plan().id === 'beta' ? betaTotal(this.seats()) : this.plan().price,
   );
   readonly money = money;
+  readonly extraSeatPrice = extraSeatPrice;
   show(key: FeatureKey, event: Event, open = false) {
     const trigger = event.currentTarget;
     if (trigger instanceof HTMLElement)

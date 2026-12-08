@@ -3,31 +3,35 @@
   --light: #fafdff;
   --beam: #c8e4ff;
   --spark: #79a5df;
+  --glint-rim: #7099cd;
 }
 :host([data-tier='beta']) {
   --dust: #ffdc2f;
   --light: #fffef0;
   --beam: #fff9b0;
   --spark: #ffe145;
+  --glint-rim: #ffd422;
 }
 :host([data-tier='pro']) {
   --dust: #82baa9;
   --light: #f4fffa;
   --beam: #c0f0d7;
   --spark: #63bca4;
+  --glint-rim: #60a695;
 }
 :host([data-tier='ultra']) {
   --dust: #ab9cd8;
   --light: #fffbff;
   --beam: #f4e3ff;
   --spark: #ab89ce;
+  --glint-rim: #9474ce;
 }
 .tier-weather {
   position: absolute;
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.24), #000 46%);
+  mask-image: linear-gradient(to right, #0003, #000a 42%, #000 70%);
   contain: strict;
 }
 .particle {
@@ -38,18 +42,21 @@
   height: 3px;
   border-radius: 50%;
   background: var(--dust);
-  opacity: 0.8;
+  box-shadow: 0 0 0 0.5px var(--glint-rim);
+  opacity: 0.95;
 }
 .particle.seed,
 .particle.diamond {
   width: 4px;
   height: 4px;
   background: var(--light);
+  box-shadow:
+    0 0 0 0.75px var(--glint-rim),
+    0 0 5px var(--beam);
 }
 .particle.diamond {
   border-radius: 1px;
   rotate: 36deg;
-  box-shadow: 0 0 4px var(--beam);
 }
 .particle.trail {
   width: 2px;
@@ -57,13 +64,20 @@
   border-radius: 80%;
   background: linear-gradient(180deg, transparent 0%, var(--spark) 50%, var(--light) 94%);
   rotate: -9deg;
-  box-shadow: 0 2px 3px var(--beam);
+  box-shadow: 0 1px 5px var(--glint-rim);
 }
 .particle.star {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 0 1px var(--glint-rim)) drop-shadow(0 0 3px var(--beam));
+}
+.particle.star::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: var(--light);
-  border-radius: 0;
   clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
 }
 .ultra-sheen {
@@ -72,7 +86,7 @@
   bottom: -40%;
   left: 0;
   width: 18%;
-  background: linear-gradient(90deg, transparent, #ffffff70, transparent);
+  background: linear-gradient(90deg, transparent, #ffffffa6, transparent);
   transform: translateX(-160%) skewX(-18deg);
   pointer-events: none;
 }
@@ -82,10 +96,10 @@
     opacity: 0;
   }
   12% {
-    opacity: 0.9;
+    opacity: 1;
   }
   82% {
-    opacity: 0.85;
+    opacity: 0.95;
   }
   100% {
     transform: translate3d(var(--drift), 88px, 0);
@@ -98,10 +112,10 @@
     opacity: 0;
   }
   20% {
-    opacity: 0.7;
+    opacity: 0.9;
   }
   77% {
-    opacity: 0.85;
+    opacity: 0.95;
   }
   100% {
     transform: translate3d(var(--drift), -13px, 0);

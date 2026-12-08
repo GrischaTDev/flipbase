@@ -85,7 +85,7 @@
                       [class.text-fb-text-primary]="active"
                       [class.text-fb-text-secondary]="!active"
                       (click)="closed.emit()"
-                      class="flex items-center py-1 pl-8 pr-2 leading-5 rounded-md text-[13px] hover:text-fb-text-primary hover:bg-fb-surface-hover transition border border-transparent"
+                      class="flex items-center py-1 pl-8 pr-2 leading-5 rounded-md text-[13px] motion-safe:transition-colors border border-transparent"
                     >
                       <span class="min-w-0 break-words">{{ child.label }}</span>
                     </a>
@@ -218,11 +218,11 @@
           [attr.aria-expanded]="ideasExpanded()"
           [class.font-semibold]="ideasActive()"
           (click)="toggleIdeas()"
-          class="w-full flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-left text-[13px] font-medium text-fb-text-secondary hover:text-fb-text-primary hover:bg-fb-surface-hover transition group border border-transparent cursor-pointer"
+          class="w-full flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-left text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent cursor-pointer"
         >
           <svg
             [lucideIcon]="ideasIcon"
-            class="w-4 h-4 text-fb-text-muted group-hover:text-fb-text-primary shrink-0"
+            class="w-4 h-4 text-fb-text-muted shrink-0"
             aria-hidden="true"
           ></svg>
           <span class="min-w-0 break-words">{{
@@ -251,11 +251,22 @@
           routerLink="/plans"
           routerLinkActive="font-bold"
           ariaCurrentWhenActive="page"
+          [class.motion-paused]="tariffMotionPaused()"
           (click)="closed.emit()"
           class="tariff-link relative isolate my-1 flex min-h-11 items-center gap-2 overflow-hidden rounded-[10px] bg-fb-primary py-1.5 pr-4 pl-3 text-[13px] font-semibold text-fb-on-accent shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
         >
           <span class="tariff-orbits" aria-hidden="true"></span>
-          <span class="tariff-sparks" aria-hidden="true"></span>
+          <span class="tariff-sparks" aria-hidden="true">
+            @for (spark of tariffSparks; track $index) {
+              <span
+                class="tariff-spark"
+                [class.tariff-spark-diamond]="spark.diamond"
+                [style.left.%]="spark.x"
+                [style.top.%]="spark.y"
+                [style.--phase]="spark.phase + 'ms'"
+              ></span>
+            }
+          </span>
           <span class="relative min-w-0 flex-1">{{ 'COMMON.EXPLORE_PLANS' | translate }}</span>
           <span
             class="tariff-link-icon relative grid size-6 shrink-0 place-items-center rounded-md border border-[#20243140] bg-[#ffdf49]"
@@ -291,7 +302,7 @@
       [attr.aria-current]="!hasChildren && isMarketplaceItemActive(item.path) ? 'page' : null"
       [class.font-semibold]="isMarketplaceItemActive(item.path)"
       (click)="closed.emit()"
-      class="flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-[13px] font-medium text-fb-text-secondary hover:text-fb-text-primary hover:bg-fb-surface-hover transition group border border-transparent"
+      class="flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent"
     >
       <svg
         [lucideIcon]="iconFor(item)"
@@ -315,7 +326,7 @@
       [class.pl-8]="indented"
       [class.pl-2]="!indented"
       (click)="closed.emit()"
-      class="flex items-center gap-2 pr-2 py-1 leading-5 rounded-md text-[13px] font-medium text-fb-text-secondary hover:text-fb-text-primary hover:bg-fb-surface-hover transition group border border-transparent"
+      class="flex items-center gap-2 pr-2 py-1 leading-5 rounded-md text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent"
     >
       @if (item.platform) {
         <img
@@ -328,7 +339,7 @@
       } @else if (!indented) {
         <svg
           [lucideIcon]="iconFor(item)"
-          class="w-4 h-4 text-fb-text-muted group-hover:text-fb-text-primary shrink-0"
+          class="w-4 h-4 text-fb-text-muted shrink-0"
           aria-hidden="true"
         ></svg>
       }
@@ -361,7 +372,7 @@
               [class.text-fb-text-primary]="active"
               [class.text-fb-text-secondary]="!active"
               (click)="closed.emit()"
-              class="flex items-center py-1 pl-8 pr-2 leading-5 rounded-md text-[13px] hover:text-fb-text-primary hover:bg-fb-surface-hover transition border border-transparent"
+              class="flex items-center py-1 pl-8 pr-2 leading-5 rounded-md text-[13px] motion-safe:transition-colors border border-transparent"
             >
               <span class="min-w-0 break-words">{{ child.label }}</span>
             </a>

@@ -44,7 +44,7 @@ export interface FeatureSelection {
   plan: SubscriptionPlan;
   key: FeatureKey;
 }
-export const extraSeatPrice = 1000;
+export const extraSeatPrice = plans[0].price;
 const currency = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 export const money = (cents: number) => currency.format(cents / 100);
 export function betaTotal(seats: number | null): number | null {

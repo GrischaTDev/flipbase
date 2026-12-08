@@ -357,6 +357,24 @@ for (const hasTouch of [false, true]) {
         const filter = page.getByRole('combobox', { name: 'Nach Verkäufer filtern', exact: true });
         await expect(filter).toBeVisible();
         expect(await readShell()).toEqual(shell);
+        const sidebar = page.locator('app-sidebar nav');
+        const purchases = sidebar.locator('a[href="/purchases"]');
+        const dashboard = sidebar.locator('a[href="/dashboard"]');
+        const iconColor = theme === 'light' ? 'rgb(95, 95, 102)' : 'rgb(170, 170, 178)';
+        await expect(purchases).toHaveAttribute('aria-current', 'page');
+        await expect(purchases).toHaveCSS(
+          'background-color',
+          theme === 'light' ? 'rgb(226, 228, 233)' : 'rgb(58, 59, 67)',
+        );
+        await expect(purchases.locator('svg')).toHaveCSS('color', iconColor);
+        if (!hasTouch) {
+          await dashboard.hover();
+          await expect(dashboard).toHaveCSS(
+            'background-color',
+            theme === 'light' ? 'rgb(238, 239, 242)' : 'rgb(46, 46, 51)',
+          );
+          await expect(dashboard.locator('svg')).toHaveCSS('color', iconColor);
+        }
         expect((await filter.boundingBox())!.width).toBeLessThanOrEqual(224);
         const primary = page
           .locator('app-page-header')
@@ -564,6 +582,7 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       );
       if (width === 1440) expect(new Set(rects.map((r) => Math.round(r.height))).size).toBe(1);
       const beta = cards.first();
+      await expect(beta).toContainText(/je weiteres\s*9,99\s*€/);
       await expect(beta).toContainText(/9,99\s*€/);
       await page.screenshot({
         path: testInfo.outputPath('tarife.png'),
@@ -578,8 +597,24 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
           .getByRole('button', { name: 'Vinted-Live-Feed – im Tarif Standard nicht enthalten' }),
       ).toContainText('–');
       if (width === 1440) {
+        const tariffLink = page
+          .locator('app-sidebar')
+          .getByRole('link', { name: 'Tarife entdecken' });
+        const spark = tariffLink.locator('.tariff-spark').first();
+        await expect(spark).not.toHaveCSS('animation-name', 'none');
+        await expect(spark).toHaveCSS('animation-iteration-count', 'infinite');
+        await expect
+          .poll(() =>
+            spark.evaluate(async (element) => {
+              const before = getComputedStyle(element).transform;
+              await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+              return getComputedStyle(element).transform !== before;
+            }),
+          )
+          .toBe(true);
         await page.getByRole('button', { name: 'Tarifanimationen pausieren' }).click();
         await expect(beta.locator('.particle').first()).toHaveCSS('animation-play-state', 'paused');
+        await expect(spark).toHaveCSS('animation-play-state', 'paused');
         await page.reload();
         await expect(
           page.getByRole('button', { name: 'Tarifanimationen abspielen' }),
@@ -594,6 +629,7 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
         await expect(page.locator('.bubble')).toHaveCount(0);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await expect(beta.locator('.particle').first()).toHaveCSS('animation-name', 'none');
+        await expect(spark).toHaveCSS('animation-name', 'none');
       }
       await studio.scrollIntoViewIfNeeded();
       const panelVisible = await page.locator('#feature-details').evaluate((el) => {
@@ -619,12 +655,20 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       await qty.fill('0');
       await expect(beta.getByRole('button', { name: 'Beta auswählen' })).toBeDisabled();
       await qty.fill('3');
-      await expect(beta).toContainText(/29,99\s*€/);
+      await expect(beta).toContainText(/29,97\s*€/);
       for (const theme of ['light', 'dark']) {
         await page.evaluate((value) => {
           document.documentElement.classList.toggle('dark', value === 'dark');
           document.documentElement.setAttribute('data-theme', value);
         }, theme);
+        if (width > 390) {
+          const tariffLink = page
+            .locator('app-sidebar')
+            .getByRole('link', { name: 'Tarife entdecken' });
+          await expect(tariffLink).toHaveAttribute('aria-current', 'page');
+          await expect(tariffLink).toHaveCSS('background-color', 'rgb(252, 198, 1)');
+          await expect(tariffLink).toHaveCSS('color', 'rgb(26, 26, 26)');
+        }
         await page.evaluate(axe.source);
         const issues = await grid.evaluate(async (el) =>
           (
@@ -648,7 +692,7 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       await booking
         .getByRole('button', { name: 'Zusätzliche Vinted-Cloud-Konten erhöhen' })
         .click();
-      await expect(booking).toContainText(/39,99\s*€/);
+      await expect(booking).toContainText(/39,96\s*€/);
       await page.evaluate(axe.source);
       const dialogViolations = await booking.evaluate(async (el) =>
         (
@@ -776,7 +820,7 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   const dialog = page.getByRole('dialog', { name: 'Buchung prüfen' });
   await expect(dialog.getByRole('button', { name: 'Zur Kasse' })).toBeDisabled();
   await dialog.getByRole('spinbutton').fill('2');
-  await expect(dialog).toContainText(/29,99\s*€/);
+  await expect(dialog).toContainText(/29,97\s*€/);
   await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
   await expect(dialog.getByRole('status')).toContainText(
     'Die Buchung konnte nicht gestartet werden.',

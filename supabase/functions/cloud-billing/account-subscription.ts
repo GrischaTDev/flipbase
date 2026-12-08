@@ -2,6 +2,9 @@ import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { nextBillingDate, refundUnusedPeriod } from './stripe-subscription.ts';
 
+const seatPrice = 999;
+const legacyExtraSeatPrice = 1000;
+
 export interface AccountBooking {
   id: number;
   account_id: string;
@@ -18,18 +21,16 @@ export interface AccountBooking {
 }
 export interface AccountPrices {
   base: string;
-  extra: string;
+  legacyExtra: string;
 }
 export const accountPrices = (): AccountPrices => ({
   base: Deno.env.get('STRIPE_ACCOUNT_BETA_PRICE_ID') ?? '',
-  extra: Deno.env.get('STRIPE_ACCOUNT_EXTRA_PRICE_ID') ?? '',
+  legacyExtra: Deno.env.get('STRIPE_ACCOUNT_EXTRA_PRICE_ID') ?? '',
 });
 export function accountSalesEnabled(actor: string, prices: AccountPrices) {
   const allowed = (Deno.env.get('CLOUD_BILLING_ACCOUNTS') ?? '').split(',').map((id) => id.trim());
   return Boolean(
     prices.base &&
-    prices.extra &&
-    prices.base !== prices.extra &&
     Deno.env.get('STRIPE_SECRET_KEY') &&
     Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET') &&
     Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN') &&
@@ -91,31 +92,31 @@ export async function accountCheckout(
   appUrl: string,
 ) {
   if (!validSeats(seats)) throw new Error('Ungültige Menge');
-  const [base, extra] = await Promise.all([
+  const [price] = await Promise.all([
     stripe.prices.retrieve(prices.base),
-    stripe.prices.retrieve(prices.extra),
     accountPortalConfiguration(stripe),
   ]);
-  for (const [price, cents] of [
-    [base, 999],
-    [extra, 1000],
-  ] as const) {
-    if (
-      !price.active ||
-      price.currency !== 'eur' ||
-      price.unit_amount !== cents ||
-      price.recurring?.interval !== 'month' ||
-      price.recurring.interval_count !== 1 ||
-      price.recurring.usage_type !== 'licensed' ||
-      price.billing_scheme !== 'per_unit' ||
-      price.tax_behavior !== 'inclusive' ||
-      price.transform_quantity
-    )
-      throw new Error('Falscher Tarifpreis');
-  }
+  if (
+    !price.active ||
+    price.currency !== 'eur' ||
+    price.unit_amount !== seatPrice ||
+    price.recurring?.interval !== 'month' ||
+    price.recurring.interval_count !== 1 ||
+    price.recurring.usage_type !== 'licensed' ||
+    price.billing_scheme !== 'per_unit' ||
+    price.tax_behavior !== 'inclusive' ||
+    price.transform_quantity
+  )
+    throw new Error('Falscher Tarifpreis');
   let row = await claim(db, actor, seats);
   let existing = await findSession(stripe, row);
-  if (existing?.status === 'open' && row.seats === seats && existing.url) return existing.url;
+  if (
+    existing?.status === 'open' &&
+    row.seats === seats &&
+    existing.url &&
+    (seats === 1 || existing.metadata?.seat_unit_amount === String(seatPrice))
+  )
+    return existing.url;
   if (existing?.status === 'complete') throw new Error('Zahlung wird verarbeitet');
   if (existing?.status === 'open') existing = await stripe.checkout.sessions.expire(existing.id);
   if (
@@ -134,21 +135,17 @@ export async function accountCheckout(
     row = await update(db, row, { customer_id: customer.id });
   }
   const metadata = { flipbase_account: actor, attempt: row.checkout_attempt };
-  const items: Stripe.Checkout.SessionCreateParams.LineItem[] = [
-    { price: prices.base, quantity: 1 },
-  ];
-  if (seats > 1) items.push({ price: prices.extra, quantity: seats - 1 });
   const session = await stripe.checkout.sessions.create(
     {
       customer: row.customer_id!,
       mode: 'subscription',
-      line_items: items,
+      line_items: [{ price: prices.base, quantity: seats }],
       allowed_payment_method_types: ['card'],
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',
       client_reference_id: actor,
-      metadata,
+      metadata: { ...metadata, seat_unit_amount: String(seatPrice) },
       subscription_data: { metadata },
       expires_at: Math.floor(Date.parse(row.attempt_started_at) / 1000) + 3600,
       success_url: appUrl + '/settings/subscription?checkout=success',
@@ -172,25 +169,26 @@ export function accountPaidPeriod(
     !invoice ||
     invoice.status !== 'paid' ||
     invoice.currency !== 'eur' ||
-    invoice.amount_paid !== 999 + (row.seats - 1) * 1000 ||
     !['subscription_create', 'subscription_cycle'].includes(invoice.billing_reason ?? '') ||
     invoice.lines.has_more
   )
     return null;
   const items = sub.items.data;
-  if (
-    sub.items.has_more ||
-    items.length !== (row.seats === 1 ? 1 : 2) ||
-    invoice.lines.data.length !== items.length
-  )
-    return null;
-  const base = items.find((i) => i.price.id === prices.base && i.quantity === 1);
-  if (
-    !base ||
-    (row.seats > 1 &&
-      !items.some((i) => i.price.id === prices.extra && i.quantity === row.seats - 1))
-  )
-    return null;
+  if (sub.items.has_more || invoice.lines.data.length !== items.length) return null;
+  const base = items.find((i) => i.price.id === prices.base);
+  if (!base) return null;
+  const current = items.length === 1 && base.quantity === row.seats;
+  const legacy =
+    items.length === 2 &&
+    row.seats > 1 &&
+    base.quantity === 1 &&
+    prices.legacyExtra !== prices.base &&
+    items.some((i) => i.price.id === prices.legacyExtra && i.quantity === row.seats - 1);
+  if (!current && !legacy) return null;
+  const amountDue = current
+    ? row.seats * seatPrice
+    : seatPrice + (row.seats - 1) * legacyExtraSeatPrice;
+  if (invoice.amount_paid !== amountDue) return null;
   for (const item of items) {
     const line = invoice.lines.data.find(
       (l) =>
