@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from 'jsr:@std/assert@1';
+import { assertEquals, assertMatch, assertThrows } from 'jsr:@std/assert@1';
 import { estimateListingCost } from '../_shared/listing-ai-credits.ts';
 import {
   listingSuggestionRequest,
@@ -217,6 +217,57 @@ Deno.test('Textüberarbeitung sendet nur vorhandene Fakten und keine Fotos', () 
   assertThrows(() => readSuggestionInput({ action: 'rewrite', facts, photos: [photo] }));
   assertThrows(() => parseSuggestionResult({ status: 'incomplete', output: [] }, input));
 });
+
+Deno.test(
+  'Optimierung übermittelt Artikelhinweise als Daten und erhält sie im Beschreibungsvorschlag',
+  () => {
+    const articleNotes = 'Etikett XL, fällt wie S aus. Kleiner Fleck am Saum.';
+    const input = readSuggestionInput({
+      action: 'optimize',
+      facts: golfFacts,
+      photos: [],
+      articleNotes: `  ${articleNotes}\n`,
+    });
+    const request = listingSuggestionRequest(input);
+    assertEquals(JSON.parse(request.input[0].content[0].text).articleNotes, articleNotes);
+    assertMatch(request.instructions, /articleNotes.*Artikelfakten/);
+    assertEquals(request.instructions.includes(articleNotes), false);
+    const result = parseSuggestionResult(
+      providerResult({
+        ...golfCopy,
+        intro: 'Der Pullover hat einen kleinen Fleck am Saum.',
+        sizeNote: 'Etikett XL, fällt wie S aus',
+      }),
+      input,
+    );
+    assertMatch(result.description, /kleinen Fleck am Saum/);
+    assertMatch(result.description, /Größe: S · Etikett XL, fällt wie S aus/);
+  },
+);
+
+Deno.test(
+  'Artikelhinweise sind optional, längenbegrenzt und nur für die Optimierung vorgesehen',
+  () => {
+    for (const articleNotes of [undefined, '  \n', 'x'.repeat(1000)]) {
+      const request = listingSuggestionRequest(
+        readSuggestionInput({ action: 'optimize', facts, photos: [], articleNotes }),
+      );
+      assertEquals(
+        JSON.parse(request.input[0].content[0].text).articleNotes,
+        articleNotes?.trim() || undefined,
+      );
+    }
+    for (const articleNotes of [null, 123, 'x'.repeat(1001)]) {
+      assertThrows(() =>
+        readSuggestionInput({ action: 'optimize', facts, photos: [], articleNotes }),
+      );
+    }
+    const request = listingSuggestionRequest(
+      readSuggestionInput({ action: 'complete', facts, photos: [], articleNotes: 'Hinweis' }),
+    );
+    assertEquals(JSON.parse(request.input[0].content[0].text).articleNotes, undefined);
+  },
+);
 Deno.test('Neue Inserate erfordern begrenzte echte Bilddaten', () => {
   assertEquals(readSuggestionInput({ action: 'details', facts, photos: [photo] }).images.length, 1);
   for (const photos of [

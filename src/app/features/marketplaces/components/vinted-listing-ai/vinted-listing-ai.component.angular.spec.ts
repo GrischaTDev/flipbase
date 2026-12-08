@@ -195,13 +195,28 @@ describe('VintedListingAiComponent & VintedListingAiService', () => {
     const trigger = root.querySelector<HTMLButtonElement>('button');
     expect(trigger?.textContent).toContain('Inserat mit KI optimieren');
     trigger?.click();
+    fixture.detectChanges();
+    expect(invokeMock).not.toHaveBeenCalled();
+
+    const notes = root.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!;
+    notes.value = '  Kleiner Fleck am Saum.  ';
+    notes.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const optimize = [...root.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (btn) => btn.textContent?.trim() === 'Optimieren',
+    );
+    optimize?.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
     expect(invokeMock).toHaveBeenCalledWith(
       'vinted-listing-ai',
       expect.objectContaining({
-        body: expect.objectContaining({ action: 'optimize', photos: [] }),
+        body: expect.objectContaining({
+          action: 'optimize',
+          photos: [],
+          articleNotes: 'Kleiner Fleck am Saum.',
+        }),
       }),
     );
     expect(root.textContent).toContain('Vintage Nike Golf Pullover Herren Beige Gr. S');

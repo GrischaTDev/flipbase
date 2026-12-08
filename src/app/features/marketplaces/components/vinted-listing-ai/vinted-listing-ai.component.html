@@ -25,26 +25,42 @@
   <app-modal-shell
     [title]="kind === 'usage' ? 'KI-Verbrauch' : label()"
     size="md"
-    [hasFooter]="false"
+    [hasFooter]="kind === 'suggest'"
     (closed)="close()"
   >
     @if (kind === 'suggest') {
-      <div header-actions>
-        <app-button
-          variant="primary"
-          [disabled]="!selectedCount() || busy() || !canSuggest()"
-          (clicked)="accept()"
-          >Übernehmen</app-button
-        >
+      <div modal-footer class="flex w-full min-w-0 items-center gap-2">
+        <p role="alert" class="h-10 min-w-0 flex-1 overflow-y-auto text-sm text-fb-critical">
+          {{ error() }}
+        </p>
+        <div class="w-32 shrink-0">
+          <app-button
+            variant="primary"
+            [fullWidth]="true"
+            [loading]="busy()"
+            [disabled]="!canSuggest() || (showNotes() ? articleNotes.invalid : !selectedCount())"
+            (clicked)="showNotes() ? suggest() : accept()"
+            >{{ showNotes() ? 'Optimieren' : 'Übernehmen' }}</app-button
+          >
+        </div>
       </div>
     }
     <div class="min-h-12" aria-live="polite">
-      @if (busy()) {
-        <p role="status">
+      <p role="status" [class.sr-only]="kind === 'suggest'">
+        @if (busy()) {
           {{ kind === 'usage' ? 'Verbrauch wird geladen …' : 'KI erstellt deinen Vorschlag …' }}
-        </p>
-      }
-      @if (error()) {
+        }
+      </p>
+      @if (showNotes()) {
+        <app-text-field
+          data-initial-focus
+          label="Artikelhinweis (optional)"
+          placeholder="z. B. Etikett XL, kleiner Fleck am Saum"
+          [multiline]="6"
+          [formControl]="articleNotes"
+          [maxLength]="articleNotesLimit"
+        />
+      } @else if (kind === 'usage' && error()) {
         <p role="alert" class="text-fb-critical">{{ error() }}</p>
       }
       @if (patch()) {

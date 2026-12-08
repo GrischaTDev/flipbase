@@ -10,10 +10,12 @@ import {
   signal,
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LucideCoins, LucideSparkles } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
+import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import {
   VintedListingAiService,
   type ListingAiInput,
@@ -25,7 +27,15 @@ type PatchField = keyof ListingAiPatch;
 
 @Component({
   selector: 'app-vinted-listing-ai',
-  imports: [ButtonComponent, CustomCheckboxComponent, ModalShellComponent, CurrencyPipe, DatePipe],
+  imports: [
+    ButtonComponent,
+    CustomCheckboxComponent,
+    ModalShellComponent,
+    TextFieldComponent,
+    ReactiveFormsModule,
+    CurrencyPipe,
+    DatePipe,
+  ],
   providers: [VintedListingAiService],
   templateUrl: './vinted-listing-ai.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,6 +67,14 @@ export class VintedListingAiComponent {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly patch = signal<ListingAiPatch | null>(null);
+  protected readonly articleNotesLimit = 1000;
+  protected readonly articleNotes = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.maxLength(this.articleNotesLimit)],
+  });
+  protected readonly showNotes = computed(
+    () => this.dialog() === 'suggest' && this.source().mode === 'optimize' && !this.patch(),
+  );
   protected readonly excludedFields = signal<ReadonlySet<PatchField>>(new Set());
   protected readonly usage = signal<ListingAiUsage | null>(null);
   protected readonly rows = computed<readonly { key: PatchField; label: string; value: string }[]>(
@@ -115,34 +133,64 @@ export class VintedListingAiComponent {
     this.controller = null;
     this.dialog.set(null);
     this.busy.set(false);
+    this.articleNotes.reset({ value: '', disabled: false });
   }
-  protected async open(kind: 'usage' | 'suggest') {
-    if (this.busy() || (kind === 'suggest' && !this.canSuggest())) return;
+  protected open(kind: 'usage' | 'suggest') {
+    if (this.dialog() || (kind === 'suggest' && !this.canSuggest())) return;
     this.openedScope = this.scope();
-    const original = this.source();
-    const controller = new AbortController();
-    this.controller = controller;
     this.dialog.set(kind);
     this.error.set('');
     this.patch.set(null);
     this.excludedFields.set(new Set());
     this.usage.set(null);
+    if (kind === 'usage') {
+      const { workspaceId } = this.source();
+      void this.runRequest(async (signal) => {
+        const data = await this.api.usage(workspaceId);
+        if (!signal.aborted) this.usage.set(data);
+      });
+    } else if (this.source().mode === 'complete') {
+      void this.suggest();
+    }
+  }
+
+  protected async suggest() {
+    if (
+      this.dialog() !== 'suggest' ||
+      this.patch() ||
+      this.busy() ||
+      !this.canSuggest() ||
+      this.articleNotes.invalid ||
+      this.openedScope !== this.scope()
+    )
+      return;
+    const source = this.source();
+    const notes = this.articleNotes.value.trim();
+    this.articleNotes.disable();
+    await this.runRequest(async (signal) => {
+      const patch = await this.api.suggest(source, signal, notes);
+      if (!signal.aborted && this.openedScope === this.scope()) this.patch.set(patch);
+    });
+  }
+
+  private async runRequest(request: (signal: AbortSignal) => Promise<void>) {
+    const controller = new AbortController();
+    this.controller = controller;
+    this.error.set('');
     this.busy.set(true);
     try {
-      if (kind === 'usage') {
-        const data = await this.api.usage(original.workspaceId);
-        if (!controller.signal.aborted) this.usage.set(data);
-      } else {
-        const patch = await this.api.suggest(original, controller.signal);
-        if (!controller.signal.aborted && this.openedScope === this.scope()) this.patch.set(patch);
-      }
+      await request(controller.signal);
     } catch (error) {
       if (!controller.signal.aborted)
         this.error.set(
           error instanceof Error ? error.message : 'Die KI-Anfrage ist fehlgeschlagen.',
         );
     } finally {
-      if (!controller.signal.aborted) this.busy.set(false);
+      if (!controller.signal.aborted) {
+        this.controller = null;
+        this.articleNotes.enable();
+        this.busy.set(false);
+      }
     }
   }
   protected accept() {

@@ -39,6 +39,7 @@ import { VintedListingImageService } from '../../services/vinted-listing-image.s
 })
 export class VintedListingPhotoPreviewComponent {
   readonly compact = input(false);
+  readonly showPhotoNavigation = input(true);
   readonly image = input<ListingImageDraft | null>(null);
   readonly images = input<readonly ListingImageDraft[]>([]);
   readonly selectedIndex = input(0);

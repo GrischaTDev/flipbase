@@ -122,7 +122,7 @@
       </div>
     }
 
-    @if (photoList().length > 1 && !compact()) {
+    @if (photoList().length > 1 && !compact() && showPhotoNavigation()) {
       <div class="flex items-center justify-between gap-2">
         <app-button
           size="slim"

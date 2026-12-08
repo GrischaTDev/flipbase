@@ -1,3 +1,4 @@
+import { moveItemInArray } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import {
@@ -161,6 +162,8 @@ import {
   VintedMediaPickerModalComponent,
   type VintedMediaPickerResult,
 } from '../vinted-media-library/vinted-media-picker-modal.component';
+import { isVintedTryonFileName } from '../../models/vinted-photo-tryon';
+import type { VintedPhotoMove } from '../vinted-photo-studio/vinted-photo-order.component';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import {
   vintedListingExtraFieldErrors,
@@ -467,6 +470,7 @@ export class VintedListingEditorComponent {
   readonly croppingPhotoKey = signal<string | null>(null);
   readonly croppingPhotoFile = signal<File | null>(null);
   readonly loadingCropPhoto = signal(false);
+  readonly cropPhotoError = signal<string | null>(null);
   private readonly sliderWheelAccumulator = new Map<string, number>();
 
   readonly selectedPhoto = computed<ListingImageDraft | null>(() => {
@@ -482,8 +486,12 @@ export class VintedListingEditorComponent {
     return this.photoBackgroundCalm()[current.key] ?? null;
   });
 
+  private readonly backgroundSeriesPhotos = computed(() =>
+    this.images().filter((photo) => !isVintedTryonFileName(photo.fileName)),
+  );
+
   readonly hasUnmaskedRelistPhotos = computed<boolean>(() => {
-    const list = this.images();
+    const list = this.backgroundSeriesPhotos();
     const calm = this.photoBackgroundCalm();
     const replacements = this.photoBackgroundReplacements();
     return list.length > 1 && list.some((item) => !calm[item.key] && !replacements[item.key]);
@@ -523,7 +531,30 @@ export class VintedListingEditorComponent {
     const list = this.images();
     if (index < 0 || index >= list.length) return;
     this.backgroundPhotoError.set(null);
+    this.cropPhotoError.set(null);
     this.selectedPhotoIndex.set(index);
+  }
+
+  reorderStudioPhotos({ photoKey, offset }: VintedPhotoMove): void {
+    const photos = [...this.images()];
+    const from = photos.findIndex((photo) => photo.key === photoKey);
+    const to = from + offset;
+    if (
+      from === to ||
+      !photos[from] ||
+      !photos[to] ||
+      this.saving() ||
+      this.preparingPhotos() ||
+      this.backgroundEditor() ||
+      this.loadingBackgroundPhoto() ||
+      this.croppingPhotoFile() ||
+      this.loadingCropPhoto()
+    )
+      return;
+    const selectedKey = this.selectedPhoto()?.key;
+    moveItemInArray(photos, from, to);
+    this.changeImages(photos);
+    this.selectedPhotoIndex.set(photos.findIndex((photo) => photo.key === selectedKey));
   }
 
   openPhotoStudio(tab: VintedPhotoStudioTab = 'background'): void {
@@ -535,6 +566,7 @@ export class VintedListingEditorComponent {
       this.publication()
     )
       return;
+    this.selectedPhotoIndex.update((index) => Math.min(index, this.images().length - 1));
     this.photoStudioInitialTab.set(tab);
     this.photoStudioOpen.set(true);
   }
@@ -601,7 +633,13 @@ export class VintedListingEditorComponent {
   }
 
   closePhotoStudio(): void {
-    if (this.savingBackgroundPhoto()) return;
+    if (this.savingBackgroundPhoto() || this.loadingBackgroundPhoto() || this.loadingCropPhoto())
+      return;
+    this.backgroundEditor.set(null);
+    this.backgroundPhotoError.set(null);
+    this.croppingPhotoKey.set(null);
+    this.croppingPhotoFile.set(null);
+    this.cropPhotoError.set(null);
     this.photoStudioOpen.set(false);
     setTimeout(() =>
       this.host?.nativeElement
@@ -626,6 +664,7 @@ export class VintedListingEditorComponent {
     const generation = this.generation;
     const context = this.loadedContext;
     const photos = this.images();
+    const series = this.backgroundSeriesPhotos();
     const scope = this.photoScope();
     const readOriginal = (image: ListingImageDraft) =>
       this.photoSources.read(
@@ -641,15 +680,21 @@ export class VintedListingEditorComponent {
     try {
       const blob = await readOriginal(photo);
       if (this.current(generation, context) && this.selectedPhoto() === photo) {
-        const titleId = this.photoBackgroundReplacements()[photos[0]!.key];
-        const seriesPhotos = photos.map((image, index) => ({
+        const title = photos[0];
+        const titleId =
+          title && title === series[0] ? this.photoBackgroundReplacements()[title.key] : undefined;
+        const photoLabel = (image: ListingImageDraft) => {
+          const index = photos.indexOf(image);
+          return index === 0 ? 'Titelbild' : `Foto ${index + 1}`;
+        };
+        const seriesPhotos = series.map((image) => ({
           key: image.key,
-          label: index === 0 ? 'Titelbild' : `Foto ${index + 1}`,
+          label: photoLabel(image),
           loadOriginal: () => (image === photo ? Promise.resolve(blob) : readOriginal(image)),
         }));
         this.backgroundEditor.set({
           photo,
-          photoLabel: seriesPhotos[photos.indexOf(photo)]!.label,
+          photoLabel: photoLabel(photo),
           source: blob,
           workspaceId,
           seriesPhotos,
@@ -827,7 +872,7 @@ export class VintedListingEditorComponent {
     const selected = this.selectedPhoto();
     const replacements = this.photoBackgroundReplacements();
     const calm = this.photoBackgroundCalm();
-    const candidates = applyAll ? this.images() : selected ? [selected] : [];
+    const candidates = applyAll ? this.backgroundSeriesPhotos() : selected ? [selected] : [];
     const targets = candidates.filter(
       (photo) => !replacements[photo.key] && (!applyAll || !calm[photo.key]),
     );
@@ -999,32 +1044,37 @@ export class VintedListingEditorComponent {
       this.preparingPhotos()
     )
       return;
+    this.cropPhotoError.set(null);
+    const showCropper = (blob: Blob) => {
+      const type = blob.type || 'image/jpeg';
+      const extension = type === 'image/jpeg' ? 'jpg' : type.slice('image/'.length);
+      this.croppingPhotoKey.set(current.key);
+      // Vinted-Importe können einen .jpg-Anzeigenamen mit PNG- oder WebP-Bytes haben.
+      this.croppingPhotoFile.set(new File([blob], `foto.${extension}`, { type }));
+    };
     const existingFile = current.originalFile ?? current.file;
     if (existingFile) {
-      this.croppingPhotoKey.set(current.key);
-      this.croppingPhotoFile.set(existingFile);
+      showCropper(existingFile);
       return;
     }
+    const generation = this.generation;
+    const context = this.loadedContext;
+    const stillSelected = () =>
+      this.current(generation, context) && this.selectedPhoto()?.key === current.key;
     this.loadingCropPhoto.set(true);
-    this.error.set(null);
     try {
       const blob = await this.readPhoto(current.originalPreviewUrl ?? current.previewUrl);
-      const file = new File([blob], current.fileName || 'foto.jpg', {
-        type: blob.type || 'image/jpeg',
-      });
-      this.images.update((list) =>
-        list.map((item) => (item.key === current.key ? { ...item, originalFile: file } : item)),
-      );
-      this.croppingPhotoKey.set(current.key);
-      this.croppingPhotoFile.set(file);
+      if (!stillSelected()) return;
+      showCropper(blob);
     } catch (error) {
-      this.error.set(
-        error instanceof Error
-          ? error.message
-          : 'Das Foto konnte nicht zum Zuschneiden geladen werden.',
-      );
+      if (stillSelected())
+        this.cropPhotoError.set(
+          error instanceof Error
+            ? error.message
+            : 'Das Foto konnte nicht zum Zuschneiden geladen werden.',
+        );
     } finally {
-      this.loadingCropPhoto.set(false);
+      if (this.current(generation, context)) this.loadingCropPhoto.set(false);
     }
   }
 
@@ -1051,6 +1101,11 @@ export class VintedListingEditorComponent {
   closeSelectedPhotoCropper(): void {
     this.croppingPhotoKey.set(null);
     this.croppingPhotoFile.set(null);
+    setTimeout(() =>
+      this.host?.nativeElement
+        .querySelector<HTMLElement>('[data-vinted-crop-opener] button')
+        ?.focus(),
+    );
   }
 
   resetPhotoEdits(): void {
@@ -2621,6 +2676,7 @@ export class VintedListingEditorComponent {
     this.croppingPhotoKey.set(null);
     this.croppingPhotoFile.set(null);
     this.loadingCropPhoto.set(false);
+    this.cropPhotoError.set(null);
     this.draft.set(null);
     this.favoriteDiscountOverride.set(undefined);
     this.favoriteDiscountSettings.set(null);

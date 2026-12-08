@@ -1,6 +1,45 @@
-<app-modal-shell [title]="title()" size="lg" (closed)="close()">
+@if (presentation() === 'inline') {
+  <section
+    aria-labelledby="inline-image-cropper-title"
+    class="min-w-0 space-y-3 rounded-xl border border-fb-border-subtle bg-fb-surface p-3 sm:p-4"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2
+        #inlineHeading
+        id="inline-image-cropper-title"
+        tabindex="-1"
+        class="text-sm font-semibold focus:outline-none"
+      >
+        {{ title() }}
+      </h2>
+      <div class="flex flex-wrap gap-2">
+        <ng-container [ngTemplateOutlet]="cropActions" />
+      </div>
+    </div>
+    <div class="relative min-h-48">
+      <ng-container [ngTemplateOutlet]="cropContent" />
+      @if (errorMessage(); as error) {
+        <p
+          role="alert"
+          class="absolute inset-x-2 top-2 z-10 rounded-md border border-fb-critical-border bg-fb-critical-surface p-3 text-sm text-fb-critical"
+        >
+          {{ error }}
+        </p>
+      }
+    </div>
+  </section>
+} @else {
+  <app-modal-shell [title]="title()" size="lg" (closed)="close()">
+    <ng-container [ngTemplateOutlet]="cropContent" />
+    <ng-container modal-footer [ngTemplateOutlet]="cropActions" />
+  </app-modal-shell>
+}
+
+<ng-template #cropContent>
   @if (errorMessage(); as error) {
-    <p role="alert" class="text-[13px] text-rose-400">{{ error }}</p>
+    @if (presentation() === 'modal') {
+      <p role="alert" class="text-[13px] text-rose-400">{{ error }}</p>
+    }
   }
   <!-- Versteckter Dateieingang: sichtbare Bedienung über den Shared-Button. -->
   <input
@@ -40,6 +79,7 @@
         (cropperReady)="cropperAccess.updateFrame()"
         (loadImageFailed)="loadImageFailed()"
         class="block max-h-[45vh] w-full [--cropper-outline-color:rgba(0,0,0,0.55)] [--cropper-overlay-color:var(--fb-bg-surface)] [--cropper-color:#fcc601] [--cropper-border:2px_solid_#fcc601] [--cropper-focus-border:3px_solid_#fcc601]"
+        [class]="presentation() === 'inline' ? 'h-[min(50dvh,30rem)]' : ''"
       />
     }
     <p class="text-[13px] text-fb-text-secondary">
@@ -57,14 +97,15 @@
       <p class="text-xs text-fb-text-muted">JPG, PNG, WebP, GIF oder AVIF · höchstens 50 MB</p>
     </div>
   }
-  <ng-container modal-footer>
-    <app-button (clicked)="close()">Abbrechen</app-button>
-    <app-button
-      variant="primary"
-      [disabled]="!croppedBlob()"
-      [loading]="isProcessing()"
-      (clicked)="applyCropAndCompress()"
-      >Bild zuschneiden</app-button
-    >
-  </ng-container>
-</app-modal-shell>
+</ng-template>
+
+<ng-template #cropActions>
+  <app-button (clicked)="close()">Abbrechen</app-button>
+  <app-button
+    variant="primary"
+    [disabled]="!croppedBlob()"
+    [loading]="isProcessing()"
+    (clicked)="applyCropAndCompress()"
+    >Bild zuschneiden</app-button
+  >
+</ng-template>

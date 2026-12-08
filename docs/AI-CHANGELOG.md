@@ -1,5 +1,28 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Originaltreue und Artikelhinweise für Vinted-KI
+
+Der Prompt für Tragebilder mit und ohne Vorlage gibt den Originalfarben, der
+tatsächlichen Stoffstruktur, unregelmäßigen Kanten und vorhandenen
+Gebrauchsspuren Vorrang. Styling und Beleuchtung richten sich nach dem Artikel.
+Der bereits verwendete Upload des Originalfotos bleibt die Bildquelle.
+
+„Inserat mit KI optimieren“ öffnet zuerst ein optionales Hinweisfeld. Erst die
+Aktion im Dialog startet die Anfrage. Hinweise wie Etikettgröße, Flecken und
+Beschädigungen fließen als Artikeldaten in den Vorschlag ein. Die Vorschau
+erlaubt weiterhin, die vorgeschlagenen Felder einzeln zu übernehmen. Das
+Hinweisfeld ist sechs Zeilen hoch. Optimieren und Übernehmen stehen unten
+rechts, das Schließen-X bleibt rechts oben.
+
+KI-Tragebilder mit erhaltener Herkunft im Dateinamen bleiben beim Erstellen
+einer Hintergrundserie und beim gemeinsamen Beruhigen des Untergrunds außen vor.
+Die Mediathek vergibt diesen Dateinamen anhand ihrer gespeicherten Bildquelle.
+Das freigegebene Fotostudio zeigt Hintergrundbearbeitung, Zuschnitt und
+Tragebildvorschau auf derselben Seite. Die Fotoleiste am unteren Rand sortiert
+per Ziehen mit Maus oder Touch sowie über die Tastatur. Das erste Foto ist das
+Titelbild. Die Auswahl und die gespeicherten Anpassungen bleiben beim Sortieren
+am jeweiligen Foto.
+
 ## 2026-12-08 - Juna - Kontoweiten Beta-Tarif buchen
 
 Die Tarifauswahl übergibt Grundpreis und zusätzliche Plätze an Stripe. Eine bezahlte Monatsrechnung schaltet das gemeinsame Platzkontingent und 100 KI-Credits frei. Bestehende Pilotverträge behalten ihre Zuordnung. Datenbank- und Zahlungsfälle prüfen Reservierung, Belegung über mehrere Arbeitsbereiche, Monatswechsel und wiederholte Zahlungsbestätigungen.

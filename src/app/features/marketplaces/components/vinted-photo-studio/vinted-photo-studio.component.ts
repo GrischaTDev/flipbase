@@ -5,6 +5,7 @@ import {
   input,
   linkedSignal,
   output,
+  viewChild,
 } from '@angular/core';
 import { LucideImage, LucideSlidersHorizontal, LucideSparkles } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -23,6 +24,7 @@ import {
 import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
 import type { ForegroundPhotoMask } from '../../services/vinted-photo-background-mask.service';
 import { VintedListingPhotoPreviewComponent } from '../vinted-listing-editor/vinted-listing-photo-preview.component';
+import { VintedPhotoOrderComponent, type VintedPhotoMove } from './vinted-photo-order.component';
 import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
 export type VintedPhotoStudioTab = 'background' | 'adjust' | 'tryon';
@@ -44,6 +46,7 @@ export interface VintedPhotoAdjustmentSliderSpec {
     CustomSelectComponent,
     EntryPageLayoutComponent,
     VintedListingPhotoPreviewComponent,
+    VintedPhotoOrderComponent,
     VintedPhotoStudioTryonComponent,
   ],
   templateUrl: './vinted-photo-studio.component.html',
@@ -52,6 +55,7 @@ export interface VintedPhotoAdjustmentSliderSpec {
 })
 export class VintedPhotoStudioComponent {
   readonly images = input.required<readonly ListingImageDraft[]>();
+  readonly listingTitle = input('');
   readonly selectedPhoto = input<ListingImageDraft | null>(null);
   readonly selectedPhotoIndex = input(0);
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
@@ -78,10 +82,14 @@ export class VintedPhotoStudioComponent {
   readonly calmingBackground = input(false);
   readonly backgroundCalmError = input<string | null>(null);
   readonly loadingCropPhoto = input(false);
+  readonly cropEditorOpen = input(false);
+  readonly cropError = input<string | null>(null);
+  readonly previewOverrides = input<Readonly<Record<string, string>>>({});
   readonly initialTab = input<VintedPhotoStudioTab>('background');
 
   readonly closed = output<void>();
   readonly photoSelected = output<number>();
+  readonly photoMoved = output<VintedPhotoMove>();
   readonly editTargetChange = output<'all' | 'current'>();
   readonly resetEdits = output<void>();
   readonly photoSizeChange = output<number | string | null>();
@@ -115,6 +123,21 @@ export class VintedPhotoStudioComponent {
   };
 
   protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => this.initialTab());
+  private readonly tryonEditor = viewChild(VintedPhotoStudioTryonComponent);
+  protected readonly tryonPreviewUrl = computed(() => this.tryonEditor()?.generatedPreviewUrl());
+  protected readonly tryonShowOriginal = linkedSignal({
+    source: this.tryonPreviewUrl,
+    computation: () => false,
+  });
+  protected readonly workspaceLocked = computed(
+    () =>
+      this.busy() ||
+      this.loadingBackgroundPhoto() ||
+      this.backgroundEditorOpen() ||
+      this.loadingCropPhoto() ||
+      this.cropEditorOpen(),
+  );
+  private readonly tabOrder: readonly VintedPhotoStudioTab[] = ['background', 'adjust', 'tryon'];
 
   protected readonly photoSizeOptions = [
     { value: 'none' as const, label: 'Keine Änderung' },
@@ -166,7 +189,28 @@ export class VintedPhotoStudioComponent {
   });
 
   protected selectTab(tab: VintedPhotoStudioTab): void {
-    this.activeTab.set(tab);
+    if (!this.workspaceLocked()) this.activeTab.set(tab);
+  }
+
+  protected moveTabFocus(event: KeyboardEvent): void {
+    if (this.workspaceLocked()) return;
+    const index = this.tabOrder.indexOf(this.activeTab());
+    const length = this.tabOrder.length;
+    const directions: Partial<Record<string, number>> = {
+      ArrowLeft: (index + length - 1) % length,
+      ArrowRight: (index + 1) % length,
+      Home: 0,
+      End: length - 1,
+    };
+    const next = directions[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const tab = this.tabOrder[next]!;
+    this.selectTab(tab);
+    (event.currentTarget as HTMLElement)
+      .closest('[role="tablist"]')
+      ?.querySelector<HTMLElement>('#vinted-photo-studio-tab-' + tab)
+      ?.focus();
   }
 
   protected formatSliderValue(

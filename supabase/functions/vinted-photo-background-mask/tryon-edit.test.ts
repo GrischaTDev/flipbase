@@ -41,6 +41,11 @@ Deno.test(
     assertMatch(params.prompt, /Edit ONLY the first photograph/i);
     assertMatch(params.prompt, /Replace ONLY the scarf or neckwear/i);
     assertMatch(params.prompt, /Product fidelity is mandatory/i);
+    assertMatch(params.prompt, /second photograph is the sole reference for the item/i);
+    assertMatch(params.prompt, /never recolor, color.grade, or retouch the item/i);
+    assertMatch(params.prompt, /wool fuzz, loose fibers/i);
+    assertMatch(params.prompt, /stains, repairs, and other signs of wear/i);
+    assertMatch(params.prompt, /styling note applies only to the scene and how the item is worn/i);
     assertMatch(params.prompt, /Fransen locker nach vorne legen/);
 
     const outputPng = fakePng(1024, 1536);
@@ -77,6 +82,8 @@ Deno.test(
     assertMatch(params.prompt, /jacket, coat, or outerwear/i);
     assertMatch(params.prompt, /no recognizable face/i);
     assertMatch(params.prompt, /Product fidelity is mandatory/i);
+    assertMatch(params.prompt, /exact hue, saturation, and relative tones/i);
+    assertMatch(params.prompt, /no smoothing, denoising, or beautifying/i);
 
     const outputPng = fakePng(1024, 1536);
     let capturedImages: File[] = [];

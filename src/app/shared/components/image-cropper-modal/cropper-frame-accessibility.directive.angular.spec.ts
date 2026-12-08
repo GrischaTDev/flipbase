@@ -11,6 +11,7 @@ describe('CropperFrameAccessibilityDirective', () => {
     setAttribute: vi.fn((element: Element, name: string, value: string) =>
       element.setAttribute(name, value),
     ),
+    removeAttribute: vi.fn((element: Element, name: string) => element.removeAttribute(name)),
   };
 
   beforeEach(() => {
@@ -29,13 +30,18 @@ describe('CropperFrameAccessibilityDirective', () => {
 
   it('setzt die Rolle erst nach dem Rendern und erhält Namen und Tastaturfokus', () => {
     directive.updateFrame();
-    host.innerHTML = '<div class="ngx-ic-cropper" tabindex="0" aria-label="Bildausschnitt"></div>';
+    host.innerHTML =
+      '<img class="ngx-ic-source-image" role="presentation" alt="Produktbild">' +
+      '<div class="ngx-ic-cropper" tabindex="0" aria-label="Bildausschnitt"></div>';
     expect(renderer.setAttribute).not.toHaveBeenCalled();
     TestBed.tick();
     const frame = host.querySelector('.ngx-ic-cropper')!;
     expect(frame.getAttribute('role')).toBe('group');
     expect(frame.getAttribute('aria-label')).toBe('Bildausschnitt');
     expect(frame.getAttribute('tabindex')).toBe('0');
+    const source = host.querySelector('img')!;
+    expect(source.getAttribute('role')).toBeNull();
+    expect(source.alt).toBe('Produktbild');
   });
 
   it('erfasst einen neu aufgebauten Rahmen ohne fremde Elemente zu verändern', () => {

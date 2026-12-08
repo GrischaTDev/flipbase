@@ -1256,6 +1256,67 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     expect(f.component.images()).toBe(originals);
   });
 
+  it('schließt KI-Tragebilder aus Hintergrundserien und dem Beruhigen aller Fotos aus', async () => {
+    const source = localRelisting();
+    const imageUrls = ['vorderseite', 'etikett'].map(
+      (name) => `https://images.example.test/${name}.jpg`,
+    );
+    const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
+    await settle();
+    const originals = f.component.images();
+    const tryon = new File(['KI-Tragebild'], 'tragebild-1796724000000.png', { type: 'image/png' });
+    f.component.addStudioPhoto(tryon);
+    const added = f.component.images()[2]!;
+    f.component.images.set([added, ...originals]);
+    f.component.selectRelistPhoto(1);
+    f.component.photoBackgroundReplacements.set({
+      [added.key]: 'vorhandener-tragebild-hintergrund',
+    });
+    vi.mocked(f.photoSources.read).mockImplementation(async (photo) => new Blob([photo]));
+    await f.component.openBackgroundEditor();
+
+    const dialog = f.component.backgroundEditor()!;
+    expect(dialog.photoLabel).toBe('Foto 2');
+    expect(dialog.seriesPhotos.map(({ key, label }) => ({ key, label }))).toEqual([
+      { key: originals[0]!.key, label: 'Foto 2' },
+      { key: originals[1]!.key, label: 'Foto 3' },
+    ]);
+    expect(dialog.loadTitleReplacement).toBeUndefined();
+    await Promise.all(dialog.seriesPhotos.map((photo) => photo.loadOriginal()));
+    expect(vi.mocked(f.photoSources.read).mock.calls.map(([photo]) => photo)).toEqual(imageUrls);
+
+    f.component.closeBackgroundEditor();
+    f.component.photoBackgroundReplacements.set({});
+    await f.component.calmSelectedPhotoBackground(true);
+    expect(vi.mocked(f.maskService.createMask).mock.calls.map(([, photo]) => photo)).toEqual(
+      originals,
+    );
+    expect(f.component.images()[0]).toBe(added);
+  });
+
+  it('übernimmt die Fotostudio-Reihenfolge und behält das ausgewählte Original und seine Änderungen', async () => {
+    const source = localRelisting();
+    const imageUrls = ['vorderseite', 'etikett'].map(
+      (name) => `https://images.example.test/${name}.jpg`,
+    );
+    const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
+    await settle();
+    const [first, second] = f.component.images();
+    f.component.dirty.set(false);
+    f.component.photoBackgroundReplacements.set({ [first!.key]: 'hintergrund-vorne' });
+
+    f.component.openPhotoStudio();
+    f.component.reorderStudioPhotos({ photoKey: second!.key, offset: -1 });
+
+    expect(f.component.images()).toEqual([second, first]);
+    expect(f.component.selectedPhoto()).toBe(first);
+    expect(f.component.selectedPhotoIndex()).toBe(1);
+    expect(f.component.dirty()).toBe(true);
+    expect(f.component.photoOptions().backgroundReplacements?.[first!.key]).toBe(
+      'hintergrund-vorne',
+    );
+  });
+
   it('unterstützt globale und fotoindividuelle Bildbearbeitungen, 90°-Drehung, Spiegeln und gezieltes Zurücksetzen', async () => {
     const baseSource = localRelisting();
     const f = setup(

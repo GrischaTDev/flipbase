@@ -1,6 +1,7 @@
 @if (photoStudioOpen()) {
   <app-vinted-photo-studio
     [images]="images()"
+    [listingTitle]="form.controls.title.value"
     [selectedPhoto]="selectedPhoto()"
     [selectedPhotoIndex]="selectedPhotoIndex()"
     [photoScope]="photoScope()"
@@ -19,7 +20,7 @@
     [canAdjustSelectedPhoto]="canAdjustSelectedPhoto()"
     [canAdjustPhotoTarget]="canAdjustPhotoTarget()"
     [canResetPhotoEdits]="canResetPhotoEdits()"
-    [busy]="saving() || preparingPhotos()"
+    [busy]="saving() || preparingPhotos() || !!croppingPhotoFile()"
     [loadingBackgroundPhoto]="loadingBackgroundPhoto()"
     [backgroundEditorOpen]="!!backgroundEditor()"
     [backgroundPhotoStatus]="backgroundPhotoStatus()"
@@ -27,9 +28,13 @@
     [calmingBackground]="calmingBackground()"
     [backgroundCalmError]="backgroundCalmError()"
     [loadingCropPhoto]="loadingCropPhoto()"
+    [cropEditorOpen]="!!croppingPhotoFile()"
+    [cropError]="cropPhotoError()"
+    [previewOverrides]="galleryPreviewOverrides()"
     [initialTab]="photoStudioInitialTab()"
     (closed)="closePhotoStudio()"
     (photoSelected)="selectRelistPhoto($event)"
+    (photoMoved)="reorderStudioPhotos($event)"
     (editTargetChange)="setPhotoEditTarget($event)"
     (resetEdits)="resetPhotoEdits()"
     (photoSizeChange)="selectPhotoSize($event)"
@@ -49,7 +54,37 @@
     (backgroundCalmSliderReset)="resetBackgroundCalmSlider()"
     (backgroundCalmRemoved)="removeBackgroundCalm()"
     (photoAdded)="addStudioPhoto($event)"
-  />
+  >
+    @if (backgroundEditor(); as editor) {
+      <app-relist-photo-background-editor
+        studio-background-editor
+        [source]="editor.source"
+        [photoKey]="editor.photo.key"
+        [seriesPhotos]="editor.seriesPhotos"
+        [excludedPhotoCount]="images().length - editor.seriesPhotos.length"
+        [loadTitleReplacement]="editor.loadTitleReplacement"
+        [photoLabel]="editor.photoLabel"
+        [workspaceId]="editor.workspaceId"
+        [accepting]="savingBackgroundPhoto()"
+        [acceptError]="backgroundPhotoError()"
+        (accepted)="acceptBackgroundReplacement($event)"
+        (seriesAccepted)="acceptBackgroundSeries($event)"
+        (previewDiscarded)="backgroundPhotoError.set(null)"
+        (dismissed)="closeBackgroundEditor()"
+      />
+    }
+    @if (croppingPhotoFile(); as cropFile) {
+      <app-image-cropper-modal
+        studio-crop-editor
+        presentation="inline"
+        title="Foto zuschneiden"
+        [initialImageFile]="cropFile"
+        [maintainAspectRatio]="false"
+        (imageReady)="applySelectedPhotoCrop($event)"
+        (closed)="closeSelectedPhotoCropper()"
+      />
+    }
+  </app-vinted-photo-studio>
 } @else if (modalActions()) {
   <ng-container [ngTemplateOutlet]="feedback" />
 } @else {
@@ -642,31 +677,6 @@
     </div>
   }
 </ng-template>
-@if (backgroundEditor(); as editor) {
-  <app-relist-photo-background-editor
-    [source]="editor.source"
-    [photoKey]="editor.photo.key"
-    [seriesPhotos]="editor.seriesPhotos"
-    [loadTitleReplacement]="editor.loadTitleReplacement"
-    [photoLabel]="editor.photoLabel"
-    [workspaceId]="editor.workspaceId"
-    [accepting]="savingBackgroundPhoto()"
-    [acceptError]="backgroundPhotoError()"
-    (accepted)="acceptBackgroundReplacement($event)"
-    (seriesAccepted)="acceptBackgroundSeries($event)"
-    (previewDiscarded)="backgroundPhotoError.set(null)"
-    (dismissed)="closeBackgroundEditor()"
-  />
-}
-@if (croppingPhotoFile(); as cropFile) {
-  <app-image-cropper-modal
-    title="Foto zuschneiden"
-    [initialImageFile]="cropFile"
-    [maintainAspectRatio]="false"
-    (imageReady)="applySelectedPhotoCrop($event)"
-    (closed)="closeSelectedPhotoCropper()"
-  />
-}
 @if (mediaLibraryPickerOpen() && workspaceId(); as workspaceId) {
   <app-vinted-media-picker-modal
     [workspaceId]="workspaceId"

@@ -9,7 +9,7 @@ import {
   inject,
 } from '@angular/core';
 
-/** Ergänzt die fehlende Rolle des beschrifteten Tastaturrahmens in ngx-image-cropper 9. */
+/** Korrigiert die Rollen des beschrifteten Bildes und des Tastaturrahmens in ngx-image-cropper. */
 @Directive({
   selector: 'image-cropper[appCropperFrameAccessibility]',
   exportAs: 'appCropperFrameAccessibility',
@@ -30,8 +30,13 @@ export class CropperFrameAccessibilityDirective {
     this.scheduled = afterNextRender(
       {
         write: () => {
-          const frame = this.element.nativeElement.querySelector<HTMLElement>('.ngx-ic-cropper');
+          const host = this.element.nativeElement;
+          const frame = host.querySelector<HTMLElement>('.ngx-ic-cropper');
           if (frame) this.renderer.setAttribute(frame, 'role', 'group');
+          const source = host.querySelector<HTMLImageElement>(
+            '.ngx-ic-source-image[role="presentation"]',
+          );
+          if (source?.alt) this.renderer.removeAttribute(source, 'role');
           this.scheduled = null;
         },
       },
