@@ -1,3 +1,4 @@
+import { AI_SYSTEM_PROMPT_PAGES } from './ai-system-prompt-pages';
 import { PLATFORM_ERROR_AREAS } from './platform-error-areas';
 import type { WorkspaceNavigationIcon } from './workspace-navigation';
 
@@ -37,6 +38,15 @@ export const PLATFORM_ADMIN_SIDEBAR_NAVIGATION: readonly PlatformAdminNavigation
   { label: 'Nutzer', path: '/admin/users', icon: 'users' },
   { label: 'Vinted-Katalog', path: '/admin/vinted-catalog', icon: 'tag' },
   { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
+  {
+    label: 'Systemprompts',
+    path: '/admin/system-prompts',
+    icon: 'bot',
+    children: AI_SYSTEM_PROMPT_PAGES.map((page) => ({
+      label: page.label,
+      path: `/admin/system-prompts/${page.slug}`,
+    })),
+  },
   { label: 'Referenzbibliothek', path: '/tools/brand-labels/admin', icon: 'bookOpen' },
 ];
 

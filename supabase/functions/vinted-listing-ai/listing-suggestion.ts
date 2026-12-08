@@ -1,6 +1,7 @@
 import { parseImageDataUri } from '../vinted-photo-background-mask/provider.ts';
 import { listingTextModel } from '../_shared/listing-ai-credits.ts';
 import { formatListingCopy, listingCopySchema, type ListingCopyMode } from './listing-copy.ts';
+import type { AiSystemPromptTexts } from '../_shared/ai-system-prompts.ts';
 import { listingSystemPrompt } from './prompts.ts';
 
 const fields = ['title', 'description', 'category', 'brand', 'size', 'color', 'material'] as const;
@@ -62,8 +63,11 @@ export function readSuggestionInput(body: Record<string, unknown>) {
   } as const;
 }
 
-export function listingSuggestionRequest(input: ReturnType<typeof readSuggestionInput>) {
-  const instructions = listingSystemPrompt(input.promptMode, input.images.length > 0);
+export function listingSuggestionRequest(
+  input: ReturnType<typeof readSuggestionInput>,
+  prompts?: AiSystemPromptTexts,
+) {
+  const instructions = listingSystemPrompt(input.promptMode, input.images.length > 0, prompts);
   const facts = input.articleNotes
     ? { ...input.facts, articleNotes: input.articleNotes }
     : input.facts;
