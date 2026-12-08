@@ -17,8 +17,8 @@ create function public.account_beta_checkout_capacity (
       where setup.workspace_id=m.workspace_id and setup.state<>'cancelled'
         and (setup.cloud_subscription_id is null or setup.cloud_subscription_id is distinct from (select id from booking))
     ))),0) as seats
-    from public.workspace_members m where m.user_id=p_actor and m.role='owner'
-      and public.workspace_access_is_valid(m.workspace_id)
+    from public.workspace_members m join public.workspaces w on w.id=m.workspace_id
+    where m.user_id=p_actor and m.role='owner' and w.archived_at is null and public.workspace_access_is_valid(w.id)
   )
   select least(usable.seats, public.account_beta_free_inventory() + coalesce(
     (select seats from booking where subscription_status='checkout_pending'),0))::integer from usable;

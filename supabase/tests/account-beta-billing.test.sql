@@ -16,6 +16,9 @@ insert into public.workspace_members(workspace_id,user_id,role) values
  (:'winter',:'payer','owner'),(:'summer',:'payer','owner'),(:'foreign_space',:'other','owner'),(:'foreign_space',:'payer','admin');
 insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at)
  select id,'beta','active',90,now(),now()+interval '90 days' from public.workspaces where id in (:'winter',:'summer',:'foreign_space');
+-- Der bei der Anmeldung erzeugte persönliche Bereich ist in dieser Konstellation archiviert.
+update public.workspaces set archived_at=now() where id not in (:'winter',:'summer')
+ and id in (select workspace_id from public.workspace_members where user_id=:'payer' and role='owner');
 -- Der Test kontrolliert allein den lieferbaren Bestand und wird zurückgerollt.
 update public.marketplace_cloud_ips set enabled=false where enabled;
 insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
