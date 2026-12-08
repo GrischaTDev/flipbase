@@ -1375,6 +1375,29 @@ html:not(.dark) select.linear-input {
   color: var(--fb-control-text);
 }
 
+/* KI-Aktionen auf dem violetten KI-Band: halbtransparent, damit das Band durchscheint. */
+.fb-button-ai-feature {
+  background-color: var(--fb-ai-button-bg);
+  border: 1px solid var(--fb-ai-button-border);
+  color: var(--fb-ai-button-text);
+  backdrop-filter: blur(6px);
+  transition:
+    transform 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.fb-button-ai-feature:hover:not(:disabled) {
+  background-color: var(--fb-ai-button-hover);
+  box-shadow: 0 4px 14px var(--fb-ai-button-glow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fb-button-ai-feature:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
 /* Der transparente Rand gehört zum echten Bedienelement und belegt dessen eigenen Platz. */
 @media (pointer: coarse) {
   .fb-touch-surface {

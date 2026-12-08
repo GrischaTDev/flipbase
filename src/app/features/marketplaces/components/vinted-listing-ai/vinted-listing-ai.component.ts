@@ -11,7 +11,8 @@ import {
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideCoins, LucideSparkles } from '@lucide/angular';
+import { LucideGauge, LucideSparkles } from '@lucide/angular';
+import { AiFeatureBandComponent } from '../ai-feature-band/ai-feature-band.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
@@ -28,6 +29,7 @@ type PatchField = keyof ListingAiPatch;
 @Component({
   selector: 'app-vinted-listing-ai',
   imports: [
+    AiFeatureBandComponent,
     ButtonComponent,
     CustomCheckboxComponent,
     ModalShellComponent,
@@ -39,6 +41,8 @@ type PatchField = keyof ListingAiPatch;
   providers: [VintedListingAiService],
   templateUrl: './vinted-listing-ai.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Als Block, damit der Kartenabstand der Seitenleiste (space-y-4) auch nach den KI-Buttons greift.
+  host: { class: 'block' },
 })
 export class VintedListingAiComponent {
   readonly source = input.required<ListingAiInput>();
@@ -46,7 +50,7 @@ export class VintedListingAiComponent {
   readonly disabled = input(false);
   readonly applied = output<ListingAiPatch>();
   protected readonly icon = LucideSparkles;
-  protected readonly usageIcon = LucideCoins;
+  protected readonly usageIcon = LucideGauge;
   protected readonly label = computed(() =>
     this.source().mode === 'optimize'
       ? 'Inserat mit KI optimieren'

@@ -7,6 +7,7 @@ export type ButtonVariant =
   | 'primary'
   | 'discord'
   | 'secondary'
+  | 'ai-feature'
   | 'segment'
   | 'brand-hover'
   | 'favorite'
@@ -92,6 +93,8 @@ export class ButtonComponent {
       primary: 'linear-btn-primary text-fb-on-accent',
       discord: 'bg-[#5865F2] hover:bg-[#4752C4] text-white shadow-sm font-semibold',
       secondary: 'linear-btn-secondary',
+      // Füllt die Zeilenhöhe, damit nebeneinanderliegende KI-Aktionen gleich hoch bleiben.
+      'ai-feature': 'fb-button-ai-feature h-full font-semibold',
       segment: this.ariaPressed()
         ? 'bg-fb-surface text-fb-text-primary shadow-sm font-medium'
         : 'bg-transparent text-fb-text-secondary hover:bg-fb-surface-hover font-medium',
@@ -197,7 +200,9 @@ export class ButtonComponent {
             : 'min-h-18 rounded-lg py-3 text-sm gap-2'
         : this.shape() === 'circle' || this.shape() === 'capsule'
           ? sizeClasses.replace('rounded-lg', 'rounded-full')
-          : ['table-action', 'thumbnail-remove', 'image-overlay'].includes(this.variant())
+          : ['table-action', 'thumbnail-remove', 'image-overlay', 'ai-feature'].includes(
+                this.variant(),
+              )
             ? sizeClasses
             : sizeClasses.replace('rounded-lg', 'rounded-md'),
       horizontalPadding,
@@ -207,6 +212,7 @@ export class ButtonComponent {
   });
 
   protected readonly iconClasses = computed(() => {
+    const tint = this.variant() === 'ai-feature' ? ' text-[color:var(--fb-ai-button-icon)]' : '';
     const filled =
       (this.variant() === 'favorite' || this.variant() === 'image-overlay') && this.ariaPressed()
         ? ' fill-current'
@@ -214,13 +220,15 @@ export class ButtonComponent {
     switch (this.size()) {
       case 'slim':
         return (
-          (this.variant() === 'table-action' ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0') + filled
+          (this.variant() === 'table-action' ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0') +
+          filled +
+          tint
         );
       case 'lg':
-        return 'w-5 h-5 shrink-0' + filled;
+        return 'w-5 h-5 shrink-0' + filled + tint;
       case 'md':
       default:
-        return 'w-4 h-4 shrink-0' + filled;
+        return 'w-4 h-4 shrink-0' + filled + tint;
     }
   });
 

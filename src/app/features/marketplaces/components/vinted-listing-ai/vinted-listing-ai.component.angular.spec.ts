@@ -8,6 +8,7 @@ import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marke
 import { SupabaseService } from '../../../../core/services/supabase.service';
 import { VintedBrandSearchService } from '../../../../core/services/vinted-brand-search.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { AiFeatureBandComponent } from '../ai-feature-band/ai-feature-band.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
@@ -37,6 +38,10 @@ beforeAll(async () => {
     {
       type: VintedListingAiComponent,
       path: 'src/app/features/marketplaces/components/vinted-listing-ai/vinted-listing-ai.component.ts',
+    },
+    {
+      type: AiFeatureBandComponent,
+      path: 'src/app/features/marketplaces/components/ai-feature-band/ai-feature-band.component.ts',
     },
     {
       type: ButtonComponent,
@@ -88,6 +93,18 @@ function createInput(overrides: Partial<ListingAiInput> = {}): ListingAiInput {
 }
 
 describe('VintedListingAiComponent & VintedListingAiService', () => {
+  it('rendert als Block, damit der Kartenabstand zum Inserats-Check greift, und legt die Buttons aufs KI-Band', () => {
+    const fixture = TestBed.createComponent(VintedListingAiComponent);
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('source', createInput());
+    fixture.detectChanges();
+
+    // Ein Inline-Element ignoriert den margin-block-end aus space-y-4 der Seitenleiste.
+    expect(root.classList).toContain('block');
+    const band = root.querySelector('[data-ai-feature-band]');
+    expect(band?.querySelectorAll('button')).toHaveLength(2);
+  });
+
   it('zeigt im complete-Modus „Inserat mit KI vervollständigen“ und erlaubt auch reinen Text als Anhaltspunkt', async () => {
     invokeMock.mockResolvedValue({
       data: {

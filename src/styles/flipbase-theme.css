@@ -124,9 +124,37 @@
   --fb-image-editor-overlay: rgb(9 11 18 / 72%);
   --fb-image-editor-guide: rgb(255 255 255 / 78%);
   --fb-image-editor-control: #1a1a1a;
+
+  /* KI-Funktionen: leises Violett aus dem Ultra-Tarifkopf. */
+  --fb-ai-band-start: color-mix(in srgb, #c9b9e8 38%, var(--fb-bg-surface));
+  --fb-ai-band-end: color-mix(in srgb, #8d77b7 34%, var(--fb-bg-surface));
+  --fb-ai-edge: color-mix(in srgb, #8d77b7 30%, var(--fb-border));
+  --fb-ai-stroke: #8d77b7;
+  --fb-ai-ring-opacity: 0.22;
+  --fb-ai-grain-opacity: 0.17;
+  --fb-ai-dust: #ab9cd8;
+  --fb-ai-beam: #f4e3ff;
+  --fb-ai-rim: #9474ce;
+  --fb-ai-button-bg: color-mix(in srgb, var(--fb-bg-surface) 72%, transparent);
+  --fb-ai-button-hover: color-mix(in srgb, var(--fb-bg-surface) 88%, transparent);
+  --fb-ai-button-border: color-mix(in srgb, #8d77b7 28%, #dcdce2);
+  --fb-ai-button-text: #493b73;
+  --fb-ai-button-icon: color-mix(in srgb, #8d77b7 85%, #1d1d1f);
+  --fb-ai-button-glow: color-mix(in srgb, #8d77b7 22%, transparent);
 }
 
 html.dark {
+  --fb-ai-band-start: color-mix(in srgb, #b29bd4 13%, var(--fb-bg-surface));
+  --fb-ai-band-end: color-mix(in srgb, #b29bd4 32%, var(--fb-bg-surface));
+  --fb-ai-edge: color-mix(in srgb, #b29bd4 30%, var(--fb-border));
+  --fb-ai-stroke: #c9b9e8;
+  --fb-ai-ring-opacity: 0.28;
+  --fb-ai-grain-opacity: 0.14;
+  --fb-ai-button-border: color-mix(in srgb, #b29bd4 28%, #444);
+  --fb-ai-button-text: var(--fb-text-primary);
+  --fb-ai-button-icon: color-mix(in srgb, #b29bd4 85%, #f5f5f5);
+  --fb-ai-button-glow: color-mix(in srgb, #b29bd4 22%, transparent);
+
   --fb-control-text: #f2f2f7;
   --fb-control-placeholder: #aaaab2;
   --fb-control-bg: #39393d;
