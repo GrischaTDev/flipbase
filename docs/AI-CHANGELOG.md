@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Tarifnavigation und KI-Verbrauch im Profil
+
+„Tarife entdecken“ steht in Flipbase-Gelb direkt unter „Ideen“. Die Tarifseite verwendet in allen Layoutmodi die Standardbreite. Das Profilmenü zeigt den KI-Verbrauch und das Gesamtkontingent des Kontos. Nur die Verbrauchszahl wechselt ab 50 Prozent zu Gelb und ab 90 Prozent zu Rot. Bei Plattform-Admins steht der laufende Monatsverbrauch neben einem Unendlichzeichen.
+
 ## 2026-12-08 - Juna - Originaltreue und Artikelhinweise für Vinted-KI
 
 Der Prompt für Tragebilder mit und ohne Vorlage gibt den Originalfarben, der

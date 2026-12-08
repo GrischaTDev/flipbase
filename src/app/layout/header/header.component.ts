@@ -9,6 +9,7 @@ import {
   inject,
   input,
   output,
+  resource,
   signal,
   viewChild,
 } from '@angular/core';
@@ -49,6 +50,7 @@ import { Workspace } from '../../core/models/flipbase.models';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
+import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/services/marketplace-feedback-notification.store';
 import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/services/marketplace-favorite-notification.store';
@@ -99,6 +101,7 @@ export class HeaderComponent {
   private readonly toast = inject(ToastService);
   private readonly syncStatus = inject(SyncStatusService);
   private readonly operatorService = inject(PlatformOperatorService);
+  private readonly accountCreditUsage = inject(AccountCreditUsageService);
   private readonly router = inject(Router);
 
   readonly toggleSidebar = output<void>();
@@ -107,6 +110,18 @@ export class HeaderComponent {
   readonly isWorkspaceDropdownOpen = signal<boolean>(false);
   readonly isUserDropdownOpen = signal<boolean>(false);
   readonly isNotificationDropdownOpen = signal<boolean>(false);
+  readonly creditUsage = resource({
+    params: () => (this.isUserDropdownOpen() ? this.auth.currentUser()?.id : undefined),
+    loader: ({ abortSignal }) => this.accountCreditUsage.load(abortSignal),
+  });
+  readonly creditWarning = computed(() => {
+    if (!this.creditUsage.hasValue()) return null;
+    const { used, limit } = this.creditUsage.value();
+    if (!limit) return null;
+    const share = used / limit;
+    if (share >= 0.9) return 'critical';
+    return share >= 0.5 ? 'warning' : null;
+  });
   readonly isUpdatingNotifications = signal(false);
   readonly notifications = computed(() =>
     [
@@ -169,6 +184,7 @@ export class HeaderComponent {
   readonly formatNotificationTime = formatNotificationTime;
 
   currentLanguage = signal<string>('de');
+  readonly creditNumberFormat = computed(() => new Intl.NumberFormat(this.currentLanguage()));
 
   constructor() {
     effect(() => {

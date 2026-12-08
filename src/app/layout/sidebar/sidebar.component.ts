@@ -31,7 +31,7 @@ import {
   LucideBarChart3 as BarChart3,
   LucideReceipt as Receipt,
   LucideSettings as Settings,
-  LucideSparkles,
+  LucideArrowUpRight,
   LucideX as X,
   LucideTruck as Truck,
   LucideSmartphone as Smartphone,
@@ -129,6 +129,7 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
     MarketplacePlatformIdentityComponent,
   ],
   templateUrl: './sidebar.component.html',
+  styleUrl: './sidebar.component.scss',
   host: { class: 'contents' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -209,7 +210,7 @@ export class SidebarComponent {
   });
   readonly ideasGroup = IDEAS_NAVIGATION;
   readonly masterDataItem = MASTER_DATA_NAVIGATION;
-  readonly plansIcon = LucideSparkles;
+  readonly plansIcon = LucideArrowUpRight;
   readonly settingsItem = SETTINGS_NAVIGATION;
   readonly operatorItem = OPERATOR_NAVIGATION;
   readonly ideasExpanded = signal(isIdeasRoute(this.router.url));

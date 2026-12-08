@@ -59,6 +59,37 @@ Deno.serve(async (request) => {
     } catch {
       return reply({ error: 'invalid_input' }, 400);
     }
+    if (body?.action === 'credit_summary') {
+      const operator = await user.rpc('is_platform_operator');
+      if (operator.error) throw operator.error;
+      if (operator.data === true) {
+        const { data: usage, error } = await user.rpc('listing_ai_month_usage');
+        if (error || !usage) throw new Error('KI-Verbrauch fehlt');
+        return reply({ used: usage.used, limit: null });
+      }
+
+      const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        auth: { persistSession: false },
+      });
+      // Ein eigener Arbeitsbereich reicht als Nachweis für das gemeinsame Abo-Kontingent.
+      const owner = await admin
+        .from('workspace_members')
+        .select('workspace_id')
+        .eq('user_id', actor.id)
+        .eq('role', 'owner')
+        .limit(1)
+        .maybeSingle();
+      if (owner.error) throw owner.error;
+      const { data: balance, error } = await admin.rpc('account_beta_credit_balance', {
+        p_actor: actor.id,
+        p_workspace: owner.data?.workspace_id ?? null,
+      });
+      if (error || !balance) throw new Error('KI-Guthaben fehlt');
+      return reply({
+        used: balance.personalUsed + balance.planUsed,
+        limit: betaMonthlyCredits() + balance.credits,
+      });
+    }
     if (!body || typeof body.workspaceId !== 'string' || !uuid.test(body.workspaceId))
       return reply({ error: 'invalid_input' }, 400);
     const permission = await user.rpc('marketplace_can_manage', {

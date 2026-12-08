@@ -1,5 +1,6 @@
 import { EbaySaleActivityStore } from '../../features/sales/services/ebay-sale-activity.store';
 import '@angular/compiler';
+import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { ActionStatusIndicatorComponent } from '../../shared/components/action-status-indicator/action-status-indicator.component';
 import { ActionStatusThumbnailComponent } from '../../shared/components/action-status-thumbnail/action-status-thumbnail.component';
@@ -235,6 +236,7 @@ describe('HeaderComponent', () => {
         { provide: ConfirmDialogService, useValue: { zeigeHinweis: vi.fn() } },
         { provide: ThemeService, useValue: { isDark: signal(false), toggleTheme: vi.fn() } },
         { provide: PwaService, useValue: { isOnline: signal(true) } },
+        { provide: AccountCreditUsageService, useValue: { load: vi.fn() } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: SyncStatusService, useValue: { istZentralGemeldet: vi.fn(() => false) } },
         {
@@ -253,6 +255,39 @@ describe('HeaderComponent', () => {
     await fixture.whenStable();
     return fixture;
   }
+
+  it('färbt nur den Verbrauch an den beiden Kontingentgrenzen ein', async () => {
+    const fixture = await renderHeader();
+    const load = vi.mocked(TestBed.inject(AccountCreditUsageService).load);
+    const element = fixture.nativeElement as HTMLElement;
+    const toggle = element.querySelector<HTMLButtonElement>('[aria-controls="header-user-menu"]')!;
+    const cases = [
+      { used: 499, limit: 1000, total: 'von 1.000', tone: null },
+      { used: 500, limit: 1000, total: 'von 1.000', tone: 'text-[#6e6600]' },
+      { used: 899, limit: 1000, total: 'von 1.000', tone: 'text-[#6e6600]' },
+      { used: 900, limit: 1000, total: 'von 1.000', tone: 'text-[#b42838]' },
+      { used: 1025, limit: null, total: '/ ∞', tone: null },
+    ];
+    expect(load).not.toHaveBeenCalled();
+    for (const { used, limit, total, tone } of cases) {
+      load.mockResolvedValueOnce({ used, limit });
+      toggle.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const value = element.querySelector<HTMLElement>('[data-credit-used]')!;
+      expect(value.textContent?.trim()).toBe(used.toLocaleString('de'));
+      expect(value.parentElement?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        used.toLocaleString('de') + ' ' + total,
+      );
+      expect(value.classList.contains('text-[#6e6600]')).toBe(tone === 'text-[#6e6600]');
+      expect(value.classList.contains('text-[#b42838]')).toBe(tone === 'text-[#b42838]');
+      expect(element.querySelector('[data-header-action="language"]')).not.toBeNull();
+      toggle.click();
+      fixture.detectChanges();
+    }
+    expect(load).toHaveBeenCalledTimes(cases.length);
+  });
 
   it('zeigt Fehler auch bei ausgeschalteter Aktionsübersicht am roten Badge und nur im Menü', async () => {
     restoreBindings = await prepareMarketplaceRendering([

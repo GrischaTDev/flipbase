@@ -409,6 +409,52 @@
           <div class="px-3 py-2 border-b border-fb-border">
             <p class="text-xs font-semibold text-fb-text-primary truncate">{{ auth.userName() }}</p>
             <p class="text-[11px] text-fb-text-muted truncate">{{ auth.userEmail() }}</p>
+            <div class="mt-1 flex min-h-5 items-center justify-between gap-2 text-xs">
+              <span class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
+                <svg [lucideIcon]="SparklesIcon" class="size-3 shrink-0" aria-hidden="true"></svg>
+                {{ 'COMMON.AI_CREDIT_USAGE' | translate }}
+              </span>
+              <span role="status" class="whitespace-nowrap tabular-nums text-fb-text-primary">
+                @if (creditUsage.hasValue()) {
+                  @let usage = creditUsage.value();
+                  @let used = creditNumberFormat().format(usage.used);
+                  @let limit =
+                    usage.limit === null ? '∞' : creditNumberFormat().format(usage.limit);
+                  <span class="sr-only">
+                    {{
+                      (usage.limit === null
+                        ? 'COMMON.AI_CREDIT_UNLIMITED'
+                        : 'COMMON.AI_CREDIT_USED'
+                      ) | translate: { used, limit }
+                    }}
+                  </span>
+                  @let dark = themeService.isDark();
+                  <span aria-hidden="true">
+                    <strong
+                      data-credit-used
+                      class="font-semibold"
+                      [class.text-[#6e6600]]="creditWarning() === 'warning' && !dark"
+                      [class.text-fb-primary]="creditWarning() === 'warning' && dark"
+                      [class.text-[#b42838]]="creditWarning() === 'critical' && !dark"
+                      [class.text-[#ff8e9a]]="creditWarning() === 'critical' && dark"
+                      >{{ used }}</strong
+                    >
+                    {{ usage.limit === null ? '/' : ('COMMON.AI_CREDIT_OF' | translate) }}
+                    {{ limit }}
+                  </span>
+                } @else {
+                  <span aria-hidden="true">—</span>
+                  <span class="sr-only">
+                    {{
+                      (creditUsage.isLoading()
+                        ? 'COMMON.AI_CREDIT_LOADING'
+                        : 'COMMON.AI_CREDIT_UNAVAILABLE'
+                      ) | translate
+                    }}
+                  </span>
+                }
+              </span>
+            </div>
           </div>
 
           <!-- Layout und Sprache -->

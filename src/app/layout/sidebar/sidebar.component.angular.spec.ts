@@ -415,10 +415,10 @@ describe('SidebarComponent', () => {
       expect(element.querySelectorAll('[data-sidebar-lower]')).toHaveLength(1);
       expect(lower?.querySelector('button[aria-controls="sidebar-ideas"]')).not.toBeNull();
       expect(
-        [...(lower?.querySelectorAll('[data-sidebar-divider] a') ?? [])].map((link) =>
-          link.getAttribute('href'),
+        [...(lower?.querySelectorAll('a[href="/plans"], [data-sidebar-divider] a') ?? [])].map(
+          (link) => link.getAttribute('href'),
         ),
-      ).toEqual(['/master-data', '/plans', '/settings']);
+      ).toEqual(['/plans', '/master-data', '/settings']);
       expect(lower?.querySelector('a[href="/admin"]')).toBeNull();
     },
   );
