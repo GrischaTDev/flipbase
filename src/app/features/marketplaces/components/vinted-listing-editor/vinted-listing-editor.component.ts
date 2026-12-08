@@ -444,6 +444,7 @@ export class VintedListingEditorComponent {
     source: Blob;
     workspaceId: string;
     seriesPhotos: readonly RelistBackgroundPhoto[];
+    titlePhotoKey: string | undefined;
     loadTitleReplacement?: () => Promise<Blob>;
     uploadedFiles: WeakMap<Blob, string>;
   } | null>(null);
@@ -489,13 +490,17 @@ export class VintedListingEditorComponent {
   readonly backgroundSeriesPhotos = computed(() =>
     this.images().filter((photo) => !isVintedTryonFileName(photo.fileName)),
   );
+  readonly backgroundSeriesPhotoKeys = computed(() =>
+    this.backgroundSeriesPhotos().map(({ key }) => key),
+  );
   readonly backgroundTitleReplacement = computed(() => {
     const title = this.images()[0];
     return title && title === this.backgroundSeriesPhotos()[0]
       ? this.photoBackgroundReplacements()[title.key]
       : undefined;
   });
-  readonly prepareStudioBackground = (allPhotos: boolean) => this.openBackgroundEditor(allPhotos);
+  readonly prepareStudioBackground = (targetKeys: readonly string[] | null) =>
+    this.openBackgroundEditor(targetKeys);
 
   readonly hasUnmaskedRelistPhotos = computed<boolean>(() => {
     const list = this.backgroundSeriesPhotos();
@@ -654,11 +659,12 @@ export class VintedListingEditorComponent {
     );
   }
 
-  async openBackgroundEditor(allPhotos = false) {
+  async openBackgroundEditor(targetKeys: readonly string[] | null = null) {
     const workspaceId = this.workspaceId();
     const selected = this.selectedPhoto();
-    const series = this.backgroundSeriesPhotos();
-    const photo = allPhotos && selected && !series.includes(selected) ? series[0] : selected;
+    const eligible = this.backgroundSeriesPhotos();
+    const series = targetKeys ? eligible.filter(({ key }) => targetKeys.includes(key)) : eligible;
+    const photo = targetKeys && (!selected || !series.includes(selected)) ? series[0] : selected;
     if (
       !workspaceId ||
       !photo ||
@@ -703,6 +709,7 @@ export class VintedListingEditorComponent {
           source: blob,
           workspaceId,
           seriesPhotos,
+          titlePhotoKey: eligible[0]?.key,
           loadTitleReplacement: titleId
             ? () => this.imageApi.readBackgroundReplacement(workspaceId, titleId)
             : undefined,
@@ -744,11 +751,14 @@ export class VintedListingEditorComponent {
     const total = editor.seriesPhotos.length;
     const usingExistingTitle =
       !!editor.loadTitleReplacement &&
-      photos.every((photo) => photo.key !== editor.seriesPhotos[0]?.key);
+      editor.seriesPhotos[0]?.key === editor.titlePhotoKey &&
+      photos.every((photo) => photo.key !== editor.titlePhotoKey);
     const completed = photos.length + Number(usingExistingTitle);
+    const count = `${total} ${total === 1 ? 'Foto' : 'Fotos'}`;
+    const all = total > 1 && total === this.backgroundSeriesPhotos().length ? 'alle ' : '';
     const status =
       completed === total
-        ? `KI-Hintergrund für alle ${total} Fotos übernommen.`
+        ? `KI-Hintergrund für ${all}${count} übernommen.`
         : `KI-Hintergrund für ${completed} von ${total} Fotos übernommen.`;
     await this.saveBackgroundReplacements(photos, status);
   }

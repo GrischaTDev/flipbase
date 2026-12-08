@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Gezielte Hintergrundserie im Vinted-Fotostudio
+
+Unter „Fotos auswählen“ lassen sich einzelne Artikelfotos über die Fotoleiste
+für einen KI-Hintergrund markieren. Die Credit-Anzeige zählt sofort die noch zu
+bearbeitenden Fotos. Vorschau und Reihenfolge verwenden weiterhin dieselben
+Fotos. Die Serie verarbeitet und speichert nur die markierten Artikelfotos.
+
 ## 2026-12-08 - Juna - Vorschau und Werkzeuge im Vinted-Fotostudio
 
 Die Vorschau behält ihren Kopf mit Fotozählung, Original, Vorschau und

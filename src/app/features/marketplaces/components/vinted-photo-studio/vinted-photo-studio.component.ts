@@ -115,7 +115,7 @@ export class VintedPhotoStudioComponent {
   readonly photoAdded = output<File>();
 
   protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => this.initialTab());
-  private readonly backgroundEditor = contentChild(RelistPhotoBackgroundEditorComponent);
+  protected readonly backgroundEditor = contentChild(RelistPhotoBackgroundEditorComponent);
   private readonly tryonEditor = viewChild(VintedPhotoStudioTryonComponent);
   protected readonly backgroundBusy = computed(() => this.backgroundEditor()?.busy() ?? false);
   protected readonly temporaryPreview = computed(() => {

@@ -327,8 +327,20 @@
       [selectedIndex]="selectedPhotoIndex()"
       [previewOverrides]="previewOverrides()"
       [locked]="workspaceLocked()"
+      [backgroundSelection]="
+        activeTab() === 'background' ? (backgroundEditor()?.photoSelection() ?? null) : null
+      "
+      (backgroundPhotoToggled)="backgroundEditor()?.togglePhoto($event)"
       (selected)="photoSelected.emit($event)"
       (moved)="photoMoved.emit($event)"
     />
+    @if (activeTab() === 'background' && backgroundEditor()?.photoSelection()) {
+      <p
+        class="min-h-4 px-1 text-right text-xs text-fb-text-secondary min-[56rem]:hidden"
+        aria-hidden="true"
+      >
+        {{ backgroundEditor()?.creditEstimate() }}
+      </p>
+    }
   </ng-template>
 </app-entry-page-layout>

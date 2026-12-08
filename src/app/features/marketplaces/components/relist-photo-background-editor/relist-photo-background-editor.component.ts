@@ -8,6 +8,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { LucideCheck, LucideSparkles } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -26,6 +27,7 @@ import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-ba
 import { RelistPhotoBackgroundSeries } from './relist-photo-background-series';
 import { VintedBackgroundTemplatesComponent } from './vinted-background-templates.component';
 
+type BackgroundScope = 'single' | 'selection' | 'all';
 type BackgroundSelection = RelistBackgroundStyle | 'title';
 const titleStyle = { value: 'title' as const, label: 'Vom Titelbild', description: '' };
 
@@ -53,11 +55,12 @@ export interface RelistBackgroundSource {
 })
 export class RelistPhotoBackgroundEditorComponent {
   readonly prepare =
-    input.required<(allPhotos: boolean) => Promise<RelistBackgroundSource | null>>();
+    input.required<
+      (targetKeys: readonly string[] | null) => Promise<RelistBackgroundSource | null>
+    >();
   readonly workspaceId = input<string | null>(null);
   readonly photoKey = input('');
-  readonly titlePhotoKey = input('');
-  readonly photoCount = input(0);
+  readonly seriesPhotoKeys = input<readonly string[]>([]);
   readonly excludedPhotoCount = input(0);
   readonly hasTitleReplacement = input(false);
   readonly available = input(false);
@@ -82,12 +85,28 @@ export class RelistPhotoBackgroundEditorComponent {
     generate: LucideSparkles,
     accept: LucideCheck,
   };
-  protected readonly allPhotos = signal(false);
+  protected readonly scope = signal<BackgroundScope>('single');
+  private readonly selectedKeys = signal<ReadonlySet<string> | null>(null);
+  readonly photoSelection = computed(() =>
+    this.scope() === 'selection' ? this.selectedKeys() : null,
+  );
+  protected readonly batchScope = computed(() => this.scope() !== 'single');
+  private readonly targetKeys = computed(
+    () => {
+      if (!this.batchScope()) return [];
+      const eligibleKeys = this.seriesPhotoKeys();
+      const selection = this.photoSelection();
+      return selection ? eligibleKeys.filter((key) => selection.has(key)) : eligibleKeys;
+    },
+    { equal: (a, b) => a.length === b.length && a.every((key, index) => key === b[index]) },
+  );
+  private readonly photoCount = computed(() => this.targetKeys().length);
+  private readonly titlePhotoKey = computed(() => this.seriesPhotoKeys()[0]);
   protected readonly style = signal<BackgroundSelection>('natural');
   protected readonly pattern = signal(noRelistBackgroundPattern.value);
   protected readonly description = signal('');
   protected readonly styles = computed(() =>
-    this.allPhotos() && this.hasTitleReplacement()
+    this.batchScope() && this.hasTitleReplacement()
       ? [titleStyle, ...relistBackgroundStyles]
       : relistBackgroundStyles,
   );
@@ -113,7 +132,7 @@ export class RelistPhotoBackgroundEditorComponent {
   });
   private readonly selectedResult = computed(() => {
     const key = this.photoKey();
-    if (this.allPhotos()) return this.series.results().find((result) => result.key === key);
+    if (this.batchScope()) return this.series.results().find((result) => result.key === key);
     const single = this.singleResult();
     return single?.key === key ? single : undefined;
   });
@@ -122,31 +141,30 @@ export class RelistPhotoBackgroundEditorComponent {
   readonly busy = computed(() => this.phase() !== null || this.accepting());
   protected readonly error = signal('');
   protected readonly failures = computed(() =>
-    this.allPhotos() ? [...this.series.failures()].map(([key, value]) => ({ key, ...value })) : [],
+    this.batchScope() ? [...this.series.failures()].map(([key, value]) => ({ key, ...value })) : [],
   );
   protected readonly displayError = computed(
-    () => this.acceptError() || this.error() || (this.allPhotos() ? this.series.failure() : ''),
+    () => this.acceptError() || this.error() || (this.batchScope() ? this.series.failure() : ''),
   );
   protected readonly status = computed(() => {
     if (this.accepting()) return 'Hintergrund wird übernommen …';
     if (this.phase() === 'loading') return 'Original wird geladen …';
-    if (this.allPhotos() && this.busy()) return this.series.progress();
+    if (this.batchScope() && this.busy()) return this.series.progress();
     if (this.phase() === 'extracting') return 'Artikel wird erkannt …';
     if (this.phase() === 'generating') return 'Hintergrund wird erstellt …';
     if (this.savedStatus()) return this.savedStatus();
-    if (this.allPhotos() && this.series.results().length) {
+    if (this.batchScope() && this.series.results().length) {
       return `${this.series.results().length} von ${this.photoCount()} Hintergründen erstellt`;
     }
     return this.selectedResult() ? 'Hintergrund erstellt' : '';
   });
   private readonly seriesReplacements = computed(() => {
     const results = this.series.results();
-    const reusedTitle =
-      this.style() === 'title' ? this.prepared()?.seriesPhotos[0]?.key : undefined;
+    const reusedTitle = this.style() === 'title' ? this.titlePhotoKey() : undefined;
     return results.filter((result) => result.key !== reusedTitle);
   });
   protected readonly readyToAccept = computed(() =>
-    this.allPhotos()
+    this.batchScope()
       ? this.photoCount() > 0 && this.series.results().length === this.photoCount()
       : !!this.selectedResult(),
   );
@@ -154,18 +172,22 @@ export class RelistPhotoBackgroundEditorComponent {
     this.failures().length && !this.readyToAccept() ? this.seriesReplacements().length : 0,
   );
   private readonly pendingPhotoCount = computed(() => {
-    if (!this.allPhotos()) return this.photoKey() && !this.selectedResult() ? 1 : 0;
+    if (!this.batchScope()) return this.photoKey() && !this.selectedResult() ? 1 : 0;
     const completed = this.series.results().length;
     const reusesTitle =
       completed === 0 &&
-      (this.style() === 'title' || this.reusableTitlePreview(this.titlePhotoKey()));
+      (this.style() === 'title'
+        ? this.targetKeys()[0] === this.titlePhotoKey()
+        : this.reusableTitlePreview(this.targetKeys()[0]));
     return Math.max(0, this.photoCount() - completed - (reusesTitle ? 1 : 0));
   });
-  protected readonly creditEstimate = computed(() => {
+  readonly creditEstimate = computed(() => {
     const count = this.pendingPhotoCount();
     return count
       ? `Bis zu ${count * automaticBackgroundCreditsPerPhoto} Credits · ${count} ${count === 1 ? 'Foto' : 'Fotos'}`
-      : '';
+      : this.scope() === 'selection' && !this.readyToAccept()
+        ? '0 Credits · 0 Fotos'
+        : '';
   });
   protected readonly canGenerate = computed(
     () =>
@@ -186,21 +208,45 @@ export class RelistPhotoBackgroundEditorComponent {
       if (url) onCleanup(() => URL.revokeObjectURL(url));
     });
     effect(() => {
+      this.targetKeys();
+      untracked(() => this.clearSeries());
+    });
+    effect(() => {
+      if (this.style() === 'title' && !this.hasTitleReplacement()) this.selectStyle('natural');
+    });
+    effect(() => {
       if (this.savedStatus()) this.clearPreviews();
     });
   }
 
-  protected selectScope(all: boolean): void {
-    if (all === this.allPhotos() || this.busy()) return;
-    this.allPhotos.set(all);
-    this.series.clear();
-    this.prepared.set(null);
+  protected selectScope(scope: BackgroundScope): void {
+    if (scope === this.scope() || this.busy()) return;
+    if (scope === 'selection' && !this.selectedKeys()) {
+      const key = this.photoKey();
+      this.selectedKeys.set(new Set(this.seriesPhotoKeys().includes(key) ? [key] : []));
+    }
+    this.scope.set(scope);
+    this.clearSeries();
     this.resetFeedback();
-    if (all && this.hasTitleReplacement() && !this.styleChosen && !this.singleResult()) {
+    if (
+      scope !== 'single' &&
+      this.hasTitleReplacement() &&
+      !this.styleChosen &&
+      !this.singleResult()
+    ) {
       this.style.set('title');
-    } else if (!all && this.style() === 'title') {
+    } else if (scope === 'single' && this.style() === 'title') {
       this.style.set('natural');
     }
+  }
+
+  togglePhoto(key: string): void {
+    const selection = this.photoSelection();
+    if (!selection || this.busy() || this.locked() || !this.seriesPhotoKeys().includes(key)) return;
+    const selected = new Set(selection);
+    if (!selected.delete(key)) selected.add(key);
+    this.selectedKeys.set(selected);
+    this.resetFeedback();
   }
 
   protected selectStyle(value: BackgroundSelection | null): void {
@@ -247,18 +293,18 @@ export class RelistPhotoBackgroundEditorComponent {
   protected async generate(onlyKey?: string): Promise<void> {
     if (!this.canGenerate()) return;
     const controller = new AbortController();
-    const all = this.allPhotos();
+    const targetKeys = this.batchScope() ? this.targetKeys() : null;
     const key = this.photoKey();
     const background = this.background();
     this.generation = controller;
     this.resetFeedback();
     this.phase.set('loading');
     try {
-      const source = (all && this.prepared()) || (await this.prepare()(all));
+      const source = (targetKeys && this.prepared()) || (await this.prepare()(targetKeys));
       if (!source || controller.signal.aborted) return;
       this.prepared.set(source);
       this.phase.set('extracting');
-      if (all) {
+      if (targetKeys) {
         const titlePreview = this.reusableTitlePreview(source.seriesPhotos[0]?.key);
         if (titlePreview && !this.series.results().length) this.series.setTitle(titlePreview);
         await this.series.generate(
@@ -267,7 +313,9 @@ export class RelistPhotoBackgroundEditorComponent {
           background,
           this.editor,
           controller.signal,
-          this.style() === 'title' ? source.loadTitleReplacement : undefined,
+          this.style() === 'title' && source.loadTitleReplacement
+            ? { key: this.titlePhotoKey(), load: source.loadTitleReplacement }
+            : undefined,
           onlyKey,
         );
         return;
@@ -298,7 +346,7 @@ export class RelistPhotoBackgroundEditorComponent {
 
   protected accept(): void {
     if (this.busy() || this.locked()) return;
-    if (this.allPhotos()) {
+    if (this.batchScope()) {
       const replacements = this.seriesReplacements();
       if (replacements.length) this.seriesAccepted.emit(replacements);
     } else {
@@ -322,10 +370,14 @@ export class RelistPhotoBackgroundEditorComponent {
       : null;
   }
 
-  private clearPreviews(): void {
+  private clearSeries(): void {
     this.series.clear();
-    this.singleResult.set(null);
     this.prepared.set(null);
+  }
+
+  private clearPreviews(): void {
+    this.singleResult.set(null);
+    this.clearSeries();
   }
 
   private resetFeedback(): void {
