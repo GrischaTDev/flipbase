@@ -21,10 +21,6 @@
     [canAdjustPhotoTarget]="canAdjustPhotoTarget()"
     [canResetPhotoEdits]="canResetPhotoEdits()"
     [busy]="saving() || preparingPhotos() || !!croppingPhotoFile()"
-    [loadingBackgroundPhoto]="loadingBackgroundPhoto()"
-    [backgroundEditorOpen]="!!backgroundEditor()"
-    [backgroundPhotoStatus]="backgroundPhotoStatus()"
-    [backgroundPhotoError]="backgroundPhotoError()"
     [calmingBackground]="calmingBackground()"
     [backgroundCalmError]="backgroundCalmError()"
     [loadingCropPhoto]="loadingCropPhoto()"
@@ -46,7 +42,6 @@
     (rotate90)="rotateSelectedPhoto90()"
     (flipX)="togglePhotoFlipX()"
     (cropRequested)="openSelectedPhotoCropper()"
-    (backgroundEditorRequested)="openBackgroundEditor()"
     (backgroundReplacementRemoved)="removeBackgroundReplacement()"
     (backgroundCalmRequested)="calmSelectedPhotoBackground($event)"
     (backgroundCalmSliderChange)="onBackgroundCalmSlider($event)"
@@ -55,24 +50,24 @@
     (backgroundCalmRemoved)="removeBackgroundCalm()"
     (photoAdded)="addStudioPhoto($event)"
   >
-    @if (backgroundEditor(); as editor) {
-      <app-relist-photo-background-editor
-        studio-background-editor
-        [source]="editor.source"
-        [photoKey]="editor.photo.key"
-        [seriesPhotos]="editor.seriesPhotos"
-        [excludedPhotoCount]="images().length - editor.seriesPhotos.length"
-        [loadTitleReplacement]="editor.loadTitleReplacement"
-        [photoLabel]="editor.photoLabel"
-        [workspaceId]="editor.workspaceId"
-        [accepting]="savingBackgroundPhoto()"
-        [acceptError]="backgroundPhotoError()"
-        (accepted)="acceptBackgroundReplacement($event)"
-        (seriesAccepted)="acceptBackgroundSeries($event)"
-        (previewDiscarded)="backgroundPhotoError.set(null)"
-        (dismissed)="closeBackgroundEditor()"
-      />
-    }
+    <app-relist-photo-background-editor
+      studio-background-editor
+      [prepare]="prepareStudioBackground"
+      [workspaceId]="workspaceId()"
+      [photoKey]="selectedPhoto()?.key ?? ''"
+      [titlePhotoKey]="backgroundSeriesPhotos()[0]?.key ?? ''"
+      [photoCount]="backgroundSeriesPhotos().length"
+      [excludedPhotoCount]="images().length - backgroundSeriesPhotos().length"
+      [hasTitleReplacement]="!!backgroundTitleReplacement()"
+      [available]="!!workspaceId()"
+      [locked]="saving() || preparingPhotos() || calmingBackground()"
+      [accepting]="savingBackgroundPhoto()"
+      [acceptError]="backgroundPhotoError()"
+      [savedStatus]="backgroundPhotoStatus()"
+      (accepted)="acceptStudioBackground($event)"
+      (seriesAccepted)="acceptBackgroundSeries($event)"
+      (previewDiscarded)="backgroundPhotoError.set(null); backgroundPhotoStatus.set('')"
+    />
     @if (croppingPhotoFile(); as cropFile) {
       <app-image-cropper-modal
         studio-crop-editor

@@ -18,7 +18,6 @@ import {
   LucideUpload,
 } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
@@ -43,7 +42,7 @@ import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.servi
 
 @Component({
   selector: 'app-vinted-photo-studio-tryon',
-  imports: [ButtonComponent, CardComponent, CustomSelectComponent, TextFieldComponent],
+  imports: [ButtonComponent, CustomSelectComponent, TextFieldComponent],
   templateUrl: './vinted-photo-studio-tryon.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 space-y-4' },

@@ -39,6 +39,9 @@ import { VintedListingImageService } from '../../services/vinted-listing-image.s
 })
 export class VintedListingPhotoPreviewComponent {
   readonly compact = input(false);
+  readonly studioLayout = input(false);
+  readonly temporaryPreview = input<string | null>(null);
+  readonly temporaryPreviewLabel = input<string | null>(null);
   readonly showPhotoNavigation = input(true);
   readonly image = input<ListingImageDraft | null>(null);
   readonly images = input<readonly ListingImageDraft[]>([]);
@@ -52,6 +55,7 @@ export class VintedListingPhotoPreviewComponent {
   private readonly maskService = inject(VintedPhotoBackgroundMaskService);
   private readonly listingImages = inject(VintedListingImageService);
   readonly preview = signal<string | null>(null);
+  protected readonly visiblePreview = computed(() => this.temporaryPreview() ?? this.preview());
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
   readonly loadingIndicator = signal(false);
@@ -78,6 +82,7 @@ export class VintedListingPhotoPreviewComponent {
   });
 
   readonly hasActiveModification = computed(() => {
+    if (this.temporaryPreview()) return true;
     const current = this.activeImage();
     if (!current) return false;
     return !isNeutralVintedListingPhotoOptions(this.options(), current.key);
@@ -108,6 +113,12 @@ export class VintedListingPhotoPreviewComponent {
     effect(() => {
       if (!this.hasActiveModification() && this.viewMode() === 'compare') {
         untracked(() => this.viewMode.set('edited'));
+      }
+    });
+    effect(() => {
+      if (this.temporaryPreview()) {
+        this.viewMode.set('edited');
+        this.zoom100.set(false);
       }
     });
     effect(() => {

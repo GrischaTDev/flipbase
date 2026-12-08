@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
-import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import type { RelistBackgroundReplacement } from '../../models/relist-photo-background-style';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
 import { RelistPhotoBackgroundEditorComponent } from './relist-photo-background-editor.component';
@@ -12,10 +11,6 @@ beforeAll(async () => {
     {
       type: RelistPhotoBackgroundEditorComponent,
       path: 'src/app/features/marketplaces/components/relist-photo-background-editor/relist-photo-background-editor.component.ts',
-    },
-    {
-      type: LoadingIndicatorComponent,
-      path: 'src/app/shared/components/loading-indicator/loading-indicator.component.ts',
     },
   ]);
 });
@@ -51,12 +46,18 @@ function openEditor() {
     label: index ? `Foto ${index + 1}` : 'Titelbild',
     loadOriginal: async () => original,
   }));
-  fixture.componentRef.setInput('source', originals[0]);
-  fixture.componentRef.setInput('photoLabel', 'Titelbild');
+  const prepare = vi.fn(async () => ({
+    source: originals[0]!,
+    workspaceId: 'workspace',
+    seriesPhotos: photos,
+    loadTitleReplacement: loadTitle,
+  }));
+  fixture.componentRef.setInput('prepare', prepare);
   fixture.componentRef.setInput('photoKey', '0');
-  fixture.componentRef.setInput('workspaceId', 'workspace');
-  fixture.componentRef.setInput('seriesPhotos', photos);
-  fixture.componentRef.setInput('loadTitleReplacement', loadTitle);
+  fixture.componentRef.setInput('titlePhotoKey', '0');
+  fixture.componentRef.setInput('photoCount', photos.length);
+  fixture.componentRef.setInput('hasTitleReplacement', true);
+  fixture.componentRef.setInput('available', true);
   const accepted = vi.fn<(photos: readonly RelistBackgroundReplacement[]) => void>();
   fixture.componentInstance.seriesAccepted.subscribe(accepted);
   fixture.detectChanges();
@@ -71,25 +72,51 @@ function openEditor() {
     await fixture.whenStable();
     fixture.detectChanges();
   };
-  return { ui, click, fixture, originals, loadTitle, titleReplacement, generate, accepted };
+  return {
+    creditEstimate: () =>
+      ui.querySelector('#vinted-studio-background-credit-estimate')?.textContent?.trim(),
+    ui,
+    click,
+    fixture,
+    originals,
+    loadTitle,
+    titleReplacement,
+    generate,
+    accepted,
+    prepare,
+  };
 }
 
 it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich die neu erstellten Details', async () => {
-  const { ui, click, originals, loadTitle, titleReplacement, generate, accepted } = openEditor();
+  const {
+    ui,
+    click,
+    originals,
+    loadTitle,
+    titleReplacement,
+    generate,
+    accepted,
+    prepare,
+    creditEstimate,
+  } = openEditor();
   const detail = new Blob(['edited-detail']);
   generate.mockRejectedValueOnce(new Error('Zuordnung unsicher.')).mockResolvedValueOnce(detail);
+  expect(creditEstimate()).toBe('Bis zu 50 Credits · 1 Foto');
   await click('Alle Artikelfotos');
+  expect(creditEstimate()).toBe('Bis zu 100 Credits · 2 Fotos');
   expect(ui.textContent).toContain('Vom Titelbild');
+  expect(prepare).not.toHaveBeenCalled();
   expect(loadTitle).not.toHaveBeenCalled();
-  await click('Erstellen');
+  await click('Hintergrund erstellen');
   expect(loadTitle).toHaveBeenCalledOnce();
   expect(generate.mock.calls.map((call) => [call[1], call[5]])).toEqual([
     [originals[1], titleReplacement],
     [originals[2], titleReplacement],
   ]);
   expect(ui.querySelector('[role="alert"]')?.textContent).toContain('Foto 2: Zuordnung unsicher.');
+  expect(creditEstimate()).toBe('Bis zu 50 Credits · 1 Foto');
   expect(accepted).not.toHaveBeenCalled();
-  await click('1 fertiges Foto übernehmen');
+  await click('Hintergrund übernehmen');
   expect(accepted).toHaveBeenCalledExactlyOnceWith([
     { key: '2', source: originals[2], file: detail },
   ]);
@@ -97,13 +124,15 @@ it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich di
 
 it('behält eine vor dem Umfangwechsel eingegebene Beschreibung bei und erstellt dafür ein neues Titelbild', async () => {
   const { ui, click, fixture, originals, loadTitle, generate } = openEditor();
+  fixture.componentInstance['selectStyle']('custom');
+  fixture.detectChanges();
   const field = ui.querySelector('textarea')!;
   field.value = 'Mattgrüne Studiofläche';
   field.dispatchEvent(new Event('input'));
   fixture.detectChanges();
   await click('Alle Artikelfotos');
   generate.mockResolvedValue(new Blob(['result']));
-  await click('Erstellen');
+  await click('Hintergrund erstellen');
   expect(loadTitle).not.toHaveBeenCalled();
   expect(generate.mock.calls[0]![1]).toBe(originals[0]);
   expect(generate.mock.calls[0]![2]).toBe(field.value);
@@ -111,18 +140,18 @@ it('behält eine vor dem Umfangwechsel eingegebene Beschreibung bei und erstellt
 });
 
 it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie zusammen mit den Detailfotos', async () => {
-  const { click, fixture, originals, loadTitle, generate, accepted } = openEditor();
+  const { click, fixture, originals, loadTitle, generate, accepted, creditEstimate } = openEditor();
   const previews = originals.map((_, index) => new Blob([`preview-${index}`]));
   for (const preview of previews) generate.mockResolvedValueOnce(preview);
-  // JSDOM dekodiert das Originalfoto hinter der Blob-URL nicht.
-  fixture.componentInstance['sourceReady'].set(true);
   fixture.detectChanges();
 
-  await click('Erstellen');
+  await click('Hintergrund erstellen');
   expect(generate).toHaveBeenCalledOnce();
   expect(generate.mock.calls[0]![1]).toBe(originals[0]);
   await click('Alle Artikelfotos');
-  await click('Erstellen');
+  expect(creditEstimate()).toBe('Bis zu 100 Credits · 2 Fotos');
+  await click('Hintergrund erstellen');
+  expect(creditEstimate()).toBe('');
   expect(loadTitle).not.toHaveBeenCalled();
   expect(generate).toHaveBeenCalledTimes(3);
   for (const index of [1, 2]) {
@@ -131,7 +160,7 @@ it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie z
   }
 
   expect(accepted).not.toHaveBeenCalled();
-  await click('Übernehmen');
+  await click('Hintergrund übernehmen');
   expect(accepted).toHaveBeenCalledOnce();
   const saved = accepted.mock.calls[0]![0];
   expect(saved.map((photo) => photo.key)).toEqual(['0', '1', '2']);
@@ -145,7 +174,7 @@ it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async (
     .mockRejectedValueOnce(new Error('Zuordnung unsicher.'))
     .mockResolvedValueOnce(new Blob(['fertig']));
   await click('Alle Artikelfotos');
-  await click('Erstellen');
+  await click('Hintergrund erstellen');
   await click('Foto 3 wiederholen');
   expect(generate.mock.calls.map((call) => call[1])).toEqual([
     originals[1],
@@ -156,33 +185,29 @@ it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async (
   expect(ui.querySelector('[role="alert"]')?.textContent).not.toContain('Foto 3');
 });
 
-it('zeigt den Fortschritt zentriert über dem ausgegrauten Bildbereich', async () => {
-  const { ui, fixture, generate } = openEditor();
+it('reserviert den Statusbereich und lädt das Original erst beim Erstellen', async () => {
+  const { ui, fixture, generate, prepare } = openEditor();
   let finish!: (file: Blob) => void;
-  generate.mockReturnValueOnce(
-    new Promise<Blob>((resolve) => {
+  generate.mockImplementationOnce((_workspace, _source, _description, _signal, onGenerating) => {
+    onGenerating();
+    return new Promise<Blob>((resolve) => {
       finish = resolve;
-    }),
-  );
-  fixture.componentInstance['sourceReady'].set(true);
-  fixture.detectChanges();
-
+    });
+  });
+  const status = ui.querySelector('[role="status"]');
+  expect(status).not.toBeNull();
+  expect(prepare).not.toHaveBeenCalled();
   const createButton = [...ui.querySelectorAll('button')].find(
-    (node) => (node.getAttribute('aria-label') || node.textContent?.trim()) === 'Erstellen',
-  );
-  createButton!.click();
+    (node) => node.textContent?.trim() === 'Hintergrund erstellen',
+  )!;
+  createButton.click();
+  await Promise.resolve();
   fixture.detectChanges();
-
-  const overlay = ui.querySelector('[data-background-progress-overlay]');
-  expect(overlay).not.toBeNull();
-  expect(overlay?.querySelector('[role="status"]')?.textContent?.trim()).toBe(
-    'Artikel wird erkannt …',
-  );
-  expect(ui.querySelector('[aria-label="Bildausschnitt"]')?.className).toContain('grayscale');
-
+  expect(status?.textContent?.trim()).toBe('Hintergrund wird erstellt …');
+  expect(createButton.disabled).toBe(true);
   finish(new Blob(['fertig']));
   await fixture.whenStable();
   fixture.detectChanges();
-
-  expect(ui.querySelector('[data-background-progress-overlay]')).toBeNull();
+  expect(ui.querySelector('[role="status"]')).toBe(status);
+  expect(status?.textContent?.trim()).toBe('Hintergrund erstellt');
 });

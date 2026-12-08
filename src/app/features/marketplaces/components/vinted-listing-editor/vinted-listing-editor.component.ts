@@ -486,9 +486,16 @@ export class VintedListingEditorComponent {
     return this.photoBackgroundCalm()[current.key] ?? null;
   });
 
-  private readonly backgroundSeriesPhotos = computed(() =>
+  readonly backgroundSeriesPhotos = computed(() =>
     this.images().filter((photo) => !isVintedTryonFileName(photo.fileName)),
   );
+  readonly backgroundTitleReplacement = computed(() => {
+    const title = this.images()[0];
+    return title && title === this.backgroundSeriesPhotos()[0]
+      ? this.photoBackgroundReplacements()[title.key]
+      : undefined;
+  });
+  readonly prepareStudioBackground = (allPhotos: boolean) => this.openBackgroundEditor(allPhotos);
 
   readonly hasUnmaskedRelistPhotos = computed<boolean>(() => {
     const list = this.backgroundSeriesPhotos();
@@ -545,7 +552,7 @@ export class VintedListingEditorComponent {
       !photos[to] ||
       this.saving() ||
       this.preparingPhotos() ||
-      this.backgroundEditor() ||
+      this.savingBackgroundPhoto() ||
       this.loadingBackgroundPhoto() ||
       this.croppingPhotoFile() ||
       this.loadingCropPhoto()
@@ -635,8 +642,7 @@ export class VintedListingEditorComponent {
   closePhotoStudio(): void {
     if (this.savingBackgroundPhoto() || this.loadingBackgroundPhoto() || this.loadingCropPhoto())
       return;
-    this.backgroundEditor.set(null);
-    this.backgroundPhotoError.set(null);
+    this.closeBackgroundEditor();
     this.croppingPhotoKey.set(null);
     this.croppingPhotoFile.set(null);
     this.cropPhotoError.set(null);
@@ -648,9 +654,11 @@ export class VintedListingEditorComponent {
     );
   }
 
-  async openBackgroundEditor(): Promise<void> {
+  async openBackgroundEditor(allPhotos = false) {
     const workspaceId = this.workspaceId();
-    const photo = this.selectedPhoto();
+    const selected = this.selectedPhoto();
+    const series = this.backgroundSeriesPhotos();
+    const photo = allPhotos && selected && !series.includes(selected) ? series[0] : selected;
     if (
       !workspaceId ||
       !photo ||
@@ -658,13 +666,12 @@ export class VintedListingEditorComponent {
       this.preparingPhotos() ||
       this.calmingBackground() ||
       this.loadingBackgroundPhoto() ||
-      this.backgroundEditor()
+      this.savingBackgroundPhoto()
     )
-      return;
+      return null;
     const generation = this.generation;
     const context = this.loadedContext;
     const photos = this.images();
-    const series = this.backgroundSeriesPhotos();
     const scope = this.photoScope();
     const readOriginal = (image: ListingImageDraft) =>
       this.photoSources.read(
@@ -679,10 +686,8 @@ export class VintedListingEditorComponent {
     this.loadingBackgroundPhoto.set(true);
     try {
       const blob = await readOriginal(photo);
-      if (this.current(generation, context) && this.selectedPhoto() === photo) {
-        const title = photos[0];
-        const titleId =
-          title && title === series[0] ? this.photoBackgroundReplacements()[title.key] : undefined;
+      if (this.current(generation, context) && this.selectedPhoto() === selected) {
+        const titleId = this.backgroundTitleReplacement();
         const photoLabel = (image: ListingImageDraft) => {
           const index = photos.indexOf(image);
           return index === 0 ? 'Titelbild' : `Foto ${index + 1}`;
@@ -703,24 +708,34 @@ export class VintedListingEditorComponent {
             : undefined,
           uploadedFiles: new WeakMap(),
         });
+        return this.backgroundEditor();
       }
     } catch (error) {
-      if (this.current(generation, context) && this.selectedPhoto() === photo)
+      if (this.current(generation, context) && this.selectedPhoto() === selected)
         this.backgroundPhotoError.set(
           error instanceof Error ? error.message : 'Das Originalfoto konnte nicht geladen werden.',
         );
     } finally {
       if (this.current(generation, context)) this.loadingBackgroundPhoto.set(false);
     }
+    return null;
   }
 
   async acceptBackgroundReplacement(photo: Blob): Promise<void> {
     const editor = this.backgroundEditor();
     if (!editor) return;
-    await this.saveBackgroundReplacements(
-      [{ key: editor.photo.key, source: editor.source, file: photo }],
-      `KI-Hintergrund für ${editor.photoLabel} übernommen.`,
-    );
+    await this.acceptStudioBackground({
+      key: editor.photo.key,
+      source: editor.source,
+      file: photo,
+    });
+  }
+
+  async acceptStudioBackground(photo: RelistBackgroundReplacement): Promise<void> {
+    const index = this.images().findIndex(({ key }) => key === photo.key);
+    if (index < 0) return;
+    const label = index ? `Foto ${index + 1}` : 'Titelbild';
+    await this.saveBackgroundReplacements([photo], `KI-Hintergrund für ${label} übernommen.`);
   }
 
   async acceptBackgroundSeries(photos: readonly RelistBackgroundReplacement[]): Promise<void> {
@@ -774,7 +789,6 @@ export class VintedListingEditorComponent {
       this.photoBackgroundReplacements.update((map) => ({ ...map, ...replacements }));
       this.backgroundEditor.set(null);
       this.backgroundPhotoStatus.set(status);
-      this.focusBackgroundEditorOpener();
       this.markChanged();
     } catch (error) {
       if (active())
@@ -792,7 +806,6 @@ export class VintedListingEditorComponent {
     if (this.savingBackgroundPhoto()) return;
     this.backgroundEditor.set(null);
     this.backgroundPhotoError.set(null);
-    this.focusBackgroundEditorOpener();
   }
 
   removeBackgroundReplacement(): void {
@@ -800,16 +813,7 @@ export class VintedListingEditorComponent {
     if (!photo || !this.photoBackgroundReplacements()[photo.key] || this.saving()) return;
     this.clearBackgroundReplacement(photo.key);
     this.backgroundPhotoStatus.set('KI-Hintergrund entfernt.');
-    this.focusBackgroundEditorOpener();
     this.markChanged();
-  }
-
-  private focusBackgroundEditorOpener(): void {
-    setTimeout(() =>
-      this.host?.nativeElement
-        .querySelector<HTMLElement>('[data-relist-background-opener] button')
-        ?.focus(),
-    );
   }
 
   private clearBackgroundReplacement(photoKey: string): void {

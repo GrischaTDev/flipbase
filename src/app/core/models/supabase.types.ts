@@ -10124,6 +10124,44 @@ export type Database = {
           },
         ]
       }
+      vinted_photo_background_templates: {
+        Row: {
+          created_at: string
+          description: string
+          id: number
+          name: string
+          pattern: string
+          style: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: never
+          name: string
+          pattern?: string
+          style: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: never
+          name?: string
+          pattern?: string
+          style?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_photo_background_templates_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vinted_sale_draft_sources: {
         Row: {
           amount: number | null

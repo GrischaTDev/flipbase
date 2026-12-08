@@ -1,6 +1,13 @@
 @if (activeImage(); as photo) {
-  <figure class="flex flex-col gap-3" [attr.aria-busy]="loading() ? 'true' : null">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <figure
+    class="flex min-w-0 flex-col gap-3"
+    [class]="studioLayout() ? 'min-[56rem]:grid min-[56rem]:grid-cols-[5.75rem_minmax(0,1fr)]' : ''"
+    [attr.aria-busy]="loading() ? 'true' : null"
+  >
+    <div
+      class="flex flex-wrap items-center justify-between gap-2"
+      [class]="studioLayout() ? 'border-b border-fb-line pb-3 min-[56rem]:col-span-2' : ''"
+    >
       <figcaption class="flex items-center gap-2 text-sm font-semibold text-fb-text-primary">
         <span>Vorschau</span>
         @if (photoList().length > 1) {
@@ -11,51 +18,77 @@
         <span
           class="text-xs font-medium text-fb-text-secondary"
           [class.invisible]="!hasCustomOverride(photo)"
+          [class.hidden]="studioLayout() && !hasCustomOverride(photo)"
           >· Einzelfoto angepasst</span
         >
       </figcaption>
       @if (!compact()) {
         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Vorschaumodus">
+          @if (studioLayout()) {
+            <app-button
+              size="slim"
+              variant="segment"
+              [ariaPressed]="viewMode() === 'original'"
+              (clicked)="setViewMode('original')"
+              >Original</app-button
+            >
+          }
           <app-button
             size="slim"
-            [variant]="viewMode() === 'edited' ? 'primary' : 'secondary'"
+            [variant]="
+              studioLayout() ? 'segment' : viewMode() === 'edited' ? 'primary' : 'secondary'
+            "
+            [ariaPressed]="studioLayout() ? viewMode() === 'edited' : null"
             (clicked)="setViewMode('edited')"
-            >Bearbeitet</app-button
+            >{{ studioLayout() ? 'Vorschau' : 'Bearbeitet' }}</app-button
           >
+          @if (!studioLayout()) {
+            <app-button
+              size="slim"
+              [variant]="viewMode() === 'original' ? 'primary' : 'secondary'"
+              (clicked)="setViewMode('original')"
+              >Original</app-button
+            >
+          }
           <app-button
             size="slim"
-            [variant]="viewMode() === 'original' ? 'primary' : 'secondary'"
-            (clicked)="setViewMode('original')"
-            >Original</app-button
-          >
-          <app-button
-            size="slim"
-            [class.invisible]="!hasActiveModification()"
+            [class.invisible]="!studioLayout() && !hasActiveModification()"
             [disabled]="!hasActiveModification()"
-            [variant]="viewMode() === 'compare' ? 'primary' : 'secondary'"
+            [variant]="
+              studioLayout() ? 'segment' : viewMode() === 'compare' ? 'primary' : 'secondary'
+            "
+            [ariaPressed]="studioLayout() ? viewMode() === 'compare' : null"
             (clicked)="setViewMode('compare')"
             >Vergleich</app-button
           >
-          <app-button
-            size="slim"
-            [variant]="zoom100() ? 'primary' : 'secondary'"
-            (clicked)="toggleZoom()"
-            >{{ zoom100() ? 'Einpassen' : '100 %' }}</app-button
-          >
+          @if (!studioLayout()) {
+            <app-button
+              size="slim"
+              [variant]="zoom100() ? 'primary' : 'secondary'"
+              (clicked)="toggleZoom()"
+              >{{ zoom100() ? 'Einpassen' : '100 %' }}</app-button
+            >
+          }
         </div>
       }
     </div>
+
+    @if (studioLayout()) {
+      <ng-content select="[photo-preview-order]" />
+    }
 
     <div
       [class]="
         compact()
           ? 'flex items-center justify-center overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle p-3'
-          : zoom100()
-            ? 'relative flex h-[300px] sm:h-[400px] lg:h-[min(64dvh,640px)] w-full items-start justify-center overflow-auto rounded-xl border border-fb-border-subtle bg-fb-subtle p-4'
-            : 'relative flex h-[300px] sm:h-[400px] lg:h-[min(64dvh,640px)] w-full items-center justify-center overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-subtle p-4'
+          : studioLayout()
+            ? 'relative flex h-[min(46dvh,24rem)] min-h-52 w-full items-center justify-center overflow-hidden rounded-lg bg-fb-subtle p-3 min-[56rem]:col-start-2 min-[56rem]:row-start-2 min-[56rem]:h-[min(60dvh,36rem)]'
+            : zoom100()
+              ? 'relative flex h-[300px] sm:h-[400px] lg:h-[min(64dvh,640px)] w-full items-start justify-center overflow-auto rounded-xl border border-fb-border-subtle bg-fb-subtle p-4'
+              : 'relative flex h-[300px] sm:h-[400px] lg:h-[min(64dvh,640px)] w-full items-center justify-center overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-subtle p-4'
       "
     >
-      @if (preview(); as url) {
+      @if (visiblePreview(); as url) {
         @if (viewMode() === 'compare' && !compact() && !zoom100()) {
           <div class="relative flex max-w-full items-center justify-center">
             <div
@@ -65,15 +98,25 @@
             ></div>
             <img
               [src]="url"
-              [alt]="'Vorschau für ' + photo.fileName"
-              class="relative block max-h-[268px] max-w-full object-contain sm:max-h-[368px] lg:max-h-[calc(min(64dvh,640px)-2rem)]"
+              [alt]="
+                (temporaryPreview() && temporaryPreviewLabel()) || 'Vorschau für ' + photo.fileName
+              "
+              class="relative block max-w-full object-contain"
+              [class]="
+                studioLayout()
+                  ? 'max-h-[calc(min(46dvh,24rem)-1.5rem)] min-[56rem]:max-h-[calc(min(60dvh,36rem)-1.5rem)]'
+                  : 'max-h-[268px] sm:max-h-[368px] lg:max-h-[calc(min(64dvh,640px)-2rem)]'
+              "
               [style.clip-path]="'inset(0 ' + (100 - compareSplit()) + '% 0 0)'"
             />
           </div>
         } @else {
           <img
             [src]="viewMode() === 'original' ? originalUrl(photo) : url"
-            [alt]="'Vorschau für ' + photo.fileName"
+            [alt]="
+              (viewMode() !== 'original' && temporaryPreview() && temporaryPreviewLabel()) ||
+              'Vorschau für ' + photo.fileName
+            "
             [class]="
               compact()
                 ? 'max-h-28 max-w-full object-contain'
@@ -97,8 +140,12 @@
       }
     </div>
 
-    @if (viewMode() === 'compare' && !compact() && !zoom100() && preview()) {
-      <div class="flex items-center gap-3" (wheel)="onCompareSliderWheel($event)">
+    @if (viewMode() === 'compare' && !compact() && !zoom100() && visiblePreview()) {
+      <div
+        class="flex items-center gap-3"
+        [class]="studioLayout() ? 'min-[56rem]:col-start-2' : ''"
+        (wheel)="onCompareSliderWheel($event)"
+      >
         <label
           for="vinted-relist-compare-slider"
           class="shrink-0 text-xs font-medium text-fb-text-secondary"
