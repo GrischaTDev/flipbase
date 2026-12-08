@@ -7,6 +7,10 @@ für einen KI-Hintergrund markieren. Die Credit-Anzeige zählt sofort die noch z
 bearbeitenden Fotos. Vorschau und Reihenfolge verwenden weiterhin dieselben
 Fotos. Die Serie verarbeitet und speichert nur die markierten Artikelfotos.
 
+## 2026-12-08 - Juna - Beta-Checkout für alle aktiven Beta-Konten
+
+Der kontoweite Stripe-Checkout braucht eine aktive Beta-Lizenz und die gemeinsame Stripe-Konfiguration. Die individuelle Verkaufsliste und die zusätzliche Mindestrestlaufzeit entfallen. Abgelaufene Beta-Zugänge bleiben gesperrt.
+
 ## 2026-12-08 - Juna - Proxy-IPs beim Einrichten eines Cloud-Kontos buchen
 
 Der Abo-Kauf gibt Plätze und KI-Credits auch bei leerem IP-Bestand frei. Erst eine konkrete Vinted-Cloud-Einrichtung nutzt eine freie IP oder fordert eine einzelne Nachbestellung an. Der Worker prüft das kontoweite Limit des Käufers unmittelbar vor der Bestellung. Der Datenbanktest begleitet drei Einrichtungen über zwei Arbeitsbereiche und zählt auch die Bestellungen bei wiederholten Anfragen.

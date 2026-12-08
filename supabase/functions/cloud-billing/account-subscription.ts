@@ -27,15 +27,13 @@ export const accountPrices = (): AccountPrices => ({
   base: Deno.env.get('STRIPE_ACCOUNT_BETA_PRICE_ID') ?? '',
   legacyExtra: Deno.env.get('STRIPE_ACCOUNT_EXTRA_PRICE_ID') ?? '',
 });
-export function accountSalesEnabled(actor: string, prices: AccountPrices) {
-  const allowed = (Deno.env.get('CLOUD_BILLING_ACCOUNTS') ?? '').split(',').map((id) => id.trim());
+export function accountSalesEnabled(prices: AccountPrices) {
   return Boolean(
     prices.base &&
     Deno.env.get('STRIPE_SECRET_KEY') &&
     Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET') &&
     Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN') &&
-    Deno.env.get('STRIPE_CLOUD_PORTAL_CONFIGURATION') &&
-    (allowed.includes('*') || allowed.includes(actor)),
+    Deno.env.get('STRIPE_CLOUD_PORTAL_CONFIGURATION'),
   );
 }
 export const validSeats = (value: unknown): value is number =>

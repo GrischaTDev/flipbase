@@ -16,15 +16,20 @@ insert into public.workspace_members(workspace_id,user_id,role) values
  (:'winter',:'payer','owner'),(:'summer',:'payer','owner'),(:'foreign_space',:'other','owner'),(:'foreign_space',:'payer','admin');
 insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at)
  select id,'beta','active',90,now(),now()+interval '90 days' from public.workspaces where id in (:'winter',:'summer',:'foreign_space');
--- Der bei der Anmeldung erzeugte persönliche Bereich ist in dieser Konstellation archiviert.
-update public.workspaces set archived_at=now() where id not in (:'winter',:'summer')
- and id in (select workspace_id from public.workspace_members where user_id=:'payer' and role='owner');
+-- Für beide Konten zählen nur die ausdrücklich angelegten Beta-Bereiche.
+update public.workspaces set archived_at=now() where id not in (:'winter',:'summer',:'foreign_space')
+ and id in (select workspace_id from public.workspace_members where user_id in (:'payer',:'other') and role='owner');
 -- Kein vorfinanzierter Bestand. Alle Anbieterantworten im Test bleiben in dieser Transaktion.
 update public.marketplace_cloud_ips set enabled=false where enabled;
 select is(public.account_beta_checkout_capacity(:'payer'),20,'Beide eigenen Bereiche bieten zusammen zwanzig nutzbare Plätze');
 select ok(not has_function_privilege('authenticated','public.account_beta_checkout_claim(uuid,integer)','EXECUTE'),'Buchungen brauchen die authentifizierte Serverfunktion');
+update public.workspace_licenses set starts_at=now()-interval '2 days',ends_at=now()-interval '1 day' where workspace_id=:'foreign_space';
+select throws_ok(format('select public.account_beta_checkout_claim(%L,1)',:'other'),'42501','Kein buchbarer Beta-Zugang','Abgelaufene Beta sperrt den kontoweiten Checkout');
+update public.workspace_licenses set starts_at=now(),ends_at=now()+interval '10 days' where workspace_id=:'foreign_space';
+select is(public.account_beta_status(:'other')->>'eligible','true','Aktive Beta mit weniger als einem Monat Laufzeit kann buchen');
 select is((public.account_beta_checkout_claim(:'payer',3)).seats,3,'Drei Plätze für das gesamte Konto reserviert');
 select is((public.account_beta_checkout_claim(:'other',1)).seats,1,'Anderer Kunde kann ebenfalls ohne Bestand buchen');
+update public.workspace_licenses set ends_at=now()+interval '90 days' where workspace_id=:'foreign_space';
 select ok((public.cloud_beta_checkout_attempt(:'foreign_space',:'other')).checkout_attempt is not null,'Auch ein Pilotkauf benötigt keinen Vorrat');
 select is(public.account_beta_status(:'payer')->>'paid','false','Checkout allein schaltet keine Plätze frei');
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','0','Unbezahlte Monate erhalten keine KI-Credits');

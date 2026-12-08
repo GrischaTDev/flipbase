@@ -73,7 +73,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
  with licenses as (select l.ends_at from public.workspace_members m join public.workspaces w on w.id=m.workspace_id
    join public.workspace_licenses l on l.workspace_id=w.id where m.user_id=p_actor and m.role='owner' and w.archived_at is null
    and l.access_source='beta' and l.status='active' and l.ended_at is null and public.workspace_access_is_valid(w.id))
- select jsonb_build_object('access',count(*)>0,'eligible',coalesce(bool_or(ends_at is null or ends_at>=now()+interval '1 month 1 hour'),false),
+ select jsonb_build_object('access',count(*)>0,'eligible',count(*)>0,
  'endsAt',case when count(ends_at)=count(*) then max(ends_at) end) from licenses;
 $$;
 
