@@ -983,12 +983,16 @@ test('keeps local landing assets intact', async () => {
   }
 });
 
-test('provides subscription management, legal links and consent settings in the footer', () => {
+test('provides a public cancellation link, legal links and consent settings in the footer', () => {
   const dom = new JSDOM(html);
   const footer = dom.window.document.querySelector('footer');
   assert.deepEqual(
     [...footer.querySelectorAll('a')].map((link) => link.getAttribute('href')),
-    ['https://api.flipbase.de/functions/v1/cloud-billing/portal', '/impressum', '/datenschutz'],
+    ['https://app.flipbase.de/kuendigen', '/impressum', '/datenschutz'],
+  );
+  assert.match(
+    footer.querySelector('a[href="https://app.flipbase.de/kuendigen"]').textContent,
+    /Verträge hier kündigen/u,
   );
   assert.ok(footer.querySelector('#analytics-settings'));
   assert.match(footer.textContent, /© 2026 Flipbase/u);

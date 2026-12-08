@@ -7,12 +7,22 @@ export function createPushGateway(options: {
   global?: number;
 }) {
   const upstream = options.upstream ?? 'http://push-functions:9000';
-  const windows = new Map<string, { count: number; until: number }>();
-  let globalWindow = { count: 0, until: 0 };
-  function admit(client: string, perIp = options.perIp ?? 10): boolean {
+  const general = {
+    windows: new Map<string, { count: number; until: number }>(),
+    count: 0,
+    until: 0,
+  };
+  const cancellations = {
+    windows: new Map<string, { count: number; until: number }>(),
+    count: 0,
+    until: 0,
+  };
+  function admit(client: string, scope: typeof general, perIp: number, total: number): boolean {
+    const { windows } = scope;
     const now = Date.now();
-    if (globalWindow.until <= now) {
-      globalWindow = { count: 0, until: now + 60000 };
+    if (scope.until <= now) {
+      scope.count = 0;
+      scope.until = now + 60000;
       for (const [key, window] of windows) if (window.until <= now) windows.delete(key);
     }
     const window = windows.get(client) ?? { count: 0, until: now + 60000 };
@@ -21,13 +31,13 @@ export function createPushGateway(options: {
       window.until = now + 60000;
     }
     if (
-      globalWindow.count >= (options.global ?? 120) ||
+      scope.count >= total ||
       window.count >= perIp ||
       (!windows.has(client) && windows.size >= 5000)
     )
       return false;
     window.count++;
-    globalWindow.count++;
+    scope.count++;
     windows.set(client, window);
     return true;
   }
@@ -56,8 +66,11 @@ export function createPushGateway(options: {
       path === '/functions/v1/ai-connection/oauth/token' ||
       path === '/functions/v1/ai-connection' ||
       path === '/functions/v1/ai-connection/.well-known/oauth-protected-resource';
+    const cancellation = path === '/functions/v1/cloud-billing/cancel';
     const billing =
-      path === '/functions/v1/cloud-billing' || path === '/functions/v1/cloud-billing/portal';
+      cancellation ||
+      path === '/functions/v1/cloud-billing' ||
+      path === '/functions/v1/cloud-billing/portal';
     const name = billing
       ? path.slice('/functions/v1/'.length)
       : aiConnection
@@ -80,7 +93,14 @@ export function createPushGateway(options: {
       response.writeHead(405).end();
       return;
     }
-    const limit = billing ? 262144 : aiConnection ? 300000 : name === 'push-revoke' ? 512 : 4096;
+    const limit =
+      billing && !cancellation
+        ? 262144
+        : aiConnection
+          ? 300000
+          : name === 'push-revoke'
+            ? 512
+            : 4096;
     if (Number(request.headers['content-length'] ?? 0) > limit) {
       response.writeHead(413).end();
       request.resume();
@@ -107,7 +127,12 @@ export function createPushGateway(options: {
           : (request.socket.remoteAddress ?? 'unknown');
       if (
         request.method !== 'OPTIONS' &&
-        !admit(client, aiConnection ? (options.perIp ?? 60) : undefined)
+        !admit(
+          client,
+          cancellation ? cancellations : general,
+          cancellation ? 5 : (options.perIp ?? (aiConnection ? 60 : 10)),
+          cancellation ? 30 : (options.global ?? 120),
+        )
       ) {
         const origin = request.headers.origin;
         const allowed = (process.env.WEB_PUSH_ALLOWED_ORIGINS ?? 'https://app.flipbase.de').split(
@@ -132,7 +157,7 @@ export function createPushGateway(options: {
             : 'application/json',
       };
       for (const header of [
-        ...(billing ? ['stripe-signature'] : []),
+        ...(billing && !cancellation ? ['stripe-signature'] : []),
         'authorization',
         'accept',
         'mcp-protocol-version',

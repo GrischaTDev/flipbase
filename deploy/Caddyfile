@@ -69,7 +69,7 @@
 	handle @oauth_other {
 		respond 404
 	}
-	@cloud_billing path /functions/v1/cloud-billing /functions/v1/cloud-billing/portal
+	@cloud_billing path /functions/v1/cloud-billing /functions/v1/cloud-billing/portal /functions/v1/cloud-billing/cancel
 	handle @cloud_billing {
 		request_body {
 			max_size 256KB

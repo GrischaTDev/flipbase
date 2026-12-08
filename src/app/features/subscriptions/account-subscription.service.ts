@@ -32,7 +32,7 @@ export class AccountSubscriptionService {
     },
   });
   readonly subscription = computed(() => (this.state.hasValue() ? this.state.value() : null));
-  async open(action: 'account_checkout' | 'account_portal', seats?: number) {
+  async open(action: 'account_checkout' | 'account_portal' | 'account_cancel', seats?: number) {
     if (this.pending()) return;
     const owner = this.auth.currentUser()?.id;
     if (!owner) return;

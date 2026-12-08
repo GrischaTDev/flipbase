@@ -9,6 +9,8 @@ const sources = {
   'cloud-billing/account-subscription.ts':
     'supabase/functions/cloud-billing/account-subscription.ts',
   'cloud-billing/index.ts': 'supabase/functions/cloud-billing/index.ts',
+  'cloud-billing/public-cancellation.ts': 'supabase/functions/cloud-billing/public-cancellation.ts',
+  '_shared/beta-email-delivery.ts': 'supabase/functions/_shared/beta-email-delivery.ts',
   'cloud-billing/stripe-subscription.ts': 'supabase/functions/cloud-billing/stripe-subscription.ts',
   '_shared/limited-request-body.ts': 'supabase/functions/_shared/limited-request-body.ts',
   'push-main/index.ts': 'deploy/push-main/index.ts',

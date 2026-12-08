@@ -81,6 +81,30 @@ export async function accountPortalConfiguration(stripe: Stripe) {
     throw new Error('Konfiguration des Kundenportals prüfen');
   return portal.id;
 }
+export async function accountPortalSession(
+  stripe: Stripe,
+  customer: string,
+  returnUrl: string,
+  subscriptionToCancel?: string,
+) {
+  const session = await stripe.billingPortal.sessions.create({
+    customer,
+    configuration: await accountPortalConfiguration(stripe),
+    return_url: returnUrl,
+    ...(subscriptionToCancel && {
+      flow_data: {
+        type: 'subscription_cancel',
+        subscription_cancel: { subscription: subscriptionToCancel },
+        after_completion: {
+          type: 'redirect',
+          redirect: { return_url: `${returnUrl}?cancellation=returned` },
+        },
+      },
+    }),
+  });
+  return session.url;
+}
+
 export async function accountCheckout(
   stripe: Stripe,
   db: SupabaseClient,

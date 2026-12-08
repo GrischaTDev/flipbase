@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Stripe-Kündigung und öffentlicher Eingang
+
+Unter Abonnement öffnet Flipbase direkt den Kündigungsdialog für den kontoweiten Vertrag in Stripe. Die öffentliche Seite akzeptiert Kündigungen ohne Anmeldung. Sie speichert den Eingangszeitpunkt und bietet einen Download an. Eingangsbestätigung und Nachricht an den Support werden per E-Mail zugestellt.
+
 ## 2026-12-08 - Juna - Violettes KI-Band im Vinted-Inserat-Editor
 
 Die Buttons „Inserat mit KI optimieren“ und „KI-Verbrauch“ liegen auf einem
