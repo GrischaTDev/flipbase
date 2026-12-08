@@ -19,6 +19,34 @@ und gelten ohne Deployment. Ohne Eintrag oder bei Lesefehlern nutzt die KI den
 Standard aus dem Code. Die Standardtexte der Bild-KI sind byte-gleich geblieben,
 damit bereits erzeugte Bilder ihren Zwischenspeicher behalten.
 
+## 2026-12-08 - Juna - Gespeicherte Schalkategorien beim Inserieren zuordnen
+
+Ein Kategorieabruf mit demselben Cloud-Konto reproduzierte den Abbruch ohne
+Entwurfsdaten. Im echten Verkaufsformular fehlt „Damen > Accessoires“ für Schals.
+Vinted bietet dort „Modeaccessoires > Tücher & Schals“ an und fragt die Zielgruppe
+separat ab. Im öffentlichen Katalog und im gespeicherten Entwurf existiert die
+bisherige Damen-Kategorie 89 weiterhin.
+
+Der Worker bevorzugt den im Entwurf gespeicherten Pfad, solange das
+Verkaufsformular ihn anbietet. Ist er entfallen, prüft der Worker beim
+Veröffentlichen die gemeinsame Schalkategorie 5555 im geöffneten Formular und
+übernimmt die Zielgruppe aus dem bisherigen Pfad. Widersprüchliche Angaben oder
+eine abweichende Anbieterkennung führen zum Abbruch vor dem Upload. Der
+gespeicherte Entwurf und seine Originalfotos werden dabei nicht verändert.
+
+## 2026-12-08 - Juna - Vinted-Abbruch bei der Kategorieprüfung untersucht
+
+Produktionsdaten und Workerprotokoll belegen einen Abbruch um 22:24 Uhr MEZ
+bei der Prüfung von „Damen > Accessoires > Tücher & Schals“ im Vinted-Formular.
+Das Zielkonto war verbunden und ungesperrt. Auf demselben Konto war am Vortag
+ein Inserat mit derselben Kategorie erfolgreich. Der gespeicherte Kategoriepfad
+ist vollständig. Der Worker erfasste nur `provider_unavailable` und `category`.
+Der konkrete Auslöser innerhalb der Kategorieprüfung bleibt offen.
+
+Der Entwurf ist erhalten. Der Auftrag erreichte weder Fotoupload noch
+Veröffentlichung. Die Diagnose las ausschließlich vorhandene Daten und
+Protokolle. Es gab keinen erneuten Inseratsversuch und keine Codeänderung.
+
 ## 2026-12-08 - Juna - Gezielte Hintergrundserie im Vinted-Fotostudio
 
 Unter „Fotos auswählen“ lassen sich einzelne Artikelfotos über die Fotoleiste

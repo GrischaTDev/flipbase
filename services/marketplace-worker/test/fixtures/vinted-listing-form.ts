@@ -23,7 +23,7 @@ export async function createVintedListingFormFixture(
     brandSearchStartsEmpty?: boolean;
     brandSearchPortal?: boolean;
     colorGrid?: boolean;
-    splitScarfCategories?: boolean;
+    scarfCategories?: 'split' | 'shared';
     categoryLoadingDelayMs?: number;
     brandLoadingDelayMs?: number;
     brandChoicesDelayMs?: number;
@@ -45,6 +45,9 @@ export async function createVintedListingFormFixture(
     condition: 'category-condition-single-list-input',
     color: 'color-select-dropdown-input',
     material: 'category-material-multi-list-input',
+    ...(options.scarfCategories === 'shared'
+      ? { accessory_department: 'category-accessory_department-single-list-input' }
+      : {}),
   } as const;
   const controlLabels = {
     category: 'Kategorie',
@@ -53,12 +56,13 @@ export async function createVintedListingFormFixture(
     condition: 'Zustand',
     color: 'Farbe',
     material: 'Material',
+    accessory_department: 'Zielgruppe',
   } as const;
   const brandQueries: string[] = [];
   const uploadedFileNames: string[] = [];
   const listingTitle = options.measuredSweater
     ? 'Nike Wollpullover'
-    : options.splitScarfCategories
+    : options.scarfCategories
       ? 'Schal'
       : 'Jacke';
   await page.route('**/*', (route) => {
@@ -134,7 +138,7 @@ export async function createVintedListingFormFixture(
       ]),
     );
     const selectionControls = Object.entries(controlTestIds)
-      .filter(([field]) => !options.splitScarfCategories || field !== 'size')
+      .filter(([field]) => !options.scarfCategories || field !== 'size')
       .map(([field, testId]) =>
         options.modernControls
           ? `<label for="${controlIds[field]}">${controlLabels[field as keyof typeof controlLabels]}</label><button type="button" id="${controlIds[field]}" data-testid="${testId}"></button><input name="${field}" value="">`
@@ -154,20 +158,26 @@ export async function createVintedListingFormFixture(
       ${options.measuredSweater ? '<input id="measurement_width" name="measurement_width" type="number"><input name="measurement_length" type="text">' : ''}
       ${options.unknown ? '<input id="warranty_code" name="warranty_code">' : ''}
       <div hidden id="category-options">${
-        options.splitScarfCategories
-          ? [
-              ['1904', 'Damen', '1187', '89'],
-              ['5', 'Herren', '82', '87'],
-            ]
-              .map(
-                ([root, department, accessories, scarf]) =>
-                  `<button type="button" id="catalog-${root}" data-parent="root">${department}</button>
+        options.scarfCategories === 'shared'
+          ? `<button type="button" id="catalog-5496" data-parent="root">Modeaccessoires</button>
+             <button type="button" id="catalog-1904" data-parent="root">Damen</button>
+             <button type="button" id="catalog-4" data-parent="catalog-1904" hidden>Kleidung</button>
+             <div role="radio" id="catalog-5555" data-parent="catalog-5496" hidden aria-checked="false">Tücher &amp; Schals</div>`
+          : options.scarfCategories === 'split'
+            ? [
+                ['1904', 'Damen', '1187', '89'],
+                ['5', 'Herren', '82', '87'],
+              ]
+                .map(
+                  ([root, department, accessories, scarf]) =>
+                    `<button type="button" id="catalog-${root}" data-parent="root">${department}</button>
            <button type="button" id="catalog-${accessories}" data-parent="catalog-${root}" hidden>Accessoires</button>
            <div role="radio" id="catalog-${scarf}" data-parent="catalog-${accessories}" hidden aria-checked="false"><div class="web_ui__Cell__title">Tücher &amp; Schals</div></div>`,
-              )
-              .join('')
-          : `<button type="button" id="catalog-5">Herren</button>${options.categoryLoadingDelayMs ? '<div id="category-previous-leaves"><div role="radio" id="catalog-999" aria-checked="false">Vorherige Kategorie</div></div>' : ''}<div hidden id="category-leaves"><div role="radio" id="catalog-${options.measuredSweater ? 1813 : 1223}" aria-checked="false"><div class="web_ui__Cell__title">${options.measuredSweater ? 'Pullover mit Rundhalsausschnitt' : 'Bomberjacken'}</div></div></div>`
+                )
+                .join('')
+            : `<button type="button" id="catalog-5">Herren</button>${options.categoryLoadingDelayMs ? '<div id="category-previous-leaves"><div role="radio" id="catalog-999" aria-checked="false">Vorherige Kategorie</div></div>' : ''}<div hidden id="category-leaves"><div role="radio" id="catalog-${options.measuredSweater ? 1813 : 1223}" aria-checked="false"><div class="web_ui__Cell__title">${options.measuredSweater ? 'Pullover mit Rundhalsausschnitt' : 'Bomberjacken'}</div></div></div>`
       }</div>
+      ${options.scarfCategories === 'shared' ? '<div hidden id="accessory_department-options"><div role="radio" id="accessory_department-576" aria-checked="false">Damen</div><div role="radio" id="accessory_department-575" aria-checked="false">Herren</div></div>' : ''}
       <div hidden id="brand-options"><div id="brand-popular">${options.measuredSweater ? '<div role="radio" id="brand-53" aria-label="Nike" aria-checked="false">Nike</div>' : ''}<div role="radio" id="empty-brand" aria-label="Keine Marke" aria-checked="false">Keine Marke</div></div>
       ${options.brandSearch ? `<input id="brand-search-input" data-testid="brand-search--input" placeholder="Marke suchen"><div id="brand-results" hidden><div role="radio" id="brand-317425" aria-label="Jako-o" aria-checked="false">Jako-o</div>${options.brandSearch === 'custom_only' ? '' : `<div role="radio" id="brand-254956" aria-label="${options.brandSearch === 'wrong_label' ? 'Falsche Marke' : 'Jako'}" aria-checked="false">Jako</div>`}<div role="radio" id="custom-select-brand-radio" aria-checked="false">Jako als Markenname nutzen</div></div>` : ''}</div>
       <div hidden id="size-options">${options.measuredSweater ? '<div role="checkbox" data-testid="size-group-14-grid-option-207" aria-label="S" aria-checked="false">S</div>' : ''}<div role="checkbox" data-testid="size-group-14-grid-option-208" aria-label="M" aria-checked="false" aria-disabled="${options.disabledSize ? 'true' : 'false'}">M</div><div role="checkbox" data-testid="size-group-14-grid-option-209" aria-label="L" aria-checked="false">L</div></div>
@@ -195,7 +205,7 @@ export async function createVintedListingFormFixture(
       const hide=()=>fields.forEach(field=>document.querySelector('#'+field+'-options').hidden=true);
       const showScarfLevel=parent=>document.querySelectorAll('#category-options [data-parent]').forEach(node=>node.hidden=node.dataset.parent!==parent);
       const openCategory=()=>{
-        if(${!!options.splitScarfCategories}) showScarfLevel('root');
+        if(${!!options.scarfCategories}) showScarfLevel('root');
         else {document.querySelector('#catalog-5').hidden=false;document.querySelector('#category-leaves').hidden=true;}
       };
       fields.forEach(field=>{
@@ -223,7 +233,7 @@ export async function createVintedListingFormFixture(
         await fetch('/fixture/brand-search?query='+encodeURIComponent(event.target.value));
         setTimeout(()=>document.querySelector('#brand-results').hidden=false,60);
       };
-      if(${!!options.splitScarfCategories}) document.querySelectorAll('#category-options button').forEach(button=>button.onclick=()=>showScarfLevel(button.id));
+      if(${!!options.scarfCategories}) document.querySelectorAll('#category-options button').forEach(button=>button.onclick=()=>showScarfLevel(button.id));
       else document.querySelector('#catalog-5').onclick=()=>{const showCategory=()=>{document.querySelector('#catalog-5').hidden=true;document.querySelector('#category-leaves').hidden=false;const previous=document.querySelector('#category-previous-leaves');if(previous)previous.hidden=true;};if(${!!options.categoryLoadingDelayMs}){const previous=document.querySelector('#category-previous-leaves');previous.hidden=false;setTimeout(showCategory,${options.categoryLoadingDelayMs ?? 0});}else showCategory();};
       document.onkeydown=event=>{if(event.key==='Escape') hide();};
       if(!${!!options.nativePackage}) [2,3].forEach(id=>document.querySelector('#package-size-'+id).onclick=()=>{[2,3].forEach(other=>document.querySelector('#package_type_selector_'+other).checked=other===id);});
