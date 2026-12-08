@@ -113,7 +113,8 @@ export class MarketplaceOverviewService {
       throw new Error('Ungültige Inseratauswahl.');
     if (query.search.length > 200)
       throw new Error('Die Suche darf höchstens 200 Zeichen enthalten.');
-    if (account.platform === 'vinted') return this.vinted.readOverviewPublications(account, query);
+    const scope = { workspaceId: account.workspaceId, connectionId: account.connectionId };
+    if (account.platform === 'vinted') return this.vinted.readOverviewPublications(scope, query);
     if (account.platform === 'kleinanzeigen') return this.kleinanzeigen.readPage(account, query);
     if (query.search.trim() || query.state !== 'all')
       throw new Error('Diese Filter stehen für eBay noch nicht zur Verfügung.');
@@ -130,9 +131,9 @@ export class MarketplaceOverviewService {
       offset >= 200
     )
       throw new Error('Ungültige Inseratseite.');
-    const result = await this.ebay.loadListings(account, page);
+    const result = await this.ebay.loadListings(scope, page);
     const items = result.items.slice(offset, offset + query.limit).map((listing) => {
-      const item = normalizeEbayListing(account, listing);
+      const item = normalizeEbayListing(scope, listing);
       return account.canEdit && !listing.hasVariations
         ? {
             ...item,
@@ -141,12 +142,33 @@ export class MarketplaceOverviewService {
           }
         : item;
     });
+    const views = new Map<string, number | null>();
+    if (account.canEdit && account.status === 'connected') {
+      for (let from = 0; from < items.length; from += 50) {
+        const ids = items.slice(from, from + 50).map((item) => item.reference.externalId);
+        try {
+          const report = await this.ebay.loadTraffic(scope, ids);
+          for (const row of report.items) views.set(row.listingId, row.views);
+        } catch {
+          // Die Inserate bleiben auch ohne die optionalen Verkehrsdaten verfügbar.
+          break;
+        }
+      }
+    }
     const moreInPage = offset + query.limit < result.items.length;
     const nextCursor = moreInPage
       ? createOverviewCursor(account, query, { page, offset: offset + query.limit })
       : result.nextPage
         ? createOverviewCursor(account, query, { page: result.nextPage, offset: 0 })
         : null;
-    return { items, total: result.total, nextCursor, completeness: 'complete' };
+    return {
+      items: items.map((item) => ({
+        ...item,
+        views: views.get(item.reference.externalId) ?? null,
+      })),
+      total: result.total,
+      nextCursor,
+      completeness: 'complete',
+    };
   }
 }

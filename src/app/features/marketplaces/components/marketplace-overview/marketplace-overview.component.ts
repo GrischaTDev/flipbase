@@ -8,11 +8,11 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LucidePlus, LucideRefreshCw, LucideSettings, LucideStore } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
-import { PageLayoutService } from '../../../../core/services/page-layout.service';
+import { SegmentedTabsComponent } from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import {
   MarketplaceSettingsService,
@@ -44,7 +44,7 @@ import { ListingTransferDialogComponent } from '../listing-transfer-dialog/listi
   selector: 'app-marketplace-overview',
   imports: [
     NgTemplateOutlet,
-    NgOptimizedImage,
+    SegmentedTabsComponent,
     MarketplacePlatformPickerComponent,
     VintedAccountManagementComponent,
     EbayAccountComponent,
@@ -67,18 +67,37 @@ export class MarketplaceOverviewComponent {
   readonly ebayAccount = viewChild(EbayAccountComponent);
   readonly store = inject(MarketplaceOverviewStore);
   readonly settings = inject(MarketplaceSettingsService);
-  readonly widescreen = inject(PageLayoutService).widescreen;
-  readonly platformsGridClass = computed(() => {
-    if (!this.widescreen()) return 'space-y-5';
-    const count = this.store.platforms().length;
-    if (count === 2) {
-      return 'grid min-w-0 gap-6 xl:grid-cols-2 xl:gap-8 2xl:gap-10 xl:items-start';
+  readonly viewMode = signal<'list' | 'grid'>('list');
+  readonly selectedPlatform = signal<string>('vinted');
+  readonly tabs = computed(() =>
+    this.store.platforms().map((group) => ({
+      value: group.platform,
+      label: marketplacePlatformLabel(group.platform),
+      logo: this.platformLogo(group.platform),
+    })),
+  );
+  readonly activeGroup = computed(
+    () =>
+      this.store.platforms().find((group) => group.platform === this.selectedPlatform()) ??
+      this.store.platforms()[0],
+  );
+  readonly activeAccounts = computed(
+    () =>
+      this.activeGroup()?.accounts.filter((a) => a.status === 'connected' && !a.accountBanned) ??
+      [],
+  );
+  readonly allActiveExpanded = computed(
+    () =>
+      this.activeAccounts().length > 0 &&
+      this.activeAccounts().every((a) => this.store.section(a)?.expanded),
+  );
+  toggleActiveAccounts(): void {
+    const expandAll = !this.allActiveExpanded();
+    for (const account of this.activeGroup()?.accounts ?? []) {
+      const shouldExpand = expandAll && this.activeAccounts().includes(account);
+      if (this.store.section(account)?.expanded !== shouldExpand) void this.store.expand(account);
     }
-    if (count >= 3) {
-      return 'grid min-w-0 gap-6 xl:grid-cols-3 xl:gap-8 2xl:gap-10 xl:items-start';
-    }
-    return 'space-y-5';
-  });
+  }
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly router = inject(Router);
@@ -90,6 +109,12 @@ export class MarketplaceOverviewComponent {
   private dialogContext: string | null = null;
   readonly createAccounts = computed(
     () => this.store.platforms().find((group) => group.platform === this.createPlatform()) ?? null,
+  );
+  readonly createTargets = computed(
+    () =>
+      this.createAccounts()?.accounts.filter(
+        (account) => account.status === 'connected' && !account.accountBanned,
+      ) ?? [],
   );
   readonly selectedCreatePlatforms = computed(() =>
     this.createPlatform() ? [this.createPlatform()!] : [],
@@ -139,6 +164,11 @@ export class MarketplaceOverviewComponent {
   });
   constructor() {
     effect(() => {
+      const group = this.activeGroup();
+      if (group?.accounts.length && this.settings.ready())
+        untracked(() => this.store.openFirstAccount(group.platform));
+    });
+    effect(() => {
       const userId = this.auth.currentUser()?.id;
       const workspace = this.workspace.currentWorkspace();
       const context =
@@ -147,6 +177,7 @@ export class MarketplaceOverviewComponent {
           : null;
       if (context !== this.dialogContext) {
         this.dialogContext = context;
+        this.selectedPlatform.set('vinted');
         this.accountSelection.set(null);
         this.createOpen.set(false);
         this.addOpen.set(false);
@@ -225,7 +256,7 @@ export class MarketplaceOverviewComponent {
       this.workspace.currentWorkspace()?.archived_at
     )
       return;
-    this.createPlatform.set(null);
+    this.createPlatform.set(this.activeGroup()?.platform ?? null);
     this.createOpen.set(true);
   }
   openAdd(platform: MarketplaceId | null = null): void {
@@ -253,9 +284,7 @@ export class MarketplaceOverviewComponent {
       account.workspaceId !== this.workspaceId() ||
       !this.auth.currentUser() ||
       !this.enabledPlatforms().includes(account.platform) ||
-      !this.createAccounts()?.accounts.some(
-        (row) => overviewAccountKey(row) === overviewAccountKey(account),
-      )
+      !this.createTargets().some((row) => overviewAccountKey(row) === overviewAccountKey(account))
     )
       return;
     if (account.platform === 'ebay') return;
@@ -278,6 +307,15 @@ export class MarketplaceOverviewComponent {
       this.settings.ready() &&
       this.enabledPlatforms().includes('kleinanzeigen')
     );
+  }
+  onTabDrag(event: DragEvent, drop = false): void {
+    if (
+      !(event.target instanceof Element) ||
+      !event.target.closest('#overview-marketplace-tab-kleinanzeigen')
+    )
+      return;
+    if (drop) this.onDropOnPlatform(event, 'kleinanzeigen');
+    else this.onPlatformDragOver(event, 'kleinanzeigen');
   }
   onListingDragStart(reference: MarketplaceListingReference): void {
     this.draggedListing.set(reference);
@@ -312,7 +350,12 @@ export class MarketplaceOverviewComponent {
     }
   }
   onAccountDragOver(event: DragEvent, account: MarketplaceOverviewAccount): void {
-    if (!this.canAcceptListingDrop(account.platform)) return;
+    if (
+      account.status !== 'connected' ||
+      account.accountBanned ||
+      !this.canAcceptListingDrop(account.platform)
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
@@ -346,7 +389,12 @@ export class MarketplaceOverviewComponent {
     this.dragTransfer.set({ source, targetConnectionId: null });
   }
   onDropOnAccount(event: DragEvent, account: MarketplaceOverviewAccount): void {
-    if (!this.canAcceptListingDrop(account.platform)) return;
+    if (
+      account.status !== 'connected' ||
+      account.accountBanned ||
+      !this.canAcceptListingDrop(account.platform)
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     const source = this.draggedListing();

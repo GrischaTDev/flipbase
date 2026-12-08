@@ -2,11 +2,11 @@
   <app-button
     [variant]="compact() ? 'table-action' : 'secondary'"
     size="slim"
-    [ariaLabel]="title() + ' inserieren'"
+    [ariaLabel]="title() + ' – Auch woanders anbieten'"
     [ariaHaspopup]="'dialog'"
     [icon]="publishIcon"
     [iconOnly]="true"
-    title="Inserieren"
+    title="Auch woanders anbieten"
     (clicked)="open.set(true)"
   />
   @if (open()) {
