@@ -1,7 +1,9 @@
 @let data = profile();
 @let accountData = account();
 <app-card padding="none" rounded="xl" class="overflow-hidden">
-  <header class="flex flex-wrap items-center justify-between gap-4 p-4 lg:p-6">
+  <header
+    class="grid min-w-0 items-center gap-x-6 gap-y-3 p-4 md:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:p-6"
+  >
     <div class="flex min-w-0 items-center gap-4">
       <div class="relative shrink-0">
         @if (data?.imageUrl; as photo) {
@@ -13,7 +15,10 @@
             >{{ initials() }}</span
           >
         }
-        @if (editable() && editor()?.original()?.canUploadPhoto !== false) {
+        @if (
+          editable() &&
+          (editor()?.original()?.canUploadPhoto ?? data?.profileDetails?.canUploadPhoto) !== false
+        ) {
           <button
             type="button"
             class="absolute inset-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
@@ -51,8 +56,28 @@
         </div>
       </div>
     </div>
+    @if (bio(); as description) {
+      <div class="min-w-0 max-w-prose md:border-l md:border-fb-line md:pl-6">
+        <p
+          #bioText
+          [class.line-clamp-3]="!bioExpanded()"
+          class="whitespace-pre-line break-words text-[13px] leading-5 text-fb-text-secondary"
+        >
+          {{ description }}
+        </p>
+        @if (bioOverflows() || bioExpanded()) {
+          <app-button
+            size="slim"
+            variant="plain"
+            [ariaExpanded]="bioExpanded()"
+            (clicked)="bioExpanded.set(!bioExpanded())"
+            >{{ bioExpanded() ? 'Weniger anzeigen' : 'Mehr anzeigen' }}</app-button
+          >
+        }
+      </div>
+    }
     <div
-      class="grid w-full min-w-0 auto-cols-fr grid-flow-col items-stretch gap-1.5 sm:flex sm:w-auto sm:gap-2"
+      class="grid w-full min-w-0 auto-cols-fr grid-flow-col items-stretch gap-1.5 sm:flex sm:w-auto sm:gap-2 md:col-span-2 lg:col-span-1 lg:col-start-3"
     >
       @if (profileUrl(); as url) {
         <app-button

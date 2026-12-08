@@ -640,8 +640,12 @@ export class MarketplaceAccountActionRunner {
           ),
         );
       }
-      case 'profile_details_read':
-        return { profile: await required(browser.readProfileDetails)(account) };
+      case 'profile_details_read': {
+        const profile = await required(browser.readProfileDetails)(account);
+        await authorize();
+        await this.profiles.saveDetails(scope, account, profile).catch(() => false);
+        return { profile };
+      }
       case 'profile_cities_read':
         return { cities: await required(browser.searchProfileCities)(account, text(p.query, 80)) };
       case 'profile_edit_read':

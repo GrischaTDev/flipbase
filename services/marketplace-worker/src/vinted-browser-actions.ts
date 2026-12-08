@@ -379,6 +379,26 @@ export function vintedBrowserActions(
             }
           }
         }
+        const profile = snapshot.entries.find(
+          (entry) => entry.kind === 'profile' && entry.externalId === snapshot.identity.id,
+        );
+        if (profile) {
+          await authorize();
+          try {
+            const details = await readVintedProfileDetails(currentPage(), snapshot.identity.id);
+            profile.body = {
+              ...profile.body,
+              profileDetails: details,
+              bio: details.about,
+              bioState: 'loaded',
+              imageUrl: details.imageUrl,
+              location: details.showCity ? details.city : null,
+            };
+          } catch {
+            // Der öffentliche Kontoabgleich kann ohne die bearbeitbaren Einstellungen abschließen.
+          }
+          await authorize();
+        }
       }
       return snapshot;
     },

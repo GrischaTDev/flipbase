@@ -170,25 +170,5 @@
         </app-card>
       }
     </div>
-    @if (!showAllAccounts()) {
-      @let profile = store.snapshot()?.profile;
-      <app-card padding="none" rounded="xl"
-        ><details class="px-4">
-          <summary class="cursor-pointer py-3 text-[13px] font-semibold text-fb-text-primary">
-            Über dieses Konto
-          </summary>
-          <p class="mb-4 whitespace-pre-wrap break-words text-[13px] text-fb-text-secondary">
-            {{
-              profile
-                ? profile.bio ||
-                  (profile.bioState === 'loaded'
-                    ? 'Keine Profilbeschreibung vorhanden.'
-                    : 'Noch keine Profilbeschreibung gespeichert.')
-                : 'Noch keine Profildaten gespeichert.'
-            }}
-          </p>
-        </details></app-card
-      >
-    }
   </div>
 }

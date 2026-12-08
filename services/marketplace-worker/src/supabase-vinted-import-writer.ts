@@ -275,6 +275,37 @@ export class SupabaseVintedImportWriter {
     });
   }
 
+  private async preserveProfileDetails(scope: BrowserSessionScope, snapshot: VintedAccountImport) {
+    const profile = snapshot.entries.find(
+      (entry) => entry.kind === 'profile' && entry.externalId === snapshot.identity.id,
+    );
+    if (!profile || profile.body.profileDetails) return snapshot.entries;
+    // Ein Teilabruf darf die zuletzt gelesenen Einstellungen desselben Vinted-Mitglieds nicht löschen.
+    const url = new URL('/rest/v1/marketplace_account_entries', this.baseUrl);
+    url.search = new URLSearchParams({
+      select: 'details:body->profileDetails',
+      workspace_id: 'eq.' + scope.workspaceId,
+      connection_id: 'eq.' + scope.connectionId,
+      external_id: 'eq.' + snapshot.identity.id,
+      kind: 'eq.profile',
+      limit: '1',
+    }).toString();
+    const rows: unknown = await this.json(
+      await this.request(url, {
+        headers: this.serverHeaders(),
+        signal: AbortSignal.timeout(10_000),
+      }),
+    );
+    const details = Array.isArray(rows) ? record(rows[0])?.['details'] : null;
+    return details
+      ? snapshot.entries.map((entry) =>
+          entry === profile
+            ? { ...profile, body: { ...profile.body, profileDetails: details } }
+            : entry,
+        )
+      : snapshot.entries;
+  }
+
   async write(
     scope: BrowserSessionScope,
     sessionId: string,
@@ -282,6 +313,7 @@ export class SupabaseVintedImportWriter {
   ): Promise<Record<'profile' | 'publication' | 'conversation' | 'message' | 'sale', number>> {
     await this.assertActive(scope, sessionId);
     const { sellingCategories, categoryFields, wallet, ...accountSnapshot } = snapshot;
+    accountSnapshot.entries = await this.preserveProfileDetails(scope, snapshot);
     const categories =
       sellingCategories === undefined ? undefined : parseVintedSellingTree(sellingCategories);
     // Zugriff, Identität, Einträge und Abrufstände werden in derselben Transaktion geprüft.

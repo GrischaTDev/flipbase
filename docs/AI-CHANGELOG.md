@@ -36,6 +36,12 @@ Im Browser bei 320, 390 und 1280 Pixeln geprüft, darunter Hell- und Dunkelansic
 
 57 Browserfälle mit Testkonten bestanden. Der Profileditor wurde bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel mit axe geprüft. Handy und Tablet decken die Eingabe im simulierten Vinted-Dialog, beide Schließwege, den aktualisierten Namen und den erhaltenen Profilentwurf ab. Der Worker-Browsertest prüft außerdem, dass ein abweichendes Vinted-Konto den Namensdialog nicht öffnen kann. Im Einkauf deckt die Browserprüfung den sichtbaren Radius von sechs Pixeln und die transparente Touchfläche für Verkäuferfilter und Hauptaktion ab. Auf der Kontoübersicht öffnet sich die feste Statusanzeige auch für den Fortschritt und die Bestätigung eines lokalen Abrufs.
 
+## 2026-12-08 - Juna - Profilbeschreibung im Kontokopf und schneller Profileditor
+
+Die Beschreibung steht im Profilkopf neben dem Namen und auf kleinen Geräten darunter. Der breitere Editor zeigt die gespeicherte Beschreibung sofort. Der Cloud-Abgleich übernimmt die bearbeitbaren Einstellungen. Ältere Profilstände werden beim ersten Öffnen ergänzt. Die Stadtsuche schließt auch bei Klicks auf freie Dialogflächen. Der Cloud-Dienst öffnet den Vinted-Namensdialog unter dem laufenden Auftrag, bevor er den Browser an den Benutzer übergibt. Teilabrufe erhalten die gespeicherten Einstellungen unter derselben Konto-ID.
+
+Die Browserprüfung mit Testkonten deckt vier Breiten von 320 bis 1440 Pixeln, beide Farbschemata, das Öffnen ohne Vinted-Anfrage und das Schließen der Stadtsuche ab. Ein zusätzlicher Browserfall bestätigt bei verzögertem Erstabruf, dass der Entwurf erhalten bleibt, der zweite Aufruf die gespeicherten Werte nutzt und sich lange Beschreibungen im Kopf ausklappen lassen. Die Namensänderung wurde mit simuliertem Anbieter geprüft.
+
 ## 2026-12-07 - Juna - Vinted-Kontenliste nach dem freigegebenen Entwurf
 
 Der Bildentwurf zeigt vier gleich hohe Kontozeilen mit Verbindungsart, Status und letztem Abruf. Bei gesperrten Cloud-Konten bleibt der Hinweis auf die weiterlaufende IP in einer zweiten Statuszeile sichtbar. Eine kompakte Synchronisationsaktion und das Kontomenü sitzen am rechten Rand. Oberhalb der Liste sind freie Kontoplätze und freie Cloud-Plätze getrennt ausgewiesen. Namen, Status und Cloud-Kapazität sind Beispieldaten. Der Entwurf wurde mit der bestehenden Kontenansicht, dem Limit von zehn Konten und der Gestaltungsrichtlinie abgeglichen und als Bild im Chat bereitgestellt.

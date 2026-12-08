@@ -60,7 +60,6 @@ let nextCustomSelectId = 0;
       Laenge des laengsten Eintrags zusammen.
     */
     class: 'block',
-    '(document:click)': 'onDocumentClick($event)',
     '[class.relative]': 'true',
     '[class.z-50]': 'isOpen()',
   },
@@ -201,6 +200,13 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   });
 
   constructor() {
+    effect((onCleanup) => {
+      if (!this.isOpen()) return;
+      const owner = this.elementRef.nativeElement.ownerDocument;
+      const outside = (event: MouseEvent) => this.onDocumentClick(event);
+      owner.addEventListener('click', outside, true);
+      onCleanup(() => owner.removeEventListener('click', outside, true));
+    });
     // Scrollen der Liste ist erlaubt; bei bewegtem Anker schließen, statt ein losgelöstes Menü zu zeigen.
     const onScroll = (event: Event) => {
       if (!this.isOpen()) return;
@@ -458,7 +464,10 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   onDocumentClick(event: MouseEvent): void {
     if (!this.isOpen()) return;
     const target = event.target as HTMLElement;
-    if (!this.elementRef.nativeElement.contains(target)) {
+    if (
+      !this.trigger().nativeElement.contains(target) &&
+      !this.panel()?.nativeElement.contains(target)
+    ) {
       this.closeDropdown(false);
     }
   }

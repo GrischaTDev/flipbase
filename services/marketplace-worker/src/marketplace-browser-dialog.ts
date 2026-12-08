@@ -1,7 +1,8 @@
 import type { ServerResponse } from 'node:http';
-import type {
-  BrowserSessionScope,
-  MarketplaceBrowserSessionBroker,
+import {
+  MarketplaceBrowserSessionEndedError,
+  type BrowserSessionScope,
+  type MarketplaceBrowserSessionBroker,
 } from './marketplace-browser-session-broker.ts';
 import {
   actionUuid,
@@ -185,6 +186,24 @@ export class MarketplaceBrowserDialog {
           await actions.finish(claim.scope, 'failed', null, 'dialog_closed');
           return;
         }
+        if (presence.target === 'username_change') {
+          const accountId = claim.target.accountId;
+          if (!accountId) throw new Error('Vinted-Konto fehlt');
+          await broker.run(claim.scope, opened, async (browser) => {
+            if (!browser.openUsernameChange) throw new Error('Vinted-Namensdialog nicht verfügbar');
+            await browser.openUsernameChange(accountId);
+          });
+        }
+        if (presence.target === 'wallet_payout')
+          // Scheitert nur der Seitenwechsel, bleibt die geöffnete Sitzung auf der Vinted-Startseite nutzbar.
+          await broker.run(claim.scope, opened, (browser) =>
+            (browser.openWalletPayout?.() ?? Promise.resolve()).catch(() => undefined),
+          );
+        if (!this.present(presence, claim.scope, dialogId)) {
+          await broker.close(claim.scope, opened);
+          await actions.finish(claim.scope, 'failed', null, 'dialog_closed');
+          return;
+        }
         await broker.handoffAccountSession(
           claim.scope,
           opened,
@@ -193,40 +212,22 @@ export class MarketplaceBrowserDialog {
         );
         handedOff = true;
         presence.sessionId = opened;
-        if (presence.target === 'username_change') {
-          const accountId = claim.target.accountId;
-          if (!accountId) throw new Error('Vinted-Konto fehlt');
-          await broker.run(presence.scope, opened, async (browser) => {
-            if (!browser.openUsernameChange) throw new Error('Vinted-Namensdialog nicht verfügbar');
-            await browser.openUsernameChange(accountId);
-          });
-        }
-        if (presence.target === 'wallet_payout')
-          // Scheitert nur der Seitenwechsel, bleibt die geöffnete Sitzung auf der Vinted-Startseite nutzbar.
-          await broker
-            .run(presence.scope, opened, (browser) =>
-              (browser.openWalletPayout?.() ?? Promise.resolve()).catch(() => undefined),
-            )
-            .catch(() => undefined);
-        if (!this.present(presence, claim.scope, dialogId)) {
-          await broker.close(presence.scope, opened);
-          await actions.finish(claim.scope, 'failed', null, 'dialog_closed');
-          return;
-        }
         finishAttempted = true;
         await actions.finish(claim.scope, 'succeeded', { id: opened });
         if (!this.present(presence, claim.scope, dialogId))
           await broker.close(presence.scope, opened);
-      } catch {
-        if (opened) await broker.close(handedOff ? presence.scope : claim.scope, opened);
-        else if (!opened) await broker.discardUnstartedAction(claim.scope);
+      } catch (error) {
+        if (!opened) await broker.discardUnstartedAction(claim.scope);
+        else if (!(error instanceof MarketplaceBrowserSessionEndedError && error.isSessionClosed))
+          await broker.close(handedOff ? presence.scope : claim.scope, opened);
         if (finishAttempted) {
           const current = actionRecord(
             actionRecord(await actions.read(presence.scope, claim.actionId)).action,
           );
-          if (current.id !== claim.actionId) throw new Error('Anmeldeabschluss nicht bestätigt');
+          if (current.id !== claim.actionId)
+            throw new Error('Anmeldeabschluss nicht bestätigt', { cause: error });
           if (current.state === 'succeeded' && actionRecord(current.result).id !== opened)
-            throw new Error('Anmeldeabschluss nicht bestätigt');
+            throw new Error('Anmeldeabschluss nicht bestätigt', { cause: error });
           if (current.state !== 'running') return;
         }
         await actions.finish(claim.scope, 'failed', null, 'browser_unavailable');

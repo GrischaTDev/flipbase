@@ -442,17 +442,12 @@ describe('VintedOverviewComponent', () => {
     ).not.toBeNull();
   });
 
-  it('unterscheidet fehlende Beschreibung, bestätigten leeren Text und fehlende Profildaten', () => {
-    accountSnapshot.set(snapshot({ profile: { ...scope, bio: null, bioState: 'not_loaded' } }));
+  it('zeigt am Seitenende keinen eigenen Beschreibungsbereich', () => {
+    accountSnapshot.set(
+      snapshot({ profile: { ...scope, bio: 'Mein Vintage-Shop', bioState: 'loaded' } }),
+    );
     fixture.detectChanges();
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Noch keine Profilbeschreibung gespeichert');
-    accountSnapshot.set(snapshot({ profile: { ...scope, bio: '', bioState: 'loaded' } }));
-    fixture.detectChanges();
-    expect(element.textContent).toContain('Keine Profilbeschreibung vorhanden');
-    accountSnapshot.set(snapshot());
-    fixture.detectChanges();
-    expect(element.textContent).toContain('Noch keine Profildaten gespeichert');
+    expect((fixture.nativeElement as HTMLElement).querySelector('details')).toBeNull();
   });
 
   it('hält Vorschauen und Bereichslinks zugänglich', async () => {

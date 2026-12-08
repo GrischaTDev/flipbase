@@ -1,3 +1,4 @@
+import { MarketplaceBrowserSessionEndedError } from '../src/marketplace-browser-session-broker.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
@@ -88,7 +89,8 @@ function fixture(startGate?: Promise<void>, navigation?: () => Promise<void>) {
       },
       run: async (runScope, id, operation) => {
         assert.equal(id, sessionId);
-        assert.equal(runScope.accountAction, undefined);
+        assert.ok(runScope.accountAction);
+        assert.equal(calls.includes('handoff'), false);
         return operation({
           version: () => 'test',
           openUsernameChange: async (accountId: string) => {
@@ -187,7 +189,7 @@ test('a payout dialog opens the fixed Vinted payout page before reporting succes
   await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
   await f.service.requestOpen(f.scope, dialogId, 'wallet_payout');
   await f.service.run(f.claim);
-  assert.deepEqual(f.calls.slice(-4), ['start', 'handoff', 'wallet-payout', 'succeeded']);
+  assert.deepEqual(f.calls.slice(-4), ['start', 'wallet-payout', 'handoff', 'succeeded']);
 });
 test('the username dialog opens only for the bound Vinted member and releases the session on failure', async () => {
   for (const outcome of ['ready', 'account-missing', 'navigation-failed']) {
@@ -200,7 +202,9 @@ test('the username dialog opens only for the bound Vinted member and releases th
     await f.service.run(f.claim);
     assert.equal(f.calls.includes('username-123'), outcome !== 'account-missing');
     assert.equal(f.calls.includes('succeeded'), outcome === 'ready');
-    assert.equal(f.calls.includes('close-user'), outcome !== 'ready');
+    assert.equal(f.calls.includes('close-claim'), outcome !== 'ready');
+    assert.equal(f.calls.includes('handoff'), outcome === 'ready');
+    assert.equal(f.calls.includes('failed'), outcome !== 'ready');
     f.response.end();
   }
 });
@@ -211,7 +215,7 @@ test('a failed payout page jump still keeps the opened session usable', async ()
   await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
   await f.service.requestOpen(f.scope, dialogId, 'wallet_payout');
   await f.service.run(f.claim);
-  assert.deepEqual(f.calls.slice(-4), ['start', 'handoff', 'wallet-payout', 'succeeded']);
+  assert.deepEqual(f.calls.slice(-4), ['start', 'wallet-payout', 'handoff', 'succeeded']);
   assert.equal(f.calls.includes('close-user'), false);
 });
 test('a normal sign-in dialog never jumps to the payout page and unknown targets are refused', async () => {
@@ -226,4 +230,17 @@ test('a normal sign-in dialog never jumps to the payout page and unknown targets
   await f.service.run(f.claim);
   assert.equal(f.calls.includes('wallet-payout'), false);
   assert.ok(f.calls.includes('succeeded'));
+});
+
+test('schließt einen vom Broker beendeten Namensdialog nur einmal ab', async () => {
+  const f = fixture(undefined, async () => {
+    throw new MarketplaceBrowserSessionEndedError('interrupted', { isSessionClosed: true });
+  });
+  f.claim.target.accountId = '123';
+  await f.service.connectPresence(f.scope, dialogId, f.response as unknown as ServerResponse);
+  await f.service.requestOpen(f.scope, dialogId, 'username_change');
+  await f.service.run(f.claim);
+  assert.ok(f.calls.includes('failed'));
+  assert.ok(!f.calls.includes('handoff') && !f.calls.includes('close-claim'));
+  f.response.end();
 });

@@ -83,6 +83,12 @@ export class MarketplaceAccountStore {
   private readonly activeId = signal<string | null>(null);
   readonly hasExplicitConnectionSelection = signal(false);
   private readonly selectionEpoch = signal(0);
+  private pendingProfileRead?: {
+    key: string | null;
+    selection: number;
+    connectionId: string;
+    result: Promise<VintedProfileDetails>;
+  };
   private readonly accountSnapshot = signal<MarketplaceSnapshot | null>(null);
   private readonly conversationId = signal<string | null>(null);
   private readonly messagePage = signal<MarketplacePage<MarketplaceEntry> | null>(null);
@@ -1584,9 +1590,52 @@ export class MarketplaceAccountStore {
     return { connection, token };
   }
 
-  async readProfileDetails(connectionId: string) {
+  async readProfileDetails(connectionId: string, force = false) {
     const { connection, token } = this.profileAccess(connectionId);
-    return this.browserApi.readProfileDetails(this.scope(connection), token);
+    const snapshot = this.snapshot();
+    if (
+      !force &&
+      snapshot?.connectionId === connectionId &&
+      snapshot.workspaceId === connection.workspaceId &&
+      snapshot.profile?.profileDetails
+    )
+      return snapshot.profile.profileDetails;
+
+    const key = this.contextKey(),
+      selection = this.selectionRevision;
+    const pending = this.pendingProfileRead;
+    if (
+      pending &&
+      pending.key === key &&
+      pending.selection === selection &&
+      pending.connectionId === connectionId
+    )
+      return pending.result;
+    const result = this.browserApi.readProfileDetails(this.scope(connection), token);
+    this.pendingProfileRead = { key, selection, connectionId, result };
+    let profileDetails: VintedProfileDetails;
+    try {
+      profileDetails = await result;
+    } finally {
+      if (this.pendingProfileRead?.result === result) this.pendingProfileRead = undefined;
+    }
+    if (key && this.isCurrent(key) && selection === this.selectionRevision)
+      this.accountSnapshot.update((value) =>
+        value?.connectionId === connectionId &&
+        value.workspaceId === connection.workspaceId &&
+        value.profile
+          ? {
+              ...value,
+              profile: {
+                ...value.profile,
+                profileDetails,
+                bio: profileDetails.about,
+                bioState: 'loaded',
+              },
+            }
+          : value,
+      );
+    return profileDetails;
   }
 
   async searchProfileCities(connectionId: string, query: string) {
@@ -1617,6 +1666,7 @@ export class MarketplaceAccountStore {
             ...snapshot,
             profile: {
               ...snapshot.profile,
+              profileDetails: result.profile,
               bio: result.profile.about,
               bioState: 'loaded',
               location: result.profile.showCity ? result.profile.city : null,
@@ -1648,7 +1698,17 @@ export class MarketplaceAccountStore {
     if (!key || !this.isCurrent(key) || selection !== this.selectionRevision) return;
     this.accountSnapshot.update((value) =>
       value && value.connectionId === connectionId && value.profile
-        ? { ...value, profile: { ...value.profile, bio: about, bioState: 'loaded' } }
+        ? {
+            ...value,
+            profile: {
+              ...value.profile,
+              ...(value.profile.profileDetails
+                ? { profileDetails: { ...value.profile.profileDetails, about } }
+                : {}),
+              bio: about,
+              bioState: 'loaded',
+            },
+          }
         : value,
     );
   }

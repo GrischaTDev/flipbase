@@ -16,7 +16,26 @@ for (const width of [1440, 834, 390, 320]) {
           height: width === 320 ? 568 : width === 390 ? 844 : width === 834 ? 1112 : 900,
         });
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        const importedProfile = { username: 'testprofil', bio: 'Mein Vintage-Shop' };
+        const original = {
+          about:
+            'Vintage aus Hannover. Hier findest du ausgesuchte Jeans, Strick und Jacken aus zweiter Hand.\nIch messe gern nach, wenn du Fragen zur Passform hast.',
+          city: 'Hannover',
+          showCity: true,
+          language: 'de-DE',
+          country: 'Deutschland',
+          imageUrl: null,
+          languages: [
+            { id: 'de-DE', label: 'Deutsch (German)' },
+            { id: 'en-DE', label: 'English (English)' },
+          ],
+          canUploadPhoto: true,
+        };
+        const importedProfile = {
+          location: original.city,
+          username: 'testprofil',
+          bio: original.about,
+          profileDetails: original,
+        };
         await mockMarketplace(
           page,
           true,
@@ -83,24 +102,13 @@ for (const width of [1440, 834, 390, 320]) {
             },
           }),
         );
-        const original = {
-          about: 'Mein Vintage-Shop',
-          city: 'Berlin',
-          showCity: true,
-          language: 'de-DE',
-          country: 'Deutschland',
-          imageUrl: null,
-          languages: [
-            { id: 'de-DE', label: 'Deutsch (German)' },
-            { id: 'en-DE', label: 'English (English)' },
-          ],
-          canUploadPhoto: true,
-        };
         const withPhoto = width === 1440 && theme === 'light';
         let writes = 0;
-        await page.route('**/marketplace-browser/profile/details/read', (route) =>
-          route.fulfill({ json: { profile: original } }),
-        );
+        let liveReads = 0;
+        await page.route('**/marketplace-browser/profile/details/read', (route) => {
+          liveReads++;
+          return route.abort();
+        });
         await page.route('**/marketplace-browser/profile/cities/read', (route) =>
           route.fulfill({ json: { cities: [{ id: '796', label: 'Hamburg' }] } }),
         );
@@ -214,6 +222,15 @@ for (const width of [1440, 834, 390, 320]) {
           language.boundingBox(),
           city.boundingBox(),
         ]);
+        await city.click();
+        await expect(city).toHaveAttribute('aria-expanded', 'true');
+        await dialog.locator('legend + div').click({ position: { x: 2, y: 1 } });
+        await expect(city).toHaveAttribute('aria-expanded', 'false');
+        await expect(city).toHaveValue(original.city);
+        await expect(dialog.getByRole('button', { name: 'Profil speichern' })).toBeDisabled();
+        expect(
+          await about.evaluate((el: HTMLTextAreaElement) => el.scrollHeight - el.clientHeight),
+        ).toBeLessThanOrEqual(1);
         expect(bioBox!.height).toBeGreaterThanOrEqual(70);
         expect(languageBox!.y).toBeGreaterThan(bioBox!.y + bioBox!.height);
         expect(cityBox!.y).toBeGreaterThan(languageBox!.y + languageBox!.height);
@@ -237,6 +254,16 @@ for (const width of [1440, 834, 390, 320]) {
         }
         await checkSurface(page, 'app-vinted-profile-editor');
         await screenshot(page, `vinted-profile-editor-${width}-${theme}`);
+        await about.fill(
+          Array.from({ length: 12 }, (_, line) => 'Beschreibung, Zeile ' + (line + 1)).join('\n'),
+        );
+        await expect
+          .poll(() =>
+            about.evaluate((el: HTMLTextAreaElement) => el.scrollHeight - el.clientHeight),
+          )
+          .toBeLessThanOrEqual(1);
+        await expect(dialog.getByRole('button', { name: 'Profil speichern' })).toBeVisible();
+        await about.fill(original.about);
         if (width <= 834) {
           await language.tap({ position: { x: 16, y: 2 } });
           await dialog.getByRole('option', { name: 'Deutsch (German)', exact: true }).click();
@@ -320,7 +347,7 @@ for (const width of [1440, 834, 390, 320]) {
           .getByRole('textbox', { name: 'Über dieses Konto', exact: true })
           .fill('Vintage aus Hamburg');
         const location = dialog.getByRole('combobox', { name: 'Standort', exact: true });
-        await expect(location).toHaveValue('Berlin');
+        await expect(location).toHaveValue(original.city);
         await location.fill('Hamburg');
         await dialog.getByRole('option', { name: 'Hamburg', exact: true }).click();
         const visibility = dialog.getByRole('checkbox', {
@@ -336,10 +363,9 @@ for (const width of [1440, 834, 390, 320]) {
           page.getByText('Dein Profil wurde bei Vinted gespeichert.', { exact: true }),
         ).toBeVisible();
         await tabs.getByRole('link', { name: 'Übersicht' }).click();
-        await page.getByText('Über dieses Konto', { exact: true }).click();
-        await expect(page.locator('app-vinted-overview details')).toContainText(
-          'Vintage aus Hamburg',
-        );
+        await expect(header).toContainText('Vintage aus Hamburg');
+        await expect(page.locator('app-vinted-overview details')).toHaveCount(0);
+        expect(liveReads).toBe(0);
         expect(writes).toBe(1);
       },
     );

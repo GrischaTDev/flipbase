@@ -62,6 +62,10 @@ export class VintedProfileEditorComponent {
     showCity: [true],
     language: ['', Validators.required],
   });
+  readonly currentProfile = computed(() => {
+    const snapshot = this.store.snapshot();
+    return snapshot?.connectionId === this.connectionId() ? snapshot.profile : null;
+  });
   readonly original = signal<VintedProfileDetails | null>(null);
   readonly selectedCity = signal<VintedProfileOption | null>(null);
   readonly cityQuery = signal('');
@@ -190,44 +194,41 @@ export class VintedProfileEditorComponent {
     });
   }
 
-  async open(photoFocus = false): Promise<void> {
+  async open(photoFocus = false, force = false): Promise<void> {
     if (this.busy()) return;
     this.photoFocus.set(photoFocus);
     const revision = ++this.revision;
     const selection = this.store.selectionVersion();
-    this.busy.set(true);
-    this.error.set(null);
     const connectionId = this.connectionId();
+    const snapshot = this.currentProfile();
+    this.error.set(null);
+    const resetDraft = !force || !!this.original();
+    this.original.set(null);
+    if (resetDraft) this.form.reset({ about: snapshot?.bio ?? '', showCity: false, language: '' });
+    this.cityQuery.set('');
+    this.selectedCity.set(null);
+    this.photo.set(null);
+    this.preview.set(null);
+    this.requiresReload.set(false);
+    this.usernameDialogOpen.set(false);
+    this.returnToUsername.set(false);
+    this.editing.set(true);
     try {
-      const profile = await this.store.readProfileDetails(connectionId);
+      const profile = await this.store.readProfileDetails(connectionId, force);
       if (revision !== this.revision || !this.isCurrent(connectionId, selection)) return;
       this.original.set(profile);
-      if (photoFocus && !profile.canUploadPhoto) {
+      if (!this.form.controls.about.dirty) this.form.controls.about.setValue(profile.about);
+      this.form.patchValue({ showCity: profile.showCity, language: profile.language });
+      if (photoFocus && !profile.canUploadPhoto)
         this.toast.info('Vinted gibt den Profilbild-Upload für dieses Konto derzeit nicht frei.');
-        return;
-      }
-      this.form.reset({
-        about: profile.about,
-        showCity: profile.showCity,
-        language: profile.language,
-      });
-      this.cityQuery.set('');
-      this.selectedCity.set(null);
-      this.photo.set(null);
-      this.preview.set(null);
-      this.requiresReload.set(false);
-      this.usernameDialogOpen.set(false);
-      this.returnToUsername.set(false);
-      this.editing.set(true);
     } catch (error) {
-      if (revision === this.revision && this.isCurrent(connectionId, selection))
-        this.toast.error(
-          error instanceof Error
-            ? error.message
-            : 'Das Profilformular konnte nicht geladen werden.',
+      if (revision === this.revision && this.isCurrent(connectionId, selection)) {
+        this.error.set(
+          error instanceof Error ? error.message : 'Die Profildaten konnten nicht geladen werden.',
         );
+      }
     } finally {
-      if (revision === this.revision) this.busy.set(false);
+      if (revision === this.revision && !this.isCurrent(connectionId, selection)) this.close();
     }
   }
 
@@ -299,8 +300,7 @@ export class VintedProfileEditorComponent {
   }
 
   async reload(): Promise<void> {
-    this.editing.set(false);
-    await this.open();
+    await this.open(false, true);
   }
 
   requestUsernameClose(): void {

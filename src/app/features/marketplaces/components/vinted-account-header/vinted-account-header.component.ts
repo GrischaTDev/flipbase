@@ -2,6 +2,10 @@ import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  afterRenderEffect,
+  linkedSignal,
+  signal,
   computed,
   inject,
   input,
@@ -56,6 +60,28 @@ export class VintedAccountHeaderComponent {
       this.profile()?.username ||
       'Vinted-Konto',
   );
+  readonly bio = computed(() => this.profile()?.bio?.trim() || '');
+  readonly bioExpanded = linkedSignal({
+    source: () => ({ description: this.bio(), connectionId: this.account().connectionId }),
+    computation: () => false,
+  });
+  readonly bioOverflows = signal(false);
+  private readonly bioText = viewChild<ElementRef<HTMLElement>>('bioText');
+
+  constructor() {
+    afterRenderEffect((onCleanup) => {
+      const element = this.bioText()?.nativeElement;
+      this.bio();
+      if (!element || this.bioExpanded()) return;
+      const measure = () => this.bioOverflows.set(element.scrollHeight > element.clientHeight + 1);
+      measure();
+      if (typeof ResizeObserver !== 'function') return;
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      onCleanup(() => observer.disconnect());
+    });
+  }
+
   readonly initials = computed(() =>
     this.displayName()
       .trim()
