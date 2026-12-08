@@ -313,8 +313,8 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 53);
-  assert.equal(selected.length, 34);
+  assert.equal(complete.selected.length, 54);
+  assert.equal(selected.length, 35);
   for (const width of [390, 1440]) {
     const categoryChange = `Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px`;
     assert.equal(selected.filter(([, title]) => title.includes(categoryChange)).length, 1);
@@ -345,6 +345,7 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
     'Relisten und Vorlage bewahren Originale und übernehmen vollständige Daten bei 1440px dark',
     'Inserat löschen wahrt Bestätigung und zeigt den Fortschritt bei 390px light',
     'Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzögerten Veröffentlichung',
+    'KI-Hintergrundvorlagen speichern Stil, Muster und Beschreibung für das nächste Öffnen',
     'KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederholt nur das fehlgeschlagene Foto',
   ])
     assert.equal(selected.filter(([, actual]) => actual.includes(title)).length, 1, title);
@@ -672,9 +673,10 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 90);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 91);
   for (const useCase of [
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
+    'KI-Hintergrundvorlagen speichern Stil, Muster und Beschreibung für das nächste Öffnen',
     'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (dark)',
     'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (light)',
   ]) {

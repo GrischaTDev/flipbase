@@ -59,10 +59,7 @@ const ERROR_MESSAGES = new Map([
   ['mask_limit', 'Das Limit für KI-Hintergründe ist vorübergehend erreicht.'],
   ['forbidden', 'Du hast keine Berechtigung, Fotos in diesem Arbeitsbereich zu bearbeiten.'],
   ['invalid_image', 'Das Foto oder die Markierung konnte nicht verarbeitet werden.'],
-  [
-    'foreground_uncertain',
-    'Der Artikel konnte nicht eindeutig erkannt werden. Du kannst ihn markieren.',
-  ],
+  ['foreground_uncertain', 'Der Artikel konnte nicht eindeutig erkannt werden.'],
   ['provider_timeout', 'OpenAI hat zu lange gebraucht. Versuche es erneut.'],
   [
     'provider_access_denied',

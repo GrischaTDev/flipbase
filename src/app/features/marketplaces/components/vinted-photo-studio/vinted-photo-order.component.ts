@@ -1,8 +1,18 @@
 import { CdkDrag, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
-import { LucideArrowLeft, LucideArrowRight } from '@lucide/angular';
-import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
 import { isVintedTryonFileName } from '../../models/vinted-photo-tryon';
 
@@ -13,7 +23,7 @@ export interface VintedPhotoMove {
 
 @Component({
   selector: 'app-vinted-photo-order',
-  imports: [ButtonComponent, CdkDrag, CdkDropList, CdkScrollable],
+  imports: [CdkDrag, CdkDropList, CdkScrollable],
   templateUrl: './vinted-photo-order.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -26,11 +36,19 @@ export class VintedPhotoOrderComponent {
   readonly selected = output<number>();
   readonly moved = output<VintedPhotoMove>();
 
-  protected readonly earlierIcon = LucideArrowLeft;
-  protected readonly laterIcon = LucideArrowRight;
+  protected readonly vertical = signal(false);
   protected readonly dragDelay = { mouse: 0, touch: 180 };
   protected readonly announcement = signal('');
   protected readonly isTryon = isVintedTryonFileName;
+  private readonly injector = inject(Injector);
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    inject(BreakpointObserver)
+      .observe('(min-width: 56rem)')
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe(({ matches }) => this.vertical.set(matches));
+  }
 
   protected drop(event: CdkDragDrop<readonly ListingImageDraft[]>): void {
     if (event.isPointerOverContainer && event.previousContainer === event.container) {
@@ -38,7 +56,7 @@ export class VintedPhotoOrderComponent {
     }
   }
 
-  protected move(from: number, to: number): void {
+  private move(from: number, to: number): void {
     const photo = this.photos()[from];
     if (this.locked() || from === to || !photo || !this.photos()[to]) return;
     this.moved.emit({ photoKey: photo.key, offset: to - from });
@@ -46,8 +64,12 @@ export class VintedPhotoOrderComponent {
   }
 
   protected moveWithKey(event: KeyboardEvent, from: number): void {
-    if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+    const earlier = this.vertical() ? 'ArrowUp' : 'ArrowLeft';
+    const later = this.vertical() ? 'ArrowDown' : 'ArrowRight';
+    if (!event.shiftKey || (event.key !== earlier && event.key !== later)) return;
     event.preventDefault();
-    this.move(from, from + (event.key === 'ArrowLeft' ? -1 : 1));
+    const button = event.currentTarget as HTMLButtonElement;
+    this.move(from, from + (event.key === earlier ? -1 : 1));
+    afterNextRender(() => button.focus(), { injector: this.injector });
   }
 }

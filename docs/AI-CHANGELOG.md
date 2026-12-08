@@ -1,5 +1,33 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Vorschau und Werkzeuge im Vinted-Fotostudio
+
+Die Vorschau behält ihren Kopf mit Fotozählung, Original, Vorschau und
+Vergleich. Auf breiten Bildschirmen liegt die scrollbare Fotoleiste links
+daneben und die Werkzeugkarte mit drei Tabs rechts. Auf schmalen Bildschirmen
+läuft die Fotoleiste horizontal. Ziehen am Foto und Tastaturkürzel sortieren
+die Bilder direkt.
+
+Der Bereich KI-Hintergrund zeigt den Umfang in einer zusammenhängenden Auswahl
+mit zwei Segmenten. Die aktive Auswahl ist durch eine eigene Fläche erkennbar.
+Neben dem Hintergrundstil ist ein dazu passendes Muster wählbar. Stil, Muster
+und Zusatzbeschreibung gehen gemeinsam an die KI. Die automatische Erkennung
+und die Bildkontrolle bleiben auf dieser Seite. Die manuelle Pinselbearbeitung
+entfällt. Vorschauen einer Hintergrundserie lassen sich über die Fotoleiste
+prüfen. Der Schutz von KI-Tragebildern bei Serien bleibt erhalten.
+
+Tragebild steht vor Optik & Zuschnitt. Das Glätten eines vorhandenen Untergrunds
+liegt als aufklappbare Funktion unter Optik & Zuschnitt. Die lokale Vorschau
+wendet die Optik-Regler mit derselben Bildverarbeitung wie das Inserat an.
+
+Stil, Muster und Beschreibung lassen sich direkt im Fotostudio als benannte
+Hintergrundvorlage im Arbeitsbereich speichern. Die Auswahl einer Vorlage füllt
+die drei Felder. Bildauswahl und Hintergrundgenerierung bleiben eigene Aktionen.
+
+Die Aktionen zur Hintergrunderstellung und Übernahme teilen sich die Kartenbreite.
+Die Vorschau der Credit-Kosten zählt die noch ausstehenden Artikelfotos und
+berücksichtigt beim Serienlauf wiederverwendete Titelbilder.
+
 ## 2026-12-08 - Juna - Ruhige Sidebar und einheitlicher Preis für Cloud-Konten
 
 Seitennavigation und Hover verwenden neutrale Grautöne in Hell und Dunkel. „Tarife entdecken“ bleibt auf der Tarifseite in Flipbase-Gelb sichtbar. Die Glanzpartikel im Link und in den Tarifköpfen lassen sich gemeinsam pausieren.

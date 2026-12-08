@@ -1,352 +1,132 @@
-<section
-  aria-labelledby="vinted-studio-background-title"
-  class="min-w-0 space-y-3 rounded-xl border border-fb-border-subtle bg-fb-surface p-3 sm:p-4"
->
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="min-w-0">
-      <h2
-        #heading
-        id="vinted-studio-background-title"
-        tabindex="-1"
-        class="text-sm font-semibold focus:outline-none"
-      >
-        KI-Hintergrund
-      </h2>
-      <p class="text-xs text-fb-text-secondary">
-        {{ allPhotos() ? 'Artikelfotos (' + seriesPhotos().length + ')' : photoLabel() }}
-      </p>
-    </div>
-    <app-button size="slim" [disabled]="accepting()" (clicked)="close()"
-      >Zurück zur Fotovorschau</app-button
-    >
+<section aria-labelledby="vinted-studio-background-title" class="relative min-w-0 space-y-4">
+  <div class="grid min-h-8 grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
+    <h2 id="vinted-studio-background-title" class="text-sm font-semibold">KI-Hintergrund</h2>
+    <p role="status" class="line-clamp-2 text-right text-xs text-fb-text-secondary">
+      {{ status() }}
+    </p>
   </div>
 
-  <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,23rem)]">
-    <div class="flex min-w-0 flex-col gap-2">
-      <div
-        class="grid gap-1 rounded-lg bg-fb-well p-1"
-        [class.grid-cols-3]="!allPhotos()"
-        [class.grid-cols-2]="allPhotos()"
-        role="group"
-        aria-label="Bildansicht"
+  <div role="group" aria-labelledby="vinted-studio-background-scope" class="space-y-1.5">
+    <p id="vinted-studio-background-scope" class="text-[13px] font-medium">Anwenden auf</p>
+    <div
+      class="grid grid-cols-2 gap-0.5 rounded-lg border border-fb-line bg-fb-line/70 p-0.5 dark:bg-fb-well"
+    >
+      <app-button
+        variant="segment"
+        size="slim"
+        [ariaPressed]="!allPhotos()"
+        [disabled]="busy() || locked() || !photoKey()"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        (clicked)="selectScope(false)"
+        >Dieses Foto</app-button
       >
-        @if (!allPhotos()) {
-          <app-button
-            variant="segment"
-            size="slim"
-            [fullWidth]="true"
-            [ariaPressed]="view() === 'mask'"
-            (clicked)="view.set('mask')"
-            >Maske</app-button
-          >
-        }
-        <app-button
-          variant="segment"
-          size="slim"
-          [fullWidth]="true"
-          [ariaPressed]="view() === 'original'"
-          (clicked)="view.set('original')"
-          >Original</app-button
-        >
-        <app-button
-          variant="segment"
-          size="slim"
-          [fullWidth]="true"
-          [ariaPressed]="view() === 'result'"
-          [disabled]="!result()"
-          (clicked)="view.set('result')"
-          >Vorschau</app-button
-        >
-      </div>
-
-      <div
-        class="relative h-[min(38dvh,26rem)] min-h-30 min-w-0 overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle sm:h-[min(47dvh,31rem)]"
+      <app-button
+        variant="segment"
+        size="slim"
+        [ariaPressed]="allPhotos()"
+        [disabled]="busy() || locked() || !photoCount()"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        (clicked)="selectScope(true)"
+        >Alle Artikelfotos</app-button
       >
-        <div
-          #imageViewport
-          role="region"
-          aria-label="Bildausschnitt"
-          [attr.tabindex]="zoomed() ? 0 : null"
-          [attr.aria-busy]="busy() ? 'true' : null"
-          [class.overflow-auto]="zoomed()"
-          [class.overflow-hidden]="!zoomed()"
-          [class.cursor-grab]="panning()"
-          [class.grayscale]="busy()"
-          class="absolute inset-0 overscroll-contain transition-[filter] duration-200 [container-type:size] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fb-control-focus)]"
-          (pointerdown)="startPan($event)"
-          (pointermove)="movePan($event)"
-          (pointerup)="endPan($event)"
-          (pointercancel)="endPan($event)"
-          (lostpointercapture)="endPan($event)"
-        >
-          <div class="grid min-h-full w-max min-w-full place-items-center p-2">
-            <div
-              [style.--photo-width.px]="photoWidth()"
-              [style.--photo-ratio]="photoRatio()"
-              [style.--photo-zoom]="zoomed() ? 3 : 1"
-              class="relative aspect-[var(--photo-ratio)] w-[calc(min(var(--photo-width),100cqw_-_1rem,(100cqh_-_1rem)*var(--photo-ratio))*var(--photo-zoom))]"
-            >
-              @if (originalUrl(); as url) {
-                <img
-                  [src]="url"
-                  [alt]="'Originalfoto · ' + displayedLabel()"
-                  [attr.aria-hidden]="view() === 'result' && result() ? 'true' : null"
-                  draggable="false"
-                  class="absolute inset-0 size-full object-contain"
-                  (load)="loadOriginal($event)"
-                  (error)="imageFailed()"
-                />
-              }
-              @if (resultUrl(); as previewUrl) {
-                <img
-                  [src]="previewUrl"
-                  [alt]="'Bearbeitetes Foto · ' + displayedLabel()"
-                  [class.invisible]="view() !== 'result'"
-                  class="pointer-events-none absolute inset-0 size-full object-contain"
-                  draggable="false"
-                />
-              }
-              <canvas
-                #maskCanvas
-                role="application"
-                aria-label="Artikel markieren"
-                aria-describedby="relist-photo-mask-keys"
-                [attr.tabindex]="sourceReady() && view() === 'mask' && !panning() ? 0 : -1"
-                [attr.aria-disabled]="busy() || panning() ? 'true' : null"
-                [class.invisible]="!sourceReady() || view() !== 'mask'"
-                [class.pointer-events-none]="panning()"
-                class="peer absolute inset-0 size-full touch-none cursor-crosshair opacity-55 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)]"
-                (pointerdown)="startStroke($event)"
-                (pointermove)="moveStroke($event)"
-                (pointerleave)="pointerGuide.set(false)"
-                (pointerup)="endStroke($event)"
-                (pointercancel)="endStroke($event)"
-                (lostpointercapture)="endStroke($event)"
-                (keydown)="onMaskKey($event)"
-              ></canvas>
-              @if (sourceReady() && view() === 'mask' && !panning()) {
-                <span
-                  aria-hidden="true"
-                  [style.left.%]="cursor().x * 100"
-                  [style.top.%]="cursor().y * 100"
-                  [style.width.%]="brushDiameter().width"
-                  [style.height.%]="brushDiameter().height"
-                  [class]="pointerGuide() ? 'visible' : 'invisible peer-focus-visible:visible'"
-                  class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-white shadow-[0_0_2px_1px_#000]"
-                ></span>
-              }
-            </div>
-          </div>
-        </div>
-        <div
-          class="absolute top-2 right-2 flex items-center gap-1"
-          role="group"
-          aria-label="Bildgröße"
-        >
-          <app-button
-            variant="image-overlay"
-            density="compact"
-            [iconOnly]="true"
-            [icon]="icons.pan"
-            [ariaPressed]="panning()"
-            [disabled]="!zoomed()"
-            [class.invisible]="!zoomed()"
-            ariaLabel="Ausschnitt verschieben"
-            title="Ausschnitt verschieben"
-            (clicked)="togglePan()"
-          />
-          <app-button
-            variant="image-overlay"
-            density="compact"
-            [iconOnly]="true"
-            [icon]="zoomed() ? icons.zoomOut : icons.zoomIn"
-            [ariaLabel]="zoomed() ? 'Bild einpassen' : 'Bild vergrößern'"
-            [title]="zoomed() ? 'Bild einpassen' : 'Bild vergrößern'"
-            [disabled]="!sourceReady()"
-            (clicked)="toggleZoom()"
-          />
-        </div>
-        <span id="relist-photo-mask-keys" class="sr-only">
-          Pfeiltasten bewegen den Pinsel. Eingabe oder Leertaste setzt einen Punkt. Mit Umschalt und
-          den Pfeiltasten zeichnest du eine Linie.
-        </span>
-        @if (busy() && !displayError()) {
-          <div
-            data-background-progress-overlay
-            class="absolute inset-0 z-10 flex items-center justify-center bg-fb-surface/65 p-4"
-          >
-            <div
-              class="inline-flex max-w-full items-center gap-2 rounded-lg border border-fb-border-subtle bg-fb-surface px-3.5 py-2 text-center text-xs font-medium text-fb-text-primary shadow-md"
-            >
-              <app-loading-indicator />
-              <span role="status">{{ status() }}</span>
-            </div>
-          </div>
-          <span role="alert" class="sr-only"></span>
-        } @else if (displayError()) {
-          <span role="status" class="sr-only"></span>
-          <div
-            data-background-error-overlay
-            [class]="
-              view() === 'mask'
-                ? 'pointer-events-none absolute inset-x-2 bottom-2 z-10 grid justify-items-center gap-2'
-                : 'absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-fb-surface/60 p-4'
-            "
-          >
-            <span
-              role="alert"
-              tabindex="0"
-              class="pointer-events-auto max-h-32 max-w-md overflow-auto overscroll-contain rounded-lg border border-fb-critical-border bg-fb-critical-surface px-3.5 py-2 text-center text-xs whitespace-pre-line text-fb-critical shadow-md"
-              >{{ displayError() }}</span
-            >
-            @if (allPhotos() && series.failures().size && !generating()) {
-              <div
-                class="pointer-events-auto flex max-h-24 flex-wrap justify-center gap-1.5 overflow-y-auto rounded-lg bg-fb-surface/90 p-1.5 shadow-sm"
-              >
-                @for (entry of series.failures(); track entry[0]) {
-                  <app-button size="slim" [disabled]="busy()" (clicked)="generate(entry[0])"
-                    >{{ entry[1].label }} wiederholen</app-button
-                  >
-                }
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="pointer-events-none absolute inset-x-2 bottom-2 grid justify-items-center">
-            <span
-              role="status"
-              [class.sr-only]="!status()"
-              class="rounded-md border border-fb-border-subtle bg-fb-surface px-2.5 py-1 text-center text-xs text-fb-text-secondary shadow-sm"
-              >{{ status() }}</span
-            >
-            <span role="alert" class="sr-only"></span>
-          </div>
-        }
-      </div>
     </div>
+    @if (excludedPhotoCount()) {
+      <p class="text-xs text-fb-text-secondary" [class.invisible]="!allPhotos()">
+        {{
+          excludedPhotoCount() === 1 ? '1 KI-Tragebild' : excludedPhotoCount() + ' KI-Tragebilder'
+        }}
+        von der Serie ausgenommen
+      </p>
+    }
+  </div>
 
-    <div class="flex min-w-0 flex-col gap-4">
-      @if (seriesPhotos().length > 1) {
-        <div
-          class="grid grid-cols-2 gap-1 rounded-lg bg-fb-well p-1"
-          role="group"
-          aria-label="Hintergrund anwenden auf"
-        >
-          <app-button
-            variant="segment"
-            size="slim"
-            [fullWidth]="true"
-            [ariaPressed]="!allPhotos()"
-            [disabled]="busy()"
-            (clicked)="selectScope(false)"
-            >Dieses Foto</app-button
-          >
-          <app-button
-            variant="segment"
-            size="slim"
-            [fullWidth]="true"
-            [ariaPressed]="allPhotos()"
-            [disabled]="busy()"
-            (clicked)="selectScope(true)"
-            >Alle Artikelfotos</app-button
-          >
-        </div>
-      }
-      @if (excludedPhotoCount(); as count) {
-        <p class="text-xs text-fb-text-secondary">
-          {{ count === 1 ? '1 KI-Tragebild' : count + ' KI-Tragebilder' }} von der Serie ausgenommen
-        </p>
-      }
-      <app-custom-select
-        label="Hintergrundstil"
-        ariaLabel="Hintergrundstil"
-        [options]="styles()"
-        [value]="style()"
-        [disabled]="busy()"
-        (valueChange)="selectStyle($event)"
-      />
-      <app-text-field
-        label="Neuer Hintergrund"
-        [maxLength]="240"
-        [multiline]="2"
-        [value]="background()"
-        [disabled]="busy() || style() === 'title'"
-        (valueChange)="updateBackground($event)"
-      />
-      @if (allPhotos()) {
-        <app-custom-select
-          label="Vorschaufoto"
-          ariaLabel="Vorschaufoto"
-          placeholder="Foto auswählen"
-          [options]="seriesOptions()"
-          [value]="series.selectedKey() || null"
-          [disabled]="seriesOptions().length < 2 || accepting()"
-          (valueChange)="selectSeriesPhoto($event)"
-        />
-      } @else {
-        <div class="space-y-2" role="group" aria-label="Artikel manuell schützen">
-          <div class="flex flex-wrap gap-1">
+  <app-vinted-background-templates
+    [workspaceId]="workspaceId()"
+    [settings]="templateSettings()"
+    [locked]="busy() || locked()"
+    (templateSelected)="applyTemplate($event)"
+  />
+
+  <div class="grid gap-3 sm:grid-cols-2">
+    <app-custom-select
+      label="Hintergrundstil"
+      ariaLabel="Hintergrundstil"
+      [options]="styles()"
+      [value]="style()"
+      [disabled]="busy() || locked()"
+      (valueChange)="selectStyle($event)"
+    />
+    <app-custom-select
+      label="Muster"
+      ariaLabel="Muster"
+      [options]="patterns()"
+      [value]="pattern()"
+      [disabled]="busy() || locked() || style() === 'title'"
+      (valueChange)="selectPattern($event)"
+    />
+  </div>
+  <app-text-field
+    label="Beschreibung"
+    [maxLength]="240"
+    [multiline]="3"
+    [value]="description()"
+    [disabled]="busy() || locked() || style() === 'title'"
+    (valueChange)="setDescription($event)"
+  />
+
+  <div
+    class="@container space-y-2"
+    role="group"
+    aria-label="Hintergrundaktionen"
+    aria-describedby="vinted-studio-background-credit-estimate"
+  >
+    <p id="vinted-studio-background-credit-estimate" class="min-h-4 text-xs text-fb-text-secondary">
+      {{ creditEstimate() }}
+    </p>
+    <div class="grid gap-2 @min-[24rem]:grid-cols-2">
+      <app-button
+        size="slim"
+        variant="secondary"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        [icon]="icons.generate"
+        [loading]="phase() !== null"
+        [disabled]="!canGenerate()"
+        (clicked)="generate()"
+        >Hintergrund erstellen</app-button
+      >
+      <app-button
+        size="slim"
+        variant="primary"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        [icon]="icons.accept"
+        [disabled]="(!readyToAccept() && !partialCount()) || busy() || locked()"
+        [loading]="accepting()"
+        (clicked)="accept()"
+        >Hintergrund übernehmen</app-button
+      >
+    </div>
+  </div>
+  @if (displayError(); as message) {
+    <div
+      class="absolute inset-x-0 top-full z-10 space-y-2 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2 text-sm text-fb-critical shadow-sm"
+    >
+      <p role="alert" class="whitespace-pre-line">{{ message }}</p>
+      @if (failures().length) {
+        <div class="flex flex-wrap gap-2">
+          @for (failure of failures(); track failure.key) {
             <app-button
-              variant="segment"
-              [icon]="icons.paint"
-              [ariaPressed]="view() === 'mask' && brushMode() === 'paint'"
-              [disabled]="!sourceReady() || busy()"
-              (clicked)="selectBrush('paint')"
-              >Markieren</app-button
+              size="slim"
+              [disabled]="busy() || locked()"
+              (clicked)="generate(failure.key)"
+              >{{ failure.label }} wiederholen</app-button
             >
-            <app-button
-              variant="segment"
-              [icon]="icons.erase"
-              [ariaPressed]="view() === 'mask' && brushMode() === 'erase'"
-              [disabled]="!sourceReady() || busy()"
-              (clicked)="selectBrush('erase')"
-              >Radieren</app-button
-            >
-            <app-button
-              variant="ghost"
-              [icon]="icons.clear"
-              [iconOnly]="true"
-              [disabled]="!marked() || busy()"
-              ariaLabel="Markierung löschen"
-              title="Markierung löschen"
-              (clicked)="clearMask()"
-            />
-          </div>
-          <app-custom-select
-            label="Pinselgröße"
-            ariaLabel="Pinselgröße"
-            [options]="sizes"
-            [value]="brushSize()"
-            [disabled]="!sourceReady() || busy()"
-            (valueChange)="brushSize.set($event ?? 'medium')"
-          />
-        </div>
-      }
-      <div class="flex flex-wrap justify-end gap-2">
-        <app-button [disabled]="!result() || busy()" (clicked)="discardResult()"
-          >Vorschau verwerfen</app-button
-        >
-        <div class="w-34">
-          <app-button
-            variant="primary"
-            [fullWidth]="true"
-            [icon]="readyToAccept() ? icons.accepted : icons.generated"
-            [loading]="generating() || accepting()"
-            [disabled]="busy() || (!readyToAccept() && !canGenerate())"
-            (clicked)="readyToAccept() ? accept() : generate()"
-            >{{ primaryLabel() }}</app-button
-          >
-        </div>
-      </div>
-      @if (allPhotos()) {
-        <div class="min-h-7 pointer-coarse:min-h-11">
-          @if (partialAcceptLabel(); as label) {
-            <app-button [fullWidth]="true" [disabled]="busy()" (clicked)="acceptFinishedPhotos()">{{
-              label
-            }}</app-button>
           }
         </div>
       }
     </div>
-  </div>
+  }
 </section>
