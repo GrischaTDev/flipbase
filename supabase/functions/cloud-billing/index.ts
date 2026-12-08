@@ -115,7 +115,7 @@ Deno.serve(async (request) => {
           if (!seen) {
             if (data.account_id) {
               const prices = accountPrices();
-              if (!prices.base || !prices.extra) throw new Error('Tarifkonfiguration fehlt');
+              if (!prices.base) throw new Error('Tarifkonfiguration fehlt');
               await reconcileAccount(stripe, db, data as AccountBooking, subId, prices);
             } else {
               if (!price) throw new Error('Pilotpreis fehlt');
@@ -141,7 +141,7 @@ Deno.serve(async (request) => {
       if (cleanupError) throw cleanupError;
       const prices = accountPrices();
       let processed = 0;
-      if (prices.base && prices.extra) {
+      if (prices.base) {
         const { data: accounts, error: accountError } = await db
           .from('cloud_beta_subscriptions')
           .select('*')

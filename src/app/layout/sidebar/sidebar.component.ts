@@ -70,6 +70,7 @@ import type {
 import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
+import { TariffMotionService } from '../../core/services/tariff-motion.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { marketplacePlatformAppearance } from '../../shared/models/marketplace-platform';
@@ -211,6 +212,13 @@ export class SidebarComponent {
   readonly ideasGroup = IDEAS_NAVIGATION;
   readonly masterDataItem = MASTER_DATA_NAVIGATION;
   readonly plansIcon = LucideArrowUpRight;
+  readonly tariffMotionPaused = inject(TariffMotionService).paused;
+  readonly tariffSparks = Array.from({ length: 12 }, (_, index) => ({
+    x: 18 + ((index * 29) % 79),
+    y: 8 + ((index * 37) % 79),
+    phase: -((index * 937) % 4400),
+    diamond: index % 4 === 0,
+  }));
   readonly settingsItem = SETTINGS_NAVIGATION;
   readonly operatorItem = OPERATOR_NAVIGATION;
   readonly ideasExpanded = signal(isIdeasRoute(this.router.url));

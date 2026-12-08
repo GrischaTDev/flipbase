@@ -9,6 +9,8 @@ html:not(.dark) app-shell.fb-admin {
   --fb-bg-app: #f5f5f7;
   --fb-bg-header: #fafafc;
   --fb-bg-sidebar: #f5f5f7;
+  --fb-sidebar-hover: #eeeff2;
+  --fb-sidebar-current: #e2e4e9;
   --fb-bg-surface: #fff;
   --fb-bg-subtle: #f0f0f3;
   --fb-bg-surface-hover: #ededf1;
@@ -27,6 +29,8 @@ html.dark app-shell.fb-admin {
   --fb-bg-app: #1c1c1e;
   --fb-bg-header: #1c1c1e;
   --fb-bg-sidebar: #242426;
+  --fb-sidebar-hover: #2e2e33;
+  --fb-sidebar-current: #3a3b43;
   --fb-bg-surface: #28282b;
   --fb-bg-subtle: #333336;
   --fb-bg-surface-hover: #39393d;
@@ -84,14 +88,21 @@ app-shell.fb-admin app-sidebar > aside {
   background: var(--fb-bg-sidebar);
   border-color: var(--fb-border-subtle);
 }
-app-shell.fb-admin app-sidebar nav a {
+app-shell.fb-admin app-sidebar nav :is(a:not(.tariff-link), button[aria-controls='sidebar-ideas']) {
   min-height: 36px;
   border-radius: 8px;
 }
-app-shell.fb-admin app-sidebar nav a[aria-current='page'] {
-  background: var(--fb-bg-surface);
+@media (hover: hover) {
+  app-shell.fb-admin
+    app-sidebar
+    nav
+    :is(a:not(.tariff-link, [aria-current='page']), button[aria-controls='sidebar-ideas']):hover {
+    background-color: var(--fb-sidebar-hover);
+  }
+}
+app-shell.fb-admin app-sidebar nav a[aria-current='page']:not(.tariff-link) {
+  background-color: var(--fb-sidebar-current);
   color: var(--fb-text-primary);
-  border-color: transparent;
 }
 app-shell.fb-admin app-dashboard .linear-surface {
   border: 1px solid var(--fb-border-subtle);
@@ -132,7 +143,7 @@ app-shell.fb-admin app-dashboard .sales-table tbody tr:hover {
     min-height: 44px;
     min-width: 44px;
   }
-  app-shell.fb-admin app-sidebar nav a {
+  app-shell.fb-admin app-sidebar nav :is(a, button[aria-controls='sidebar-ideas']) {
     min-height: 44px;
   }
 }
@@ -152,11 +163,8 @@ app-shell.fb-admin app-header [aria-controls='header-user-menu'] > div:first-chi
   }
 }
 
-app-shell.fb-admin app-sidebar nav a[aria-current='page'] > svg {
-  color: var(--fb-text-primary);
-}
 app-shell.fb-admin app-header button:focus-visible,
-app-shell.fb-admin app-sidebar nav a:focus-visible {
+app-shell.fb-admin app-sidebar nav :is(a, button[aria-controls='sidebar-ideas']):focus-visible {
   outline: 2px solid var(--fb-control-focus);
   outline-offset: 2px;
   box-shadow: none;

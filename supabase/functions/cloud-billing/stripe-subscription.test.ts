@@ -123,7 +123,7 @@ Deno.test(
       account_id: 'payer',
       paid_from: null,
     };
-    const prices = { base: 'base', extra: 'extra' };
+    const prices = { base: 'base', legacyExtra: 'extra' };
     const start = 1704067200,
       end = 1706745600;
     const items = [
@@ -137,7 +137,7 @@ Deno.test(
       {
         id: 'si-extra',
         quantity: 2,
-        price: { id: prices.extra },
+        price: { id: prices.legacyExtra },
         current_period_start: start,
         current_period_end: end,
       },
@@ -186,6 +186,23 @@ Deno.test(
     invoice.lines.data[1].period.end--;
     equal(grant(), null);
     invoice.lines.data[1].period.end++;
+    // Bestehende Verträge behalten ihren Rechnungsbetrag.
+    equal(grant()?.paid_until, new Date(end * 1000).toISOString());
+    invoice.amount_paid = 2997;
+    equal(grant(), null);
+    // Neue Verträge verwenden dieselbe Preis-ID für alle Plätze.
+    items.pop();
+    items[0].quantity = 3;
+    invoice.lines.data.pop();
+    invoice.lines.data[0].quantity = 3;
+    equal(grant()?.paid_until, new Date(end * 1000).toISOString());
+    equal(
+      accountPaidPeriod(sub, payer, { ...prices, legacyExtra: '' })?.paid_until,
+      new Date(end * 1000).toISOString(),
+    );
+    invoice.amount_paid = 2999;
+    equal(grant(), null);
+    invoice.amount_paid = 2997;
     const writes: Partial<AccountBooking>[] = [];
     const query = { eq: () => query, select: () => query, single: async () => ({ data: payer }) };
     const db = {
@@ -218,7 +235,7 @@ Deno.test(
 );
 
 Deno.test(
-  'Stripe-Checkout enthält Grundpreis und genau die zusätzlich gewählten Plätze',
+  'Stripe-Checkout ersetzt offene Altpreise und verwendet 9,99 Euro je gewähltem Platz',
   async () => {
     const setting = 'STRIPE_CLOUD_PORTAL_CONFIGURATION';
     const previous = Deno.env.get(setting);
@@ -231,14 +248,28 @@ Deno.test(
         account_id: 'payer',
         paid_from: null,
         attempt_started_at: new Date().toISOString(),
+        checkout_session_id: 'cs_legacy',
+        subscription_status: 'checkout_pending',
       };
-      const session = { id: 'cs_test', status: 'open', url: 'https://checkout.stripe.com/c/test' };
+      const session = {
+        id: 'cs_test',
+        status: 'open',
+        url: 'https://checkout.stripe.com/c/test',
+        metadata: { seat_unit_amount: '999' },
+      };
+      const legacy = { id: 'cs_legacy', status: 'open', url: 'https://checkout.stripe.com/c/old' };
       let created = 0;
+      let expired = 0;
       const db = {
         rpc: async (name: string, args: { p_actor: string; p_seats: number }) => {
           equal(name, 'account_beta_checkout_claim');
           equal(args.p_actor, row.account_id);
           equal(args.p_seats, 3);
+          if (row.subscription_status === 'available') {
+            row.checkout_attempt = 'new-attempt';
+            row.checkout_session_id = null;
+            row.subscription_status = 'checkout_pending';
+          }
           return { data: row };
         },
         from: () => ({
@@ -255,7 +286,7 @@ Deno.test(
             id,
             active: true,
             currency: 'eur',
-            unit_amount: id === 'base' ? 999 : 1000,
+            unit_amount: id === 'base' ? 999 : null,
             recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
             billing_scheme: 'per_unit',
             tax_behavior: 'inclusive',
@@ -276,7 +307,12 @@ Deno.test(
         checkout: {
           sessions: {
             list: async () => ({ data: [] }),
-            retrieve: async () => session,
+            retrieve: async (id: string) => (id === legacy.id ? legacy : session),
+            expire: async (id: string) => {
+              equal(id, legacy.id);
+              expired++;
+              return { ...legacy, status: 'expired' };
+            },
             create: async (
               params: Stripe.Checkout.SessionCreateParams,
               options: Stripe.RequestOptions,
@@ -285,12 +321,11 @@ Deno.test(
               equal(params.mode, 'subscription');
               equal(params.client_reference_id, row.account_id);
               equal(params.subscription_data?.metadata?.flipbase_account, row.account_id);
-              equal(params.line_items?.length, 2);
+              equal(params.line_items?.length, 1);
               equal(params.line_items?.[0].price, 'base');
-              equal(params.line_items?.[0].quantity, 1);
-              equal(params.line_items?.[1].price, 'extra');
-              equal(params.line_items?.[1].quantity, 2);
-              equal(options.idempotencyKey, 'flipbase-account-checkout-' + row.checkout_attempt);
+              equal(params.line_items?.[0].quantity, 3);
+              equal(params.metadata?.seat_unit_amount, session.metadata.seat_unit_amount);
+              equal(options.idempotencyKey, 'flipbase-account-checkout-new-attempt');
               equal(
                 params.success_url,
                 'https://app.example.test/settings/subscription?checkout=success',
@@ -306,12 +341,13 @@ Deno.test(
           db,
           row.account_id,
           3,
-          { base: 'base', extra: 'extra' },
+          { base: 'base', legacyExtra: '' },
           'https://app.example.test',
         );
       equal(await start(), session.url);
       equal(await start(), session.url);
       equal(created, 1);
+      equal(expired, 1);
     } finally {
       if (previous === undefined) Deno.env.delete(setting);
       else Deno.env.set(setting, previous);

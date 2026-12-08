@@ -3,11 +3,11 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { type SubscriptionPlan } from '../models/subscription-plans';
 
 const weather = {
-  beta: { count: 18, cycle: 4.7, forms: ['trail', 'dust', 'diamond', 'trail', 'dust', 'star'] },
-  standard: { count: 6, cycle: 10, forms: ['dust', 'dust', 'seed'] },
-  pro: { count: 12, cycle: 7.7, forms: ['dust', 'seed', 'diamond', 'dust'] },
+  beta: { count: 22, cycle: 4.7, forms: ['trail', 'dust', 'diamond', 'trail', 'dust', 'star'] },
+  standard: { count: 8, cycle: 10, forms: ['dust', 'dust', 'seed'] },
+  pro: { count: 16, cycle: 7.7, forms: ['dust', 'seed', 'diamond', 'dust'] },
   ultra: {
-    count: 21,
+    count: 25,
     cycle: 8.6,
     forms: ['dust', 'star', 'seed', 'diamond', 'dust', 'star', 'dust'],
   },

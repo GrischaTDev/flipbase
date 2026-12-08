@@ -11,7 +11,7 @@
         [icon]="paused() ? playIcon : pauseIcon"
         [ariaLabel]="paused() ? 'Tarifanimationen abspielen' : 'Tarifanimationen pausieren'"
         [title]="paused() ? 'Tarifanimationen abspielen' : 'Tarifanimationen pausieren'"
-        (clicked)="toggleMotion()"
+        (clicked)="motion.toggle()"
       />
     </div>
   </div>
