@@ -4273,10 +4273,11 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
     await editor.getByRole('combobox', { name: label, exact: true }).click();
     await page.getByRole('option', { name: option, exact: true }).click();
   }
-  await expect(editor.locator('app-vinted-listing-photo-preview img')).toHaveJSProperty(
-    'naturalHeight',
-    1200,
-  );
+  const photoPreview = editor.getByRole('img', {
+    name: 'Vorschau für camera-original.jpg',
+    exact: true,
+  });
+  await expect(photoPreview).toHaveJSProperty('naturalHeight', 1200);
   await editor.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
   await editor.getByRole('combobox', { name: 'Wartezeit nach dem Löschen', exact: true }).click();
   await page.getByRole('option', { name: '5 Min.', exact: true }).click();
