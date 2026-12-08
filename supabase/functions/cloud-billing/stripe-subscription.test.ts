@@ -1,6 +1,7 @@
 import {
   accountCheckout,
   accountPaidPeriod,
+  accountPortalSession,
   accountSalesEnabled,
   reconcileAccount,
   type AccountBooking,
@@ -16,6 +17,52 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error('Erwartet ' + expected + ', erhalten ' + actual);
 }
+Deno.test('Stripe öffnet den Kündigungsdialog nur für das verknüpfte Abo', async () => {
+  const setting = 'STRIPE_CLOUD_PORTAL_CONFIGURATION';
+  const previous = Deno.env.get(setting);
+  Deno.env.set(setting, 'portal-test');
+  try {
+    let parameters: Stripe.BillingPortal.SessionCreateParams | undefined;
+    const stripe = {
+      billingPortal: {
+        configurations: {
+          retrieve: async () => ({
+            id: 'portal-test',
+            active: true,
+            features: {
+              subscription_cancel: { enabled: true, mode: 'at_period_end' },
+              subscription_update: { enabled: false },
+            },
+          }),
+        },
+        sessions: {
+          create: async (params: Stripe.BillingPortal.SessionCreateParams) => {
+            parameters = params;
+            return { url: 'https://billing.stripe.com/p/session/cancel-test' };
+          },
+        },
+      },
+    } as unknown as Stripe;
+    const returnUrl = 'https://app.example.test/settings/subscription';
+    equal(
+      await accountPortalSession(stripe, 'cus_test', returnUrl, 'sub_test'),
+      'https://billing.stripe.com/p/session/cancel-test',
+    );
+    equal(parameters?.customer, 'cus_test');
+    equal(parameters?.return_url, returnUrl);
+    equal(parameters?.flow_data?.type, 'subscription_cancel');
+    equal(parameters?.flow_data?.subscription_cancel?.subscription, 'sub_test');
+    equal(
+      parameters?.flow_data?.after_completion?.redirect?.return_url,
+      returnUrl + '?cancellation=returned',
+    );
+    await accountPortalSession(stripe, 'cus_test', returnUrl);
+    equal(parameters?.flow_data, undefined);
+  } finally {
+    if (previous === undefined) Deno.env.delete(setting);
+    else Deno.env.set(setting, previous);
+  }
+});
 Deno.test('Pilotfreigabe gilt genau für die ausgewählten Arbeitsplätze', () => {
   equal(checkoutEnabled('a', undefined), false);
   equal(checkoutEnabled('a', 'ba,b'), false);

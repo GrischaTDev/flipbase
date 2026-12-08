@@ -11,9 +11,13 @@
             ? 'Kontoweites Abo konnte nicht geladen werden.'
             : awaitingPayment()
               ? 'Zahlungsbestätigung steht aus.'
-              : status())
+              : awaitingCancellation()
+                ? 'Kündigungsstatus wird bei Stripe abgeglichen.'
+                : cancellationConfirmed()
+                  ? 'Kündigung bestätigt.'
+                  : status())
       }}
-      @if (billing.state.error() || awaitingPayment()) {
+      @if (billing.state.error() || awaitingPayment() || awaitingCancellation()) {
         <app-button size="slim" (clicked)="billing.state.reload()">Status aktualisieren</app-button>
       }
       @if (subscriptions.error()) {
@@ -36,6 +40,9 @@
         >
           <div>
             <h3 class="font-semibold">Beta · Mein Flipbase-Konto</h3>
+            @if (plan.cancelsAt && plan.status !== 'canceled') {
+              <span class="text-sm font-medium text-fb-text-secondary">Läuft aus</span>
+            }
             @if (plan.paid) {
               <p class="text-sm">
                 {{ plan.used }} von {{ plan.seats }} Cloud-Plätzen belegt · 100 KI-Credits pro Monat
@@ -58,12 +65,22 @@
               </p>
             }
           </div>
-          <app-button
-            size="slim"
-            [disabled]="billing.pending()"
-            (clicked)="billing.open('account_portal')"
-            >Kontoweites Abo verwalten</app-button
-          >
+          <div class="flex flex-wrap gap-2">
+            <app-button
+              size="slim"
+              [disabled]="billing.pending()"
+              (clicked)="billing.open('account_portal')"
+              >Kontoweites Abo verwalten</app-button
+            >
+            @if (canCancel()) {
+              <app-button
+                size="slim"
+                [disabled]="billing.pending()"
+                (clicked)="billing.open('account_cancel')"
+                >Abo kündigen</app-button
+              >
+            }
+          </div>
         </div>
       }
     }

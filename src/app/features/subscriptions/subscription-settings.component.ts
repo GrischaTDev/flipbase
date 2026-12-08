@@ -24,15 +24,38 @@ import { CloudSubscriptionService } from '../settings/services/cloud-subscriptio
 })
 export class SubscriptionSettingsComponent {
   readonly billing = inject(AccountSubscriptionService);
-  private readonly returned =
-    inject(ActivatedRoute).snapshot.queryParamMap.get('checkout') === 'success';
+  private readonly returnParams = inject(ActivatedRoute).snapshot.queryParamMap;
+  private readonly returnedFromCheckout = this.returnParams.get('checkout') === 'success';
+  private readonly returnedFromCancellation = this.returnParams.get('cancellation') === 'returned';
   private attempts = 0;
-  readonly awaitingPayment = computed(() => this.returned && !this.billing.subscription()?.paid);
+  readonly awaitingPayment = computed(
+    () => this.returnedFromCheckout && !this.billing.subscription()?.paid,
+  );
+  readonly awaitingCancellation = computed(() => {
+    const plan = this.billing.subscription();
+    return this.returnedFromCancellation && !plan?.cancelsAt && plan?.status !== 'canceled';
+  });
+  readonly cancellationConfirmed = computed(
+    () => this.returnedFromCancellation && !!this.billing.subscription()?.cancelsAt,
+  );
+  readonly canCancel = computed(() => {
+    const plan = this.billing.subscription();
+    return !!(
+      plan?.hasCustomer &&
+      !plan.cancelsAt &&
+      ['active', 'trialing', 'past_due', 'unpaid', 'paused'].includes(plan.status ?? '')
+    );
+  });
   constructor() {
     this.billing.message.set('');
     this.billing.state.reload();
     effect((onCleanup) => {
-      if (!this.awaitingPayment() || this.billing.state.isLoading() || this.attempts >= 8) return;
+      if (
+        (!this.awaitingPayment() && !this.awaitingCancellation()) ||
+        this.billing.state.isLoading() ||
+        this.attempts >= 8
+      )
+        return;
       const timer = setTimeout(() => {
         this.attempts++;
         this.billing.state.reload();
