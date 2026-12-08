@@ -151,7 +151,11 @@ returns trigger language plpgsql volatile security definer set search_path='' as
    if not exists(select 1 from public.platform_operators o where o.user_id=new.requested_by) then
      select s.id into new.cloud_subscription_id from public.cloud_beta_subscriptions s where s.workspace_id=new.workspace_id and public.cloud_beta_is_paid(s.workspace_id) for update;
      if new.cloud_subscription_id is null or public.account_beta_used(new.cloud_subscription_id)>=1 then raise exception 'Kein freier Cloud-Platz' using errcode='42501'; end if;
-   elsif public.account_beta_free_inventory()<1 then raise exception 'Keine freie Proxy-IP' using errcode='42501';
+   elsif public.account_beta_free_inventory()<1 and not exists(
+     select 1 from public.marketplace_cloud_ip_purchases purchase join public.marketplace_cloud_ips ip on ip.order_reference=purchase.provider_order_id
+     where ip.id=new.cloud_ip_id and purchase.state='ordered' and purchase.workspace_id=new.workspace_id
+       and purchase.requested_by=new.requested_by and purchase.request_id=new.request_id
+   ) then raise exception 'Keine freie Proxy-IP' using errcode='42501';
    end if;
    return new;
  end;
