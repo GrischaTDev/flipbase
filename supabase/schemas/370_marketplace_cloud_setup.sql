@@ -124,7 +124,7 @@ begin
   end if;
   if p_connection_id is null and (select count(*) from public.marketplace_connections c
       where c.workspace_id=p_workspace_id and c.marketplace='vinted')>=10 then
-    return jsonb_build_object('status','limit_reached');
+    raise exception 'Du kannst höchstens zehn Vinted-Konten pro Workspace hinzufügen.' using errcode = '54000';
   end if;
   if public.marketplace_cloud_ip_limit_reached(p_workspace_id) then return jsonb_build_object('status','limit_reached'); end if;
   -- Ein laufender Kauf behält den angeforderten Platz bis zur Zuordnung der IP.

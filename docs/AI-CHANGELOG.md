@@ -13,7 +13,7 @@ Der kontoweite Stripe-Checkout braucht eine aktive Beta-Lizenz und die gemeinsam
 
 ## 2026-12-08 - Juna - Proxy-IPs beim Einrichten eines Cloud-Kontos buchen
 
-Der Abo-Kauf gibt Plätze und KI-Credits auch bei leerem IP-Bestand frei. Erst eine konkrete Vinted-Cloud-Einrichtung nutzt eine freie IP oder fordert eine einzelne Nachbestellung an. Der Worker prüft das kontoweite Limit des Käufers unmittelbar vor der Bestellung. Der Datenbanktest begleitet drei Einrichtungen über zwei Arbeitsbereiche und zählt auch die Bestellungen bei wiederholten Anfragen.
+Der Abo-Kauf gibt Plätze und KI-Credits auch bei leerem IP-Bestand frei. Erst eine konkrete Vinted-Cloud-Einrichtung nutzt eine freie IP oder fordert eine einzelne Nachbestellung an. Der Worker prüft das kontoweite Limit des Käufers unmittelbar vor der Bestellung. Bei zehn Vinted-Verbindungen bleibt der bestehende Datenbankfehler für weitere Einrichtungen erhalten. Die Datenbanktests begleiten drei Einrichtungen über zwei Arbeitsbereiche und prüfen die Grenze je Arbeitsbereich.
 
 ## 2026-12-08 - Juna - Vorschau und Werkzeuge im Vinted-Fotostudio
 
