@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Marktplätze · Flipbase Designentwurf</title>
+    <link rel="stylesheet" href="overview.css" />
+    <script src="overview.js" defer></script>
+  </head>
+  <body>
+    <svg
+      class="icon-library"
+      aria-hidden="true"
+      focusable="false"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <symbol id="send-icon" viewBox="0 0 24 24">
+        <path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13" />
+      </symbol>
+      <symbol id="views-icon" viewBox="0 0 24 24">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+        <circle cx="12" cy="12" r="3" />
+      </symbol>
+      <symbol id="favorites-icon" viewBox="0 0 24 24">
+        <path
+          d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 6l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"
+        />
+      </symbol>
+      <symbol id="watchers-icon" viewBox="0 0 24 24">
+        <path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z" />
+      </symbol>
+    </svg>
+    <main>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Verkaufskanäle</p>
+          <h1>Marktplätze</h1>
+        </div>
+        <button class="primary" id="create">
+          <span aria-hidden="true">＋</span> Inserat erstellen
+        </button>
+      </header>
+      <nav id="platforms" aria-label="Marktplatz" role="tablist"></nav>
+      <section id="workspace" role="tabpanel"></section>
+    </main>
+    <template id="listing-toolbar">
+      <div class="toolbar">
+        <h3>Inserate</h3>
+        <div class="switch" aria-label="Inseratansicht" role="group">
+          <button data-view="grid" type="button" aria-label="Rasteransicht" title="Rasteransicht">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1" />
+              <rect x="14" y="3" width="7" height="7" rx="1" />
+              <rect x="3" y="14" width="7" height="7" rx="1" />
+              <rect x="14" y="14" width="7" height="7" rx="1" />
+            </svg>
+          </button>
+          <button data-view="list" type="button" aria-label="Listenansicht" title="Listenansicht">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6h12M9 12h12M9 18h12M3 6h.01M3 12h.01M3 18h.01" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </template>
+    <dialog id="editor" aria-labelledby="editor-heading">
+      <header class="dialog-head">
+        <div>
+          <p class="eyebrow">Inseratentwurf</p>
+          <h2 id="editor-heading">Auch woanders anbieten</h2>
+        </div>
+        <div class="actions">
+          <button form="listing-form" id="review" class="primary">Vorschau prüfen</button>
+          <button class="close" aria-label="Schließen" id="close">×</button>
+        </div>
+      </header>
+      <div id="result" role="status" aria-live="polite"></div>
+      <form id="listing-form">
+        <div id="source"></div>
+        <div class="form-grid">
+          <label>Marktplatz<select id="target"></select></label>
+          <label>Zielkonto<select id="account" required></select></label>
+          <label class="wide">Titel<input id="title" required maxlength="80" /></label>
+          <label class="wide"
+            >Beschreibung<textarea id="description" rows="2" required></textarea>
+          </label>
+          <label class="wide">Kategorie<select id="category" required></select></label>
+          <label>Preis (€)<input id="price" type="number" step=".01" min=".01" required /></label>
+          <label
+            >Preisart<select id="price-type">
+              <option>Festpreis</option>
+              <option>Verhandlungsbasis</option>
+            </select></label
+          >
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

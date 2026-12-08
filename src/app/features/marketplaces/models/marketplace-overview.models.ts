@@ -15,6 +15,8 @@ export interface MarketplaceOverviewAccount {
   readonly connectionId: string;
   readonly displayName: string;
   readonly status: string;
+  readonly accountBanned?: boolean;
+  readonly executionMode?: 'cloud' | 'local' | null;
   readonly connectionStatus?: {
     readonly label: string;
     readonly tone: 'success' | 'caution' | 'neutral';
@@ -31,6 +33,14 @@ export interface MarketplaceOverviewAccount {
 export interface MarketplaceOverviewListing {
   readonly reference: MarketplaceListingReference;
   readonly title: string;
+  readonly brand?: string | null;
+  readonly size?: string | null;
+  readonly condition?: string | null;
+  readonly views?: number | null;
+  readonly favorites?: number | null;
+  readonly listingType?: string | null;
+  readonly quantity?: number | null;
+  readonly watchers?: number | null;
   readonly priceCents: number | null;
   readonly currency: string | null;
   readonly imageUrl: string | null;

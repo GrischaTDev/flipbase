@@ -21,19 +21,33 @@
     class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-4 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,1fr)_10rem]"
   >
     <div class="grid min-w-0 grid-cols-1 items-center gap-2 xl:grid-cols-[minmax(0,1fr)_9.5rem]">
-      <h3 class="min-w-0 break-words text-sm font-semibold text-fb-text-primary">
-        @if (showAccountManagement()) {
-          <a
-            [routerLink]="accountLink()"
-            [queryParams]="accountQuery()"
-            class="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
-            >{{ section().account.displayName }}</a
+      <div class="flex min-w-0 items-center gap-2">
+        @if (collapsible() && showAccountManagement()) {
+          <span
+            aria-hidden="true"
+            class="grid size-9 shrink-0 place-items-center rounded-full bg-fb-subtle text-sm font-semibold text-fb-text-secondary"
+            >{{ section().account.displayName.slice(0, 2).toUpperCase() }}</span
           >
-        } @else {
-          {{ section().account.displayName }}
         }
-      </h3>
-      <app-badge class="justify-self-start" [tone]="accountStatusTone()">{{
+        <h3 class="min-w-0 break-words text-sm font-semibold text-fb-text-primary">
+          @if (showAccountManagement()) {
+            <a
+              [routerLink]="accountLink()"
+              [queryParams]="accountQuery()"
+              class="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
+              >{{ section().account.displayName }}</a
+            >
+          } @else {
+            {{ section().account.displayName }}
+          }
+        </h3>
+        @if (section().account.executionMode; as mode) {
+          <span class="text-xs text-fb-text-secondary">{{
+            mode === 'cloud' ? 'Cloud' : 'Lokal'
+          }}</span>
+        }
+      </div>
+      <app-badge data-account-status class="justify-self-start" [tone]="accountStatusTone()">{{
         accountStatus()
       }}</app-badge>
     </div>
@@ -82,7 +96,10 @@
           [ariaExpanded]="section().expanded"
           [ariaControls]="panelId()"
           (clicked)="toggled.emit()"
-          >{{ section().expanded ? 'Ausblenden' : 'Inserate' }}</app-button
+          [iconOnly]="showAccountManagement()"
+          >{{
+            showAccountManagement() ? '' : section().expanded ? 'Ausblenden' : 'Inserate'
+          }}</app-button
         >
       }
       @if (showAccountManagement()) {
@@ -115,6 +132,37 @@
       @if (section().account.platform === 'kleinanzeigen' && section().selection.length) {
         <div class="mb-3 flex min-w-0 justify-end" [class.invisible]="relisting.busy()">
           <app-kleinanzeigen-relisting-action [section]="section()" (changed)="retried.emit()" />
+        </div>
+      }
+      @if (collapsible() && showAccountManagement()) {
+        <div class="flex items-center justify-between gap-2 px-4 py-2">
+          <h3 class="text-sm font-semibold text-fb-text-primary">Inserate</h3>
+          <div
+            class="inline-flex gap-1 rounded-lg bg-fb-subtle p-1"
+            role="group"
+            aria-label="Inseratansicht"
+          >
+            <app-button
+              variant="segment"
+              size="slim"
+              [icon]="gridIcon"
+              [iconOnly]="true"
+              ariaLabel="Rasteransicht"
+              title="Rasteransicht"
+              [ariaPressed]="viewMode() === 'grid'"
+              (clicked)="viewMode.set('grid')"
+            />
+            <app-button
+              variant="segment"
+              size="slim"
+              [icon]="listIcon"
+              [iconOnly]="true"
+              ariaLabel="Listenansicht"
+              title="Listenansicht"
+              [ariaPressed]="viewMode() === 'list'"
+              (clicked)="viewMode.set('list')"
+            />
+          </div>
         </div>
       }
       <app-data-table
@@ -170,104 +218,159 @@
           >Erneut versuchen</app-button
         >
         <div table-content class="hidden min-w-0 overflow-x-auto md:block">
-          <table class="w-full min-w-[38rem] table-fixed text-left text-sm">
-            <caption class="sr-only">
-              Inserate von
-              {{
-                section().account.displayName
-              }}
-            </caption>
-            <thead class="border-y border-fb-border-subtle text-xs text-fb-text-secondary">
-              <tr>
-                <th scope="col" class="w-12 p-3"><span class="sr-only">Auswahl</span></th>
-                <th scope="col" class="p-3">Inserat</th>
-                <th scope="col" class="w-24 p-3">Preis</th>
-                <th scope="col" class="w-32 p-3">Online seit</th>
-                <th
-                  scope="col"
-                  class="p-3 text-right"
-                  [class.w-56]="section().account.platform === 'vinted'"
-                  [class.w-28]="section().account.platform !== 'vinted'"
-                >
-                  Aktionen
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of section().page?.items ?? []; track listingKey(item.reference)) {
-                @let running = kleinanzeigenActions.isRunning(item.reference);
-                <tr
-                  class="relative border-b border-fb-border-subtle align-middle"
-                  [class]="running ? 'bg-black/5 dark:bg-black/15 grayscale' : ''"
-                  [attr.draggable]="canDragItem(item) ? 'true' : null"
-                  [attr.data-listing-draggable]="canDragItem(item) ? 'true' : null"
-                  (dragstart)="onListingDragStart($event, item.reference)"
-                  (dragend)="onListingDragEnd()"
-                  [attr.aria-busy]="running ? 'true' : null"
-                >
-                  <td class="p-3">
-                    <app-custom-checkbox
-                      [checked]="selected().has(listingKey(item.reference))"
-                      [disabled]="running"
-                      [ariaLabel]="item.title + ' auswählen'"
-                      (checkedChange)="
-                        selectionChanged.emit({ reference: item.reference, checked: $event })
-                      "
-                    />
-                    @if (running) {
-                      <ng-container
-                        [ngTemplateOutlet]="progress"
-                        [ngTemplateOutletContext]="{ $implicit: item }"
-                      />
-                    }
-                  </td>
-                  <td class="p-3">
-                    <div class="flex min-w-0 items-center gap-3">
-                      <app-product-thumbnail
-                        [src]="item.imageUrl"
-                        [alt]="item.title"
-                        size="sm"
-                        fit="cover"
-                      />
-                      <div class="min-w-0">
-                        <p class="break-words font-medium text-fb-text-primary">{{ item.title }}</p>
-                        <span class="text-xs text-fb-text-secondary">{{
-                          stateLabel(item.state)
-                        }}</span>
-                      </div>
-                    </div>
-                  </td>
-                  <td class="p-3 text-fb-text-primary">
-                    <ng-container
-                      [ngTemplateOutlet]="price"
-                      [ngTemplateOutletContext]="{ $implicit: item }"
-                    />
-                  </td>
-                  <td class="p-3">
-                    <div [class.invisible]="running">
-                      <ng-container
-                        [ngTemplateOutlet]="listingAge"
-                        [ngTemplateOutletContext]="{ $implicit: item }"
-                      />
-                    </div>
-                  </td>
-                  <td class="p-3">
-                    <ng-container
-                      [ngTemplateOutlet]="actions"
-                      [ngTemplateOutletContext]="{ $implicit: item }"
-                    />
-                  </td>
+          @if (viewMode() === 'list') {
+            <table class="w-full min-w-[38rem] text-left text-sm">
+              <caption class="sr-only">
+                Inserate von
+                {{
+                  section().account.displayName
+                }}
+              </caption>
+              <thead class="border-y border-fb-border-subtle text-xs text-fb-text-secondary">
+                <tr>
+                  <th scope="col" class="w-12 p-3"><span class="sr-only">Auswahl</span></th>
+                  <th scope="col" class="p-3">Inserat</th>
+                  @if (section().account.platform === 'vinted') {
+                    <th scope="col" class="p-2">Marke / Zustand</th>
+                  }
+                  @if (section().account.platform === 'ebay') {
+                    <th scope="col" class="p-2">Angebotsart</th>
+                    <th scope="col" class="p-2">Verfügbar</th>
+                  } @else {
+                    <th scope="col" class="p-2">Eingestellt</th>
+                  }
+                  @if (section().account.platform !== 'kleinanzeigen') {
+                    <th scope="col" class="p-2">
+                      {{ section().account.platform === 'ebay' ? 'Aufrufe (30 Tage)' : 'Aufrufe' }}
+                    </th>
+                    <th scope="col" class="p-2">
+                      {{ section().account.platform === 'ebay' ? 'Beobachter' : 'Favoriten' }}
+                    </th>
+                  }
+                  <th scope="col" class="p-2 text-right">Preis</th>
+                  <th scope="col" class="p-2 text-right">Aktionen</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (item of section().page?.items ?? []; track listingKey(item.reference)) {
+                  @let running = kleinanzeigenActions.isRunning(item.reference);
+                  <tr
+                    class="relative border-b border-fb-border-subtle align-middle"
+                    [class]="running ? 'bg-black/5 dark:bg-black/15 grayscale' : ''"
+                    [attr.draggable]="canDragItem(item) ? 'true' : null"
+                    [attr.data-listing-draggable]="canDragItem(item) ? 'true' : null"
+                    (dragstart)="onListingDragStart($event, item.reference)"
+                    (dragend)="onListingDragEnd()"
+                    [attr.aria-busy]="running ? 'true' : null"
+                  >
+                    <td class="p-3">
+                      <app-custom-checkbox
+                        [checked]="selected().has(listingKey(item.reference))"
+                        [disabled]="running"
+                        [ariaLabel]="item.title + ' auswählen'"
+                        (checkedChange)="
+                          selectionChanged.emit({ reference: item.reference, checked: $event })
+                        "
+                      />
+                      @if (running) {
+                        <ng-container
+                          [ngTemplateOutlet]="progress"
+                          [ngTemplateOutletContext]="{ $implicit: item }"
+                        />
+                      }
+                    </td>
+                    <td class="p-3">
+                      <div class="flex min-w-0 items-center gap-3">
+                        <app-product-thumbnail
+                          [src]="item.imageUrl"
+                          [alt]="item.title"
+                          size="sm"
+                          [neutralPlaceholder]="true"
+                          fit="cover"
+                        />
+                        <div class="min-w-0">
+                          <p class="break-words font-medium text-fb-text-primary">
+                            {{ item.title }}
+                          </p>
+                          @if (item.size) {
+                            <span class="block text-xs text-fb-text-secondary">{{
+                              item.size
+                            }}</span>
+                          }
+                          <span class="text-xs text-fb-text-secondary">{{
+                            stateLabel(item.state)
+                          }}</span>
+                        </div>
+                      </div>
+                    </td>
+                    @if (item.reference.platform === 'vinted') {
+                      <td class="p-2">
+                        {{ item.brand
+                        }}<span class="block text-xs text-fb-text-secondary">{{
+                          item.condition
+                        }}</span>
+                      </td>
+                    }
+                    @if (item.reference.platform === 'ebay') {
+                      <td class="p-2">{{ item.listingType ?? '–' }}</td>
+                      <td class="p-2 tabular-nums">{{ item.quantity ?? '–' }}</td>
+                    } @else {
+                      <td class="p-2">
+                        <div [class.invisible]="running">
+                          <ng-container
+                            [ngTemplateOutlet]="listingAge"
+                            [ngTemplateOutletContext]="{ $implicit: item }"
+                          />
+                        </div>
+                      </td>
+                    }
+                    @if (item.reference.platform !== 'kleinanzeigen') {
+                      <td class="p-2">
+                        <ng-container
+                          [ngTemplateOutlet]="views"
+                          [ngTemplateOutletContext]="{ $implicit: item }"
+                        />
+                      </td>
+                      <td class="p-2">
+                        <ng-container
+                          [ngTemplateOutlet]="interest"
+                          [ngTemplateOutletContext]="{ $implicit: item }"
+                        />
+                      </td>
+                    }
+                    <td class="whitespace-nowrap p-2 text-right font-semibold tabular-nums">
+                      <ng-container
+                        [ngTemplateOutlet]="price"
+                        [ngTemplateOutletContext]="{ $implicit: item }"
+                      />
+                    </td>
+                    <td class="p-2">
+                      <ng-container
+                        [ngTemplateOutlet]="actions"
+                        [ngTemplateOutletContext]="{ $implicit: item }"
+                      />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
         </div>
-        <div table-mobile class="divide-y divide-fb-border-subtle md:hidden">
+        <div
+          table-mobile
+          [class]="
+            viewMode() === 'grid'
+              ? 'grid grid-cols-2 gap-3 p-3 lg:grid-cols-3 2xl:grid-cols-4'
+              : 'divide-y divide-fb-border-subtle md:hidden'
+          "
+        >
           @for (item of section().page?.items ?? []; track listingKey(item.reference)) {
             @let running = kleinanzeigenActions.isRunning(item.reference);
             <article
-              class="relative flex min-w-0 flex-col gap-3 p-4"
+              class="relative flex min-w-0 flex-col gap-3 border-fb-border-subtle p-3"
               [attr.aria-label]="item.title"
+              [class.rounded-xl]="viewMode() === 'grid'"
+              [class.border]="viewMode() === 'grid'"
               [class]="running ? 'bg-black/5 dark:bg-black/15 grayscale' : ''"
               [attr.draggable]="canDragItem(item) ? 'true' : null"
               [attr.data-listing-draggable]="canDragItem(item) ? 'true' : null"
@@ -281,7 +384,16 @@
                   [ngTemplateOutletContext]="{ $implicit: item }"
                 />
               }
-              <div class="flex min-w-0 items-start gap-3">
+              @if (viewMode() === 'grid') {
+                <app-product-thumbnail
+                  [src]="item.imageUrl"
+                  [alt]="item.title"
+                  [neutralPlaceholder]="true"
+                  size="reference"
+                  fit="cover"
+                />
+              }
+              <div class="flex min-w-0 items-start gap-2">
                 <app-custom-checkbox
                   [checked]="selected().has(listingKey(item.reference))"
                   [disabled]="running"
@@ -290,12 +402,15 @@
                     selectionChanged.emit({ reference: item.reference, checked: $event })
                   "
                 />
-                <app-product-thumbnail
-                  [src]="item.imageUrl"
-                  [alt]="item.title"
-                  size="sm"
-                  fit="cover"
-                />
+                @if (viewMode() === 'list') {
+                  <app-product-thumbnail
+                    [src]="item.imageUrl"
+                    [alt]="item.title"
+                    size="sm"
+                    [neutralPlaceholder]="true"
+                    fit="cover"
+                  />
+                }
                 <div class="min-w-0 flex-1">
                   <h4 class="break-words text-sm font-medium text-fb-text-primary">
                     {{ item.title }}
@@ -309,10 +424,38 @@
                   <p class="mt-1 text-xs text-fb-text-secondary">{{ stateLabel(item.state) }}</p>
                 </div>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div [class.invisible]="running">
+              <div class="grid grid-cols-2 items-start gap-2 text-xs text-fb-text-secondary">
+                @if (item.brand || item.condition || item.size) {
+                  <div>
+                    {{ item.brand }} <span>{{ item.size }}</span><span class="block">{{
+                      item.condition
+                    }}</span>
+                  </div>
+                }
+                @if (item.listingType || (item.quantity ?? null) !== null) {
+                  <div>
+                    {{ item.listingType }}
+                    @if ((item.quantity ?? null) !== null) {
+                      <span class="block">{{ item.quantity }} verfügbar</span>
+                    }
+                  </div>
+                }
+                @if (item.reference.platform !== 'ebay') {
+                  <div [class.invisible]="running">
+                    <ng-container
+                      [ngTemplateOutlet]="listingAge"
+                      [ngTemplateOutletContext]="{ $implicit: item }"
+                    />
+                  </div>
+                }
+              </div>
+              <div class="mt-auto flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <ng-container
-                    [ngTemplateOutlet]="listingAge"
+                    [ngTemplateOutlet]="views"
+                    [ngTemplateOutletContext]="{ $implicit: item }"
+                  /><ng-container
+                    [ngTemplateOutlet]="interest"
                     [ngTemplateOutletContext]="{ $implicit: item }"
                   />
                 </div>
@@ -354,6 +497,41 @@
     </div>
   }
 </ng-template>
+<ng-template #views let-item>
+  @if ((item.views ?? null) !== null) {
+    <span
+      class="inline-flex items-center gap-1 text-xs tabular-nums text-fb-text-secondary"
+      role="group"
+      [attr.aria-label]="
+        item.views + (item.reference.platform === 'ebay' ? ' Aufrufe (30 Tage)' : ' Aufrufe')
+      "
+      [attr.title]="item.reference.platform === 'ebay' ? 'Aufrufe (30 Tage)' : 'Aufrufe'"
+      ><svg lucideEye class="size-3.5" aria-hidden="true"></svg>{{ item.views }}
+      @if (item.reference.platform === 'ebay') {
+        <span [class]="viewMode() === 'grid' ? '' : 'md:hidden'">· 30 Tage</span>
+      }
+    </span>
+  }
+</ng-template>
+<ng-template #interest let-item>
+  @let ebay = item.reference.platform === 'ebay';
+  @let count = ebay ? item.watchers : item.favorites;
+  @if ((count ?? null) !== null) {
+    <span
+      role="group"
+      [attr.aria-label]="count + (ebay ? ' Beobachter' : ' Favoriten')"
+      [attr.title]="ebay ? 'Beobachter' : 'Favoriten'"
+      class="inline-flex items-center gap-1 text-xs tabular-nums text-fb-text-secondary"
+    >
+      @if (ebay) {
+        <svg lucideBookmark class="size-3.5" aria-hidden="true"></svg>
+      } @else {
+        <svg lucideHeart class="size-3.5" aria-hidden="true"></svg>
+      }
+      {{ count }}</span
+    >
+  }
+</ng-template>
 <ng-template #price let-item>
   @if (item.priceCents === null) {
     Preis unbekannt
@@ -377,6 +555,11 @@
   </div>
 </ng-template>
 <ng-template #listingAge let-item>
+  @if (item.publishedAt || item.publishedOn) {
+    <span class="block whitespace-nowrap text-xs tabular-nums text-fb-text-secondary">{{
+      item.publishedAt ?? item.publishedOn | date: 'dd.MM.yyyy'
+    }}</span>
+  }
   <app-vinted-listing-age
     [publishedAt]="item.publishedAt"
     [publishedOn]="item.publishedOn ?? null"
@@ -440,7 +623,8 @@
       }
       @if (item.detailLink) {
         <app-button
-          variant="secondary"
+          variant="table-action"
+          [iconOnly]="true"
           size="slim"
           [icon]="viewIcon"
           [link]="item.detailLink.join('/')"
@@ -450,7 +634,8 @@
         >
       } @else if (item.externalUrl) {
         <app-button
-          variant="secondary"
+          variant="table-action"
+          [iconOnly]="true"
           size="slim"
           [icon]="viewIcon"
           [href]="item.externalUrl"
@@ -462,7 +647,8 @@
       }
       @if (item.editLink) {
         <app-button
-          variant="secondary"
+          variant="table-action"
+          [iconOnly]="true"
           size="slim"
           [icon]="editIcon"
           [link]="item.editLink.join('/')"

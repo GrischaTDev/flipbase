@@ -16,6 +16,7 @@ import {
   inject,
   input,
   output,
+  model,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
@@ -24,6 +25,10 @@ import {
   LucideChevronUp,
   LucideEye,
   LucidePencil,
+  LucideLayoutGrid,
+  LucideList,
+  LucideHeart,
+  LucideBookmark,
   LucideRefreshCw,
   LucideSettings,
   LucideTrash2,
@@ -52,6 +57,9 @@ import { overviewListingKey } from '../../models/marketplace-overview-normalizat
     TableActionMenuComponent,
     LoadingIndicatorComponent,
     RouterLink,
+    LucideEye,
+    LucideHeart,
+    LucideBookmark,
     ListingTransferActionComponent,
     KleinanzeigenRelistingActionComponent,
     CurrencyPipe,
@@ -80,6 +88,9 @@ export class MarketplaceListingSectionComponent {
   private readonly marketplaceSettings = inject(MarketplaceSettingsService);
   readonly section = input.required<MarketplaceOverviewSection>();
   readonly showAccountManagement = input(false);
+  readonly viewMode = model<'list' | 'grid'>('list');
+  readonly gridIcon = LucideLayoutGrid;
+  readonly listIcon = LucideList;
   readonly collapsible = input(true);
   readonly accountManagementRequested = output<void>();
   readonly toggled = output<void>();
@@ -150,16 +161,18 @@ export class MarketplaceListingSectionComponent {
       ? { connectionId: this.section().account.connectionId }
       : null,
   );
-  readonly accountStatusTone = computed(
-    () =>
-      this.section().account.connectionStatus?.tone ??
-      (['needs_login', 'blocked', 'disconnected'].includes(this.section().account.status)
-        ? 'caution'
-        : this.section().account.status === 'connected'
-          ? 'success'
-          : 'neutral'),
+  readonly accountStatusTone = computed(() =>
+    this.section().account.accountBanned
+      ? 'critical'
+      : (this.section().account.connectionStatus?.tone ??
+        (['needs_login', 'blocked', 'disconnected'].includes(this.section().account.status)
+          ? 'caution'
+          : this.section().account.status === 'connected'
+            ? 'success'
+            : 'neutral')),
   );
   readonly accountStatus = computed(() => {
+    if (this.section().account.accountBanned) return 'Gesperrt';
     const connectionStatus = this.section().account.connectionStatus;
     if (connectionStatus) return connectionStatus.label;
     const status = this.section().account.status;

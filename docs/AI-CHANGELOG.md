@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Marktplatzübersicht mit Raster- und Listenansicht
+
+Die Marktplatzseite verwendet die freigegebene Listenaufteilung und drei umschaltbare Plattformen entsprechend der Sichtbarkeit im Arbeitsbereich. Konten, Filter, Seitennavigation und Auswahl bleiben beim Wechsel zwischen Liste und Galerie erhalten. Gesperrte Vinted-Konten sind als Quelle sichtbar und als Ziel bei der Erstellung ausgeschlossen. Die Übersicht übernimmt Vinted-Artikeldetails aus der gespeicherten Lesekopie und ergänzt optionale eBay-Statistiken für die aktuelle Seite. Kontoinformationen werden getrennt von Artikeldaten übergeben.
+
+Auf Nutzerwunsch sitzen die beiden Ansichtssymbole wie im Vinted-Kleiderschrank direkt bei den Inseraten. Der Wechsel erhält Plattform und Kontoauswahl. Der globale Header ist im Entwurf ausgespart.
+
+Die Listenansicht nutzt die Breite für beschriftete Spalten. Je nach Marktplatz stehen dort Marke und Zustand, Einstelldatum oder Angebotsart und Stückzahl, Kennzahlen sowie Preis und Aktion. Auf schmalen Bildschirmen verteilen sich die Werte unter dem Artikeltitel.
+
+Der Papierflieger „Auch woanders anbieten“ öffnet den Entwurf für ein anderes Konto oder einen anderen Marktplatz. Liste und Raster zeigen im Vinted-Beispiel unter anderem Marke, Zustand, Aufrufe und Favoriten. Bei eBay ergänzen Angebotsart, Menge, Beobachter und Aufrufe über 30 Tage die Grunddaten. Grundlage sind die bestehenden Fachansichten. Welche weiteren Angaben Kleinanzeigen liefert, bleibt zur Prüfung vorgemerkt.
+
+Die [klickbaren Mockups](design/marketplace-overview/README.md) zeigen Kontenliste und Inseratgalerie mit Tabs für Vinted, eBay und Kleinanzeigen. Ein Schuhinserat veranschaulicht den Transfer mit Originalbildern, Beschreibung, Kategorie, Preisart und Zielkonto. Gesperrte Beispielkonten bleiben als Quelle sichtbar. Beide Zielauswahlen blenden sie aus. Store-Veröffentlichung der Erweiterung und Prüfung des echten Inserierens sind als offene Aufgaben festgehalten.
+
 ## 2026-12-08 - Juna - Entwurf für die Vinted-Kontoübersicht mit Bewertungen
 
 Der klickbare Entwurf bündelt Übersicht und Bewertungen unter einem gemeinsamen Profilkopf. Guthaben, ausstehender Betrag, Bewertung und Verbindung nutzen die volle Breite. Profilbild und Profilbeschreibung sind im Beispiel bearbeitbar. Der bestehende Cloud-Editor unterstützt den Bildwechsel, wenn Vinted den Upload freigibt. Der Entwurf verwendet fiktive Kontodaten und Beispielbilder.

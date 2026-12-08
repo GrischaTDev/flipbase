@@ -1,3 +1,4 @@
+import { NgOptimizedImage } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,6 +12,7 @@ export interface SegmentedTab {
   readonly value: string;
   readonly label: string;
   readonly count?: number;
+  readonly logo?: string;
 }
 
 /**
@@ -19,12 +21,14 @@ export interface SegmentedTab {
  */
 @Component({
   selector: 'app-segmented-tabs',
+  imports: [NgOptimizedImage],
   templateUrl: './segmented-tabs.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
 })
 export class SegmentedTabsComponent {
   readonly tabs = input.required<readonly SegmentedTab[]>();
+  readonly appearance = input<'segmented' | 'underline'>('segmented');
   readonly label = input.required<string>();
   /** Präfix für die IDs der Reiter und ihrer Inhaltsflächen (`<präfix>-panel-<wert>`). */
   readonly idPrefix = input.required<string>();

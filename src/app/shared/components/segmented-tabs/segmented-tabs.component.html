@@ -1,7 +1,12 @@
 <div
   role="tablist"
   [attr.aria-label]="label()"
-  class="grid auto-cols-fr grid-flow-col rounded-xl border border-fb-line bg-fb-subtle/70 p-1 text-[13px] font-medium"
+  class="text-[13px] font-medium"
+  [class]="
+    appearance() === 'underline'
+      ? 'flex flex-wrap gap-x-3 border-b border-fb-line sm:gap-x-5'
+      : 'grid auto-cols-fr grid-flow-col rounded-xl border border-fb-line bg-fb-subtle/70 p-1'
+  "
 >
   @for (tab of tabs(); track tab.value) {
     <button
@@ -11,14 +16,20 @@
       [attr.aria-selected]="value() === tab.value"
       [attr.aria-controls]="idPrefix() + '-panel-' + tab.value"
       [attr.tabindex]="value() === tab.value ? 0 : -1"
-      class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11"
-      [class.bg-fb-surface]="value() === tab.value"
+      class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11"
+      [class]="appearance() === 'underline' ? 'border-b-[3px] px-1 py-2' : 'rounded-lg px-3 py-1.5'"
+      [class.border-transparent]="appearance() === 'underline' && value() !== tab.value"
+      [class.border-fb-primary]="appearance() === 'underline' && value() === tab.value"
+      [class.bg-fb-surface]="appearance() === 'segmented' && value() === tab.value"
       [class.text-fb-text-primary]="value() === tab.value"
-      [class.shadow-sm]="value() === tab.value"
+      [class.shadow-sm]="appearance() === 'segmented' && value() === tab.value"
       [class.text-fb-text-secondary]="value() !== tab.value"
       (click)="select(tab.value)"
       (keydown)="onKeydown($event)"
     >
+      @if (tab.logo) {
+        <img [ngSrc]="tab.logo" width="20" height="20" alt="" />
+      }
       <span>{{ tab.label }}</span>
       @if (tab.count !== undefined) {
         <span
