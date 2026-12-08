@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Violettes KI-Band im Vinted-Inserat-Editor
+
+Die Buttons „Inserat mit KI optimieren“ und „KI-Verbrauch“ liegen auf einem
+leisen violetten Band mit Ringen, Punktraster und Funkeln nach Art der
+Tarifköpfe. Die Karte „KI-Bild erstellen & bearbeiten“ bekommt denselben
+Effekt als Verlauf nach rechts. Ohne Bewegungswunsch bleibt das Funkeln still.
+Die Buttons klebten am Inserats-Check, weil die KI-Komponente als Inline-Element
+den Kartenabstand der Seitenleiste ignorierte; sie rendert jetzt als Block.
+
 ## 2026-12-08 - Juna - Gezielte Hintergrundserie im Vinted-Fotostudio
 
 Unter „Fotos auswählen“ lassen sich einzelne Artikelfotos über die Fotoleiste

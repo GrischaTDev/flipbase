@@ -1,0 +1,18 @@
+<span class="band-sparkles" aria-hidden="true">
+  @for (sparkle of sparkles(); track $index) {
+    <i
+      [class]="'sparkle ' + sparkle.form"
+      [style.--x]="sparkle.x + '%'"
+      [style.--rest]="sparkle.rest + '%'"
+      [style.--cycle]="sparkle.cycle + 's'"
+      [style.--phase]="sparkle.delay + 's'"
+      [style.--drift]="sparkle.drift + 'px'"
+    ></i>
+  }
+</span>
+<span class="band-rings" aria-hidden="true"
+  ><i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i><i class="grain"></i
+></span>
+<div class="relative z-[1]">
+  <ng-content />
+</div>

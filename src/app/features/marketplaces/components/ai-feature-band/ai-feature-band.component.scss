@@ -1,0 +1,142 @@
+// Violett aus dem Ultra-Tarifkopf, aber deutlich leiser. Im Dunkelmodus ist die
+// Fläche nur angehaucht, damit Text und Buttons ihren normalen Kontrast behalten.
+:host {
+  --ai-band-start: #f5f2fd;
+  --ai-band-end: #e6defa;
+  --ai-band-edge: color-mix(in srgb, #8d77b7 30%, var(--fb-border));
+  --ai-band-stroke: #8d77b7;
+  --ai-band-dust: #ab9cd8;
+  --ai-band-beam: #f4e3ff;
+  --ai-band-rim: #9474ce;
+
+  border-color: var(--ai-band-edge);
+  background: linear-gradient(
+    112deg,
+    var(--ai-band-start) 0%,
+    var(--ai-band-start) 38%,
+    var(--ai-band-end) 100%
+  );
+}
+:host-context(.dark) {
+  --ai-band-start: color-mix(in srgb, #b29bd4 13%, var(--fb-bg-surface));
+  --ai-band-end: color-mix(in srgb, #b29bd4 32%, var(--fb-bg-surface));
+  --ai-band-edge: color-mix(in srgb, #b29bd4 30%, var(--fb-border));
+  --ai-band-stroke: #c9b9e8;
+  --ai-band-beam: #c9b9e8;
+}
+// In einer Karte bleibt links die normale Kartenfläche; die Farbe läuft nach rechts aus.
+:host([data-layout='card']) {
+  background: linear-gradient(
+    112deg,
+    var(--fb-bg-surface) 0%,
+    var(--fb-bg-surface) 45%,
+    var(--ai-band-end) 100%
+  );
+}
+
+.band-sparkles,
+.band-rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.band-sparkles {
+  overflow: hidden;
+  mask-image: linear-gradient(to right, #0002, #0008 42%, #000 75%);
+  contain: strict;
+}
+.band-rings {
+  inset: 0 0 0 auto;
+  width: 55%;
+  max-width: 170px;
+}
+.ring {
+  position: absolute;
+  right: -45px;
+  top: -40px;
+  width: 144px;
+  height: 144px;
+  border: 1px solid var(--ai-band-stroke);
+  border-radius: 42%;
+  opacity: 0.22;
+  transform: rotate(-30deg);
+}
+.ring.r2 {
+  right: -58px;
+  top: -52px;
+  width: 168px;
+  height: 168px;
+}
+.ring.r3 {
+  right: -70px;
+  top: -64px;
+  width: 193px;
+  height: 193px;
+}
+.grain {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--ai-band-stroke) 0.65px, transparent 1px);
+  background-size: 8px 8px;
+  opacity: 0.17;
+  mask-image: linear-gradient(90deg, transparent, #000 85%);
+}
+:host-context(.dark) .ring {
+  opacity: 0.28;
+}
+:host-context(.dark) .grain {
+  opacity: 0.14;
+}
+
+.sparkle {
+  position: absolute;
+  left: var(--x);
+  top: var(--rest);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ai-band-dust);
+  box-shadow: 0 0 4px var(--ai-band-beam);
+  opacity: 0.6;
+}
+.sparkle.diamond {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  rotate: 36deg;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.75px var(--ai-band-rim),
+    0 0 5px var(--ai-band-beam);
+}
+.sparkle.star {
+  width: 7px;
+  height: 7px;
+  border-radius: 0;
+  background: var(--ai-band-beam);
+  box-shadow: none;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+
+@keyframes ai-band-drift {
+  0% {
+    transform: translate3d(0, 10px, 0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(var(--drift), -26px, 0) scale(1);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sparkle {
+    opacity: 0;
+    animation: ai-band-drift var(--cycle) linear var(--phase) infinite;
+  }
+}

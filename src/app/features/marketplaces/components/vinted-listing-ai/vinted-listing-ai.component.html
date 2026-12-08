@@ -1,26 +1,28 @@
-<div class="grid grid-cols-2 gap-2">
-  <app-button
-    size="slim"
-    variant="secondary"
-    [fullWidth]="true"
-    [wrapLabel]="true"
-    [icon]="icon"
-    [title]="actionTitle()"
-    [disabled]="!canSuggest() || busy()"
-    (clicked)="open('suggest')"
-    >{{ label() }}</app-button
-  >
-  <app-button
-    size="slim"
-    variant="secondary"
-    [fullWidth]="true"
-    [wrapLabel]="true"
-    [icon]="usageIcon"
-    [disabled]="busy()"
-    (clicked)="open('usage')"
-    >KI-Verbrauch</app-button
-  >
-</div>
+<app-ai-feature-band data-ai-feature-band>
+  <div class="grid grid-cols-2 gap-2">
+    <app-button
+      size="slim"
+      variant="secondary"
+      [fullWidth]="true"
+      [wrapLabel]="true"
+      [icon]="icon"
+      [title]="actionTitle()"
+      [disabled]="!canSuggest() || busy()"
+      (clicked)="open('suggest')"
+      >{{ label() }}</app-button
+    >
+    <app-button
+      size="slim"
+      variant="secondary"
+      [fullWidth]="true"
+      [wrapLabel]="true"
+      [icon]="usageIcon"
+      [disabled]="busy()"
+      (clicked)="open('usage')"
+      >KI-Verbrauch</app-button
+    >
+  </div>
+</app-ai-feature-band>
 @if (dialog(); as kind) {
   <app-modal-shell
     [title]="kind === 'usage' ? 'KI-Verbrauch' : label()"
