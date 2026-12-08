@@ -1,5 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Neuer Inserat-Leitfaden und Admin-Reiter Systemprompts
+
+Die KI-Inseratstexte folgen dem neuen Reseller-Leitfaden: Marke, Artikelart,
+Farbe und belegtes Hauptmaterial stehen vorn im Titel, die Beschreibung klingt
+nach echtem Verkäufer und nennt die Artikelart einmal auch für Käufer aus
+England, Frankreich, Italien, Spanien und den Niederlanden. Statt 24–30 gibt es
+5–10 konkrete Hashtags.
+
+Unter Administration > Systemprompts lassen sich die Inseratregeln und die
+festen Regeln der Bild-KI (Freistellen, Hintergründe, Anprobe) bearbeiten und
+auf den Standard zurücksetzen. Eigene Fassungen liegen in `ai_system_prompts`
+und gelten ohne Deployment. Ohne Eintrag oder bei Lesefehlern nutzt die KI den
+Standard aus dem Code. Die Standardtexte der Bild-KI sind byte-gleich geblieben,
+damit bereits erzeugte Bilder ihren Zwischenspeicher behalten.
+
 ## 2026-12-08 - Juna - Gezielte Hintergrundserie im Vinted-Fotostudio
 
 Unter „Fotos auswählen“ lassen sich einzelne Artikelfotos über die Fotoleiste

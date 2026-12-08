@@ -201,6 +201,27 @@ export type Database = {
           },
         ]
       }
+      ai_system_prompts: {
+        Row: {
+          content: string
+          prompt_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          content: string
+          prompt_key: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          content?: string
+          prompt_key?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       app_notifications: {
         Row: {
           created_at: string
@@ -15388,6 +15409,10 @@ export type Database = {
         }
         Returns: Json
       }
+      reset_ai_system_prompt: {
+        Args: { p_prompt_key: string }
+        Returns: undefined
+      }
       reset_sniper_search_filter_results: {
         Args: { p_expected_revision: number; p_query_id: string }
         Returns: number
@@ -15603,6 +15628,21 @@ export type Database = {
       seed_default_expense_categories: {
         Args: { p_workspace_id: string }
         Returns: undefined
+      }
+      set_ai_system_prompt: {
+        Args: { p_content: string; p_prompt_key: string }
+        Returns: {
+          content: string
+          prompt_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ai_system_prompts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       set_catalog_product_archived: {
         Args: {

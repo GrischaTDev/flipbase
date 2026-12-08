@@ -1,4 +1,5 @@
 import { OPENAI_BACKGROUND_MODEL, OpenAiBackgroundError } from './background-edit.ts';
+import { defaultAiSystemPrompts, type AiSystemPromptTexts } from '../_shared/ai-system-prompts.ts';
 import { decodeBase64, hasPngSignature, parseImageDataUri } from './provider.ts';
 
 const OPENAI_IMAGE_EDIT_URL = 'https://api.openai.com/v1/images/edits';
@@ -55,13 +56,6 @@ const SETTING_DESCRIPTIONS: Readonly<Record<TryonSetting, string>> = {
     'Plain matte off-white or warm light-grey wall with even soft natural daylight and subtle shadow.',
 };
 
-const PRODUCT_FIDELITY_RULES = [
-  'Product fidelity is mandatory and takes precedence over lighting, styling, and aesthetic preferences. Reproduce the same individual second-hand item from the product photograph, including its cut, dimensions, fabric thickness, exact pattern and stripe placement, seams, trims, fasteners, labels, and genuine markings.',
-  'Preserve the exact hue, saturation, and relative tones of every part of the item, including muted colors, faded areas, mottling, and variations in the yarn. Light the scene naturally while keeping the item color-accurate. Never recolor, color-grade, or retouch the item, including through white-balance, contrast, whitening, or saturation adjustments.',
-  'Preserve the actual weave or knit and all visible details of the fabric and edges: wool fuzz, loose fibers, pilling, irregular hems, worn seams, fringe, stains, repairs, and other signs of wear. No smoothing, denoising, or beautifying of the item. Do not remove or add visible wear or make the item look newer.',
-  'Adjust only the drape, folds, occlusion, and local contact shadows needed to show the item being worn naturally. Do not invent markings or add text or watermarks.',
-];
-
 export interface TryonEditInput {
   readonly productImage: Uint8Array;
   readonly productMimeType: 'image/png' | 'image/jpeg' | 'image/webp';
@@ -73,6 +67,8 @@ export interface TryonEditInput {
   readonly setting: TryonSetting;
   readonly customPrompt: string;
   readonly size: TryonImageSize;
+  /** Betreibertexte aus der Administration; ohne Angabe gelten die Standardtexte. */
+  readonly prompts?: AiSystemPromptTexts;
 }
 
 function pngSize(bytes: Uint8Array): string | null {
@@ -180,7 +176,7 @@ export function tryonEditParameters(input: TryonEditInput) {
     background: 'opaque',
     prompt: [
       ...promptLines,
-      ...PRODUCT_FIDELITY_RULES,
+      (input.prompts ?? defaultAiSystemPrompts).photo_tryon_fidelity,
       ...(input.customPrompt
         ? [
             `The styling note applies only to the scene and how the item is worn. Follow it only where it preserves the item's original appearance: ${JSON.stringify(input.customPrompt)}`,

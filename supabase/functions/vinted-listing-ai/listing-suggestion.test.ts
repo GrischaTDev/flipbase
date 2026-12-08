@@ -1,4 +1,5 @@
 import { assertEquals, assertMatch, assertThrows } from 'jsr:@std/assert@1';
+import { defaultAiSystemPrompts, mergeAiSystemPrompts } from '../_shared/ai-system-prompts.ts';
 import { estimateListingCost } from '../_shared/listing-ai-credits.ts';
 import {
   listingSuggestionRequest,
@@ -87,7 +88,7 @@ Deno.test(
       '📏 Größe: S · Etikett XL, fällt wie S aus\n🎨 Farbe: Beige\n🧵 Material: Wolle\n✨ Zustand: Gut',
     );
     const tags = footer.split(' ');
-    assertEquals(tags.length, 21);
+    assertEquals(tags.length, 10);
     assertEquals(tags.slice(0, 3), ['#Nike', '#NikeGolf', '#NikeVintage']);
     assertEquals(new Set(tags.map((tag) => tag.toLowerCase())).size, tags.length);
     assertEquals(suggestion.size, '');
@@ -181,12 +182,38 @@ Deno.test(
     assertEquals(suggestion.brand, 'Nike');
     assertEquals(suggestion.description.includes('Zustand:'), false);
     assertEquals(suggestion.description.includes('Material:'), false);
-    assertEquals(suggestion.description.split('\n\n').at(-1)?.split(' ').length, 20);
+    assertEquals(suggestion.description.split('\n\n').at(-1)?.split(' ').length, 10);
   },
 );
 
+Deno.test('Das belegte Hauptmaterial steht direkt hinter der Farbe im Titel', () => {
+  const input = readSuggestionInput({
+    action: 'complete',
+    facts: { ...facts, title: '', description: '', material: 'Baumwolle, Elasthan' },
+    photos: [photo],
+  });
+  const copy = {
+    ...golfCopy,
+    articleType: 'Strickjacke',
+    audience: 'Damen',
+    brand: 'Ralph Lauren',
+    color: 'Navy',
+    size: 'M',
+    sizeNote: '',
+    material: '',
+    keywords: ['Cable Knit', 'Old Money'],
+    hashtags: ['RalphLauren', 'Cardigan', 'CableKnit', 'OldMoney', 'Strickjacke'],
+  };
+  const suggestion = parseSuggestionResult(providerResult(copy), input);
+  assertEquals(
+    suggestion.title,
+    'Ralph Lauren Strickjacke Damen Navy Baumwolle M Cable Knit Old Money',
+  );
+  assertEquals(suggestion.description.split('\n\n').at(-1)?.split(' ').length, 5);
+});
+
 Deno.test(
-  'Längere Beschreibungen behalten ihre Fakten und mindestens 20 Tags innerhalb des Zeichenlimits',
+  'Längere Beschreibungen behalten ihre Fakten und höchstens 10 Tags innerhalb des Zeichenlimits',
   () => {
     const input = readSuggestionInput({ action: 'rewrite', facts: golfFacts, photos: [] });
     const copy = {
@@ -206,9 +233,25 @@ Deno.test(
     assertEquals(suggestion.description.startsWith(longText), true);
     assertEquals(suggestion.description.length <= 2000, true);
     const count = suggestion.description.split('\n\n').at(-1)!.split(' ').length;
-    assertEquals(count >= 20 && count < 27, true);
+    assertEquals(count >= 5 && count <= 10, true);
   },
 );
+Deno.test('Gespeicherte Systemprompts ersetzen nur ihren eigenen Baustein', () => {
+  const updatedAt = '2026-12-08T10:00:00Z';
+  const prompts = mergeAiSystemPrompts([
+    { prompt_key: 'listing_complete', content: 'EIGENE AUFGABE', updated_at: updatedAt },
+    { prompt_key: 'listing_core', content: '   ', updated_at: updatedAt },
+    { prompt_key: 'unbekannt', content: 'Ignorieren', updated_at: updatedAt },
+  ]);
+  assertEquals(prompts.listing_core, defaultAiSystemPrompts.listing_core);
+  const input = readSuggestionInput({ action: 'complete', facts, photos: [photo] });
+  assertEquals(
+    listingSuggestionRequest(input, prompts).instructions,
+    `${defaultAiSystemPrompts.listing_core}\nEIGENE AUFGABE`,
+  );
+  assertEquals(listingSuggestionRequest(input).instructions.includes('EIGENE AUFGABE'), false);
+});
+
 Deno.test('Textüberarbeitung sendet nur vorhandene Fakten und keine Fotos', () => {
   const input = readSuggestionInput({ action: 'rewrite', facts, photos: [] });
   const request = listingSuggestionRequest(input);
