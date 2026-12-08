@@ -6,7 +6,10 @@
         >{{ score() | number: '1.1-1' }}<span class="sr-only"> von 5 Sternen,</span></span
       >
     }
-    <span>{{ count() ?? 0 }} {{ count() === 1 ? 'Bewertung' : 'Bewertungen' }}</span>
+    <span class="@max-xs:sr-only"
+      >{{ count() ?? 0 }} {{ count() === 1 ? 'Bewertung' : 'Bewertungen' }}</span
+    >
+    <span class="@xs:hidden" aria-hidden="true">({{ count() ?? 0 }})</span>
   </div>
 } @else {
   <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fb-text-secondary">

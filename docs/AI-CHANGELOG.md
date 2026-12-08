@@ -36,6 +36,10 @@ Im Browser bei 320, 390 und 1280 Pixeln geprüft, darunter Hell- und Dunkelansic
 
 57 Browserfälle mit Testkonten bestanden. Der Profileditor wurde bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel mit axe geprüft. Handy und Tablet decken die Eingabe im simulierten Vinted-Dialog, beide Schließwege, den aktualisierten Namen und den erhaltenen Profilentwurf ab. Der Worker-Browsertest prüft außerdem, dass ein abweichendes Vinted-Konto den Namensdialog nicht öffnen kann. Im Einkauf deckt die Browserprüfung den sichtbaren Radius von sechs Pixeln und die transparente Touchfläche für Verkäuferfilter und Hauptaktion ab. Auf der Kontoübersicht öffnet sich die feste Statusanzeige auch für den Fortschritt und die Bestätigung eines lokalen Abrufs.
 
+## 2026-12-08 - Juna - Kontokarten auf schmalen Handys entzerren
+
+Bei sehr schmalen Karten verteilen sich die vier Kennzahlen auf zwei Zeilen. Der Verbindungsstatus bleibt rechts, und die Anzahl der Bewertungen steht platzsparend in Klammern. Die Tests prüfen die Anordnung bei 320, 390, 834 und 1440 Pixeln.
+
 ## 2026-12-08 - Juna - Kompakte Übersicht aller Vinted-Konten
 
 Die freigegebene Übersicht zeigt links Profil und Bewertung, rechts Verbindungsart und Status. Gesperrte Konten bleiben an ihrem Platz, zeigen vorhandene Werte und werden durch Schloss und roten Statustext gekennzeichnet. Die Karten öffnen flächig die Einzelübersicht. Zurück im Browser stellt die Gesamtübersicht wieder her. Beschreibungen und die bisherige Auszahlungsmöglichkeit sind über die Einzelübersicht erreichbar. Die gemeinsame Bewertungsansicht bleibt als Tab verfügbar.

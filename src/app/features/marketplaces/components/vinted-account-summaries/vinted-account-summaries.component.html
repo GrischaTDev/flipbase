@@ -6,7 +6,11 @@
     >
       <div class="min-w-0 px-3 py-2.5 @md:px-4">
         <dt class="flex items-center gap-1.5 text-xs text-fb-text-secondary">
-          <svg [lucideIcon]="walletIcon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
+          <svg
+            [lucideIcon]="walletIcon"
+            class="hidden size-3.5 shrink-0 @xs:block"
+            aria-hidden="true"
+          ></svg>
           Guthaben gesamt
         </dt>
         <dd
@@ -18,7 +22,11 @@
       </div>
       <div class="min-w-0 px-3 py-2.5 @md:px-4">
         <dt class="flex items-center gap-1.5 text-xs text-fb-text-secondary">
-          <svg [lucideIcon]="pendingIcon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
+          <svg
+            [lucideIcon]="pendingIcon"
+            class="hidden size-3.5 shrink-0 @xs:block"
+            aria-hidden="true"
+          ></svg>
           Ausstehend gesamt
         </dt>
         <dd
@@ -177,10 +185,10 @@
             ></svg>
           </div>
           <div
-            class="grid grid-cols-2 divide-x divide-fb-line border-t border-fb-line bg-sky-500/[0.065]"
+            class="grid divide-y divide-fb-line border-t border-fb-line bg-sky-500/[0.065] @xs:grid-cols-2 @xs:divide-x @xs:divide-y-0"
           >
             <dl class="grid grid-cols-2 divide-x divide-fb-line">
-              <div class="min-w-0 px-2 py-2 @md:px-3">
+              <div class="min-w-0 px-3 py-2 @xs:px-2 @md:px-3">
                 <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
                   <svg
                     [lucideIcon]="listingIcon"
@@ -195,7 +203,7 @@
                   {{ tile.preview?.publicationCount ?? '–' }}
                 </dd>
               </div>
-              <div class="min-w-0 px-2 py-2 @md:px-3">
+              <div class="min-w-0 px-3 py-2 @xs:px-2 @md:px-3">
                 <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
                   <svg
                     [lucideIcon]="saleIcon"

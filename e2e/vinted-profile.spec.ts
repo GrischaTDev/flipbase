@@ -512,8 +512,22 @@ for (const width of [1440, 834, 390, 320]) {
         const titleBox = await card.getByRole('heading', { name: 'Studio Archiv' }).boundingBox();
         const statusBox = await status.boundingBox();
         expect(statusBox!.x).toBeGreaterThan(titleBox!.x);
+        const listings = (await card.getByText('Inserate', { exact: true }).boundingBox())!;
+        const walletLabel = (await card.getByText('Guthaben', { exact: true }).boundingBox())!;
+        if (width === 320) {
+          expect(walletLabel.y).toBeGreaterThan(listings.y + listings.height);
+          expect(walletLabel.x).toBeCloseTo(listings.x, 0);
+        } else {
+          expect(walletLabel.y).toBeCloseTo(listings.y, 0);
+          expect(walletLabel.x).toBeGreaterThan(listings.x + listings.width);
+        }
         await checkSurface(page, 'app-vinted-account-summaries');
         await screenshot(page, `vinted-alle-konten-${width}-${theme}`, 'app-vinted-workspace');
+        await screenshot(
+          page,
+          `vinted-kontokarten-${width}-${theme}`,
+          'app-vinted-account-summaries',
+        );
         const amount = (await card.locator('[data-wallet-available]').boundingBox())!;
         if (width <= 834)
           await page.touchscreen.tap(amount.x + amount.width / 2, amount.y + amount.height / 2);

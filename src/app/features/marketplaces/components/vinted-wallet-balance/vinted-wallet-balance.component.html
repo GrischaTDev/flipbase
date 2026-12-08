@@ -1,6 +1,6 @@
 <dl data-vinted-wallet class="grid h-full grid-cols-2 divide-x divide-fb-line">
   @let wallet = balance();
-  <div class="min-w-0 px-2 py-2 @md:px-3">
+  <div class="min-w-0 px-3 py-2 @xs:px-2 @md:px-3">
     <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
       <svg
         [lucideIcon]="walletIcon"
@@ -16,7 +16,7 @@
       {{ wallet ? (wallet.availableCents / 100 | currency: wallet.currency) : '–' }}
     </dd>
   </div>
-  <div class="min-w-0 px-2 py-2 @md:px-3">
+  <div class="min-w-0 px-3 py-2 @xs:px-2 @md:px-3">
     <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
       <svg
         [lucideIcon]="pendingIcon"
