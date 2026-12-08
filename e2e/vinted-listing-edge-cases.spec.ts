@@ -3282,21 +3282,32 @@ for (const [width, theme] of [
         await maskCanvas.focus();
         await maskCanvas.press('Shift+ArrowRight');
       }
-      const imageBounds = await originalPhoto.boundingBox();
-      const buttonBounds = await generate.boundingBox();
+      // Auf kleinen Bildschirmen scrollt die Seite beim Klick zur Aktion.
+      const boundsWithinEditor = (locator: Locator) =>
+        locator.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const editor = element.closest('section')!.getBoundingClientRect();
+          return {
+            x: bounds.x - editor.x,
+            y: bounds.y - editor.y,
+            width: bounds.width,
+            height: bounds.height,
+          };
+        });
+      const readLayout = () =>
+        Promise.all([boundsWithinEditor(originalPhoto), boundsWithinEditor(generate)]);
+      const layout = await readLayout();
       await generate.click();
       if (!touchFallback) {
         await expect(backgroundEditor.getByRole('status')).toHaveText('Artikel wird erkannt …');
         await expect(generate).toBeDisabled();
         await expect.poll(() => [...actions]).toEqual(['extract-foreground']);
-        expect(await originalPhoto.boundingBox()).toEqual(imageBounds);
-        expect(await generate.boundingBox()).toEqual(buttonBounds);
+        expect(await readLayout()).toEqual(layout);
         finishRecognition();
       }
       await expect(backgroundEditor.getByRole('status')).toHaveText('Hintergrund wird erstellt …');
       await expect(generate).toBeDisabled();
-      expect(await originalPhoto.boundingBox()).toEqual(imageBounds);
-      expect(await generate.boundingBox()).toEqual(buttonBounds);
+      expect(await readLayout()).toEqual(layout);
       finishGeneration();
       const preview = backgroundEditor.getByRole('img', { name: /^Bearbeitetes Foto/ });
       await expect(preview).toHaveJSProperty('naturalWidth', photoWidth);
