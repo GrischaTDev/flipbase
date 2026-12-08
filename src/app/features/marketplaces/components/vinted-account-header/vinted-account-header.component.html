@@ -159,20 +159,29 @@
         Verbindung
       </dt>
       @let state = connectionStatus();
+      @let banned = accountData.accountBanned && accountData.status !== 'disconnected';
       <dd data-connection-status class="mt-1 flex flex-wrap items-baseline gap-x-2">
-        <strong class="inline-flex items-center gap-1.5 text-sm text-fb-text-primary"
-          ><i
-            class="size-2 shrink-0 rounded-full"
-            [class]="
-              state.tone === 'success'
-                ? 'bg-emerald-500'
-                : state.tone === 'critical'
-                  ? 'bg-fb-critical'
-                  : 'bg-fb-text-muted'
-            "
-            aria-hidden="true"
-          ></i
-          >{{ state.label }}</strong
+        <strong
+          class="inline-flex items-center gap-1.5 text-sm"
+          [class.text-fb-badge-on-critical]="banned"
+          [class.text-fb-text-primary]="!banned"
+        >
+          @if (banned) {
+            <svg [lucideIcon]="lockIcon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
+          } @else {
+            <i
+              class="size-2 shrink-0 rounded-full"
+              [class]="
+                state.tone === 'success'
+                  ? 'bg-emerald-500'
+                  : state.tone === 'critical'
+                    ? 'bg-fb-critical'
+                    : 'bg-fb-text-muted'
+              "
+              aria-hidden="true"
+            ></i>
+          }
+          {{ state.label }}</strong
         ><span class="text-xs text-fb-text-secondary">{{
           accountData.executionMode === 'cloud' ? 'Cloud' : 'Lokal'
         }}</span>

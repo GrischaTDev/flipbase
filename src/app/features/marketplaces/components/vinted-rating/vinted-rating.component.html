@@ -1,19 +1,33 @@
-<div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fb-text-secondary">
-  @if (score() !== null) {
-    <span class="font-bold tabular-nums text-fb-text-primary">{{ score() | number: '1.1-1' }}</span>
-    <span
-      role="img"
-      [attr.aria-label]="scoreLabel()"
-      class="inline-flex gap-0.5 text-fb-text-primary"
-    >
-      @for (star of stars; track star) {
-        <svg
-          [lucideIcon]="starIcon"
-          [class]="star <= filledStars() ? 'size-3.5 fill-current' : 'size-3.5'"
-          aria-hidden="true"
-        ></svg>
-      }
-    </span>
-  }
-  <span>({{ count() ?? 0 }} {{ count() === 1 ? 'Bewertung' : 'Bewertungen' }})</span>
-</div>
+@if (compact()) {
+  <div class="flex flex-wrap items-center gap-x-1 text-[11px] text-fb-text-secondary">
+    @if (score() !== null) {
+      <svg [lucideIcon]="starIcon" class="size-3 shrink-0" aria-hidden="true"></svg>
+      <span class="font-bold text-fb-text-primary tabular-nums"
+        >{{ score() | number: '1.1-1' }}<span class="sr-only"> von 5 Sternen,</span></span
+      >
+    }
+    <span>{{ count() ?? 0 }} {{ count() === 1 ? 'Bewertung' : 'Bewertungen' }}</span>
+  </div>
+} @else {
+  <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fb-text-secondary">
+    @if (score() !== null) {
+      <span class="font-bold tabular-nums text-fb-text-primary">{{
+        score() | number: '1.1-1'
+      }}</span>
+      <span
+        role="img"
+        [attr.aria-label]="scoreLabel()"
+        class="inline-flex gap-0.5 text-fb-text-primary"
+      >
+        @for (star of stars; track star) {
+          <svg
+            [lucideIcon]="starIcon"
+            [class]="star <= filledStars() ? 'size-3.5 fill-current' : 'size-3.5'"
+            aria-hidden="true"
+          ></svg>
+        }
+      </span>
+    }
+    <span>({{ count() ?? 0 }} {{ count() === 1 ? 'Bewertung' : 'Bewertungen' }})</span>
+  </div>
+}

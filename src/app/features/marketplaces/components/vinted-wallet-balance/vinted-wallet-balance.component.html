@@ -1,29 +1,35 @@
-<dl
-  data-vinted-wallet
-  class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-fb-text-secondary"
->
-  <div class="flex gap-1">
-    <dt>Guthaben</dt>
-    <dd data-wallet-available class="font-semibold text-fb-text-primary">
-      {{ available() | currency: balance().currency }}
+<dl data-vinted-wallet class="grid h-full grid-cols-2 divide-x divide-fb-line">
+  @let wallet = balance();
+  <div class="min-w-0 px-2 py-2 @md:px-3">
+    <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
+      <svg
+        [lucideIcon]="walletIcon"
+        class="hidden size-3 shrink-0 @5xl:block"
+        aria-hidden="true"
+      ></svg>
+      Guthaben
+    </dt>
+    <dd
+      data-wallet-available
+      class="mt-0.5 text-sm font-bold text-fb-text-primary tabular-nums [overflow-wrap:anywhere] @md:text-base"
+    >
+      {{ wallet ? (wallet.availableCents / 100 | currency: wallet.currency) : '–' }}
     </dd>
   </div>
-  <div class="flex gap-1">
-    <dt>Ausstehend</dt>
-    <dd data-wallet-pending class="font-semibold text-fb-text-primary">
-      {{ pending() | currency: balance().currency }}
+  <div class="min-w-0 px-2 py-2 @md:px-3">
+    <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
+      <svg
+        [lucideIcon]="pendingIcon"
+        class="hidden size-3 shrink-0 @5xl:block"
+        aria-hidden="true"
+      ></svg>
+      Ausstehend
+    </dt>
+    <dd
+      data-wallet-pending
+      class="mt-0.5 text-sm font-bold text-fb-text-primary tabular-nums [overflow-wrap:anywhere] @md:text-base"
+    >
+      {{ wallet ? (wallet.pendingCents / 100 | currency: wallet.currency) : '–' }}
     </dd>
   </div>
 </dl>
-@if (payoutAvailable()) {
-  <app-button
-    class="mt-2"
-    size="slim"
-    data-wallet-payout
-    [icon]="payoutIcon"
-    [link]="payoutLink()"
-    [queryParams]="payoutQuery"
-  >
-    Auszahlen
-  </app-button>
-}

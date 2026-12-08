@@ -1,3 +1,4 @@
+import { vintedAccountInitials } from '../../models/vinted-account-labels';
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -18,6 +19,7 @@ import {
   LucideDynamicIcon,
   LucideExternalLink,
   LucideLaptop,
+  LucideLock,
   LucideMapPin,
   LucideStar,
   LucideWallet,
@@ -82,15 +84,7 @@ export class VintedAccountHeaderComponent {
     });
   }
 
-  readonly initials = computed(() =>
-    this.displayName()
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part.charAt(0))
-      .join('')
-      .toLocaleUpperCase('de-DE'),
-  );
+  readonly initials = computed(() => vintedAccountInitials(this.displayName()));
   readonly status = input<{ label: string; tone: BadgeTone } | null>(null);
   readonly connectionStatus = computed(
     () =>
@@ -115,6 +109,7 @@ export class VintedAccountHeaderComponent {
     const id = this.account().externalAccountId;
     return id && /^\d+$/.test(id) ? 'https://www.vinted.de/member/' + id : null;
   });
+  readonly lockIcon = LucideLock;
   readonly icons = {
     camera: LucideCamera,
     clock: LucideClock,

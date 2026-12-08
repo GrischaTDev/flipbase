@@ -369,6 +369,173 @@ for (const width of [1440, 834, 390, 320]) {
         expect(writes).toBe(1);
       },
     );
+    profileTest(
+      `öffnet auch gesperrte Kontokarten aus der Gesamtübersicht ${width}px ${theme} @marketplace-preview @core-smoke`,
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: width <= 390 ? 844 : 1000 });
+        await page.emulateMedia({
+          reducedMotion: 'reduce',
+          colorScheme: theme as 'light' | 'dark',
+        });
+        const accounts = [
+          {
+            displayName: 'Juna Winter',
+            accountBanned: false,
+            lastSyncedAt: '2026-12-08T09:00:00Z',
+          },
+          {
+            displayName: 'Studio Archiv',
+            accountBanned: true,
+            lastSyncedAt: '2026-12-08T08:00:00Z',
+          },
+        ].map((account, index) => ({
+          ...account,
+          workspaceId,
+          connectionId: accountIds[index],
+          marketplace: 'vinted',
+          status: 'connected',
+          executionMode: 'cloud',
+          externalAccountId: String(100 + index),
+          capabilities: {},
+          allowedActions: [],
+        }));
+        const bio = 'Kuratiertes aus den Neunzigern.';
+        await mockMarketplace(page, true, false, false, false, [
+          { id: 'existing-review', authorName: 'Lina', rating: 5, text: 'Alles in Ordnung.' },
+        ]);
+        await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
+        await page.route('**/rest/v1/rpc/marketplace_list_connections', (route) =>
+          route.fulfill({ json: { canManage: true, connections: accounts } }),
+        );
+        await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) => {
+          const account = accounts.find(
+            ({ connectionId }) => connectionId === route.request().postDataJSON().p_connection_id,
+          )!;
+          const empty = { items: [], total: 0, nextCursor: null };
+          const scope = { workspaceId, connectionId: account.connectionId };
+          return route.fulfill({
+            json: {
+              ...scope,
+              profile: {
+                ...scope,
+                displayName: account.displayName,
+                username: account.accountBanned ? 'studio.archiv' : 'juna.winter',
+                bio,
+                feedbackCount: 42,
+                feedbackReputation: 0.96,
+              },
+              publications: empty,
+              conversations: empty,
+              sales: empty,
+              activity: empty,
+            },
+          });
+        });
+        await page.route('**/rest/v1/marketplace_*account_entries*', (route) => {
+          const params = new URL(route.request().url()).searchParams;
+          if (params.get('kind') === 'eq.profile')
+            return route.fulfill({
+              json: [
+                {
+                  body: {
+                    username:
+                      params.get('connection_id') === 'eq.' + accountIds[1]
+                        ? 'studio.archiv'
+                        : 'juna.winter',
+                    bio,
+                    feedbackCount: 42,
+                    feedbackReputation: 0.96,
+                  },
+                },
+              ],
+            });
+          return route.fulfill({
+            status: 200,
+            headers: {
+              'content-range': '0-23/24',
+              'access-control-expose-headers': 'content-range',
+            },
+            body: '',
+          });
+        });
+        await page.route('**/rest/v1/marketplace_wallet_balances?**', (route) =>
+          route.fulfill({
+            json: accounts.map(({ connectionId }) => ({
+              connection_id: connectionId,
+              available_cents: 1890,
+              pending_cents: 900,
+              currency: 'EUR',
+              has_bank_account: true,
+              observed_at: '2026-12-08T08:00:00Z',
+            })),
+          }),
+        );
+
+        await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) => {
+          const kind = route.request().postDataJSON().p_kind;
+          const title =
+            kind === 'publication'
+              ? 'Vintage-Levis 501'
+              : kind === 'conversation'
+                ? 'Frage zur Bundweite'
+                : 'Wollpullover';
+          return route.fulfill({
+            json: {
+              items: [{ id: 'preview-' + kind, workspaceId, connectionId: accountIds[0], title }],
+              total: kind === 'publication' ? 48 : kind === 'conversation' ? 13 : 24,
+              nextCursor: null,
+              filterCounts: {},
+            },
+          });
+        });
+
+        await page.goto('/marketplaces/vinted/overview');
+        const view = page.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
+        await view.click();
+        await page.getByRole('option', { name: 'Alle Konten', exact: true }).click();
+        const cards = page.getByRole('list', { name: 'Vinted-Konten', exact: true });
+        const card = cards
+          .getByRole('listitem')
+          .filter({ has: page.getByRole('heading', { name: 'Studio Archiv', exact: true }) });
+        const status = card.locator('[data-account-preview-status]');
+        const open = card.getByRole('link', { name: 'Kontoübersicht Studio Archiv öffnen' });
+        await expect(cards.getByRole('listitem')).toHaveCount(2);
+        await expect(status).toContainText('Bei Vinted gesperrt');
+        await expect(status.getByText('Bei Vinted gesperrt')).toHaveClass(
+          /text-fb-badge-on-critical/,
+        );
+        await expect(card).toContainText('42 Bewertungen');
+        await expect(page.getByText('Vintage-Levis 501')).toBeVisible();
+        await expect(card.locator('[data-wallet-available]')).toContainText('18,90');
+        await expect(card.getByText(bio)).toHaveCount(0);
+        await expect(cards.getByRole('link', { name: /Bewertungen ansehen/ })).toHaveCount(0);
+        const titleBox = await card.getByRole('heading', { name: 'Studio Archiv' }).boundingBox();
+        const statusBox = await status.boundingBox();
+        expect(statusBox!.x).toBeGreaterThan(titleBox!.x);
+        await checkSurface(page, 'app-vinted-account-summaries');
+        await screenshot(page, `vinted-alle-konten-${width}-${theme}`, 'app-vinted-workspace');
+        const amount = (await card.locator('[data-wallet-available]').boundingBox())!;
+        if (width <= 834)
+          await page.touchscreen.tap(amount.x + amount.width / 2, amount.y + amount.height / 2);
+        else await page.mouse.click(amount.x + amount.width / 2, amount.y + amount.height / 2);
+        const header = page.locator('app-vinted-account-header');
+        await expect(header.getByRole('heading', { name: 'Studio Archiv' })).toBeVisible();
+        await expect(view).toContainText('Studio Archiv');
+        await expect(header).toContainText(bio);
+        await expect(header.locator('[data-connection-status]')).toContainText(
+          'Bei Vinted gesperrt',
+        );
+        await expect(header.getByRole('button', { name: 'Profil bearbeiten' })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'Neues Inserat' })).toHaveCount(0);
+        await page.goBack();
+        await expect(view).toHaveText('Alle Konten');
+        await expect(cards).toBeVisible();
+        await open.press('Enter');
+        await expect(header.getByRole('heading', { name: 'Studio Archiv' })).toBeVisible();
+        await page.reload();
+        await expect(header.getByRole('heading', { name: 'Studio Archiv' })).toBeVisible();
+      },
+    );
   }
 }
 

@@ -36,11 +36,15 @@ Im Browser bei 320, 390 und 1280 Pixeln geprüft, darunter Hell- und Dunkelansic
 
 57 Browserfälle mit Testkonten bestanden. Der Profileditor wurde bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel mit axe geprüft. Handy und Tablet decken die Eingabe im simulierten Vinted-Dialog, beide Schließwege, den aktualisierten Namen und den erhaltenen Profilentwurf ab. Der Worker-Browsertest prüft außerdem, dass ein abweichendes Vinted-Konto den Namensdialog nicht öffnen kann. Im Einkauf deckt die Browserprüfung den sichtbaren Radius von sechs Pixeln und die transparente Touchfläche für Verkäuferfilter und Hauptaktion ab. Auf der Kontoübersicht öffnet sich die feste Statusanzeige auch für den Fortschritt und die Bestätigung eines lokalen Abrufs.
 
+## 2026-12-08 - Juna - Kompakte Übersicht aller Vinted-Konten
+
+Die freigegebene Übersicht zeigt links Profil und Bewertung, rechts Verbindungsart und Status. Gesperrte Konten bleiben an ihrem Platz, zeigen vorhandene Werte und werden durch Schloss und roten Statustext gekennzeichnet. Die Karten öffnen flächig die Einzelübersicht. Zurück im Browser stellt die Gesamtübersicht wieder her. Beschreibungen und die bisherige Auszahlungsmöglichkeit sind über die Einzelübersicht erreichbar. Die gemeinsame Bewertungsansicht bleibt als Tab verfügbar.
+
 ## 2026-12-08 - Juna - Mockup für die Übersicht aller Vinted-Konten
 
 Der klickbare Entwurf überträgt den Aufbau des einzelnen Profils auf die Ansicht „Alle Konten“. Im Kartenkopf stehen Profil und Bewertung links und der Verbindungsstatus rechts. Inserate, Verkäufe und Geldbeutelbeträge verteilen sich über die Kartenbreite. Die Beschreibung steht in der Detailübersicht. Ein Klick auf die Karte wechselt in die Übersicht des ausgewählten Kontos. Bewertungen bleiben als Tab erreichbar.
 
-Der eigenständige Entwurf verwendet Beispieldaten. Getestet wurden Kartenklick, Touch, Tastatur, Rücknavigation und axe bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel. Im Beispiel bleibt ein bei Vinted gesperrtes Konto sichtbar und zur Detailübersicht anklickbar. Rechts kennzeichnen Schloss und roter Text die Sperre. Die gespeicherten Kennzahlen bleiben sichtbar. Die Darstellung der Sperre und die Detailnavigation wurden bei denselben vier Breiten in Hell und Dunkel geprüft. Die Umsetzung in Flipbase wartet auf die Rückmeldung zum Entwurf.
+Der eigenständige Entwurf verwendet Beispieldaten. Getestet wurden Kartenklick, Touch, Tastatur, Rücknavigation und axe bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel. Im Beispiel bleibt ein bei Vinted gesperrtes Konto sichtbar und zur Detailübersicht anklickbar. Rechts kennzeichnen Schloss und roter Text die Sperre. Die gespeicherten Kennzahlen bleiben sichtbar. Die Darstellung der Sperre und die Detailnavigation wurden bei denselben vier Breiten in Hell und Dunkel geprüft.
 
 ## 2026-12-08 - Juna - Profilbeschreibung im Kontokopf und schneller Profileditor
 
