@@ -1,36 +1,55 @@
 @for (total of walletTotals(); track total.currency) {
-  <app-card variant="overview" padding="none" class="mb-4 block">
-    <section
+  <app-card padding="none" rounded="xl" class="mb-3 block">
+    <dl
       [attr.aria-label]="'Vinted-Geldbeutel aller Konten (' + total.currency + ')'"
       class="grid grid-cols-2 divide-x divide-fb-line"
     >
-      <app-summary-metric
-        data-wallet-total-available
-        label="Guthaben gesamt"
-        [icon]="walletIcon"
-        [value]="(total.availableCents / 100 | currency: total.currency) ?? ''"
-      />
-      <app-summary-metric
-        data-wallet-total-pending
-        label="Ausstehend gesamt"
-        [icon]="pendingIcon"
-        [value]="(total.pendingCents / 100 | currency: total.currency) ?? ''"
-      />
-    </section>
+      <div class="min-w-0 px-3 py-2.5 @md:px-4">
+        <dt class="flex items-center gap-1.5 text-xs text-fb-text-secondary">
+          <svg
+            [lucideIcon]="walletIcon"
+            class="hidden size-3.5 shrink-0 @xs:block"
+            aria-hidden="true"
+          ></svg>
+          Guthaben gesamt
+        </dt>
+        <dd
+          data-wallet-total-available
+          class="mt-1 text-xl leading-tight font-bold text-fb-text-primary tabular-nums [overflow-wrap:anywhere]"
+        >
+          {{ total.availableCents / 100 | currency: total.currency }}
+        </dd>
+      </div>
+      <div class="min-w-0 px-3 py-2.5 @md:px-4">
+        <dt class="flex items-center gap-1.5 text-xs text-fb-text-secondary">
+          <svg
+            [lucideIcon]="pendingIcon"
+            class="hidden size-3.5 shrink-0 @xs:block"
+            aria-hidden="true"
+          ></svg>
+          Ausstehend gesamt
+        </dt>
+        <dd
+          data-wallet-total-pending
+          class="mt-1 text-xl leading-tight font-bold text-fb-text-primary tabular-nums [overflow-wrap:anywhere]"
+        >
+          {{ total.pendingCents / 100 | currency: total.currency }}
+        </dd>
+      </div>
+    </dl>
   </app-card>
 }
-<div class="grid min-w-0 gap-4" [class.lg:grid-cols-2]="!showReviews()">
-  @for (tile of previews.tiles(); track tile.connection.connectionId) {
-    @let accountLabel = labels().get(tile.connection.connectionId) ?? tile.connection.displayName;
-    @let profile = tile.preview?.profile;
-    <app-card
-      class="min-w-0"
-      [rounded]="showReviews() ? 'lg' : 'xl'"
-      [title]="showReviews() ? accountLabel : ''"
-      [attr.id]="showReviews() ? 'reviews-' + tile.connection.connectionId : null"
-      [attr.tabindex]="showReviews() ? -1 : null"
-    >
-      @if (showReviews()) {
+@if (showReviews()) {
+  <div class="grid min-w-0 gap-4">
+    @for (tile of previews.tiles(); track tile.connection.connectionId) {
+      @let accountLabel = labels().get(tile.connection.connectionId) ?? tile.connection.displayName;
+      @let profile = tile.preview?.profile;
+      <app-card
+        class="min-w-0"
+        [title]="accountLabel"
+        [attr.id]="'reviews-' + tile.connection.connectionId"
+        [attr.tabindex]="-1"
+      >
         @if (tile.preview) {
           @if (profile) {
             <div class="mb-3 flex min-w-0 items-center gap-3">
@@ -55,66 +74,157 @@
             [isConnected]="tile.connection.status === 'connected'"
           />
         }
-      } @else {
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div class="flex min-w-0 items-center gap-3.5">
-            <app-product-thumbnail [src]="profile?.imageUrl ?? null" alt="" size="avatar" />
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="break-words text-base font-bold text-fb-text-primary">
+        @if (tile.error) {
+          <p role="status" class="mt-2 text-sm text-fb-text-secondary">
+            Kontodaten konnten nicht aktualisiert werden.
+          </p>
+        } @else if (tile.loading && !tile.preview) {
+          <p role="status" class="mt-2 text-sm text-fb-text-secondary">
+            Kontodaten werden geladen …
+          </p>
+        }
+      </app-card>
+    }
+  </div>
+} @else {
+  <ul aria-label="Vinted-Konten" class="grid min-w-0 gap-3 @2xl:grid-cols-2">
+    @for (tile of previews.tiles(); track tile.connection.connectionId) {
+      @let account = tile.connection;
+      @let accountLabel = labels().get(account.connectionId) ?? account.displayName;
+      @let profile = tile.preview?.profile;
+      @let banned = account.accountBanned && account.status !== 'disconnected';
+      @let status = presentStatus(account.status, null, account.accountBanned);
+      <li class="min-w-0">
+        <app-card
+          class="h-full"
+          rounded="xl"
+          padding="none"
+          contentLayout="fill"
+          link="/marketplaces/vinted/overview"
+          [queryParams]="{ accountView: account.connectionId }"
+          [linkLabel]="'Kontoübersicht ' + accountLabel + ' öffnen'"
+        >
+          <div
+            class="grid min-h-20 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto] items-center gap-2 px-2.5 py-3 @md:min-h-[87px] @md:gap-3 @md:px-4"
+          >
+            <div class="flex min-w-0 items-center gap-2.5">
+              @if (profile?.imageUrl; as photo) {
+                <app-product-thumbnail [src]="photo" alt="" size="avatar" class="shrink-0" />
+              } @else {
+                <span
+                  aria-hidden="true"
+                  class="grid size-9 shrink-0 place-items-center rounded-full bg-sky-500/10 text-xs font-bold text-fb-text-primary @md:size-11"
+                  >{{ accountInitials(accountLabel) }}</span
+                >
+              }
+              <div class="min-w-0">
+                <h2
+                  class="text-sm leading-tight font-bold text-fb-text-primary [overflow-wrap:anywhere] @md:text-base"
+                >
                   {{ accountLabel }}
                 </h2>
-                @if (tile.connection.accountBanned && tile.connection.status !== 'disconnected') {
-                  <app-badge size="sm" tone="critical">Bei Vinted gesperrt</app-badge>
+                @if (profile?.username; as username) {
+                  <p class="truncate text-xs text-fb-text-secondary" [title]="username">
+                    &#64;{{ username }}
+                  </p>
+                }
+                @if (profile) {
+                  <app-vinted-rating
+                    class="mt-0.5 block"
+                    [compact]="true"
+                    [count]="profile.feedbackCount"
+                    [reputation]="profile.feedbackReputation"
+                  />
                 }
               </div>
-              @if (profile?.username; as username) {
-                <p class="break-words text-xs text-fb-text-secondary">&#64;{{ username }}</p>
-              }
-              @if (profile) {
-                <app-vinted-rating
-                  class="mt-1 block"
-                  [count]="profile.feedbackCount"
-                  [reputation]="profile.feedbackReputation"
-                />
-              }
-              @if (tile.preview; as preview) {
-                <p class="mt-1 text-xs tabular-nums text-fb-text-secondary">
-                  {{ preview.publicationCount }}
-                  {{ preview.publicationCount === 1 ? 'Inserat' : 'Inserate' }}
-                  <span aria-hidden="true"> · </span>
-                  {{ preview.saleCount }} {{ preview.saleCount === 1 ? 'Verkauf' : 'Verkäufe' }}
-                </p>
-              }
-              @if (walletBalances().get(tile.connection.connectionId); as wallet) {
-                <app-vinted-wallet-balance
-                  class="mt-1"
-                  [balance]="wallet"
-                  [payoutAvailable]="walletPayoutIds().has(tile.connection.connectionId)"
-                />
+            </div>
+            <div
+              data-account-preview-status
+              class="grid min-w-0 justify-items-end gap-0.5 text-right text-[11px] leading-tight text-fb-text-secondary"
+            >
+              <strong
+                class="inline-flex max-w-24 items-center gap-1 font-semibold @xs:max-w-none"
+                [class.text-fb-badge-on-critical]="banned"
+                [class.text-fb-text-primary]="!banned"
+              >
+                @if (banned) {
+                  <svg [lucideIcon]="lockIcon" class="size-3 shrink-0" aria-hidden="true"></svg>
+                } @else {
+                  <span
+                    class="size-1.5 shrink-0 rounded-full"
+                    [class]="
+                      status.tone === 'success' ? 'bg-fb-badge-on-success' : 'bg-fb-text-muted'
+                    "
+                    aria-hidden="true"
+                  ></span>
+                }
+                {{ status.label }}
+              </strong>
+              @if (tile.error) {
+                <span role="status">Abruf fehlgeschlagen</span>
+              } @else {
+                <span class="inline-flex items-center gap-1">
+                  <svg
+                    [lucideIcon]="account.executionMode === 'cloud' ? cloudIcon : localIcon"
+                    class="size-3 shrink-0"
+                    aria-hidden="true"
+                  ></svg>
+                  {{ account.executionMode === 'cloud' ? 'Cloud' : 'Lokal' }}
+                </span>
+                <span role="status" class="sr-only">
+                  @if (tile.loading && !tile.preview) {
+                    Kontodaten werden geladen …
+                  }
+                </span>
               }
             </div>
+            <svg
+              [lucideIcon]="arrowIcon"
+              class="size-3.5 text-fb-text-muted"
+              aria-hidden="true"
+            ></svg>
           </div>
-          <app-button
-            variant="secondary"
-            size="md"
-            link="/marketplaces/vinted/profile"
-            [ariaLabel]="'Bewertungen ansehen – ' + accountLabel"
-            [icon]="userIcon"
-            [queryParams]="{ connectionId: tile.connection.connectionId }"
-            fragment="reviews"
+          <div
+            class="grid divide-y divide-fb-line border-t border-fb-line bg-sky-500/[0.065] @xs:grid-cols-2 @xs:divide-x @xs:divide-y-0"
           >
-            Bewertungen ansehen
-          </app-button>
-        </div>
-      }
-      @if (tile.error) {
-        <p role="status" class="mt-2 text-sm text-fb-text-secondary">
-          Kontodaten konnten nicht aktualisiert werden.
-        </p>
-      } @else if (tile.loading && !tile.preview) {
-        <p role="status" class="mt-2 text-sm text-fb-text-secondary">Kontodaten werden geladen …</p>
-      }
-    </app-card>
-  }
-</div>
+            <dl class="grid grid-cols-2 divide-x divide-fb-line">
+              <div class="min-w-0 px-3 py-2 @xs:px-2 @md:px-3">
+                <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
+                  <svg
+                    [lucideIcon]="listingIcon"
+                    class="hidden size-3 shrink-0 @5xl:block"
+                    aria-hidden="true"
+                  ></svg>
+                  Inserate
+                </dt>
+                <dd
+                  class="mt-0.5 text-sm font-bold text-fb-text-primary tabular-nums [overflow-wrap:anywhere] @md:text-base"
+                >
+                  {{ tile.preview?.publicationCount ?? '–' }}
+                </dd>
+              </div>
+              <div class="min-w-0 px-3 py-2 @xs:px-2 @md:px-3">
+                <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
+                  <svg
+                    [lucideIcon]="saleIcon"
+                    class="hidden size-3 shrink-0 @5xl:block"
+                    aria-hidden="true"
+                  ></svg>
+                  Verkäufe
+                </dt>
+                <dd
+                  class="mt-0.5 text-sm font-bold text-fb-text-primary tabular-nums [overflow-wrap:anywhere] @md:text-base"
+                >
+                  {{ tile.preview?.saleCount ?? '–' }}
+                </dd>
+              </div>
+            </dl>
+            <app-vinted-wallet-balance
+              [balance]="walletBalances().get(account.connectionId) ?? null"
+            />
+          </div>
+        </app-card>
+      </li>
+    }
+  </ul>
+}

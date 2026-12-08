@@ -295,8 +295,14 @@ export class MarketplaceBrowserTestStore {
       this.state.set({ key, userId, scope, accessToken: token, id, frameUrl: null });
       if (loadPreview) await this.loadFrame(key, revision, scope, id, token);
     } catch (error) {
-      if (this.isCurrent(key, revision) && !this.handleConfirmedEnd(error, key))
-        this.setError(key, error);
+      if (this.isCurrent(key, revision) && !this.handleConfirmedEnd(error, key) && !this.error())
+        this.setError(
+          key,
+          error,
+          target === 'username_change'
+            ? 'Der Vinted-Namensdialog konnte nicht geöffnet werden.'
+            : undefined,
+        );
     } finally {
       if (this.isCurrent(key, revision)) this.busyState.set(null);
     }
@@ -329,7 +335,9 @@ export class MarketplaceBrowserTestStore {
       .listenBrowserSessionPresence(scope, dialogId, token, resolveReady, presence.signal)
       .catch(() => {
         const failure = new Error(
-          'Die Verbindung zur Vinted-Anmeldung wurde unterbrochen. Öffne den Dialog erneut.',
+          target === 'username_change'
+            ? 'Die Verbindung zum Vinted-Namensdialog wurde unterbrochen. Öffne den Dialog erneut.'
+            : 'Die Verbindung zur Vinted-Anmeldung wurde unterbrochen. Öffne den Dialog erneut.',
         );
         rejectReady(failure);
         if (!presence.signal.aborted && this.isCurrent(key, revision))
@@ -344,9 +352,14 @@ export class MarketplaceBrowserTestStore {
         if (!presence.signal.aborted && this.isCurrent(key, revision))
           this.progressState.set({ key, message: vintedAccountActionStatus(action) });
       };
-      return await (target
+      const id = await (target
         ? this.api.open(scope, token, dialogId, changed, target)
         : this.api.open(scope, token, dialogId, changed));
+      if (presence.signal.aborted) {
+        await this.api.close(scope, id, token).catch(() => undefined);
+        throw new Error('Dialog geschlossen');
+      }
+      return id;
     } catch (error) {
       presence.abort();
       throw error;
@@ -1121,7 +1134,11 @@ export class MarketplaceBrowserTestStore {
     return !this.destroyed && this.contextKey() === key && this.revision === revision;
   }
 
-  private setError(key: string, error?: unknown): void {
+  private setError(
+    key: string,
+    error?: unknown,
+    fallback = 'Die Browsersitzung konnte nicht bestätigt werden.',
+  ): void {
     this.errorState.set({
       key,
       message:
@@ -1130,7 +1147,7 @@ export class MarketplaceBrowserTestStore {
         error instanceof GoLoginApiLimitError ||
         error instanceof GoLoginProfileLimitError
           ? error.message
-          : 'Die Browsersitzung konnte nicht bestätigt werden.',
+          : fallback,
     });
   }
 

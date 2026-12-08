@@ -10,6 +10,7 @@ import { LucideDynamicIcon, LucideStar } from '@lucide/angular';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedRatingComponent {
+  readonly compact = input(false);
   readonly count = input<number | null>(null);
   readonly reputation = input<number | null>(null);
   readonly stars = [1, 2, 3, 4, 5];

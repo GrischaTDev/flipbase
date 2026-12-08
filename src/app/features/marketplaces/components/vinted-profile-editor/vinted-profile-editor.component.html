@@ -11,13 +11,14 @@
   ><span class="hidden sm:inline">Profil bearbeiten</span></app-button
 >
 @if (editing() && !usernameDialogOpen()) {
-  <app-modal-shell size="sm" title="Profil bearbeiten" [hasFooter]="false" (closed)="close()">
+  <app-modal-shell size="md" title="Profil bearbeiten" [hasFooter]="false" (closed)="close()">
+    @let profile = original();
     <div>
       <div class="sticky top-0 z-10 h-0">
         @if (error(); as message) {
           <app-notice-banner announcement="alert"
             >{{ message }}
-            @if (requiresReload()) {
+            @if (requiresReload() || !profile) {
               <app-button [disabled]="busy()" (clicked)="reload()"
                 >Profildaten neu laden</app-button
               >
@@ -29,95 +30,100 @@
           </app-notice-banner>
         }
       </div>
-      @if (original(); as profile) {
-        <form id="vinted-profile-edit" [formGroup]="form" (ngSubmit)="save()">
-          <fieldset [disabled]="busy() || requiresReload()" class="grid min-w-0 gap-3">
-            <legend class="sr-only">Vinted-Profildaten</legend>
-            <div class="flex items-center gap-3">
-              <app-product-thumbnail
-                [src]="preview() ?? profile.imageUrl"
-                alt="Dein Profilbild"
-                size="avatar"
-              />
-              @if (profile.canUploadPhoto) {
-                <div class="min-w-0">
-                  <input
-                    #photoInput
-                    type="file"
-                    hidden
-                    accept="image/jpeg,image/png,image/webp"
-                    (change)="selectPhoto($event)"
-                  />
-                  <app-button
-                    [attr.data-initial-focus]="photoFocus() ? '' : null"
-                    variant="plain"
-                    size="slim"
-                    [icon]="cameraIcon"
-                    [disabled]="busy() || requiresReload()"
-                    (clicked)="photoInput.click()"
-                    >Profilbild ändern</app-button
-                  >
-                  <p class="text-xs text-fb-text-muted">JPG, PNG oder WebP · bis 5 MB</p>
-                </div>
-              }
-            </div>
-            <app-text-field
-              label="Über dieses Konto"
-              formControlName="about"
-              [multiline]="4"
-              [maxLength]="2000"
+
+      <form id="vinted-profile-edit" [formGroup]="form" (ngSubmit)="save()">
+        <fieldset [disabled]="busy() || requiresReload()" class="grid min-w-0 gap-3">
+          <legend class="sr-only">Vinted-Profildaten</legend>
+          <div class="flex items-center gap-3">
+            <app-product-thumbnail
+              [src]="preview() ?? profile?.imageUrl ?? currentProfile()?.imageUrl ?? null"
+              alt="Dein Profilbild"
+              size="avatar"
             />
+            @if (profile?.canUploadPhoto) {
+              <div class="min-w-0">
+                <input
+                  #photoInput
+                  type="file"
+                  hidden
+                  accept="image/jpeg,image/png,image/webp"
+                  (change)="selectPhoto($event)"
+                />
+                <app-button
+                  [attr.data-initial-focus]="photoFocus() ? '' : null"
+                  variant="plain"
+                  size="slim"
+                  [icon]="cameraIcon"
+                  [disabled]="busy() || requiresReload()"
+                  (clicked)="photoInput.click()"
+                  >Profilbild ändern</app-button
+                >
+                <p class="text-xs text-fb-text-muted">JPG, PNG oder WebP · bis 5 MB</p>
+              </div>
+            }
+          </div>
+          <app-text-field
+            label="Über dieses Konto"
+            formControlName="about"
+            [multiline]="5"
+            [autoGrow]="true"
+            [maxLength]="2000"
+          />
+          <app-custom-select
+            label="Vinted-Sprache"
+            ariaLabel="Vinted-Sprache"
+            [disabled]="!profile || busy() || requiresReload()"
+            [placeholder]="profile || error() ? '—' : 'Wird geladen …'"
+            [options]="languageOptions()"
+            formControlName="language"
+          />
+          <div>
             <app-custom-select
-              label="Vinted-Sprache"
-              ariaLabel="Vinted-Sprache"
-              [options]="languageOptions()"
-              formControlName="language"
+              label="Standort"
+              ariaLabel="Standort"
+              [placeholder]="profile ? 'Stadt suchen' : error() ? '—' : 'Wird geladen …'"
+              [searchable]="true"
+              [keepSelectionWhileSearching]="true"
+              [options]="cityOptions()"
+              [value]="selectedCity()?.id ?? ''"
+              [emptyLabel]="citySearchLabel()"
+              [disabled]="!profile || busy() || requiresReload()"
+              [helpText]="profile?.country ?? ''"
+              (queryChange)="cityQuery.set($event)"
+              (valueChange)="chooseCity($event)"
             />
-            <div>
-              <app-custom-select
-                label="Standort"
-                ariaLabel="Standort"
-                placeholder="Stadt suchen"
-                [searchable]="true"
-                [keepSelectionWhileSearching]="true"
-                [options]="cityOptions()"
-                [value]="selectedCity()?.id ?? ''"
-                [emptyLabel]="citySearchLabel()"
-                [disabled]="busy() || requiresReload()"
-                [helpText]="profile.country"
-                (queryChange)="cityQuery.set($event)"
-                (valueChange)="chooseCity($event)"
-              />
-              <app-custom-checkbox
-                label="Stadt im Profil anzeigen"
-                formControlName="showCity"
-                [disabled]="busy() || requiresReload()"
-              />
-            </div>
-            <div class="flex items-center justify-between gap-2 border-t border-fb-line pt-2">
-              <dl class="min-w-0">
-                <dt class="fb-field-label">Benutzername</dt>
-                <dd class="break-all text-[13px] text-fb-text-secondary">
-                  {{ username() ? '@' + username() : '—' }}
-                </dd>
-              </dl>
-              <app-button
-                size="slim"
-                variant="plain"
-                [attr.data-initial-focus]="returnToUsername() ? '' : null"
-                ariaLabel="Benutzernamen ändern"
-                ariaHaspopup="dialog"
-                [disabled]="busy() || requiresReload()"
-                (clicked)="usernameDialogOpen.set(true)"
-              >
-                Ändern
-              </app-button>
-            </div>
-          </fieldset>
-        </form>
-      }
+            <app-custom-checkbox
+              label="Stadt im Profil anzeigen"
+              formControlName="showCity"
+              [disabled]="!profile || busy() || requiresReload()"
+            />
+          </div>
+          <div class="flex items-center justify-between gap-2 border-t border-fb-line pt-2">
+            <dl class="min-w-0">
+              <dt class="fb-field-label">Benutzername</dt>
+              <dd class="break-all text-[13px] text-fb-text-secondary">
+                {{ username() ? '@' + username() : '—' }}
+              </dd>
+            </dl>
+            <app-button
+              size="slim"
+              variant="plain"
+              [attr.data-initial-focus]="returnToUsername() ? '' : null"
+              ariaLabel="Benutzernamen ändern"
+              ariaHaspopup="dialog"
+              [disabled]="busy() || requiresReload()"
+              (clicked)="usernameDialogOpen.set(true)"
+            >
+              Ändern
+            </app-button>
+          </div>
+        </fieldset>
+      </form>
     </div>
     <ng-container header-actions>
+      @if (!profile && !error()) {
+        <span role="status" class="sr-only">Weitere Profildaten werden geladen.</span>
+      }
       <span class="hidden sm:inline-flex"
         ><app-button [disabled]="busy()" (clicked)="close()">Abbrechen</app-button>
       </span>

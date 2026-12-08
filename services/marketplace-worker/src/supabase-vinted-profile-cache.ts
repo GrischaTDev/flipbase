@@ -90,6 +90,7 @@ export class SupabaseVintedProfileCache {
         body: JSON.stringify({
           body: {
             ...row.body,
+            profileDetails: profile,
             bio: profile.about,
             bioState: 'loaded',
             location: profile.showCity ? profile.city : null,

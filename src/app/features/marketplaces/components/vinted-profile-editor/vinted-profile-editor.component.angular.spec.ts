@@ -23,6 +23,7 @@ const original = {
 };
 const selectedConnection = signal({ connectionId: 'account-a', workspaceId: 'workspace-a' });
 const store = {
+  snapshot: signal({ connectionId: 'account-a', profile: { bio: 'Gespeicherte Beschreibung' } }),
   selectedConnection,
   selectionVersion: signal(1),
   readProfileDetails: vi.fn(),
@@ -233,4 +234,23 @@ it('aktiviert Speichern erst bei einer wirksamen Änderung und sperrt es nach de
   expect(component.hasChanges()).toBe(false);
   await component.save();
   expect(store.saveProfileDetails).not.toHaveBeenCalled();
+});
+
+it('öffnet sofort mit der gespeicherten Beschreibung und erhält Eingaben beim Nachladen alter Profile', async () => {
+  let complete!: (profile: typeof original) => void;
+  store.readProfileDetails.mockReturnValueOnce(
+    new Promise((resolve) => {
+      complete = resolve;
+    }),
+  );
+  const component = editor();
+  const opening = component.open();
+  expect(component.editing()).toBe(true);
+  expect(component.form.controls.about.value).toBe('Gespeicherte Beschreibung');
+  component.form.controls.about.setValue('Mein Entwurf');
+  component.form.controls.about.markAsDirty();
+  complete(original);
+  await opening;
+  expect(component.form.controls.about.value).toBe('Mein Entwurf');
+  expect(component.original()).toEqual(original);
 });

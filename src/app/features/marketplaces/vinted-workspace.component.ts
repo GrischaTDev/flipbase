@@ -362,22 +362,38 @@ export class VintedWorkspaceComponent {
           .catch(() => undefined);
       });
     });
-    // Konto-Kacheln und Bewertungslinks adressieren ihr Konto ausdrücklich.
+    // Die Übersicht verwendet einen adressierbaren Kontobereich, auch beim Zurückgehen.
     effect(() => {
       const path = this.currentPath();
-      const id = this.queryParams().get('connectionId');
+      const params = this.queryParams();
+      const id = params.get('connectionId');
       const connections = this.store.connections();
-      const selectsLinkedAccount =
-        path === '/marketplaces/vinted/overview' ||
-        (path === '/marketplaces/vinted/profile' && !this.viewingAllAccounts());
+      const overview = path === '/marketplaces/vinted/overview';
+      if (overview) {
+        if (!this.store.canManage()) return;
+        const selection = params.get('accountView');
+        if (
+          selection &&
+          (selection === VINTED_ALL_ACCOUNTS_OPTION ||
+            connections.some((account) => account.connectionId === selection))
+        ) {
+          untracked(() => void this.applyOverviewAccount(selection));
+          return;
+        }
+        if (!id && !selection && this.viewingAllAccounts() && connections.length) {
+          untracked(() => void this.navigateOverviewAccount(VINTED_ALL_ACCOUNTS_OPTION, true));
+          return;
+        }
+      }
       if (
-        !selectsLinkedAccount ||
+        !(overview || (path === '/marketplaces/vinted/profile' && !this.viewingAllAccounts())) ||
         !id ||
         !connections.some((account) => account.connectionId === id)
       )
         return;
       untracked(() => {
-        if (this.store.selectedConnection()?.connectionId !== id)
+        if (overview) void this.applyOverviewAccount(id);
+        else if (this.store.selectedConnection()?.connectionId !== id)
           void this.store.selectConnection(id);
         const destination = this.router.parseUrl(this.currentUrl());
         delete destination.queryParams['connectionId'];
@@ -405,6 +421,15 @@ export class VintedWorkspaceComponent {
     const currentUrl = this.currentUrl();
     const path = this.currentPath();
     const params = this.queryParams();
+    if (path === '/marketplaces/vinted/overview') {
+      if (!(await this.navigateOverviewAccount(connectionId))) return;
+      if (
+        this.currentPath() === path &&
+        this.store.selectedConnection()?.workspaceId === selectedWorkspaceId
+      )
+        await this.applyOverviewAccount(connectionId);
+      return;
+    }
     if (
       (path === '/marketplaces/vinted/sales' && params.has('saleId')) ||
       (path === '/marketplaces/vinted/messages' && params.has('conversationId')) ||
@@ -425,6 +450,26 @@ export class VintedWorkspaceComponent {
     if (this.allowsAllAccounts()) this.accountView.selectAccountView(allAccounts);
     if (allAccounts) return;
     await this.store.selectConnection(connectionId);
+  }
+
+  private navigateOverviewAccount(connectionId: string, replaceUrl = false): Promise<boolean> {
+    const destination = this.router.parseUrl(this.currentUrl());
+    delete destination.queryParams['connectionId'];
+    destination.queryParams['accountView'] = connectionId;
+    if (this.router.serializeUrl(destination) === this.router.url) return Promise.resolve(true);
+    return this.router.navigateByUrl(destination, { replaceUrl });
+  }
+
+  private applyOverviewAccount(connectionId: string): Promise<void> | void {
+    const allAccounts = connectionId === VINTED_ALL_ACCOUNTS_OPTION;
+    if (this.accountView.showAllAccounts() !== allAccounts)
+      this.accountView.selectAccountView(allAccounts);
+    if (
+      !allAccounts &&
+      (this.store.selectedConnection()?.connectionId !== connectionId ||
+        !this.store.hasExplicitConnectionSelection())
+    )
+      return this.store.selectConnection(connectionId);
   }
 
   async sync(): Promise<void> {

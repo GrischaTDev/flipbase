@@ -109,7 +109,7 @@
         </app-notice-banner>
       } @else if (store.session()) {
         <ng-container *ngTemplateOutlet="sessionView" />
-      } @else if (store.busy()) {
+      } @else if (store.busy() && !store.error()) {
         <p role="status" class="text-sm text-fb-text-secondary">
           {{ store.progress() ?? pageLabels()?.loading }}
         </p>

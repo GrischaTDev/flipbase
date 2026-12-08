@@ -221,19 +221,12 @@ describe('VintedOverviewComponent', () => {
     expect(element.querySelectorAll('[data-vinted-wallet]')).toHaveLength(2);
     expect(element.querySelector('[data-wallet-total-available]')?.textContent).toMatch(/12[.,]50/);
     expect(element.querySelector('[data-wallet-total-pending]')?.textContent).toMatch(/164[.,]99/);
-    // Auszahlen nur dort, wo Guthaben verfügbar ist; der Knopf öffnet die Cloud-Sitzung.
-    const payouts = element.querySelectorAll<HTMLAnchorElement>('[data-wallet-payout] a');
-    expect(payouts).toHaveLength(1);
-    expect(payouts[0]?.getAttribute('href')).toBe(
-      '/marketplaces/vinted/connect/connection-1?payout=1',
-    );
-    connections.set(
-      accountList().map((account) =>
-        account.connectionId === 'connection-1' ? { ...account, executionMode: 'local' } : account,
-      ),
-    );
-    await settle();
     expect(element.querySelector('[data-wallet-payout]')).toBeNull();
+    const cardLinks = element.querySelectorAll<HTMLAnchorElement>('[aria-label^="Kontoübersicht"]');
+    expect([...cardLinks].map((link) => link.getAttribute('href'))).toEqual([
+      '/marketplaces/vinted/overview?accountView=connection-1',
+      '/marketplaces/vinted/overview?accountView=connection-2',
+    ]);
     const results = await axe.run(element, { runOnly: ['wcag2a', 'wcag2aa'] });
     expect(results.violations).toEqual([]);
   });
@@ -442,17 +435,12 @@ describe('VintedOverviewComponent', () => {
     ).not.toBeNull();
   });
 
-  it('unterscheidet fehlende Beschreibung, bestätigten leeren Text und fehlende Profildaten', () => {
-    accountSnapshot.set(snapshot({ profile: { ...scope, bio: null, bioState: 'not_loaded' } }));
+  it('zeigt am Seitenende keinen eigenen Beschreibungsbereich', () => {
+    accountSnapshot.set(
+      snapshot({ profile: { ...scope, bio: 'Mein Vintage-Shop', bioState: 'loaded' } }),
+    );
     fixture.detectChanges();
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Noch keine Profilbeschreibung gespeichert');
-    accountSnapshot.set(snapshot({ profile: { ...scope, bio: '', bioState: 'loaded' } }));
-    fixture.detectChanges();
-    expect(element.textContent).toContain('Keine Profilbeschreibung vorhanden');
-    accountSnapshot.set(snapshot());
-    fixture.detectChanges();
-    expect(element.textContent).toContain('Noch keine Profildaten gespeichert');
+    expect((fixture.nativeElement as HTMLElement).querySelector('details')).toBeNull();
   });
 
   it('hält Vorschauen und Bereichslinks zugänglich', async () => {

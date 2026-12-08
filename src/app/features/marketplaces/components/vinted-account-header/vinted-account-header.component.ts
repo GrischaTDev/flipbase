@@ -1,7 +1,12 @@
+import { vintedAccountInitials } from '../../models/vinted-account-labels';
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  afterRenderEffect,
+  linkedSignal,
+  signal,
   computed,
   inject,
   input,
@@ -14,6 +19,7 @@ import {
   LucideDynamicIcon,
   LucideExternalLink,
   LucideLaptop,
+  LucideLock,
   LucideMapPin,
   LucideStar,
   LucideWallet,
@@ -56,15 +62,29 @@ export class VintedAccountHeaderComponent {
       this.profile()?.username ||
       'Vinted-Konto',
   );
-  readonly initials = computed(() =>
-    this.displayName()
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part.charAt(0))
-      .join('')
-      .toLocaleUpperCase('de-DE'),
-  );
+  readonly bio = computed(() => this.profile()?.bio?.trim() || '');
+  readonly bioExpanded = linkedSignal({
+    source: () => ({ description: this.bio(), connectionId: this.account().connectionId }),
+    computation: () => false,
+  });
+  readonly bioOverflows = signal(false);
+  private readonly bioText = viewChild<ElementRef<HTMLElement>>('bioText');
+
+  constructor() {
+    afterRenderEffect((onCleanup) => {
+      const element = this.bioText()?.nativeElement;
+      this.bio();
+      if (!element || this.bioExpanded()) return;
+      const measure = () => this.bioOverflows.set(element.scrollHeight > element.clientHeight + 1);
+      measure();
+      if (typeof ResizeObserver !== 'function') return;
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      onCleanup(() => observer.disconnect());
+    });
+  }
+
+  readonly initials = computed(() => vintedAccountInitials(this.displayName()));
   readonly status = input<{ label: string; tone: BadgeTone } | null>(null);
   readonly connectionStatus = computed(
     () =>
@@ -89,6 +109,7 @@ export class VintedAccountHeaderComponent {
     const id = this.account().externalAccountId;
     return id && /^\d+$/.test(id) ? 'https://www.vinted.de/member/' + id : null;
   });
+  readonly lockIcon = LucideLock;
   readonly icons = {
     camera: LucideCamera,
     clock: LucideClock,
