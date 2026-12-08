@@ -38,7 +38,7 @@ Im Browser bei 320, 390 und 1280 Pixeln geprüft, darunter Hell- und Dunkelansic
 
 ## 2026-12-08 - Juna - Mockup für die Übersicht aller Vinted-Konten
 
-Der klickbare Entwurf überträgt den Aufbau des einzelnen Profils auf die Ansicht „Alle Konten“. Profil, Kurzbeschreibung und Bewertung stehen im Kartenkopf. Inserate, Verkäufe und Geldbeutelbeträge verteilen sich über die Kartenbreite. Ein Klick auf die Karte wechselt in die Übersicht des ausgewählten Kontos. Bewertungen bleiben als Tab erreichbar.
+Der klickbare Entwurf überträgt den Aufbau des einzelnen Profils auf die Ansicht „Alle Konten“. Im Kartenkopf stehen Profil und Bewertung links und der Verbindungsstatus rechts. Inserate, Verkäufe und Geldbeutelbeträge verteilen sich über die Kartenbreite. Die Beschreibung steht in der Detailübersicht. Ein Klick auf die Karte wechselt in die Übersicht des ausgewählten Kontos. Bewertungen bleiben als Tab erreichbar.
 
 Der eigenständige Entwurf verwendet Beispieldaten. Getestet wurden Kartenklick, Touch, Tastatur, Rücknavigation und axe bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel. Die Umsetzung in Flipbase wartet auf die Rückmeldung zum Entwurf.
 
