@@ -14553,6 +14553,16 @@ export type Database = {
         }
         Returns: number
       }
+      marketplace_release_uncertain_listing_draft: {
+        Args: {
+          p_expected_job_version: number
+          p_expected_revision: number
+          p_id: string
+          p_job_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       marketplace_relink_relisting_entry: {
         Args: {
           p_job: Database["public"]["Tables"]["marketplace_listing_jobs"]["Row"]

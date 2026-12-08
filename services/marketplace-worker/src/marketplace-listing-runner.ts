@@ -122,6 +122,7 @@ export class MarketplaceListingRunner {
             };
             // Der Adapter muss beforeWrite vor dem ersten Upload aufrufen, nicht erst vor Veröffentlichen.
             let provided: MarketplaceListingResult;
+            let saveStep: string | undefined;
             try {
               await authorize();
               preflightStage = 'category_path';
@@ -136,14 +137,16 @@ export class MarketplaceListingRunner {
                 authorize,
                 loadPhoto,
                 categoryPath,
-                (diagnostic) =>
+                (diagnostic) => {
+                  if (/^[a-z_]{1,40}$/.test(diagnostic.step)) saveStep = diagnostic.step;
                   process.stderr.write(
                     JSON.stringify({
                       event: 'marketplace_listing_save_unconfirmed',
                       jobId: claim.jobId,
                       ...diagnostic,
                     }) + '\n',
-                  ),
+                  );
+                },
               );
             } finally {
               adapterActive = false;
@@ -154,32 +157,47 @@ export class MarketplaceListingRunner {
               (provided.outcome === 'relisting_deleted' &&
                 (claim.snapshot.relistStage !== 'delete' ||
                   provided.externalId !== claim.snapshot.relistExternalId))
-            )
+            ) {
+              failedStage = 'result';
               return {
                 outcome: beginAttempted ? 'outcome_unknown' : 'failed',
                 errorCode: 'provider_result_invalid',
               };
+            }
+            if (provided.outcome === 'outcome_unknown' || provided.outcome === 'failed') {
+              const { errorCode } = provided;
+              if (
+                /^relisting_delete_(authorize|source|open|confirm|verify)_(failed|outcome_unknown)$/.test(
+                  errorCode,
+                )
+              )
+                failedStage = errorCode.replace(/_(failed|outcome_unknown)$/, '');
+              else if (errorCode.startsWith('provider_unconfirmed_'))
+                failedStage = saveStep ?? 'save_confirmation';
+            }
             return provided;
           });
         }
       } catch (error) {
         if (error instanceof MarketplaceBrowserSessionEndedError && error.isSessionClosed)
           isSessionClosed = true;
-        if (!beginAttempted) {
-          failedStage =
-            error instanceof VintedListingReadError
+        failedStage =
+          beginAttempted && !beginConfirmed
+            ? 'begin'
+            : error instanceof VintedListingReadError
               ? error.step
               : error instanceof MarketplaceBrowserSessionEndedError
                 ? (error.listingReadStep ?? preflightStage)
                 : preflightStage;
-          process.stderr.write(
-            JSON.stringify({
-              event: 'marketplace_listing_preflight_failed',
-              jobId: claim.jobId,
-              stage: failedStage,
-            }) + '\n',
-          );
-        }
+        process.stderr.write(
+          JSON.stringify({
+            event: beginAttempted
+              ? 'marketplace_listing_write_failed'
+              : 'marketplace_listing_preflight_failed',
+            jobId: claim.jobId,
+            stage: failedStage,
+          }) + '\n',
+        );
         result = {
           outcome: beginAttempted ? 'outcome_unknown' : 'failed',
           errorCode:

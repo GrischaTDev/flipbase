@@ -42,6 +42,7 @@ export interface VintedListingJob {
   readonly timeZone: string | null;
   readonly latePolicy: VintedListingLatePolicy;
   readonly errorCode: string | null;
+  readonly stage?: string | null;
   readonly externalId: string | null;
   readonly providerState: 'active' | 'draft' | 'processing' | null;
   readonly verifiedAt: string | null;
@@ -210,6 +211,9 @@ export function parseVintedListingJob(
     timeZone: timeZone as string | null,
     latePolicy,
     errorCode,
+    ...(typeof data['stage'] === 'string' && /^[a-z_]{1,40}$/.test(data['stage'])
+      ? { stage: data['stage'] }
+      : {}),
     externalId,
     providerState,
     verifiedAt,
@@ -268,8 +272,54 @@ export function canDiscardFailedRelisting(job: VintedListingJob): boolean {
   );
 }
 
+const listingFailureLabels: Record<string, string> = {
+  browser: 'Vinted-Browser konnte nicht gestartet werden',
+  begin: 'Start des Vinted-Auftrags unbestätigt',
+  navigate: 'Vinted-Verkaufsformular konnte nicht geöffnet werden',
+  form: 'Vinted-Verkaufsformular nicht verfügbar',
+  values: 'Artikeldaten konnten nicht eingetragen werden',
+  photos: 'Fotoauswahl bei Vinted fehlgeschlagen',
+  photo_download: 'Originalfoto konnte nicht geladen werden',
+  photo_prepare: 'Foto konnte nicht vorbereitet werden',
+  photo_upload: 'Fotoupload zu Vinted fehlgeschlagen',
+  photo_preview: 'Vinted-Fotovorschau nicht bestätigt',
+  metadata: 'Vinted-Zusatzoptionen konnten nicht geprüft werden',
+  form_verify: 'Vinted-Formularprüfung fehlgeschlagen',
+  publish_button: 'Vinted-Schaltfläche zum Veröffentlichen nicht verfügbar',
+  relisting_delete_authorize: 'Löschung des alten Inserats konnte nicht freigegeben werden',
+  relisting_delete_source: 'Altes Inserat für den Relist konnte nicht geprüft werden',
+  relisting_delete_open: 'Löschdialog für das alte Inserat konnte nicht geöffnet werden',
+  relisting_delete_confirm: 'Löschung des alten Inserats konnte nicht ausgelöst werden',
+  relisting_delete: 'Löschung des alten Inserats nicht bestätigt',
+  relisting_delete_verify: 'Löschung des alten Inserats nicht bestätigt',
+  save_response: 'Vinted-Antwort auf das Absenden unbestätigt',
+  save_confirmation: 'Vinted-Veröffentlichung konnte nicht bestätigt werden',
+  result: 'Vinted-Auftragsergebnis konnte nicht geprüft werden',
+};
+
+export function vintedListingFailureLabel(job: VintedListingJob): string | undefined {
+  if ((job.state !== 'failed' && job.state !== 'outcome_unknown') || !job.stage) return undefined;
+  const stage = job.stage;
+  if (Object.hasOwn(listingFailureLabels, stage)) return listingFailureLabels[stage];
+  if (/^category(?:_|$)/.test(stage)) return 'Vinted-Kategorieprüfung fehlgeschlagen';
+  if (/^brand(?:_|$)/.test(stage)) return 'Vinted-Markenprüfung fehlgeschlagen';
+  if (/^accessory_department(?:_|$)/.test(stage))
+    return 'Vinted-Zielgruppe konnte nicht geprüft werden';
+  if (/^package(?:_|$)/.test(stage)) return 'Vinted-Paketgröße konnte nicht geprüft werden';
+  if (/^(size|condition|color|material|fields)(?:_|$)/.test(stage))
+    return 'Vinted-Artikeleigenschaften konnten nicht geprüft werden';
+  if (/^(identity|authorize|authorization)$/.test(stage))
+    return 'Vinted-Konto konnte nicht geprüft werden';
+  if (/^(save|saved)_/.test(stage))
+    return 'Gespeichertes Vinted-Inserat konnte nicht geprüft werden';
+  if (/^active_/.test(stage)) return 'Aktiver Status des Vinted-Inserats unbestätigt';
+  return undefined;
+}
+
 export function vintedListingJobLabel(job: VintedListingJob, now = Date.now()): string {
   if (isVintedListingConfirmationPending(job, now)) return 'Veröffentlichung wird geprüft …';
+  const failureLabel = vintedListingFailureLabel(job);
+  if (failureLabel) return failureLabel;
   switch (job.state) {
     case 'queued':
       return job.action === 'publish' ? 'Veröffentlichung beauftragt' : 'Vinted-Entwurf beauftragt';

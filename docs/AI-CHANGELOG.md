@@ -1,5 +1,28 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Vinted-Abbrüche dokumentieren und Entwurf freigeben
+
+Cloud-Aufträge halten den Prüfschritt auch nach Beginn des Fotouploads fest.
+Die Entwurfs- und Auftragsübersichten zeigen, ob Fotos, Formular, Löschen des
+alten Relist-Inserats oder die Bestätigung betroffen sind.
+
+Ein beendeter, ungeklärter Auftrag für eine Neuveröffentlichung ohne bekannte
+Vinted-ID kann nach einem vollständigen Kontoabgleich und eigener Kontrolle
+beendet werden. Bei einem möglichen Treffer bleibt der Auftrag gesperrt. Der
+Entwurf und seine Originalfotos bleiben für einen neuen Versuch erhalten.
+
+## 2026-12-09 - Juna - Unbestätigten Vinted-Inseratsversuch untersucht
+
+Auftrag 110 für den Burberry-Schal kam durch die Kategorieprüfung. Der Worker
+lud alle drei Originalfotos aus Flipbase. Da er jedes nächste Original erst
+nach einer bestätigten Vorschau im Vinted-Formular lädt, sind die ersten beiden
+Vorschauen belegt. Für das dritte Foto und das Absenden des Formulars fehlt der
+Nachweis. Fehler nach Beginn des Uploads werden ohne Fehlerschritt als
+`provider_unavailable` gespeichert.
+
+Auch der vollständige Abgleich des Kleiderschranks auf dem Zielkonto um
+00:22 Uhr MEZ fand kein passendes neues Inserat. Der Auftrag bleibt offen.
+
 ## 2026-12-08 - Juna - Stripe-Kündigung und öffentlicher Eingang
 
 Unter Abonnement öffnet Flipbase direkt den Kündigungsdialog für den kontoweiten Vertrag in Stripe. Die öffentliche Seite akzeptiert Kündigungen ohne Anmeldung. Sie speichert den Eingangszeitpunkt und bietet einen Download an. Eingangsbestätigung und Nachricht an den Support werden per E-Mail zugestellt.

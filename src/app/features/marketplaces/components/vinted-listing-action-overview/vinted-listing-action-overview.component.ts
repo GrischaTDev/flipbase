@@ -10,6 +10,7 @@ import { vintedListingJobIndicator } from '../../models/vinted-action-drawer';
 import {
   canDiscardFailedRelisting,
   isVintedListingConfirmationPending,
+  vintedListingFailureLabel,
   vintedRelistingJobLabel,
   type VintedListingJob,
 } from '../../models/vinted-listing-job';
@@ -260,6 +261,8 @@ export class VintedListingActionOverviewComponent {
 /** Eine kurze Statuszeile; Fehlerdetails bleiben im Auftrag (error_code) für die Kontrolle erhalten. */
 function compactListingLabel(job: VintedListingJob): string {
   if (isVintedListingConfirmationPending(job)) return 'Veröffentlichung wird geprüft …';
+  const failureLabel = vintedListingFailureLabel(job);
+  if (failureLabel) return failureLabel;
   if (job.relistExternalId) return vintedRelistingJobLabel(job, Date.now());
   const draft = job.action === 'vinted_draft';
   switch (job.state) {

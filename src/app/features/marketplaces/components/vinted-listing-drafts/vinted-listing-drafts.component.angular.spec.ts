@@ -42,6 +42,7 @@ function setup() {
   const list = vi.fn().mockResolvedValue({ items: [row], nextCursor: null });
   const remove = vi.fn().mockResolvedValue(undefined);
   const discardUncertain = vi.fn().mockResolvedValue(undefined);
+  const releaseUncertain = vi.fn().mockResolvedValue(undefined);
   const existingPublicationCandidate = vi.fn().mockResolvedValue(null);
   const confirmExistingPublication = vi.fn().mockResolvedValue(undefined);
   const frage = vi.fn().mockResolvedValue(true);
@@ -59,7 +60,10 @@ function setup() {
         },
       },
       { provide: VintedAccountViewService, useValue: { showAllAccounts } },
-      { provide: VintedListingDraftService, useValue: { list, remove, discardUncertain } },
+      {
+        provide: VintedListingDraftService,
+        useValue: { list, remove, discardUncertain, releaseUncertain },
+      },
       {
         provide: VintedListingJobService,
         useValue: { existingPublicationCandidate, confirmExistingPublication },
@@ -75,6 +79,7 @@ function setup() {
     list,
     remove,
     discardUncertain,
+    releaseUncertain,
     existingPublicationCandidate,
     confirmExistingPublication,
     frage,
@@ -271,6 +276,23 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(discardUncertain).toHaveBeenCalledExactlyOnceWith(pending, job);
     expect(remove).not.toHaveBeenCalled();
     expect(component.drafts()).toEqual([olderRow]);
+  });
+  it('gibt einen ungeklärten Cloud-Auftrag erst nach Bestätigung frei und behält den Entwurf', async () => {
+    const { component, list, frage, releaseUncertain, remove, discardUncertain } = setup();
+    const job = { ...publication('outcome_unknown'), stage: 'photo_preview' };
+    const pending = { ...row, connectionId: 'account-a', publication: job };
+    list.mockResolvedValueOnce({ items: [pending], nextCursor: null });
+    await settle();
+    expect(component.publicationStatus(pending)?.label).toBe('Vinted-Fotovorschau nicht bestätigt');
+    expect(component.canRelease(pending)).toBe(true);
+    frage.mockResolvedValueOnce(false);
+    await component.releasePublication(pending);
+    expect(releaseUncertain).not.toHaveBeenCalled();
+    await component.releasePublication(pending);
+    expect(releaseUncertain).toHaveBeenCalledExactlyOnceWith(pending, job);
+    expect(component.drafts()).toEqual([{ ...pending, publication: null }]);
+    expect(remove).not.toHaveBeenCalled();
+    expect(discardUncertain).not.toHaveBeenCalled();
   });
   it('leaves a draft untouched when deletion is cancelled', async () => {
     const { component, remove, frage } = setup();
