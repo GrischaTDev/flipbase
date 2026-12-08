@@ -28,6 +28,13 @@ for (const width of [1440, 390]) {
           .click();
         const platformPicker = page.getByRole('dialog', { name: 'Inserat erstellen', exact: true });
         await expect(
+          platformPicker.getByRole('heading', { name: 'Vinted – Konto wählen' }),
+        ).toBeVisible();
+        await expect(
+          platformPicker.getByRole('button', { name: 'Testkonto A', exact: true }),
+        ).toBeVisible();
+        await platformPicker.getByRole('button', { name: 'Zurück', exact: true }).click();
+        await expect(
           platformPicker.getByRole('button', { name: 'Vinted', exact: true }),
         ).toBeVisible();
         await page.keyboard.press('Escape');
