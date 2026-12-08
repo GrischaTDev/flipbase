@@ -13163,6 +13163,10 @@ export type Database = {
         Args: { p_expected_version: number; p_job_id: string }
         Returns: Json
       }
+      marketplace_cloud_actor_limit_reached: {
+        Args: { p_actor: string; p_workspace_id: string }
+        Returns: boolean
+      }
       marketplace_cloud_favorite_begin: {
         Args: {
           p_claim_token: string

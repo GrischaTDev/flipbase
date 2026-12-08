@@ -28,7 +28,7 @@ export class SubscriptionBookingComponent {
     if (!state) return 'Verfügbarkeit wird geprüft …';
     if (state.paid || ['active', 'past_due', 'incomplete', 'unpaid'].includes(state.status ?? ''))
       return 'Dein Abo findest du unter Abonnement.';
-    if (!state.canBook) return 'Die Buchung ist für dein Konto noch nicht freigeschaltet.';
+    if (!state.canBook) return 'Die Beta-Buchung ist derzeit nicht verfügbar.';
     if ((this.extras() ?? 0) + 1 > state.capacity)
       return state.capacity === 0
         ? 'Derzeit ist kein Cloud-Platz frei.'

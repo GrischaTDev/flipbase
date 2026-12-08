@@ -16,37 +16,78 @@ insert into public.workspace_members(workspace_id,user_id,role) values
  (:'winter',:'payer','owner'),(:'summer',:'payer','owner'),(:'foreign_space',:'other','owner'),(:'foreign_space',:'payer','admin');
 insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at)
  select id,'beta','active',90,now(),now()+interval '90 days' from public.workspaces where id in (:'winter',:'summer',:'foreign_space');
--- Der bei der Anmeldung erzeugte persönliche Bereich ist in dieser Konstellation archiviert.
-update public.workspaces set archived_at=now() where id not in (:'winter',:'summer')
- and id in (select workspace_id from public.workspace_members where user_id=:'payer' and role='owner');
--- Der Test kontrolliert allein den lieferbaren Bestand und wird zurückgerollt.
+-- Für beide Konten zählen nur die ausdrücklich angelegten Beta-Bereiche.
+update public.workspaces set archived_at=now() where id not in (:'winter',:'summer',:'foreign_space')
+ and id in (select workspace_id from public.workspace_members where user_id in (:'payer',:'other') and role='owner');
+-- Kein vorfinanzierter Bestand. Alle Anbieterantworten im Test bleiben in dieser Transaktion.
 update public.marketplace_cloud_ips set enabled=false where enabled;
-insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
- select 'account-test-'||n,repeat(n::text,64),'account-test-'||n,'DE',now()+interval '60 days',true,now() from generate_series(1,3) n;
-insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
- select 'more-capacity-'||n,md5(n::text)||md5(n::text),'more-capacity-'||n,'DE',now()+interval '60 days',true,now() from generate_series(1,21) n;
-select is(public.account_beta_checkout_capacity(:'payer'),20,'Nur tatsächlich nutzbare Plätze über beide eigenen Bereiche sind buchbar');
-delete from public.marketplace_cloud_ips where order_reference like 'more-capacity-%';
+select is(public.account_beta_checkout_capacity(:'payer'),20,'Beide eigenen Bereiche bieten zusammen zwanzig nutzbare Plätze');
 select ok(not has_function_privilege('authenticated','public.account_beta_checkout_claim(uuid,integer)','EXECUTE'),'Buchungen brauchen die authentifizierte Serverfunktion');
+update public.workspace_licenses set starts_at=now()-interval '2 days',ends_at=now()-interval '1 day' where workspace_id=:'foreign_space';
+select throws_ok(format('select public.account_beta_checkout_claim(%L,1)',:'other'),'42501','Kein buchbarer Beta-Zugang','Abgelaufene Beta sperrt den kontoweiten Checkout');
+update public.workspace_licenses set starts_at=now(),ends_at=now()+interval '10 days' where workspace_id=:'foreign_space';
+select is(public.account_beta_status(:'other')->>'eligible','true','Aktive Beta mit weniger als einem Monat Laufzeit kann buchen');
 select is((public.account_beta_checkout_claim(:'payer',3)).seats,3,'Drei Plätze für das gesamte Konto reserviert');
-select is(public.account_beta_free_inventory(),0,'Offener Checkout reserviert den gemeinsamen Bestand');
-select throws_ok(format('select public.account_beta_checkout_claim(%L,1)',:'other'),'P0002',null,'Keine Doppelbuchung der letzten IP');
-select throws_ok(format('select public.cloud_beta_checkout_attempt(%L,%L)',:'foreign_space',:'other'),'P0002',null,'Auch der Pilot beachtet diese Reservierung');
+select is((public.account_beta_checkout_claim(:'other',1)).seats,1,'Anderer Kunde kann ebenfalls ohne Bestand buchen');
+update public.workspace_licenses set ends_at=now()+interval '90 days' where workspace_id=:'foreign_space';
+select ok((public.cloud_beta_checkout_attempt(:'foreign_space',:'other')).checkout_attempt is not null,'Auch ein Pilotkauf benötigt keinen Vorrat');
 select is(public.account_beta_status(:'payer')->>'paid','false','Checkout allein schaltet keine Plätze frei');
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','0','Unbezahlte Monate erhalten keine KI-Credits');
 
 update public.cloud_beta_subscriptions set subscription_status='active', paid_from=now()-interval '1 day',paid_until=now()+interval '29 days' where account_id=:'payer';
 select is(public.account_beta_credit_balance(:'payer',:'foreign_space')->>'credits','0','Eigene Credits bleiben in den eigenen Bereichen');
 select is(public.account_beta_credit_balance(:'other',:'winter')->>'credits','0','Anderes Konto kann Guthaben nicht übernehmen');
+select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),0::bigint,'Zahlung löst keine IP-Bestellung aus');
+select is(public.account_beta_free_inventory(),0,'Drei bezahlte Plätze benötigen keine vorrätige IP');
+create function pg_temp.add_cloud_account(p_actor uuid,p_space uuid,p_order text)
+returns text[] language plpgsql as $$
+declare request_id uuid:=gen_random_uuid(); attempt_id uuid:=gen_random_uuid(); name text:='Cloud '||p_order; steps text[];
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub',p_actor::text,true);
+  steps:=array[public.marketplace_cloud_setup_begin(p_space,null,request_id,name)->>'status'];
+  reset role;
+  set local role service_role;
+  perform set_config('request.jwt.claim.sub','',true);
+  steps:=array_append(steps,public.marketplace_cloud_ip_purchase('claim',p_space,request_id,null,name,p_actor,attempt_id,460,null)->>'status');
+  steps:=array_append(steps,public.marketplace_cloud_ip_purchase('claim',p_space,request_id,null,name,p_actor,attempt_id,460,null)->>'status');
+  perform public.marketplace_cloud_ip_purchase('ordered',p_space,request_id,null,name,p_actor,attempt_id,null,p_order);
+  -- An dieser Stelle würde der Anbieter eine bezahlte und geprüfte IP liefern.
+  insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
+    values('demand-'||p_order,md5(p_order)||md5(p_order),p_order,'DE',now()+interval '30 days',true,now());
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub',p_actor::text,true);
+  steps:=array_append(steps,public.marketplace_cloud_setup_begin(p_space,null,gen_random_uuid(),'Parallel')->>'status');
+  steps:=array_append(steps,public.marketplace_cloud_setup_begin(p_space,null,request_id,name)->>'status');
+  steps:=array_append(steps,public.marketplace_cloud_setup_begin(p_space,null,request_id,name)->>'status');
+  reset role;
+  set local role service_role;
+  perform set_config('request.jwt.claim.sub','',true);
+  steps:=array_append(steps,public.marketplace_cloud_ip_purchase('complete',p_space,request_id,null,name,p_actor,null,null,null)->>'status');
+  reset role;
+  return steps;
+end;
+$$;
+\set expected '{no_capacity,submit,purchase_pending,no_capacity,ready,ready,completed}'
+select is(pg_temp.add_cloud_account(:'payer',:'winter','61001'),:'expected'::text[],'Erste Einrichtung bestellt genau einmal und bindet die eigene IP');
+select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),1::bigint,'Zwei ungenutzte Plätze kosten keine weiteren IPs');
+select is(pg_temp.add_cloud_account(:'payer',:'winter','61002'),:'expected'::text[],'Zweites Cloud-Konto erhält seine eigene IP');
 set local role authenticated;
 select set_config('request.jwt.claim.sub',:'payer',true);
-select is(public.marketplace_cloud_setup_begin(:'winter',null,gen_random_uuid(),'Winter A')->>'status','ready','Ersten Platz in Winter belegen');
-select is(public.marketplace_cloud_setup_begin(:'winter',null,gen_random_uuid(),'Winter B')->>'status','ready','Zweiten Platz in Winter belegen');
-select results_eq(format('select * from public.vinted_cloud_account_capacity(%L)',:'summer'),$$values (2,1)$$,'Dritter Platz ist in Sommer verfügbar');
-select is(public.marketplace_cloud_setup_begin(:'summer',null,gen_random_uuid(),'Sommer A')->>'status','ready','Letzten Platz in Sommer belegen');
-select results_eq(format('select * from public.vinted_cloud_account_capacity(%L)',:'winter'),$$values (3,0)$$,'Winter sieht dieselbe vollständige Belegung');
-select is(public.marketplace_cloud_setup_begin(:'summer',null,gen_random_uuid(),'Weiteres Konto')->>'status','limit_reached','Ein vierter Platz ist gesperrt');
+select results_eq(format('select * from public.vinted_cloud_account_capacity(%L)',:'summer'),$$values (2,1)$$,'Dritter Platz bleibt im zweiten Bereich verfügbar');
 reset role;
+select is(pg_temp.add_cloud_account(:'payer',:'summer','61003'),:'expected'::text[],'Drittes Cloud-Konto bestellt im anderen Bereich');
+set local role authenticated;
+select set_config('request.jwt.claim.sub',:'payer',true);
+select results_eq(format('select * from public.vinted_cloud_account_capacity(%L)',:'winter'),$$values (3,0)$$,'Alle drei Plätze sind kontoweit belegt');
+select is(public.marketplace_cloud_setup_begin(:'winter',null,gen_random_uuid(),'Viertes Konto')->>'status','limit_reached','Ein vierter Platz ist gesperrt');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.sub','',true);
+select is(public.marketplace_cloud_ip_purchase('claim',:'winter',gen_random_uuid(),null,'Viertes Konto',:'payer',gen_random_uuid(),460,null)->>'status',
+  'limit_reached','Auch der Zahlungsworker kann für ein viertes Konto keine IP kaufen');
+reset role;
+select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),3::bigint,'Genau drei Bestellungen für drei tatsächlich eingerichtete Konten');
 
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'winter','rewrite','test',70,0),'reserved','Bezahltes Kontingent ist unabhängig von persönlichen Beta-Credits');
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',30,0),'reserved','Weitere 30 Credits sind kontoweit nutzbar');

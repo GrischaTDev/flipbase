@@ -1,6 +1,7 @@
 import {
   accountCheckout,
   accountPaidPeriod,
+  accountSalesEnabled,
   reconcileAccount,
   type AccountBooking,
 } from './account-subscription.ts';
@@ -20,6 +21,31 @@ Deno.test('Pilotfreigabe gilt genau für die ausgewählten Arbeitsplätze', () =
   equal(checkoutEnabled('a', 'ba,b'), false);
   equal(checkoutEnabled('a', 'b, a'), true);
   equal(checkoutEnabled('a', '*'), true);
+});
+Deno.test('Kontoweiter Checkout braucht die gemeinsame Stripe-Konfiguration', () => {
+  const keys = [
+    'STRIPE_SECRET_KEY',
+    'STRIPE_CLOUD_WEBHOOK_SECRET',
+    'CLOUD_BILLING_RECONCILE_TOKEN',
+    'STRIPE_CLOUD_PORTAL_CONFIGURATION',
+  ];
+  const previous = keys.map((key) => [key, Deno.env.get(key)] as const);
+  const prices = { base: 'price_test', legacyExtra: '' };
+  try {
+    for (const key of keys) Deno.env.set(key, 'test');
+    equal(accountSalesEnabled(prices), true);
+    equal(accountSalesEnabled({ ...prices, base: '' }), false);
+    for (const key of keys) {
+      Deno.env.delete(key);
+      equal(accountSalesEnabled(prices), false);
+      Deno.env.set(key, 'test');
+    }
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+  }
 });
 Deno.test(
   'Monatsende folgt nach einem kurzen Februar wieder dem ursprünglichen Buchungstag',

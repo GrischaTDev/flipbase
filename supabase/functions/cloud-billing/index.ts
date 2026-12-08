@@ -218,7 +218,7 @@ Deno.serve(async (request) => {
       }
       const { data: state, error } = await db.rpc('account_beta_status', { p_actor: user.id });
       if (error || !state) throw new Error('Abostatus fehlt');
-      const enabled = accountSalesEnabled(user.id, prices);
+      const enabled = accountSalesEnabled(prices);
       const canBook =
         enabled &&
         state.eligible &&

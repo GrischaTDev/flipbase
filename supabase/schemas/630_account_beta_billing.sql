@@ -27,16 +27,13 @@ returns integer language sql stable security invoker set search_path='' as $$
  select count(*)::integer from public.marketplace_cloud_setups c where c.cloud_subscription_id=p_booking and c.state<>'cancelled';
 $$;
 
--- Die gleiche Transaktionssperre schützt IP-Zuteilung und Checkout-Reservierung.
+-- Freier Anbieterbestand wird erst bei der Einrichtung eines Cloud-Kontos benötigt.
 create function public.account_beta_free_inventory()
 returns integer language sql stable security invoker set search_path='' as $$
- select greatest(0,(select count(*) from public.marketplace_cloud_ips i where i.enabled and i.country_code='DE'
+ select count(*)::integer from public.marketplace_cloud_ips i where i.enabled and i.country_code='DE'
    and i.is_dedicated_isp and i.verified_at is not null and i.retired_after_ban_at is null and i.expires_at>now()
    and not exists(select 1 from public.marketplace_cloud_setups s where s.cloud_ip_id=i.id and s.state<>'cancelled')
-   and not exists(select 1 from public.marketplace_cloud_ip_purchases p where p.provider_order_id=i.order_reference and p.state='ordered'))
-   - coalesce((select sum(greatest(0,b.seats-public.account_beta_used(b.id))) from public.cloud_beta_subscriptions b
-       where (b.workspace_id is not null and (public.cloud_beta_is_paid(b.workspace_id) or b.pilot_reserved_until>now() or (b.subscription_status='available' and b.checkout_session_id is not null and b.attempt_started_at+interval '1 hour'>now())))
-       or (b.account_id is not null and (b.subscription_status in ('checkout_pending','incomplete') or (b.subscription_status in ('active','past_due') and b.paid_until is null) or public.account_beta_has_access(b)))),0))::integer;
+   and not exists(select 1 from public.marketplace_cloud_ip_purchases p where p.provider_order_id=i.order_reference and p.state='ordered')
 $$;
 
 create or replace function public.cloud_beta_workspace(p_workspace_id uuid,p_actor uuid)
@@ -45,7 +42,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     'betaEndsAt',l.ends_at,'eligible',coalesce(l.access_source='beta' and l.status='active'
       and l.ended_at is null and w.archived_at is null and public.workspace_access_is_valid(w.id)
       and (l.ends_at is null or l.ends_at>=now()+interval '1 month'+interval '1 hour'),false),
-    'capacity',public.account_beta_free_inventory()>0 or coalesce(s.pilot_reserved_until>now(),false),
+    'capacity',true,
     'betaActive',w.archived_at is null and public.workspace_access_is_valid(w.id),
     'paid',public.cloud_beta_is_paid(w.id),'paidUntil',s.paid_until,'status',s.subscription_status,
     'cancelsAt',s.cancels_at,'hasCustomer',s.customer_id is not null,
@@ -67,8 +64,6 @@ begin
   insert into public.cloud_beta_subscriptions(workspace_id) values(p_workspace_id) on conflict(workspace_id) do nothing;
   select * into strict booking from public.cloud_beta_subscriptions where workspace_id=p_workspace_id for update;
   if booking.subscription_status not in ('available','canceled','incomplete_expired') then raise exception 'Abo bereits vorhanden'; end if;
-  if (access->>'capacity')::boolean is not true then raise exception 'Keine freie Proxy-IP' using errcode='P0002'; end if;
-  update public.cloud_beta_subscriptions set pilot_reserved_until=now()+interval '65 minutes' where id=booking.id returning * into booking;
   return booking;
 end;
 $$;
@@ -78,7 +73,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
  with licenses as (select l.ends_at from public.workspace_members m join public.workspaces w on w.id=m.workspace_id
    join public.workspace_licenses l on l.workspace_id=w.id where m.user_id=p_actor and m.role='owner' and w.archived_at is null
    and l.access_source='beta' and l.status='active' and l.ended_at is null and public.workspace_access_is_valid(w.id))
- select jsonb_build_object('access',count(*)>0,'eligible',coalesce(bool_or(ends_at is null or ends_at>=now()+interval '1 month 1 hour'),false),
+ select jsonb_build_object('access',count(*)>0,'eligible',count(*)>0,
  'endsAt',case when count(ends_at)=count(*) then max(ends_at) end) from licenses;
 $$;
 
@@ -87,7 +82,7 @@ $$;
 create function public.account_beta_checkout_capacity(p_actor uuid)
 returns integer language sql stable security invoker set search_path='' as $$
   with booking as (
-    select id, seats, subscription_status from public.cloud_beta_subscriptions where account_id=p_actor
+    select id from public.cloud_beta_subscriptions where account_id=p_actor
   ), usable as (
     select coalesce(sum(greatest(0, 10 - (
       select count(*) from public.marketplace_cloud_setups setup
@@ -97,8 +92,7 @@ returns integer language sql stable security invoker set search_path='' as $$
     from public.workspace_members m join public.workspaces w on w.id=m.workspace_id
     where m.user_id=p_actor and m.role='owner' and w.archived_at is null and public.workspace_access_is_valid(w.id)
   )
-  select least(usable.seats, public.account_beta_free_inventory() + coalesce(
-    (select seats from booking where subscription_status='checkout_pending'),0))::integer from usable;
+  select usable.seats::integer from usable;
 $$;
 revoke all on function public.account_beta_checkout_capacity(uuid) from public,anon,authenticated;
 grant execute on function public.account_beta_checkout_capacity(uuid) to service_role;
@@ -161,10 +155,10 @@ returns trigger language plpgsql volatile security definer set search_path='' as
  end;
 $$;
 
-create or replace function public.marketplace_cloud_ip_limit_reached(p_workspace_id uuid)
+create function public.marketplace_cloud_actor_limit_reached(p_workspace_id uuid,p_actor uuid)
 returns boolean language sql stable security invoker set search_path='' as $$
  with account_plan as (
-   select b.id,b.seats from public.cloud_beta_subscriptions b where b.account_id=(select auth.uid())
+   select b.id,b.seats from public.cloud_beta_subscriptions b where b.account_id=p_actor
      and public.account_beta_has_access(b) and public.account_beta_owns_workspace(b.account_id,p_workspace_id)
  ), pilot as (
    select b.id from public.cloud_beta_subscriptions b where b.workspace_id=p_workspace_id and public.cloud_beta_is_paid(p_workspace_id)
@@ -172,10 +166,18 @@ returns boolean language sql stable security invoker set search_path='' as $$
  select case
    when exists(select 1 from account_plan where public.account_beta_used(id)<seats) then false
    when exists(select 1 from pilot) then (select public.account_beta_used(id)>=1 from pilot)
-   when exists(select 1 from account_plan) and not public.is_platform_operator() then true
+   when exists(select 1 from account_plan) and not exists(select 1 from public.platform_operators o where o.user_id=p_actor) then true
    else (select count(*) from public.marketplace_cloud_setups c where c.workspace_id=p_workspace_id and c.state<>'cancelled')
      >=coalesce((select ip_limit from public.marketplace_cloud_ip_allowances where workspace_id=p_workspace_id),2147483647)
  end;
+$$;
+
+revoke all on function public.marketplace_cloud_actor_limit_reached(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.marketplace_cloud_actor_limit_reached(uuid,uuid) to service_role;
+
+create or replace function public.marketplace_cloud_ip_limit_reached(p_workspace_id uuid)
+returns boolean language sql stable security invoker set search_path='' as $$
+ select public.marketplace_cloud_actor_limit_reached(p_workspace_id,(select auth.uid()));
 $$;
 
 create or replace function public.vinted_cloud_account_capacity(p_workspace_id uuid)
@@ -191,7 +193,7 @@ returns table(used_slots integer,free_slots integer) language plpgsql stable sec
      free_slots:=0;
      if public.marketplace_can_manage_cloud(p_workspace_id) then free_slots:=greatest(0,least(10-used_slots,
        (select a.ip_limit from public.marketplace_cloud_ip_allowances a where a.workspace_id=p_workspace_id)-used_slots,
-       case when public.cloud_beta_is_paid(p_workspace_id) then 1-used_slots end,public.account_beta_free_inventory()+case when public.cloud_beta_is_paid(p_workspace_id) then greatest(0,1-used_slots) else 0 end)); end if;
+       case when public.cloud_beta_is_paid(p_workspace_id) then 1-used_slots else public.account_beta_free_inventory() end)); end if;
    end if;
    return next;
  end;
