@@ -6,9 +6,26 @@ import { confirmVintedEdit } from './vinted-edit-confirmation.ts';
 
 const url = 'https://www.vinted.de/settings/profile';
 
-export async function openVintedProfile(page: Page, accountId: string): Promise<void> {
+async function verifyProfileAccount(page: Page, accountId: string): Promise<void> {
   const identity = await readVintedAccountIdentity(page);
   if (!identity || identity.id !== accountId) throw new Error('Vinted-Konto stimmt nicht überein');
+}
+
+export async function openVintedUsernameChange(page: Page, accountId: string): Promise<void> {
+  await verifyProfileAccount(page, accountId);
+  const target = new URL(url + '/username_change');
+  const response = await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+  const landed = new URL(page.url());
+  if (
+    !response?.ok() ||
+    landed.origin !== target.origin ||
+    ![target.pathname, '/settings/profile'].includes(landed.pathname)
+  )
+    throw new Error('Vinted-Namensdialog nicht verfügbar');
+}
+
+export async function openVintedProfile(page: Page, accountId: string): Promise<void> {
+  await verifyProfileAccount(page, accountId);
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
   if (
     new URL(page.url()).origin !== 'https://www.vinted.de' ||

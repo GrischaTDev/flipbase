@@ -105,7 +105,6 @@ describe('VintedFeedbackListComponent', () => {
     expect(component.memberCount()).toBe(2);
     expect(component.automaticCount()).toBe(1);
     expect(component.reputationScore()).toBe(4.8);
-    expect(component.filledStars()).toBe(5);
   });
 
   it('füllt nur die bewerteten Sterne und aktualisiert Gesamt- und Einzelbewertungen', () => {
@@ -116,10 +115,9 @@ describe('VintedFeedbackListComponent', () => {
     });
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    const summary = element.querySelector('[aria-label="2,4 von 5 Sternen"]');
+    const summary = element.querySelector('.metric-value');
     const feedback = element.querySelector('article [aria-label="3 von 5 Sternen"]');
-    expect(summary?.querySelectorAll('svg')).toHaveLength(5);
-    expect(summary?.querySelectorAll('svg.fill-current')).toHaveLength(2);
+    expect(summary?.textContent?.trim()).toBe('2,4 / 5');
     expect(feedback?.querySelectorAll('svg')).toHaveLength(5);
     expect(feedback?.querySelectorAll('svg.fill-current')).toHaveLength(3);
 
@@ -151,11 +149,13 @@ describe('VintedFeedbackListComponent', () => {
     expect(component.filteredFeedbacks().length).toBe(3);
   });
 
-  it('verwendet für jeden aktiven Filter den Texttoken des gelben Markenakzents', () => {
+  it('kennzeichnet den gewählten Bewertungsfilter und dessen Zustand für die Tastatur', () => {
     fixture.componentRef.setInput('profile', sampleProfile);
     fixture.detectChanges();
     const tabs = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Bewertungen filtern"] button',
+      ),
     ];
     expect(tabs).toHaveLength(3);
     for (const selectedTab of tabs) {
@@ -163,11 +163,7 @@ describe('VintedFeedbackListComponent', () => {
       fixture.detectChanges();
       for (const tab of tabs) {
         const selected = tab === selectedTab;
-        expect(tab.getAttribute('aria-selected')).toBe(String(selected));
-        expect(tab.classList.contains('bg-fb-primary')).toBe(selected);
-        expect(tab.classList.contains('text-fb-on-accent')).toBe(selected);
-        expect(tab.classList.contains('text-fb-primary-contrast')).toBe(false);
-        expect(tab.classList.contains('text-fb-text-secondary')).toBe(!selected);
+        expect(tab.getAttribute('aria-pressed')).toBe(String(selected));
       }
     }
   });

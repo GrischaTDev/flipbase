@@ -11,9 +11,9 @@ import {
 } from './supabase-marketplace-account-action-store.ts';
 
 /** Feste Ziele, die eine sichtbare Kontositzung nach dem Öffnen anzeigen darf. Keine freien Adressen. */
-export type BrowserDialogTarget = 'wallet_payout';
+export type BrowserDialogTarget = 'wallet_payout' | 'username_change';
 export function isBrowserDialogTarget(value: unknown): value is BrowserDialogTarget {
-  return value === 'wallet_payout';
+  return value === 'wallet_payout' || value === 'username_change';
 }
 interface DialogPresence {
   scope: BrowserSessionScope;
@@ -85,7 +85,7 @@ export class MarketplaceBrowserDialog {
       response,
       connected: true,
       ...(previous?.dialogId === dialogId && previous.scope.userId === scope.userId
-        ? { sessionId: previous.sessionId }
+        ? { sessionId: previous.sessionId, target: previous.target }
         : {}),
     };
     this.presences.set(key, presence);
@@ -193,6 +193,14 @@ export class MarketplaceBrowserDialog {
         );
         handedOff = true;
         presence.sessionId = opened;
+        if (presence.target === 'username_change') {
+          const accountId = claim.target.accountId;
+          if (!accountId) throw new Error('Vinted-Konto fehlt');
+          await broker.run(presence.scope, opened, async (browser) => {
+            if (!browser.openUsernameChange) throw new Error('Vinted-Namensdialog nicht verfügbar');
+            await browser.openUsernameChange(accountId);
+          });
+        }
         if (presence.target === 'wallet_payout')
           // Scheitert nur der Seitenwechsel, bleibt die geöffnete Sitzung auf der Vinted-Startseite nutzbar.
           await broker

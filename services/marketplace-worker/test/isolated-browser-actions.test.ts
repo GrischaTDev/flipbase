@@ -1531,6 +1531,30 @@ test('payout page jump crosses the isolated transport only as a fixed action wit
   assert.throws(() => validateBrowserResult('openWalletPayout', 'unexpected'));
 });
 
+test('the username dialog takes only the bound numeric account ID through the transport', async () => {
+  const members: string[] = [];
+  const browser = {
+    version: () => 'fixture',
+    openUsernameChange: async (id: string) => {
+      members.push(id);
+    },
+  };
+  const run = (args: unknown[]) =>
+    executeBrowserAction(
+      browser,
+      { name: 'openUsernameChange', arguments: args },
+      async () => undefined,
+      async () => {
+        throw new Error('must not write');
+      },
+    );
+  assert.equal(await run(['123']), null);
+  await assert.rejects(run(['https://www.vinted.de/']));
+  await assert.rejects(run([]));
+  assert.deepEqual(members, ['123']);
+  assert.equal(validateBrowserResult('openUsernameChange', null), null);
+});
+
 test('isolated import validates accountBan across the browser action boundary', () => {
   const base = {
     identity: { id: '123', username: 'wiehenvintage' },

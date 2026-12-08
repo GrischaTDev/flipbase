@@ -1380,14 +1380,14 @@ html:not(.dark) select.linear-input {
 }
 
 .linear-btn-primary {
-  background: var(--fb-primary);
+  background-color: var(--fb-primary);
   color: var(--fb-text-on-accent);
   border: 1px solid transparent;
   box-shadow: none;
 }
 
 .linear-btn-primary:hover {
-  background: var(--fb-primary-hover);
+  background-color: var(--fb-primary-hover);
   border-color: transparent;
   box-shadow: none;
 }
@@ -1403,6 +1403,26 @@ html:not(.dark) select.linear-input {
   background-color: var(--fb-control-hover);
   border-color: transparent;
   color: var(--fb-control-text);
+}
+
+/* Der transparente Rand gehört zum echten Bedienelement und belegt dessen eigenen Platz. */
+@media (pointer: coarse) {
+  .fb-touch-surface {
+    --fb-touch-surface-inset: 5px;
+    background-clip: padding-box;
+    border-block: var(--fb-touch-surface-inset) solid transparent;
+    border-radius: 6px / calc(6px + var(--fb-touch-surface-inset));
+  }
+
+  input.fb-touch-surface:not([aria-invalid='true']) {
+    background-color: var(--fb-control-bg);
+    border-inline-color: transparent;
+  }
+
+  .fb-touch-square {
+    border-inline: var(--fb-touch-surface-inset) solid transparent;
+    border-radius: calc(6px + var(--fb-touch-surface-inset));
+  }
 }
 
 /* Kacheln und Kennzahlen.

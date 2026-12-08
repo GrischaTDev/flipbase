@@ -24,10 +24,18 @@
   }
 
   @if (!store.availabilityChecked()) {
-    <p role="status" class="text-sm text-fb-text-secondary">Anmeldung wird vorbereitet …</p>
+    <p role="status" class="text-sm text-fb-text-secondary">
+      {{ accountPage() ? 'Kontositzung wird vorbereitet …' : 'Anmeldung wird vorbereitet …' }}
+    </p>
   } @else if (!store.available()) {
     <app-notice-banner>
-      @if (store.outdated()) {
+      @if (accountPage()) {
+        {{
+          store.outdated()
+            ? 'Der Browserdienst benötigt ein Update. Die Kontositzung kann erst danach geöffnet werden.'
+            : 'Der Browserdienst ist nicht erreichbar. Versuche es später erneut.'
+        }}
+      } @else if (store.outdated()) {
         Der Browserdienst muss aktualisiert werden. Die Vinted-Anmeldung ist bis dahin gesperrt.
       } @else {
         Die Vinted-Anmeldung ist derzeit nicht verfügbar: Der Browserdienst ist auf dem Server nicht
@@ -48,7 +56,7 @@
       @if (store.error(); as error) {
         <app-notice-banner class="mt-4" announcement="alert">{{ error }}</app-notice-banner>
       }
-      @if (store.interactionRequired()) {
+      @if (store.interactionRequired() && !accountPage()) {
         <app-notice-banner class="mt-4" announcement="status">
           Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung in der Browseransicht und klicke
           anschließend auf "Anmeldung prüfen &amp; verbinden". Deine Sitzung bleibt geöffnet.
@@ -64,8 +72,8 @@
       <app-notice-banner announcement="status">
         Cloud aktiv. Dein Konto ist verbunden.
       </app-notice-banner>
-      <app-button class="mt-3" link="/marketplaces/vinted/profile">
-        Verbundenes Profil ansehen
+      <app-button class="mt-3" link="/marketplaces/vinted/overview">
+        Kontoübersicht öffnen
       </app-button>
     } @else if (store.cloudVerified()) {
       <app-notice-banner announcement="status">
@@ -86,8 +94,16 @@
           Einrichtung abbrechen
         </app-button>
       </div>
-    } @else if (walletPayout() && !store.readOnly()) {
-      @if (selectedConnection?.status !== 'connected') {
+    } @else if (accountPage(); as page) {
+      @if (
+        store.readOnly() ||
+        (page === 'username_change' &&
+          (selectedConnection?.accountBanned || !selectedConnection?.externalAccountId))
+      ) {
+        <app-notice-banner announcement="alert"
+          >Diese Aktion ist für das Konto derzeit nicht verfügbar.</app-notice-banner
+        >
+      } @else if (selectedConnection?.status !== 'connected') {
         <app-notice-banner announcement="alert">
           Dieses Konto ist nicht verbunden. Melde Dich zuerst wieder bei Vinted an.
         </app-notice-banner>
@@ -95,16 +111,16 @@
         <ng-container *ngTemplateOutlet="sessionView" />
       } @else if (store.busy()) {
         <p role="status" class="text-sm text-fb-text-secondary">
-          {{ store.progress() ?? 'Auszahlseite wird geöffnet …' }}
+          {{ store.progress() ?? pageLabels()?.loading }}
         </p>
       } @else {
         <app-button
           variant="primary"
-          data-wallet-payout-open
+          [attr.data-wallet-payout-open]="page === 'wallet_payout' ? '' : null"
           [disabled]="!store.canStart()"
-          (clicked)="store.startWalletPayout()"
+          (clicked)="store.startAccountPage(page)"
         >
-          Auszahlseite öffnen
+          {{ pageLabels()?.open }}
         </app-button>
       }
     } @else if (store.readOnly()) {
@@ -157,8 +173,8 @@
           </div>
         }
         <div class="mt-4 flex flex-wrap justify-end gap-2">
-          <app-button link="/marketplaces/vinted/profile" [icon]="browserIcon"
-            >Verbundenes Profil ansehen</app-button
+          <app-button link="/marketplaces/vinted/overview" [icon]="browserIcon"
+            >Kontoübersicht öffnen</app-button
           >
           <app-button
             variant="secondary"
@@ -601,7 +617,7 @@
   }
 </ng-template>
 
-<!-- Live-Ansicht der Kontositzung; Anmeldung und Auszahlung teilen dieselbe Bedienung. -->
+<!-- Live-Ansicht der Kontositzung; Anmeldung und Kontoeinstellungen teilen dieselbe Bedienung. -->
 <ng-template #sessionView>
   @if (store.session(); as session) {
     @if (session.frameUrl) {
@@ -616,7 +632,7 @@
                 Schließe die Registrierung hier im Browser ab. Sobald Vinted Dich angemeldet zeigt,
                 verbindet Flipbase das Konto.
               </app-notice-banner>
-            } @else if (store.interactionRequired() && !store.walletPayout()) {
+            } @else if (store.interactionRequired() && !store.accountPage()) {
               <app-notice-banner announcement="status">
                 Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung hier im Browser und klicke
                 anschließend auf "Anmeldung prüfen &amp; verbinden".
@@ -706,13 +722,13 @@
                 <app-button size="slim" [disabled]="!store.canAct()" (clicked)="store.refresh()">
                   Bild aktualisieren
                 </app-button>
-                @if (store.walletPayout()) {
+                @if (store.accountPage()) {
                   <app-button
                     size="slim"
                     variant="primary"
-                    data-wallet-payout-finish
+                    [attr.data-account-page-finish]="store.accountPage()"
                     [disabled]="store.busy()"
-                    (clicked)="finishWalletPayout()"
+                    (clicked)="finishAccountPage()"
                   >
                     Fertig
                   </app-button>
@@ -743,11 +759,7 @@
               >
                 <img
                   [src]="session.frameUrl"
-                  [alt]="
-                    store.walletPayout()
-                      ? 'Aktuelles Browserbild der Vinted-Auszahlung'
-                      : 'Aktuelles Browserbild der Vinted-Anmeldung'
-                  "
+                  [alt]="pageLabels()?.frame ?? 'Aktuelles Browserbild der Vinted-Anmeldung'"
                   class="block w-full"
                   [draggable]="false"
                 />
@@ -766,17 +778,17 @@
             }
             <p class="text-xs text-fb-text-secondary">
               Für Texte klicke zuerst das gewünschte Feld im Browserbild an. Füge dann
-              {{ store.walletPayout() ? 'den Betrag' : 'E-Mail, Passwort oder Code' }} unten ein und
-              klicke auf "Senden". Wenn sich die Seite nach einer Eingabe weiter verändert, klicke
-              auf "Bild aktualisieren".
+              {{ pageLabels()?.input ?? 'E-Mail, Passwort oder Code' }} unten ein und klicke auf
+              "Senden". Wenn sich die Seite nach einer Eingabe weiter verändert, klicke auf "Bild
+              aktualisieren".
             </p>
             <div class="flex flex-wrap items-center gap-2 pt-1">
               <app-text-field
                 class="min-w-44 flex-1"
                 label="Text in aktives Feld senden"
-                [type]="store.walletPayout() ? 'text' : 'password'"
+                [type]="store.accountPage() ? 'text' : 'password'"
                 autocomplete="off"
-                [revealable]="!store.walletPayout()"
+                [revealable]="!store.accountPage()"
                 [formControl]="manualTextInput"
                 [maxLength]="256"
               />
@@ -799,7 +811,7 @@
                 >
               </div>
             </div>
-            @if (!store.walletPayout()) {
+            @if (!store.accountPage()) {
               <div class="flex justify-end pt-1">
                 <app-button variant="destructive" size="slim" (clicked)="store.close()">
                   Anmeldung beenden
@@ -814,8 +826,12 @@
         <app-button [disabled]="!store.canAct()" (clicked)="store.refresh()">
           Bild laden
         </app-button>
-        <app-button variant="destructive" (clicked)="store.close()">
-          {{ store.walletPayout() ? 'Auszahlung schließen' : 'Anmeldung beenden' }}
+        <app-button
+          variant="destructive"
+          [disabled]="store.busy()"
+          (clicked)="store.accountPage() ? finishAccountPage() : store.close()"
+        >
+          {{ pageLabels()?.close ?? 'Anmeldung beenden' }}
         </app-button>
       </div>
     }

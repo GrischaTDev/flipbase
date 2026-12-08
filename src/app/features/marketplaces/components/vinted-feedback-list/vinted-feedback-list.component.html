@@ -1,110 +1,53 @@
 <div class="space-y-4">
-  <!-- Übersicht & Statistiken -->
-  <div class="grid gap-3 sm:grid-cols-3">
-    <!-- Gesamtbewertung -->
-    <app-card padding="none" rounded="xl">
-      <app-summary-metric label="Gesamtbewertung" [value]="reputationLabel()" [icon]="starIcon">
-        <div class="flex items-baseline gap-2">
-          @if (reputationScore() !== null) {
-            <span
-              role="img"
-              [attr.aria-label]="reputationLabel() + ' von 5 Sternen'"
-              class="inline-flex gap-0.5 text-[#d49b00]"
-            >
-              @for (star of stars; track star) {
-                <svg
-                  [lucideIcon]="starIcon"
-                  [class]="star <= filledStars() ? 'size-4 fill-current' : 'size-4'"
-                  aria-hidden="true"
-                ></svg>
-              }
-            </span>
-          }
-        </div>
-        <p class="mt-1 text-xs text-fb-text-muted">
-          {{ totalFeedbacksCount() }}
-          {{ totalFeedbacksCount() === 1 ? 'Bewertung' : 'Bewertungen' }} insgesamt
-        </p>
-      </app-summary-metric>
-    </app-card>
-
-    <!-- Von Mitgliedern geschrieben -->
-    <app-card padding="none" rounded="xl">
-      <app-summary-metric
+  <div class="grid grid-cols-3 gap-1.5 @md:gap-3">
+    <app-card padding="none" rounded="xl"
+      ><app-summary-metric
+        [compact]="true"
+        label="Gesamt&shy;bewertung"
+        [value]="reputationScore() === null ? '—' : reputationLabel() + ' / 5'"
+        [icon]="starIcon"
+    /></app-card>
+    <app-card padding="none" rounded="xl"
+      ><app-summary-metric
+        [compact]="true"
         label="Von Mitgliedern"
         [value]="memberCount().toString()"
         [icon]="userIcon"
-      >
-        <p class="mt-1 text-xs text-fb-text-muted">Persönlich verfasste Bewertungen</p>
-      </app-summary-metric>
-    </app-card>
-
-    <!-- Automatische Bewertungen -->
-    <app-card padding="none" rounded="xl">
-      <app-summary-metric
-        label="Automatische Bewertungen"
+    /></app-card>
+    <app-card padding="none" rounded="xl"
+      ><app-summary-metric
+        [compact]="true"
+        label="Auto&shy;matisch"
         [value]="automaticCount().toString()"
         [icon]="botIcon"
-      >
-        <p class="mt-1 text-xs text-fb-text-muted">Durch Vinted nach Transaktion generiert</p>
-      </app-summary-metric>
-    </app-card>
+    /></app-card>
   </div>
-
-  <!-- Filter-Auswahl & Feedback-Liste -->
-  <app-card title="Bewertungsverlauf">
-    <!-- Filter Leiste -->
+  <app-card padding="none" rounded="xl">
     <div
-      class="mb-4 flex flex-wrap items-center gap-2 border-b border-fb-line pb-4"
-      role="tablist"
-      aria-label="Bewertungen filtern"
+      class="flex flex-wrap items-center justify-between gap-2 border-b border-fb-line px-4 py-3"
     >
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeFilter() === 'all'"
-        class="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-        [class.bg-fb-primary]="activeFilter() === 'all'"
-        [class.text-fb-on-accent]="activeFilter() === 'all'"
-        [class.bg-fb-well]="activeFilter() !== 'all'"
-        [class.text-fb-text-secondary]="activeFilter() !== 'all'"
-        (click)="setFilter('all')"
+      <h2 class="text-base font-semibold text-fb-text-primary">Bewertungsverlauf</h2>
+      <div
+        role="group"
+        aria-label="Bewertungen filtern"
+        class="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-fb-line bg-fb-well p-1"
       >
-        Alle ({{ feedbacks().length }})
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeFilter() === 'member'"
-        class="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-        [class.bg-fb-primary]="activeFilter() === 'member'"
-        [class.text-fb-on-accent]="activeFilter() === 'member'"
-        [class.bg-fb-well]="activeFilter() !== 'member'"
-        [class.text-fb-text-secondary]="activeFilter() !== 'member'"
-        (click)="setFilter('member')"
-      >
-        Von Mitgliedern ({{ memberCount() }})
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeFilter() === 'automatic'"
-        class="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-        [class.bg-fb-primary]="activeFilter() === 'automatic'"
-        [class.text-fb-on-accent]="activeFilter() === 'automatic'"
-        [class.bg-fb-well]="activeFilter() !== 'automatic'"
-        [class.text-fb-text-secondary]="activeFilter() !== 'automatic'"
-        (click)="setFilter('automatic')"
-      >
-        Automatisch ({{ automaticCount() }})
-      </button>
+        @for (filter of filters; track filter.value) {
+          <app-button
+            size="slim"
+            variant="segment"
+            [ariaPressed]="activeFilter() === filter.value"
+            (clicked)="setFilter(filter.value)"
+            >{{ filter.label }}</app-button
+          >
+        }
+      </div>
     </div>
-
     <!-- Feedbacks Liste -->
     @if (filteredFeedbacks().length > 0) {
       <div class="divide-y divide-fb-line" role="feed" aria-label="Liste der Vinted-Bewertungen">
         @for (entry of filteredFeedbacks(); track entry.id) {
-          <article class="py-4 first:pt-0 last:pb-0">
+          <article class="px-4 py-3">
             <!-- Kopfzeile: Autor, Typ, Sterne, Datum -->
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="flex items-center gap-3">
@@ -146,7 +89,7 @@
                 @if (entry.rating !== null) {
                   <div
                     role="img"
-                    class="flex gap-0.5 text-[#d49b00]"
+                    class="flex gap-0.5 text-fb-text-primary"
                     [attr.aria-label]="entry.rating + ' von 5 Sternen'"
                   >
                     @for (star of stars; track star) {

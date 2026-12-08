@@ -43,7 +43,6 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
       { path: '/marketplaces/vinted/listing-drafts', label: 'Entwürfe', icon: 'bookOpen' },
       { path: '/marketplaces/vinted/statistics', label: 'Statistik', icon: 'barChart' },
       { path: '/marketplaces/vinted/activity', label: 'Verlauf', icon: 'bookOpen' },
-      { path: '/marketplaces/vinted/profile', label: 'Profil', icon: 'store' },
     ],
   },
   {
@@ -83,6 +82,7 @@ export function isVintedNavigationActive(path: string, url: string): boolean {
     return false;
   return (
     currentPath === path ||
+    (path === '/marketplaces/vinted/overview' && currentPath === '/marketplaces/vinted/profile') ||
     currentPath.startsWith(`${path}/`) ||
     (path === '/marketplaces/vinted/accounts' && currentPath === '/marketplaces/vinted')
   );

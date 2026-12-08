@@ -90,9 +90,9 @@
       <app-marketplace-browser-test
         [compact]="true"
         [reconnectOnOpen]="reconnectRequested()"
-        [walletPayout]="payoutRequested()"
+        [accountPage]="payoutRequested() ? 'wallet_payout' : null"
         (previewActive)="previewActive.set($event)"
-        (walletPayoutFinished)="close()"
+        (accountPageFinished)="close()"
       />
     </div>
   }

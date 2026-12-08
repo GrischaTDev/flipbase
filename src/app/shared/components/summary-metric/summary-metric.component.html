@@ -1,11 +1,30 @@
-<div class="flex items-center gap-2 text-fb-text-secondary">
-  <svg [lucideIcon]="icon()" class="size-4 shrink-0" aria-hidden="true"></svg>
-  <h2 class="text-[13px] font-medium">{{ label() }}</h2>
-</div>
-<p
-  class="metric-value mt-2 break-words text-[clamp(1.25rem,2.5cqi,2rem)] leading-tight font-semibold tracking-tight tabular-nums"
-  [class.text-fb-critical]="negative()"
->
-  {{ value() }}
-</p>
+@if (compact()) {
+  <div class="flex items-center justify-between gap-1">
+    <div class="min-w-0">
+      <h2 class="break-words text-xs font-medium text-fb-text-secondary @lg:text-[13px]">
+        {{ label() }}
+      </h2>
+      <p
+        class="metric-value mt-1 text-[clamp(1.125rem,5cqi,1.5rem)] font-bold leading-tight tracking-tight tabular-nums text-fb-text-primary @lg:text-3xl"
+      >
+        {{ value() }}
+      </p>
+    </div>
+    <span
+      class="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-fb-well text-fb-text-secondary @xl:flex"
+      ><svg [lucideIcon]="icon()" class="size-5" aria-hidden="true"></svg
+    ></span>
+  </div>
+} @else {
+  <div class="flex items-center gap-2 text-fb-text-secondary">
+    <svg [lucideIcon]="icon()" class="size-4 shrink-0" aria-hidden="true"></svg>
+    <h2 class="text-[13px] font-medium">{{ label() }}</h2>
+  </div>
+  <p
+    class="metric-value mt-2 break-words text-[clamp(1.25rem,2.5cqi,2rem)] leading-tight font-semibold tracking-tight tabular-nums"
+    [class.text-fb-critical]="negative()"
+  >
+    {{ value() }}
+  </p>
+}
 <ng-content />

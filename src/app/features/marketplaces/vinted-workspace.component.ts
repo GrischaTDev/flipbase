@@ -9,10 +9,14 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { VintedAccountHeaderComponent } from './components/vinted-account-header/vinted-account-header.component';
+import { RouteTabsComponent } from '../../shared/components/route-tabs/route-tabs.component';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   LucideImage,
+  LucideLayoutGrid,
+  LucideStar,
   LucideLogIn,
   LucideStore,
   LucideMessagesSquare,
@@ -59,6 +63,9 @@ const vintedAccountViewRoutes = new Set([
   selector: 'app-vinted-workspace',
   imports: [
     RouterOutlet,
+    RouterLink,
+    VintedAccountHeaderComponent,
+    RouteTabsComponent,
     NgTemplateOutlet,
     ButtonComponent,
     VintedSetupComponent,
@@ -96,6 +103,34 @@ export class VintedWorkspaceComponent {
   private readonly queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
+  readonly accountTab = computed(() => {
+    switch (this.currentPath()) {
+      case '/marketplaces/vinted/overview':
+        return 'overview';
+      case '/marketplaces/vinted/profile':
+        return 'reviews';
+      default:
+        return null;
+    }
+  });
+  readonly accountTabs = computed(() => [
+    {
+      id: 'overview',
+      label: 'Übersicht',
+      path: '/marketplaces/vinted/overview',
+      icon: LucideLayoutGrid,
+    },
+    {
+      id: 'reviews',
+      label: 'Bewertungen',
+      path: '/marketplaces/vinted/profile',
+      icon: LucideStar,
+      count: this.viewingAllAccounts()
+        ? undefined
+        : (this.store.snapshot()?.profile?.feedbackCount ??
+          this.store.snapshot()?.profile?.feedbacks?.length),
+    },
+  ]);
   readonly showingAccounts = computed(() =>
     ['/marketplaces/vinted', '/marketplaces/vinted/accounts'].includes(
       this.currentUrl().split(/[?#]/)[0],

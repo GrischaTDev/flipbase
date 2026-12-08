@@ -81,6 +81,7 @@ export class VintedAccountControlsComponent {
       : null;
   });
   readonly scheduleStateChanged = output<VintedSyncHeaderState | null>();
+  readonly showStatusBadge = input(true);
   readonly headerStatus = computed(() =>
     this.account().executionMode === 'local'
       ? this.runtimeStatus()

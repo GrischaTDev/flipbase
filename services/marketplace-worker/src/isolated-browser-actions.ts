@@ -252,6 +252,7 @@ export async function executeBrowserAction(
   const counts: Record<string, number[]> = {
     initialize: [0],
     openWalletPayout: [0],
+    openUsernameChange: [1],
     capture: [0],
     click: [2],
     drag: [1],
@@ -506,6 +507,9 @@ export async function executeBrowserAction(
       );
     case 'initialize':
       await required(browser.initialize)();
+      return null;
+    case 'openUsernameChange':
+      await required(browser.openUsernameChange)(identifier(argumentsList[0]));
       return null;
     case 'openWalletPayout':
       await required(browser.openWalletPayout)();
@@ -1176,6 +1180,9 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     initialize: async () => {
       await run('initialize', []);
     },
+    openUsernameChange: async (accountId) => {
+      await run('openUsernameChange', [accountId]);
+    },
     openWalletPayout: async () => {
       await run('openWalletPayout', []);
     },
@@ -1383,7 +1390,17 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     }
     return result;
   }
-  if (['initialize', 'openWalletPayout', 'click', 'drag', 'type', 'press'].includes(name)) {
+  if (
+    [
+      'initialize',
+      'openWalletPayout',
+      'openUsernameChange',
+      'click',
+      'drag',
+      'type',
+      'press',
+    ].includes(name)
+  ) {
     if (input !== null) throw new Error('Ungültige Browserantwort');
     return null;
   }

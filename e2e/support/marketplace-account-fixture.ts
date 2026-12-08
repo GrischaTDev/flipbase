@@ -19,6 +19,7 @@ export async function mockMarketplace(
   importedFeedbacks?: readonly Record<string, unknown>[],
   importedOverview?: {
     publicationsTotal: number;
+    profile?: { username: string; bio: string };
     publicationExternalId?: string;
     publicationAge?: { value: number; unit: 'day'; observedAt: string };
     views?: number | null;
@@ -724,6 +725,7 @@ export async function mockMarketplace(
           username: 'testprofil',
           location: 'Deutschland',
           bio: 'Künstliche Daten für den Oberflächentest.',
+          ...(scope.connectionId === accountIds[0] ? importedOverview?.profile : undefined),
           ...(importedFeedbacks ? { feedbacks: importedFeedbacks } : {}),
         },
         publications: {

@@ -110,6 +110,8 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   initialize?(): Promise<void>;
   /** Öffnet in der sichtbaren Kontositzung Vinteds eigene Auszahlseite; sendet nichts ab. */
   openWalletPayout?(): Promise<void>;
+  /** Öffnet Vinteds Namensdialog für das identifizierte Konto. Das Mitglied bedient ihn selbst. */
+  openUsernameChange?(accountId: string): Promise<void>;
   capture?(): Promise<Uint8Array>;
   click?(xRatio: number, yRatio: number): Promise<void>;
   drag?(points: BrowserDragPoint[]): Promise<void>;

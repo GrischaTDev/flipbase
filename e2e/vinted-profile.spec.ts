@@ -2,19 +2,87 @@ import { expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { mockMarketplace } from './support/marketplace-account-fixture';
+import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
-for (const width of [1440, 390, 320]) {
-  const profileTest = test.extend({ hasTouch: width < 768, isMobile: width < 768 });
+for (const width of [1440, 834, 390, 320]) {
+  const profileTest = test.extend({ hasTouch: width <= 834, isMobile: width <= 834 });
   for (const theme of ['light', 'dark']) {
     profileTest(
       `bearbeitet Vinted-Profil mit echter Stadtauswahl ${width}px ${theme} @marketplace-preview @core-smoke`,
       async ({ page }) => {
-        await page.setViewportSize({ width, height: 1000 });
+        await page.setViewportSize({
+          width,
+          height: width === 320 ? 568 : width === 390 ? 844 : width === 834 ? 1112 : 900,
+        });
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await mockMarketplace(page, true, false, false, false, []);
+        const importedProfile = { username: 'testprofil', bio: 'Mein Vintage-Shop' };
+        await mockMarketplace(
+          page,
+          true,
+          false,
+          false,
+          false,
+          [
+            {
+              id: 'member-review',
+              authorName: 'Lina',
+              rating: 5,
+              isAutomatic: false,
+              text: 'Schneller Versand.',
+            },
+            {
+              id: 'automatic-review',
+              authorName: 'Vinted',
+              rating: 5,
+              isAutomatic: true,
+              text: 'Verkauf abgeschlossen.',
+            },
+          ],
+          { publicationsTotal: 1, profile: importedProfile },
+        );
+        await page.route('**/marketplace-browser/healthz', (route) =>
+          route.fulfill({
+            json: {
+              ok: true,
+              readOnly: false,
+              apiVersion: 2,
+              accountActionsEnabled: true,
+              scheduledSync: { enabled: true, authorizationVersion: 1, allowedIntervals: [15] },
+            },
+          }),
+        );
+        await page.route('**/rest/v1/marketplace_wallet_balances?**', (route) =>
+          route.fulfill({
+            json: [
+              {
+                connection_id: accountIds[0],
+                available_cents: 8450,
+                pending_cents: 2600,
+                currency: 'EUR',
+                has_bank_account: true,
+                observed_at: '2026-12-08T09:00:00Z',
+              },
+            ],
+          }),
+        );
         await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
+        await page.route('**/rest/v1/rpc/marketplace_read_sync_schedule', (route) =>
+          route.fulfill({
+            json: {
+              workspaceId,
+              connectionId: route.request().postDataJSON().p_connection_id,
+              enabled: true,
+              intervalMinutes: 15,
+              nextDueAt: null,
+              lastAttemptAt: null,
+              lastSuccessAt: null,
+              pausedReason: null,
+              retryAfter: null,
+              authorizationVersion: 1,
+            },
+          }),
+        );
         const original = {
           about: 'Mein Vintage-Shop',
           city: 'Berlin',
@@ -53,6 +121,7 @@ for (const width of [1440, 390, 320]) {
             );
           }
           writes++;
+          importedProfile.bio = body.changes.about;
           await route.fulfill({
             json: {
               status: 'confirmed',
@@ -69,18 +138,172 @@ for (const width of [1440, 390, 320]) {
             },
           });
         });
-        await page.goto('/marketplaces/vinted/profile');
+        await page.goto('/marketplaces/vinted/overview');
+        const header = page.locator('app-vinted-account-header');
+        const tabs = page.getByRole('navigation', { name: 'Kontobereiche' });
+        await expect(header.getByRole('heading', { name: 'Profil Testkonto A' })).toBeVisible();
+        await expect(
+          header.getByRole('link', { name: 'Profil auf Vinted ansehen' }),
+        ).toHaveAttribute('href', 'https://www.vinted.de/member/100');
+        await expect(page.getByRole('link', { name: 'Neues Inserat' })).toHaveAttribute(
+          'href',
+          /connectionId=/,
+        );
+        await expect(header.locator('[data-wallet-available]')).toContainText(/84[,.]50/);
+        if (width < 768) {
+          const external = await header
+            .getByRole('link', { name: 'Profil auf Vinted ansehen' })
+            .boundingBox();
+          const edit = await header
+            .getByRole('button', { name: 'Profil bearbeiten', exact: true })
+            .boundingBox();
+          expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+          expect(edit?.height).toBeGreaterThanOrEqual(44);
+          expect(edit?.y).toBe(external?.y);
+          expect(edit?.height).toBe(external?.height);
+        }
+        await checkSurface(page, 'app-vinted-account-header');
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await screenshot(page, `vinted-account-overview-${width}-${theme}`, 'app-vinted-workspace');
+        const before = await header.boundingBox();
+        if (width === 1440) {
+          const overview = tabs.getByRole('link', { name: 'Übersicht' });
+          await overview.focus();
+          await overview.press('ArrowRight');
+        } else {
+          await tabs.getByRole('link', { name: /Bewertungen/ }).click();
+        }
+        await expect(tabs.getByRole('link', { name: /Bewertungen/ })).toHaveAttribute(
+          'aria-current',
+          'page',
+        );
+        expect((await header.boundingBox())?.height).toBe(before?.height);
         await expect(page.locator('app-vinted-profile app-vinted-rating')).toHaveCount(0);
         await expect(page.locator('app-vinted-profile app-summary-metric')).toHaveCount(3);
+        const filter = page.getByRole('group', { name: 'Bewertungen filtern' });
+        await filter.getByRole('button', { name: 'Automatisch' }).click();
+        await expect(page.getByText('Verkauf abgeschlossen.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Schneller Versand.', { exact: true })).toHaveCount(0);
+        await filter.getByRole('button', { name: 'Von Mitgliedern' }).click();
+        await expect(page.getByText('Schneller Versand.', { exact: true })).toBeVisible();
+        await filter.getByRole('button', { name: 'Alle', exact: true }).click();
         await checkSurface(page, 'app-vinted-profile');
-        await page.getByRole('button', { name: 'Profil bearbeiten', exact: true }).click();
+        await screenshot(page, `vinted-reviews-${width}-${theme}`, 'app-vinted-workspace');
+        await page
+          .getByRole('button', {
+            name: withPhoto ? 'Profilbild ändern' : 'Profil bearbeiten',
+            exact: true,
+          })
+          .click();
         const dialog = page.getByRole('dialog', { name: 'Profil bearbeiten', exact: true });
         await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Profil speichern' })).toBeDisabled();
+        if (withPhoto)
+          await expect(dialog.getByRole('button', { name: 'Profilbild ändern' })).toBeFocused();
         await expect(
           dialog.getByRole('textbox', { name: 'Über dieses Konto', exact: true }),
         ).toHaveValue(original.about);
+        const about = dialog.getByRole('textbox', { name: 'Über dieses Konto' });
+        const language = dialog.getByRole('combobox', { name: 'Vinted-Sprache' });
+        const city = dialog.getByRole('combobox', { name: 'Standort' });
+        await expect(dialog.getByText('@testprofil', { exact: true })).toBeVisible();
+        const editName = dialog.getByRole('button', { name: 'Benutzernamen ändern', exact: true });
+        await expect(editName).toBeVisible();
+        const [bioBox, languageBox, cityBox] = await Promise.all([
+          about.boundingBox(),
+          language.boundingBox(),
+          city.boundingBox(),
+        ]);
+        expect(bioBox!.height).toBeGreaterThanOrEqual(70);
+        expect(languageBox!.y).toBeGreaterThan(bioBox!.y + bioBox!.height);
+        expect(cityBox!.y).toBeGreaterThan(languageBox!.y + languageBox!.height);
+        expect(cityBox!.width).toBeCloseTo(languageBox!.width, 0);
+        if (width <= 834) {
+          for (const control of [
+            language,
+            city,
+            dialog.getByRole('button', { name: 'Profil speichern' }),
+          ]) {
+            const size = await control.evaluate((el) => {
+              const css = getComputedStyle(el);
+              return {
+                height: el.getBoundingClientRect().height,
+                inset: parseFloat(css.borderTopWidth),
+                clip: css.backgroundClip,
+              };
+            });
+            expect(size).toEqual({ height: 44, inset: 5, clip: 'padding-box' });
+          }
+        }
         await checkSurface(page, 'app-vinted-profile-editor');
         await screenshot(page, `vinted-profile-editor-${width}-${theme}`);
+        if (width <= 834) {
+          await language.tap({ position: { x: 16, y: 2 } });
+          await dialog.getByRole('option', { name: 'Deutsch (German)', exact: true }).click();
+          await expect(dialog.getByRole('button', { name: 'Profil speichern' })).toBeDisabled();
+        }
+        if ((width === 390 && theme === 'light') || (width === 834 && theme === 'dark')) {
+          await about.fill('Entwurf vor der Namensänderung');
+          const frame = await page.screenshot({
+            type: 'jpeg',
+            clip: { x: 0, y: 0, width: 96, height: 48 },
+          });
+          const opens: unknown[] = [];
+          const inputs: unknown[] = [];
+          let closes = 0;
+          await page.route('**/marketplace-browser/sessions', (route) => {
+            opens.push(route.request().postDataJSON());
+            return route.fallback();
+          });
+          await page.route('**/marketplace-browser/sessions/*/frame', (route) =>
+            route.fulfill({ contentType: 'image/jpeg', body: frame }),
+          );
+          await page.route('**/marketplace-browser/sessions/*/input', (route) => {
+            const body = route.request().postDataJSON();
+            inputs.push(body);
+            if (body.input.kind === 'press' && body.input.key === 'Enter')
+              importedProfile.username = 'neuer_testname';
+            return route.fulfill({ status: 204 });
+          });
+          await page.route('**/marketplace-browser/sessions/*/close', (route) => {
+            closes++;
+            return route.fulfill({ status: 204 });
+          });
+          await editName.click();
+          const nameDialog = page.getByRole('dialog', {
+            name: 'Benutzernamen ändern',
+            exact: true,
+          });
+          await expect(
+            nameDialog.getByAltText('Aktuelles Browserbild der Vinted-Namensänderung'),
+          ).toBeVisible();
+          await nameDialog
+            .getByRole('textbox', { name: 'Text in aktives Feld senden' })
+            .fill('neuer_testname');
+          await nameDialog.getByRole('button', { name: 'Senden', exact: true }).click();
+          const scope = { workspaceId, connectionId: accountIds[0] };
+          await expect
+            .poll(() => inputs)
+            .toEqual([
+              expect.objectContaining({
+                ...scope,
+                input: { kind: 'type', value: 'neuer_testname' },
+              }),
+            ]);
+          await nameDialog.getByRole('button', { name: 'Enter', exact: true }).click();
+          await expect.poll(() => inputs.length).toBe(2);
+          await expect(
+            nameDialog.getByRole('button', { name: 'Fertig', exact: true }),
+          ).toBeEnabled();
+          if (width === 834)
+            await nameDialog.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
+          else await nameDialog.getByRole('button', { name: 'Fertig', exact: true }).click();
+          await expect(about).toHaveValue('Entwurf vor der Namensänderung');
+          await expect(editName).toBeFocused();
+          await expect(dialog.getByText('@neuer_testname', { exact: true })).toBeVisible();
+          expect(opens).toEqual([expect.objectContaining({ ...scope, target: 'username_change' })]);
+          expect(closes).toBe(1);
+        }
         if (withPhoto) {
           const image = await page.screenshot({
             type: 'jpeg',
@@ -96,17 +319,15 @@ for (const width of [1440, 390, 320]) {
         await dialog
           .getByRole('textbox', { name: 'Über dieses Konto', exact: true })
           .fill('Vintage aus Hamburg');
-        await dialog
-          .getByRole('textbox', { name: 'Andere Stadt suchen', exact: true })
-          .fill('Hamburg');
-        await dialog.getByRole('button', { name: 'Suchen', exact: true }).click();
-        await dialog.getByRole('combobox', { name: 'Neue Stadt', exact: true }).click();
+        const location = dialog.getByRole('combobox', { name: 'Standort', exact: true });
+        await expect(location).toHaveValue('Berlin');
+        await location.fill('Hamburg');
         await dialog.getByRole('option', { name: 'Hamburg', exact: true }).click();
         const visibility = dialog.getByRole('checkbox', {
           name: 'Stadt im Profil anzeigen',
           exact: true,
         });
-        if (width < 768) await visibility.tap();
+        if (width <= 834) await visibility.tap();
         else await visibility.click();
         await expect(visibility).toHaveAttribute('aria-checked', 'false');
         await dialog.getByRole('button', { name: 'Profil speichern', exact: true }).click();
@@ -114,7 +335,11 @@ for (const width of [1440, 390, 320]) {
         await expect(
           page.getByText('Dein Profil wurde bei Vinted gespeichert.', { exact: true }),
         ).toBeVisible();
-        await expect(page.locator('app-vinted-profile')).toContainText('Vintage aus Hamburg');
+        await tabs.getByRole('link', { name: 'Übersicht' }).click();
+        await page.getByText('Über dieses Konto', { exact: true }).click();
+        await expect(page.locator('app-vinted-overview details')).toContainText(
+          'Vintage aus Hamburg',
+        );
         expect(writes).toBe(1);
       },
     );
@@ -149,11 +374,9 @@ async function checkSurface(page: Page, selector: string) {
   expect(overflow).toBeNull();
 }
 
-async function screenshot(page: Page, name: string) {
+async function screenshot(page: Page, name: string, selector = '[role="dialog"]') {
   const directory = process.env['MARKETPLACE_SCREENSHOT_DIR'];
   if (!directory) return;
   await mkdir(directory, { recursive: true });
-  await page
-    .getByRole('dialog', { name: 'Profil bearbeiten', exact: true })
-    .screenshot({ path: join(directory, `${name}.png`) });
+  await page.locator(selector).screenshot({ path: join(directory, `${name}.png`) });
 }

@@ -7,6 +7,8 @@ import {
   updateVintedProfileDetails,
 } from '../../src/vinted-browser-profile-details.ts';
 
+import { openVintedUsernameChange } from '../../src/vinted-browser-profile-edit.ts';
+
 async function profileFixture(
   page: Page,
   options: { foreign?: boolean; ignoreSave?: boolean } = {},
@@ -57,6 +59,32 @@ async function profileFixture(
   await page.goto('https://www.vinted.de/');
   return { saves: () => saves, state: () => state };
 }
+
+test('öffnet Vinteds Namensdialog beim richtigen Konto und lässt die Bestätigung beim Mitglied', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const fixture = await profileFixture(page);
+    const target = 'https://www.vinted.de/settings/profile/username_change';
+    let navigations = 0;
+    await page.route(target, (route) => {
+      navigations++;
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<label>Neuer Benutzername<input></label><button>Speichern</button>',
+      });
+    });
+    await assert.rejects(openVintedUsernameChange(page, '456'), /Konto stimmt nicht/);
+    assert.equal(navigations, 0);
+    await openVintedUsernameChange(page, '123');
+    assert.equal(page.url(), target);
+    assert.equal(navigations, 1);
+    assert.equal(await page.getByLabel('Neuer Benutzername').inputValue(), '');
+    assert.equal(fixture.saves(), 0);
+  } finally {
+    await browser.close();
+  }
+});
 
 test('liest echte Formularrollen und speichert Profilfelder mit bestätigtem Bild genau einmal', async () => {
   const browser = await chromium.launch();

@@ -1,3 +1,4 @@
+import { VintedAccountHeaderComponent } from '../vinted-account-header/vinted-account-header.component';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -83,6 +84,10 @@ describe('VintedOverviewComponent', () => {
 
   beforeAll(async () => {
     resetBindings = await prepareMarketplaceRendering([
+      {
+        type: VintedAccountHeaderComponent,
+        path: 'src/app/features/marketplaces/components/vinted-account-header/vinted-account-header.component.ts',
+      },
       { type: BadgeComponent, path: 'src/app/shared/components/badge/badge.component.ts' },
       { type: ButtonComponent, path: 'src/app/shared/components/button/button.component.ts' },
       { type: CardComponent, path: 'src/app/shared/components/card/card.component.ts' },
@@ -147,6 +152,7 @@ describe('VintedOverviewComponent', () => {
             canManage: signal(true),
             connections,
             selectedConnection,
+            selectionVersion: signal(0),
             vintedListFirstPages: new VintedListFirstPages(),
             observeCombinedImports: () => () => undefined,
           },
@@ -178,8 +184,26 @@ describe('VintedOverviewComponent', () => {
       }),
     );
     walletRows = [wallet(scope.connectionId, 1250, 11500)];
-    await settle();
-    const element = fixture.nativeElement as HTMLElement;
+    const header = TestBed.createComponent(VintedAccountHeaderComponent);
+    header.componentRef.setInput('account', { ...accountList()[0], externalAccountId: '1234' });
+    header.componentRef.setInput('profile', accountSnapshot()?.profile);
+    header.detectChanges();
+    await vi.waitFor(() => {
+      header.detectChanges();
+      expect(header.nativeElement.querySelector('[data-wallet-available]')?.textContent).toMatch(
+        /12[.,]50/,
+      );
+    });
+    header.detectChanges();
+    const element = header.nativeElement as HTMLElement;
+    expect(element.querySelector('a[href="https://www.vinted.de/member/1234"]')).not.toBeNull();
+    expect(element.querySelector('button[aria-label="Profilbild ändern"]')).not.toBeNull();
+    header.componentRef.setInput('account', { ...accountList()[0], accountBanned: true });
+    header.detectChanges();
+    expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+    header.componentRef.setInput('account', { ...accountList()[0], executionMode: 'local' });
+    header.detectChanges();
+    expect(element.querySelector('button[aria-label="Profilbild ändern"]')).toBeNull();
     expect(element.querySelector('[data-wallet-available]')?.textContent).toMatch(/12[.,]50/);
     expect(element.querySelector('[data-wallet-pending]')?.textContent).toMatch(/115[.,]00/);
     expect(element.querySelector('[data-wallet-total-available]')).toBeNull();
@@ -235,7 +259,7 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     const values = () =>
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       );
     expect(values()).toEqual(['–', '–', '–']);
@@ -262,7 +286,7 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(['0', '–', '–']);
@@ -275,7 +299,7 @@ describe('VintedOverviewComponent', () => {
     );
     fixture.detectChanges();
     expect(
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(['0', '1', '1']);
@@ -316,7 +340,7 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(['87', '23', '11']);
@@ -335,7 +359,7 @@ describe('VintedOverviewComponent', () => {
     expect(sale?.querySelector('[data-price]')?.textContent?.trim()).toBe('—');
     expect(sale?.textContent).toContain('Zeitpunkt unbekannt');
     expect(
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(['0', '0', '1']);
@@ -391,7 +415,7 @@ describe('VintedOverviewComponent', () => {
     expect(element.querySelector('[data-conversation-preview]')).toBeNull();
   });
 
-  it('zeigt einen echten Nullpreis und verlinkt das Profil', () => {
+  it('zeigt einen echten Nullpreis und öffnet den Inserateditor im gewählten Konto', () => {
     accountSnapshot.set(
       snapshot({
         profile: {
@@ -411,7 +435,24 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('[data-price]')?.textContent).toMatch(/0[.,]00/);
-    expect(element.querySelector('a[href="/marketplaces/vinted/profile"]')).not.toBeNull();
+    expect(
+      element.querySelector(
+        'a[href^="/marketplaces/vinted/listings/new?connectionId=connection-1"]',
+      ),
+    ).not.toBeNull();
+  });
+
+  it('unterscheidet fehlende Beschreibung, bestätigten leeren Text und fehlende Profildaten', () => {
+    accountSnapshot.set(snapshot({ profile: { ...scope, bio: null, bioState: 'not_loaded' } }));
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('Noch keine Profilbeschreibung gespeichert');
+    accountSnapshot.set(snapshot({ profile: { ...scope, bio: '', bioState: 'loaded' } }));
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Keine Profilbeschreibung vorhanden');
+    accountSnapshot.set(snapshot());
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Noch keine Profildaten gespeichert');
   });
 
   it('hält Vorschauen und Bereichslinks zugänglich', async () => {

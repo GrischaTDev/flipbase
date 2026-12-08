@@ -200,6 +200,24 @@ describe('Profilbearbeitung', () => {
       'token-a',
     );
   });
+  it('behält eine neue Beschreibung bei, wenn die Lesekopie der Namensänderung verspätet eintrifft', async () => {
+    await settle();
+    await store.selectConnection(accountA.connectionId);
+    const before = snapshot(accountA);
+    const response = deferred<MarketplaceSnapshot>();
+    api.readSnapshot.mockReturnValueOnce(response.promise).mockResolvedValue({
+      ...before,
+      profile: { ...before.profile!, username: 'neuer_testname', bio: profile.about },
+    });
+    const refresh = store.reloadImportedSnapshot(accountA);
+    browserApi.saveProfileDetails.mockResolvedValue({ profile, cachePending: false });
+    await store.saveProfileDetails(accountA.connectionId, changes, profile);
+    response.resolve(before);
+    await refresh;
+    expect(store.snapshot()?.profile?.bio).toBe(profile.about);
+    await settle();
+    expect(store.snapshot()?.profile?.username).toBe('neuer_testname');
+  });
   it('verhindert Profilzugriffe bei fehlendem Token oder auf ein nicht gewähltes Konto', async () => {
     await settle();
     await store.selectConnection(accountA.connectionId);

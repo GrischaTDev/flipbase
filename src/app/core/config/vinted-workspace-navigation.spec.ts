@@ -27,7 +27,6 @@ describe('Vinted-Bereichsgrenzen', () => {
       'Entwürfe',
       'Statistik',
       'Verlauf',
-      'Profil',
     ]);
     expect(VINTED_WORKSPACE_NAVIGATION_GROUPS[1].items.map((item) => item.label)).toEqual([
       'Verhandlung',
@@ -40,6 +39,14 @@ describe('Vinted-Bereichsgrenzen', () => {
     expect(VINTED_WORKSPACE_NAVIGATION.slice(3)).toEqual(
       VINTED_WORKSPACE_NAVIGATION_GROUPS.flatMap((group) => group.items),
     );
+  });
+  it('ordnet den Bewertungstab dem Bereich Übersicht zu', () => {
+    expect(
+      isVintedNavigationActive(
+        '/marketplaces/vinted/overview',
+        '/marketplaces/vinted/profile#reviews',
+      ),
+    ).toBe(true);
   });
   it('markiert die Statistik nicht als Kleiderschrank', () => {
     const url = '/marketplaces/vinted/statistics';

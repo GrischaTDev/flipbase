@@ -1,16 +1,36 @@
-<nav [attr.aria-label]="label()" class="flex min-w-0 gap-1 overflow-x-auto pb-1">
-  @for (tab of tabs(); track tab.id) {
+<nav
+  #nav
+  [attr.aria-label]="label()"
+  class="flex min-w-0 overflow-x-auto"
+  [class]="appearance() === 'underline' ? 'gap-5 border-b border-fb-line' : 'gap-1 pb-1'"
+>
+  @for (tab of tabs(); track tab.id; let i = $index) {
     <a
       [routerLink]="tab.path"
+      (keydown)="navigateWithKeys($event, i, nav)"
       [attr.aria-current]="activeId() === tab.id ? 'page' : null"
       [class]="
-        activeId() === tab.id
-          ? 'bg-fb-primary text-fb-on-accent'
-          : 'text-fb-text-secondary hover:bg-fb-surface-hover'
+        appearance() === 'underline'
+          ? 'gap-2 border-b-[3px] px-1 ' +
+            (activeId() === tab.id
+              ? 'border-fb-primary text-fb-text-primary'
+              : 'border-transparent text-fb-text-secondary hover:text-fb-text-primary')
+          : 'rounded-lg px-3 ' +
+            (activeId() === tab.id
+              ? 'bg-fb-primary text-fb-on-accent'
+              : 'text-fb-text-secondary hover:bg-fb-surface-hover')
       "
-      class="inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+      class="inline-flex min-h-9 shrink-0 items-center py-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-text-primary pointer-coarse:min-h-11"
     >
+      @if (tab.icon; as icon) {
+        <svg [lucideIcon]="icon" class="size-4" aria-hidden="true"></svg>
+      }
       {{ tab.label }}
+      @if (tab.count !== undefined) {
+        <span class="rounded-md bg-fb-well px-1.5 text-xs tabular-nums text-fb-text-secondary">{{
+          tab.count
+        }}</span>
+      }
     </a>
   }
 </nav>

@@ -181,7 +181,7 @@ describe('Kontogebundener Browser-Testbereich', () => {
     );
   });
   it('öffnet den Geldbeutel direkt auf der Auszahlseite und liest ihn nach Fertig neu ein', async () => {
-    await store.startWalletPayout();
+    await store.startAccountPage('wallet_payout');
     expect(api.open).toHaveBeenCalledWith(
       { workspaceId: accountA.workspaceId, connectionId: accountA.connectionId },
       'token-a',
@@ -189,23 +189,23 @@ describe('Kontogebundener Browser-Testbereich', () => {
       expect.any(Function),
       'wallet_payout',
     );
-    expect(store.walletPayout()).toBe(true);
+    expect(store.accountPage()).toBe('wallet_payout');
     expect(store.manualLogin()).toBe(false);
     const accounts = TestBed.inject(MarketplaceAccountStore) as unknown as {
       syncSelectedConnection: ReturnType<typeof vi.fn>;
     };
-    expect(await store.finishWalletPayout()).toBe(true);
+    expect(await store.finishAccountPage()).toBe(true);
     expect(api.close).toHaveBeenCalledTimes(1);
     expect(store.session()).toBeNull();
     expect(accounts.syncSelectedConnection).toHaveBeenCalledTimes(1);
-    expect(await store.finishWalletPayout()).toBe(false);
+    expect(await store.finishAccountPage()).toBe(false);
   });
 
   it('meldet eine normale Anmeldung nie als Auszahlung', async () => {
     await store.startManualLogin();
     expect(api.open.mock.calls[0]).toHaveLength(4);
-    expect(store.walletPayout()).toBe(false);
-    expect(await store.finishWalletPayout()).toBe(false);
+    expect(store.accountPage()).toBeNull();
+    expect(await store.finishAccountPage()).toBe(false);
     expect(api.close).not.toHaveBeenCalled();
   });
 

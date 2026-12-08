@@ -435,7 +435,6 @@ for (const width of [1440, 390, 320]) {
         'Entwürfe',
         'Statistik',
         'Verlauf',
-        'Profil',
         'Verhandlung',
         'Favoritennachrichten',
       ]);
@@ -1075,7 +1074,7 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
 
     await openVintedSection(page, 'Übersicht', 390);
     const overview = page.locator('app-vinted-overview');
-    const totals = overview.locator('[data-overview-total]');
+    const totals = overview.locator('[data-overview-total] .metric-value');
     await expect(totals).toHaveText(['2', '2', '2']);
     await expect(overview.getByText('@shop-1')).toBeVisible();
     await expect(overview.getByText('@shop-2')).toBeVisible();

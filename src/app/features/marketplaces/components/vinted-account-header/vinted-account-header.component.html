@@ -1,0 +1,157 @@
+@let data = profile();
+@let accountData = account();
+<app-card padding="none" rounded="xl" class="overflow-hidden">
+  <header class="flex flex-wrap items-center justify-between gap-4 p-4 lg:p-6">
+    <div class="flex min-w-0 items-center gap-4">
+      <div class="relative shrink-0">
+        @if (data?.imageUrl; as photo) {
+          <app-product-thumbnail [src]="photo" alt="" size="profile" />
+        } @else {
+          <span
+            aria-hidden="true"
+            class="grid size-16 place-items-center rounded-full bg-sky-500/10 text-xl font-bold text-fb-text-primary sm:size-20"
+            >{{ initials() }}</span
+          >
+        }
+        @if (editable() && editor()?.original()?.canUploadPhoto !== false) {
+          <button
+            type="button"
+            class="absolute inset-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
+            aria-label="Profilbild ändern"
+            title="Profilbild ändern"
+            aria-haspopup="dialog"
+            [disabled]="editor()?.busy() ?? false"
+            (click)="editor()?.open(true)"
+          >
+            <span
+              class="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border border-fb-line bg-fb-surface text-fb-text-primary"
+              ><svg [lucideIcon]="icons.camera" class="size-3.5" aria-hidden="true"></svg
+            ></span>
+          </button>
+        }
+      </div>
+      <div class="min-w-0">
+        <h1
+          class="break-words text-2xl font-bold leading-tight tracking-tight text-fb-text-primary lg:text-4xl"
+        >
+          {{ displayName() }}
+        </h1>
+        <div
+          class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-fb-text-secondary"
+        >
+          @if (data?.username; as username) {
+            <span class="break-all">&#64;{{ username }}</span>
+          }
+          @if (data?.location; as location) {
+            <span class="inline-flex items-center gap-1"
+              ><svg [lucideIcon]="icons.pin" class="size-3.5 shrink-0" aria-hidden="true"></svg
+              >{{ location }}</span
+            >
+          }
+        </div>
+      </div>
+    </div>
+    <div
+      class="grid w-full min-w-0 auto-cols-fr grid-flow-col items-stretch gap-1.5 sm:flex sm:w-auto sm:gap-2"
+    >
+      @if (profileUrl(); as url) {
+        <app-button
+          [fullWidth]="true"
+          ariaLabel="Profil auf Vinted ansehen"
+          size="slim"
+          [href]="url"
+          target="_blank"
+          [icon]="icons.external"
+          ><span class="sm:hidden">Auf Vinted</span
+          ><span class="hidden sm:inline">Profil auf Vinted ansehen</span></app-button
+        >
+      }
+      @if (editable()) {
+        <app-vinted-profile-editor
+          [connectionId]="accountData.connectionId"
+          [username]="data?.username ?? null"
+        />
+      }
+    </div>
+  </header>
+  <dl
+    class="grid grid-cols-2 overflow-hidden border-t border-fb-line bg-sky-500/[0.065] lg:grid-cols-4"
+  >
+    <div class="min-w-0 p-3 lg:px-5">
+      <dt class="flex items-center gap-1.5 text-xs font-medium text-fb-text-secondary">
+        <svg [lucideIcon]="icons.wallet" class="size-4" aria-hidden="true"></svg>Guthaben
+      </dt>
+      <dd class="mt-1 flex flex-wrap items-baseline gap-x-2 text-fb-text-primary">
+        <strong data-wallet-available class="text-xl tabular-nums">
+          @if (wallet(); as balance) {
+            {{ balance.availableCents / 100 | currency: balance.currency }}
+          } @else {
+            —
+          }
+        </strong>
+        @if (canPayout()) {
+          <app-button
+            data-wallet-payout
+            variant="plain"
+            size="slim"
+            [link]="'/marketplaces/vinted/connect/' + accountData.connectionId"
+            [queryParams]="{ payout: '1' }"
+            >Auszahlen</app-button
+          >
+        }
+      </dd>
+    </div>
+    <div class="min-w-0 border-l border-fb-line p-3 lg:px-5">
+      <dt class="flex items-center gap-1.5 text-xs font-medium text-fb-text-secondary">
+        <svg [lucideIcon]="icons.clock" class="size-4" aria-hidden="true"></svg>Ausstehend
+      </dt>
+      <dd data-wallet-pending class="mt-1 text-xl font-bold tabular-nums text-fb-text-primary">
+        @if (wallet(); as balance) {
+          {{ balance.pendingCents / 100 | currency: balance.currency }}
+        } @else {
+          —
+        }
+      </dd>
+    </div>
+    <div class="min-w-0 border-t border-fb-line p-3 lg:border-l lg:border-t-0 lg:px-5">
+      <dt class="flex items-center gap-1.5 text-xs font-medium text-fb-text-secondary">
+        <svg [lucideIcon]="icons.star" class="size-4" aria-hidden="true"></svg>Bewertung
+      </dt>
+      <dd class="mt-1 text-fb-text-primary">
+        <strong class="text-xl tabular-nums">{{ (rating() | number: '1.1-1') ?? '—' }}</strong>
+        @if (rating() !== null) {
+          <span class="ml-1 text-xs text-fb-text-secondary">von 5</span>
+        }
+      </dd>
+    </div>
+    <div class="min-w-0 border-l border-t border-fb-line p-3 lg:border-t-0 lg:px-5">
+      <dt class="flex items-center gap-1.5 text-xs font-medium text-fb-text-secondary">
+        <svg
+          [lucideIcon]="accountData.executionMode === 'cloud' ? icons.cloud : icons.local"
+          class="size-4"
+          aria-hidden="true"
+        ></svg>
+        Verbindung
+      </dt>
+      @let state = connectionStatus();
+      <dd data-connection-status class="mt-1 flex flex-wrap items-baseline gap-x-2">
+        <strong class="inline-flex items-center gap-1.5 text-sm text-fb-text-primary"
+          ><i
+            class="size-2 shrink-0 rounded-full"
+            [class]="
+              state.tone === 'success'
+                ? 'bg-emerald-500'
+                : state.tone === 'critical'
+                  ? 'bg-fb-critical'
+                  : 'bg-fb-text-muted'
+            "
+            aria-hidden="true"
+          ></i
+          >{{ state.label }}</strong
+        ><span class="text-xs text-fb-text-secondary">{{
+          accountData.executionMode === 'cloud' ? 'Cloud' : 'Lokal'
+        }}</span>
+      </dd>
+    </div>
+  </dl>
+</app-card>

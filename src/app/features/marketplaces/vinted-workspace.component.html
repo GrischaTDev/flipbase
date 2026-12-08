@@ -1,4 +1,42 @@
-@if (!showingDraftWorkspace() && !showingAccounts()) {
+@if (accountTab() && store.selectedConnection(); as account) {
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <nav
+      aria-label="Brotkrumennavigation"
+      class="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-fb-text-secondary"
+    >
+      <a routerLink="/marketplaces/overview" class="hover:underline">Marktplätze</a
+      ><span aria-hidden="true">›</span> Vinted <span aria-hidden="true">›</span>
+      <a routerLink="/marketplaces/vinted/accounts" class="hover:underline">Konten</a
+      ><span aria-hidden="true">›</span>
+      <span class="break-words font-semibold text-fb-text-primary" aria-current="page">{{
+        viewingAllAccounts()
+          ? 'Alle Konten'
+          : store.snapshot()?.profile?.displayName || account.displayName
+      }}</span>
+    </nav>
+    <ng-container [ngTemplateOutlet]="accountControls" />
+  </div>
+  @if (!viewingAllAccounts()) {
+    <app-vinted-account-header
+      [account]="account"
+      [profile]="store.snapshot()?.profile ?? null"
+      [status]="
+        account.executionMode === 'local'
+          ? runtimeStatus()
+          : (currentCloudHeaderState()?.status ?? null)
+      "
+    />
+  } @else {
+    <h1 class="text-xl font-bold text-fb-text-primary">Alle Konten</h1>
+  }
+  <app-route-tabs
+    class="mt-3"
+    [tabs]="accountTabs()"
+    [activeId]="accountTab()!"
+    appearance="underline"
+    label="Kontobereiche"
+  />
+} @else if (!showingDraftWorkspace() && !showingAccounts()) {
   <app-page-header [title]="pageTitle()" [icon]="pageTitle() === 'Vinted' ? null : pageIcon()">
     @if (pageTitle() === 'Vinted') {
       <app-marketplace-platform-identity
@@ -24,6 +62,81 @@
   </div>
 }
 <div class="space-y-4" [class.mt-4]="!showingDraftWorkspace() && !showingAccounts()">
+  @if (accountTab()) {
+    <aside
+      class="pointer-events-none fixed bottom-20 right-4 z-40 max-w-[min(30rem,calc(100%-2rem))]"
+    >
+      <details
+        [open]="
+          !!(
+            store.error() ||
+            store.mutationError() ||
+            scheduleNotice()?.alert ||
+            runtimeStatus()?.tone === 'critical' ||
+            local.error() ||
+            store.selectedConnection()?.accountBanned ||
+            store.selectedConnection()?.status === 'blocked'
+          )
+        "
+        class="pointer-events-auto hidden max-h-[45dvh] overflow-y-auto rounded-lg border border-fb-line bg-fb-surface shadow-md has-[app-notice-banner]:block has-[[role=status]]:block"
+      >
+        <summary
+          class="cursor-pointer rounded-lg px-3 py-2 text-[13px] font-semibold text-fb-text-primary"
+        >
+          Kontohinweise
+        </summary>
+        <div class="space-y-2 p-2 pt-0"><ng-container [ngTemplateOutlet]="accountNotices" /></div>
+      </details>
+    </aside>
+  } @else {
+    <ng-container [ngTemplateOutlet]="accountNotices" />
+  }
+  @if (accountIndependentPage() || viewingAllAccounts() || store.selectedConnection()) {
+    <router-outlet />
+  } @else if (!store.loading() && !store.error()) {
+    <app-vinted-setup />
+  }
+</div>
+@if (syncModalOpen()) {
+  <app-marketplace-sync-progress
+    [progress]="store.syncProgress()"
+    [error]="store.mutationError()"
+    [reconnectLink]="reconnectLink()"
+    (closed)="syncModalOpen.set(false)"
+  />
+}
+
+<ng-template #accountControls>
+  @if (store.selectedConnection(); as account) {
+    <app-vinted-account-controls
+      class="w-full sm:w-auto sm:max-w-[min(36rem,60vw)]"
+      [showStatusBadge]="!accountTab() || viewingAllAccounts()"
+      [runtimeStatus]="runtimeStatus()"
+      [connections]="store.connections()"
+      [account]="account"
+      [profile]="store.snapshot()?.profile ?? null"
+      [canManage]="store.canManage()"
+      [allowAllAccounts]="allowsAllAccounts()"
+      [allAccountsSelected]="viewingAllAccounts()"
+      [chooserOnly]="showingDraftList() || showingShippingLabels()"
+      [refreshing]="store.busy() || local.busy()"
+      [loading]="store.loadingSnapshot()"
+      [inbox]="showingMessages() && account.executionMode === 'local'"
+      [inboxSyncedAt]="local.binding()?.inboxSyncedAt ?? local.inboxImported()?.observedAt ?? null"
+      [refreshLabel]="
+        showingMessages() && account.executionMode === 'local'
+          ? 'Nachrichten aktualisieren'
+          : 'Kontodaten aktualisieren'
+      "
+      (accountSelected)="selectAccount($event)"
+      (refreshRequested)="sync()"
+      (synchronized)="store.refreshImportedSnapshot($event, $event.lastSuccessAt)"
+      (scheduleStateChanged)="cloudHeaderState.set($event)"
+    />
+  }
+</ng-template>
+
+<ng-template #accountNotices>
   @if (store.loading() && !showingShippingLabels()) {
     <p
       role="status"
@@ -141,47 +254,5 @@
     @if (store.loadingSnapshot()) {
       <p role="status" class="text-[13px] text-fb-text-secondary">Kontodaten werden geladen …</p>
     }
-  }
-  @if (accountIndependentPage() || viewingAllAccounts() || store.selectedConnection()) {
-    <router-outlet />
-  } @else if (!store.loading() && !store.error()) {
-    <app-vinted-setup />
-  }
-</div>
-@if (syncModalOpen()) {
-  <app-marketplace-sync-progress
-    [progress]="store.syncProgress()"
-    [error]="store.mutationError()"
-    [reconnectLink]="reconnectLink()"
-    (closed)="syncModalOpen.set(false)"
-  />
-}
-
-<ng-template #accountControls>
-  @if (store.selectedConnection(); as account) {
-    <app-vinted-account-controls
-      class="w-full sm:w-auto sm:max-w-[min(36rem,60vw)]"
-      [runtimeStatus]="runtimeStatus()"
-      [connections]="store.connections()"
-      [account]="account"
-      [profile]="store.snapshot()?.profile ?? null"
-      [canManage]="store.canManage()"
-      [allowAllAccounts]="allowsAllAccounts()"
-      [allAccountsSelected]="viewingAllAccounts()"
-      [chooserOnly]="showingDraftList() || showingShippingLabels()"
-      [refreshing]="store.busy() || local.busy()"
-      [loading]="store.loadingSnapshot()"
-      [inbox]="showingMessages() && account.executionMode === 'local'"
-      [inboxSyncedAt]="local.binding()?.inboxSyncedAt ?? local.inboxImported()?.observedAt ?? null"
-      [refreshLabel]="
-        showingMessages() && account.executionMode === 'local'
-          ? 'Nachrichten aktualisieren'
-          : 'Kontodaten aktualisieren'
-      "
-      (accountSelected)="selectAccount($event)"
-      (refreshRequested)="sync()"
-      (synchronized)="store.refreshImportedSnapshot($event, $event.lastSuccessAt)"
-      (scheduleStateChanged)="cloudHeaderState.set($event)"
-    />
   }
 </ng-template>
