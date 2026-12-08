@@ -46,16 +46,18 @@ function openEditor() {
     label: index ? `Foto ${index + 1}` : 'Titelbild',
     loadOriginal: async () => original,
   }));
-  const prepare = vi.fn(async () => ({
+  const prepare = vi.fn(async (keys: readonly string[] | null) => ({
     source: originals[0]!,
     workspaceId: 'workspace',
-    seriesPhotos: photos,
+    seriesPhotos: keys ? photos.filter(({ key }) => keys.includes(key)) : photos,
     loadTitleReplacement: loadTitle,
   }));
   fixture.componentRef.setInput('prepare', prepare);
   fixture.componentRef.setInput('photoKey', '0');
-  fixture.componentRef.setInput('titlePhotoKey', '0');
-  fixture.componentRef.setInput('photoCount', photos.length);
+  fixture.componentRef.setInput(
+    'seriesPhotoKeys',
+    photos.map(({ key }) => key),
+  );
   fixture.componentRef.setInput('hasTitleReplacement', true);
   fixture.componentRef.setInput('available', true);
   const accepted = vi.fn<(photos: readonly RelistBackgroundReplacement[]) => void>();
@@ -165,6 +167,41 @@ it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie z
   const saved = accepted.mock.calls[0]![0];
   expect(saved.map((photo) => photo.key)).toEqual(['0', '1', '2']);
   for (const [index, preview] of previews.entries()) expect(saved[index]!.file).toBe(preview);
+});
+
+it('berechnet und übernimmt nur die ausgewählten Details mit einem Titelbild außerhalb der Auswahl', async () => {
+  const {
+    click,
+    fixture,
+    originals,
+    loadTitle,
+    titleReplacement,
+    generate,
+    accepted,
+    creditEstimate,
+    prepare,
+  } = openEditor();
+  fixture.componentRef.setInput('photoKey', '1');
+  fixture.detectChanges();
+  await click('Fotos auswählen');
+  expect(creditEstimate()).toBe('Bis zu 50 Credits · 1 Foto');
+  fixture.componentInstance.togglePhoto('2');
+  fixture.componentInstance.togglePhoto('tryon');
+  fixture.detectChanges();
+  expect(creditEstimate()).toBe('Bis zu 100 Credits · 2 Fotos');
+  expect(prepare).not.toHaveBeenCalled();
+  expect(loadTitle).not.toHaveBeenCalled();
+  const generated = new Blob(['edited']);
+  generate.mockResolvedValue(generated);
+  await click('Hintergrund erstellen');
+  expect(prepare).toHaveBeenCalledExactlyOnceWith(['1', '2']);
+  expect(loadTitle).toHaveBeenCalledOnce();
+  expect(generate.mock.calls.map((call) => [call[1], call[5]])).toEqual([
+    [originals[1], titleReplacement],
+    [originals[2], titleReplacement],
+  ]);
+  await click('Hintergrund übernehmen');
+  expect(accepted.mock.calls[0]?.[0].map(({ key }) => key)).toEqual(['1', '2']);
 });
 
 it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async () => {

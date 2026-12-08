@@ -9,31 +9,42 @@
   <div role="group" aria-labelledby="vinted-studio-background-scope" class="space-y-1.5">
     <p id="vinted-studio-background-scope" class="text-[13px] font-medium">Anwenden auf</p>
     <div
-      class="grid grid-cols-2 gap-0.5 rounded-lg border border-fb-line bg-fb-line/70 p-0.5 dark:bg-fb-well"
+      class="grid grid-cols-3 gap-0.5 rounded-lg border border-fb-line bg-fb-line/70 p-0.5 dark:bg-fb-well"
     >
       <app-button
         variant="segment"
         size="slim"
-        [ariaPressed]="!allPhotos()"
+        [ariaPressed]="scope() === 'single'"
         [disabled]="busy() || locked() || !photoKey()"
         [fullWidth]="true"
         [wrapLabel]="true"
-        (clicked)="selectScope(false)"
+        (clicked)="selectScope('single')"
         >Dieses Foto</app-button
       >
       <app-button
         variant="segment"
         size="slim"
-        [ariaPressed]="allPhotos()"
-        [disabled]="busy() || locked() || !photoCount()"
+        [ariaPressed]="scope() === 'selection'"
+        ariaControls="vinted-studio-background-selection"
+        [disabled]="busy() || locked() || !seriesPhotoKeys().length"
         [fullWidth]="true"
         [wrapLabel]="true"
-        (clicked)="selectScope(true)"
+        (clicked)="selectScope('selection')"
+        >Fotos auswählen</app-button
+      >
+      <app-button
+        variant="segment"
+        size="slim"
+        [ariaPressed]="scope() === 'all'"
+        [disabled]="busy() || locked() || !seriesPhotoKeys().length"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        (clicked)="selectScope('all')"
         >Alle Artikelfotos</app-button
       >
     </div>
     @if (excludedPhotoCount()) {
-      <p class="text-xs text-fb-text-secondary" [class.invisible]="!allPhotos()">
+      <p class="text-xs text-fb-text-secondary" [class.invisible]="!batchScope()">
         {{
           excludedPhotoCount() === 1 ? '1 KI-Tragebild' : excludedPhotoCount() + ' KI-Tragebilder'
         }}
@@ -82,7 +93,12 @@
     aria-label="Hintergrundaktionen"
     aria-describedby="vinted-studio-background-credit-estimate"
   >
-    <p id="vinted-studio-background-credit-estimate" class="min-h-4 text-xs text-fb-text-secondary">
+    <p
+      id="vinted-studio-background-credit-estimate"
+      [attr.aria-live]="scope() === 'selection' ? 'polite' : null"
+      aria-atomic="true"
+      class="min-h-4 text-xs text-fb-text-secondary"
+    >
       {{ creditEstimate() }}
     </p>
     <div class="grid gap-2 @min-[24rem]:grid-cols-2">

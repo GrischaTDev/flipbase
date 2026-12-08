@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
 import { isVintedTryonFileName } from '../../models/vinted-photo-tryon';
 
@@ -23,7 +24,7 @@ export interface VintedPhotoMove {
 
 @Component({
   selector: 'app-vinted-photo-order',
-  imports: [CdkDrag, CdkDropList, CdkScrollable],
+  imports: [CdkDrag, CdkDropList, CdkScrollable, CustomCheckboxComponent],
   templateUrl: './vinted-photo-order.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -33,6 +34,8 @@ export class VintedPhotoOrderComponent {
   readonly selectedIndex = input.required<number>();
   readonly previewOverrides = input<Readonly<Record<string, string>>>({});
   readonly locked = input(false);
+  readonly backgroundSelection = input<ReadonlySet<string> | null>(null);
+  readonly backgroundPhotoToggled = output<string>();
   readonly selected = output<number>();
   readonly moved = output<VintedPhotoMove>();
 

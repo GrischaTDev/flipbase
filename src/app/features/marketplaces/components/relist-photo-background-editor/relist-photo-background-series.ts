@@ -38,7 +38,7 @@ export class RelistPhotoBackgroundSeries {
     background: string,
     editor: VintedPhotoBackgroundEditService,
     signal: AbortSignal,
-    loadTitleReplacement?: () => Promise<Blob>,
+    savedTitle?: { readonly key: string | undefined; readonly load: () => Promise<Blob> },
     onlyKey?: string,
   ): Promise<void> {
     const runId = crypto.randomUUID();
@@ -50,6 +50,10 @@ export class RelistPhotoBackgroundSeries {
     if (onlyKey) errors.delete(onlyKey);
     let reference = this.results().find((item) => item.key === title.key)?.file;
     try {
+      if (savedTitle && savedTitle.key !== title.key) {
+        reference = await savedTitle.load();
+        signal.throwIfAborted();
+      }
       for (const [index, photo] of photos.entries()) {
         if (signal.aborted) return;
         if (this.results().some((item) => item.key === photo.key)) continue;
@@ -59,8 +63,8 @@ export class RelistPhotoBackgroundSeries {
           this.progress.set(`${position} · Original wird geladen …`);
           const source = await photo.loadOriginal();
           signal.throwIfAborted();
-          if (index === 0 && loadTitleReplacement) {
-            reference = await loadTitleReplacement();
+          if (photo.key === savedTitle?.key) {
+            reference = await savedTitle.load();
             signal.throwIfAborted();
             this.setTitle({ key: photo.key, source, file: reference });
             continue;
@@ -79,7 +83,7 @@ export class RelistPhotoBackgroundSeries {
           );
           signal.throwIfAborted();
           if (index === 0) {
-            reference = file;
+            reference ??= file;
             this.setTitle({ key: photo.key, source, file });
           } else {
             this.results.update((current) => [...current, { key: photo.key, source, file }]);

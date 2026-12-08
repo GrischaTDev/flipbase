@@ -1,4 +1,8 @@
-<section aria-labelledby="vinted-studio-photo-order" class="min-w-0">
+<section
+  id="vinted-studio-background-selection"
+  aria-labelledby="vinted-studio-photo-order"
+  class="min-w-0"
+>
   <h2 id="vinted-studio-photo-order" class="sr-only">Bildreihenfolge</h2>
   <ol
     cdkScrollable
@@ -15,7 +19,9 @@
         cdkDrag
         [cdkDragStartDelay]="dragDelay"
         [attr.data-photo-key]="photo.key"
-        class="relative w-18 shrink-0 rounded-lg bg-fb-surface min-[56rem]:w-full [&.cdk-drag-placeholder]:opacity-30"
+        class="relative shrink-0 rounded-lg bg-fb-surface min-[56rem]:w-full [&.cdk-drag-placeholder]:opacity-30"
+        [class.w-18]="!backgroundSelection()"
+        [class.w-20]="!!backgroundSelection()"
       >
         <button
           type="button"
@@ -40,18 +46,36 @@
             class="pointer-events-none size-full object-cover"
           />
         </button>
-        <span
-          [id]="'vinted-studio-photo-order-label-' + index"
-          class="block px-0.5 pt-1 text-[11px] font-medium text-fb-text-secondary"
+        <div
+          class="flex items-center justify-between gap-0.5 px-0.5 pt-1"
+          [class]="backgroundSelection() ? 'min-h-6 pointer-coarse:min-h-11' : ''"
         >
-          @if (index === 0) {
-            <span
-              class="pointer-events-none absolute top-1 left-1 rounded bg-fb-surface px-1 py-0.5 text-[10px] font-semibold text-fb-text-primary"
-              >Titelbild</span
-            >
+          <span
+            [id]="'vinted-studio-photo-order-label-' + index"
+            class="text-[11px] font-medium whitespace-nowrap text-fb-text-secondary"
+          >
+            @if (index === 0) {
+              <span
+                class="pointer-events-none absolute top-1 left-1 rounded bg-fb-surface px-1 py-0.5 text-[10px] font-semibold text-fb-text-primary"
+                >Titelbild</span
+              >
+            }
+            {{ isTryon(photo.fileName) ? 'KI-Tragebild' : 'Foto ' + (index + 1) }}
+          </span>
+          @if (backgroundSelection(); as selection) {
+            @if (!isTryon(photo.fileName)) {
+              <app-custom-checkbox
+                size="sm"
+                [ariaLabel]="'Foto ' + (index + 1) + ' für den Hintergrund auswählen'"
+                [checked]="selection.has(photo.key)"
+                [disabled]="locked()"
+                (mousedown)="$event.stopPropagation()"
+                (touchstart)="$event.stopPropagation()"
+                (checkedChange)="backgroundPhotoToggled.emit(photo.key)"
+              />
+            }
           }
-          {{ isTryon(photo.fileName) ? 'KI-Tragebild' : 'Foto ' + (index + 1) }}
-        </span>
+        </div>
       </li>
     }
   </ol>

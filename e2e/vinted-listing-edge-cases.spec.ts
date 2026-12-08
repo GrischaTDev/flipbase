@@ -3649,10 +3649,48 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   const thisPhoto = backgroundEditor.getByRole('button', { name: 'Dieses Foto', exact: true });
   await expect(thisPhoto).toHaveAttribute('aria-pressed', 'true');
   await expect(allPhotos).toHaveAttribute('aria-pressed', 'false');
+  const actionsGroup = backgroundEditor.getByRole('group', { name: 'Hintergrundaktionen' });
+  const selectionMode = backgroundEditor.getByRole('button', {
+    name: 'Fotos auswählen',
+    exact: true,
+  });
+  const selectForBackground = (index: number) =>
+    order.getByRole('checkbox', {
+      name: `Foto ${index + 1} für den Hintergrund auswählen`,
+      exact: true,
+    });
+  await selectionMode.tap();
+  await expect(selectForBackground(1)).toBeChecked();
+  await expect(selectForBackground(3)).toHaveCount(0);
+  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 50 Credits · 1 Foto');
+  await selectForBackground(1).tap();
+  await expect(actionsGroup).toHaveAccessibleDescription('0 Credits · 0 Fotos');
+  await expect(
+    backgroundEditor.getByRole('button', { name: 'Hintergrund erstellen' }),
+  ).toBeDisabled();
+  await selectForBackground(0).tap();
+  await selectForBackground(2).press('Space');
+  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 100 Credits · 2 Fotos');
+  await expect(
+    editor
+      .locator('app-vinted-listing-photo-preview')
+      .getByText('Bis zu 100 Credits · 2 Fotos', { exact: true }),
+  ).toBeVisible();
+  await expect(galleryButton(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(selectForBackground(0)).toBeChecked();
+  await expect(selectForBackground(2)).toBeChecked();
+  await page.evaluate(axe.source);
+  expect(
+    (
+      await page.evaluate(() =>
+        (window as unknown as { axe: typeof axe }).axe.run('app-vinted-photo-order'),
+      )
+    ).violations,
+  ).toEqual([]);
   await allPhotos.tap();
   await expect(thisPhoto).toHaveAttribute('aria-pressed', 'false');
   await expect(allPhotos).toHaveAttribute('aria-pressed', 'true');
-  const actionsGroup = backgroundEditor.getByRole('group', { name: 'Hintergrundaktionen' });
+  await expect(selectForBackground(0)).toHaveCount(0);
   await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 150 Credits · 3 Fotos');
   await expect(
     backgroundEditor.getByText('1 KI-Tragebild von der Serie ausgenommen'),
@@ -3808,6 +3846,22 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
       surface: index === 1 ? [50, 69, 96] : surface,
     });
   }
+  // Die Teilserie verwendet die weiterhin ausgewählten Fotos 1 und 3, auch wenn Foto 2 in der Vorschau aktiv ist.
+  await galleryButton(1).tap();
+  await selectionMode.tap();
+  await expect(selectForBackground(0)).toBeChecked();
+  await expect(selectForBackground(2)).toBeChecked();
+  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 100 Credits · 2 Fotos');
+  scenes.length = 0;
+  recognized.length = 0;
+  await generate.tap();
+  await expect(backgroundEditor.getByRole('status')).toHaveText('2 von 2 Hintergründen erstellt');
+  expect(recognized).toEqual([0, 2]);
+  expect(scenes.map(({ index }) => index)).toEqual([0, 2]);
+  await apply.tap();
+  await expect(backgroundEditor.getByRole('status')).toContainText('2 Fotos übernommen');
+  expect(saved.size).toBe(7);
+  await expect(galleryPhoto).toHaveAttribute('src', photoUrls[1]!);
   await checkPage(page, errors);
 });
 
