@@ -15,19 +15,22 @@ const sparkleForms = ['dust', 'diamond', 'dust', 'star', 'dust'] as const;
   styleUrl: './ai-feature-band.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'relative isolate block overflow-hidden',
-    '[class.rounded-lg]': "layout() === 'panel'",
-    '[class.border]': "layout() === 'panel'",
-    '[class.p-2]': "layout() === 'panel'",
+    '[class]': 'layoutClasses()',
     '[attr.data-layout]': 'layout()',
   },
 })
 export class AiFeatureBandComponent {
   readonly layout = input<AiFeatureBandLayout>('panel');
 
+  protected readonly layoutClasses = computed(
+    () =>
+      'relative isolate block overflow-hidden' +
+      (this.layout() === 'panel' ? ' rounded-xl border p-2.5' : ''),
+  );
+
   // Gleiche Verteilung wie im Tarifkopf, damit das Funkeln ruhig und gleichmäßig wirkt.
   protected readonly sparkles = computed(() => {
-    const count = this.layout() === 'panel' ? 14 : 8;
+    const count = this.layout() === 'panel' ? 18 : 10;
     return Array.from({ length: count }, (_, i) => {
       const cycle = 7 + (i % 4) * 0.63;
       return {

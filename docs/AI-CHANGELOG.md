@@ -5,7 +5,11 @@
 Die Buttons „Inserat mit KI optimieren“ und „KI-Verbrauch“ liegen auf einem
 leisen violetten Band mit Ringen, Punktraster und Funkeln nach Art der
 Tarifköpfe. Die Karte „KI-Bild erstellen & bearbeiten“ bekommt denselben
-Effekt als Verlauf nach rechts. Ohne Bewegungswunsch bleibt das Funkeln still.
+Effekt als Verlauf nach rechts und einen violetten Rand. Ohne Bewegungswunsch
+bleibt das Funkeln still. Dafür gibt es die Rollen `ai-feature` im
+gemeinsamen Button und in der Karte sowie `--fb-ai-*`-Farben im Theme. Die
+halbtransparenten KI-Buttons sind gleich hoch, „KI-Verbrauch“ zeigt eine Anzeige
+mit Zeiger.
 Die Buttons klebten am Inserats-Check, weil die KI-Komponente als Inline-Element
 den Kartenabstand der Seitenleiste ignorierte; sie rendert jetzt als Block.
 

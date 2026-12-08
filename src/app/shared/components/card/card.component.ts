@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink, type Params } from '@angular/router';
 
-export type CardVariant = 'surface' | 'kpi' | 'subtle' | 'overview' | 'section';
+export type CardVariant = 'surface' | 'kpi' | 'subtle' | 'overview' | 'section' | 'ai-feature';
 export type CardPadding = 'none' | 'sm' | 'md' | 'lg';
 export type CardRounded = 'md' | 'lg' | 'xl';
 
@@ -50,6 +50,7 @@ export class CardComponent {
       subtle: 'border-fb-border-subtle bg-fb-subtle',
       section: 'border-fb-border-subtle bg-fb-surface shadow-[0_1px_3px_rgb(0_0_0/0.03)]',
       overview: 'border-transparent bg-fb-surface shadow-[0_4px_24px_-12px_rgb(15_23_42/0.14)]',
+      'ai-feature': 'border-[color:var(--fb-ai-edge)] bg-fb-surface shadow-sm',
     };
 
     return [

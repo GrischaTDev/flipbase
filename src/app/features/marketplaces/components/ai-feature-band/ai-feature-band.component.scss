@@ -1,28 +1,12 @@
-// Violett aus dem Ultra-Tarifkopf, aber deutlich leiser. Im Dunkelmodus ist die
-// Fläche nur angehaucht, damit Text und Buttons ihren normalen Kontrast behalten.
+// Farben kommen aus den --fb-ai-*-Rollen in flipbase-theme.css (hell und dunkel).
 :host {
-  --ai-band-start: #f5f2fd;
-  --ai-band-end: #e6defa;
-  --ai-band-edge: color-mix(in srgb, #8d77b7 30%, var(--fb-border));
-  --ai-band-stroke: #8d77b7;
-  --ai-band-dust: #ab9cd8;
-  --ai-band-beam: #f4e3ff;
-  --ai-band-rim: #9474ce;
-
-  border-color: var(--ai-band-edge);
+  border-color: var(--fb-ai-edge);
   background: linear-gradient(
     112deg,
-    var(--ai-band-start) 0%,
-    var(--ai-band-start) 38%,
-    var(--ai-band-end) 100%
+    var(--fb-ai-band-start) 0%,
+    var(--fb-ai-band-start) 38%,
+    var(--fb-ai-band-end) 100%
   );
-}
-:host-context(.dark) {
-  --ai-band-start: color-mix(in srgb, #b29bd4 13%, var(--fb-bg-surface));
-  --ai-band-end: color-mix(in srgb, #b29bd4 32%, var(--fb-bg-surface));
-  --ai-band-edge: color-mix(in srgb, #b29bd4 30%, var(--fb-border));
-  --ai-band-stroke: #c9b9e8;
-  --ai-band-beam: #c9b9e8;
 }
 // In einer Karte bleibt links die normale Kartenfläche; die Farbe läuft nach rechts aus.
 :host([data-layout='card']) {
@@ -30,7 +14,7 @@
     112deg,
     var(--fb-bg-surface) 0%,
     var(--fb-bg-surface) 45%,
-    var(--ai-band-end) 100%
+    var(--fb-ai-band-end) 100%
   );
 }
 
@@ -56,9 +40,9 @@
   top: -40px;
   width: 144px;
   height: 144px;
-  border: 1px solid var(--ai-band-stroke);
+  border: 1px solid var(--fb-ai-stroke);
   border-radius: 42%;
-  opacity: 0.22;
+  opacity: var(--fb-ai-ring-opacity);
   transform: rotate(-30deg);
 }
 .ring.r2 {
@@ -76,16 +60,10 @@
 .grain {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(var(--ai-band-stroke) 0.65px, transparent 1px);
+  background-image: radial-gradient(var(--fb-ai-stroke) 0.65px, transparent 1px);
   background-size: 8px 8px;
-  opacity: 0.17;
+  opacity: var(--fb-ai-grain-opacity);
   mask-image: linear-gradient(90deg, transparent, #000 85%);
-}
-:host-context(.dark) .ring {
-  opacity: 0.28;
-}
-:host-context(.dark) .grain {
-  opacity: 0.14;
 }
 
 .sparkle {
@@ -95,8 +73,8 @@
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: var(--ai-band-dust);
-  box-shadow: 0 0 4px var(--ai-band-beam);
+  background: var(--fb-ai-dust);
+  box-shadow: 0 0 4px var(--fb-ai-beam);
   opacity: 0.6;
 }
 .sparkle.diamond {
@@ -106,21 +84,21 @@
   rotate: 36deg;
   background: #fff;
   box-shadow:
-    0 0 0 0.75px var(--ai-band-rim),
-    0 0 5px var(--ai-band-beam);
+    0 0 0 0.75px var(--fb-ai-dust),
+    0 0 5px var(--fb-ai-beam);
 }
 .sparkle.star {
   width: 7px;
   height: 7px;
   border-radius: 0;
-  background: var(--ai-band-beam);
+  background: var(--fb-ai-beam);
   box-shadow: none;
   clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
 }
 
 @keyframes ai-band-drift {
   0% {
-    transform: translate3d(0, 10px, 0) scale(0.6);
+    transform: translate(0, 10px) scale(0.6);
     opacity: 0;
   }
   20% {
@@ -130,7 +108,7 @@
     opacity: 0.7;
   }
   100% {
-    transform: translate3d(var(--drift), -26px, 0) scale(1);
+    transform: translate(var(--drift), -26px) scale(1);
     opacity: 0;
   }
 }
