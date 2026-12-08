@@ -1411,7 +1411,8 @@ html:not(.dark) select.linear-input {
     --fb-touch-surface-inset: 5px;
     background-clip: padding-box;
     border-block: var(--fb-touch-surface-inset) solid transparent;
-    border-radius: 6px / calc(6px + var(--fb-touch-surface-inset));
+    /* Die Füllung beginnt seitlich 1px und vertikal 5px innen, ihr Radius beträgt 6px. */
+    border-radius: 7px / calc(6px + var(--fb-touch-surface-inset));
   }
 
   input.fb-touch-surface:not([aria-invalid='true']) {

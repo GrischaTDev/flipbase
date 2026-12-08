@@ -74,6 +74,8 @@
             scheduleNotice()?.alert ||
             runtimeStatus()?.tone === 'critical' ||
             local.error() ||
+            (store.selectedConnection()?.executionMode === 'local' &&
+              (local.busy() || local.notice())) ||
             store.selectedConnection()?.accountBanned ||
             store.selectedConnection()?.status === 'blocked'
           )

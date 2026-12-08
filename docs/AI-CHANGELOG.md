@@ -12,7 +12,7 @@ Im Browser bei 320, 390 und 1280 Pixeln geprüft, darunter Hell- und Dunkelansic
 
 **Mobile Überarbeitung.** Der Profileditor zeigt Beschreibung, Sprache und Standort untereinander. Die Stadtsuche übernimmt nur ausgewählte Vinted-Treffer. „Ändern“ öffnet Vinteds eigenen Namensdialog in der verbundenen Cloud-Sitzung. Der Dienst gleicht vorher die Vinted-Konto-ID ab. Beim Zurückkehren bleiben die übrigen Formulareingaben erhalten. Die gemeinsamen Standardbuttons und Auswahlknöpfe bekommen auf Touchgeräten eine kompaktere sichtbare Fläche. Die Größen für Handy und Tablet sind mit Apple, Android und WCAG im Maßvertrag dokumentiert.
 
-23 Browserfälle mit Testkonten bestanden. Der Profileditor wurde bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel mit axe geprüft. Handy und Tablet decken die Eingabe im simulierten Vinted-Dialog, beide Schließwege, den aktualisierten Namen und den erhaltenen Profilentwurf ab. Der Worker-Browsertest prüft außerdem, dass ein abweichendes Vinted-Konto den Namensdialog nicht öffnen kann.
+57 Browserfälle mit Testkonten bestanden. Der Profileditor wurde bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel mit axe geprüft. Handy und Tablet decken die Eingabe im simulierten Vinted-Dialog, beide Schließwege, den aktualisierten Namen und den erhaltenen Profilentwurf ab. Der Worker-Browsertest prüft außerdem, dass ein abweichendes Vinted-Konto den Namensdialog nicht öffnen kann. Im Einkauf deckt die Browserprüfung den sichtbaren Radius von sechs Pixeln und die transparente Touchfläche für Verkäuferfilter und Hauptaktion ab. Auf der Kontoübersicht öffnet sich die feste Statusanzeige auch für den Fortschritt und die Bestätigung eines lokalen Abrufs.
 
 ## 2026-12-07 - Juna - Vinted-Kontenliste nach dem freigegebenen Entwurf
 
