@@ -102,9 +102,7 @@
           >
           <div class="text-xs text-fb-text-secondary @[35rem]:text-sm @[45rem]:mt-1">
             @if (capacity && !capacity.used && !capacity.free && !cloud.canSetup()) {
-              <app-button variant="plain" size="slim" link="/settings/cloud-subscription"
-                >Cloud-Beta ansehen</app-button
-              >
+              <app-button variant="plain" size="slim" link="/plans">Tarife ansehen</app-button>
             } @else if (capacity) {
               {{ capacity.used }} von {{ capacity.used + capacity.free }} belegt
             } @else if (cloudCapacity.isLoading()) {
@@ -524,9 +522,7 @@
               >
             }
             @if (!cloud.canSetup() && !account.accountBanned) {
-              <app-button size="slim" link="/settings/cloud-subscription"
-                >Cloud-Beta ansehen</app-button
-              >
+              <app-button size="slim" link="/plans">Tarife ansehen</app-button>
             } @else {
               <app-button
                 size="slim"

@@ -9,7 +9,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   LucideBell,
-  LucideCloud,
+  LucideCreditCard,
   LucideLink,
   LucideMonitor,
   LucideHash,
@@ -46,6 +46,12 @@ export const SETTINGS_NAVIGATION: readonly SettingsNavigationItem[] = [
     icon: LucideUser,
   },
   {
+    path: 'subscription',
+    label: 'Abonnement',
+    description: 'Tarife und Rechnungen',
+    icon: LucideCreditCard,
+  },
+  {
     path: 'ai-connections',
     label: 'KI-Verbindung',
     description: 'Persönliche KI-Zugänge',
@@ -68,12 +74,6 @@ export const SETTINGS_NAVIGATION: readonly SettingsNavigationItem[] = [
     label: 'Nummernkreise',
     description: 'Formate und Zähler',
     icon: LucideHash,
-  },
-  {
-    path: 'cloud-subscription',
-    label: 'Cloud-Abo',
-    description: 'Cloud-Zugang und Rechnungen',
-    icon: LucideCloud,
   },
   { path: 'team', label: 'Team & Rollen', description: 'Zugriffe verwalten', icon: LucideUsers },
   {
@@ -159,6 +159,6 @@ export class SettingsShellComponent {
 
   private pathFromUrl(url: string): string {
     const child = url.split(/[?#]/u)[0].split('/').filter(Boolean)[1] ?? 'account';
-    return child === 'data' ? 'data' : child;
+    return child === 'cloud-subscription' ? 'subscription' : child;
   }
 }

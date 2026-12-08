@@ -28,6 +28,13 @@ for (const width of [1440, 390]) {
           .click();
         const platformPicker = page.getByRole('dialog', { name: 'Inserat erstellen', exact: true });
         await expect(
+          platformPicker.getByRole('heading', { name: 'Vinted – Konto wählen' }),
+        ).toBeVisible();
+        await expect(
+          platformPicker.getByRole('button', { name: 'Testkonto A', exact: true }),
+        ).toBeVisible();
+        await platformPicker.getByRole('button', { name: 'Zurück', exact: true }).click();
+        await expect(
           platformPicker.getByRole('button', { name: 'Vinted', exact: true }),
         ).toBeVisible();
         await page.keyboard.press('Escape');
@@ -41,7 +48,7 @@ for (const width of [1440, 390]) {
             )
             .toBe(true);
         await expect(
-          grid.getByRole('link', { name: 'Cloud-Beta ansehen', exact: true }).first(),
+          grid.getByRole('link', { name: 'Tarife ansehen', exact: true }).first(),
         ).toBeVisible();
         await expect(
           grid.getByRole('button', { name: 'Neues Konto registrieren', exact: true }),

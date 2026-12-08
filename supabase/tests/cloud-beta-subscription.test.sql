@@ -15,6 +15,10 @@ insert into public.workspace_members(workspace_id,user_id,role) values
 insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at)
 values ('62100000-0000-4000-8000-000000000011','beta','active',60,now(),now()+interval '60 days');
 
+-- Zwei freie Test-IPs unterscheiden die Abo-Grenze von einem leeren Bestand.
+insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
+values ('beta-seat-a',repeat('a',64),'beta-seat-test-a','DE',now()+interval '40 days',true,now()),
+       ('beta-seat-b',repeat('b',64),'beta-seat-test-b','DE',now()+interval '40 days',true,now());
 select ok(not has_table_privilege('authenticated','public.cloud_beta_subscriptions','SELECT'),'Private Stripe-Daten sind für Mitglieder gesperrt');
 select ok(not has_function_privilege('authenticated','public.cloud_beta_checkout_attempt(uuid,uuid)','EXECUTE'),'Buchung nur über den Server');
 select throws_ok($$ select public.cloud_beta_checkout_attempt('62100000-0000-4000-8000-000000000011','62100000-0000-4000-8000-000000000002') $$,'42501',null,'Mitglied kann keine Buchung auslösen');
@@ -26,10 +30,6 @@ update public.cloud_beta_subscriptions set paid_until=now()+interval '1 month',s
 select ok(public.marketplace_sync_authorization_valid('62100000-0000-4000-8000-000000000011','62100000-0000-4000-8000-000000000001'),'Bezahlter Arbeitsplatz kann Cloud-Aufträge nutzen');
 select ok(not public.marketplace_sync_authorization_valid('62100000-0000-4000-8000-000000000012','62100000-0000-4000-8000-000000000001'),'Zweiter Arbeitsplatz desselben Inhabers bleibt getrennt');
 select ok(not public.marketplace_sync_authorization_valid('62100000-0000-4000-8000-000000000011','62100000-0000-4000-8000-000000000002'),'Mitglied erhält keine administrative Cloud-Berechtigung');
--- Zwei freie Test-IPs unterscheiden die Abo-Grenze von einem leeren Bestand.
-insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
-values ('beta-seat-a',repeat('a',64),'beta-seat-test-a','DE',now()+interval '40 days',true,now()),
-       ('beta-seat-b',repeat('b',64),'beta-seat-test-b','DE',now()+interval '40 days',true,now());
 set local role authenticated;
 select set_config('request.jwt.claim.sub','62100000-0000-4000-8000-000000000001',true);
 select results_eq($$ select * from public.vinted_cloud_account_capacity('62100000-0000-4000-8000-000000000011') $$,

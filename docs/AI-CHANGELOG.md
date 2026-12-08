@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-08 - Juna - Kontoweiten Beta-Tarif buchen
+
+Die Tarifauswahl übergibt Grundpreis und zusätzliche Plätze an Stripe. Eine bezahlte Monatsrechnung schaltet das gemeinsame Platzkontingent und 100 KI-Credits frei. Bestehende Pilotverträge behalten ihre Zuordnung. Datenbank- und Zahlungsfälle prüfen Reservierung, Belegung über mehrere Arbeitsbereiche, Monatswechsel und wiederholte Zahlungsbestätigungen.
+
+Für die Veröffentlichung enthält der Docker-Kontext die neue Abofunktion. Der Browsertest für Beta-Konten prüft die direkte Vinted-Kontowahl und den Rückweg zur Plattformauswahl.
+
+## 2026-12-08 - Juna - Tarifauswahl in Flipbase
+
+Die Tarifseite übernimmt den freigegebenen Vergleich mit vier Tarifen, Funktionsdetails und einer Buchungsübersicht für zusätzliche Vinted-Cloud-Konten. Unter Abonnement bleiben bestehende Cloud-Pilotverträge verwaltbar. Für den bestehenden Pilot zugelassene Tester erreichen ihr Angebot weiterhin über Abonnement. Der neue kontoweite Tarif wartet auf die zugehörige Zahlungs- und Leistungsfreischaltung. Browserfälle prüfen die Tarifauswahl bei 320, 390, 1024, 1280 und 1440 Pixeln, Preisänderungen, Funktionsdetails, Hell- und Dunkelansicht sowie den getrennten Pilotablauf.
+
 ## 2026-12-08 - Juna - Marktplatzübersicht mit Raster- und Listenansicht
 
 Die Marktplatzseite verwendet die freigegebene Listenaufteilung und drei umschaltbare Plattformen entsprechend der Sichtbarkeit im Arbeitsbereich. Konten, Filter, Seitennavigation und Auswahl bleiben beim Wechsel zwischen Liste und Galerie erhalten. Gesperrte Vinted-Konten sind als Quelle sichtbar und als Ziel bei der Erstellung ausgeschlossen. Die Übersicht übernimmt Vinted-Artikeldetails aus der gespeicherten Lesekopie und ergänzt optionale eBay-Statistiken für die aktuelle Seite. Kontoinformationen werden getrennt von Artikeldaten übergeben.

@@ -1,0 +1,106 @@
+<app-card padding="lg"
+  ><section aria-labelledby="account-plan-title">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="account-plan-title" class="text-lg font-semibold">Mein Flipbase-Konto</h2>
+      <app-button link="/plans" variant="primary">Tarife entdecken</app-button>
+    </div>
+    <div class="flex min-h-11 items-center gap-2 text-sm text-fb-text-secondary" role="status">
+      {{
+        billing.message() ||
+          (billing.state.error()
+            ? 'Kontoweites Abo konnte nicht geladen werden.'
+            : awaitingPayment()
+              ? 'Zahlungsbestätigung steht aus.'
+              : status())
+      }}
+      @if (billing.state.error() || awaitingPayment()) {
+        <app-button size="slim" (clicked)="billing.state.reload()">Status aktualisieren</app-button>
+      }
+      @if (subscriptions.error()) {
+        <app-button size="slim" (clicked)="retry()">Erneut laden</app-button>
+      }
+    </div>
+    @if (
+      subscriptions.hasValue() &&
+      !status() &&
+      billing.subscription() &&
+      !billing.subscription()?.hasCustomer &&
+      !contracts().length
+    ) {
+      <p class="text-sm">Kein Abonnement</p>
+    }
+    @if (billing.subscription(); as plan) {
+      @if (plan.hasCustomer) {
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+        >
+          <div>
+            <h3 class="font-semibold">Beta · Mein Flipbase-Konto</h3>
+            @if (plan.paid) {
+              <p class="text-sm">
+                {{ plan.used }} von {{ plan.seats }} Cloud-Plätzen belegt · 100 KI-Credits pro Monat
+              </p>
+              <p class="text-sm text-fb-text-secondary">
+                {{ plan.cancelsAt ? 'Nutzbar bis' : 'Bezahlt bis' }}
+                {{ plan.cancelsAt || plan.paidUntil | date: 'dd.MM.yyyy' }}
+              </p>
+            } @else {
+              <p class="text-sm">
+                {{
+                  plan.status === 'canceled'
+                    ? 'Beendet'
+                    : plan.status === 'past_due'
+                      ? 'Zahlung offen'
+                      : plan.status === 'checkout_pending'
+                        ? 'Buchung begonnen'
+                        : 'Kein bezahltes Abo'
+                }}
+              </p>
+            }
+          </div>
+          <app-button
+            size="slim"
+            [disabled]="billing.pending()"
+            (clicked)="billing.open('account_portal')"
+            >Kontoweites Abo verwalten</app-button
+          >
+        </div>
+      }
+    }
+    @if (pilot(); as offer) {
+      <div
+        class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+      >
+        <h3 class="font-semibold">Cloud-Pilot · {{ offer.space.name }}</h3>
+        <app-button size="slim" link="/settings/cloud-subscription"
+          >Pilotangebot ansehen</app-button
+        >
+      </div>
+    }
+    @if (subscriptions.hasValue()) {
+      @for (item of contracts(); track item.space.id) {
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+        >
+          <div>
+            <h3 class="font-semibold">Cloud-Beta · {{ item.space.name }}</h3>
+            <span class="text-sm text-fb-text-secondary">{{
+              item.contract.cancelsAt
+                ? 'Kündigung vorgemerkt'
+                : item.contract.status === 'past_due'
+                  ? 'Zahlung offen'
+                  : item.contract.paid
+                    ? 'Aktiv'
+                    : item.contract.status === 'canceled'
+                      ? 'Beendet'
+                      : 'Zahlung prüfen'
+            }}</span>
+          </div>
+          <app-button size="slim" [disabled]="!!busy()" (clicked)="portal(item.space.id)"
+            >Abo und Rechnungen verwalten</app-button
+          >
+        </div>
+      }
+    }
+  </section></app-card
+>

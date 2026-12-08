@@ -66,10 +66,23 @@ Deno.serve(async (request) => {
     });
     if (permission.error) return reply({ error: 'authorization_unavailable' }, 503);
     if (permission.data !== true) return reply({ error: 'forbidden' }, 403);
+    const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+      auth: { persistSession: false },
+    });
     if (body.action === 'usage') {
       const { data, error } = await user.rpc('listing_ai_month_usage');
       if (error) throw error;
-      return reply({ ...data, limit: betaMonthlyCredits(), prices: listingAiPrices });
+      const { data: balance, error: balanceError } = await admin.rpc(
+        'account_beta_credit_balance',
+        { p_actor: actor.id, p_workspace: body.workspaceId },
+      );
+      if (balanceError || !balance) throw new Error('KI-Guthaben fehlt');
+      return reply({
+        ...data,
+        used: balance.personalUsed + balance.planUsed,
+        limit: betaMonthlyCredits() + balance.credits,
+        prices: listingAiPrices,
+      });
     }
     const id = body.requestId;
     if (typeof id !== 'string' || !uuid.test(id)) return reply({ error: 'invalid_input' }, 400);
@@ -81,9 +94,6 @@ Deno.serve(async (request) => {
     }
     const key = Deno.env.get('OPENAI_API_KEY')?.trim();
     if (!key) return reply({ error: 'not_configured' }, 503);
-    const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-      auth: { persistSession: false },
-    });
     await reserveListingCredits(
       admin,
       id,

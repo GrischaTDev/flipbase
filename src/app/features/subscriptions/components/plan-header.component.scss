@@ -1,0 +1,132 @@
+:host {
+  --band: #e9f2ff;
+  --band2: #daebff;
+  --ink: #24416b;
+  --stroke: #6687bc;
+  --motif: #a9c8f1;
+  --tile: #cee2ff;
+  --edge: #98b9ec;
+}
+:host([data-tier='beta']) {
+  --band: #fff3a7;
+  --band2: #ffea71;
+  --ink: #202431;
+  --stroke: #444758;
+  --motif: #fff6bc;
+  --tile: #fcc601;
+  --edge: #efc910;
+}
+:host([data-tier='pro']) {
+  --band: #daf3ec;
+  --band2: #c3e9dd;
+  --ink: #174b41;
+  --stroke: #539b87;
+  --motif: #9ccebd;
+  --tile: #b5e1d3;
+  --edge: #82b8a4;
+}
+:host([data-tier='ultra']) {
+  --band: #eee9fc;
+  --band2: #e1d9fa;
+  --ink: #493b73;
+  --stroke: #8d77b7;
+  --motif: #c9b9e8;
+  --tile: #d8caf2;
+  --edge: #b29bd4;
+}
+:host {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(112deg, var(--band) 0%, var(--band) 38%, var(--band2) 100%);
+  height: 67px;
+  display: flex;
+  align-items: center;
+  padding: 0 19px;
+  flex-shrink: 0;
+  color: var(--ink);
+}
+:host h2 {
+  position: relative;
+  z-index: 1;
+  font-size: clamp(23px, 2.1vw, 30px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -1.3px;
+}
+.module-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48%;
+  max-width: 155px;
+  pointer-events: none;
+}
+.module-art .orbit {
+  display: block;
+  position: absolute;
+  border: 1px solid var(--stroke);
+  border-radius: 42%;
+  opacity: 0.22;
+  transform: rotate(-30deg);
+  right: -45px;
+  top: -30px;
+  width: 144px;
+  height: 144px;
+}
+.module-art .o2 {
+  width: 168px;
+  height: 168px;
+  right: -58px;
+  top: -40px;
+}
+.module-art .o3 {
+  width: 193px;
+  height: 193px;
+  right: -70px;
+  top: -52px;
+}
+.module-art .grain {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--stroke) 0.65px, transparent 1px);
+  background-size: 8px 8px;
+  opacity: 0.19;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 85%);
+}
+.tileback,
+.tilefront {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 24px;
+  top: 12px;
+  width: 43px;
+  height: 43px;
+  background: var(--tile);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  box-shadow: 1px 3px 4px #2223330b;
+}
+.tileback.rear {
+  transform: translate(8px, 2px) rotate(14deg);
+  background: var(--motif);
+}
+.tileback.middle {
+  transform: translate(3px, 3px) rotate(-1deg);
+  background: var(--band2);
+}
+.tilefront {
+  transform: rotate(-12deg);
+}
+.tilefront svg {
+  width: 24px;
+  height: 24px;
+  color: var(--ink);
+  stroke-width: 1.75;
+}
+:host([data-tier='pro']) .tilefront {
+  transform: rotate(-8deg) translateX(-3px);
+}
+:host([data-tier='ultra']) .tilefront {
+  transform: rotate(-14deg) translateX(-5px);
+}

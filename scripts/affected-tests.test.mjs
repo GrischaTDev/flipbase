@@ -14,6 +14,15 @@ import {
   readSelectionFiles,
 } from './affected-tests.mjs';
 
+test('Tarifänderungen wählen den Browsertest für den Vergleich und die Buchungsübersicht aus', () => {
+  const file = 'src/app/features/subscriptions/models/subscription-plans.ts';
+  const plan = selectAffectedTests([file], {
+    [file]: 'export const plans = [];',
+    'e2e/settings-layout.spec.ts': '',
+  });
+  assert.equal(plan.full, false);
+  assert.deepEqual(plan.uiBrowserFiles, ['e2e/settings-layout.spec.ts']);
+});
 const files = {
   'src/app/shared/components/product-gallery/product-gallery.component.ts': `@Component({templateUrl: './product-gallery.component.html'}) export class Gallery {}`,
   'src/app/shared/components/product-gallery/product-gallery.component.html':

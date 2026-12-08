@@ -267,8 +267,8 @@ describe('Kompakte Vinted-Konten', () => {
     cloud.canSetup.set(false);
     readCapacity.mockResolvedValue({ used: 0, free: 0 });
     const { element } = await render();
-    const offer = element.querySelector('a[href="/settings/cloud-subscription"]');
-    expect(offer?.textContent).toContain('Cloud-Beta ansehen');
+    const offer = element.querySelector('a[href="/plans"]');
+    expect(offer?.textContent).toContain('Tarife ansehen');
     const add = [...element.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
       button.textContent?.includes('Konto hinzufügen'),
     );
@@ -484,8 +484,8 @@ describe('Kompakte Vinted-Konten', () => {
     cloud.canSetup.set(false);
     readCapacity.mockResolvedValue({ used: 0, free: 0 });
     const { element } = await render();
-    const offer = element.querySelector('a[href="/settings/cloud-subscription"]');
-    expect(offer?.textContent).toContain('Cloud-Beta ansehen');
+    const offer = element.querySelector('a[href="/plans"]');
+    expect(offer?.textContent).toContain('Tarife ansehen');
     expect(
       [...element.querySelectorAll('.account-row button')].some((button) =>
         button.textContent?.includes('Auf Cloud wechseln'),

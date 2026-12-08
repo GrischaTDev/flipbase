@@ -365,6 +365,13 @@ export const routes: Routes = [
           import('./features/master-data/master-data.routes').then((m) => m.MASTER_DATA_ROUTES),
       },
       {
+        path: 'plans',
+        loadComponent: () =>
+          import('./features/subscriptions/subscription-plan-selection.component').then(
+            (m) => m.SubscriptionPlanSelectionComponent,
+          ),
+      },
+      {
         path: 'settings',
         loadChildren: () =>
           import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES),

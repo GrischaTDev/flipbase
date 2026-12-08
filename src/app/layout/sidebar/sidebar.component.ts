@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -31,6 +31,7 @@ import {
   LucideBarChart3 as BarChart3,
   LucideReceipt as Receipt,
   LucideSettings as Settings,
+  LucideSparkles,
   LucideX as X,
   LucideTruck as Truck,
   LucideSmartphone as Smartphone,
@@ -119,6 +120,7 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   selector: 'app-sidebar',
   imports: [
     RouterLink,
+    RouterLinkActive,
     TranslatePipe,
     LucideDynamicIcon,
     NgOptimizedImage,
@@ -207,6 +209,7 @@ export class SidebarComponent {
   });
   readonly ideasGroup = IDEAS_NAVIGATION;
   readonly masterDataItem = MASTER_DATA_NAVIGATION;
+  readonly plansIcon = LucideSparkles;
   readonly settingsItem = SETTINGS_NAVIGATION;
   readonly operatorItem = OPERATOR_NAVIGATION;
   readonly ideasExpanded = signal(isIdeasRoute(this.router.url));

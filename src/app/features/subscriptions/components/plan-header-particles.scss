@@ -1,0 +1,160 @@
+:host {
+  --dust: #88aedd;
+  --light: #fafdff;
+  --beam: #c8e4ff;
+  --spark: #79a5df;
+}
+:host([data-tier='beta']) {
+  --dust: #ffdc2f;
+  --light: #fffef0;
+  --beam: #fff9b0;
+  --spark: #ffe145;
+}
+:host([data-tier='pro']) {
+  --dust: #82baa9;
+  --light: #f4fffa;
+  --beam: #c0f0d7;
+  --spark: #63bca4;
+}
+:host([data-tier='ultra']) {
+  --dust: #ab9cd8;
+  --light: #fffbff;
+  --beam: #f4e3ff;
+  --spark: #ab89ce;
+}
+.tier-weather {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.24), #000 46%);
+  contain: strict;
+}
+.particle {
+  position: absolute;
+  top: var(--rest);
+  left: var(--x);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--dust);
+  opacity: 0.8;
+}
+.particle.seed,
+.particle.diamond {
+  width: 4px;
+  height: 4px;
+  background: var(--light);
+}
+.particle.diamond {
+  border-radius: 1px;
+  rotate: 36deg;
+  box-shadow: 0 0 4px var(--beam);
+}
+.particle.trail {
+  width: 2px;
+  height: 11px;
+  border-radius: 80%;
+  background: linear-gradient(180deg, transparent 0%, var(--spark) 50%, var(--light) 94%);
+  rotate: -9deg;
+  box-shadow: 0 2px 3px var(--beam);
+}
+.particle.star {
+  width: 9px;
+  height: 9px;
+  background: var(--light);
+  border-radius: 0;
+  clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+.ultra-sheen {
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  left: 0;
+  width: 18%;
+  background: linear-gradient(90deg, transparent, #ffffff70, transparent);
+  transform: translateX(-160%) skewX(-18deg);
+  pointer-events: none;
+}
+@keyframes tier-fall {
+  0% {
+    transform: translate3d(0, -17px, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--drift), 88px, 0);
+    opacity: 0;
+  }
+}
+@keyframes tier-drift {
+  0% {
+    transform: translate3d(0, 84px, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.7;
+  }
+  77% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--drift), -13px, 0);
+    opacity: 0;
+  }
+}
+@keyframes tier-glint {
+  0% {
+    transform: translate3d(0, 79px, 0) scale(0.5);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.78;
+  }
+  58% {
+    transform: translate3d(var(--drift), 26px, 0) scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift), -14px, 0) scale(0.65);
+    opacity: 0;
+  }
+}
+@keyframes tier-sheen {
+  0%,
+  30% {
+    transform: translateX(-160%) skewX(-18deg);
+  }
+  75%,
+  100% {
+    transform: translateX(680%) skewX(-18deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tier-weather .particle {
+    top: 0;
+    animation: tier-drift var(--cycle) linear var(--phase) infinite;
+  }
+  :host([data-tier='beta']) .tier-weather .particle {
+    animation-name: tier-fall;
+  }
+  :host([data-tier='ultra']) .particle.star {
+    animation-name: tier-glint;
+  }
+  .ultra-sheen {
+    animation: tier-sheen 12s ease-in-out -4s infinite;
+  }
+  :host(.paused) .tier-weather > * {
+    animation-play-state: paused;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ultra-sheen {
+    display: none;
+  }
+}

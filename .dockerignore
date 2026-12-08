@@ -75,6 +75,7 @@ supabase/functions/_shared/*
 !supabase/functions/cloud-billing/
 supabase/functions/cloud-billing/*
 !supabase/functions/cloud-billing/index.ts
+!supabase/functions/cloud-billing/account-subscription.ts
 !supabase/functions/cloud-billing/stripe-subscription.ts
 
 !supabase/functions/push-settings/

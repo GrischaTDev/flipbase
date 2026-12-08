@@ -227,44 +227,7 @@ export async function reconcile(
   ) {
     const cutoff = endedAt ?? canceledAt;
     if (cutoff == null) throw new Error('Zeitpunkt des Beta-Endes fehlt');
-    const unused = Math.max(
-      0,
-      Math.min(1, (line.period.end - cutoff) / (line.period.end - line.period.start)),
-    );
-    const amount = Math.round(invoice.amount_paid * unused);
-    if (amount > 0) {
-      const payments = await stripe.invoicePayments.list({
-        invoice: invoice.id,
-        status: 'paid',
-        limit: 2,
-      });
-      const intent = payments.data[0]?.payment.payment_intent;
-      if (payments.data.length !== 1 || typeof intent !== 'string')
-        throw new Error('Zahlung zur Erstattung prüfen');
-      const refunds = await stripe.refunds.list({ payment_intent: intent, limit: 100 });
-      if (
-        !refunds.data.some(
-          (refund) =>
-            refund.metadata?.cloud_beta_invoice === invoice.id &&
-            refund.status !== 'failed' &&
-            refund.status !== 'canceled',
-        )
-      ) {
-        const alreadyRefunded = refunds.data
-          .filter((r) => r.status !== 'failed' && r.status !== 'canceled')
-          .reduce((total, refund) => total + refund.amount, 0);
-        const refundable = Math.min(amount, invoice.amount_paid - alreadyRefunded);
-        if (refundable > 0)
-          await stripe.refunds.create(
-            {
-              payment_intent: intent,
-              amount: refundable,
-              metadata: { cloud_beta_invoice: invoice.id },
-            },
-            { idempotencyKey: 'cloud-beta-refund-' + invoice.id },
-          );
-      }
-    }
+    await refundUnusedPeriod(stripe, invoice, line.period, cutoff);
   }
   await updateBooking(db, row, {
     subscription_id: sub.id,
@@ -272,4 +235,47 @@ export async function reconcile(
     paid_until: paidUntil,
     cancels_at: cancelsAt ? new Date(cancelsAt * 1000).toISOString() : null,
   });
+}
+
+export async function refundUnusedPeriod(
+  stripe: Stripe,
+  invoice: Stripe.Invoice,
+  period: { start: number; end: number },
+  cutoff: number,
+) {
+  const unused = Math.max(0, Math.min(1, (period.end - cutoff) / (period.end - period.start)));
+  const amount = Math.round(invoice.amount_paid * unused);
+  if (amount > 0) {
+    const payments = await stripe.invoicePayments.list({
+      invoice: invoice.id,
+      status: 'paid',
+      limit: 2,
+    });
+    const intent = payments.data[0]?.payment.payment_intent;
+    if (payments.data.length !== 1 || typeof intent !== 'string')
+      throw new Error('Zahlung zur Erstattung prüfen');
+    const refunds = await stripe.refunds.list({ payment_intent: intent, limit: 100 });
+    if (
+      !refunds.data.some(
+        (refund) =>
+          refund.metadata?.cloud_beta_invoice === invoice.id &&
+          refund.status !== 'failed' &&
+          refund.status !== 'canceled',
+      )
+    ) {
+      const alreadyRefunded = refunds.data
+        .filter((r) => r.status !== 'failed' && r.status !== 'canceled')
+        .reduce((total, refund) => total + refund.amount, 0);
+      const refundable = Math.min(amount, invoice.amount_paid - alreadyRefunded);
+      if (refundable > 0)
+        await stripe.refunds.create(
+          {
+            payment_intent: intent,
+            amount: refundable,
+            metadata: { cloud_beta_invoice: invoice.id },
+          },
+          { idempotencyKey: 'cloud-beta-refund-' + invoice.id },
+        );
+    }
+  }
 }

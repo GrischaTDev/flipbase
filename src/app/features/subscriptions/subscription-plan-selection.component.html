@@ -1,0 +1,96 @@
+<header class="page-head">
+  <p class="text-xs text-fb-text-secondary">Mein Konto <span aria-hidden="true">›</span> Tarife</p>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h1 class="text-2xl font-bold tracking-tight">Tarife</h1>
+    <div class="flex items-center gap-2">
+      <span class="text-xs text-fb-text-secondary">Wähle eine Leistung für mehr Details.</span>
+      <app-button
+        class="motion-reduce:hidden"
+        size="slim"
+        [iconOnly]="true"
+        [icon]="paused() ? playIcon : pauseIcon"
+        [ariaLabel]="paused() ? 'Tarifanimationen abspielen' : 'Tarifanimationen pausieren'"
+        [title]="paused() ? 'Tarifanimationen abspielen' : 'Tarifanimationen pausieren'"
+        (clicked)="toggleMotion()"
+      />
+    </div>
+  </div>
+</header>
+<section class="plans" aria-label="Tarife im Vergleich">
+  @for (p of plans; track p.id) {
+    <app-plan-card
+      [plan]="p"
+      [paid]="billing.subscription()?.paid === true"
+      [paused]="paused()"
+      [selected]="selected()"
+      [(seats)]="seats"
+      (preview)="hover($event)"
+      (leave)="leave()"
+      (inspect)="inspect($event)"
+      (book)="book()"
+    />
+  }
+</section>
+<ng-template #description>
+  <div class="detail-heading">
+    <span class="emblem"
+      ><svg class="size-[18px]" [lucideIcon]="detail().icon" aria-hidden="true"></svg
+    ></span>
+    <div>
+      <span class="context">{{ detail().status }}</span>
+      <h2>{{ detail().title }}</h2>
+    </div>
+  </div>
+  <div class="description">
+    <p>{{ detail().body }}</p>
+    <p class="benefit">{{ detail().benefit }}</p>
+  </div></ng-template
+>
+<section
+  id="feature-details"
+  #panel
+  tabindex="-1"
+  aria-label="Funktionsdetails"
+  class="details panel"
+  [attr.data-tier]="detail().tier"
+>
+  <ng-container [ngTemplateOutlet]="description" />
+</section>
+@if (floating(); as box) {
+  <div
+    aria-hidden="true"
+    class="details bubble"
+    [attr.data-tier]="detail().tier"
+    [style.left.px]="box.left"
+    [style.top.px]="box.top"
+    [style.width.px]="box.width"
+    [style.--anchor-top]="box.top + 'px'"
+    (mouseenter)="keepPreview()"
+    (mouseleave)="leave()"
+  >
+    <ng-container [ngTemplateOutlet]="description" />
+  </div>
+}
+@if (dialog(); as presentation) {
+  <app-modal-shell
+    [title]="detail().title"
+    [subtitle]="detail().status"
+    [icon]="detail().icon"
+    [presentation]="presentation"
+    [hasFooter]="false"
+    [closeOnBackdrop]="true"
+    size="sm"
+    (closed)="dialog.set(null)"
+    ><div class="details detail-body" [attr.data-tier]="detail().tier">
+      <p>{{ detail().body }}</p>
+      <p class="benefit">{{ detail().benefit }}</p>
+    </div></app-modal-shell
+  >
+}
+@if (bookingSeats(); as n) {
+  <app-subscription-booking
+    [seats]="n"
+    [identity]="auth.userName() || auth.userEmail()"
+    (closed)="bookingSeats.set(null)"
+  />
+}
