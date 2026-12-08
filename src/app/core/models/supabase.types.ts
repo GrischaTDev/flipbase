@@ -9539,6 +9539,48 @@ export type Database = {
           },
         ]
       }
+      subscription_cancellations: {
+        Row: {
+          contract_details: string
+          email: string
+          id: number
+          kind: string
+          next_mail_attempt_at: string
+          operator_notified_at: string | null
+          reason: string
+          receipt_sent_at: string | null
+          received_at: string
+          request_id: string
+          requested_end: string | null
+        }
+        Insert: {
+          contract_details?: string
+          email: string
+          id?: never
+          kind: string
+          next_mail_attempt_at?: string
+          operator_notified_at?: string | null
+          reason?: string
+          receipt_sent_at?: string | null
+          received_at?: string
+          request_id: string
+          requested_end?: string | null
+        }
+        Update: {
+          contract_details?: string
+          email?: string
+          id?: never
+          kind?: string
+          next_mail_attempt_at?: string
+          operator_notified_at?: string | null
+          reason?: string
+          receipt_sent_at?: string | null
+          received_at?: string
+          request_id?: string
+          requested_end?: string | null
+        }
+        Relationships: []
+      }
       suppliers: {
         Row: {
           address_extra: string | null

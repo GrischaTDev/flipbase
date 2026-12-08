@@ -1,6 +1,6 @@
 import {
   accountCheckout,
-  accountPortalConfiguration,
+  accountPortalSession,
   accountPrices,
   accountSalesEnabled,
   reconcileAccount,
@@ -11,6 +11,7 @@ import {
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import Stripe from 'npm:stripe@23.2.0';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
+import { receiveCancellation, retryCancellationEmails } from './public-cancellation.ts';
 import {
   checkout,
   checkoutEnabled,
@@ -56,6 +57,10 @@ Deno.serve(async (request) => {
   const price = Deno.env.get('STRIPE_CLOUD_PRICE_ID') ?? '';
   try {
     const db = database();
+    if (new URL(request.url).pathname.endsWith('/cancel')) {
+      const result = await receiveCancellation(request, db);
+      return reply(result.body, result.status);
+    }
     const signature = request.headers.get('stripe-signature');
     if (signature) {
       const secret = Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET');
@@ -137,6 +142,9 @@ Deno.serve(async (request) => {
       if (token !== Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN'))
         return reply({ error: 'auth' }, 403);
 
+      await retryCancellationEmails(db).catch(() => {
+        console.error('Offene Kündigungs-E-Mails konnten nicht erneut versendet werden.');
+      });
       const { error: cleanupError } = await db.rpc('cloud_beta_release_expired');
       if (cleanupError) throw cleanupError;
       const prices = accountPrices();
@@ -198,23 +206,38 @@ Deno.serve(async (request) => {
     } = await db.auth.getUser(token);
     if (authError || !user || user.is_anonymous) return reply({ error: 'auth' }, 401);
     const body = (await readLimitedJsonBody(request, 2048)) as Record<string, unknown>;
-    if (['account_status', 'account_checkout', 'account_portal'].includes(String(body?.action))) {
+    if (
+      ['account_status', 'account_checkout', 'account_portal', 'account_cancel'].includes(
+        String(body?.action),
+      )
+    ) {
       const prices = accountPrices();
-      if (body.action === 'account_portal') {
+      if (body.action === 'account_portal' || body.action === 'account_cancel') {
         const { data, error } = await db
           .from('cloud_beta_subscriptions')
-          .select('customer_id')
+          .select('customer_id, subscription_id, subscription_status, cancels_at')
           .eq('account_id', user.id)
           .maybeSingle();
         if (error) throw error;
         if (!data?.customer_id) return reply({ error: 'customer' }, 409);
-        const stripe = newStripe();
-        const session = await stripe.billingPortal.sessions.create({
-          customer: data.customer_id,
-          configuration: await accountPortalConfiguration(stripe),
-          return_url: appUrl + '/settings/subscription',
+        const subscriptionToCancel = body.action === 'account_cancel' ? data.subscription_id : null;
+        if (
+          body.action === 'account_cancel' &&
+          (!subscriptionToCancel ||
+            data.cancels_at ||
+            !['active', 'trialing', 'past_due', 'unpaid', 'paused'].includes(
+              data.subscription_status,
+            ))
+        )
+          return reply({ error: 'subscription' }, 409);
+        return reply({
+          url: await accountPortalSession(
+            newStripe(),
+            data.customer_id,
+            appUrl + '/settings/subscription',
+            subscriptionToCancel ?? undefined,
+          ),
         });
-        return reply({ url: session.url });
       }
       const { data: state, error } = await db.rpc('account_beta_status', { p_actor: user.id });
       if (error || !state) throw new Error('Abostatus fehlt');

@@ -32,6 +32,14 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/auth/beta-ended/beta-ended.component').then((m) => m.BetaEndedComponent),
   },
+  {
+    path: 'kuendigen',
+    title: 'Abo kündigen · Flipbase',
+    loadComponent: () =>
+      import('./features/subscriptions/public-cancellation.component').then(
+        (m) => m.PublicCancellationComponent,
+      ),
+  },
   // Kundenansicht des Shops.
   //
   // Bewusst hinter der Anmeldung, obwohl es eine Ladenfront ist: Zahlungen sind

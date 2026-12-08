@@ -778,6 +778,7 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await settingsBackend(page);
   let paid = false;
   let attempts = 0;
+  let cancelsAt: string | null = null;
   await page.route('**/functions/v1/cloud-billing', (route) => {
     const body = route.request().postDataJSON();
     if (body.action === 'status')
@@ -795,12 +796,19 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
           hasCustomer: paid,
           status: paid ? 'active' : null,
           paidUntil: paid ? '2027-01-08T12:00:00Z' : null,
+          cancelsAt,
         },
       });
     if (body.action === 'account_checkout') {
       expect(body.seats).toBe(3);
       if (++attempts === 1) return route.fulfill({ status: 409, json: { error: 'unavailable' } });
       return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/account-test' } });
+    }
+    if (body.action === 'account_cancel') {
+      expect(body).toEqual({ action: 'account_cancel' });
+      return route.fulfill({
+        json: { url: 'https://billing.stripe.com/p/session/account-cancel-test' },
+      });
     }
     expect(body.action).toBe('account_portal');
     return route.fulfill({ json: { url: 'https://billing.stripe.com/p/session/account-test' } });
@@ -836,6 +844,77 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   ).toBeVisible();
   await page.getByRole('button', { name: 'Kontoweites Abo verwalten' }).click();
   await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
+  await page.route('https://billing.stripe.com/p/session/account-cancel-test', (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: '<h1>Stripe-Testkündigung</h1>',
+    }),
+  );
+  await page.goto('/settings/subscription');
+  await page.getByRole('button', { name: 'Abo kündigen', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Stripe-Testkündigung' })).toBeVisible();
+  await page.goto('/settings/subscription?cancellation=returned');
+  await expect(page.getByText('Kündigungsstatus wird bei Stripe abgeglichen.')).toBeVisible();
+  cancelsAt = '2027-01-08T12:00:00Z';
+  await expect(page.getByText('Kündigung bestätigt.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Läuft aus')).toBeVisible();
+  await expect(page.getByText(/Nutzbar bis 08\.01\.2027/u)).toBeVisible();
   await page.goto('/plans');
   await expect(beta.getByRole('link', { name: 'Abo verwalten' })).toBeVisible();
+});
+
+test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis @pwa-layout', async ({
+  page,
+}) => {
+  const submitted: unknown[] = [];
+  await page.route('**/functions/v1/cloud-billing/cancel', (route) => {
+    expect(route.request().headers()['authorization']).toBeUndefined();
+    submitted.push(route.request().postDataJSON());
+    return submitted.length === 1
+      ? route.fulfill({ status: 503, json: { error: 'unavailable' } })
+      : route.fulfill({
+          status: 202,
+          json: { receipt: 'Kündigung über „Jetzt kündigen“ eingereicht' },
+        });
+  });
+  await page.goto('/kuendigen');
+  await expect(page.getByRole('heading', { name: 'Abo kündigen' })).toBeVisible();
+  const submit = page.getByRole('button', { name: 'Jetzt kündigen' });
+  await expect(submit).toBeDisabled();
+  await page
+    .getByRole('textbox', { name: 'E-Mail-Adresse deines Flipbase-Kontos' })
+    .fill('kunde@example.test');
+  await expect(submit).toBeEnabled();
+  const before = await submit.boundingBox();
+  await submit.click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Senden ist fehlgeschlagen' }),
+  ).toBeVisible();
+  expect(await submit.boundingBox()).toEqual(before);
+  await submit.click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Kündigung eingegangen.' }),
+  ).toBeVisible();
+  expect(submitted).toHaveLength(2);
+  expect(submitted[1]).toEqual(submitted[0]);
+  expect(submitted[0]).toMatchObject({
+    email: 'kunde@example.test',
+    kind: 'ordinary',
+    contractDetails: '',
+    reason: '',
+    requestedEnd: '',
+  });
+  expect(await submit.boundingBox()).toEqual(before);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Bestätigung speichern' }).click();
+  expect((await download).suggestedFilename()).toBe('flipbase-kuendigung.txt');
+  await page.addScriptTag({ content: axe.source });
+  const result = await page.evaluate(() =>
+    (
+      window as unknown as {
+        axe: { run: () => Promise<{ violations: { id: string }[] }> };
+      }
+    ).axe.run(),
+  );
+  expect(result.violations.map(({ id }) => id)).toEqual([]);
 });

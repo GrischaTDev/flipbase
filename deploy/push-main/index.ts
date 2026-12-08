@@ -14,9 +14,12 @@ Deno.serve(async (request: Request) => {
   const path = new URL(request.url).pathname;
   if (path === '/healthz')
     return Response.json({ healthy: true, commit: Deno.env.get('FLIPBASE_COMMIT') ?? '' });
-  const billing = ['/cloud-billing', '/cloud-billing/reconcile', '/cloud-billing/portal'].includes(
-    path,
-  );
+  const billing = [
+    '/cloud-billing',
+    '/cloud-billing/reconcile',
+    '/cloud-billing/portal',
+    '/cloud-billing/cancel',
+  ].includes(path);
   const functionName = billing
     ? 'cloud-billing'
     : path === '/ai-connection/oauth/token' ||
@@ -52,7 +55,9 @@ Deno.serve(async (request: Request) => {
             : 15000,
       noModuleCache: false,
       envVars: Object.entries(Deno.env.toObject()).filter(
-        ([name]) => billing || !(name.startsWith('STRIPE_') || name.startsWith('CLOUD_BILLING_')),
+        ([name]) =>
+          billing ||
+          !['STRIPE_', 'CLOUD_BILLING_', 'BETA_SMTP_'].some((prefix) => name.startsWith(prefix)),
       ),
     });
     return await worker.fetch(request);
