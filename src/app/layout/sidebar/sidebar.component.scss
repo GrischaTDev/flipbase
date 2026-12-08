@@ -1,0 +1,77 @@
+.tariff-link {
+  box-shadow: inset 0 0 0 1px #17191e12;
+}
+
+.tariff-link:hover,
+.tariff-link[aria-current='page'] {
+  box-shadow: inset 0 0 0 1px #17191e50;
+}
+
+.tariff-orbits,
+.tariff-sparks {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 44%;
+  pointer-events: none;
+}
+
+.tariff-orbits {
+  background: radial-gradient(#20243144 0.65px, transparent 1px) 0 0 / 6px 6px;
+  mask-image: linear-gradient(90deg, transparent, #000);
+}
+
+.tariff-orbits::before,
+.tariff-orbits::after {
+  content: '';
+  position: absolute;
+  inset: -32px -17px auto auto;
+  width: 88px;
+  height: 88px;
+  border: 1px solid #20243132;
+  border-radius: 38%;
+  rotate: 32deg;
+}
+
+.tariff-orbits::after {
+  inset: -44px -33px auto auto;
+  width: 118px;
+  height: 118px;
+}
+
+.tariff-link-icon {
+  rotate: -9deg;
+  box-shadow:
+    2px 2px 0 #ffe77e,
+    4px 3px 0 #20243142,
+    5px -2px 0 #ffea81;
+}
+
+.tariff-sparks {
+  background:
+    radial-gradient(circle, #fffdeb 1px, transparent 1.6px) 9px 5px / 33px 21px,
+    radial-gradient(circle, #fffdeb 0.5px, transparent 1.25px) 18px 9px / 23px 15px;
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tariff-sparks {
+    animation: tariff-sparks 4s ease-out;
+  }
+
+  @keyframes tariff-sparks {
+    from {
+      background-position:
+        13px -28px,
+        22px -19px;
+      opacity: 0;
+    }
+    30% {
+      opacity: 1;
+    }
+    to {
+      background-position:
+        9px 5px,
+        18px 9px;
+    }
+  }
+}

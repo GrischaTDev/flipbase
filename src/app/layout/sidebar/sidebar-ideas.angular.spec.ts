@@ -19,6 +19,7 @@ Component({ selector: 'app-test-page', template: '' })(TestPageComponent);
 
 const routes: Routes = [
   'dashboard',
+  'plans',
   'catalog',
   'inventory/:id',
   'research',
@@ -90,6 +91,18 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     const list = element.querySelector<HTMLUListElement>(listSelector)!;
     return { element, fixture, router, toggle, list, shopActive };
   }
+
+  it('zeigt Tarife direkt unter Ideen und markiert die aktive Tarifseite', async () => {
+    const { element, list, router, fixture } = await renderAt('/dashboard');
+    const plans = element.querySelector<HTMLAnchorElement>('a[href="/plans"]')!;
+    expect(list.nextElementSibling).toBe(plans);
+    expect(plans.textContent?.trim()).toBe('Tarife entdecken');
+    plans.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe('/plans');
+    expect(plans.getAttribute('aria-current')).toBe('page');
+  });
 
   it('blendet Bestand beim Umschalten aus und erhält Einkäufe, Verkäufe und Ideen', async () => {
     const { element, fixture, shopActive, list } = await renderAt('/dashboard');

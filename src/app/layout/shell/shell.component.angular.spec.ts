@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -42,9 +43,15 @@ Component({ selector: 'router-outlet', template: '' })(RouterOutletStubComponent
 afterEach(() => TestBed.resetTestingModule());
 
 describe('ShellComponent', () => {
-  it('wendet die Layoutwahl einheitlich auf den Inhaltsbereich an', () => {
+  it('wendet die Layoutwahl an und behält für Tarife die Standardbreite', async () => {
     TestBed.configureTestingModule({
-      providers: [{ provide: WorkspaceContextLockService, useValue: { locked: signal(false) } }],
+      providers: [
+        provideRouter([
+          { path: 'plans', component: RouterOutletStubComponent },
+          { path: 'settings', component: RouterOutletStubComponent },
+        ]),
+        { provide: WorkspaceContextLockService, useValue: { locked: signal(false) } },
+      ],
     });
     TestBed.overrideComponent(ShellComponent, {
       set: {
@@ -75,6 +82,18 @@ describe('ShellComponent', () => {
     TestBed.inject(PageLayoutService).setWidescreen(true);
     fixture.detectChanges();
     expect(content.style.maxWidth).toBe('');
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/plans?source=sidebar#tarife');
+    fixture.detectChanges();
+    expect(content.style.maxWidth).toBe('88rem');
+    expect(content.closest('main')?.style.paddingInline).toBe('');
+    TestBed.inject(PageLayoutService).setWidth('full');
+    fixture.detectChanges();
+    expect(content.style.maxWidth).toBe('88rem');
+    await router.navigateByUrl('/settings');
+    fixture.detectChanges();
+    expect(content.style.maxWidth).toBe('');
+    TestBed.inject(PageLayoutService).setWidth('medium');
     TestBed.inject(PageLayoutService).setWidescreen(false);
     fixture.detectChanges();
     expect(content.style.maxWidth).toBe('88rem');
@@ -92,7 +111,10 @@ describe('ShellComponent', () => {
 
   it('rendert eindeutige Druckhaken für alle Teile des Admin-Rahmens', () => {
     TestBed.configureTestingModule({
-      providers: [{ provide: WorkspaceContextLockService, useValue: { locked: signal(false) } }],
+      providers: [
+        provideRouter([]),
+        { provide: WorkspaceContextLockService, useValue: { locked: signal(false) } },
+      ],
     });
     TestBed.overrideComponent(ShellComponent, {
       set: {

@@ -247,20 +247,28 @@
             </li>
           }
         </ul>
+        <a
+          routerLink="/plans"
+          routerLinkActive="font-bold"
+          ariaCurrentWhenActive="page"
+          (click)="closed.emit()"
+          class="tariff-link relative isolate my-1 flex min-h-11 items-center gap-2 overflow-hidden rounded-[10px] bg-fb-primary py-1.5 pr-4 pl-3 text-[13px] font-semibold text-fb-on-accent shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
+        >
+          <span class="tariff-orbits" aria-hidden="true"></span>
+          <span class="tariff-sparks" aria-hidden="true"></span>
+          <span class="relative min-w-0 flex-1">{{ 'COMMON.EXPLORE_PLANS' | translate }}</span>
+          <span
+            class="tariff-link-icon relative grid size-6 shrink-0 place-items-center rounded-md border border-[#20243140] bg-[#ffdf49]"
+            aria-hidden="true"
+          >
+            <svg [lucideIcon]="plansIcon" class="size-3.5"></svg>
+          </span>
+        </a>
         <div data-sidebar-divider class="mt-1.5 border-t border-fb-border-subtle pt-1.5 pb-2">
           <ng-container
             [ngTemplateOutlet]="navigationItem"
             [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
           />
-          <a
-            routerLink="/plans"
-            routerLinkActive="font-bold"
-            ariaCurrentWhenActive="page"
-            (click)="closed.emit()"
-            class="my-1 flex items-center gap-2 rounded-md border border-fb-border-subtle bg-fb-surface-alt px-2 py-1 text-[13px] font-semibold text-fb-text-primary hover:bg-fb-surface-hover"
-            ><svg [lucideIcon]="plansIcon" class="size-4 shrink-0" aria-hidden="true"></svg>Tarife
-            entdecken</a
-          >
           <ng-container
             [ngTemplateOutlet]="navigationItem"
             [ngTemplateOutletContext]="{ $implicit: settingsItem, indented: false }"

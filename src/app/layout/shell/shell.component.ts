@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
 import { PageLayoutService, pageContentMaxWidth } from '../../core/services/page-layout.service';
 import { HeaderComponent } from '../header/header.component';
 import { SidebarComponent } from '../sidebar/sidebar.component';
@@ -26,11 +26,19 @@ export class ShellComponent {
   private readonly workspaceContext = inject(WorkspaceContextLockService);
 
   private readonly pageLayout = inject(PageLayoutService);
-  readonly widescreen = this.pageLayout.widescreen;
+  private readonly router = inject(Router);
+  private readonly fixedPlanLayout = computed(
+    () =>
+      this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]
+        ?.path === 'plans',
+  );
+  readonly widescreen = computed(() => !this.fixedPlanLayout() && this.pageLayout.widescreen());
   readonly viewportLocked = this.pageLayout.viewportLocked;
-  readonly fullWidth = computed(() => this.widescreen() || this.pageLayout.width() === 'full');
+  readonly fullWidth = computed(
+    () => !this.fixedPlanLayout() && (this.widescreen() || this.pageLayout.width() === 'full'),
+  );
   readonly contentMaxWidth = computed(() =>
-    this.pageLayout.widescreen() ? null : pageContentMaxWidth(this.pageLayout.width()),
+    pageContentMaxWidth(this.fullWidth() ? 'full' : 'medium'),
   );
 
   readonly isSidebarOpen = signal<boolean>(false);
