@@ -1,0 +1,80 @@
+<main class="mx-auto max-w-lg px-4 py-10 sm:py-16">
+  <a
+    href="https://flipbase.de/"
+    class="mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-fb-text-primary"
+  >
+    <img ngSrc="/images/logo-mark.png" alt="" class="size-6" width="24" height="24" />
+    Flipbase
+  </a>
+  <app-card variant="section" padding="lg">
+    <h1 class="text-xl font-semibold text-fb-text-primary">Abo kündigen</h1>
+    <div
+      #status
+      tabindex="-1"
+      role="status"
+      class="mt-2 flex min-h-20 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fb-text-secondary"
+    >
+      @if (receipt()) {
+        <span>Kündigung eingegangen.</span>
+        <app-button size="slim" (clicked)="downloadReceipt()">Bestätigung speichern</app-button>
+      } @else if (failed()) {
+        <span>Das Senden ist fehlgeschlagen. Bitte versuche es erneut.</span>
+      } @else if (pending()) {
+        <span>Kündigung wird gesendet …</span>
+      } @else {
+        <span>Flipbase-Abonnement</span>
+      }
+    </div>
+    <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
+      <app-text-field
+        label="E-Mail-Adresse deines Flipbase-Kontos"
+        type="email"
+        formControlName="email"
+        autocomplete="email"
+        [required]="true"
+        [maxLength]="254"
+      />
+      <details class="text-sm text-fb-text-secondary">
+        <summary class="min-h-11 cursor-pointer content-center">
+          Weitere Angaben zur Kündigung
+        </summary>
+        <div class="space-y-4 pt-2">
+          <app-custom-select
+            label="Art der Kündigung"
+            ariaLabel="Art der Kündigung"
+            formControlName="kind"
+            [options]="kinds"
+          />
+          @if (form.controls.kind.value === 'extraordinary') {
+            <app-text-field
+              label="Kündigungsgrund"
+              formControlName="reason"
+              [multiline]="2"
+              [maxLength]="500"
+            />
+          }
+          <app-form-field label="Gewünschtes Vertragsende" controlId="cancellation-end">
+            <app-date-picker
+              id="cancellation-end"
+              ariaLabel="Gewünschtes Vertragsende"
+              formControlName="requestedEnd"
+              placeholder="Frühestmöglich"
+            />
+          </app-form-field>
+          <app-text-field
+            label="Angaben zur Zuordnung, falls nötig"
+            formControlName="contractDetails"
+            [maxLength]="300"
+          />
+        </div>
+      </details>
+      <app-button
+        type="submit"
+        variant="primary"
+        [disabled]="form.invalid || pending() || !!receipt()"
+        [loading]="pending()"
+        >Jetzt kündigen</app-button
+      >
+    </form>
+  </app-card>
+</main>
