@@ -400,6 +400,30 @@ select lives_ok($$select public.marketplace_listing_finish_job(j,jsonb_build_obj
   from public.marketplace_listing_jobs j where j.id=(select (job->>'id')::bigint from relist_context)$$,'Normale Neuveröffentlichung akzeptiert einen eindeutigen Fotobeleg');
 select ok((select (public.marketplace_listing_job_document(j)->>'confirmationPending')::boolean from public.marketplace_listing_jobs j
   where j.id=(select (job->>'id')::bigint from relist_context)),'Der Fotobeleg startet einen lesenden Kontoabgleich');
+savepoint confirmation_between_syncs;
+update public.marketplace_operations set state='succeeded', observed_at=clock_timestamp(), finished_at=clock_timestamp(),
+  source_results='{"publications":{"status":"complete"}}'
+where connection_id='46900000-0000-4000-8000-000000000021' and state='queued';
+insert into public.marketplace_sync_schedules(workspace_id,connection_id,activated_by,enabled,interval_minutes,next_due_at)
+values('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021','46900000-0000-4000-8000-000000000001',
+  true,3,clock_timestamp()+interval '3 minutes');
+select ok((select (public.marketplace_listing_job_document(j)->>'confirmationPending')::boolean from public.marketplace_listing_jobs j
+  where j.id=(select (job->>'id')::bigint from relist_context)),'Die Bestätigung bleibt zwischen dem ersten und nächsten geplanten Abgleich offen');
+update public.marketplace_sync_schedules set enabled=false where connection_id='46900000-0000-4000-8000-000000000021';
+select ok(not (select (public.marketplace_listing_job_document(j)->>'confirmationPending')::boolean from public.marketplace_listing_jobs j
+  where j.id=(select (job->>'id')::bigint from relist_context)),'Ohne weiteren geplanten Abgleich endet die aktive Prüfung');
+update public.marketplace_sync_schedules set enabled=true where connection_id='46900000-0000-4000-8000-000000000021';
+insert into public.marketplace_operations(workspace_id,connection_id,requested_by,state,observed_at,finished_at,source_results)
+values('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021','46900000-0000-4000-8000-000000000001',
+  'succeeded',clock_timestamp(),clock_timestamp(),'{"publications":{"status":"partial"}}');
+select ok((select (public.marketplace_listing_job_document(j)->>'confirmationPending')::boolean from public.marketplace_listing_jobs j
+  where j.id=(select (job->>'id')::bigint from relist_context)),'Ein Teilabruf zählt nicht als zweiter vollständiger Abgleich');
+insert into public.marketplace_operations(workspace_id,connection_id,requested_by,state,observed_at,finished_at,source_results)
+values('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021','46900000-0000-4000-8000-000000000001',
+  'succeeded',clock_timestamp(),clock_timestamp(),'{"publications":{"status":"complete"}}');
+select ok(not (select (public.marketplace_listing_job_document(j)->>'confirmationPending')::boolean from public.marketplace_listing_jobs j
+  where j.id=(select (job->>'id')::bigint from relist_context)),'Nach zwei vollständigen Abgleichen ohne Treffer endet die aktive Prüfung');
+rollback to savepoint confirmation_between_syncs;
 create function pg_temp.normal_photo_candidate(p_folder text) returns jsonb language sql as $$
   select jsonb_build_object('kind','publication','externalId','46996','sortAt',clock_timestamp(),'body',jsonb_build_object(
     'title','Cloudmonster Schuh','text','Neu und ungetragen','textState','loaded','price',98.9,'currency','EUR','size','45',

@@ -1,5 +1,35 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Vinted-Schalprüfung, Bestätigung und Kategorieauswahl korrigieren
+
+Beim Burberry-Schal setzt der gespeicherte Kategoriepfad weiterhin die Zielgruppe
+Damen. Der Abbruch lag beim erneuten Auslesen des vollständigen Menüs nach dem
+Fotoupload. Im Browsertest löst eine unlesbare Option nach dem dritten Upload
+denselben Fehlerschritt wie Auftrag 118 aus. Der Worker prüft nach dem Upload
+den sichtbaren Formularwert gegen die zuvor eindeutig bestätigte Auswahl.
+Ein veränderter Wert stoppt das Absenden.
+
+Mit Erstellungs- oder Fotobeleg bleibt die Veröffentlichungsprüfung bei einem
+aktiven Kontozeitplan auch zwischen dem ersten und nächsten vollständigen
+Abgleich offen. Nach zwei vollständigen Abgleichen ohne Treffer oder nach
+Ablauf des Zeitfensters erscheint der ungeklärte Status. Die Kategorieauswahl
+öffnet unter dem Feld oder weicht bei Platzmangel nach oben aus.
+
+## 2026-12-09 - Juna - Vinted-Zielgruppe und verspätete Relist-Bestätigung untersucht
+
+Auftrag 118 für den Burberry-Schal brach um 18:47 Uhr nach dem Fotoupload
+beim erneuten Auslesen der Vinted-Zielgruppe ab. Die Prüfung liegt vor dem
+Absenden. Die konkrete Abweichung im Auswahlmenü ist in den Produktionsdaten
+dieses Versuchs nicht erfasst. Der folgende vollständige Kontoabgleich fand
+kein passendes Inserat.
+
+Der Relist der Nike-Barcelona-Jacke hatte um 11:26 Uhr noch keine bestätigte
+Vinted-Inseratsnummer. Der daraufhin automatisch gestartete vollständige
+Abgleich konnte den Auftrag noch nicht bestätigen. Der nächste geplante
+Abgleich bestätigte die Jacke um 11:29 Uhr als aktiv. Zwischen beiden Abrufen
+konnte die Oberfläche bereits „Veröffentlichung nicht bestätigt“ anzeigen,
+weil der Status nur einen gerade wartenden oder laufenden Abgleich berücksichtigt.
+
 ## 2026-12-09 - Juna - Vinted-Abbrüche dokumentieren und Entwurf freigeben
 
 Cloud-Aufträge halten den Prüfschritt auch nach Beginn des Fotouploads fest.

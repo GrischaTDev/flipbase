@@ -33,7 +33,10 @@ type PickerStatus = 'idle' | 'loading' | 'ready' | 'error';
 const SEARCH_DEBOUNCE_MS = 200;
 const MIN_SEARCH_LENGTH = 2;
 const PANEL_MIN_WIDTH = 320;
+const PANEL_MAX_HEIGHT = 384;
+const PANEL_MIN_ANCHORED_HEIGHT = 160;
 const VIEWPORT_MARGIN = 8;
+const TRIGGER_GAP = 6;
 
 let nextCategoryPickerId = 0;
 
@@ -75,7 +78,13 @@ export class CategoryPickerComponent implements ControlValueAccessor {
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private readonly instanceId = ++nextCategoryPickerId;
   protected readonly supportsPopover = typeof HTMLElement.prototype.showPopover === 'function';
-  protected readonly panelPosition = signal({ left: 0, top: 0, width: PANEL_MIN_WIDTH });
+  protected readonly panelPosition = signal({
+    left: 0,
+    top: null as number | null,
+    bottom: null as number | null,
+    width: PANEL_MIN_WIDTH,
+    maxHeight: PANEL_MAX_HEIGHT,
+  });
 
   readonly label = input('Kategorie');
   readonly labelHidden = input(false);
@@ -411,21 +420,21 @@ export class CategoryPickerComponent implements ControlValueAccessor {
         Math.max(rect.width, PANEL_MIN_WIDTH),
         window.innerWidth - VIEWPORT_MARGIN * 2,
       );
-      const height = panel.offsetHeight;
-      const top = Math.max(
-        VIEWPORT_MARGIN,
-        Math.min(rect.top, window.innerHeight - height - VIEWPORT_MARGIN),
-      );
+      const spaceBelow = window.innerHeight - rect.bottom - TRIGGER_GAP - VIEWPORT_MARGIN;
+      const spaceAbove = rect.top - TRIGGER_GAP - VIEWPORT_MARGIN;
+      const openAbove = spaceBelow < PANEL_MIN_ANCHORED_HEIGHT && spaceAbove > spaceBelow;
       this.panelPosition.set({
         left: Math.max(
           VIEWPORT_MARGIN,
           Math.min(rect.left, window.innerWidth - width - VIEWPORT_MARGIN),
         ),
-        top,
+        top: openAbove ? null : rect.bottom + TRIGGER_GAP,
+        bottom: openAbove ? window.innerHeight - rect.top + TRIGGER_GAP : null,
         width,
+        maxHeight: Math.max(0, Math.min(PANEL_MAX_HEIGHT, openAbove ? spaceAbove : spaceBelow)),
       });
     }
-    if (focusSearch) this.searchInput()?.nativeElement.focus();
+    if (focusSearch) this.searchInput()?.nativeElement.focus({ preventScroll: true });
   }
 
   private clearSearchTimer(): void {

@@ -2152,8 +2152,18 @@ test('selects current scarf categories and an explicit target group in the listi
   ]);
   await page.goto('/marketplaces/vinted/listing-drafts/9007199254740999');
   const editor = page.locator('app-vinted-listing-editor');
-  await editor.getByRole('button', { name: /^Kategorie (?!entfernen)/ }).click();
+  const categoryTrigger = editor.getByRole('button', { name: /^Kategorie (?!entfernen)/ });
+  await categoryTrigger.click();
   const search = page.getByRole('combobox', { name: 'Kategorie suchen', exact: true });
+  const categoryPanel = editor.locator('app-category-picker').getByRole('dialog');
+  await expect
+    .poll(async () => {
+      const trigger = await categoryTrigger.boundingBox();
+      const panel = await categoryPanel.boundingBox();
+      if (!trigger || !panel) return false;
+      return panel.y >= trigger.y + trigger.height || panel.y + panel.height <= trigger.y;
+    })
+    .toBe(true);
   await search.fill('Schals');
   await expect(page.getByRole('option', { name: /Damen.*Tücher/ })).toHaveCount(0);
   await expect(page.getByRole('option', { name: /Damen.*Activewear.*Schals/ })).toBeVisible();

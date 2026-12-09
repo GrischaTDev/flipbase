@@ -189,12 +189,19 @@ export async function submitVintedListing(
         .first()
         .waitFor({ state: 'attached', timeout: 5000 });
     }
+    const formOptions = {
+      brand: snapshot.content,
+      sizeId: snapshot.content.sizeId,
+      confirmedAccessoryDepartment: prepared.fields.find(
+        (field) => field.field === 'accessory_department',
+      ),
+    };
     let schema = await readVintedListingCategoryFields(
       page,
       accountId,
       snapshot.content.categoryId!,
       categoryPath,
-      { brand: snapshot.content, sizeId: snapshot.content.sizeId },
+      formOptions,
     );
     await check();
     if (deferredPackage) {
@@ -216,7 +223,7 @@ export async function submitVintedListing(
         accountId,
         snapshot.content.categoryId!,
         categoryPath,
-        { brand: snapshot.content, sizeId: snapshot.content.sizeId },
+        formOptions,
       );
       await check();
     }
