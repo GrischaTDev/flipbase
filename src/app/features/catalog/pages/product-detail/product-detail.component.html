@@ -17,11 +17,15 @@
             (clicked)="barcodeScannerOpen.set(true)"
             >EAN scannen</app-button
           >
-          @if (platformOperator.operator()) {
-            <app-button variant="secondary" (clicked)="toggleAiSearch()"
+          <span class="inline-flex items-center gap-2">
+            <app-button
+              variant="secondary"
+              [disabled]="!platformOperator.operator()"
+              (clicked)="toggleAiSearch()"
               >KI-Produktsuche mit Foto</app-button
             >
-          }
+            <app-locked-feature-badge [admin]="platformOperator.operator()" />
+          </span>
         }
         @if (hasUnsavedChanges()) {
           <app-button [disabled]="isSaving()" (clicked)="discard()">Verwerfen</app-button>

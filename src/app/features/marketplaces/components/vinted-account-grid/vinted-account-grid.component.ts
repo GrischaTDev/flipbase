@@ -61,10 +61,12 @@ import { VintedMessageSendSettingsComponent } from '../vinted-message-send-setti
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
+import { LockedFeatureBadgeComponent } from '../../../../shared/components/locked-feature-badge/locked-feature-badge.component';
 
 @Component({
   selector: 'app-vinted-account-grid',
   imports: [
+    LockedFeatureBadgeComponent,
     MarketplaceAccountHeaderComponent,
     NgTemplateOutlet,
     RouterLink,

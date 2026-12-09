@@ -36,9 +36,15 @@
           >Scannen</app-button
         >
       </div>
-      @if (platformOperator.operator()) {
-        <app-button variant="secondary" (clicked)="openAiSearch()">KI-Produktsuche</app-button>
-      }
+      <div class="flex items-center gap-2">
+        <app-button
+          variant="secondary"
+          [disabled]="!platformOperator.operator()"
+          (clicked)="openAiSearch()"
+          >KI-Produktsuche</app-button
+        >
+        <app-locked-feature-badge [admin]="platformOperator.operator()" />
+      </div>
       @if (barcodeMessage()) {
         <p class="self-end text-[13px]" role="status">{{ barcodeMessage() }}</p>
       }

@@ -213,6 +213,19 @@ begin
     perform public.ai_connection_call('enqueue_vinted_listing',jsonb_build_object('draft_id',draft_id,'expected_revision',1,'action','publish'),listing_request);
     raise exception 'Manueller Inseratauftrag einer KI-Freigabe zugeordnet';
   exception when unique_violation then null; end;
+  -- Ohne Betreiberrolle entscheidet allein das bezahlte Cloud-Abo.
+  delete from public.platform_operators where user_id=actor;
+  input:=jsonb_build_object('connection_id',account,'entry_id',entry,'expected_price_cents',2500,'price_cents',1900);
+  begin
+    perform public.ai_connection_call('set_vinted_price',input,gen_random_uuid());
+    raise exception 'Preisauftrag ohne Cloud-Abo angenommen';
+  exception when insufficient_privilege then null; end;
+  insert into public.cloud_beta_subscriptions(workspace_id,paid_until,subscription_status)
+    values(ws,now()+interval '1 month','active');
+  result:=public.ai_connection_call('set_vinted_price',input,gen_random_uuid());
+  if result#>>'{action,state}' is distinct from 'queued' then
+    raise exception 'Abo-Nutzer ohne Betreiberrolle abgelehnt: %',result;
+  end if;
   update public.ai_connections set revoked_at=clock_timestamp() where id=grant_id;
   if public.marketplace_account_action_authorized(queued) then raise exception 'Widerruf vor Ausführung ignoriert'; end if;
   select * into queued from public.marketplace_account_actions where request_id=collision;
@@ -400,6 +413,12 @@ begin
   status_data:=public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account));
   if status_data->'operations'<>'[]'::jsonb or status_data->'schedule'->>'paused_reason'<>'retry_limit' then
     raise exception 'Nicht-Betreiber erhält interne Cloud-Abrufläufe oder verliert Zeitplan';
+  end if;
+  insert into public.cloud_beta_subscriptions(workspace_id,paid_until,subscription_status)
+    values(ws,now()+interval '1 month','active');
+  status_data:=public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account,'limit',1));
+  if jsonb_array_length(status_data->'operations')<>1 then
+    raise exception 'Abo-Nutzer ohne Betreiberrolle sieht keine Abrufläufe: %',status_data;
   end if;
   update public.workspace_members set role='member' where workspace_id=ws and user_id=actor;
   begin
