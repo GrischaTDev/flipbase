@@ -196,6 +196,7 @@ const checks = {
         'supabase/functions/push-revoke/handler.test.ts',
         'supabase/functions/cloud-billing/stripe-subscription.test.ts',
         'supabase/functions/cloud-billing/public-cancellation.test.ts',
+        'supabase/functions/cloud-billing/credit-purchase.test.ts',
         'supabase/functions/ebay-order-observer/handler.test.ts',
       ],
     },
