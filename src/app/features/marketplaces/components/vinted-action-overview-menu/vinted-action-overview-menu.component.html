@@ -56,6 +56,16 @@
       [closeOnBackdrop]="true"
       (closed)="close()"
     >
+      <app-button
+        header-actions
+        [class.invisible]="tab() !== 'past'"
+        variant="ghost"
+        size="slim"
+        [icon]="clearIcon"
+        [disabled]="tab() !== 'past' || !clearablePast().length"
+        (clicked)="clearHistory()"
+        >Verlauf leeren</app-button
+      >
       <app-segmented-tabs
         label="Aktionen anzeigen"
         idPrefix="action-overview"
@@ -124,7 +134,7 @@
             </ul>
           } @else {
             <p role="status" class="py-10 text-center text-[13px] text-fb-text-secondary">
-              Noch keine abgeschlossenen Aktionen
+              Keine abgeschlossenen Aktionen
             </p>
           }
         }

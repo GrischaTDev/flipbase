@@ -138,6 +138,7 @@ describe('HeaderComponent', () => {
             hasRunning: signal(false),
             groups: signal([]),
             listings: signal([]),
+            actionHistoryCutoff: signal(0),
             loading: signal(false),
             error: signal(null),
             refresh: vi.fn(),

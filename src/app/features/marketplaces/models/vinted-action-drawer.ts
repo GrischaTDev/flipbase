@@ -8,7 +8,12 @@ import {
   isVintedAccountActionReconciling,
   type VintedAccountAction,
 } from './vinted-account-action';
-import { isVintedListingConfirmationPending, type VintedListingJob } from './vinted-listing-job';
+import {
+  canDiscardFailedRelisting,
+  canReconcileListingPublication,
+  isVintedListingConfirmationPending,
+  type VintedListingJob,
+} from './vinted-listing-job';
 
 export type ActionIndicator = 'running' | 'success' | 'error' | 'paused';
 
@@ -130,7 +135,8 @@ export function actionDrawerItems(sources: {
         kind: 'listing',
         key: `listing:${entry.job.id}`,
         entry,
-        running: indicator === 'running' || indicator === 'paused',
+        running:
+          entry.job.state !== 'confirmed' && (indicator === 'running' || indicator === 'paused'),
         startedAt: time(entry.job.createdAt),
         updatedAt: time(entry.job.updatedAt),
       };
@@ -169,8 +175,41 @@ function nextActionTime(item: ActionDrawerItem): number {
 }
 
 /** Vergangene Aktionen wie ein Verlauf: zuletzt beendete oben. */
-export function pastActions(items: readonly ActionDrawerItem[]): readonly ActionDrawerItem[] {
+export function pastActions(
+  items: readonly ActionDrawerItem[],
+  cutoff = 0,
+): readonly ActionDrawerItem[] {
   return items
-    .filter((item) => !item.running)
+    .filter((item) => !item.running && (requiresActionReview(item) || item.updatedAt > cutoff))
     .sort((left, right) => right.updatedAt - left.updatedAt || left.key.localeCompare(right.key));
+}
+
+export function requiresActionReview(item: ActionDrawerItem): boolean {
+  switch (item.kind) {
+    case 'account':
+      return item.entry.action.state === 'outcome_unknown';
+    case 'listing':
+      return (
+        canDiscardFailedRelisting(item.entry.job) || canReconcileListingPublication(item.entry.job)
+      );
+    case 'kleinanzeigen':
+      return item.action.state === 'paused' || item.action.requiresExtensionUpdate === true;
+    default:
+      return false;
+  }
+}
+
+export function isActionDrawerFailure(item: ActionDrawerItem): boolean {
+  switch (item.kind) {
+    case 'account':
+      return item.entry.action.state === 'failed' || item.entry.action.state === 'outcome_unknown';
+    case 'overview':
+      return item.action.state === 'failed' || item.action.state === 'outcome_unknown';
+    case 'listing':
+      return vintedListingJobIndicator(item.entry.job) === 'error';
+    case 'kleinanzeigen':
+      return item.action.state === 'error' || item.action.state === 'paused';
+    case 'operation':
+      return item.operation.state === 'error';
+  }
 }

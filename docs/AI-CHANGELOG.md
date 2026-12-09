@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Bestätigte Vinted-Aufträge anzeigen und Aktionsverlauf leeren
+
+Die Aktionsübersicht entfernte bestätigte Inserate nach dem Erfolgstoast
+und blendete sie beim Neuladen aus. Fertige Veröffentlichungen und Relists
+bleiben unter „Vergangen“ sichtbar. Die Erfolgsmeldung erscheint einmalig.
+Eine weitere Prüfung durch Vinted bleibt am bestätigten Auftrag erkennbar.
+Normale Verlaufsmeldungen bleiben sieben Tage sichtbar. „Verlauf leeren“
+blendet sie für die aktuelle Person und ihren Workspace in diesem Browser
+aus. Laufende Aufträge und Einträge mit offenen Prüfschritten bleiben erreichbar.
+
 ## 2026-12-09 - Juna - Stripe-Credit-Pakete und Abrechnungsdienst
 
 Die drei einmaligen Stripe-Preise für 500, 1.200 und 3.000 Credits sind angelegt.

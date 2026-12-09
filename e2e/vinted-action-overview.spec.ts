@@ -59,6 +59,7 @@ for (const width of [390, 1440])
       async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: 1000 });
         await page.emulateMedia({ colorScheme: theme });
+        await page.clock.setFixedTime(new Date('2026-11-15T17:00:00Z'));
         await mockActionOverview(page, false);
         await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
         const queued: VintedAccountAction = {
@@ -289,6 +290,22 @@ for (const width of [390, 1440])
           path: testInfo.outputPath(`action-dates-${width}-${theme}.png`),
           fullPage: false,
         });
+        actions = [
+          ...actions,
+          {
+            ...queued,
+            id: '60000000-0000-4000-8000-000000000012',
+            state: 'outcome_unknown',
+            title: 'Ungeklärte Änderung',
+            waitReason: null,
+          },
+        ];
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(overview.getByText('Ungeklärte Änderung', { exact: true })).toBeVisible();
+        await overview.getByRole('button', { name: 'Verlauf leeren' }).click();
+        await expect(waiting).toHaveCount(0);
+        await expect(checking).toHaveCount(0);
+        await expect(overview.getByRole('button', { name: 'Ergebnis nachprüfen' })).toBeVisible();
       },
     );
   }
@@ -422,7 +439,7 @@ for (const width of [1920, 1280, 390, 320]) {
   });
 }
 
-test('zeigt Vinted-Veröffentlichungen zentral und bricht wartende Aufträge ab @marketplace-preview', async ({
+test('zeigt bestätigte Vinted-Veröffentlichungen im Verlauf und bricht wartende Aufträge ab @marketplace-preview', async ({
   page,
 }) => {
   const fixture = await mockActionOverview(page);
@@ -460,6 +477,74 @@ test('zeigt Vinted-Veröffentlichungen zentral und bricht wartende Aufträge ab 
   await publications.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(publications).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Laufende Aktionen (2)' })).toBeVisible();
+
+  const completedAt = new Date().toISOString();
+  const completed = {
+    ...job,
+    id: '100',
+    state: 'confirmed',
+    itemTitle: 'Wollschal',
+    externalId: '456',
+    providerState: 'active',
+    verifiedAt: completedAt,
+    createdAt: completedAt,
+    updatedAt: completedAt,
+  };
+  const expiredAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+  fixture.setListingJobs([
+    completed,
+    {
+      ...completed,
+      id: '101',
+      draftId: '901',
+      itemTitle: 'Alter Schal',
+      externalId: '457',
+      verifiedAt: expiredAt,
+      createdAt: expiredAt,
+      updatedAt: expiredAt,
+    },
+  ]);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await showTab(overview, 'Vergangen');
+  await expect(publications.locator('[data-listing-state="confirmed"]')).toContainText('Wollschal');
+  await expect(publications.getByText('Anzeige veröffentlicht', { exact: true })).toBeVisible();
+  await expect(publications.getByText('Alter Schal', { exact: true })).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Laufende Aktionen (2)' }).click();
+  await expect(publications).toHaveCount(0);
+  await showTab(overview, 'Vergangen');
+  await expect(publications.locator('[data-listing-state="confirmed"]')).toContainText('Wollschal');
+  await expect(page.locator('app-toast-container')).not.toContainText('Veröffentlicht');
+
+  const clear = overview.getByRole('button', { name: 'Verlauf leeren' });
+  await clear.click();
+  await expect(clear).toBeDisabled();
+  await expect(overview.getByRole('tab', { name: /^Vergangen/ })).toBeFocused();
+  await expect(publications).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Laufende Aktionen (2)' }).click();
+  await showTab(overview, 'Vergangen');
+  await expect(clear).toBeDisabled();
+  await expect(publications).toHaveCount(0);
+
+  const later = new Date(Date.now() + 1_000).toISOString();
+  fixture.setListingJobs([
+    completed,
+    {
+      ...completed,
+      id: '102',
+      draftId: '902',
+      externalId: '458',
+      itemTitle: 'Neues Tuch',
+      verifiedAt: later,
+      createdAt: later,
+      updatedAt: later,
+    },
+  ]);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(publications).toContainText('Neues Tuch');
+  await expect(publications.getByText('Wollschal', { exact: true })).toHaveCount(0);
 });
 
 test('standardmäßig aus und erst nach Speichern appweit aktiv, auch nach Neuladen @marketplace-preview', async ({
