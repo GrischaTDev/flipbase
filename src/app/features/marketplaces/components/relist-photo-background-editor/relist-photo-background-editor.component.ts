@@ -68,6 +68,7 @@ export class RelistPhotoBackgroundEditorComponent {
   readonly accepting = input(false);
   readonly acceptError = input<string | null>(null);
   readonly savedStatus = input('');
+  readonly acceptLabel = input('Hintergrund übernehmen');
   readonly accepted = output<RelistBackgroundReplacement>();
   readonly seriesAccepted = output<readonly RelistBackgroundReplacement[]>();
   readonly previewDiscarded = output<void>();

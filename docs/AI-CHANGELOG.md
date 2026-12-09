@@ -1,5 +1,18 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - KI-Werkzeuge beim Bearbeiten eines Vinted-Inserats
+
+Der Vinted-Bearbeitungsmodus zeigt rechts dieselben Einstiege für KI-Texte und
+Bilder wie beim Anlegen. Der Inserats-Check steht in beiden Ansichten unter der
+Bilderstellung und bewertet die aktuellen Eingaben. KI-Texte werden erst nach
+ausdrücklicher Auswahl in die Maske übernommen; erst Speichern gibt eine Änderung
+an Vinted weiter. KI-Bilder aus einem bestehenden Inserat lassen sich getrennt in
+der Flipbase-Mediathek speichern und ändern keine veröffentlichten Fotos.
+
+Vor dem Update erzeugte Favoritenzähler enthalten keine Person. Ihr Ziel bleibt
+das Inserat. Die Chat-Zuordnung bleibt auf native Meldungen mit nachweisbarer
+Zuordnung beschränkt; bestehende Meldungen werden nicht pauschal umgedeutet.
+
 ## 2026-12-09 - Juna - Artikelbilder in Vinted-Favoritenmeldungen
 
 Einzelne Favoritenmeldungen in der Flipbase-Glocke verwenden das vorhandene

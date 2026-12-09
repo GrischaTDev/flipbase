@@ -58,7 +58,7 @@
         aria-label="Bereiche im KI-Fotostudio"
         class="grid grid-cols-3 gap-1 rounded-lg bg-fb-well p-1"
       >
-        @for (tab of tabs; track tab.value) {
+        @for (tab of tabs(); track tab.value) {
           <button
             type="button"
             role="tab"
@@ -312,6 +312,7 @@
             [selectedPhoto]="selectedPhoto()"
             [selectedPhotoIndex]="selectedPhotoIndex()"
             [photoCount]="images().length"
+            [libraryOnly]="libraryOnly()"
             [photoScope]="photoScope()"
             [busy]="busy()"
             (photoAdded)="photoAdded.emit($event)"
@@ -327,6 +328,7 @@
       [selectedIndex]="selectedPhotoIndex()"
       [previewOverrides]="previewOverrides()"
       [locked]="workspaceLocked()"
+      [canReorder]="!libraryOnly()"
       [backgroundSelection]="
         activeTab() === 'background' ? (backgroundEditor()?.photoSelection() ?? null) : null
       "

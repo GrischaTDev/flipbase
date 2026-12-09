@@ -12,6 +12,7 @@ import { FormFieldComponent } from '../../../../shared/components/form-field/for
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
+import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
 import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
@@ -21,6 +22,8 @@ const downloadTemplateMock = vi.fn();
 const saveTemplateMock = vi.fn();
 const deleteTemplateMock = vi.fn();
 const readPhotoMock = vi.fn();
+const saveMedia = vi.fn(async () => undefined);
+const saveMediaBestEffort = vi.fn(async () => undefined);
 
 let restore: (() => void) | undefined;
 
@@ -96,6 +99,10 @@ beforeEach(() => {
         },
       },
       { provide: VintedListingPhotoSourceService, useValue: { read: readPhotoMock } },
+      {
+        provide: VintedMediaLibraryService,
+        useValue: { save: saveMedia, saveBestEffort: saveMediaBestEffort },
+      },
     ],
   });
 });
@@ -113,6 +120,38 @@ function createPhoto(): ListingImageDraft {
 }
 
 describe('VintedPhotoStudioTryonComponent', () => {
+  it('speichert ein Tragebild im Mediathek-Modus erst auf Klick und ändert kein Inseratfoto', async () => {
+    const fixture = TestBed.createComponent(VintedPhotoStudioTryonComponent);
+    const added = vi.fn();
+    fixture.componentInstance.photoAdded.subscribe(added);
+    fixture.componentRef.setInput('libraryOnly', true);
+    fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.componentRef.setInput('selectedPhoto', createPhoto());
+    fixture.componentRef.setInput('photoCount', 1);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[data-tryon-generate] button')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    expect(generateTryonMock).toHaveBeenCalledOnce();
+    expect(saveMedia).not.toHaveBeenCalled();
+    expect(saveMediaBestEffort).not.toHaveBeenCalled();
+    expect(root.querySelector('[data-tryon-accept]')).toBeNull();
+    const saveButton = root.querySelector<HTMLButtonElement>('[data-tryon-save-library] button')!;
+    expect(saveButton.disabled).toBe(false);
+    saveButton.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(saveMedia).toHaveBeenCalledExactlyOnceWith('ws-1', expect.any(Blob), {
+      source: 'ai_tryon',
+      label: 'KI-Tragebild',
+    });
+    expect(added).not.toHaveBeenCalled();
+    expect(saveButton.disabled).toBe(true);
+  });
+
   it('erstellt ein Tragebild über eine gespeicherte Vorlage und übernimmt es als zusätzliches Foto', async () => {
     const fixture = TestBed.createComponent(VintedPhotoStudioTryonComponent);
     const added: File[] = [];

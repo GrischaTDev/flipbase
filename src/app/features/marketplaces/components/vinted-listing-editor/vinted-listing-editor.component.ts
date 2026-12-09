@@ -145,7 +145,7 @@ const labels = (text: string) =>
     .map((value) => value.trim())
     .filter(Boolean);
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
-import { AiFeatureBandComponent } from '../ai-feature-band/ai-feature-band.component';
+import { VintedPhotoStudioLauncherComponent } from '../vinted-photo-studio/vinted-photo-studio-launcher.component';
 import { VintedListingAiComponent } from '../vinted-listing-ai/vinted-listing-ai.component';
 import { VintedListingHealthCardComponent } from '../vinted-listing-health-card/vinted-listing-health-card.component';
 import {
@@ -196,7 +196,7 @@ import {
     VintedListingBrandDialogComponent,
     VintedListingFieldsDialogComponent,
     VintedListingExtraFieldsComponent,
-    AiFeatureBandComponent,
+    VintedPhotoStudioLauncherComponent,
     VintedListingAiComponent,
     VintedListingHealthCardComponent,
     VintedPhotoStudioComponent,

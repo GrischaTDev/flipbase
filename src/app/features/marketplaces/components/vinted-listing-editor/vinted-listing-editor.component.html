@@ -371,70 +371,18 @@
             />
           }
 
+          <app-vinted-photo-studio-launcher
+            [photoCount]="images().length"
+            [replacementCount]="photoStudioReplacedCount()"
+            [hasEdits]="hasPhotoStudioEdits()"
+            [disabled]="saving() || preparingPhotos() || preparingTemplatePhotos()"
+            (opened)="openPhotoStudio()"
+          />
+
           <app-vinted-listing-health-card
             [summary]="listingHealth()"
             (fieldSelected)="focusPublicationField($event)"
           />
-
-          <app-card data-photo-studio-opener variant="ai-feature" padding="none">
-            <app-ai-feature-band layout="card">
-              <div
-                class="group relative flex items-center justify-between gap-3 px-4 py-3.5 transition-colors has-[button:not(:disabled)]:hover:bg-fb-subtle/50"
-              >
-                <div class="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    aria-describedby="vinted-photo-studio-card-hint"
-                    class="block w-full text-left text-sm font-semibold text-fb-text-primary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-fb-focus disabled:cursor-not-allowed disabled:opacity-55"
-                    [title]="
-                      images().length
-                        ? 'Fotos im KI-Fotostudio bearbeiten'
-                        : 'Füge mindestens ein Foto hinzu, um das KI-Fotostudio zu öffnen.'
-                    "
-                    [disabled]="
-                      !images().length || saving() || preparingPhotos() || preparingTemplatePhotos()
-                    "
-                    (click)="openPhotoStudio()"
-                  >
-                    KI-Bild erstellen &amp; bearbeiten
-                  </button>
-                  <p
-                    id="vinted-photo-studio-card-hint"
-                    class="mt-0.5 text-xs text-fb-text-secondary"
-                  >
-                    @if (!images().length) {
-                      Füge zuerst mindestens ein Foto hinzu
-                    } @else if (photoStudioReplacedCount() > 0) {
-                      {{ photoStudioReplacedCount() }}
-                      {{
-                        photoStudioReplacedCount() === 1
-                          ? 'KI-Hintergrund aktiv'
-                          : 'KI-Hintergründe aktiv'
-                      }}
-                    } @else if (hasPhotoStudioEdits()) {
-                      Fotoanpassungen aktiv
-                    } @else {
-                      Hintergründe, Optik &amp; Tragebilder
-                    }
-                  </p>
-                </div>
-                <span
-                  aria-hidden="true"
-                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fb-subtle text-fb-text-primary transition-transform group-has-[button:disabled]:opacity-50 group-has-[button:not(:disabled)]:group-hover:translate-x-0.5 motion-reduce:transition-none"
-                >
-                  <svg viewBox="0 0 16 16" fill="none" class="h-4 w-4">
-                    <path
-                      d="M6 3.5L10.5 8 6 12.5"
-                      stroke="currentColor"
-                      stroke-width="1.6"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                </span>
-              </div>
-            </app-ai-feature-band>
-          </app-card>
 
           @if (relisting()) {
             <app-card title="Veröffentlichung">

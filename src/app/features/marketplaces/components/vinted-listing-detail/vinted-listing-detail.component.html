@@ -16,6 +16,13 @@
 }
 @if (loading() || (openingEdit() && !editing())) {
   <p role="status" class="text-sm text-fb-text-secondary">Inserat wird geladen …</p>
+} @else if (editing() && photoStudioOpen() && photoStudioScope(); as scope) {
+  <app-vinted-existing-listing-photo-studio
+    [scope]="scope"
+    [photos]="photoDrafts()"
+    [listingTitle]="form.controls.title.value"
+    (closed)="closePhotoStudio()"
+  />
 } @else if (editing() && entry(); as item) {
   <app-entry-page-layout
     [title]="item.publicationState === 'draft' ? 'Vinted-Entwurf bearbeiten' : 'Inserat bearbeiten'"
@@ -40,7 +47,7 @@
     <form [formGroup]="form" [attr.inert]="busy() ? '' : null" (ngSubmit)="save()">
       <app-two-column-layout ratio="2-1">
         <div main class="space-y-4">
-          <app-card title="Fotos">
+          <app-card title="Fotos" data-listing-check-field="photos">
             <app-product-media-editor
               [images]="photoDrafts()"
               [disabled]="!canArrangePhotos()"
@@ -64,6 +71,7 @@
           <app-card>
             <div class="space-y-4">
               <app-text-field
+                data-listing-check-field="title"
                 label="Titel"
                 formControlName="title"
                 [error]="fieldErrors()['title'] ?? null"
@@ -71,6 +79,7 @@
                 [required]="true"
               />
               <app-text-field
+                data-listing-check-field="description"
                 label="Beschreibung"
                 formControlName="description"
                 [error]="fieldErrors()['description'] ?? null"
@@ -83,9 +92,28 @@
           </app-card>
         </div>
         <div sidebar class="space-y-4">
+          @if (listingAiInput(); as input) {
+            <app-vinted-listing-ai
+              [source]="input"
+              [scope]="listingAiScope()"
+              [disabled]="busy()"
+              (applied)="applyListingAi($event)"
+            />
+          }
+          <app-vinted-photo-studio-launcher
+            [photoCount]="photos().length"
+            [disabled]="busy() || !photoStudioScope()"
+            (opened)="openPhotoStudio()"
+          />
+          <app-vinted-listing-health-card
+            [summary]="listingHealth()"
+            (fieldSelected)="focusListingCheckField($event)"
+          />
+
           <app-card title="Preis und Versand">
             <div class="space-y-4">
               <app-text-field
+                data-listing-check-field="price"
                 label="Verkaufspreis"
                 suffix="€"
                 formControlName="price"
@@ -95,6 +123,7 @@
               />
               @if (form.controls.categoryId.value && packageChoice(); as choice) {
                 <app-custom-select
+                  data-listing-check-field="package"
                   [disabled]="categoryFieldsUnavailable()"
                   [label]="choice.label"
                   [ariaLabel]="choice.label"
@@ -137,6 +166,7 @@
             <div class="space-y-4">
               @if (current(); as loaded) {
                 <app-category-picker
+                  data-listing-check-field="category"
                   label="Kategorie"
                   [requiredIndicator]="true"
                   [error]="fieldErrors()['category'] ?? null"
@@ -147,6 +177,7 @@
                   <div class="grid gap-4" [attr.inert]="categoryFieldsUnavailable() ? '' : null">
                     @if (brandAvailable() && workspaceId(); as workspaceId) {
                       <app-vinted-listing-brand-dialog
+                        data-listing-check-field="brand"
                         [inline]="true"
                         [scopeKey]="brandScope()"
                         [workspaceId]="workspaceId"
@@ -165,6 +196,7 @@
                     }
                     @for (choice of articleChoiceFields(); track choice.field) {
                       <app-custom-select
+                        [attr.data-listing-check-field]="choice.field"
                         [label]="choice.label"
                         [ariaLabel]="choice.label"
                         [requiredIndicator]="categoryChanged()"
@@ -190,6 +222,7 @@
                     <div class="grid gap-4" [attr.inert]="categoryFieldsUnavailable() ? '' : null">
                       @for (group of multipleFields(); track group.field) {
                         <app-attribute-picker
+                          [attr.data-listing-check-field]="group.field"
                           [label]="group.label + ' (höchstens ' + group.max + ')'"
                           [options]="group.options"
                           [swatches]="group.field === 'color' ? colorSwatches() : {}"
