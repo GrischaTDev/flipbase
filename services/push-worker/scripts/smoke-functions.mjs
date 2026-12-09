@@ -67,13 +67,22 @@ try {
   assert.equal(health?.healthy, true);
   assert.equal(health.commit, commit);
   assert.equal(health.functionsCommit, commit);
-  const post = (name) =>
+  const post = (name, client = '192.0.2.1') =>
     fetch(`${base}/functions/v1/${name}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://app.flipbase.de' },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://app.flipbase.de',
+        'X-Forwarded-For': client,
+      },
       body: '{}',
     });
   assert.equal((await post('push-settings')).status, 401, 'Settingsfunktion prueft Auth selbst');
+  assert.equal(
+    (await post('cloud-billing', '192.0.2.2')).status,
+    401,
+    'Abrechnung startet und prueft Auth',
+  );
   docker(
     'exec',
     gateway,
