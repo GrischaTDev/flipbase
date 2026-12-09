@@ -41,7 +41,6 @@ export interface AppNotification {
   /** Kleines Bild zum zugehörigen Artikel; ohne Bild bleibt das normale Symbol. */
   thumbnailUrl?: string;
   /** Direkter Vinted-Einstieg für einen bestätigten einzelnen Favoriten. */
-  vintedFavoriteChatUrl?: string;
   /**
    * Ausfuehrlicher Text, der beim Anklicken in einem Dialog erscheint.
    *

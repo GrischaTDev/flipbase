@@ -28,18 +28,6 @@ const nativeEventId = new RegExp(`^native:${uuid}$`, 'iu');
 const conversationIdPattern = new RegExp(`^${uuid}$`, 'iu');
 const externalId = /^[1-9][0-9]{0,31}$/u;
 
-export function safeVintedFavoriteChatUrl(notif: AppNotification): string | undefined {
-  const url = notif.vintedFavoriteChatUrl;
-  if (
-    new RegExp(`^marketplace:native:${uuid}$`, 'iu').test(notif.id) &&
-    typeof url === 'string' &&
-    /^https:\/\/www\.vinted\.de\/items\/[1-9][0-9]{0,31}\/want_it\/new\?offering_id=[1-9][0-9]{0,31}$/u.test(
-      url,
-    )
-  )
-    return url;
-  return undefined;
-}
 export interface FavoriteNotificationFeed {
   readonly workspaceId: string;
   readonly items: readonly FavoriteNotification[];
@@ -193,7 +181,8 @@ export function favoriteNotificationToInbox(item: FavoriteNotification): AppNoti
         }
       : target
         ? {
-            vintedFavoriteChatUrl: `https://www.vinted.de/items/${target.itemId}/want_it/new?offering_id=${target.actorId}`,
+            // Öffnet den Entwurf in Flipbase; vinted.de würde auf Mobilgeräten die Vinted-App starten.
+            link: `/marketplaces/vinted/messages?connectionId=${encodeURIComponent(item.connectionId)}&favoriteId=${encodeURIComponent(item.id.slice('native:'.length))}`,
           }
         : { link: listingLink }),
   };

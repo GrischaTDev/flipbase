@@ -719,6 +719,7 @@ test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das
   const actions: string[] = [];
   await page.route('**/functions/v1/cloud-billing', async (route) => {
     const { action, workspaceId: requestedId } = route.request().postDataJSON();
+    if (action === 'credit_status') return route.fulfill({ json: { packs: [] } });
     if (action === 'account_status')
       return route.fulfill({ json: { canBook: false, capacity: 0 } });
     expect(requestedId).toBe(workspaceId);
@@ -781,6 +782,7 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   let cancelsAt: string | null = null;
   await page.route('**/functions/v1/cloud-billing', (route) => {
     const body = route.request().postDataJSON();
+    if (body.action === 'credit_status') return route.fulfill({ json: { packs: [] } });
     if (body.action === 'status')
       return route.fulfill({ json: { owner: true, hasCustomer: false, canBook: false } });
     expect(body.workspaceId).toBeUndefined();
@@ -840,7 +842,7 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   paid = true;
   await page.getByRole('button', { name: 'Status aktualisieren' }).click();
   await expect(
-    page.getByText('2 von 3 Cloud-Plätzen belegt · 100 KI-Credits pro Monat'),
+    page.getByText('2 von 3 Cloud-Plätzen belegt · 250 KI-Credits pro Monat'),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Kontoweites Abo verwalten' }).click();
   await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
@@ -862,6 +864,84 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await page.goto('/plans');
   await expect(beta.getByRole('link', { name: 'Abo verwalten' })).toBeVisible();
 });
+
+for (const { width, theme, touch } of [
+  { width: 1280, theme: 'light', touch: false },
+  { width: 390, theme: 'dark', touch: true },
+] as const) {
+  test.describe(`Credit-Pakete ${width}px ${theme}`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch });
+    test('Credit-Pakete zeigen den Einmalpreis und warten auf die tatsächliche Gutschrift @pwa-layout', async ({
+      page,
+    }) => {
+      await settingsBackend(page);
+      let purchased = 0;
+      await page.route('**/functions/v1/cloud-billing', (route) => {
+        const body = route.request().postDataJSON();
+        if (body.action === 'credit_checkout') {
+          expect(body.credits).toBe(500);
+          expect(body.attempt).toMatch(/^[a-f0-9-]{36}$/);
+          return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/credits-test' } });
+        }
+        if (body.action === 'credit_status') {
+          return route.fulfill({
+            json: {
+              packs: [
+                { credits: 500, cents: 990 },
+                { credits: 1200, cents: 1990 },
+                { credits: 3000, cents: 3990 },
+              ],
+              planLimit: 250,
+              planAvailable: 160,
+              personalLimit: 1000,
+              personalAvailable: 1000,
+              purchasedAvailable: purchased,
+              receiptCredits: body.sessionId === 'cs_test_creditpurchase' && purchased ? 500 : null,
+            },
+          });
+        }
+        return route.fulfill({
+          json: { canBook: false, capacity: 0, owner: true, hasCustomer: false },
+        });
+      });
+      await page.route('https://checkout.stripe.com/c/credits-test', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<main>Stripe-Testseite</main>' }),
+      );
+      await page.goto('/settings/subscription');
+      await page.evaluate((value) => {
+        document.documentElement.classList.toggle('dark', value === 'dark');
+        document.documentElement.setAttribute('data-theme', value);
+      }, theme);
+      const credits = page.getByRole('region', { name: 'KI-Credits' });
+      await expect(credits).toContainText('160 von 250 übrig');
+      await credits.getByRole('button', { name: 'Credits kaufen' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Credits kaufen' });
+      await expect(dialog.getByRole('radio')).toHaveCount(3);
+      await dialog.getByRole('radio', { name: /1\.200 KI-Credits/ }).check();
+      await expect(dialog.getByRole('radio', { name: /1\.200 KI-Credits/ })).toBeChecked();
+      await dialog.getByRole('radio', { name: /500 KI-Credits/ }).check();
+      await expect(dialog).toContainText(/9,90\s*€/);
+      await expect(dialog).toContainText('50 Tragebilder oder 25 Hintergrundwechsel');
+      await page.evaluate(axe.source);
+      const issues = await dialog.evaluate(async (element) =>
+        (
+          await window.axe.run(element, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+          })
+        ).violations.map(({ id }) => id),
+      );
+      expect(issues).toEqual([]);
+      await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
+      await expect(page).toHaveURL('https://checkout.stripe.com/c/credits-test');
+      await page.goto('/settings/subscription?credit_checkout=cs_test_creditpurchase');
+      await expect(credits.getByRole('status')).toContainText('Zahlungsbestätigung steht aus.');
+      purchased = 500;
+      await credits.getByRole('button', { name: 'Aktualisieren' }).click();
+      await expect(credits.getByRole('status')).toContainText('500 KI-Credits gutgeschrieben.');
+      await expect(credits).toContainText('500 übrig');
+    });
+  });
+}
 
 test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis @pwa-layout', async ({
   page,

@@ -15,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   LucideArrowLeft,
@@ -67,6 +67,8 @@ import { VintedMessagingStore } from '../../services/vinted-messaging.store';
 import { VintedOfferActionsComponent } from '../vinted-offer-actions/vinted-offer-actions.component';
 import { VintedActionOverviewStore } from '../../services/vinted-action-overview.store';
 import { VintedChatPendingBubbleComponent } from '../vinted-chat-pending-bubble/vinted-chat-pending-bubble.component';
+import { VintedFavoriteDraftChatComponent } from '../vinted-favorite-draft-chat/vinted-favorite-draft-chat.component';
+import type { FavoriteChatDraftScope } from '../../models/vinted-favorite-chat-draft';
 import { VintedNegotiationActionStore } from '../../services/vinted-negotiation-action.store';
 import {
   negotiationStateLabels,
@@ -117,6 +119,7 @@ const deliverableQueueStates = new Set<LocalQueuedMessage['state']>([
 ]);
 /** Vinted- und Flipbase-Zeitstempel stammen von verschiedenen Servern. */
 const deliveryClockTolerance = 30_000;
+const favoriteIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu;
 
 type ConversationFilter = 'all' | 'unread' | 'questions' | 'negotiating' | 'sold' | 'system';
 
@@ -165,6 +168,7 @@ interface ConversationItemLookup {
     LucideChevronRight,
     VintedOfferActionsComponent,
     VintedChatPendingBubbleComponent,
+    VintedFavoriteDraftChatComponent,
     VintedShippingLabelActionsComponent,
     NoticeBannerComponent,
   ],
@@ -339,9 +343,41 @@ export class VintedMessagesComponent {
   private readonly marketplaceApi = inject(MarketplaceApiService);
   private readonly logger = inject(LoggerService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly query = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
+  /** Ein Klick auf einen Favoriten öffnet den Chat-Entwurf, bis ein Gespräch gewählt wird. */
+  private readonly favoriteDraftOpen = signal(true);
+  readonly favoriteDraft = computed<FavoriteChatDraftScope | null>(
+    () => {
+      const query = this.query();
+      const notificationId = query.get('favoriteId');
+      const connectionId = query.get('connectionId');
+      const account = this.store.selectedConnection();
+      if (
+        !this.favoriteDraftOpen() ||
+        !notificationId ||
+        !favoriteIdPattern.test(notificationId) ||
+        query.get('conversationId') ||
+        !this.store.canManage() ||
+        !account ||
+        account.connectionId !== connectionId
+      )
+        return null;
+      return { workspaceId: account.workspaceId, connectionId, notificationId };
+    },
+    {
+      equal: (a, b) =>
+        a === b ||
+        (!!a &&
+          !!b &&
+          a.workspaceId === b.workspaceId &&
+          a.connectionId === b.connectionId &&
+          a.notificationId === b.notificationId),
+    },
+  );
+  private favoriteQuery: string | null = null;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('conversationHeading');
   private readonly listHeading = viewChild<ElementRef<HTMLElement>>('listHeading');
@@ -517,6 +553,8 @@ export class VintedMessagesComponent {
     this.failedRequest()?.key === this.conversationKey() ? this.failedRequest()?.kind : undefined,
   );
   private handledQuery: string | null = null;
+  private selectingFavorite = false;
+  private clearedForFavorite = false;
   private selectingQuery: string | null = null;
   private lastQuery: string | null = null;
   private reading: ReadingPosition | null = null;
@@ -708,6 +746,46 @@ export class VintedMessagesComponent {
         });
       });
     });
+    effect(() => {
+      const query = this.query();
+      const accountId = query.get('connectionId');
+      const favoriteId = query.get('favoriteId');
+      const accounts = this.store.connections();
+      const selected = this.store.selectedConnection();
+      const loading = this.store.loading() || this.store.loadingSnapshot();
+      const signature =
+        favoriteId && accountId && !query.get('conversationId')
+          ? JSON.stringify([accountId, favoriteId])
+          : null;
+      if (signature !== this.favoriteQuery) {
+        this.favoriteQuery = signature;
+        this.favoriteDraftOpen.set(true);
+        this.selectingFavorite = false;
+        this.clearedForFavorite = false;
+      }
+      if (!signature || !accountId || loading || !this.store.canManage()) return;
+      if (!accounts.some((item) => item.connectionId === accountId)) {
+        this.notice.set('Der verlinkte Favorit ist für dieses Konto nicht verfügbar.');
+        return;
+      }
+      if (selected?.connectionId !== accountId) {
+        if (!this.selectingFavorite) {
+          this.selectingFavorite = true;
+          untracked(
+            () => void this.store.selectConnection(accountId, !this.accountList.showAllAccounts()),
+          );
+        }
+        return;
+      }
+      if (!this.clearedForFavorite) {
+        this.clearedForFavorite = true;
+        untracked(() => {
+          this.openRevision++;
+          this.openingConversation.set(null);
+          this.store.clearConversation();
+        });
+      }
+    });
     afterEveryRender(() => {
       this.restoreReadingPosition();
     });
@@ -718,6 +796,7 @@ export class VintedMessagesComponent {
     readProvider = true,
     shouldFocus = false,
   ): Promise<void> {
+    this.favoriteDraftOpen.set(false);
     const revision = ++this.openRevision;
     if (
       this.accountList.showAllAccounts() &&
@@ -1059,6 +1138,26 @@ export class VintedMessagesComponent {
       bestaetigenText: 'Nachrichtenzugriff erlauben',
     });
     if (accepted && context === this.context()) await this.local.approveInbox();
+  }
+
+  /** Sobald das Gespräch auf Vinted besteht, ersetzt der echte Chat den Entwurf. */
+  openFavoriteConversation(connectionId: string, conversationId: string): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { connectionId, conversationId, favoriteId: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  closeFavoriteDraft(): void {
+    this.favoriteDraftOpen.set(false);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { favoriteId: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   backToList(): void {

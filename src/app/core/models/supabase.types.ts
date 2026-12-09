@@ -3442,6 +3442,39 @@ export type Database = {
           },
         ]
       }
+      listing_ai_credit_purchases: {
+        Row: {
+          account_id: string
+          amount_cents: number
+          created_at: string
+          credits: number
+          id: number
+          refunded_cents: number
+          stripe_payment_intent_id: string
+          stripe_session_id: string
+        }
+        Insert: {
+          account_id: string
+          amount_cents: number
+          created_at?: string
+          credits: number
+          id?: never
+          refunded_cents?: number
+          stripe_payment_intent_id: string
+          stripe_session_id: string
+        }
+        Update: {
+          account_id?: string
+          amount_cents?: number
+          created_at?: string
+          credits?: number
+          id?: never
+          refunded_cents?: number
+          stripe_payment_intent_id?: string
+          stripe_session_id?: string
+        }
+        Relationships: []
+      }
       listing_ai_usage: {
         Row: {
           created_at: string
@@ -3453,6 +3486,7 @@ export type Database = {
           plan_credits: number
           plan_period_start: string | null
           provider_request_id: string | null
+          purchased_credits: number
           run_id: string
           usage_tokens: Json | null
           user_id: string
@@ -3468,6 +3502,7 @@ export type Database = {
           plan_credits?: number
           plan_period_start?: string | null
           provider_request_id?: string | null
+          purchased_credits?: number
           run_id: string
           usage_tokens?: Json | null
           user_id: string
@@ -3483,6 +3518,7 @@ export type Database = {
           plan_credits?: number
           plan_period_start?: string | null
           provider_request_id?: string | null
+          purchased_credits?: number
           run_id?: string
           usage_tokens?: Json | null
           user_id?: string
@@ -4573,6 +4609,7 @@ export type Database = {
           external_message_id: string | null
           external_offer_id: string | null
           external_transaction_id: string | null
+          grant_generation: number | null
           id: string
           item_id: string
           lease_expires_at: string | null
@@ -4582,7 +4619,10 @@ export type Database = {
           offer_error_code: string | null
           offer_price_cents: number | null
           offer_state: string
+          origin: string
           queue_order: number
+          request_id: string | null
+          requested_by: string | null
           setting_version: number
           state: string
           title: string
@@ -4608,6 +4648,7 @@ export type Database = {
           external_message_id?: string | null
           external_offer_id?: string | null
           external_transaction_id?: string | null
+          grant_generation?: number | null
           id?: string
           item_id: string
           lease_expires_at?: string | null
@@ -4617,7 +4658,10 @@ export type Database = {
           offer_error_code?: string | null
           offer_price_cents?: number | null
           offer_state?: string
+          origin?: string
           queue_order?: number
+          request_id?: string | null
+          requested_by?: string | null
           setting_version: number
           state?: string
           title: string
@@ -4643,6 +4687,7 @@ export type Database = {
           external_message_id?: string | null
           external_offer_id?: string | null
           external_transaction_id?: string | null
+          grant_generation?: number | null
           id?: string
           item_id?: string
           lease_expires_at?: string | null
@@ -4652,7 +4697,10 @@ export type Database = {
           offer_error_code?: string | null
           offer_price_cents?: number | null
           offer_state?: string
+          origin?: string
           queue_order?: number
+          request_id?: string | null
+          requested_by?: string | null
           setting_version?: number
           state?: string
           title?: string
@@ -12878,6 +12926,10 @@ export type Database = {
       }
       list_size_references: { Args: { p_admin?: boolean }; Returns: Json }
       listing_ai_month_usage: { Args: never; Returns: Json }
+      listing_ai_purchased_credit_balance: {
+        Args: { p_actor: string }
+        Returns: number
+      }
       lock_sniper_feed_changes: { Args: never; Returns: undefined }
       lock_workspace_shop: {
         Args: { p_workspace_id: string }
@@ -13335,6 +13387,18 @@ export type Database = {
           p_worker_id: string
         }
         Returns: Json
+      }
+      marketplace_cloud_favorite_event_authorized: {
+        Args: {
+          p_event: Database["public"]["Tables"]["marketplace_favorite_message_events"]["Row"]
+        }
+        Returns: boolean
+      }
+      marketplace_cloud_favorite_event_user: {
+        Args: {
+          p_event: Database["public"]["Tables"]["marketplace_favorite_message_events"]["Row"]
+        }
+        Returns: string
       }
       marketplace_cloud_favorite_finish: {
         Args: {
@@ -13960,6 +14024,14 @@ export type Database = {
             }
             Returns: Json
           }
+      marketplace_local_favorite_event_authorized: {
+        Args: {
+          p_event: Database["public"]["Tables"]["marketplace_favorite_message_events"]["Row"]
+          p_grant: Database["public"]["Tables"]["marketplace_local_extension_grants"]["Row"]
+          p_settings: Database["public"]["Tables"]["marketplace_favorite_message_settings"]["Row"]
+        }
+        Returns: boolean
+      }
       marketplace_local_favorite_finish: {
         Args: {
           p_claim_token: string
@@ -14450,6 +14522,10 @@ export type Database = {
       }
       marketplace_read_action_overview: {
         Args: { p_connection_id: string; p_workspace_id: string }
+        Returns: Json
+      }
+      marketplace_read_favorite_chat_draft: {
+        Args: { p_notification_id: string; p_workspace_id: string }
         Returns: Json
       }
       marketplace_read_favorite_messages: {
@@ -14974,6 +15050,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      marketplace_start_favorite_chat: {
+        Args: {
+          p_notification_id: string
+          p_offer_price_cents?: number
+          p_request_id: string
+          p_text: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       marketplace_sync_authorization_valid: {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: boolean
@@ -15417,6 +15503,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      refund_listing_ai_credit_purchase: {
+        Args: { p_payment_intent: string; p_refunded_cents: number }
+        Returns: boolean
       }
       reject_beta_application: {
         Args: { p_application_id: string }

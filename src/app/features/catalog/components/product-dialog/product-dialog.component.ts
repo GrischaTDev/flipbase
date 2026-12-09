@@ -63,6 +63,7 @@ import {
   PRODUCT_COLOR_SWATCHES,
   PRODUCT_MATERIAL_OPTIONS,
 } from '../../models/product-attribute-options';
+import { LockedFeatureBadgeComponent } from '../../../../shared/components/locked-feature-badge/locked-feature-badge.component';
 
 type ProductDialogInitialProduct = Partial<Omit<CreateCatalogProductInput, 'workspaceId'>> & {
   brandId?: string | null;
@@ -72,6 +73,7 @@ type ProductDialogInitialProduct = Partial<Omit<CreateCatalogProductInput, 'work
 @Component({
   selector: 'app-product-dialog',
   imports: [
+    LockedFeatureBadgeComponent,
     ReactiveFormsModule,
     ModalShellComponent,
     TextFieldComponent,

@@ -1,0 +1,52 @@
+<app-modal-shell title="Angebot senden" size="sm" (closed)="closed.emit()">
+  <div class="space-y-3">
+    <p class="text-[13px] text-fb-text-primary">
+      Artikelpreis: {{ formatPrice(originalPriceCents()) }}
+    </p>
+    <app-number-input
+      id="favorite-offer-price"
+      label="Dein Angebotspreis"
+      [formControl]="price"
+      [step]="0.01"
+      unit="€"
+      [error]="priceError()"
+      [ariaInvalid]="!!priceError()"
+    />
+    <div
+      class="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-fb-subtle p-1"
+      role="group"
+      aria-label="Nachlass wählen"
+    >
+      @for (percent of quickDiscounts; track percent) {
+        <app-button
+          variant="segment"
+          size="slim"
+          [ariaPressed]="isActiveDiscount(percent)"
+          (clicked)="applyDiscount(percent)"
+          >−{{ percent }} %</app-button
+        >
+      }
+    </div>
+    <p class="text-[13px] text-fb-text-secondary" aria-live="polite" data-favorite-offer-preview>
+      @if (preview(); as value) {
+        Nachlass: {{ value.discount }} ({{ value.percent }} %)
+      }
+    </p>
+    <app-text-field
+      label="Nachricht"
+      [formControl]="message"
+      [multiline]="3"
+      [maxLength]="2000"
+      [error]="messageError()"
+    />
+    @if (error(); as message) {
+      <p role="alert" class="text-[13px] text-fb-critical">{{ message }}</p>
+    }
+  </div>
+  <div modal-footer class="flex gap-2">
+    <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button
+    ><app-button variant="primary" [loading]="busy()" [disabled]="!canSubmit()" (clicked)="submit()"
+      >Angebot senden</app-button
+    >
+  </div>
+</app-modal-shell>

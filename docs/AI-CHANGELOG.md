@@ -30,6 +30,90 @@ Abgleich bestätigte die Jacke um 11:29 Uhr als aktiv. Zwischen beiden Abrufen
 konnte die Oberfläche bereits „Veröffentlichung nicht bestätigt“ anzeigen,
 weil der Status nur einen gerade wartenden oder laufenden Abgleich berücksichtigt.
 
+## 2026-12-09 - Juna - Chat-Entwurf und Angebot zu Vinted-Favoriten
+
+Ein Klick auf eine Favoritenmeldung ohne bestehendes Gespräch öffnete bisher
+vinted.de; auf dem Handy startete dadurch die Vinted-App. Die Meldung öffnet jetzt
+einen Chat-Entwurf in Flipbase. Auf Vinted entsteht erst mit der ersten Nachricht
+oder mit „Angebot senden“ ein Gespräch. Das Angebot muss mindestens die Hälfte
+und weniger als den vollen Artikelpreis betragen und folgt nach der Nachricht.
+
+Der Versand nutzt die vorhandenen Favoritenaufträge mit der Herkunft „manuell“.
+Er folgt der Nachrichtenfreigabe der anfragenden Person, nicht der Automatik.
+Automatik-Verlauf, Einstellungsänderungen und das Bot-Kennzeichen im Chat
+betreffen nur automatische Aufträge.
+
+## 2026-12-09 - Juna - Beta-Sperren aufheben und verbliebene Sperren markieren
+
+Ein Beta-Tester konnte auf einem Xiaomi-Handy Push nicht einschalten. Ursache war
+kein Gerätefehler: Push war serverseitig nur für ein Pilotkonto freigegeben. Auf
+dem Server gilt jetzt `WEB_PUSH_ALLOW_ALL=true`; Push-Funktionen und Worker
+wurden mit der gespeicherten Freigabe neu erzeugt (`/healthz`: `scope: global`).
+Die Labelbibliothek ließ sich noch nicht für Leser freischalten, weil kein Label
+veröffentlicht ist.
+
+KI-Verbindungen dürfen Vinted-Preise jetzt für alle Konten mit gebuchtem
+Cloud-Abo ändern und sehen deren Abrufläufe, nicht mehr nur Betreiber. Gesperrt
+bleiben die Barcode-KI-Suche (Tokenkosten) und die Vinted-Registrierung über die
+Cloud (funktioniert noch nicht). Beide Aktionen sind für Nutzer sichtbar, aber
+deaktiviert und als „Noch gesperrt“ markiert; Admins sehen „Nur Admin“.
+
+## 2026-12-09 - Juna - Beta-Credits und Credit-Pakete
+
+Sunburst 2.5 rendert Hintergrundwechsel auf „Hoch“. Die beiden automatischen
+Bildschritte kosten jeweils 10 Credits, der einzelne Hintergrundwechsel per
+Maske kostet 20 und ein Tragebild 10. Das kontoweite Beta-Abo stellt in jeder
+bezahlten Periode 250 Credits bereit. Die Abonnement-Einstellungen zeigen Abo-,
+persönliche und gekaufte Credits. Einmalpakete mit 500, 1.200 oder 3.000 Credits
+werden nach einer bestätigten Stripe-Zahlung einmalig gutgeschrieben und bleiben
+über den Monatswechsel verfügbar. Erstattungen werden dem zugehörigen Kauf
+zugeordnet.
+
+## 2026-12-09 - Juna - Sunburst 2.6 an vier Artikelfotos geprüft
+
+Die Freistellungen aus Sunburst 2.5 „Hoch“ und Sunburst 2.6 „Sehr hoch“ jeweils
+mit derselben Hintergrundvorlage pro Motiv im unveränderten Flipbase-Worker
+zusammengesetzt. 2.5 verarbeitete alle vier Fotos, 2.6 drei. Bei der Strickjacke
+lehnte der Worker die Zuordnung mit 2.6 erneut ab. Am Spitzenkragen ließ 2.6
+den neuen Hintergrund viel deutlicher durch die Maschen erkennen. Das T-Shirt
+hatte mit 2.6 weniger Saum vom alten Hintergrund, die Jeans zeigte keinen
+vergleichbaren Vorteil. Die Freistellung kostete nach API-Token 0,048 bis
+0,062 USD mit 2.5 und 0,080 bis 0,103 USD mit 2.6. Es wurde keine neue
+Qualitätsstufe veröffentlicht.
+
+[Spitzenkragen aus der Sammlung des Auckland Museum, CC BY 4.0](<https://commons.wikimedia.org/wiki/File:Collar,_crochet_(AM_2017.103.8-1).jpg>).
+
+## 2026-12-09 - Juna - Sunburst 2.6 für die Freistellung verglichen
+
+Die rote Strickjacke mit Sunburst 2.6 auf „Hoch“ und „Sehr hoch“ bei
+1024 × 1024 Pixeln und identischem Prompt freigestellt. Der unveränderte
+Flipbase-Worker verwendete für beide Versuche den vorhandenen Hintergrund
+auf „Mittel“. Bei 2.6 „Hoch“ blieb mehr alter Untergrund an der Kante als
+bei 2.5 „Hoch“. Das transparente Ergebnis auf „Sehr hoch“ hatte sichtbar
+sauberere Kanten, wurde beim Zusammensetzen jedoch wegen unsicherer
+Artikelzuordnung abgelehnt. Die aus den API-Token berechneten Kosten der
+Freistellung lagen bei 0,061817 USD für „Hoch“ und 0,102797 USD für „Sehr hoch“.
+Für diesen Vergleich wurde ein Motiv geprüft. Die Anwendung wurde nicht geändert.
+
+## 2026-12-09 - Juna - Kantenprüfung für die Bildqualität Mittel
+
+Drei echte, frei nutzbare Artikelfotos durch Sunburst 2.5 auf „Mittel“ und den
+unveränderten Flipbase-Worker für den automatischen Hintergrundtausch geschickt.
+Die Konturen von T-Shirt und Jeans waren sauber. An der roten Strickjacke blieb
+entlang Schulter und Ärmel ein sichtbarer Saum des alten Untergrunds. Die
+Kontrollkombinationen trennten die Qualitätsstufe der Freistellung von der
+Qualitätsstufe des neuen Hintergrunds. „Hoch“ für die Freistellung und
+„Mittel“ für den Hintergrund ergab an der Strickjacke nahezu dieselbe
+Kante wie „Hoch“ für beide Schritte.
+
+Mit präziserer Kantenanweisung auf „Mittel“ blieb bei einem Versuch der Saum
+sichtbar. Der Worker wies den zweiten Versuch wegen unsicherer Zuordnung zurück.
+Die Qualitätsbedingung für die Credit-Umstellung ist damit noch offen.
+
+Testfotos von Wikimedia Commons. [T-Shirt von Elkagye, gemeinfrei](https://commons.wikimedia.org/wiki/File:T-shirt2.jpg),
+[Strickjacke von Rovdyr, CC BY 2.5](https://commons.wikimedia.org/wiki/File:Cardigan,_sweater.JPG)
+und [Jeans von Oktaeder, gemeinfrei](https://commons.wikimedia.org/wiki/File:Jeans.jpg).
+
 ## 2026-12-09 - Juna - Vinted-Abbrüche dokumentieren und Entwurf freigeben
 
 Cloud-Aufträge halten den Prüfschritt auch nach Beginn des Fotouploads fest.

@@ -74,10 +74,12 @@ import {
   PRODUCT_COLOR_SWATCHES,
   PRODUCT_MATERIAL_OPTIONS,
 } from '../../models/product-attribute-options';
+import { LockedFeatureBadgeComponent } from '../../../../shared/components/locked-feature-badge/locked-feature-badge.component';
 
 @Component({
   selector: 'app-product-detail',
   imports: [
+    LockedFeatureBadgeComponent,
     DatePipe,
     ReactiveFormsModule,
     ButtonComponent,

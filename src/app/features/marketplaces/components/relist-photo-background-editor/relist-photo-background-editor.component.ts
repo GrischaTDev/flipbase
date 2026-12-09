@@ -32,7 +32,7 @@ type BackgroundSelection = RelistBackgroundStyle | 'title';
 const titleStyle = { value: 'title' as const, label: 'Vom Titelbild', description: '' };
 
 // Je 25 Credits für die Artikelerkennung und die Hintergrunderstellung.
-const automaticBackgroundCreditsPerPhoto = 50;
+const automaticBackgroundCreditsPerPhoto = 20;
 
 export interface RelistBackgroundSource {
   readonly source: Blob;

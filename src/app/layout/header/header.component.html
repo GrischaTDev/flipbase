@@ -206,22 +206,7 @@
                    dorthin, ohne Ziel oeffnet er seinen Text in einem Dialog -
                    eine Ankuendigung fuehrt nirgendwohin, hat aber mehr zu sagen,
                    als hier hineinpasst. -->
-              @if (vintedFavoriteChatUrl(notif); as nativeChatUrl) {
-                <a
-                  [href]="nativeChatUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Chat in Vinted öffnen (passendes Vinted-Konto erforderlich)"
-                  (click)="oeffneBenachrichtigung(notif)"
-                  class="group block px-4 py-3.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
-                  [class.bg-fb-subtle]="!notif.read"
-                  [class.bg-fb-surface]="notif.read"
-                >
-                  <ng-container
-                    *ngTemplateOutlet="meldungsInhalt; context: { $implicit: notif }"
-                  ></ng-container>
-                </a>
-              } @else if (notif.link) {
+              @if (notif.link) {
                 <a
                   [routerLink]="notificationLinks().get(notif.id)"
                   (click)="oeffneBenachrichtigung(notif)"

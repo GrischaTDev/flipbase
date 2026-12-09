@@ -30,7 +30,7 @@
     <section
       aria-labelledby="vinted-conversations-title"
       class="h-full min-h-0 min-w-0 lg:block"
-      [class.hidden]="store.selectedConversationId() !== null"
+      [class.hidden]="store.selectedConversationId() !== null || favoriteDraft() !== null"
     >
       <app-card padding="none" contentLayout="fill" class="h-full min-h-0 min-w-0">
         <h2
@@ -166,568 +166,584 @@
     </section>
     <section
       class="h-full min-h-0 min-w-0 lg:block"
-      [class.hidden]="store.selectedConversationId() === null"
+      [class.hidden]="store.selectedConversationId() === null && favoriteDraft() === null"
       aria-label="Gespräch"
     >
-      <app-card padding="none" contentLayout="fill" class="h-full min-h-0 min-w-0">
-        <ng-container card-header>
-          @if (!isOpeningConversation()) {
-            @if (conversation(); as conversation) {
-              <div class="flex min-w-0 items-center gap-2">
-                <app-button
-                  class="shrink-0 lg:hidden"
-                  [icon]="backIcon"
-                  [iconOnly]="true"
-                  ariaLabel="Zur Gesprächsliste"
-                  (clicked)="backToList()"
-                />
-                <app-product-thumbnail [src]="conversation.imageUrl" alt="" size="avatar" />
-                <div class="min-w-0 flex-1">
-                  <h2
-                    #conversationHeading
-                    data-conversation-heading
-                    tabindex="-1"
-                    class="truncate text-[13px] font-semibold text-fb-text-primary"
-                  >
-                    {{ conversation.title }}
-                  </h2>
-                  @if (
-                    accountList.showAllAccounts() || isAccountBanned(conversation.connectionId)
-                  ) {
-                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                      @if (accountList.showAllAccounts()) {
-                        <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
-                          {{ accountList.labels().get(conversation.connectionId) }}
-                        </app-badge>
-                      }
-                      @if (isAccountBanned(conversation.connectionId)) {
-                        <app-badge tone="critical">Konto gesperrt</app-badge>
-                      }
-                    </div>
-                  }
-                  <p
-                    data-partner-activity
-                    class="mt-0.5 text-xs text-fb-text-secondary"
-                    [attr.title]="conversation.lastActiveAt | date: 'dd.MM.yyyy, HH:mm'"
-                  >
-                    {{ lastActiveLabel() }}
-                  </p>
-                </div>
-                @if (conversation.unread) {
-                  <app-badge tone="brand">Ungelesen</app-badge>
-                }
-                @if (partnerProfileUrl(); as profileUrl) {
+      @if (favoriteDraft(); as draftScope) {
+        <app-vinted-favorite-draft-chat
+          [scope]="draftScope"
+          [accountLabel]="
+            accountList.showAllAccounts()
+              ? (accountList.labels().get(draftScope.connectionId) ?? null)
+              : null
+          "
+          [accountBanned]="isAccountBanned(draftScope.connectionId)"
+          (conversationReady)="openFavoriteConversation(draftScope.connectionId, $event)"
+          (back)="closeFavoriteDraft()"
+        />
+      } @else {
+        <app-card padding="none" contentLayout="fill" class="h-full min-h-0 min-w-0">
+          <ng-container card-header>
+            @if (!isOpeningConversation()) {
+              @if (conversation(); as conversation) {
+                <div class="flex min-w-0 items-center gap-2">
                   <app-button
-                    variant="secondary"
-                    size="slim"
-                    [href]="profileUrl"
-                    target="_blank"
-                    [icon]="userIcon"
-                    [ariaLabel]="'Profil von ' + conversation.title + ' auf Vinted ansehen'"
-                  >
-                    Profil
-                  </app-button>
-                }
-              </div>
-            }
-          }
-        </ng-container>
-        @if (isOpeningConversation()) {
-          <div
-            data-conversation-loading
-            role="status"
-            aria-label="Gespräch wird geladen"
-            class="flex min-h-0 flex-1 items-center justify-center text-fb-brand-strong"
-          >
-            <app-loading-indicator size="md" />
-            <span class="sr-only">Gespräch wird geladen …</span>
-          </div>
-        } @else if (conversation(); as conversation) {
-          @if (conversationItemLink(); as itemLink) {
-            <a
-              data-conversation-item
-              [routerLink]="itemLink.route"
-              [queryParams]="itemLink.queryParams"
-              class="group flex shrink-0 items-center gap-3 border-b border-fb-line px-3 py-2 hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-primary"
-            >
-              <span class="sr-only">{{ itemLink.label }}. </span>
-              <ng-container [ngTemplateOutlet]="conversationItemDetails" />
-              <svg
-                lucideChevronRight
-                class="size-4 shrink-0 text-fb-text-secondary"
-                aria-hidden="true"
-              ></svg>
-            </a>
-          } @else {
-            <div
-              data-conversation-item
-              class="flex shrink-0 items-center gap-3 border-b border-fb-line px-3 py-2"
-            >
-              <ng-container [ngTemplateOutlet]="conversationItemDetails" />
-            </div>
-          }
-          <ng-template #conversationItemDetails>
-            <app-product-thumbnail
-              [src]="conversation.itemImageUrl ?? null"
-              [alt]="conversation.itemTitle ?? 'Artikel'"
-              size="sm"
-              fit="cover"
-            />
-            <p
-              class="min-w-0 flex-1 truncate text-[13px] text-fb-text-primary group-hover:underline"
-            >
-              {{ conversation.itemTitle ?? 'Artikel noch nicht geladen' }}
-            </p>
-            @if (
-              conversation.itemPrice !== null &&
-              conversation.itemPrice !== undefined &&
-              conversation.itemCurrency
-            ) {
-              <p class="ml-auto shrink-0 text-[13px] font-semibold text-fb-text-primary">
-                {{
-                  conversation.itemPrice
-                    | currency: conversation.itemCurrency : 'symbol' : '1.2-2' : 'de'
-                }}
-              </p>
-            }
-            @if (conversation.transactionStatus) {
-              <app-badge tone="neutral">{{ conversation.transactionStatus }}</app-badge>
-            }
-          </ng-template>
-          @if (conversationSale(); as sale) {
-            <app-vinted-shipping-label-actions
-              data-conversation-shipping-label
-              class="shrink-0 border-b border-fb-line px-3 py-2"
-              [sale]="sale"
-            />
-          }
-          <div
-            #messageLog
-            role="log"
-            aria-label="Gespeicherter Gesprächsverlauf"
-            aria-live="off"
-            tabindex="0"
-            [attr.aria-busy]="isRefreshingConversation() || store.loadingMessages()"
-            class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fb-text-primary"
-            (scroll)="captureReadingPosition()"
-          >
-            @if (store.messages()?.nextCursor) {
-              <div class="text-center">
-                <app-button
-                  [loading]="store.loadingPage() === 'message'"
-                  (clicked)="loadOlderMessages()"
-                  >Ältere Nachrichten laden</app-button
-                >
-              </div>
-            }
-            @if (store.error(); as error) {
-              <div>
-                <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
-                <app-button class="mt-2" (clicked)="retryFailedRequest()">
-                  @switch (retryKind()) {
-                    @case ('message') {
-                      Ältere Nachrichten erneut laden
+                    class="shrink-0 lg:hidden"
+                    [icon]="backIcon"
+                    [iconOnly]="true"
+                    ariaLabel="Zur Gesprächsliste"
+                    (clicked)="backToList()"
+                  />
+                  <app-product-thumbnail [src]="conversation.imageUrl" alt="" size="avatar" />
+                  <div class="min-w-0 flex-1">
+                    <h2
+                      #conversationHeading
+                      data-conversation-heading
+                      tabindex="-1"
+                      class="truncate text-[13px] font-semibold text-fb-text-primary"
+                    >
+                      {{ conversation.title }}
+                    </h2>
+                    @if (
+                      accountList.showAllAccounts() || isAccountBanned(conversation.connectionId)
+                    ) {
+                      <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                        @if (accountList.showAllAccounts()) {
+                          <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
+                            {{ accountList.labels().get(conversation.connectionId) }}
+                          </app-badge>
+                        }
+                        @if (isAccountBanned(conversation.connectionId)) {
+                          <app-badge tone="critical">Konto gesperrt</app-badge>
+                        }
+                      </div>
                     }
-                    @case ('conversation') {
-                      Weitere Gespräche erneut laden
-                    }
-                    @default {
-                      Nachrichten erneut laden
-                    }
+                    <p
+                      data-partner-activity
+                      class="mt-0.5 text-xs text-fb-text-secondary"
+                      [attr.title]="conversation.lastActiveAt | date: 'dd.MM.yyyy, HH:mm'"
+                    >
+                      {{ lastActiveLabel() }}
+                    </p>
+                  </div>
+                  @if (conversation.unread) {
+                    <app-badge tone="brand">Ungelesen</app-badge>
                   }
-                </app-button>
-              </div>
-            }
-            @if (conversationReadError(); as error) {
-              <div>
-                <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
-                <app-button class="mt-2" (clicked)="retryMessages()"
-                  >Nachrichten erneut laden</app-button
-                >
-              </div>
-            }
-            @for (row of datedTranscript(); track row.entry.id) {
-              @let entry = row.entry;
-              @let kind = messageKind(entry);
-              @let hasOfferActions = canActOnOffer(entry);
-              @if (row.startsDay) {
-                <div data-message-day class="py-2 text-center text-xs text-fb-text-secondary">
-                  @if (entry.occurredAt) {
-                    <time [attr.datetime]="entry.occurredAt">{{
-                      messageDayLabel(entry.occurredAt)
-                    }}</time>
-                  } @else {
-                    Datum nicht verfügbar
+                  @if (partnerProfileUrl(); as profileUrl) {
+                    <app-button
+                      variant="secondary"
+                      size="slim"
+                      [href]="profileUrl"
+                      target="_blank"
+                      [icon]="userIcon"
+                      [ariaLabel]="'Profil von ' + conversation.title + ' auf Vinted ansehen'"
+                    >
+                      Profil
+                    </app-button>
                   }
                 </div>
               }
-              @if (kind === 'system') {
-                <div class="my-1 flex w-full justify-center" [attr.data-message-row]="entry.id">
-                  <article
-                    [attr.data-message-kind]="kind"
-                    [attr.data-message-direction]="entry.direction"
-                    class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-[13px] font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
+            }
+          </ng-container>
+          @if (isOpeningConversation()) {
+            <div
+              data-conversation-loading
+              role="status"
+              aria-label="Gespräch wird geladen"
+              class="flex min-h-0 flex-1 items-center justify-center text-fb-brand-strong"
+            >
+              <app-loading-indicator size="md" />
+              <span class="sr-only">Gespräch wird geladen …</span>
+            </div>
+          } @else if (conversation(); as conversation) {
+            @if (conversationItemLink(); as itemLink) {
+              <a
+                data-conversation-item
+                [routerLink]="itemLink.route"
+                [queryParams]="itemLink.queryParams"
+                class="group flex shrink-0 items-center gap-3 border-b border-fb-line px-3 py-2 hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-primary"
+              >
+                <span class="sr-only">{{ itemLink.label }}. </span>
+                <ng-container [ngTemplateOutlet]="conversationItemDetails" />
+                <svg
+                  lucideChevronRight
+                  class="size-4 shrink-0 text-fb-text-secondary"
+                  aria-hidden="true"
+                ></svg>
+              </a>
+            } @else {
+              <div
+                data-conversation-item
+                class="flex shrink-0 items-center gap-3 border-b border-fb-line px-3 py-2"
+              >
+                <ng-container [ngTemplateOutlet]="conversationItemDetails" />
+              </div>
+            }
+            <ng-template #conversationItemDetails>
+              <app-product-thumbnail
+                [src]="conversation.itemImageUrl ?? null"
+                [alt]="conversation.itemTitle ?? 'Artikel'"
+                size="sm"
+                fit="cover"
+              />
+              <p
+                class="min-w-0 flex-1 truncate text-[13px] text-fb-text-primary group-hover:underline"
+              >
+                {{ conversation.itemTitle ?? 'Artikel noch nicht geladen' }}
+              </p>
+              @if (
+                conversation.itemPrice !== null &&
+                conversation.itemPrice !== undefined &&
+                conversation.itemCurrency
+              ) {
+                <p class="ml-auto shrink-0 text-[13px] font-semibold text-fb-text-primary">
+                  {{
+                    conversation.itemPrice
+                      | currency: conversation.itemCurrency : 'symbol' : '1.2-2' : 'de'
+                  }}
+                </p>
+              }
+              @if (conversation.transactionStatus) {
+                <app-badge tone="neutral">{{ conversation.transactionStatus }}</app-badge>
+              }
+            </ng-template>
+            @if (conversationSale(); as sale) {
+              <app-vinted-shipping-label-actions
+                data-conversation-shipping-label
+                class="shrink-0 border-b border-fb-line px-3 py-2"
+                [sale]="sale"
+              />
+            }
+            <div
+              #messageLog
+              role="log"
+              aria-label="Gespeicherter Gesprächsverlauf"
+              aria-live="off"
+              tabindex="0"
+              [attr.aria-busy]="isRefreshingConversation() || store.loadingMessages()"
+              class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fb-text-primary"
+              (scroll)="captureReadingPosition()"
+            >
+              @if (store.messages()?.nextCursor) {
+                <div class="text-center">
+                  <app-button
+                    [loading]="store.loadingPage() === 'message'"
+                    (clicked)="loadOlderMessages()"
+                    >Ältere Nachrichten laden</app-button
                   >
-                    @if (systemMessageIcon(entry); as icon) {
-                      <span aria-hidden="true">{{ icon }}</span>
-                    }
-                    @if (messageBody(entry); as body) {
-                      <span>{{ body }}</span>
-                    }
-                    @if (entry.occurredAt) {
-                      <span aria-hidden="true" class="opacity-60">•</span>
-                      <time
-                        class="shrink-0 text-xs tabular-nums"
-                        [attr.datetime]="entry.occurredAt"
-                        [attr.title]="entry.occurredAt | date: 'dd.MM.yyyy, HH:mm'"
-                        >{{ entry.occurredAt | date: 'HH:mm' }} Uhr</time
-                      >
-                    }
-                  </article>
                 </div>
-              } @else {
-                <div
-                  [class]="
-                    hasOfferActions
-                      ? 'flex w-full max-w-sm items-end gap-2'
-                      : 'flex w-fit max-w-[90%] items-end gap-2 sm:max-w-[78%]'
-                  "
-                  [attr.data-message-row]="entry.id"
-                  [class.ml-auto]="entry.direction === 'outbound'"
-                  [class.mx-auto]="entry.direction === 'unknown'"
-                >
-                  @if (entry.direction === 'inbound') {
-                    <app-product-thumbnail
-                      data-message-avatar
-                      [src]="conversation.imageUrl"
-                      [alt]="'Profilbild von ' + conversation.title"
-                      size="avatar"
-                    />
-                  }
-                  <article
-                    class="min-w-0 max-w-full rounded-2xl px-3 py-2 text-[13px]"
-                    [class.flex-1]="hasOfferActions"
-                    [attr.data-message-kind]="kind"
-                    [attr.data-message-direction]="entry.direction"
-                    [class.rounded-br-sm]="entry.direction === 'outbound'"
-                    [class.rounded-bl-sm]="entry.direction === 'inbound'"
-                    [class.bg-fb-brand-strong]="entry.direction === 'outbound'"
-                    [class.text-fb-on-accent]="entry.direction === 'outbound'"
-                    [class.bg-fb-well]="entry.direction !== 'outbound'"
-                    [class.text-fb-text-primary]="entry.direction !== 'outbound'"
+              }
+              @if (store.error(); as error) {
+                <div>
+                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                  <app-button class="mt-2" (clicked)="retryFailedRequest()">
+                    @switch (retryKind()) {
+                      @case ('message') {
+                        Ältere Nachrichten erneut laden
+                      }
+                      @case ('conversation') {
+                        Weitere Gespräche erneut laden
+                      }
+                      @default {
+                        Nachrichten erneut laden
+                      }
+                    }
+                  </app-button>
+                </div>
+              }
+              @if (conversationReadError(); as error) {
+                <div>
+                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                  <app-button class="mt-2" (clicked)="retryMessages()"
+                    >Nachrichten erneut laden</app-button
                   >
-                    @if (kind === 'offer') {
-                      @let prices = offerPrices(entry);
-                      <div class="flex flex-wrap items-center gap-1 text-[13px] font-semibold">
-                        <svg lucideTag class="size-3.5 shrink-0" aria-hidden="true"></svg>
-                        <span>{{ offerLabel(entry) }}</span>
-                        @if (prices.offered || prices.original) {
-                          <span class="inline-flex flex-wrap items-baseline gap-1">
-                            <span aria-hidden="true">·</span>
-                            @if (prices.original) {
-                              <span class="sr-only">Originalpreis</span>
-                              <del class="font-normal">{{ prices.original }}</del>
-                            }
-                            @if (prices.offered) {
-                              <span class="sr-only">Angebotspreis</span>
-                              <span>{{ prices.offered }}</span>
-                            }
-                          </span>
-                        }
-                        @if (offerStatusLabel(entry); as status) {
-                          <app-badge [tone]="offerStatusTone(entry)">{{ status }}</app-badge>
-                        }
-                      </div>
-                      @if (offerTitle(entry); as title) {
-                        <span class="block break-words [overflow-wrap:anywhere]">{{ title }}</span>
-                      }
-                      @if (hasOfferActions || hasOfferReceipt(entry)) {
-                        <app-vinted-offer-actions
-                          [entry]="entry"
-                          [available]="canActOnOffer(entry)"
-                        />
-                      }
+                </div>
+              }
+              @for (row of datedTranscript(); track row.entry.id) {
+                @let entry = row.entry;
+                @let kind = messageKind(entry);
+                @let hasOfferActions = canActOnOffer(entry);
+                @if (row.startsDay) {
+                  <div data-message-day class="py-2 text-center text-xs text-fb-text-secondary">
+                    @if (entry.occurredAt) {
+                      <time [attr.datetime]="entry.occurredAt">{{
+                        messageDayLabel(entry.occurredAt)
+                      }}</time>
+                    } @else {
+                      Datum nicht verfügbar
                     }
-                    @if (messageBody(entry); as body) {
-                      <span class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{
-                        body
-                      }}</span>
-                    }
-                    @for (imageUrl of entry.imageUrls ?? []; track imageUrl) {
-                      <a
-                        [href]="imageUrl"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="mt-2 block"
-                        aria-label="Nachrichtenbild öffnen"
-                        ><img
-                          [src]="imageUrl"
-                          alt="Bild in dieser Nachricht"
-                          loading="lazy"
-                          class="max-h-60 max-w-full rounded-lg object-contain"
-                      /></a>
-                    }
-                    <div
-                      class="mt-1 text-right text-xs"
-                      [class.text-fb-text-secondary]="entry.direction !== 'outbound'"
-                      [class.text-fb-on-accent]="entry.direction === 'outbound'"
+                  </div>
+                }
+                @if (kind === 'system') {
+                  <div class="my-1 flex w-full justify-center" [attr.data-message-row]="entry.id">
+                    <article
+                      [attr.data-message-kind]="kind"
+                      [attr.data-message-direction]="entry.direction"
+                      class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-[13px] font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
                     >
+                      @if (systemMessageIcon(entry); as icon) {
+                        <span aria-hidden="true">{{ icon }}</span>
+                      }
+                      @if (messageBody(entry); as body) {
+                        <span>{{ body }}</span>
+                      }
                       @if (entry.occurredAt) {
+                        <span aria-hidden="true" class="opacity-60">•</span>
                         <time
+                          class="shrink-0 text-xs tabular-nums"
                           [attr.datetime]="entry.occurredAt"
                           [attr.title]="entry.occurredAt | date: 'dd.MM.yyyy, HH:mm'"
                           >{{ entry.occurredAt | date: 'HH:mm' }} Uhr</time
                         >
-                      } @else {
-                        Uhrzeit nicht verfügbar
                       }
-                    </div>
-                  </article>
-                  @if (entry.direction === 'outbound') {
-                    @if (entry.isAutomated) {
-                      <span
-                        data-message-avatar
-                        data-automated-message-avatar
-                        class="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-fb-border bg-fb-well text-fb-text-secondary"
-                        role="img"
-                        aria-label="Automatisch von Flipbase gesendet"
-                        title="Automatisch von Flipbase gesendet"
-                      >
-                        <svg lucideBot class="size-5" aria-hidden="true"></svg>
-                      </span>
-                    } @else {
+                    </article>
+                  </div>
+                } @else {
+                  <div
+                    [class]="
+                      hasOfferActions
+                        ? 'flex w-full max-w-sm items-end gap-2'
+                        : 'flex w-fit max-w-[90%] items-end gap-2 sm:max-w-[78%]'
+                    "
+                    [attr.data-message-row]="entry.id"
+                    [class.ml-auto]="entry.direction === 'outbound'"
+                    [class.mx-auto]="entry.direction === 'unknown'"
+                  >
+                    @if (entry.direction === 'inbound') {
                       <app-product-thumbnail
                         data-message-avatar
-                        [src]="store.snapshot()?.profile?.imageUrl ?? null"
-                        [alt]="
-                          'Profilbild von ' +
-                          (store.snapshot()?.profile?.username ??
-                            store.selectedConnection()?.displayName ??
-                            'Deinem Konto')
-                        "
+                        [src]="conversation.imageUrl"
+                        [alt]="'Profilbild von ' + conversation.title"
                         size="avatar"
                       />
                     }
-                  }
-                </div>
-              }
-              @if (offerActionTile(entry); as tile) {
-                <app-vinted-chat-pending-bubble
-                  data-offer-action-tile
-                  [attr.data-offer-action]="tile.action"
-                  [attr.data-offer-action-state]="tile.state"
-                  [pending]="tile.pending"
-                  [statusLabel]="tile.statusLabel"
-                  [statusTone]="tile.statusTone"
-                >
-                  <p class="font-semibold">{{ tile.title }}</p>
-                  @if (tile.detail) {
-                    <p class="break-words [overflow-wrap:anywhere]">{{ tile.detail }}</p>
-                  }
-                </app-vinted-chat-pending-bubble>
-              }
-            } @empty {
-              @if (!store.error() && !store.loadingMessages()) {
-                <p class="text-[13px] text-fb-text-secondary">
-                  {{
-                    conversation.unread
-                      ? 'Noch keine Nachrichten für diesen ungelesenen Verlauf gespeichert.'
-                      : 'Noch keine Nachrichten für dieses Gespräch gespeichert.'
-                  }}
-                </p>
-              }
-            }
-            @for (queued of queuedMessages(); track queued.id) {
-              <app-vinted-chat-pending-bubble
-                [attr.data-queue-state]="queued.state"
-                [pending]="isQueuePending(queued)"
-                [statusLabel]="queueStatus(queued)"
-                [statusTone]="queueTone(queued)"
-              >
-                @if (queued.text) {
-                  <p class="whitespace-pre-wrap break-words">{{ queued.text }}</p>
-                }
-                @if (queued.attachment) {
-                  <p class="text-xs">Bild: {{ queued.attachment.name }}</p>
-                }
-                <p class="mt-1 text-right text-xs">
-                  <time
-                    [attr.datetime]="queued.createdAt"
-                    [attr.title]="queued.createdAt | date: 'dd.MM.yyyy, HH:mm'"
-                    >{{ queued.createdAt | date: 'HH:mm' }} Uhr</time
-                  >
-                </p>
-                @if (queued.attachment || canRetryMessage(queued)) {
-                  <div bubble-action class="flex shrink-0 gap-1">
-                    <app-button
-                      size="slim"
-                      [class.invisible]="!canRetryMessage(queued)"
-                      [icon]="retryIcon"
-                      [iconOnly]="true"
-                      [ariaLabel]="
-                        queued.state === 'outcome_unknown'
-                          ? 'Versand prüfen und wiederholen'
-                          : 'Nachricht erneut senden'
-                      "
-                      [title]="
-                        queued.state === 'outcome_unknown'
-                          ? 'Versand prüfen und wiederholen'
-                          : 'Nachricht erneut senden'
-                      "
-                      [loading]="retryingMessageId() === queued.id"
-                      [disabled]="
-                        !canRetryMessage(queued) ||
-                        messaging.busy() ||
-                        local.busy() ||
-                        retryingMessageId() !== null
-                      "
-                      (clicked)="retryMessage(queued)"
-                    />
-                    @if (queued.attachment) {
-                      <app-button
-                        size="slim"
-                        [class.invisible]="!canDismissImageSend(queued)"
-                        [icon]="dismissIcon"
-                        [iconOnly]="true"
-                        ariaLabel="Unklaren Versandeintrag ausblenden"
-                        title="Unklaren Versandeintrag ausblenden"
-                        [disabled]="!canDismissImageSend(queued) || retryingMessageId() !== null"
-                        (clicked)="dismissImageSend(queued)"
-                      />
+                    <article
+                      class="min-w-0 max-w-full rounded-2xl px-3 py-2 text-[13px]"
+                      [class.flex-1]="hasOfferActions"
+                      [attr.data-message-kind]="kind"
+                      [attr.data-message-direction]="entry.direction"
+                      [class.rounded-br-sm]="entry.direction === 'outbound'"
+                      [class.rounded-bl-sm]="entry.direction === 'inbound'"
+                      [class.bg-fb-brand-strong]="entry.direction === 'outbound'"
+                      [class.text-fb-on-accent]="entry.direction === 'outbound'"
+                      [class.bg-fb-well]="entry.direction !== 'outbound'"
+                      [class.text-fb-text-primary]="entry.direction !== 'outbound'"
+                    >
+                      @if (kind === 'offer') {
+                        @let prices = offerPrices(entry);
+                        <div class="flex flex-wrap items-center gap-1 text-[13px] font-semibold">
+                          <svg lucideTag class="size-3.5 shrink-0" aria-hidden="true"></svg>
+                          <span>{{ offerLabel(entry) }}</span>
+                          @if (prices.offered || prices.original) {
+                            <span class="inline-flex flex-wrap items-baseline gap-1">
+                              <span aria-hidden="true">·</span>
+                              @if (prices.original) {
+                                <span class="sr-only">Originalpreis</span>
+                                <del class="font-normal">{{ prices.original }}</del>
+                              }
+                              @if (prices.offered) {
+                                <span class="sr-only">Angebotspreis</span>
+                                <span>{{ prices.offered }}</span>
+                              }
+                            </span>
+                          }
+                          @if (offerStatusLabel(entry); as status) {
+                            <app-badge [tone]="offerStatusTone(entry)">{{ status }}</app-badge>
+                          }
+                        </div>
+                        @if (offerTitle(entry); as title) {
+                          <span class="block break-words [overflow-wrap:anywhere]">{{
+                            title
+                          }}</span>
+                        }
+                        @if (hasOfferActions || hasOfferReceipt(entry)) {
+                          <app-vinted-offer-actions
+                            [entry]="entry"
+                            [available]="canActOnOffer(entry)"
+                          />
+                        }
+                      }
+                      @if (messageBody(entry); as body) {
+                        <span class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{
+                          body
+                        }}</span>
+                      }
+                      @for (imageUrl of entry.imageUrls ?? []; track imageUrl) {
+                        <a
+                          [href]="imageUrl"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="mt-2 block"
+                          aria-label="Nachrichtenbild öffnen"
+                          ><img
+                            [src]="imageUrl"
+                            alt="Bild in dieser Nachricht"
+                            loading="lazy"
+                            class="max-h-60 max-w-full rounded-lg object-contain"
+                        /></a>
+                      }
+                      <div
+                        class="mt-1 text-right text-xs"
+                        [class.text-fb-text-secondary]="entry.direction !== 'outbound'"
+                        [class.text-fb-on-accent]="entry.direction === 'outbound'"
+                      >
+                        @if (entry.occurredAt) {
+                          <time
+                            [attr.datetime]="entry.occurredAt"
+                            [attr.title]="entry.occurredAt | date: 'dd.MM.yyyy, HH:mm'"
+                            >{{ entry.occurredAt | date: 'HH:mm' }} Uhr</time
+                          >
+                        } @else {
+                          Uhrzeit nicht verfügbar
+                        }
+                      </div>
+                    </article>
+                    @if (entry.direction === 'outbound') {
+                      @if (entry.isAutomated) {
+                        <span
+                          data-message-avatar
+                          data-automated-message-avatar
+                          class="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-fb-border bg-fb-well text-fb-text-secondary"
+                          role="img"
+                          aria-label="Automatisch von Flipbase gesendet"
+                          title="Automatisch von Flipbase gesendet"
+                        >
+                          <svg lucideBot class="size-5" aria-hidden="true"></svg>
+                        </span>
+                      } @else {
+                        <app-product-thumbnail
+                          data-message-avatar
+                          [src]="store.snapshot()?.profile?.imageUrl ?? null"
+                          [alt]="
+                            'Profilbild von ' +
+                            (store.snapshot()?.profile?.username ??
+                              store.selectedConnection()?.displayName ??
+                              'Deinem Konto')
+                          "
+                          size="avatar"
+                        />
+                      }
                     }
                   </div>
                 }
-              </app-vinted-chat-pending-bubble>
-            }
-            <div
-              data-conversation-sync
-              role="status"
-              class="py-2 text-center"
-              [attr.title]="
-                store.error() ||
-                conversationReadError() ||
-                (conversationCheckedAt() | date: 'dd.MM.yyyy, HH:mm')
-              "
-            >
-              @if (isRefreshingConversation() || store.loadingMessages()) {
-                <app-badge tone="caution">
-                  <app-loading-indicator size="sm" />
-                  Wird aktualisiert
-                </app-badge>
-              } @else if (store.error() || conversationReadError()) {
-                <app-badge tone="caution">Aktualisierung fehlgeschlagen</app-badge>
-              } @else if (conversationCheckedAt()) {
-                <app-badge tone="success">
-                  <span
-                    aria-hidden="true"
-                    class="mr-1 inline-block size-1.5 rounded-full bg-current"
-                  ></span>
-                  Synchronisiert
-                </app-badge>
-              } @else {
-                <app-badge tone="neutral">Gespeicherter Stand</app-badge>
+                @if (offerActionTile(entry); as tile) {
+                  <app-vinted-chat-pending-bubble
+                    data-offer-action-tile
+                    [attr.data-offer-action]="tile.action"
+                    [attr.data-offer-action-state]="tile.state"
+                    [pending]="tile.pending"
+                    [statusLabel]="tile.statusLabel"
+                    [statusTone]="tile.statusTone"
+                  >
+                    <p class="font-semibold">{{ tile.title }}</p>
+                    @if (tile.detail) {
+                      <p class="break-words [overflow-wrap:anywhere]">{{ tile.detail }}</p>
+                    }
+                  </app-vinted-chat-pending-bubble>
+                }
+              } @empty {
+                @if (!store.error() && !store.loadingMessages()) {
+                  <p class="text-[13px] text-fb-text-secondary">
+                    {{
+                      conversation.unread
+                        ? 'Noch keine Nachrichten für diesen ungelesenen Verlauf gespeichert.'
+                        : 'Noch keine Nachrichten für dieses Gespräch gespeichert.'
+                    }}
+                  </p>
+                }
               }
+              @for (queued of queuedMessages(); track queued.id) {
+                <app-vinted-chat-pending-bubble
+                  [attr.data-queue-state]="queued.state"
+                  [pending]="isQueuePending(queued)"
+                  [statusLabel]="queueStatus(queued)"
+                  [statusTone]="queueTone(queued)"
+                >
+                  @if (queued.text) {
+                    <p class="whitespace-pre-wrap break-words">{{ queued.text }}</p>
+                  }
+                  @if (queued.attachment) {
+                    <p class="text-xs">Bild: {{ queued.attachment.name }}</p>
+                  }
+                  <p class="mt-1 text-right text-xs">
+                    <time
+                      [attr.datetime]="queued.createdAt"
+                      [attr.title]="queued.createdAt | date: 'dd.MM.yyyy, HH:mm'"
+                      >{{ queued.createdAt | date: 'HH:mm' }} Uhr</time
+                    >
+                  </p>
+                  @if (queued.attachment || canRetryMessage(queued)) {
+                    <div bubble-action class="flex shrink-0 gap-1">
+                      <app-button
+                        size="slim"
+                        [class.invisible]="!canRetryMessage(queued)"
+                        [icon]="retryIcon"
+                        [iconOnly]="true"
+                        [ariaLabel]="
+                          queued.state === 'outcome_unknown'
+                            ? 'Versand prüfen und wiederholen'
+                            : 'Nachricht erneut senden'
+                        "
+                        [title]="
+                          queued.state === 'outcome_unknown'
+                            ? 'Versand prüfen und wiederholen'
+                            : 'Nachricht erneut senden'
+                        "
+                        [loading]="retryingMessageId() === queued.id"
+                        [disabled]="
+                          !canRetryMessage(queued) ||
+                          messaging.busy() ||
+                          local.busy() ||
+                          retryingMessageId() !== null
+                        "
+                        (clicked)="retryMessage(queued)"
+                      />
+                      @if (queued.attachment) {
+                        <app-button
+                          size="slim"
+                          [class.invisible]="!canDismissImageSend(queued)"
+                          [icon]="dismissIcon"
+                          [iconOnly]="true"
+                          ariaLabel="Unklaren Versandeintrag ausblenden"
+                          title="Unklaren Versandeintrag ausblenden"
+                          [disabled]="!canDismissImageSend(queued) || retryingMessageId() !== null"
+                          (clicked)="dismissImageSend(queued)"
+                        />
+                      }
+                    </div>
+                  }
+                </app-vinted-chat-pending-bubble>
+              }
+              <div
+                data-conversation-sync
+                role="status"
+                class="py-2 text-center"
+                [attr.title]="
+                  store.error() ||
+                  conversationReadError() ||
+                  (conversationCheckedAt() | date: 'dd.MM.yyyy, HH:mm')
+                "
+              >
+                @if (isRefreshingConversation() || store.loadingMessages()) {
+                  <app-badge tone="caution">
+                    <app-loading-indicator size="sm" />
+                    Wird aktualisiert
+                  </app-badge>
+                } @else if (store.error() || conversationReadError()) {
+                  <app-badge tone="caution">Aktualisierung fehlgeschlagen</app-badge>
+                } @else if (conversationCheckedAt()) {
+                  <app-badge tone="success">
+                    <span
+                      aria-hidden="true"
+                      class="mr-1 inline-block size-1.5 rounded-full bg-current"
+                    ></span>
+                    Synchronisiert
+                  </app-badge>
+                } @else {
+                  <app-badge tone="neutral">Gespeicherter Stand</app-badge>
+                }
+              </div>
             </div>
-          </div>
-        } @else {
-          <div class="flex flex-1 items-center justify-center p-4">
-            <p class="text-[13px] text-fb-text-secondary">Wähle ein Gespräch aus.</p>
-          </div>
-        }
-        <ng-container card-footer>
-          @if (
-            !isOpeningConversation() &&
-            store.canManage() &&
-            conversation() &&
-            (store.selectedConnection()?.executionMode === 'local' ||
-              store.selectedConnection()?.executionMode === 'cloud')
-          ) {
-            <form
-              data-message-composer
-              [formGroup]="composer"
-              (ngSubmit)="sendMessage()"
-              class="space-y-2"
-            >
-              @if (messaging.error() ?? composerError(); as error) {
-                <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
-              }
-              @if (attachmentPreview(); as preview) {
-                <div class="flex items-center gap-3">
-                  <img
-                    [src]="preview"
-                    alt="Bildvorschau vor dem Senden"
-                    class="h-20 w-20 rounded-lg object-contain"
+          } @else {
+            <div class="flex flex-1 items-center justify-center p-4">
+              <p class="text-[13px] text-fb-text-secondary">Wähle ein Gespräch aus.</p>
+            </div>
+          }
+          <ng-container card-footer>
+            @if (
+              !isOpeningConversation() &&
+              store.canManage() &&
+              conversation() &&
+              (store.selectedConnection()?.executionMode === 'local' ||
+                store.selectedConnection()?.executionMode === 'cloud')
+            ) {
+              <form
+                data-message-composer
+                [formGroup]="composer"
+                (ngSubmit)="sendMessage()"
+                class="space-y-2"
+              >
+                @if (messaging.error() ?? composerError(); as error) {
+                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                }
+                @if (attachmentPreview(); as preview) {
+                  <div class="flex items-center gap-3">
+                    <img
+                      [src]="preview"
+                      alt="Bildvorschau vor dem Senden"
+                      class="h-20 w-20 rounded-lg object-contain"
+                    />
+                    <span class="min-w-0 truncate text-xs text-fb-text-secondary">{{
+                      attachment()?.name
+                    }}</span>
+                    <app-button
+                      [icon]="removeIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Nachrichtenbild entfernen"
+                      variant="destructive"
+                      (clicked)="clearAttachment()"
+                    />
+                  </div>
+                }
+                <div class="flex items-end gap-2">
+                  <input
+                    #attachmentInput
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    class="hidden"
+                    aria-label="Nachrichtenbild auswählen"
+                    (change)="selectAttachment($event)"
                   />
-                  <span class="min-w-0 truncate text-xs text-fb-text-secondary">{{
-                    attachment()?.name
-                  }}</span>
                   <app-button
-                    [icon]="removeIcon"
+                    [icon]="imageIcon"
                     [iconOnly]="true"
-                    ariaLabel="Nachrichtenbild entfernen"
-                    variant="destructive"
-                    (clicked)="clearAttachment()"
+                    size="comfortable"
+                    shape="circle"
+                    variant="ghost"
+                    ariaLabel="Bild hinzufügen"
+                    title="Bild hinzufügen"
+                    [loading]="preparingAttachment()"
+                    [disabled]="messaging.busy() || preparingAttachment()"
+                    (clicked)="attachmentInput.click()"
+                  />
+                  <app-text-field
+                    class="min-w-0 flex-1"
+                    formControlName="text"
+                    label="Deine Nachricht"
+                    [labelHidden]="true"
+                    placeholder="Schreibe Deine Antwort …"
+                    [multiline]="1"
+                    appearance="message"
+                    [maxLength]="5000"
+                    [error]="
+                      composer.controls.text.hasError('maxlength')
+                        ? 'Die Nachricht darf höchstens 5.000 Zeichen enthalten.'
+                        : null
+                    "
+                  />
+                  <app-button
+                    type="submit"
+                    variant="primary"
+                    [icon]="sendIcon"
+                    [iconOnly]="true"
+                    size="comfortable"
+                    shape="circle"
+                    ariaLabel="Senden"
+                    title="Senden"
+                    [loading]="messaging.busy()"
+                    [disabled]="
+                      composer.invalid ||
+                      preparingAttachment() ||
+                      (!composer.controls.text.value.trim() && !attachment()) ||
+                      !messaging.canSend()
+                    "
                   />
                 </div>
-              }
-              <div class="flex items-end gap-2">
-                <input
-                  #attachmentInput
-                  type="file"
-                  accept="image/png,image/jpeg"
-                  class="hidden"
-                  aria-label="Nachrichtenbild auswählen"
-                  (change)="selectAttachment($event)"
-                />
-                <app-button
-                  [icon]="imageIcon"
-                  [iconOnly]="true"
-                  size="comfortable"
-                  shape="circle"
-                  variant="ghost"
-                  ariaLabel="Bild hinzufügen"
-                  title="Bild hinzufügen"
-                  [loading]="preparingAttachment()"
-                  [disabled]="messaging.busy() || preparingAttachment()"
-                  (clicked)="attachmentInput.click()"
-                />
-                <app-text-field
-                  class="min-w-0 flex-1"
-                  formControlName="text"
-                  label="Deine Nachricht"
-                  [labelHidden]="true"
-                  placeholder="Schreibe Deine Antwort …"
-                  [multiline]="1"
-                  appearance="message"
-                  [maxLength]="5000"
-                  [error]="
-                    composer.controls.text.hasError('maxlength')
-                      ? 'Die Nachricht darf höchstens 5.000 Zeichen enthalten.'
-                      : null
-                  "
-                />
-                <app-button
-                  type="submit"
-                  variant="primary"
-                  [icon]="sendIcon"
-                  [iconOnly]="true"
-                  size="comfortable"
-                  shape="circle"
-                  ariaLabel="Senden"
-                  title="Senden"
-                  [loading]="messaging.busy()"
-                  [disabled]="
-                    composer.invalid ||
-                    preparingAttachment() ||
-                    (!composer.controls.text.value.trim() && !attachment()) ||
-                    !messaging.canSend()
-                  "
-                />
-              </div>
-            </form>
-          }
-        </ng-container>
-      </app-card>
+              </form>
+            }
+          </ng-container>
+        </app-card>
+      }
     </section>
   </div>
 }
