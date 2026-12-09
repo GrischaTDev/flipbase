@@ -679,7 +679,7 @@ language sql stable security invoker set search_path='' as $$
     case when j.state in ('claimed','writing') then 'running' else j.state end,
     'listing:'||coalesce(j.snapshot->>'relistExternalId',j.external_id,'draft:'||j.draft_id::text),true
     from public.marketplace_listing_jobs j where j.execution_mode='cloud' and j.state in ('queued','paused','claimed','writing','outcome_unknown')
-  union all select case when e.state='sent' then 'favorite_offer' else 'favorite_message' end,e.id::text,e.workspace_id,e.connection_id,e.queue_order,e.event_at,false,
+  union all select case when e.state='sent' then 'favorite_offer' else 'favorite_message' end,e.id::text,e.workspace_id,e.connection_id,e.queue_order,e.event_at,e.origin='manual',
     case when e.state='sent' then case when e.offer_state='pending' then 'queued' when e.offer_state in ('claimed','sending') then 'running' else e.offer_state end
       when e.state in ('claimed','sending') then 'running' else e.state end,'favorite:'||e.id::text,true
     from public.marketplace_favorite_message_events e where e.execution_mode='cloud' and (e.state in ('queued','claimed','sending','outcome_unknown') or (e.state='sent' and e.offer_state in ('pending','claimed','sending','outcome_unknown')));
@@ -704,12 +704,14 @@ begin
   when 'listing' then return exists(select 1 from public.marketplace_listing_jobs j where id=p_job_id::bigint and execution_mode='cloud' and state='queued' and public.marketplace_listing_job_valid(j)
     and public.marketplace_cloud_write_available(workspace_id,connection_id) and ((j.snapshot ? 'relistExternalId' and j.relist_publish_at is null)
       or public.marketplace_listing_job_timing(coalesce(j.relist_publish_at,j.scheduled_at),j.late_policy,clock_timestamp())='due'));
-  when 'favorite_message','favorite_offer' then return exists(select 1 from public.marketplace_favorite_message_events e join public.marketplace_favorite_message_settings settings using(workspace_id,connection_id)
-    join public.marketplace_sync_schedules schedule using(workspace_id,connection_id)
-    where e.id=p_job_id::uuid and e.execution_mode='cloud' and settings.execution_mode='cloud' and settings.enabled and schedule.enabled and schedule.paused_reason is null
-      and (schedule.retry_after is null or schedule.retry_after<=clock_timestamp()) and e.setting_version=settings.version and e.external_account_id=settings.external_account_id and e.cloud_authorization_version=settings.cloud_authorization_version
-      and public.marketplace_cloud_write_available(e.workspace_id,e.connection_id) and public.marketplace_cloud_favorite_settings_valid(e.workspace_id,e.connection_id)
-      and ((p_kind='favorite_offer' and e.state='sent' and e.offer_state='pending') or (p_kind='favorite_message' and e.state='queued' and e.event_at+make_interval(mins=>(settings.config->>'delayMinutes')::integer)<=clock_timestamp())));
+  -- Manuelle Aufträge aus dem Chat-Entwurf warten weder auf die Automatik-Verzögerung noch auf den Abgleichsplan.
+  when 'favorite_message','favorite_offer' then return exists(select 1 from public.marketplace_favorite_message_events e left join public.marketplace_favorite_message_settings settings using(workspace_id,connection_id)
+    left join public.marketplace_sync_schedules schedule using(workspace_id,connection_id)
+    where e.id=p_job_id::uuid and e.execution_mode='cloud'
+      and (e.origin='manual' or (schedule.enabled and schedule.paused_reason is null and (schedule.retry_after is null or schedule.retry_after<=clock_timestamp())))
+      and public.marketplace_cloud_write_available(e.workspace_id,e.connection_id) and public.marketplace_cloud_favorite_event_authorized(e)
+      and ((p_kind='favorite_offer' and e.state='sent' and e.offer_state='pending') or (p_kind='favorite_message' and e.state='queued'
+        and (e.origin='manual' or e.event_at+make_interval(mins=>(settings.config->>'delayMinutes')::integer)<=clock_timestamp()))));
   else return false;
   end case;
 end;
