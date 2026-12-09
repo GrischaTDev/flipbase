@@ -603,15 +603,15 @@ describe('HeaderComponent', () => {
     expect(row?.querySelector('img')?.getAttribute('src')).toBe(url);
     expect(row?.querySelector('img[alt="Vinted"]')).toBeNull();
   });
-  it('bietet für eine genaue Favoritenmeldung ohne Chat den geprüften Vinted-Link an', async () => {
-    const url = 'https://www.vinted.de/items/42/want_it/new?offering_id=73';
+  it('öffnet eine genaue Favoritenmeldung ohne Chat im Flipbase-Entwurf statt auf vinted.de', async () => {
+    const link =
+      '/marketplaces/vinted/messages?connectionId=account-a&favoriteId=a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7';
     const fixture = await renderHeader(
       [
         {
           ...favoriteNotification,
           id: 'marketplace:native:a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
-          link: undefined,
-          vintedFavoriteChatUrl: url,
+          link,
         },
       ],
       1,
@@ -621,11 +621,12 @@ describe('HeaderComponent', () => {
       .querySelector<HTMLButtonElement>('button[aria-controls="header-notification-menu"]')!
       .click();
     fixture.detectChanges();
-    const link = element.querySelector<HTMLAnchorElement>(
-      '#header-notification-menu a[href^="https://www.vinted.de/"]',
+    const row = element.querySelector<HTMLAnchorElement>(
+      '#header-notification-menu a[href^="/marketplaces/vinted/messages"]',
     );
-    expect(link?.getAttribute('href')).toBe(url);
-    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(row?.getAttribute('href')).toBe(link);
+    expect(row?.getAttribute('target')).toBeNull();
+    expect(element.querySelector('#header-notification-menu a[href*="vinted.de"]')).toBeNull();
   });
   it('entfernt gesperrte Favoriten aus der Glocke und lässt allgemeine Meldungen sichtbar', async () => {
     const fixture = await renderHeader([favoriteNotification], 1);

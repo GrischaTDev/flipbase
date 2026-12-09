@@ -213,7 +213,7 @@ begin
         'offerState', case when event.offer_state = 'sending' and event.lease_expires_at <= now() then 'outcome_unknown' else event.offer_state end,
         'offerPriceCents', event.offer_price_cents, 'offerErrorCode', event.offer_error_code
       ) order by event.event_at desc, event.id desc), '[]'::jsonb) into v_events
-        from (select * from public.marketplace_favorite_message_events where workspace_id = p_workspace_id order by event_at desc, id desc limit 30) event
+        from (select * from public.marketplace_favorite_message_events where workspace_id = p_workspace_id and origin = 'automation' order by event_at desc, id desc limit 30) event
         join public.marketplace_connections connection on (connection.workspace_id, connection.id) = (event.workspace_id, event.connection_id);
     end if;
   elsif p_automation = 'negotiation' then

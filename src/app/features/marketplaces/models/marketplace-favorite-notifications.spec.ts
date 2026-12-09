@@ -103,9 +103,8 @@ describe('Gespeicherte Favoritenmeldungen', () => {
     expect(inbox.link).toBe(
       '/marketplaces/vinted/messages?connectionId=account-a&conversationId=c43bc2e8-f2d5-4f2d-97d7-e0c82166d3a8',
     );
-    expect(inbox.vintedFavoriteChatUrl).toBeUndefined();
   });
-  it('leitet einen belegten Favoriten ohne importierten Chat an die native Vinted-Ansicht', () => {
+  it('öffnet einen belegten Favoriten ohne importierten Chat als Entwurf in Flipbase', () => {
     const inbox = favoriteNotificationToInbox(
       parseFavoriteNotificationFeed(
         {
@@ -122,10 +121,10 @@ describe('Gespeicherte Favoritenmeldungen', () => {
         'workspace-a',
       ).items[0],
     );
-    expect(inbox.link).toBeUndefined();
-    expect(inbox.vintedFavoriteChatUrl).toBe(
-      'https://www.vinted.de/items/42/want_it/new?offering_id=73',
+    expect(inbox.link).toBe(
+      '/marketplaces/vinted/messages?connectionId=account-a&favoriteId=a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
     );
+    expect(JSON.stringify(inbox)).not.toContain('vinted.de');
   });
   it('springt bei ungültigen Favoritendetails nicht zu fremden Links', () => {
     const inbox = favoriteNotificationToInbox(
@@ -149,7 +148,6 @@ describe('Gespeicherte Favoritenmeldungen', () => {
       ).items[0],
     );
     expect(inbox.link).toBe('/marketplaces/vinted/listings/account-a/listing-a');
-    expect(inbox.vintedFavoriteChatUrl).toBeUndefined();
   });
   it('prüft Kontozuordnung und Einstellungsfassung', () => {
     const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };

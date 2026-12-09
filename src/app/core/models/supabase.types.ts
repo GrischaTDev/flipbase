@@ -4609,6 +4609,7 @@ export type Database = {
           external_message_id: string | null
           external_offer_id: string | null
           external_transaction_id: string | null
+          grant_generation: number | null
           id: string
           item_id: string
           lease_expires_at: string | null
@@ -4618,7 +4619,10 @@ export type Database = {
           offer_error_code: string | null
           offer_price_cents: number | null
           offer_state: string
+          origin: string
           queue_order: number
+          request_id: string | null
+          requested_by: string | null
           setting_version: number
           state: string
           title: string
@@ -4644,6 +4648,7 @@ export type Database = {
           external_message_id?: string | null
           external_offer_id?: string | null
           external_transaction_id?: string | null
+          grant_generation?: number | null
           id?: string
           item_id: string
           lease_expires_at?: string | null
@@ -4653,7 +4658,10 @@ export type Database = {
           offer_error_code?: string | null
           offer_price_cents?: number | null
           offer_state?: string
+          origin?: string
           queue_order?: number
+          request_id?: string | null
+          requested_by?: string | null
           setting_version: number
           state?: string
           title: string
@@ -4679,6 +4687,7 @@ export type Database = {
           external_message_id?: string | null
           external_offer_id?: string | null
           external_transaction_id?: string | null
+          grant_generation?: number | null
           id?: string
           item_id?: string
           lease_expires_at?: string | null
@@ -4688,7 +4697,10 @@ export type Database = {
           offer_error_code?: string | null
           offer_price_cents?: number | null
           offer_state?: string
+          origin?: string
           queue_order?: number
+          request_id?: string | null
+          requested_by?: string | null
           setting_version?: number
           state?: string
           title?: string
@@ -13376,6 +13388,18 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_cloud_favorite_event_authorized: {
+        Args: {
+          p_event: Database["public"]["Tables"]["marketplace_favorite_message_events"]["Row"]
+        }
+        Returns: boolean
+      }
+      marketplace_cloud_favorite_event_user: {
+        Args: {
+          p_event: Database["public"]["Tables"]["marketplace_favorite_message_events"]["Row"]
+        }
+        Returns: string
+      }
       marketplace_cloud_favorite_finish: {
         Args: {
           p_claim_token: string
@@ -14000,6 +14024,14 @@ export type Database = {
             }
             Returns: Json
           }
+      marketplace_local_favorite_event_authorized: {
+        Args: {
+          p_event: Database["public"]["Tables"]["marketplace_favorite_message_events"]["Row"]
+          p_grant: Database["public"]["Tables"]["marketplace_local_extension_grants"]["Row"]
+          p_settings: Database["public"]["Tables"]["marketplace_favorite_message_settings"]["Row"]
+        }
+        Returns: boolean
+      }
       marketplace_local_favorite_finish: {
         Args: {
           p_claim_token: string
@@ -14490,6 +14522,10 @@ export type Database = {
       }
       marketplace_read_action_overview: {
         Args: { p_connection_id: string; p_workspace_id: string }
+        Returns: Json
+      }
+      marketplace_read_favorite_chat_draft: {
+        Args: { p_notification_id: string; p_workspace_id: string }
         Returns: Json
       }
       marketplace_read_favorite_messages: {
@@ -15013,6 +15049,16 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: undefined
+      }
+      marketplace_start_favorite_chat: {
+        Args: {
+          p_notification_id: string
+          p_offer_price_cents?: number
+          p_request_id: string
+          p_text: string
+          p_workspace_id: string
+        }
+        Returns: Json
       }
       marketplace_sync_authorization_valid: {
         Args: { p_user_id: string; p_workspace_id: string }

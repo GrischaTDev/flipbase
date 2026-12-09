@@ -200,7 +200,7 @@ begin
         join public.marketplace_account_entries conversation on conversation.id = e.parent_id
           and conversation.workspace_id = e.workspace_id and conversation.connection_id = e.connection_id and conversation.kind = 'conversation'
         join public.marketplace_connections connection on connection.workspace_id=f.workspace_id and connection.id=f.connection_id
-        where f.workspace_id = e.workspace_id and f.connection_id = e.connection_id and f.state = 'sent'
+        where f.workspace_id = e.workspace_id and f.connection_id = e.connection_id and f.state = 'sent' and f.origin = 'automation'
           and (f.external_account_id is null or f.external_account_id=connection.external_account_id)
           and (
             (f.external_message_id=e.external_id and coalesce(e.body->>'messageType','') not in ('offer_message','offer_request_message'))

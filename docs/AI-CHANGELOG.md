@@ -1,5 +1,18 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Chat-Entwurf und Angebot zu Vinted-Favoriten
+
+Ein Klick auf eine Favoritenmeldung ohne bestehendes Gespräch öffnete bisher
+vinted.de; auf dem Handy startete dadurch die Vinted-App. Die Meldung öffnet jetzt
+einen Chat-Entwurf in Flipbase. Auf Vinted entsteht erst mit der ersten Nachricht
+oder mit „Angebot senden“ ein Gespräch. Das Angebot muss mindestens die Hälfte
+und weniger als den vollen Artikelpreis betragen und folgt nach der Nachricht.
+
+Der Versand nutzt die vorhandenen Favoritenaufträge mit der Herkunft „manuell“.
+Er folgt der Nachrichtenfreigabe der anfragenden Person, nicht der Automatik.
+Automatik-Verlauf, Einstellungsänderungen und das Bot-Kennzeichen im Chat
+betreffen nur automatische Aufträge.
+
 ## 2026-12-09 - Juna - Beta-Sperren aufheben und verbliebene Sperren markieren
 
 Ein Beta-Tester konnte auf einem Xiaomi-Handy Push nicht einschalten. Ursache war

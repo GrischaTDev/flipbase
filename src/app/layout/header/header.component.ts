@@ -55,7 +55,6 @@ import { AccountCreditUsageService } from '../../features/subscriptions/account-
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/services/marketplace-feedback-notification.store';
 import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/services/marketplace-favorite-notification.store';
-import { safeVintedFavoriteChatUrl } from '../../features/marketplaces/models/marketplace-favorite-notifications';
 import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/services/marketplace-message-notification.store';
 import { VintedActionOverviewMenuComponent } from '../../features/marketplaces/components/vinted-action-overview-menu/vinted-action-overview-menu.component';
 
@@ -86,7 +85,6 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
   },
 })
 export class HeaderComponent {
-  readonly vintedFavoriteChatUrl = safeVintedFavoriteChatUrl;
   readonly isSidebarOpen = input<boolean>(false);
   readonly workspaceActionsBlocked = input<boolean>(false);
   readonly auth = inject(AuthService);
@@ -280,7 +278,7 @@ export class HeaderComponent {
       this.isNotificationDropdownOpen.set(false);
     }
 
-    if (!notif.link && !this.vintedFavoriteChatUrl(notif)) {
+    if (!notif.link) {
       await this.dialog.zeigeHinweis(notif.title, notif.details || notif.message);
     }
   }
