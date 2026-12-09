@@ -1,5 +1,15 @@
 import { createServer } from 'node:http';
 
+function isBillingStatusRequest(body: Buffer): boolean {
+  if (body.length > 2048) return false;
+  try {
+    const action = (JSON.parse(body.toString('utf8')) as { action?: unknown } | null)?.action;
+    return action === 'account_status' || action === 'credit_status' || action === 'status';
+  } catch {
+    return false;
+  }
+}
+
 export function createPushGateway(options: {
   commit: string;
   upstream?: string;
@@ -8,6 +18,11 @@ export function createPushGateway(options: {
 }) {
   const upstream = options.upstream ?? 'http://push-functions:9000';
   const general = {
+    windows: new Map<string, { count: number; until: number }>(),
+    count: 0,
+    until: 0,
+  };
+  const billingStatusRequests = {
     windows: new Map<string, { count: number; until: number }>(),
     count: 0,
     until: 0,
@@ -119,6 +134,14 @@ export function createPushGateway(options: {
         }
         chunks.push(buffer);
       }
+      const body = Buffer.concat(chunks, bytes);
+      // Die Abo-Seite lädt mehrere Statusabfragen vor und nach dem Checkout.
+      const billingStatus =
+        name === 'cloud-billing' &&
+        request.method === 'POST' &&
+        /^Bearer \S+$/i.test(request.headers.authorization ?? '') &&
+        request.headers['stripe-signature'] === undefined &&
+        isBillingStatusRequest(body);
       // Caddy setzt diesen Header neu. Der Socket ist nur im privaten Supabasenetz erreichbar.
       const forwarded = request.headers['x-forwarded-for'];
       const client =
@@ -129,8 +152,8 @@ export function createPushGateway(options: {
         request.method !== 'OPTIONS' &&
         !admit(
           client,
-          cancellation ? cancellations : general,
-          cancellation ? 5 : (options.perIp ?? (aiConnection ? 60 : 10)),
+          cancellation ? cancellations : billingStatus ? billingStatusRequests : general,
+          cancellation ? 5 : (options.perIp ?? (aiConnection ? 60 : billingStatus ? 30 : 10)),
           cancellation ? 30 : (options.global ?? 120),
         )
       ) {
@@ -171,7 +194,7 @@ export function createPushGateway(options: {
       const result = await fetch(`${upstream}/${name}`, {
         method: request.method,
         headers,
-        body: request.method === 'POST' ? Buffer.concat(chunks) : undefined,
+        body: request.method === 'POST' ? body : undefined,
         signal: AbortSignal.timeout(aiConnection ? 20000 : 10000),
         redirect: name === 'cloud-billing/portal' ? 'manual' : 'error',
       });
