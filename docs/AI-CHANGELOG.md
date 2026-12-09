@@ -1,5 +1,25 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Wiederholten Checkout nach Statusabfragen absichern
+
+Im Live-Browser öffnete der erste Credit-Checkout. Der zweite erhielt HTTP 429,
+weil mehrere Statusabfragen der Abo-Seite das gemeinsame Anfragelimit
+verbrauchten. Die drei lesenden Abrechnungsaktionen verwenden jetzt ein
+eigenes Limit. Käufe, Stripe-Ereignisse und Kündigungen behalten ihre
+bisherige Begrenzung. Der Gateway-Test bildet die Reihenfolge aus dem Browser
+ab und prüft, dass Statusabfragen und Käufe weiter begrenzt werden.
+
+## 2026-12-09 - Juna - Credit-Kasse mit Kundenrolle live geprüft
+
+Im veröffentlichten Flipbase zeigte ein temporäres Konto ohne Betreiberrechte
+und ohne Abo unter Einstellungen → Abonnement alle drei Einmalpakete.
+Die einzelnen Käufe öffneten Stripe Checkout mit 500 Credits für 9,90 €,
+1.200 für 19,90 € und 3.000 für 39,90 €. Ein Versuch mit mehreren unmittelbar
+aufeinanderfolgenden Checkouts erreichte beim zweiten Aufruf zunächst keine
+Weiterleitung. Die Einzelprüfungen zeigten alle drei Beträge, und Stripe
+bestätigte den Status „unpaid“. Die Prüfsitzungen wurden geschlossen und
+die temporären Konten samt Arbeitsbereichen entfernt.
+
 ## 2026-12-09 - Juna - Bestätigte Vinted-Aufträge anzeigen und Aktionsverlauf leeren
 
 Die Aktionsübersicht entfernte bestätigte Inserate nach dem Erfolgstoast

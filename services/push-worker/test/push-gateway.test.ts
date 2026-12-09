@@ -107,3 +107,53 @@ test('Gateway begrenzt unbekannte Widerrufe pro IP und global; nur feste Routen'
     ]);
   }
 });
+
+test('Statusabfragen im Abo-Bereich lassen zwei aufeinanderfolgende Checkouts zu', async () => {
+  const backend = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+  });
+  await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const address = backend.address();
+  assert.ok(address && typeof address !== 'string');
+  const gateway = createPushGateway({
+    commit: 'a'.repeat(40),
+    upstream: `http://127.0.0.1:${address.port}`,
+  });
+  await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+  const gatewayAddress = gateway.address();
+  assert.ok(gatewayAddress && typeof gatewayAddress !== 'string');
+  const url = `http://127.0.0.1:${gatewayAddress.port}/functions/v1/cloud-billing`;
+  const send = (action: string, headers: Record<string, string> = {}) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ action }),
+    });
+
+  try {
+    for (let visit = 0; visit < 3; visit++) {
+      for (const action of ['account_status', 'credit_status', 'status']) {
+        assert.equal((await send(action)).status, 200);
+      }
+      if (visit > 0) assert.equal((await send('credit_checkout')).status, 200);
+    }
+
+    for (let checkout = 0; checkout < 8; checkout++) {
+      assert.equal((await send('credit_checkout')).status, 200);
+    }
+    assert.equal((await send('credit_checkout')).status, 429);
+    assert.equal((await send('credit_status', { 'Stripe-Signature': 'fixture' })).status, 429);
+    assert.equal((await send('credit_status')).status, 200);
+    for (let read = 0; read < 20; read++) {
+      assert.equal((await send('credit_status')).status, 200);
+    }
+    assert.equal((await send('credit_status')).status, 429);
+  } finally {
+    gateway.closeAllConnections();
+    backend.closeAllConnections();
+    await Promise.all([
+      new Promise((resolve) => gateway.close(resolve)),
+      new Promise((resolve) => backend.close(resolve)),
+    ]);
+  }
+});
