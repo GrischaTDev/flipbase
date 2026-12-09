@@ -160,6 +160,20 @@ beforeAll(async () => {
       './number-input.component.scss',
       resourcePath('src/app/shared/components/number-input/number-input.component.scss'),
     ],
+    [
+      './locked-feature-badge.component.html',
+      resourcePath(
+        'src/app/shared/components/locked-feature-badge/locked-feature-badge.component.html',
+      ),
+    ],
+    [
+      './badge.component.html',
+      resourcePath('src/app/shared/components/badge/badge.component.html'),
+    ],
+    [
+      './badge.component.scss',
+      resourcePath('src/app/shared/components/badge/badge.component.scss'),
+    ],
   ]);
   await ɵresolveComponentResources(async (url) => {
     const resource = resources.get(url);

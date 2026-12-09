@@ -501,7 +501,7 @@ begin
     if account_id is not null and not exists(select 1 from public.ai_connection_accounts a join public.marketplace_connections c on c.id=a.connection_id
       where a.ai_connection_id=(ctx->>'id')::uuid and a.connection_id=account_id and c.workspace_id=ws and c.marketplace='vinted') then raise insufficient_privilege; end if;
     if p_action='set_vinted_price' then
-      if account_id is null or not public.is_platform_operator() or not public.marketplace_can_manage_cloud(ws)
+      if account_id is null or not public.marketplace_can_manage_cloud(ws)
         or not exists(select 1 from public.marketplace_connections where id=account_id and workspace_id=ws and marketplace='vinted' and execution_mode='cloud' and status='connected')
         or not exists(select 1 from public.marketplace_account_entries where workspace_id=ws and connection_id=account_id and id=(p_input->>'entry_id')::uuid and kind='publication')
         or jsonb_typeof(p_input->'expected_price_cents') is distinct from 'number' or jsonb_typeof(p_input->'price_cents') is distinct from 'number'
@@ -559,7 +559,7 @@ begin
           from public.marketplace_account_sync_sources src
           where src.workspace_id=ws and src.connection_id=account_id
         ), '[]'::jsonb),
-        'operations', case when public.is_platform_operator() and public.marketplace_can_manage_cloud(ws) then coalesce((
+        'operations', case when public.marketplace_can_manage_cloud(ws) then coalesce((
           select jsonb_agg(to_jsonb(op) order by op.created_at desc, op.id desc)
           from (
             select o.id, o.kind, o.state, o.stage, o.error_code, o.authorization_kind,

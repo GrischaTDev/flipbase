@@ -293,8 +293,20 @@ describe('Kompakte Vinted-Konten', () => {
       .componentInstance as AccountManagementStub;
     expect(management.openRegistration).toHaveBeenCalledOnce();
     expect(management.openDialog).not.toHaveBeenCalled();
+    expect(element.querySelector('app-locked-feature-badge')?.textContent).toContain('Nur Admin');
 
     fixture.destroy();
+    operator.set(false);
+    const locked = await render();
+    const lockedRegistration = [...locked.element.querySelectorAll('app-button button')].find(
+      (button) => button.textContent?.includes('Neues Konto registrieren'),
+    ) as HTMLButtonElement | undefined;
+    expect(lockedRegistration?.disabled).toBe(true);
+    expect(locked.element.querySelector('app-locked-feature-badge')?.textContent).toContain(
+      'Noch gesperrt',
+    );
+
+    locked.fixture.destroy();
     cloud.canSetup.set(false);
     readCapacity.mockResolvedValue({ used: 0, free: 0 });
     const withoutCloud = await render();

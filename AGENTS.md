@@ -392,6 +392,11 @@ Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/i18n/`,
 
 ## Styling
 
+- Für Nutzer noch gesperrte Funktionen nicht still ausblenden. Die Aktion bleibt
+  sichtbar, ist für Nutzer deaktiviert und trägt `app-locked-feature-badge`
+  („Noch gesperrt“, für Admins „Nur Admin“). So bleibt jede Sperre auch für Admins
+  sichtbar. Reine Admin-Bereiche wie die Plattformverwaltung sind davon ausgenommen.
+
 - Keine ungefragten Info-, Warn- oder Erklärtexte in der Oberfläche ergänzen.
   Funktionen sollen durch klare Beschriftungen und ihre Bedienung verständlich sein.
   Hilfetexte nur auf ausdrücklichen Nutzerauftrag; redundante Erklärungen zu
