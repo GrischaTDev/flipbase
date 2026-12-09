@@ -12,9 +12,11 @@
       Vinted-Konten
     </h1>
     <div class="flex items-center gap-1 @xl:gap-2">
-      @if (cloud.canSetup() && operator()) {
+      @if (cloud.canSetup()) {
+        <app-locked-feature-badge [admin]="operator()" />
         <app-button
           [disabled]="
+            !operator() ||
             !accounts.canManage() ||
             accounts.loading() ||
             accounts.busy() ||

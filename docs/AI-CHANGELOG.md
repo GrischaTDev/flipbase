@@ -13,6 +13,21 @@ Er folgt der Nachrichtenfreigabe der anfragenden Person, nicht der Automatik.
 Automatik-Verlauf, Einstellungsänderungen und das Bot-Kennzeichen im Chat
 betreffen nur automatische Aufträge.
 
+## 2026-12-09 - Juna - Beta-Sperren aufheben und verbliebene Sperren markieren
+
+Ein Beta-Tester konnte auf einem Xiaomi-Handy Push nicht einschalten. Ursache war
+kein Gerätefehler: Push war serverseitig nur für ein Pilotkonto freigegeben. Auf
+dem Server gilt jetzt `WEB_PUSH_ALLOW_ALL=true`; Push-Funktionen und Worker
+wurden mit der gespeicherten Freigabe neu erzeugt (`/healthz`: `scope: global`).
+Die Labelbibliothek ließ sich noch nicht für Leser freischalten, weil kein Label
+veröffentlicht ist.
+
+KI-Verbindungen dürfen Vinted-Preise jetzt für alle Konten mit gebuchtem
+Cloud-Abo ändern und sehen deren Abrufläufe, nicht mehr nur Betreiber. Gesperrt
+bleiben die Barcode-KI-Suche (Tokenkosten) und die Vinted-Registrierung über die
+Cloud (funktioniert noch nicht). Beide Aktionen sind für Nutzer sichtbar, aber
+deaktiviert und als „Noch gesperrt“ markiert; Admins sehen „Nur Admin“.
+
 ## 2026-12-09 - Juna - Beta-Credits und Credit-Pakete
 
 Sunburst 2.5 rendert Hintergrundwechsel auf „Hoch“. Die beiden automatischen
