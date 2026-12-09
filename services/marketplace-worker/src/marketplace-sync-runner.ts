@@ -35,6 +35,7 @@ interface SyncBroker {
 
 interface ImportWriter {
   favoriteSettingsActive?(scope: BrowserSessionScope, sessionId: string): Promise<boolean>;
+  favoriteNotificationReadEnabled?(scope: BrowserSessionScope, sessionId: string): Promise<boolean>;
   freshSellingTreeAccountId?(scope: BrowserSessionScope, sessionId: string): Promise<string | null>;
   publicationVersions?(
     scope: BrowserSessionScope,
@@ -186,10 +187,14 @@ export class MarketplaceSyncRunner {
         }
       });
       if (!snapshot) throw new Error('Vinted-Datenabruf fehlgeschlagen');
-      if (
+      const favoriteAutomationActive =
         !snapshot.accountBan?.banned &&
-        (await this.imports.favoriteSettingsActive?.(scope, currentSessionId))
-      ) {
+        (await this.imports.favoriteSettingsActive?.(scope, currentSessionId));
+      const favoriteNotificationReadEnabled =
+        !snapshot.accountBan?.banned &&
+        !favoriteAutomationActive &&
+        (await this.imports.favoriteNotificationReadEnabled?.(scope, currentSessionId));
+      if (favoriteAutomationActive || favoriteNotificationReadEnabled) {
         const favoriteRead = await this.broker.run(scope, currentSessionId, async (browser) => {
           try {
             if (!browser.readFavoriteEvents) throw new VintedImportRequestError('invalid_response');
@@ -208,8 +213,10 @@ export class MarketplaceSyncRunner {
             };
           }
         });
-        if (favoriteRead.failure) favoriteReadFailure = favoriteRead.failure;
-        else snapshot.favoriteEvents = favoriteRead.events;
+        if (favoriteRead.failure) {
+          if (favoriteAutomationActive) favoriteReadFailure = favoriteRead.failure;
+        } else if (favoriteAutomationActive) snapshot.favoriteEvents = favoriteRead.events;
+        else snapshot.nativeFavoriteEvents = favoriteRead.events;
       }
       if (!snapshot.accountBan?.banned)
         await this.refreshListingCatalog(scope, currentSessionId, snapshot.identity.id);

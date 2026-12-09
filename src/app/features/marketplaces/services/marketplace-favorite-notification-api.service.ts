@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
+  favoriteListingImageUrl,
   parseFavoriteNotificationFeed,
   parseFavoriteNotificationSettings,
 } from '../models/marketplace-favorite-notifications';
@@ -40,7 +41,7 @@ function response(result: { data: unknown; error: { code?: string } | null }): u
 export class MarketplaceFavoriteNotificationApiService {
   private readonly client = inject(SupabaseService).client;
   async read(workspaceId: string): Promise<FavoriteNotificationFeed> {
-    return parseFavoriteNotificationFeed(
+    const feed = parseFavoriteNotificationFeed(
       response(
         await this.client.rpc('marketplace_read_favorite_notifications', {
           p_workspace_id: workspaceId,
@@ -48,6 +49,45 @@ export class MarketplaceFavoriteNotificationApiService {
       ),
       workspaceId,
     );
+    return this.addListingThumbnails(feed);
+  }
+  private async addListingThumbnails(
+    feed: FavoriteNotificationFeed,
+  ): Promise<FavoriteNotificationFeed> {
+    const entryIds = [
+      ...new Set(
+        feed.items.flatMap(({ listings }) =>
+          listings.length === 1 && !listings[0].imageUrl ? [listings[0].entryId] : [],
+        ),
+      ),
+    ];
+    if (!entryIds.length) return feed;
+    try {
+      const { data, error } = await this.client
+        .from('marketplace_account_entries')
+        .select('id,connection_id,image_url:body->>imageUrl')
+        .eq('workspace_id', feed.workspaceId)
+        .eq('kind', 'publication')
+        .in('id', entryIds);
+      if (error || !data?.length) return feed;
+      const images = new Map(
+        data.flatMap(({ id, connection_id, image_url }) => {
+          const imageUrl = favoriteListingImageUrl(image_url);
+          return imageUrl ? [[JSON.stringify([connection_id, id]), imageUrl] as const] : [];
+        }),
+      );
+      return {
+        ...feed,
+        items: feed.items.map((item) => {
+          if (item.listings.length !== 1 || item.listings[0].imageUrl) return item;
+          const listing = item.listings[0];
+          const imageUrl = images.get(JSON.stringify([item.connectionId, listing.entryId]));
+          return imageUrl ? { ...item, listings: [{ ...listing, imageUrl }] } : item;
+        }),
+      };
+    } catch {
+      return feed;
+    }
   }
   async mark(workspaceId: string, notificationId: string | null, clear: boolean): Promise<void> {
     const result = response(

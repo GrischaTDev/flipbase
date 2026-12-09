@@ -122,11 +122,24 @@ export class SupabaseVintedImportWriter {
   }
 
   async favoriteSettingsActive(scope: BrowserSessionScope, sessionId: string): Promise<boolean> {
+    return this.readFavoriteSetting(scope, sessionId, 'marketplace_cloud_favorite_settings_valid');
+  }
+  async favoriteNotificationReadEnabled(
+    scope: BrowserSessionScope,
+    sessionId: string,
+  ): Promise<boolean> {
+    return this.readFavoriteSetting(scope, sessionId, 'marketplace_native_favorites_read_enabled');
+  }
+  private async readFavoriteSetting(
+    scope: BrowserSessionScope,
+    sessionId: string,
+    functionName:
+      'marketplace_cloud_favorite_settings_valid' | 'marketplace_native_favorites_read_enabled',
+  ): Promise<boolean> {
     await this.assertActive(scope, sessionId);
-    const result: unknown = await this.json(
-      await this.request(
-        new URL('/rest/v1/rpc/marketplace_cloud_favorite_settings_valid', this.baseUrl),
-        {
+    try {
+      const result: unknown = await this.json(
+        await this.request(new URL(`/rest/v1/rpc/${functionName}`, this.baseUrl), {
           method: 'POST',
           headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -134,12 +147,15 @@ export class SupabaseVintedImportWriter {
             p_connection_id: scope.connectionId,
           }),
           signal: AbortSignal.timeout(10000),
-        },
-      ),
-    );
-    if (typeof result !== 'boolean')
-      throw new Error('Favoritenfreigabe konnte nicht geprüft werden');
-    return result;
+        }),
+      );
+      if (typeof result !== 'boolean')
+        throw new Error('Favoritenfreigabe konnte nicht geprüft werden');
+      return result;
+    } catch (error) {
+      if (functionName === 'marketplace_native_favorites_read_enabled') return false;
+      throw error;
+    }
   }
   async publicationVersions(
     scope: BrowserSessionScope,

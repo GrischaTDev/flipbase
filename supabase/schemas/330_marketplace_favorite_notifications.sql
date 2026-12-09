@@ -7,6 +7,10 @@ create table public.marketplace_favorite_notification_settings (
   enabled boolean not null default true,
   version bigint not null default 1 check (version > 0),
   baseline_pending boolean not null default true,
+  native_baseline_at timestamptz,
+  native_baseline_version bigint,
+  native_baseline_owner_id text,
+  native_last_checked_at timestamptz,
   unique (workspace_id, connection_id),
   foreign key (workspace_id, connection_id) references public.marketplace_connections(workspace_id, id) on delete cascade
 );
@@ -18,6 +22,7 @@ create table public.marketplace_favorite_notifications (
   connection_id uuid not null,
   observed_at timestamptz not null check (isfinite(observed_at)),
   read boolean not null default false,
+  native_shadowed boolean not null default false,
   unique (workspace_id, connection_id, observed_at),
   unique (workspace_id, connection_id, id),
   foreign key (workspace_id, connection_id) references public.marketplace_connections(workspace_id, id) on delete cascade
@@ -43,6 +48,42 @@ create table public.marketplace_favorite_notification_events (
 );
 comment on table public.marketplace_favorite_notification_events is 'Bekannte Nettoanstiege akzeptierter Inseratzeilen; Eintragskennung bleibt auch bei später entferntem Inserat für Direktlinks erhalten.';
 create index marketplace_favorite_notification_events_summary on public.marketplace_favorite_notification_events(workspace_id, connection_id, notification_id, id);
+
+-- Die native Vinted-Meldung ist der Beleg für genau einen Interessenten und Artikel.
+-- Dieser Speicher besitzt keine Nachrichtenvorlagen, Claims oder Versandbefugnisse.
+create table public.marketplace_native_favorite_notifications (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null,
+  connection_id uuid not null,
+  external_event_id uuid not null,
+  owner_account_id text not null,
+  entry_id uuid not null,
+  item_id text not null check (item_id ~ '^[1-9][0-9]{0,31}$'),
+  actor_id text check (actor_id ~ '^[1-9][0-9]{0,31}$'),
+  title text not null,
+  event_at timestamptz not null check (isfinite(event_at)),
+  read boolean not null default false,
+  cleared boolean not null default false,
+  evidence_conflict boolean not null default false,
+  check (cleared = (actor_id is null)),
+  unique (workspace_id, connection_id, external_event_id),
+  foreign key (workspace_id, connection_id) references public.marketplace_connections(workspace_id, id) on delete cascade
+);
+comment on table public.marketplace_native_favorite_notifications is 'Kontoidentifizierte, lesend importierte einzelne Vinted-Favoritenmeldungen; nie Versandaufträge.';
+create index marketplace_native_favorite_notifications_feed on public.marketplace_native_favorite_notifications(workspace_id,event_at desc,id desc) where not cleared;
+alter table public.marketplace_native_favorite_notifications enable row level security;
+revoke all on public.marketplace_native_favorite_notifications from public, anon, authenticated;
+grant select on public.marketplace_native_favorite_notifications to authenticated;
+grant all on public.marketplace_native_favorite_notifications to service_role;
+create policy "Administrators read their native favorite notifications" on public.marketplace_native_favorite_notifications for select to authenticated using (
+  not cleared and public.marketplace_can_manage(workspace_id)
+  and exists(select 1 from public.marketplace_connections c
+    where (c.workspace_id,c.id,c.external_account_id)=(marketplace_native_favorite_notifications.workspace_id,marketplace_native_favorite_notifications.connection_id,marketplace_native_favorite_notifications.owner_account_id))
+);
+create policy "Worker reads native favorite notifications" on public.marketplace_native_favorite_notifications for select to service_role using (true);
+create policy "Worker inserts native favorite notifications" on public.marketplace_native_favorite_notifications for insert to service_role with check (true);
+create policy "Worker updates native favorite notifications" on public.marketplace_native_favorite_notifications for update to service_role using (true) with check (true);
+create policy "Worker deletes native favorite notifications" on public.marketplace_native_favorite_notifications for delete to service_role using (true);
 
 -- Die Fassung gehört zur internen Meldungsbasis, nicht zu Vinted-Merkmalen im JSON.
 -- Teilabrufe dürfen nach Aktivierung später erstmals wieder auftauchende alte
@@ -226,21 +267,112 @@ begin
 end;
 $$;
 
+create or replace function public.marketplace_native_favorites_read_enabled(p_workspace_id uuid, p_connection_id uuid)
+returns boolean language sql stable security invoker set search_path = '' as $$
+  select exists (
+    select 1 from public.marketplace_connections c
+    left join public.marketplace_favorite_notification_settings s on (s.workspace_id,s.connection_id)=(c.workspace_id,c.id)
+    where c.workspace_id=p_workspace_id and c.id=p_connection_id and c.marketplace='vinted'
+      and c.external_account_id is not null and c.status='connected'
+      and coalesce(s.enabled,true)
+  );
+$$;
+revoke all on function public.marketplace_native_favorites_read_enabled(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.marketplace_native_favorites_read_enabled(uuid,uuid) to service_role;
+
+create or replace function public.marketplace_record_native_favorite_notifications(p_workspace_id uuid, p_connection_id uuid, p_external_account_id text, p_events jsonb)
+returns void language plpgsql volatile security invoker set search_path = '' as $$
+declare v_settings public.marketplace_favorite_notification_settings; v_event jsonb; v_at timestamptz; v_inserted integer := 0; v_rowcount integer; v_now timestamptz := clock_timestamp();
+begin
+  if jsonb_typeof(p_events) is distinct from 'array' or jsonb_array_length(p_events)>200
+    or octet_length(p_events::text)>131072 then raise exception 'Ungültige Favoritenmeldungen' using errcode='22023'; end if;
+  if not exists (select 1 from public.marketplace_connections c where (c.workspace_id,c.id)=(p_workspace_id,p_connection_id)
+    and c.marketplace='vinted' and c.external_account_id=p_external_account_id
+    and c.status='connected') then return; end if;
+  insert into public.marketplace_favorite_notification_settings(workspace_id,connection_id)
+    values(p_workspace_id,p_connection_id) on conflict(workspace_id,connection_id) do nothing;
+  select * into v_settings from public.marketplace_favorite_notification_settings
+    where (workspace_id,connection_id)=(p_workspace_id,p_connection_id) for update;
+  if not v_settings.enabled then return; end if;
+  if v_settings.native_baseline_at is null or v_settings.native_baseline_version is distinct from v_settings.version
+    or v_settings.native_baseline_owner_id is distinct from p_external_account_id then
+    update public.marketplace_favorite_notification_settings set native_baseline_at=v_now,native_baseline_version=version,native_baseline_owner_id=p_external_account_id,native_last_checked_at=v_now where id=v_settings.id;
+    return;
+  end if;
+  for v_event in select value from jsonb_array_elements(p_events) loop
+    if jsonb_typeof(v_event) is distinct from 'object'
+      or coalesce(v_event->>'externalId','') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+      or coalesce(v_event->>'actorId','') !~ '^[1-9][0-9]{0,31}$'
+      or coalesce(v_event->>'itemId','') !~ '^[1-9][0-9]{0,31}$'
+      or (v_event->>'actorId')=p_external_account_id
+      or coalesce(v_event->>'eventAt','') !~ '^\d{4}-\d{2}-\d{2}T' then continue; end if;
+    begin
+      v_at:=(v_event->>'eventAt')::timestamptz;
+    exception when invalid_datetime_format or datetime_field_overflow or invalid_text_representation then
+      continue;
+    end;
+    if not isfinite(v_at) or v_at<=greatest(v_settings.native_baseline_at,v_now-interval '30 days') or v_at>v_now+interval '1 minute' then continue; end if;
+    insert into public.marketplace_native_favorite_notifications as saved(workspace_id,connection_id,external_event_id,owner_account_id,entry_id,item_id,actor_id,title,event_at)
+    select p_workspace_id,p_connection_id,(v_event->>'externalId')::uuid,p_external_account_id,p.id,p.external_id,v_event->>'actorId',coalesce(p.body->>'title','Inserat'),v_at
+    from public.marketplace_account_entries p where (p.workspace_id,p.connection_id)=(p_workspace_id,p_connection_id)
+      and p.kind='publication' and p.external_id=v_event->>'itemId'
+    on conflict (workspace_id,connection_id,external_event_id) do update set evidence_conflict=true
+      where not saved.cleared and not saved.evidence_conflict
+        and (saved.owner_account_id,saved.item_id,saved.actor_id)<>(excluded.owner_account_id,excluded.item_id,excluded.actor_id);
+    get diagnostics v_rowcount = row_count;
+    v_inserted:=v_inserted+v_rowcount;
+  end loop;
+  -- Gelöschte Ereignisse innerhalb des Importfensters bleiben als Deduplizierbeleg bestehen.
+  delete from public.marketplace_native_favorite_notifications where (workspace_id,connection_id)=(p_workspace_id,p_connection_id)
+    and cleared and event_at<=v_now-interval '30 days';
+  -- Nach einem frischen, erfolgreichen nativen Abruf gilt für dieses Zeitfenster
+  -- genau eine Quelle in der Glocke. Nettozähler bleiben für Push und Ausfälle erhalten.
+  if jsonb_array_length(p_events)<200 then
+    update public.marketplace_favorite_notifications set native_shadowed=true
+    where (workspace_id,connection_id)=(p_workspace_id,p_connection_id) and not native_shadowed
+      and observed_at>greatest(v_settings.native_baseline_at,coalesce(v_settings.native_last_checked_at,v_settings.native_baseline_at),v_now-interval '30 minutes')
+      and observed_at<=v_now;
+    get diagnostics v_rowcount = row_count;
+    v_inserted:=v_inserted+v_rowcount;
+  end if;
+  update public.marketplace_favorite_notification_settings set native_last_checked_at=v_now where id=v_settings.id;
+  if v_inserted>0 then perform realtime.send('{}'::jsonb,'favorite_notifications_changed','workspace:' || p_workspace_id::text || ':marketplace_notifications',true); end if;
+end;
+$$;
+revoke all on function public.marketplace_record_native_favorite_notifications(uuid,uuid,text,jsonb) from public, anon, authenticated;
+grant execute on function public.marketplace_record_native_favorite_notifications(uuid,uuid,text,jsonb) to service_role;
+
 create or replace function public.marketplace_read_favorite_notifications(p_workspace_id uuid)
 returns jsonb language plpgsql stable security invoker set search_path = '' as $$
 declare v_items jsonb; v_unread bigint;
 begin
   if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
-  select count(*) into v_unread from public.marketplace_favorite_notifications where workspace_id = p_workspace_id and not read;
-  with latest as (
-    select n.*, c.display_name from public.marketplace_favorite_notifications n
-      join public.marketplace_connections c on c.workspace_id = n.workspace_id and c.id = n.connection_id and c.marketplace = 'vinted'
-    where n.workspace_id = p_workspace_id order by n.observed_at desc,n.id desc limit 50
+  with sources as (
+    select n.id::text as id,n.id as legacy_id,null::uuid as native_id,n.workspace_id,n.connection_id,n.observed_at,n.read
+    from public.marketplace_favorite_notifications n where n.workspace_id=p_workspace_id and not n.native_shadowed
+    union all
+    select 'native:'||f.id::text,null::bigint,f.id,f.workspace_id,f.connection_id,f.event_at,f.read
+    from public.marketplace_native_favorite_notifications f join public.marketplace_connections c
+      on (c.workspace_id,c.id,c.external_account_id)=(f.workspace_id,f.connection_id,f.owner_account_id)
+    where f.workspace_id=p_workspace_id and not f.cleared
+  ), latest as (
+    select s.*, c.display_name,c.status from sources s
+    join public.marketplace_connections c on (c.workspace_id,c.id)=(s.workspace_id,s.connection_id) and c.marketplace='vinted'
+    order by s.observed_at desc,s.id desc limit 50
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id',n.id::text,'connectionId',n.connection_id,'accountName',n.display_name,'observedAt',n.observed_at,'read',n.read,
-    'listings',coalesce((select jsonb_agg(jsonb_build_object('entryId',e.entry_id,'title',e.title,'previousFavorites',e.previous_favorites,'favorites',e.favorites) order by e.id)
-      from public.marketplace_favorite_notification_events e where e.workspace_id = n.workspace_id and e.connection_id = n.connection_id and e.notification_id = n.id),'[]'::jsonb))
-    order by n.observed_at desc,n.id desc),'[]'::jsonb) into v_items from latest n;
+  select coalesce(jsonb_agg(jsonb_build_object('id',n.id,'connectionId',n.connection_id,'accountName',n.display_name,'observedAt',n.observed_at,'read',n.read,
+    'listings',case when f.id is not null then jsonb_build_array(jsonb_build_object('entryId',f.entry_id,'title',f.title,'previousFavorites',0,'favorites',1))
+      else coalesce((select jsonb_agg(jsonb_build_object('entryId',e.entry_id,'title',e.title,'previousFavorites',e.previous_favorites,'favorites',e.favorites) order by e.id)
+        from public.marketplace_favorite_notification_events e where (e.workspace_id,e.connection_id,e.notification_id)=(n.workspace_id,n.connection_id,n.legacy_id)),'[]'::jsonb) end,
+    'nativeFavorite',case when f.id is not null and not f.evidence_conflict and n.status='connected' and exists (
+      select 1 from public.marketplace_account_entries p where (p.workspace_id,p.connection_id,p.id)=(n.workspace_id,n.connection_id,f.entry_id)
+        and p.kind='publication' and p.external_id=f.item_id
+    ) then jsonb_build_object('itemId',f.item_id,'actorId',f.actor_id,'conversationId',(
+      select case when count(*)=1 then min(chat.id::text) end from public.marketplace_account_entries chat
+      where (chat.workspace_id,chat.connection_id)=(n.workspace_id,n.connection_id) and chat.kind='conversation'
+        and chat.body->>'partnerId'=f.actor_id and chat.body->>'itemId'=f.item_id
+    )) end) order by n.observed_at desc,n.id desc),'[]'::jsonb), (select count(*) from sources where not read)
+    into v_items,v_unread from latest n left join public.marketplace_native_favorite_notifications f on (f.workspace_id,f.connection_id,f.id)=(n.workspace_id,n.connection_id,n.native_id);
   return jsonb_build_object('workspaceId',p_workspace_id,'items',v_items,'unreadCount',v_unread);
 end;
 $$;
@@ -249,6 +381,7 @@ $$;
 -- Ereignisdetails und Zuordnung bleiben für Browserclients unveränderbar.
 create or replace function public.marketplace_mark_favorite_notifications(p_workspace_id uuid, p_notification_id text default null, p_clear boolean default false)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare v_legacy_changed boolean;
 begin
   perform pg_advisory_xact_lock(91731,1);
   if not public.marketplace_can_manage(p_workspace_id)
@@ -259,7 +392,11 @@ begin
   else
     update public.marketplace_favorite_notifications set read = true where workspace_id = p_workspace_id and not read and (p_notification_id is null or id::text = p_notification_id);
   end if;
-  if found then perform realtime.send('{}'::jsonb,'favorite_notifications_changed','workspace:' || p_workspace_id::text || ':marketplace_notifications',true); end if;
+  v_legacy_changed:=found;
+  update public.marketplace_native_favorite_notifications set read=true,cleared=p_clear,actor_id=case when p_clear then null else actor_id end
+    where workspace_id=p_workspace_id and not cleared and (p_clear or not read)
+      and (p_notification_id is null or 'native:'||id::text=p_notification_id);
+  if found or v_legacy_changed then perform realtime.send('{}'::jsonb,'favorite_notifications_changed','workspace:' || p_workspace_id::text || ':marketplace_notifications',true); end if;
   return jsonb_build_object('ok',true);
 end;
 $$;

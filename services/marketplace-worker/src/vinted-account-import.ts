@@ -84,6 +84,8 @@ export interface VintedAccountImport {
   sourceReadFailures?: VintedSourceReadFailure[];
   inboxEvents?: MarketplaceInboxEventBatch & { readonly version: 1 };
   favoriteEvents?: VintedFavoriteEvent[];
+  /** Ausschließlich für die Glocke; löst keine Favoritennachrichten aus. */
+  nativeFavoriteEvents?: VintedFavoriteEvent[];
   /** Fehlt, wenn der Geldbeutel nicht gelesen wurde; kein Abrufbereich, damit er den Abgleich nie bremst. */
   wallet?: VintedWalletBalance;
 }

@@ -82,6 +82,7 @@ export function restrictVintedImportToConversation(
   const {
     rejectedSaleIds: _rejectedSaleIds,
     favoriteEvents: _favoriteEvents,
+    nativeFavoriteEvents: _nativeFavoriteEvents,
     sellingCategories: _sellingCategories,
     categoryFields: _categoryFields,
     inboxEvents,
