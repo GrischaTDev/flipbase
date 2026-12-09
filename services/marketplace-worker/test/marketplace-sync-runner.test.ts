@@ -115,6 +115,67 @@ for (const failure of [
   });
 }
 
+test('reads exact favorite notifications without enabling message automation', async () => {
+  const favoriteEvents = [
+    {
+      externalId: 'a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+      actorId: '73',
+      itemId: '42',
+      eventAt: '2026-10-08T11:59:00Z',
+    },
+  ];
+  let saved: VintedAccountImport | undefined;
+  const runner = new MarketplaceSyncRunner(
+    {
+      open: async () => sessionId,
+      run: async (_scope, _id, operation) =>
+        operation({
+          version: () => 'fixture',
+          importAccount: async () => ({
+            identity: { id: '123', username: 'test' },
+            observedAt: '2026-10-08T12:00:00Z',
+            entries: [],
+            areas,
+          }),
+          readFavoriteEvents: async (accountId) => {
+            assert.equal(accountId, '123');
+            return favoriteEvents;
+          },
+        }),
+      close: async () => undefined,
+    },
+    {
+      favoriteSettingsActive: async () => false,
+      favoriteNotificationReadEnabled: async () => true,
+      write: async (_scope, _id, snapshot) => {
+        saved = snapshot;
+        return { profile: 1, publication: 0, conversation: 0, message: 0, sale: 0 };
+      },
+    },
+    {
+      claim: async () => true,
+      stage: async () => undefined,
+      succeed: async () => undefined,
+      fail: async () => assert.fail('Read-only favorites must not fail the sync'),
+    } as unknown as SupabaseMarketplaceOperationStore,
+    { record: () => undefined },
+  );
+  await runner.runDispatched({
+    ...scope,
+    userAccessToken: '',
+    syncRead: {
+      operationId,
+      runnerId: operationId,
+      workerEpoch: 2,
+      sessionId,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      absoluteExpiresAt: new Date(Date.now() + 600000).toISOString(),
+    },
+  });
+  assert.deepEqual(saved?.nativeFavoriteEvents, favoriteEvents);
+  assert.equal(saved?.favoriteEvents, undefined);
+});
+
 for (const isDispatched of [false, true])
   for (const reason of ['unauthorized', 'forbidden', 'rate_limited'] as const) {
     test(`optional favorite failure ${reason} preserves verified normal data and its diagnosis (dispatched=${isDispatched})`, async () => {

@@ -1,5 +1,16 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Artikelbilder in Vinted-Favoritenmeldungen
+
+Einzelne Favoritenmeldungen in der Flipbase-Glocke verwenden das vorhandene
+Artikelbild aus demselben Vinted-Konto. Ohne Bildadresse und bei Sammelmeldungen
+bleibt das Logo; nicht ladbare Bilder haben einen neutralen Platzhalter. Ein
+belegter Einzelfavorit öffnet das zugeordnete Gespräch in Flipbase oder die
+native Chat-Ansicht im passenden Vinted-Konto. Der Klick sendet nichts.
+Zählermeldungen bleiben der Rückfall, wo kein aktueller Einzelabruf vorliegt;
+System-Push und automatische Favoritennachrichten bleiben getrennt. Für lokale
+Konten gehört die Browsererweiterung 1.14.10 zum Update.
+
 ## 2026-12-08 - Juna - Stripe-Kündigung und öffentlicher Eingang
 
 Unter Abonnement öffnet Flipbase direkt den Kündigungsdialog für den kontoweiten Vertrag in Stripe. Die öffentliche Seite akzeptiert Kündigungen ohne Anmeldung. Sie speichert den Eingangszeitpunkt und bietet einen Download an. Eingangsbestätigung und Nachricht an den Support werden per E-Mail zugestellt.

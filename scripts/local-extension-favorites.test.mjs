@@ -60,6 +60,23 @@ test('read ignores unrelated notifications and deduplicates overlapping pages', 
   );
   assert.equal(entries.length, 1);
 });
+test('read rejects overlapping pages that disagree about the person on the same notification', async () => {
+  await assert.rejects(
+    favorites.read(
+      async (path) => {
+        if (path.endsWith('/current')) return { user: { id: 9 } };
+        if (path.includes('page=1&'))
+          return { notifications: Array.from({ length: 100 }, () => notification) };
+        return {
+          notifications: [{ ...notification, link: '/items/42/want_it/new?offering_id=74' }],
+        };
+      },
+      '9',
+      Date.parse('2026-10-06'),
+    ),
+    /widersprüchliche Favoritenereignisse/,
+  );
+});
 function setup({ existing = false, history = false, fail = false } = {}) {
   const writes = [];
   const messages = { send: async () => ({ outcome: 'sent', externalMessageId: '123' }) };

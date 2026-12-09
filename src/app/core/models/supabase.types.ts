@@ -4781,6 +4781,10 @@ export type Database = {
           connection_id: string
           enabled: boolean
           id: number
+          native_baseline_at: string | null
+          native_baseline_owner_id: string | null
+          native_baseline_version: number | null
+          native_last_checked_at: string | null
           version: number
           workspace_id: string
         }
@@ -4789,6 +4793,10 @@ export type Database = {
           connection_id: string
           enabled?: boolean
           id?: never
+          native_baseline_at?: string | null
+          native_baseline_owner_id?: string | null
+          native_baseline_version?: number | null
+          native_last_checked_at?: string | null
           version?: number
           workspace_id: string
         }
@@ -4797,6 +4805,10 @@ export type Database = {
           connection_id?: string
           enabled?: boolean
           id?: never
+          native_baseline_at?: string | null
+          native_baseline_owner_id?: string | null
+          native_baseline_version?: number | null
+          native_last_checked_at?: string | null
           version?: number
           workspace_id?: string
         }
@@ -4814,6 +4826,7 @@ export type Database = {
         Row: {
           connection_id: string
           id: number
+          native_shadowed: boolean
           observed_at: string
           read: boolean
           workspace_id: string
@@ -4821,6 +4834,7 @@ export type Database = {
         Insert: {
           connection_id: string
           id?: never
+          native_shadowed?: boolean
           observed_at: string
           read?: boolean
           workspace_id: string
@@ -4828,6 +4842,7 @@ export type Database = {
         Update: {
           connection_id?: string
           id?: never
+          native_shadowed?: boolean
           observed_at?: string
           read?: boolean
           workspace_id?: string
@@ -5868,6 +5883,62 @@ export type Database = {
           },
           {
             foreignKeyName: "marketplace_message_notificati_workspace_id_connection_id_fkey1"
+            columns: ["workspace_id", "connection_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_connections"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      marketplace_native_favorite_notifications: {
+        Row: {
+          actor_id: string | null
+          cleared: boolean
+          connection_id: string
+          entry_id: string
+          event_at: string
+          evidence_conflict: boolean
+          external_event_id: string
+          id: string
+          item_id: string
+          owner_account_id: string
+          read: boolean
+          title: string
+          workspace_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          cleared?: boolean
+          connection_id: string
+          entry_id: string
+          event_at: string
+          evidence_conflict?: boolean
+          external_event_id: string
+          id?: string
+          item_id: string
+          owner_account_id: string
+          read?: boolean
+          title: string
+          workspace_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          cleared?: boolean
+          connection_id?: string
+          entry_id?: string
+          event_at?: string
+          evidence_conflict?: boolean
+          external_event_id?: string
+          id?: string
+          item_id?: string
+          owner_account_id?: string
+          read?: boolean
+          title?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_native_favorite_not_workspace_id_connection_id_fkey"
             columns: ["workspace_id", "connection_id"]
             isOneToOne: false
             referencedRelation: "marketplace_connections"
@@ -13732,6 +13803,15 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_import_local_native_favorites: {
+        Args: {
+          p_connection_id: string
+          p_events: Json
+          p_token_hash: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       marketplace_ingest_local_extension: {
         Args: {
           p_connection_id: string
@@ -14226,6 +14306,10 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_native_favorites_read_enabled: {
+        Args: { p_connection_id: string; p_workspace_id: string }
+        Returns: boolean
+      }
       marketplace_negotiation_authorized: {
         Args: {
           p_account_id: string
@@ -14552,6 +14636,15 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: number
+      }
+      marketplace_record_native_favorite_notifications: {
+        Args: {
+          p_connection_id: string
+          p_events: Json
+          p_external_account_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
       }
       marketplace_relink_relisting_entry: {
         Args: {
