@@ -6,6 +6,7 @@ import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
 import { prepareVintedListingFields } from '../../src/vinted-browser-listing-fields.ts';
 import { resolveVintedScarfCategory } from '../../src/vinted-browser-listing-category.ts';
 import { submitVintedListing } from '../../src/vinted-browser-listing-submit.ts';
+import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import {
   validateVintedListingSubmission,
   vintedListingFormMatches,
@@ -144,7 +145,7 @@ test('veröffentlicht den gespeicherten Schal in der passenden kontospezifischen
   }
 });
 
-test('publishes a legacy scarf with the matching department in the shared selling category', async () => {
+test('publishes a legacy scarf when a department menu option cannot be read after the third upload', async () => {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
@@ -153,6 +154,23 @@ test('publishes a legacy scarf with the matching department in the shared sellin
       { route: context.route.bind(context), goto: page.goto.bind(page) },
       { scarfCategories: 'shared', modernControls: true, publishing: true },
     );
+    await page.addInitScript(() => {
+      if (location.pathname !== '/items/new') return;
+      document.addEventListener('DOMContentLoaded', () => {
+        let uploads = 0;
+        const otherDepartment = document.querySelector('#accessory_department-575');
+        document.querySelector('input[name="photos"]')?.addEventListener('change', () => {
+          if (++uploads === 3) otherDepartment?.removeAttribute('aria-checked');
+        });
+        document
+          .querySelector('[data-testid="upload-form-save-button"]')
+          ?.addEventListener(
+            'click',
+            () => otherDepartment?.setAttribute('aria-checked', 'false'),
+            { capture: true },
+          );
+      });
+    });
     await page.goto('about:blank');
     const draft = {
       ...content,
@@ -162,11 +180,20 @@ test('publishes a legacy scarf with the matching department in the shared sellin
       attributes: {},
     };
     const original = structuredClone(draft);
+    const first = listingClaimFixture.snapshot.images[0]!;
+    const images = [0, 1, 2].map((index) => ({
+      ...first,
+      id: String(BigInt(first.id) + BigInt(index)),
+      storagePath: first.storagePath.replace(
+        /[^/]+$/,
+        '20000000-0000-4000-8000-' + String(index + 10).padStart(12, '0') + '.jpg',
+      ),
+    }));
     const result = await submitVintedListing(
       page,
       '123',
       'publish',
-      { ...listingClaimFixture.snapshot, content: draft },
+      { ...listingClaimFixture.snapshot, content: draft, images },
       fixture.authorize,
       fixture.authorize,
       async (id) => ({
@@ -196,7 +223,41 @@ test('publishes a legacy scarf with the matching department in the shared sellin
       ),
       /Kategorie/,
     );
-    assert.equal(fixture.uploads(), 1);
+    assert.equal(fixture.uploads(), 3);
+    assert.equal(fixture.saves(), 1);
+
+    await newListing.addInitScript(() => {
+      if (location.pathname !== '/items/new') return;
+      document.addEventListener('DOMContentLoaded', () => {
+        document.querySelector('input[name="photos"]')?.addEventListener('change', () => {
+          const button = document.querySelector(
+            '[data-testid="category-accessory_department-single-list-input"]',
+          );
+          if (button) button.textContent = 'Herren';
+        });
+      });
+    });
+    await newListing.goto('about:blank');
+    await assert.rejects(
+      submitVintedListing(
+        newListing,
+        '123',
+        'publish',
+        { ...listingClaimFixture.snapshot, content: draft },
+        fixture.authorize,
+        fixture.authorize,
+        async (id) => ({
+          id,
+          fileName: 'jacke.jpg',
+          mimeType: 'image/jpeg',
+          bytes: new Uint8Array(123),
+        }),
+        [1904, 1187],
+      ),
+      (error: unknown) =>
+        error instanceof VintedListingReadError && error.step === 'accessory_department',
+    );
+    assert.equal(fixture.uploads(), 4);
     assert.equal(fixture.saves(), 1);
   } finally {
     await browser.close();

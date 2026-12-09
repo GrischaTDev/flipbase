@@ -545,6 +545,7 @@ export async function readVintedListingCategoryFields(
     authorize?: () => Promise<void>;
     readCategoryId?: () => Promise<number | null>;
     onReadField?: (field: VintedListingChoiceField | 'metadata') => void;
+    confirmedAccessoryDepartment?: VintedListingChoiceSnapshot;
   } = {},
 ): Promise<VintedListingCategoryFields> {
   const category = options.readCategoryId ? { readCategoryId: options.readCategoryId } : {};
@@ -566,10 +567,34 @@ export async function readVintedListingCategoryFields(
   });
   options.onReadField?.('metadata');
   const { presentFields, ...metadata } = await page.evaluate(collectVintedListingFormMetadata);
+  const department = options.confirmedAccessoryDepartment;
+  if (department && !presentFields.includes('accessory_department'))
+    throw new VintedListingReadError('accessory_department');
   const fields: VintedListingChoiceSnapshot[] = [];
   for (const field of presentFields) {
     options.onReadField?.(field);
-    fields.push(await readPopup(page, field, [], options));
+    if (field !== 'accessory_department' || !department) {
+      fields.push(await readPopup(page, field, [], options));
+      continue;
+    }
+    // Nach den Foto-Uploads zählt der aktuelle Formularwert der zuvor eindeutig
+    // geprüften Auswahl. Die übrigen Einträge des Menüs sind dafür ohne Bedeutung.
+    await options.authorize?.();
+    const selected = department.choices.filter((choice) => choice.selected);
+    try {
+      const current = await vintedListingControlValue(page, field);
+      if (
+        selected.length !== 1 ||
+        selected[0]!.id === null ||
+        selected[0]!.label !== current ||
+        department.choices.filter((choice) => choice.label === current).length !== 1
+      )
+        throw new VintedListingReadError(field);
+    } catch (error) {
+      if (!(error instanceof VintedListingControlError)) throw error;
+      throw new VintedListingReadError(field);
+    }
+    fields.push(department);
   }
   // Während des Abrufs können Kategorie oder Konto wechseln. Keine gemischte Auswahl zurückgeben.
   options.onReadField?.('category');

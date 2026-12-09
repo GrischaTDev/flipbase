@@ -295,10 +295,25 @@ returns jsonb language sql stable security invoker set search_path='' as $$
           'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
         or (p_job.external_id is null and p_job.error_code='provider_unconfirmed_save_response'
           and p_job.provider_result ? 'uploadedPhotoFolders'))
-      then exists(select 1 from public.marketplace_operations op
-        join public.marketplace_connections account on account.workspace_id=op.workspace_id and account.id=op.connection_id
-        where op.workspace_id=p_job.workspace_id and op.connection_id=p_job.connection_id and op.state in ('queued','running')
-          and account.status='connected' and account.external_account_id=p_job.external_account_id)
+      then exists(select 1 from public.marketplace_connections account
+        where account.workspace_id=p_job.workspace_id and account.id=p_job.connection_id
+          and account.status='connected' and account.external_account_id=p_job.external_account_id
+          and (
+            exists(select 1 from public.marketplace_operations op
+              where op.workspace_id=account.workspace_id and op.connection_id=account.id and op.state in ('queued','running'))
+            -- Vinted kann ein gerade veröffentlichtes Inserat im ersten Abruf noch auslassen.
+            -- Bei aktivem Zeitplan den nächsten vollständigen Abgleich abwarten.
+            or exists(select 1 from public.marketplace_sync_schedules schedule
+              where schedule.workspace_id=account.workspace_id and schedule.connection_id=account.id
+                and schedule.enabled and schedule.paused_reason is null
+                and schedule.next_due_at <= p_job.finished_at + make_interval(mins=>schedule.interval_minutes+2)
+                and statement_timestamp() <= p_job.finished_at + make_interval(mins=>schedule.interval_minutes+2)
+                and not exists(select 1 from public.marketplace_operations op
+                  where op.workspace_id=account.workspace_id and op.connection_id=account.id
+                    and op.state='succeeded' and op.observed_at>p_job.finished_at
+                    and op.source_results->'publications'->>'status'='complete'
+                  limit 1 offset 1))
+          ))
       else false end)
     || (select jsonb_build_object('waitReason',case when blocker.id is not null then 'dependency_unresolved' end,'blockedByActionId',blocker.id)
       from (select public.marketplace_listing_job_blocker(p_job) as id) blocker);
