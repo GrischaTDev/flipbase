@@ -14,6 +14,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discount-field/vinted-favorite-discount-field.component';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { VintedBackgroundTemplateService } from '../../services/vinted-background-template.service';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
 import { TestBed } from '@angular/core/testing';
@@ -223,6 +224,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       { provide: MarketplaceAccountStore, useValue: store },
       { provide: VintedFavoriteMessageApiService, useValue: favoriteMessages },
       { provide: VintedListingPhotoSourceService, useValue: photoSource },
+      { provide: VintedBackgroundTemplateService, useValue: { listTemplates: async () => [] } },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDetailComponent());
@@ -298,6 +300,83 @@ afterAll(() => restoreRendering?.());
 afterEach(() => TestBed.resetTestingModule());
 
 describe('Reaktive Inseratdetails', () => {
+  it('zeigt KI-Texte, Bilderstellung und Inserats-Check in der richtigen Reihenfolge', async () => {
+    const listing = listingCurrentContentFixture();
+    const { store } = setup([
+      { ...entry('a', listing.content.description), listingContent: listing.content },
+    ]);
+    const fixture = TestBed.createComponent(VintedListingDetailComponent);
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    const sidebar = (fixture.nativeElement as HTMLElement).querySelector('[sidebar]')!;
+    const sequence = Array.from(sidebar.children).slice(0, 3);
+    expect(sequence[0]?.tagName.toLowerCase()).toBe('app-vinted-listing-ai');
+    expect(sequence[1]?.textContent).toContain('KI-Bild erstellen & bearbeiten');
+    expect(sequence[2]?.tagName.toLowerCase()).toBe('app-vinted-listing-health-card');
+    expect(store.readListingContent).not.toHaveBeenCalled();
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+  });
+
+  it('übernimmt KI-Texte lokal, ohne Preis, Kategorie oder Fotos zum Anbieter zu schreiben', async () => {
+    const listing = listingCurrentContentFixture();
+    const { component, store } = setup([
+      { ...entry('a', listing.content.description), listingContent: listing.content },
+    ]);
+    await settle();
+    component.form.controls.description.setValue('');
+    const snapshot = component.form.getRawValue();
+    const score = component.listingHealth().score;
+    expect(component.listingAiInput()?.textOnly).toBe(true);
+    component.applyListingAi({
+      title: 'KI-Testtitel',
+      description: 'Eine Beschreibung für das Inserat.',
+    });
+    expect(component.form.getRawValue()).toEqual({
+      ...snapshot,
+      title: 'KI-Testtitel',
+      description: 'Eine Beschreibung für das Inserat.',
+    });
+    expect(component.listingHealth().score).toBeGreaterThan(score);
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+  });
+
+  it('öffnet die Bilderstellung aus dem vorhandenen Inserat und behält Fotos und Text unverändert', async () => {
+    const listing = listingCurrentContentFixture();
+    const { store } = setup([
+      { ...entry('a', listing.content.description), listingContent: listing.content },
+    ]);
+    const fixture = TestBed.createComponent(VintedListingDetailComponent);
+    fixture.detectChanges();
+    await settle();
+    const component = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+    const originalPhotos = component.photos();
+    component.form.controls.title.setValue('Mein noch nicht gespeicherter Titel');
+    fixture.detectChanges();
+
+    const studioButton = Array.from(root.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('KI-Bild erstellen & bearbeiten'),
+    );
+    expect(studioButton).toBeDefined();
+    studioButton?.click();
+    fixture.detectChanges();
+    await settle();
+    expect(root.querySelector('app-vinted-photo-studio')).not.toBeNull();
+    expect(root.querySelector('#vinted-photo-studio-tab-adjust')).toBeNull();
+
+    const back = Array.from(root.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Fertig & zurück'),
+    );
+    back?.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-vinted-photo-studio')).toBeNull();
+    expect(component.form.controls.title.value).toBe('Mein noch nicht gespeicherter Titel');
+    expect(component.photos()).toEqual(originalPhotos);
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+  });
+
   it('zeigt den Einzelrabatt und speichert das Zurücksetzen ohne Vinted-Aktion', async () => {
     const item = { ...entry('a'), externalId: '721', price: 40, currency: 'EUR' };
     const { favoriteMessages, store } = setup([item]);

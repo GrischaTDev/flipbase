@@ -2966,7 +2966,7 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
   expect(sidebar).not.toBeNull();
   const aiBlock = sidebar?.querySelector('app-vinted-listing-ai');
   const healthCard = sidebar?.querySelector('app-vinted-listing-health-card');
-  const photoStudioCard = sidebar?.querySelector('app-card[data-photo-studio-opener]');
+  const photoStudioCard = sidebar?.querySelector('app-vinted-photo-studio-launcher');
   const priceCard = [...(sidebar?.querySelectorAll('app-card') ?? [])].find((card) =>
     card.textContent?.includes('Preis und Versand'),
   );
@@ -2975,22 +2975,20 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
   expect(photoStudioCard).not.toBeNull();
   expect(priceCard).toBeDefined();
   expect(
-    aiBlock && healthCard
-      ? Boolean(aiBlock.compareDocumentPosition(healthCard) & Node.DOCUMENT_POSITION_FOLLOWING)
+    aiBlock && photoStudioCard
+      ? Boolean(aiBlock.compareDocumentPosition(photoStudioCard) & Node.DOCUMENT_POSITION_FOLLOWING)
       : false,
   ).toBe(true);
   expect(
-    healthCard && photoStudioCard
+    photoStudioCard && healthCard
       ? Boolean(
-          healthCard.compareDocumentPosition(photoStudioCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+          photoStudioCard.compareDocumentPosition(healthCard) & Node.DOCUMENT_POSITION_FOLLOWING,
         )
       : false,
   ).toBe(true);
   expect(
-    photoStudioCard && priceCard
-      ? Boolean(
-          photoStudioCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING,
-        )
+    healthCard && priceCard
+      ? Boolean(healthCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING)
       : false,
   ).toBe(true);
 
