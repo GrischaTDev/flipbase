@@ -64,7 +64,6 @@ export async function submitVintedListing(
   // Eine bestehende Benutzerseite darf weder überschrieben noch geschlossen werden.
   if (page.url() !== 'about:blank') throw new Error('Die Inseratseite ist nicht neu reserviert.');
   let step: VintedListingReadStep = 'parse';
-  let writeAttempted = false;
   try {
     // Ergebnisroute/Kennung nativer Entwürfe sind noch nicht anhand eines echten Falls geprüft.
     if (action !== 'publish') return { outcome: 'failed', errorCode: 'unsupported' };
@@ -92,9 +91,12 @@ export async function submitVintedListing(
       .waitFor({ state: 'visible', timeout: 15_000 });
     // Vorbereitung und Fotoupload prüfen das Konto selbst; Freigabe und exakte URL bleiben hier.
     const authorizeNewForm = async () => {
+      const previousStep = step;
+      step = 'authorize';
       await authorize();
       if (page.url() !== 'https://www.vinted.de/items/new')
         throw new VintedListingReadError('form');
+      step = previousStep;
     };
     const check = async () => {
       const previousStep = step;
@@ -160,12 +162,14 @@ export async function submitVintedListing(
       accountId,
       snapshot.images,
       loadPhoto,
-      async () => {
-        writeAttempted = true;
-        await beforeWrite();
-      },
+      beforeWrite,
       authorizeNewForm,
-      { photoOptions: snapshot.photoOptions },
+      {
+        photoOptions: snapshot.photoOptions,
+        onStep: (currentStep) => {
+          step = currentStep;
+        },
+      },
     );
     await check();
     step = 'metadata';
@@ -204,7 +208,7 @@ export async function submitVintedListing(
         !parcel ||
         validateVintedListingSubmission(snapshot.content, snapshot.images, schema).length
       )
-        return { outcome: 'outcome_unknown', errorCode: 'provider_unconfirmed' };
+        throw new VintedListingReadError('package');
       step = 'package';
       await selectVintedListingField(page, parcel, [snapshot.content.packageSizeId], check);
       schema = await readVintedListingCategoryFields(
@@ -216,6 +220,7 @@ export async function submitVintedListing(
       );
       await check();
     }
+    step = 'form_verify';
     if (
       !(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, check)) ||
       !vintedListingFormMatches(
@@ -231,14 +236,16 @@ export async function submitVintedListing(
         snapshot.images.map((image) => image.id),
       )
     )
-      return { outcome: 'outcome_unknown', errorCode: 'provider_unconfirmed' };
+      throw new VintedListingReadError('form_verify');
+    step = 'publish_button';
     const button = page.locator(
       vintedListingFormSelector + ' [data-testid="upload-form-save-button"]',
     );
     if ((await button.count()) !== 1 || !(await button.isVisible()) || !(await button.isEnabled()))
-      return { outcome: 'outcome_unknown', errorCode: 'provider_unconfirmed' };
+      throw new VintedListingReadError('publish_button');
     await check();
     if (snapshot.relistExternalId && snapshot.relistStage !== 'publish') {
+      step = 'relisting_delete';
       // Die vollständigen Angaben, privaten Originale und angenommenen Uploads liegen vor.
       // Erst nach bestätigter Löschung darf die neue Veröffentlichung beginnen.
       const removed = await deleteVintedListing(
@@ -439,7 +446,6 @@ export async function submitVintedListing(
     }
   } catch (error) {
     if (
-      writeAttempted ||
       error instanceof VintedInteractionRequiredError ||
       error instanceof VintedVerificationRequiredError ||
       error instanceof VintedListingReadError

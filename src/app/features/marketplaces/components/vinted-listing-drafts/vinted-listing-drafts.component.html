@@ -279,10 +279,24 @@
                       <app-button
                         variant="secondary"
                         size="slim"
-                        [disabled]="assigningId() !== null || deletingId() !== null"
+                        [disabled]="
+                          assigningId() !== null || deletingId() !== null || releasingId() !== null
+                        "
                         [loading]="assigningId() === draft.id"
                         (clicked)="assignPublication(draft)"
                         >Inserat zuordnen</app-button
+                      >
+                    }
+                    @if (canRelease(draft)) {
+                      <app-button
+                        variant="secondary"
+                        size="slim"
+                        [disabled]="
+                          assigningId() !== null || deletingId() !== null || releasingId() !== null
+                        "
+                        [loading]="releasingId() === draft.id"
+                        (clicked)="releasePublication(draft)"
+                        >Entwurf freigeben</app-button
                       >
                     }
                     <app-button
@@ -294,7 +308,12 @@
                       [ariaLabel]="title + ' löschen'"
                       title="Entwurf löschen"
                       [loading]="deletingId() === draft.id"
-                      [disabled]="deletingId() !== null || assigningId() !== null || !!status?.busy"
+                      [disabled]="
+                        deletingId() !== null ||
+                        assigningId() !== null ||
+                        releasingId() !== null ||
+                        !!status?.busy
+                      "
                       (clicked)="deleteDraft(draft, $event)"
                     />
                   </div>

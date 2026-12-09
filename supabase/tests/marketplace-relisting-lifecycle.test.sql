@@ -358,6 +358,41 @@ update relist_context set job=public.marketplace_enqueue_listing(draft->>'id',1,
 reset role;
 update public.marketplace_listing_jobs set state='writing',started_at=clock_timestamp() where id=(select (job->>'id')::bigint from relist_context);
 set local role service_role;
+savepoint release_unconfirmed_publication;
+reset role;
+update public.marketplace_listing_jobs set state='outcome_unknown',finished_at=clock_timestamp(),
+  error_code='provider_unavailable',stage='photo_preview',provider_result='{"outcome":"outcome_unknown","errorCode":"provider_unavailable"}'
+where id=(select (job->>'id')::bigint from relist_context);
+select is((select public.marketplace_listing_job_document(j)->>'stage' from public.marketplace_listing_jobs j
+  where j.id=(select (job->>'id')::bigint from relist_context)),'photo_preview','Die Auftragsdaten nennen den Fehler nach Beginn des Uploads');
+create function pg_temp.release_unconfirmed(p_version_offset integer default 0)
+returns void language sql as $$
+  select public.marketplace_release_uncertain_listing_draft(j.workspace_id,j.draft_id::text,j.draft_revision,j.id::text,j.version+p_version_offset)
+  from public.marketplace_listing_jobs j where j.id=(select (job->>'id')::bigint from relist_context);
+$$;
+set local role authenticated;
+select throws_ok($$select pg_temp.release_unconfirmed(-1)$$,'40001',null,'Veralteter Auftrag bleibt gesperrt');
+select throws_ok($$select pg_temp.release_unconfirmed()$$,'55000',null,'Entwurf bleibt ohne vollständigen Abgleich gesperrt');
+reset role;
+insert into public.marketplace_operations(workspace_id,connection_id,requested_by,state,observed_at,finished_at,source_results)
+values('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021','46900000-0000-4000-8000-000000000001',
+  'succeeded',clock_timestamp(),clock_timestamp(),'{"publications":{"status":"complete"}}');
+savepoint release_with_matching_publication;
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body,observed_at)
+values('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021','publication','46998',
+  '{"title":" cloudmonster  schuh ","publicationState":"hidden"}',clock_timestamp());
+set local role authenticated;
+select throws_ok($$select pg_temp.release_unconfirmed()$$,'55000',null,'Ein gleichnamiges verborgenes Inserat blockiert die Freigabe');
+rollback to savepoint release_with_matching_publication;
+set local role authenticated;
+select lives_ok($$select pg_temp.release_unconfirmed()$$,'Nach Abgleich ohne Treffer kann der Nutzer den Entwurf freigeben');
+select ok((select state='cancelled' and error_code='publish_released_after_review' and stage='photo_preview'
+  from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'Der alte Auftrag behält den dokumentierten Abbruch');
+select ok(exists(select 1 from public.marketplace_listing_images where draft_id=(select (draft->>'id')::bigint from relist_context) and state='ready'),
+  'Das Originalfoto bleibt am Entwurf gespeichert');
+select lives_ok($$select public.marketplace_enqueue_listing((select draft->>'id' from relist_context),1,'publish','46900000-0000-4000-8000-000000000098',false)$$,
+  'Erst eine neue ausdrückliche Aktion kann den erhaltenen Entwurf wieder inserieren');
+rollback to savepoint release_unconfirmed_publication;
 -- Dieselbe normale Neuanlage ohne Erstellungs-ID, aber mit belegter Upload-Galerie.
 savepoint normal_publication_photo_receipt;
 select lives_ok($$select public.marketplace_listing_finish_job(j,jsonb_build_object('outcome','outcome_unknown',

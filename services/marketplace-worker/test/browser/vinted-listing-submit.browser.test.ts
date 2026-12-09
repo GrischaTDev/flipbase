@@ -1225,7 +1225,10 @@ test('revoked authority after uploading prevents save and the native AI option i
         [5],
       );
       if (revoke) {
-        await assert.rejects(operation, /Freigabe entzogen/);
+        await assert.rejects(
+          operation,
+          (error: unknown) => error instanceof VintedListingReadError && error.step === 'authorize',
+        );
         assert.equal(f.saves(), 0);
       } else assert.equal((await operation).outcome, 'confirmed');
       assert.equal(f.uploads(), 1);
@@ -1394,6 +1397,8 @@ test('defers package choices until photos exist and never saves without the comp
         );
       } catch (error) {
         if (mode !== 'missing' && mode !== 'disabled') throw error;
+        if (mode === 'missing')
+          assert.ok(error instanceof VintedListingReadError && error.step === 'package');
       }
       assert.equal(
         begins,
