@@ -282,6 +282,32 @@ describe('Kompakte Vinted-Konten', () => {
     expect(cloud.textContent).toContain('Belegung unbekannt');
     expect(cloud.textContent).not.toContain('0 frei');
   });
+  it('hält die Cloud-Belegung beim Neuladen der Kontoliste ohne Flackern sichtbar', async () => {
+    const { fixture, element } = await render();
+    const cloudCell = () => element.querySelectorAll('.capacity-cell')[1];
+    expect(cloudCell().textContent).toContain('1 frei');
+    expect(readCapacity).toHaveBeenCalledTimes(1);
+
+    accountList.set([{ ...account }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(readCapacity).toHaveBeenCalledTimes(1);
+    expect(cloudCell().textContent).toContain('1 frei');
+
+    let finish: (value: { used: number; free: number }) => void = () => undefined;
+    readCapacity.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    accountList.set([{ ...account, status: 'disconnected' }]);
+    fixture.detectChanges();
+    expect(readCapacity).toHaveBeenCalledTimes(2);
+    expect(cloudCell().textContent).toContain('1 frei');
+    expect(cloudCell().textContent).toContain('3 von 4 belegt');
+
+    finish({ used: 2, free: 2 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(cloudCell().textContent).toContain('2 frei');
+  });
   it('bietet die Registrierung eines neuen Kontos nur mit Cloud-Einrichtung an', async () => {
     const { fixture, element } = await render();
     const registration = [...element.querySelectorAll('app-button button')].find((button) =>

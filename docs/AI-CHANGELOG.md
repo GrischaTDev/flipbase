@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Flackern der Cloud-Plätze auf der Vinted-Kontoseite beheben
+
+Die Anzeige „0 frei“ der Cloud-Plätze verschwand immer wieder kurz. Die
+Cloud-Belegung lud bei jeder Aktualisierung der Kontoliste neu, weil dabei eine
+neue Liste entsteht, und war während des Ladens leer. Die Belegung lädt jetzt
+nur noch neu, wenn sich Konto, Ausführungsart, Status oder Sperre ändern.
+Während des Neuladens bleibt die letzte Belegung desselben Arbeitsplatzes stehen.
+
 ## 2026-12-09 - Juna - Vinted-Schalprüfung, Bestätigung und Kategorieauswahl korrigieren
 
 Beim Burberry-Schal setzt der gespeicherte Kategoriepfad weiterhin die Zielgruppe

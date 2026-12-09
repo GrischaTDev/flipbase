@@ -14,6 +14,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   resource,
   untracked,
@@ -191,21 +192,62 @@ export class VintedAccountGridComponent {
   readonly settingsIcon = LucideEllipsis;
   readonly infoIcon = LucideInfo;
   private readonly api = inject(MarketplaceApiService);
-  readonly cloudCapacity = resource({
-    params: () => {
+  // Die Kontoliste wird bei jedem Abruf neu gesetzt. Nur Änderungen, die die
+  // Cloud-Belegung betreffen können, sollen die Belegung neu laden.
+  private readonly cloudCapacityRequest = computed(
+    () => {
       const workspaceId = this.workspace.currentWorkspace()?.id;
       return workspaceId &&
         this.auth.currentUser() &&
         this.accounts.canManage() &&
         !this.managementOnly()
-        ? { workspaceId, accounts: this.accounts.connections() }
+        ? {
+            workspaceId,
+            accountKey: this.accounts
+              .connections()
+              .map(
+                (account) =>
+                  `${account.connectionId}:${account.executionMode}:${account.status}:${account.accountBanned}`,
+              )
+              .join('|'),
+          }
         : undefined;
     },
+    {
+      equal: (previous, next) =>
+        previous?.workspaceId === next?.workspaceId && previous?.accountKey === next?.accountKey,
+    },
+  );
+  readonly cloudCapacity = resource({
+    params: () => this.cloudCapacityRequest(),
     loader: ({ params }) => this.api.readCloudAccountCapacity(params.workspaceId),
+  });
+  // Beim Neuladen bleibt die letzte Belegung desselben Arbeitsplatzes stehen,
+  // statt kurz auf „–“ zu springen.
+  readonly visibleCloudCapacity = linkedSignal<
+    {
+      workspaceId: string | null;
+      capacity: { used: number; free: number } | null;
+      loading: boolean;
+    },
+    { used: number; free: number } | null
+  >({
+    source: () => ({
+      workspaceId: this.cloudCapacityRequest()?.workspaceId ?? null,
+      capacity: this.cloudCapacity.hasValue() ? this.cloudCapacity.value() : null,
+      loading: this.cloudCapacity.isLoading(),
+    }),
+    computation: (current, previous) => {
+      if (current.capacity) return current.capacity;
+      if (current.loading && previous?.source.workspaceId === current.workspaceId) {
+        return previous.value;
+      }
+      return null;
+    },
   });
   readonly slotSegments = Array.from({ length: this.accounts.accountLimit }, (_, index) => index);
   readonly cloudSegments = computed(() => {
-    const capacity = this.cloudCapacity.hasValue() ? this.cloudCapacity.value() : null;
+    const capacity = this.visibleCloudCapacity();
     return capacity ? this.slotSegments.slice(0, capacity.used + capacity.free) : [];
   });
   readonly showCloudHintFor = signal<string | null>(null);
