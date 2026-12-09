@@ -7,7 +7,7 @@ export const plans = [
     name: 'Beta',
     price: 999,
     seats: 1,
-    credits: 100,
+    credits: 250,
     icon: LucideZap,
     audience: 'Teste den Live-Feed schon ab einem Cloud-Konto.',
   },
@@ -63,7 +63,7 @@ export function describeFeature({ plan, key }: FeatureSelection) {
     body +=
       ' Während der Beta ist der Feed ab dem ersten Konto dabei. Bei den regulären Tarifen ist er ab Pro enthalten.';
   if (key === 'credits')
-    body = `Mit ${plan.name} erhält dein Flipbase-Konto ${plan.credits} KI-Credits pro bezahltem Monat. Bei 25 Credits pro Bildbearbeitungsschritt reicht das für bis zu ${Math.floor(plan.credits / 25)} Schritte. Du kannst das Guthaben in deinen eigenen Bereichen einsetzen.`;
+    body = `Mit ${plan.name} erhält dein Flipbase-Konto ${plan.credits} KI-Credits pro bezahltem Monat. Ein Tragebild kostet 10 Credits, ein Hintergrundwechsel bis zu 20 Credits. Du kannst das Guthaben in deinen eigenen Bereichen einsetzen.`;
   let status = `${plan.name} · ${plan.id === 'beta' ? 'inklusive' : 'geplant'}`;
   if (!includesFeature(plan, key))
     status = key === 'areas' ? 'In Pro und Ultra' : 'In Beta, Pro und Ultra';
