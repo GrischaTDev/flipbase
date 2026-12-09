@@ -103,9 +103,9 @@ it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich di
   } = openEditor();
   const detail = new Blob(['edited-detail']);
   generate.mockRejectedValueOnce(new Error('Zuordnung unsicher.')).mockResolvedValueOnce(detail);
-  expect(creditEstimate()).toBe('Bis zu 50 Credits · 1 Foto');
+  expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
   await click('Alle Artikelfotos');
-  expect(creditEstimate()).toBe('Bis zu 100 Credits · 2 Fotos');
+  expect(creditEstimate()).toBe('Bis zu 40 Credits · 2 Fotos');
   expect(ui.textContent).toContain('Vom Titelbild');
   expect(prepare).not.toHaveBeenCalled();
   expect(loadTitle).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich di
     [originals[2], titleReplacement],
   ]);
   expect(ui.querySelector('[role="alert"]')?.textContent).toContain('Foto 2: Zuordnung unsicher.');
-  expect(creditEstimate()).toBe('Bis zu 50 Credits · 1 Foto');
+  expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
   expect(accepted).not.toHaveBeenCalled();
   await click('Hintergrund übernehmen');
   expect(accepted).toHaveBeenCalledExactlyOnceWith([
@@ -151,7 +151,7 @@ it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie z
   expect(generate).toHaveBeenCalledOnce();
   expect(generate.mock.calls[0]![1]).toBe(originals[0]);
   await click('Alle Artikelfotos');
-  expect(creditEstimate()).toBe('Bis zu 100 Credits · 2 Fotos');
+  expect(creditEstimate()).toBe('Bis zu 40 Credits · 2 Fotos');
   await click('Hintergrund erstellen');
   expect(creditEstimate()).toBe('');
   expect(loadTitle).not.toHaveBeenCalled();
@@ -184,11 +184,11 @@ it('berechnet und übernimmt nur die ausgewählten Details mit einem Titelbild a
   fixture.componentRef.setInput('photoKey', '1');
   fixture.detectChanges();
   await click('Fotos auswählen');
-  expect(creditEstimate()).toBe('Bis zu 50 Credits · 1 Foto');
+  expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
   fixture.componentInstance.togglePhoto('2');
   fixture.componentInstance.togglePhoto('tryon');
   fixture.detectChanges();
-  expect(creditEstimate()).toBe('Bis zu 100 Credits · 2 Fotos');
+  expect(creditEstimate()).toBe('Bis zu 40 Credits · 2 Fotos');
   expect(prepare).not.toHaveBeenCalled();
   expect(loadTitle).not.toHaveBeenCalled();
   const generated = new Blob(['edited']);
