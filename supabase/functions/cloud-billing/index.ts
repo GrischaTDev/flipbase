@@ -11,6 +11,7 @@ import {
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import Stripe from 'npm:stripe@23.2.0';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
+import { creditCheckout, creditStatus, reconcileCreditPayment } from './credit-purchase.ts';
 import { receiveCancellation, retryCancellationEmails } from './public-cancellation.ts';
 import {
   checkout,
@@ -64,8 +65,7 @@ Deno.serve(async (request) => {
     const signature = request.headers.get('stripe-signature');
     if (signature) {
       const secret = Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET');
-      if (!secret || (!price && !accountPrices().base))
-        return reply({ error: 'configuration' }, 503);
+      if (!secret) return reply({ error: 'configuration' }, 503);
       const stripe = newStripe();
       let event: Stripe.Event;
       try {
@@ -79,6 +79,7 @@ Deno.serve(async (request) => {
       } catch {
         return reply({ error: 'signature' }, 400);
       }
+      if (await reconcileCreditPayment(stripe, db, event)) return reply({ received: true });
       let subId: string | null = null;
       let customerId: string | null = null;
       if (
@@ -206,6 +207,21 @@ Deno.serve(async (request) => {
     } = await db.auth.getUser(token);
     if (authError || !user || user.is_anonymous) return reply({ error: 'auth' }, 401);
     const body = (await readLimitedJsonBody(request, 2048)) as Record<string, unknown>;
+    if (body?.action === 'credit_status')
+      return reply(await creditStatus(db, user.id, body.sessionId));
+    if (body?.action === 'credit_checkout') {
+      if (!Deno.env.get('STRIPE_SECRET_KEY')) return reply({ error: 'unavailable' }, 409);
+      const url = await creditCheckout(
+        newStripe(),
+        db,
+        user.id,
+        user.email,
+        body.credits,
+        body.attempt,
+        appUrl,
+      );
+      return url ? reply({ url }) : reply({ error: 'unavailable' }, 409);
+    }
     if (
       ['account_status', 'account_checkout', 'account_portal', 'account_cancel'].includes(
         String(body?.action),

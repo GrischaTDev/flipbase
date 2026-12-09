@@ -89,18 +89,35 @@ select is(public.marketplace_cloud_ip_purchase('claim',:'winter',gen_random_uuid
 reset role;
 select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),3::bigint,'Genau drei Bestellungen für drei tatsächlich eingerichtete Konten');
 
-select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'winter','rewrite','test',70,0),'reserved','Bezahltes Kontingent ist unabhängig von persönlichen Beta-Credits');
-select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',30,0),'reserved','Weitere 30 Credits sind kontoweit nutzbar');
+select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','250','Bezahlter Beta-Monat enthält 250 Credits');
+select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'winter','rewrite','test',120,0),'reserved','Bezahltes Kontingent ist unabhängig von persönlichen Beta-Credits');
+select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',130,0),'reserved','Weitere 130 Credits sind kontoweit nutzbar');
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',1,0),'credit_limit','Zuletzt bezahlter Monat ist ausgeschöpft');
 update public.cloud_beta_subscriptions set reconciled_at=now() where account_id=:'payer';
-select is(public.account_beta_credit_balance(:'payer',:'winter')->>'planUsed','100','Wiederholte Bestätigung derselben Periode erzeugt kein neues Guthaben');
+select is(public.account_beta_credit_balance(:'payer',:'winter')->>'planUsed','250','Wiederholte Bestätigung derselben Periode erzeugt kein neues Guthaben');
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',4,4),'reserved','Persönliche Beta-Credits bleiben zusätzlich verfügbar');
 update public.cloud_beta_subscriptions set paid_from=now(),paid_until=now()+interval '1 month' where account_id=:'payer';
-select is(public.account_beta_credit_balance(:'payer',:'winter')->>'planUsed','0','Nächste bezahlte Periode hat wieder 100 freie Credits');
+select is(public.account_beta_credit_balance(:'payer',:'winter')->>'planUsed','0','Nächste bezahlte Periode hat wieder 250 freie Credits');
 select is(public.account_beta_credit_balance(:'payer',:'summer')->>'personalUsed','4','Erneuerung verändert das persönliche Monatskontingent nicht');
 update public.cloud_beta_subscriptions set subscription_status='canceled',cancels_at=now() where account_id=:'payer';
 select is(public.account_beta_status(:'payer')->>'paid','false','Beendetes Abo hat keinen Cloud-Zugriff');
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','0','Keine weiteren Abo-Credits nach dem Ende');
+insert into public.listing_ai_credit_purchases(account_id,stripe_session_id,stripe_payment_intent_id,credits,amount_cents)
+  values(:'payer','cs_test_account_credits','pi_test_account_credits',500,990);
+insert into public.listing_ai_credit_purchases(account_id,stripe_session_id,stripe_payment_intent_id,credits,amount_cents)
+  values(:'payer','cs_test_account_credits','pi_test_account_credits',500,990)
+  on conflict(stripe_session_id) do nothing;
+select is(public.listing_ai_purchased_credit_balance(:'payer'),500::bigint,'Wiederholter Webhook gibt das Paket nur einmal frei');
+select is(public.listing_ai_purchased_credit_balance(:'other'),0::bigint,'Gekaufte Credits gehören dem zahlenden Konto');
+select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','generate-tryon','test',10,4),'reserved','Kaufguthaben greift nach dem Monatskontingent');
+select is(public.listing_ai_purchased_credit_balance(:'payer'),490::bigint,'Ein Tragebild bucht zehn gekaufte Credits ab');
+update public.listing_ai_usage set created_at=now()-interval '2 months' where user_id=:'payer' and purchased_credits>0;
+select is(public.listing_ai_purchased_credit_balance(:'payer'),490::bigint,'Verbrauch aus einem früheren Monat bleibt gebucht');
+select is(public.refund_listing_ai_credit_purchase('pi_test_account_credits',99),true,'Teilerstattung wird dem Kauf zugeordnet');
+select is(public.listing_ai_purchased_credit_balance(:'payer'),440::bigint,'10 Prozent Erstattung ziehen 50 Credits ab');
+select is(public.refund_listing_ai_credit_purchase('pi_test_account_credits',0),true,'Älterer Erstattungsstand wird angenommen');
+select is(public.listing_ai_purchased_credit_balance(:'payer'),440::bigint,'Älterer Erstattungsstand schreibt keine Credits zurück');
+select is(has_table_privilege('authenticated','public.listing_ai_credit_purchases','INSERT'),false,'Käufer können keine Gutschriften buchen');
 select public.cloud_beta_release_expired();
 select is((select count(*) from public.marketplace_cloud_setups where requested_by=:'payer' and state='cleanup_pending'),3::bigint,'Nach Vertragsende werden alle drei belegten Plätze freigegeben');
 select * from finish();
