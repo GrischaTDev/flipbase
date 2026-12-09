@@ -33,6 +33,8 @@
   overflow: hidden;
   mask-image: linear-gradient(to right, #0003, #000a 42%, #000 70%);
   contain: strict;
+  // Leiser als früher: Spitzenhelligkeit etwa 0,7 statt 0,95.
+  opacity: 0.74;
 }
 .particle {
   position: absolute;
@@ -79,16 +81,6 @@
   inset: 0;
   background: var(--light);
   clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
-}
-.ultra-sheen {
-  position: absolute;
-  top: -40%;
-  bottom: -40%;
-  left: 0;
-  width: 18%;
-  background: linear-gradient(90deg, transparent, #ffffffa6, transparent);
-  transform: translateX(-160%) skewX(-18deg);
-  pointer-events: none;
 }
 @keyframes tier-fall {
   0% {
@@ -139,16 +131,6 @@
     opacity: 0;
   }
 }
-@keyframes tier-sheen {
-  0%,
-  30% {
-    transform: translateX(-160%) skewX(-18deg);
-  }
-  75%,
-  100% {
-    transform: translateX(680%) skewX(-18deg);
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .tier-weather .particle {
     top: 0;
@@ -160,15 +142,7 @@
   :host([data-tier='ultra']) .particle.star {
     animation-name: tier-glint;
   }
-  .ultra-sheen {
-    animation: tier-sheen 12s ease-in-out -4s infinite;
-  }
   :host(.paused) .tier-weather > * {
     animation-play-state: paused;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ultra-sheen {
-    display: none;
   }
 }

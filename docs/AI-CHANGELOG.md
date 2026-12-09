@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Leisere Tarifkarten im Stil des KI-Bands
+
+Die Köpfe der Tarifkarten verwenden statt kräftiger Pastellflächen mit dunkler
+Schrift nur noch einen angehauchten Verlauf der Tariffarbe mit Ringen,
+Punktraster und weniger Funkeln. Der Tarifname steht in normaler Schriftfarbe,
+Kacheln und Kartenrand sind gedämpft getönt. Im Dunkelmodus bleibt die
+Beta-Fläche fast neutral, weil Gelb dort zu Oliv mischt; die Beta-Kachel bleibt
+im Logo-Gelb. Der gelbe Leuchtrand und der Ultra-Lichtschimmer entfallen.
+
 ## 2026-12-08 - Juna - Stripe-Kündigung und öffentlicher Eingang
 
 Unter Abonnement öffnet Flipbase direkt den Kündigungsdialog für den kontoweiten Vertrag in Stripe. Die öffentliche Seite akzeptiert Kündigungen ohne Anmeldung. Sie speichert den Eingangszeitpunkt und bietet einen Download an. Eingangsbestätigung und Nachricht an den Support werden per E-Mail zugestellt.

@@ -28,6 +28,7 @@
 }
 :host-context(.dark) [data-tier='beta'] {
   --wash: #252731;
+  --card-wash: var(--fb-bg-surface);
 }
 .page-head {
   margin-bottom: 16px;

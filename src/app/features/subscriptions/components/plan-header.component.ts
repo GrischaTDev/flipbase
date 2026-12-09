@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { LucideDynamicIcon } from '@lucide/angular';
 import { type SubscriptionPlan } from '../models/subscription-plans';
 
+// Leiseres Funkeln: etwa 60 % der früheren Partikel.
 const weather = {
-  beta: { count: 22, cycle: 4.7, forms: ['trail', 'dust', 'diamond', 'trail', 'dust', 'star'] },
-  standard: { count: 8, cycle: 10, forms: ['dust', 'dust', 'seed'] },
-  pro: { count: 16, cycle: 7.7, forms: ['dust', 'seed', 'diamond', 'dust'] },
+  beta: { count: 13, cycle: 4.7, forms: ['trail', 'dust', 'diamond', 'trail', 'dust', 'star'] },
+  standard: { count: 5, cycle: 10, forms: ['dust', 'dust', 'seed'] },
+  pro: { count: 10, cycle: 7.7, forms: ['dust', 'seed', 'diamond', 'dust'] },
   ultra: {
-    count: 25,
+    count: 15,
     cycle: 8.6,
     forms: ['dust', 'star', 'seed', 'diamond', 'dust', 'star', 'dust'],
   },
