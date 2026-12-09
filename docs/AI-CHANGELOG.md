@@ -10,6 +10,15 @@ Normale Verlaufsmeldungen bleiben sieben Tage sichtbar. „Verlauf leeren“
 blendet sie für die aktuelle Person und ihren Workspace in diesem Browser
 aus. Laufende Aufträge und Einträge mit offenen Prüfschritten bleiben erreichbar.
 
+## 2026-12-09 - Juna - Stripe-Credit-Pakete und Abrechnungsdienst
+
+Die drei einmaligen Stripe-Preise für 500, 1.200 und 3.000 Credits sind angelegt.
+Ein Stripe-Sandboxkauf über 9,90 € schrieb dem vorgesehenen Flipbase-Konto
+500 Credits gut. Eine erneute Zustellung desselben Stripe-Ereignisses änderte
+das Guthaben nicht. Das Releasepaket enthält jetzt die beiden fehlenden
+Abrechnungsmodule. Container- und Deployment-Prüfung rufen die Abrechnung
+selbst auf.
+
 ## 2026-12-09 - Juna - Flackern der Cloud-Plätze auf der Vinted-Kontoseite beheben
 
 Die Anzeige „0 frei“ der Cloud-Plätze verschwand immer wieder kurz. Die

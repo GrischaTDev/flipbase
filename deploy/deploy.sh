@@ -293,11 +293,19 @@ activate_push_runtime() {
   (cd "$SUPABASE_DIRECTORY" && docker compose --env-file .env --env-file "$PUSH_DEFAULTS_ENV_FILE" --env-file "$PUSH_ENV_FILE" -f docker-compose.yml -f "$PUSH_FUNCTIONS_COMPOSE_FILE" up -d --no-deps --pull never push-functions push-gateway)
   FLIPBASE_PUSH_IMAGE="$push_image" docker compose --env-file "$PUSH_ENV_FILE" -f "$PUSH_COMPOSE_FILE" up -d --pull never push-worker
   # Wartet auf Router und echte Functioninitialisierung; keine Testgeneration erzeugen.
+  local runtime_check
+  runtime_check="
+    const checks = [['push-settings', 401], ['push-revoke', 200], ['cloud-billing', 401]];
+    Promise.all(checks.map(async ([name, expected]) => {
+      const { status } = await fetch('http://push-functions:9000/' + name, { method: 'POST', body: '{}' });
+      if (status !== expected) throw new Error(name + ': HTTP ' + status + ' instead of ' + expected);
+    })).catch(error => { console.error(error.message); process.exit(1); });
+  "
   for _ in $(seq 1 30); do
-    if docker exec flipbase-push-gateway node -e "Promise.all([fetch('http://push-functions:9000/push-settings',{method:'POST',body:'{}'}),fetch('http://push-functions:9000/push-revoke',{method:'POST',body:'{}'})]).then(([a,b])=>{if(a.status!==401||b.status!==200)process.exit(1)}).catch(()=>process.exit(1))"; then break; fi
+    if docker exec flipbase-push-gateway node -e "$runtime_check"; then return 0; fi
     sleep 2
   done
-  docker exec flipbase-push-gateway node -e "Promise.all([fetch('http://push-functions:9000/push-settings',{method:'POST',body:'{}'}),fetch('http://push-functions:9000/push-revoke',{method:'POST',body:'{}'})]).then(([a,b])=>{if(a.status!==401||b.status!==200)process.exit(1)}).catch(()=>process.exit(1))"
+  docker exec flipbase-push-gateway node -e "$runtime_check"
 }
 
 if [[ -n "$release_image" ]]; then
