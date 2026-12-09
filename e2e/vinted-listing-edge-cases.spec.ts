@@ -1804,6 +1804,35 @@ for (const width of [1440, 390]) {
       await expect(editorHeading).toBeVisible();
       expect(reads).toEqual([]);
       await expect(detail.getByRole('textbox', { name: 'Titel' })).toHaveValue('Meine Schuhe');
+      const sidebar = detail.locator('[sidebar]');
+      const textAi = sidebar.getByRole('button', {
+        name: 'Inserat mit KI optimieren',
+        exact: true,
+      });
+      const photoAi = sidebar.getByRole('button', {
+        name: 'KI-Bild erstellen & bearbeiten',
+        exact: true,
+      });
+      const health = sidebar.getByRole('button', { name: /Inserats-Check/ });
+      await expect(textAi).toBeVisible();
+      await expect(photoAi).toBeVisible();
+      await expect(health).toBeVisible();
+      expect((await textAi.boundingBox())!.y).toBeLessThan((await photoAi.boundingBox())!.y);
+      expect((await photoAi.boundingBox())!.y).toBeLessThan((await health.boundingBox())!.y);
+      if (width === 390) await photoAi.tap();
+      else await photoAi.click();
+      const studio = detail.locator('app-vinted-photo-studio');
+      await expect(studio).toBeVisible();
+      await expect(studio.getByRole('tab', { name: 'Hintergrund', exact: true })).toBeVisible();
+      await expect(studio.getByRole('tab', { name: 'Tragebild', exact: true })).toBeVisible();
+      await expect(
+        studio.getByRole('button', { name: 'In Mediathek speichern', exact: true }),
+      ).toBeDisabled();
+      await studio.getByRole('button', { name: 'Fertig & zurück', exact: true }).click();
+      await expect(photoAi).toBeFocused();
+      await expect(detail.getByRole('textbox', { name: 'Titel' })).toHaveValue('Meine Schuhe');
+      expect(saves).toEqual([]);
+
       await expect(detail.getByLabel('Verkaufspreis')).toHaveValue('20,50');
       await expect(
         detail.getByRole('button', { name: 'Kategorie Fußballschuhe', exact: true }),

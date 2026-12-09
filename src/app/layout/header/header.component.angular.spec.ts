@@ -4,6 +4,7 @@ import { AccountCreditUsageService } from '../../features/subscriptions/account-
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { ActionStatusIndicatorComponent } from '../../shared/components/action-status-indicator/action-status-indicator.component';
 import { ActionStatusThumbnailComponent } from '../../shared/components/action-status-thumbnail/action-status-thumbnail.component';
+import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { SegmentedTabsComponent } from '../../shared/components/segmented-tabs/segmented-tabs.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
@@ -582,6 +583,50 @@ describe('HeaderComponent', () => {
     ).toContain('54');
   });
 
+  it('zeigt das Artikelbild statt des Vinted-Logos in einer Favoritenmeldung', async () => {
+    restoreBindings = await prepareMarketplaceRendering([
+      {
+        type: ProductThumbnailComponent,
+        path: 'src/app/shared/components/product-thumbnail/product-thumbnail.component.ts',
+      },
+    ]);
+    const url = 'https://images.vinted.net/schal.jpg';
+    const fixture = await renderHeader([{ ...favoriteNotification, thumbnailUrl: url }], 1);
+    const element = fixture.nativeElement as HTMLElement;
+    element
+      .querySelector<HTMLButtonElement>('button[aria-controls="header-notification-menu"]')!
+      .click();
+    fixture.detectChanges();
+    const row = element.querySelector(
+      '#header-notification-menu a[href="/marketplaces/vinted/listings"]',
+    );
+    expect(row?.querySelector('img')?.getAttribute('src')).toBe(url);
+    expect(row?.querySelector('img[alt="Vinted"]')).toBeNull();
+  });
+  it('bietet für eine genaue Favoritenmeldung ohne Chat den geprüften Vinted-Link an', async () => {
+    const url = 'https://www.vinted.de/items/42/want_it/new?offering_id=73';
+    const fixture = await renderHeader(
+      [
+        {
+          ...favoriteNotification,
+          id: 'marketplace:native:a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+          link: undefined,
+          vintedFavoriteChatUrl: url,
+        },
+      ],
+      1,
+    );
+    const element = fixture.nativeElement as HTMLElement;
+    element
+      .querySelector<HTMLButtonElement>('button[aria-controls="header-notification-menu"]')!
+      .click();
+    fixture.detectChanges();
+    const link = element.querySelector<HTMLAnchorElement>(
+      '#header-notification-menu a[href^="https://www.vinted.de/"]',
+    );
+    expect(link?.getAttribute('href')).toBe(url);
+    expect(link?.getAttribute('target')).toBe('_blank');
+  });
   it('entfernt gesperrte Favoriten aus der Glocke und lässt allgemeine Meldungen sichtbar', async () => {
     const fixture = await renderHeader([favoriteNotification], 1);
     const element = fixture.nativeElement as HTMLElement;

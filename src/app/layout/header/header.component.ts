@@ -42,6 +42,7 @@ import { AppDisplayPreferencesService } from '../../core/services/app-display-pr
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { WebhookService } from '../../core/services/webhook.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
+import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { AppNotification } from '../../core/models/webhook.models';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { ThemeService } from '../../core/services/theme.service';
@@ -54,6 +55,7 @@ import { AccountCreditUsageService } from '../../features/subscriptions/account-
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { MarketplaceFeedbackNotificationStore } from '../../features/marketplaces/services/marketplace-feedback-notification.store';
 import { MarketplaceFavoriteNotificationStore } from '../../features/marketplaces/services/marketplace-favorite-notification.store';
+import { safeVintedFavoriteChatUrl } from '../../features/marketplaces/models/marketplace-favorite-notifications';
 import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/services/marketplace-message-notification.store';
 import { VintedActionOverviewMenuComponent } from '../../features/marketplaces/components/vinted-action-overview-menu/vinted-action-overview-menu.component';
 
@@ -71,6 +73,7 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
     LucideDynamicIcon,
     NgTemplateOutlet,
     BadgeComponent,
+    ProductThumbnailComponent,
     VintedActionOverviewMenuComponent,
   ],
   templateUrl: './header.component.html',
@@ -83,6 +86,7 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
   },
 })
 export class HeaderComponent {
+  readonly vintedFavoriteChatUrl = safeVintedFavoriteChatUrl;
   readonly isSidebarOpen = input<boolean>(false);
   readonly workspaceActionsBlocked = input<boolean>(false);
   readonly auth = inject(AuthService);
@@ -276,7 +280,7 @@ export class HeaderComponent {
       this.isNotificationDropdownOpen.set(false);
     }
 
-    if (!notif.link) {
+    if (!notif.link && !this.vintedFavoriteChatUrl(notif)) {
       await this.dialog.zeigeHinweis(notif.title, notif.details || notif.message);
     }
   }

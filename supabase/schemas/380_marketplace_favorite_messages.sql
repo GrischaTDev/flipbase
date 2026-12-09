@@ -298,6 +298,7 @@ begin
   select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id;
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   return jsonb_build_object('ok',true,'externalAccountId',v_grant.external_account_id,'expiresAt',v_grant.expires_at,
+    'notificationReadEnabled',public.marketplace_native_favorites_read_enabled(p_workspace_id,p_connection_id),
     'enabled',coalesce(v_settings.enabled,false) and v_settings.execution_mode='local' and v_grant.messages_send and v_settings.external_account_id=v_grant.external_account_id and v_settings.grant_generation=v_grant.grant_generation);
 end;
 $$;
@@ -332,6 +333,19 @@ $$;
 revoke all on function public.marketplace_record_favorite_events(uuid,uuid,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.marketplace_record_favorite_events(uuid,uuid,text,text,jsonb) to service_role;
 
+create or replace function public.marketplace_import_local_native_favorites(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_events jsonb)
+returns jsonb language plpgsql volatile security invoker set search_path='' as $$
+declare v_external_account_id text;
+begin
+  -- Das Speichern der Glockenbelege braucht nur die gebundene Lesefreigabe.
+  v_external_account_id:=public.marketplace_local_inbox_state(p_workspace_id,p_connection_id,p_token_hash)->>'externalAccountId';
+  perform public.marketplace_record_native_favorite_notifications(p_workspace_id,p_connection_id,v_external_account_id,p_events);
+  return jsonb_build_object('ok',true);
+end;
+$$;
+revoke all on function public.marketplace_import_local_native_favorites(uuid,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.marketplace_import_local_native_favorites(uuid,uuid,text,jsonb) to service_role;
+
 create or replace function public.marketplace_import_local_favorites(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_events jsonb)
 returns jsonb language plpgsql volatile security invoker set search_path='' as $$
 declare v_grant public.marketplace_local_extension_grants; v_settings public.marketplace_favorite_message_settings;
@@ -339,6 +353,7 @@ begin
   v_grant:=public.marketplace_local_message_authorized(p_workspace_id,p_connection_id,p_token_hash);
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   if v_settings.execution_mode is distinct from 'local' or not coalesce(v_settings.enabled,false) or v_settings.grant_generation is distinct from v_grant.grant_generation or v_settings.external_account_id is distinct from v_grant.external_account_id then return jsonb_build_object('ok',true,'skipped',true); end if;
+  perform public.marketplace_record_native_favorite_notifications(p_workspace_id,p_connection_id,v_grant.external_account_id,p_events);
   return public.marketplace_record_favorite_events(p_workspace_id,p_connection_id,v_grant.external_account_id,'local',p_events);
 end;
 $$;

@@ -54,6 +54,7 @@ export class VintedPhotoStudioTryonComponent {
   readonly photoCount = input(0);
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
   readonly busy = input(false);
+  readonly libraryOnly = input(false);
   readonly photoAdded = output<File>();
 
   private readonly tryonApi = inject(VintedPhotoTryonService);
@@ -99,6 +100,8 @@ export class VintedPhotoStudioTryonComponent {
   readonly generatedPreviewUrl = signal<string | null>(null);
 
   protected readonly savingResultTemplate = signal(false);
+  protected readonly savingResult = signal(false);
+  protected readonly resultSaved = signal(false);
   protected readonly saveResultOpen = signal(false);
   protected readonly saveResultName = signal('');
 
@@ -110,7 +113,13 @@ export class VintedPhotoStudioTryonComponent {
   protected readonly canAddPhoto = computed(() => this.photoCount() < 20);
 
   protected readonly canGenerate = computed(() => {
-    if (this.busy() || this.generating() || !this.workspaceId() || !this.selectedPhoto()) {
+    if (
+      this.busy() ||
+      this.generating() ||
+      this.savingResult() ||
+      !this.workspaceId() ||
+      !this.selectedPhoto()
+    ) {
       return false;
     }
     return this.mode() === 'template' ? !!this.selectedTemplate() : true;
@@ -240,13 +249,19 @@ export class VintedPhotoStudioTryonComponent {
         setting: template?.setting ?? this.setting(),
         customPrompt: this.customPrompt(),
       });
-      void this.mediaLibrary.saveBestEffort(workspaceId, result, {
-        source: 'ai_tryon',
-        label: template ? `KI-Tragebild · ${template.name}` : 'KI-Tragebild',
-      });
+      if (!this.libraryOnly()) {
+        void this.mediaLibrary.saveBestEffort(workspaceId, result, {
+          source: 'ai_tryon',
+          label: template ? `KI-Tragebild · ${template.name}` : 'KI-Tragebild',
+        });
+      }
       if (this.destroyRef.destroyed) return;
       this.setGeneratedResult(result);
-      this.statusMessage.set('KI-Tragebild erstellt. Prüfe die Vorschau vor der Übernahme.');
+      this.statusMessage.set(
+        this.libraryOnly()
+          ? 'KI-Tragebild erstellt.'
+          : 'KI-Tragebild erstellt. Prüfe die Vorschau vor der Übernahme.',
+      );
     } catch (error) {
       this.generateError.set(
         error instanceof Error
@@ -261,13 +276,39 @@ export class VintedPhotoStudioTryonComponent {
 
   protected acceptGeneratedPhoto(): void {
     const blob = this.generatedBlob();
-    if (!blob || !this.canAddPhoto()) return;
+    if (!blob || !this.canAddPhoto() || this.libraryOnly()) return;
     const file = new File([blob], `tragebild-${Date.now()}.png`, {
       type: blob.type || 'image/png',
     });
     this.photoAdded.emit(file);
     this.statusMessage.set('Tragebild als zusätzliches Artikelfoto übernommen.');
     this.discardGeneratedResult();
+  }
+
+  protected async saveGeneratedInLibrary(): Promise<void> {
+    const blob = this.generatedBlob();
+    const workspaceId = this.workspaceId();
+    if (!this.libraryOnly() || !workspaceId || !blob || this.savingResult() || this.resultSaved())
+      return;
+    this.savingResult.set(true);
+    this.generateError.set(null);
+    try {
+      await this.mediaLibrary.save(workspaceId, blob, {
+        source: 'ai_tryon',
+        label: 'KI-Tragebild',
+      });
+      if (!this.destroyRef.destroyed && this.generatedBlob() === blob) {
+        this.resultSaved.set(true);
+        this.statusMessage.set('Bild in der Mediathek gespeichert.');
+      }
+    } catch (error) {
+      if (!this.destroyRef.destroyed && this.generatedBlob() === blob)
+        this.generateError.set(
+          error instanceof Error ? error.message : 'Das Bild konnte nicht gespeichert werden.',
+        );
+    } finally {
+      if (!this.destroyRef.destroyed) this.savingResult.set(false);
+    }
   }
 
   protected async saveGeneratedAsTemplate(): Promise<void> {
@@ -304,6 +345,7 @@ export class VintedPhotoStudioTryonComponent {
   protected discardGeneratedResult(): void {
     this.revokeGeneratedPreview();
     this.generatedBlob.set(null);
+    this.resultSaved.set(false);
     this.saveResultOpen.set(false);
     this.saveResultName.set('');
   }
@@ -311,6 +353,7 @@ export class VintedPhotoStudioTryonComponent {
   private setGeneratedResult(blob: Blob): void {
     this.revokeGeneratedPreview();
     this.generatedBlob.set(blob);
+    this.resultSaved.set(false);
     this.generatedPreviewUrl.set(URL.createObjectURL(blob));
   }
 
