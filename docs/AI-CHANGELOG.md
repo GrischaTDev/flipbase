@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Bestätigte Vinted-Aufträge anzeigen und Aktionsverlauf leeren
+
+Die Aktionsübersicht entfernte bestätigte Inserate nach dem Erfolgstoast
+und blendete sie beim Neuladen aus. Fertige Veröffentlichungen und Relists
+bleiben unter „Vergangen“ sichtbar. Die Erfolgsmeldung erscheint einmalig.
+Eine weitere Prüfung durch Vinted bleibt am bestätigten Auftrag erkennbar.
+Normale Verlaufsmeldungen bleiben sieben Tage sichtbar. „Verlauf leeren“
+blendet sie für die aktuelle Person und ihren Workspace in diesem Browser
+aus. Laufende Aufträge und Einträge mit offenen Prüfschritten bleiben erreichbar.
+
 ## 2026-12-09 - Juna - Flackern der Cloud-Plätze auf der Vinted-Kontoseite beheben
 
 Die Anzeige „0 frei“ der Cloud-Plätze verschwand immer wieder kurz. Die

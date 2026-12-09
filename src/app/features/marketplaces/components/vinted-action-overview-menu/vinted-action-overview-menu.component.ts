@@ -9,7 +9,13 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { LucideListTodo, LucideLoader2, LucideX, type LucideIconData } from '@lucide/angular';
+import {
+  LucideListTodo,
+  LucideLoader2,
+  LucideTrash2,
+  LucideX,
+  type LucideIconData,
+} from '@lucide/angular';
 import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
 import { ActionStatusThumbnailComponent } from '../../../../shared/components/action-status-thumbnail/action-status-thumbnail.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -20,10 +26,11 @@ import {
   SegmentedTabsComponent,
   type SegmentedTab,
 } from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
-import { isVintedListingConfirmationPending } from '../../models/vinted-listing-job';
 import {
   actionDrawerItems,
+  isActionDrawerFailure,
   pastActions,
+  requiresActionReview,
   runningActionQueue,
   vintedAccountActionIndicator,
 } from '../../models/vinted-action-drawer';
@@ -95,7 +102,10 @@ export class VintedActionOverviewMenuComponent {
     }),
   );
   readonly runningQueue = computed(() => runningActionQueue(this.items()));
-  readonly past = computed(() => pastActions(this.items()));
+  readonly past = computed(() => pastActions(this.items(), this.store.actionHistoryCutoff()));
+  readonly clearablePast = computed(() =>
+    this.past().filter((item) => !requiresActionReview(item)),
+  );
   readonly tabs = computed<readonly SegmentedTab[]>(() => [
     { value: 'running', label: 'Laufend', count: this.runningQueue().length },
     { value: 'past', label: 'Vergangen', count: this.past().length },
@@ -117,22 +127,9 @@ export class VintedActionOverviewMenuComponent {
   );
   readonly hasFailure = computed(
     () =>
-      this.kleinanzeigen.hasFailure() ||
-      this.accountActions.hasFailure() ||
-      this.listingOperations.entries().some((action) => action.state === 'error') ||
       !!this.store.error() ||
-      this.store
-        .groups()
-        .some((group) =>
-          group.actions.some((action) => ['failed', 'outcome_unknown'].includes(action.state)),
-        ) ||
-      this.store
-        .listings()
-        .some(
-          ({ job }) =>
-            ['failed', 'outcome_unknown'].includes(job.state) &&
-            !isVintedListingConfirmationPending(job),
-        ),
+      !!this.accountActions.error() ||
+      this.past().some(isActionDrawerFailure),
   );
   readonly label = computed(() => `Laufende Aktionen (${this.count()})`);
   readonly queueIcon = LucideListTodo;
@@ -144,6 +141,7 @@ export class VintedActionOverviewMenuComponent {
     ]),
   };
   readonly closeIcon = LucideX;
+  readonly clearIcon = LucideTrash2;
 
   constructor() {
     effect(() => {
@@ -191,6 +189,13 @@ export class VintedActionOverviewMenuComponent {
 
   selectTab(value: string): void {
     this.tab.set(value === 'past' ? 'past' : 'running');
+  }
+
+  clearHistory(): void {
+    const newest = this.clearablePast()[0];
+    if (!newest) return;
+    this.store.clearActionHistory(newest.updatedAt);
+    this.host.nativeElement.querySelector<HTMLElement>('#action-overview-tab-past')?.focus();
   }
 
   blockedByEntry(action: VintedAccountAction): VintedAccountActionEntry | undefined {

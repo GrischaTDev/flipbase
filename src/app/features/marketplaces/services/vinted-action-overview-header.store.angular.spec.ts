@@ -294,7 +294,21 @@ describe('Appweite laufende Vinted-Aktionen', () => {
       queued,
     ]);
   });
-  it('zeigt wartende Inserataufträge zentral an und zählt sie als laufende Aktion', async () => {
+  it('merkt sich das Leeren nur für die aktuelle Person und den aktuellen Workspace', () => {
+    const store = TestBed.inject(VintedActionOverviewHeaderStore);
+    const workspaceA = workspace();
+    const clearedAt = Date.now() + 1_000;
+    store.clearActionHistory(clearedAt);
+    expect(store.actionHistoryCutoff()).toBe(clearedAt);
+    workspace.set({ ...workspaceA, id: 'other-workspace' });
+    expect(store.actionHistoryCutoff()).toBeLessThan(clearedAt);
+    workspace.set(workspaceA);
+    user.set({ id: 'other-user' });
+    expect(store.actionHistoryCutoff()).toBeLessThan(clearedAt);
+    user.set({ id: 'user-a' });
+    expect(store.actionHistoryCutoff()).toBe(clearedAt);
+  });
+  it('übernimmt laufende Inserataufträge nach dem Abschluss in den Verlauf und meldet den Erfolg einmal', async () => {
     enabled.set(true);
     const pending: VintedListingJob = {
       id: 'aaaa1111-1111-4111-8111-111111111111',
@@ -331,10 +345,12 @@ describe('Appweite laufende Vinted-Aktionen', () => {
     ]);
     onChange?.();
     await settle();
-    expect(store.listings()).toEqual([]);
-    expect(TestBed.inject(ToastService).toasts()).toMatchObject([
-      { type: 'success', title: 'Veröffentlicht' },
-    ]);
+    expect(store.listings().map(({ job }) => job.state)).toEqual(['confirmed']);
+    const toast = TestBed.inject(ToastService);
+    expect(toast.toasts()).toMatchObject([{ type: 'success', title: 'Veröffentlicht' }]);
+    await store.refresh();
+    expect(store.listings().map(({ job }) => job.id)).toEqual([pending.id]);
+    expect(toast.toasts()).toHaveLength(1);
     expect(store.count()).toBe(4);
     read.mockResolvedValue({ actions: [] });
     readListingJobs.mockResolvedValue([
@@ -354,6 +370,7 @@ describe('Appweite laufende Vinted-Aktionen', () => {
       { ...pending, state: 'confirmed', providerState: 'processing' },
     ]);
     await store.refresh();
+    expect(store.listings().map(({ job }) => job.providerState)).toEqual(['processing']);
     expect(store.hasRunning()).toBe(false);
     enabled.set(false);
     expect(store.listings()).toEqual([]);
@@ -449,7 +466,7 @@ describe('Appweite laufende Vinted-Aktionen', () => {
     expect(list).toHaveBeenCalledTimes(2);
     expect(store.loading()).toBe(false);
   });
-  it('zeigt alte Erfolge nicht, behält Fehler bis zum Wegklicken und merkt sich das Ausblenden', async () => {
+  it('lädt vorhandene Erfolge still und merkt sich ausgeblendete Fehler', async () => {
     enabled.set(true);
     const base: VintedListingJob = {
       id: 'cccc3333-3333-4333-8333-333333333333',
@@ -496,7 +513,8 @@ describe('Appweite laufende Vinted-Aktionen', () => {
     });
     const store = TestBed.inject(VintedActionOverviewHeaderStore);
     await settle();
-    expect(store.listings().map(({ job }) => job.id)).toEqual([failed.id]);
+    expect(store.listings().map(({ job }) => job.id)).toEqual([failed.id, base.id]);
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
     expect(store.groups().flatMap((group) => group.actions.map((entry) => entry.state))).toEqual([
       'failed',
       'failed',
@@ -508,7 +526,7 @@ describe('Appweite laufende Vinted-Aktionen', () => {
         id: 'negotiation:failed',
       }),
     );
-    expect(store.listings()).toEqual([]);
+    expect(store.listings().map(({ job }) => job.id)).toEqual([base.id]);
     expect(store.groups().map((group) => group.scope.connectionId)).toEqual([
       accounts[1].connectionId,
     ]);
@@ -528,10 +546,16 @@ describe('Appweite laufende Vinted-Aktionen', () => {
     });
     const reloaded = TestBed.inject(VintedActionOverviewHeaderStore);
     await settle();
-    expect(reloaded.listings()).toEqual([]);
+    expect(reloaded.listings().map(({ job }) => job.id)).toEqual([base.id]);
     expect(reloaded.groups().map((group) => group.scope.connectionId)).toEqual([
       accounts[1].connectionId,
     ]);
+    readListingJobs.mockResolvedValue([
+      base,
+      { ...failed, state: 'confirmed', externalId: '789', providerState: 'active' },
+    ]);
+    await reloaded.refresh();
+    expect(reloaded.listings().map(({ job }) => job.id)).toEqual([failed.id, base.id]);
   });
   it.each(['confirmed', 'cancelled', 'failed'] as const)(
     'zeigt nur den neuesten Versuch je Entwurf, auch wenn dieser %s ist',
@@ -577,7 +601,7 @@ describe('Appweite laufende Vinted-Aktionen', () => {
       await settle();
       expect(TestBed.inject(ToastService).toasts()).toEqual([]);
       expect(store.listings().map(({ job }) => job.id)).toEqual(
-        state === 'failed' ? [otherAccount.id, latest.id] : [otherAccount.id],
+        state === 'cancelled' ? [otherAccount.id] : [otherAccount.id, latest.id],
       );
       if (state === 'failed') {
         store.dismiss(vintedListingDismissKey(latest));
@@ -618,7 +642,7 @@ it('meldet bestätigtes Relisting erst nach Übernahme der sichtbaren Karte einm
   const viewReady = new Promise<boolean>((resolve) => {
     finishView = resolve;
   });
-  const synchronizeRelisting = vi.fn(() => viewReady);
+  const synchronizeRelisting = vi.fn(() => viewReady).mockResolvedValueOnce(false);
   TestBed.overrideProvider(VintedListingOperationStore, { useValue: { synchronizeRelisting } });
   enabled.set(true);
   read.mockResolvedValue({ actions: [] });
@@ -637,6 +661,8 @@ it('meldet bestätigtes Relisting erst nach Übernahme der sichtbaren Karte einm
     verifiedAt: now,
   };
   readListingJobs.mockResolvedValue([confirmed]);
+  await store.refresh();
+  expect(toast.toasts()).toHaveLength(0);
   const refresh = store.refresh();
   await settle();
   expect(toast.toasts()).toHaveLength(0);
@@ -645,6 +671,8 @@ it('meldet bestätigtes Relisting erst nach Übernahme der sichtbaren Karte einm
   expect(synchronizeRelisting).toHaveBeenCalledWith(confirmed);
   expect(toast.toasts()).toHaveLength(1);
   await store.refresh();
+  expect(store.listings().map(({ job }) => job.state)).toEqual(['confirmed']);
+  expect(synchronizeRelisting).toHaveBeenCalledTimes(2);
   expect(toast.toasts()).toHaveLength(1);
 });
 

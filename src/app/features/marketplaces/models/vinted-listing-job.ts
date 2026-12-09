@@ -261,6 +261,18 @@ export function isVintedListingConfirmationPending(
 }
 
 /** Nur ein endgültig fehlgeschlagener Relist ohne bestätigte Quellenlöschung ist sicher verwerfbar. */
+export function canReconcileListingPublication(job: VintedListingJob): boolean {
+  return (
+    job.state === 'outcome_unknown' &&
+    job.action === 'publish' &&
+    job.executionMode === 'cloud' &&
+    job.errorCode === 'provider_unconfirmed_save_response' &&
+    !job.externalId &&
+    !job.relistExternalId &&
+    !isVintedListingConfirmationPending(job)
+  );
+}
+
 export function canDiscardFailedRelisting(job: VintedListingJob): boolean {
   return (
     job.state === 'failed' &&

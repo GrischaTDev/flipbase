@@ -9,6 +9,7 @@ import type { VintedListingDraft } from '../../models/vinted-listing-draft';
 import { vintedListingJobIndicator } from '../../models/vinted-action-drawer';
 import {
   canDiscardFailedRelisting,
+  canReconcileListingPublication,
   isVintedListingConfirmationPending,
   vintedListingFailureLabel,
   vintedRelistingJobLabel,
@@ -64,14 +65,7 @@ export class VintedListingActionOverviewComponent {
       label: compactListingLabel(job),
       indicator: vintedListingJobIndicator(job),
       discardable: canDiscardFailedRelisting(job),
-      reconcilable:
-        job.state === 'outcome_unknown' &&
-        job.action === 'publish' &&
-        job.executionMode === 'cloud' &&
-        job.errorCode === 'provider_unconfirmed_save_response' &&
-        !job.externalId &&
-        !job.relistExternalId &&
-        !isVintedListingConfirmationPending(job),
+      reconcilable: canReconcileListingPublication(job),
       dismissible:
         job.state === 'failed' ||
         (job.state === 'outcome_unknown' && !isVintedListingConfirmationPending(job)),
