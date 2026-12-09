@@ -15,10 +15,11 @@ import { WorkspaceService } from '../../core/services/workspace.service';
 import { CardComponent } from '../../shared/components/card/card.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CloudSubscriptionService } from '../settings/services/cloud-subscription.service';
+import { AccountCreditPurchasesComponent } from './components/account-credit-purchases.component';
 
 @Component({
   selector: 'app-subscription-settings',
-  imports: [CardComponent, ButtonComponent, DatePipe],
+  imports: [CardComponent, ButtonComponent, DatePipe, AccountCreditPurchasesComponent],
   templateUrl: './subscription-settings.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

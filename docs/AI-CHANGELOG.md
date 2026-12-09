@@ -1,5 +1,61 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-09 - Juna - Beta-Credits und Credit-Pakete
+
+Sunburst 2.5 rendert Hintergrundwechsel auf „Hoch“. Die beiden automatischen
+Bildschritte kosten jeweils 10 Credits, der einzelne Hintergrundwechsel per
+Maske kostet 20 und ein Tragebild 10. Das kontoweite Beta-Abo stellt in jeder
+bezahlten Periode 250 Credits bereit. Die Abonnement-Einstellungen zeigen Abo-,
+persönliche und gekaufte Credits. Einmalpakete mit 500, 1.200 oder 3.000 Credits
+werden nach einer bestätigten Stripe-Zahlung einmalig gutgeschrieben und bleiben
+über den Monatswechsel verfügbar. Erstattungen werden dem zugehörigen Kauf
+zugeordnet.
+
+## 2026-12-09 - Juna - Sunburst 2.6 an vier Artikelfotos geprüft
+
+Die Freistellungen aus Sunburst 2.5 „Hoch“ und Sunburst 2.6 „Sehr hoch“ jeweils
+mit derselben Hintergrundvorlage pro Motiv im unveränderten Flipbase-Worker
+zusammengesetzt. 2.5 verarbeitete alle vier Fotos, 2.6 drei. Bei der Strickjacke
+lehnte der Worker die Zuordnung mit 2.6 erneut ab. Am Spitzenkragen ließ 2.6
+den neuen Hintergrund viel deutlicher durch die Maschen erkennen. Das T-Shirt
+hatte mit 2.6 weniger Saum vom alten Hintergrund, die Jeans zeigte keinen
+vergleichbaren Vorteil. Die Freistellung kostete nach API-Token 0,048 bis
+0,062 USD mit 2.5 und 0,080 bis 0,103 USD mit 2.6. Es wurde keine neue
+Qualitätsstufe veröffentlicht.
+
+[Spitzenkragen aus der Sammlung des Auckland Museum, CC BY 4.0](<https://commons.wikimedia.org/wiki/File:Collar,_crochet_(AM_2017.103.8-1).jpg>).
+
+## 2026-12-09 - Juna - Sunburst 2.6 für die Freistellung verglichen
+
+Die rote Strickjacke mit Sunburst 2.6 auf „Hoch“ und „Sehr hoch“ bei
+1024 × 1024 Pixeln und identischem Prompt freigestellt. Der unveränderte
+Flipbase-Worker verwendete für beide Versuche den vorhandenen Hintergrund
+auf „Mittel“. Bei 2.6 „Hoch“ blieb mehr alter Untergrund an der Kante als
+bei 2.5 „Hoch“. Das transparente Ergebnis auf „Sehr hoch“ hatte sichtbar
+sauberere Kanten, wurde beim Zusammensetzen jedoch wegen unsicherer
+Artikelzuordnung abgelehnt. Die aus den API-Token berechneten Kosten der
+Freistellung lagen bei 0,061817 USD für „Hoch“ und 0,102797 USD für „Sehr hoch“.
+Für diesen Vergleich wurde ein Motiv geprüft. Die Anwendung wurde nicht geändert.
+
+## 2026-12-09 - Juna - Kantenprüfung für die Bildqualität Mittel
+
+Drei echte, frei nutzbare Artikelfotos durch Sunburst 2.5 auf „Mittel“ und den
+unveränderten Flipbase-Worker für den automatischen Hintergrundtausch geschickt.
+Die Konturen von T-Shirt und Jeans waren sauber. An der roten Strickjacke blieb
+entlang Schulter und Ärmel ein sichtbarer Saum des alten Untergrunds. Die
+Kontrollkombinationen trennten die Qualitätsstufe der Freistellung von der
+Qualitätsstufe des neuen Hintergrunds. „Hoch“ für die Freistellung und
+„Mittel“ für den Hintergrund ergab an der Strickjacke nahezu dieselbe
+Kante wie „Hoch“ für beide Schritte.
+
+Mit präziserer Kantenanweisung auf „Mittel“ blieb bei einem Versuch der Saum
+sichtbar. Der Worker wies den zweiten Versuch wegen unsicherer Zuordnung zurück.
+Die Qualitätsbedingung für die Credit-Umstellung ist damit noch offen.
+
+Testfotos von Wikimedia Commons. [T-Shirt von Elkagye, gemeinfrei](https://commons.wikimedia.org/wiki/File:T-shirt2.jpg),
+[Strickjacke von Rovdyr, CC BY 2.5](https://commons.wikimedia.org/wiki/File:Cardigan,_sweater.JPG)
+und [Jeans von Oktaeder, gemeinfrei](https://commons.wikimedia.org/wiki/File:Jeans.jpg).
+
 ## 2026-12-09 - Juna - Vinted-Abbrüche dokumentieren und Entwurf freigeben
 
 Cloud-Aufträge halten den Prüfschritt auch nach Beginn des Fotouploads fest.

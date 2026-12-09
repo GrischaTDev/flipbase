@@ -3442,6 +3442,39 @@ export type Database = {
           },
         ]
       }
+      listing_ai_credit_purchases: {
+        Row: {
+          account_id: string
+          amount_cents: number
+          created_at: string
+          credits: number
+          id: number
+          refunded_cents: number
+          stripe_payment_intent_id: string
+          stripe_session_id: string
+        }
+        Insert: {
+          account_id: string
+          amount_cents: number
+          created_at?: string
+          credits: number
+          id?: never
+          refunded_cents?: number
+          stripe_payment_intent_id: string
+          stripe_session_id: string
+        }
+        Update: {
+          account_id?: string
+          amount_cents?: number
+          created_at?: string
+          credits?: number
+          id?: never
+          refunded_cents?: number
+          stripe_payment_intent_id?: string
+          stripe_session_id?: string
+        }
+        Relationships: []
+      }
       listing_ai_usage: {
         Row: {
           created_at: string
@@ -3453,6 +3486,7 @@ export type Database = {
           plan_credits: number
           plan_period_start: string | null
           provider_request_id: string | null
+          purchased_credits: number
           run_id: string
           usage_tokens: Json | null
           user_id: string
@@ -3468,6 +3502,7 @@ export type Database = {
           plan_credits?: number
           plan_period_start?: string | null
           provider_request_id?: string | null
+          purchased_credits?: number
           run_id: string
           usage_tokens?: Json | null
           user_id: string
@@ -3483,6 +3518,7 @@ export type Database = {
           plan_credits?: number
           plan_period_start?: string | null
           provider_request_id?: string | null
+          purchased_credits?: number
           run_id?: string
           usage_tokens?: Json | null
           user_id?: string
@@ -12878,6 +12914,10 @@ export type Database = {
       }
       list_size_references: { Args: { p_admin?: boolean }; Returns: Json }
       listing_ai_month_usage: { Args: never; Returns: Json }
+      listing_ai_purchased_credit_balance: {
+        Args: { p_actor: string }
+        Returns: number
+      }
       lock_sniper_feed_changes: { Args: never; Returns: undefined }
       lock_workspace_shop: {
         Args: { p_workspace_id: string }
@@ -15417,6 +15457,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      refund_listing_ai_credit_purchase: {
+        Args: { p_payment_intent: string; p_refunded_cents: number }
+        Returns: boolean
       }
       reject_beta_application: {
         Args: { p_application_id: string }

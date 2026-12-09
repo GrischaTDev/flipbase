@@ -18,10 +18,10 @@ export function betaMonthlyCredits(): number {
 export const listingAiPrices: Record<ListingAiOperation, number> = {
   details: 2,
   rewrite: 1,
-  'extract-foreground': 25,
-  'generate-background': 25,
-  'replace-background': 25,
-  'generate-tryon': 25,
+  'extract-foreground': 10,
+  'generate-background': 10,
+  'replace-background': 20,
+  'generate-tryon': 10,
 };
 
 export class ListingCreditError extends Error {

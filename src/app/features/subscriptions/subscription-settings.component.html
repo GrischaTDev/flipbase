@@ -45,7 +45,7 @@
             }
             @if (plan.paid) {
               <p class="text-sm">
-                {{ plan.used }} von {{ plan.seats }} Cloud-Plätzen belegt · 100 KI-Credits pro Monat
+                {{ plan.used }} von {{ plan.seats }} Cloud-Plätzen belegt · 250 KI-Credits pro Monat
               </p>
               <p class="text-sm text-fb-text-secondary">
                 {{ plan.cancelsAt ? 'Nutzbar bis' : 'Bezahlt bis' }}
@@ -121,3 +121,5 @@
     }
   </section></app-card
 >
+
+<app-account-credit-purchases class="mt-4 block" />
