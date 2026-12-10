@@ -787,6 +787,71 @@ test('Großansicht behält den Tastaturfokus an beiden Galeriegrenzen @marketpla
   await expect(page.getByRole('button', { name: 'Foto 1 von 3 öffnen' })).toBeFocused();
 });
 
+test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Breite @marketplace-preview', async ({
+  page,
+}) => {
+  const scope = { workspaceId, connectionId: accountIds[0] };
+  const title = 'Jacke im Test-Kleiderschrank';
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await prepareListing(page, { title, text: '', textState: 'loaded', imageUrls: [] });
+  const items = Array.from({ length: 13 }, (_, index) => ({
+    ...scope,
+    id: `wardrobe-spacing-${index}`,
+    title: `${title} ${index + 1}`,
+    publicationState: 'active',
+    price: 20,
+    currency: 'EUR',
+  }));
+  await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) =>
+    route.fulfill({
+      json: {
+        ...scope,
+        profile: null,
+        publications: { items, total: items.length, nextCursor: null },
+        conversations: emptyPage(),
+        sales: emptyPage(),
+        activity: emptyPage(),
+      },
+    }),
+  );
+
+  await page.goto('/marketplaces/vinted/listings');
+  const cards = page.locator('[data-wardrobe-grid] > article');
+  await expect(cards).toHaveCount(items.length);
+
+  const measure = () =>
+    cards.evaluateAll((nodes) => {
+      const bounds = nodes.map((node) => node.getBoundingClientRect());
+      const first = bounds[0];
+      const firstRow = bounds.filter((box) => Math.abs(box.top - first.top) < 1);
+      const nextRow = bounds[firstRow.length];
+      return {
+        columns: firstRow.length,
+        gaps: firstRow.slice(1).map((box, index) => box.left - firstRow[index].right),
+        rowGap: nextRow ? nextRow.top - first.bottom : null,
+        maxCardWidth: Math.max(...bounds.map((box) => box.width)),
+      };
+    });
+  const checkGaps = async () => {
+    const layout = await measure();
+    expect(layout.columns).toBeGreaterThan(1);
+    expect(layout.rowGap).toBeCloseTo(12, 1);
+    for (const gap of layout.gaps) expect(gap).toBeCloseTo(12, 1);
+    expect(layout.maxCardWidth).toBeLessThanOrEqual(256);
+    return layout.columns;
+  };
+
+  const normalColumns = await checkGaps();
+  await page.setViewportSize({ width: 2560, height: 1000 });
+  await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
+  await page.getByRole('button', { name: 'Volle Breite', exact: true }).click();
+  await page.keyboard.press('Escape');
+  expect(await checkGaps()).toBeGreaterThan(normalColumns);
+
+  await page.setViewportSize({ width: 390, height: 1000 });
+  expect(await checkGaps()).toBe(2);
+});
+
 for (const width of [320, 390, 834, 1440]) {
   for (const theme of ['light', 'dark']) {
     test(`Vinted-Mosaik und Zeit-Badges bei ${width}px ${theme} @marketplace-preview @core-smoke`, async ({

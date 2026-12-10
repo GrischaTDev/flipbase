@@ -71,9 +71,10 @@
       [actionsTemplate]="listingActionsMenu"
     />
   } @else {
+    <!-- Die Spalten begrenzen die Kachelbreite, damit nur gap-3 den Abstand bestimmt. -->
     <div
       data-wardrobe-grid
-      class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,15.5rem),1fr))]"
+      class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,min(100%,16rem))]"
     >
       @for (row of tableRows(); track entryKey(row.entry)) {
         @let entry = row.entry;
@@ -84,7 +85,7 @@
           [attr.aria-label]="
             row.plan ? entry.title + (row.accountLabel ? ' · ' + row.accountLabel : '') : null
           "
-          class="sm:max-w-64 flex min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface"
+          class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface"
         >
           <a
             [routerLink]="
