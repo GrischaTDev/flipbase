@@ -875,6 +875,171 @@ test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Brei
   expect((await checkGrid(false)).columns).toBe(2);
 });
 
+test.describe('Kleiderschrank-Kontofilter', () => {
+  // Schmale Desktopfenster zeigen das Popover statt des Touch-Sheets.
+  test.use({ hasTouch: false });
+
+  for (const width of [390, 1440]) {
+    test(`zeigt die aktive Kontoumrandung auf allen Seiten bei ${width}px @marketplace-preview`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const errors = await prepareListing(page, {
+        title: 'Jacke im Test-Kleiderschrank',
+        text: '',
+        textState: 'loaded',
+        imageUrls: [],
+      });
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) =>
+        route.fulfill({ json: { ...emptyPage(), filterCounts: {} } }),
+      );
+      let hasBannedAccount = width === 1440;
+      await page.route('**/rest/v1/rpc/marketplace_list_connections', (route) =>
+        route.fulfill({
+          json: {
+            canManage: true,
+            connections: accountIds.map((connectionId, index) => ({
+              workspaceId,
+              connectionId,
+              marketplace: 'vinted',
+              executionMode: 'cloud',
+              displayName: `Testkonto ${index + 1}`,
+              externalAccountId: String(100 + index),
+              status: 'connected',
+              accountBanned: index === 1 && hasBannedAccount,
+              capabilities: {},
+              allowedActions: [],
+            })),
+          },
+        }),
+      );
+      await page.goto('/marketplaces/vinted/listings');
+      const filters = page.getByRole('group', { name: 'Kleiderschrank filtern' });
+      const select = filters.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
+      const banned = filters.getByRole('button', { name: 'Gesperrte Konten anzeigen' });
+      const controls = filters.getByRole('combobox').or(banned);
+      await select.click();
+      await page.getByRole('option', { name: 'Alle Konten', exact: true }).click();
+      await expect(select).toHaveText('Alle Konten');
+
+      const contentBounds = () =>
+        filters.evaluate((row) => {
+          const box = row.getBoundingClientRect();
+          const css = getComputedStyle(row);
+          return {
+            left: box.left + parseFloat(css.paddingLeft),
+            right: box.right - parseFloat(css.paddingRight),
+          };
+        });
+      const measureControls = () =>
+        controls.evaluateAll((elements) =>
+          elements.map((element) => element.getBoundingClientRect()),
+        );
+      const checkEvenWidths = async (count: number) => {
+        await expect(controls).toHaveCount(count);
+        const row = await contentBounds();
+        const boxes = await measureControls();
+        expect(boxes[0].left).toBeCloseTo(row.left, 0);
+        expect(boxes.at(-1)!.right).toBeCloseTo(row.right, 0);
+        for (const [index, box] of boxes.entries()) {
+          expect(box.width).toBeCloseTo(boxes[0].width, 0);
+          expect(box.top).toBeCloseTo(boxes[0].top, 0);
+          if (index > 0) expect(box.left - boxes[index - 1].right).toBeCloseTo(8, 0);
+        }
+      };
+
+      if (width === 390) {
+        await expect(banned).toHaveCount(0);
+        for (const mobileWidth of [390, 600, 700]) {
+          await page.setViewportSize({ width: mobileWidth, height: 900 });
+          await checkEvenWidths(2);
+        }
+        hasBannedAccount = true;
+        await page.reload();
+        await expect(select).toHaveText('Alle Konten');
+        await expect(banned).toBeVisible();
+        for (const mobileWidth of [320, 390, 700]) {
+          await page.setViewportSize({ width: mobileWidth, height: 900 });
+          await checkEvenWidths(3);
+        }
+        await page.setViewportSize({ width, height: 900 });
+        await banned.click();
+        await expect(banned).toHaveAttribute('aria-pressed', 'true');
+      } else {
+        await expect(controls).toHaveCount(3);
+        const row = await contentBounds();
+        const boxes = await measureControls();
+        expect(boxes.at(-1)!.right).toBeLessThan((row.left + row.right) / 2);
+      }
+
+      await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+      await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+      await select.click();
+      await expect(select).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('option', { name: 'Alle Konten', exact: true })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+
+      const bounds = (await select.boundingBox())!;
+      const safeX = Math.max(0, Math.floor(bounds.x) - 3);
+      const safeY = Math.max(0, Math.floor(bounds.y) - 3);
+      const shot = await page.screenshot({
+        scale: 'css',
+        animations: 'disabled',
+        clip: {
+          x: safeX,
+          y: safeY,
+          width: Math.ceil(bounds.x + bounds.width) - safeX + 3,
+          height: Math.ceil(bounds.y + bounds.height) - safeY + 3,
+        },
+      });
+      const sides = await select.evaluate(
+        async (button, { png, bounds, safeX, safeY }) => {
+          const bytes = Uint8Array.from(atob(png), (value) => value.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const context = canvas.getContext('2d', { willReadFrequently: true })!;
+          context.fillStyle = getComputedStyle(button).getPropertyValue('--fb-brand-yellow').trim();
+          context.fillRect(0, 0, 1, 1);
+          const yellow = context.getImageData(0, 0, 1, 1).data;
+          context.drawImage(image, 0, 0);
+          const left = Math.round(bounds.x - safeX);
+          const top = Math.round(bounds.y - safeY);
+          const right = Math.round(bounds.x + bounds.width - safeX);
+          const bottom = Math.round(bounds.y + bounds.height - safeY);
+          const midX = Math.floor((left + right) / 2);
+          const midY = Math.floor((top + bottom) / 2);
+          const hasYellow = (x: number, y: number, horizontal: boolean) =>
+            [-2, -1, 0, 1, 2].some((offset) => {
+              const pixel = context.getImageData(
+                x + (horizontal ? offset : 0),
+                y + (horizontal ? 0 : offset),
+                1,
+                1,
+              ).data;
+              // Der Schatten des offenen Menüs dunkelt den unteren Rand leicht ab.
+              return [0, 1, 2].every((channel) => Math.abs(pixel[channel] - yellow[channel]) <= 12);
+            });
+          return {
+            top: hasYellow(midX, top, false),
+            right: hasYellow(right, midY, true),
+            bottom: hasYellow(midX, bottom, false),
+            left: hasYellow(left, midY, true),
+          };
+        },
+        { png: shot.toString('base64'), bounds, safeX, safeY },
+      );
+      expect(sides).toEqual({ top: true, right: true, bottom: true, left: true });
+      await page.keyboard.press('Escape');
+      await expect(select).toHaveAttribute('aria-expanded', 'false');
+      await expect(select).toBeFocused();
+      await checkPage(page, errors);
+    });
+  }
+});
+
 for (const width of [320, 390, 834, 1440]) {
   for (const theme of ['light', 'dark']) {
     test(`Vinted-Mosaik und Zeit-Badges bei ${width}px ${theme} @marketplace-preview @core-smoke`, async ({

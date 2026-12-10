@@ -4,7 +4,7 @@
     data-account-chip
     class="shrink-0"
     variant="chip"
-    widthClass="w-auto max-w-56"
+    [widthClass]="allAccountsSelected() ? 'w-auto md:max-w-56' : 'w-auto max-w-56'"
     ariaLabel="Vinted-Konto auswählen"
     sheetTitle="Konto"
     touchPresentation="sheet"
