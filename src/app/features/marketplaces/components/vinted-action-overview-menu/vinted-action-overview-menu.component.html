@@ -9,6 +9,8 @@
     <app-button
       data-action-overview-trigger
       [attr.data-action-overview-spinner]="hasRunning() ? '' : null"
+      variant="ghost"
+      shape="circle"
       size="search"
       [icon]="hasRunning() ? runningIcon : queueIcon"
       [iconOnly]="true"

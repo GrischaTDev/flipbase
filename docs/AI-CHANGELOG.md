@@ -1,5 +1,47 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-10 - Juna - Kopfzeile, Fokusring und Zahlungsarten der Kasse
+
+Der Knopf „Laufende Aktionen“ steht ohne Fläche in der Kopfzeile und zeigt beim
+Überfahren einen runden Hintergrund wie Glocke und Design-Umschalter. Der
+Administrationsknopf steht links in der Kopfzeile, wo sonst der Workspace steht.
+Eingabe- und Auswahlfelder tragen beim Fokus nur noch den gelben Ring; die
+dunkle Außenkante und das kurze dunkle Aufblitzen des Umrisses sind entfernt.
+Die Stripe-Kasse für Abos ist nicht mehr auf Karte beschränkt und zeigt die im
+Stripe-Dashboard aktiven, abofähigen Zahlungsarten. Google Pay ist dort noch
+ausgeschaltet.
+
+Geprüft: Vorabcheck erfolgreich, Kopfzeilentest angepasst; Optik als
+vorübergehende Vorschau auf der Live-Seite angesehen, da lokal ohne Docker
+keine Anmeldung möglich war. Die Kasse mit den neuen Zahlungsarten ist erst nach
+der Auslieferung sichtbar.
+
+## 2026-12-10 - Juna - Login-Seite vervollständigt
+
+Die Anmeldeseite zeigt keinen Kündigungslink und keinen Beta-Einladungshinweis
+mehr; der Kündigungsweg bleibt über Startseite und Aboverwaltung erreichbar.
+Das Passwortfeld hat ein Auge zum Ein- und Ausblenden. „Passwort vergessen?“
+schickt über Supabase einen Link auf `/auth/set-password`; ein bereits
+registriertes Konto sieht dort „Neues Passwort festlegen“ ohne erneute
+AGB-Zustimmung und landet danach in der Übersicht. Textfelder tragen beim
+Fokus wie Auswahlfelder den gelben Markenring, markierter Text ist gelb statt
+grün.
+
+Lokal geprüft: Vorabcheck (Format, Lint, Typen, Suite-Audit, node-, dom- und
+angular-Tests, Bau) erfolgreich; Login, Auge, Fokusring und Markierung im
+Browser hell und dunkel; Rücksetzanfrage erreicht `/auth/v1/recover` mit dem
+richtigen Ziel. Der Versand der E-Mail ist mangels lokaler Supabase nicht
+durchgespielt; die Browsertests laufen in CI.
+
+## 2026-12-10 - Juna - Abo-Pakete in Stripe freigeschaltet
+
+Standard (19,99 €), Pro (35,99 €) und Ultra (59,99 €) sind in Stripe im Live-
+und im Testmodus als monatliche Pauschalpreise inklusive Steuer angelegt. Die
+Live-Preis-IDs und der vorhandene Zusatzplatzpreis (9,99 €) stehen in der
+Serverkonfiguration des Abrechnungsdienstes, der mit dem unveränderten Release
+neu gestartet wurde. Die Tarifseite bietet alle drei Pakete zur Buchung an.
+Ein echter Kauf wurde nicht ausgelöst; der gemergte Abo-Zweig ist entfernt.
+
 ## 2026-12-10 - Juna - Vinted-Kleiderschrank füllt die Inhaltsbreite
 
 Volle Kachelreihen enden bündig unter den Bedienelementen. Die vorhandenen
