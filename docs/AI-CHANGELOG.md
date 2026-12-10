@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-10 - Juna - Gleichmäßige Abstände im Vinted-Kleiderschrank
+
+Im Kleiderschrank haben die Artikelkarten horizontal und vertikal denselben
+Abstand wie bei den Verkäufen. Auf breiten Bildschirmen passen weiterhin mehr
+Karten nebeneinander; die maximale Kartenbreite bleibt unverändert.
+
 ## 2026-12-10 - Juna - Alle Artikelfotos als Standard für KI-Hintergründe
 
 Beim Öffnen des Fotostudios wählt „Anwenden auf“ alle Artikelfotos vor und zeigt
