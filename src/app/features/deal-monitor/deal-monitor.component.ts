@@ -27,8 +27,10 @@ import { WorkspaceService } from '../../core/services/workspace.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
+import { LockedFeatureBadgeComponent } from '../../shared/components/locked-feature-badge/locked-feature-badge.component';
 import { TableActionMenuComponent } from '../../shared/components/table-action-menu/table-action-menu.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
+import { NoticeBannerComponent } from '../../shared/components/notice-banner/notice-banner.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { UnsavedEntryPage } from '../../shared/guards/unsaved-entry.guard';
 import {
@@ -37,7 +39,11 @@ import {
 } from './components/deal-feed-search/deal-feed-search.component';
 import { PersonalFeedEditorComponent } from './components/personal-feed-editor/personal-feed-editor.component';
 import { PersonalFeed, PersonalFeedDraft, feedSizeLabels } from './models/deal-monitor.model';
-import { DealMonitorService } from './services/deal-monitor.service';
+import {
+  DealMonitorService,
+  FEED_PLAN_REQUIRED_MESSAGE,
+  FeedPlanRequiredError,
+} from './services/deal-monitor.service';
 
 const SELECTED_FEED_STORAGE_PREFIX = 'flipbase:vinted-feed:selected:';
 const VISIBLE_FEEDS_STORAGE_PREFIX = 'flipbase:vinted-feed:visible:';
@@ -55,7 +61,9 @@ const THREE_FEEDS_QUERY = '(min-width: 1200px)';
     ButtonComponent,
     DealFeedSearchComponent,
     LucideDynamicIcon,
+    LockedFeatureBadgeComponent,
     ModalShellComponent,
+    NoticeBannerComponent,
     PageHeaderComponent,
     PersonalFeedEditorComponent,
     TableActionMenuComponent,
@@ -120,6 +128,8 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   /** Feed, der angezeigt werden soll, obwohl alle Spalten belegt sind. */
   readonly replacementCandidate = signal<PersonalFeed | null>(null);
   readonly loadingFeeds = signal(false);
+  readonly planRequired = signal(false);
+  readonly planRequiredMessage = FEED_PLAN_REQUIRED_MESSAGE;
   readonly editorOpen = signal(false);
   readonly editing = signal<PersonalFeed | null>(null);
   readonly pending = signal<'save' | 'toggle' | 'delete' | null>(null);
@@ -145,6 +155,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
         this.visibleIds.set([]);
         this.replacementCandidate.set(null);
         this.loadingFeeds.set(false);
+        this.planRequired.set(false);
         this.editorOpen.set(false);
         this.editing.set(null);
         this.pending.set(null);
@@ -236,14 +247,19 @@ export class DealMonitorComponent implements UnsavedEntryPage {
     try {
       const rows = await this.api.personalFeeds(workspaceId);
       if (this.destroyRef.destroyed || generation !== this.listGeneration) return;
+      this.planRequired.set(false);
       this.feeds.set(rows);
       const nextId = rows.some(({ id }) => id === selectId) ? selectId : (rows[0]?.id ?? null);
       this.selectedId.set(nextId);
       if (nextId) this.storeSelectedFeedId(workspaceId, nextId);
       this.restoreVisibleIds(workspaceId, rows, nextId);
-    } catch {
-      if (generation === this.listGeneration && !this.destroyRef.destroyed)
-        this.error.set('Deine Feeds konnten nicht geladen werden.');
+    } catch (error) {
+      if (generation === this.listGeneration && !this.destroyRef.destroyed) {
+        if (error instanceof FeedPlanRequiredError) {
+          this.planRequired.set(true);
+          this.feeds.set([]);
+        } else this.error.set('Deine Feeds konnten nicht geladen werden.');
+      }
     } finally {
       if (generation === this.listGeneration && !this.destroyRef.destroyed)
         this.loadingFeeds.set(false);
@@ -251,6 +267,7 @@ export class DealMonitorComponent implements UnsavedEntryPage {
   }
 
   openEditor(feed: PersonalFeed | null = null): void {
+    if (this.planRequired()) return;
     this.editing.set(feed);
     this.editorError.set(null);
     this.editorOpen.set(true);

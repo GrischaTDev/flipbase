@@ -5,12 +5,12 @@ import { PlanHeaderComponent } from './plan-header.component';
 import { CloudSeatCountComponent } from './cloud-seat-count.component';
 import { features, featureOrder, type FeatureKey } from '../models/subscription-features';
 import {
-  betaTotal,
-  extraSeatPrice,
   includesFeature,
   money,
+  subscriptionTotal,
   type FeatureSelection,
   type SubscriptionPlan,
+  type SubscriptionPlanKey,
 } from '../models/subscription-plans';
 
 export interface FeatureInteraction extends FeatureSelection {
@@ -28,6 +28,9 @@ export interface FeatureInteraction extends FeatureSelection {
 export class PlanCardComponent {
   readonly plan = input.required<SubscriptionPlan>();
   readonly paid = input(false);
+  readonly currentPlanKey = input<SubscriptionPlanKey | null>(null);
+  readonly canSelect = input(false);
+  readonly additionalSeatPrice = input<number | null>(null);
   readonly paused = input(false);
   readonly selected = input.required<FeatureSelection>();
   readonly seats = model<number | null>(1);
@@ -42,10 +45,15 @@ export class PlanCardComponent {
   readonly arrow = LucideArrowRight;
   readonly check = LucideCheck;
   readonly price = computed(() =>
-    this.plan().id === 'beta' ? betaTotal(this.seats()) : this.plan().price,
+    this.plan().id === 'beta' && !this.paid()
+      ? subscriptionTotal(
+          this.plan(),
+          this.seats() === null ? null : this.seats()! - 1,
+          this.additionalSeatPrice(),
+        )
+      : this.plan().price,
   );
   readonly money = money;
-  readonly extraSeatPrice = extraSeatPrice;
   show(key: FeatureKey, event: Event, open = false) {
     const trigger = event.currentTarget;
     if (trigger instanceof HTMLElement)

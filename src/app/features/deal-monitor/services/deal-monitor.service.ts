@@ -22,6 +22,16 @@ export interface FeedImportFields {
   sizes: string[];
 }
 
+export const FEED_PLAN_REQUIRED_MESSAGE =
+  'Vinted-Feeds sind im aktuellen Tarif dieses Arbeitsbereichs nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.';
+
+export class FeedPlanRequiredError extends Error {
+  constructor() {
+    super(FEED_PLAN_REQUIRED_MESSAGE);
+    this.name = 'FeedPlanRequiredError';
+  }
+}
+
 /** Diese Fehlercodes tragen eine für Nutzer formulierte Servermeldung. */
 function userFacingServerMessage(error: { code?: string; message?: string } | null): string | null {
   if (error?.code !== '22023' && error?.code !== '54000') return null;
@@ -70,6 +80,12 @@ export class DealMonitorService {
   }
 
   async personalFeeds(workspace: string): Promise<PersonalFeed[]> {
+    const access = await this.client.rpc('sniper_feed_access_status', {
+      p_workspace_id: workspace,
+    });
+    if (access.data === 'plan_required') throw new FeedPlanRequiredError();
+    if (access.error || access.data !== 'allowed')
+      throw new Error('Deine Feeds konnten nicht geladen werden.');
     const { data, error } = await this.client
       .from('sniper_watchlists')
       .select(
@@ -108,7 +124,10 @@ export class DealMonitorService {
       p_query_id: null!,
       p_after_time: (request.afterTime ?? null)!,
     });
-    if (error) throw new Error('Artikel konnten nicht geladen werden.');
+    if (error) {
+      await this.throwPlanError(request.workspace, error);
+      throw new Error('Artikel konnten nicht geladen werden.');
+    }
     if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data['items']))
       throw new Error('Der Feed hat eine ungültige Antwort geliefert.');
     return data as unknown as FeedPage;
@@ -130,6 +149,7 @@ export class DealMonitorService {
       p_sizes: draft.sizes,
     });
     if (error || !data) {
+      await this.throwPlanError(workspace, error);
       throw new Error(
         userFacingServerMessage(error) ??
           'Feed konnte nicht gespeichert werden. Bitte prüfe deine Angaben.',
@@ -145,6 +165,7 @@ export class DealMonitorService {
       p_active: active,
     });
     if (error) {
+      await this.throwPlanError(workspace, error);
       throw new Error(
         userFacingServerMessage(error) ??
           (active ? 'Feed konnte nicht gestartet werden.' : 'Feed konnte nicht gestoppt werden.'),
@@ -157,6 +178,17 @@ export class DealMonitorService {
       p_workspace_id: workspace,
       p_id: id,
     });
-    if (error) throw new Error('Feed konnte nicht gelöscht werden.');
+    if (error) {
+      await this.throwPlanError(workspace, error);
+      throw new Error('Feed konnte nicht gelöscht werden.');
+    }
+  }
+
+  private async throwPlanError(workspace: string, error: { code?: string } | null): Promise<void> {
+    if (error?.code !== '42501') return;
+    const access = await this.client.rpc('sniper_feed_access_status', {
+      p_workspace_id: workspace,
+    });
+    if (!access.error && access.data === 'plan_required') throw new FeedPlanRequiredError();
   }
 }

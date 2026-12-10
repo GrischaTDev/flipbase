@@ -8,6 +8,12 @@ if (!destination || !/^[a-f0-9]{40}$/u.test(commit ?? ''))
 const sources = {
   'cloud-billing/account-subscription.ts':
     'supabase/functions/cloud-billing/account-subscription.ts',
+  'cloud-billing/account-subscription-plans.ts':
+    'supabase/functions/cloud-billing/account-subscription-plans.ts',
+  'cloud-billing/account-subscription-change.ts':
+    'supabase/functions/cloud-billing/account-subscription-change.ts',
+  'cloud-billing/account-subscription-pilot.ts':
+    'supabase/functions/cloud-billing/account-subscription-pilot.ts',
   'cloud-billing/credit-purchase.ts': 'supabase/functions/cloud-billing/credit-purchase.ts',
   'cloud-billing/index.ts': 'supabase/functions/cloud-billing/index.ts',
   'cloud-billing/public-cancellation.ts': 'supabase/functions/cloud-billing/public-cancellation.ts',

@@ -1,19 +1,34 @@
 <app-card padding="lg"
   ><section class="space-y-4" aria-labelledby="cloud-plan-title">
     <header>
-      <h2 id="cloud-plan-title" class="text-lg font-semibold">Flipbase Cloud-Beta</h2>
+      <h2 id="cloud-plan-title" class="text-lg font-semibold">
+        {{ subscription()?.accountManaged ? 'Flipbase Abonnement' : 'Flipbase Cloud-Beta' }}
+      </h2>
       <p class="text-sm text-fb-text-secondary">{{ workspace()?.name }}</p>
       <div class="min-h-12 text-sm">
         <span role="alert" class="text-fb-critical">{{ error() }}</span>
         <span role="status">{{ notice() }}</span>
       </div>
     </header>
-    <p><strong class="text-xl">9,99 €</strong> im Monat · monatlich kündbar</p>
-    <p>Ein Vinted-Konto mit eigener deutscher IP.</p>
     @if (subscription(); as plan) {
+      @if (plan.accountManaged) {
+        <app-notice-banner>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span>Dein bisheriges Cloud-Abo wird jetzt über Dein Flipbase-Konto verwaltet.</span>
+            <app-button size="slim" variant="secondary" link="/settings/subscription"
+              >Abo &amp; Abrechnung öffnen</app-button
+            >
+          </div>
+        </app-notice-banner>
+      } @else {
+        <p><strong class="text-xl">9,99 €</strong> im Monat · monatlich kündbar</p>
+        <p>Ein Vinted-Konto mit eigener deutscher IP.</p>
+      }
       <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt>Cloud-Plätze</dt>
-        <dd>{{ plan.used }} von 1 belegt</dd>
+        @if (!plan.accountManaged) {
+          <dt>Cloud-Plätze</dt>
+          <dd>{{ plan.used }} von 1 belegt</dd>
+        }
         @if (plan.accountName) {
           <dt>Vinted-Konto</dt>
           <dd>{{ plan.accountName }}</dd>
@@ -43,6 +58,7 @@
             plan.used ? 'Vinted-Konten öffnen' : 'Vinted-Konto verbinden'
           }}</app-button>
         } @else if (
+          !plan.accountManaged &&
           plan.owner &&
           (!plan.hasCustomer ||
             ['available', 'canceled', 'incomplete_expired'].includes(plan.status || 'available'))
@@ -63,7 +79,7 @@
           <app-button (clicked)="reload()">Status aktualisieren</app-button>
         }
       </div>
-      @if (!plan.paid && !plan.canBook && !plan.hasCustomer) {
+      @if (!plan.accountManaged && !plan.paid && !plan.canBook && !plan.hasCustomer) {
         <p class="text-sm text-fb-text-secondary">
           {{
             !plan.owner

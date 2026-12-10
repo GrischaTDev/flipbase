@@ -5,11 +5,23 @@
       header-badge
       class="ml-auto"
       [icon]="icons.add"
-      [disabled]="!workspaceId() || editorOpen() || isSaving()"
+      [disabled]="!workspaceId() || planRequired() || editorOpen() || isSaving()"
       (clicked)="openEditor()"
       >Neuer Feed</app-button
     >
+    @if (planRequired()) {
+      <app-locked-feature-badge header-badge [admin]="false" />
+    }
   </app-page-header>
+
+  @if (planRequired()) {
+    <app-notice-banner>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span>{{ planRequiredMessage }}</span>
+        <app-button size="slim" variant="secondary" link="/plans">Tarife ansehen</app-button>
+      </div>
+    </app-notice-banner>
+  }
 
   @if ((loadingFeeds() && feeds().length === 0) || message() || error()) {
     <div class="flex shrink-0 flex-wrap items-center gap-2 text-sm">
@@ -27,7 +39,7 @@
     </div>
   }
 
-  @if (workspaceId(); as workspace) {
+  @if (!planRequired() && workspaceId(); as workspace) {
     @if (feeds().length > 0) {
       <div
         role="tablist"
@@ -266,7 +278,7 @@
         </div>
       </app-modal-shell>
     }
-  } @else {
+  } @else if (!planRequired()) {
     <p role="status">Bitte einen Arbeitsbereich auswählen.</p>
   }
 </section>

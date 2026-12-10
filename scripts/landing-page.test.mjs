@@ -1604,30 +1604,36 @@ test('limits privacy, infrastructure and accounting copy to technically bounded 
   }
 });
 
-test('pricing keeps three clear packages, prices and free beta access without roadmap promises', () => {
+test('pricing shows the four current packages and separates expiring subscription credits from purchases', () => {
   const dom = new JSDOM(html);
   const pricing = dom.window.document.getElementById('pricing');
   assert.match(pricing.querySelector('#pricing-title').textContent, /Dein Reselling. Dein Paket./u);
   const cards = [...pricing.querySelectorAll('[data-pricing-plan]')];
   assert.deepEqual(
     cards.map((card) => card.dataset.pricingPlan),
-    ['standard', 'plus', 'pro'],
+    ['beta', 'standard', 'pro', 'ultra'],
   );
   assert.deepEqual(
     cards.map((card) => card.querySelector('.pricing-amount').textContent),
-    ['15 €', '29 €', '49 €'],
+    ['9,99 €', '19,99 €', '35,99 €', '59,99 €'],
   );
-  assert.match(cards[0].textContent, /1 Workspace/u);
-  assert.match(cards[1].textContent, /3 Workspaces/u);
-  assert.match(cards[1].textContent, /bis zu 3 Vinted-Konten/u);
-  assert.match(cards[2].textContent, /5 Workspaces/u);
-  assert.match(cards[2].textContent, /bis zu 5 Vinted-Konten/u);
-  assert.match(cards[2].textContent, /bis zu 3 Personen/u);
+  assert.match(cards[0].textContent, /1 Cloud-Konto/u);
+  assert.match(cards[0].textContent, /250 KI-Credits/u);
+  assert.match(cards[1].textContent, /500 KI-Credits/u);
+  assert.match(cards[2].textContent, /3 Cloud-Konten/u);
+  assert.match(cards[2].textContent, /1\.500 KI-Credits/u);
+  assert.match(cards[3].textContent, /6 Cloud-Konten/u);
+  assert.match(cards[3].textContent, /3\.000 KI-Credits/u);
   assert.equal(pricing.querySelectorAll('s').length, 0, 'Prices must not suggest a discount');
   for (const card of cards) {
-    assert.match(card.textContent, /Beta: 0 €/u);
-    assert.equal(card.querySelector('.pricing-cta').getAttribute('href'), '#beta-anmeldung');
+    assert.match(card.textContent, /Monatlich kündbar/u);
+    assert.equal(
+      card.querySelector('.pricing-cta').getAttribute('href'),
+      'https://app.flipbase.de/plans',
+    );
   }
+  assert.match(pricing.textContent, /Abo-Credits verfallen am Ende des Abrechnungszeitraums/u);
+  assert.match(pricing.textContent, /Separat\s+gekaufte Credits verfallen nicht/u);
   assert.match(pricing.textContent, /Die Beta mit lokaler Verbindung ist kostenlos/u);
   dom.window.close();
 });

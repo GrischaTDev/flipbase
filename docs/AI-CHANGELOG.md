@@ -7,6 +7,184 @@ Spalten teilen sich die Breite und behalten ihre gleichmäßigen Abstände.
 Auch bei wenigen Inseraten bleibt die Kachelgröße dieselbe wie bei einer
 gefüllten Reihe. Auf Smartphones bleibt das zweispaltige Raster unverändert.
 
+## 2026-12-10 - Juna - Kontoweite Pakete und laufende Tarifwechsel umsetzen
+
+Die abschließende Nutzerentscheidung ersetzt die unten dokumentierten
+Zwischenvorschläge mit einem neuen Abrechnungsmonat: Ein Upgrade erfolgt
+innerhalb der bezahlten Periode, der bisherige Zahlungstermin bleibt bestehen.
+Der Standardpreis ist ausdrücklich auf **19,99 Euro** korrigiert.
+Ein Downgrade gilt erst zum nächsten regulären Termin und ist vorher aufhebbar.
+
+Vorbereitet sind Beta / Standard / Pro / Ultra mit 250 / 500 / 1.500 / 3.000
+Monatscredits und 1 / 1 / 3 / 6 Inklusivplätzen. Beim Upgrade bleibt der
+ungenutzte Creditrest erhalten; nur die zeitanteilige Differenz zum größeren
+Kontingent wird zusätzlich gutgeschrieben. Abo-Credits verfallen beim regulären
+Periodenende. Separat gekaufte Credits bleiben erhalten. Die Startstaffel und
+Berechnungsregel sind als konkrete Flipbase-Umsetzung vorbereitet; die
+Vintz-Hilfe belegt keine genaue Studio-Creditformel.
+
+Die Kasse zeigt alte Restlaufzeitgutschrift, neue anteilige Kosten, verrechnetes
+Stripe-Geldguthaben, Zahlbetrag, Creditänderung und unveränderten Folgetermin.
+Zahlung und tatsächlich angewandter Tarif müssen bestätigt sein, bevor neue
+Rechte entstehen. Wiederholte Anfragen und Webhooks buchen denselben Wechsel
+weiter. Bestehende Inklusiv- und Zusatzplätze erhalten ihre IP-, Verbindungs-
+und Profilzuordnung; historische Zusatzpreise bleiben bestehen.
+
+Die Umsetzung umfasst Tarifansicht, Landing, Buchungsdialog, Zahlungsabgleich,
+Creditverbrauch, periodische Kontingente und die Sperre neuer Cloud-Einrichtungen
+über einem vorgemerkten Downgradelimit. Der Hinweis führt zur Aufhebung in der
+Aboverwaltung. Details und Konfigurationswerte stehen in
+`docs/implementation/account-subscription-plans.md`.
+
+Lokale Vorbereitung auf dem aktuellen Hauptzweig; keine Live-Abrechnung,
+Produktivmigration oder Veröffentlichung ausgelöst. Der Stand ist lokal für
+die Freigabe des PR vorbereitet; die verpflichtenden CI-Nachweise sind offen.
+
+Die Integration übernimmt eindeutig eigene Einzel-Pilotverträge unter derselben
+Stripe- und Buchungs-ID. Eine dauerhaft reservierte Pilotmutation verhindert,
+dass ein alter Kündigungsabgleich ein inzwischen übernommenes Abo beendet.
+Geteilte oder mehrdeutige Altverträge werden vor Doppelbuchungen geschützt.
+Pro und Ultra können weitere an das bezahlte Abo gebundene Bereiche anlegen;
+fremde Adminrechte oder archivierte Bereiche erweitern den eigenen Tarif nicht.
+Die bestehende Feedstaffel wird auf Server und Oberfläche durchgesetzt, ohne
+gespeicherte Filter zu löschen.
+
+Die vollständige bisherige Migrationshistorie (385 Dateien) wurde in isoliertem
+PostgreSQL 17.12 angewandt. Die beiden neuen Schemadateien laden mit aktivierter
+Funktionskörperprüfung. Echtes pgTAP 1.3.3 bestätigt 224 Fachprüfungen über
+Credits, Pilotübernahme, Bereichsrechte, Feed, Verlängerungen und Cloud-Zuordnung.
+Die Plattformdienste Auth/Storage/Realtime sind dabei lokale SQL-Fixtures;
+dieser Nachweis ersetzt nicht die vollständige Supabase-Integration in CI.
+Zusätzlich bestehen 42 gezielte Edge- und Credit-Tests einschließlich
+Zahlungswiederholung, verlorenen Antworten, beiden Pilot-/Mutationsreihenfolgen
+und Beta-Laufzeit.
+
+Die generierte Migration `20261210144932_account_subscription_plans.sql` wurde
+atomar auf die bisherige Migrationshistorie angewandt. Der anschließende
+Schemaabgleich mit dem deklarativen Ziel ist leer; die Supabase-Typen sind
+aus diesem Stand neu erzeugt. Der lokale Preflight ist erfolgreich: Format,
+Lint, TypeScript, Suite-Audit, 250 Skriptverträge, 58 Landingprüfungen,
+11 Orchestrierungstests sowie 825 Node-, 217 DOM- und 2.991 Angular-Tests.
+Auch Produktionsbuild und PWA-Dateierzeugung sind erfolgreich. Die letzten
+beiden Browser-Fixtures wurden gezielt auf Typen, Lint, Format und ladbare
+Playwright-Auswahl geprüft; die Anwendungsauswahl des Preflight bleibt gleich.
+Tatsächliche Browserausführung, vollständige Supabase-Integration und die
+weiteren CI-Gates bleiben offen. Vor Live-Freigabe ist außerdem der reale
+Stripe-Testmodusablauf mit konfigurierten Preisen erforderlich.
+
+Nach der PR-/Merge-Freigabe wurde der aktuelle Hauptzweig einschließlich der
+Kleiderschrankbreitenkorrektur übernommen. Beide Änderungsprotokolle bleiben
+erhalten; der integrierte Produktionsbuild ist erfolgreich. Die Prüfung des
+Releasewegs deckte außerdem fehlende Einträge für die drei neuen
+Abrechnungsmodule in Paketliste und Docker-Kontext auf. Diese sind ergänzt;
+der Pakettest prüft nun auch die relativen Importziele der ausgelieferten
+Funktionen.
+
+Die drei neuen Abrechnungs- und Credittests sind außerdem ausdrücklich in der
+festen Edge-Testliste des verpflichtenden CI-Prüfschritts registriert.
+
+## 2026-12-10 - Juna - Vintz-Tarifwechsel anhand der offiziellen Hilfe geprüft
+
+Die aktuelle Vintz-Hilfe beschreibt für bestehende Stripe-Kartenabos ein
+sofortiges Upgrade gegen Zahlung der Preisdifferenz für den Rest des laufenden
+Monats. Ein neuer voller Abrechnungsmonat wird dort nicht beschrieben.
+Downgrades gelten zur nächsten Verlängerung; bei PayPal greifen Tarifwechsel
+nach Zustimmung und Zahlung zur nächsten Verlängerung. Quellen am 10. Dezember:
+https://docs.vintz.ai/accounts/billing und
+https://docs.vintz.ai/credits-and-plans.
+
+Abo-Credits verfallen am Ende ihres Abrechnungszeitraums und werden vor
+gekauften Credits verbraucht. Gekaufte Credits verfallen nicht. Die konkrete
+Anpassung alter Restcredits und neuer Studio-Credits beim Upgrade bleibt in
+diesen Hilfeseiten, FAQ und AGB offen. Die Aussage zum fortbestehenden
+Verbrauch von Verkaufskontingenten belegt keine Formel für Studio-Credits.
+Die öffentliche Demo bestätigt im Tarifdialog nur Reset und Nichtverfall
+gekaufter Credits; sie zeigt keine konkrete Upgradeabrechnung.
+
+Die zuvor vorgeschlagene Flipbase-Formel zur Kürzung um gutgeschriebene
+Restlaufzeit bleibt ein eigener, noch nicht bestätigter Vorschlag und wird
+nicht als Vintz-Verhalten ausgegeben. Kein Tarifwechsel, keine Zahlung,
+keine Supportnachricht und keine Anwendungsänderung ausgeführt.
+
+## 2026-12-10 - Juna - Neuer Abrechnungsmonat und Creditkorrektur zur Gutschrift
+
+Die Nutzerpräzisierung ersetzt den vorherigen Vorschlag mit unverändertem
+Abrechnungstermin: Ein sofortiger Paketwechsel beginnt einen vollständigen
+neuen Abrechnungsmonat. Abgerechnet wird der volle neue Monatspreis abzüglich
+der Gutschrift für die ungenutzte alte Laufzeit. Das gesamte neue
+Monatskontingent wird bereitgestellt. Separat gekaufte Creditpakete verfallen
+ausdrücklich nicht. Die zwischenzeitlich vorgeschlagene vollständige Mitnahme
+alter Restcredits wurde vom Nutzer wegen der gleichzeitigen Geldgutschrift
+wieder infrage gestellt und wird nicht als endgültige Regel behandelt.
+Bei der nächsten regulären Verlängerung verfallen verbliebene Abo-Credits
+einschließlich dieses Übertrags; anschließend gilt das neue volle Kontingent.
+
+Neuer Vorschlag für die Gegenrechnung: Aus dem tatsächlich ungenutzten alten
+Monatsbudget den Creditanteil der gutgeschriebenen Restlaufzeit entfernen.
+Übertrag = max(0, alter Rest - altes Monatskontingent * verbleibender Zeitanteil).
+Beispiel: 500 Monatscredits, 400 übrig und 50 Prozent Restlaufzeit ergeben
+150 übertragene Credits; mit neuem Pro-Kontingent von 1.500 insgesamt 1.650.
+Bei nur 200 übrigen Credits entsteht kein Übertrag und kein negativer Bestand.
+Diese Formel ist eine Empfehlung, noch keine ausdrücklich bestätigte Festlegung.
+Gekaufte Credits gehören nicht in diese Berechnung. Bereits verbrauchte Credits
+werden nicht rückwirkend zurückgeholt; diese verbleibende wirtschaftliche
+Grenze ist von einer doppelten Gutschrift zu unterscheiden. Wiederholte
+Zahlungsereignisse dürfen keinen zweiten Creditgrant auslösen. Keine
+Anwendungs- oder Produktionsänderung vorgenommen.
+
+## 2026-12-10 - Juna - Aktuelle Vintz-Credits und Guthabenwechsel verglichen
+
+Die offizielle Vintz-Preisseite am 10. Dezember erneut gelesen: Starter
+9,90 Euro / 250 Studio-Credits / 1 Cloudkonto, Pro 27,90 Euro / 1.000 Credits /
+3 Konten, Scale 49,90 Euro / 3.000 Credits / 10 Konten. Vintz nennt für
+reguläre Bildausgaben 10 Credits in 2K und 20 in 4K. Abo-Credits verfallen
+laut Preis-FAQ und AGB am Ende des Abrechnungsmonats; gekaufte Credits bleiben.
+Quellen: https://vintz.ai/de/pricing und https://vintz.ai/terms.
+
+Nutzerentscheidung für Flipbase: Ungenutzte Abo-Credits bei einem Wechsel
+innerhalb der laufenden Periode erhalten. Zum regulären Abrechnungstermin
+verfallen alle verbliebenen Abo-Credits; das Guthaben wird durch das neue
+Monatskontingent ersetzt und nicht angespart. Der Checkout muss die Gutschrift
+der alten Restlaufzeit, den neuen anteiligen Preis und den fälligen Betrag
+vor der Bestätigung einzeln zeigen.
+
+Als noch nicht freigegebene Startstaffel vorgeschlagen: Beta 250, Standard
+500, Pro 1.500 und Ultra 3.000 Credits. Bei einem sofortigen Upgrade lautet
+der Vorschlag: bestehenden Rest erhalten und nur die zeitanteilige Differenz
+der Paketkontingente ergänzen. Das ist eine Ergänzung zur Nutzerentscheidung,
+keine bereits ausdrücklich beschlossene Berechnungsformel. Bekannte Kosten
+einzelner Freistellungen sind keine vollständige Kostenbasis aller Bildaktionen.
+Keine Anwendungslogik, Tarifpreise oder Produktionsdaten verändert.
+
+## 2026-12-10 - Juna - Paketwechsel, KI-Kontingente und Zusatzplätze geprüft
+
+Lesende Prüfung des Hauptzweigs `9a99febaeadd45f20f93f96c2faec056cbeb568c`,
+der gespeicherten Abo-Planung und der aktuellen Stripe-Dokumentation. Die
+Tarifkarten nennen Beta 9,99 Euro / 1 Platz / 250 Credits, Standard 19 Euro /
+1 Platz / 100 Credits, Pro 35,99 Euro / 3 Plätze / 300 Credits und Ultra
+59,99 Euro / 6 Plätze / 500 Credits. Serverseitig ist bislang nur der
+kontoweite Beta-Tarif mit 9,99 Euro je Platz umgesetzt. Das Kundenportal
+verlangt deaktivierte Tarifwechsel; der Rechnungsabgleich akzeptiert keine
+anteiligen Upgrade-Rechnungen. Eine Freischaltung der Karten allein genügt
+deshalb nicht.
+
+Die gewünschte Übernahme bestehender IPs erfordert dieselbe Abo- und
+Kontozuordnung. Inklusivplätze und separat bezahlte Zusatzplätze müssen als
+unabhängige Ansprüche geführt werden; diese Unterscheidung fehlt bisher.
+Ein bezahlter Wechsel soll den ungenutzten alten Paketanteil mit dem neuen
+verrechnen, den Verbrauch erhalten und nur die zeitanteilige Credit-Differenz
+einmalig ergänzen. Zusatzplätze und gekaufte Credits behalten ihre Zuordnung.
+Die bisherigen Beta-Mengen und historische Zusatzpreise sind bei einer
+Migration zu erhalten.
+
+Für endgültige Paketcredits fehlt eine vollständige aktuelle Kostenbasis aller
+Bildaktionen. Die gespeicherte November-Planung lässt diese Mengen ausdrücklich
+offen. Zusätzlich existiert ein persönliches, über eine Umgebungsvariable
+gesteuertes Beta-Budget mit 1.000 Credits als Code-Standard; dessen produktiver
+Wert wurde nicht ausgelesen. Keine neue Creditstaffel als kalkuliert freigegeben.
+Keine Anwendungslogik, Stripe-Konfiguration oder Produktionsdaten verändert;
+keine Anwendungstests ausgeführt. Nur diese Analyse lokal protokolliert.
+
 ## 2026-12-10 - Juna - Gleichmäßige Abstände im Vinted-Kleiderschrank
 
 Im Kleiderschrank haben die Artikelkarten horizontal und vertikal denselben

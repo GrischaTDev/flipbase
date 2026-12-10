@@ -2,7 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { listAiSystemPrompts, loadAiSystemPrompts } from '../_shared/ai-system-prompts.ts';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import {
-  betaMonthlyCredits,
+  monthlyListingCreditSummary,
   listingAiPrices,
   listingTextModel,
   ListingCreditError,
@@ -96,10 +96,7 @@ Deno.serve(async (request) => {
         p_workspace: owner.data?.workspace_id ?? null,
       });
       if (error || !balance) throw new Error('KI-Guthaben fehlt');
-      return reply({
-        used: balance.personalUsed + balance.planUsed,
-        limit: betaMonthlyCredits() + balance.credits,
-      });
+      return reply(monthlyListingCreditSummary(balance));
     }
     if (!body || typeof body.workspaceId !== 'string' || !uuid.test(body.workspaceId))
       return reply({ error: 'invalid_input' }, 400);
@@ -121,8 +118,7 @@ Deno.serve(async (request) => {
       if (balanceError || !balance) throw new Error('KI-Guthaben fehlt');
       return reply({
         ...data,
-        used: balance.personalUsed + balance.planUsed,
-        limit: betaMonthlyCredits() + balance.credits,
+        ...monthlyListingCreditSummary(balance),
         prices: listingAiPrices,
       });
     }

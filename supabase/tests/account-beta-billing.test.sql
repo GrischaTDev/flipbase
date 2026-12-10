@@ -30,7 +30,9 @@ select is(public.account_beta_status(:'other')->>'eligible','true','Aktive Beta 
 select is((public.account_beta_checkout_claim(:'payer',3)).seats,3,'Drei Plätze für das gesamte Konto reserviert');
 select is((public.account_beta_checkout_claim(:'other',1)).seats,1,'Anderer Kunde kann ebenfalls ohne Bestand buchen');
 update public.workspace_licenses set ends_at=now()+interval '90 days' where workspace_id=:'foreign_space';
-select ok((public.cloud_beta_checkout_attempt(:'foreign_space',:'other')).checkout_attempt is not null,'Auch ein Pilotkauf benötigt keinen Vorrat');
+select throws_ok(format('select public.cloud_beta_checkout_attempt(%L,%L)',:'foreign_space',:'other'),
+  'P5103','Dein Cloud-Zugang wird über Dein Konto abgerechnet. Öffne Deine Aboeinstellungen.',
+  'Ein bestehender Kontocheckout verhindert einen zweiten Pilotvertrag');
 select is(public.account_beta_status(:'payer')->>'paid','false','Checkout allein schaltet keine Plätze frei');
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','0','Unbezahlte Monate erhalten keine KI-Credits');
 
@@ -95,10 +97,10 @@ select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer'
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',1,0),'credit_limit','Zuletzt bezahlter Monat ist ausgeschöpft');
 update public.cloud_beta_subscriptions set reconciled_at=now() where account_id=:'payer';
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'planUsed','250','Wiederholte Bestätigung derselben Periode erzeugt kein neues Guthaben');
-select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',4,4),'reserved','Persönliche Beta-Credits bleiben zusätzlich verfügbar');
+select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',4,4),'credit_limit','Ein bezahltes Abo erhält kein zusätzliches persönliches Testbudget');
 update public.cloud_beta_subscriptions set paid_from=now(),paid_until=now()+interval '1 month' where account_id=:'payer';
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'planUsed','0','Nächste bezahlte Periode hat wieder 250 freie Credits');
-select is(public.account_beta_credit_balance(:'payer',:'summer')->>'personalUsed','4','Erneuerung verändert das persönliche Monatskontingent nicht');
+select is(public.account_beta_credit_balance(:'payer',:'summer')->>'personalUsed','0','Abgewiesener Testverbrauch wird nicht gebucht');
 update public.cloud_beta_subscriptions set subscription_status='canceled',cancels_at=now() where account_id=:'payer';
 select is(public.account_beta_status(:'payer')->>'paid','false','Beendetes Abo hat keinen Cloud-Zugriff');
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','0','Keine weiteren Abo-Credits nach dem Ende');

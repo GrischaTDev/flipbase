@@ -559,7 +559,16 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       await page.route('**/functions/v1/cloud-billing', (route) => {
         actions.push(route.request().postDataJSON().action);
         return route.fulfill({
-          json: { canBook: false, capacity: 0, owner: true, hasCustomer: false },
+          json: {
+            canBook: true,
+            capacity: 3,
+            owner: true,
+            hasCustomer: false,
+            paid: false,
+            availablePlans: ['beta', 'standard', 'pro', 'ultra'],
+            availableAddonPlans: ['beta', 'standard', 'pro', 'ultra'],
+            additionalSeatPriceCents: 999,
+          },
         });
       });
       await page.goto('/settings/subscription');
@@ -570,7 +579,10 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       const grid = page.getByRole('region', { name: 'Tarife im Vergleich' });
       const cards = grid.getByRole('article');
       await expect(cards).toHaveCount(4);
-      await expect(grid.getByRole('button', { name: 'Geplant', exact: true })).toHaveCount(3);
+      for (const name of ['Beta', 'Standard', 'Pro', 'Ultra'])
+        await expect(
+          grid.getByRole('button', { name: `${name} auswählen`, exact: true }),
+        ).toBeEnabled();
       const rects = await cards.evaluateAll((els) =>
         els.map((el) => ({
           top: el.getBoundingClientRect().top,
@@ -799,10 +811,22 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
           status: paid ? 'active' : null,
           paidUntil: paid ? '2027-01-08T12:00:00Z' : null,
           cancelsAt,
+          planKey: paid ? 'beta' : null,
+          monthlyCredits: paid ? 250 : 0,
+          includedSeats: paid ? 1 : 0,
+          includedUsed: paid ? 1 : 0,
+          includedFree: 0,
+          addonSeats: paid ? 2 : 0,
+          addonUsed: paid ? 1 : 0,
+          availablePlans: ['beta', 'standard', 'pro', 'ultra'],
+          availableAddonPlans: ['beta', 'standard', 'pro', 'ultra'],
+          additionalSeatPriceCents: 999,
+          pendingChange: null,
         },
       });
     if (body.action === 'account_checkout') {
-      expect(body.seats).toBe(3);
+      expect(body.planKey).toBe('beta');
+      expect(body.additionalSeats).toBe(2);
       if (++attempts === 1) return route.fulfill({ status: 409, json: { error: 'unavailable' } });
       return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/account-test' } });
     }
@@ -841,9 +865,9 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await expect(page.getByText('Zahlungsbestätigung steht aus.', { exact: false })).toBeVisible();
   paid = true;
   await page.getByRole('button', { name: 'Status aktualisieren' }).click();
-  await expect(
-    page.getByText('2 von 3 Cloud-Plätzen belegt · 250 KI-Credits pro Monat'),
-  ).toBeVisible();
+  await expect(page.getByText('1 von 1 Inklusivplätzen belegt · 0 frei')).toBeVisible();
+  await expect(page.getByText('1 von 2 separat gebuchten Cloud-Plätzen belegt')).toBeVisible();
+  await expect(page.getByText('250 KI-Credits pro Monat')).toBeVisible();
   await page.getByRole('button', { name: 'Kontoweites Abo verwalten' }).click();
   await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
   await page.route('https://billing.stripe.com/p/session/account-cancel-test', (route) =>
@@ -863,6 +887,162 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await expect(page.getByText(/Nutzbar bis 08\.01\.2027/u)).toBeVisible();
   await page.goto('/plans');
   await expect(beta.getByRole('link', { name: 'Abo verwalten' })).toBeVisible();
+});
+
+test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst zum Periodenende vor @pwa-layout', async ({
+  page,
+}) => {
+  await settingsBackend(page);
+  let planKey: 'beta' | 'pro' = 'beta';
+  let pendingChange: { planKey: string; effectiveAt: string } | null = null;
+  let pendingChangeId: string | null = null;
+  let pendingChangeStatus: 'pending_payment' | 'scheduled' | null = null;
+  const periodEnd = '2027-01-09T12:00:00Z';
+  const actions: string[] = [];
+  await page.route('**/functions/v1/cloud-billing', (route) => {
+    const body = route.request().postDataJSON();
+    actions.push(body.action);
+    if (body.action === 'status')
+      return route.fulfill({ json: { owner: true, hasCustomer: false, canBook: false } });
+    if (body.action === 'credit_status')
+      return route.fulfill({
+        json: {
+          packs: [],
+          planLimit: planKey === 'beta' ? 250 : 1500,
+          planAvailable: 190,
+          personalLimit: 0,
+          personalAvailable: 0,
+          purchasedAvailable: 500,
+          receiptCredits: null,
+        },
+      });
+    if (body.action === 'account_status')
+      return route.fulfill({
+        json: {
+          paid: true,
+          canBook: false,
+          eligible: true,
+          capacity: 10,
+          seats: planKey === 'beta' ? 3 : 5,
+          used: 2,
+          status: 'active',
+          hasCustomer: true,
+          cancelsAt: null,
+          paidUntil: periodEnd,
+          planKey,
+          monthlyCredits: planKey === 'beta' ? 250 : 1500,
+          includedSeats: planKey === 'beta' ? 1 : 3,
+          includedUsed: 1,
+          includedFree: planKey === 'beta' ? 0 : 2,
+          addonSeats: 2,
+          addonUsed: 1,
+          availablePlans: ['beta', 'standard', 'pro', 'ultra'],
+          availableAddonPlans: ['beta', 'standard', 'pro', 'ultra'],
+          additionalSeatPriceCents: 999,
+          pendingChange,
+          pendingChangeId,
+          pendingChangeStatus,
+        },
+      });
+    if (body.action === 'account_change_preview') {
+      const upgrade = body.planKey === 'pro';
+      return route.fulfill({
+        json: {
+          quote: {
+            id: upgrade ? 'quote-upgrade' : 'quote-downgrade',
+            kind: upgrade ? 'upgrade' : 'downgrade',
+            fromPlanKey: planKey,
+            toPlanKey: body.planKey,
+            periodStart: '2026-12-09T12:00:00Z',
+            periodEnd,
+            prorationDate: 1796904000,
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            currency: 'eur',
+            creditAmountCents: upgrade ? 965 : 0,
+            chargeAmountCents: upgrade ? 3479 : 0,
+            amountDueCents: upgrade ? 2514 : 0,
+            nextAmountCents: upgrade ? 3599 : 999,
+            creditGrant: upgrade ? 1209 : 0,
+            creditsAvailableBefore: 190,
+            creditsAvailableAfter: upgrade ? 1399 : 250,
+            includedSeats: upgrade ? 3 : 1,
+            includedUsed: 1,
+            includedFree: upgrade ? 2 : 0,
+            addonSeats: 2,
+            addonUsed: 1,
+            canConfirm: true,
+            lines: [],
+            effectiveAt: upgrade ? '2026-12-10T12:00:00Z' : periodEnd,
+          },
+        },
+      });
+    }
+    if (body.action === 'account_change_confirm') {
+      if (body.quoteId === 'quote-upgrade') {
+        const resume = pendingChangeId === body.quoteId;
+        pendingChangeId = body.quoteId;
+        pendingChangeStatus = 'pending_payment';
+        return route.fulfill({
+          json: {
+            status: 'pending_payment',
+            effectiveAt: '2026-12-10T12:00:00Z',
+            ...(resume ? { url: 'https://invoice.stripe.com/i/upgrade-test' } : {}),
+          },
+        });
+      }
+      expect(body.quoteId).toBe('quote-downgrade');
+      pendingChange = { planKey: 'beta', effectiveAt: periodEnd };
+      pendingChangeId = body.quoteId;
+      pendingChangeStatus = 'scheduled';
+      return route.fulfill({ json: { status: 'scheduled', effectiveAt: periodEnd } });
+    }
+    expect(body.action).toBe('account_change_cancel');
+    pendingChange = null;
+    pendingChangeId = null;
+    pendingChangeStatus = null;
+    return route.fulfill({ json: { status: 'cancelled' } });
+  });
+  await page.goto('/plans');
+  await page.getByRole('button', { name: 'Zu Pro wechseln', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Paketwechsel prüfen' });
+  await expect(dialog.getByText('−9,65 €', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('34,79 €', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('25,14 €', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('09.01.2027', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('1 von 3 belegt · 2 frei')).toBeVisible();
+  await expect(dialog.getByText('1 von 2 belegt', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('+1.209', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('1.399', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: '25,14 € bezahlen und wechseln' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto('/settings/subscription');
+  await expect(page.getByRole('heading', { name: 'Beta · Mein Flipbase-Konto' })).toBeVisible();
+  await page.route('https://invoice.stripe.com/i/upgrade-test', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<main>Stripe-Zahlungsbestätigung</main>' }),
+  );
+  await page.getByRole('button', { name: 'Zahlung fortsetzen' }).click();
+  await expect(page).toHaveURL('https://invoice.stripe.com/i/upgrade-test');
+  planKey = 'pro';
+  pendingChangeId = null;
+  pendingChangeStatus = null;
+  await page.goto('/settings/subscription');
+  await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
+  await expect(page.getByText('1 von 3 Inklusivplätzen belegt · 2 frei')).toBeVisible();
+  await expect(page.getByText('1 von 2 separat gebuchten Cloud-Plätzen belegt')).toBeVisible();
+  await page.goto('/plans');
+  await page.getByRole('button', { name: 'Zu Beta wechseln', exact: true }).click();
+  await expect(dialog.getByText('Wechsel zum nächsten Abrechnungszeitraum')).toBeVisible();
+  await expect(dialog.getByText('0,00 €', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Wechsel vormerken' }).click();
+  await page.goto('/settings/subscription');
+  await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
+  await expect(page.getByText('1 von 3 Inklusivplätzen belegt · 2 frei')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toBeVisible();
+  await page.getByRole('button', { name: 'Geplanten Wechsel aufheben' }).click();
+  await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
+  expect(actions.filter((action) => action === 'account_change_confirm')).toHaveLength(3);
+  expect(actions).not.toContain('account_checkout');
 });
 
 for (const { width, theme, touch } of [

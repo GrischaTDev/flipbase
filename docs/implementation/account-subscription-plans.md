@@ -1,0 +1,243 @@
+# Kontoweite Pakete, Credits und Paketwechsel
+
+Stand: 10. Dezember 2026. Diese Festlegung ersetzt für die kontoweiten Abos die
+frühere reine Beta-Planung. Der Standardpreis beträgt **19,99 €**. Ein Upgrade
+startet keinen neuen Abrechnungszeitraum. Der reguläre nächste Zahlungstermin
+bleibt erhalten.
+
+## Pakete
+
+| Paket    | Monatlicher Endpreis | Enthaltene Cloud-Konten | Abo-Credits je bezahltem Monat |
+| -------- | -------------------: | ----------------------: | -----------------------------: |
+| Beta     |               9,99 € |                       1 |                            250 |
+| Standard |              19,99 € |                       1 |                            500 |
+| Pro      |              35,99 € |                       3 |                          1.500 |
+| Ultra    |              59,99 € |                       6 |                          3.000 |
+
+Die Creditstaffel ist der vorbereitete Startvorschlag. Sie orientiert sich am
+Vergleich mit Vintz; sie ist keine vollständige Nachkalkulation sämtlicher
+Bildmodelle, Fehlversuche und Infrastrukturkosten. Die öffentlichen
+[Vintz-Preise](https://vintz.ai/de/pricing) nannten beim Abruf am 10. Dezember
+250 / 1.000 / 3.000 Studio-Credits. Creditmengen sind ohne den Verbrauch je
+Aktion kein unmittelbarer Preisvergleich.
+
+Die Abrechnung unterstützt in diesem Stand monatliche EUR-Preise. Die frühere
+Planung jährlicher Laufzeiten ist damit nicht umgesetzt. Erstbuchungen zeigen
+den Paketgrundpreis und zusätzliche Cloud-Konten getrennt. Nur serverseitig
+konfigurierte und geprüfte Preise werden zum Kauf freigegeben.
+
+## Upgrade innerhalb der bezahlten Periode
+
+Der Kunde erhält vor der Bestätigung eine vom Server gespeicherte Preisvorschau.
+Der Checkout zeigt die Gutschrift der alten Restlaufzeit, die Kosten des neuen
+Pakets für dieselbe Restlaufzeit, gegebenenfalls verrechnetes Stripe-Geldguthaben
+und den tatsächlich fälligen Betrag. Zusätzlich stehen dort der unveränderte
+nächste Abrechnungstermin, der neue Paketgrundpreis und die weiterhin separat
+gebuchten Zusatzplätze.
+
+Stripe berechnet den Geldbetrag. Vorschau und Bestätigung verwenden denselben
+Zeitpunkt für die anteilige Berechnung. Es werden nur die passenden anteiligen
+Rechnungspositionen der laufenden Periode akzeptiert. Eine versehentlich
+enthaltene volle nächste Monatsrate führt zur Ablehnung der Vorschau.
+
+Für Credits gilt:
+
+```text
+Zusätzliche Credits = abrunden(
+  (Monatscredits neues Paket − Monatscredits altes Paket)
+  × verbleibende Zeit / gesamte laufende Periode
+)
+
+Verfügbar nach Upgrade = bisheriger ungenutzter Abo-Rest + zusätzliche Credits
+```
+
+Beispiel: Standard mit 500 Monatscredits wird bei genau halber Restlaufzeit auf
+Pro mit 1.500 Credits umgestellt. Es kommen 500 Credits hinzu. Waren noch 300
+Credits übrig, stehen nach erfolgreicher Zahlung 800 zur Verfügung. Am
+unveränderten nächsten Abrechnungstermin verfallen verbleibende Abo-Credits;
+die neue bezahlte Pro-Periode erhält dann 1.500 Credits.
+
+Bereits verbrauchte Credits bleiben verbraucht. Mehrere Upgrades im selben
+Monat gewähren jeweils nur die zusätzliche zeitanteilige Differenz. Die
+ursprüngliche Creditperiode bleibt dabei erhalten, auch wenn Stripe beim
+Ändern einer Rechnungsposition deren Startzeit aktualisiert.
+
+Der Zugriff und das zusätzliche Guthaben werden erst nach einer bezahlten,
+zugehörigen Rechnung und einem tatsächlich angewandten Stripe-Wechsel
+aktiviert. Bei notwendiger Zahlungsbestätigung bleibt derselbe Wechsel als
+offene Zahlung fortsetzbar. Wiederholte Anfragen, Webhooks und verspätete
+Antworten erzeugen weder weitere Rechnungen noch zusätzliche Creditbuchungen.
+
+## Downgrade zum nächsten Termin
+
+Ein niedrigeres Paket wird zum Ende der laufenden bezahlten Periode vorgemerkt.
+Bis dahin bleiben der aktuelle Tarif und sein Creditrest gültig. Die
+Vormerkung mit Wirksamkeitsdatum ist sichtbar und kann aufgehoben werden.
+
+Vor der Vormerkung müssen die belegten Inklusivplätze in das Zielpaket passen.
+Vorhandene Cloud-Konten werden nicht automatisch getrennt. Während der
+Vormerkung können keine zusätzlichen Inklusivplätze eingerichtet werden, die
+die spätere Grenze überschreiten würden. Ein entsprechender Hinweis führt
+zur Aboverwaltung, in der der Wechsel aufgehoben werden kann.
+
+Die neue bezahlte Periode erhält das vollständige Kontingent des kleineren
+Pakets. Die Verarbeitung räumt einen erledigten Stripe-Zeitplan so auf, dass
+danach wieder ein sofortiges Upgrade möglich ist. Abgebrochene Antworten bei
+Vormerkung oder Aufhebung lassen sich wiederholbar abschließen.
+
+## Zwei Creditbestände
+
+- **Abo-Credits** gelten nur für die bestätigte laufende Periode. Sie werden
+  zuerst verbraucht, verfallen am Periodenende und werden bei einer bezahlten
+  Verlängerung durch das neue Monatskontingent ersetzt.
+- **Gekaufte Credits** sind ein separater dauerhafter Bestand. Ein Paketwechsel,
+  eine Verlängerung oder das Ende eines Abos setzt sie nicht zurück.
+
+Die Tarifansicht, der Buchungsdialog und die Guthabenanzeige erläutern diesen
+Unterschied. Der Text lautet sinngemäß: „Abo-Credits verfallen am Ende ihres
+Abrechnungszeitraums. Separat gekaufte Credits bleiben erhalten.“
+
+Ein Kunde mit einem erstmals bezahlten kontoweiten Abo bekommt nicht zusätzlich
+das persönliche Beta-Testbudget. Dieses Testbudget lebt auch nach einer
+Kündigung nicht wieder auf. Die bestehende Ausnahme für Betreiber bleibt
+erhalten.
+
+## Bestehende IPs und Zusatzplätze
+
+Eine bestehende im Paket enthaltene Cloud-Verbindung behält ihre IP, ihre
+Verbindung und ihr Browserprofil. Sie belegt einen Inklusivplatz im neuen
+Tarif. Bei Beta mit einem belegten Paketplatz und einem Upgrade auf Pro sind
+deshalb **ein von drei Plätzen belegt und zwei frei**.
+
+Separat bezahlte Zusatzplätze behalten ihre eigene Zuordnung. Sie werden nicht
+in die Inklusivplätze des größeren Pakets umgebucht. Bestehende Beta-Verträge
+mit mehreren Einheiten werden als ein Inklusivplatz plus weitere Zusatzplätze
+übernommen. Auch historische Zusatzpreise von 10,00 € bleiben erhalten; ein
+Paketwechsel ersetzt sie nicht heimlich durch einen neuen Preis.
+
+Die Zuteilung einer IP erfolgt weiterhin erst beim Einrichten einer konkreten
+Cloud-Verbindung. Freie Plätze im Paket lösen keine IP-Bestellung aus. Die
+bestehenden Kapazitätsgrenzen und Sperren gelten weiter.
+
+### Ältere Arbeitsplatz-Pilotverträge
+
+Der frühere einzelne Arbeitsplatz-Pilot wird vor einer neuen kontoweiten
+Buchung erkannt. Genau ein eigener, allein genutzter, aktiv bezahlter
+Einplatzvertrag kann nach zusätzlichem Stripe-Abgleich übernommen werden.
+Dabei bleiben die bestehende Buchungs-ID, der Stripe-Kunde, das Stripe-Abo,
+die laufende Periode und sämtliche IP-Zuordnungen bestehen. Danach verwendet
+auch dieser Kunde den normalen Paketwechsel.
+
+Ein geteilter Bereich, mehrere Pilotverträge oder ein ungeklärter Zahlungsstand
+werden nicht automatisch zusammengelegt. Die Oberfläche erklärt die bestehende
+Vertragsbindung und bietet die vorhandene Verwaltung an. Ein neuer paralleler
+Vertrag wird in diesem Fall serverseitig verhindert. Auch die umgekehrte
+Doppelbuchung eines Piloten bei vorhandenem kontoweitem Abo ist geschützt.
+
+Eine bereits laufende Pilot-Kündigung oder Erstattung hält eine gemeinsame
+Reservierung bis zum bestätigten Stripe-Ergebnis und gesicherten
+Datenbankabgleich. Bei einer verlorenen Antwort setzt der Abgleich denselben
+gespeicherten Auftrag fort. Eine bloß verstrichene Wartezeit gibt keine
+ungeklärte Operation für die Übernahme frei.
+
+## Bereits vorgesehene Paketfunktionen
+
+Die vorher als geplant dargestellte Staffel bleibt maßgeblich: Der Live-Feed
+ist in Beta, Pro und Ultra enthalten. Im regulären Standardtarif ist er nicht
+enthalten. Die Freigabe wird beim Lesen, bei Feed-Aktionen, im privaten
+Aktualisierungskanal und beim Bedarf des Sammlers geprüft. Gespeicherte Filter
+und Feeds werden bei einem Wechsel nicht gelöscht. Ein Tarifhinweis führt zum
+Paketwechsel.
+
+Entscheidend ist der berechtigte Eigentümer des jeweiligen Bereichs. Eine
+Administratorrolle in einem fremden Standardbereich überträgt den eigenen
+Pro-Tarif nicht dorthin. Ein berechtigter Pro-Miteigentümer kann den gemeinsam
+genutzten Bereich freischalten. Bisher gültige kostenlose Beta- und
+Legacyzugänge bleiben erhalten; ein bereits bestätigtes reguläres Abo öffnet
+nach seinem Ende keinen neuen kostenlosen Feedzugang.
+
+Pro und Ultra erlauben mehrere Bereiche. Neu über das Abo angelegte Bereiche
+bleiben an dessen bezahlten Zugang gebunden. Vor einem Downgrade auf Beta oder
+Standard müssen weitere eigene aktive Bereiche archiviert werden. Dabei
+bleiben die Daten erhalten. Eine Administratorrolle in fremden Bereichen
+wird nicht auf dieses eigene Bereichslimit angerechnet.
+
+## Stripe-Konfiguration und Freischaltung
+
+| Servervariable                     | Wiederkehrender EUR-Monatspreis | Verwendung                            |
+| ---------------------------------- | ------------------------------: | ------------------------------------- |
+| `STRIPE_ACCOUNT_BETA_PRICE_ID`     |                        999 Cent | Beta und bestehende Beta-Zusatzplätze |
+| `STRIPE_ACCOUNT_STANDARD_PRICE_ID` |                      1.999 Cent | Standard                              |
+| `STRIPE_ACCOUNT_PRO_PRICE_ID`      |                      3.599 Cent | Pro                                   |
+| `STRIPE_ACCOUNT_ULTRA_PRICE_ID`    |                      5.999 Cent | Ultra                                 |
+| `STRIPE_ACCOUNT_PROXY_PRICE_ID`    |                        999 Cent | Optionaler separater Zusatzplatzpreis |
+| `STRIPE_ACCOUNT_EXTRA_PRICE_ID`    |                      1.000 Cent | Bestehende historische Zusatzplätze   |
+
+Die neuen Paketpreise haben die Menge eins, monatliche nutzungsunabhängige
+Abrechnung und inklusive Steuer. Bereits bestehende Stripe-Preise werden
+nicht verändert. Test- und Live-Preis-IDs werden getrennt konfiguriert.
+API-Schlüssel, signierter Webhook, automatischer Abgleich und Kundenportal
+bleiben Voraussetzung. Tarif- und Mengenwechsel über das allgemeine
+Stripe-Portal bleiben deaktiviert; der Paketwechsel verwendet die geprüfte
+Flipbase-Vorschau. Rechnungen, Zahlungsarten und Kündigung bleiben im Portal
+erreichbar.
+
+Die neuen Preisvariablen werden in `deploy/docker-compose.push-functions.yml`
+an den Abrechnungsdienst weitergereicht. Die geprüfte Compose-Datei muss mit
+dem Funktionspaket ausgerollt werden; Einträge in der Server-Umgebung allein
+reichen bei der vorherigen Compose-Fassung nicht aus.
+
+Vor der öffentlichen Freigabe müssen Schema/Migration, Edge-Funktion und
+Frontend gemeinsam ausgerollt und die vorgesehenen Preise konfiguriert sein.
+Das Vorhandensein einer Tarifkarte allein schaltet keinen unkonfigurierten
+Preis zum Verkauf frei. Die regulären Tarife werden beim Ende einer alten
+Beta-Freigabe nicht automatisch beendet. Ausdrückliche Sperren eines
+Arbeitsbereichs oder Nutzers behalten ihre Wirkung.
+
+## Einordnung des Vintz-Vergleichs
+
+Die [offizielle Vintz-Abrechnungshilfe](https://docs.vintz.ai/accounts/billing)
+beschreibt für Stripe ein sofortiges Upgrade gegen anteilige Zahlung im
+laufenden Zeitraum und einen Downgrade zum nächsten Termin. Die
+[Credit-Hilfe](https://docs.vintz.ai/credits-and-plans) beschreibt den Verfall
+monatlicher Credits und den dauerhaften Bestand gekaufter Credits.
+
+Eine genaue Upgradeformel für Studio-Credits ist dort nicht veröffentlicht.
+Die oben dokumentierte zeitanteilige Differenz ist deshalb eine bewusste
+Flipbase-Regel und wird nicht als nachgewiesene Vintz-Implementierung bezeichnet.
+
+## Prüfung
+
+Der lokale Entwicklungscheck ist am 10. Dezember 2026 erfolgreich durchgelaufen:
+
+| Prüfung                                                          | Ergebnis                          |
+| ---------------------------------------------------------------- | --------------------------------- |
+| Format, Lint, TypeScript und Suite-Audit                         | erfolgreich                       |
+| Skriptverträge / Landingpage / Testorchestrierung                | 250 / 58 / 11 Tests bestanden     |
+| Node / DOM / Angular                                             | 825 / 217 / 2.991 Tests bestanden |
+| Produktionsbuild einschließlich Angular-Vorlagen und PWA-Dateien | erfolgreich                       |
+| Gezielte Abrechnungs- und Creditprüfungen der Edge-Funktionen    | 42 Tests bestanden                |
+| Gezielte Workerprüfungen für den geschützten Cloud-Aufbau        | 3 Tests und Typprüfung bestanden  |
+| Datenbankregeln mit PostgreSQL 17.12 und pgTAP 1.3.3             | 224 Tests bestanden               |
+
+Die Migration
+`supabase/migrations/20261210144932_account_subscription_plans.sql` wurde aus
+dem Schemavergleich erzeugt und atomar auf die vollständige bisherige
+Migrationshistorie mit 385 Dateien angewandt. Der anschließende Vergleich mit
+dem deklarativen Zielschema ist leer. Die Anwendungstypen wurden aus diesem
+Stand mit der passenden offiziellen Postgres-Meta-Version neu erzeugt.
+
+Die PostgreSQL-Prüfung verwendet für Auth, Storage und Realtime lokale
+SQL-Fixtures. Sie ersetzt nicht die vollständige Supabase-Integration. Die
+Browserfälle einschließlich Standard-Feed-Sperre, Upgrade, offener Zahlung und
+Downgrade sind vorbereitet; ihre tatsächliche Browserausführung steht noch
+aus. Für die zuletzt ergänzten beiden Feed-Fixtures sind Dateiauswahl,
+TypeScript, Lint und Format geprüft; sie ändern die Auswahl der lokalen
+Anwendungsprüfungen nicht.
+
+Die verpflichtenden CI-Prüfungen einschließlich vollständiger Supabase-,
+Browser-, Image- und PWA-Laufzeittests bleiben vor dem Merge erforderlich.
+Ein vollständig durchgespielter Checkout im Stripe-Testmodus bleibt vor der
+Live-Freigabe erforderlich. Die bisherigen Zahlungstests verwenden simulierte
+Stripe-Antworten. Es wurde keine Live-Abrechnung, Produktivmigration oder
+Veröffentlichung ausgelöst.

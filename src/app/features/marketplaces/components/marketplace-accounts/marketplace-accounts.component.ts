@@ -325,7 +325,7 @@ export class MarketplaceAccountsComponent {
       if (!this.isCurrent(context, revision)) return;
       // Ohne offenen Dialog gibt es keinen Bereich für eine Inline-Meldung.
       const message = this.cloud.error();
-      if (!setup && message && !this.dialog()) {
+      if (!setup && message && !this.dialog() && !this.cloud.blockedBySubscriptionChange()) {
         if (this.cloudToastId !== null) this.toast.dismiss(this.cloudToastId);
         this.cloudToastId = this.toast.error(
           message === CLOUD_PURCHASE_PENDING_MESSAGE
