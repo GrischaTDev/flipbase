@@ -69,9 +69,13 @@
           <svg [lucideIcon]="icon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
         }
         @if (valuePrefix()) {
-          <span class="shrink-0 font-normal text-fb-text-muted max-sm:hidden">{{
-            valuePrefix()
-          }}</span>
+          <!-- Nur angezeigt, nicht Teil des Textes: der Wert bleibt der Text des Auslösers. -->
+          <span
+            data-value-prefix
+            aria-hidden="true"
+            class="shrink-0 font-normal text-fb-text-muted before:content-[attr(data-prefix)] max-sm:hidden"
+            [attr.data-prefix]="valuePrefix()"
+          ></span>
         }
         @if (selectedOption()?.badgeClass) {
           <span

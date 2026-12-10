@@ -310,7 +310,10 @@ describe('CustomSelectComponent', () => {
     expect(trigger.querySelector('img')?.getAttribute('src')).toBe(
       'https://images.example.test/me.jpg',
     );
-    expect(trigger.textContent?.replace(/\s+/g, ' ').trim()).toContain('Plattform: eBay');
+    expect(trigger.querySelector('[data-value-prefix]')?.getAttribute('data-prefix')).toBe(
+      'Plattform:',
+    );
+    expect(trigger.textContent?.replace(/\s+/g, ' ').trim()).toBe('eBay');
   });
 
   it('öffnet bei Touchbedienung ein Blatt, das per Tippen außerhalb schließt', () => {
