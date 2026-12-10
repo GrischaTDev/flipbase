@@ -32,6 +32,7 @@
   <app-modal-shell
     title="Vinted-Kontoeinstellungen"
     size="sm"
+    [presentation]="settingsPresentation()"
     [hasFooter]="false"
     (closed)="settingsOpen.set(false)"
   >

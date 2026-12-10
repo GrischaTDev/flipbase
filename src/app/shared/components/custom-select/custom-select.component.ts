@@ -1,5 +1,6 @@
 import { BadgeComponent, type BadgeTone } from '../badge/badge.component';
 import { FormFieldComponent } from '../form-field/form-field.component';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -41,7 +42,7 @@ let nextCustomSelectId = 0;
 
 @Component({
   selector: 'app-custom-select',
-  imports: [LucideDynamicIcon, FormFieldComponent, BadgeComponent],
+  imports: [LucideDynamicIcon, FormFieldComponent, BadgeComponent, NgTemplateOutlet],
   templateUrl: './custom-select.component.html',
   styleUrl: './custom-select.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -88,7 +89,16 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   readonly keepSelectionWhileSearching = input(false);
   readonly value = model<T | null>(null);
   readonly placeholder = input<string>('Bitte wählen...');
-  readonly variant = input<'default' | 'pill' | 'filter' | 'toolbar'>('default');
+  /** `chip`: Filterchip in einer Werkzeugleiste; bleibt auch bei Touch bei 13px Schrift. */
+  readonly variant = input<'default' | 'pill' | 'filter' | 'toolbar' | 'chip'>('default');
+  /** Kleines Symbol oder Profilbild vor dem Wert, z. B. für Filterchips. */
+  readonly leadingIcon = input<LucideIconInput | null>(null);
+  readonly leadingImage = input<string | null>(null);
+  /** Erscheint ab `sm` vor dem Wert, z. B. „Änderungen:“; auf dem Handy nur der Wert. */
+  readonly valuePrefix = input('');
+  /** `sheet`: Bei Touchbedienung öffnet die Auswahl als Blatt von unten. */
+  readonly touchPresentation = input<'popover' | 'sheet'>('popover');
+  readonly sheetTitle = input('');
   readonly size = input<'sm' | 'md'>('sm');
   protected readonly popupChevron = LucideChevronsUpDown;
   protected readonly actionIcon = LucidePlus;
@@ -101,6 +111,12 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
         ' min-h-7 rounded-md px-3 ' +
         (this.selectedOption()?.colorClass ||
           'border-transparent bg-[var(--fb-control-bg)] hover:bg-[var(--fb-control-hover)]')
+      );
+    }
+    if (this.variant() === 'chip') {
+      return (
+        base +
+        ' fb-touch-surface fb-select-chip min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-2.5 hover:bg-[var(--fb-control-hover)]'
       );
     }
     if (this.variant() === 'filter' || this.variant() === 'toolbar') {
@@ -130,6 +146,7 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   readonly action = output<void>();
 
   readonly isOpen = signal<boolean>(false);
+  readonly sheetOpen = signal(false);
   readonly isDisabled = signal<boolean>(false);
   readonly isDropUp = signal<boolean>(false);
   readonly activeIndex = signal(-1);
@@ -261,6 +278,11 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   openDropdown(initial: 'selected' | 'first' | 'last'): void {
     if (this.effectiveDisabled()) return;
     this.openTriggerRect = this.trigger().nativeElement.getBoundingClientRect();
+    this.sheetOpen.set(
+      this.touchPresentation() === 'sheet' &&
+        !this.searchable() &&
+        (window.matchMedia?.('(pointer: coarse)').matches ?? false),
+    );
     if (this.searchable() && !this.isOpen()) this.query.set('');
 
     if (this.openDirection() === 'auto') {
@@ -459,6 +481,10 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
       event.stopPropagation();
       this.closeDropdown();
     }
+  }
+
+  onSheetBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeDropdown();
   }
 
   onDocumentClick(event: MouseEvent): void {

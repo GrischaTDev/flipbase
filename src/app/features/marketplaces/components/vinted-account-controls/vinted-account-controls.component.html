@@ -1,19 +1,22 @@
-<div data-account-controls class="flex min-w-0 flex-wrap items-center justify-end gap-2">
-  @if (showAccountTools() && showStatusBadge()) {
-    @if (headerStatus(); as status) {
-      <app-badge class="max-w-full" [tone]="status.tone" size="sm">{{ status.label }}</app-badge>
-    }
-  }
-  <div class="min-w-0 flex-1 basis-36 sm:w-48 sm:flex-none sm:basis-auto">
-    <app-custom-select
-      ariaLabel="Vinted-Konto auswählen"
-      [options]="accountOptions()"
-      [value]="selectedOption()"
-      (valueChange)="accountSelected.emit($event)"
-    />
-  </div>
+@if (appearance() === 'chips') {
+  <!-- Kontoauswahl und Kontowerkzeuge als Chips in einer fremden Werkzeugleiste. -->
+  <app-custom-select
+    data-account-chip
+    class="shrink-0"
+    variant="chip"
+    widthClass="w-auto max-w-56"
+    ariaLabel="Vinted-Konto auswählen"
+    sheetTitle="Konto"
+    touchPresentation="sheet"
+    [leadingImage]="allAccountsSelected() ? null : (profile()?.imageUrl ?? null)"
+    [leadingIcon]="allAccountsSelected() ? allAccountsIcon : singleAccountIcon"
+    [options]="accountOptions()"
+    [value]="selectedOption()"
+    (valueChange)="accountSelected.emit($event)"
+  />
   @if (showAccountTools()) {
     <app-button
+      class="shrink-0"
       [icon]="refreshIcon"
       [iconOnly]="true"
       [ariaLabel]="refreshLabel()"
@@ -24,6 +27,7 @@
     />
     @if (account().executionMode === 'local') {
       <app-button
+        class="shrink-0"
         [icon]="settingsIcon"
         [iconOnly]="true"
         ariaLabel="Vinted-Kontoeinstellungen"
@@ -35,7 +39,9 @@
       />
     } @else {
       <app-vinted-sync-schedule
+        class="shrink-0"
         [compact]="true"
+        settingsPresentation="adaptive"
         [account]="account()"
         [canManage]="canManage()"
         (headerStateChanged)="cloudHeaderState.set($event)"
@@ -43,13 +49,61 @@
       />
     }
   }
-</div>
+} @else {
+  <div data-account-controls class="flex min-w-0 flex-wrap items-center justify-end gap-2">
+    @if (showAccountTools() && showStatusBadge()) {
+      @if (headerStatus(); as status) {
+        <app-badge class="max-w-full" [tone]="status.tone" size="sm">{{ status.label }}</app-badge>
+      }
+    }
+    <div class="min-w-0 flex-1 basis-36 sm:w-48 sm:flex-none sm:basis-auto">
+      <app-custom-select
+        ariaLabel="Vinted-Konto auswählen"
+        [options]="accountOptions()"
+        [value]="selectedOption()"
+        (valueChange)="accountSelected.emit($event)"
+      />
+    </div>
+    @if (showAccountTools()) {
+      <app-button
+        [icon]="refreshIcon"
+        [iconOnly]="true"
+        [ariaLabel]="refreshLabel()"
+        [title]="refreshLabel()"
+        [loading]="refreshing()"
+        [disabled]="loading() || !canManage() || account().status !== 'connected'"
+        (clicked)="refreshRequested.emit()"
+      />
+      @if (account().executionMode === 'local') {
+        <app-button
+          [icon]="settingsIcon"
+          [iconOnly]="true"
+          ariaLabel="Vinted-Kontoeinstellungen"
+          title="Kontoeinstellungen"
+          ariaHaspopup="dialog"
+          [ariaExpanded]="localSettingsOpen()"
+          [disabled]="!canManage()"
+          (clicked)="localSettingsOpen.set(true)"
+        />
+      } @else {
+        <app-vinted-sync-schedule
+          [compact]="true"
+          [account]="account()"
+          [canManage]="canManage()"
+          (headerStateChanged)="cloudHeaderState.set($event)"
+          (synchronized)="synchronized.emit($event)"
+        />
+      }
+    }
+  </div>
+}
 @if (
   showAccountTools() && account().executionMode === 'local' && canManage() && localSettingsOpen()
 ) {
   <app-modal-shell
     title="Vinted-Kontoeinstellungen"
     size="sm"
+    [presentation]="appearance() === 'chips' ? 'adaptive' : 'center'"
     [hasFooter]="false"
     (closed)="localSettingsOpen.set(false)"
   >
@@ -62,7 +116,7 @@
     </section>
   </app-modal-shell>
 }
-@if (showAccountTools()) {
+@if (showAccountTools() && appearance() === 'toolbar') {
   <div class="mt-2 flex justify-end" aria-live="polite" aria-atomic="true">
     @if (inbox()) {
       <app-badge tone="neutral" size="comfortable" shape="pill">

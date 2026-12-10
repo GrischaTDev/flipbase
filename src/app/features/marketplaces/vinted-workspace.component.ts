@@ -1,3 +1,4 @@
+import type { VintedWardrobeAccountStatus } from './models/vinted-wardrobe-header';
 import {
   ChangeDetectionStrategy,
   DestroyRef,
@@ -229,6 +230,22 @@ export class VintedWorkspaceComponent {
       notice.text !== this.store.mutationError()
       ? notice
       : null;
+  });
+  /** Der Kleiderschrank bringt Titel und Kontowerkzeuge selbst mit, sobald er angezeigt wird. */
+  readonly wardrobeOwnsHeader = computed(
+    () =>
+      this.showingListings() && (this.viewingAllAccounts() || !!this.store.selectedConnection()),
+  );
+  readonly wardrobeAccountStatus = computed<VintedWardrobeAccountStatus | null>(() => {
+    const account = this.store.selectedConnection();
+    if (!account || this.viewingAllAccounts()) return null;
+    const local = account.executionMode === 'local';
+    const status = local ? this.runtimeStatus() : (this.currentCloudHeaderState()?.status ?? null);
+    return {
+      problem: status && status.tone !== 'success' ? status : null,
+      intervalMinutes: local ? null : (this.currentCloudHeaderState()?.intervalMinutes ?? null),
+      syncedAt: account.lastSyncedAt ?? null,
+    };
   });
   readonly runtimeStatus = computed(() => {
     const account = this.store.selectedConnection();
