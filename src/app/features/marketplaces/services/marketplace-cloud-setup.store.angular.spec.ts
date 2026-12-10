@@ -7,6 +7,7 @@ import { MarketplaceAccountStore } from './marketplace-account.store';
 import {
   CLOUD_CHECK_MESSAGE,
   CLOUD_SWITCH_BLOCKED_MESSAGE,
+  CLOUD_SUBSCRIPTION_CHANGE_MESSAGE,
   MarketplaceCloudSetupApiService,
 } from './marketplace-cloud-setup-api.service';
 import { MarketplaceCloudSetupStore } from './marketplace-cloud-setup.store';
@@ -184,7 +185,13 @@ it('nennt eine laufende Aktion als Grund statt eines IP-Prüffehlers', async () 
   api.begin.mockRejectedValueOnce(new Error(CLOUD_SWITCH_BLOCKED_MESSAGE));
   await store.begin({ connectionId: setup.connectionId });
   expect(store.error()).toBe(CLOUD_SWITCH_BLOCKED_MESSAGE);
+  expect(store.blockedBySubscriptionChange()).toBe(false);
+  api.begin.mockRejectedValueOnce(new Error(CLOUD_SUBSCRIPTION_CHANGE_MESSAGE));
+  await store.begin({ connectionId: setup.connectionId });
+  expect(store.error()).toBe(CLOUD_SUBSCRIPTION_CHANGE_MESSAGE);
+  expect(store.blockedBySubscriptionChange()).toBe(true);
   api.begin.mockRejectedValueOnce(new Error('internal secret'));
   await store.begin({ connectionId: setup.connectionId });
   expect(store.error()).toBe(CLOUD_CHECK_MESSAGE);
+  expect(store.blockedBySubscriptionChange()).toBe(false);
 });

@@ -12,6 +12,7 @@ import { ActivatedRoute } from '@angular/router';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import {
   CloudSubscriptionService,
   type CloudSubscription,
@@ -19,7 +20,7 @@ import {
 
 @Component({
   selector: 'app-cloud-subscription',
-  imports: [ButtonComponent, CardComponent, DatePipe],
+  imports: [ButtonComponent, CardComponent, DatePipe, NoticeBannerComponent],
   templateUrl: './cloud-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

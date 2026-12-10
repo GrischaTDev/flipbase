@@ -3,6 +3,7 @@ import {
   MarketplaceCloudSetupApiService,
   CLOUD_CHECK_MESSAGE,
   CLOUD_SWITCH_BLOCKED_MESSAGE,
+  CLOUD_SUBSCRIPTION_CHANGE_MESSAGE,
 } from './marketplace-cloud-setup-api.service';
 const api = new MarketplaceCloudSetupApiService();
 const request = {
@@ -94,8 +95,12 @@ it('meldet einen gesperrten Wechsel getrennt vom IP-Prüffehler', async () => {
     vi
       .fn()
       .mockResolvedValueOnce(Response.json({ code: 'cloud_switch_blocked' }, { status: 409 }))
+      .mockResolvedValueOnce(
+        Response.json({ code: 'subscription_change_blocks_setup' }, { status: 409 }),
+      )
       .mockResolvedValueOnce(Response.json({ code: 'other' }, { status: 409 })),
   );
   await expect(api.begin(request, 'test-token')).rejects.toThrow(CLOUD_SWITCH_BLOCKED_MESSAGE);
+  await expect(api.begin(request, 'test-token')).rejects.toThrow(CLOUD_SUBSCRIPTION_CHANGE_MESSAGE);
   await expect(api.begin(request, 'test-token')).rejects.toThrow(CLOUD_CHECK_MESSAGE);
 });

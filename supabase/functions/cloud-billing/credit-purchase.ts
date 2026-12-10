@@ -1,6 +1,6 @@
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
-import { betaMonthlyCredits } from '../_shared/listing-ai-credits.ts';
+import { personalMonthlyCredits } from '../_shared/listing-ai-credits.ts';
 
 const packs = [
   { credits: 500, cents: 990, priceSetting: 'STRIPE_CREDIT_500_PRICE_ID' },
@@ -45,7 +45,7 @@ export async function creditStatus(db: SupabaseClient, account: string, sessionI
   ]);
   if (monthly.error || !monthly.data || purchased.error || receipt.error)
     throw new Error('KI-Guthaben fehlt');
-  const personalLimit = betaMonthlyCredits();
+  const personalLimit = personalMonthlyCredits(monthly.data);
   return {
     packs: offers.map(({ credits, cents }) => ({ credits, cents })),
     planLimit: monthly.data.credits,

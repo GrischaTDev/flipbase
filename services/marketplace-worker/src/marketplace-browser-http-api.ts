@@ -65,6 +65,7 @@ import type { CloudSetupRequest } from './marketplace-cloud-setup-contracts.d.ts
 import {
   CloudNetworkUnavailableError,
   CloudSetupBlockedError,
+  CloudSetupSubscriptionChangeError,
 } from './supabase-marketplace-cloud-setup-store.ts';
 import type { VintedListingCategoryAccess } from './vinted-listing-category-access.ts';
 import {
@@ -541,6 +542,12 @@ export class MarketplaceBrowserHttpApi {
               code: 'cloud_switch_blocked',
               error:
                 'Für dieses Konto läuft noch eine Aktion. Warte kurz oder beende sie und versuche den Wechsel erneut.',
+            });
+          else if (failure instanceof CloudSetupSubscriptionChangeError)
+            json(response, 409, {
+              code: 'subscription_change_blocks_setup',
+              error:
+                'Der geplante Paketwechsel erlaubt keine weiteren Cloud-Konten. Hebe den Wechsel in den Aboeinstellungen auf.',
             });
           else
             json(response, 503, {

@@ -43,6 +43,9 @@ async function mockResponsiveWorkspace(page: Page, localAccounts = false, accoun
             ],
     }),
   );
+  await page.route('**/rest/v1/rpc/sniper_feed_access_status', (route) =>
+    route.fulfill({ json: 'allowed' }),
+  );
   await page.route('**/rest/v1/rpc/sniper_feed_search', (route) =>
     route.fulfill({ json: { items: [], covered: true, reported_at: null } }),
   );

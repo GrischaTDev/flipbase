@@ -11,6 +11,7 @@ import {
   CLOUD_IP_LIMIT_MESSAGE,
   CLOUD_PRICE_LIMIT_MESSAGE,
   CLOUD_SWITCH_BLOCKED_MESSAGE,
+  CLOUD_SUBSCRIPTION_CHANGE_MESSAGE,
   MarketplaceCloudSetupApiService,
 } from './marketplace-cloud-setup-api.service';
 
@@ -48,6 +49,9 @@ export class MarketplaceCloudSetupStore {
   readonly busy = computed(() => this.busyContext() === this.context());
   readonly error = computed(() =>
     this.errorState()?.context === this.context() ? (this.errorState()?.message ?? null) : null,
+  );
+  readonly blockedBySubscriptionChange = computed(
+    () => this.error() === CLOUD_SUBSCRIPTION_CHANGE_MESSAGE,
   );
 
   constructor() {
@@ -133,8 +137,11 @@ export class MarketplaceCloudSetupStore {
         this.errorState.set({
           context,
           message:
-            failure instanceof Error && failure.message === CLOUD_SWITCH_BLOCKED_MESSAGE
-              ? CLOUD_SWITCH_BLOCKED_MESSAGE
+            failure instanceof Error &&
+            [CLOUD_SWITCH_BLOCKED_MESSAGE, CLOUD_SUBSCRIPTION_CHANGE_MESSAGE].includes(
+              failure.message,
+            )
+              ? failure.message
               : CLOUD_CHECK_MESSAGE,
         });
       return null;

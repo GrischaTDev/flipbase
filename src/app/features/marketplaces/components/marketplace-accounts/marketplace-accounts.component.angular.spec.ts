@@ -27,6 +27,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import {
   CLOUD_SWITCH_BLOCKED_MESSAGE,
+  CLOUD_SUBSCRIPTION_CHANGE_MESSAGE,
   MarketplaceCloudSetupApiService,
 } from '../../services/marketplace-cloud-setup-api.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
@@ -609,6 +610,18 @@ it('meldet einen gescheiterten Wechsel ohne offenen Dialog als Toast statt als b
 });
 
 let restore: (() => void) | undefined;
+it('verlinkt bei einer Downgrade-Sperre auf den geplanten Wechsel statt auf einen IP-Prüffehler', async () => {
+  const fixture = await createFixture();
+  cloud.begin.mockRejectedValueOnce(new Error(CLOUD_SUBSCRIPTION_CHANGE_MESSAGE));
+  await fixture.componentInstance.upgrade(account);
+  fixture.detectChanges();
+  const element = fixture.nativeElement as HTMLElement;
+  expect(element.textContent).toContain(CLOUD_SUBSCRIPTION_CHANGE_MESSAGE);
+  const link = element.querySelector<HTMLAnchorElement>('a[href="/settings/subscription"]');
+  expect(link?.textContent).toContain('Wechsel in den Aboeinstellungen aufheben');
+  expect(fixture.componentInstance.dialog()).toBeNull();
+});
+
 beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
     {

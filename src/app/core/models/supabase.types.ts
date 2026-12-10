@@ -34,6 +34,110 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_subscription_changes: {
+        Row: {
+          account_id: string
+          booking_id: number
+          created_at: string
+          details: Json
+          expected_revision: number
+          expires_at: string
+          id: string
+          invoice_id: string | null
+          schedule_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          booking_id: number
+          created_at?: string
+          details: Json
+          expected_revision: number
+          expires_at: string
+          id?: string
+          invoice_id?: string | null
+          schedule_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          booking_id?: number
+          created_at?: string
+          details?: Json
+          expected_revision?: number
+          expires_at?: string
+          id?: string
+          invoice_id?: string | null
+          schedule_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_subscription_changes_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "cloud_beta_subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      account_subscription_credit_grants: {
+        Row: {
+          booking_id: number
+          change_id: string | null
+          created_at: string
+          credits: number
+          id: number
+          kind: string
+          period_end: string
+          period_start: string
+          plan_key: string
+          stripe_invoice_id: string
+        }
+        Insert: {
+          booking_id: number
+          change_id?: string | null
+          created_at?: string
+          credits: number
+          id?: never
+          kind: string
+          period_end: string
+          period_start: string
+          plan_key: string
+          stripe_invoice_id: string
+        }
+        Update: {
+          booking_id?: number
+          change_id?: string | null
+          created_at?: string
+          credits?: number
+          id?: never
+          kind?: string
+          period_end?: string
+          period_start?: string
+          plan_key?: string
+          stripe_invoice_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_subscription_credit_grants_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "cloud_beta_subscriptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "account_subscription_credit_grants_change_id_fkey"
+            columns: ["change_id"]
+            isOneToOne: true
+            referencedRelation: "account_subscription_changes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       activity_logs: {
         Row: {
           action: string
@@ -1012,17 +1116,27 @@ export type Database = {
       cloud_beta_subscriptions: {
         Row: {
           account_id: string | null
+          addon_seats: number | null
           attempt_started_at: string
           cancels_at: string | null
           checkout_attempt: string
           checkout_session_id: string | null
           customer_id: string | null
+          first_paid_at: string | null
           id: number
+          legacy_price_id: string | null
+          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
+          period_credit_granted: number | null
+          pilot_operation_details: Json | null
+          pilot_operation_id: string | null
+          pilot_operation_started_at: string | null
           pilot_reserved_until: string | null
+          plan_key: string
           reconciled_at: string | null
           revision: number
+          scheduled_plan_key: string | null
           seats: number
           subscription_id: string | null
           subscription_status: string
@@ -1030,17 +1144,27 @@ export type Database = {
         }
         Insert: {
           account_id?: string | null
+          addon_seats?: number | null
           attempt_started_at?: string
           cancels_at?: string | null
           checkout_attempt?: string
           checkout_session_id?: string | null
           customer_id?: string | null
+          first_paid_at?: string | null
           id?: never
+          legacy_price_id?: string | null
+          legacy_workspace_id?: string | null
           paid_from?: string | null
           paid_until?: string | null
+          period_credit_granted?: number | null
+          pilot_operation_details?: Json | null
+          pilot_operation_id?: string | null
+          pilot_operation_started_at?: string | null
           pilot_reserved_until?: string | null
+          plan_key?: string
           reconciled_at?: string | null
           revision?: number
+          scheduled_plan_key?: string | null
           seats?: number
           subscription_id?: string | null
           subscription_status?: string
@@ -1048,23 +1172,40 @@ export type Database = {
         }
         Update: {
           account_id?: string | null
+          addon_seats?: number | null
           attempt_started_at?: string
           cancels_at?: string | null
           checkout_attempt?: string
           checkout_session_id?: string | null
           customer_id?: string | null
+          first_paid_at?: string | null
           id?: never
+          legacy_price_id?: string | null
+          legacy_workspace_id?: string | null
           paid_from?: string | null
           paid_until?: string | null
+          period_credit_granted?: number | null
+          pilot_operation_details?: Json | null
+          pilot_operation_id?: string | null
+          pilot_operation_started_at?: string | null
           pilot_reserved_until?: string | null
+          plan_key?: string
           reconciled_at?: string | null
           revision?: number
+          scheduled_plan_key?: string | null
           seats?: number
           subscription_id?: string | null
           subscription_status?: string
           workspace_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "cloud_beta_subscriptions_legacy_workspace_id_fkey"
+            columns: ["legacy_workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "cloud_beta_subscriptions_workspace_id_fkey"
             columns: ["workspace_id"]
@@ -4430,6 +4571,7 @@ export type Database = {
           requested_by: string
           requested_name: string | null
           state: string
+          subscription_slot_type: string | null
           updated_at: string
           verified_external_account_id: string | null
           verified_username: string | null
@@ -4457,6 +4599,7 @@ export type Database = {
           requested_by: string
           requested_name?: string | null
           state?: string
+          subscription_slot_type?: string | null
           updated_at?: string
           verified_external_account_id?: string | null
           verified_username?: string | null
@@ -4484,6 +4627,7 @@ export type Database = {
           requested_by?: string
           requested_name?: string | null
           state?: string
+          subscription_slot_type?: string | null
           updated_at?: string
           verified_external_account_id?: string | null
           verified_username?: string | null
@@ -10887,6 +11031,7 @@ export type Database = {
       workspace_licenses: {
         Row: {
           access_source: string
+          account_subscription_id: number | null
           beta_application_id: string | null
           created_at: string
           ended_at: string | null
@@ -10899,6 +11044,7 @@ export type Database = {
         }
         Insert: {
           access_source?: string
+          account_subscription_id?: number | null
           beta_application_id?: string | null
           created_at?: string
           ended_at?: string | null
@@ -10911,6 +11057,7 @@ export type Database = {
         }
         Update: {
           access_source?: string
+          account_subscription_id?: number | null
           beta_application_id?: string | null
           created_at?: string
           ended_at?: string | null
@@ -10922,6 +11069,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "workspace_licenses_account_subscription_id_fkey"
+            columns: ["account_subscription_id"]
+            isOneToOne: false
+            referencedRelation: "cloud_beta_subscriptions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "workspace_licenses_beta_application_id_fkey"
             columns: ["beta_application_id"]
@@ -11221,17 +11375,27 @@ export type Database = {
         Args: { p_actor: string; p_seats: number }
         Returns: {
           account_id: string | null
+          addon_seats: number | null
           attempt_started_at: string
           cancels_at: string | null
           checkout_attempt: string
           checkout_session_id: string | null
           customer_id: string | null
+          first_paid_at: string | null
           id: number
+          legacy_price_id: string | null
+          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
+          period_credit_granted: number | null
+          pilot_operation_details: Json | null
+          pilot_operation_id: string | null
+          pilot_operation_started_at: string | null
           pilot_reserved_until: string | null
+          plan_key: string
           reconciled_at: string | null
           revision: number
+          scheduled_plan_key: string | null
           seats: number
           subscription_id: string | null
           subscription_status: string
@@ -11262,10 +11426,314 @@ export type Database = {
       }
       account_beta_status: { Args: { p_actor: string }; Returns: Json }
       account_beta_used: { Args: { p_booking: number }; Returns: number }
+      account_subscription_active_workspaces: {
+        Args: { p_actor: string }
+        Returns: number
+      }
+      account_subscription_adopt_pilot: {
+        Args: {
+          p_actor: string
+          p_booking_id: number
+          p_customer_id: string
+          p_invoice_id: string
+          p_paid_from: string
+          p_paid_until: string
+          p_price_id: string
+          p_revision: number
+          p_subscription_id: string
+        }
+        Returns: {
+          account_id: string | null
+          addon_seats: number | null
+          attempt_started_at: string
+          cancels_at: string | null
+          checkout_attempt: string
+          checkout_session_id: string | null
+          customer_id: string | null
+          first_paid_at: string | null
+          id: number
+          legacy_price_id: string | null
+          legacy_workspace_id: string | null
+          paid_from: string | null
+          paid_until: string | null
+          period_credit_granted: number | null
+          pilot_operation_details: Json | null
+          pilot_operation_id: string | null
+          pilot_operation_started_at: string | null
+          pilot_reserved_until: string | null
+          plan_key: string
+          reconciled_at: string | null
+          revision: number
+          scheduled_plan_key: string | null
+          seats: number
+          subscription_id: string | null
+          subscription_status: string
+          workspace_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cloud_beta_subscriptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      account_subscription_apply: {
+        Args: {
+          p_actor: string
+          p_addon_seats?: number
+          p_cancels_at: string
+          p_change_id?: string
+          p_invoice_id: string
+          p_paid_from: string
+          p_paid_until: string
+          p_plan_key: string
+          p_proration_at?: string
+          p_revision: number
+          p_status: string
+          p_subscription_id: string
+        }
+        Returns: {
+          account_id: string | null
+          addon_seats: number | null
+          attempt_started_at: string
+          cancels_at: string | null
+          checkout_attempt: string
+          checkout_session_id: string | null
+          customer_id: string | null
+          first_paid_at: string | null
+          id: number
+          legacy_price_id: string | null
+          legacy_workspace_id: string | null
+          paid_from: string | null
+          paid_until: string | null
+          period_credit_granted: number | null
+          pilot_operation_details: Json | null
+          pilot_operation_id: string | null
+          pilot_operation_started_at: string | null
+          pilot_reserved_until: string | null
+          plan_key: string
+          reconciled_at: string | null
+          revision: number
+          scheduled_plan_key: string | null
+          seats: number
+          subscription_id: string | null
+          subscription_status: string
+          workspace_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cloud_beta_subscriptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      account_subscription_change_claim: {
+        Args: { p_actor: string; p_change_id: string }
+        Returns: {
+          account_id: string
+          booking_id: number
+          created_at: string
+          details: Json
+          expected_revision: number
+          expires_at: string
+          id: string
+          invoice_id: string | null
+          schedule_id: string | null
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "account_subscription_changes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      account_subscription_change_create: {
+        Args: {
+          p_actor: string
+          p_booking_id: number
+          p_details: Json
+          p_expected_revision: number
+        }
+        Returns: {
+          account_id: string
+          booking_id: number
+          created_at: string
+          details: Json
+          expected_revision: number
+          expires_at: string
+          id: string
+          invoice_id: string | null
+          schedule_id: string | null
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "account_subscription_changes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      account_subscription_change_update: {
+        Args: {
+          p_change_id: string
+          p_invoice_id?: string
+          p_schedule_id?: string
+          p_status: string
+        }
+        Returns: {
+          account_id: string
+          booking_id: number
+          created_at: string
+          details: Json
+          expected_revision: number
+          expires_at: string
+          id: string
+          invoice_id: string | null
+          schedule_id: string | null
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "account_subscription_changes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      account_subscription_checkout_claim: {
+        Args: { p_actor: string; p_addon_seats?: number; p_plan_key: string }
+        Returns: {
+          account_id: string | null
+          addon_seats: number | null
+          attempt_started_at: string
+          cancels_at: string | null
+          checkout_attempt: string
+          checkout_session_id: string | null
+          customer_id: string | null
+          first_paid_at: string | null
+          id: number
+          legacy_price_id: string | null
+          legacy_workspace_id: string | null
+          paid_from: string | null
+          paid_until: string | null
+          period_credit_granted: number | null
+          pilot_operation_details: Json | null
+          pilot_operation_id: string | null
+          pilot_operation_started_at: string | null
+          pilot_reserved_until: string | null
+          plan_key: string
+          reconciled_at: string | null
+          revision: number
+          scheduled_plan_key: string | null
+          seats: number
+          subscription_id: string | null
+          subscription_status: string
+          workspace_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cloud_beta_subscriptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      account_subscription_checkout_eligible: {
+        Args: { p_actor: string; p_plan_key: string }
+        Returns: boolean
+      }
+      account_subscription_new_included_limit: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+        }
+        Returns: number
+      }
+      account_subscription_pilot_mutation_claim: {
+        Args: {
+          p_details: Json
+          p_operation_id: string
+          p_revision: number
+          p_workspace_id: string
+        }
+        Returns: boolean
+      }
+      account_subscription_pilot_mutation_release: {
+        Args: { p_operation_id: string; p_workspace_id: string }
+        Returns: undefined
+      }
+      account_subscription_pilot_status: {
+        Args: { p_actor: string }
+        Returns: Json
+      }
+      account_subscription_plan: { Args: { p_plan_key: string }; Returns: Json }
+      account_subscription_prepare: {
+        Args: { p_booking_id: number }
+        Returns: {
+          account_id: string | null
+          addon_seats: number | null
+          attempt_started_at: string
+          cancels_at: string | null
+          checkout_attempt: string
+          checkout_session_id: string | null
+          customer_id: string | null
+          first_paid_at: string | null
+          id: number
+          legacy_price_id: string | null
+          legacy_workspace_id: string | null
+          paid_from: string | null
+          paid_until: string | null
+          period_credit_granted: number | null
+          pilot_operation_details: Json | null
+          pilot_operation_id: string | null
+          pilot_operation_started_at: string | null
+          pilot_reserved_until: string | null
+          plan_key: string
+          reconciled_at: string | null
+          revision: number
+          scheduled_plan_key: string | null
+          seats: number
+          subscription_id: string | null
+          subscription_status: string
+          workspace_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cloud_beta_subscriptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      account_subscription_single_workspace: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+        }
+        Returns: boolean
+      }
+      account_subscription_slot_counts: {
+        Args: { p_booking_id: number }
+        Returns: {
+          addon_used: number
+          included_used: number
+        }[]
+      }
+      account_subscription_validate_change: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+          p_target_plan: string
+        }
+        Returns: undefined
+      }
+      account_subscription_workspace_paid_until: {
+        Args: { p_workspace_id: string }
+        Returns: string
+      }
       activate_beta_access: {
         Args: never
         Returns: {
           access_source: string
+          account_subscription_id: number | null
           beta_application_id: string | null
           created_at: string
           ended_at: string | null
@@ -11533,6 +12001,7 @@ export type Database = {
         }
         Returns: {
           access_source: string
+          account_subscription_id: number | null
           beta_application_id: string | null
           created_at: string
           ended_at: string | null
@@ -11586,17 +12055,27 @@ export type Database = {
         Args: { p_actor: string; p_workspace_id: string }
         Returns: {
           account_id: string | null
+          addon_seats: number | null
           attempt_started_at: string
           cancels_at: string | null
           checkout_attempt: string
           checkout_session_id: string | null
           customer_id: string | null
+          first_paid_at: string | null
           id: number
+          legacy_price_id: string | null
+          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
+          period_credit_granted: number | null
+          pilot_operation_details: Json | null
+          pilot_operation_id: string | null
+          pilot_operation_started_at: string | null
           pilot_reserved_until: string | null
+          plan_key: string
           reconciled_at: string | null
           revision: number
+          scheduled_plan_key: string | null
           seats: number
           subscription_id: string | null
           subscription_status: string
@@ -16130,6 +16609,10 @@ export type Database = {
         }
         Returns: Json
       }
+      sniper_feed_access_status: {
+        Args: { p_workspace_id: string }
+        Returns: string
+      }
       sniper_feed_bots: {
         Args: { p_workspace_id: string }
         Returns: {
@@ -16268,6 +16751,10 @@ export type Database = {
       sniper_title_contains_keyword: {
         Args: { p_keyword: string; p_title: string }
         Returns: boolean
+      }
+      sniper_user_workspace_access_status: {
+        Args: { p_user_id: string; p_workspace_id: string }
+        Returns: string
       }
       sniper_vinted_audience_root_ids: {
         Args: { p_audience: string }
@@ -16446,6 +16933,22 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: boolean
       }
+      uuid_generate_v1: { Args: never; Returns: string }
+      uuid_generate_v1mc: { Args: never; Returns: string }
+      uuid_generate_v3: {
+        Args: { name: string; namespace: string }
+        Returns: string
+      }
+      uuid_generate_v4: { Args: never; Returns: string }
+      uuid_generate_v5: {
+        Args: { name: string; namespace: string }
+        Returns: string
+      }
+      uuid_nil: { Args: never; Returns: string }
+      uuid_ns_dns: { Args: never; Returns: string }
+      uuid_ns_oid: { Args: never; Returns: string }
+      uuid_ns_url: { Args: never; Returns: string }
+      uuid_ns_x500: { Args: never; Returns: string }
       validate_inventory_item_sale_integrity: {
         Args: { p_inventory_item_id: string }
         Returns: undefined
@@ -16588,12 +17091,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -16615,13 +17118,12 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -16640,13 +17142,12 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -16665,13 +17166,12 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    | keyof DefaultSchema["Enums"]
-    | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -16684,11 +17184,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

@@ -22,6 +22,7 @@ import {
   describeFeature,
   plans,
   type FeatureSelection,
+  type SubscriptionPlan,
 } from './models/subscription-plans';
 @Component({
   selector: 'app-subscription-plan-selection',
@@ -47,6 +48,7 @@ export class SubscriptionPlanSelectionComponent {
   readonly auth = inject(AuthService);
   readonly seats = signal<number | null>(1);
   readonly bookingSeats = signal<number | null>(null);
+  readonly bookingPlan = signal<SubscriptionPlan | null>(null);
   readonly motion = inject(TariffMotionService);
   readonly paused = this.motion.paused;
   readonly pauseIcon = LucidePause;
@@ -60,6 +62,8 @@ export class SubscriptionPlanSelectionComponent {
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
   private leaveTimer?: ReturnType<typeof setTimeout>;
   constructor() {
+    this.billing.message.set('');
+    this.billing.state.reload();
     const onScroll = (event: Event) => {
       if (this.floating() && !(event.target instanceof Element && event.target.closest('.bubble')))
         this.dismissPreview();
@@ -115,10 +119,22 @@ export class SubscriptionPlanSelectionComponent {
     if (!this.panelVisible()) this.dialog.set(window.innerWidth <= 760 ? 'sheet' : 'center');
     else if (item.keyboard) this.panel().nativeElement.focus({ preventScroll: true });
   }
-  book() {
-    const n = this.seats();
+  canSelect(plan: SubscriptionPlan) {
+    const state = this.billing.subscription();
+    return !!(
+      state?.availablePlans.includes(plan.id) &&
+      (state.paid || state.canBook) &&
+      !state.legacyPilotBlockedReason &&
+      !state.pendingChangeId &&
+      !this.billing.pending()
+    );
+  }
+  book(plan: SubscriptionPlan) {
+    if (!this.canSelect(plan)) return;
+    const n = plan.id === 'beta' && !this.billing.subscription()?.paid ? this.seats() : plan.seats;
     if (n === null || betaTotal(n) === null) return;
     this.dismissPreview();
     this.bookingSeats.set(n);
+    this.bookingPlan.set(plan);
   }
 }

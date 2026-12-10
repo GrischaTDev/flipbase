@@ -21,16 +21,65 @@
     <app-plan-card
       [plan]="p"
       [paid]="billing.subscription()?.paid === true"
+      [currentPlanKey]="billing.subscription()?.planKey ?? null"
+      [canSelect]="canSelect(p)"
+      [additionalSeatPrice]="
+        billing.subscription()?.availableAddonPlans?.includes(p.id)
+          ? (billing.subscription()?.additionalSeatPriceCents ?? null)
+          : null
+      "
       [paused]="paused()"
       [selected]="selected()"
       [(seats)]="seats"
       (preview)="hover($event)"
       (leave)="leave()"
       (inspect)="inspect($event)"
-      (book)="book()"
+      (book)="book(p)"
     />
   }
 </section>
+<div role="status" class="mt-3 flex flex-wrap items-center gap-2 text-sm text-fb-text-secondary">
+  {{ billing.message() }}
+  @if (billing.subscription()?.legacyPilotBlockedReason; as reason) {
+    <span role="alert">{{ reason }}</span>
+    @if (billing.subscription()?.legacyPilotWorkspaceId) {
+      <app-button
+        size="slim"
+        [loading]="billing.pending()"
+        (clicked)="billing.open('legacy_portal')"
+        >Bestehendes Cloud-Abo verwalten</app-button
+      >
+    }
+    <app-button size="slim" (clicked)="billing.state.reload()">Erneut prüfen</app-button>
+  }
+  @if (billing.resumableChangeId(); as changeId) {
+    <span>{{
+      billing.subscription()?.pendingChangeStatus === 'pending_payment'
+        ? 'Die Zahlung für deinen Paketwechsel steht noch aus.'
+        : 'Dein Paketwechsel wird noch abgeglichen.'
+    }}</span>
+    <app-button
+      size="slim"
+      [loading]="billing.pending()"
+      (clicked)="billing.confirmChange(changeId)"
+    >
+      {{
+        billing.subscription()?.pendingChangeStatus === 'pending_payment'
+          ? 'Zahlung fortsetzen'
+          : 'Paketwechsel fortsetzen'
+      }}
+    </app-button>
+  } @else if (billing.subscription()?.pendingChange) {
+    <span>Ein Paketwechsel ist zum nächsten Abrechnungszeitraum vorgemerkt.</span>
+    <app-button size="slim" link="/settings/subscription">Geplanten Wechsel verwalten</app-button>
+  }
+  @if (billing.state.error()) {
+    <span>Die Tarifverfügbarkeit konnte nicht geladen werden.</span>
+    <app-button size="slim" (clicked)="billing.state.reload()">Erneut laden</app-button>
+  } @else if (billing.state.isLoading()) {
+    <span>Tarifverfügbarkeit wird geprüft …</span>
+  }
+</div>
 <ng-template #description>
   <div class="detail-heading">
     <span class="emblem"
@@ -90,10 +139,11 @@
     </div></app-modal-shell
   >
 }
-@if (bookingSeats(); as n) {
+@if (bookingPlan(); as plan) {
   <app-subscription-booking
-    [seats]="n"
+    [plan]="plan"
+    [seats]="bookingSeats() ?? plan.seats"
     [identity]="auth.userName() || auth.userEmail()"
-    (closed)="bookingSeats.set(null)"
+    (closed)="bookingSeats.set(null); bookingPlan.set(null)"
   />
 }

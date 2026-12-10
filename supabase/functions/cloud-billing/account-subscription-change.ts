@@ -1,0 +1,844 @@
+import type Stripe from 'npm:stripe@23.2.0';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
+import {
+  accountSubscriptionOwned,
+  readAccountBooking,
+  reconcileAccount,
+  type AccountBooking,
+} from './account-subscription.ts';
+import {
+  accountChangedItems,
+  accountPlanPrice,
+  accountPlans,
+  accountSubscriptionItems,
+  upgradeCreditGrant,
+  validAccountPrice,
+  type AccountPlanKey,
+  type AccountPrices,
+  type AccountSubscriptionItems,
+} from './account-subscription-plans.ts';
+import { nextBillingDate } from './stripe-subscription.ts';
+
+export class AccountChangeError extends Error {}
+
+function changeDatabaseReason(error: { code?: string; message?: string } | null, fallback: string) {
+  const known = ['P0002', 'P5102', 'P5104', 'P5105', '55000', '42501'];
+  return error?.code &&
+    known.includes(error.code) &&
+    error.message &&
+    /^(Archiviere zuerst|Reduziere zuerst|Eine Cloud-Einrichtung|Kein buchbarer Beta-Zugang|Dein Beta-Zugang|Das gewählte Paket|Der gewählte Tarif|Zu viele aktive|Dein bestehendes)/.test(
+      error.message,
+    )
+    ? error.message
+    : fallback;
+}
+
+function betaDowngradeReason(
+  eligible: unknown,
+  endsAt: unknown,
+  periodEnd: number,
+  anchor: number,
+) {
+  if (
+    eligible === false ||
+    (typeof endsAt === 'string' && Date.parse(endsAt) < nextBillingDate(periodEnd, anchor))
+  )
+    return 'Deine Beta-Freigabe reicht nicht für den nächsten Abrechnungsmonat. Wähle einen regulären Tarif.';
+  return null;
+}
+
+interface AccountChangeDetails {
+  kind: 'upgrade' | 'downgrade';
+  sourcePlanKey: AccountPlanKey;
+  targetPlanKey: AccountPlanKey;
+  subscriptionId: string;
+  baseItemId: string;
+  sourcePriceId: string;
+  targetPriceId: string;
+  fingerprint: string;
+  periodStart: string;
+  periodEnd: string;
+  prorationDate: number;
+  expiresAt: string;
+  currency: string;
+  creditAmountCents: number;
+  chargeAmountCents: number;
+  amountDueCents: number;
+  nextAmountCents: number;
+  adjustmentAmountCents: number;
+  adjustmentLabel: string;
+  creditGrant: number;
+  creditsAvailableBefore: number;
+  creditsAvailableAfter: number;
+  includedSeats: number;
+  includedUsed: number;
+  includedFree: number;
+  addonSeats: number;
+  addonUsed: number;
+  canConfirm: boolean;
+  reason?: string;
+  lines: { description: string; amountCents: number }[];
+  effectiveAt: string;
+  items: Stripe.SubscriptionUpdateParams.Item[];
+  scheduleItems?: Stripe.SubscriptionScheduleUpdateParams.Phase.Item[];
+}
+
+interface AccountChange {
+  id: string;
+  account_id: string;
+  booking_id: number;
+  expected_revision: number;
+  details: AccountChangeDetails;
+  status: string;
+  expires_at: string;
+  invoice_id: string | null;
+  schedule_id: string | null;
+}
+
+const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
+const objectId = (value: string | { id: string } | null | undefined) =>
+  typeof value === 'string' ? value : (value?.id ?? null);
+
+export async function accountSubscriptionFingerprint(sub: Stripe.Subscription): Promise<string> {
+  const state = JSON.stringify({
+    id: sub.id,
+    customer: objectId(sub.customer),
+    status: sub.status,
+    anchor: sub.billing_cycle_anchor,
+    cancelAt: sub.cancel_at,
+    cancelAtPeriodEnd: sub.cancel_at_period_end,
+    discounts: sub.discounts.map(objectId),
+    tax: sub.automatic_tax,
+    defaultTaxRates: sub.default_tax_rates?.map((rate) => rate.id),
+    items: sub.items.data
+      .map((item) => ({
+        id: item.id,
+        price: item.price.id,
+        quantity: item.quantity,
+        start: item.current_period_start,
+        end: item.current_period_end,
+        discounts: item.discounts.map(objectId),
+        taxRates: item.tax_rates?.map((rate) => rate.id),
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  });
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(state));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function publicQuote(change: AccountChange) {
+  const {
+    subscriptionId: _subscription,
+    baseItemId: _item,
+    sourcePriceId: _source,
+    targetPriceId: _target,
+    fingerprint: _fingerprint,
+    items: _items,
+    scheduleItems: _scheduleItems,
+    sourcePlanKey,
+    targetPlanKey,
+    ...visible
+  } = change.details;
+  return { id: change.id, fromPlanKey: sourcePlanKey, toPlanKey: targetPlanKey, ...visible };
+}
+
+async function changeUpdate(
+  db: SupabaseClient,
+  id: string,
+  status: string,
+  invoice: string | null = null,
+  schedule: string | null = null,
+) {
+  const { data, error } = await db.rpc('account_subscription_change_update', {
+    p_change_id: id,
+    p_status: status,
+    p_invoice_id: invoice,
+    p_schedule_id: schedule,
+  });
+  if (error || !data) throw new Error('Paketwechsel erneut abgleichen');
+  return data as AccountChange;
+}
+
+function previewParameters(
+  row: AccountBooking,
+  details: AccountChangeDetails,
+): Stripe.InvoiceCreatePreviewParams {
+  return {
+    customer: row.customer_id!,
+    subscription: details.subscriptionId,
+    preview_mode: 'next',
+    subscription_details: {
+      items: details.items,
+      proration_date: details.prorationDate,
+      proration_behavior: 'always_invoice',
+    },
+  };
+}
+
+function previewAmounts(invoice: Stripe.Invoice, details: AccountChangeDetails) {
+  if (invoice.currency !== 'eur' || invoice.lines.has_more || invoice.amount_due < 0)
+    throw new AccountChangeError('Die Abrechnung kann gerade nicht vollständig angezeigt werden.');
+  // always_invoice muss die sofortige Wechselrechnung liefern. Eine Vorschau
+  // mit der nächsten vollen Monatsrate darf nicht als heutiger Betrag erscheinen.
+  if (
+    !invoice.lines.data.length ||
+    invoice.lines.data.some(
+      (line) =>
+        !line.parent?.subscription_item_details?.proration ||
+        line.period.start !== details.prorationDate ||
+        line.period.end * 1000 !== Date.parse(details.periodEnd),
+    )
+  )
+    throw new AccountChangeError(
+      'Die Wechselrechnung enthält weitere Positionen. Bitte lass die Abrechnung zuerst prüfen.',
+    );
+  const lines = invoice.lines.data.map((line) => ({
+    description: line.description ?? 'Paketwechsel',
+    amountCents: line.amount,
+  }));
+  const creditAmountCents = -lines.reduce((sum, line) => sum + Math.min(0, line.amountCents), 0);
+  const chargeAmountCents = lines.reduce((sum, line) => sum + Math.max(0, line.amountCents), 0);
+  const adjustmentAmountCents = invoice.amount_due - (chargeAmountCents - creditAmountCents);
+  const adjustmentLabel =
+    adjustmentAmountCents < 0 &&
+    invoice.starting_balance < 0 &&
+    invoice.total === chargeAmountCents - creditAmountCents
+      ? 'Verrechnung mit Geldguthaben'
+      : 'Weitere Verrechnung laut Rechnung';
+  if (adjustmentAmountCents !== 0)
+    lines.push({ description: adjustmentLabel, amountCents: adjustmentAmountCents });
+  return {
+    currency: invoice.currency,
+    amountDueCents: invoice.amount_due,
+    creditAmountCents,
+    chargeAmountCents,
+    adjustmentAmountCents,
+    adjustmentLabel,
+    lines,
+  };
+}
+
+function validCurrentPeriod(row: AccountBooking, parsed: AccountSubscriptionItems) {
+  return (
+    row.paid_from !== null &&
+    row.paid_until !== null &&
+    Date.parse(row.paid_from) <= parsed.base.current_period_start * 1000 &&
+    Date.parse(row.paid_until) === parsed.base.current_period_end * 1000 &&
+    Date.parse(row.paid_until) > Date.now()
+  );
+}
+
+async function mutableSubscription(stripe: Stripe, row: AccountBooking, prices: AccountPrices) {
+  if (!row.subscription_id || !row.customer_id)
+    throw new AccountChangeError('Es gibt kein aktives Abo für einen Paketwechsel.');
+  const sub = await stripe.subscriptions.retrieve(row.subscription_id, {
+    expand: ['latest_invoice'],
+  });
+  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  if (!accountSubscriptionOwned(sub, row) || !parsed || !validCurrentPeriod(row, parsed))
+    throw new AccountChangeError('Der Abostand hat sich geändert. Bitte erneut laden.');
+  if (
+    sub.status !== 'active' ||
+    sub.collection_method !== 'charge_automatically' ||
+    sub.cancel_at ||
+    sub.cancel_at_period_end ||
+    sub.pause_collection ||
+    sub.pending_update ||
+    sub.schedule
+  )
+    throw new AccountChangeError(
+      'Klär zuerst die offene Zahlung oder den vorgemerkten Wechsel in deinem Abo.',
+    );
+  const invoices = await stripe.invoices.list({ subscription: sub.id, status: 'open', limit: 1 });
+  if (invoices.data.length > 0)
+    throw new AccountChangeError('Bitte bezahle zuerst die offene Aborechnung.');
+  return { sub, parsed };
+}
+
+export async function accountChangePreview(
+  stripe: Stripe,
+  db: SupabaseClient,
+  actor: string,
+  target: AccountPlanKey,
+  prices: AccountPrices,
+) {
+  const row = await readAccountBooking(db, actor);
+  if (!row) throw new AccountChangeError('Es gibt kein aktives Abo für einen Paketwechsel.');
+  const { sub, parsed } = await mutableSubscription(stripe, row, prices);
+  if (parsed.planKey === target) throw new AccountChangeError('Dieses Paket ist bereits aktiv.');
+  if (parsed.planKey !== (row.plan_key ?? 'beta'))
+    throw new AccountChangeError('Dein letzter Paketwechsel wird noch abgeglichen.');
+  const targetPriceId = accountPlanPrice(prices, target);
+  if (!targetPriceId) throw new AccountChangeError('Dieser Tarif ist noch nicht buchbar.');
+  const targetPrice = await stripe.prices.retrieve(targetPriceId);
+  if (!validAccountPrice(targetPrice, accountPlans[target].cents))
+    throw new AccountChangeError('Der Tarifpreis ist noch nicht korrekt eingerichtet.');
+  const [{ data: state, error: stateError }, { data: balance, error: balanceError }] =
+    await Promise.all([
+      db.rpc('account_beta_status', { p_actor: actor }),
+      db.rpc('account_beta_credit_balance', { p_actor: actor, p_workspace: null }),
+    ]);
+  if (stateError || balanceError || !state || !balance) throw new Error('Abokontingente fehlen');
+  const now = Math.floor(Date.now() / 1000);
+  const start = Date.parse(row.paid_from!) / 1000;
+  const end = Date.parse(row.paid_until!) / 1000;
+  const kind =
+    accountPlans[target].cents > accountPlans[parsed.planKey].cents ? 'upgrade' : 'downgrade';
+  const includedUsed = Number(
+    state.includedUsed ?? Math.min(state.used ?? 0, accountPlans[parsed.planKey].includedSeats),
+  );
+  const includedSeats = accountPlans[target].includedSeats;
+  const reason =
+    includedUsed > includedSeats
+      ? 'Deine belegten Paketplätze passen noch nicht in das kleinere Paket.'
+      : target === 'beta' && kind === 'downgrade'
+        ? betaDowngradeReason(state.betaEligible, state.betaEndsAt, end, sub.billing_cycle_anchor)
+        : null;
+  const canConfirm = reason === null;
+  const creditsAvailableBefore = Math.max(0, Number(balance.credits) - Number(balance.planUsed));
+  const creditGrant =
+    kind === 'upgrade' ? upgradeCreditGrant(parsed.planKey, target, start, end, now) : 0;
+  const details: AccountChangeDetails = {
+    kind,
+    sourcePlanKey: parsed.planKey,
+    targetPlanKey: target,
+    subscriptionId: sub.id,
+    baseItemId: parsed.base.id,
+    sourcePriceId: parsed.base.price.id,
+    targetPriceId,
+    fingerprint: await accountSubscriptionFingerprint(sub),
+    periodStart: iso(start),
+    periodEnd: iso(end),
+    prorationDate: now,
+    expiresAt: iso(Math.min(now + 600, end)),
+    currency: 'eur',
+    creditAmountCents: 0,
+    chargeAmountCents: 0,
+    amountDueCents: 0,
+    nextAmountCents: accountPlans[target].cents,
+    adjustmentAmountCents: 0,
+    adjustmentLabel: '',
+    creditGrant,
+    creditsAvailableBefore,
+    creditsAvailableAfter:
+      kind === 'upgrade' ? creditsAvailableBefore + creditGrant : accountPlans[target].credits,
+    includedSeats,
+    includedUsed,
+    includedFree: Math.max(0, includedSeats - includedUsed),
+    addonSeats: parsed.addonSeats,
+    addonUsed: Number(state.addonUsed ?? Math.max(0, (state.used ?? 0) - includedUsed)),
+    canConfirm,
+    ...(reason ? { reason } : {}),
+    lines: [],
+    effectiveAt: iso(kind === 'upgrade' ? now : end),
+    items: accountChangedItems(parsed, target, prices),
+  };
+  if (kind === 'upgrade') {
+    Object.assign(
+      details,
+      previewAmounts(await stripe.invoices.createPreview(previewParameters(row, details)), details),
+    );
+  } else details.scheduleItems = scheduledItems(sub, details);
+  // Eine nicht bestätigbare Vorschau braucht keinen schreibenden Wechselauftrag.
+  if (!canConfirm) return { quote: publicQuote({ id: '', details } as AccountChange) };
+  const { data, error } = await db.rpc('account_subscription_change_create', {
+    p_actor: actor,
+    p_booking_id: row.id,
+    p_expected_revision: row.revision,
+    p_details: details,
+  });
+  if (error || !data)
+    throw new AccountChangeError(
+      changeDatabaseReason(
+        error,
+        'Ein anderer Paketwechsel ist bereits in Bearbeitung. Bitte erneut laden.',
+      ),
+    );
+  return { quote: publicQuote(data as AccountChange) };
+}
+
+function invoiceMatchesChange(invoice: Stripe.Invoice, change: AccountChange): boolean {
+  const details = change.details;
+  return (
+    invoice.currency === details.currency &&
+    invoice.amount_due === details.amountDueCents &&
+    invoice.billing_reason === 'subscription_update' &&
+    !invoice.lines.has_more &&
+    objectId(invoice.parent?.subscription_details?.subscription) === details.subscriptionId &&
+    invoice.lines.data.some(
+      (line) =>
+        line.parent?.subscription_item_details?.subscription_item === details.baseItemId &&
+        line.parent.subscription_item_details.proration &&
+        line.pricing?.price_details?.price === details.targetPriceId &&
+        line.period.start === details.prorationDate &&
+        line.period.end * 1000 === Date.parse(details.periodEnd),
+    )
+  );
+}
+
+export async function paidAccountChange(
+  stripe: Stripe,
+  db: SupabaseClient,
+  row: AccountBooking,
+  sub: Stripe.Subscription,
+  prices: AccountPrices,
+) {
+  if (row.plan_key === undefined) return null;
+  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const { data, error } = await db
+    .from('account_subscription_changes')
+    .select('*')
+    .eq('account_id', row.account_id)
+    .in('status', ['processing', 'pending_payment'])
+    .eq('details->>subscriptionId', sub.id)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  const change = data as AccountChange | null;
+  if (!change || change.details.kind !== 'upgrade') return null;
+  const latest = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
+  let invoice = change.invoice_id
+    ? latest?.id === change.invoice_id
+      ? latest
+      : await stripe.invoices.retrieve(change.invoice_id)
+    : latest;
+  if (
+    !change.invoice_id &&
+    (!invoice || !invoiceMatchesChange(invoice, change)) &&
+    Date.parse(change.details.expiresAt) <= Date.now()
+  ) {
+    const history = await stripe.invoices.list({
+      subscription: sub.id,
+      limit: 100,
+      created: {
+        gte: change.details.prorationDate,
+        lte: Date.parse(change.details.periodEnd) / 1000,
+      },
+    });
+    const matching = history.data.find((item) => invoiceMatchesChange(item, change));
+    if (matching) invoice = matching;
+    else if (history.has_more)
+      throw new Error('Die Wechselrechnung muss vollständig abgeglichen werden');
+  }
+  // Ein Webhook kann vor der HTTP-Antwort eintreffen. Die Rechnungsreferenz
+  // sichern, solange latest_invoice noch auf diese offene Zahlung zeigt.
+  if (!change.invoice_id && invoice && invoiceMatchesChange(invoice, change)) {
+    await changeUpdate(db, change.id, 'pending_payment', invoice.id);
+    change.invoice_id = invoice.id;
+  }
+  if (
+    invoice &&
+    invoiceMatchesChange(invoice, change) &&
+    (invoice.status === 'void' || invoice.status === 'uncollectible') &&
+    !sub.pending_update
+  ) {
+    await changeUpdate(db, change.id, 'expired', invoice.id);
+    return null;
+  }
+  const renewal = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
+  if (
+    invoice?.status === 'paid' &&
+    invoiceMatchesChange(invoice, change) &&
+    !sub.pending_update &&
+    parsed?.planKey === change.details.targetPlanKey &&
+    parsed.base.current_period_start * 1000 >= Date.parse(change.details.periodEnd) &&
+    renewal?.status === 'paid' &&
+    renewal.billing_reason === 'subscription_cycle'
+  ) {
+    // Nach dem Periodenende sind alte Abo-Credits bereits verfallen. Der
+    // nachgeholte Renewal-Abgleich vergibt ausschließlich das neue Monatsbudget.
+    await changeUpdate(db, change.id, 'expired', invoice.id);
+    return null;
+  }
+  if (
+    !change.invoice_id &&
+    !sub.pending_update &&
+    parsed?.planKey === change.details.sourcePlanKey &&
+    Date.parse(change.details.expiresAt) <= Date.now() &&
+    (!invoice || !invoiceMatchesChange(invoice, change))
+  ) {
+    await changeUpdate(db, change.id, 'expired');
+    return null;
+  }
+  if (
+    !parsed ||
+    parsed.planKey === row.plan_key ||
+    !validCurrentPeriod(row, parsed) ||
+    sub.pending_update ||
+    row.paid_from !== change.details.periodStart ||
+    row.paid_until !== change.details.periodEnd ||
+    change.details.targetPlanKey !== parsed.planKey
+  )
+    return null;
+  if (
+    !invoice ||
+    invoice.status !== 'paid' ||
+    invoice.amount_remaining !== 0 ||
+    !invoiceMatchesChange(invoice, change)
+  )
+    return null;
+  if (parsed.addonSeats !== change.details.addonSeats)
+    throw new Error('Zusatzplätze haben sich während des Paketwechsels geändert');
+  return {
+    id: change.id,
+    invoiceId: invoice.id,
+    planKey: parsed.planKey,
+    prorationDate: change.details.prorationDate,
+  };
+}
+
+function scheduledItems(sub: Stripe.Subscription, details?: AccountChangeDetails) {
+  const items = sub.items.data.map((item) => ({
+    price: item.price.id,
+    quantity: item.quantity!,
+    id: item.id,
+    ...(item.discounts.length
+      ? { discounts: item.discounts.map((discount) => ({ discount: objectId(discount)! })) }
+      : {}),
+    ...(item.tax_rates?.length ? { tax_rates: item.tax_rates.map((rate) => rate.id) } : {}),
+  }));
+  for (const change of details?.items ?? []) {
+    const index = change.id ? items.findIndex((item) => item.id === change.id) : -1;
+    if (change.deleted && index >= 0) items.splice(index, 1);
+    else if (index >= 0)
+      items[index] = { ...items[index], price: change.price!, quantity: change.quantity! };
+    else if (!change.deleted)
+      items.push({ id: '', price: change.price!, quantity: change.quantity! });
+  }
+  return items.map(({ id: _id, ...item }) => item);
+}
+
+function ownSchedule(
+  schedule: Stripe.SubscriptionSchedule,
+  change: AccountChange,
+  sub: Stripe.Subscription,
+) {
+  return (
+    (objectId(schedule.subscription) === sub.id ||
+      objectId(schedule.released_subscription) === sub.id) &&
+    (!schedule.metadata?.flipbase_account ||
+      schedule.metadata.flipbase_account === change.account_id) &&
+    (!schedule.metadata?.flipbase_change_id || schedule.metadata.flipbase_change_id === change.id)
+  );
+}
+
+function scheduledTargetMatches(schedule: Stripe.SubscriptionSchedule, change: AccountChange) {
+  const phase = schedule.phases?.find(
+    (item) => item.start_date * 1000 === Date.parse(change.details.periodEnd),
+  );
+  const normalize = (items: { price?: string | { id: string }; quantity?: number }[]) =>
+    items
+      .map((item) => `${objectId(item.price)}:${item.quantity}`)
+      .sort()
+      .join('|');
+  return Boolean(
+    schedule.metadata?.flipbase_change_id === change.id &&
+    phase &&
+    change.details.scheduleItems &&
+    normalize(phase.items) === normalize(change.details.scheduleItems),
+  );
+}
+
+// Sobald das kleinere Paket tatsächlich bezahlt und angewandt ist, darf sein
+// alter Schedule weitere Upgrades nicht bis zum nächsten Monatsende sperren.
+export async function releaseAppliedAccountSchedule(
+  stripe: Stripe,
+  db: SupabaseClient,
+  row: AccountBooking,
+  sub: Stripe.Subscription,
+  prices: AccountPrices,
+) {
+  const scheduleId = objectId(sub.schedule);
+  if (!scheduleId) return;
+  const { data, error } = await db
+    .from('account_subscription_changes')
+    .select('*')
+    .eq('account_id', row.account_id)
+    .eq('schedule_id', scheduleId)
+    .eq('status', 'applied')
+    .maybeSingle();
+  if (error) throw error;
+  const change = data as AccountChange | null;
+  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  if (
+    !change ||
+    change.details.kind !== 'downgrade' ||
+    !parsed ||
+    parsed.planKey !== change.details.targetPlanKey ||
+    parsed.base.current_period_start * 1000 < Date.parse(change.details.periodEnd)
+  )
+    return;
+  const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId);
+  if (!ownSchedule(schedule, change, sub) || schedule.metadata?.flipbase_change_id !== change.id)
+    throw new Error('Angewendeter Paketwechsel hat einen abweichenden Schedule');
+  if (schedule.status === 'active')
+    await stripe.subscriptionSchedules.release(
+      schedule.id,
+      {},
+      {
+        idempotencyKey: `flipbase-change-finish-${change.id}`,
+      },
+    );
+}
+
+async function scheduleDowngrade(
+  stripe: Stripe,
+  db: SupabaseClient,
+  change: AccountChange,
+  sub: Stripe.Subscription,
+) {
+  const created = change.schedule_id
+    ? await stripe.subscriptionSchedules.retrieve(change.schedule_id)
+    : await stripe.subscriptionSchedules.create(
+        { from_subscription: sub.id },
+        { idempotencyKey: `flipbase-change-schedule-${change.id}` },
+      );
+  if (!ownSchedule(created, change, sub) || (sub.schedule && objectId(sub.schedule) !== created.id))
+    throw new AccountChangeError('Der vorgemerkte Wechsel passt nicht mehr zu deinem Abo.');
+  await changeUpdate(db, change.id, 'processing', null, created.id);
+  if (created.status === 'released' || created.status === 'canceled') {
+    await changeUpdate(db, change.id, 'canceled', null, created.id);
+    throw new AccountChangeError('Der vorgemerkte Wechsel wurde bereits aufgehoben.');
+  }
+  // Ein verlorener HTTP-Abschluss ändert nichts am bereits autorisierten
+  // Stripe-Auftrag. Auch nach Ablauf der Preisvorschau dessen Stand nachziehen.
+  if (scheduledTargetMatches(created, change)) {
+    await changeUpdate(db, change.id, 'scheduled', null, created.id);
+    return { status: 'scheduled', effectiveAt: change.details.effectiveAt };
+  }
+  if (
+    Date.parse(change.details.expiresAt) <= Date.now() ||
+    change.details.fingerprint !== (await accountSubscriptionFingerprint(sub))
+  ) {
+    await stripe.subscriptionSchedules.release(
+      created.id,
+      {},
+      {
+        idempotencyKey: `flipbase-change-abandon-${change.id}`,
+      },
+    );
+    await changeUpdate(db, change.id, 'expired', null, created.id);
+    throw new AccountChangeError('Die Vorschau ist abgelaufen. Bitte prüfe den Wechsel erneut.');
+  }
+  const end = Date.parse(change.details.periodEnd) / 1000;
+  const start = created.current_phase?.start_date ?? Date.parse(change.details.periodStart) / 1000;
+  const settings = {
+    automatic_tax: { enabled: sub.automatic_tax.enabled },
+    ...(sub.discounts.length
+      ? { discounts: sub.discounts.map((discount) => ({ discount: objectId(discount)! })) }
+      : {}),
+    ...(sub.default_tax_rates?.length
+      ? { default_tax_rates: sub.default_tax_rates.map((rate) => rate.id) }
+      : {}),
+  };
+  await stripe.subscriptionSchedules.update(
+    created.id,
+    {
+      end_behavior: 'release',
+      proration_behavior: 'none',
+      metadata: { flipbase_account: change.account_id, flipbase_change_id: change.id },
+      phases: [
+        {
+          ...settings,
+          start_date: start,
+          end_date: end,
+          proration_behavior: 'none',
+          items: scheduledItems(sub),
+        },
+        {
+          start_date: end,
+          end_date: Math.floor(nextBillingDate(end, sub.billing_cycle_anchor) / 1000),
+          ...settings,
+          proration_behavior: 'none',
+          items: change.details.scheduleItems ?? scheduledItems(sub, change.details),
+        },
+      ],
+    },
+    { idempotencyKey: `flipbase-change-schedule-phases-${change.id}` },
+  );
+  await changeUpdate(db, change.id, 'scheduled', null, created.id);
+  return { status: 'scheduled', effectiveAt: change.details.effectiveAt };
+}
+
+async function changeResult(
+  stripe: Stripe,
+  db: SupabaseClient,
+  change: AccountChange,
+  sub: Stripe.Subscription,
+  prices: AccountPrices,
+) {
+  const latest = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
+  const invoice =
+    change.invoice_id && latest?.id !== change.invoice_id
+      ? await stripe.invoices.retrieve(change.invoice_id)
+      : latest;
+  if (!invoice || !invoiceMatchesChange(invoice, change))
+    throw new AccountChangeError('Der Paketwechsel wird noch mit Stripe abgeglichen.');
+  if ((invoice.status === 'void' || invoice.status === 'uncollectible') && !sub.pending_update) {
+    await changeUpdate(db, change.id, 'expired', invoice.id);
+    throw new AccountChangeError('Der Paketwechsel wurde nicht bezahlt. Bitte starte ihn erneut.');
+  }
+  await changeUpdate(db, change.id, 'pending_payment', invoice.id);
+  const row = await readAccountBooking(db, change.account_id);
+  if (!row) throw new Error('Abostand fehlt');
+  await reconcileAccount(stripe, db, row, sub.id, prices);
+  const current = await readAccountBooking(db, change.account_id);
+  if (
+    current?.plan_key === change.details.targetPlanKey &&
+    invoice.status === 'paid' &&
+    !sub.pending_update
+  )
+    return { status: 'applied', effectiveAt: change.details.effectiveAt };
+  return {
+    status: 'pending_payment',
+    effectiveAt: change.details.effectiveAt,
+    ...(invoice.hosted_invoice_url ? { url: invoice.hosted_invoice_url } : {}),
+  };
+}
+
+export async function accountChangeConfirm(
+  stripe: Stripe,
+  db: SupabaseClient,
+  actor: string,
+  quoteId: string,
+  prices: AccountPrices,
+) {
+  const { data, error } = await db.rpc('account_subscription_change_claim', {
+    p_actor: actor,
+    p_change_id: quoteId,
+  });
+  if (error || !data)
+    throw new AccountChangeError(
+      changeDatabaseReason(
+        error,
+        'Die Vorschau ist nicht mehr aktuell. Bitte prüfe den Wechsel erneut.',
+      ),
+    );
+  const change = data as AccountChange;
+  if (change.status === 'applied' || change.status === 'scheduled')
+    return { status: change.status, effectiveAt: change.details.effectiveAt };
+  const row = await readAccountBooking(db, actor);
+  if (!row?.subscription_id || row.subscription_id !== change.details.subscriptionId)
+    throw new AccountChangeError('Der Abostand hat sich geändert. Bitte erneut laden.');
+  const sub = await stripe.subscriptions.retrieve(row.subscription_id, {
+    expand: ['latest_invoice'],
+  });
+  if (!accountSubscriptionOwned(sub, row))
+    throw new AccountChangeError('Der Paketwechsel gehört nicht zu diesem Konto.');
+  if (change.details.kind === 'downgrade' && (change.schedule_id || sub.schedule))
+    return scheduleDowngrade(stripe, db, change, sub);
+  if (change.invoice_id || sub.metadata.flipbase_change_id === change.id)
+    return changeResult(stripe, db, change, sub, prices);
+  const latest = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
+  // Nach einem Netzwerkabbruch kann Stripe bereits bezahlt haben, bevor die
+  // Rechnungs-ID gespeichert wurde. Derselbe Auftrag darf dann nicht neu abrechnen.
+  if (
+    latest &&
+    invoiceMatchesChange(latest, change) &&
+    (sub.pending_update ||
+      accountSubscriptionItems(sub, prices, row.legacy_price_id)?.planKey ===
+        change.details.targetPlanKey)
+  )
+    return changeResult(stripe, db, change, sub, prices);
+  if (
+    Date.parse(change.details.expiresAt) <= Date.now() ||
+    change.details.fingerprint !== (await accountSubscriptionFingerprint(sub)) ||
+    sub.pending_update ||
+    sub.cancel_at ||
+    sub.cancel_at_period_end ||
+    (sub.schedule && change.details.kind !== 'downgrade')
+  ) {
+    await changeUpdate(db, change.id, 'failed');
+    throw new AccountChangeError(
+      'Dein Abostand oder die Laufzeit hat sich geändert. Bitte prüfe den Wechsel erneut.',
+    );
+  }
+  const open = await stripe.invoices.list({ subscription: sub.id, status: 'open', limit: 1 });
+  if (open.data.length > 0) {
+    await changeUpdate(db, change.id, 'failed');
+    throw new AccountChangeError('Bitte bezahle zuerst die offene Aborechnung.');
+  }
+  if (change.details.kind === 'downgrade') {
+    if (change.details.targetPlanKey === 'beta') {
+      const { data: license, error: licenseError } = await db.rpc('account_beta_license', {
+        p_actor: actor,
+      });
+      if (licenseError || !license) throw new Error('Beta-Freigabe konnte nicht geprüft werden');
+      const reason = betaDowngradeReason(
+        license.access && license.eligible,
+        license.endsAt,
+        Date.parse(change.details.periodEnd) / 1000,
+        sub.billing_cycle_anchor,
+      );
+      if (reason) {
+        await changeUpdate(db, change.id, 'failed');
+        throw new AccountChangeError(reason);
+      }
+    }
+    return scheduleDowngrade(stripe, db, change, sub);
+  }
+  const repeated = previewAmounts(
+    await stripe.invoices.createPreview(previewParameters(row, change.details)),
+    change.details,
+  );
+  if (
+    repeated.amountDueCents !== change.details.amountDueCents ||
+    repeated.creditAmountCents !== change.details.creditAmountCents ||
+    repeated.chargeAmountCents !== change.details.chargeAmountCents
+  ) {
+    await changeUpdate(db, change.id, 'failed');
+    throw new AccountChangeError('Die Abrechnung hat sich geändert. Bitte prüfe den neuen Betrag.');
+  }
+  const updated = await stripe.subscriptions.update(
+    sub.id,
+    {
+      items: change.details.items,
+      proration_date: change.details.prorationDate,
+      proration_behavior: 'always_invoice',
+      payment_behavior: 'pending_if_incomplete',
+      expand: ['latest_invoice'],
+    },
+    { idempotencyKey: `flipbase-account-change-${change.id}` },
+  );
+  return changeResult(stripe, db, change, updated, prices);
+}
+
+export async function accountChangeCancel(stripe: Stripe, db: SupabaseClient, actor: string) {
+  const { data, error } = await db
+    .from('account_subscription_changes')
+    .select('*')
+    .eq('account_id', actor)
+    .eq('details->>kind', 'downgrade')
+    .in('status', ['scheduled', 'processing'])
+    .maybeSingle();
+  if (error) throw error;
+  const change = data as AccountChange | null;
+  if (!change?.schedule_id)
+    throw new AccountChangeError('Es gibt keinen vorgemerkten Paketwechsel.');
+  const row = await readAccountBooking(db, actor);
+  if (!row?.subscription_id) throw new AccountChangeError('Dein Abostand hat sich geändert.');
+  const [sub, schedule] = await Promise.all([
+    stripe.subscriptions.retrieve(row.subscription_id),
+    stripe.subscriptionSchedules.retrieve(change.schedule_id),
+  ]);
+  const released =
+    schedule.status === 'released' && objectId(schedule.released_subscription) === sub.id;
+  if (
+    !accountSubscriptionOwned(sub, row) ||
+    !ownSchedule(schedule, change, sub) ||
+    (!released &&
+      (objectId(sub.schedule) !== schedule.id ||
+        Date.parse(change.details.periodEnd) <= Date.now()))
+  )
+    throw new AccountChangeError('Der Wechsel wurde bereits ausgeführt oder hat sich geändert.');
+  if (!released)
+    await stripe.subscriptionSchedules.release(
+      schedule.id,
+      {},
+      {
+        idempotencyKey: `flipbase-change-cancel-${change.id}`,
+      },
+    );
+  await changeUpdate(db, change.id, 'canceled', null, schedule.id);
+  return { status: 'cancelled' };
+}

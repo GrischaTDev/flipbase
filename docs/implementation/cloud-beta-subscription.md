@@ -1,5 +1,10 @@
 # Flipbase Cloud-Beta mit Stripe
 
+**Aktueller Stand:** Für die kontoweiten Pakete und Tarifwechsel gilt seit dem 10. Dezember 2026 [Kontoweite Pakete, Credits und Paketwechsel](account-subscription-plans.md).
+Die folgende ursprüngliche Arbeitsplatz-Pilotplanung beschreibt weiterhin die
+ältere Vertragsart. Angaben zum später ergänzten kontoweiten Tarif sind unten
+entsprechend eingeordnet.
+
 Umsetzungsplan vom 7. Dezember 2026 für die erste bezahlte Beta. **Ein Arbeitsplatz bucht für 9,99 € im Monat die Cloud-Anbindung für ein Vinted-Konto.** Die feste deutsche Proxy-IP ist enthalten und wird von Flipbase eingerichtet. Die kostenlose Beta mit lokaler Verbindung ist weiter ein eigener Einstieg. „Alles testen“ umfasst die für diesen Arbeitsplatz freigegebenen Betafunktionen einschließlich der Cloud. Bestehende KI-Kontingente und die Freigabe weiterer Marktplätze gelten wie bisher.
 
 ## Wo Tester das Angebot finden
@@ -58,6 +63,11 @@ Für lokale Testkäufe mit der Stripe CLI die Testereignisse per `stripe listen 
 Für den Pilotstart den signierten Stripe-Webhook an `https://api.flipbase.de/functions/v1/cloud-billing` für Checkout-Abschluss, bezahlte und fehlgeschlagene Abo-Rechnungen sowie angelegte, geänderte und beendete Abos registrieren. Die Produktivkonfiguration separat anlegen. Vor dem ersten Verkauf die IPRoyal-Nachbuchung beim Einrichten, den aktiven Verlängerungsabgleich und die Beta-Restlaufzeit prüfen. Bei nicht lieferbarer IP im Stripe-Dashboard die betroffene Zahlung erstatten und das Abo beenden.
 
 ## Kontoweiten Beta-Tarif freischalten
+
+Dieser Abschnitt dokumentiert die erste kontoweite Beta-Freischaltung. Die
+aktuellen Paketpreise, 250 / 500 / 1.500 / 3.000 Monatscredits und der Wechsel
+innerhalb der bestehenden Periode stehen in der
+[aktuellen Paketbeschreibung](account-subscription-plans.md).
 
 Der aktive EUR-Monatspreis unter `STRIPE_ACCOUNT_BETA_PRICE_ID` beträgt 9,99 € je Cloud-Konto einschließlich Steuern. Stripe rechnet diesen festen Stückpreis für die gesamte gebuchte Menge ab. Ist ein Abo mit dem früheren Zusatzpreis von 10,00 € abgeschlossen worden, bleibt `STRIPE_ACCOUNT_EXTRA_PRICE_ID` für dessen Rechnungsabgleich hinterlegt. Angemeldete Nutzer mit aktivem Beta-Zugang können den kontoweiten Tarif buchen, sobald die Live-Kasse eingerichtet ist. Das ursprüngliche Arbeitsplatz-Pilotabo hat eigene Zugangsregeln.
 

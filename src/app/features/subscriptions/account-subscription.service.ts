@@ -1,6 +1,12 @@
 import { Injectable, computed, inject, resource, signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { SupabaseService } from '../../core/services/supabase.service';
+import {
+  isSubscriptionPlanKey,
+  subscriptionPlan,
+  type SubscriptionPlanKey,
+} from './models/subscription-plans';
+
 export interface AccountSubscription {
   paid: boolean;
   canBook: boolean;
@@ -12,7 +18,86 @@ export interface AccountSubscription {
   cancelsAt: string | null;
   paidUntil: string | null;
   hasCustomer: boolean;
+  planKey: SubscriptionPlanKey | null;
+  monthlyCredits: number;
+  includedSeats: number;
+  includedUsed: number;
+  includedFree: number;
+  addonSeats: number;
+  addonUsed: number;
+  availablePlans: SubscriptionPlanKey[];
+  availableAddonPlans: SubscriptionPlanKey[];
+  additionalSeatPriceCents: number | null;
+  pendingChange: { planKey: SubscriptionPlanKey; effectiveAt: string } | null;
+  pendingChangeId: string | null;
+  pendingChangeStatus: 'processing' | 'pending_payment' | 'scheduled' | null;
+  legacyPilotBlockedReason: string | null;
+  legacyPilotWorkspaceId: string | null;
 }
+
+export interface SubscriptionChangeQuote {
+  id: string;
+  kind: 'upgrade' | 'downgrade';
+  fromPlanKey: SubscriptionPlanKey;
+  toPlanKey: SubscriptionPlanKey;
+  periodStart: string;
+  periodEnd: string;
+  prorationDate: number;
+  expiresAt: string;
+  currency: string;
+  creditAmountCents: number;
+  chargeAmountCents: number;
+  amountDueCents: number;
+  nextAmountCents: number;
+  adjustmentAmountCents?: number;
+  adjustmentLabel?: string;
+  creditGrant: number;
+  creditsAvailableBefore: number;
+  creditsAvailableAfter: number;
+  includedSeats: number;
+  includedUsed: number;
+  includedFree: number;
+  addonSeats: number;
+  addonUsed: number;
+  canConfirm: boolean;
+  reason?: string;
+  lines: { description: string; amountCents: number }[];
+  effectiveAt: string;
+}
+
+interface SubscriptionChangeResult {
+  status: 'applied' | 'pending_payment' | 'scheduled';
+  url?: string;
+  effectiveAt: string;
+}
+
+async function changeErrorMessage(error: unknown, fallback: string): Promise<string> {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'context' in error &&
+    error.context instanceof Response &&
+    error.context.status === 409
+  ) {
+    const body: unknown = await error.context
+      .clone()
+      .json()
+      .catch(() => null);
+    if (
+      body &&
+      typeof body === 'object' &&
+      'error' in body &&
+      ['subscription_change_unavailable', 'existing_pilot', 'subscription_exists'].includes(
+        String(body.error),
+      ) &&
+      'message' in body &&
+      typeof body.message === 'string'
+    )
+      return body.message;
+  }
+  return fallback;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AccountSubscriptionService {
   private readonly client = inject(SupabaseService).client;
@@ -28,21 +113,67 @@ export class AccountSubscriptionService {
       );
       if (error || !data || typeof data.canBook !== 'boolean' || !Number.isInteger(data.capacity))
         throw new Error('Das Abonnement konnte nicht geladen werden.');
-      return data;
+      const planKey = isSubscriptionPlanKey(data.planKey) ? data.planKey : null;
+      return {
+        ...data,
+        planKey,
+        monthlyCredits: data.monthlyCredits ?? subscriptionPlan(planKey)?.credits ?? 0,
+        includedSeats: data.includedSeats ?? 0,
+        includedUsed: data.includedUsed ?? 0,
+        includedFree: data.includedFree ?? 0,
+        addonSeats: data.addonSeats ?? 0,
+        addonUsed: data.addonUsed ?? 0,
+        availablePlans: Array.isArray(data.availablePlans)
+          ? data.availablePlans.filter(isSubscriptionPlanKey)
+          : [],
+        availableAddonPlans: Array.isArray(data.availableAddonPlans)
+          ? data.availableAddonPlans.filter(isSubscriptionPlanKey)
+          : [],
+        additionalSeatPriceCents:
+          Number.isSafeInteger(data.additionalSeatPriceCents) &&
+          (data.additionalSeatPriceCents ?? 0) > 0
+            ? data.additionalSeatPriceCents
+            : null,
+        pendingChange: data.pendingChange ?? null,
+        pendingChangeId: typeof data.pendingChangeId === 'string' ? data.pendingChangeId : null,
+        pendingChangeStatus: data.pendingChangeStatus ?? null,
+        legacyPilotBlockedReason:
+          typeof data.legacyPilotBlockedReason === 'string' ? data.legacyPilotBlockedReason : null,
+        legacyPilotWorkspaceId:
+          typeof data.legacyPilotWorkspaceId === 'string' ? data.legacyPilotWorkspaceId : null,
+      };
     },
   });
   readonly subscription = computed(() => (this.state.hasValue() ? this.state.value() : null));
-  async open(action: 'account_checkout' | 'account_portal' | 'account_cancel', seats?: number) {
+  readonly resumableChangeId = computed(() => {
+    const state = this.subscription();
+    return state && ['processing', 'pending_payment'].includes(state.pendingChangeStatus ?? '')
+      ? state.pendingChangeId
+      : null;
+  });
+  async open(
+    action: 'account_checkout' | 'account_portal' | 'account_cancel' | 'legacy_portal',
+    planKey?: SubscriptionPlanKey,
+    additionalSeats = 0,
+  ) {
     if (this.pending()) return;
     const owner = this.auth.currentUser()?.id;
     if (!owner) return;
+    const workspaceId =
+      action === 'legacy_portal' ? this.subscription()?.legacyPilotWorkspaceId : null;
+    if (action === 'legacy_portal' && !workspaceId) return;
     this.pending.set(true);
     this.message.set('');
     try {
       const { data, error } = await this.client.functions.invoke<{ url: string }>('cloud-billing', {
-        body: { action, ...(seats === undefined ? {} : { seats }) },
+        body: {
+          action: action === 'legacy_portal' ? 'portal' : action,
+          ...(workspaceId ? { workspaceId } : {}),
+          ...(planKey === undefined ? {} : { planKey, additionalSeats }),
+        },
       });
-      if (error || !data?.url) throw new Error();
+      if (error) throw error;
+      if (!data?.url) throw new Error();
       const url = new URL(data.url);
       if (
         url.protocol !== 'https:' ||
@@ -53,15 +184,119 @@ export class AccountSubscriptionService {
       )
         throw new Error();
       if (this.auth.currentUser()?.id === owner) window.location.assign(url.href);
-    } catch {
+    } catch (error) {
       if (this.auth.currentUser()?.id === owner) {
-        this.message.set(
+        const message = await changeErrorMessage(
+          error,
           action === 'account_checkout'
             ? 'Die Buchung konnte nicht gestartet werden. Bitte prüfe die Verfügbarkeit und versuche es erneut.'
             : 'Das Kundenportal ist gerade nicht erreichbar.',
         );
+        if (this.auth.currentUser()?.id === owner) {
+          this.message.set(message);
+          this.state.reload();
+        }
+      }
+    } finally {
+      this.pending.set(false);
+    }
+  }
+
+  async previewChange(planKey: SubscriptionPlanKey, signal: AbortSignal) {
+    const owner = this.auth.currentUser()?.id;
+    const { data, error } = await this.client.functions.invoke<{
+      quote: SubscriptionChangeQuote;
+    }>('cloud-billing', { body: { action: 'account_change_preview', planKey }, signal });
+    if (error && owner && this.auth.currentUser()?.id === owner) {
+      const message = await changeErrorMessage(
+        error,
+        'Der Paketwechsel konnte nicht berechnet werden. Bitte aktualisiere die Vorschau.',
+      );
+      if (this.auth.currentUser()?.id === owner) this.message.set(message);
+    }
+    if (
+      error ||
+      !owner ||
+      this.auth.currentUser()?.id !== owner ||
+      typeof data?.quote?.id !== 'string' ||
+      (data.quote.canConfirm && !data.quote.id) ||
+      data.quote.toPlanKey !== planKey ||
+      !['upgrade', 'downgrade'].includes(data.quote.kind) ||
+      typeof data.quote.canConfirm !== 'boolean'
+    )
+      throw new Error(
+        'Der Paketwechsel konnte nicht berechnet werden. Bitte aktualisiere die Vorschau.',
+      );
+    return data.quote;
+  }
+
+  async confirmChange(quoteId: string): Promise<SubscriptionChangeResult | null> {
+    if (this.pending()) return null;
+    const owner = this.auth.currentUser()?.id;
+    if (!owner) return null;
+    this.pending.set(true);
+    this.message.set('');
+    let failureMessage =
+      'Der Paketwechsel konnte nicht bestätigt werden. Bitte aktualisiere die Vorschau.';
+    try {
+      const { data, error } = await this.client.functions.invoke<SubscriptionChangeResult>(
+        'cloud-billing',
+        { body: { action: 'account_change_confirm', quoteId } },
+      );
+      if (error) failureMessage = await changeErrorMessage(error, failureMessage);
+      if (error || !data || !['applied', 'pending_payment', 'scheduled'].includes(data.status))
+        throw new Error();
+      if (owner !== this.auth.currentUser()?.id) return null;
+      if (data.url) {
+        const url = new URL(data.url);
+        if (
+          url.protocol !== 'https:' ||
+          url.host !== 'invoice.stripe.com' ||
+          url.username ||
+          url.password
+        )
+          throw new Error();
+        window.location.assign(url.href);
+      }
+      this.message.set(
+        data.status === 'scheduled'
+          ? 'Paketwechsel zum nächsten Abrechnungszeitraum vorgemerkt.'
+          : data.status === 'pending_payment'
+            ? 'Die Zahlungsbestätigung für den Paketwechsel steht noch aus.'
+            : 'Paketwechsel bestätigt.',
+      );
+      this.state.reload();
+      return data;
+    } catch {
+      if (owner === this.auth.currentUser()?.id) {
+        this.message.set(failureMessage);
         this.state.reload();
       }
+      return null;
+    } finally {
+      this.pending.set(false);
+    }
+  }
+
+  async cancelPlannedChange() {
+    if (this.pending()) return;
+    const owner = this.auth.currentUser()?.id;
+    if (!owner) return;
+    this.pending.set(true);
+    this.message.set('');
+    try {
+      const { data, error } = await this.client.functions.invoke<{ status: string }>(
+        'cloud-billing',
+        { body: { action: 'account_change_cancel' } },
+      );
+      if (error || data?.status !== 'cancelled') throw new Error();
+      if (owner === this.auth.currentUser()?.id) {
+        this.message.set('Geplanter Paketwechsel aufgehoben. Dein aktuelles Paket läuft weiter.');
+        this.state.reload();
+      }
+    } catch {
+      if (owner === this.auth.currentUser()?.id)
+        this.message.set('Der geplante Paketwechsel konnte nicht aufgehoben werden.');
     } finally {
       this.pending.set(false);
     }

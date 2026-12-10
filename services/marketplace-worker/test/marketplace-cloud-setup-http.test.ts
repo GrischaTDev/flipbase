@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { MarketplaceBrowserHttpApi } from '../src/marketplace-browser-http-api.ts';
 import type { MarketplaceCloudSetup } from '../src/marketplace-cloud-setup.ts';
-import { CloudSetupBlockedError } from '../src/supabase-marketplace-cloud-setup-store.ts';
+import {
+  CloudSetupBlockedError,
+  CloudSetupSubscriptionChangeError,
+} from '../src/supabase-marketplace-cloud-setup-store.ts';
 
 const workspaceId = '37100000-0000-4000-8000-000000000011';
 const connectionId = '37100000-0000-4000-8000-000000000021';
@@ -167,39 +170,43 @@ test('setup identity stages verification without invoking normal account writer'
   }
 });
 
-test('blocked switch is reported as its own reason instead of an IP check failure', async () => {
-  const server = new MarketplaceBrowserHttpApi({
-    users: { userId: async () => userId },
-    broker: {
-      open: async () => sessionId,
-      close: async () => undefined,
-      run: async () => {
-        throw new Error('must not run');
+for (const [failure, code] of [
+  [new CloudSetupBlockedError(), 'cloud_switch_blocked'],
+  [new CloudSetupSubscriptionChangeError(), 'subscription_change_blocks_setup'],
+] as const)
+  test(`blocked switch is reported with its own code: ${code}`, async () => {
+    const server = new MarketplaceBrowserHttpApi({
+      users: { userId: async () => userId },
+      broker: {
+        open: async () => sessionId,
+        close: async () => undefined,
+        run: async () => {
+          throw new Error('must not run');
+        },
       },
-    },
-    cloudSetups: setupService({
-      begin: async () => {
-        throw new CloudSetupBlockedError();
-      },
-    }),
-  }).createServer();
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  try {
-    const response = await fetch(
-      `http://127.0.0.1:${(server.address() as AddressInfo).port}/marketplace-browser/cloud-setups/begin`,
-      {
-        method: 'POST',
-        headers: { authorization: 'Bearer fixture', 'content-type': 'application/json' },
-        body: JSON.stringify({ workspaceId, connectionId, requestId: setupId }),
-      },
-    );
-    assert.equal(response.status, 409);
-    const result = await response.json();
-    assert.equal(result.code, 'cloud_switch_blocked');
-    assert.ok(!String(result.error).includes('IP'));
-  } finally {
-    await new Promise<void>((resolve, reject) =>
-      server.close((failure) => (failure ? reject(failure) : resolve())),
-    );
-  }
-});
+      cloudSetups: setupService({
+        begin: async () => {
+          throw failure;
+        },
+      }),
+    }).createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/marketplace-browser/cloud-setups/begin`,
+        {
+          method: 'POST',
+          headers: { authorization: 'Bearer fixture', 'content-type': 'application/json' },
+          body: JSON.stringify({ workspaceId, connectionId, requestId: setupId }),
+        },
+      );
+      assert.equal(response.status, 409);
+      const result = await response.json();
+      assert.equal(result.code, code);
+      assert.ok(!String(result.error).includes('IP'));
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((failure) => (failure ? reject(failure) : resolve())),
+      );
+    }
+  });

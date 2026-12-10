@@ -8,22 +8,25 @@ import {
   signal,
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { DatePipe } from '@angular/common';
 import { AuthService } from '../../../core/services/auth.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { AccountCreditPurchaseService } from '../account-credit-purchase.service';
+import { AccountSubscriptionService } from '../account-subscription.service';
 import { money } from '../models/subscription-plans';
 
 @Component({
   selector: 'app-account-credit-purchases',
-  imports: [ButtonComponent, CardComponent, ModalShellComponent],
+  imports: [ButtonComponent, CardComponent, ModalShellComponent, DatePipe],
   templateUrl: './account-credit-purchases.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountCreditPurchasesComponent {
   private readonly auth = inject(AuthService);
   private readonly purchases = inject(AccountCreditPurchaseService);
+  protected readonly billing = inject(AccountSubscriptionService);
   private readonly returnParams = inject(ActivatedRoute).snapshot.queryParamMap;
   private readonly sessionId = this.returnParams.get('credit_checkout');
   private readonly canceled = this.returnParams.get('credit_cancel') === '1';
@@ -36,7 +39,10 @@ export class AccountCreditPurchasesComponent {
   protected readonly pending = signal(false);
   protected readonly checkoutError = signal('');
   protected readonly status = resource({
-    params: () => this.auth.currentUser()?.id,
+    params: () =>
+      this.auth.currentUser()?.id
+        ? { owner: this.auth.currentUser()!.id, subscription: this.billing.subscription() }
+        : undefined,
     loader: ({ abortSignal }) => this.purchases.status(this.sessionId, abortSignal),
   });
   protected readonly balance = computed(() =>

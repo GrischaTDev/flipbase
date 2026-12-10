@@ -16,6 +16,7 @@ import { CardComponent } from '../../shared/components/card/card.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CloudSubscriptionService } from '../settings/services/cloud-subscription.service';
 import { AccountCreditPurchasesComponent } from './components/account-credit-purchases.component';
+import { subscriptionPlan } from './models/subscription-plans';
 
 @Component({
   selector: 'app-subscription-settings',
@@ -25,6 +26,8 @@ import { AccountCreditPurchasesComponent } from './components/account-credit-pur
 })
 export class SubscriptionSettingsComponent {
   readonly billing = inject(AccountSubscriptionService);
+  readonly formatCredits = new Intl.NumberFormat('de-DE').format;
+  readonly planName = (key: string | null) => subscriptionPlan(key)?.name ?? 'Abonnement';
   private readonly returnParams = inject(ActivatedRoute).snapshot.queryParamMap;
   private readonly returnedFromCheckout = this.returnParams.get('checkout') === 'success';
   private readonly returnedFromCancellation = this.returnParams.get('cancellation') === 'returned';

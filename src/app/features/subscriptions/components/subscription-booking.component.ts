@@ -1,4 +1,4 @@
-import { AccountSubscriptionService } from '../account-subscription.service';
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,61 +7,128 @@ import {
   inject,
   linkedSignal,
   output,
+  resource,
 } from '@angular/core';
-import { LucideDynamicIcon, LucideUser, LucideZap } from '@lucide/angular';
+import { LucideDynamicIcon, LucideUser } from '@lucide/angular';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
+import { AccountSubscriptionService } from '../account-subscription.service';
+import { money, subscriptionTotal, type SubscriptionPlan } from '../models/subscription-plans';
 import { CloudSeatCountComponent } from './cloud-seat-count.component';
-import { betaTotal, money, extraSeatPrice, plans } from '../models/subscription-plans';
+
 @Component({
   selector: 'app-subscription-booking',
-  imports: [ButtonComponent, ModalShellComponent, CloudSeatCountComponent, LucideDynamicIcon],
+  imports: [
+    ButtonComponent,
+    ModalShellComponent,
+    CloudSeatCountComponent,
+    LucideDynamicIcon,
+    DatePipe,
+  ],
   templateUrl: './subscription-booking.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SubscriptionBookingComponent {
   readonly billing = inject(AccountSubscriptionService);
+  readonly plan = input.required<SubscriptionPlan>();
+  readonly seats = input.required<number>();
+  readonly identity = input.required<string>();
+  readonly closed = output<void>();
+  readonly extras = linkedSignal<number | null>(() => this.seats() - this.plan().seats);
+  readonly changing = computed(() => this.billing.subscription()?.paid === true);
+  readonly quoteRequest = resource({
+    params: () => (this.changing() ? { planKey: this.plan().id } : undefined),
+    loader: ({ params, abortSignal }) => this.billing.previewChange(params.planKey, abortSignal),
+  });
+  readonly quote = computed(() =>
+    this.quoteRequest.hasValue() ? this.quoteRequest.value() : null,
+  );
+  readonly extraPrice = computed(() => {
+    const state = this.billing.subscription();
+    return state?.availableAddonPlans.includes(this.plan().id)
+      ? state.additionalSeatPriceCents
+      : null;
+  });
+  readonly total = computed(() => subscriptionTotal(this.plan(), this.extras(), this.extraPrice()));
   readonly availability = computed(() => {
     const state = this.billing.subscription();
     if (this.billing.message()) return this.billing.message();
     if (this.billing.state.error()) return 'Abodaten konnten nicht geladen werden.';
     if (!state) return 'Verfügbarkeit wird geprüft …';
-    if (state.paid || ['active', 'past_due', 'incomplete', 'unpaid'].includes(state.status ?? ''))
-      return 'Dein Abo findest du unter Abonnement.';
-    if (!state.canBook) return 'Die Beta-Buchung ist derzeit nicht verfügbar.';
-    if ((this.extras() ?? 0) + 1 > state.capacity)
+    if (this.changing()) {
+      if (this.quoteRequest.error())
+        return 'Der Paketwechsel konnte nicht berechnet werden. Bitte aktualisiere die Vorschau.';
+      if (this.quoteRequest.isLoading()) return 'Paketwechsel wird berechnet …';
+      if (this.quote()?.canConfirm === false)
+        return (
+          this.quote()?.reason || 'Für das gewählte Paket sind noch zu viele Inklusivplätze belegt.'
+        );
+      return '';
+    }
+    if (!state.canBook || !state.availablePlans.includes(this.plan().id))
+      return 'Dieses Paket ist derzeit nicht buchbar.';
+    if (this.extras() === null || this.extras()! < 0 || !Number.isSafeInteger(this.extras()))
+      return 'Gib eine gültige Anzahl ab 0 ein.';
+    if (this.extras()! > 0 && this.extraPrice() === null)
+      return 'Zusätzliche Cloud-Plätze sind derzeit nicht buchbar.';
+    if (this.extras()! + this.plan().seats > state.capacity)
       return state.capacity === 0
         ? 'Derzeit ist kein Cloud-Platz frei.'
         : 'Aktuell verfügbare Cloud-Plätze: ' + state.capacity;
     return '';
   });
   readonly canCheckout = computed(() => {
+    if (this.billing.pending()) return false;
+    if (this.changing())
+      return (
+        !!this.quote()?.canConfirm && !this.quoteRequest.isLoading() && !this.quoteRequest.error()
+      );
     const state = this.billing.subscription();
-    return (
-      !!state?.canBook &&
+    return !!(
+      state?.canBook &&
+      state.availablePlans.includes(this.plan().id) &&
       this.total() !== null &&
-      (this.extras() ?? 0) + 1 <= state.capacity &&
-      !this.billing.pending()
+      (this.extras() ?? 0) + this.plan().seats <= state.capacity
     );
   });
+  readonly actionLabel = computed(() => {
+    const quote = this.quote();
+    if (!this.changing()) return 'Zur Kasse';
+    if (quote?.kind === 'downgrade') return 'Wechsel vormerken';
+    return quote
+      ? `${money(quote.amountDueCents)} bezahlen und wechseln`
+      : 'Paketwechsel bestätigen';
+  });
+  readonly money = money;
+  readonly formatCredits = new Intl.NumberFormat('de-DE').format;
+  readonly userIcon = LucideUser;
   constructor() {
     this.billing.message.set('');
     this.billing.state.reload();
   }
-  checkout() {
-    if (this.canCheckout()) void this.billing.open('account_checkout', (this.extras() ?? 0) + 1);
+  refreshPreview() {
+    this.billing.message.set('');
+    this.quoteRequest.reload();
+    this.billing.state.reload();
   }
-  readonly seats = input.required<number>();
-  readonly identity = input.required<string>();
-  readonly closed = output<void>();
-  readonly extras = linkedSignal<number | null>(() => this.seats() - 1);
-  readonly total = computed(() => {
-    const n = this.extras();
-    return n === null ? null : betaTotal(n + 1);
-  });
-  readonly money = money;
-  readonly plan = plans[0];
-  readonly unit = extraSeatPrice;
-  readonly userIcon = LucideUser;
-  readonly betaIcon = LucideZap;
+  async checkout() {
+    if (!this.canCheckout()) return;
+    if (!this.changing()) {
+      await this.billing.open('account_checkout', this.plan().id, this.extras() ?? 0);
+      return;
+    }
+    const quote = this.quote();
+    if (!quote) return;
+    if (Date.parse(quote.expiresAt) <= Date.now()) {
+      this.billing.message.set(
+        'Die Vorschau ist abgelaufen. Bitte berechne den Paketwechsel erneut.',
+      );
+      return;
+    }
+    const result = await this.billing.confirmChange(quote.id);
+    if (result) this.closed.emit();
+  }
+  close() {
+    if (!this.billing.pending()) this.closed.emit();
+  }
 }

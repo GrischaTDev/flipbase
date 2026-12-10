@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CloudSetupBlockedError,
+  CloudSetupSubscriptionChangeError,
   SupabaseMarketplaceCloudSetupStore,
 } from '../src/supabase-marketplace-cloud-setup-store.ts';
 
@@ -167,6 +168,16 @@ test('database lock refusal becomes a blocked switch without exposing the databa
   });
   await assert.rejects(blocked.begin(request, 'user-token'), (failure: unknown) => {
     assert.ok(failure instanceof CloudSetupBlockedError);
+    assert.ok(!failure.message.includes('private'));
+    return true;
+  });
+  const scheduled = new SupabaseMarketplaceCloudSetupStore({
+    ...options,
+    fetch: async () =>
+      Response.json({ code: 'P5101', message: 'private database text' }, { status: 400 }),
+  });
+  await assert.rejects(scheduled.begin(request, 'user-token'), (failure: unknown) => {
+    assert.ok(failure instanceof CloudSetupSubscriptionChangeError);
     assert.ok(!failure.message.includes('private'));
     return true;
   });

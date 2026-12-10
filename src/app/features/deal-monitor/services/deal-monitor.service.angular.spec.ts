@@ -4,7 +4,11 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { VintedBrandSearchService } from '../../../core/services/vinted-brand-search.service';
 import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import { PersonalFeedDraft } from '../models/deal-monitor.model';
-import { DealMonitorService } from './deal-monitor.service';
+import {
+  DealMonitorService,
+  FEED_PLAN_REQUIRED_MESSAGE,
+  FeedPlanRequiredError,
+} from './deal-monitor.service';
 
 const draft: PersonalFeedDraft = {
   id: null,
@@ -33,6 +37,28 @@ function createService(rpc: ReturnType<typeof vi.fn>) {
 
 describe('Fehlermeldungen persönlicher Feeds', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  it('meldet den serverseitig bestimmten Tarifgrund schon beim Öffnen des Feeds', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 'plan_required', error: null });
+    const service = createService(rpc);
+    await expect(service.personalFeeds('workspace-1')).rejects.toBeInstanceOf(
+      FeedPlanRequiredError,
+    );
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('sniper_feed_access_status', {
+      p_workspace_id: 'workspace-1',
+    });
+  });
+
+  it('erklärt einen inzwischen wirksamen Standard-Wechsel auch beim laufenden Feed', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { code: '42501', message: 'permission denied' } })
+      .mockResolvedValueOnce({ data: 'plan_required', error: null });
+    const service = createService(rpc);
+    await expect(service.setActive('workspace-1', 'feed-1', true)).rejects.toThrow(
+      FEED_PLAN_REQUIRED_MESSAGE,
+    );
+  });
 
   it.each([
     [

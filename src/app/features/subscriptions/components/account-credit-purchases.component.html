@@ -20,7 +20,14 @@
     </div>
     <dl class="divide-y divide-fb-border border-t border-fb-border text-sm">
       <div class="flex flex-wrap justify-between gap-2 py-3">
-        <dt>Abo-Credits</dt>
+        <dt>
+          Abo-Credits
+          @if (billing.subscription()?.paidUntil; as expiresAt) {
+            <small class="block text-fb-text-secondary"
+              >Verfallen am {{ expiresAt | date: 'dd.MM.yyyy, HH:mm' }}</small
+            >
+          }
+        </dt>
         <dd class="tabular-nums">
           @if (balance(); as data) {
             @if (data.planLimit) {
@@ -45,7 +52,9 @@
         </dd>
       </div>
       <div class="flex flex-wrap justify-between gap-2 py-3">
-        <dt>Gekaufte Credits</dt>
+        <dt>
+          Gekaufte Credits <small class="block text-fb-text-secondary">Verfallen nicht</small>
+        </dt>
         <dd class="tabular-nums">
           @if (balance(); as data) {
             {{ formatCredits(data.purchasedAvailable) }} übrig
