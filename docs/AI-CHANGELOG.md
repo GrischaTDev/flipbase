@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Kleiderschrankfilter gleichmäßig verteilen
+
+Der gelbe Rand bei „Alle Konten“ und beim Änderungszeitraum liegt jetzt innen
+im Filterchip, damit er an den Kanten des Kleiderschranks sichtbar bleibt.
+Auf Handys teilen Konto und Änderungszeitraum die Inhaltsbreite gleichmäßig.
+Gibt es gesperrte Konten, sind alle drei Filter gleich breit. Auf besonders
+schmalen Geräten bleibt beim Sperrfilter Platz für Text und Anzahl. Desktop
+und die Werkzeuge eines einzelnen Kontos behalten ihre bisherige Anordnung.
+
+Der Browsertest prüft beide Handyaufteilungen, die unveränderte kompakte
+Desktopansicht, den Auswahlzustand und die vier Kanten des Fokusrings.
+
 ## 2026-12-10 - Juna - Passwort-zurücksetzen-Mail im Flipbase-Stil
 
 „Passwort vergessen?“ verschickt künftig eine deutsche HTML-Mail im Stil der

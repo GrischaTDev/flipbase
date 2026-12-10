@@ -66,12 +66,15 @@
     />
   </div>
 </app-page-header>
-<!-- Auf schmalen Handys lässt sich die Reihe seitlich wischen, statt umzubrechen. -->
+<!-- Alle Konten teilt auf Handys die Breite; die Einzelkonto-Werkzeuge bleiben scrollbar. -->
 <div
   data-wardrobe-filters
   role="group"
   aria-label="Kleiderschrank filtern"
   class="mb-3 flex items-center gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]"
+  [class]="
+    accountList.showAllAccounts() ? 'max-md:grid max-md:grid-flow-col max-md:auto-cols-fr' : ''
+  "
 >
   @if (headerData()?.accountChips; as accountChips) {
     <ng-container [ngTemplateOutlet]="accountChips" />
@@ -91,7 +94,7 @@
   />
   @if (accountList.showAllAccounts() && hasBannedAccount()) {
     <app-button
-      class="shrink-0"
+      class="shrink-0 max-md:[&>button]:w-full max-[374px]:[&>button]:px-1 max-[374px]:[&>button>svg]:hidden"
       size="slim"
       tone="critical"
       [icon]="bannedIcon"

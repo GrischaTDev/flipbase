@@ -313,11 +313,13 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 55);
-  assert.equal(selected.length, 36);
+  assert.equal(complete.selected.length, 57);
+  assert.equal(selected.length, 38);
   for (const width of [390, 1440]) {
     const categoryChange = `Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px`;
+    const filterRing = `zeigt die aktive Kontoumrandung auf allen Seiten bei ${width}px`;
     assert.equal(selected.filter(([, title]) => title.includes(categoryChange)).length, 1);
+    assert.equal(selected.filter(([, title]) => title.includes(filterRing)).length, 1);
   }
   const completeKeys = new Set(keys(complete.selected));
   assert.ok(keys(selected).every((key) => completeKeys.has(key)));
@@ -674,8 +676,8 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
-  // Der Kachelabstand erhält seinen eigenen Fall für schmale und breite Fenster.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 92);
+  // Kachelabstände und der abgeschnittene Fokusring behalten ihre eigenen Darstellungsfälle.
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 94);
   for (const useCase of [
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
     'KI-Hintergrundvorlagen speichern Stil, Muster und Beschreibung für das nächste Öffnen',
