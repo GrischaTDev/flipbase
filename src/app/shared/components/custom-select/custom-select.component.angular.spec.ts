@@ -45,6 +45,11 @@ beforeEach(() => {
     triggerId: ['triggerId', 1, null],
     actionLabel: ['actionLabel', 1, null],
     required: ['required', 1, null],
+    leadingIcon: ['leadingIcon', 1, null],
+    leadingImage: ['leadingImage', 1, null],
+    valuePrefix: ['valuePrefix', 1, null],
+    touchPresentation: ['touchPresentation', 1, null],
+    sheetTitle: ['sheetTitle', 1, null],
   };
   metadata.declaredInputs = {
     ...metadata.declaredInputs,
@@ -62,6 +67,11 @@ beforeEach(() => {
     triggerId: 'triggerId',
     actionLabel: 'actionLabel',
     required: 'required',
+    leadingIcon: 'leadingIcon',
+    leadingImage: 'leadingImage',
+    valuePrefix: 'valuePrefix',
+    touchPresentation: 'touchPresentation',
+    sheetTitle: 'sheetTitle',
   };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ imports: [CustomSelectComponent] });
@@ -83,7 +93,7 @@ afterEach(() => {
 function createSelect(
   config: {
     value?: string | null;
-    variant?: 'default' | 'pill' | 'filter' | 'toolbar';
+    variant?: 'default' | 'pill' | 'filter' | 'toolbar' | 'chip';
     disabled?: boolean;
     triggerId?: string;
     options?: readonly SelectOption<string>[];
@@ -287,6 +297,52 @@ describe('CustomSelectComponent', () => {
     const fixture = createSelect({ required: true });
 
     expect(triggerOf(fixture).getAttribute('aria-required')).toBe('true');
+  });
+
+  it('zeigt im Filterchip Profilbild und Präfix vor dem Wert', () => {
+    const fixture = createSelect({ value: 'ebay', variant: 'chip' });
+    fixture.componentRef.setInput('leadingImage', 'https://images.example.test/me.jpg');
+    fixture.componentRef.setInput('valuePrefix', 'Plattform:');
+    fixture.detectChanges();
+
+    const trigger = triggerOf(fixture);
+    expect(trigger.classList).toContain('fb-select-chip');
+    expect(trigger.querySelector('img')?.getAttribute('src')).toBe(
+      'https://images.example.test/me.jpg',
+    );
+    expect(trigger.querySelector('[data-value-prefix]')?.getAttribute('data-prefix')).toBe(
+      'Plattform:',
+    );
+    expect(trigger.textContent?.replace(/\s+/g, ' ').trim()).toBe('eBay');
+  });
+
+  it('öffnet bei Touchbedienung ein Blatt, das per Tippen außerhalb schließt', () => {
+    const matchMedia = vi
+      .spyOn(window, 'matchMedia')
+      .mockImplementation(
+        (query) => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList,
+      );
+    try {
+      const fixture = createSelect({ variant: 'chip' });
+      fixture.componentRef.setInput('touchPresentation', 'sheet');
+      fixture.componentRef.setInput('sheetTitle', 'Plattform');
+      fixture.detectChanges();
+
+      triggerOf(fixture).click();
+      fixture.detectChanges();
+      const sheet = fixture.nativeElement.querySelector(
+        '[data-custom-select-sheet]',
+      ) as HTMLElement;
+      expect(sheet?.textContent).toContain('Plattform');
+      expect(sheet.querySelectorAll('[role="option"]')).toHaveLength(3);
+      expect(fixture.nativeElement.querySelector('.custom-select-menu')).toBeNull();
+
+      sheet.click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.isOpen()).toBe(false);
+    } finally {
+      matchMedia.mockRestore();
+    }
   });
 
   it('zeigt eine getrennte Aktion am Ende des geöffneten Menüs', () => {

@@ -50,6 +50,11 @@
       </div>
     </div>
 
+    <!-- Bleibt auch auf dem Handy neben dem Titel, z. B. für eine Ansichtsumschaltung. -->
+    <div class="empty:hidden flex shrink-0 items-center gap-2 self-start">
+      <ng-content select="[header-inline-actions]" />
+    </div>
+
     <div class="empty:hidden flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:w-full">
       <ng-content select="[header-actions]" />
     </div>

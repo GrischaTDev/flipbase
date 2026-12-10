@@ -3,7 +3,13 @@ import { Component, computed, signal, ɵresolveComponentResources } from '@angul
 import { globSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  provideRouter,
+  ROUTER_OUTLET_DATA,
+  Router,
+} from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
@@ -63,7 +69,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup(connectionId: string) {
+function setup(connectionId: string, outletData?: unknown) {
   const query = new BehaviorSubject(convertToParamMap({ connectionId }));
   const connections = signal<(typeof accountA)[]>([]);
   const selectedConnection = signal(accountA);
@@ -142,6 +148,9 @@ function setup(connectionId: string) {
           navigate,
         },
       },
+      ...(outletData === undefined
+        ? []
+        : [{ provide: ROUTER_OUTLET_DATA, useValue: signal(outletData) }]),
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingsComponent());
@@ -161,6 +170,16 @@ function favoriteSettings(enabled: boolean): FavoriteMessageSettings {
     events: [],
   };
 }
+
+it('übernimmt Kontochips und Aktualisierungsalter aus der Vinted-Seite', () => {
+  const syncedAt = new Date(Date.now() - 3 * 60_000).toISOString();
+  const { component } = setup('', {
+    accountChips: null,
+    accountStatus: { problem: null, intervalMinutes: 15, syncedAt },
+  });
+  expect(component.headerData()?.accountStatus?.intervalMinutes).toBe(15);
+  expect(component.syncAge()).toBe('vor 3 Min');
+});
 
 it('zeigt den Rabatt in Alle Konten und öffnet den Dialog für das Konto des Inserats', async () => {
   const { component, store, favoriteMessages } = setup('');
@@ -1860,11 +1879,11 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
     expect(readVintedList).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: 'publication', includeBanned: false }),
     );
-    expect(
-      [...element.querySelectorAll('button')].some(
-        (button) => button.textContent?.trim() === 'Gesperrte Konten einblenden',
-      ),
-    ).toBe(true);
+    const bannedToggle = element.querySelector<HTMLButtonElement>(
+      'button[aria-label="Gesperrte Konten anzeigen"]',
+    );
+    expect(bannedToggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(bannedToggle?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Gesperrte 1');
 
     // Listenansicht prüft ebenfalls Abblendung, Deaktivierung des Links und Hinweis.
     fixture.componentInstance.setViewMode('list');

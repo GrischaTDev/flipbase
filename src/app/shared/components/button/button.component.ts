@@ -21,7 +21,8 @@ export type ButtonVariant =
 
 export type TableActionTone = 'neutral' | 'brand' | 'positive' | 'warning' | 'critical';
 
-export type ButtonSize = 'slim' | 'md' | 'lg' | 'search' | 'comfortable' | 'touch';
+/** `inset`: Knopf innerhalb einer Segmentleiste, die selbst die Feldhöhe vorgibt. */
+export type ButtonSize = 'slim' | 'md' | 'lg' | 'search' | 'comfortable' | 'touch' | 'inset';
 
 @Component({
   selector: 'app-button',
@@ -81,7 +82,9 @@ export class ButtonComponent {
       'select-none cursor-pointer ' +
       (this.variant() === 'thumbnail-remove'
         ? 'pointer-coarse:min-h-7 pointer-coarse:min-w-7 '
-        : 'pointer-coarse:min-h-11 pointer-coarse:min-w-11 ') +
+        : this.size() === 'inset'
+          ? ''
+          : 'pointer-coarse:min-h-11 pointer-coarse:min-w-11 ') +
       'focus-visible:outline-2 focus-visible:outline-offset-2 ' +
       'disabled:cursor-not-allowed disabled:opacity-40';
 
@@ -92,7 +95,11 @@ export class ButtonComponent {
     const variantStyles: Record<ButtonVariant, string> = {
       primary: 'linear-btn-primary text-fb-on-accent',
       discord: 'bg-[#5865F2] hover:bg-[#4752C4] text-white shadow-sm font-semibold',
-      secondary: 'linear-btn-secondary',
+      // Ein eingeschalteter Filter auf kritische Inhalte (z. B. gesperrte Konten) bleibt sichtbar markiert.
+      secondary:
+        this.ariaPressed() && this.tone() === 'critical'
+          ? 'border border-transparent bg-fb-critical-surface text-fb-critical hover:bg-fb-critical-border'
+          : 'linear-btn-secondary',
       // Füllt die Zeilenhöhe, damit nebeneinanderliegende KI-Aktionen gleich hoch bleiben.
       'ai-feature': 'fb-button-ai-feature h-full font-semibold',
       segment: this.ariaPressed()
@@ -151,6 +158,8 @@ export class ButtonComponent {
           search: 'h-9 w-9 px-0 text-[13px] rounded-lg gap-0',
           comfortable: 'h-10 w-10 px-0 text-[13px] rounded-lg gap-0',
           touch: 'h-11 w-11 px-0 text-sm rounded-lg gap-0',
+          inset:
+            'h-6 w-7 px-0 text-[13px] rounded-[5px] gap-0 pointer-coarse:h-[30px] pointer-coarse:w-9',
         }
       : {
           slim: 'h-7 text-[13px] rounded-lg gap-1.5',
@@ -159,6 +168,7 @@ export class ButtonComponent {
           search: 'h-9 text-[13px] rounded-lg gap-1.5',
           comfortable: 'h-10 text-[13px] rounded-lg gap-1.5',
           touch: 'h-11 text-sm rounded-lg gap-2',
+          inset: 'h-6 text-[13px] rounded-[5px] gap-1.5 pointer-coarse:h-[30px]',
         };
     const horizontalPadding = this.iconOnly()
       ? ''
@@ -171,6 +181,7 @@ export class ButtonComponent {
             search: 'px-2',
             comfortable: 'px-3',
             touch: 'px-4',
+            inset: 'px-2',
           }[this.size()];
     const sizeClasses =
       this.wrapLabel() && !this.iconOnly()

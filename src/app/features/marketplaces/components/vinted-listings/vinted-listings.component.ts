@@ -27,8 +27,9 @@ import {
   untracked,
 } from '@angular/core';
 import {
-  LucideEye,
-  LucideEyeOff,
+  LucideBan,
+  LucideStore,
+  LucideTrendingUp,
   LucideLayoutGrid,
   LucideList,
   LucideBadgeEuro,
@@ -49,7 +50,7 @@ import {
 } from '../../models/vinted-listing-source';
 import { AuthService } from '../../../../core/services/auth.service';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ROUTER_OUTLET_DATA, Router, RouterLink } from '@angular/router';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
@@ -76,6 +77,12 @@ import type { FavoriteMessageSettings } from '../../models/vinted-favorite-messa
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-favorite-discount-dialog.component';
+import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+import { VintedListingClockService } from '../../services/vinted-listing-clock.service';
+import {
+  formatVintedSyncAge,
+  readVintedWardrobeHeaderData,
+} from '../../models/vinted-wardrobe-header';
 
 @Component({
   selector: 'app-vinted-listings',
@@ -97,6 +104,7 @@ import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-f
     VintedPhotoStatusComponent,
     NoticeBannerComponent,
     TableActionMenuComponent,
+    PageHeaderComponent,
   ],
   templateUrl: './vinted-listings.component.html',
   providers: [MarketplaceListingStatisticsStore, VintedRelistingPlanStore],
@@ -111,6 +119,21 @@ export class VintedListingsComponent {
       .connections()
       .some((account) => account.accountBanned === true && account.status !== 'disconnected'),
   );
+  readonly bannedAccountCount = computed(
+    () =>
+      this.store
+        .connections()
+        .filter((account) => account.accountBanned === true && account.status !== 'disconnected')
+        .length,
+  );
+  /** Kontochips und Kontostatus liefert die Vinted-Seite; ohne sie bleibt die Chipreihe ohne Konto. */
+  private readonly outletData = inject(ROUTER_OUTLET_DATA, { optional: true });
+  readonly headerData = computed(() => readVintedWardrobeHeaderData(this.outletData?.()));
+  private readonly clock = inject(VintedListingClockService);
+  readonly syncAge = computed(() => {
+    const syncedAt = this.headerData()?.accountStatus?.syncedAt;
+    return syncedAt ? formatVintedSyncAge(syncedAt, this.clock.now()) : null;
+  });
   readonly accountList = createVintedAccountList(() => ({
     kind: 'publication',
     ...(this.hasBannedAccount() && !this.showBannedAccounts() ? { includeBanned: false } : {}),
@@ -121,9 +144,10 @@ export class VintedListingsComponent {
   setViewMode(mode: 'grid' | 'list'): void {
     this.accountView.selectListingsViewMode(mode);
   }
+  readonly pageIcon = LucideStore;
+  readonly bannedIcon = LucideBan;
+  readonly changesIcon = LucideTrendingUp;
   readonly gridIcon = LucideLayoutGrid;
-  readonly showBannedIcon = LucideEye;
-  readonly hideBannedIcon = LucideEyeOff;
   readonly listIcon = LucideList;
   readonly priceIcon = LucideBadgeEuro;
   readonly favoriteDiscountIcon = LucideBadgePercent;

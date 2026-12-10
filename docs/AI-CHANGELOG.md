@@ -42,6 +42,28 @@ Serverkonfiguration des Abrechnungsdienstes, der mit dem unveränderten Release
 neu gestartet wurde. Die Tarifseite bietet alle drei Pakete zur Buchung an.
 Ein echter Kauf wurde nicht ausgelöst; der gemergte Abo-Zweig ist entfernt.
 
+## 2026-12-10 - Juna - Neuer Kopfbereich im Vinted-Kleiderschrank
+
+Umgesetzt ist die vom Nutzer gewählte Mockup-Variante D
+(`docs/design/wardrobe-toolbar-mockup.html`). Der Kleiderschrank zeigt Titel,
+Artikelanzahl und Kontozustand in einer Zeile, rechts daneben die Raster- und
+Listenumschaltung. Darunter liegt eine Chipreihe mit Kontoauswahl, Aktualisieren,
+Kontoeinstellungen, Zeitraum für Änderungen und der Umschaltung für gesperrte
+Konten. Alle Chips sind gleich hoch. Auf dem Handy lässt sich die Reihe seitlich
+wischen, Konto- und Zeitraumauswahl öffnen als Blatt von unten, die
+Kontoeinstellungen ebenfalls.
+
+Ergänzt in gemeinsamen Komponenten statt lokaler Varianten: Chip-Auswahl mit
+Symbol, Profilbild, Präfix und Touch-Blatt (`app-custom-select`), Dialog als
+Blatt auf dem Handy (`app-modal-shell`, `adaptive`), Knopfgröße `inset` für
+Segmentleisten, gedrückter kritischer Zweitknopf und ein Kopfplatz neben dem
+Titel (`app-page-header`). Abweichend vom Mockup zeigt „Alle Konten“ ein
+Personen-Symbol statt gestapelter Profilbilder, weil diese Seite nicht alle
+Profilbilder lädt; das Ladensymbol der Seite bleibt.
+
+Geprüft: Angular-Bau, betroffene Komponententests. Der Browserlauf mit lokaler
+Datenbank wurde nicht ausgeführt; er bleibt für die CI im PR.
+
 ## 2026-12-10 - Juna - Vinted-Kleiderschrank füllt die Inhaltsbreite
 
 Volle Kachelreihen enden bündig unter den Bedienelementen. Die vorhandenen

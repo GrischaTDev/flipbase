@@ -169,6 +169,26 @@ describe('Benachrichtigungseinstellungen bei lokalen Vinted-Konten', () => {
     expect(row.querySelector('[role="combobox"]')).not.toBeNull();
     expect(row.querySelectorAll('button[aria-label="Vinted-Kontoeinstellungen"]')).toHaveLength(1);
   });
+  it('zeigt als Chips nur Kontoauswahl, Aktualisieren und Einstellungen ohne Status-Badge', async () => {
+    const fixture = await render();
+    fixture.componentRef.setInput('appearance', 'chips');
+    fixture.componentRef.setInput('runtimeStatus', {
+      label: 'Erweiterung verbunden',
+      tone: 'success',
+    });
+    await settle(fixture);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.classList).toContain('contents');
+    expect(host.querySelector('[data-account-controls]')).toBeNull();
+    expect(host.querySelector('app-badge')).toBeNull();
+    expect(host.querySelector('[data-account-chip] .fb-select-chip')).not.toBeNull();
+    expect(host.querySelector('button[aria-label="Kontodaten aktualisieren"]')).not.toBeNull();
+    settingsButton(fixture)?.click();
+    await settle(fixture);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      'Vinted-Kontoeinstellungen',
+    );
+  });
   it('zeigt Cloudpause links in der Kontrollzeile und gibt Abrufgründe separat weiter', async () => {
     scheduleApi.read.mockResolvedValue({
       ...account,

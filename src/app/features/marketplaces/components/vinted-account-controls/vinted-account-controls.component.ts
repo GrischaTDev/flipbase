@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { LucideRefreshCw, LucideSettings } from '@lucide/angular';
+import { LucideRefreshCw, LucideSettings, LucideUserRound, LucideUsers } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import {
   BadgeComponent,
@@ -48,7 +48,10 @@ import { vintedAccountLabels } from '../../models/vinted-account-labels';
   ],
   templateUrl: './vinted-account-controls.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block min-w-0' },
+  host: {
+    // Als Chips fügen sich die Bedienelemente direkt in die Werkzeugleiste des Verbrauchers ein.
+    '[class]': "appearance() === 'chips' ? 'contents' : 'block min-w-0'",
+  },
 })
 export class VintedAccountControlsComponent {
   private readonly clock = inject(VintedListingClockService);
@@ -58,6 +61,8 @@ export class VintedAccountControlsComponent {
   readonly allowAllAccounts = input(false);
   readonly allAccountsSelected = input(false);
   readonly chooserOnly = input(false);
+  /** `chips`: Kontoauswahl, Aktualisieren und Einstellungen als gleich hohe Chips ohne Status-Badge. */
+  readonly appearance = input<'toolbar' | 'chips'>('toolbar');
   readonly refreshing = input(false);
   readonly loading = input(false);
   readonly refreshLabel = input('Kontodaten aktualisieren');
@@ -103,6 +108,8 @@ export class VintedAccountControlsComponent {
   readonly synchronized = output<MarketplaceSyncSchedule>();
   readonly refreshIcon = LucideRefreshCw;
   readonly settingsIcon = LucideSettings;
+  readonly allAccountsIcon = LucideUsers;
+  readonly singleAccountIcon = LucideUserRound;
   readonly localSettingsOpen = signal(false);
   private settingsAccountKey: string | null = null;
   readonly accountOptions = computed(() => {

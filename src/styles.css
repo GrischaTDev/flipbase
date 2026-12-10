@@ -1260,6 +1260,11 @@ select:focus-visible {
     font-size: var(--fb-control-touch-font-size);
     line-height: var(--fb-control-touch-line-height);
   }
+  /* Filterchips einer Werkzeugleiste sind keine Formularfelder: gleiche Schrift wie die Knöpfe daneben. */
+  .fb-select-trigger.fb-select-chip {
+    font-size: var(--fb-control-font-size);
+    line-height: var(--fb-control-line-height);
+  }
 }
 
 /*

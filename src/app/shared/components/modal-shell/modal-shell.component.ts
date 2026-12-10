@@ -21,7 +21,8 @@ export class ModalShellComponent {
   readonly icon = input<LucideIconInput | null>(null);
   readonly iconTone = input<ModalTone>('info');
   readonly size = input<ModalSize>('lg');
-  readonly presentation = input<'center' | 'drawer' | 'sheet'>('center');
+  /** `adaptive`: auf dem Handy als Blatt von unten, ab `sm` mittig wie `center`. */
+  readonly presentation = input<'center' | 'drawer' | 'sheet' | 'adaptive'>('center');
   readonly drawerWidth = input<'default' | 'wide'>('default');
   readonly drawerStyle = input<'default' | 'flush-right'>('default');
   readonly closeOnBackdrop = input<boolean>(false);
@@ -37,7 +38,9 @@ export class ModalShellComponent {
     if (this.presentation() === 'drawer')
       return `linear-surface fb-dialog-surface flex h-dvh w-full ${this.drawerWidth() === 'wide' ? 'max-w-[620px]' : 'max-w-lg'} flex-col overflow-hidden ${this.drawerStyle() === 'flush-right' ? 'fb-drawer-flush-right' : 'animate-modal-card'}`;
     const base =
-      'linear-surface fb-dialog-surface flex min-h-0 max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-hidden rounded-2xl animate-modal-card sm:max-h-[calc(100dvh-3rem)]';
+      this.presentation() === 'adaptive'
+        ? 'linear-surface fb-dialog-surface flex min-h-0 max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl animate-modal-card sm:max-h-[calc(100dvh-3rem)] sm:rounded-2xl'
+        : 'linear-surface fb-dialog-surface flex min-h-0 max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-hidden rounded-2xl animate-modal-card sm:max-h-[calc(100dvh-3rem)]';
 
     const sizeClasses: Record<ModalSize, string> = {
       sm: 'max-w-md',
@@ -56,7 +59,9 @@ export class ModalShellComponent {
       ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-end justify-center overflow-hidden animate-fade-in'
       : this.presentation() === 'drawer'
         ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-stretch justify-end overflow-hidden animate-fade-in'
-        : 'fb-dialog-overlay fb-safe-modal fixed inset-0 z-50 flex h-dvh items-center justify-center overflow-hidden p-3 sm:p-6 animate-fade-in',
+        : this.presentation() === 'adaptive'
+          ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-end justify-center overflow-hidden animate-fade-in sm:items-center sm:p-6'
+          : 'fb-dialog-overlay fb-safe-modal fixed inset-0 z-50 flex h-dvh items-center justify-center overflow-hidden p-3 sm:p-6 animate-fade-in',
   );
 
   protected readonly iconToneClasses = computed(() => {
