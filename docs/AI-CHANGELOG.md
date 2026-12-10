@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-10 - Juna - Vinted-Kleiderschrank füllt die Inhaltsbreite
+
+Volle Kachelreihen enden bündig unter den Bedienelementen. Die vorhandenen
+Spalten teilen sich die Breite und behalten ihre gleichmäßigen Abstände.
+Auch bei wenigen Inseraten bleibt die Kachelgröße dieselbe wie bei einer
+gefüllten Reihe. Auf Smartphones bleibt das zweispaltige Raster unverändert.
+
 ## 2026-12-10 - Juna - Gleichmäßige Abstände im Vinted-Kleiderschrank
 
 Im Kleiderschrank haben die Artikelkarten horizontal und vertikal denselben
