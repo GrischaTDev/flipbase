@@ -500,12 +500,7 @@ for (const hasTouch of [false, true]) {
         );
         await name.focus();
         await expect(name).toHaveCSS('outline-style', 'none');
-        await expect(name).toHaveCSS(
-          'box-shadow',
-          'rgb(252, 198, 1) 0px 0px 0px 2px, ' +
-            (theme === 'light' ? 'rgb(112, 112, 119)' : 'rgba(0, 0, 0, 0)') +
-            ' 0px 0px 0px 3px',
-        );
+        await expect(name).toHaveCSS('box-shadow', 'rgb(252, 198, 1) 0px 0px 0px 2px');
         expect((await name.boundingBox())!.height).toBe(hasTouch ? 44 : 28);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,

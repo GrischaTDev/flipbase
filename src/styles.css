@@ -853,6 +853,9 @@ html:not(.dark) .fb-admin .bg-indigo-600.text-white {
   font-family: var(--fb-control-font);
   font-size: var(--fb-control-font-size);
   line-height: var(--fb-control-line-height);
+  /* Ohne feste Farbe blendet transition-colors den Umriss beim Fokus kurz
+     dunkel ein, bevor der gelbe Ring greift. */
+  outline-color: transparent;
 }
 
 /* Gemeinsame Controls behalten Größenrollen; kurze Zustandswechsel ohne Sprung. */
@@ -1212,12 +1215,10 @@ html.dark .linear-kpi::before {
 .linear-input:is(:focus, :focus-within) {
   outline: none;
   border-color: transparent;
-  box-shadow:
-    0 0 0 2px var(--fb-brand-yellow),
-    0 0 0 3px var(--fb-select-focus-edge);
+  box-shadow: 0 0 0 2px var(--fb-brand-yellow);
 }
-/* Eingabe- und Auswahlfelder tragen beim Bedienen die Markenfarbe. Die feine
-   Außenkante macht den gelben Ring auch auf hellen Flächen erkennbar. */
+/* Eingabe- und Auswahlfelder tragen beim Bedienen nur den gelben Markenring,
+   ohne zusätzliche dunkle Kante. */
 :where(
   app-custom-select,
   app-attribute-picker,
@@ -1244,9 +1245,7 @@ html.dark .linear-kpi::before {
 select:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 0;
-  box-shadow:
-    0 0 0 2px var(--fb-brand-yellow),
-    0 0 0 3px var(--fb-select-focus-edge);
+  box-shadow: 0 0 0 2px var(--fb-brand-yellow);
 }
 .linear-input[aria-invalid='true'] {
   border-color: var(--fb-field-error);

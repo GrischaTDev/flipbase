@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-10 - Juna - Kopfzeile, Fokusring und Zahlungsarten der Kasse
+
+Der Knopf „Laufende Aktionen“ steht ohne Fläche in der Kopfzeile und zeigt beim
+Überfahren einen runden Hintergrund wie Glocke und Design-Umschalter. Der
+Administrationsknopf steht links in der Kopfzeile, wo sonst der Workspace steht.
+Eingabe- und Auswahlfelder tragen beim Fokus nur noch den gelben Ring; die
+dunkle Außenkante und das kurze dunkle Aufblitzen des Umrisses sind entfernt.
+Die Stripe-Kasse für Abos ist nicht mehr auf Karte beschränkt und zeigt die im
+Stripe-Dashboard aktiven, abofähigen Zahlungsarten. Google Pay ist dort noch
+ausgeschaltet.
+
+Geprüft: Vorabcheck erfolgreich, Kopfzeilentest angepasst; Optik als
+vorübergehende Vorschau auf der Live-Seite angesehen, da lokal ohne Docker
+keine Anmeldung möglich war. Die Kasse mit den neuen Zahlungsarten ist erst nach
+der Auslieferung sichtbar.
+
 ## 2026-12-10 - Juna - Login-Seite vervollständigt
 
 Die Anmeldeseite zeigt keinen Kündigungslink und keinen Beta-Einladungshinweis

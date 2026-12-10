@@ -129,7 +129,7 @@ export async function checkout(
       customer,
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
-      allowed_payment_method_types: ['card'],
+      // Ohne feste Liste zeigt Stripe alle im Dashboard aktiven, abofähigen Zahlungsarten.
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',
