@@ -1112,9 +1112,15 @@ for (const { width, theme, touch } of [
       await expect(page).toHaveURL('https://checkout.stripe.com/c/credits-test');
       await page.goto('/settings/subscription?credit_checkout=cs_test_creditpurchase');
       await expect(credits.getByRole('status')).toContainText('Zahlungsbestätigung steht aus.');
+      await expect(credits.getByRole('button', { name: 'Aktualisieren' })).toBeVisible();
+      // Die Seite fragt bei ausstehender Zahlung alle 2 s selbst nach. Ein Klick auf
+      // „Aktualisieren“ liefe mit dieser Abfrage um die Wette, weil der Knopf mit der
+      // Gutschrift verschwindet; geprüft wird deshalb die selbstständige Aktualisierung.
       purchased = 500;
-      await credits.getByRole('button', { name: 'Aktualisieren' }).click();
-      await expect(credits.getByRole('status')).toContainText('500 KI-Credits gutgeschrieben.');
+      await expect(credits.getByRole('status')).toContainText('500 KI-Credits gutgeschrieben.', {
+        timeout: 10_000,
+      });
+      await expect(credits.getByRole('button', { name: 'Aktualisieren' })).toHaveCount(0);
       await expect(credits).toContainText('500 übrig');
     });
   });
