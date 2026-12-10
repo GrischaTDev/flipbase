@@ -792,7 +792,7 @@ test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Brei
 }) => {
   const scope = { workspaceId, connectionId: accountIds[0] };
   const title = 'Jacke im Test-Kleiderschrank';
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.setViewportSize({ width: 1664, height: 1000 });
   await prepareListing(page, { title, text: '', textState: 'loaded', imageUrls: [] });
   const items = Array.from({ length: 13 }, (_, index) => ({
     ...scope,
@@ -802,12 +802,17 @@ test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Brei
     price: 20,
     currency: 'EUR',
   }));
+  let listingCount = items.length;
   await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) =>
     route.fulfill({
       json: {
         ...scope,
         profile: null,
-        publications: { items, total: items.length, nextCursor: null },
+        publications: {
+          items: items.slice(0, listingCount),
+          total: listingCount,
+          nextCursor: null,
+        },
         conversations: emptyPage(),
         sales: emptyPage(),
         activity: emptyPage(),
@@ -816,7 +821,9 @@ test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Brei
   );
 
   await page.goto('/marketplaces/vinted/listings');
-  const cards = page.locator('[data-wardrobe-grid] > article');
+  const grid = page.locator('[data-wardrobe-grid]');
+  const cards = grid.locator('> article');
+  const controls = page.getByRole('group', { name: 'Kleiderschrankansicht' });
   await expect(cards).toHaveCount(items.length);
 
   const measure = () =>
@@ -829,27 +836,43 @@ test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Brei
         columns: firstRow.length,
         gaps: firstRow.slice(1).map((box, index) => box.left - firstRow[index].right),
         rowGap: nextRow ? nextRow.top - first.bottom : null,
-        maxCardWidth: Math.max(...bounds.map((box) => box.width)),
+        widths: bounds.map((box) => box.width),
+        firstRowRight: firstRow.at(-1)!.right,
       };
     });
-  const checkGaps = async () => {
+  const checkGrid = async (alignControls = true) => {
     const layout = await measure();
     expect(layout.columns).toBeGreaterThan(1);
     expect(layout.rowGap).toBeCloseTo(12, 1);
     for (const gap of layout.gaps) expect(gap).toBeCloseTo(12, 1);
-    expect(layout.maxCardWidth).toBeLessThanOrEqual(256);
-    return layout.columns;
+    for (const width of layout.widths) expect(width).toBeCloseTo(layout.widths[0], 1);
+    const edge = await (alignControls ? controls : grid).evaluate(
+      (element) => element.getBoundingClientRect().right,
+    );
+    expect(edge - layout.firstRowRight).toBeCloseTo(0, 0);
+    return layout;
   };
 
-  const normalColumns = await checkGaps();
+  const normal = await checkGrid();
+  expect(normal.columns).toBe(5);
+
+  listingCount = 1;
+  await page.reload();
+  await expect(cards).toHaveCount(1);
+  // Ein einzelnes Inserat soll keine ganze Reihe breit werden.
+  expect((await measure()).widths[0]).toBeCloseTo(normal.widths[0], 1);
+
+  listingCount = items.length;
+  await page.reload();
+  await expect(cards).toHaveCount(items.length);
   await page.setViewportSize({ width: 2560, height: 1000 });
   await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
   await page.getByRole('button', { name: 'Volle Breite', exact: true }).click();
   await page.keyboard.press('Escape');
-  expect(await checkGaps()).toBeGreaterThan(normalColumns);
+  expect((await checkGrid()).columns).toBeGreaterThan(normal.columns);
 
   await page.setViewportSize({ width: 390, height: 1000 });
-  expect(await checkGaps()).toBe(2);
+  expect((await checkGrid(false)).columns).toBe(2);
 });
 
 for (const width of [320, 390, 834, 1440]) {
