@@ -333,7 +333,7 @@ export class AuthService {
     if (msg.includes('Email not confirmed')) {
       return new Error('Die E-Mail-Adresse wurde noch nicht bestätigt.');
     }
-    if (msg.includes('rate limit')) {
+    if (msg.includes('rate limit') || msg.includes('you can only request this after')) {
       return new Error('Zu viele Versuche in kurzer Zeit. Bitte warte einen kurzen Moment.');
     }
     return new Error(msg || 'Anmeldung fehlgeschlagen. Bitte prüfe deine Eingaben.');
@@ -366,6 +366,21 @@ export class AuthService {
       };
     } finally {
       this.isLoading.set(false);
+    }
+  }
+
+  /**
+   * Schickt einen Link zum Zurücksetzen des Passworts. Der Link führt auf die
+   * Passwortseite, die bereits Einladungs- und Recovery-Sitzungen annimmt.
+   */
+  async requestPasswordReset(email: string): Promise<{ error: Error | null }> {
+    try {
+      const { error } = await this.supabase.client.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/set-password`,
+      });
+      return { error: error ? this.mapAuthErrorToGerman(error) : null };
+    } catch (err: unknown) {
+      return { error: this.mapAuthErrorToGerman(err) };
     }
   }
 

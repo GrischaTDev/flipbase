@@ -1212,9 +1212,11 @@ html.dark .linear-kpi::before {
 .linear-input:is(:focus, :focus-within) {
   outline: none;
   border-color: transparent;
-  box-shadow: 0 0 0 2px var(--fb-control-focus);
+  box-shadow:
+    0 0 0 2px var(--fb-brand-yellow),
+    0 0 0 3px var(--fb-select-focus-edge);
 }
-/* Gemeinsame Auswahlfelder tragen beim Bedienen die Markenfarbe. Die feine
+/* Eingabe- und Auswahlfelder tragen beim Bedienen die Markenfarbe. Die feine
    Außenkante macht den gelben Ring auch auf hellen Flächen erkennbar. */
 :where(
   app-custom-select,

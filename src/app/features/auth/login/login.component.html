@@ -84,52 +84,57 @@
       </div>
     }
 
-    <!-- Form -->
-    <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4">
-      <div>
-        <app-text-field
-          id="email"
-          type="email"
-          formControlName="email"
-          [label]="'AUTH.EMAIL' | translate"
-          [placeholder]="'AUTH.EMAIL_PLACEHOLDER' | translate"
-          [prefixIcon]="mailIcon"
-          autocomplete="email"
-        />
-      </div>
+    @if (isResettingPassword()) {
+      <app-password-reset-request
+        [initialEmail]="form.controls.email.value"
+        (back)="isResettingPassword.set(false)"
+      />
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="space-y-4">
+        <div>
+          <app-text-field
+            id="email"
+            type="email"
+            formControlName="email"
+            [label]="'AUTH.EMAIL' | translate"
+            [placeholder]="'AUTH.EMAIL_PLACEHOLDER' | translate"
+            [prefixIcon]="mailIcon"
+            autocomplete="email"
+          />
+        </div>
 
-      <div>
-        <app-text-field
-          id="password"
-          type="password"
-          formControlName="password"
-          [label]="'AUTH.PASSWORD' | translate"
-          placeholder="••••••••"
-          [prefixIcon]="lockIcon"
-          autocomplete="current-password"
-        />
-      </div>
+        <div>
+          <app-text-field
+            id="password"
+            type="password"
+            formControlName="password"
+            [label]="'AUTH.PASSWORD' | translate"
+            placeholder="••••••••"
+            [prefixIcon]="lockIcon"
+            [revealable]="true"
+            [showPasswordLabel]="'AUTH.PASSWORD_SHOW' | translate"
+            [hidePasswordLabel]="'AUTH.PASSWORD_HIDE' | translate"
+            autocomplete="current-password"
+          >
+            <app-button fieldActions variant="plain" size="slim" (click)="startPasswordReset()">
+              {{ 'AUTH.FORGOT_PASSWORD' | translate }}
+            </app-button>
+          </app-text-field>
+        </div>
 
-      <app-button
-        type="submit"
-        variant="primary"
-        size="lg"
-        [fullWidth]="true"
-        [disabled]="form.invalid"
-        [loading]="isLoading()"
-        [icon]="loginIcon"
-        class="mt-2 block w-full"
-      >
-        {{ 'AUTH.SUBMIT_LOGIN' | translate }}
-      </app-button>
-    </form>
-
-    <!-- Konten entstehen waehrend der Beta ausschliesslich ueber Einladungen. -->
-    <div class="mt-6 text-center text-xs text-fb-text-muted">
-      {{ 'AUTH.BETA_INVITE_ONLY' | translate }}
-    </div>
-    <div class="mt-2 text-center">
-      <app-button variant="ghost" size="slim" link="/kuendigen">Verträge hier kündigen</app-button>
-    </div>
+        <app-button
+          type="submit"
+          variant="primary"
+          size="lg"
+          [fullWidth]="true"
+          [disabled]="form.invalid"
+          [loading]="isLoading()"
+          [icon]="loginIcon"
+          class="mt-2 block w-full"
+        >
+          {{ 'AUTH.SUBMIT_LOGIN' | translate }}
+        </app-button>
+      </form>
+    }
   </div>
 </div>
