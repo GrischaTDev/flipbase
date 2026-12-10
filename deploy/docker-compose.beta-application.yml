@@ -23,6 +23,10 @@ services:
       # Fest im Release statt als frei quotierter .env-Wert: Fuehrende oder
       # abschliessende Backslashes duerfen nicht im sichtbaren Betreff landen.
       GOTRUE_MAILER_SUBJECTS_INVITE: "Deine Bewerbung zur Flipbase Beta wurde angenommen"
+      # „Passwort vergessen?“ verschickt die Recovery-Mail im Flipbase-Stil statt
+      # des englischen GoTrue-Standards. Die Vorlage liefert die Startseite aus.
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: "https://flipbase.de/templates/email-password-reset.html"
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "Setze dein Flipbase-Passwort zurück"
 
   functions:
     environment:

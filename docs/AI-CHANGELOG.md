@@ -1,5 +1,18 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-10 - Juna - Passwort-zurücksetzen-Mail im Flipbase-Stil
+
+„Passwort vergessen?“ verschickt künftig eine deutsche HTML-Mail im Stil der
+Beta-Einladung statt des englischen Supabase-Standards. Die Vorlage liegt wie
+die übrigen unter `landing/templates/` und `public/templates/`; Betreff und
+Vorlagenadresse stehen fest in `deploy/docker-compose.beta-application.yml`.
+Die Compose-Datei wird auf dem Server von Hand nach `/opt/supabase/` kopiert und
+der Anmeldedienst danach neu erstellt.
+
+Geprüft: Vorlage gegen die Beta-Einladung verglichen (nur Texte geändert),
+Vorabcheck. Die tatsächliche Mail ist erst nach Auslieferung und Neustart des
+Anmeldedienstes prüfbar.
+
 ## 2026-12-10 - Juna - Kopfzeile, Fokusring und Zahlungsarten der Kasse
 
 Der Knopf „Laufende Aktionen“ steht ohne Fläche in der Kopfzeile und zeigt beim
