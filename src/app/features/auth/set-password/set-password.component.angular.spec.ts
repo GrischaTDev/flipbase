@@ -104,6 +104,7 @@ describe('SetPasswordComponent', () => {
       activationError?: Error | null;
       review?: boolean;
       method?: string;
+      registrationCompleted?: boolean;
     } = {},
   ) {
     const updateUser = vi.fn().mockResolvedValue({
@@ -135,7 +136,11 @@ describe('SetPasswordComponent', () => {
       currentUser: signal({
         id: 'u1',
         email: 'test@example.de',
-        user_metadata: { first_name: 'Max', full_name: 'Max Mustermann' },
+        user_metadata: {
+          first_name: 'Max',
+          full_name: 'Max Mustermann',
+          ...(options.registrationCompleted ? { beta_registration_completed: true } : {}),
+        },
       }),
     };
 
@@ -256,6 +261,28 @@ describe('SetPasswordComponent', () => {
       );
     },
   );
+
+  it('zeigt einem registrierten Konto nach „Passwort vergessen“ nur das neue Passwort', async () => {
+    const { fixture, component, updateUser, activatePendingBetaAccess, fakeRouter } =
+      createComponent({ method: 'recovery', registrationCompleted: true });
+    await component.ngOnInit();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(component.isPasswordReset()).toBe(true);
+    expect(element.querySelector('h1')?.textContent?.trim()).toBe('Neues Passwort festlegen');
+    expect(element.querySelector('#set-password-accept-terms')).toBeNull();
+    expect(element.querySelector('app-beta-registration-progress')).toBeNull();
+
+    component.form.patchValue({
+      password: 'NewPassword123!',
+      confirmPassword: 'NewPassword123!',
+    });
+    await component.onSubmit();
+    expect(updateUser).toHaveBeenCalledOnce();
+    expect(activatePendingBetaAccess).not.toHaveBeenCalled();
+    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/dashboard']);
+  });
 
   it('entfernt den Beta-Token vor der Prüfung aus der URL und behält ihn nur für den Abschluss im Speicher', async () => {
     history.replaceState(null, '', '#beta_token=test-secret&keep=1');

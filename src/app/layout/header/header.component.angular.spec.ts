@@ -797,7 +797,7 @@ describe('HeaderComponent', () => {
     expect(languageButtons?.[1]?.textContent?.trim()).toBe('EN');
   });
 
-  it('zeigt Betreibern neben der Aktionsübersicht einen Knopf zur Administration', async () => {
+  it('zeigt Betreibern links in der Kopfzeile einen Knopf zur Administration', async () => {
     const plain = await renderHeader();
     expect((plain.nativeElement as HTMLElement).querySelector('[data-admin-area-link]')).toBeNull();
     TestBed.resetTestingModule();
@@ -812,8 +812,11 @@ describe('HeaderComponent', () => {
 
     expect(link?.getAttribute('href')).toBe('/admin');
     expect(link?.getAttribute('aria-label')).toBe('Administration öffnen');
-    expect(element.querySelector('app-vinted-action-overview-menu')?.nextElementSibling).toBe(
-      adminButton,
+    // Ohne Workspace-Auswahl steht der Knopf direkt nach dem mobilen Menüknopf ganz links.
+    const leftGroup = element.querySelector('header')?.firstElementChild;
+    expect(adminButton?.parentElement).toBe(leftGroup);
+    expect(leftGroup?.contains(element.querySelector('app-vinted-action-overview-menu'))).toBe(
+      false,
     );
   });
 });

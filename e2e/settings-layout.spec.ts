@@ -500,10 +500,7 @@ for (const hasTouch of [false, true]) {
         );
         await name.focus();
         await expect(name).toHaveCSS('outline-style', 'none');
-        await expect(name).toHaveCSS(
-          'box-shadow',
-          (theme === 'light' ? 'rgb(0, 122, 255)' : 'rgb(10, 132, 255)') + ' 0px 0px 0px 2px',
-        );
+        await expect(name).toHaveCSS('box-shadow', 'rgb(252, 198, 1) 0px 0px 0px 2px');
         expect((await name.boundingBox())!.height).toBe(hasTouch ? 44 : 28);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
@@ -673,6 +670,15 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
           document.documentElement.classList.toggle('dark', value === 'dark');
           document.documentElement.setAttribute('data-theme', value);
         }, theme);
+        // Buttons blenden Farben 160 ms über; axe darf erst die Endfarben messen.
+        await page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((animation) => animation instanceof CSSTransition)
+              .map((animation) => animation.finished),
+          ),
+        );
         if (width > 390) {
           const tariffLink = page
             .locator('app-sidebar')
@@ -1115,9 +1121,15 @@ for (const { width, theme, touch } of [
       await expect(page).toHaveURL('https://checkout.stripe.com/c/credits-test');
       await page.goto('/settings/subscription?credit_checkout=cs_test_creditpurchase');
       await expect(credits.getByRole('status')).toContainText('Zahlungsbestätigung steht aus.');
+      await expect(credits.getByRole('button', { name: 'Aktualisieren' })).toBeVisible();
+      // Die Seite fragt bei ausstehender Zahlung alle 2 s selbst nach. Ein Klick auf
+      // „Aktualisieren“ liefe mit dieser Abfrage um die Wette, weil der Knopf mit der
+      // Gutschrift verschwindet; geprüft wird deshalb die selbstständige Aktualisierung.
       purchased = 500;
-      await credits.getByRole('button', { name: 'Aktualisieren' }).click();
-      await expect(credits.getByRole('status')).toContainText('500 KI-Credits gutgeschrieben.');
+      await expect(credits.getByRole('status')).toContainText('500 KI-Credits gutgeschrieben.', {
+        timeout: 10_000,
+      });
+      await expect(credits.getByRole('button', { name: 'Aktualisieren' })).toHaveCount(0);
       await expect(credits).toContainText('500 übrig');
     });
   });

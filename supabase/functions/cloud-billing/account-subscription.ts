@@ -230,7 +230,7 @@ export async function accountCheckout(
         { price: priceId, quantity: bundledBeta ? seats : 1 },
         ...(proxy ? [{ price: proxy.id, quantity: addonSeats }] : []),
       ],
-      allowed_payment_method_types: ['card'],
+      // Ohne feste Liste zeigt Stripe alle im Dashboard aktiven, abofähigen Zahlungsarten.
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',
