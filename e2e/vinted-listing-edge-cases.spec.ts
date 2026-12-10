@@ -3730,13 +3730,18 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
     'Natürlich',
     'Beige',
     'Steinboden',
+    'Betonboden',
     'Marmor',
     'Bettwäsche',
     'Teppich',
     'Eigene Beschreibung',
   ]);
-  await page.getByRole('option', { name: 'Bettwäsche', exact: true }).tap();
   const pattern = backgroundEditor.getByRole('combobox', { name: 'Muster', exact: true });
+  await page.getByRole('option', { name: 'Betonboden', exact: true }).tap();
+  await expect(pattern).toHaveText('Ohne Muster');
+  await expect(pattern).toBeDisabled();
+  await style.tap();
+  await page.getByRole('option', { name: 'Bettwäsche', exact: true }).tap();
   await pattern.tap();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
     'Ohne Muster',
@@ -3835,7 +3840,9 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await screenshot(page, 'vinted-relist-background-series-390', backgroundEditor);
   await apply.tap();
   await expect(apply).toBeDisabled();
-  await expect(backgroundEditor).toBeVisible();
+  await expect(backgroundEditor.getByRole('status')).toHaveText(
+    'KI-Hintergrund für alle 3 Fotos übernommen.',
+  );
   expect(saved.size).toBe(3);
 
   const galleryPhoto = editor.getByRole('img', { name: /^Vorschau für / });
@@ -3863,7 +3870,9 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   expect(saved.size).toBe(3);
   await apply.tap();
   await expect(apply).toBeDisabled();
-  await expect(backgroundEditor).toBeVisible();
+  await expect(backgroundEditor.getByRole('status')).toHaveText(
+    'KI-Hintergrund für 2 von 3 Fotos übernommen.',
+  );
   expect(scenes.map(({ index }) => index)).toEqual([0, 1, 2]);
   expect(saved.size).toBe(5);
   for (const [index, photo] of fixtures.entries()) {

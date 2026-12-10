@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-10 - Juna - Fotostudio-Umschalter und Betonboden
+
+Original, Vorschau und Vergleich stehen im Fotostudio in einer eingefassten
+Gruppe mit sichtbarer Auswahl. Unter „Anwenden auf“ stehen zuerst alle
+Artikelfotos, dann die Fotoauswahl und dann das einzelne Foto. Steinboden
+ohne Muster verwendet eine durchgehende Natursteinfläche. Fugenloser Betonboden
+mit leichter Struktur steht als eigener, speicherbarer Hintergrundstil bereit.
+
+## 2026-12-10 - Juna - Tragebilder nach Hintergrundtausch und offene Fransenzwischenräume
+
+Das Fotostudio verwendet beim Tragebild das bereits geladene Original des
+ausgewählten Fotos. So kann das Tragebild auch entstehen, wenn sich das Foto
+nach einem Hintergrundtausch nicht erneut abrufen lässt. Beim automatischen
+Hintergrundtausch bleiben erkannte schmale Öffnungen beim Glätten der Kanten
+und Retuschieren des neuen Hintergrunds frei.
+
 ## 2026-12-09 - Juna - Wiederholten Checkout nach Statusabfragen absichern
 
 Im Live-Browser öffnete der erste Credit-Checkout. Der zweite erhielt HTTP 429,

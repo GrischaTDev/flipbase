@@ -25,6 +25,14 @@ export const relistBackgroundStyles = [
     value: 'stone',
     label: 'Steinboden',
     description: 'Hellgrauer, matter Natursteinboden mit dezenter Körnung',
+    unpatternedDescription:
+      'Hellgrauer, matter Natursteinboden als durchgehende, fugenlose Fläche mit dezenter Körnung, ohne Fliesen, Plattenstöße oder Raster',
+  },
+  {
+    value: 'concrete',
+    label: 'Betonboden',
+    description:
+      'Hellgrauer, matter, fugenloser Betonboden aus einer durchgehenden Fläche mit leichter, unregelmäßiger Oberflächenstruktur und feinen Poren, ohne Fliesen, Plattenstöße oder Raster',
   },
   {
     value: 'marble',
@@ -103,6 +111,7 @@ export const relistBackgroundPatterns: Readonly<
       description: 'große Steinplatten mit versetzten Fugen',
     },
   ],
+  concrete: [],
   marble: [
     { value: 'fine-veins', label: 'Feine Adern', description: 'feine, sparsame Marmoradern' },
     {

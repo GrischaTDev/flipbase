@@ -23,11 +23,20 @@
         >
       </figcaption>
       @if (!compact()) {
-        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Vorschaumodus">
+        <div
+          role="group"
+          aria-label="Vorschaumodus"
+          [class]="
+            studioLayout()
+              ? 'inline-grid grid-cols-3 gap-0.5 rounded-lg border border-fb-border bg-fb-well p-1'
+              : 'flex flex-wrap items-center gap-1.5'
+          "
+        >
           @if (studioLayout()) {
             <app-button
               size="slim"
               variant="segment"
+              [fullWidth]="true"
               [ariaPressed]="viewMode() === 'original'"
               (clicked)="setViewMode('original')"
               >Original</app-button
@@ -39,6 +48,7 @@
               studioLayout() ? 'segment' : viewMode() === 'edited' ? 'primary' : 'secondary'
             "
             [ariaPressed]="studioLayout() ? viewMode() === 'edited' : null"
+            [fullWidth]="studioLayout()"
             (clicked)="setViewMode('edited')"
             >{{ studioLayout() ? 'Vorschau' : 'Bearbeitet' }}</app-button
           >
@@ -58,6 +68,7 @@
               studioLayout() ? 'segment' : viewMode() === 'compare' ? 'primary' : 'secondary'
             "
             [ariaPressed]="studioLayout() ? viewMode() === 'compare' : null"
+            [fullWidth]="studioLayout()"
             (clicked)="setViewMode('compare')"
             >Vergleich</app-button
           >

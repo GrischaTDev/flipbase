@@ -1,4 +1,7 @@
-import { AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD } from '../models/automatic-relist-photo-frame';
+import {
+  AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD,
+  AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD,
+} from '../models/automatic-relist-photo-frame';
 import {
   useCvObjects,
   type RelistCvMat,
@@ -233,4 +236,28 @@ export function preserveRelistPhotoDetailInterior(
     }
   }
   for (const at of protectedPixels) opacity[at] = 255;
+}
+
+export function markRelistPhotoTransparentGaps(
+  cv: RelistOpenCv,
+  cutoutOpacity: RelistCvMat,
+  sceneOutline: RelistCvMat | null,
+  gaps: RelistCvMat,
+): void {
+  useCvObjects((keep) => {
+    const narrowGap = keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5)));
+    cv.threshold(cutoutOpacity, gaps, 127, 255, cv.THRESH_BINARY);
+    cv.morphologyEx(gaps, gaps, cv.MORPH_CLOSE, narrowGap);
+    const closed = gaps.data;
+    const cutout = cutoutOpacity.data;
+    const scene = sceneOutline?.data;
+    const transparent = AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD;
+    // Beim Weichzeichnen können sich die beiden Seiten einer schmalen Öffnung wieder verbinden.
+    for (let pixel = 0; pixel < closed.length; pixel++) {
+      closed[pixel] =
+        closed[pixel] && cutout[pixel]! <= transparent && (!scene || scene[pixel]! <= transparent)
+          ? 255
+          : 0;
+    }
+  });
 }

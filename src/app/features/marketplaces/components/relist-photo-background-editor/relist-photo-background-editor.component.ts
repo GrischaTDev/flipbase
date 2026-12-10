@@ -119,9 +119,16 @@ export class RelistPhotoBackgroundEditorComponent {
   });
   private readonly background = computed(() => {
     const style = this.style();
-    const preset = this.styles().find((option) => option.value === style)?.description;
-    const pattern = this.patterns().find((option) => option.value === this.pattern())?.description;
-    return [preset, pattern && `Muster auf dem Hintergrund: ${pattern}`, this.description().trim()]
+    const preset = this.styles().find((option) => option.value === style);
+    const selectedPattern = this.pattern();
+    const surface =
+      selectedPattern === noRelistBackgroundPattern.value &&
+      preset &&
+      'unpatternedDescription' in preset
+        ? preset.unpatternedDescription
+        : preset?.description;
+    const pattern = this.patterns().find((option) => option.value === selectedPattern)?.description;
+    return [surface, pattern && `Muster auf dem Hintergrund: ${pattern}`, this.description().trim()]
       .filter(Boolean)
       .join('. ');
   });

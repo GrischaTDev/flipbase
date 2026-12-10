@@ -53,6 +53,7 @@ export class VintedPhotoStudioTryonComponent {
   readonly selectedPhotoIndex = input(0);
   readonly photoCount = input(0);
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
+  readonly readOriginalPhoto = input<(photo: ListingImageDraft) => Promise<Blob>>();
   readonly busy = input(false);
   readonly libraryOnly = input(false);
   readonly photoAdded = output<File>();
@@ -229,13 +230,16 @@ export class VintedPhotoStudioTryonComponent {
     this.generateError.set(null);
     this.statusMessage.set('KI-Tragebild wird erstellt …');
     try {
-      const productBlob = await this.photoSources.read(
-        photo.originalFile ??
-          (photo.crop ? null : photo.file) ??
-          photo.originalPreviewUrl ??
-          photo.previewUrl,
-        this.photoScope(),
-      );
+      const readOriginal = this.readOriginalPhoto();
+      const productBlob = await (readOriginal
+        ? readOriginal(photo)
+        : this.photoSources.read(
+            photo.originalFile ??
+              (photo.crop ? null : photo.file) ??
+              photo.originalPreviewUrl ??
+              photo.previewUrl,
+            this.photoScope(),
+          ));
       const templateBlob = template
         ? await this.tryonApi.downloadTemplate(template.storagePath)
         : null;
