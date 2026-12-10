@@ -89,6 +89,38 @@ function openEditor() {
   };
 }
 
+it('ordnet den Fotoumfang von allen Artikelfotos bis zum Einzelfoto an', () => {
+  const { ui } = openEditor();
+  const buttons = ui.querySelectorAll(
+    'div[aria-labelledby="vinted-studio-background-scope"] button',
+  );
+  expect(Array.from(buttons, (button) => button.textContent?.trim())).toEqual([
+    'Alle Artikelfotos',
+    'Fotos auswählen',
+    'Dieses Foto',
+  ]);
+});
+
+it.each([
+  ['stone', 'none', /Natursteinboden.*fugenlos/, /ohne Fliesen/],
+  ['stone', 'tiles', /Natursteinboden/, /quadratische Steinfliesen mit feinen Fugen/],
+  ['concrete', 'none', /fugenloser Betonboden/, /leichter, unregelmäßiger Oberflächenstruktur/],
+] as const)(
+  'sendet für %s mit Muster %s die passende Fläche an die Bildbearbeitung',
+  async (style, pattern, surface, detail) => {
+    const { click, fixture, generate } = openEditor();
+    generate.mockResolvedValue(new Blob(['result']));
+    fixture.componentInstance['selectStyle'](style);
+    fixture.componentInstance['selectPattern'](pattern);
+    fixture.detectChanges();
+
+    await click('Hintergrund erstellen');
+    const prompt = generate.mock.calls[0]?.[2];
+    expect(prompt).toMatch(surface);
+    expect(prompt).toMatch(detail);
+  },
+);
+
 it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich die neu erstellten Details', async () => {
   const {
     ui,

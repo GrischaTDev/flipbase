@@ -1,5 +1,6 @@
 import { AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD } from '../models/automatic-relist-photo-frame';
 import type { AutomaticRelistPhotoAnalysis } from './automatic-relist-photo-composite';
+import { markRelistPhotoTransparentGaps } from './automatic-relist-photo-edge-details';
 import {
   automaticRelistAlignmentError,
   registerRelistPhoto,
@@ -420,6 +421,9 @@ export function composeVerifiedPriorFallback(
 
     const alpha = keep(new cv.Mat());
     cv.GaussianBlur(sourcePrior, alpha, new cv.Size(5, 5), 0.85);
+    const gaps = keep(new cv.Mat());
+    markRelistPhotoTransparentGaps(cv, sourcePrior, alignedScenePrior, gaps);
+    cv.subtract(alpha, gaps, alpha);
     const alphaImage = createImageData(width, height);
     const softened = alpha.data;
     let protectedCount = 0;
@@ -452,6 +456,7 @@ export function composeVerifiedPriorFallback(
     const encoded = keep(new cv.Mat());
     if (cv.countNonZero(areaToRetouch) > 0) {
       cv.dilate(areaToRetouch, repairArea, keep(ellipseKernel(cv, 2)));
+      cv.subtract(repairArea, gaps, repairArea);
       cv.inpaint(alignedScene, repairArea, repaired, 3, cv.INPAINT_TELEA);
     } else {
       areaToRetouch.copyTo(repairArea);

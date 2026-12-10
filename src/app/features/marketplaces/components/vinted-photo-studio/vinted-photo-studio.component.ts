@@ -62,6 +62,7 @@ export class VintedPhotoStudioComponent {
   readonly selectedPhoto = input<ListingImageDraft | null>(null);
   readonly selectedPhotoIndex = input(0);
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
+  readonly readOriginalPhoto = input<(photo: ListingImageDraft) => Promise<Blob>>();
   readonly workspaceId = input<string | null>(null);
   readonly photoOptions = input.required<VintedListingPhotoOptions>();
   readonly loadedBackgroundMasks = input<Readonly<Record<string, ForegroundPhotoMask>>>({});

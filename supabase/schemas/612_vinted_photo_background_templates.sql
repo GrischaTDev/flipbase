@@ -3,7 +3,7 @@ create table public.vinted_photo_background_templates (
   id bigint generated always as identity primary key,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   name text not null check (name = btrim(name) and char_length(name) between 1 and 80),
-  style text not null check (style in ('natural', 'beige', 'stone', 'marble', 'bedding', 'carpet', 'custom')),
+  style text not null check (style in ('natural', 'beige', 'stone', 'concrete', 'marble', 'bedding', 'carpet', 'custom')),
   pattern text not null default 'none' check (pattern ~ '^[a-z][a-z0-9-]{0,47}$'),
   description text not null default '' check (char_length(description) <= 240),
   created_at timestamptz not null default now(),
