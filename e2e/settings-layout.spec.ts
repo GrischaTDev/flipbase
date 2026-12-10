@@ -670,6 +670,15 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
           document.documentElement.classList.toggle('dark', value === 'dark');
           document.documentElement.setAttribute('data-theme', value);
         }, theme);
+        // Buttons blenden Farben 160 ms über; axe darf erst die Endfarben messen.
+        await page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((animation) => animation instanceof CSSTransition)
+              .map((animation) => animation.finished),
+          ),
+        );
         if (width > 390) {
           const tariffLink = page
             .locator('app-sidebar')
