@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-10 - Juna - Alle Artikelfotos als Standard für KI-Hintergründe
+
+Beim Öffnen des Fotostudios wählt „Anwenden auf“ alle Artikelfotos vor und zeigt
+den passenden Credit-Bedarf. Mehrere Artikelfotos können weiterhin den bereits
+bearbeiteten Titelhintergrund als Vorlage nutzen. Wenn nur ein Artikelfoto
+vorhanden ist, lässt sich direkt ein neuer Hintergrund erstellen.
+
 ## 2026-12-10 - Juna - Fotostudio-Umschalter und Betonboden
 
 Original, Vorschau und Vergleich stehen im Fotostudio in einer eingefassten
