@@ -20,7 +20,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openEditor() {
+function openEditor({ photoCount = 3, hasTitleReplacement = true } = {}) {
   vi.stubGlobal(
     'URL',
     class extends URL {
@@ -38,7 +38,10 @@ function openEditor() {
     ],
   });
   const fixture = TestBed.createComponent(RelistPhotoBackgroundEditorComponent);
-  const originals = [new Blob(['title']), new Blob(['detail-2']), new Blob(['detail-3'])];
+  const originals = [new Blob(['title']), new Blob(['detail-2']), new Blob(['detail-3'])].slice(
+    0,
+    photoCount,
+  );
   const titleReplacement = new Blob(['saved-title']);
   const loadTitle = vi.fn(async () => titleReplacement);
   const photos = originals.map((original, index) => ({
@@ -58,7 +61,7 @@ function openEditor() {
     'seriesPhotoKeys',
     photos.map(({ key }) => key),
   );
-  fixture.componentRef.setInput('hasTitleReplacement', true);
+  fixture.componentRef.setInput('hasTitleReplacement', hasTitleReplacement);
   fixture.componentRef.setInput('available', true);
   const accepted = vi.fn<(photos: readonly RelistBackgroundReplacement[]) => void>();
   fixture.componentInstance.seriesAccepted.subscribe(accepted);
@@ -101,6 +104,35 @@ it('ordnet den Fotoumfang von allen Artikelfotos bis zum Einzelfoto an', () => {
   ]);
 });
 
+it('wählt alle Artikelfotos beim Öffnen voraus und lädt sie erst beim Erstellen', async () => {
+  const { ui, click, generate, prepare, creditEstimate } = openEditor({
+    hasTitleReplacement: false,
+  });
+  expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Alle Artikelfotos');
+  expect(creditEstimate()).toBe('Bis zu 60 Credits · 3 Fotos');
+  expect(prepare).not.toHaveBeenCalled();
+  generate.mockResolvedValue(new Blob(['edited']));
+  await click('Hintergrund erstellen');
+  expect(prepare).toHaveBeenCalledExactlyOnceWith(['0', '1', '2']);
+  expect(generate).toHaveBeenCalledTimes(3);
+});
+
+it('erlaubt bei nur einem Artikelfoto einen neuen Hintergrund trotz vorhandener Bearbeitung', async () => {
+  const { ui, click, generate, prepare, creditEstimate } = openEditor({ photoCount: 1 });
+  expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Alle Artikelfotos');
+  expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
+  generate.mockResolvedValue(new Blob(['edited']));
+  await click('Hintergrund erstellen');
+  expect(prepare).toHaveBeenCalledExactlyOnceWith(['0']);
+});
+
+it('wählt bei fehlenden Artikelfotos das einzeln bearbeitbare Foto aus', () => {
+  const { ui, fixture } = openEditor();
+  fixture.componentRef.setInput('seriesPhotoKeys', []);
+  fixture.detectChanges();
+  expect(ui.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Dieses Foto');
+});
+
 it.each([
   ['stone', 'none', /Natursteinboden.*fugenlos/, /ohne Fliesen/],
   ['stone', 'tiles', /Natursteinboden/, /quadratische Steinfliesen mit feinen Fugen/],
@@ -110,6 +142,7 @@ it.each([
   async (style, pattern, surface, detail) => {
     const { click, fixture, generate } = openEditor();
     generate.mockResolvedValue(new Blob(['result']));
+    await click('Dieses Foto');
     fixture.componentInstance['selectStyle'](style);
     fixture.componentInstance['selectPattern'](pattern);
     fixture.detectChanges();
@@ -135,8 +168,6 @@ it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich di
   } = openEditor();
   const detail = new Blob(['edited-detail']);
   generate.mockRejectedValueOnce(new Error('Zuordnung unsicher.')).mockResolvedValueOnce(detail);
-  expect(creditEstimate()).toBe('Bis zu 20 Credits · 1 Foto');
-  await click('Alle Artikelfotos');
   expect(creditEstimate()).toBe('Bis zu 40 Credits · 2 Fotos');
   expect(ui.textContent).toContain('Vom Titelbild');
   expect(prepare).not.toHaveBeenCalled();
@@ -158,6 +189,7 @@ it('übernimmt bei einem Teilfehler auf ausdrücklichen Klick ausschließlich di
 
 it('behält eine vor dem Umfangwechsel eingegebene Beschreibung bei und erstellt dafür ein neues Titelbild', async () => {
   const { ui, click, fixture, originals, loadTitle, generate } = openEditor();
+  await click('Dieses Foto');
   fixture.componentInstance['selectStyle']('custom');
   fixture.detectChanges();
   const field = ui.querySelector('textarea')!;
@@ -179,6 +211,7 @@ it('verwendet die fertige Einzelvorschau als Serienreferenz und übernimmt sie z
   for (const preview of previews) generate.mockResolvedValueOnce(preview);
   fixture.detectChanges();
 
+  await click('Dieses Foto');
   await click('Hintergrund erstellen');
   expect(generate).toHaveBeenCalledOnce();
   expect(generate.mock.calls[0]![1]).toBe(originals[0]);
@@ -255,7 +288,8 @@ it('wiederholt auf Wunsch nur das gewählte fehlgeschlagene Detailfoto', async (
 });
 
 it('reserviert den Statusbereich und lädt das Original erst beim Erstellen', async () => {
-  const { ui, fixture, generate, prepare } = openEditor();
+  const { ui, click, fixture, generate, prepare } = openEditor();
+  await click('Dieses Foto');
   let finish!: (file: Blob) => void;
   generate.mockImplementationOnce((_workspace, _source, _description, _signal, onGenerating) => {
     onGenerating();

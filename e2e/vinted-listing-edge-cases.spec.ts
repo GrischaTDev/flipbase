@@ -3207,6 +3207,7 @@ for (const [width, theme] of [
       const apply = backgroundEditor.getByRole('button', { name: 'Hintergrund übernehmen' });
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(preview).toBeVisible();
+      await backgroundEditor.getByRole('button', { name: 'Dieses Foto', exact: true }).click();
       await expect(apply).toBeDisabled();
       const actionsGroup = backgroundEditor.getByRole('group', { name: 'Hintergrundaktionen' });
       await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 20 Credits · 1 Foto');
@@ -3676,9 +3677,10 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
     exact: true,
   });
   const thisPhoto = backgroundEditor.getByRole('button', { name: 'Dieses Foto', exact: true });
-  await expect(thisPhoto).toHaveAttribute('aria-pressed', 'true');
-  await expect(allPhotos).toHaveAttribute('aria-pressed', 'false');
+  await expect(thisPhoto).toHaveAttribute('aria-pressed', 'false');
+  await expect(allPhotos).toHaveAttribute('aria-pressed', 'true');
   const actionsGroup = backgroundEditor.getByRole('group', { name: 'Hintergrundaktionen' });
+  await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 60 Credits · 3 Fotos');
   const selectionMode = backgroundEditor.getByRole('button', {
     name: 'Fotos auswählen',
     exact: true,
