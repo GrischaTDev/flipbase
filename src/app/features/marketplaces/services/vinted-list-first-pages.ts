@@ -48,7 +48,7 @@ export function vintedAccountListVersion(
 export class VintedListFirstPages {
   private readonly pages = new Map<
     string,
-    { readonly freshness: string; readonly page: VintedAccountListPage }
+    { readonly freshness: string | null; readonly page: VintedAccountListPage }
   >();
   private readonly inFlight = new Map<
     string,
@@ -116,9 +116,11 @@ export class VintedListFirstPages {
     });
   }
 
-  forget(key: string): void {
+  invalidate(key: string): void {
     this.generation++;
-    this.pages.delete(key);
+    const cached = this.pages.get(key);
+    // Beim Neuabruf bleibt der letzte lesbare Stand auch für einen späteren Bereichswechsel erhalten.
+    if (cached) this.pages.set(key, { freshness: null, page: cached.page });
     for (const [requestKey, entry] of this.inFlight) {
       if (entry.key === key) this.inFlight.delete(requestKey);
     }

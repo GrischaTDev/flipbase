@@ -1,4 +1,8 @@
 -- Gemeinsamer Vinted-Lesebestand für Inserate, Gespräche, Verkäufe und Verlauf.
+-- Die SELECT-Policies von marketplace_connections, marketplace_account_entries und
+-- marketplace_reposted_account_entries prüfen nur marketplace_can_manage(workspace_id).
+-- Die Anfangsprüfung übernimmt dieselbe Grenze; alle Datenabfragen bleiben im geprüften
+-- Workspace. Security definer vermeidet die erneute Rechteprüfung je Nachrichtenzeile.
 create or replace function public.marketplace_read_vinted_list(
   p_workspace_id uuid,
   p_kind text,
@@ -13,7 +17,7 @@ create or replace function public.marketplace_read_vinted_list(
 returns jsonb
 language plpgsql
 stable
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
@@ -67,8 +71,11 @@ begin
     select e.* from public.marketplace_account_entries e
     where p_kind='provider_draft' and e.workspace_id=p_workspace_id and e.kind='publication'
       and e.body->>'publicationState'='draft'
-  ), entries as (
-    select e.*, case when p_kind='conversation'
+  ), entries as materialized (
+    -- Für den globalen Ungelesen-Zähler nur vorhandene Lesebestätigungen vergleichen.
+    -- Die Materialisierung verhindert doppelte Hashberechnungen für Zähler und Ausgabe.
+    select e.*, case when p_kind='conversation' and e.body->>'unread'='true'
+      and e.conversation_read_version is not null
       then public.marketplace_conversation_read_version(e.workspace_id,e.connection_id,e.id)
       end as read_version
     from visible e
@@ -85,7 +92,9 @@ begin
         coalesce(e.body->>'text',e.body->>'message',e.body->>'lastMessage'),e.body->>'itemTitle')),v_query)>0)
   ), categorized as (
     select e.*,
-      coalesce(e.body->>'unread'='true' and e.conversation_read_version is distinct from e.read_version, false) as unread,
+      coalesce(p_kind='conversation' and e.body->>'unread'='true'
+        and (e.conversation_read_version is null
+          or e.conversation_read_version is distinct from e.read_version), false) as unread,
       coalesce(strpos(coalesce(e.body->>'text',e.body->>'message',e.body->>'lastMessage'),'?')>0, false)
         and coalesce(e.body->>'messageType','') not in
           ('status_message','action_message','payment_message','offer_request_message','offer_message') as questions,
@@ -117,7 +126,9 @@ begin
   ), rendered as (
     select e.position, e.body || jsonb_build_object('id',e.id,'workspaceId',e.workspace_id,
       'connectionId',e.connection_id,'externalId',e.external_id)
-      || case when p_kind='conversation' then jsonb_build_object('readVersion',e.read_version,
+      -- Die vollständige Version brauchen zusätzlich nur die tatsächlich ausgegebenen Gespräche.
+      || case when p_kind='conversation' then jsonb_build_object('readVersion',coalesce(e.read_version,
+        public.marketplace_conversation_read_version(e.workspace_id,e.connection_id,e.id)),
         'unread',case when e.body->>'unread'='true' then to_jsonb(e.unread) else e.body->'unread' end)
         || coalesce((select jsonb_build_object('itemPrice',publication.body->'price','itemCurrency',publication.body->'currency')
           from public.marketplace_account_entries publication

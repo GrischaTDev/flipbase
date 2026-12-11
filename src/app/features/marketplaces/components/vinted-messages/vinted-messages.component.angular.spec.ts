@@ -12,7 +12,7 @@ import { ActionStatusIndicatorComponent } from '../../../../shared/components/ac
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
-import { MarketplaceApiService } from '../../services/marketplace-api.service';
+import { MarketplaceApiError, MarketplaceApiService } from '../../services/marketplace-api.service';
 import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
@@ -40,6 +40,7 @@ import { NumberInputComponent } from '../../../../shared/components/number-input
 import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { VintedMessagingStore } from '../../services/vinted-messaging.store';
+import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
@@ -119,6 +120,7 @@ let api: {
   listConnections: ReturnType<typeof vi.fn>;
   readSnapshot: ReturnType<typeof vi.fn>;
   readPage: ReturnType<typeof vi.fn>;
+  readVintedList: ReturnType<typeof vi.fn<MarketplaceApiService['readVintedList']>>;
   markConversationRead: ReturnType<typeof vi.fn>;
 };
 let store: MarketplaceAccountStore;
@@ -200,6 +202,7 @@ beforeEach(() => {
     listConnections: vi.fn().mockResolvedValue({ canManage: true, connections: accounts }),
     readSnapshot: vi.fn().mockImplementation(async (scope: AccountScope) => snapshot(scope)),
     readPage: vi.fn().mockImplementation(async (scope: AccountScope) => messages(scope)),
+    readVintedList: vi.fn().mockResolvedValue({ ...emptyPage, filterCounts: {} }),
     markConversationRead: vi.fn().mockResolvedValue(true),
   };
   local = {
@@ -1773,6 +1776,97 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     await settle(fixture);
     expect(fixture.nativeElement.textContent).toContain('nicht verfügbar');
     expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
+  });
+  it('erholt die Liste unter Alle Konten nach einem Gesprächsdirektlink ohne erneuten Klick', async () => {
+    const accountView = TestBed.inject(VintedAccountViewService);
+    const storageKey = `flipbase:vinted:all-accounts:${JSON.stringify(['user-a', accounts[0].workspaceId])}`;
+    const previousSelection = localStorage.getItem(storageKey);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      accountView.selectAccountView(true);
+      const target = {
+        ...snapshot(accounts[1]).conversations.items[0],
+        readVersion: 'a'.repeat(32),
+        detailCheckedAt: detailResult.observedAt,
+      };
+      const other = {
+        ...snapshot(accounts[0]).conversations.items[0],
+        title: 'Weiteres Gespräch von Konto A',
+      };
+      api.readSnapshot.mockImplementation(async (scope: AccountScope) => ({
+        ...snapshot(scope),
+        conversations: emptyPage,
+      }));
+      api.readPage.mockImplementation(async (scope: AccountScope) =>
+        messages(scope, [
+          {
+            id: 'offer-from-notification',
+            messageType: 'offer_request_message',
+            direction: 'inbound',
+            title: 'Preisvorschlag',
+            text: '23,39 €',
+            priceLabel: '23,39 €',
+            offerStatus: 'pending',
+          },
+        ]),
+      );
+      let listAttempts = 0;
+      api.readVintedList.mockImplementation(async (request) => {
+        if (request.connectionId === accounts[1].connectionId && request.entryId === target.id)
+          return { items: [target], total: 1, nextCursor: null, filterCounts: {} };
+        if (++listAttempts <= 2)
+          throw new MarketplaceApiError('request_failed', { code: 'PGRST003', status: 504 });
+        return { items: [target, other], total: 2, nextCursor: null, filterCounts: {} };
+      });
+      let finishRead!: (observedAt: string) => void;
+      vi.mocked(store.refreshCloudConversation).mockRestore();
+      browserApi.readConversation.mockImplementation(
+        () => new Promise<string>((resolve) => (finishRead = resolve)),
+      );
+      params.next(
+        convertToParamMap({
+          connectionId: accounts[1].connectionId,
+          conversationId: target.id,
+        }),
+      );
+      const fixture = await render();
+      await settle(fixture);
+      await settle(fixture);
+      expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
+      expect(store.selectedConversationId()).toBe(target.id);
+      expect(accountView.showAllAccounts()).toBe(true);
+      expect(fixture.nativeElement.querySelector('[role="log"]')?.textContent).toContain('23,39 €');
+      expect(fixture.componentInstance.visibleConversations()).toHaveLength(1);
+
+      finishRead(detailResult.observedAt);
+      await settle(fixture);
+      await settle(fixture);
+      expect(
+        fixture.nativeElement.querySelector('[data-conversation-sync]')?.textContent,
+      ).toContain('Synchronisiert');
+      expect(listAttempts).toBe(2);
+
+      // Nach dem vorübergehenden Lesefehler findet die Ansicht selbst zurück zur vollständigen Liste.
+      await vi.advanceTimersByTimeAsync(2_000);
+      await settle(fixture);
+      expect(fixture.componentInstance.accountList.error()).toBeNull();
+      expect(fixture.componentInstance.visibleConversations()).toHaveLength(2);
+      expect(fixture.nativeElement.textContent).toContain('Weiteres Gespräch von Konto A');
+      expect(fixture.nativeElement.textContent).not.toContain(
+        'Die Vinted-Daten konnten nicht geladen werden.',
+      );
+      expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
+      expect(store.selectedConversationId()).toBe(target.id);
+      expect(accountView.showAllAccounts()).toBe(true);
+      expect(
+        fixture.nativeElement.querySelector('[data-conversation-sync]')?.textContent,
+      ).toContain('Synchronisiert');
+    } finally {
+      TestBed.resetTestingModule();
+      if (previousSelection === null) localStorage.removeItem(storageKey);
+      else localStorage.setItem(storageKey, previousSelection);
+      vi.useRealTimers();
+    }
   });
   it('scrollt bei einem Direktlink die gewählte Zeile in der Gesprächsliste sichtbar', async () => {
     const scrolled: string[] = [];

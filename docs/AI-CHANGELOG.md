@@ -1,5 +1,85 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Gemeinsames Vinted-Postfach beschleunigen und geladene Gespräche erhalten
+
+Nach einem Angebots-Direktlink sowie beim normalen Einstieg oder Neuladen schlug
+die Liste unter „Alle Konten“ fehl, während das Einzelkonto und der geöffnete Chat
+bereits verfügbar waren. Der zusätzliche gemeinsame Abruf liest gespeicherte
+Flipbase-Daten; er braucht keinen neuen Vinted-Abgleich. Der ursprüngliche
+Produktionsfehlercode war nicht verfügbar. Der folgende Datenbankengpass ist
+lokal nachgewiesen, aber dem konkreten Produktionsereignis nicht rückwirkend
+als alleinige Ursache zugeordnet.
+
+Der bisherige gemeinsame RPC berechnete Gesprächsversionen vor der Seitengrenze
+für den gesamten Bestand, teilweise doppelt. Dabei wiederholten sich die gleichen
+Workspace-Rechteprüfungen für viele einzelne Nachrichtenzeilen. Bereits lokal
+gelesene Chats können bei Vinted weiter als ungelesen gemeldet bleiben, weil Flipbase
+beim Öffnen nur seine lokale Lesebestätigung aktualisiert. Dieser gewachsene
+Bestand gehört deshalb ausdrücklich zum geprüften Lastfall.
+
+`marketplace_read_vinted_list` prüft die Verwaltungsberechtigung weiterhin vor
+dem Datenzugriff und führt seine vollständig auf diesen Workspace begrenzte
+Abfrage jetzt als Security Definer aus. Diese Anfangsprüfung entspricht den
+aktuellen SELECT-Policies der drei gelesenen Tabellen. Die Tabellen-RLS, fachlichen
+View-Filter, Kontogrenzen, Ausführungsrechte und der leere Suchpfad bleiben bestehen.
+Versionen für den Ungelesenvergleich werden nur bei vorhandener Lesebestätigung
+berechnet und wiederverwendet; zusätzlich erhalten die höchstens 50 ausgegebenen
+Chats ihre vollständige Version. Cursor, Suche und globale Filteranzahlen bleiben
+inhaltlich gleich.
+
+Die gemeinsame Ansicht erhält beim Aktualisieren jetzt die letzte erfolgreiche
+Cache-Seite. Auch nach fehlgeschlagenem Abruf und erneutem Bereichswechsel bleibt
+sie sichtbar, während ein neuer Abruf läuft. Abmeldung, Nutzerwechsel und
+entzogene Berechtigung leeren den Cache weiterhin. Bekannte vorübergehende
+Verbindungs-, Pool- und Gatewayfehler werden höchstens zweimal mit Abstand
+wiederholt. SQL-Abbrüche mit Code `57014`, Rechtefehler, fehlende Funktionen und
+ungültige Antworten werden nicht automatisch wiederholt. Kontextwechsel,
+manueller Neuabruf und Zerstörung verwerfen ausstehende Wiederholungen.
+Servercode und HTTP-Status bleiben am API-Fehler erhalten; protokolliert werden
+nur Fehlerkennung, Listenart und Versuchszahl, keine Gesprächsinhalte oder Suche.
+
+Nachweise: 127 gezielte Frontendtests bestehen. Cache-Verlust, fehlende
+Wiederaufnahme und die ungeeignete Wiederholung eines SQL-Abbruchs wurden vor
+der jeweiligen Korrektur als fehlschlagende Regression nachgestellt. Der
+Nachrichten-Komponententest deckt den Angebots-Direktlink zum zweiten Konto,
+fertigen Chat und die zunächst fehlgeschlagene gemeinsame Liste ab.
+
+Auf isoliertem PostgreSQL 17.11 bestehen 46 Datenbankprüfungen einschließlich
+Suche, Folgeseite, Lesebestätigungen, globalem Ungelesenzähler sowie fremden
+Workspaces, einfachen Mitgliedern, anonymem Zugriff, Lizenzablauf und Archivierung.
+Der neue Lastfall mit 1.000 Chats und je zehn Eingängen überschreitet mit dem
+Original das Zwei-Sekunden-Limit; die Korrektur braucht rund 380 ms. Bei jeweils
+vollständig lokal bestätigtem Bestand sinkt der Median für 500 Chats von 4.438 auf
+193 ms und für 2.000 Chats von 17.028 auf 839 ms. Vollständige JSON-Antworten für
+erste und zweite Seite, Ungelesenfilter und Suche stimmen in drei verschiedenen
+500er-Beständen zwischen Original und Korrektur überein. Das sind synthetische
+lokale Messwerte, keine Produktionslaufzeiten.
+
+Die Datenbankfixture verwendet originale Marktplatztabellen, Indizes, Funktionen
+und Policies mit vereinfachtem Auth-Unterbau. Der Lizenzzweig stammt aus Schema
+355 und bildet die getesteten Zustände ohne Abo ab; der vollständige aktuelle
+Billing- und Migrationsstand bleibt Teil der Supabase-CI. Die neue Migration wurde
+aus echten PostgreSQL-Schemata mit migra erzeugt und ersetzt nur diesen RPC.
+Nach Anwendung ist der Schema- und Rechte-Diff leer; die über postgres-meta
+erzeugten Typen sind vor und nach der Änderung identisch.
+
+Unabhängige Frontend- und SQL-Sicherheitsprüfung ohne offenen Befund. Der aktuelle
+Hauptstand einschließlich Studio-Entfernung, mobilem Sperrfilter, Tarifnavigation
+(#858), Gegenangebot-Dialog (#862) und Fotostudio-Begrenzung (#863) wurde integriert;
+beim Zusammenführen wurden beide Änderungsprotokolle erhalten. Der abschließende
+lokale Vorabcheck mit Node 24 und npm 11.13.0 besteht: Migrationsumfang/-paket,
+Lockfiles, Format, Lint, Anwendungs-/Testtypen, Suite-Audit, 155 Skripttests,
+11 Orchestrierungsfälle, 25 Logiktests, 1.142 Angular-Tests und Produktionsbau.
+Im ersten Angular-Durchlauf brachen neun Testprozesse unerwartet ab, ohne einen
+fehlgeschlagenen Testfall. Die vollständige unveränderte Auswahl von 60 Dateien
+wurde daraufhin mit zwei parallelen Prozessen erfolgreich ausgeführt; bereits
+bestandene unveränderte Prüfungen wurden wiederverwendet. Der Bau meldet die
+bestehenden Hinweise zur Bundlegröße, CommonJS-Abhängigkeit und unveränderten
+Vorlagen. Die tatsächliche neue Migrationsdatei wurde zusätzlich
+gegen den Originalstand angewendet und ergibt denselben leeren Schema-/Rechte-Diff;
+eine anschließende Entfernung der Leerzeile am Dateiende lässt alle SQL-Statements
+unverändert. GitHub-/Browsernachweise, PR und Veröffentlichung stehen noch aus.
+
 ## 2026-12-11 - Juna - Tarif-PR mit dem abgeschlossenen Serverumbau zusammenführen
 
 Nach erneuter Freigabe den aktuellen master einschließlich #859, #860, #862

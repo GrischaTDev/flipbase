@@ -57,6 +57,24 @@ beforeEach(() => {
   api = TestBed.inject(MarketplaceApiService);
 });
 describe('Marktplatz-API', () => {
+  it.each([
+    { databaseCode: '57014', status: 500, code: 'request_failed' },
+    { databaseCode: 'PGRST003', status: 504, code: 'request_failed' },
+    { databaseCode: '', status: 0, code: 'request_failed' },
+    { databaseCode: '42501', status: 403, code: 'forbidden' },
+    { databaseCode: 'PGRST202', status: 404, code: 'unavailable' },
+  ])(
+    'behält beim Listenfehler $databaseCode den Servercode und HTTP-Status für die Wiederholung',
+    async ({ databaseCode, status, code }) => {
+      rpc.mockResolvedValueOnce({ data: null, error: { code: databaseCode }, status });
+
+      await expect(
+        api.readVintedList({ workspaceId: scope.workspaceId, kind: 'conversation' }),
+      ).rejects.toMatchObject({ code, response: { code: databaseCode, status } });
+      expect(rpc).toHaveBeenCalledOnce();
+    },
+  );
+
   it('liest ein bestätigtes Inserat mit der Vinted-ID aus seiner eigenen Tabellenzeile', async () => {
     const photo = 'https://images1.vinted.net/t/photo/f800/12345678.jpeg';
     const id = 'publication';

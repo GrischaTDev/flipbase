@@ -43,13 +43,17 @@ import {
 interface RpcResult {
   data: unknown;
   error: { code?: string } | null;
+  status?: number;
 }
 export interface VintedConversationItemTarget {
   readonly kind: 'publication' | 'sale';
   readonly id: string;
 }
 export class MarketplaceApiError extends Error {
-  constructor(readonly code: 'forbidden' | 'unavailable' | 'request_failed' | 'account_limit') {
+  constructor(
+    readonly code: 'forbidden' | 'unavailable' | 'request_failed' | 'account_limit',
+    readonly response?: { readonly code?: string; readonly status?: number },
+  ) {
     super(
       code === 'account_limit'
         ? 'Du kannst höchstens zehn Vinted-Konten pro Workspace hinzufügen.'
@@ -72,6 +76,7 @@ function dataOf(result: RpcResult): unknown {
           : code === 'PGRST202' || code === '42883'
             ? 'unavailable'
             : 'request_failed',
+      { code, status: result.status },
     );
   }
   return result.data;
