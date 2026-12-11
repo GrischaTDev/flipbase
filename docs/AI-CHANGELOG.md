@@ -1,5 +1,45 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Tariftexte, Credit-Header und Sniper-Vorschau präzisiert
+
+Zusätzliche Cloud-Konten werden auf allen Tarifkarten ausdrücklich mit ihrem
+monatlichen Preis angezeigt. Die drei Credit-Pakete verwenden dieselben blauen,
+grünen und violetten Kopfbereiche wie Standard, Pro und Ultra. Ihre bisher fest
+pausierten Animationen laufen jetzt und folgen der gemeinsamen Bewegungseinstellung.
+
+Das Sniper-Einzelabo bekommt einen eigenen petrolfarbenen Kopf mit endloser
+Radaranimation. Beide Angebotsbereiche bieten Pause und Fortsetzen und beachten
+reduzierte Bewegung. Preis und Leistungen sind als fertige Produktbeschreibung
+formuliert; nur die deaktivierte Buchungsaktion nennt „Bald einzeln buchbar“.
+Der bereits enthaltene Feed in Beta, Pro und Ultra bleibt genannt.
+
+„Dein Vinted Feed“ zeigt gekennzeichnete Beispieldaten als kompakte Artikelkacheln
+mit dem Raster, Bildformat, Preis, Eigenschaftsbadges und Aktionen des aktuellen
+Feeds. Die Vorschau verwendet vorhandene Shared Components und startet keine
+echten Feed- oder Favoritenabfragen. Der vorhandene Browserfall wird auf Farben,
+Bewegung, Produkttexte und Kachelanordnung angepasst.
+
+Geprüft: `npm run preflight:plan` und `npm run preflight` mit Node 24 und npm
+11.13.0 erfolgreich, einschließlich Format, Lint, Typen, Suite-Audit, 155
+Skriptverträgen, 11 Orchestrierungsfällen, 4 Logiktests, 16 Angular-Tests und
+Produktionsbau. Fünf gezielte Browserfälle am ruhenden Produktionsbau bestehen:
+Tarifvergleich bei 390 und 1280 px, Credit-Kauf mit simulierter Zahlung sowie
+Credit-/Sniper-Darstellung in 1280 px hell und 390 px dunkel. Die Fälle prüfen
+auch AXE, laufende Animationen, Pause/Fortsetzen und reduzierte Bewegung. Die
+Aufnahmen wurden zusätzlich visuell kontrolliert.
+
+Lokal lief Chromium 158.0.8127.0; die gesperrte Playwright-Version sieht
+158.0.8127.18 vor. Der Bau meldet Warnungen in unveränderten Einkaufs- und
+Marktplatzdateien sowie zum initialen Bundlebudget und zur CommonJS-Abhängigkeit
+pako. Die zusätzlichen GitHub-Pflichtprüfungen stehen vor PR und Merge noch aus.
+
+Der anschließend gemergte Postfach-Fix #864 wurde aus dem aktuellen Hauptzweig
+übernommen. Nur das Änderungsprotokoll hatte einen Konflikt; beide Einträge bleiben
+erhalten. Die Tarifdateien und ihre Tests sind dabei unverändert geblieben.
+Am zusammengeführten Stand sind Typprüfung, Produktionsbau und dieselben fünf
+Browserfälle erneut erfolgreich. Der aktualisierte Prüfplan hat denselben
+Auswahlnachweis; bestandene Prüfungen unveränderter Teile werden weiterverwendet.
+
 ## 2026-12-11 - Juna - Gemeinsames Vinted-Postfach beschleunigen und geladene Gespräche erhalten
 
 Nach einem Angebots-Direktlink sowie beim normalen Einstieg oder Neuladen schlug

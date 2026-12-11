@@ -33,6 +33,14 @@
   --stroke: #8d77b7;
   --stroke-dark: #c9b9e8;
 }
+:host([data-tone='sniper']) {
+  --acc: #39afbf;
+  --ink: #125360;
+  --stroke: #3895a7;
+  --stroke-dark: #97dce6;
+  --dark-band-start: 18%;
+  --dark-band-end: 40%;
+}
 :host {
   --band-start: color-mix(in srgb, var(--acc) 7%, var(--fb-bg-surface));
   --band-end: color-mix(in srgb, var(--acc) 22%, var(--fb-bg-surface));
