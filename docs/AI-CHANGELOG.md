@@ -1,5 +1,19 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Liegengebliebene Zweige geprüft und aufgeräumt
+
+Alle Zweige und Arbeitsordner ohne Stand im master gegen gemergte PRs, Commits
+und vorhandene Funktionen geprüft. Überholt waren unter anderem persönliche
+Vinted-Feeds (#726), Vinted-Verkaufsentwürfe (#695, #733), der
+Veröffentlichen-Fix mit Accessoire-Migration (#767), das Konto-Flackern (#844)
+und die KI-Guthaben je Abo-Monat (#852). Diese Stände sowie Preisdialog-Haken
+und Einkaufspreis in der Verkaufsauswahl wurden auf Wunsch verworfen. Vor dem
+Löschen wurden alle Zweigstände und nicht committeten Änderungen außerhalb des
+Repositorys gesichert. Gemergte lokale und entfernte Aufgabenzweige wurden
+entfernt. Offen bleiben Rechtstexte, Artikelbilder in Glocken-Meldungen,
+Kleinanzeigen-Arbeitstab, eBay-GraphQL-Abgleich und der Veröffentlichungsstatus
+im Kleiderschrank.
+
 ## 2026-12-11 - Juna - Kleiderschrankfilter gleichmäßig verteilen
 
 Der gelbe Rand bei „Alle Konten“ und beim Änderungszeitraum liegt jetzt innen
@@ -302,6 +316,15 @@ ausgewählten Fotos. So kann das Tragebild auch entstehen, wenn sich das Foto
 nach einem Hintergrundtausch nicht erneut abrufen lässt. Beim automatischen
 Hintergrundtausch bleiben erkannte schmale Öffnungen beim Glätten der Kanten
 und Retuschieren des neuen Hintergrunds frei.
+
+## 2026-12-09 - Juna - Leisere Tarifkarten im Stil des KI-Bands
+
+Die Köpfe der Tarifkarten verwenden statt kräftiger Pastellflächen mit dunkler
+Schrift nur noch einen angehauchten Verlauf der Tariffarbe mit Ringen,
+Punktraster und weniger Funkeln. Der Tarifname steht in normaler Schriftfarbe,
+Kacheln und Kartenrand sind gedämpft getönt. Im Dunkelmodus bleibt die
+Beta-Fläche fast neutral, weil Gelb dort zu Oliv mischt; die Beta-Kachel bleibt
+im Logo-Gelb. Der gelbe Leuchtrand und der Ultra-Lichtschimmer entfallen.
 
 ## 2026-12-09 - Juna - Wiederholten Checkout nach Statusabfragen absichern
 

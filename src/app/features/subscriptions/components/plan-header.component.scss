@@ -1,50 +1,83 @@
+// Leises Band im Stil der KI-Werkzeuge: nur angehauchte Tariffarbe, Titel in
+// normaler Schriftfarbe. Je Tarif: Akzent, Ringfarbe und Kachel-Schrift.
 :host {
-  --band: #e9f2ff;
-  --band2: #daebff;
+  --acc: #77a9e8;
   --ink: #24416b;
   --stroke: #6687bc;
-  --motif: #a9c8f1;
-  --tile: #cee2ff;
-  --edge: #98b9ec;
+  --stroke-dark: #a9c8f1;
+  --dark-band-start: 13%;
+  --dark-band-end: 32%;
+  --dark-tile-middle: 26%;
+  --dark-tile-rear: 16%;
 }
+// Gelb mischt sich auf Dunkelgrau zu Oliv: dort kaum Gelb in der Fläche.
 :host([data-tier='beta']) {
-  --band: #fff3a7;
-  --band2: #ffea71;
+  --acc: #fcc601;
   --ink: #202431;
-  --stroke: #444758;
-  --motif: #fff6bc;
-  --tile: #fcc601;
-  --edge: #efc910;
+  --stroke: #b08a00;
+  --stroke-dark: #ffe77e;
+  --dark-band-start: 5%;
+  --dark-band-end: 16%;
+  --dark-tile-middle: 22%;
+  --dark-tile-rear: 12%;
 }
 :host([data-tier='pro']) {
-  --band: #daf3ec;
-  --band2: #c3e9dd;
+  --acc: #4cad95;
   --ink: #174b41;
   --stroke: #539b87;
-  --motif: #9ccebd;
-  --tile: #b5e1d3;
-  --edge: #82b8a4;
+  --stroke-dark: #9ccebd;
 }
 :host([data-tier='ultra']) {
-  --band: #eee9fc;
-  --band2: #e1d9fa;
+  --acc: #a18ad8;
   --ink: #493b73;
   --stroke: #8d77b7;
-  --motif: #c9b9e8;
-  --tile: #d8caf2;
-  --edge: #b29bd4;
+  --stroke-dark: #c9b9e8;
+}
+:host {
+  --band-start: color-mix(in srgb, var(--acc) 7%, var(--fb-bg-surface));
+  --band-end: color-mix(in srgb, var(--acc) 22%, var(--fb-bg-surface));
+  --ring-opacity: 0.22;
+  --grain-opacity: 0.19;
+  --tile-front: color-mix(in srgb, var(--acc) 40%, var(--fb-bg-surface));
+  --tile-middle: color-mix(in srgb, var(--acc) 22%, var(--fb-bg-surface));
+  --tile-rear: color-mix(in srgb, var(--acc) 14%, var(--fb-bg-surface));
+  --tile-edge: color-mix(in srgb, var(--acc) 50%, var(--fb-bg-surface));
+  --tile-ink: var(--ink);
+}
+:host-context(.dark) {
+  --band-start: color-mix(in srgb, var(--acc) var(--dark-band-start), var(--fb-bg-surface));
+  --band-end: color-mix(in srgb, var(--acc) var(--dark-band-end), var(--fb-bg-surface));
+  --stroke: var(--stroke-dark);
+  --ring-opacity: 0.28;
+  --grain-opacity: 0.14;
+  --tile-front: color-mix(in srgb, var(--acc) 45%, var(--fb-bg-surface));
+  --tile-middle: color-mix(in srgb, var(--acc) var(--dark-tile-middle), var(--fb-bg-surface));
+  --tile-rear: color-mix(in srgb, var(--acc) var(--dark-tile-rear), var(--fb-bg-surface));
+  --tile-ink: var(--fb-text-primary);
+}
+// Beta behält als buchbarer Tarif die Kachel im klaren Logo-Gelb.
+:host([data-tier='beta']) {
+  --tile-front: #fcc601;
+  --tile-edge: #efc910;
+  --tile-ink: #202431;
 }
 :host {
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  background: linear-gradient(112deg, var(--band) 0%, var(--band) 38%, var(--band2) 100%);
+  background: linear-gradient(
+    112deg,
+    var(--band-start) 0%,
+    var(--band-start) 38%,
+    var(--band-end) 100%
+  );
+  border-bottom: 1px solid color-mix(in srgb, var(--acc) 18%, var(--fb-border-subtle));
   height: 67px;
   display: flex;
   align-items: center;
   padding: 0 19px;
   flex-shrink: 0;
-  color: var(--ink);
+  color: var(--fb-text-primary);
 }
 :host h2 {
   position: relative;
@@ -66,7 +99,7 @@
   position: absolute;
   border: 1px solid var(--stroke);
   border-radius: 42%;
-  opacity: 0.22;
+  opacity: var(--ring-opacity);
   transform: rotate(-30deg);
   right: -45px;
   top: -30px;
@@ -90,7 +123,7 @@
   inset: 0;
   background-image: radial-gradient(var(--stroke) 0.65px, transparent 1px);
   background-size: 8px 8px;
-  opacity: 0.19;
+  opacity: var(--grain-opacity);
   mask-image: linear-gradient(90deg, transparent 0%, #000 85%);
 }
 .tileback,
@@ -102,18 +135,18 @@
   top: 12px;
   width: 43px;
   height: 43px;
-  background: var(--tile);
-  border: 1px solid var(--edge);
+  background: var(--tile-front);
+  border: 1px solid var(--tile-edge);
   border-radius: 10px;
   box-shadow: 1px 3px 4px #2223330b;
 }
 .tileback.rear {
   transform: translate(8px, 2px) rotate(14deg);
-  background: var(--motif);
+  background: var(--tile-rear);
 }
 .tileback.middle {
   transform: translate(3px, 3px) rotate(-1deg);
-  background: var(--band2);
+  background: var(--tile-middle);
 }
 .tilefront {
   transform: rotate(-12deg);
@@ -121,7 +154,7 @@
 .tilefront svg {
   width: 24px;
   height: 24px;
-  color: var(--ink);
+  color: var(--tile-ink);
   stroke-width: 1.75;
 }
 :host([data-tier='pro']) .tilefront {
