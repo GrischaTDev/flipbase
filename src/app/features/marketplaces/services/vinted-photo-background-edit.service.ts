@@ -56,7 +56,10 @@ const ERROR_MESSAGES = new Map([
   ['not_configured', 'Die OpenAI-Bildbearbeitung ist serverseitig noch nicht eingerichtet.'],
   ['mask_busy', 'Ein anderer Hintergrund wird gerade erstellt. Versuche es gleich erneut.'],
   ['credit_limit', 'Deine KI-Credits für diesen Monat sind aufgebraucht.'],
-  ['mask_limit', 'Das Limit für KI-Hintergründe ist vorübergehend erreicht.'],
+  [
+    'mask_limit',
+    'Für diesen Arbeitsbereich ist das technische Limit für KI-Hintergründe erreicht. Deine Credits sind davon unabhängig. Versuche es später erneut.',
+  ],
   ['forbidden', 'Du hast keine Berechtigung, Fotos in diesem Arbeitsbereich zu bearbeiten.'],
   ['invalid_image', 'Das Foto oder die Markierung konnte nicht verarbeitet werden.'],
   ['foreground_uncertain', 'Der Artikel konnte nicht eindeutig erkannt werden.'],

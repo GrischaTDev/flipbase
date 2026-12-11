@@ -67,46 +67,25 @@ begin
     raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
   end if;
   if p_input_hash is null or p_input_hash !~ '^[a-f0-9]{64}$'
-    or p_provider is null or p_provider not in ('fal', 'replicate', 'openai')
+    or p_provider is distinct from 'openai'
     or p_model is null or length(btrim(p_model)) not between 1 and 120 then
     raise exception 'Ungueltige Maskendaten.' using errcode = '22023';
   end if;
-  if p_provider = 'openai' then
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_workspace_id::text, 460));
-  else
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_user_id::text, 459));
-  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_workspace_id::text, 460));
   select * into v_mask from public.vinted_photo_background_masks m
     where m.workspace_id = p_workspace_id and m.input_hash = p_input_hash and m.status = 'completed'
-      and ((p_provider <> 'openai' and m.provider <> 'openai')
-        or (m.provider = 'openai' and p_provider = 'openai' and m.model = btrim(p_model)))
+      and m.provider = 'openai' and m.model = btrim(p_model)
       and m.storage_path is not null
       and exists (select 1 from storage.objects o where o.bucket_id = 'marketplace-listing-masks' and o.name = m.storage_path)
     order by m.created_at desc limit 1;
   if found then
     return jsonb_build_object('id', v_mask.id, 'storagePath', v_mask.storage_path, 'cached', true);
   end if;
-  if p_provider = 'openai' then
-    if exists (select 1 from public.vinted_photo_background_masks where workspace_id = p_workspace_id and provider = 'openai' and status = 'pending' and created_at > now() - interval '3 minutes') then
-      return jsonb_build_object('error', 'mask_busy');
-    end if;
-    if (select count(*) from public.vinted_photo_background_masks where workspace_id = p_workspace_id and provider = 'openai' and created_at > now() - interval '1 hour') >= 24
-      or (select count(*) from public.vinted_photo_background_masks where workspace_id = p_workspace_id and provider = 'openai' and created_at > now() - interval '1 day') >= 48 then
-      return jsonb_build_object('error', 'mask_limit');
-    end if;
-    update public.vinted_photo_background_masks set status = 'unknown', error_code = 'interrupted', finished_at = now()
-      where workspace_id = p_workspace_id and provider = 'openai' and status = 'pending';
-  else
-    if exists (select 1 from public.vinted_photo_background_masks where user_id = p_user_id and provider <> 'openai' and status = 'pending' and created_at > now() - interval '2 minutes') then
-      return jsonb_build_object('error', 'mask_busy');
-    end if;
-    if (select count(*) from public.vinted_photo_background_masks where user_id = p_user_id and provider <> 'openai' and created_at > now() - interval '1 hour') >= 60
-      or (select count(*) from public.vinted_photo_background_masks where user_id = p_user_id and provider <> 'openai' and created_at > now() - interval '1 day') >= 300 then
-      return jsonb_build_object('error', 'mask_limit');
-    end if;
-    update public.vinted_photo_background_masks set status = 'unknown', error_code = 'interrupted', finished_at = now()
-      where user_id = p_user_id and provider <> 'openai' and status = 'pending';
+  if exists (select 1 from public.vinted_photo_background_masks where workspace_id = p_workspace_id and provider = 'openai' and status = 'pending' and created_at > now() - interval '3 minutes') then
+    return jsonb_build_object('error', 'mask_busy');
   end if;
+  update public.vinted_photo_background_masks set status = 'unknown', error_code = 'interrupted', finished_at = now()
+    where workspace_id = p_workspace_id and provider = 'openai' and status = 'pending';
   v_id := gen_random_uuid();
   v_path := p_workspace_id::text || '/' || v_id::text || '.png';
   insert into public.vinted_photo_background_masks(id, workspace_id, user_id, input_hash, provider, model, storage_path)

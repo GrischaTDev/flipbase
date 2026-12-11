@@ -445,8 +445,9 @@ zusammengehören:
    antworten. Damit ist die Funktion erreichbar, ohne einen kostenpflichtigen
    Auftrag anzulegen. Der Relist-Editor fordert für ein unmarkiertes Foto zuerst
    den transparenten Freisteller über `extract-foreground` und dann die Szene über
-   `generate-background` an. Jeder neue OpenAI-Aufruf zählt für das bestehende
-   Arbeitsbereichskontingent. Der Freisteller kann für denselben Bildeingang bei
+   `generate-background` an. Neue OpenAI-Aufträge nutzen die vorhandene
+   Credit-Prüfung, ohne zusätzliches Stunden- oder Tageskontingent. Der
+   Freisteller kann für denselben Bildeingang bei
    einem anderen Hintergrund aus dem privaten Cache wiederverwendet werden.
    Manuelle Markierungen verwenden weiterhin `replace-background`.
    Der Browser lädt OpenCV bei Bedarf aus `/photo-processing/` der eigenen App.
@@ -460,11 +461,11 @@ zusammengehören:
    Kong-Konfiguration den `read_timeout` des Dienstes `functions-v1` prüfen.
    Die aktuelle Supabase-Vorlage verwendet 160 Sekunden.
 
-   Die separate Funktion „Untergrund beruhigen“ nutzt `FAL_KEY` (`fal-ai/birefnet`) oder
-   `REPLICATE_API_TOKEN` in `/opt/supabase/.env`. Die Datei
-   `deploy/docker-compose.vinted-photo-mask.yml` reicht diese Variante in
-   `COMPOSE_FILE` an den Funktionsdienst durch. Masken und generierte
-   Hintergrundvorschauen liegen im privaten Bucket `marketplace-listing-masks`.
+   Die frühere Funktion „Untergrund glätten“ nimmt keine neuen Aufträge mehr an.
+   Bereits gespeicherte Masken und generierte Hintergrundvorschauen bleiben im
+   privaten Bucket `marketplace-listing-masks`. Der Bilddienst benötigt für
+   neue, creditbasierte Hintergründe nur die OpenAI-Anbindung, nicht FAL
+   oder Replicate.
 
    **Mehrfoto-Suche:** Die App-Version ab 25.09.2026 sendet zusätzlich zur alten
    `imageDataUrl` eine Liste `additionalImageDataUrls`. Die alte Serverfunktion verwendet

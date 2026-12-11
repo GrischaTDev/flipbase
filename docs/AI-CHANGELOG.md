@@ -13,6 +13,23 @@ Preisgrenzen, Centprüfung, Kontobindung und Absicherung gegen doppelte Anfragen
 bleiben bestehen. Der vorhandene Browserfall prüft die kompakte Darstellung,
 Feldfehler, Abbrechen mit Rückfokus und den Versandstatus mit gemockten Antworten.
 
+## 2026-12-11 - Juna - KI-Fotostudio nach Credits statt Stundenlimit begrenzen
+
+Neue OpenAI-Hintergrundbearbeitungen sind nicht mehr zusätzlich auf 24
+Anfragen pro Stunde oder 48 in 24 Stunden begrenzt. Es gilt die vorhandene
+Credit-Prüfung vor dem Anbieteraufruf. Cache-Treffer, Originalfotos, Sperren
+für laufende Aufträge und Anbieterlimits bleiben unverändert.
+
+Untergrund glätten entfällt in „Optik & Zuschnitt“ und kann auch von
+älteren Clients nicht mehr neu beauftragt werden. Zuschnitt, Drehung
+und weitere Regler bleiben. Vorhandene Masken bleiben in Vorschau und
+Relist nutzbar; Originale und gespeicherte Dateien werden nicht verändert.
+
+Fehlermeldungen stehen mit Abstand unter den Aktionen innerhalb der Karte.
+Der 390-Pixel-Browsertest prüft den Warnkasten und die Wiederholung im
+Fotostudio. Die Datenbanktests decken beide früheren Grenzen, die Sperre
+für laufende Aufträge und die Wiederverwendung einer fertigen Bearbeitung ab.
+
 ## 2026-12-11 - Juna - Supabase Studio und Authelia entfernt
 
 Die grafische Supabase-Verwaltung wurde nie genutzt. Die Datenbank wird über

@@ -17,13 +17,11 @@ import type { ListingImageDraft } from '../../../../shared/components/listing-im
 import {
   isNeutralVintedListingPhotoOptions,
   type VintedListingPhotoAdjustment,
-  type VintedListingPhotoBackgroundCalm,
   type VintedListingPhotoBorder,
   type VintedListingPhotoFilter,
   type VintedListingPhotoOptions,
 } from '../../models/vinted-listing-photo-options';
 import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
-import type { ForegroundPhotoMask } from '../../services/vinted-photo-background-mask.service';
 import { RelistPhotoBackgroundEditorComponent } from '../relist-photo-background-editor/relist-photo-background-editor.component';
 import { VintedListingPhotoPreviewComponent } from '../vinted-listing-editor/vinted-listing-photo-preview.component';
 import { VintedPhotoOrderComponent, type VintedPhotoMove } from './vinted-photo-order.component';
@@ -65,22 +63,17 @@ export class VintedPhotoStudioComponent {
   readonly readOriginalPhoto = input<(photo: ListingImageDraft) => Promise<Blob>>();
   readonly workspaceId = input<string | null>(null);
   readonly photoOptions = input.required<VintedListingPhotoOptions>();
-  readonly loadedBackgroundMasks = input<Readonly<Record<string, ForegroundPhotoMask>>>({});
   readonly photoEditTarget = input<'all' | 'current'>('all');
   readonly photoSize = input<number | null>(null);
   readonly photoFilter = input<VintedListingPhotoFilter>('none');
   readonly photoBorder = input<VintedListingPhotoBorder>('none');
   readonly activePhotoAdjustment = input.required<VintedListingPhotoAdjustment>();
-  readonly activePhotoBackgroundCalm = input<VintedListingPhotoBackgroundCalm | null>(null);
   readonly activePhotoBackgroundReplacement = input<string | undefined>(undefined);
   readonly hasPhotosWithoutBackgroundReplacement = input(true);
-  readonly hasUnmaskedPhotos = input(false);
   readonly canAdjustSelectedPhoto = input(false);
   readonly canAdjustPhotoTarget = input(false);
   readonly canResetPhotoEdits = input(false);
   readonly busy = input(false);
-  readonly calmingBackground = input(false);
-  readonly backgroundCalmError = input<string | null>(null);
   readonly loadingCropPhoto = input(false);
   readonly cropEditorOpen = input(false);
   readonly cropError = input<string | null>(null);
@@ -109,11 +102,6 @@ export class VintedPhotoStudioComponent {
   readonly flipX = output<void>();
   readonly cropRequested = output<void>();
   readonly backgroundReplacementRemoved = output<void>();
-  readonly backgroundCalmRequested = output<boolean>();
-  readonly backgroundCalmSliderChange = output<string>();
-  readonly backgroundCalmWheel = output<WheelEvent>();
-  readonly backgroundCalmSliderReset = output<void>();
-  readonly backgroundCalmRemoved = output<void>();
   readonly photoAdded = output<File>();
 
   protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => {
