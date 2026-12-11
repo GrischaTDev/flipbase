@@ -65,8 +65,31 @@
       (clicked)="setViewMode('list')"
     />
   </div>
+  <!-- Auf Handys steht der Sperrfilter neben der Ansicht, damit Text und Anzahl Platz haben. -->
+  @if (accountList.showAllAccounts() && hasBannedAccount()) {
+    <div header-inline-actions class="md:hidden">
+      <ng-container [ngTemplateOutlet]="bannedAccountsFilter" />
+    </div>
+  }
 </app-page-header>
-<!-- Alle Konten teilt auf Handys die Breite; die Einzelkonto-Werkzeuge bleiben scrollbar. -->
+<ng-template #bannedAccountsFilter>
+  <app-button
+    size="slim"
+    tone="critical"
+    [icon]="bannedIcon"
+    [ariaPressed]="showBannedAccounts()"
+    [title]="showBannedAccounts() ? 'Gesperrte Konten ausblenden' : 'Gesperrte Konten einblenden'"
+    ariaLabel="Gesperrte Konten anzeigen"
+    (clicked)="showBannedAccounts.set(!showBannedAccounts())"
+  >
+    Gesperrte
+    <span
+      class="min-w-[18px] rounded-full bg-fb-surface px-1.5 text-center text-[11px] leading-[18px] text-fb-text-secondary tabular-nums"
+      >{{ bannedAccountCount() }}</span
+    >
+  </app-button>
+</ng-template>
+<!-- Konto und Zeitraum teilen auf Handys die Breite; die Einzelkonto-Werkzeuge bleiben scrollbar. -->
 <div
   data-wardrobe-filters
   role="group"
@@ -93,22 +116,9 @@
     (valueChange)="statistics.selectPeriod($event)"
   />
   @if (accountList.showAllAccounts() && hasBannedAccount()) {
-    <app-button
-      class="shrink-0 max-md:[&>button]:w-full max-[374px]:[&>button]:px-1 max-[374px]:[&>button>svg]:hidden"
-      size="slim"
-      tone="critical"
-      [icon]="bannedIcon"
-      [ariaPressed]="showBannedAccounts()"
-      [title]="showBannedAccounts() ? 'Gesperrte Konten ausblenden' : 'Gesperrte Konten einblenden'"
-      ariaLabel="Gesperrte Konten anzeigen"
-      (clicked)="showBannedAccounts.set(!showBannedAccounts())"
-    >
-      Gesperrte
-      <span
-        class="min-w-[18px] rounded-full bg-fb-surface px-1.5 text-center text-[11px] leading-[18px] text-fb-text-secondary tabular-nums"
-        >{{ bannedAccountCount() }}</span
-      >
-    </app-button>
+    <div class="shrink-0 max-md:hidden">
+      <ng-container [ngTemplateOutlet]="bannedAccountsFilter" />
+    </div>
   }
 </div>
 @if (accountList.error(); as error) {
