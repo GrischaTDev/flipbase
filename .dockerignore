@@ -73,10 +73,15 @@ supabase/functions/_shared/*
 # Das private Releasepaket enthaelt nur die expliziten Functionquellen, keine Tests.
 !supabase/functions/_shared/limited-request-body.ts
 !supabase/functions/_shared/beta-email-delivery.ts
+!supabase/functions/_shared/listing-ai-credits.ts
 !supabase/functions/cloud-billing/
 supabase/functions/cloud-billing/*
 !supabase/functions/cloud-billing/index.ts
 !supabase/functions/cloud-billing/account-subscription.ts
+!supabase/functions/cloud-billing/account-subscription-plans.ts
+!supabase/functions/cloud-billing/account-subscription-change.ts
+!supabase/functions/cloud-billing/account-subscription-pilot.ts
+!supabase/functions/cloud-billing/credit-purchase.ts
 !supabase/functions/cloud-billing/public-cancellation.ts
 !supabase/functions/cloud-billing/stripe-subscription.ts
 

@@ -62,6 +62,7 @@ export class VintedPhotoStudioComponent {
   readonly selectedPhoto = input<ListingImageDraft | null>(null);
   readonly selectedPhotoIndex = input(0);
   readonly photoScope = input<VintedListingPhotoScope | null>(null);
+  readonly readOriginalPhoto = input<(photo: ListingImageDraft) => Promise<Blob>>();
   readonly workspaceId = input<string | null>(null);
   readonly photoOptions = input.required<VintedListingPhotoOptions>();
   readonly loadedBackgroundMasks = input<Readonly<Record<string, ForegroundPhotoMask>>>({});
@@ -84,6 +85,7 @@ export class VintedPhotoStudioComponent {
   readonly cropEditorOpen = input(false);
   readonly cropError = input<string | null>(null);
   readonly previewOverrides = input<Readonly<Record<string, string>>>({});
+  readonly libraryOnly = input(false);
   readonly initialTab = input<VintedPhotoStudioTab>('background');
 
   readonly closed = output<void>();
@@ -114,7 +116,10 @@ export class VintedPhotoStudioComponent {
   readonly backgroundCalmRemoved = output<void>();
   readonly photoAdded = output<File>();
 
-  protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => this.initialTab());
+  protected readonly activeTab = linkedSignal<VintedPhotoStudioTab>(() => {
+    const initial = this.initialTab();
+    return this.libraryOnly() && initial === 'adjust' ? 'background' : initial;
+  });
   protected readonly backgroundEditor = contentChild(RelistPhotoBackgroundEditorComponent);
   private readonly tryonEditor = viewChild(VintedPhotoStudioTryonComponent);
   protected readonly backgroundBusy = computed(() => this.backgroundEditor()?.busy() ?? false);
@@ -126,11 +131,15 @@ export class VintedPhotoStudioComponent {
   protected readonly workspaceLocked = computed(
     () => this.busy() || this.backgroundBusy() || this.loadingCropPhoto() || this.cropEditorOpen(),
   );
-  protected readonly tabs = [
+  private readonly allTabs = [
     { value: 'background', label: 'Hintergrund' },
     { value: 'tryon', label: 'Tragebild' },
     { value: 'adjust', label: 'Optik & Zuschnitt' },
   ] as const;
+
+  protected readonly tabs = computed(() =>
+    this.libraryOnly() ? this.allTabs.filter((tab) => tab.value !== 'adjust') : this.allTabs,
+  );
 
   protected readonly photoSizeOptions = [
     { value: 'none' as const, label: 'Keine Änderung' },
@@ -174,6 +183,7 @@ export class VintedPhotoStudioComponent {
   );
 
   protected readonly studioSummary = computed(() => {
+    if (this.libraryOnly()) return 'Mediathek · Inserat bleibt unverändert';
     const replaced = this.replacedCount();
     if (replaced > 0) {
       return replaced === 1 ? '1 KI-Hintergrund aktiv' : `${replaced} KI-Hintergründe aktiv`;
@@ -182,7 +192,8 @@ export class VintedPhotoStudioComponent {
   });
 
   protected selectTab(tab: VintedPhotoStudioTab): void {
-    if (!this.workspaceLocked()) this.activeTab.set(tab);
+    if (!this.workspaceLocked() && this.tabs().some(({ value }) => value === tab))
+      this.activeTab.set(tab);
   }
 
   protected closeStudio(): void {
@@ -191,8 +202,9 @@ export class VintedPhotoStudioComponent {
 
   protected moveTabFocus(event: KeyboardEvent): void {
     if (this.workspaceLocked()) return;
-    const index = this.tabs.findIndex(({ value }) => value === this.activeTab());
-    const length = this.tabs.length;
+    const tabs = this.tabs();
+    const index = tabs.findIndex(({ value }) => value === this.activeTab());
+    const length = tabs.length;
     const directions: Partial<Record<string, number>> = {
       ArrowLeft: (index + length - 1) % length,
       ArrowRight: (index + 1) % length,
@@ -202,7 +214,7 @@ export class VintedPhotoStudioComponent {
     const next = directions[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    const tab = this.tabs[next]!.value;
+    const tab = tabs[next]!.value;
     this.selectTab(tab);
     (event.currentTarget as HTMLElement)
       .closest('[role="tablist"]')

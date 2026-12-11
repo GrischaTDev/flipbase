@@ -1,5 +1,9 @@
 import { inject, Injectable } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import {
+  isSubscriptionPlanKey,
+  type SubscriptionPlanKey,
+} from '../../subscriptions/models/subscription-plans';
 
 export interface CloudSubscription {
   owner: boolean;
@@ -13,6 +17,8 @@ export interface CloudSubscription {
   paidUntil: string | null;
   cancelsAt: string | null;
   hasCustomer: boolean;
+  accountManaged: boolean;
+  accountPlanKey: SubscriptionPlanKey | null;
 }
 @Injectable({ providedIn: 'root' })
 export class CloudSubscriptionService {
@@ -24,7 +30,11 @@ export class CloudSubscriptionService {
     });
     if (error || !data || typeof data.canBook !== 'boolean')
       throw new Error('Das Cloud-Abo konnte nicht geladen werden.');
-    return data;
+    return {
+      ...data,
+      accountManaged: data.accountManaged === true,
+      accountPlanKey: isSubscriptionPlanKey(data.accountPlanKey) ? data.accountPlanKey : null,
+    };
   }
 
   async paymentPage(action: 'checkout' | 'portal', workspaceId: string): Promise<string> {

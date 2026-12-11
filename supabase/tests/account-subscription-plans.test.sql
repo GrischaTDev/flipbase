@@ -1,0 +1,201 @@
+\set ON_ERROR_STOP on
+begin;
+set local search_path = public, extensions;
+select no_plan();
+\set payer '65000000-0000-4000-8000-000000000001'
+\set other '65000000-0000-4000-8000-000000000002'
+\set workspace '65000000-0000-4000-8000-000000000011'
+\set foreign_workspace '65000000-0000-4000-8000-000000000012'
+
+insert into auth.users(id,aud,role,email) values
+  (:'payer','authenticated','authenticated','subscription-plan-owner@example.test'),
+  (:'other','authenticated','authenticated','subscription-plan-other@example.test');
+insert into public.workspaces(id,name) values (:'workspace','Tarifwechsel'),(:'foreign_workspace','Anderer Kunde');
+insert into public.workspace_members(workspace_id,user_id,role) values
+  (:'workspace',:'payer','owner'),(:'foreign_workspace',:'other','owner'),(:'foreign_workspace',:'payer','admin');
+insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at)
+  values(:'workspace','beta','active',90,now(),now()+interval '90 days'),
+    (:'foreign_workspace','beta','active',90,now(),now()+interval '90 days');
+update public.workspaces set archived_at = now() where id not in (:'workspace',:'foreign_workspace')
+  and id in (select workspace_id from public.workspace_members where user_id in (:'payer',:'other') and role = 'owner');
+
+create function pg_temp.pay(
+  p_actor uuid,p_plan text,p_invoice text,p_from timestamptz,p_until timestamptz,
+  p_addons integer default 0,p_change uuid default null,p_at timestamptz default null,p_status text default 'active'
+) returns public.cloud_beta_subscriptions language plpgsql as $$
+declare booking public.cloud_beta_subscriptions;
+begin
+  select * into strict booking from public.cloud_beta_subscriptions where account_id = p_actor;
+  return public.account_subscription_apply(p_actor,booking.revision,'sub_test_'||p_actor,p_status,null,
+    p_plan,p_from,p_until,p_invoice,p_change,p_at,p_addons);
+end;
+$$;
+
+create function pg_temp.quote(p_actor uuid,p_target text,p_at timestamptz default date_trunc('second',now()))
+returns public.account_subscription_changes language plpgsql as $$
+declare booking public.cloud_beta_subscriptions;
+begin
+  select * into strict booking from public.cloud_beta_subscriptions where account_id = p_actor;
+  return public.account_subscription_change_create(p_actor,booking.id,booking.revision,jsonb_build_object(
+    'sourcePlanKey',booking.plan_key,'targetPlanKey',p_target,'subscriptionId',booking.subscription_id,
+    'periodStart',booking.paid_from,'periodEnd',booking.paid_until,'expiresAt',now()+interval '10 minutes',
+    'prorationDate',extract(epoch from p_at)::bigint));
+end;
+$$;
+
+create function pg_temp.add_setup(p_actor uuid,p_workspace uuid,p_label text)
+returns bigint language plpgsql as $$
+declare connection uuid; ip bigint; setup bigint;
+begin
+  insert into public.marketplace_connections(workspace_id,display_name) values(p_workspace,p_label) returning id into connection;
+  insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
+    values('plan-'||p_label,md5(p_label)||md5(p_label),'plan-'||p_label,'DE',now()+interval '60 days',true,now()) returning id into ip;
+  insert into public.marketplace_cloud_setups(workspace_id,connection_id,requested_by,request_id,is_new_connection,cloud_ip_id,provider_profile_id)
+    values(p_workspace,connection,p_actor,gen_random_uuid(),true,ip,'chromium_'||gen_random_uuid()) returning id into setup;
+  return setup;
+end;
+$$;
+
+select results_eq($$ select plan->>'amountCents',plan->>'includedSeats',plan->>'credits'
+  from (select public.account_subscription_plan(key) as plan from unnest(array['beta','standard','pro','ultra']) key) plans $$,
+  $$ values ('999','1','250'),('1999','1','500'),('3599','3','1500'),('5999','6','3000') $$,
+  'Alle vier Pakete verwenden die freigegebenen Preise, Plätze und KI-Kontingente');
+select ok(not has_function_privilege('authenticated','public.account_subscription_checkout_claim(uuid,text,integer)','EXECUTE'),
+  'Checkoutansprüche können nur serverseitig reserviert werden');
+select ok(not has_function_privilege('authenticated','public.account_subscription_apply(uuid,bigint,text,text,timestamptz,text,timestamptz,timestamptz,text,uuid,timestamptz,integer)','EXECUTE'),
+  'Kunden können keine bezahlten Paketwechsel bestätigen');
+select ok(not has_table_privilege('authenticated','public.account_subscription_changes','SELECT'),
+  'Stripe-Preisvorschauen bleiben privat');
+select ok(not has_table_privilege('authenticated','public.account_subscription_credit_grants','INSERT'),
+  'Gutschriften lassen sich nicht vom Browser erfinden');
+
+select is((public.account_beta_checkout_claim(:'payer',3)).seats,3,'Alte Beta-Buchung mit drei Plätzen bleibt buchbar');
+select is((pg_temp.pay(:'payer','beta','in_test_beta',date_trunc('second',now())-interval '15 days',
+  date_trunc('second',now())+interval '15 days',2)).addon_seats,2,'Drei alte Beta-Plätze werden als ein Paketplatz und zwei Zusätze übernommen');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'credits','250','Die erste bestätigte Periode hat 250 Credits');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'personalCreditsAllowed','false','Ein bezahlter Kunde erhält kein zusätzliches Testbudget');
+select is(public.account_beta_credit_balance(:'payer',:'foreign_workspace')->>'credits','0','Adminrolle in fremdem Bereich überträgt das eigene Guthaben nicht');
+select is(pg_temp.add_setup(:'payer',:'workspace','included') > 0,true,'Vorhandener Paketproxy wird eingerichtet');
+select is(pg_temp.add_setup(:'payer',:'workspace','addon-a') > 0,true,'Erster separat bezahlter Proxy wird eingerichtet');
+select is(pg_temp.add_setup(:'payer',:'workspace','addon-b') > 0,true,'Zweiter separat bezahlter Proxy wird eingerichtet');
+create temporary table original_setups as select id,cloud_ip_id,connection_id,provider_profile_id,cloud_subscription_id
+  from public.marketplace_cloud_setups where requested_by = :'payer';
+-- So sahen die vorhandenen Datensätze vor Einführung der ausdrücklichen Zuordnung aus.
+update public.cloud_beta_subscriptions set addon_seats = null where account_id = :'payer';
+update public.marketplace_cloud_setups set subscription_slot_type = null where requested_by = :'payer';
+select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'workspace','rewrite','test',100,1000),
+  'reserved','Verbrauch der alten Periode bleibt vor dem Wechsel bestehen');
+insert into public.listing_ai_credit_purchases(account_id,stripe_session_id,stripe_payment_intent_id,credits,amount_cents)
+  values(:'payer','cs_test_plan_credits','pi_test_plan_credits',500,990);
+
+select (pg_temp.quote(:'payer','pro')).id as upgrade \gset
+select (pg_temp.quote(:'payer','ultra')).id as competing_upgrade \gset
+select is((public.account_subscription_change_claim(:'payer',:'upgrade')).status,'processing','Der erste Wechsel wird exklusiv beansprucht');
+select throws_ok(format('select public.account_subscription_change_claim(%L,%L)',:'payer',:'competing_upgrade'),
+  '55000','Ein Paketwechsel ist bereits in Bearbeitung','Zwei Checkout-Tabs lösen keine zwei Upgrades aus');
+select is((public.account_subscription_change_claim(:'payer',:'upgrade')).id,:'upgrade'::uuid,'Wiederholung desselben Claims bleibt idempotent');
+select is((pg_temp.pay(:'payer','pro',null,date_trunc('second',now())-interval '15 days',
+  date_trunc('second',now())+interval '15 days',2,:'upgrade',date_trunc('second',now()))).plan_key,'beta',
+  'Eine noch offene Zahlung ändert weder Paket noch Kontingente');
+select is((pg_temp.pay(:'payer','pro','in_test_upgrade',date_trunc('second',now())-interval '15 days',
+  date_trunc('second',now())+interval '15 days',2,:'upgrade',date_trunc('second',now()))).plan_key,'pro',
+  'Bezahlter und angewandter Wechsel aktiviert Pro');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'credits','875','Halbe Restperiode gibt nur 625 zusätzliche Credits');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'planUsed','100','Die bereits verbrauchten 100 Credits werden nicht zurückgesetzt');
+select is(public.listing_ai_purchased_credit_balance(:'payer'),500::bigint,'Gekauftes Guthaben bleibt beim Upgrade unverändert');
+select is(public.account_beta_status(:'payer')->>'includedSeats','3','Pro enthält drei Paketplätze');
+select is(public.account_beta_status(:'payer')->>'addonSeats','2','Zwei separat gebuchte Proxys bleiben zusätzlich bestehen');
+select is(public.account_beta_status(:'payer')->>'includedUsed','1','Nur der vorhandene Paketproxy belegt das neue Inklusivkontingent');
+select is(public.account_beta_status(:'payer')->>'addonUsed','2','Gekaufte Proxys werden nicht in Inklusivplätze umgewandelt');
+select is(public.account_beta_status(:'payer')->>'seats','5','Drei neue Inklusivplätze und zwei alte Zusätze ergeben fünf Plätze');
+select results_eq($$ select id,cloud_ip_id,connection_id,provider_profile_id,cloud_subscription_id from public.marketplace_cloud_setups
+  where id in (select id from original_setups) order by id $$,
+  $$ select * from original_setups order by id $$,'Upgrade erhält jede bestehende IP, Verbindung und Profilzuordnung');
+select is((pg_temp.pay(:'payer','pro','in_test_upgrade',date_trunc('second',now())-interval '15 days',
+  date_trunc('second',now())+interval '15 days',2,:'upgrade',date_trunc('second',now()))).period_credit_granted,875,
+  'Wiederholte Rechnung erzeugt keine zweite Gutschrift');
+select is((public.account_subscription_change_update(:'upgrade','pending_payment','in_test_upgrade')).status,'applied',
+  'Eine verspätete HTTP-Antwort setzt den bereits bestätigten Webhook nicht zurück');
+select is((select count(*) from public.account_subscription_credit_grants where stripe_invoice_id = 'in_test_upgrade'),1::bigint,
+  'Für eine Upgrade-Rechnung existiert genau eine Guthabenbuchung');
+select throws_ok(format('select pg_temp.pay(%L,%L,%L,%L::timestamptz,%L::timestamptz,2,%L::uuid,%L::timestamptz)',
+  :'payer','pro','in_test_upgrade_duplicate',date_trunc('second',now())-interval '15 days',
+  date_trunc('second',now())+interval '15 days',:'upgrade',date_trunc('second',now())),
+  '22023','Bezahlter Paketwechsel passt nicht zur Preisvorschau','Eine zweite Rechnung kann denselben Wechsel nicht noch einmal gutschreiben');
+
+select pg_temp.add_setup(:'payer',:'workspace','included-second') as second_included \gset
+select throws_ok(format('select pg_temp.quote(%L,%L)',:'payer','standard'),
+  'P0002','Reduziere zuerst Deine im Paket enthaltenen Cloud-Konten auf 1.','Downgrade verlangt die ausdrückliche Reduzierung belegter Paketplätze');
+update public.marketplace_cloud_setups set state = 'cancelled' where id = :'second_included';
+select (pg_temp.quote(:'payer','standard')).id as downgrade \gset
+select is((public.account_subscription_change_claim(:'payer',:'downgrade')).status,'processing','Ein passender Downgrade lässt sich vormerken');
+select throws_ok(format('select public.marketplace_cloud_actor_limit_reached(%L,%L)',:'workspace',:'payer'),
+  'P5101','Der geplante Paketwechsel erlaubt keine weiteren Cloud-Konten. Hebe den Wechsel zuerst auf.',
+  'Schon während der Stripe-Anfrage kann keine neue Einrichtung die Downgradegrenze überbuchen');
+select is((public.account_subscription_change_update(:'downgrade','scheduled',null,'sub_sched_test')).status,'scheduled','Stripe bestätigt den Wechsel zum Periodenende');
+select is(public.account_beta_status(:'payer')->>'planKey','pro','Das bisher bezahlte Paket bleibt bis Periodenende aktiv');
+select is(public.account_beta_status(:'payer')->>'includedSeats','3','Vorgemerkter Downgrade entzieht die bezahlte Kapazität nicht vorzeitig');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'credits','875','Auch Credits bleiben bis zur regulären Erneuerung erhalten');
+select is((public.account_subscription_change_update(:'downgrade','canceled')).status,'canceled','Vorgemerkter Wechsel lässt sich aufheben');
+select is(public.account_beta_status(:'payer')->>'scheduledPlanKey',null,'Aufheben entfernt die Vormerkung');
+select is(public.marketplace_cloud_actor_limit_reached(:'workspace',:'payer'),false,'Nach Aufhebung sind die übrigen Pro-Plätze wieder belegbar');
+
+select (pg_temp.quote(:'payer','standard')).id as next_downgrade \gset
+select public.account_subscription_change_claim(:'payer',:'next_downgrade');
+select public.account_subscription_change_update(:'next_downgrade','scheduled',null,'sub_sched_next');
+-- Der Test setzt ausschließlich die simulierte Periodengrenze auf jetzt.
+update public.cloud_beta_subscriptions set paid_until = date_trunc('second',now()) where account_id = :'payer';
+update public.account_subscription_changes set details = jsonb_set(details,'{periodEnd}',to_jsonb(date_trunc('second',now())))
+  where id = :'next_downgrade';
+select is((pg_temp.pay(:'payer','standard','in_test_renewal',date_trunc('second',now()),
+  date_trunc('second',now())+interval '30 days',2)).plan_key,'standard','Erst die bezahlte Folgeperiode aktiviert Standard');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'credits','500','Erneuerung ersetzt den alten Rest durch genau 500 Credits');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'planUsed','0','Verbrauch der früheren Periode verbraucht das neue Monatsbudget nicht');
+select is(public.listing_ai_purchased_credit_balance(:'payer'),500::bigint,'Dauerhaft gekaufte Credits überstehen die Erneuerung');
+select is(public.account_beta_status(:'payer')->>'scheduledPlanKey',null,'Wirksamer Downgrade entfernt die Vormerkung');
+select is((select status from public.account_subscription_changes where id = :'next_downgrade'),'applied','Geplanter Wechsel wird einmalig als angewandt markiert');
+select is((pg_temp.pay(:'payer','beta','in_test_beta',date_trunc('second',now())-interval '15 days',
+  date_trunc('second',now())+interval '15 days',2)).plan_key,'standard','Alte Rechnung setzt den neueren Tarif nicht zurück');
+select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'workspace','rewrite','test',500,1000),'reserved','Das neue volle Monatsbudget ist verfügbar');
+select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'workspace','generate-tryon','test',10,1000),'reserved','Nach Monatsende greift nur tatsächlich gekauftes Zusatzguthaben');
+select is(public.listing_ai_purchased_credit_balance(:'payer'),490::bigint,'Kein verstecktes persönliches 1000-Credit-Budget vor dem Kaufguthaben');
+
+update public.workspace_licenses set starts_at = now()-interval '90 days',ends_at = now()-interval '1 day' where workspace_id = :'workspace';
+select ok(public.workspace_access_is_valid(:'workspace'),'Regulär bezahlter Tarif bleibt nach Ablauf der Beta zugänglich');
+update public.workspace_licenses set status = 'suspended' where workspace_id = :'workspace';
+select ok(not public.workspace_access_is_valid(:'workspace'),'Bezahltes Abo übergeht keine ausdrückliche Sperre');
+update public.workspace_licenses set status = 'active' where workspace_id = :'workspace';
+select is((pg_temp.pay(:'payer','standard','in_test_renewal',date_trunc('second',now()),
+  date_trunc('second',now())+interval '30 days',2,null,null,'canceled')).subscription_status,'canceled',
+  'Eine schon gebuchte Rechnung verhindert die spätere Statusbestätigung nicht');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'personalCreditsAllowed','false','Kündigung schenkt keine weiteren Beta-Testcredits');
+select is(public.listing_ai_purchased_credit_balance(:'payer'),490::bigint,'Kündigung lässt gekauftes Guthaben bestehen');
+
+update public.workspace_licenses set starts_at = now()-interval '90 days',ends_at = now()-interval '1 day' where workspace_id = :'foreign_workspace';
+select is(public.workspace_access_is_valid(:'foreign_workspace'),false,'Abgelaufener Zugang ohne bezahlten Tarif liefert ausdrücklich false statt null');
+select is((public.account_subscription_checkout_claim(:'other','standard',0)).seats,1,'Abgelaufene Beta darf einen regulären Tarif buchen');
+select is((pg_temp.pay(:'other','standard','in_test_other',date_trunc('second',now())-interval '1 day',
+  date_trunc('second',now())+interval '29 days')).period_credit_granted,500,'Standard erhält 500 Credits ohne Beta-Testguthaben');
+select is(public.account_beta_credit_balance(:'other',null)->>'credits','500','Kontoweite Budgetanzeige funktioniert ohne Workspacewechsel');
+select throws_ok(format('select public.account_subscription_change_claim(%L,%L)',:'other',:'upgrade'),'P0002',null,
+  'Fremde Konten können keine Preisvorschau übernehmen');
+select (pg_temp.quote(:'other','ultra')).id as other_upgrade \gset
+select public.account_subscription_change_claim(:'other',:'other_upgrade');
+select pg_temp.pay(:'other','ultra','in_test_other_upgrade',date_trunc('second',now())-interval '1 day',
+  date_trunc('second',now())+interval '29 days',0,:'other_upgrade',date_trunc('second',now()));
+select pg_temp.add_setup(:'other',:'foreign_workspace','external-'||number) from generate_series(1,6) number;
+create temporary table other_setups as select id,cloud_ip_id,connection_id,provider_profile_id,state
+  from public.marketplace_cloud_setups where requested_by = :'other';
+-- Ein außerhalb der App bestätigter kleinerer Tarif erhält Daten, blockiert aber weitere Belegung.
+update public.cloud_beta_subscriptions set paid_until = date_trunc('second',now()) where account_id = :'other';
+select pg_temp.pay(:'other','standard','in_test_external_downgrade',date_trunc('second',now()),date_trunc('second',now())+interval '30 days');
+select is(public.account_beta_status(:'other')->>'capacityBlocked','true','Unerwartete Überbelegung wird ausdrücklich gemeldet');
+select is(public.marketplace_cloud_actor_limit_reached(:'foreign_workspace',:'other'),true,'Überbelegung gibt keine weiteren Plätze frei');
+select throws_ok(format('select pg_temp.add_setup(%L,%L,%L)',:'other',:'foreign_workspace','external-overflow'),
+  '42501','Kein freier Cloud-Platz','Auch der direkte Einrichtungsweg kann die Überbelegung nicht vergrößern');
+select public.cloud_beta_release_expired();
+select results_eq($$ select id,cloud_ip_id,connection_id,provider_profile_id,state from public.marketplace_cloud_setups
+  where id in (select id from other_setups) order by id $$,$$ select * from other_setups order by id $$,
+  'Unerwarteter Downgrade löscht, stoppt oder ersetzt keine bestehenden IP-Zuordnungen');
+select * from finish();
+rollback;

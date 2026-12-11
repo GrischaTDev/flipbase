@@ -14,12 +14,12 @@
       <app-button
         variant="segment"
         size="slim"
-        [ariaPressed]="scope() === 'single'"
-        [disabled]="busy() || locked() || !photoKey()"
+        [ariaPressed]="scope() === 'all'"
+        [disabled]="busy() || locked() || !seriesPhotoKeys().length"
         [fullWidth]="true"
         [wrapLabel]="true"
-        (clicked)="selectScope('single')"
-        >Dieses Foto</app-button
+        (clicked)="selectScope('all')"
+        >Alle Artikelfotos</app-button
       >
       <app-button
         variant="segment"
@@ -35,12 +35,12 @@
       <app-button
         variant="segment"
         size="slim"
-        [ariaPressed]="scope() === 'all'"
-        [disabled]="busy() || locked() || !seriesPhotoKeys().length"
+        [ariaPressed]="scope() === 'single'"
+        [disabled]="busy() || locked() || !photoKey()"
         [fullWidth]="true"
         [wrapLabel]="true"
-        (clicked)="selectScope('all')"
-        >Alle Artikelfotos</app-button
+        (clicked)="selectScope('single')"
+        >Dieses Foto</app-button
       >
     </div>
     @if (excludedPhotoCount()) {
@@ -74,7 +74,7 @@
       ariaLabel="Muster"
       [options]="patterns()"
       [value]="pattern()"
-      [disabled]="busy() || locked() || style() === 'title'"
+      [disabled]="busy() || locked() || patterns().length === 1"
       (valueChange)="selectPattern($event)"
     />
   </div>
@@ -122,7 +122,7 @@
         [disabled]="(!readyToAccept() && !partialCount()) || busy() || locked()"
         [loading]="accepting()"
         (clicked)="accept()"
-        >Hintergrund übernehmen</app-button
+        >{{ acceptLabel() }}</app-button
       >
     </div>
   </div>

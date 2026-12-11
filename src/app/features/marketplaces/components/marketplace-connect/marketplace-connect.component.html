@@ -17,7 +17,14 @@
   (closed)="close()"
 >
   @if (cloud.error(); as error) {
-    <app-notice-banner class="mb-4" announcement="alert">{{ error }}</app-notice-banner>
+    <app-notice-banner class="mb-4" announcement="alert">
+      {{ error }}
+      @if (cloud.blockedBySubscriptionChange()) {
+        <app-button class="mt-3" link="/settings/subscription">
+          Wechsel in den Aboeinstellungen aufheben
+        </app-button>
+      }
+    </app-notice-banner>
   }
   @if (activeCloudSetup(); as setup) {
     <app-marketplace-browser-test

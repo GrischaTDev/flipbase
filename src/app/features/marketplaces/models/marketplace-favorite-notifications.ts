@@ -4,6 +4,7 @@ import { MarketplaceResponseError } from './marketplace-response';
 export interface FavoriteNotificationListing {
   readonly entryId: string;
   readonly title: string;
+  readonly imageUrl?: string;
   readonly previousFavorites: number;
   readonly favorites: number;
 }
@@ -14,7 +15,19 @@ export interface FavoriteNotification {
   readonly observedAt: string;
   readonly read: boolean;
   readonly listings: readonly FavoriteNotificationListing[];
+  readonly nativeFavorite?: NativeFavoriteTarget;
 }
+
+interface NativeFavoriteTarget {
+  readonly itemId: string;
+  readonly actorId: string;
+  readonly conversationId?: string;
+}
+const uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+const nativeEventId = new RegExp(`^native:${uuid}$`, 'iu');
+const conversationIdPattern = new RegExp(`^${uuid}$`, 'iu');
+const externalId = /^[1-9][0-9]{0,31}$/u;
+
 export interface FavoriteNotificationFeed {
   readonly workspaceId: string;
   readonly items: readonly FavoriteNotification[];
@@ -47,6 +60,15 @@ function boolean(value: unknown): boolean {
   if (typeof value !== 'boolean') throw new MarketplaceResponseError();
   return value;
 }
+export function favoriteListingImageUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export function parseFavoriteNotificationFeed(
   value: unknown,
   workspaceId: string,
@@ -72,20 +94,48 @@ export function parseFavoriteNotificationFeed(
       const previousFavorites = counter(listing['previousFavorites']);
       const favorites = counter(listing['favorites']);
       if (favorites <= previousFavorites) throw new MarketplaceResponseError();
+      const imageUrl = favoriteListingImageUrl(listing['imageUrl']);
       return {
         entryId: text(listing['entryId']),
         title: text(listing['title']),
         previousFavorites,
         favorites,
+        ...(imageUrl ? { imageUrl } : {}),
       };
     });
+    const id = text(item['id']);
+    const target = item['nativeFavorite'];
+    let nativeFavorite: NativeFavoriteTarget | undefined;
+    if (
+      nativeEventId.test(id) &&
+      listings.length === 1 &&
+      target &&
+      typeof target === 'object' &&
+      !Array.isArray(target)
+    ) {
+      const { itemId, actorId, conversationId } = record(target);
+      if (
+        typeof itemId === 'string' &&
+        externalId.test(itemId) &&
+        typeof actorId === 'string' &&
+        externalId.test(actorId) &&
+        (conversationId == null ||
+          (typeof conversationId === 'string' && conversationIdPattern.test(conversationId)))
+      )
+        nativeFavorite = {
+          itemId,
+          actorId,
+          ...(typeof conversationId === 'string' ? { conversationId } : {}),
+        };
+    }
     return {
-      id: text(item['id']),
+      id,
       connectionId: text(item['connectionId']),
       accountName: text(item['accountName']),
       observedAt,
       read: boolean(item['read']),
       listings,
+      ...(nativeFavorite ? { nativeFavorite } : {}),
     };
   });
   const unreadCount = counter(feed['unreadCount']);
@@ -111,6 +161,10 @@ export function parseFavoriteNotificationSettings(
 export function favoriteNotificationToInbox(item: FavoriteNotification): AppNotification {
   const listing = item.listings[0];
   const isSingle = item.listings.length === 1;
+  const target = isSingle && nativeEventId.test(item.id) ? item.nativeFavorite : undefined;
+  const listingLink = isSingle
+    ? `/marketplaces/vinted/listings/${encodeURIComponent(item.connectionId)}/${encodeURIComponent(listing.entryId)}`
+    : `/marketplaces/vinted/listings?connectionId=${encodeURIComponent(item.connectionId)}`;
   return {
     id: `marketplace:${item.id}`,
     type: 'alert',
@@ -120,8 +174,16 @@ export function favoriteNotificationToInbox(item: FavoriteNotification): AppNoti
     message: isSingle ? listing.title : `${item.listings.length} Inserate wurden favorisiert.`,
     timestamp: item.observedAt,
     read: item.read,
-    link: isSingle
-      ? `/marketplaces/vinted/listings/${encodeURIComponent(item.connectionId)}/${encodeURIComponent(listing.entryId)}`
-      : `/marketplaces/vinted/listings?connectionId=${encodeURIComponent(item.connectionId)}`,
+    ...(isSingle && listing.imageUrl ? { thumbnailUrl: listing.imageUrl } : {}),
+    ...(target?.conversationId
+      ? {
+          link: `/marketplaces/vinted/messages?connectionId=${encodeURIComponent(item.connectionId)}&conversationId=${encodeURIComponent(target.conversationId)}`,
+        }
+      : target
+        ? {
+            // Öffnet den Entwurf in Flipbase; vinted.de würde auf Mobilgeräten die Vinted-App starten.
+            link: `/marketplaces/vinted/messages?connectionId=${encodeURIComponent(item.connectionId)}&favoriteId=${encodeURIComponent(item.id.slice('native:'.length))}`,
+          }
+        : { link: listingLink }),
   };
 }

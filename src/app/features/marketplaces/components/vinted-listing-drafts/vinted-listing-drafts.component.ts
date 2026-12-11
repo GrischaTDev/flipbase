@@ -31,6 +31,7 @@ import { ProductThumbnailComponent } from '../../../../shared/components/product
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
 import type { BadgeTone } from '../../../../shared/components/badge/badge.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import {
@@ -80,6 +81,8 @@ import { VintedListingImageService } from '../../services/vinted-listing-image.s
 export class VintedListingDraftsComponent {
   readonly store = inject(MarketplaceAccountStore);
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
+  readonly releasingId = signal<string | null>(null);
   private readonly accountView = inject(VintedAccountViewService);
   private readonly workspace = inject(WorkspaceService);
   private readonly api = inject(VintedListingDraftService);
@@ -231,6 +234,7 @@ export class VintedListingDraftsComponent {
       this.loading() ||
       this.activeDelete ||
       this.assigningId() ||
+      this.releasingId() ||
       !this.currentPublication(draft, job)
     )
       return;
@@ -275,6 +279,59 @@ export class VintedListingDraftsComponent {
       this.assigningId.set(null);
     }
   }
+  canRelease(draft: VintedListingDraftOverview): boolean {
+    const job = this.uncertainPublication(draft);
+    return job?.executionMode === 'cloud' && job.externalId === null;
+  }
+  async releasePublication(draft: VintedListingDraftOverview): Promise<void> {
+    const context = this.context(),
+      generation = this.generation;
+    const job = this.uncertainPublication(draft);
+    if (
+      !job ||
+      !this.canRelease(draft) ||
+      !context ||
+      this.loading() ||
+      this.activeDelete ||
+      this.assigningId() ||
+      this.releasingId() ||
+      !this.currentPublication(draft, job)
+    )
+      return;
+    this.releasingId.set(draft.id);
+    try {
+      const accepted = await this.dialog.frage({
+        titel: 'Entwurf zum Inserieren freigeben?',
+        text: `Bestätige, dass du auf dem Vinted-Konto „${this.accountName(draft.connectionId)}“ nach „${draft.content.title || 'Unbenannter Entwurf'}“ gesucht hast und dort kein passendes Inserat aktiv, verborgen oder in Prüfung ist. Der alte Auftrag wird beendet. Der Entwurf mit seinen Fotos bleibt in Flipbase.`,
+        bestaetigenText: 'Geprüft und freigeben',
+      });
+      if (!accepted || !this.current(generation, context) || !this.currentPublication(draft, job))
+        return;
+      await this.api.releaseUncertain(draft, job);
+      if (!this.current(generation, context)) return;
+      this.rows.update((rows) =>
+        rows.map((row) =>
+          row.id === draft.id && row.publication?.id === job.id
+            ? { ...row, publication: null }
+            : row,
+        ),
+      );
+      this.announcement.set('Entwurf zum Inserieren freigegeben.');
+      afterNextRender(
+        () => {
+          if (this.current(generation, context)) this.viewSwitcher()?.nativeElement.focus();
+        },
+        { injector: this.injector },
+      );
+    } catch (error) {
+      if (this.current(generation, context))
+        this.toast.error(
+          error instanceof Error ? error.message : 'Der Entwurf konnte nicht freigegeben werden.',
+        );
+    } finally {
+      this.releasingId.set(null);
+    }
+  }
   private currentPublication(draft: VintedListingDraftOverview, job: VintedListingJob): boolean {
     return this.drafts().some(
       (row) =>
@@ -294,6 +351,7 @@ export class VintedListingDraftsComponent {
       this.loading() ||
       this.activeDelete ||
       this.assigningId() ||
+      this.releasingId() ||
       !this.drafts().some((row) => row.id === draft.id && row.revision === draft.revision)
     )
       return;

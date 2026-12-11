@@ -1,7 +1,9 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideRouter } from '@angular/router';
+import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../core/services/auth.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { SupabaseService } from '../../core/services/supabase.service';
@@ -11,7 +13,11 @@ import { VintedBrandSearchService } from '../../core/services/vinted-brand-searc
 import { VintedCategoryService } from '../../core/services/vinted-category.service';
 import { DealMonitorComponent } from './deal-monitor.component';
 import { PersonalFeed } from './models/deal-monitor.model';
-import { DealMonitorService } from './services/deal-monitor.service';
+import {
+  DealMonitorService,
+  FEED_PLAN_REQUIRED_MESSAGE,
+  FeedPlanRequiredError,
+} from './services/deal-monitor.service';
 
 const pausedFeed: PersonalFeed = {
   id: 'feed-1',
@@ -67,6 +73,22 @@ describe('Persönliche Vinted-Feeds', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('behält gespeicherte Feeds bei einer Tarifsperre und lädt sie nach Freischaltung wieder', async () => {
+    api.personalFeeds.mockRejectedValueOnce(new FeedPlanRequiredError());
+    TestBed.tick();
+    await Promise.resolve();
+    expect(page.planRequired()).toBe(true);
+    expect(page.error()).toBeNull();
+    page.openEditor();
+    expect(page.editorOpen()).toBe(false);
+    expect(api.delete).not.toHaveBeenCalled();
+
+    api.personalFeeds.mockResolvedValueOnce([pausedFeed]);
+    await page.loadFeeds();
+    expect(page.planRequired()).toBe(false);
+    expect(page.selectedFeed()).toEqual(pausedFeed);
+  });
 
   it('startet leer und wählt einen neu gespeicherten gestoppten Feed aus', async () => {
     api.personalFeeds.mockResolvedValueOnce([]);
@@ -284,6 +306,57 @@ describe('Persönliche Vinted-Feeds', () => {
     expect(page.hasOutdatedCategory(valid)).toBe(false);
     expect(page.feedBadges(valid)).toContain('Herren > Kleidung');
     expect(setViewportLocked).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('Tarifhinweis am Feed-Einstieg', () => {
+  let restore: () => void;
+  beforeAll(async () => {
+    restore = await prepareMarketplaceRendering([
+      {
+        type: DealMonitorComponent,
+        path: 'src/app/features/deal-monitor/deal-monitor.component.ts',
+      },
+    ]);
+  });
+  afterAll(() => restore?.());
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('zeigt bei Standard den Tarifgrund mit Planlink und verhindert einen leeren Feed-Editor', async () => {
+    TestBed.configureTestingModule({
+      imports: [DealMonitorComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
+        {
+          provide: WorkspaceService,
+          useValue: { currentWorkspace: signal({ id: 'workspace-1' }) },
+        },
+        { provide: PageLayoutService, useValue: { setViewportLocked: vi.fn() } },
+        {
+          provide: DealMonitorService,
+          useValue: {
+            personalFeeds: vi.fn().mockRejectedValue(new FeedPlanRequiredError()),
+            categories: vi.fn().mockResolvedValue([]),
+          },
+        },
+        { provide: ConfirmDialogService, useValue: {} },
+      ],
+    });
+    const fixture = TestBed.createComponent(DealMonitorComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain(FEED_PLAN_REQUIRED_MESSAGE);
+    expect(host.querySelector('a[href="/plans"]')?.textContent).toContain('Tarife ansehen');
+    expect(host.textContent).not.toContain('Bitte einen Arbeitsbereich auswählen.');
+    expect(host.textContent).not.toContain('Noch keine Feeds');
+    const newFeed = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Neuer Feed'),
+    );
+    expect(newFeed?.disabled).toBe(true);
+    expect(host.querySelector('app-personal-feed-editor')).toBeNull();
   });
 });
 

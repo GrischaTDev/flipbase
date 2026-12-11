@@ -1710,7 +1710,7 @@
 
       .pricing-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 1.25rem;
         align-items: stretch;
       }
@@ -5010,12 +5010,79 @@
               dedicated German IP for €9.99 per month. Cancel monthly.</span
             ></span
           >
-          <a class="btn-secondary" href="https://app.flipbase.de/settings/cloud-subscription"
-            ><span class="lang-de">Schon dabei? Cloud-Abo ansehen</span
-            ><span class="lang-en" lang="en">Already testing? View cloud subscription</span></a
+          <a class="btn-secondary" href="https://app.flipbase.de/plans"
+            ><span class="lang-de">Schon dabei? Tarife ansehen</span
+            ><span class="lang-en" lang="en">Already testing? View plans</span></a
           >
         </div>
         <div class="pricing-grid">
+          <article
+            class="pricing-card"
+            data-pricing-plan="beta"
+            aria-labelledby="pricing-beta-title"
+          >
+            <div class="pricing-card-heading"><h3 id="pricing-beta-title">Beta</h3></div>
+            <p class="pricing-description">
+              <span class="lang-de">Teste den Live-Feed mit einem Cloud-Konto.</span
+              ><span class="lang-en" lang="en">Try the live feed with one cloud account.</span>
+            </p>
+            <p class="pricing-current-price">
+              <strong class="pricing-amount">9,99 €</strong
+              ><span
+                ><span class="lang-de">/ Monat</span
+                ><span class="lang-en" lang="en">/ month</span></span
+              >
+            </p>
+            <p class="pricing-beta-label">
+              <span class="lang-de">Monatlich kündbar</span
+              ><span class="lang-en" lang="en">Cancel monthly</span>
+            </p>
+            <div class="pricing-details">
+              <ul class="pricing-features">
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">1 Cloud-Konto mit eigener Proxy-IP</span
+                    ><span class="lang-en" lang="en"
+                      >1 cloud account with a dedicated proxy IP</span
+                    ></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">250 KI-Credits pro Monat</span
+                    ><span class="lang-en" lang="en">250 AI credits per month</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Einkäufe, Verkäufe und Auswertungen</span
+                    ><span class="lang-en" lang="en">Purchases, sales, and reports</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Vinted-Live-Feed</span
+                    ><span class="lang-en" lang="en">Vinted live feed</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">KI-Fotostudio</span
+                    ><span class="lang-en" lang="en">AI photo studio</span></span
+                  >
+                </li>
+              </ul>
+            </div>
+            <a class="btn-secondary pricing-cta" href="https://app.flipbase.de/plans"
+              ><span class="lang-de">Beta ansehen</span
+              ><span class="lang-en" lang="en">View Beta</span><span aria-hidden="true">→</span></a
+            >
+          </article>
           <article
             class="pricing-card"
             data-pricing-plan="standard"
@@ -5023,118 +5090,50 @@
           >
             <div class="pricing-card-heading"><h3 id="pricing-standard-title">Standard</h3></div>
             <p class="pricing-description">
-              <span class="lang-de">Dein Geschäft im Überblick.</span
-              ><span class="lang-en" lang="en">Your business at a glance.</span>
+              <span class="lang-de">Für deinen Verkauf mit einem Vinted-Konto.</span
+              ><span class="lang-en" lang="en">For selling with one Vinted account.</span>
             </p>
             <p class="pricing-current-price">
-              <strong class="pricing-amount">15 €</strong
+              <strong class="pricing-amount">19,99 €</strong
               ><span
                 ><span class="lang-de">/ Monat</span
                 ><span class="lang-en" lang="en">/ month</span></span
               >
             </p>
             <p class="pricing-beta-label">
-              <span class="lang-de">Beta: 0 € · lokale Verbindung</span
-              ><span class="lang-en" lang="en">Beta: €0 · local connection</span>
+              <span class="lang-de">Monatlich kündbar</span
+              ><span class="lang-en" lang="en">Cancel monthly</span>
             </p>
             <div class="pricing-details">
-              <p class="pricing-includes">
-                <span class="lang-de">Deine Grundlage</span
-                ><span class="lang-en" lang="en">Your foundation</span>
-              </p>
               <ul class="pricing-features">
                 <li>
                   <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
                   ><span
-                    ><span class="lang-de">1 Workspace für dein Reselling</span
-                    ><span class="lang-en" lang="en">1 workspace for your reselling</span></span
-                  >
-                </li>
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">Einkäufe, Belege und Verkäufe</span
-                    ><span class="lang-en" lang="en">Purchases, receipts, and sales</span></span
-                  >
-                </li>
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">Ausgaben und laufende Kosten</span
-                    ><span class="lang-en" lang="en">Expenses and recurring costs</span></span
-                  >
-                </li>
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">Auswertungen und Steuerexporte</span
-                    ><span class="lang-en" lang="en">Reports and accounting exports</span></span
-                  >
-                </li>
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">Bildoptimierer und Deal-Rechner</span
+                    ><span class="lang-de">1 Cloud-Konto mit eigener Proxy-IP</span
                     ><span class="lang-en" lang="en"
-                      >Photo optimizer and deal calculator</span
-                    ></span
-                  >
-                </li>
-              </ul>
-            </div>
-            <a class="btn-secondary pricing-cta" href="#beta-anmeldung"
-              ><span class="lang-de">Für die Beta bewerben</span
-              ><span class="lang-en" lang="en">Apply for the beta</span
-              ><span aria-hidden="true">→</span></a
-            >
-          </article>
-          <article
-            class="pricing-card pricing-card--featured"
-            data-pricing-plan="plus"
-            aria-labelledby="pricing-plus-title"
-          >
-            <div class="pricing-card-heading">
-              <h3 id="pricing-plus-title">Plus</h3>
-              <span class="pricing-recommendation"
-                ><span class="lang-de">Für deinen Alltag</span
-                ><span class="lang-en" lang="en">For your everyday</span></span
-              >
-            </div>
-            <p class="pricing-description">
-              <span class="lang-de">Deine Marktplätze im Griff.</span
-              ><span class="lang-en" lang="en">Your marketplaces under control.</span>
-            </p>
-            <p class="pricing-current-price">
-              <strong class="pricing-amount">29 €</strong
-              ><span
-                ><span class="lang-de">/ Monat</span
-                ><span class="lang-en" lang="en">/ month</span></span
-              >
-            </p>
-            <p class="pricing-beta-label">
-              <span class="lang-de">Beta: 0 € · lokale Verbindung</span
-              ><span class="lang-en" lang="en">Beta: €0 · local connection</span>
-            </p>
-            <div class="pricing-details">
-              <p class="pricing-includes">
-                <span class="lang-de">Alles aus Standard und:</span
-                ><span class="lang-en" lang="en">Everything in Standard, plus:</span>
-              </p>
-              <ul class="pricing-features">
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">3 Workspaces für getrennte Geschäftsbereiche</span
-                    ><span class="lang-en" lang="en"
-                      >3 workspaces for separate businesses</span
+                      >1 cloud account with a dedicated proxy IP</span
                     ></span
                   >
                 </li>
                 <li>
                   <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
                   ><span
-                    ><span class="lang-de">Multi-Account-Verwaltung für bis zu 3 Vinted-Konten</span
-                    ><span class="lang-en" lang="en">Manage up to 3 Vinted accounts</span></span
+                    ><span class="lang-de">500 KI-Credits pro Monat</span
+                    ><span class="lang-en" lang="en">500 AI credits per month</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Einkäufe, Verkäufe und Auswertungen</span
+                    ><span class="lang-en" lang="en">Purchases, sales, and reports</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Bildoptimierer und KI-Fotostudio</span
+                    ><span class="lang-en" lang="en">Photo editor and AI photo studio</span></span
                   >
                 </li>
                 <li>
@@ -5144,85 +5143,160 @@
                     ><span class="lang-en" lang="en">Listings and Vinted relisting</span></span
                   >
                 </li>
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">Vinted Bot mit Suchfiltern und Favoriten</span
-                    ><span class="lang-en" lang="en"
-                      >Vinted Bot with saved filters and favorites</span
-                    ></span
-                  >
-                </li>
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">Marken und Größen nachschlagen</span
-                    ><span class="lang-en" lang="en">Brand and size reference library</span></span
-                  >
-                </li>
               </ul>
             </div>
-            <a class="btn-primary pricing-cta" href="#beta-anmeldung"
-              ><span class="lang-de">Für die Beta bewerben</span
-              ><span class="lang-en" lang="en">Apply for the beta</span
+            <a class="btn-secondary pricing-cta" href="https://app.flipbase.de/plans"
+              ><span class="lang-de">Standard ansehen</span
+              ><span class="lang-en" lang="en">View Standard</span
               ><span aria-hidden="true">→</span></a
             >
           </article>
-          <article class="pricing-card" data-pricing-plan="pro" aria-labelledby="pricing-pro-title">
+          <article
+            class="pricing-card pricing-card--featured"
+            data-pricing-plan="pro"
+            aria-labelledby="pricing-pro-title"
+          >
             <div class="pricing-card-heading"><h3 id="pricing-pro-title">Pro</h3></div>
             <p class="pricing-description">
-              <span class="lang-de">Mehr Raum für dein Geschäft.</span
-              ><span class="lang-en" lang="en">More room for your business.</span>
+              <span class="lang-de">Mehr Cloud-Konten für deinen Einkauf und Verkauf.</span
+              ><span class="lang-en" lang="en">More cloud accounts for buying and selling.</span>
             </p>
             <p class="pricing-current-price">
-              <strong class="pricing-amount">49 €</strong
+              <strong class="pricing-amount">35,99 €</strong
               ><span
                 ><span class="lang-de">/ Monat</span
                 ><span class="lang-en" lang="en">/ month</span></span
               >
             </p>
             <p class="pricing-beta-label">
-              <span class="lang-de">Beta: 0 € · lokale Verbindung</span
-              ><span class="lang-en" lang="en">Beta: €0 · local connection</span>
+              <span class="lang-de">Monatlich kündbar</span
+              ><span class="lang-en" lang="en">Cancel monthly</span>
             </p>
             <div class="pricing-details">
-              <p class="pricing-includes">
-                <span class="lang-de">Alles aus Plus und:</span
-                ><span class="lang-en" lang="en">Everything in Plus, plus:</span>
-              </p>
               <ul class="pricing-features">
                 <li>
                   <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
                   ><span
-                    ><span class="lang-de">5 Workspaces für getrennte Geschäftsbereiche</span
+                    ><span class="lang-de">3 Cloud-Konten mit eigener Proxy-IP</span
                     ><span class="lang-en" lang="en"
-                      >5 workspaces for separate businesses</span
+                      >3 cloud accounts with dedicated proxy IPs</span
                     ></span
                   >
                 </li>
                 <li>
                   <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
                   ><span
-                    ><span class="lang-de">Multi-Account-Verwaltung für bis zu 5 Vinted-Konten</span
-                    ><span class="lang-en" lang="en">Manage up to 5 Vinted accounts</span></span
+                    ><span class="lang-de">1.500 KI-Credits pro Monat</span
+                    ><span class="lang-en" lang="en">1,500 AI credits per month</span></span
                   >
                 </li>
                 <li>
                   <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
                   ><span
-                    ><span class="lang-de">Zusammenarbeit mit bis zu 3 Personen</span
-                    ><span class="lang-en" lang="en">Collaborate with up to 3 people</span></span
+                    ><span class="lang-de">Einkäufe, Verkäufe und Auswertungen</span
+                    ><span class="lang-en" lang="en">Purchases, sales, and reports</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Vinted-Live-Feed</span
+                    ><span class="lang-en" lang="en">Vinted live feed</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Mehrere Arbeitsbereiche</span
+                    ><span class="lang-en" lang="en">Multiple workspaces</span></span
                   >
                 </li>
               </ul>
             </div>
-            <a class="btn-secondary pricing-cta" href="#beta-anmeldung"
-              ><span class="lang-de">Für die Beta bewerben</span
-              ><span class="lang-en" lang="en">Apply for the beta</span
-              ><span aria-hidden="true">→</span></a
+            <a class="btn-primary pricing-cta" href="https://app.flipbase.de/plans"
+              ><span class="lang-de">Pro ansehen</span
+              ><span class="lang-en" lang="en">View Pro</span><span aria-hidden="true">→</span></a
+            >
+          </article>
+          <article
+            class="pricing-card"
+            data-pricing-plan="ultra"
+            aria-labelledby="pricing-ultra-title"
+          >
+            <div class="pricing-card-heading"><h3 id="pricing-ultra-title">Ultra</h3></div>
+            <p class="pricing-description">
+              <span class="lang-de">Für größere Bestände und mehr KI-Fotos.</span
+              ><span class="lang-en" lang="en">For larger inventories and more AI photos.</span>
+            </p>
+            <p class="pricing-current-price">
+              <strong class="pricing-amount">59,99 €</strong
+              ><span
+                ><span class="lang-de">/ Monat</span
+                ><span class="lang-en" lang="en">/ month</span></span
+              >
+            </p>
+            <p class="pricing-beta-label">
+              <span class="lang-de">Monatlich kündbar</span
+              ><span class="lang-en" lang="en">Cancel monthly</span>
+            </p>
+            <div class="pricing-details">
+              <ul class="pricing-features">
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">6 Cloud-Konten mit eigener Proxy-IP</span
+                    ><span class="lang-en" lang="en"
+                      >6 cloud accounts with dedicated proxy IPs</span
+                    ></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">3.000 KI-Credits pro Monat</span
+                    ><span class="lang-en" lang="en">3,000 AI credits per month</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Einkäufe, Verkäufe und Auswertungen</span
+                    ><span class="lang-en" lang="en">Purchases, sales, and reports</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Vinted-Live-Feed</span
+                    ><span class="lang-en" lang="en">Vinted live feed</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Mehrere Arbeitsbereiche</span
+                    ><span class="lang-en" lang="en">Multiple workspaces</span></span
+                  >
+                </li>
+              </ul>
+            </div>
+            <a class="btn-secondary pricing-cta" href="https://app.flipbase.de/plans"
+              ><span class="lang-de">Ultra ansehen</span
+              ><span class="lang-en" lang="en">View Ultra</span><span aria-hidden="true">→</span></a
             >
           </article>
         </div>
+        <p class="pricing-footnote">
+          <span class="lang-de"
+            >Nicht verbrauchte Abo-Credits verfallen am Ende des Abrechnungszeitraums. Separat
+            gekaufte Credits verfallen nicht. Verfügbarkeit und Zusatzplätze findest du in der
+            App.</span
+          ><span class="lang-en" lang="en"
+            >Unused subscription credits expire at the end of the billing period. Separately
+            purchased credits do not expire. Check the app for availability and additional cloud
+            accounts.</span
+          >
+        </p>
       </section>
       <!-- FAQ -->
       <section id="faq">

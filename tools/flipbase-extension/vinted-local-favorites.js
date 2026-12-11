@@ -13,7 +13,7 @@
       const response = await readJson(
         `/web/api/notifications/notifications?page=${page}&per_page=100&mark_as_read=false`,
       );
-      if (!Array.isArray(response?.notifications))
+      if (!Array.isArray(response?.notifications) || response.notifications.length > 100)
         throw new Error('Vinted bestätigt die Favoriten nicht.');
       for (const notification of response.notifications) {
         if (notification.entry_type !== 20) continue;
@@ -37,13 +37,18 @@
           eventAt > now + 60_000
         )
           throw new Error('Vinted liefert ein ungültiges Favoritenereignis.');
-        if (actorId !== accountId)
-          events.set(notification.id, {
+        if (actorId !== accountId) {
+          const event = {
             externalId: notification.id,
             actorId,
             itemId,
             eventAt: new Date(eventAt).toISOString(),
-          });
+          };
+          const previous = events.get(notification.id);
+          if (previous && JSON.stringify(previous) !== JSON.stringify(event))
+            throw new Error('Vinted liefert widersprüchliche Favoritenereignisse.');
+          events.set(notification.id, event);
+        }
       }
       if (response.notifications.length < 100 || response.pagination?.total_pages <= page) break;
     }

@@ -209,7 +209,7 @@
           mode() === 'template' ? 'Artikel in Vorlage einsetzen (KI)' : 'Tragebild erstellen (KI)'
         }}</app-button
       >
-      <span class="text-[11px] text-fb-text-secondary">25 Credits pro Tragebild</span>
+      <span class="text-[11px] text-fb-text-secondary">10 Credits pro Tragebild</span>
     </div>
 
     <div class="relative min-h-5">
@@ -228,36 +228,57 @@
 
 <section aria-labelledby="vinted-studio-tryon-result" class="mt-4 border-t border-fb-line pt-4">
   <h2 id="vinted-studio-tryon-result" class="mb-3 text-sm font-semibold">
-    KI-Tragebild übernehmen
+    {{ libraryOnly() ? 'KI-Tragebild speichern' : 'KI-Tragebild übernehmen' }}
   </h2>
   <div class="space-y-3">
     <div class="flex flex-wrap items-center gap-2">
-      <app-button
-        data-tryon-accept
-        variant="primary"
-        size="slim"
-        [icon]="icons.add"
-        [disabled]="!generatedPreviewUrl() || !canAddPhoto() || busy() || generating()"
-        (clicked)="acceptGeneratedPhoto()"
-        >Als zusätzliches Foto übernehmen</app-button
-      >
+      @if (libraryOnly()) {
+        <app-button
+          data-tryon-save-library
+          variant="primary"
+          size="slim"
+          [icon]="icons.add"
+          [loading]="savingResult()"
+          [disabled]="
+            !generatedPreviewUrl() || resultSaved() || savingResult() || busy() || generating()
+          "
+          (clicked)="saveGeneratedInLibrary()"
+          >In Mediathek speichern</app-button
+        >
+      } @else {
+        <app-button
+          data-tryon-accept
+          variant="primary"
+          size="slim"
+          [icon]="icons.add"
+          [disabled]="!generatedPreviewUrl() || !canAddPhoto() || busy() || generating()"
+          (clicked)="acceptGeneratedPhoto()"
+          >Als zusätzliches Foto übernehmen</app-button
+        >
+      }
       <app-button
         variant="secondary"
         size="slim"
         [icon]="icons.saveTemplate"
-        [disabled]="!generatedPreviewUrl() || savingResultTemplate() || busy() || generating()"
+        [disabled]="
+          !generatedPreviewUrl() ||
+          savingResultTemplate() ||
+          savingResult() ||
+          busy() ||
+          generating()
+        "
         (clicked)="saveResultOpen.set(!saveResultOpen())"
         >Als Vorlage speichern</app-button
       >
       <app-button
         variant="ghost"
         size="slim"
-        [disabled]="!generatedPreviewUrl() || busy() || generating()"
+        [disabled]="!generatedPreviewUrl() || savingResult() || busy() || generating()"
         (clicked)="discardGeneratedResult()"
         >Verwerfen</app-button
       >
     </div>
-    @if (generatedPreviewUrl() && !canAddPhoto()) {
+    @if (!libraryOnly() && generatedPreviewUrl() && !canAddPhoto()) {
       <p class="text-xs text-fb-critical">
         Das Inserat hat bereits 20 Fotos. Entferne zuerst ein Foto, um dieses Tragebild
         hinzuzufügen.

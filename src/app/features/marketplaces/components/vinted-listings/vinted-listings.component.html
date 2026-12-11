@@ -1,6 +1,116 @@
 <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">
   {{ metricDisplay.announcement() }}
 </p>
+<app-page-header title="Kleiderschrank" [icon]="pageIcon" class="mb-3 block">
+  <p header-meta data-wardrobe-summary class="text-[13px] text-fb-text-muted tabular-nums">
+    @if (page(); as publications) {
+      {{ publications.total }} Artikel
+    }
+    @if (headerData()?.accountStatus; as status) {
+      @if (page()) {
+        <span aria-hidden="true"> · </span>
+      }
+      <span class="inline-flex items-center gap-1.5" [title]="status.syncedAt ?? ''">
+        <span
+          aria-hidden="true"
+          class="size-1.5 shrink-0 rounded-full"
+          [class.bg-emerald-500]="!status.problem"
+          [class.bg-[var(--fb-color-brand)]]="status.problem?.tone === 'caution'"
+          [class.bg-fb-critical]="status.problem?.tone === 'critical'"
+          [class.bg-fb-text-muted]="
+            status.problem &&
+            status.problem.tone !== 'caution' &&
+            status.problem.tone !== 'critical'
+          "
+        ></span>
+        @if (status.problem; as problem) {
+          <span
+            [class.text-fb-critical]="problem.tone === 'critical'"
+            [class.text-fb-text-secondary]="problem.tone !== 'critical'"
+            >{{ problem.label }}</span
+          >
+        } @else {
+          @if (status.intervalMinutes) {
+            <span class="max-sm:hidden">Automatik alle {{ status.intervalMinutes }} Min ·</span>
+          }
+          {{ syncAge() ? 'aktualisiert ' + syncAge() : 'noch nicht aktualisiert' }}
+        }
+      </span>
+    }
+  </p>
+  <div
+    header-inline-actions
+    class="inline-flex gap-0.5 rounded-[7px] bg-[var(--fb-control-bg)] p-0.5"
+    role="group"
+    aria-label="Kleiderschrankansicht"
+  >
+    <app-button
+      variant="segment"
+      size="inset"
+      [icon]="gridIcon"
+      [iconOnly]="true"
+      ariaLabel="Rasteransicht"
+      title="Rasteransicht"
+      [ariaPressed]="viewMode() === 'grid'"
+      (clicked)="setViewMode('grid')"
+    />
+    <app-button
+      variant="segment"
+      size="inset"
+      [icon]="listIcon"
+      [iconOnly]="true"
+      ariaLabel="Listenansicht"
+      title="Listenansicht"
+      [ariaPressed]="viewMode() === 'list'"
+      (clicked)="setViewMode('list')"
+    />
+  </div>
+</app-page-header>
+<!-- Alle Konten teilt auf Handys die Breite; die Einzelkonto-Werkzeuge bleiben scrollbar. -->
+<div
+  data-wardrobe-filters
+  role="group"
+  aria-label="Kleiderschrank filtern"
+  class="mb-3 flex items-center gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]"
+  [class]="
+    accountList.showAllAccounts() ? 'max-md:grid max-md:grid-flow-col max-md:auto-cols-fr' : ''
+  "
+>
+  @if (headerData()?.accountChips; as accountChips) {
+    <ng-container [ngTemplateOutlet]="accountChips" />
+  }
+  <app-custom-select
+    class="shrink-0"
+    variant="chip"
+    widthClass="w-auto"
+    ariaLabel="Zeitraum für Inseratänderungen"
+    sheetTitle="Änderungen seit"
+    touchPresentation="sheet"
+    valuePrefix="Änderungen:"
+    [leadingIcon]="changesIcon"
+    [options]="statistics.options"
+    [value]="statistics.period()"
+    (valueChange)="statistics.selectPeriod($event)"
+  />
+  @if (accountList.showAllAccounts() && hasBannedAccount()) {
+    <app-button
+      class="shrink-0 max-md:[&>button]:w-full max-[374px]:[&>button]:px-1 max-[374px]:[&>button>svg]:hidden"
+      size="slim"
+      tone="critical"
+      [icon]="bannedIcon"
+      [ariaPressed]="showBannedAccounts()"
+      [title]="showBannedAccounts() ? 'Gesperrte Konten ausblenden' : 'Gesperrte Konten einblenden'"
+      ariaLabel="Gesperrte Konten anzeigen"
+      (clicked)="showBannedAccounts.set(!showBannedAccounts())"
+    >
+      Gesperrte
+      <span
+        class="min-w-[18px] rounded-full bg-fb-surface px-1.5 text-center text-[11px] leading-[18px] text-fb-text-secondary tabular-nums"
+        >{{ bannedAccountCount() }}</span
+      >
+    </app-button>
+  }
+</div>
 @if (accountList.error(); as error) {
   <app-notice-banner announcement="alert" class="mb-4">
     {{ error }}
@@ -11,59 +121,6 @@
   <p role="status" class="text-sm text-fb-text-secondary">Artikel werden geladen …</p>
 }
 @if (page(); as publications) {
-  <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-    <h2 class="text-sm font-semibold text-fb-text-primary">
-      Kleiderschrank ({{ publications.total }})
-    </h2>
-    <div class="flex max-w-full flex-wrap items-center justify-end gap-3">
-      @if (accountList.showAllAccounts() && hasBannedAccount()) {
-        <app-button
-          size="slim"
-          [icon]="showBannedAccounts() ? hideBannedIcon : showBannedIcon"
-          (clicked)="showBannedAccounts.set(!showBannedAccounts())"
-        >
-          {{ showBannedAccounts() ? 'Gesperrte Konten ausblenden' : 'Gesperrte Konten einblenden' }}
-        </app-button>
-      }
-      <div class="flex items-center gap-2">
-        <span class="text-xs text-fb-text-secondary">Änderungen</span>
-        <app-custom-select
-          ariaLabel="Zeitraum für Inseratänderungen"
-          variant="filter"
-          widthClass="w-40"
-          [options]="statistics.options"
-          [value]="statistics.period()"
-          (valueChange)="statistics.selectPeriod($event)"
-        />
-      </div>
-      <div
-        class="inline-flex shrink-0 gap-1 rounded-lg bg-fb-subtle p-1"
-        role="group"
-        aria-label="Kleiderschrankansicht"
-      >
-        <app-button
-          variant="segment"
-          size="slim"
-          [icon]="gridIcon"
-          [iconOnly]="true"
-          ariaLabel="Rasteransicht"
-          title="Rasteransicht"
-          [ariaPressed]="viewMode() === 'grid'"
-          (clicked)="setViewMode('grid')"
-        />
-        <app-button
-          variant="segment"
-          size="slim"
-          [icon]="listIcon"
-          [iconOnly]="true"
-          ariaLabel="Listenansicht"
-          title="Listenansicht"
-          [ariaPressed]="viewMode() === 'list'"
-          (clicked)="setViewMode('list')"
-        />
-      </div>
-    </div>
-  </div>
   @if (viewMode() === 'list') {
     <app-vinted-listings-table
       [rows]="tableRows()"
@@ -71,9 +128,10 @@
       [actionsTemplate]="listingActionsMenu"
     />
   } @else {
+    <!-- Die Spalten teilen sich den freien Platz; leere Spalten behalten ihre Breite. -->
     <div
       data-wardrobe-grid
-      class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,15.5rem),1fr))]"
+      class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))]"
     >
       @for (row of tableRows(); track entryKey(row.entry)) {
         @let entry = row.entry;
@@ -84,7 +142,7 @@
           [attr.aria-label]="
             row.plan ? entry.title + (row.accountLabel ? ' · ' + row.accountLabel : '') : null
           "
-          class="sm:max-w-64 flex min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface"
+          class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface"
         >
           <a
             [routerLink]="

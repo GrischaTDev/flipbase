@@ -33,7 +33,6 @@
   --fb-control-hover: #dedee4;
   --fb-control-menu: #f1f1f4;
   --fb-control-focus: #007aff;
-  --fb-select-focus-edge: #707077;
   --fb-control-menu-border: rgb(0 0 0 / 8%);
   --fb-field-bg: #fff;
   --fb-field-border: rgb(0 0 0 / 8%);
@@ -161,7 +160,6 @@ html.dark {
   --fb-control-hover: #48484d;
   --fb-control-menu: #303033;
   --fb-control-focus: #0a84ff;
-  --fb-select-focus-edge: transparent;
   --fb-control-pressed-overlay: rgb(255 255 255 / 10%);
   --fb-control-menu-border: rgb(255 255 255 / 12%);
   --fb-field-bg: #333336;

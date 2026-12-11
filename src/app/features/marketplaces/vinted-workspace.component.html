@@ -36,6 +36,8 @@
     appearance="underline"
     label="Kontobereiche"
   />
+} @else if (wardrobeOwnsHeader()) {
+  <!-- Der Kleiderschrank zeigt Titel und Kontowerkzeuge in seiner eigenen Kopfzeile. -->
 } @else if (!showingDraftWorkspace() && !showingAccounts()) {
   <app-page-header [title]="pageTitle()" [icon]="pageTitle() === 'Vinted' ? null : pageIcon()">
     @if (pageTitle() === 'Vinted') {
@@ -61,7 +63,10 @@
     <ng-container [ngTemplateOutlet]="accountControls" />
   </div>
 }
-<div class="space-y-4" [class.mt-4]="!showingDraftWorkspace() && !showingAccounts()">
+<div
+  class="space-y-4"
+  [class.mt-4]="!showingDraftWorkspace() && !showingAccounts() && !wardrobeOwnsHeader()"
+>
   @if (accountTab()) {
     <aside
       class="pointer-events-none fixed bottom-20 right-4 z-40 max-w-[min(30rem,calc(100%-2rem))]"
@@ -94,7 +99,12 @@
     <ng-container [ngTemplateOutlet]="accountNotices" />
   }
   @if (accountIndependentPage() || viewingAllAccounts() || store.selectedConnection()) {
-    <router-outlet />
+    <router-outlet
+      [routerOutletData]="{
+        accountChips: wardrobeAccountChips,
+        accountStatus: wardrobeAccountStatus(),
+      }"
+    />
   } @else if (!store.loading() && !store.error()) {
     <app-vinted-setup />
   }
@@ -130,6 +140,27 @@
           ? 'Nachrichten aktualisieren'
           : 'Kontodaten aktualisieren'
       "
+      (accountSelected)="selectAccount($event)"
+      (refreshRequested)="sync()"
+      (synchronized)="store.refreshImportedSnapshot($event, $event.lastSuccessAt)"
+      (scheduleStateChanged)="cloudHeaderState.set($event)"
+    />
+  }
+</ng-template>
+
+<ng-template #wardrobeAccountChips>
+  @if (store.selectedConnection(); as account) {
+    <app-vinted-account-controls
+      appearance="chips"
+      [runtimeStatus]="runtimeStatus()"
+      [connections]="store.connections()"
+      [account]="account"
+      [profile]="store.snapshot()?.profile ?? null"
+      [canManage]="store.canManage()"
+      [allowAllAccounts]="allowsAllAccounts()"
+      [allAccountsSelected]="viewingAllAccounts()"
+      [refreshing]="store.busy() || local.busy()"
+      [loading]="store.loadingSnapshot()"
       (accountSelected)="selectAccount($event)"
       (refreshRequested)="sync()"
       (synchronized)="store.refreshImportedSnapshot($event, $event.lastSuccessAt)"

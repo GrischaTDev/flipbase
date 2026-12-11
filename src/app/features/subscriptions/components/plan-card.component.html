@@ -2,7 +2,7 @@
 <article [attr.aria-label]="p.name">
   <app-plan-header [plan]="p" [paused]="paused()" />
   <div class="inside">
-    <p class="status">{{ beta ? 'Beta-Programm' : 'Nach der Beta' }}</p>
+    <p class="status">{{ beta ? 'Beta-Programm' : 'Monatsabo' }}</p>
     <div class="price" [attr.aria-live]="beta ? 'polite' : null">
       {{ price() !== null ? money(price()!) : '–' }} <small>/ Monat</small>
     </div>
@@ -20,7 +20,7 @@
       >
         Cloud-Konten mit Proxy
       </button>
-      @if (beta) {
+      @if (beta && !paid()) {
         <app-cloud-seat-count
           fieldId="cloud-seats"
           label="Cloud-Konten insgesamt"
@@ -32,8 +32,10 @@
       }
     </div>
     <p class="quota-note">
-      {{ p.seats === 1 ? '1 Konto' : p.seats + ' Konten' }} inklusive · je weiteres
-      {{ money(extraSeatPrice) }}
+      {{ p.seats === 1 ? '1 Konto' : p.seats + ' Konten' }} inklusive
+      @if (additionalSeatPrice(); as extraPrice) {
+        · je weiteres {{ money(extraPrice) }} separat
+      }
     </p>
     <p class="market-label">Marktplätze</p>
     <div class="markets">
@@ -94,24 +96,24 @@
       }
     </ul>
     <div class="action">
-      @if (beta && paid()) {
+      @if (paid() && currentPlanKey() === p.id) {
         <app-button variant="primary" [fullWidth]="true" link="/settings/subscription"
           >Abo verwalten</app-button
         >
       } @else {
         <app-button
           [variant]="beta ? 'primary' : 'secondary'"
-          [disabled]="!beta || price() === null"
+          [disabled]="!canSelect() || price() === null"
           [fullWidth]="true"
-          [icon]="beta ? arrow : null"
+          [icon]="arrow"
           iconPosition="end"
           (clicked)="book.emit()"
-          >{{ beta ? 'Beta auswählen' : 'Geplant' }}</app-button
+          >{{ paid() ? 'Zu ' + p.name + ' wechseln' : p.name + ' auswählen' }}</app-button
         >
       }
       <p>Monatlich kündbar</p>
     </div>
-    @if (beta) {
+    @if (beta && !paid()) {
       <span class="validation" role="status">{{
         price() === null ? 'Gib eine gültige Anzahl ab 1 ein.' : ''
       }}</span>

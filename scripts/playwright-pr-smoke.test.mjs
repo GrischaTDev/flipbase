@@ -313,11 +313,13 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 54);
-  assert.equal(selected.length, 35);
+  assert.equal(complete.selected.length, 57);
+  assert.equal(selected.length, 38);
   for (const width of [390, 1440]) {
     const categoryChange = `Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px`;
+    const filterRing = `zeigt die aktive Kontoumrandung auf allen Seiten bei ${width}px`;
     assert.equal(selected.filter(([, title]) => title.includes(categoryChange)).length, 1);
+    assert.equal(selected.filter(([, title]) => title.includes(filterRing)).length, 1);
   }
   const completeKeys = new Set(keys(complete.selected));
   assert.ok(keys(selected).every((key) => completeKeys.has(key)));
@@ -338,6 +340,7 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
     'Unvollständigen Vinted-Entwurf direkt im Formular ergänzen bei 390px light',
     'Vinted-Mosaik und Zeit-Badges bei 390px dark',
     'Vinted-Mosaik und Zeit-Badges bei 1440px light',
+    'Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Breite',
     'Bekannte leere Beschreibung startet auch beim Wiederöffnen keinen Browserabruf',
     'Beschreibungen stammen beim Öffnen und Relisten aus dem gespeicherten Hintergrundstand',
     'Preis direkt ändern und nach einem Fehler erneut speichern bei 390px light',
@@ -673,7 +676,8 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // eines bereits veröffentlichten Entwurfs bleiben enthalten. Dazu kommen die automatische
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 91);
+  // Kachelabstände und der abgeschnittene Fokusring behalten ihre eigenen Darstellungsfälle.
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 94);
   for (const useCase of [
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
     'KI-Hintergrundvorlagen speichern Stil, Muster und Beschreibung für das nächste Öffnen',

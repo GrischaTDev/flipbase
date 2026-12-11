@@ -8,6 +8,7 @@ let api: MarketplaceFavoriteNotificationApiService;
 let rpc: ReturnType<typeof vi.fn>;
 let client: {
   rpc: typeof rpc;
+  from: ReturnType<typeof vi.fn>;
   channel: ReturnType<typeof vi.fn>;
   removeChannel: ReturnType<typeof vi.fn>;
   realtime: { setAuth: ReturnType<typeof vi.fn> };
@@ -16,6 +17,7 @@ beforeEach(() => {
   rpc = vi.fn();
   client = {
     rpc,
+    from: vi.fn(),
     channel: vi.fn(),
     removeChannel: vi.fn().mockResolvedValue('ok'),
     realtime: { setAuth: vi.fn().mockResolvedValue(undefined) },
@@ -38,6 +40,52 @@ describe('Favoritenmeldungen an der Servergrenze', () => {
       error: null,
     });
     await expect(api.read(scope.workspaceId)).rejects.toThrow();
+  });
+  it('ergänzt nur das Bild desselben Inserats und Vinted-Kontos', async () => {
+    rpc.mockResolvedValueOnce({
+      data: {
+        workspaceId: scope.workspaceId,
+        unreadCount: 1,
+        items: [
+          {
+            id: '7',
+            connectionId: scope.connectionId,
+            accountName: 'Konto',
+            observedAt: '2026-10-01T10:00:00Z',
+            read: false,
+            listings: [
+              { entryId: 'listing-a', title: 'Schal', previousFavorites: 0, favorites: 1 },
+            ],
+          },
+        ],
+      },
+      error: null,
+    });
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: 'listing-a',
+            connection_id: scope.connectionId,
+            image_url: 'https://images.vinted.net/schal.jpg',
+          },
+          {
+            id: 'listing-a',
+            connection_id: 'other',
+            image_url: 'https://images.vinted.net/falsch.jpg',
+          },
+        ],
+        error: null,
+      }),
+    };
+    client.from.mockReturnValue(query);
+    const feed = await api.read(scope.workspaceId);
+    expect(feed.items[0].listings[0].imageUrl).toBe('https://images.vinted.net/schal.jpg');
+    expect(query.eq).toHaveBeenCalledWith('workspace_id', scope.workspaceId);
+    expect(query.eq).toHaveBeenCalledWith('kind', 'publication');
+    expect(query.in).toHaveBeenCalledWith('id', ['listing-a']);
   });
   it('speichert kontogebunden mit der bestätigten Einstellungsfassung', async () => {
     const settings = { ...scope, enabled: true, version: 4 };

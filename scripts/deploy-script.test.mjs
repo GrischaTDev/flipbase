@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
+import ts from 'typescript';
 
 const deployScript = fileURLToPath(new URL('../deploy/deploy.sh', import.meta.url));
 const dockerfile = fileURLToPath(new URL('../docker/Dockerfile', import.meta.url));
@@ -2135,9 +2136,19 @@ test('Docker-Kontext enthält alle Quellen des tatsächlich erzeugten Pushpakets
       .trim()
       .split('\n')
       .map((entry) => entry.slice(66));
+    const packagedFiles = new Set(files);
     assert.ok(files.length > 1, 'Die Prüfung muss das tatsächliche Functionpaket erfassen.');
     for (const file of files) {
       if (file === 'deployment.json') continue;
+      const contents = await readFile(join(artifact, file), 'utf8');
+      for (const dependency of ts.preProcessFile(contents, true, true).importedFiles) {
+        if (!dependency.fileName.startsWith('.')) continue;
+        const target = posix.join(posix.dirname(file), dependency.fileName);
+        assert.ok(
+          packagedFiles.has(target),
+          `${file} importiert ${target}, das im Pushpaket fehlt.`,
+        );
+      }
       if (file.startsWith('push-main/')) {
         const source = `deploy/${file}`;
         for (const exclusion of [

@@ -15,13 +15,32 @@ export function betaMonthlyCredits(): number {
   return Number(value);
 }
 
+export interface ListingCreditBalance {
+  credits: number;
+  planUsed: number;
+  personalUsed: number;
+  personalCreditsAllowed?: boolean;
+}
+
+export function personalMonthlyCredits(balance: ListingCreditBalance): number {
+  return balance.personalCreditsAllowed === false ? 0 : betaMonthlyCredits();
+}
+
+export function monthlyListingCreditSummary(balance: ListingCreditBalance) {
+  const personalLimit = personalMonthlyCredits(balance);
+  return {
+    used: balance.planUsed + (balance.personalCreditsAllowed === false ? 0 : balance.personalUsed),
+    limit: balance.credits + personalLimit,
+  };
+}
+
 export const listingAiPrices: Record<ListingAiOperation, number> = {
   details: 2,
   rewrite: 1,
-  'extract-foreground': 25,
-  'generate-background': 25,
-  'replace-background': 25,
-  'generate-tryon': 25,
+  'extract-foreground': 10,
+  'generate-background': 10,
+  'replace-background': 20,
+  'generate-tryon': 10,
 };
 
 export class ListingCreditError extends Error {

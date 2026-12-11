@@ -1972,7 +1972,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.9');
+  assert.equal(manifest.version, '1.14.10');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -3806,6 +3806,30 @@ test('Favorite import stays scoped and sending persists the start before one pro
   assert.deepEqual(await setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), {
     outcome: 'skipped',
   });
+});
+
+test('Read-only local grants import native favorite notifications without a send claim', async () => {
+  const setup = await favoriteHarness(false);
+  const edge = setup.adapter.edge;
+  setup.adapter.edge = async (...args) => {
+    const result = await edge(...args);
+    if (args[2].action === 'heartbeat') return { ...result, messagesSend: false };
+    if (args[2].action === 'favorites_state') return { ...result, notificationReadEnabled: true };
+    return result;
+  };
+  setup.adapter.sendFavorite = async () => assert.fail('Read-only notifications must not send');
+  assert.deepEqual(await setup.runtime.run(request('FAVORITES_SYNC', scope), appOrigin), {
+    imported: true,
+  });
+  assert.deepEqual(await setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), {
+    skipped: true,
+  });
+  assert.equal(setup.edgeCalls.filter((call) => call.action === 'favorites_import').length, 1);
+  assert.equal(
+    setup.edgeCalls.find((call) => call.action === 'favorites_import').notificationOnly,
+    true,
+  );
+  assert.ok(!setup.edgeCalls.some((call) => call.action === 'favorite_claim'));
 });
 
 test('A favorite receipt after restart is reported as favorite without another claim or send', async () => {

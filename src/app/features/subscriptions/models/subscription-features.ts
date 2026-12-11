@@ -120,7 +120,7 @@ export const features = {
   credits: {
     name: 'KI-Credits im Monat',
     title: 'Das monatliche KI-Guthaben deines Abos',
-    body: 'Die monatlichen Credits gehören zu deinem Abo. Ein Bildbearbeitungsschritt benötigt in der bisherigen Kalkulation 25 Credits.',
+    body: 'Die monatlichen Credits gehören zu deinem Abo und verfallen am Ende des Abrechnungszeitraums. Separat gekaufte Credits bleiben erhalten. Ein Tragebild kostet 10 Credits, ein Hintergrundwechsel bis zu 20 Credits.',
     benefit: 'Du kannst dein Guthaben dort einsetzen, wo es für deine Artikel am meisten bringt.',
     caption: '',
     icon: LucideSparkles,

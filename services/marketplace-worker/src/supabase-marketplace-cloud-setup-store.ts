@@ -47,6 +47,12 @@ export class CloudSetupBlockedError extends Error {
   }
 }
 
+export class CloudSetupSubscriptionChangeError extends Error {
+  constructor() {
+    super('Der geplante Paketwechsel erlaubt keine weiteren Cloud-Konten.');
+  }
+}
+
 /** Die Kontoverbindung bleibt gesperrt, solange ihre Cloud-IP nicht gültig ist. */
 export class CloudNetworkUnavailableError extends Error {
   constructor() {
@@ -273,6 +279,8 @@ export class SupabaseMarketplaceCloudSetupStore {
       // Nur der Sperrcode wird ausgewertet; Datenbanktexte verlassen den Worker nicht.
       const failure: unknown = reportsBlock ? await response.json().catch(() => null) : null;
       if (record(failure) && failure['code'] === '55P03') throw new CloudSetupBlockedError();
+      if (record(failure) && failure['code'] === 'P5101')
+        throw new CloudSetupSubscriptionChangeError();
       throw invalid();
     }
     try {

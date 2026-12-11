@@ -9,6 +9,12 @@ import {
   type VintedListingBrandSelection,
 } from '../../models/vinted-listing-brand-selection';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
+import { evaluateVintedListingHealth } from '../../models/vinted-listing-health';
+import type { ListingAiInput, ListingAiPatch } from '../../services/vinted-listing-ai.service';
+import { VintedListingAiComponent } from '../vinted-listing-ai/vinted-listing-ai.component';
+import { VintedListingHealthCardComponent } from '../vinted-listing-health-card/vinted-listing-health-card.component';
+import { VintedPhotoStudioLauncherComponent } from '../vinted-photo-studio/vinted-photo-studio-launcher.component';
+import { VintedExistingListingPhotoStudioComponent } from '../vinted-photo-studio/vinted-existing-listing-photo-studio.component';
 import {
   transferVintedListingChoices,
   transferVintedListingExtraValues,
@@ -18,6 +24,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -99,6 +108,10 @@ import {
     VintedListingBrandDialogComponent,
     VintedListingExtraFieldsComponent,
     VintedFavoriteDiscountFieldComponent,
+    VintedListingAiComponent,
+    VintedListingHealthCardComponent,
+    VintedPhotoStudioLauncherComponent,
+    VintedExistingListingPhotoStudioComponent,
   ],
   providers: [VintedListingCategoryService],
   templateUrl: './vinted-listing-detail.component.html',
@@ -110,6 +123,8 @@ export class VintedListingDetailComponent {
   readonly store = inject(MarketplaceAccountStore);
   private readonly accountView = inject(VintedAccountViewService);
   private readonly route = inject(ActivatedRoute);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly router = inject(Router);
   private readonly operations = inject(VintedListingOperationStore);
   private readonly destroy = inject(DestroyRef);
@@ -269,6 +284,22 @@ export class VintedListingDetailComponent {
   readonly loading = signal(true);
   readonly editing = signal(false);
   readonly busy = signal(false);
+  readonly photoStudioOpen = signal(false);
+  readonly photoStudioScope = computed(
+    () => {
+      const workspaceId = this.workspaceId();
+      const entry = this.entry();
+      return workspaceId && entry?.workspaceId === workspaceId
+        ? { workspaceId, connectionId: entry.connectionId, entryId: entry.id }
+        : null;
+    },
+    {
+      equal: (a, b) =>
+        a?.workspaceId === b?.workspaceId &&
+        a?.connectionId === b?.connectionId &&
+        a?.entryId === b?.entryId,
+    },
+  );
 
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -298,6 +329,108 @@ export class VintedListingDetailComponent {
     material: [''],
   });
   private readonly formChanges = toSignal(this.form.valueChanges);
+  private readonly listingToolContent = computed(() => {
+    this.formChanges();
+    const values = this.form.getRawValue();
+    const stored = this.editingSnapshot()?.content ?? this.entry()?.listingContent;
+    const label = (field: VintedListingEditField, value: string) =>
+      value ? (this.options(field).find((option) => option.value === value)?.label ?? '') : '';
+    const multiple = (value: string) => value.split(' · ').filter(Boolean);
+    return {
+      ...emptyVintedListingContent(),
+      ...stored,
+      title: values.title,
+      description: values.description,
+      priceCents: vintedListingPriceCents(values.price),
+      categoryId: Number(values.categoryId) || null,
+      brandId: Number(values.brand) || null,
+      brandLabel: this.editingSnapshot()
+        ? this.brandLabel()
+        : stored?.brandLabel || this.entry()?.brand || '',
+      sizeId: Number(values.size) || null,
+      sizeLabel: this.editingSnapshot()
+        ? label('size', values.size)
+        : stored?.sizeLabel || this.entry()?.size || '',
+      conditionId: Number(values.condition) || null,
+      conditionLabel: this.editingSnapshot()
+        ? label('condition', values.condition)
+        : stored?.conditionLabel || '',
+      packageSizeId: Number(values.package) || null,
+      colorIds: [],
+      colorLabels: multiple(values.color),
+      materialIds: [],
+      materialLabels: multiple(values.material),
+    };
+  });
+  readonly listingAiScope = computed(() => {
+    const { title, description } = this.listingToolContent();
+    return JSON.stringify([this.photoStudioScope(), this.loadedSelection(), title, description]);
+  });
+  readonly listingAiInput = computed<ListingAiInput | null>(() => {
+    const scope = this.photoStudioScope();
+    if (!scope || !this.editing()) return null;
+    const content = this.listingToolContent();
+    return {
+      workspaceId: scope.workspaceId,
+      mode: content.title.trim() && content.description.trim() ? 'optimize' : 'complete',
+      textOnly: true,
+      content,
+      photos: [],
+      photoScope: null,
+      categories: [],
+      connectionId: scope.connectionId,
+    };
+  });
+  readonly listingHealth = computed(() =>
+    evaluateVintedListingHealth({
+      content: this.listingToolContent(),
+      photoCount: this.photos().length,
+      fieldErrors: this.fieldErrors(),
+      accountIssue: null,
+      schema: this.editingSnapshot()?.schema ?? null,
+      brandAvailable: this.brandAvailable(),
+      relisting: !this.editingSnapshot(),
+    }),
+  );
+
+  applyListingAi({ title, description }: ListingAiPatch): void {
+    if (!this.listingAiInput() || this.busy()) return;
+    if (title) {
+      this.form.controls.title.markAsDirty();
+      this.form.controls.title.setValue(title);
+    }
+    if (description) {
+      this.form.controls.description.markAsDirty();
+      this.form.controls.description.setValue(description);
+    }
+  }
+
+  focusListingCheckField(field: string): void {
+    const target = Array.from(
+      this.host?.nativeElement.querySelectorAll<HTMLElement>('[data-listing-check-field]') ?? [],
+    ).find((element) => element.dataset['listingCheckField'] === field);
+    const control = target?.querySelector<HTMLElement>(
+      'button:not(:disabled), input:not([hidden]):not([type="hidden"]):not(:disabled), textarea:not(:disabled)',
+    );
+    control?.focus();
+  }
+
+  openPhotoStudio(): void {
+    if (this.editing() && this.photoStudioScope() && this.photos().length && !this.busy())
+      this.photoStudioOpen.set(true);
+  }
+
+  closePhotoStudio(): void {
+    this.photoStudioOpen.set(false);
+    afterNextRender(
+      () =>
+        this.host?.nativeElement
+          .querySelector<HTMLElement>('[data-photo-studio-opener] button')
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+
   readonly favoriteDiscountPriceCents = computed(() => {
     if (!this.editing()) return null;
     this.formChanges();
@@ -475,7 +608,7 @@ export class VintedListingDetailComponent {
   );
   readonly canSave = computed(() => {
     this.formChanges();
-    if (!this.editing() || !this.entry() || this.busy()) return false;
+    if (!this.editing() || !this.entry() || this.busy() || this.photoStudioOpen()) return false;
     const discount = this.favoriteDiscountPercent();
     if (discount !== null && !validateFavoriteOffer({ type: 'percentage', value: discount }))
       return false;
@@ -627,6 +760,7 @@ export class VintedListingDetailComponent {
     this.initialFields = null;
     this.arrangedPhotos.set(null);
     this.croppedPhotos.set({});
+    this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
   }
   private options(field: VintedListingEditField): SelectOption[] {
@@ -709,6 +843,7 @@ export class VintedListingDetailComponent {
     this.error.set(null);
     this.arrangedPhotos.set(null);
     this.croppedPhotos.set({});
+    this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
     void this.router.navigate([returnLink]);
   }
@@ -752,6 +887,7 @@ export class VintedListingDetailComponent {
     this.requestVersion++;
     this.error.set(null);
     this.notice.set(null);
+    this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
     const current = storedVintedListingEdit(
       entry,
@@ -1016,6 +1152,7 @@ export class VintedListingDetailComponent {
     this.current.set(null);
     this.arrangedPhotos.set(null);
     this.croppedPhotos.set({});
+    this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
     if (task) this.savingTask = this.operations.updateListing(entry, task).catch(() => undefined);
     await this.router.navigate([returnLink]);

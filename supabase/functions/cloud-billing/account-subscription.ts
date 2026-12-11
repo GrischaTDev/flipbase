@@ -1,9 +1,21 @@
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { nextBillingDate, refundUnusedPeriod } from './stripe-subscription.ts';
+import {
+  accountPlanPrice,
+  accountPlans,
+  accountRecurringAmount,
+  accountSubscriptionItems,
+  configuredAccountPlans,
+  validAccountPrice,
+  type AccountPlanKey,
+  type AccountPrices,
+} from './account-subscription-plans.ts';
+import { paidAccountChange, releaseAppliedAccountSchedule } from './account-subscription-change.ts';
+
+export type { AccountPrices } from './account-subscription-plans.ts';
 
 const seatPrice = 999;
-const legacyExtraSeatPrice = 1000;
 
 export interface AccountBooking {
   id: number;
@@ -18,18 +30,42 @@ export interface AccountBooking {
   subscription_status: string;
   paid_from: string | null;
   paid_until: string | null;
+  plan_key?: AccountPlanKey;
+  addon_seats?: number | null;
+  period_credit_granted?: number | null;
+  scheduled_plan_key?: AccountPlanKey | null;
+  cancels_at?: string | null;
+  legacy_workspace_id?: string | null;
+  legacy_price_id?: string | null;
 }
-export interface AccountPrices {
-  base: string;
-  legacyExtra: string;
+
+export function accountSubscriptionOwned(sub: Stripe.Subscription, row: AccountBooking): boolean {
+  const customer = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
+  const accountMatches =
+    sub.metadata.flipbase_account === row.account_id ||
+    Boolean(
+      row.legacy_workspace_id &&
+      sub.metadata.workspace_id === row.legacy_workspace_id &&
+      !sub.metadata.flipbase_account,
+    );
+  return (
+    sub.id === row.subscription_id &&
+    customer === row.customer_id &&
+    sub.metadata.attempt === row.checkout_attempt &&
+    accountMatches
+  );
 }
 export const accountPrices = (): AccountPrices => ({
   base: Deno.env.get('STRIPE_ACCOUNT_BETA_PRICE_ID') ?? '',
   legacyExtra: Deno.env.get('STRIPE_ACCOUNT_EXTRA_PRICE_ID') ?? '',
+  standard: Deno.env.get('STRIPE_ACCOUNT_STANDARD_PRICE_ID') ?? '',
+  pro: Deno.env.get('STRIPE_ACCOUNT_PRO_PRICE_ID') ?? '',
+  ultra: Deno.env.get('STRIPE_ACCOUNT_ULTRA_PRICE_ID') ?? '',
+  proxy: Deno.env.get('STRIPE_ACCOUNT_PROXY_PRICE_ID') ?? '',
 });
 export function accountSalesEnabled(prices: AccountPrices) {
   return Boolean(
-    prices.base &&
+    configuredAccountPlans(prices).length > 0 &&
     Deno.env.get('STRIPE_SECRET_KEY') &&
     Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET') &&
     Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN') &&
@@ -61,6 +97,15 @@ async function claim(db: SupabaseClient, actor: string, seats: number) {
   });
   if (error || !data) throw new Error('Buchung nicht verfügbar');
   return data as AccountBooking;
+}
+export async function readAccountBooking(db: SupabaseClient, actor: string) {
+  const { data, error } = await db
+    .from('cloud_beta_subscriptions')
+    .select('*')
+    .eq('account_id', actor)
+    .maybeSingle();
+  if (error) throw error;
+  return data as AccountBooking | null;
 }
 async function findSession(stripe: Stripe, row: AccountBooking) {
   if (row.checkout_session_id) return stripe.checkout.sessions.retrieve(row.checkout_session_id);
@@ -109,34 +154,53 @@ export async function accountCheckout(
   stripe: Stripe,
   db: SupabaseClient,
   actor: string,
-  seats: number,
+  selected: number | AccountPlanKey,
   prices: AccountPrices,
   appUrl: string,
+  additionalSeats = 0,
 ) {
+  const legacy = typeof selected === 'number';
+  const planKey: AccountPlanKey = legacy ? 'beta' : selected;
+  const seats = legacy ? selected : accountPlans[planKey].includedSeats + additionalSeats;
   if (!validSeats(seats)) throw new Error('Ungültige Menge');
-  const [price] = await Promise.all([
-    stripe.prices.retrieve(prices.base),
+  if (!Number.isSafeInteger(additionalSeats) || additionalSeats < 0)
+    throw new Error('Ungültige Zusatzplätze');
+  const priceId = accountPlanPrice(prices, planKey);
+  if (!priceId) throw new Error('Tarif noch nicht für die Zahlung eingerichtet');
+  const addonSeats = seats - accountPlans[planKey].includedSeats;
+  const bundledBeta = planKey === 'beta' && !prices.proxy;
+  if (addonSeats > 0 && !prices.proxy && !bundledBeta)
+    throw new Error('Zusätzliche Cloud-Konten sind noch nicht für die Zahlung eingerichtet');
+  const [price, , proxy] = await Promise.all([
+    stripe.prices.retrieve(priceId),
     accountPortalConfiguration(stripe),
+    addonSeats > 0 && !bundledBeta ? stripe.prices.retrieve(prices.proxy!) : null,
   ]);
   if (
-    !price.active ||
-    price.currency !== 'eur' ||
-    price.unit_amount !== seatPrice ||
-    price.recurring?.interval !== 'month' ||
-    price.recurring.interval_count !== 1 ||
-    price.recurring.usage_type !== 'licensed' ||
-    price.billing_scheme !== 'per_unit' ||
-    price.tax_behavior !== 'inclusive' ||
-    price.transform_quantity
+    !validAccountPrice(price, accountPlans[planKey].cents) ||
+    (proxy && !validAccountPrice(proxy, seatPrice))
   )
     throw new Error('Falscher Tarifpreis');
-  let row = await claim(db, actor, seats);
+  const claimSelected = async () => {
+    if (legacy) return claim(db, actor, seats);
+    const { data, error } = await db.rpc('account_subscription_checkout_claim', {
+      p_actor: actor,
+      p_plan_key: planKey,
+      p_addon_seats: addonSeats,
+    });
+    if (error || !data) throw new Error('Buchung nicht verfügbar');
+    return data as AccountBooking;
+  };
+  let row = await claimSelected();
   let existing = await findSession(stripe, row);
   if (
     existing?.status === 'open' &&
     row.seats === seats &&
+    (row.plan_key ?? 'beta') === planKey &&
     existing.url &&
-    (seats === 1 || existing.metadata?.seat_unit_amount === String(seatPrice))
+    (existing.metadata?.plan_key === planKey ||
+      (planKey === 'beta' &&
+        (seats === 1 || existing.metadata?.seat_unit_amount === String(seatPrice))))
   )
     return existing.url;
   if (existing?.status === 'complete') throw new Error('Zahlung wird verarbeitet');
@@ -146,9 +210,10 @@ export async function accountCheckout(
     (!existing && Date.parse(row.attempt_started_at) + 29 * 60000 <= Date.now())
   ) {
     await update(db, row, { subscription_status: 'available' });
-    row = await claim(db, actor, seats);
+    row = await claimSelected();
   }
-  if (row.seats !== seats) throw new Error('Andere Buchung in Bearbeitung');
+  if (row.seats !== seats || (row.plan_key ?? 'beta') !== planKey)
+    throw new Error('Andere Buchung in Bearbeitung');
   if (!row.customer_id) {
     const customer = await stripe.customers.create(
       { metadata: { flipbase_account: actor } },
@@ -156,18 +221,25 @@ export async function accountCheckout(
     );
     row = await update(db, row, { customer_id: customer.id });
   }
-  const metadata = { flipbase_account: actor, attempt: row.checkout_attempt };
+  const metadata = { flipbase_account: actor, attempt: row.checkout_attempt, plan_key: planKey };
   const session = await stripe.checkout.sessions.create(
     {
       customer: row.customer_id!,
       mode: 'subscription',
-      line_items: [{ price: prices.base, quantity: seats }],
-      allowed_payment_method_types: ['card'],
+      line_items: [
+        { price: priceId, quantity: bundledBeta ? seats : 1 },
+        ...(proxy ? [{ price: proxy.id, quantity: addonSeats }] : []),
+      ],
+      // Ohne feste Liste zeigt Stripe alle im Dashboard aktiven, abofähigen Zahlungsarten.
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',
       client_reference_id: actor,
-      metadata: { ...metadata, seat_unit_amount: String(seatPrice) },
+      metadata: {
+        ...metadata,
+        seat_unit_amount: String(seatPrice),
+        addon_seats: String(addonSeats),
+      },
       subscription_data: { metadata },
       expires_at: Math.floor(Date.parse(row.attempt_started_at) / 1000) + 3600,
       success_url: appUrl + '/settings/subscription?checkout=success',
@@ -189,28 +261,26 @@ export function accountPaidPeriod(
   const invoice = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
   if (
     !invoice ||
+    sub.pending_update ||
     invoice.status !== 'paid' ||
     invoice.currency !== 'eur' ||
     !['subscription_create', 'subscription_cycle'].includes(invoice.billing_reason ?? '') ||
     invoice.lines.has_more
   )
     return null;
+  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  if (!parsed) return null;
   const items = sub.items.data;
   if (sub.items.has_more || invoice.lines.data.length !== items.length) return null;
-  const base = items.find((i) => i.price.id === prices.base);
-  if (!base) return null;
-  const current = items.length === 1 && base.quantity === row.seats;
-  const legacy =
-    items.length === 2 &&
-    row.seats > 1 &&
-    base.quantity === 1 &&
-    prices.legacyExtra !== prices.base &&
-    items.some((i) => i.price.id === prices.legacyExtra && i.quantity === row.seats - 1);
-  if (!current && !legacy) return null;
-  const amountDue = current
-    ? row.seats * seatPrice
-    : seatPrice + (row.seats - 1) * legacyExtraSeatPrice;
-  if (invoice.amount_paid !== amountDue) return null;
+  const { base } = parsed;
+  const expectedAddons =
+    row.addon_seats ?? Math.max(0, row.seats - accountPlans[row.plan_key ?? 'beta'].includedSeats);
+  if (parsed.addonSeats !== expectedAddons) return null;
+  // Stripe berücksichtigt Rabatte, Steuern und vorhandenes Geldguthaben. Die
+  // bezahlte Rechnung muss vollständig ausgeglichen sein, nicht zwingend per Karte.
+  if (typeof invoice.amount_due === 'number') {
+    if (invoice.amount_paid !== invoice.amount_due || invoice.amount_remaining !== 0) return null;
+  } else if (invoice.amount_paid !== accountRecurringAmount(parsed, prices)) return null;
   for (const item of items) {
     const line = invoice.lines.data.find(
       (l) =>
@@ -230,6 +300,8 @@ export function accountPaidPeriod(
   return {
     paid_from: new Date(base.current_period_start * 1000).toISOString(),
     paid_until: new Date(base.current_period_end * 1000).toISOString(),
+    plan_key: parsed.planKey,
+    addon_seats: parsed.addonSeats,
   };
 }
 
@@ -241,24 +313,21 @@ export async function reconcileAccount(
   prices: AccountPrices,
 ) {
   const sub = await stripe.subscriptions.retrieve(id, { expand: ['latest_invoice'] });
-  if (
-    sub.customer !== row.customer_id ||
-    sub.metadata.flipbase_account !== row.account_id ||
-    sub.metadata.attempt !== row.checkout_attempt ||
-    (row.subscription_id && row.subscription_id !== id)
-  )
+  if (!accountSubscriptionOwned(sub, { ...row, subscription_id: row.subscription_id ?? id }))
     return;
   const period = accountPaidPeriod(sub, row, prices);
-  const grant =
-    period && (!row.paid_until || Date.parse(period.paid_until) > Date.parse(row.paid_until))
-      ? period
-      : {};
-  const item = sub.items.data[0];
+  const renewed = Boolean(
+    period && (!row.paid_until || Date.parse(period.paid_until) > Date.parse(row.paid_until)),
+  );
+  const change = await paidAccountChange(stripe, db, row, sub, prices);
+  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const item = parsed?.base;
   let status = sub.status;
   let cancelAt = sub.cancel_at ?? (sub.cancel_at_period_end ? item?.current_period_end : null);
-  const { data: license, error } = await db.rpc('account_beta_license', {
-    p_actor: row.account_id,
-  });
+  const betaPlan = (change?.planKey ?? period?.plan_key ?? row.plan_key ?? 'beta') === 'beta';
+  const { data: license, error } = betaPlan
+    ? await db.rpc('account_beta_license', { p_actor: row.account_id })
+    : { data: { access: true, endsAt: null }, error: null };
   if (error || !license) throw new Error('Beta-Laufzeit fehlt');
   let endedAt = sub.canceled_at;
   if (!['canceled', 'incomplete_expired'].includes(status)) {
@@ -295,12 +364,35 @@ export async function reconcileAccount(
       endedAt,
     );
   }
-  await update(db, row, {
-    ...grant,
-    subscription_id: id,
-    subscription_status: status,
-    cancels_at: cancelAt ? new Date(cancelAt * 1000).toISOString() : null,
+  const cancelsAt = cancelAt ? new Date(cancelAt * 1000).toISOString() : null;
+  // Alte Test-/Pilotdatensätze ohne Tarifspalten bleiben bis zur Migration lesbar.
+  if (row.plan_key === undefined) {
+    await update(db, row, {
+      ...(renewed && period ? { paid_from: period.paid_from, paid_until: period.paid_until } : {}),
+      subscription_id: id,
+      subscription_status: status,
+      cancels_at: cancelsAt,
+    });
+    return;
+  }
+  const paidInvoice = change?.invoiceId ?? (renewed && invoice ? invoice.id : null);
+  const appliedPlan = change?.planKey ?? (renewed ? period!.plan_key : row.plan_key);
+  const { error: applyError } = await db.rpc('account_subscription_apply', {
+    p_actor: row.account_id,
+    p_revision: row.revision,
+    p_subscription_id: id,
+    p_status: status,
+    p_cancels_at: cancelsAt,
+    p_plan_key: appliedPlan,
+    p_paid_from: renewed ? period!.paid_from : row.paid_from,
+    p_paid_until: renewed ? period!.paid_until : row.paid_until,
+    p_invoice_id: paidInvoice,
+    p_change_id: change?.id ?? null,
+    p_proration_at: change ? new Date(change.prorationDate * 1000).toISOString() : null,
+    p_addon_seats: parsed?.addonSeats ?? row.addon_seats ?? 0,
   });
+  if (applyError) throw applyError;
+  await releaseAppliedAccountSchedule(stripe, db, row, sub, prices);
 }
 export async function refreshAccount(
   stripe: Stripe,

@@ -3,13 +3,15 @@
   aria-labelledby="vinted-studio-photo-order"
   class="min-w-0"
 >
-  <h2 id="vinted-studio-photo-order" class="sr-only">Bildreihenfolge</h2>
+  <h2 id="vinted-studio-photo-order" class="sr-only">
+    {{ canReorder() ? 'Bildreihenfolge' : 'Artikelfotos' }}
+  </h2>
   <ol
     cdkScrollable
     cdkDropList
     [cdkDropListOrientation]="vertical() ? 'vertical' : 'horizontal'"
     [cdkDropListData]="photos()"
-    [cdkDropListDisabled]="locked() || photos().length < 2"
+    [cdkDropListDisabled]="locked() || !canReorder() || photos().length < 2"
     (cdkDropListDropped)="drop($event)"
     aria-labelledby="vinted-studio-photo-order"
     class="flex min-w-0 gap-2 overflow-x-auto p-1 min-[56rem]:max-h-[min(60dvh,36rem)] min-[56rem]:flex-col min-[56rem]:overflow-x-hidden min-[56rem]:overflow-y-auto"
@@ -18,6 +20,7 @@
       <li
         cdkDrag
         [cdkDragStartDelay]="dragDelay"
+        [cdkDragDisabled]="!canReorder()"
         [attr.data-photo-key]="photo.key"
         class="relative shrink-0 rounded-lg bg-fb-surface min-[56rem]:w-full [&.cdk-drag-placeholder]:opacity-30"
         [class.w-18]="!backgroundSelection()"
@@ -28,14 +31,18 @@
           [attr.aria-label]="'Foto ' + (index + 1) + ' auswählen'"
           [attr.aria-describedby]="'vinted-studio-photo-order-label-' + index"
           [attr.aria-keyshortcuts]="
-            vertical() ? 'Shift+ArrowUp Shift+ArrowDown' : 'Shift+ArrowLeft Shift+ArrowRight'
+            !canReorder()
+              ? null
+              : vertical()
+                ? 'Shift+ArrowUp Shift+ArrowDown'
+                : 'Shift+ArrowLeft Shift+ArrowRight'
           "
           [attr.aria-pressed]="index === selectedIndex()"
           [disabled]="locked()"
           (click)="selected.emit(index)"
           (keydown)="moveWithKey($event, index)"
           class="block h-16 w-full overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle select-none disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus min-[56rem]:h-[clamp(2.75rem,8dvh,4.5rem)]"
-          [class.cursor-grab]="!locked() && photos().length > 1"
+          [class.cursor-grab]="canReorder() && !locked() && photos().length > 1"
           [class.ring-2]="index === selectedIndex()"
           [class.ring-fb-focus]="index === selectedIndex()"
         >

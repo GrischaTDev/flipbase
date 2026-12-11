@@ -44,6 +44,8 @@ import { VintedListingOperationStore } from '../../services/vinted-listing-opera
 import { listingCurrentContentFixture } from '../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 import { VintedRelistingSubmissionService } from '../../services/vinted-relisting-submission.service';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
+import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
+import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
 import { VintedPhotoBackgroundMaskService } from '../../services/vinted-photo-background-mask.service';
 import { VintedBrandSearchService } from '../../../../core/services/vinted-brand-search.service';
 import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
@@ -2966,7 +2968,7 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
   expect(sidebar).not.toBeNull();
   const aiBlock = sidebar?.querySelector('app-vinted-listing-ai');
   const healthCard = sidebar?.querySelector('app-vinted-listing-health-card');
-  const photoStudioCard = sidebar?.querySelector('app-card[data-photo-studio-opener]');
+  const photoStudioCard = sidebar?.querySelector('app-vinted-photo-studio-launcher');
   const priceCard = [...(sidebar?.querySelectorAll('app-card') ?? [])].find((card) =>
     card.textContent?.includes('Preis und Versand'),
   );
@@ -2975,22 +2977,20 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
   expect(photoStudioCard).not.toBeNull();
   expect(priceCard).toBeDefined();
   expect(
-    aiBlock && healthCard
-      ? Boolean(aiBlock.compareDocumentPosition(healthCard) & Node.DOCUMENT_POSITION_FOLLOWING)
+    aiBlock && photoStudioCard
+      ? Boolean(aiBlock.compareDocumentPosition(photoStudioCard) & Node.DOCUMENT_POSITION_FOLLOWING)
       : false,
   ).toBe(true);
   expect(
-    healthCard && photoStudioCard
+    photoStudioCard && healthCard
       ? Boolean(
-          healthCard.compareDocumentPosition(photoStudioCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+          photoStudioCard.compareDocumentPosition(healthCard) & Node.DOCUMENT_POSITION_FOLLOWING,
         )
       : false,
   ).toBe(true);
   expect(
-    photoStudioCard && priceCard
-      ? Boolean(
-          photoStudioCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING,
-        )
+    healthCard && priceCard
+      ? Boolean(healthCard.compareDocumentPosition(priceCard) & Node.DOCUMENT_POSITION_FOLLOWING)
       : false,
   ).toBe(true);
 
@@ -3054,6 +3054,66 @@ it('öffnet das KI-Fotostudio auch bei neuen Inseraten verlustfrei und erlaubt K
   expect(f.component.photoStudioOpen()).toBe(false);
   expect(f.component.form.controls.title.value).toBe('Kaschmirschal Beige');
   expect(f.component.form.controls.price.value).toBe('35,00');
+});
+
+it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits geladenen Original von Foto 2', async () => {
+  const generateTryon = vi
+    .fn<VintedPhotoTryonService['generateTryon']>()
+    .mockResolvedValue(new Blob(['try-on'], { type: 'image/png' }));
+  TestBed.overrideProvider(VintedMediaLibraryService, {
+    useValue: { saveBestEffort: vi.fn().mockResolvedValue(undefined) },
+  });
+  TestBed.overrideProvider(VintedPhotoTryonService, {
+    useValue: { listTemplates: vi.fn().mockResolvedValue([]), generateTryon },
+  });
+  const source = localRelisting();
+  const imageUrls = ['title', 'detail'].map((name) => `https://images1.vinted.net/${name}.jpg`);
+  const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } }, false, {
+    render: true,
+  });
+  await settle();
+  const originals = imageUrls.map((url) => new Blob([url], { type: 'image/jpeg' }));
+  vi.mocked(f.photoSources.read)
+    .mockResolvedValueOnce(originals[0]!)
+    .mockResolvedValueOnce(originals[1]!)
+    .mockRejectedValue(new Error('Das Originalfoto konnte nicht geladen werden.'));
+  vi.mocked(f.imageApi.uploadBackgroundReplacement)
+    .mockResolvedValueOnce('new-title-background')
+    .mockResolvedValueOnce('new-detail-background');
+
+  const root = f.fixture!.nativeElement as HTMLElement;
+  root.querySelector<HTMLButtonElement>('[data-photo-studio-opener] button')!.click();
+  await settle();
+  const series = await f.component.openBackgroundEditor();
+  expect(series?.seriesPhotos).toHaveLength(2);
+  await f.component.acceptBackgroundSeries(
+    await Promise.all(
+      series!.seriesPhotos.map(async (photo) => ({
+        key: photo.key,
+        source: await photo.loadOriginal(),
+        file: new Blob([photo.key], { type: 'image/png' }),
+      })),
+    ),
+  );
+  f.component.selectRelistPhoto(1);
+  await settle();
+  root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-tryon')!.click();
+  await settle();
+  root.querySelector<HTMLButtonElement>('[data-tryon-generate] button')!.click();
+  await settle();
+
+  expect(generateTryon).toHaveBeenCalledOnce();
+  expect(generateTryon.mock.calls[0]?.[0].productBlob).toBe(originals[1]);
+  expect(f.photoSources.read).toHaveBeenCalledTimes(2);
+  root.querySelector<HTMLButtonElement>('[data-tryon-accept] button')!.click();
+  await settle();
+  expect(f.component.images()).toHaveLength(3);
+  expect(
+    f.component
+      .images()
+      .slice(0, 2)
+      .map((photo) => photo.previewUrl),
+  ).toEqual(imageUrls);
 });
 
 it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Auswahlfelder bei Teilauswahl stabil sichtbar', async () => {

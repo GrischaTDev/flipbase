@@ -6,9 +6,11 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
+  type OnInit,
 } from '@angular/core';
 import { LucideCheck, LucideSparkles } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -32,7 +34,7 @@ type BackgroundSelection = RelistBackgroundStyle | 'title';
 const titleStyle = { value: 'title' as const, label: 'Vom Titelbild', description: '' };
 
 // Je 25 Credits für die Artikelerkennung und die Hintergrunderstellung.
-const automaticBackgroundCreditsPerPhoto = 50;
+const automaticBackgroundCreditsPerPhoto = 20;
 
 export interface RelistBackgroundSource {
   readonly source: Blob;
@@ -53,7 +55,7 @@ export interface RelistBackgroundSource {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
 })
-export class RelistPhotoBackgroundEditorComponent {
+export class RelistPhotoBackgroundEditorComponent implements OnInit {
   readonly prepare =
     input.required<
       (targetKeys: readonly string[] | null) => Promise<RelistBackgroundSource | null>
@@ -68,6 +70,7 @@ export class RelistPhotoBackgroundEditorComponent {
   readonly accepting = input(false);
   readonly acceptError = input<string | null>(null);
   readonly savedStatus = input('');
+  readonly acceptLabel = input('Hintergrund übernehmen');
   readonly accepted = output<RelistBackgroundReplacement>();
   readonly seriesAccepted = output<readonly RelistBackgroundReplacement[]>();
   readonly previewDiscarded = output<void>();
@@ -85,7 +88,10 @@ export class RelistPhotoBackgroundEditorComponent {
     generate: LucideSparkles,
     accept: LucideCheck,
   };
-  protected readonly scope = signal<BackgroundScope>('single');
+  private readonly hasSeriesPhotos = computed(() => this.seriesPhotoKeys().length > 0);
+  protected readonly scope = linkedSignal<BackgroundScope>(() =>
+    this.hasSeriesPhotos() ? 'all' : 'single',
+  );
   private readonly selectedKeys = signal<ReadonlySet<string> | null>(null);
   readonly photoSelection = computed(() =>
     this.scope() === 'selection' ? this.selectedKeys() : null,
@@ -102,6 +108,9 @@ export class RelistPhotoBackgroundEditorComponent {
   );
   private readonly photoCount = computed(() => this.targetKeys().length);
   private readonly titlePhotoKey = computed(() => this.seriesPhotoKeys()[0]);
+  private readonly hasSeriesTitleReplacement = computed(
+    () => this.seriesPhotoKeys().length > 1 && this.hasTitleReplacement(),
+  );
   protected readonly style = signal<BackgroundSelection>('natural');
   protected readonly pattern = signal(noRelistBackgroundPattern.value);
   protected readonly description = signal('');
@@ -118,9 +127,16 @@ export class RelistPhotoBackgroundEditorComponent {
   });
   private readonly background = computed(() => {
     const style = this.style();
-    const preset = this.styles().find((option) => option.value === style)?.description;
-    const pattern = this.patterns().find((option) => option.value === this.pattern())?.description;
-    return [preset, pattern && `Muster auf dem Hintergrund: ${pattern}`, this.description().trim()]
+    const preset = this.styles().find((option) => option.value === style);
+    const selectedPattern = this.pattern();
+    const surface =
+      selectedPattern === noRelistBackgroundPattern.value &&
+      preset &&
+      'unpatternedDescription' in preset
+        ? preset.unpatternedDescription
+        : preset?.description;
+    const pattern = this.patterns().find((option) => option.value === selectedPattern)?.description;
+    return [surface, pattern && `Muster auf dem Hintergrund: ${pattern}`, this.description().trim()]
       .filter(Boolean)
       .join('. ');
   });
@@ -219,6 +235,10 @@ export class RelistPhotoBackgroundEditorComponent {
     });
   }
 
+  ngOnInit(): void {
+    if (this.hasSeriesTitleReplacement()) this.style.set('title');
+  }
+
   protected selectScope(scope: BackgroundScope): void {
     if (scope === this.scope() || this.busy()) return;
     if (scope === 'selection' && !this.selectedKeys()) {
@@ -230,7 +250,7 @@ export class RelistPhotoBackgroundEditorComponent {
     this.resetFeedback();
     if (
       scope !== 'single' &&
-      this.hasTitleReplacement() &&
+      this.hasSeriesTitleReplacement() &&
       !this.styleChosen &&
       !this.singleResult()
     ) {

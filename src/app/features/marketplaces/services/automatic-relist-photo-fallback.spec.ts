@@ -73,6 +73,42 @@ function paintFloralPatternBackground(mat: RelistCvMat): void {
 }
 
 describe('automatic-relist-photo-fallback', () => {
+  it('lässt den schmalen Zwischenraum zwischen zwei Fransen frei', () => {
+    useCvObjects((keep) => {
+      const size = 160;
+      const original = keep(new cv.Mat(size, size, cv.CV_8UC3, new cv.Scalar(244, 240, 232)));
+      const cutout = keep(new cv.Mat(size, size, cv.CV_8UC3, new cv.Scalar(0, 0, 0)));
+      const scene = keep(new cv.Mat(size, size, cv.CV_8UC3, new cv.Scalar(73, 123, 80)));
+      const mask = keep(new cv.Mat(size, size, cv.CV_8UC1, new cv.Scalar(0)));
+      paintFloralPatternBackground(original);
+      for (const [x, y, width, height] of [
+        [40, 36, 80, 68],
+        [69, 104, 7, 20],
+        [77, 104, 7, 20],
+      ] as const) {
+        for (const rgb of [original, cutout, scene])
+          paintRect(rgb, x, y, width, height, [61, 36, 77]);
+        paintRect(mask, x, y, width, height, [255]);
+      }
+
+      const analysis = composeVerifiedPriorFallback(cv, {
+        originalRgb: original,
+        cutoutRgb: cutout,
+        sceneRgb: scene,
+        providerAlpha: mask,
+        confidence: mask,
+        keepSceneDetail: true,
+        createImageData: createNodePixelBuffer,
+      });
+
+      const alphaAt = (x: number) => analysis.alpha.data[(114 * size + x) * 4 + 3];
+      expect(alphaAt(72)).toBe(255);
+      expect(alphaAt(80)).toBe(255);
+      expect(alphaAt(76)).toBe(0);
+      expect(analysis.background.data[(114 * size + 76) * 4 + 1]).toBe(123);
+    });
+  });
+
   it('verarbeitet einen glatten einfarbigen Artikel auf stark gemusterter Bettwäsche trotz kleinem Versatz', () => {
     useCvObjects((keep) => {
       const size = 160;

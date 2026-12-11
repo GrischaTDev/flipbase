@@ -88,6 +88,18 @@
         }
       </div>
     }
+    @if (headerAdminRole()) {
+      <app-button
+        data-admin-area-link
+        size="search"
+        link="/admin"
+        [icon]="ShieldCheckIcon"
+        [iconOnly]="true"
+        ariaLabel="Administration öffnen"
+        title="Administration"
+        class="shrink-0"
+      />
+    }
   </div>
 
   <!-- Rechts: Benachrichtigungen, Design und Profil -->
@@ -103,18 +115,6 @@
     }
 
     <app-vinted-action-overview-menu />
-
-    @if (headerAdminRole()) {
-      <app-button
-        data-admin-area-link
-        size="search"
-        link="/admin"
-        [icon]="ShieldCheckIcon"
-        [iconOnly]="true"
-        ariaLabel="Administration öffnen"
-        title="Administration"
-      />
-    }
 
     <!-- Notification Bell Dropdown -->
     <div class="sm:relative" #notificationContainer>
@@ -262,7 +262,14 @@
             @let visual = resolveNotificationVisual(notif);
             <div class="flex items-start gap-3">
               <!-- Plattform-Logo oder Typ-Icon -->
-              @if (visual.platform === 'vinted') {
+              @if (visual.platform === 'vinted' && notif.thumbnailUrl) {
+                <app-product-thumbnail
+                  [src]="notif.thumbnailUrl"
+                  size="gallery"
+                  fit="cover"
+                  class="size-8"
+                />
+              } @else if (visual.platform === 'vinted') {
                 <img
                   ngSrc="/images/platforms/vinted.svg"
                   width="32"

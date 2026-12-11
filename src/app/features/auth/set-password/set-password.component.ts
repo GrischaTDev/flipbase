@@ -117,6 +117,8 @@ export class SetPasswordComponent implements OnInit {
   readonly isTokenInvalid = signal<boolean>(false);
   readonly isReview = signal(false);
   readonly isPasswordChange = signal(false);
+  /** Ein Rücksetz-Link eines bereits registrierten Kontos statt einer Ersteinrichtung. */
+  readonly isPasswordReset = signal(false);
 
   readonly greetingName = computed<string>(() => {
     const user = this.authService.currentUser();
@@ -251,6 +253,16 @@ export class SetPasswordComponent implements OnInit {
       return;
     }
 
+    // Wer die Registrierung schon abgeschlossen hat, kommt hier nur über
+    // „Passwort vergessen“ an. AGB wurden bereits bei der Ersteinrichtung bestätigt.
+    if (
+      isVerifiedPasswordSetup &&
+      this.authService.currentUser()?.user_metadata?.['beta_registration_completed'] === true
+    ) {
+      this.isPasswordReset.set(true);
+      this.form.controls.acceptTerms.setValue(true);
+    }
+
     // Pruefe ob ein Fehler in der URL-Hash steht (z.B. token expired)
     const hash = typeof window !== 'undefined' ? window.location.hash : '';
     if (hash.includes('error=')) {
@@ -343,9 +355,15 @@ export class SetPasswordComponent implements OnInit {
         if (loginError) throw loginError;
       }
 
-      if (!this.isReview()) await this.authService.activatePendingBetaAccess();
+      if (!this.isReview() && !this.isPasswordReset()) {
+        await this.authService.activatePendingBetaAccess();
+      }
 
       this.successMessage.set(this.translate.instant('AUTH.SET_PASSWORD_SUCCESS'));
+      if (this.isPasswordReset()) {
+        await this.router.navigate(['/dashboard']);
+        return;
+      }
       await this.router.navigate(['/onboarding/workspace'], {
         queryParams: this.isReview() ? { review: '1' } : undefined,
       });

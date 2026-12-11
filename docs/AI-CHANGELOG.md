@@ -1,5 +1,322 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Liegengebliebene Zweige geprüft und aufgeräumt
+
+Alle Zweige und Arbeitsordner ohne Stand im master gegen gemergte PRs, Commits
+und vorhandene Funktionen geprüft. Überholt waren unter anderem persönliche
+Vinted-Feeds (#726), Vinted-Verkaufsentwürfe (#695, #733), der
+Veröffentlichen-Fix mit Accessoire-Migration (#767), das Konto-Flackern (#844)
+und die KI-Guthaben je Abo-Monat (#852). Diese Stände sowie Preisdialog-Haken
+und Einkaufspreis in der Verkaufsauswahl wurden auf Wunsch verworfen. Vor dem
+Löschen wurden alle Zweigstände und nicht committeten Änderungen außerhalb des
+Repositorys gesichert. Gemergte lokale und entfernte Aufgabenzweige wurden
+entfernt. Offen bleiben Rechtstexte, Artikelbilder in Glocken-Meldungen,
+Kleinanzeigen-Arbeitstab, eBay-GraphQL-Abgleich und der Veröffentlichungsstatus
+im Kleiderschrank.
+
+## 2026-12-11 - Juna - Kleiderschrankfilter gleichmäßig verteilen
+
+Der gelbe Rand bei „Alle Konten“ und beim Änderungszeitraum liegt jetzt innen
+im Filterchip, damit er an den Kanten des Kleiderschranks sichtbar bleibt.
+Auf Handys teilen Konto und Änderungszeitraum die Inhaltsbreite gleichmäßig.
+Gibt es gesperrte Konten, sind alle drei Filter gleich breit. Auf besonders
+schmalen Geräten bleibt beim Sperrfilter Platz für Text und Anzahl. Desktop
+und die Werkzeuge eines einzelnen Kontos behalten ihre bisherige Anordnung.
+
+Der Browsertest prüft beide Handyaufteilungen, die unveränderte kompakte
+Desktopansicht, den Auswahlzustand und die vier Kanten des Fokusrings.
+
+## 2026-12-10 - Juna - Passwort-zurücksetzen-Mail im Flipbase-Stil
+
+„Passwort vergessen?“ verschickt künftig eine deutsche HTML-Mail im Stil der
+Beta-Einladung statt des englischen Supabase-Standards. Die Vorlage liegt wie
+die übrigen unter `landing/templates/` und `public/templates/`; Betreff und
+Vorlagenadresse stehen fest in `deploy/docker-compose.beta-application.yml`.
+Die Compose-Datei wird auf dem Server von Hand nach `/opt/supabase/` kopiert und
+der Anmeldedienst danach neu erstellt.
+
+Geprüft: Vorlage gegen die Beta-Einladung verglichen (nur Texte geändert),
+Vorabcheck. Die tatsächliche Mail ist erst nach Auslieferung und Neustart des
+Anmeldedienstes prüfbar.
+
+## 2026-12-10 - Juna - Kopfzeile, Fokusring und Zahlungsarten der Kasse
+
+Der Knopf „Laufende Aktionen“ steht ohne Fläche in der Kopfzeile und zeigt beim
+Überfahren einen runden Hintergrund wie Glocke und Design-Umschalter. Der
+Administrationsknopf steht links in der Kopfzeile, wo sonst der Workspace steht.
+Eingabe- und Auswahlfelder tragen beim Fokus nur noch den gelben Ring; die
+dunkle Außenkante und das kurze dunkle Aufblitzen des Umrisses sind entfernt.
+Die Stripe-Kasse für Abos ist nicht mehr auf Karte beschränkt und zeigt die im
+Stripe-Dashboard aktiven, abofähigen Zahlungsarten. Google Pay ist dort noch
+ausgeschaltet.
+
+Geprüft: Vorabcheck erfolgreich, Kopfzeilentest angepasst; Optik als
+vorübergehende Vorschau auf der Live-Seite angesehen, da lokal ohne Docker
+keine Anmeldung möglich war. Die Kasse mit den neuen Zahlungsarten ist erst nach
+der Auslieferung sichtbar.
+
+## 2026-12-10 - Juna - Login-Seite vervollständigt
+
+Die Anmeldeseite zeigt keinen Kündigungslink und keinen Beta-Einladungshinweis
+mehr; der Kündigungsweg bleibt über Startseite und Aboverwaltung erreichbar.
+Das Passwortfeld hat ein Auge zum Ein- und Ausblenden. „Passwort vergessen?“
+schickt über Supabase einen Link auf `/auth/set-password`; ein bereits
+registriertes Konto sieht dort „Neues Passwort festlegen“ ohne erneute
+AGB-Zustimmung und landet danach in der Übersicht. Textfelder tragen beim
+Fokus wie Auswahlfelder den gelben Markenring, markierter Text ist gelb statt
+grün.
+
+Lokal geprüft: Vorabcheck (Format, Lint, Typen, Suite-Audit, node-, dom- und
+angular-Tests, Bau) erfolgreich; Login, Auge, Fokusring und Markierung im
+Browser hell und dunkel; Rücksetzanfrage erreicht `/auth/v1/recover` mit dem
+richtigen Ziel. Der Versand der E-Mail ist mangels lokaler Supabase nicht
+durchgespielt; die Browsertests laufen in CI.
+
+## 2026-12-10 - Juna - Abo-Pakete in Stripe freigeschaltet
+
+Standard (19,99 €), Pro (35,99 €) und Ultra (59,99 €) sind in Stripe im Live-
+und im Testmodus als monatliche Pauschalpreise inklusive Steuer angelegt. Die
+Live-Preis-IDs und der vorhandene Zusatzplatzpreis (9,99 €) stehen in der
+Serverkonfiguration des Abrechnungsdienstes, der mit dem unveränderten Release
+neu gestartet wurde. Die Tarifseite bietet alle drei Pakete zur Buchung an.
+Ein echter Kauf wurde nicht ausgelöst; der gemergte Abo-Zweig ist entfernt.
+
+## 2026-12-10 - Juna - Neuer Kopfbereich im Vinted-Kleiderschrank
+
+Umgesetzt ist die vom Nutzer gewählte Mockup-Variante D
+(`docs/design/wardrobe-toolbar-mockup.html`). Der Kleiderschrank zeigt Titel,
+Artikelanzahl und Kontozustand in einer Zeile, rechts daneben die Raster- und
+Listenumschaltung. Darunter liegt eine Chipreihe mit Kontoauswahl, Aktualisieren,
+Kontoeinstellungen, Zeitraum für Änderungen und der Umschaltung für gesperrte
+Konten. Alle Chips sind gleich hoch. Auf dem Handy lässt sich die Reihe seitlich
+wischen, Konto- und Zeitraumauswahl öffnen als Blatt von unten, die
+Kontoeinstellungen ebenfalls.
+
+Ergänzt in gemeinsamen Komponenten statt lokaler Varianten: Chip-Auswahl mit
+Symbol, Profilbild, Präfix und Touch-Blatt (`app-custom-select`), Dialog als
+Blatt auf dem Handy (`app-modal-shell`, `adaptive`), Knopfgröße `inset` für
+Segmentleisten, gedrückter kritischer Zweitknopf und ein Kopfplatz neben dem
+Titel (`app-page-header`). Abweichend vom Mockup zeigt „Alle Konten“ ein
+Personen-Symbol statt gestapelter Profilbilder, weil diese Seite nicht alle
+Profilbilder lädt; das Ladensymbol der Seite bleibt.
+
+Geprüft: Angular-Bau, betroffene Komponententests. Der Browserlauf mit lokaler
+Datenbank wurde nicht ausgeführt; er bleibt für die CI im PR.
+
+## 2026-12-10 - Juna - Vinted-Kleiderschrank füllt die Inhaltsbreite
+
+Volle Kachelreihen enden bündig unter den Bedienelementen. Die vorhandenen
+Spalten teilen sich die Breite und behalten ihre gleichmäßigen Abstände.
+Auch bei wenigen Inseraten bleibt die Kachelgröße dieselbe wie bei einer
+gefüllten Reihe. Auf Smartphones bleibt das zweispaltige Raster unverändert.
+
+## 2026-12-10 - Juna - Kontoweite Pakete und laufende Tarifwechsel umsetzen
+
+Die abschließende Nutzerentscheidung ersetzt die unten dokumentierten
+Zwischenvorschläge mit einem neuen Abrechnungsmonat: Ein Upgrade erfolgt
+innerhalb der bezahlten Periode, der bisherige Zahlungstermin bleibt bestehen.
+Der Standardpreis ist ausdrücklich auf **19,99 Euro** korrigiert.
+Ein Downgrade gilt erst zum nächsten regulären Termin und ist vorher aufhebbar.
+
+Vorbereitet sind Beta / Standard / Pro / Ultra mit 250 / 500 / 1.500 / 3.000
+Monatscredits und 1 / 1 / 3 / 6 Inklusivplätzen. Beim Upgrade bleibt der
+ungenutzte Creditrest erhalten; nur die zeitanteilige Differenz zum größeren
+Kontingent wird zusätzlich gutgeschrieben. Abo-Credits verfallen beim regulären
+Periodenende. Separat gekaufte Credits bleiben erhalten. Die Startstaffel und
+Berechnungsregel sind als konkrete Flipbase-Umsetzung vorbereitet; die
+Vintz-Hilfe belegt keine genaue Studio-Creditformel.
+
+Die Kasse zeigt alte Restlaufzeitgutschrift, neue anteilige Kosten, verrechnetes
+Stripe-Geldguthaben, Zahlbetrag, Creditänderung und unveränderten Folgetermin.
+Zahlung und tatsächlich angewandter Tarif müssen bestätigt sein, bevor neue
+Rechte entstehen. Wiederholte Anfragen und Webhooks buchen denselben Wechsel
+weiter. Bestehende Inklusiv- und Zusatzplätze erhalten ihre IP-, Verbindungs-
+und Profilzuordnung; historische Zusatzpreise bleiben bestehen.
+
+Die Umsetzung umfasst Tarifansicht, Landing, Buchungsdialog, Zahlungsabgleich,
+Creditverbrauch, periodische Kontingente und die Sperre neuer Cloud-Einrichtungen
+über einem vorgemerkten Downgradelimit. Der Hinweis führt zur Aufhebung in der
+Aboverwaltung. Details und Konfigurationswerte stehen in
+`docs/implementation/account-subscription-plans.md`.
+
+Lokale Vorbereitung auf dem aktuellen Hauptzweig; keine Live-Abrechnung,
+Produktivmigration oder Veröffentlichung ausgelöst. Der Stand ist lokal für
+die Freigabe des PR vorbereitet; die verpflichtenden CI-Nachweise sind offen.
+
+Die Integration übernimmt eindeutig eigene Einzel-Pilotverträge unter derselben
+Stripe- und Buchungs-ID. Eine dauerhaft reservierte Pilotmutation verhindert,
+dass ein alter Kündigungsabgleich ein inzwischen übernommenes Abo beendet.
+Geteilte oder mehrdeutige Altverträge werden vor Doppelbuchungen geschützt.
+Pro und Ultra können weitere an das bezahlte Abo gebundene Bereiche anlegen;
+fremde Adminrechte oder archivierte Bereiche erweitern den eigenen Tarif nicht.
+Die bestehende Feedstaffel wird auf Server und Oberfläche durchgesetzt, ohne
+gespeicherte Filter zu löschen.
+
+Die vollständige bisherige Migrationshistorie (385 Dateien) wurde in isoliertem
+PostgreSQL 17.12 angewandt. Die beiden neuen Schemadateien laden mit aktivierter
+Funktionskörperprüfung. Echtes pgTAP 1.3.3 bestätigt 224 Fachprüfungen über
+Credits, Pilotübernahme, Bereichsrechte, Feed, Verlängerungen und Cloud-Zuordnung.
+Die Plattformdienste Auth/Storage/Realtime sind dabei lokale SQL-Fixtures;
+dieser Nachweis ersetzt nicht die vollständige Supabase-Integration in CI.
+Zusätzlich bestehen 42 gezielte Edge- und Credit-Tests einschließlich
+Zahlungswiederholung, verlorenen Antworten, beiden Pilot-/Mutationsreihenfolgen
+und Beta-Laufzeit.
+
+Die generierte Migration `20261210144932_account_subscription_plans.sql` wurde
+atomar auf die bisherige Migrationshistorie angewandt. Der anschließende
+Schemaabgleich mit dem deklarativen Ziel ist leer; die Supabase-Typen sind
+aus diesem Stand neu erzeugt. Der lokale Preflight ist erfolgreich: Format,
+Lint, TypeScript, Suite-Audit, 250 Skriptverträge, 58 Landingprüfungen,
+11 Orchestrierungstests sowie 825 Node-, 217 DOM- und 2.991 Angular-Tests.
+Auch Produktionsbuild und PWA-Dateierzeugung sind erfolgreich. Die letzten
+beiden Browser-Fixtures wurden gezielt auf Typen, Lint, Format und ladbare
+Playwright-Auswahl geprüft; die Anwendungsauswahl des Preflight bleibt gleich.
+Tatsächliche Browserausführung, vollständige Supabase-Integration und die
+weiteren CI-Gates bleiben offen. Vor Live-Freigabe ist außerdem der reale
+Stripe-Testmodusablauf mit konfigurierten Preisen erforderlich.
+
+Nach der PR-/Merge-Freigabe wurde der aktuelle Hauptzweig einschließlich der
+Kleiderschrankbreitenkorrektur übernommen. Beide Änderungsprotokolle bleiben
+erhalten; der integrierte Produktionsbuild ist erfolgreich. Die Prüfung des
+Releasewegs deckte außerdem fehlende Einträge für die drei neuen
+Abrechnungsmodule in Paketliste und Docker-Kontext auf. Diese sind ergänzt;
+der Pakettest prüft nun auch die relativen Importziele der ausgelieferten
+Funktionen.
+
+Die drei neuen Abrechnungs- und Credittests sind außerdem ausdrücklich in der
+festen Edge-Testliste des verpflichtenden CI-Prüfschritts registriert.
+
+## 2026-12-10 - Juna - Vintz-Tarifwechsel anhand der offiziellen Hilfe geprüft
+
+Die aktuelle Vintz-Hilfe beschreibt für bestehende Stripe-Kartenabos ein
+sofortiges Upgrade gegen Zahlung der Preisdifferenz für den Rest des laufenden
+Monats. Ein neuer voller Abrechnungsmonat wird dort nicht beschrieben.
+Downgrades gelten zur nächsten Verlängerung; bei PayPal greifen Tarifwechsel
+nach Zustimmung und Zahlung zur nächsten Verlängerung. Quellen am 10. Dezember:
+https://docs.vintz.ai/accounts/billing und
+https://docs.vintz.ai/credits-and-plans.
+
+Abo-Credits verfallen am Ende ihres Abrechnungszeitraums und werden vor
+gekauften Credits verbraucht. Gekaufte Credits verfallen nicht. Die konkrete
+Anpassung alter Restcredits und neuer Studio-Credits beim Upgrade bleibt in
+diesen Hilfeseiten, FAQ und AGB offen. Die Aussage zum fortbestehenden
+Verbrauch von Verkaufskontingenten belegt keine Formel für Studio-Credits.
+Die öffentliche Demo bestätigt im Tarifdialog nur Reset und Nichtverfall
+gekaufter Credits; sie zeigt keine konkrete Upgradeabrechnung.
+
+Die zuvor vorgeschlagene Flipbase-Formel zur Kürzung um gutgeschriebene
+Restlaufzeit bleibt ein eigener, noch nicht bestätigter Vorschlag und wird
+nicht als Vintz-Verhalten ausgegeben. Kein Tarifwechsel, keine Zahlung,
+keine Supportnachricht und keine Anwendungsänderung ausgeführt.
+
+## 2026-12-10 - Juna - Neuer Abrechnungsmonat und Creditkorrektur zur Gutschrift
+
+Die Nutzerpräzisierung ersetzt den vorherigen Vorschlag mit unverändertem
+Abrechnungstermin: Ein sofortiger Paketwechsel beginnt einen vollständigen
+neuen Abrechnungsmonat. Abgerechnet wird der volle neue Monatspreis abzüglich
+der Gutschrift für die ungenutzte alte Laufzeit. Das gesamte neue
+Monatskontingent wird bereitgestellt. Separat gekaufte Creditpakete verfallen
+ausdrücklich nicht. Die zwischenzeitlich vorgeschlagene vollständige Mitnahme
+alter Restcredits wurde vom Nutzer wegen der gleichzeitigen Geldgutschrift
+wieder infrage gestellt und wird nicht als endgültige Regel behandelt.
+Bei der nächsten regulären Verlängerung verfallen verbliebene Abo-Credits
+einschließlich dieses Übertrags; anschließend gilt das neue volle Kontingent.
+
+Neuer Vorschlag für die Gegenrechnung: Aus dem tatsächlich ungenutzten alten
+Monatsbudget den Creditanteil der gutgeschriebenen Restlaufzeit entfernen.
+Übertrag = max(0, alter Rest - altes Monatskontingent * verbleibender Zeitanteil).
+Beispiel: 500 Monatscredits, 400 übrig und 50 Prozent Restlaufzeit ergeben
+150 übertragene Credits; mit neuem Pro-Kontingent von 1.500 insgesamt 1.650.
+Bei nur 200 übrigen Credits entsteht kein Übertrag und kein negativer Bestand.
+Diese Formel ist eine Empfehlung, noch keine ausdrücklich bestätigte Festlegung.
+Gekaufte Credits gehören nicht in diese Berechnung. Bereits verbrauchte Credits
+werden nicht rückwirkend zurückgeholt; diese verbleibende wirtschaftliche
+Grenze ist von einer doppelten Gutschrift zu unterscheiden. Wiederholte
+Zahlungsereignisse dürfen keinen zweiten Creditgrant auslösen. Keine
+Anwendungs- oder Produktionsänderung vorgenommen.
+
+## 2026-12-10 - Juna - Aktuelle Vintz-Credits und Guthabenwechsel verglichen
+
+Die offizielle Vintz-Preisseite am 10. Dezember erneut gelesen: Starter
+9,90 Euro / 250 Studio-Credits / 1 Cloudkonto, Pro 27,90 Euro / 1.000 Credits /
+3 Konten, Scale 49,90 Euro / 3.000 Credits / 10 Konten. Vintz nennt für
+reguläre Bildausgaben 10 Credits in 2K und 20 in 4K. Abo-Credits verfallen
+laut Preis-FAQ und AGB am Ende des Abrechnungsmonats; gekaufte Credits bleiben.
+Quellen: https://vintz.ai/de/pricing und https://vintz.ai/terms.
+
+Nutzerentscheidung für Flipbase: Ungenutzte Abo-Credits bei einem Wechsel
+innerhalb der laufenden Periode erhalten. Zum regulären Abrechnungstermin
+verfallen alle verbliebenen Abo-Credits; das Guthaben wird durch das neue
+Monatskontingent ersetzt und nicht angespart. Der Checkout muss die Gutschrift
+der alten Restlaufzeit, den neuen anteiligen Preis und den fälligen Betrag
+vor der Bestätigung einzeln zeigen.
+
+Als noch nicht freigegebene Startstaffel vorgeschlagen: Beta 250, Standard
+500, Pro 1.500 und Ultra 3.000 Credits. Bei einem sofortigen Upgrade lautet
+der Vorschlag: bestehenden Rest erhalten und nur die zeitanteilige Differenz
+der Paketkontingente ergänzen. Das ist eine Ergänzung zur Nutzerentscheidung,
+keine bereits ausdrücklich beschlossene Berechnungsformel. Bekannte Kosten
+einzelner Freistellungen sind keine vollständige Kostenbasis aller Bildaktionen.
+Keine Anwendungslogik, Tarifpreise oder Produktionsdaten verändert.
+
+## 2026-12-10 - Juna - Paketwechsel, KI-Kontingente und Zusatzplätze geprüft
+
+Lesende Prüfung des Hauptzweigs `9a99febaeadd45f20f93f96c2faec056cbeb568c`,
+der gespeicherten Abo-Planung und der aktuellen Stripe-Dokumentation. Die
+Tarifkarten nennen Beta 9,99 Euro / 1 Platz / 250 Credits, Standard 19 Euro /
+1 Platz / 100 Credits, Pro 35,99 Euro / 3 Plätze / 300 Credits und Ultra
+59,99 Euro / 6 Plätze / 500 Credits. Serverseitig ist bislang nur der
+kontoweite Beta-Tarif mit 9,99 Euro je Platz umgesetzt. Das Kundenportal
+verlangt deaktivierte Tarifwechsel; der Rechnungsabgleich akzeptiert keine
+anteiligen Upgrade-Rechnungen. Eine Freischaltung der Karten allein genügt
+deshalb nicht.
+
+Die gewünschte Übernahme bestehender IPs erfordert dieselbe Abo- und
+Kontozuordnung. Inklusivplätze und separat bezahlte Zusatzplätze müssen als
+unabhängige Ansprüche geführt werden; diese Unterscheidung fehlt bisher.
+Ein bezahlter Wechsel soll den ungenutzten alten Paketanteil mit dem neuen
+verrechnen, den Verbrauch erhalten und nur die zeitanteilige Credit-Differenz
+einmalig ergänzen. Zusatzplätze und gekaufte Credits behalten ihre Zuordnung.
+Die bisherigen Beta-Mengen und historische Zusatzpreise sind bei einer
+Migration zu erhalten.
+
+Für endgültige Paketcredits fehlt eine vollständige aktuelle Kostenbasis aller
+Bildaktionen. Die gespeicherte November-Planung lässt diese Mengen ausdrücklich
+offen. Zusätzlich existiert ein persönliches, über eine Umgebungsvariable
+gesteuertes Beta-Budget mit 1.000 Credits als Code-Standard; dessen produktiver
+Wert wurde nicht ausgelesen. Keine neue Creditstaffel als kalkuliert freigegeben.
+Keine Anwendungslogik, Stripe-Konfiguration oder Produktionsdaten verändert;
+keine Anwendungstests ausgeführt. Nur diese Analyse lokal protokolliert.
+
+## 2026-12-10 - Juna - Gleichmäßige Abstände im Vinted-Kleiderschrank
+
+Im Kleiderschrank haben die Artikelkarten horizontal und vertikal denselben
+Abstand wie bei den Verkäufen. Auf breiten Bildschirmen passen weiterhin mehr
+Karten nebeneinander; die maximale Kartenbreite bleibt unverändert.
+
+## 2026-12-10 - Juna - Alle Artikelfotos als Standard für KI-Hintergründe
+
+Beim Öffnen des Fotostudios wählt „Anwenden auf“ alle Artikelfotos vor und zeigt
+den passenden Credit-Bedarf. Mehrere Artikelfotos können weiterhin den bereits
+bearbeiteten Titelhintergrund als Vorlage nutzen. Wenn nur ein Artikelfoto
+vorhanden ist, lässt sich direkt ein neuer Hintergrund erstellen.
+
+## 2026-12-10 - Juna - Fotostudio-Umschalter und Betonboden
+
+Original, Vorschau und Vergleich stehen im Fotostudio in einer eingefassten
+Gruppe mit sichtbarer Auswahl. Unter „Anwenden auf“ stehen zuerst alle
+Artikelfotos, dann die Fotoauswahl und dann das einzelne Foto. Steinboden
+ohne Muster verwendet eine durchgehende Natursteinfläche. Fugenloser Betonboden
+mit leichter Struktur steht als eigener, speicherbarer Hintergrundstil bereit.
+
+## 2026-12-10 - Juna - Tragebilder nach Hintergrundtausch und offene Fransenzwischenräume
+
+Das Fotostudio verwendet beim Tragebild das bereits geladene Original des
+ausgewählten Fotos. So kann das Tragebild auch entstehen, wenn sich das Foto
+nach einem Hintergrundtausch nicht erneut abrufen lässt. Beim automatischen
+Hintergrundtausch bleiben erkannte schmale Öffnungen beim Glätten der Kanten
+und Retuschieren des neuen Hintergrunds frei.
+
 ## 2026-12-09 - Juna - Leisere Tarifkarten im Stil des KI-Bands
 
 Die Köpfe der Tarifkarten verwenden statt kräftiger Pastellflächen mit dunkler
@@ -8,6 +325,214 @@ Punktraster und weniger Funkeln. Der Tarifname steht in normaler Schriftfarbe,
 Kacheln und Kartenrand sind gedämpft getönt. Im Dunkelmodus bleibt die
 Beta-Fläche fast neutral, weil Gelb dort zu Oliv mischt; die Beta-Kachel bleibt
 im Logo-Gelb. Der gelbe Leuchtrand und der Ultra-Lichtschimmer entfallen.
+
+## 2026-12-09 - Juna - Wiederholten Checkout nach Statusabfragen absichern
+
+Im Live-Browser öffnete der erste Credit-Checkout. Der zweite erhielt HTTP 429,
+weil mehrere Statusabfragen der Abo-Seite das gemeinsame Anfragelimit
+verbrauchten. Die drei lesenden Abrechnungsaktionen verwenden jetzt ein
+eigenes Limit. Käufe, Stripe-Ereignisse und Kündigungen behalten ihre
+bisherige Begrenzung. Der Gateway-Test bildet die Reihenfolge aus dem Browser
+ab und prüft, dass Statusabfragen und Käufe weiter begrenzt werden.
+
+## 2026-12-09 - Juna - Credit-Kasse mit Kundenrolle live geprüft
+
+Im veröffentlichten Flipbase zeigte ein temporäres Konto ohne Betreiberrechte
+und ohne Abo unter Einstellungen → Abonnement alle drei Einmalpakete.
+Die einzelnen Käufe öffneten Stripe Checkout mit 500 Credits für 9,90 €,
+1.200 für 19,90 € und 3.000 für 39,90 €. Ein Versuch mit mehreren unmittelbar
+aufeinanderfolgenden Checkouts erreichte beim zweiten Aufruf zunächst keine
+Weiterleitung. Die Einzelprüfungen zeigten alle drei Beträge, und Stripe
+bestätigte den Status „unpaid“. Die Prüfsitzungen wurden geschlossen und
+die temporären Konten samt Arbeitsbereichen entfernt.
+
+## 2026-12-09 - Juna - Bestätigte Vinted-Aufträge anzeigen und Aktionsverlauf leeren
+
+Die Aktionsübersicht entfernte bestätigte Inserate nach dem Erfolgstoast
+und blendete sie beim Neuladen aus. Fertige Veröffentlichungen und Relists
+bleiben unter „Vergangen“ sichtbar. Die Erfolgsmeldung erscheint einmalig.
+Eine weitere Prüfung durch Vinted bleibt am bestätigten Auftrag erkennbar.
+Normale Verlaufsmeldungen bleiben sieben Tage sichtbar. „Verlauf leeren“
+blendet sie für die aktuelle Person und ihren Workspace in diesem Browser
+aus. Laufende Aufträge und Einträge mit offenen Prüfschritten bleiben erreichbar.
+
+## 2026-12-09 - Juna - Stripe-Credit-Pakete und Abrechnungsdienst
+
+Die drei einmaligen Stripe-Preise für 500, 1.200 und 3.000 Credits sind angelegt.
+Ein Stripe-Sandboxkauf über 9,90 € schrieb dem vorgesehenen Flipbase-Konto
+500 Credits gut. Eine erneute Zustellung desselben Stripe-Ereignisses änderte
+das Guthaben nicht. Das Releasepaket enthält jetzt die beiden fehlenden
+Abrechnungsmodule. Container- und Deployment-Prüfung rufen die Abrechnung
+selbst auf.
+
+## 2026-12-09 - Juna - Flackern der Cloud-Plätze auf der Vinted-Kontoseite beheben
+
+Die Anzeige „0 frei“ der Cloud-Plätze verschwand immer wieder kurz. Die
+Cloud-Belegung lud bei jeder Aktualisierung der Kontoliste neu, weil dabei eine
+neue Liste entsteht, und war während des Ladens leer. Die Belegung lädt jetzt
+nur noch neu, wenn sich Konto, Ausführungsart, Status oder Sperre ändern.
+Während des Neuladens bleibt die letzte Belegung desselben Arbeitsplatzes stehen.
+
+## 2026-12-09 - Juna - Vinted-Schalprüfung, Bestätigung und Kategorieauswahl korrigieren
+
+Beim Burberry-Schal setzt der gespeicherte Kategoriepfad weiterhin die Zielgruppe
+Damen. Der Abbruch lag beim erneuten Auslesen des vollständigen Menüs nach dem
+Fotoupload. Im Browsertest löst eine unlesbare Option nach dem dritten Upload
+denselben Fehlerschritt wie Auftrag 118 aus. Der Worker prüft nach dem Upload
+den sichtbaren Formularwert gegen die zuvor eindeutig bestätigte Auswahl.
+Ein veränderter Wert stoppt das Absenden.
+
+Mit Erstellungs- oder Fotobeleg bleibt die Veröffentlichungsprüfung bei einem
+aktiven Kontozeitplan auch zwischen dem ersten und nächsten vollständigen
+Abgleich offen. Nach zwei vollständigen Abgleichen ohne Treffer oder nach
+Ablauf des Zeitfensters erscheint der ungeklärte Status. Die Kategorieauswahl
+öffnet unter dem Feld oder weicht bei Platzmangel nach oben aus.
+
+## 2026-12-09 - Juna - Vinted-Zielgruppe und verspätete Relist-Bestätigung untersucht
+
+Auftrag 118 für den Burberry-Schal brach um 18:47 Uhr nach dem Fotoupload
+beim erneuten Auslesen der Vinted-Zielgruppe ab. Die Prüfung liegt vor dem
+Absenden. Die konkrete Abweichung im Auswahlmenü ist in den Produktionsdaten
+dieses Versuchs nicht erfasst. Der folgende vollständige Kontoabgleich fand
+kein passendes Inserat.
+
+Der Relist der Nike-Barcelona-Jacke hatte um 11:26 Uhr noch keine bestätigte
+Vinted-Inseratsnummer. Der daraufhin automatisch gestartete vollständige
+Abgleich konnte den Auftrag noch nicht bestätigen. Der nächste geplante
+Abgleich bestätigte die Jacke um 11:29 Uhr als aktiv. Zwischen beiden Abrufen
+konnte die Oberfläche bereits „Veröffentlichung nicht bestätigt“ anzeigen,
+weil der Status nur einen gerade wartenden oder laufenden Abgleich berücksichtigt.
+
+## 2026-12-09 - Juna - Chat-Entwurf und Angebot zu Vinted-Favoriten
+
+Ein Klick auf eine Favoritenmeldung ohne bestehendes Gespräch öffnete bisher
+vinted.de; auf dem Handy startete dadurch die Vinted-App. Die Meldung öffnet jetzt
+einen Chat-Entwurf in Flipbase. Auf Vinted entsteht erst mit der ersten Nachricht
+oder mit „Angebot senden“ ein Gespräch. Das Angebot muss mindestens die Hälfte
+und weniger als den vollen Artikelpreis betragen und folgt nach der Nachricht.
+
+Der Versand nutzt die vorhandenen Favoritenaufträge mit der Herkunft „manuell“.
+Er folgt der Nachrichtenfreigabe der anfragenden Person, nicht der Automatik.
+Automatik-Verlauf, Einstellungsänderungen und das Bot-Kennzeichen im Chat
+betreffen nur automatische Aufträge.
+
+## 2026-12-09 - Juna - Beta-Sperren aufheben und verbliebene Sperren markieren
+
+Ein Beta-Tester konnte auf einem Xiaomi-Handy Push nicht einschalten. Ursache war
+kein Gerätefehler: Push war serverseitig nur für ein Pilotkonto freigegeben. Auf
+dem Server gilt jetzt `WEB_PUSH_ALLOW_ALL=true`; Push-Funktionen und Worker
+wurden mit der gespeicherten Freigabe neu erzeugt (`/healthz`: `scope: global`).
+Die Labelbibliothek ließ sich noch nicht für Leser freischalten, weil kein Label
+veröffentlicht ist.
+
+KI-Verbindungen dürfen Vinted-Preise jetzt für alle Konten mit gebuchtem
+Cloud-Abo ändern und sehen deren Abrufläufe, nicht mehr nur Betreiber. Gesperrt
+bleiben die Barcode-KI-Suche (Tokenkosten) und die Vinted-Registrierung über die
+Cloud (funktioniert noch nicht). Beide Aktionen sind für Nutzer sichtbar, aber
+deaktiviert und als „Noch gesperrt“ markiert; Admins sehen „Nur Admin“.
+
+## 2026-12-09 - Juna - Beta-Credits und Credit-Pakete
+
+Sunburst 2.5 rendert Hintergrundwechsel auf „Hoch“. Die beiden automatischen
+Bildschritte kosten jeweils 10 Credits, der einzelne Hintergrundwechsel per
+Maske kostet 20 und ein Tragebild 10. Das kontoweite Beta-Abo stellt in jeder
+bezahlten Periode 250 Credits bereit. Die Abonnement-Einstellungen zeigen Abo-,
+persönliche und gekaufte Credits. Einmalpakete mit 500, 1.200 oder 3.000 Credits
+werden nach einer bestätigten Stripe-Zahlung einmalig gutgeschrieben und bleiben
+über den Monatswechsel verfügbar. Erstattungen werden dem zugehörigen Kauf
+zugeordnet.
+
+## 2026-12-09 - Juna - Sunburst 2.6 an vier Artikelfotos geprüft
+
+Die Freistellungen aus Sunburst 2.5 „Hoch“ und Sunburst 2.6 „Sehr hoch“ jeweils
+mit derselben Hintergrundvorlage pro Motiv im unveränderten Flipbase-Worker
+zusammengesetzt. 2.5 verarbeitete alle vier Fotos, 2.6 drei. Bei der Strickjacke
+lehnte der Worker die Zuordnung mit 2.6 erneut ab. Am Spitzenkragen ließ 2.6
+den neuen Hintergrund viel deutlicher durch die Maschen erkennen. Das T-Shirt
+hatte mit 2.6 weniger Saum vom alten Hintergrund, die Jeans zeigte keinen
+vergleichbaren Vorteil. Die Freistellung kostete nach API-Token 0,048 bis
+0,062 USD mit 2.5 und 0,080 bis 0,103 USD mit 2.6. Es wurde keine neue
+Qualitätsstufe veröffentlicht.
+
+[Spitzenkragen aus der Sammlung des Auckland Museum, CC BY 4.0](<https://commons.wikimedia.org/wiki/File:Collar,_crochet_(AM_2017.103.8-1).jpg>).
+
+## 2026-12-09 - Juna - Sunburst 2.6 für die Freistellung verglichen
+
+Die rote Strickjacke mit Sunburst 2.6 auf „Hoch“ und „Sehr hoch“ bei
+1024 × 1024 Pixeln und identischem Prompt freigestellt. Der unveränderte
+Flipbase-Worker verwendete für beide Versuche den vorhandenen Hintergrund
+auf „Mittel“. Bei 2.6 „Hoch“ blieb mehr alter Untergrund an der Kante als
+bei 2.5 „Hoch“. Das transparente Ergebnis auf „Sehr hoch“ hatte sichtbar
+sauberere Kanten, wurde beim Zusammensetzen jedoch wegen unsicherer
+Artikelzuordnung abgelehnt. Die aus den API-Token berechneten Kosten der
+Freistellung lagen bei 0,061817 USD für „Hoch“ und 0,102797 USD für „Sehr hoch“.
+Für diesen Vergleich wurde ein Motiv geprüft. Die Anwendung wurde nicht geändert.
+
+## 2026-12-09 - Juna - Kantenprüfung für die Bildqualität Mittel
+
+Drei echte, frei nutzbare Artikelfotos durch Sunburst 2.5 auf „Mittel“ und den
+unveränderten Flipbase-Worker für den automatischen Hintergrundtausch geschickt.
+Die Konturen von T-Shirt und Jeans waren sauber. An der roten Strickjacke blieb
+entlang Schulter und Ärmel ein sichtbarer Saum des alten Untergrunds. Die
+Kontrollkombinationen trennten die Qualitätsstufe der Freistellung von der
+Qualitätsstufe des neuen Hintergrunds. „Hoch“ für die Freistellung und
+„Mittel“ für den Hintergrund ergab an der Strickjacke nahezu dieselbe
+Kante wie „Hoch“ für beide Schritte.
+
+Mit präziserer Kantenanweisung auf „Mittel“ blieb bei einem Versuch der Saum
+sichtbar. Der Worker wies den zweiten Versuch wegen unsicherer Zuordnung zurück.
+Die Qualitätsbedingung für die Credit-Umstellung ist damit noch offen.
+
+Testfotos von Wikimedia Commons. [T-Shirt von Elkagye, gemeinfrei](https://commons.wikimedia.org/wiki/File:T-shirt2.jpg),
+[Strickjacke von Rovdyr, CC BY 2.5](https://commons.wikimedia.org/wiki/File:Cardigan,_sweater.JPG)
+und [Jeans von Oktaeder, gemeinfrei](https://commons.wikimedia.org/wiki/File:Jeans.jpg).
+
+## 2026-12-09 - Juna - Vinted-Abbrüche dokumentieren und Entwurf freigeben
+
+Cloud-Aufträge halten den Prüfschritt auch nach Beginn des Fotouploads fest.
+Die Entwurfs- und Auftragsübersichten zeigen, ob Fotos, Formular, Löschen des
+alten Relist-Inserats oder die Bestätigung betroffen sind.
+
+Ein beendeter, ungeklärter Auftrag für eine Neuveröffentlichung ohne bekannte
+Vinted-ID kann nach einem vollständigen Kontoabgleich und eigener Kontrolle
+beendet werden. Bei einem möglichen Treffer bleibt der Auftrag gesperrt. Der
+Entwurf und seine Originalfotos bleiben für einen neuen Versuch erhalten.
+
+## 2026-12-09 - Juna - Unbestätigten Vinted-Inseratsversuch untersucht
+
+Auftrag 110 für den Burberry-Schal kam durch die Kategorieprüfung. Der Worker
+lud alle drei Originalfotos aus Flipbase. Da er jedes nächste Original erst
+nach einer bestätigten Vorschau im Vinted-Formular lädt, sind die ersten beiden
+Vorschauen belegt. Für das dritte Foto und das Absenden des Formulars fehlt der
+Nachweis. Fehler nach Beginn des Uploads werden ohne Fehlerschritt als
+`provider_unavailable` gespeichert.
+
+Auch der vollständige Abgleich des Kleiderschranks auf dem Zielkonto um
+00:22 Uhr MEZ fand kein passendes neues Inserat. Der Auftrag bleibt offen.
+
+## 2026-12-09 - Juna - KI-Werkzeuge beim Bearbeiten eines Vinted-Inserats
+
+Der Vinted-Bearbeitungsmodus zeigt rechts dieselben Einstiege für KI-Texte und
+Bilder wie beim Anlegen. Der Inserats-Check steht in beiden Ansichten unter der
+Bilderstellung und bewertet die aktuellen Eingaben. KI-Texte werden erst nach
+ausdrücklicher Auswahl in die Maske übernommen; erst Speichern gibt eine Änderung
+an Vinted weiter. KI-Bilder aus einem bestehenden Inserat lassen sich getrennt in
+der Flipbase-Mediathek speichern und ändern keine veröffentlichten Fotos.
+
+Vor dem Update erzeugte Favoritenzähler enthalten keine Person. Ihr Ziel bleibt
+das Inserat. Die Chat-Zuordnung bleibt auf native Meldungen mit nachweisbarer
+Zuordnung beschränkt; bestehende Meldungen werden nicht pauschal umgedeutet.
+
+## 2026-12-09 - Juna - Artikelbilder in Vinted-Favoritenmeldungen
+
+Einzelne Favoritenmeldungen in der Flipbase-Glocke verwenden das vorhandene
+Artikelbild aus demselben Vinted-Konto. Ohne Bildadresse und bei Sammelmeldungen
+bleibt das Logo; nicht ladbare Bilder haben einen neutralen Platzhalter. Ein
+belegter Einzelfavorit öffnet das zugeordnete Gespräch in Flipbase oder die
+native Chat-Ansicht im passenden Vinted-Konto. Der Klick sendet nichts.
+Zählermeldungen bleiben der Rückfall, wo kein aktueller Einzelabruf vorliegt;
+System-Push und automatische Favoritennachrichten bleiben getrennt. Für lokale
+Konten gehört die Browsererweiterung 1.14.10 zum Update.
 
 ## 2026-12-08 - Juna - Stripe-Kündigung und öffentlicher Eingang
 

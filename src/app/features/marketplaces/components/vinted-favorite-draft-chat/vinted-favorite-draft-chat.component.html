@@ -1,0 +1,177 @@
+<app-card padding="none" contentLayout="fill" class="h-full min-h-0 min-w-0">
+  <ng-container card-header>
+    <div class="flex min-w-0 items-center gap-2">
+      <app-button
+        class="shrink-0 lg:hidden"
+        [icon]="backIcon"
+        [iconOnly]="true"
+        ariaLabel="Zur Gesprächsliste"
+        (clicked)="back.emit()"
+      />
+      <app-product-thumbnail [src]="null" alt="" size="avatar" />
+      <div class="min-w-0 flex-1">
+        <h2
+          data-conversation-heading
+          tabindex="-1"
+          class="truncate text-[13px] font-semibold text-fb-text-primary"
+        >
+          Neues Gespräch
+        </h2>
+        @if (accountLabel() || accountBanned()) {
+          <div class="mt-1 flex flex-wrap items-center gap-1.5">
+            @if (accountLabel(); as label) {
+              <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
+                {{ label }}
+              </app-badge>
+            }
+            @if (accountBanned()) {
+              <app-badge tone="critical">Konto gesperrt</app-badge>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </ng-container>
+  @if (loading()) {
+    <div
+      role="status"
+      aria-label="Gespräch wird geladen"
+      class="flex min-h-0 flex-1 items-center justify-center text-fb-brand-strong"
+    >
+      <app-loading-indicator size="md" />
+      <span class="sr-only">Gespräch wird geladen …</span>
+    </div>
+  } @else if (draft(); as draft) {
+    <div
+      data-conversation-item
+      class="flex shrink-0 items-center gap-3 border-b border-fb-line px-3 py-2"
+    >
+      <app-product-thumbnail [src]="draft.imageUrl" [alt]="draft.title" size="sm" fit="cover" />
+      <p class="min-w-0 flex-1 truncate text-[13px] text-fb-text-primary">{{ draft.title }}</p>
+      @if (draft.priceCents !== null && draft.currency) {
+        <p class="ml-auto shrink-0 text-[13px] font-semibold text-fb-text-primary">
+          {{ draft.priceCents / 100 | currency: draft.currency : 'symbol' : '1.2-2' : 'de' }}
+        </p>
+      }
+      @if (canOffer()) {
+        <app-button
+          data-favorite-offer-open
+          class="shrink-0"
+          variant="primary"
+          size="slim"
+          [icon]="offerIcon"
+          [disabled]="!canStart() || sending()"
+          (clicked)="openOffer()"
+          >Angebot senden</app-button
+        >
+      }
+    </div>
+    <div
+      role="log"
+      aria-label="Gesprächsverlauf"
+      aria-live="polite"
+      tabindex="0"
+      class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fb-text-primary"
+    >
+      <div class="my-1 flex w-full justify-center">
+        <article
+          data-message-kind="system"
+          class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-[13px] font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
+        >
+          <span>Hat deinen Artikel favorisiert</span>
+          <span aria-hidden="true" class="opacity-60">•</span>
+          <time
+            class="shrink-0 text-xs tabular-nums"
+            [attr.datetime]="draft.favoritedAt"
+            [attr.title]="draft.favoritedAt | date: 'dd.MM.yyyy, HH:mm'"
+            >{{ draft.favoritedAt | date: 'HH:mm' }} Uhr</time
+          >
+        </article>
+      </div>
+      @if (request(); as request) {
+        @if (messageStatus(); as status) {
+          <app-vinted-chat-pending-bubble
+            data-favorite-draft-message
+            [attr.data-queue-state]="request.state"
+            [pending]="status.pending"
+            [statusLabel]="status.label"
+            [statusTone]="status.tone"
+          >
+            <p class="whitespace-pre-wrap break-words">{{ request.text }}</p>
+          </app-vinted-chat-pending-bubble>
+        }
+        @if (offerStatus(); as status) {
+          @let offerPrice = request.offerPriceCents ?? 0;
+          <app-vinted-chat-pending-bubble
+            data-favorite-draft-offer
+            [attr.data-offer-state]="request.offerState"
+            [pending]="status.pending"
+            [statusLabel]="status.label"
+            [statusTone]="status.tone"
+          >
+            <p class="font-semibold">Angebot</p>
+            <p>
+              {{ offerPrice / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+              @if (request.originalPriceCents) {
+                <s class="ml-1 opacity-70">{{
+                  request.originalPriceCents / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                }}</s>
+              }
+            </p>
+          </app-vinted-chat-pending-bubble>
+        }
+      }
+    </div>
+  } @else if (loadError(); as error) {
+    <div class="flex flex-1 flex-col items-center justify-center gap-2 p-4">
+      <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+      <app-button (clicked)="retry()">Erneut laden</app-button>
+    </div>
+  }
+  <ng-container card-footer>
+    @if (draft()) {
+      <form data-message-composer (ngSubmit)="sendMessage()" class="space-y-2">
+        @if (!offerDialogOpen() && sendError(); as error) {
+          <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+        }
+        <div class="flex items-end gap-2">
+          <app-text-field
+            class="min-w-0 flex-1"
+            [formControl]="composer"
+            label="Deine Nachricht"
+            [labelHidden]="true"
+            placeholder="Schreibe Deine Nachricht …"
+            [multiline]="1"
+            appearance="message"
+            [maxLength]="2000"
+            [error]="composerError()"
+          />
+          <app-button
+            type="submit"
+            variant="primary"
+            [icon]="sendIcon"
+            [iconOnly]="true"
+            size="comfortable"
+            shape="circle"
+            ariaLabel="Senden"
+            title="Senden"
+            [loading]="sending() && !offerDialogOpen()"
+            [disabled]="!canSendMessage()"
+          />
+        </div>
+      </form>
+    }
+  </ng-container>
+</app-card>
+@if (offerDialogOpen()) {
+  @if (draft()?.priceCents; as originalPriceCents) {
+    <app-vinted-favorite-offer-dialog
+      [title]="draft()?.title ?? ''"
+      [originalPriceCents]="originalPriceCents"
+      [busy]="sending()"
+      [error]="sendError()"
+      (submitted)="sendOffer($event)"
+      (closed)="offerDialogOpen.set(false)"
+    />
+  }
+}

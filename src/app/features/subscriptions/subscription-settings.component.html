@@ -39,14 +39,20 @@
           class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
         >
           <div>
-            <h3 class="font-semibold">Beta · Mein Flipbase-Konto</h3>
+            <h3 class="font-semibold">{{ planName(plan.planKey) }} · Mein Flipbase-Konto</h3>
             @if (plan.cancelsAt && plan.status !== 'canceled') {
               <span class="text-sm font-medium text-fb-text-secondary">Läuft aus</span>
             }
             @if (plan.paid) {
               <p class="text-sm">
-                {{ plan.used }} von {{ plan.seats }} Cloud-Plätzen belegt · 100 KI-Credits pro Monat
+                {{ plan.includedUsed }} von {{ plan.includedSeats }} Inklusivplätzen belegt ·
+                {{ plan.includedFree }} frei
               </p>
+              <p class="text-sm">
+                {{ plan.addonUsed }} von {{ plan.addonSeats }} separat gebuchten Cloud-Plätzen
+                belegt
+              </p>
+              <p class="text-sm">{{ formatCredits(plan.monthlyCredits) }} KI-Credits pro Monat</p>
               <p class="text-sm text-fb-text-secondary">
                 {{ plan.cancelsAt ? 'Nutzbar bis' : 'Bezahlt bis' }}
                 {{ plan.cancelsAt || plan.paidUntil | date: 'dd.MM.yyyy' }}
@@ -82,6 +88,53 @@
             }
           </div>
         </div>
+        @if (billing.resumableChangeId(); as changeId) {
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+          >
+            <div>
+              <h3 class="font-semibold">Paketwechsel noch offen</h3>
+              <p class="text-sm text-fb-text-secondary">
+                {{
+                  plan.pendingChangeStatus === 'pending_payment'
+                    ? 'Die Zahlungsbestätigung steht noch aus.'
+                    : 'Dein Paketwechsel wird noch abgeglichen.'
+                }}
+              </p>
+            </div>
+            <app-button
+              size="slim"
+              [loading]="billing.pending()"
+              (clicked)="billing.confirmChange(changeId)"
+            >
+              {{
+                plan.pendingChangeStatus === 'pending_payment'
+                  ? 'Zahlung fortsetzen'
+                  : 'Paketwechsel fortsetzen'
+              }}
+            </app-button>
+          </div>
+        }
+        @if (plan.pendingChange; as change) {
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+          >
+            <div>
+              <h3 class="font-semibold">Wechsel zu {{ planName(change.planKey) }} vorgemerkt</h3>
+              <p class="text-sm text-fb-text-secondary">
+                Ab {{ change.effectiveAt | date: 'dd.MM.yyyy, HH:mm' }} · Bis dahin gilt
+                {{ planName(plan.planKey) }}.
+              </p>
+            </div>
+            <app-button
+              size="slim"
+              [loading]="billing.pending()"
+              (clicked)="billing.cancelPlannedChange()"
+            >
+              Geplanten Wechsel aufheben
+            </app-button>
+          </div>
+        }
       }
     }
     @if (pilot(); as offer) {
@@ -121,3 +174,5 @@
     }
   </section></app-card
 >
+
+<app-account-credit-purchases class="mt-4 block" />

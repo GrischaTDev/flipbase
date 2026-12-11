@@ -42,6 +42,7 @@ import { AppDisplayPreferencesService } from '../../core/services/app-display-pr
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { WebhookService } from '../../core/services/webhook.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
+import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { AppNotification } from '../../core/models/webhook.models';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { ThemeService } from '../../core/services/theme.service';
@@ -71,6 +72,7 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
     LucideDynamicIcon,
     NgTemplateOutlet,
     BadgeComponent,
+    ProductThumbnailComponent,
     VintedActionOverviewMenuComponent,
   ],
   templateUrl: './header.component.html',

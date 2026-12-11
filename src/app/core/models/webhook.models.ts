@@ -38,6 +38,9 @@ export interface AppNotification {
   read: boolean;
   /** Ziel innerhalb der Anwendung, z. B. '/purchases/123'. */
   link?: string;
+  /** Kleines Bild zum zugehörigen Artikel; ohne Bild bleibt das normale Symbol. */
+  thumbnailUrl?: string;
+  /** Direkter Vinted-Einstieg für einen bestätigten einzelnen Favoriten. */
   /**
    * Ausfuehrlicher Text, der beim Anklicken in einem Dialog erscheint.
    *

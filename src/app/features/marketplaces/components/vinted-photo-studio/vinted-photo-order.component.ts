@@ -34,6 +34,7 @@ export class VintedPhotoOrderComponent {
   readonly selectedIndex = input.required<number>();
   readonly previewOverrides = input<Readonly<Record<string, string>>>({});
   readonly locked = input(false);
+  readonly canReorder = input(true);
   readonly backgroundSelection = input<ReadonlySet<string> | null>(null);
   readonly backgroundPhotoToggled = output<string>();
   readonly selected = output<number>();
@@ -61,7 +62,7 @@ export class VintedPhotoOrderComponent {
 
   private move(from: number, to: number): void {
     const photo = this.photos()[from];
-    if (this.locked() || from === to || !photo || !this.photos()[to]) return;
+    if (this.locked() || !this.canReorder() || from === to || !photo || !this.photos()[to]) return;
     this.moved.emit({ photoKey: photo.key, offset: to - from });
     this.announcement.set(`Foto ${from + 1} auf Position ${to + 1} verschoben.`);
   }
@@ -69,7 +70,8 @@ export class VintedPhotoOrderComponent {
   protected moveWithKey(event: KeyboardEvent, from: number): void {
     const earlier = this.vertical() ? 'ArrowUp' : 'ArrowLeft';
     const later = this.vertical() ? 'ArrowDown' : 'ArrowRight';
-    if (!event.shiftKey || (event.key !== earlier && event.key !== later)) return;
+    if (!this.canReorder() || !event.shiftKey || (event.key !== earlier && event.key !== later))
+      return;
     event.preventDefault();
     const button = event.currentTarget as HTMLButtonElement;
     this.move(from, from + (event.key === earlier ? -1 : 1));

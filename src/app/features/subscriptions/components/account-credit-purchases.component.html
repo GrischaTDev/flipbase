@@ -1,0 +1,109 @@
+<app-card padding="lg">
+  <section aria-labelledby="account-credit-title">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="account-credit-title" class="text-lg font-semibold">KI-Credits</h2>
+      <app-button
+        variant="primary"
+        ariaHaspopup="dialog"
+        [disabled]="!balance()?.packs?.length"
+        (clicked)="open()"
+        >Credits kaufen</app-button
+      >
+    </div>
+    <div class="flex min-h-11 items-center gap-2 text-sm text-fb-text-secondary" role="status">
+      {{ statusText() }}
+      @if (status.error() || receiptPending()) {
+        <app-button size="slim" [disabled]="status.isLoading()" (clicked)="status.reload()"
+          >Aktualisieren</app-button
+        >
+      }
+    </div>
+    <dl class="divide-y divide-fb-border border-t border-fb-border text-sm">
+      <div class="flex flex-wrap justify-between gap-2 py-3">
+        <dt>
+          Abo-Credits
+          @if (billing.subscription()?.paidUntil; as expiresAt) {
+            <small class="block text-fb-text-secondary"
+              >Verfallen am {{ expiresAt | date: 'dd.MM.yyyy, HH:mm' }}</small
+            >
+          }
+        </dt>
+        <dd class="tabular-nums">
+          @if (balance(); as data) {
+            @if (data.planLimit) {
+              {{ formatCredits(data.planAvailable) }} von {{ formatCredits(data.planLimit) }} übrig
+            } @else {
+              –
+            }
+          } @else {
+            –
+          }
+        </dd>
+      </div>
+      <div class="flex flex-wrap justify-between gap-2 py-3">
+        <dt>Persönliche Beta-Credits</dt>
+        <dd class="tabular-nums">
+          @if (balance(); as data) {
+            {{ formatCredits(data.personalAvailable) }} von
+            {{ formatCredits(data.personalLimit) }} übrig
+          } @else {
+            –
+          }
+        </dd>
+      </div>
+      <div class="flex flex-wrap justify-between gap-2 py-3">
+        <dt>
+          Gekaufte Credits <small class="block text-fb-text-secondary">Verfallen nicht</small>
+        </dt>
+        <dd class="tabular-nums">
+          @if (balance(); as data) {
+            {{ formatCredits(data.purchasedAvailable) }} übrig
+          } @else {
+            –
+          }
+        </dd>
+      </div>
+    </dl>
+  </section>
+</app-card>
+
+@if (dialogOpen()) {
+  <app-modal-shell title="Credits kaufen" size="md" (closed)="close()">
+    <fieldset class="divide-y divide-fb-border" [disabled]="pending()">
+      <legend class="sr-only">Credit-Paket</legend>
+      @for (pack of balance()?.packs; track pack.credits) {
+        <label class="flex min-h-11 cursor-pointer items-center gap-3 py-3">
+          <input
+            type="radio"
+            class="size-4 shrink-0 accent-[#fcc601]"
+            name="credit-pack"
+            [checked]="selectedCredits() === pack.credits"
+            (change)="selectedCredits.set(pack.credits)"
+          />
+          <span class="min-w-0 grow">
+            <strong>{{ formatCredits(pack.credits) }} KI-Credits</strong>
+            <small class="block text-fb-text-secondary">
+              {{ pack.credits / 10 }} Tragebilder oder {{ pack.credits / 20 }} Hintergrundwechsel
+            </small>
+          </span>
+          <span class="shrink-0 text-right">
+            <strong>{{ money(pack.cents) }}</strong>
+            <small class="block text-fb-text-secondary">einmalig</small>
+          </span>
+        </label>
+      }
+    </fieldset>
+    <div modal-footer class="flex min-h-12 w-full items-center gap-2">
+      <span class="grow text-xs text-fb-text-secondary" role="status">{{ checkoutError() }}</span>
+      <app-button class="shrink-0" [disabled]="pending()" (clicked)="close()">Abbrechen</app-button>
+      <app-button
+        class="shrink-0"
+        variant="primary"
+        [disabled]="!selectedCredits()"
+        [loading]="pending()"
+        (clicked)="checkout()"
+        >Zur Kasse</app-button
+      >
+    </div>
+  </app-modal-shell>
+}

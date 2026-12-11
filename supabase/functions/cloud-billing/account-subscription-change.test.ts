@@ -1,0 +1,999 @@
+import type Stripe from 'npm:stripe@23.2.0';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
+import {
+  accountChangeCancel,
+  accountChangeConfirm,
+  accountChangePreview,
+} from './account-subscription-change.ts';
+import {
+  accountChangedItems,
+  accountPlans,
+  accountSubscriptionItems,
+  upgradeCreditGrant,
+  type AccountPlanKey,
+} from './account-subscription-plans.ts';
+import { reconcileAccount, type AccountBooking } from './account-subscription.ts';
+import { resolveAccountPilot } from './account-subscription-pilot.ts';
+
+function equal(actual: unknown, expected: unknown) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected))
+    throw new Error(`Erwartet ${JSON.stringify(expected)}, erhalten ${JSON.stringify(actual)}`);
+}
+async function rejects(action: () => Promise<unknown>) {
+  try {
+    await action();
+  } catch {
+    return;
+  }
+  throw new Error('Der Vorgang hätte abgelehnt werden müssen.');
+}
+async function fixedTime(action: () => Promise<void>) {
+  const original = Date.now;
+  Date.now = () => 1_800_000_000_000;
+  try {
+    await action();
+  } finally {
+    Date.now = original;
+  }
+}
+
+const prices = {
+  base: 'price_beta',
+  legacyExtra: 'price_old_proxy',
+  proxy: 'price_proxy',
+  standard: 'price_standard',
+  pro: 'price_pro',
+  ultra: 'price_ultra',
+};
+
+function fixture() {
+  const now = Math.floor(Date.now() / 1000);
+  const start = now - 15 * 86400;
+  const end = now + 15 * 86400;
+  let invoicePeriodEnd = end;
+  let startingBalance = 0;
+  const row: AccountBooking & { workspace_id?: string | null } = {
+    id: 1,
+    account_id: 'account',
+    seats: 1,
+    revision: 1,
+    checkout_attempt: 'checkout',
+    attempt_started_at: new Date(start * 1000).toISOString(),
+    checkout_session_id: null,
+    customer_id: 'cus_account',
+    subscription_id: 'sub_account',
+    subscription_status: 'active',
+    paid_from: new Date(start * 1000).toISOString(),
+    paid_until: new Date(end * 1000).toISOString(),
+    plan_key: 'beta',
+    addon_seats: 0,
+    period_credit_granted: 250,
+  };
+  const line = (price: string, amount: number, at: number, proration: boolean) => ({
+    amount,
+    description: amount < 0 ? 'Gutschrift' : 'Paket',
+    quantity: 1,
+    pricing: { price_details: { price } },
+    period: { start: at, end: invoicePeriodEnd },
+    parent: { subscription_item_details: { subscription_item: 'si_base', proration } },
+  });
+  const invoice = (id: string, at: number, target: string, due: number, paid: boolean) => ({
+    id,
+    status: paid ? 'paid' : 'open',
+    currency: 'eur',
+    amount_due: Math.max(0, due + startingBalance),
+    total: due,
+    starting_balance: startingBalance,
+    amount_paid: paid ? Math.max(0, due + startingBalance) : 0,
+    amount_remaining: paid ? 0 : Math.max(0, due + startingBalance),
+    billing_reason: 'subscription_update',
+    parent: { subscription_details: { subscription: row.subscription_id! } },
+    customer: row.customer_id,
+    hosted_invoice_url: 'https://invoice.stripe.com/i/test',
+    lines: {
+      has_more: false,
+      data: [line(prices.base, -500, at, true), line(target, due + 500, at, true)],
+    },
+  });
+  const initial = invoice('in_period', start, prices.base, 999, true);
+  initial.billing_reason = 'subscription_cycle';
+  initial.lines.data = [line(prices.base, 999, start, false)];
+  const sub = {
+    id: row.subscription_id!,
+    customer: row.customer_id!,
+    metadata: { flipbase_account: row.account_id, attempt: row.checkout_attempt } as Record<
+      string,
+      string
+    >,
+    status: 'active',
+    collection_method: 'charge_automatically',
+    cancel_at: null,
+    cancel_at_period_end: false,
+    canceled_at: null,
+    pause_collection: null,
+    pending_update: null as unknown,
+    schedule: null as string | null,
+    billing_cycle_anchor: start,
+    discounts: [],
+    default_tax_rates: [],
+    automatic_tax: { enabled: true },
+    items: {
+      has_more: false,
+      data: [
+        {
+          id: 'si_base',
+          quantity: 1,
+          price: { id: prices.base },
+          current_period_start: start,
+          current_period_end: end,
+          discounts: [],
+          tax_rates: [],
+        },
+      ],
+    },
+    latest_invoice: initial,
+  };
+  interface Change {
+    id: string;
+    account_id: string;
+    booking_id: number;
+    expected_revision: number;
+    details: Record<string, unknown>;
+    status: string;
+    expires_at: string;
+    invoice_id: string | null;
+    schedule_id: string | null;
+  }
+  const changes = new Map<string, Change>();
+  const grants = new Set<string>();
+  const updates: Stripe.SubscriptionUpdateParams[] = [];
+  const scheduleUpdates: Stripe.SubscriptionScheduleUpdateParams[] = [];
+  const schedule = {
+    id: 'sched_change',
+    subscription: sub.id as string | null,
+    released_subscription: null as string | null,
+    current_phase: { start_date: start, end_date: end },
+    phases: [] as Stripe.SubscriptionScheduleUpdateParams.Phase[],
+    status: 'active',
+    metadata: {} as Record<string, string>,
+  };
+  const invoices = new Map<string, typeof initial>();
+  invoices.set(initial.id, initial);
+  let due = 1300;
+  let paymentSucceeds = true;
+  let openInvoice = false;
+  let earlyWebhook = false;
+  let previewDate = 0;
+  let includeRenewal = false;
+  let failedChangeStatus: string | null = null;
+  let loseScheduleResponse = false;
+  let loseCreateResponse = false;
+  let loseUpgradeResponse = false;
+  let releases = 0;
+  let pilotBlockedReason: string | null = null;
+  let adoptions = 0;
+  let betaEndsAt: string | null = null;
+  let changeFailure: { code: string; message: string } | null = null;
+  const db = {
+    from: (table: string) => {
+      const filters: [string, unknown][] = [];
+      const query = {
+        select: () => query,
+        eq: (key: string, value: unknown) => {
+          filters.push([key, value]);
+          return query;
+        },
+        in: (key: string, value: unknown) => {
+          filters.push([key, value]);
+          return query;
+        },
+        limit: () => query,
+        maybeSingle: async () => {
+          if (table === 'cloud_beta_subscriptions') return { data: structuredClone(row) };
+          const found = [...changes.values()].find((change) =>
+            filters.every(([key, value]) => {
+              const actual = key.startsWith('details->>')
+                ? change.details[key.slice(10)]
+                : change[key as keyof Change];
+              return Array.isArray(value) ? value.includes(actual) : value === actual;
+            }),
+          );
+          return { data: found ? structuredClone(found) : null };
+        },
+      };
+      return query;
+    },
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      if (name === 'account_subscription_pilot_status')
+        return {
+          data: pilotBlockedReason
+            ? { state: 'blocked', reason: pilotBlockedReason, workspaceId: row.workspace_id }
+            : row.workspace_id && !row.account_id
+              ? { state: 'adoptable', bookingId: row.id, workspaceId: row.workspace_id }
+              : { state: 'none' },
+        };
+      if (name === 'account_subscription_adopt_pilot') {
+        equal(args.p_booking_id, row.id);
+        equal(args.p_revision, row.revision);
+        equal(args.p_subscription_id, row.subscription_id);
+        equal(args.p_customer_id, row.customer_id);
+        adoptions++;
+        row.account_id = String(args.p_actor);
+        row.legacy_workspace_id = row.workspace_id;
+        row.legacy_price_id = String(args.p_price_id);
+        row.workspace_id = null;
+        row.paid_from = String(args.p_paid_from);
+        row.paid_until = String(args.p_paid_until);
+        grants.add(String(args.p_invoice_id));
+        return { data: structuredClone(row) };
+      }
+      if (name === 'account_beta_license')
+        return { data: { access: true, eligible: true, endsAt: betaEndsAt } };
+      if (name === 'account_beta_status')
+        return { data: { includedUsed: 1, addonUsed: 0, used: 1, betaEligible: true, betaEndsAt } };
+      if (name === 'account_beta_credit_balance')
+        return { data: { credits: row.period_credit_granted, planUsed: 50 } };
+      if (name === 'account_subscription_change_create') {
+        if (changeFailure) return { error: changeFailure };
+        equal(args.p_expected_revision, row.revision);
+        const details = args.p_details as Record<string, unknown>;
+        const change: Change = {
+          id: 'change',
+          account_id: row.account_id,
+          booking_id: row.id,
+          expected_revision: row.revision,
+          details: structuredClone(details),
+          status: 'quoted',
+          expires_at: String(details.expiresAt),
+          invoice_id: null,
+          schedule_id: null,
+        };
+        changes.set(change.id, change);
+        return { data: structuredClone(change) };
+      }
+      if (name === 'account_subscription_change_claim') {
+        const change = changes.get(String(args.p_change_id));
+        if (!change || change.account_id !== args.p_actor) return { error: 'owner' };
+        if (change.status === 'quoted') change.status = 'processing';
+        return { data: structuredClone(change) };
+      }
+      if (name === 'account_subscription_change_update') {
+        if (failedChangeStatus === args.p_status) {
+          failedChangeStatus = null;
+          return { error: 'temporary database outage' };
+        }
+        const change = changes.get(String(args.p_change_id))!;
+        if (change.status !== 'applied') change.status = String(args.p_status);
+        change.invoice_id = args.p_invoice_id ? String(args.p_invoice_id) : change.invoice_id;
+        change.schedule_id = args.p_schedule_id ? String(args.p_schedule_id) : change.schedule_id;
+        if (change.status === 'scheduled')
+          row.scheduled_plan_key = change.details.targetPlanKey as AccountPlanKey;
+        if (change.status === 'canceled') row.scheduled_plan_key = null;
+        return { data: structuredClone(change) };
+      }
+      if (name === 'account_subscription_apply') {
+        const invoiceId = args.p_invoice_id ? String(args.p_invoice_id) : null;
+        if (invoiceId && !grants.has(invoiceId)) {
+          row.plan_key = args.p_plan_key as AccountPlanKey;
+          row.seats = accountPlans[row.plan_key].includedSeats + row.addon_seats!;
+          const change = changes.get(String(args.p_change_id));
+          if (change) {
+            row.period_credit_granted! += Number(change.details.creditGrant);
+            change.status = 'applied';
+            change.invoice_id = invoiceId;
+          } else {
+            row.period_credit_granted = accountPlans[row.plan_key].credits;
+            row.paid_from = String(args.p_paid_from);
+            row.paid_until = String(args.p_paid_until);
+            row.scheduled_plan_key = null;
+            for (const scheduled of changes.values()) {
+              if (
+                ['scheduled', 'processing'].includes(scheduled.status) &&
+                scheduled.details.kind === 'downgrade' &&
+                scheduled.details.targetPlanKey === row.plan_key
+              ) {
+                scheduled.status = 'applied';
+                scheduled.invoice_id = invoiceId;
+              }
+            }
+          }
+          grants.add(invoiceId);
+        }
+        row.revision++;
+        return { data: structuredClone(row) };
+      }
+      throw new Error(`Unerwarteter RPC: ${name}`);
+    },
+  } as unknown as SupabaseClient;
+  const stripe = {
+    prices: {
+      retrieve: async (id: string) => ({
+        id,
+        active: true,
+        currency: 'eur',
+        unit_amount:
+          id === prices.pro
+            ? 3599
+            : id === prices.standard
+              ? 1999
+              : id === prices.ultra
+                ? 5999
+                : 999,
+        recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
+        billing_scheme: 'per_unit',
+        tax_behavior: 'inclusive',
+      }),
+    },
+    invoices: {
+      list: async (params: Stripe.InvoiceListParams) => ({
+        data:
+          params.status === 'open'
+            ? openInvoice
+              ? [{ id: 'in_open' }]
+              : []
+            : [...invoices.values()],
+        has_more: false,
+      }),
+      createPreview: async (parameters: Stripe.InvoiceCreatePreviewParams) => {
+        previewDate = parameters.subscription_details!.proration_date!;
+        equal(parameters.subscription_details!.proration_behavior, 'always_invoice');
+        const preview = invoice(
+          'upcoming',
+          previewDate,
+          parameters.subscription_details!.items![0].price!,
+          due,
+          false,
+        );
+        if (includeRenewal) {
+          preview.lines.data.push({
+            ...line(prices.pro, 3599, end, false),
+            period: { start: end, end: end + 30 * 86400 },
+          });
+          preview.amount_due += 3599;
+        }
+        return preview;
+      },
+      retrieve: async (id: string) => structuredClone(invoices.get(id) ?? sub.latest_invoice),
+    },
+    subscriptions: {
+      retrieve: async () => structuredClone(sub),
+      update: async (
+        id: string,
+        parameters: Stripe.SubscriptionUpdateParams,
+        options: Stripe.RequestOptions,
+      ) => {
+        equal(id, row.subscription_id);
+        equal(options.idempotencyKey, 'flipbase-account-change-change');
+        updates.push(parameters);
+        const item = parameters.items![0];
+        sub.latest_invoice = invoice(
+          'in_upgrade',
+          parameters.proration_date!,
+          item.price!,
+          due,
+          paymentSucceeds,
+        );
+        invoices.set(sub.latest_invoice.id, sub.latest_invoice);
+        if (paymentSucceeds) {
+          sub.items.data[0].price.id = item.price!;
+          sub.items.data[0].quantity = item.quantity!;
+          Object.assign(sub.metadata, parameters.metadata);
+        } else sub.pending_update = { subscription_items: parameters.items };
+        if (earlyWebhook) await reconcileAccount(stripe, db, structuredClone(row), sub.id, prices);
+        if (loseUpgradeResponse) {
+          loseUpgradeResponse = false;
+          throw new Error('Stripe response lost');
+        }
+        return structuredClone(sub);
+      },
+    },
+    subscriptionSchedules: {
+      create: async () => {
+        sub.schedule = schedule.id;
+        if (loseCreateResponse) {
+          loseCreateResponse = false;
+          throw new Error('Stripe response lost');
+        }
+        return structuredClone(schedule);
+      },
+      retrieve: async () => structuredClone(schedule),
+      update: async (id: string, params: Stripe.SubscriptionScheduleUpdateParams) => {
+        equal(id, schedule.id);
+        scheduleUpdates.push(params);
+        Object.assign(schedule.metadata, params.metadata);
+        schedule.phases = structuredClone(params.phases ?? []);
+        if (loseScheduleResponse) {
+          loseScheduleResponse = false;
+          throw new Error('Stripe response lost');
+        }
+        return structuredClone(schedule);
+      },
+      release: async () => {
+        releases++;
+        sub.schedule = null;
+        schedule.status = 'released';
+        schedule.subscription = null;
+        schedule.released_subscription = sub.id;
+        return structuredClone(schedule);
+      },
+    },
+  } as unknown as Stripe;
+  return {
+    stripe,
+    db,
+    row,
+    sub,
+    updates,
+    grants,
+    changes,
+    start,
+    end,
+    scheduleUpdates,
+    schedule,
+    preview: (target: AccountPlanKey = 'pro') =>
+      accountChangePreview(stripe, db, row.account_id, target, prices),
+    confirm: () => accountChangeConfirm(stripe, db, row.account_id, 'change', prices),
+    cancelChange: () => accountChangeCancel(stripe, db, row.account_id),
+    failPayment: () => {
+      paymentSucceeds = false;
+    },
+    setOpenInvoice: () => {
+      openInvoice = true;
+    },
+    setDue: (value: number) => {
+      due = value;
+    },
+    setMoneyBalance: (value: number) => {
+      startingBalance = value;
+    },
+    enableEarlyWebhook: () => {
+      earlyWebhook = true;
+    },
+    includeRenewalInPreview: () => {
+      includeRenewal = true;
+    },
+    failChangeUpdate: (status: string) => {
+      failedChangeStatus = status;
+    },
+    loseScheduleResponse: () => {
+      loseScheduleResponse = true;
+    },
+    loseCreateResponse: () => {
+      loseCreateResponse = true;
+    },
+    loseUpgradeResponse: () => {
+      loseUpgradeResponse = true;
+    },
+    releases: () => releases,
+    adoptions: () => adoptions,
+    setBetaEnd: (value: string) => {
+      betaEndsAt = value;
+    },
+    setChangeFailure: (value: { code: string; message: string }) => {
+      changeFailure = value;
+    },
+    blockPilot: (reason: string) => {
+      pilotBlockedReason = reason;
+    },
+    preparePilot: () => {
+      row.account_id = '';
+      row.workspace_id = 'workspace';
+      delete sub.metadata.flipbase_account;
+      sub.metadata.workspace_id = 'workspace';
+      Object.assign(sub.items.data[0].price, {
+        id: 'price_pilot',
+        active: false,
+        currency: 'eur',
+        unit_amount: 999,
+        recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
+        billing_scheme: 'per_unit',
+        tax_behavior: 'inclusive',
+      });
+      sub.latest_invoice.lines.data[0].pricing.price_details.price = 'price_pilot';
+    },
+    resolvePilot: () => resolveAccountPilot(() => stripe, db, 'account', prices),
+    renew: (plan: AccountPlanKey, periodStart: number, periodEnd: number) => {
+      invoicePeriodEnd = periodEnd;
+      sub.items.data[0].price.id = prices[plan === 'beta' ? 'base' : plan];
+      for (const item of sub.items.data) {
+        item.current_period_start = periodStart;
+        item.current_period_end = periodEnd;
+      }
+      sub.latest_invoice = invoice(
+        'in_renewal',
+        periodStart,
+        sub.items.data[0].price.id,
+        accountPlans[plan].cents,
+        true,
+      );
+      sub.latest_invoice.billing_reason = 'subscription_cycle';
+      sub.latest_invoice.lines.data = [
+        line(sub.items.data[0].price.id, accountPlans[plan].cents, periodStart, false),
+      ];
+      invoices.set(sub.latest_invoice.id, sub.latest_invoice);
+    },
+    previewDate: () => previewDate,
+  };
+}
+
+Deno.test('Upgrade ergänzt nur die zeitanteilige Creditdifferenz im bestehenden Monat', () => {
+  equal(upgradeCreditGrant('beta', 'pro', 0, 100, 50), 625);
+  equal(upgradeCreditGrant('beta', 'pro', 0, 100, 99), 12);
+  equal(
+    upgradeCreditGrant('beta', 'standard', 0, 100, 50) +
+      upgradeCreditGrant('standard', 'pro', 0, 100, 50),
+    625,
+  );
+});
+
+Deno.test(
+  'Legacy-Beta-Menge wird beim Upgrade genau ein Paket und unveränderte Zusatzplätze',
+  () => {
+    const f = fixture();
+    f.sub.items.data[0].quantity = 3;
+    const current = accountSubscriptionItems(f.sub as unknown as Stripe.Subscription, prices)!;
+    equal(current.addonSeats, 2);
+    equal(accountChangedItems(current, 'pro', prices), [
+      { id: 'si_base', price: prices.pro, quantity: 1 },
+      { price: prices.base, quantity: 2 },
+    ]);
+    f.sub.items.data[0].price.id = prices.pro;
+    equal(accountSubscriptionItems(f.sub as unknown as Stripe.Subscription, prices), null);
+  },
+);
+
+Deno.test('Vorschau nennt Stripebeträge, Creditrest und zusätzliche Plätze getrennt', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    const { quote } = await f.preview();
+    equal(quote.creditAmountCents, 500);
+    equal(quote.chargeAmountCents, 1800);
+    equal(quote.amountDueCents, 1300);
+    equal(quote.nextAmountCents, 3599);
+    equal(quote.creditsAvailableBefore, 200);
+    equal(quote.creditGrant, 625);
+    equal(quote.creditsAvailableAfter, 825);
+    equal(quote.includedSeats, 3);
+    equal(quote.includedFree, 2);
+    equal(quote.periodEnd, f.row.paid_until);
+    equal(f.updates.length, 0);
+  }),
+);
+
+Deno.test(
+  'Bestätigtes Upgrade nutzt denselben Zeitpunkt ohne Laufzeitreset und vergibt einmal',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      const { quote } = await f.preview();
+      const before = f.row.paid_from;
+      equal((await f.confirm()).status, 'applied');
+      equal(f.updates[0].proration_date, quote.prorationDate);
+      equal(f.updates[0].proration_behavior, 'always_invoice');
+      equal(f.updates[0].payment_behavior, 'pending_if_incomplete');
+      equal(f.updates[0].billing_cycle_anchor, undefined);
+      equal(f.row.paid_from, before);
+      equal(f.row.period_credit_granted, 875);
+      equal((await f.confirm()).status, 'applied');
+      equal(f.updates.length, 1);
+      equal(f.grants.size, 1);
+    }),
+);
+
+Deno.test(
+  'Offene Zahlung lässt altes Paket und Credits bestehen, erneutes Bestätigen berechnet nicht doppelt',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.preview();
+      const result = await f.confirm();
+      equal(result.status, 'pending_payment');
+      equal('url' in result ? result.url : null, 'https://invoice.stripe.com/i/test');
+      equal(f.row.plan_key, 'beta');
+      equal(f.row.period_credit_granted, 250);
+      equal(f.grants.size, 0);
+      equal((await f.confirm()).status, 'pending_payment');
+      equal(f.updates.length, 1);
+    }),
+);
+
+Deno.test(
+  'Ein früher Zahlungswebhook und der HTTP-Abschluss vergeben das Upgrade zusammen nur einmal',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.enableEarlyWebhook();
+      await f.preview();
+      equal((await f.confirm()).status, 'applied');
+      equal(f.grants.size, 1);
+      equal(f.row.period_credit_granted, 875);
+    }),
+);
+
+Deno.test(
+  'Vollständig mit Stripe-Geldguthaben bezahltes Upgrade benötigt keinen Kartenbetrag',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.setDue(0);
+      await f.preview();
+      equal((await f.confirm()).status, 'applied');
+      equal(f.grants.size, 1);
+    }),
+);
+
+Deno.test('Eine unbezahlte alte Rechnung verhindert Guthaben für unbezahlte Laufzeit', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.setOpenInvoice();
+    await rejects(f.preview);
+    equal(f.changes.size, 0);
+    equal(f.updates.length, 0);
+  }),
+);
+
+Deno.test('Veränderte Stripebeträge werden vor einer Abbuchung erneut bestätigt', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    await f.preview();
+    f.setDue(1400);
+    await rejects(f.confirm);
+    equal(f.updates.length, 0);
+    equal(f.grants.size, 0);
+  }),
+);
+
+Deno.test('Parallele Änderungen am Paket verwerfen die alte Vorschau', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    await f.preview();
+    f.sub.items.data[0].quantity = 2;
+    await rejects(f.confirm);
+    equal(f.updates.length, 0);
+  }),
+);
+
+Deno.test('Fremde Bestätigungs-ID kann kein Abo ändern', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    await f.preview();
+    await rejects(() => accountChangeConfirm(f.stripe, f.db, 'someone_else', 'change', prices));
+    equal(f.updates.length, 0);
+  }),
+);
+
+Deno.test('Downgrade plant nur den nächsten Monatsbeginn und erhält separat bezahlte Proxys', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.row.plan_key = 'pro';
+    f.row.seats = 5;
+    f.row.addon_seats = 2;
+    f.row.period_credit_granted = 1500;
+    f.sub.items.data[0].price.id = prices.pro;
+    f.sub.items.data.push({
+      ...structuredClone(f.sub.items.data[0]),
+      id: 'si_proxy',
+      quantity: 2,
+      price: { id: prices.legacyExtra },
+    });
+    const { quote } = await f.preview('standard');
+    equal(quote.kind, 'downgrade');
+    equal(quote.amountDueCents, 0);
+    equal(quote.effectiveAt, f.row.paid_until);
+    equal(quote.creditsAvailableAfter, 500);
+    equal((await f.confirm()).status, 'scheduled');
+    equal(f.row.plan_key, 'pro');
+    equal(f.row.period_credit_granted, 1500);
+    equal(f.updates.length, 0);
+    equal(f.scheduleUpdates[0].end_behavior, 'release');
+    equal(f.scheduleUpdates[0].phases?.[0].end_date, f.end);
+    equal(f.scheduleUpdates[0].phases?.[1].start_date, f.end);
+    equal(f.scheduleUpdates[0].phases?.[1].items, [
+      { price: prices.standard, quantity: 1 },
+      { price: prices.legacyExtra, quantity: 2 },
+    ]);
+    equal((await f.cancelChange()).status, 'cancelled');
+    equal(f.row.plan_key, 'pro');
+    equal(f.row.scheduled_plan_key, null);
+    equal(f.sub.schedule, null);
+  }),
+);
+
+Deno.test('Nachgeholte Zahlung vergibt Credits erst bei angewendetem Stripe-Paket', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.failPayment();
+    await f.preview();
+    await f.confirm();
+    f.sub.latest_invoice.status = 'paid';
+    f.sub.latest_invoice.amount_paid = 1300;
+    f.sub.latest_invoice.amount_remaining = 0;
+    await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+    equal(f.grants.size, 0);
+    f.sub.items.data[0].price.id = prices.pro;
+    f.sub.pending_update = null;
+    await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+    equal(f.grants.size, 1);
+    equal(f.row.period_credit_granted, 875);
+  }),
+);
+
+Deno.test(
+  'Eine volle Folgemonatsrate in der Vorschau wird nicht als sofortige Wechselzahlung angeboten',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.includeRenewalInPreview();
+      await rejects(f.preview);
+      equal(f.changes.size, 0);
+      equal(f.updates.length, 0);
+    }),
+);
+
+Deno.test(
+  'Ein verlorener Upgrade-Abschluss wird über die Rechnung ohne zweite Abbuchung fortgesetzt',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      await f.preview();
+      f.loseUpgradeResponse();
+      await rejects(f.confirm);
+      equal(f.changes.get('change')!.invoice_id, null);
+      equal((await f.confirm()).status, 'applied');
+      equal(f.updates.length, 1);
+      equal(f.grants.size, 1);
+    }),
+);
+
+Deno.test(
+  'Eine bereits bei Stripe aufgehobene Vormerkung wird nach Datenbankfehler idempotent abgeschlossen',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.row.plan_key = 'pro';
+      f.row.seats = 3;
+      f.sub.items.data[0].price.id = prices.pro;
+      await f.preview('standard');
+      await f.confirm();
+      f.failChangeUpdate('canceled');
+      await rejects(f.cancelChange);
+      equal(f.sub.schedule, null);
+      equal(f.changes.get('change')!.status, 'scheduled');
+      equal((await f.cancelChange()).status, 'cancelled');
+      equal(f.changes.get('change')!.status, 'canceled');
+      equal(f.row.scheduled_plan_key, null);
+      equal(f.releases(), 1);
+    }),
+);
+
+Deno.test(
+  'Ein bereits angelegter Downgrade bleibt nach verlorenem Stripe-Abschluss und Quoteablauf reserviert',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.row.plan_key = 'pro';
+      f.row.seats = 3;
+      f.sub.items.data[0].price.id = prices.pro;
+      await f.preview('standard');
+      f.loseScheduleResponse();
+      await rejects(f.confirm);
+      equal(f.changes.get('change')!.status, 'processing');
+      Date.now = () => 1_800_000_900_000;
+      equal((await f.confirm()).status, 'scheduled');
+      equal(f.row.scheduled_plan_key, 'standard');
+      equal(f.scheduleUpdates.length, 1);
+      equal(f.releases(), 0);
+    }),
+);
+
+Deno.test(
+  'Ein unvollständig erstellter Schedule wird nach Quoteablauf freigegeben statt einen Wechsel zu hinterlassen',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.row.plan_key = 'pro';
+      f.row.seats = 3;
+      f.sub.items.data[0].price.id = prices.pro;
+      await f.preview('standard');
+      f.loseCreateResponse();
+      await rejects(f.confirm);
+      equal(f.sub.schedule, 'sched_change');
+      equal(f.changes.get('change')!.schedule_id, null);
+      Date.now = () => 1_800_000_900_000;
+      await rejects(f.confirm);
+      equal(f.sub.schedule, null);
+      equal(f.changes.get('change')!.status, 'expired');
+      equal(f.scheduleUpdates.length, 0);
+    }),
+);
+
+Deno.test('Nach bezahltem Downgrade-Renewal ist ein Upgrade im neuen Monat wieder möglich', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.row.plan_key = 'pro';
+    f.row.seats = 3;
+    f.row.period_credit_granted = 1500;
+    f.sub.items.data[0].price.id = prices.pro;
+    await f.preview('standard');
+    await f.confirm();
+    f.renew('standard', f.end, f.end + 30 * 86400);
+    Date.now = () => (f.end + 60) * 1000;
+    await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+    equal(f.row.plan_key, 'standard');
+    equal(f.row.period_credit_granted, 500);
+    equal(f.changes.get('change')!.status, 'applied');
+    equal(f.sub.schedule, null);
+    equal(f.releases(), 1);
+    equal((await f.preview('pro')).quote.kind, 'upgrade');
+  }),
+);
+
+Deno.test(
+  'Eine verfallene Upgradezahlung blockiert nach Renewal keine neue Vorschau und erhält keinen Nachgrant',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.preview();
+      await f.confirm();
+      f.sub.latest_invoice.status = 'void';
+      f.sub.pending_update = null;
+      f.renew('beta', f.end, f.end + 30 * 86400);
+      Date.now = () => (f.end + 60) * 1000;
+      await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+      equal(f.changes.get('change')!.status, 'expired');
+      equal(f.row.plan_key, 'beta');
+      equal(f.row.period_credit_granted, 250);
+      equal(f.grants.size, 1);
+      equal((await f.preview()).quote.kind, 'upgrade');
+    }),
+);
+
+Deno.test(
+  'Stripe-Geldguthaben erklärt die Differenz zwischen Paketverrechnung und heutiger Zahlung',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.setMoneyBalance(-500);
+      const { quote } = await f.preview();
+      equal(quote.creditAmountCents, 500);
+      equal(quote.chargeAmountCents, 1800);
+      equal(quote.adjustmentAmountCents, -500);
+      equal(quote.adjustmentLabel, 'Verrechnung mit Geldguthaben');
+      equal(quote.amountDueCents, 800);
+      equal(
+        quote.lines.reduce((sum, item) => sum + item.amountCents, 0),
+        800,
+      );
+      equal((await f.confirm()).status, 'applied');
+    }),
+);
+
+Deno.test(
+  'Ein lange verlorener Zahlungsabschluss setzt beim neuen Monat nur das volle Zielbudget',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      await f.preview();
+      f.loseUpgradeResponse();
+      await rejects(f.confirm);
+      equal(f.changes.get('change')!.invoice_id, null);
+      f.renew('pro', f.end, f.end + 30 * 86400);
+      Date.now = () => (f.end + 60) * 1000;
+      await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+      equal(f.changes.get('change')!.status, 'expired');
+      equal(f.changes.get('change')!.invoice_id, 'in_upgrade');
+      equal(f.row.plan_key, 'pro');
+      equal(f.row.period_credit_granted, 1500);
+      equal(f.grants.size, 1);
+      equal((await f.preview('ultra')).quote.kind, 'upgrade');
+    }),
+);
+
+Deno.test(
+  'Ein eigener bezahlter Pilot wird übernommen und mit derselben Subscription auf Pro geändert',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.preparePilot();
+      equal(accountSubscriptionItems(f.sub as unknown as Stripe.Subscription, prices), null);
+      const bookingId = f.row.id;
+      const customerId = f.row.customer_id;
+      const subscriptionId = f.row.subscription_id;
+      equal((await f.resolvePilot()).state, 'adopted');
+      equal(f.adoptions(), 1);
+      equal(f.row.id, bookingId);
+      equal(f.row.customer_id, customerId);
+      equal(f.row.subscription_id, subscriptionId);
+      equal(f.row.legacy_workspace_id, 'workspace');
+      equal(f.row.legacy_price_id, 'price_pilot');
+      equal(f.updates.length, 0);
+      const { quote } = await f.preview();
+      equal(quote.fromPlanKey, 'beta');
+      equal(quote.includedUsed, 1);
+      equal(quote.includedFree, 2);
+      equal((await f.confirm()).status, 'applied');
+      equal(f.row.subscription_id, subscriptionId);
+      equal(f.updates[0].items?.[0].id, 'si_base');
+      equal(f.row.plan_key, 'pro');
+      equal(f.row.period_credit_granted, 875);
+      equal(f.adoptions(), 1);
+      equal((await f.resolvePilot()).state, 'none');
+    }),
+);
+
+Deno.test(
+  'Mehrdeutige oder fremde Pilotverträge werden nicht übernommen und erzeugen keine Stripe-Buchung',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.preparePilot();
+      f.blockPilot('Mehrere bestehende Cloud-Abos müssen zuerst zugeordnet werden.');
+      equal((await f.resolvePilot()).state, 'blocked');
+      equal(f.adoptions(), 0);
+      f.blockPilot('');
+      f.sub.metadata.workspace_id = 'foreign-workspace';
+      equal((await f.resolvePilot()).state, 'blocked');
+      equal(f.adoptions(), 0);
+      equal(f.updates.length, 0);
+    }),
+);
+
+Deno.test('Ein unbezahlter Pilot wird bis zur bestätigten laufenden Zahlung nicht übernommen', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.preparePilot();
+    f.sub.latest_invoice.status = 'open';
+    equal((await f.resolvePilot()).state, 'blocked');
+    equal(f.adoptions(), 0);
+    equal(f.updates.length, 0);
+  }),
+);
+
+Deno.test(
+  'Beta-Downgrade verlangt die Freigabe für den ganzen kommenden Monat bei Vorschau und Bestätigung',
+  () =>
+    fixedTime(async () => {
+      const blocked = fixture();
+      blocked.row.plan_key = 'pro';
+      blocked.row.seats = 3;
+      blocked.sub.items.data[0].price.id = prices.pro;
+      blocked.setBetaEnd(new Date((blocked.end + 86400) * 1000).toISOString());
+      const result = await blocked.preview('beta');
+      equal(result.quote.canConfirm, false);
+      equal(result.quote.id, '');
+      equal(result.quote.reason?.includes('Beta-Freigabe'), true);
+      equal(blocked.changes.size, 0);
+      const changed = fixture();
+      changed.row.plan_key = 'pro';
+      changed.row.seats = 3;
+      changed.sub.items.data[0].price.id = prices.pro;
+      await changed.preview('beta');
+      changed.setBetaEnd(new Date((changed.end + 86400) * 1000).toISOString());
+      await rejects(changed.confirm);
+      equal(changed.scheduleUpdates.length, 0);
+      equal(changed.sub.schedule, null);
+    }),
+);
+
+Deno.test('Ein belegtes Bereichslimit bleibt als konkreter Wechselgrund sichtbar', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.row.plan_key = 'pro';
+    f.row.seats = 3;
+    f.sub.items.data[0].price.id = prices.pro;
+    const message =
+      'Archiviere zuerst Deine weiteren Bereiche. Dieses Paket erlaubt einen aktiven Bereich.';
+    f.setChangeFailure({ code: 'P0002', message });
+    let received = '';
+    try {
+      await f.preview('standard');
+    } catch (error) {
+      received = (error as Error).message;
+    }
+    equal(received, message);
+    equal(f.updates.length, 0);
+    equal(f.scheduleUpdates.length, 0);
+  }),
+);

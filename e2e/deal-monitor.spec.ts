@@ -105,6 +105,7 @@ async function fixture(
   const calls: { name: string; body: Record<string, unknown> }[] = [];
   let failSave = false;
   let failFavorites = false;
+  let feedAccess: 'allowed' | 'plan_required' | 'workspace_denied' = 'allowed';
   let announceFeedUpdate: (() => void) | undefined;
   await page.routeWebSocket(/127\.0\.0\.1:54351/, (socket) => {
     socket.onMessage((message) => {
@@ -193,6 +194,10 @@ async function fixture(
               },
             ]
           : [];
+    if (name === 'sniper_feed_access_status') {
+      calls.push({ name, body: route.request().postDataJSON() as Record<string, unknown> });
+      json = feedAccess;
+    }
     if (name === 'sniper_watchlists') {
       const firstWorkspace = url.searchParams.get('workspace_id') === `eq.${workspace}`;
       json = firstWorkspace && Number(url.searchParams.get('offset') ?? 0) === 0 ? watchlists : [];
@@ -324,6 +329,7 @@ async function fixture(
       json = null;
     }
     if (name === 'delete_sniper_watchlist') {
+      calls.push({ name, body: route.request().postDataJSON() as Record<string, unknown> });
       watchlists.splice(0);
       json = null;
     }
@@ -332,6 +338,9 @@ async function fixture(
   return {
     calls,
     feedId,
+    setFeedAccess: (value: typeof feedAccess) => {
+      feedAccess = value;
+    },
     addFeed: (title: string) => {
       const id = `92000000-0000-4000-8000-${String(91 + watchlists.length).padStart(12, '0')}`;
       watchlists.push({ ...makeFeed(id, workspace), title });
@@ -358,7 +367,7 @@ async function checkAxe(page: Page) {
   const violations = await page.evaluate(
     async () =>
       (
-        await window.axe.run(document, {
+        await (window as unknown as { axe: typeof axe }).axe.run(document, {
           runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
         })
       ).violations,
@@ -462,6 +471,44 @@ for (const width of [390, 1440]) {
     });
   });
 }
+
+test('zeigt bei Standard den Tarifhinweis und erhält den gespeicherten Feed für die Freischaltung @pr-smoke', async ({
+  page,
+}) => {
+  const mock = await fixture(page);
+  mock.setFeedAccess('plan_required');
+  await page.goto('/vinted-bot');
+
+  await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      'Vinted-Feeds sind im aktuellen Tarif dieses Arbeitsbereichs nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Tarife ansehen', exact: true })).toHaveAttribute(
+    'href',
+    '/plans',
+  );
+  await expect(page.getByRole('button', { name: 'Neuer Feed', exact: true })).toBeDisabled();
+  await expect(page.getByRole('dialog', { name: 'Neuer Feed', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByText('Deine Feeds konnten nicht geladen werden.', { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Noch keine Feeds', exact: true })).toHaveCount(0);
+  expect(
+    mock.calls.filter(({ name }) => name === 'sniper_feed_access_status').at(-1)?.body,
+  ).toEqual({
+    p_workspace_id: workspace,
+  });
+  expect(mock.calls.filter(({ name }) => name === 'sniper_feed_search')).toHaveLength(0);
+
+  mock.setFeedAccess('allowed');
+  await page.reload();
+  await expect(page.getByRole('article', { name: 'Nike Sneaker 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Nike live', exact: true })).toBeVisible();
+  expect(mock.calls.filter(({ name }) => name === 'delete_sniper_watchlist')).toHaveLength(0);
+});
 
 test('ergänzt einen Live-Fund mit zwei statt 100 Karten im Abruf @pr-smoke', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });

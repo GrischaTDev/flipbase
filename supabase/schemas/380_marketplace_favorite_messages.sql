@@ -205,6 +205,12 @@ create table public.marketplace_favorite_message_events (
   offer_error_code text,
   error_code text,
   updated_at timestamptz not null default now(),
+  -- Ein manueller Auftrag stammt aus dem Chat-Entwurf und folgt der Nachrichtenfreigabe statt der Automatik.
+  origin text not null default 'automation' check (origin in ('automation','manual')),
+  requested_by uuid references auth.users(id) on delete cascade,
+  request_id uuid,
+  grant_generation bigint,
+  constraint marketplace_favorite_message_events_manual_request_check check ((origin='manual')=(requested_by is not null and request_id is not null)),
   unique(workspace_id,connection_id,external_id),
   unique(workspace_id,connection_id,actor_id,item_id),
   foreign key(workspace_id,connection_id) references public.marketplace_connections(workspace_id,id) on delete cascade
@@ -214,6 +220,7 @@ create index marketplace_favorite_message_events_queue on public.marketplace_fav
 create index marketplace_favorite_message_events_sent_message on public.marketplace_favorite_message_events(workspace_id,connection_id,external_message_id) where state='sent' and external_message_id is not null;
 create index marketplace_favorite_message_events_sent_offer on public.marketplace_favorite_message_events(workspace_id,connection_id,external_offer_id) where state='sent' and offer_state='sent' and external_offer_id is not null;
 create index marketplace_favorite_message_events_offer_queue on public.marketplace_favorite_message_events(workspace_id,connection_id,offer_state,event_at) where state='sent';
+create index marketplace_favorite_message_events_requested_by on public.marketplace_favorite_message_events(requested_by) where requested_by is not null;
 alter table public.marketplace_favorite_message_events enable row level security;
 revoke all on public.marketplace_favorite_message_events from public,anon,authenticated,service_role;
 grant select,insert,update,delete on public.marketplace_favorite_message_events to service_role;
@@ -221,6 +228,18 @@ create policy "Worker reads favorite message events" on public.marketplace_favor
 create policy "Worker inserts favorite message events" on public.marketplace_favorite_message_events for insert to service_role with check(true);
 create policy "Worker updates favorite message events" on public.marketplace_favorite_message_events for update to service_role using(true) with check(true);
 create policy "Worker deletes favorite message events" on public.marketplace_favorite_message_events for delete to service_role using(true);
+
+-- Automatische Aufträge folgen der aktuellen Automatik, manuelle der lokalen Freigabe der anfragenden Person.
+create or replace function public.marketplace_local_favorite_event_authorized(p_event public.marketplace_favorite_message_events,p_settings public.marketplace_favorite_message_settings,p_grant public.marketplace_local_extension_grants)
+returns boolean language sql stable security invoker set search_path='' as $$
+  select case p_event.origin
+    when 'manual' then coalesce(p_event.requested_by=p_grant.approved_by and p_event.grant_generation=p_grant.grant_generation and p_event.external_account_id=p_grant.external_account_id
+      and p_grant.messages_send and p_grant.revoked_at is null and p_grant.expires_at>clock_timestamp(),false)
+    else coalesce(p_settings.execution_mode='local' and p_settings.enabled and p_settings.version=p_event.setting_version
+      and p_settings.grant_generation=p_grant.grant_generation and p_settings.external_account_id=p_grant.external_account_id,false) end;
+$$;
+revoke all on function public.marketplace_local_favorite_event_authorized(public.marketplace_favorite_message_events,public.marketplace_favorite_message_settings,public.marketplace_local_extension_grants) from public,anon,authenticated;
+grant execute on function public.marketplace_local_favorite_event_authorized(public.marketplace_favorite_message_events,public.marketplace_favorite_message_settings,public.marketplace_local_extension_grants) to service_role;
 
 create or replace function public.marketplace_cloud_favorite_settings_valid(p_workspace_id uuid,p_connection_id uuid)
 returns boolean language sql volatile security invoker set search_path='' as $$
@@ -298,7 +317,12 @@ begin
   select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id;
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   return jsonb_build_object('ok',true,'externalAccountId',v_grant.external_account_id,'expiresAt',v_grant.expires_at,
-    'enabled',coalesce(v_settings.enabled,false) and v_settings.execution_mode='local' and v_grant.messages_send and v_settings.external_account_id=v_grant.external_account_id and v_settings.grant_generation=v_grant.grant_generation);
+    'notificationReadEnabled',public.marketplace_native_favorites_read_enabled(p_workspace_id,p_connection_id),
+    -- Wartende Aufträge aus dem Chat-Entwurf wecken den vorhandenen Versandlauf auch bei ausgeschalteter Automatik.
+    'enabled',(coalesce(v_settings.enabled,false) and v_settings.execution_mode='local' and v_grant.messages_send and v_settings.external_account_id=v_grant.external_account_id and v_settings.grant_generation=v_grant.grant_generation)
+      or (v_grant.messages_send and exists(select 1 from public.marketplace_favorite_message_events e where e.workspace_id=p_workspace_id and e.connection_id=p_connection_id
+        and e.origin='manual' and e.execution_mode='local' and e.external_account_id=v_grant.external_account_id and e.grant_generation=v_grant.grant_generation
+        and (e.state in ('queued','claimed') or (e.state='sent' and e.offer_state in ('pending','claimed'))))));
 end;
 $$;
 revoke all on function public.marketplace_local_favorites_state(uuid,uuid,text) from public,anon,authenticated;
@@ -332,12 +356,27 @@ $$;
 revoke all on function public.marketplace_record_favorite_events(uuid,uuid,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.marketplace_record_favorite_events(uuid,uuid,text,text,jsonb) to service_role;
 
+create or replace function public.marketplace_import_local_native_favorites(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_events jsonb)
+returns jsonb language plpgsql volatile security invoker set search_path='' as $$
+declare v_external_account_id text;
+begin
+  -- Das Speichern der Glockenbelege braucht nur die gebundene Lesefreigabe.
+  v_external_account_id:=public.marketplace_local_inbox_state(p_workspace_id,p_connection_id,p_token_hash)->>'externalAccountId';
+  perform public.marketplace_record_native_favorite_notifications(p_workspace_id,p_connection_id,v_external_account_id,p_events);
+  return jsonb_build_object('ok',true);
+end;
+$$;
+revoke all on function public.marketplace_import_local_native_favorites(uuid,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.marketplace_import_local_native_favorites(uuid,uuid,text,jsonb) to service_role;
+
 create or replace function public.marketplace_import_local_favorites(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_events jsonb)
 returns jsonb language plpgsql volatile security invoker set search_path='' as $$
 declare v_grant public.marketplace_local_extension_grants; v_settings public.marketplace_favorite_message_settings;
 begin
   v_grant:=public.marketplace_local_message_authorized(p_workspace_id,p_connection_id,p_token_hash);
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
+  perform public.marketplace_record_native_favorite_notifications(p_workspace_id,p_connection_id,v_grant.external_account_id,p_events);
+  -- Ein wartender Chat-Entwurf weckt diesen Lauf auch ohne Automatik; die Glockenbelege bleiben dabei erhalten.
   if v_settings.execution_mode is distinct from 'local' or not coalesce(v_settings.enabled,false) or v_settings.grant_generation is distinct from v_grant.grant_generation or v_settings.external_account_id is distinct from v_grant.external_account_id then return jsonb_build_object('ok',true,'skipped',true); end if;
   return public.marketplace_record_favorite_events(p_workspace_id,p_connection_id,v_grant.external_account_id,'local',p_events);
 end;
@@ -438,21 +477,50 @@ grant execute on function public.marketplace_prepare_favorite_message(public.mar
 
 create or replace function public.marketplace_local_favorite_claim(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_offer_supported boolean)
 returns jsonb language plpgsql volatile security invoker set search_path='' as $$
-declare v_grant public.marketplace_local_extension_grants; v_settings public.marketplace_favorite_message_settings; v_event public.marketplace_favorite_message_events; v_publication public.marketplace_account_entries; v_message record;
+declare v_grant public.marketplace_local_extension_grants; v_settings public.marketplace_favorite_message_settings; v_event public.marketplace_favorite_message_events; v_publication public.marketplace_account_entries; v_message record; v_automation boolean;
 begin
   v_grant:=public.marketplace_local_message_authorized(p_workspace_id,p_connection_id,p_token_hash);
   -- Betreiber-Not-Aus: keine neuen Aufträge, solange Vinted abgeschaltet ist.
   if not public.platform_feature_enabled('vinted') then return jsonb_build_object('ok',true,'command',null); end if;
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
-  if v_settings.execution_mode is distinct from 'local' or not coalesce(v_settings.enabled,false) or v_settings.grant_generation<>v_grant.grant_generation or v_settings.external_account_id<>v_grant.external_account_id then return jsonb_build_object('ok',true,'command',null); end if;
+  v_automation:=coalesce(v_settings.execution_mode='local' and v_settings.enabled and v_settings.grant_generation=v_grant.grant_generation and v_settings.external_account_id=v_grant.external_account_id,false);
+  -- Manuelle Aufträge gelten nur für dieselbe Freigabe derselben Person; eine neue Freigabe verwirft nicht begonnene.
+  update public.marketplace_favorite_message_events set state=case when state in ('queued','claimed') then 'cancelled' else state end,
+    offer_state=case when offer_state in ('pending','claimed') then 'skipped' else offer_state end,
+    error_code=case when state in ('queued','claimed') then 'authorization_expired' else error_code end,
+    offer_error_code=case when offer_state in ('pending','claimed') then 'configuration_changed' else offer_error_code end,claim_token=null,lease_expires_at=null,updated_at=clock_timestamp()
+    where origin='manual' and execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id
+      and (state in ('queued','claimed') or (state='sent' and offer_state in ('pending','claimed')))
+      and (grant_generation is distinct from v_grant.grant_generation or requested_by<>v_grant.approved_by or external_account_id<>v_grant.external_account_id);
   update public.marketplace_favorite_message_events set state='outcome_unknown',error_code='timeout',updated_at=clock_timestamp() where execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id and state='sending' and lease_expires_at<=clock_timestamp();
   update public.marketplace_favorite_message_events set state='queued',claim_token=null,lease_expires_at=null where execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id and state='claimed' and lease_expires_at<=clock_timestamp();
   update public.marketplace_favorite_message_events set offer_state='outcome_unknown',offer_error_code='timeout',updated_at=clock_timestamp()
     where execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id and state='sent' and offer_state='sending' and lease_expires_at<=clock_timestamp();
   update public.marketplace_favorite_message_events set offer_state='pending',claim_token=null,lease_expires_at=null,updated_at=clock_timestamp()
     where execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id and state='sent' and offer_state='claimed' and lease_expires_at<=clock_timestamp();
+  -- Aufträge aus dem Chat-Entwurf zuerst: Dort wartet eine Person auf das Ergebnis.
+  select * into v_event from public.marketplace_favorite_message_events where origin='manual' and execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id
+    and requested_by=v_grant.approved_by and grant_generation=v_grant.grant_generation and external_account_id=v_grant.external_account_id
+    and ((state='sent' and offer_state='pending' and coalesce(p_offer_supported,false)) or (state='queued' and (coalesce(p_offer_supported,false) or offer_config is null)))
+    order by case when state='sent' then 0 else 1 end,queue_order,id limit 1 for update skip locked;
+  if found then
+    if v_event.state='sent' then
+      update public.marketplace_favorite_message_events set offer_state='claimed',claim_token=gen_random_uuid(),lease_expires_at=least(v_grant.expires_at,clock_timestamp()+interval '90 seconds'),updated_at=clock_timestamp() where id=v_event.id returning * into v_event;
+      return jsonb_build_object('ok',true,'command',jsonb_build_object('id',v_event.id,'claimToken',v_event.claim_token,'actorId',v_event.actor_id,'itemId',v_event.item_id,'text',v_event.message_text,
+        'offer',v_event.offer_config,'stage','offer','conversationId',v_event.external_conversation_id,'transactionId',v_event.external_transaction_id,'externalMessageId',v_event.external_message_id));
+    end if;
+    select * into v_publication from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and kind='publication' and external_id=v_event.item_id;
+    if not found or v_publication.body->'isClosed' is distinct from 'false'::jsonb or v_publication.body->'isReserved'='true'::jsonb
+      or exists(select 1 from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and kind='conversation' and body->>'partnerId'=v_event.actor_id) then
+      update public.marketplace_favorite_message_events set state='skipped',error_code='existing_conversation_or_inactive_item',updated_at=clock_timestamp() where id=v_event.id;
+      return jsonb_build_object('ok',true,'command',null);
+    end if;
+    update public.marketplace_favorite_message_events set state='claimed',claim_token=gen_random_uuid(),lease_expires_at=least(v_grant.expires_at,clock_timestamp()+interval '90 seconds'),updated_at=clock_timestamp() where id=v_event.id returning * into v_event;
+    return jsonb_build_object('ok',true,'command',jsonb_build_object('id',v_event.id,'claimToken',v_event.claim_token,'actorId',v_event.actor_id,'itemId',v_event.item_id,'text',v_event.message_text,'offer',v_event.offer_config,'stage','message'));
+  end if;
+  if not v_automation then return jsonb_build_object('ok',true,'command',null); end if;
   if coalesce(p_offer_supported,false) then
-    select * into v_event from public.marketplace_favorite_message_events where execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id
+    select * into v_event from public.marketplace_favorite_message_events where origin='automation' and execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id
       and state='sent' and offer_state='pending' and setting_version=v_settings.version order by event_at,id limit 1 for update skip locked;
     if found then
       -- Der bestätigte Text wird bei Wiederaufnahme nie erneut verschickt; sein eigenes Gespräch ist kein Ausschlussgrund.
@@ -461,7 +529,7 @@ begin
         'offer',v_event.offer_config,'stage','offer','conversationId',v_event.external_conversation_id,'transactionId',v_event.external_transaction_id,'externalMessageId',v_event.external_message_id));
     end if;
   end if;
-  select * into v_event from public.marketplace_favorite_message_events where execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id and state='queued' and setting_version=v_settings.version
+  select * into v_event from public.marketplace_favorite_message_events where origin='automation' and execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id and state='queued' and setting_version=v_settings.version
     and (coalesce(p_offer_supported,false) or v_settings.config->'offer' is null or v_settings.config->'offer'='null'::jsonb)
     and event_at+make_interval(mins=>(v_settings.config->>'delayMinutes')::integer)<=clock_timestamp() order by event_at,id limit 1 for update skip locked;
   if not found then return jsonb_build_object('ok',true,'command',null); end if;
@@ -500,8 +568,8 @@ begin
   v_grant:=public.marketplace_local_message_authorized(p_workspace_id,p_connection_id,p_token_hash);
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   select * into v_event from public.marketplace_favorite_message_events where execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_event_id and claim_token=p_claim_token for update;
-  if not found or v_event.state<>'claimed' or v_event.lease_expires_at<=clock_timestamp() or not coalesce(v_settings.enabled,false) or v_event.setting_version<>v_settings.version
-    or v_settings.grant_generation<>v_grant.grant_generation or v_settings.external_account_id<>v_grant.external_account_id then raise exception 'Favoritenfreigabe ungültig' using errcode='42501'; end if;
+  if not found or v_event.state<>'claimed' or v_event.lease_expires_at<=clock_timestamp()
+    or not public.marketplace_local_favorite_event_authorized(v_event,v_settings,v_grant) then raise exception 'Favoritenfreigabe ungültig' using errcode='42501'; end if;
   update public.marketplace_favorite_message_events set state='sending',lease_expires_at=least(v_grant.expires_at,clock_timestamp()+interval '90 seconds'),updated_at=clock_timestamp() where id=v_event.id;
   return jsonb_build_object('ok',true);
 end;
@@ -549,8 +617,7 @@ begin
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   v_offer_state:='not_requested';
   if v_event.offer_config is not null then
-    if v_settings.execution_mode is distinct from 'local' or not coalesce(v_settings.enabled,false) or v_settings.version<>v_event.setting_version or v_settings.grant_generation is distinct from v_grant.grant_generation
-      or v_settings.external_account_id is distinct from v_grant.external_account_id then v_offer_state:='skipped'; v_offer_error:='configuration_changed';
+    if not public.marketplace_local_favorite_event_authorized(v_event,v_settings,v_grant) then v_offer_state:='skipped'; v_offer_error:='configuration_changed';
     elsif p_transaction_id is null then v_offer_state:='skipped'; v_offer_error:='missing_transaction';
     else v_offer_state:='pending'; end if;
   end if;
@@ -584,8 +651,7 @@ begin
   select * into v_event from public.marketplace_favorite_message_events where execution_mode='local' and workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_event_id and claim_token=p_claim_token for update;
   if not found or v_event.state<>'sent' or v_event.external_message_id is null or v_event.external_conversation_id is null or v_event.external_transaction_id is null
     or v_event.offer_state not in ('pending','claimed') or v_event.offer_config is null or v_event.lease_expires_at is null or v_event.lease_expires_at<=clock_timestamp()
-    or not coalesce(v_settings.enabled,false) or v_event.setting_version<>v_settings.version or v_settings.grant_generation<>v_grant.grant_generation
-    or v_settings.external_account_id<>v_grant.external_account_id then raise exception 'Angebotsfreigabe ungültig' using errcode='42501'; end if;
+    or not public.marketplace_local_favorite_event_authorized(v_event,v_settings,v_grant) then raise exception 'Angebotsfreigabe ungültig' using errcode='42501'; end if;
   perform public.marketplace_validate_favorite_offer_price(v_event.offer_config,p_original_price_cents,p_offer_price_cents);
   if v_event.message_offer_base_price_cents is not null and p_original_price_cents<>v_event.message_offer_base_price_cents then
     update public.marketplace_favorite_message_events set offer_state='skipped',offer_error_code='price_changed',lease_expires_at=null,updated_at=clock_timestamp() where id=v_event.id;

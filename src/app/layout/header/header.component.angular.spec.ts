@@ -4,6 +4,7 @@ import { AccountCreditUsageService } from '../../features/subscriptions/account-
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { ActionStatusIndicatorComponent } from '../../shared/components/action-status-indicator/action-status-indicator.component';
 import { ActionStatusThumbnailComponent } from '../../shared/components/action-status-thumbnail/action-status-thumbnail.component';
+import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { SegmentedTabsComponent } from '../../shared/components/segmented-tabs/segmented-tabs.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
@@ -137,6 +138,7 @@ describe('HeaderComponent', () => {
             hasRunning: signal(false),
             groups: signal([]),
             listings: signal([]),
+            actionHistoryCutoff: signal(0),
             loading: signal(false),
             error: signal(null),
             refresh: vi.fn(),
@@ -582,6 +584,51 @@ describe('HeaderComponent', () => {
     ).toContain('54');
   });
 
+  it('zeigt das Artikelbild statt des Vinted-Logos in einer Favoritenmeldung', async () => {
+    restoreBindings = await prepareMarketplaceRendering([
+      {
+        type: ProductThumbnailComponent,
+        path: 'src/app/shared/components/product-thumbnail/product-thumbnail.component.ts',
+      },
+    ]);
+    const url = 'https://images.vinted.net/schal.jpg';
+    const fixture = await renderHeader([{ ...favoriteNotification, thumbnailUrl: url }], 1);
+    const element = fixture.nativeElement as HTMLElement;
+    element
+      .querySelector<HTMLButtonElement>('button[aria-controls="header-notification-menu"]')!
+      .click();
+    fixture.detectChanges();
+    const row = element.querySelector(
+      '#header-notification-menu a[href="/marketplaces/vinted/listings"]',
+    );
+    expect(row?.querySelector('img')?.getAttribute('src')).toBe(url);
+    expect(row?.querySelector('img[alt="Vinted"]')).toBeNull();
+  });
+  it('öffnet eine genaue Favoritenmeldung ohne Chat im Flipbase-Entwurf statt auf vinted.de', async () => {
+    const link =
+      '/marketplaces/vinted/messages?connectionId=account-a&favoriteId=a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7';
+    const fixture = await renderHeader(
+      [
+        {
+          ...favoriteNotification,
+          id: 'marketplace:native:a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+          link,
+        },
+      ],
+      1,
+    );
+    const element = fixture.nativeElement as HTMLElement;
+    element
+      .querySelector<HTMLButtonElement>('button[aria-controls="header-notification-menu"]')!
+      .click();
+    fixture.detectChanges();
+    const row = element.querySelector<HTMLAnchorElement>(
+      '#header-notification-menu a[href^="/marketplaces/vinted/messages"]',
+    );
+    expect(row?.getAttribute('href')).toBe(link);
+    expect(row?.getAttribute('target')).toBeNull();
+    expect(element.querySelector('#header-notification-menu a[href*="vinted.de"]')).toBeNull();
+  });
   it('entfernt gesperrte Favoriten aus der Glocke und lässt allgemeine Meldungen sichtbar', async () => {
     const fixture = await renderHeader([favoriteNotification], 1);
     const element = fixture.nativeElement as HTMLElement;
@@ -750,7 +797,7 @@ describe('HeaderComponent', () => {
     expect(languageButtons?.[1]?.textContent?.trim()).toBe('EN');
   });
 
-  it('zeigt Betreibern neben der Aktionsübersicht einen Knopf zur Administration', async () => {
+  it('zeigt Betreibern links in der Kopfzeile einen Knopf zur Administration', async () => {
     const plain = await renderHeader();
     expect((plain.nativeElement as HTMLElement).querySelector('[data-admin-area-link]')).toBeNull();
     TestBed.resetTestingModule();
@@ -765,8 +812,11 @@ describe('HeaderComponent', () => {
 
     expect(link?.getAttribute('href')).toBe('/admin');
     expect(link?.getAttribute('aria-label')).toBe('Administration öffnen');
-    expect(element.querySelector('app-vinted-action-overview-menu')?.nextElementSibling).toBe(
-      adminButton,
+    // Ohne Workspace-Auswahl steht der Knopf direkt nach dem mobilen Menüknopf ganz links.
+    const leftGroup = element.querySelector('header')?.firstElementChild;
+    expect(adminButton?.parentElement).toBe(leftGroup);
+    expect(leftGroup?.contains(element.querySelector('app-vinted-action-overview-menu'))).toBe(
+      false,
     );
   });
 });

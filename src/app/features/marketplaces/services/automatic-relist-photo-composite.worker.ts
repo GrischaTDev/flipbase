@@ -21,6 +21,7 @@ import type {
   AutomaticRelistPhotoRaster,
 } from './automatic-relist-photo-composite';
 import {
+  markRelistPhotoTransparentGaps,
   preserveRelistPhotoDetailInterior,
   restoreRelistPhotoEdgeDetails,
 } from './automatic-relist-photo-edge-details';
@@ -411,6 +412,9 @@ function composePrimaryBackground(
     trimPhotoBorder(originalRgb, sourceOutline, alignedOutline, alignedFrame, photo);
     cv.GaussianBlur(sourceOutline, alpha, new cv.Size(5, 5), 0.85);
     preserveRelistPhotoDetailInterior(originalRgb, alpha, confirmedDetails);
+    const gaps = keep(new cv.Mat());
+    markRelistPhotoTransparentGaps(cv, sourcePrior, alignedOutline, gaps);
+    cv.subtract(alpha, gaps, alpha);
     let outlineChanges = 0;
     let priorCount = 0;
     let protectedCount = 0;
@@ -452,6 +456,7 @@ function composePrimaryBackground(
     const repaired = keep(new cv.Mat());
     const encoded = keep(new cv.Mat());
     cv.dilate(areaToRetouch, repairArea, keep(ellipse(cv, 2)));
+    cv.subtract(repairArea, gaps, repairArea);
     cv.inpaint(alignedScene, repairArea, repaired, 3, cv.INPAINT_TELEA);
     cv.cvtColor(repaired, encoded, cv.COLOR_RGB2RGBA);
     return {

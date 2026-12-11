@@ -18,6 +18,7 @@ import { NgOptimizedImage } from '@angular/common';
 import { environment } from '../../../../environments/environment';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
+import { PasswordResetRequestComponent } from '../components/password-reset-request/password-reset-request.component';
 
 @Component({
   selector: 'app-login',
@@ -28,6 +29,7 @@ import { TextFieldComponent } from '../../../shared/components/text-field/text-f
     NgOptimizedImage,
     ButtonComponent,
     TextFieldComponent,
+    PasswordResetRequestComponent,
   ],
   templateUrl: './login.component.html',
   host: { class: 'block fb-admin' },
@@ -58,6 +60,13 @@ export class LoginComponent {
 
   readonly isLoading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
+  /** Zeigt statt der Anmeldung das Formular für den Link zum Zurücksetzen. */
+  readonly isResettingPassword = signal(false);
+
+  startPasswordReset(): void {
+    this.errorMessage.set(null);
+    this.isResettingPassword.set(true);
+  }
 
   readonly form = new FormGroup({
     email: new FormControl('', {

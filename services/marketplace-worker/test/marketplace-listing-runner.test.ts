@@ -91,7 +91,7 @@ function fixture(
   };
   const store = {
     loadCategoryPath: async (_claim: CloudListingClaim) => {
-      assert.equal(_claim, claim);
+      assert.equal(_claim.jobId, claim.jobId);
       calls.push('category');
       if (options.categoryThrows) throw new Error('private-category-path');
       return Object.freeze([5, 6]);
@@ -208,15 +208,16 @@ test('the real session broker preserves a safe failure and confirms cleanup once
         );
         assert.deepEqual(
           output.map((line) => JSON.parse(line)),
-          mode === 'after_begin'
-            ? []
-            : [
-                {
-                  event: 'marketplace_listing_preflight_failed',
-                  jobId: claim.jobId,
-                  stage: mode === 'preflight' ? 'category' : 'provider',
-                },
-              ],
+          [
+            {
+              event:
+                mode === 'after_begin'
+                  ? 'marketplace_listing_write_failed'
+                  : 'marketplace_listing_preflight_failed',
+              jobId: claim.jobId,
+              stage: mode === 'preflight' ? 'category' : 'provider',
+            },
+          ],
         );
       }
       assert.ok(output.every((line) => !line.includes('Private')));
@@ -308,9 +309,20 @@ test('authorization failure prevents provider preparation and write', async () =
   assert.ok(!f.calls.includes('begin'));
 });
 test('provider exception after begin is unknown and hides provider details', async () => {
-  const f = fixture({ providerThrows: true });
-  await f.runner.run(claim);
-  assert.deepEqual(f.results, [{ outcome: 'outcome_unknown', errorCode: 'provider_unavailable' }]);
+  for (const stage of [
+    'photo_prepare',
+    'photo_upload',
+    'photo_preview',
+    'package',
+    'form_verify',
+  ] as const) {
+    const f = fixture({ providerThrows: new VintedListingReadError(stage) });
+    await f.runner.run(claim);
+    assert.deepEqual(f.results, [
+      { outcome: 'outcome_unknown', errorCode: 'provider_unavailable' },
+    ]);
+    assert.deepEqual(f.stages, [stage]);
+  }
 });
 
 test('preflight diagnostics contain only the fixed step and keep the failed write boundary', async () => {
@@ -378,7 +390,12 @@ test('preflight diagnostics contain only the fixed step and keep the failed writ
     assert.deepEqual(afterBegin.results, [
       { outcome: 'outcome_unknown', errorCode: 'provider_unavailable' },
     ]);
-    assert.deepEqual(output, []);
+    assert.deepEqual(
+      output.map((line) => JSON.parse(line)),
+      [{ event: 'marketplace_listing_write_failed', jobId: claim.jobId, stage: 'photos' }],
+    );
+    assert.deepEqual(afterBegin.stages, ['photos']);
+    output.length = 0;
     for (const stage of ['finish', 'cleanup'] as const) {
       const recovery = fixture(stage === 'finish' ? { finishLost: true } : { stopLost: true });
       await assert.rejects(recovery.runner.run(claim), /Wiederherstellung/);
@@ -456,6 +473,7 @@ test('an unconfirmed save logs only the job and the fixed save diagnostic', asyn
     const f = fixture({ saveDiagnostic, result });
     await f.runner.run(claim);
     assert.deepEqual(f.results, [result]);
+    assert.deepEqual(f.stages, ['save_response']);
   } finally {
     stderr.mock.restore();
   }
@@ -463,4 +481,18 @@ test('an unconfirmed save logs only the job and the fixed save diagnostic', asyn
     output.map((line) => JSON.parse(line)),
     [{ event: 'marketplace_listing_save_unconfirmed', jobId: claim.jobId, ...saveDiagnostic }],
   );
+});
+
+test('a relist records the failed deletion step and preserves the uncertain result', async () => {
+  const result = {
+    outcome: 'outcome_unknown',
+    errorCode: 'relisting_delete_verify_outcome_unknown',
+  } as const;
+  const f = fixture({ result });
+  await f.runner.run({
+    ...claim,
+    snapshot: { ...claim.snapshot, relistExternalId: '23', relistStage: 'delete' },
+  });
+  assert.deepEqual(f.results, [result]);
+  assert.deepEqual(f.stages, ['relisting_delete_verify']);
 });

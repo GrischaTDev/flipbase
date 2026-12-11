@@ -145,7 +145,7 @@ const labels = (text: string) =>
     .map((value) => value.trim())
     .filter(Boolean);
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
-import { AiFeatureBandComponent } from '../ai-feature-band/ai-feature-band.component';
+import { VintedPhotoStudioLauncherComponent } from '../vinted-photo-studio/vinted-photo-studio-launcher.component';
 import { VintedListingAiComponent } from '../vinted-listing-ai/vinted-listing-ai.component';
 import { VintedListingHealthCardComponent } from '../vinted-listing-health-card/vinted-listing-health-card.component';
 import {
@@ -196,7 +196,7 @@ import {
     VintedListingBrandDialogComponent,
     VintedListingFieldsDialogComponent,
     VintedListingExtraFieldsComponent,
-    AiFeatureBandComponent,
+    VintedPhotoStudioLauncherComponent,
     VintedListingAiComponent,
     VintedListingHealthCardComponent,
     VintedPhotoStudioComponent,
@@ -440,6 +440,7 @@ export class VintedListingEditorComponent {
   readonly backgroundCalmError = signal<string | null>(null);
   readonly photoBackgroundReplacements = signal<Readonly<Record<string, string>>>({});
   private readonly backgroundSourceDigests = new Map<string, string>();
+  private photoStudioOriginals = new WeakMap<ListingImageDraft, Blob>();
   readonly backgroundEditor = signal<{
     photo: ListingImageDraft;
     photoLabel: string;
@@ -580,6 +581,7 @@ export class VintedListingEditorComponent {
       this.publication()
     )
       return;
+    if (!this.photoStudioOpen()) this.photoStudioOriginals = new WeakMap();
     this.selectedPhotoIndex.update((index) => Math.min(index, this.images().length - 1));
     this.photoStudioInitialTab.set(tab);
     this.photoStudioOpen.set(true);
@@ -654,12 +656,38 @@ export class VintedListingEditorComponent {
     this.croppingPhotoFile.set(null);
     this.cropPhotoError.set(null);
     this.photoStudioOpen.set(false);
+    this.photoStudioOriginals = new WeakMap();
     setTimeout(() =>
       this.host?.nativeElement
         .querySelector<HTMLElement>('[data-photo-studio-opener] button')
         ?.focus(),
     );
   }
+
+  readonly readStudioOriginal = async (
+    photo: ListingImageDraft,
+    scope = this.photoScope(),
+  ): Promise<Blob> => {
+    const originals = this.photoStudioOriginals;
+    const generation = this.generation;
+    const canReuse = () =>
+      this.photoStudioOpen() &&
+      this.current(generation) &&
+      this.photoScope() === scope &&
+      this.photoStudioOriginals === originals;
+    const cached = canReuse() ? originals.get(photo) : undefined;
+    if (cached) return cached;
+
+    const original = await this.photoSources.read(
+      photo.originalFile ??
+        (photo.crop ? null : photo.file) ??
+        photo.originalPreviewUrl ??
+        photo.previewUrl,
+      scope,
+    );
+    if (canReuse()) originals.set(photo, original);
+    return original;
+  };
 
   async openBackgroundEditor(targetKeys: readonly string[] | null = null) {
     const workspaceId = this.workspaceId();
@@ -681,14 +709,7 @@ export class VintedListingEditorComponent {
     const context = this.loadedContext;
     const photos = this.images();
     const scope = this.photoScope();
-    const readOriginal = (image: ListingImageDraft) =>
-      this.photoSources.read(
-        image.originalFile ??
-          (image.crop ? null : image.file) ??
-          image.originalPreviewUrl ??
-          image.previewUrl,
-        scope,
-      );
+    const readOriginal = (image: ListingImageDraft) => this.readStudioOriginal(image, scope);
     this.backgroundPhotoError.set(null);
     this.backgroundPhotoStatus.set('');
     this.loadingBackgroundPhoto.set(true);

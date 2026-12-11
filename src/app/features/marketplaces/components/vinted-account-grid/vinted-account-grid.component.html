@@ -12,9 +12,11 @@
       Vinted-Konten
     </h1>
     <div class="flex items-center gap-1 @xl:gap-2">
-      @if (cloud.canSetup() && operator()) {
+      @if (cloud.canSetup()) {
+        <app-locked-feature-badge [admin]="operator()" />
         <app-button
           [disabled]="
+            !operator() ||
             !accounts.canManage() ||
             accounts.loading() ||
             accounts.busy() ||
@@ -44,7 +46,7 @@
   </header>
 
   @let knownAccounts = !accounts.loading() && !accounts.error() && accounts.canManage();
-  @let capacity = cloudCapacity.hasValue() ? cloudCapacity.value() : null;
+  @let capacity = visibleCloudCapacity();
   <app-card variant="section" padding="none" class="mb-3 @xl:mb-5">
     <section aria-label="Verfügbare Plätze" class="grid grid-cols-2 divide-x divide-fb-line">
       <div

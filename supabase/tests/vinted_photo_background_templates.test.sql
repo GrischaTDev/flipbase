@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 set local search_path = public, extensions;
-select plan(10);
+select plan(11);
 
 insert into auth.users(id, aud, role, email, raw_app_meta_data, raw_user_meta_data)
 values
@@ -31,6 +31,11 @@ select results_eq(
     where workspace_id = '61200000-0000-4000-8000-000000000011'$$,
   $$values ('Helle Bettwäsche'::text, 'bedding'::text, 'flowers'::text, 'Matte Oberfläche'::text)$$,
   'Die Vorlage ist im eigenen Arbeitsbereich wieder abrufbar'
+);
+select lives_ok(
+  $$insert into public.vinted_photo_background_templates (workspace_id, name, style)
+    values ('61200000-0000-4000-8000-000000000011', 'Fugenloser Beton', 'concrete')$$,
+  'Betonboden kann als eigene Hintergrundvorlage gespeichert werden'
 );
 select throws_ok(
   $$insert into public.vinted_photo_background_templates (workspace_id, name, style)

@@ -11,6 +11,15 @@ export interface Booking {
   subscription_status: string;
   paid_until: string | null;
   revision: number;
+  account_id?: string | null;
+  pilot_operation_id?: string | null;
+  pilot_operation_details?: PilotOperation | null;
+}
+
+export interface PilotOperation {
+  kind: 'cancel' | 'cancel_at_period_end' | 'refund';
+  subscriptionId: string;
+  refund?: { invoiceId: string; period: { start: number; end: number }; cutoff: number | null };
 }
 
 export const priceCents = 999;
@@ -120,7 +129,7 @@ export async function checkout(
       customer,
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
-      allowed_payment_method_types: ['card'],
+      // Ohne feste Liste zeigt Stripe alle im Dashboard aktiven, abofähigen Zahlungsarten.
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',
@@ -145,6 +154,9 @@ export async function reconcile(
   subscriptionId: string,
   priceId: string,
 ) {
+  const current = await readBooking(db, row.workspace_id);
+  if (!current || current.account_id || current.checkout_attempt !== row.checkout_attempt) return;
+  row = current;
   const sub = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['latest_invoice'] });
   if (
     sub.customer !== row.customer_id ||
@@ -173,6 +185,10 @@ export async function reconcile(
     const end = new Date(line.period.end * 1000).toISOString();
     if (!paidUntil || Date.parse(end) > Date.parse(paidUntil)) paidUntil = end;
   }
+  if (row.pilot_operation_id && row.pilot_operation_details) {
+    await runPilotOperation(stripe, db, row, sub, paidUntil, row.pilot_operation_details);
+    return;
+  }
   const { data: license, error } = await db
     .from('workspace_licenses')
     .select('ends_at,ended_at,status,beta_applications(revoked_at)')
@@ -188,46 +204,42 @@ export async function reconcile(
     )
     .map((value) => Date.parse(value) / 1000)
     .sort((a, b) => a - b)[0];
-  let status: string = sub.status;
-  let canceledAt = sub.canceled_at;
-  let cancelsAt = sub.cancel_at ?? (sub.cancel_at_period_end ? item.current_period_end : null);
+  const status: string = sub.status;
+  const cancelsAt = sub.cancel_at ?? (sub.cancel_at_period_end ? item.current_period_end : null);
+  let operation: PilotOperation | null = null;
   if (!['canceled', 'incomplete_expired'].includes(status)) {
     const { data: access, error: accessError } = await db.rpc('workspace_access_is_valid', {
       p_workspace_id: row.workspace_id,
     });
     if (accessError) throw accessError;
     if (!access || license.ended_at || license.status !== 'active') {
-      const cancelled = await stripe.subscriptions.cancel(
-        sub.id,
-        { invoice_now: false, prorate: false },
-        { idempotencyKey: 'cloud-beta-ended-' + sub.id },
-      );
-      status = cancelled.status;
-      canceledAt = cancelled.canceled_at;
+      operation = { kind: 'cancel', subscriptionId: sub.id };
     } else if (
       license.ends_at &&
       !cancelsAt &&
       nextBillingDate(item.current_period_end, sub.billing_cycle_anchor) >
         Date.parse(license.ends_at)
     ) {
-      await stripe.subscriptions.update(
-        sub.id,
-        { cancel_at_period_end: true },
-        { idempotencyKey: 'cloud-beta-end-' + sub.id + '-' + item.current_period_end },
-      );
-      cancelsAt = item.current_period_end;
+      operation = { kind: 'cancel_at_period_end', subscriptionId: sub.id };
     }
   }
   if (
-    status === 'canceled' &&
+    (status === 'canceled' || operation?.kind === 'cancel') &&
     invoice?.status === 'paid' &&
     invoice.amount_paid === priceCents &&
     line &&
     (endedAt !== undefined || license.status !== 'active')
   ) {
-    const cutoff = endedAt ?? canceledAt;
-    if (cutoff == null) throw new Error('Zeitpunkt des Beta-Endes fehlt');
-    await refundUnusedPeriod(stripe, invoice, line.period, cutoff);
+    operation ??= { kind: 'refund', subscriptionId: sub.id };
+    operation.refund = {
+      invoiceId: invoice.id,
+      period: line.period,
+      cutoff: endedAt ?? sub.canceled_at,
+    };
+  }
+  if (operation) {
+    await runPilotOperation(stripe, db, row, sub, paidUntil, operation);
+    return;
   }
   await updateBooking(db, row, {
     subscription_id: sub.id,
@@ -235,6 +247,75 @@ export async function reconcile(
     paid_until: paidUntil,
     cancels_at: cancelsAt ? new Date(cancelsAt * 1000).toISOString() : null,
   });
+}
+
+// Die gespeicherte Operation sperrt gleichzeitig die Pilotübernahme. Ein
+// abgebrochener Lauf wird mit demselben Stripe-Schlüssel und denselben Parametern
+// fortgesetzt; ein unklarer Ausgang gibt die Reservierung nicht per Timeout frei.
+export async function runPilotOperation(
+  stripe: Stripe,
+  db: SupabaseClient,
+  row: Booking,
+  sub: Stripe.Subscription,
+  paidUntil: string | null,
+  operation: PilotOperation,
+) {
+  if (operation.subscriptionId !== sub.id)
+    throw new Error('Pilotauftrag gehört zu einem anderen Abo');
+  const operationId = row.pilot_operation_id ?? crypto.randomUUID();
+  const { data: claimed, error: claimError } = await db.rpc(
+    'account_subscription_pilot_mutation_claim',
+    {
+      p_workspace_id: row.workspace_id,
+      p_revision: row.revision,
+      p_operation_id: operationId,
+      p_details: operation,
+    },
+  );
+  if (claimError) throw claimError;
+  if (!claimed) return;
+  let result = sub;
+  const key = `flipbase-pilot-operation-${operationId}`;
+  if (operation.kind === 'cancel' && sub.status !== 'canceled')
+    result = await stripe.subscriptions.cancel(
+      sub.id,
+      { invoice_now: false, prorate: false },
+      { idempotencyKey: key },
+    );
+  else if (operation.kind === 'cancel_at_period_end' && sub.status !== 'canceled')
+    result = await stripe.subscriptions.update(
+      sub.id,
+      { cancel_at_period_end: true },
+      { idempotencyKey: key },
+    );
+  if (operation.refund) {
+    const invoice = await stripe.invoices.retrieve(operation.refund.invoiceId);
+    const cutoff = operation.refund.cutoff ?? result.canceled_at;
+    if (invoice.status !== 'paid' || cutoff === null)
+      throw new Error('Erstattung des Pilotauftrags konnte nicht eindeutig abgeglichen werden');
+    await refundUnusedPeriod(stripe, invoice, operation.refund.period, cutoff);
+  }
+  const current = await readBooking(db, row.workspace_id);
+  if (
+    !current ||
+    current.account_id ||
+    current.checkout_attempt !== row.checkout_attempt ||
+    (current.pilot_operation_id && current.pilot_operation_id !== operationId)
+  )
+    throw new Error('Pilotauftrag hat seine Buchungszuordnung verloren');
+  const end = result.items.data[0]?.current_period_end;
+  const cancelsAt = result.cancel_at ?? (result.cancel_at_period_end ? end : null);
+  await updateBooking(db, current, {
+    subscription_id: result.id,
+    subscription_status: result.status,
+    paid_until: paidUntil,
+    cancels_at: cancelsAt ? new Date(cancelsAt * 1000).toISOString() : null,
+  });
+  const { error: releaseError } = await db.rpc('account_subscription_pilot_mutation_release', {
+    p_workspace_id: row.workspace_id,
+    p_operation_id: operationId,
+  });
+  if (releaseError) throw releaseError;
 }
 
 export async function refundUnusedPeriod(
