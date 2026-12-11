@@ -1,5 +1,64 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Angebots-PR nach Chatfortsetzung abschließen
+
+Den vorbereiteten Angebotszweig nach der Freigabe zur PR-Erstellung fortgesetzt.
+Der aktuelle Hauptzweig einschließlich Postfachkorrektur #864 ist übernommen;
+beide Änderungsprotokolle und die ergänzten Nachrichtentests bleiben erhalten.
+Unveränderte Nachweise des Angebotsstands werden weiterverwendet. Der gemeinsame
+Chatablauf und die seitdem geänderten Abhängigkeiten werden am integrierten Stand
+nochmals geprüft; der vollständige Freigabeumfang folgt auf GitHub.
+
+Das Abschlussreview fand zwei zusätzliche Randfälle. Die Angebotsfreigabe erkennt
+jetzt auch die tatsächlich importierten deutschen Endstatuswerte eines Chats,
+wenn der Artikelabgleich noch einen älteren aktiven Stand enthält. Sechs neue
+Datenbankfälle schlugen vor der Korrektur fehl; nach der aus dem Datenbankdiff
+neu erzeugten Migration bestehen 81/81 Angebotsfälle. Schema, Funktionsrechte
+und generierte Typen sind gegenüber dem korrigierten Zielstand identisch.
+
+Die lokale Erweiterung erhält Version 1.14.11 und meldet ihre Unterstützung für
+Verkäuferangebote ausdrücklich an die Anwendung. Ältere Erweiterungen erhalten
+am deaktivierten Einstieg einen knappen Aktualisierungshinweis. Vor dem Versand
+prüft die bestehende Identitätsabfrage auch den tatsächlichen Seitenskriptstand;
+ein veralteter eigener Arbeitstab wird über die vorhandene Wiederherstellung
+ersetzt. Fremde Nutzertabs bleiben erhalten, Cloud-Konten bleiben unabhängig.
+
+## 2026-12-11 - Juna - Angebote aus bestehenden Vinted-Chats senden
+
+PR #842 ergänzte Angebote nur beim Start eines neuen Favoriten-Chats. In bereits
+vorhandenen Gesprächen fehlte der Einstieg, auch wenn die Favoriten-Automatik
+zuvor nur eine Nachricht verschickt hatte. Bei einem eigenen verfügbaren Artikel
+steht deshalb jetzt rechts im Artikelbereich des Chats „Angebot senden“. Der
+kompakte Dialog zeigt Artikelpreis, Betragseingabe und die beiden Aktionen.
+Verkaufte, reservierte und nicht mehr angebotene Artikel erhalten keinen Einstieg.
+
+Der manuelle Auftrag benötigt weder ein Käuferangebot noch eine automatische
+Favoritenantwort und versendet keine zusätzliche Nachricht. Er läuft über die
+vorhandene Warteschlange und „Laufende Aktionen“, sowohl lokal als auch im
+Cloud-Worker. Rechte, Artikel, Preis, Käufer und aktuelle Transaktion werden vor
+dem Versand erneut geprüft. Gleichzeitige Preisaktionen und unklare Antworten
+dürfen keinen zweiten Versand auslösen. Nach vorübergehend fehlgeschlagenen
+Statusabrufen wird ein bekannter laufender Auftrag weiter abgeglichen; nach
+Abschluss endet diese Abfrage.
+
+Die deklarativen Schemata sind angepasst. Die Migration wurde aus dem tatsächlichen
+Datenbankunterschied erzeugt, auf einen unveränderten Migrationsstand angewendet
+und danach einschließlich Funktionsrechten ohne verbleibenden Unterschied geprüft.
+Die gezielten Datenbankfälle bestanden mit 552/552 Tests auf PostgreSQL 17;
+der neue Angebotsablauf zusätzlich mit 75/75 direkt nach der Migration. Lokal
+nachgebildet waren ausschließlich Supabase-Infrastrukturschemata. Die vollständige
+Supabase-Prüfung bleibt Teil der CI. Die gemeinsamen Versand- und Transporttests
+bestanden mit 62/62 Fällen; es wurden keine echten Vinted-Angebote versendet.
+
+Der lokale Prüfumfang ist mit Formatierung, Lint, Typprüfung, Suite-Audit,
+183 Skriptprüfungen und 4.378 Anwendungstests abgedeckt. Der Sammellauf wurde
+durch zwei unerwartet beendete Angular-Testprozesse unterbrochen; die genau
+fehlenden Dateien bestanden anschließend ohne Parallelität mit 11/11 Fällen.
+Der Anwendungsbuild sowie Produktionsbuild und Typprüfung des Workers bestanden.
+Vier Browserfälle mit Testdaten prüfen den neuen Ablauf bei 1440 und 390 Pixeln,
+einen nicht verfügbaren Artikel und den bestehenden Gegenangebot-Dialog.
+Der Stand enthält auch den inzwischen gemergten Tarif-PR #858.
+
 ## 2026-12-11 - Juna - Gemeinsames Vinted-Postfach beschleunigen und geladene Gespräche erhalten
 
 Nach einem Angebots-Direktlink sowie beim normalen Einstieg oder Neuladen schlug

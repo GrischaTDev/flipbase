@@ -50,6 +50,15 @@ export type MarketplaceNegotiationEvent = {
 
 export type MarketplaceNegotiationCommand =
   | {
+      readonly kind: 'seller_offer';
+      readonly externalConversationId: string;
+      readonly itemId: string;
+      readonly buyerId: string;
+      readonly originalPriceCents: number;
+      readonly priceCents: number;
+      readonly currency: 'EUR';
+    }
+  | {
       readonly kind: 'offer';
       readonly action: 'accept' | 'decline' | 'counter';
       readonly externalConversationId: string;

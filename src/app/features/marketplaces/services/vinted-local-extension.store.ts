@@ -97,6 +97,7 @@ export class VintedLocalExtensionStore {
   readonly messagesAllowed = computed(
     () => this.hasValidBinding() && this.binding()?.messagesRead === true,
   );
+  readonly sellerOffersAvailable = this.bridge.sellerOffersAvailable;
   readonly error = computed(() => (this.current() ? this.state().error : null));
   readonly notice = computed(() => (this.current() ? this.state().notice : null));
   constructor() {

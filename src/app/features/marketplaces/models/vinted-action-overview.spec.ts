@@ -30,6 +30,18 @@ function response(actions: readonly unknown[] = [action]) {
   return { ok: true, ...scope, actions };
 }
 describe('Vinted-Aktionsübersicht', () => {
+  it('zeigt manuelle Angebote ohne Käuferangebot mit dem Versandstatus', () => {
+    const [offer] = parseVintedActionOverview(
+      response([{ ...action, kind: 'send_offer', messageId: null, offerId: null }]),
+      scope,
+    ).actions;
+    expect(describeVintedAction(offer)).toBe('Angebot senden');
+    expect(describeVintedAction({ ...offer, state: 'running' })).toBe('Angebot wird gesendet');
+    expect(describeVintedAction({ ...offer, state: 'succeeded' })).toBe('Angebot gesendet');
+    expect(describeVintedAction({ ...offer, state: 'outcome_unknown' })).toBe(
+      'Angebot nicht bestätigt',
+    );
+  });
   it('erhält bestätigte Auftragskennung, Chatzuordnung und unbekannte Ergebnisse', () => {
     const overview = parseVintedActionOverview(
       response([{ ...action, state: 'outcome_unknown' }]),

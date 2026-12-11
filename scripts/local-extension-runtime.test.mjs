@@ -1764,7 +1764,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.9');
+  assert.equal(announcement.reply.version, '1.14.11');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -1819,6 +1819,7 @@ test('Website bridge announces reachability only after background confirmation a
   assert.equal(announcements.at(-1).installed, true);
   assert.equal(announcements.at(-1).vintedLocal, true);
   assert.equal(announcements.at(-1).backgroundReachable, true);
+  assert.equal(announcements.at(-1).vintedSellerOffers, false);
   assert.equal(readyEvents.at(-1).ready, true);
   tick();
   runtime.lastError = { message: 'Receiving end does not exist' };
@@ -1834,8 +1835,16 @@ test('Website bridge announces reachability only after background confirmation a
   callbacks.shift()({ success: false });
   assert.equal(announcements.at(-1).installed, false);
   tick();
-  callbacks.shift()({ success: true, result: { localAccount: null } });
+  callbacks.shift()({
+    success: true,
+    capabilities: { sellerOffers: true },
+    result: { localAccount: null },
+  });
   assert.equal(announcements.at(-1).installed, true);
+  assert.equal(announcements.at(-1).vintedSellerOffers, true);
+  tick();
+  callbacks.shift()({ success: true, result: { localAccount: null } });
+  assert.equal(announcements.at(-1).vintedSellerOffers, false);
   assert.ok(calls.every((message) => message.type === 'VINTED_LOCAL_ACCOUNT_STATUS'));
 });
 
@@ -1943,6 +1952,12 @@ test('Content script renders a reserved tab and only GETs identity with no cooki
     listener({ type: 'VINTED_LOCAL_READY' }, { id: 'extension' }, resolve),
   );
   assert.equal(readiness.ready, true);
+  assert.equal(readiness.capabilities.sellerOffers, false);
+  dom.window.FlipbaseVintedNegotiation = { supportsSellerOffers: true };
+  const updatedReadiness = await new Promise((resolve) =>
+    listener({ type: 'VINTED_LOCAL_READY' }, { id: 'extension' }, resolve),
+  );
+  assert.equal(updatedReadiness.capabilities.sellerOffers, true);
   assert.equal(calls.length, 0);
   assert.equal(dom.window.document.querySelector('#flipbase-vinted-work-tab'), null);
   const response = await new Promise((resolve) =>
@@ -1972,7 +1987,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.10');
+  assert.equal(manifest.version, '1.14.11');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -2471,6 +2486,7 @@ function createChromeBackgroundFixture({
   enableLifecycle = false,
   accelerateTimers = false,
   consent = true,
+  negotiationRuntime = require('../tools/flipbase-extension/vinted-local-negotiation.js'),
 } = {}) {
   let stored = existingTab ? { [core.storageKey]: { tabId: existingTab.id } } : {};
   let nextTabId = 10;
@@ -2590,7 +2606,8 @@ function createChromeBackgroundFixture({
             const response = await receive(tabId, message);
             if (response !== undefined) return response;
           }
-          if (message.type === 'VINTED_LOCAL_READY') return { success: true, ready: true };
+          if (message.type === 'VINTED_LOCAL_READY')
+            return { success: true, ready: true, capabilities: { sellerOffers: true } };
           assert.ok(message.timeoutMs > 0 && message.timeoutMs <= 35000);
           return {
             success: true,
@@ -2612,7 +2629,7 @@ function createChromeBackgroundFixture({
     };
     const context = vm.createContext({
       chrome,
-      globalThis: { FlipbaseVintedLocal: core },
+      globalThis: { FlipbaseVintedLocal: core, FlipbaseVintedNegotiation: negotiationRuntime },
       crypto: webcrypto,
       TextEncoder,
       URL,
@@ -3037,6 +3054,106 @@ test('Bound application and ordinary Vinted frames receive the same safe checked
   assert.equal(foreign.result.localAccount, null);
   assert.equal(foreign.result.readiness.workspaceId, null);
 });
+
+test('Seller-offer capability requires the new extension runtime but no existing work tab', async () => {
+  for (const [negotiationRuntime, available] of [
+    [{}, false],
+    [require('../tools/flipbase-extension/vinted-local-negotiation.js'), true],
+  ]) {
+    const fixture = createChromeBackgroundFixture({ negotiationRuntime });
+    const status = await fixture.startBackground().call({ type: 'VINTED_LOCAL_ACCOUNT_STATUS' });
+    assert.equal(status.capabilities.sellerOffers, available);
+    assert.equal(fixture.createdTabs.length, 0);
+    assert.deepEqual(fixture.edgeCalls, []);
+    assert.deepEqual(fixture.messages, []);
+  }
+});
+
+for (const previousTab of ['outdated', 'closed', 'missing']) {
+  test(`Seller offer prepares an ${previousTab} work tab before Begin and sends only in the capable work tab`, async () => {
+    const fixture = createChromeBackgroundFixture({
+      existingTab: { id: 90, url: 'https://www.vinted.de/', status: 'complete', incognito: false },
+      accelerateTimers: true,
+      receive: async (tabId, message) => {
+        if (tabId === 90 && message.type === 'VINTED_LOCAL_READY')
+          return { success: true, ready: true };
+        if (message.type === 'VINTED_LOCAL_NEGOTIATION_SEND') {
+          assert.equal(tabId, 10);
+          return { success: true, result: { outcome: { outcome: 'sent', externalId: '98' } } };
+        }
+      },
+      edgeResponse: (body, expiresAt) => {
+        if (body.action === 'heartbeat')
+          return {
+            ok: true,
+            externalAccountId: '123',
+            expiresAt,
+            messagesRead: true,
+            messagesSend: true,
+          };
+        if (body.action === 'negotiation_claim')
+          return {
+            jobId: anotherId,
+            claimToken: anotherId,
+            ...scope,
+            externalAccountId: '123',
+            expiresAt,
+            command: {
+              kind: 'seller_offer',
+              externalConversationId: '77',
+              itemId: '42',
+              buyerId: '73',
+              originalPriceCents: 5000,
+              priceCents: 3500,
+              currency: 'EUR',
+            },
+            sourceOffer: null,
+            confirmedOffer: null,
+          };
+        if (body.action === 'negotiation_start')
+          assert.equal(fixture.stored[core.storageKey].tabId, 10);
+        return { ok: true };
+      },
+    });
+    fixture.tabs.set(91, { id: 91, url: 'https://www.vinted.de/', status: 'complete' });
+    const background = fixture.startBackground();
+    const prepared = await background.call({
+      type: 'FLIPBASE_VINTED_LOCAL_PREPARE',
+      requestId: 'old-receiver-prepare',
+    });
+    assert.equal(prepared.success, true);
+    await background.call({
+      type: 'FLIPBASE_VINTED_LOCAL_BIND',
+      requestId: 'old-receiver-bind',
+      payload: {
+        ...payload,
+        tokenHash: prepared.result.tokenHash,
+        expiresAt: fixture.validExpires,
+      },
+    });
+    if (previousTab !== 'outdated') fixture.tabs.delete(90);
+    if (previousTab === 'missing') delete fixture.stored[core.storageKey].tabId;
+    const status = await background.call({ type: 'VINTED_LOCAL_ACCOUNT_STATUS' });
+    assert.equal(status.capabilities.sellerOffers, true);
+    const sent = await background.call({
+      type: 'FLIPBASE_VINTED_LOCAL_NEGOTIATIONS_SEND',
+      requestId: 'old-receiver-send',
+      payload: scope,
+    });
+    assert.equal(sent.success, true, sent.error);
+    assert.equal(sent.result.outcome, 'sent');
+    assert.equal(fixture.stored[core.storageKey].tabId, 10);
+    assert.equal(fixture.tabs.has(90), false);
+    assert.equal(fixture.tabs.has(91), true);
+    assert.deepEqual(
+      fixture.messages
+        .filter(({ message }) => message.type === 'VINTED_LOCAL_NEGOTIATION_SEND')
+        .map(({ tabId }) => tabId),
+      [10],
+    );
+    assert.ok(!fixture.messages.some(({ tabId }) => tabId === 91));
+  });
+}
 
 test('Scheduler rechecks a login pause once but never checks a persisted human challenge', async () => {
   let stored = { binding: { expiresAt }, schedule: { pauseReason: 'login_required' } };

@@ -162,6 +162,170 @@ test('counter submits one proven POST with exact cents and a numeric provider re
     },
   ]);
 });
+
+const sellerOffer: Extract<MarketplaceNegotiationCommand, { kind: 'seller_offer' }> = {
+  kind: 'seller_offer',
+  externalConversationId: '77',
+  itemId: '42',
+  buyerId: '73',
+  originalPriceCents: 10000,
+  priceCents: 9000,
+  currency: 'EUR',
+};
+
+function sellerOfferFixture() {
+  const normalConversation = {
+    ...structuredClone(conversation),
+    messages: [
+      { id: 21, entity_type: 'message', entity: { user_id: 9, body: 'Danke fürs Favorisieren.' } },
+      { id: 22, entity_type: 'message', entity: { user_id: 73, body: 'Hallo!' } },
+    ],
+  };
+  const item = structuredClone(publication);
+  const writes: { path: string; method: string; body: unknown }[] = [];
+  let conversationReads = 0;
+  let beforeConversationRead = (_count: number): void => undefined;
+  const adapter = {
+    authorize: async () => undefined,
+    read: async (path: string): Promise<unknown> => {
+      if (path.endsWith('/current')) return { user: { id: 9 } };
+      if (path.includes('/wardrobe/')) return { items: [item], pagination: { total_pages: 1 } };
+      beforeConversationRead(++conversationReads);
+      return { conversation: normalConversation };
+    },
+    write: async (path: string, method: 'PUT' | 'POST', body?: Record<string, unknown>) => {
+      writes.push({ path, method, body });
+      return { offer: { id: 98 } };
+    },
+    sendMessage: async () => {
+      throw new Error('Ein Angebot im bestehenden Chat darf keine Nachricht mitsenden.');
+    },
+  };
+  return {
+    adapter,
+    writes,
+    item,
+    conversation: normalConversation,
+    beforeConversationRead: (callback: (count: number) => void) => {
+      beforeConversationRead = callback;
+    },
+  };
+}
+
+test('seller offer sends in an existing message-only chat without a buyer offer or extra message', async () => {
+  const { adapter, writes } = sellerOfferFixture();
+  assert.deepEqual(await executeVintedNegotiation(adapter, '9', sellerOffer, null, null), {
+    outcome: 'sent',
+    externalId: '98',
+  });
+  assert.deepEqual(writes, [
+    {
+      path: '/api/v2/transactions/66/offers',
+      method: 'POST',
+      body: { offer: { price: '90.00', currency: 'EUR' } },
+    },
+  ]);
+});
+
+test('seller offer validates its own price range without a fictitious buyer offer', () => {
+  assert.equal(isVintedNegotiationCommand(sellerOffer), true);
+  assert.equal(isVintedNegotiationCommand({ ...sellerOffer, priceCents: 5000 }), true);
+  for (const change of [
+    { priceCents: 4999 },
+    { priceCents: 10000 },
+    { priceCents: 9000.5 },
+    { originalPriceCents: 1, priceCents: 1 },
+    { currency: 'USD' },
+    { buyerId: '0' },
+    { offerId: '44' },
+    { transactionId: '66' },
+  ])
+    assert.equal(isVintedNegotiationCommand({ ...sellerOffer, ...change }), false);
+});
+
+test('seller offer rechecks availability, price, buyer and transaction immediately before writing', async () => {
+  for (const [change, errorCode] of [
+    [
+      (f: ReturnType<typeof sellerOfferFixture>) => {
+        f.item.is_closed = true;
+      },
+      'inactive_item',
+    ],
+    [
+      (f: ReturnType<typeof sellerOfferFixture>) => {
+        f.item.is_reserved = true;
+      },
+      'inactive_item',
+    ],
+    [
+      (f: ReturnType<typeof sellerOfferFixture>) => {
+        f.item.price.amount = '99.00';
+      },
+      'price_changed',
+    ],
+    [
+      (f: ReturnType<typeof sellerOfferFixture>) => {
+        f.conversation.transaction.id = 67;
+      },
+      'transaction_changed',
+    ],
+    [
+      (f: ReturnType<typeof sellerOfferFixture>) => {
+        f.conversation.opposite_user.id = 74;
+      },
+      'transaction_changed',
+    ],
+    [
+      (f: ReturnType<typeof sellerOfferFixture>) => {
+        f.conversation.transaction.seller_id = 8;
+      },
+      'transaction_changed',
+    ],
+  ] as const) {
+    const f = sellerOfferFixture();
+    f.beforeConversationRead((count) => {
+      if (count === 2) change(f);
+    });
+    assert.deepEqual(await executeVintedNegotiation(f.adapter, '9', sellerOffer, null, null), {
+      outcome: 'skipped',
+      errorCode,
+    });
+    assert.equal(f.writes.length, 0);
+  }
+});
+
+test('seller offer does not treat lost provider acknowledgement as a safe retry', async () => {
+  const f = sellerOfferFixture();
+  const write = f.adapter.write;
+  f.adapter.write = async (...args) => {
+    await write(...args);
+    throw new Error('connection lost');
+  };
+  assert.deepEqual(await executeVintedNegotiation(f.adapter, '9', sellerOffer, null, null), {
+    outcome: 'outcome_unknown',
+    errorCode: 'provider_unavailable',
+  });
+  assert.equal(f.writes.length, 1);
+});
+
+test('seller offer rejects a current payment or completed transaction despite an active wardrobe item', async () => {
+  for (const proof of [
+    { debit_processed_at: '2026-10-09T10:10:00Z' },
+    { status_title: 'Transaktion erfolgreich beendet.' },
+    { status_title: 'Versendet' },
+    { status_title: 'Verkauft' },
+  ]) {
+    const f = sellerOfferFixture();
+    f.beforeConversationRead((count) => {
+      if (count === 2) Object.assign(f.conversation.transaction, proof);
+    });
+    assert.deepEqual(await executeVintedNegotiation(f.adapter, '9', sellerOffer, null, null), {
+      outcome: 'skipped',
+      errorCode: 'inactive_item',
+    });
+    assert.equal(f.writes.length, 0);
+  }
+});
 test('accept and decline use payload-free PUT and confirm the exact status by readback', async () => {
   for (const action of ['accept', 'decline'] as const) {
     const { adapter, writes } = fixture();

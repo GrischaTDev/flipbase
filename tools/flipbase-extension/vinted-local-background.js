@@ -102,7 +102,7 @@
     return { tabId: tab.id, created };
   }
 
-  async function waitForReceiver(tabId, readDeadline) {
+  async function waitForReceiver(tabId, readDeadline, requireSellerOffers = false) {
     const readyDeadline = Math.min(now() + 2_000, readDeadline);
     while (now() < readyDeadline) {
       let timeout;
@@ -113,7 +113,12 @@
             timeout = setTimeout(() => resolve(undefined), Math.min(300, readyDeadline - now()));
           }),
         ]);
-        if (response?.success === true && response.ready === true) return true;
+        if (
+          response?.success === true &&
+          response.ready === true &&
+          (!requireSellerOffers || response.capabilities?.sellerOffers === true)
+        )
+          return true;
       } catch {
         // document_idle kann erst nach dem complete-Status den Empfänger anmelden.
       } finally {
@@ -126,18 +131,22 @@
     return false;
   }
 
-  async function readFromTab(tabId, request) {
+  async function readFromTab(tabId, request, requireSellerOffers = false) {
     const readDeadline =
       operationDeadline - (request.type === 'VINTED_LOCAL_IDENTITY' ? 1_000 : 13_000);
+    const needsSellerOffers =
+      requireSellerOffers ||
+      (request.type === 'VINTED_LOCAL_NEGOTIATION_SEND' &&
+        request.claim?.command?.kind === 'seller_offer');
     let reserved = await ensureTab(tabId);
-    let ready = await waitForReceiver(reserved.tabId, readDeadline);
+    let ready = await waitForReceiver(reserved.tabId, readDeadline, needsSellerOffers);
     if (!ready && !reserved.created && !recoveredTab && now() < readDeadline) {
       // Nach einem Erweiterungs-Reload bleibt der alte Tab ohne gültiges Content Script offen.
       // Nur unseren gespeicherten Arbeitstab ersetzen; keine Nutzertabs neu laden.
       recoveredTab = true;
       const staleTabId = reserved.tabId;
       reserved = await ensureTab();
-      ready = await waitForReceiver(reserved.tabId, readDeadline);
+      ready = await waitForReceiver(reserved.tabId, readDeadline, needsSellerOffers);
       if (ready) await chrome.tabs.remove(staleTabId);
       else {
         await chrome.tabs.remove(reserved.tabId);
@@ -207,7 +216,8 @@
       [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)))]
         .map((byte) => byte.toString(16).padStart(2, '0'))
         .join(''),
-    readIdentity: (tabId) => readFromTab(tabId, { type: 'VINTED_LOCAL_IDENTITY' }),
+    readIdentity: (tabId, requirements) =>
+      readFromTab(tabId, { type: 'VINTED_LOCAL_IDENTITY' }, requirements?.sellerOffers === true),
     readTransferSource: (tabId, externalAccountId, externalId) =>
       readFromTab(tabId, { type: 'VINTED_LOCAL_SOURCE_DETAILS', externalAccountId, externalId }),
     readSnapshot: (tabId, externalAccountId) =>
@@ -467,7 +477,10 @@
           : null;
         sendResponse({
           success: true,
-          capabilities: { sourceDetails: true },
+          capabilities: {
+            sourceDetails: true,
+            sellerOffers: globalThis.FlipbaseVintedNegotiation?.supportsSellerOffers === true,
+          },
           result:
             origin === 'https://www.vinted.de'
               ? {

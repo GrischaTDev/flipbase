@@ -424,6 +424,11 @@ test('installed content rechecks its background lease and permits only the confi
         ),
         context,
       );
+      const readiness = await new Promise((resolve) =>
+        listener({ type: 'VINTED_LOCAL_READY' }, { id: 'extension' }, resolve),
+      );
+      assert.equal(readiness.capabilities.sellerOffers, true);
+      assert.equal(writes.length, 0);
       const result = await new Promise((resolve) =>
         listener(
           { type: 'VINTED_LOCAL_NEGOTIATION_SEND', externalAccountId: '9', claim, timeoutMs: 1000 },
@@ -514,6 +519,64 @@ function providerFixture(detail, options = {}) {
   };
   return { adapter, writes, sent };
 }
+
+test('local extension sends a standalone seller offer in an existing chat and validates its claim', async () => {
+  const sellerClaim = {
+    ...claim,
+    command: {
+      kind: 'seller_offer',
+      externalConversationId: '77',
+      itemId: '42',
+      buyerId: '73',
+      originalPriceCents: 10000,
+      priceCents: 9000,
+      currency: 'EUR',
+    },
+  };
+  assert.equal(negotiation.validClaim(sellerClaim, binding, Date.parse('2026-10-09')), true);
+  const sourceOffer = readVintedNegotiationOffer(incoming, conversation, '9');
+  assert.equal(
+    negotiation.validClaim({ ...sellerClaim, sourceOffer }, binding, Date.parse('2026-10-09')),
+    false,
+  );
+  const detail = {
+    ...structuredClone(conversation),
+    messages: [{ id: 21, entity_type: 'message', entity: { user_id: 9, body: 'Hallo' } }],
+  };
+  const writes = [];
+  const adapter = {
+    csrf: 'test-csrf',
+    authorize: async () => {},
+    read: async (path) =>
+      path.endsWith('/current')
+        ? { user: { id: 9 } }
+        : path.includes('/wardrobe/')
+          ? {
+              items: [
+                {
+                  id: 42,
+                  is_closed: false,
+                  is_reserved: false,
+                  price: { amount: '100.00', currency_code: 'EUR' },
+                },
+              ],
+              pagination: { total_pages: 1 },
+            }
+          : { conversation: detail },
+    write: async (path, request) => {
+      writes.push({ path, ...request });
+      return { offer: { id: 98 } };
+    },
+  };
+  assert.deepEqual(await negotiation.send(adapter, '9', sellerClaim, messages), {
+    outcome: 'sent',
+    externalId: '98',
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].path, '/api/v2/transactions/66/offers');
+  assert.equal(writes[0].method, 'POST');
+  assert.deepEqual(JSON.parse(writes[0].body), { offer: { price: '90.00', currency: 'EUR' } });
+});
 
 test('every supplied EUR field agrees before importing, writing, confirming or following up', async () => {
   for (const changes of [

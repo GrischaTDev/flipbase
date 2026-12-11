@@ -11,8 +11,22 @@ import {
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 const scope = { workspaceId, connectionId: accountIds[0] };
 const negotiationJobId = '25000000-0000-4000-8000-000000000081';
-async function fixture(page: Page) {
+async function fixture(page: Page, actionOverviewEnabled = false) {
   await mockMarketplace(page, false, false, false, false, []);
+  if (actionOverviewEnabled)
+    await page.route('**/auth/v1/user', (route) =>
+      route.fulfill({
+        json: {
+          id: '25000000-0000-4000-8000-000000000001',
+          email: 'marketplace@example.test',
+          aud: 'authenticated',
+          role: 'authenticated',
+          app_metadata: {},
+          user_metadata: { flipbase_action_overview: true },
+          created_at: '2026-09-26T00:00:00Z',
+        },
+      }),
+    );
   await page.route('**/rest/v1/rpc/marketplace_read_sync_schedule', (route) =>
     route.fulfill({
       json: {
@@ -60,8 +74,9 @@ async function fixture(page: Page) {
           kind: event['action'],
           state: event['state'] === 'sent' ? 'succeeded' : event['state'],
           conversationId,
-          messageId: '25000000-0000-4000-8000-000000000041',
-          offerId: '123',
+          messageId:
+            event['action'] === 'send_offer' ? null : '25000000-0000-4000-8000-000000000041',
+          offerId: event['action'] === 'send_offer' ? null : '123',
           partnerName: 'Anna',
           itemTitle: 'Testartikel',
           priceCents: 3500,
@@ -162,6 +177,23 @@ async function fixture(page: Page) {
     route.fulfill({ json: { items: messages, total: messages.length, nextCursor: null } }),
   );
   let permission = true;
+  let sellerOfferAvailable = false;
+  let sellerOfferPending = false;
+  await page.route('**/rest/v1/rpc/marketplace_read_conversation_offer', (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        ...scope,
+        conversationId,
+        available: sellerOfferAvailable,
+        canSend: sellerOfferAvailable && permission,
+        pending: sellerOfferAvailable && sellerOfferPending,
+        itemId: sellerOfferAvailable ? '789' : null,
+        originalPriceCents: sellerOfferAvailable ? 5000 : null,
+        currency: sellerOfferAvailable ? 'EUR' : null,
+      },
+    }),
+  );
   await page.route('**/rest/v1/rpc/marketplace_read_message_permission', (route) =>
     route.fulfill({
       json: {
@@ -178,6 +210,21 @@ async function fixture(page: Page) {
     route.fulfill({ json: { conversationId, observedAt: new Date().toISOString() } }),
   );
   const enqueues: Record<string, unknown>[] = [];
+  const sellerOfferEnqueues: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/rpc/marketplace_enqueue_conversation_offer', (route) => {
+    sellerOfferEnqueues.push(route.request().postDataJSON());
+    sellerOfferPending = true;
+    settings.events = [
+      {
+        id: negotiationJobId,
+        action: 'send_offer',
+        state: 'queued',
+        errorCode: null,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    return route.fulfill({ json: { ok: true, id: negotiationJobId, state: 'queued' } });
+  });
   let unknown = false;
   await page.route('**/rest/v1/rpc/marketplace_enqueue_negotiation', (route) => {
     enqueues.push(route.request().postDataJSON());
@@ -190,6 +237,10 @@ async function fixture(page: Page) {
   return {
     saves,
     enqueues,
+    sellerOfferEnqueues,
+    sellerOfferAvailable: (available: boolean) => {
+      sellerOfferAvailable = available;
+    },
     writes: () => writes,
     changeSettings: () => {
       settings = { ...settings, version: 8, config: { ...settings.config, discountValue: 5 } };
@@ -230,6 +281,99 @@ async function accessibility(page: Page, selector: string) {
     ),
   ).toEqual([]);
 }
+
+for (const width of [1440, 390]) {
+  test(`Angebot senden im bestehenden Chat ohne Käuferangebot bei ${width}px @marketplace-preview`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const mocked = await fixture(page, true);
+    mocked.sellerOfferAvailable(true);
+    mocked.messages([
+      {
+        ...scope,
+        id: '25000000-0000-4000-8000-000000000041',
+        externalId: '321',
+        conversationId,
+        title: 'Nachricht',
+        text: 'Danke fürs Favorisieren.',
+        direction: 'outbound',
+        occurredAt: '2026-10-08T10:00:00Z',
+        messageType: 'message',
+      },
+    ]);
+    await page.goto(
+      `/marketplaces/vinted/messages?connectionId=${scope.connectionId}&conversationId=${conversationId}`,
+    );
+    const row = page.locator('[data-conversation-item-row]');
+    const button = row.getByRole('button', { name: 'Angebot senden', exact: true });
+    await expect(button).toBeEnabled();
+    await expect(page.locator('[data-offer-actions]')).toHaveCount(0);
+    expect(await row.evaluate((element) => element.scrollWidth > element.clientWidth + 1)).toBe(
+      false,
+    );
+    const item = await row.locator('[data-conversation-item]').boundingBox();
+    const action = await button.boundingBox();
+    expect(item).not.toBeNull();
+    expect(action).not.toBeNull();
+    expect(action!.x).toBeGreaterThanOrEqual(item!.x + item!.width - 1);
+    await button.click();
+    const dialog = page.getByRole('dialog', { name: 'Angebot senden', exact: true });
+    const price = dialog.getByLabel('Dein Angebot', { exact: true });
+    await expect(dialog.getByText('Artikelpreis', { exact: true })).toBeVisible();
+    await expect(price).toBeVisible();
+    await expect(dialog.getByRole('textbox')).toHaveCount(0);
+    await price.fill('20');
+    await dialog.getByRole('button', { name: 'Senden', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(/Gib mindestens 25,00\s*€ ein\./);
+    expect(mocked.sellerOfferEnqueues).toHaveLength(0);
+    await price.fill('35');
+    await accessibility(page, '[role="dialog"]');
+    expect(
+      await dialog
+        .locator('[data-modal-surface]')
+        .evaluate((element) => element.scrollWidth > element.clientWidth + 1),
+    ).toBe(false);
+    await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await button.click();
+    await price.fill('35');
+    await price.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(button).toBeDisabled();
+    expect(mocked.sellerOfferEnqueues).toHaveLength(1);
+    expect(mocked.sellerOfferEnqueues[0]).toMatchObject({
+      p_workspace_id: workspaceId,
+      p_connection_id: scope.connectionId,
+      p_conversation_id: conversationId,
+      p_item_id: '789',
+      p_original_price_cents: 5000,
+      p_price_cents: 3500,
+    });
+    expect(mocked.sellerOfferEnqueues[0]).not.toHaveProperty('p_message_id');
+    expect(mocked.sellerOfferEnqueues[0]).not.toHaveProperty('p_text');
+    await page.getByRole('button', { name: /Laufende Aktionen \(/ }).click();
+    await expect(page.locator('[data-action-overview-panel]')).toContainText('Angebot senden');
+    expect(mocked.writes()).toBe(0);
+  });
+}
+
+test('Nicht mehr verfügbarer Artikel hat keinen Angebotsbutton im bestehenden Chat @marketplace-preview', async ({
+  page,
+}) => {
+  const mocked = await fixture(page);
+  mocked.sellerOfferAvailable(false);
+  mocked.messages([]);
+  await page.goto(
+    `/marketplaces/vinted/messages?connectionId=${scope.connectionId}&conversationId=${conversationId}`,
+  );
+  await expect(page.locator('[data-conversation-item-row]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Angebot senden', exact: true })).toHaveCount(0);
+  expect(mocked.sellerOfferEnqueues).toHaveLength(0);
+  expect(mocked.writes()).toBe(0);
+});
+
 for (const width of [1440, 390]) {
   for (const theme of ['light', 'dark']) {
     test(`Verhandlungseinstellungen mit Alternativen und Folgen ${width}px ${theme} @marketplace-preview`, async ({

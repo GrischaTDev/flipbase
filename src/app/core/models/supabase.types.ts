@@ -6174,7 +6174,7 @@ export type Database = {
           started_at: string | null
           state: string
           step_index: number
-          thread_id: string
+          thread_id: string | null
           updated_at: string
           workspace_id: string
         }
@@ -6213,7 +6213,7 @@ export type Database = {
           started_at?: string | null
           state?: string
           step_index: number
-          thread_id: string
+          thread_id?: string | null
           updated_at?: string
           workspace_id: string
         }
@@ -6252,7 +6252,7 @@ export type Database = {
           started_at?: string | null
           state?: string
           step_index?: number
-          thread_id?: string
+          thread_id?: string | null
           updated_at?: string
           workspace_id?: string
         }
@@ -14144,6 +14144,25 @@ export type Database = {
         }
         Returns: string
       }
+      marketplace_conversation_offer_context: {
+        Args: {
+          p_connection_id: string
+          p_conversation_id: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      marketplace_conversation_offer_pending: {
+        Args: {
+          p_buyer_id: string
+          p_connection_id: string
+          p_conversation_id: string
+          p_ignore_job_id?: string
+          p_item_id: string
+          p_workspace_id: string
+        }
+        Returns: boolean
+      }
       marketplace_conversation_read_version: {
         Args: {
           p_connection_id: string
@@ -14215,6 +14234,18 @@ export type Database = {
           p_editing: boolean
           p_expected_version: number
           p_job_id: string
+        }
+        Returns: Json
+      }
+      marketplace_enqueue_conversation_offer: {
+        Args: {
+          p_connection_id: string
+          p_conversation_id: string
+          p_item_id: string
+          p_original_price_cents: number
+          p_price_cents: number
+          p_request_id: string
+          p_workspace_id: string
         }
         Returns: Json
       }
@@ -15001,6 +15032,14 @@ export type Database = {
       }
       marketplace_read_action_overview: {
         Args: { p_connection_id: string; p_workspace_id: string }
+        Returns: Json
+      }
+      marketplace_read_conversation_offer: {
+        Args: {
+          p_connection_id: string
+          p_conversation_id: string
+          p_workspace_id: string
+        }
         Returns: Json
       }
       marketplace_read_favorite_chat_draft: {
