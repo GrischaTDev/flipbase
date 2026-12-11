@@ -917,8 +917,10 @@ test.describe('Kleiderschrank-Kontofilter', () => {
       await page.goto('/marketplaces/vinted/listings');
       const filters = page.getByRole('group', { name: 'Kleiderschrank filtern' });
       const select = filters.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
-      const banned = filters.getByRole('button', { name: 'Gesperrte Konten anzeigen' });
-      const controls = filters.getByRole('combobox').or(banned);
+      const banned = page.getByRole('button', { name: 'Gesperrte Konten anzeigen' });
+      const controls = filters
+        .getByRole('combobox')
+        .or(filters.getByRole('button', { name: 'Gesperrte Konten anzeigen' }));
       await select.click();
       await page.getByRole('option', { name: 'Alle Konten', exact: true }).click();
       await expect(select).toHaveText('Alle Konten');
@@ -959,9 +961,21 @@ test.describe('Kleiderschrank-Kontofilter', () => {
         await page.reload();
         await expect(select).toHaveText('Alle Konten');
         await expect(banned).toBeVisible();
+        const viewToggle = page.getByRole('group', { name: 'Kleiderschrankansicht' });
         for (const mobileWidth of [320, 390, 700]) {
           await page.setViewportSize({ width: mobileWidth, height: 900 });
-          await checkEvenWidths(3);
+          // Auf Handys steht der Sperrfilter neben der Ansicht; Konto und Zeitraum teilen die Reihe.
+          await checkEvenWidths(2);
+          await expect(banned.locator(':scope > svg')).toBeVisible();
+          const toggleBox = (await viewToggle.boundingBox())!;
+          const bannedBox = (await banned.boundingBox())!;
+          expect(bannedBox.y + bannedBox.height / 2).toBeCloseTo(
+            toggleBox.y + toggleBox.height / 2,
+            0,
+          );
+          expect(bannedBox.x).toBeGreaterThan(toggleBox.x + toggleBox.width);
+          const label = banned.locator(':scope > span');
+          expect(await label.evaluate((span) => span.scrollWidth <= span.clientWidth)).toBe(true);
         }
         await page.setViewportSize({ width, height: 900 });
         await banned.click();
