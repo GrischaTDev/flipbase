@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { LucideDynamicIcon, type LucideIconInput } from '@lucide/angular';
 
-export type OfferHeaderTone = 'yellow' | 'blue' | 'green' | 'purple';
+export type OfferHeaderTone = 'yellow' | 'blue' | 'green' | 'purple' | 'sniper';
 
 // Leiseres Funkeln: etwa 60 % der früheren Partikel.
 const weather = {
@@ -34,7 +34,9 @@ export class OfferHeaderComponent {
   readonly headingId = input('');
   readonly paused = input(false);
   readonly particles = computed(() => {
-    const effect = weather[this.tone()];
+    const tone = this.tone();
+    if (tone === 'sniper') return [];
+    const effect = weather[tone];
     return Array.from({ length: effect.count }, (_, i) => {
       const cycle = effect.cycle + (i % 4) * 0.63;
       return {

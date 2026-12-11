@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Angebotsbutton für bestehende Chats veröffentlichen
+
+Nach ausdrücklichem Auftrag den vorhandenen Angebotszweig bis zum Merge und zur
+Veröffentlichung fortgesetzt. Lokaler und veröffentlichter Zweig hatten einen
+identischen Dateistand bei unterschiedlicher Historie; beide Historien wurden
+ohne Überschreiben zusammengeführt. Der aktuelle Hauptzweig einschließlich
+Tarifkorrektur #865 ist übernommen. Der einzige Konflikt betraf dieses Protokoll;
+alle Einträge bleiben erhalten. Unabhängige Reviews prüfen SQL und Versand sowie
+Dialog und Zustandswechsel. Die Abschlussprüfungen laufen am integrierten Stand.
+
 ## 2026-12-11 - Juna - Angebots-PR nach Chatfortsetzung abschließen
 
 Den vorbereiteten Angebotszweig nach der Freigabe zur PR-Erstellung fortgesetzt.
@@ -58,6 +68,46 @@ Der Anwendungsbuild sowie Produktionsbuild und Typprüfung des Workers bestanden
 Vier Browserfälle mit Testdaten prüfen den neuen Ablauf bei 1440 und 390 Pixeln,
 einen nicht verfügbaren Artikel und den bestehenden Gegenangebot-Dialog.
 Der Stand enthält auch den inzwischen gemergten Tarif-PR #858.
+
+## 2026-12-11 - Juna - Tariftexte, Credit-Header und Sniper-Vorschau präzisiert
+
+Zusätzliche Cloud-Konten werden auf allen Tarifkarten ausdrücklich mit ihrem
+monatlichen Preis angezeigt. Die drei Credit-Pakete verwenden dieselben blauen,
+grünen und violetten Kopfbereiche wie Standard, Pro und Ultra. Ihre bisher fest
+pausierten Animationen laufen jetzt und folgen der gemeinsamen Bewegungseinstellung.
+
+Das Sniper-Einzelabo bekommt einen eigenen petrolfarbenen Kopf mit endloser
+Radaranimation. Beide Angebotsbereiche bieten Pause und Fortsetzen und beachten
+reduzierte Bewegung. Preis und Leistungen sind als fertige Produktbeschreibung
+formuliert; nur die deaktivierte Buchungsaktion nennt „Bald einzeln buchbar“.
+Der bereits enthaltene Feed in Beta, Pro und Ultra bleibt genannt.
+
+„Dein Vinted Feed“ zeigt gekennzeichnete Beispieldaten als kompakte Artikelkacheln
+mit dem Raster, Bildformat, Preis, Eigenschaftsbadges und Aktionen des aktuellen
+Feeds. Die Vorschau verwendet vorhandene Shared Components und startet keine
+echten Feed- oder Favoritenabfragen. Der vorhandene Browserfall wird auf Farben,
+Bewegung, Produkttexte und Kachelanordnung angepasst.
+
+Geprüft: `npm run preflight:plan` und `npm run preflight` mit Node 24 und npm
+11.13.0 erfolgreich, einschließlich Format, Lint, Typen, Suite-Audit, 155
+Skriptverträgen, 11 Orchestrierungsfällen, 4 Logiktests, 16 Angular-Tests und
+Produktionsbau. Fünf gezielte Browserfälle am ruhenden Produktionsbau bestehen:
+Tarifvergleich bei 390 und 1280 px, Credit-Kauf mit simulierter Zahlung sowie
+Credit-/Sniper-Darstellung in 1280 px hell und 390 px dunkel. Die Fälle prüfen
+auch AXE, laufende Animationen, Pause/Fortsetzen und reduzierte Bewegung. Die
+Aufnahmen wurden zusätzlich visuell kontrolliert.
+
+Lokal lief Chromium 158.0.8127.0; die gesperrte Playwright-Version sieht
+158.0.8127.18 vor. Der Bau meldet Warnungen in unveränderten Einkaufs- und
+Marktplatzdateien sowie zum initialen Bundlebudget und zur CommonJS-Abhängigkeit
+pako. Die zusätzlichen GitHub-Pflichtprüfungen stehen vor PR und Merge noch aus.
+
+Der anschließend gemergte Postfach-Fix #864 wurde aus dem aktuellen Hauptzweig
+übernommen. Nur das Änderungsprotokoll hatte einen Konflikt; beide Einträge bleiben
+erhalten. Die Tarifdateien und ihre Tests sind dabei unverändert geblieben.
+Am zusammengeführten Stand sind Typprüfung, Produktionsbau und dieselben fünf
+Browserfälle erneut erfolgreich. Der aktualisierte Prüfplan hat denselben
+Auswahlnachweis; bestandene Prüfungen unveränderter Teile werden weiterverwendet.
 
 ## 2026-12-11 - Juna - Gemeinsames Vinted-Postfach beschleunigen und geladene Gespräche erhalten
 

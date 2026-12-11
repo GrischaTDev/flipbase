@@ -1,17 +1,19 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import {
-  LucideArrowUpRight,
   LucideBot,
   LucideCheck,
   LucideDynamicIcon,
+  LucideExternalLink,
   LucideHeart,
   LucidePanelsTopLeft,
+  LucidePause,
+  LucidePlay,
   LucideSlidersHorizontal,
 } from '@lucide/angular';
+import { TariffMotionService } from '../../core/services/tariff-motion.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
-import { LockedFeatureBadgeComponent } from '../../shared/components/locked-feature-badge/locked-feature-badge.component';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { OfferHeaderComponent } from './components/offer-header.component';
 
@@ -21,7 +23,6 @@ import { OfferHeaderComponent } from './components/offer-header.component';
     BadgeComponent,
     ButtonComponent,
     CardComponent,
-    LockedFeatureBadgeComponent,
     LucideDynamicIcon,
     OfferHeaderComponent,
     ProductThumbnailComponent,
@@ -31,11 +32,14 @@ import { OfferHeaderComponent } from './components/offer-header.component';
   host: { class: 'block' },
 })
 export class SniperOfferComponent {
+  protected readonly motion = inject(TariffMotionService);
   protected readonly icons = {
-    arrow: LucideArrowUpRight,
     bot: LucideBot,
     check: LucideCheck,
+    external: LucideExternalLink,
     heart: LucideHeart,
+    pause: LucidePause,
+    play: LucidePlay,
   };
 
   protected readonly features = [
@@ -57,8 +61,29 @@ export class SniperOfferComponent {
   ] as const;
 
   protected readonly previewItems = [
-    { title: 'Carhartt Fleece', detail: 'Größe L · Sehr gut', price: '34,00 €' },
-    { title: 'Nike Vintage Sweatshirt', detail: 'Größe M · Sehr gut', price: '28,00 €' },
-    { title: 'adidas Trainingsjacke', detail: 'Größe L · Gut', price: '22,00 €' },
+    {
+      title: 'Carhartt Fleece',
+      brand: 'Carhartt',
+      size: 'L',
+      condition: 'Sehr gut',
+      price: '34,00 €',
+      discovered: 'vor 12 Sek.',
+    },
+    {
+      title: 'Nike Vintage Sweatshirt',
+      brand: 'Nike',
+      size: 'M',
+      condition: 'Sehr gut',
+      price: '28,00 €',
+      discovered: 'vor 28 Sek.',
+    },
+    {
+      title: 'adidas Trainingsjacke',
+      brand: 'adidas',
+      size: 'L',
+      condition: 'Gut',
+      price: '22,00 €',
+      discovered: 'vor 45 Sek.',
+    },
   ] as const;
 }

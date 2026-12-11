@@ -167,9 +167,11 @@ describe('KI-Guthaben und Credit-Angebote', () => {
     expect(offers.textContent).toContain(
       'Für Administratorkonten sind Käufe im Livebetrieb deaktiviert.',
     );
-    expect(Array.from(offers.querySelectorAll('button')).every((button) => button.disabled)).toBe(
-      true,
-    );
+    expect(
+      Array.from(offers.querySelectorAll<HTMLButtonElement>('article button')).every(
+        (button) => button.disabled,
+      ),
+    ).toBe(true);
     expect(purchases.checkout).not.toHaveBeenCalled();
   });
 

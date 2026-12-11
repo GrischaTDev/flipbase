@@ -26,6 +26,12 @@
   --spark: #ab89ce;
   --glint-rim: #9474ce;
 }
+:host([data-tone='sniper']) {
+  --dust: #32a6b5;
+  --light: #efffff;
+  --beam: #82e2d9;
+  --glint-rim: #26889e;
+}
 .offer-weather {
   position: absolute;
   inset: 0;
@@ -81,6 +87,68 @@
   inset: 0;
   background: var(--light);
   clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+.radar-rings,
+.radar-sweep {
+  position: absolute;
+  top: calc(50% - 112px);
+  left: calc(68% - 112px);
+  width: 224px;
+  height: 224px;
+  border-radius: 50%;
+}
+.radar-rings {
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 24px,
+    color-mix(in srgb, var(--stroke) 32%, transparent) 25px 26px,
+    transparent 27px 48px
+  );
+  opacity: 0.6;
+}
+.radar-sweep {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 280deg,
+    color-mix(in srgb, var(--acc) 6%, transparent) 290deg,
+    color-mix(in srgb, var(--acc) 42%, transparent) 359deg,
+    transparent 360deg
+  );
+  transform: rotate(38deg);
+}
+.radar-ping {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--glint-rim);
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 0 6px var(--beam);
+}
+.radar-ping.near {
+  top: 28%;
+  left: 58%;
+}
+.radar-ping.far {
+  top: 70%;
+  left: 82%;
+}
+@keyframes offer-radar-sweep {
+  to {
+    transform: rotate(398deg);
+  }
+}
+@keyframes offer-radar-ping {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  25%,
+  45% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
 }
 @keyframes offer-fall {
   0% {
@@ -141,6 +209,15 @@
   }
   :host([data-tone='purple']) .particle.star {
     animation-name: offer-glint;
+  }
+  .radar-sweep {
+    animation: offer-radar-sweep 12s linear infinite;
+  }
+  .radar-ping {
+    animation: offer-radar-ping 6s ease-in-out infinite;
+  }
+  .radar-ping.far {
+    animation-delay: -3s;
   }
   :host(.paused) .offer-weather > * {
     animation-play-state: paused;
