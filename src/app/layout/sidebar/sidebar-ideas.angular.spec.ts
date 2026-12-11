@@ -134,13 +134,7 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
         '/marketplaces/kleinanzeigen',
       ],
       ['/expenses', '/accounting', '/analytics'],
-      [
-        '/vinted-bot',
-        '/tools/brand-labels',
-        '/image-optimizer',
-        '/deal-calculator',
-        '/deal-calculator/ebay',
-      ],
+      ['/tools/brand-labels', '/image-optimizer', '/deal-calculator'],
     ]);
     expect(element.textContent).not.toContain('Warenwirtschaft & Store');
     expect(element.textContent).not.toContain('Werkzeuge & Ertrag');
@@ -260,14 +254,12 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     const article = element.querySelector('a[href="/catalog"]');
     const sales = element.querySelector('a[href="/sales"]');
     const research = element.querySelector('a[href="/research"]');
-    const ebayFees = element.querySelector('a[href="/deal-calculator/ebay"]');
 
     expect(names).toEqual(['Merchandise Management', 'Marketplaces', 'Finances', 'Tools']);
     expect(toggle.textContent?.trim()).toBe('Ideas');
     expect(article?.textContent?.trim()).toBe('Inventory');
     expect(sales?.textContent?.trim()).toBe('Sales');
     expect(research?.textContent?.trim()).toBe('Price research');
-    expect(ebayFees?.textContent?.trim()).toBe('eBay Fee Calculator');
     expect(element.textContent).not.toContain('NAV.');
   });
 

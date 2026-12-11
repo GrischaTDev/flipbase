@@ -18,6 +18,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TRANSLATIONS_DE, TRANSLATIONS_EN } from '../../core/i18n/translations';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
 import { AppDisplayPreferencesService } from '../../core/services/app-display-preferences.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
@@ -175,6 +176,10 @@ describe('HeaderComponent', () => {
         provideRouter([]),
         provideTranslateService({ lang: 'de' }),
         {
+          provide: ProfileAvatarService,
+          useValue: { avatarUrl: signal<string | null>(null) },
+        },
+        {
           provide: AuthService,
           useValue: {
             currentUser: signal({ id: 'owner' }),
@@ -257,6 +262,22 @@ describe('HeaderComponent', () => {
     await fixture.whenStable();
     return fixture;
   }
+
+  it('zeigt ein gespeichertes Profilbild und reagiert ohne Neuladen auf Änderungen', async () => {
+    const fixture = await renderHeader();
+    const avatars = TestBed.inject(ProfileAvatarService);
+    const element = fixture.nativeElement as HTMLElement;
+    avatars.avatarUrl.set('blob:saved-profile');
+    fixture.detectChanges();
+    expect(
+      element.querySelector<HTMLImageElement>('[aria-controls="header-user-menu"] img')?.src,
+    ).toBe('blob:saved-profile');
+
+    avatars.avatarUrl.set(null);
+    fixture.detectChanges();
+    expect(element.querySelector('[aria-controls="header-user-menu"] img')).toBeNull();
+    expect(element.querySelector('[aria-controls="header-user-menu"]')?.textContent).toContain('D');
+  });
 
   it('färbt nur den Verbrauch an den beiden Kontingentgrenzen ein', async () => {
     const fixture = await renderHeader();

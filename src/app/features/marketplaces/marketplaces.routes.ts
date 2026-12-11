@@ -3,6 +3,11 @@ import { platformFeatureGuard } from '../../core/guards/platform-feature.guard';
 import { marketplaceAccessGuard } from './guards/marketplace-access.guard';
 import { vintedListingEditorGuard } from './guards/vinted-listing-editor.guard';
 import { ebayUnsavedChangesGuard } from './guards/ebay-unsaved-changes.guard';
+import { unsavedEntryGuard } from '../../shared/guards/unsaved-entry.guard';
+import {
+  ebayWorkspaceEntryRedirect,
+  vintedWorkspaceEntryRedirect,
+} from './marketplace-entry-redirects';
 
 export const MARKETPLACES_ROUTES: Routes = [
   { path: '', redirectTo: 'overview', pathMatch: 'full' },
@@ -12,6 +17,19 @@ export const MARKETPLACES_ROUTES: Routes = [
       import('./components/marketplace-overview/marketplace-overview.component').then(
         (module) => module.MarketplaceOverviewComponent,
       ),
+  },
+  {
+    // Der Rechner bleibt auch ohne eBay-Verbindung oder freigeschaltete Integration nutzbar.
+    path: 'ebay/fee-calculator',
+    loadComponent: () =>
+      import('../ebay-fee-calculator/ebay-fee-calculator.component').then(
+        (module) => module.EbayFeeCalculatorComponent,
+      ),
+  },
+  {
+    path: 'ebay',
+    pathMatch: 'full',
+    redirectTo: ebayWorkspaceEntryRedirect,
   },
   {
     path: 'ebay',
@@ -73,6 +91,35 @@ export const MARKETPLACES_ROUTES: Routes = [
           ),
       })),
     ],
+  },
+  {
+    // Feeds und persönliche Favoriten benötigen keine Verwaltung eines Vinted-Kontos.
+    path: 'vinted/feed',
+    canActivate: [platformFeatureGuard('vinted_feed')],
+    canActivateChild: [platformFeatureGuard('vinted_feed')],
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        canDeactivate: [unsavedEntryGuard],
+        loadComponent: () =>
+          import('../deal-monitor/deal-monitor.component').then(
+            (module) => module.DealMonitorComponent,
+          ),
+      },
+      {
+        path: 'favorites',
+        loadComponent: () =>
+          import('../deal-monitor/pages/deal-favorites/deal-favorites.component').then(
+            (module) => module.DealFavoritesComponent,
+          ),
+      },
+    ],
+  },
+  {
+    path: 'vinted',
+    pathMatch: 'full',
+    redirectTo: vintedWorkspaceEntryRedirect,
   },
   {
     path: 'vinted',

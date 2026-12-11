@@ -1,5 +1,77 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Profilbilder, getrenntes Scrollen und Marktplatznavigation
+
+Im Profil öffnet der Stift am Avatar die Bildauswahl. PNG, JPEG und WebP werden
+zunächst lokal geprüft und als Vorschau gezeigt. Erst „Änderungen speichern“ lädt
+das Bild in den privaten Bucket `profile-avatars` und speichert Anzeigename und
+Bildpfad zusammen. Der Kopfbereich übernimmt das gespeicherte Bild unmittelbar;
+ohne geladenes Bild bleiben die Initialen sichtbar. Fehlgeschlagene Profilupdates
+räumen ihren neuen Upload auf. Nutzerwechsel verwerfen lokale Auswahl und
+verspätete Antworten. Speicherrechte gelten ausschließlich für eigene
+Nutzerordner; das aktuell verwendete Bild ist vor Löschung geschützt.
+
+Die Einstellungen verwenden die vorhandene Viewport-Begrenzung mit unabhängigen
+Scrollbereichen für Menü und Inhalt. Links zu scrollen verändert den rechten
+Inhalt nicht und umgekehrt. Bei einem Bereichswechsel beginnt nur der neue Inhalt
+oben. Die mobile Bereichsauswahl bleibt erreichbar. Die Druckansicht des
+Prüfprotokolls ist ausdrücklich von der Höhenbegrenzung ausgenommen.
+
+Der eBay-Gebührenrechner steht in der eBay-Navigation direkt unter Statistiken.
+Der Vinted Feed besitzt einen eigenen Abschnitt mit Feed und Favoriten. Die
+beiden bisherigen Tool-Einträge entfallen; alte URLs erhalten ihre Suchparameter
+und Fragmente beim Weiterleiten. Feed und Rechner behalten ihre bisherigen
+eigenständigen Zugriffsrechte. Der Vinted-Menüeinstieg führt Nutzer ohne
+Kontoverwaltung zum Feed, die weiterhin geschützten Kontoseiten bleiben getrennt.
+Bei abgeschalteter eBay-Integration führt deren Einstieg zum Gebührenrechner.
+Bewusst ausgeblendete Plattformen bleiben im Hauptmenü ausgeblendet.
+
+Die Migration wurde aus zwei isolierten PostgreSQL-Schemata erzeugt, nach allen
+388 Vorgängermigrationen angewendet und mit dem deklarativen Ziel abgeglichen.
+Die generierten öffentlichen TypeScript-Typen sind vor und nach der Änderung
+identisch. Die ergänzten Storage-Tests prüfen eigene und fremde Nutzer,
+anonymen Zugriff, unveränderliche Dateien und den Schutz des aktuellen Avatars.
+Alle 16 Datenbankfälle bestehen in der isolierten PostgreSQL-Instanz mit
+vereinfachtem Auth-/Storage-Unterbau; die vollständige Supabase-CI bleibt offen.
+
+Lokale Nachweise: `npm run preflight:plan` und `npm run preflight` mit gezielter
+Fortsetzung nach korrigierten Routenannahmen in zwei bestehenden Tests. Format,
+Lint, Anwendungs- und Testtypen, Migrationsstruktur, Lockfiles, Suite-Audit,
+163 Skriptverträge und 11 Orchestrierungsfälle sind erfolgreich. Die ausgewählten
+Anwendungssuiten umfassen 785 Node-, 195 DOM- und 2.620 Angular-Tests. Der zuletzt
+korrigierte eBay-Test wurde mit seiner vollständigen Datei erneut geprüft
+(26/26); bestandene Prüfungen unveränderter Teile wurden weiterverwendet.
+`npm run build` ist erfolgreich. Warnungen betreffen unveränderte Vorlagen,
+das initiale Bundlebudget und die bestehende CommonJS-Abhängigkeit pako.
+
+Sechs gezielte Chromium-Fälle mit simuliertem Backend bestehen: unabhängiges
+Scrollen einschließlich Bereichswechsel, mobile Bereichsauswahl, Profilbild
+auswählen/speichern/neuladen, mehrseitiger Druck sowie die vorhandenen
+Kontoprüfungen bei 390 und 1280 Pixeln einschließlich AXE. Der Downloadmock wurde
+an den tatsächlich verwendeten authentifizierten Storage-GET angepasst; der
+Avatarfall ist anschließend einzeln erfolgreich. Screenshots wurden visuell
+kontrolliert. PR, GitHub-Pflichtprüfungen und Veröffentlichung stehen noch aus.
+
+Die zwischenzeitlich gemergte Tarifänderung #865 wurde vor dem Abschluss aus
+`origin/master` übernommen. Nur das Änderungsprotokoll hatte einen Konflikt;
+beide Einträge sind erhalten. Der Vergleich der Änderungssätze bestätigt
+unveränderten eigenen Produktcode. Am zusammengeführten Stand sind aktualisierter
+Prüfplan, Testtypen, Formatprüfung der zusammengeführten Dateien,
+Produktionsbau und alle sechs Browserfälle erneut erfolgreich. Der lokale
+Prüfumfang bleibt bei 73 Node-, 25 DOM- und 200 Angular-Testdateien.
+
+Im ersten Lauf von PR #866 bestanden 29 der 30 ausgewählten Prüfjobs, darunter
+alle Anwendungssuiten, Quality, Produktions-PWA und die vollständige Datenbank-
+Suite mit 175 Dateien und 6.550 Tests. Die Profilbildmigration wurde angewendet;
+`profile-avatars.test.sql` ist im erfolgreichen Ergebnis enthalten.
+Der verbleibende Browserfehler war eine alte exakte Vinted-Menüliste: Die
+beauftragten Einträge „Feed“ und „Favoriten“ fehlten in der Testerwartung.
+Beide wurden ergänzt, die vollständige Reihenfolge bleibt geprüft. Der zuvor
+fehlgeschlagene Fall und alle vier durch `maxFailures` abgebrochenen Fälle
+bestehen anschließend gezielt (5/5). Produktcode und ruhender Build sind dabei
+unverändert geblieben. Format und dateibezogenes Lint sind erfolgreich; der
+abschließende CI-Lauf folgt auf den Korrekturpush.
+
 ## 2026-12-11 - Juna - Tariftexte, Credit-Header und Sniper-Vorschau präzisiert
 
 Zusätzliche Cloud-Konten werden auf allen Tarifkarten ausdrücklich mit ihrem

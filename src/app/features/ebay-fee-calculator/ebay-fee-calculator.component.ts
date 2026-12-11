@@ -15,10 +15,6 @@ import {
 import { CustomCheckboxComponent } from '../../shared/components/custom-checkbox/custom-checkbox.component';
 import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';
 import {
-  RouteTabsComponent,
-  type RouteTab,
-} from '../../shared/components/route-tabs/route-tabs.component';
-import {
   EBAY_CATEGORY_DEFINITIONS,
   EBAY_FEE_RULES_VALID_FROM,
   EBAY_SHOP_MONTHLY_NET,
@@ -41,7 +37,6 @@ import {
     CustomSelectComponent,
     CustomCheckboxComponent,
     NumberInputComponent,
-    RouteTabsComponent,
   ],
   templateUrl: './ebay-fee-calculator.component.html',
   host: { class: 'block' },
@@ -51,11 +46,6 @@ export class EbayFeeCalculatorComponent {
   readonly calculatorIcon = Calculator;
   readonly infoIcon = Info;
   readonly trendingIcon = TrendingUp;
-
-  readonly tabs: readonly RouteTab[] = [
-    { id: 'deal', label: 'Deal-Rechner', path: '/deal-calculator' },
-    { id: 'ebay', label: 'eBay-Gebühren', path: '/deal-calculator/ebay' },
-  ];
 
   readonly sellerTypeOptions: readonly SelectOption<EbaySellerType>[] = [
     { value: 'private', label: 'Privat' },
