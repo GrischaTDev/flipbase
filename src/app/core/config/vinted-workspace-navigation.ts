@@ -61,6 +61,14 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
       },
     ],
   },
+  {
+    id: 'feed',
+    label: 'Feed',
+    items: [
+      { path: '/marketplaces/vinted/feed', label: 'Feed', icon: 'bot' },
+      { path: '/marketplaces/vinted/feed/favorites', label: 'Favoriten', icon: 'bookOpen' },
+    ],
+  },
 ];
 
 export const VINTED_WORKSPACE_NAVIGATION: readonly VintedNavigationItem[] = [
@@ -75,6 +83,7 @@ export function isVintedWorkspaceRoute(url: string): boolean {
 
 export function isVintedNavigationActive(path: string, url: string): boolean {
   const currentPath = url.split(/[?#]/)[0];
+  if (path === '/marketplaces/vinted/feed') return currentPath === path;
   if (
     path === '/marketplaces/vinted/listings' &&
     currentPath === '/marketplaces/vinted/listings/new'

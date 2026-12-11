@@ -823,9 +823,9 @@ describe('Persönliche eBay-Oberfläche', () => {
       connection,
     });
     const fixture = await render();
-    const editorRoute = MARKETPLACES_ROUTES.find((route) => route.path === 'ebay')?.children?.find(
-      (route) => route.path?.endsWith(':listingId/edit'),
-    );
+    const editorRoute = MARKETPLACES_ROUTES.find(
+      (route) => route.path === 'ebay' && route.loadComponent,
+    )?.children?.find((route) => route.path?.endsWith(':listingId/edit'));
     if (!editorRoute) throw new Error('Missing eBay editor route');
     const router = TestBed.inject(Router);
     router.resetConfig([
