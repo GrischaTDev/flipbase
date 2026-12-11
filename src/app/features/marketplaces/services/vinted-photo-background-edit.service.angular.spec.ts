@@ -109,6 +109,20 @@ describe('VintedPhotoBackgroundEditService', () => {
     );
   });
 
+  it('ordnet ein technisches Hintergrundlimit nicht den KI-Credits oder OpenAI zu', async () => {
+    invoke.mockResolvedValueOnce({
+      data: null,
+      error: { context: Response.json({ error: 'mask_limit' }, { status: 429 }) },
+    });
+
+    const edit = service.generateAutomatically(workspaceId, original, background);
+    await expect(edit).rejects.toBeInstanceOf(RelistPhotoSeriesUnavailableError);
+    await expect(edit).rejects.toThrow(
+      'Für diesen Arbeitsbereich ist das technische Limit für KI-Hintergründe erreicht. Deine Credits sind davon unabhängig. Versuche es später erneut.',
+    );
+    expect(invoke).toHaveBeenCalledOnce();
+  });
+
   it('holt nach lokal abgewiesener Zuordnung eine neue Variante, ohne den Cache regulärer Aufrufe zu ändern', async () => {
     invoke.mockResolvedValue(providerResponse('png'));
     vi.mocked(composeAutomaticRelistPhoto).mockRejectedValueOnce(

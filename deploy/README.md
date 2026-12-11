@@ -341,30 +341,29 @@ Ein späterer Bereinigungsschritt muss Aliasse aus Docker Hub/ECR, aktuelle
 Compose-Konfigurationen und alle Container gemeinsam berücksichtigen. Docker-
 Volumen, Datenbankdateien und Browserprofile sind keine pauschalen Löschkandidaten.
 
-| Datei                           | Ort auf dem Server                                   |
-| ------------------------------- | ---------------------------------------------------- |
-| `Caddyfile`                     | `/opt/supabase/volumes/proxy/caddy/Caddyfile`        |
-| `docker-compose.localports.yml` | `/opt/supabase/`                                     |
-| `docker-compose.landing.yml`    | `/opt/supabase/`                                     |
-| `docker-compose.app.yml`        | `/opt/flipbase/docker-compose.yml`                   |
-| `docker-compose.sniper.yml`     | `/opt/flipbase-sniper/docker-compose.sniper.yml`     |
-| `backup.sh`                     | `/opt/flipbase/backup.sh`                            |
-| `deploy.sh`                     | `/opt/flipbase/deploy.sh` (ausführbar)               |
-| `cleanup-server-storage.py`     | `/opt/flipbase/cleanup-server-storage.py` (`0700`)   |
-| `cron-server-storage`           | `/etc/cron.d/flipbase-server-storage` (`0644`)       |
-| `docker-daemon.json`            | `/etc/docker/daemon.json`                            |
-| `journald-flipbase.conf`        | `/etc/systemd/journald.conf.d/99-flipbase-size.conf` |
-| `logrotate-flipbase`            | `/etc/logrotate.d/flipbase`                          |
-| `cron-aufraeumen-n8n-server`    | `/etc/cron.d/…` auf dem **zweiten** Server           |
-| `docker-compose.authelia.yml`   | `/opt/supabase/`                                     |
-| `authelia/configuration.yml`    | `/opt/authelia/config/configuration.yml`             |
-| `authelia/passwort-setzen.sh`   | `/opt/authelia/passwort-setzen.sh`                   |
-| `authelia/users.example.yml`    | Vorlage für `/opt/authelia/config/users.yml`         |
-| `landing/index.html`            | `/opt/flipbase-landing/index.html`                   |
+| Datei                               | Ort auf dem Server                                   |
+| ----------------------------------- | ---------------------------------------------------- |
+| `Caddyfile`                         | `/opt/supabase/volumes/proxy/caddy/Caddyfile`        |
+| `docker-compose.localports.yml`     | `/opt/supabase/`                                     |
+| `docker-compose.landing.yml`        | `/opt/supabase/`                                     |
+| `docker-compose.app.yml`            | `/opt/flipbase/docker-compose.yml`                   |
+| `docker-compose.sniper.yml`         | `/opt/flipbase-sniper/docker-compose.sniper.yml`     |
+| `backup.sh`                         | `/opt/flipbase/backup.sh`                            |
+| `deploy.sh`                         | `/opt/flipbase/deploy.sh` (ausführbar)               |
+| `cleanup-server-storage.py`         | `/opt/flipbase/cleanup-server-storage.py` (`0700`)   |
+| `cron-server-storage`               | `/etc/cron.d/flipbase-server-storage` (`0644`)       |
+| `docker-daemon.json`                | `/etc/docker/daemon.json`                            |
+| `journald-flipbase.conf`            | `/etc/systemd/journald.conf.d/99-flipbase-size.conf` |
+| `logrotate-flipbase`                | `/etc/logrotate.d/flipbase`                          |
+| `cron-aufraeumen-n8n-server`        | `/etc/cron.d/…` auf dem **zweiten** Server           |
+| `docker-compose.without-studio.yml` | `/opt/supabase/`                                     |
+| `landing/index.html`                | `/opt/flipbase-landing/index.html`                   |
 
-Die beiden Zusatzdateien unter `/opt/supabase` sind in `COMPOSE_FILE` in der
+Die Zusatzdateien unter `/opt/supabase` sind in `COMPOSE_FILE` in der
 `.env` eingetragen. Reihenfolge beachten: `docker-compose.caddy.yml` muss vor
 `docker-compose.landing.yml` stehen, und beide nach `docker-compose.yml`.
+`docker-compose.without-studio.yml` steht ganz am Ende, weil sie die
+Abhängigkeiten aus `docker-compose.caddy.yml` ersetzt.
 
 **Die Landingpage hängt am Caddyfile.** Sie ist eine Caddy-Vorlage und wertet
 im Kopfbereich eine Cookie-Bedingung aus. Ohne einen `flipbase.de`-Block mit
@@ -446,8 +445,9 @@ zusammengehören:
    antworten. Damit ist die Funktion erreichbar, ohne einen kostenpflichtigen
    Auftrag anzulegen. Der Relist-Editor fordert für ein unmarkiertes Foto zuerst
    den transparenten Freisteller über `extract-foreground` und dann die Szene über
-   `generate-background` an. Jeder neue OpenAI-Aufruf zählt für das bestehende
-   Arbeitsbereichskontingent. Der Freisteller kann für denselben Bildeingang bei
+   `generate-background` an. Neue OpenAI-Aufträge nutzen die vorhandene
+   Credit-Prüfung, ohne zusätzliches Stunden- oder Tageskontingent. Der
+   Freisteller kann für denselben Bildeingang bei
    einem anderen Hintergrund aus dem privaten Cache wiederverwendet werden.
    Manuelle Markierungen verwenden weiterhin `replace-background`.
    Der Browser lädt OpenCV bei Bedarf aus `/photo-processing/` der eigenen App.
@@ -461,11 +461,11 @@ zusammengehören:
    Kong-Konfiguration den `read_timeout` des Dienstes `functions-v1` prüfen.
    Die aktuelle Supabase-Vorlage verwendet 160 Sekunden.
 
-   Die separate Funktion „Untergrund beruhigen“ nutzt `FAL_KEY` (`fal-ai/birefnet`) oder
-   `REPLICATE_API_TOKEN` in `/opt/supabase/.env`. Die Datei
-   `deploy/docker-compose.vinted-photo-mask.yml` reicht diese Variante in
-   `COMPOSE_FILE` an den Funktionsdienst durch. Masken und generierte
-   Hintergrundvorschauen liegen im privaten Bucket `marketplace-listing-masks`.
+   Die frühere Funktion „Untergrund glätten“ nimmt keine neuen Aufträge mehr an.
+   Bereits gespeicherte Masken und generierte Hintergrundvorschauen bleiben im
+   privaten Bucket `marketplace-listing-masks`. Der Bilddienst benötigt für
+   neue, creditbasierte Hintergründe nur die OpenAI-Anbindung, nicht FAL
+   oder Replicate.
 
    **Mehrfoto-Suche:** Die App-Version ab 25.09.2026 sendet zusätzlich zur alten
    `imageDataUrl` eine Liste `additionalImageDataUrls`. Die alte Serverfunktion verwendet
@@ -587,18 +587,19 @@ deshalb in separate Dateien:
   Datei wäre Postgres aus dem Internet erreichbar.
 - **`docker-compose.landing.yml`** hängt das Verzeichnis der Landingpage
   schreibgeschützt in den Caddy-Container.
-- **`docker-compose.authelia.yml`** ergänzt Authelia, das die
-  Studio-Oberfläche absichert.
+- **`docker-compose.without-studio.yml`** hält Supabase Studio und
+  postgres-meta aus. Beide gehören nur zur grafischen Verwaltungsoberfläche,
+  die Flipbase nicht nutzt. Die Datenbank wird über Migrationen und `psql`
+  verwaltet.
 
 ## Adressen
 
-| Adresse            | Was dort liegt                                    |
-| ------------------ | ------------------------------------------------- |
-| `flipbase.de`      | statische Landingpage aus `/opt/flipbase-landing` |
-| `www.flipbase.de`  | Weiterleitung auf die nackte Domain               |
-| `app.flipbase.de`  | die Angular-Anwendung im Container `flipbase-web` |
-| `api.flipbase.de`  | Supabase – API offen, Studio hinter Authelia      |
-| `auth.flipbase.de` | Anmeldeseite von Authelia                         |
+| Adresse           | Was dort liegt                                     |
+| ----------------- | -------------------------------------------------- |
+| `flipbase.de`     | statische Landingpage aus `/opt/flipbase-landing`  |
+| `www.flipbase.de` | Weiterleitung auf die nackte Domain                |
+| `app.flipbase.de` | die Angular-Anwendung im Container `flipbase-web`  |
+| `api.flipbase.de` | Supabase-API; alle anderen Pfade antworten mit 404 |
 
 ## Nach einer Änderung
 
@@ -678,64 +679,6 @@ hoert fremde Kanaele mit.
 
 Wirklich sekundengenau ginge nur mit serverseitig geprüften Sitzungen bei
 jeder Anfrage – eine andere Bauweise, nicht nachrüstbar.
-
-## Authelia
-
-Sichert Supabase Studio ab. Die API-Pfade unter `api.flipbase.de` bleiben
-unberührt – sie sind für den Browser gedacht und durch Schlüssel und RLS
-geschützt.
-
-**Was hier bewusst fehlt:** `/opt/authelia/secrets/` (drei zufällige
-Schlüssel) und die echte `users.yml` mit dem Passwort-Hash. Beides gehört
-nicht in ein Repository, auch nicht in ein privates.
-
-### Passwort setzen oder ändern
-
-```bash
-ssh root@168.119.246.33
-bash /opt/authelia/passwort-setzen.sh grischa
-```
-
-Die Eingabe ist verdeckt und landet weder in der Kommando-Historie noch in
-einer Datei – gespeichert wird nur der Argon2-Hash. Authelia liest die Datei
-im laufenden Betrieb neu ein, ein Neustart ist nicht nötig.
-
-### Weitere Person aufnehmen
-
-Einen Block nach demselben Muster in `/opt/authelia/config/users.yml`
-ergänzen, dann `passwort-setzen.sh <name>` aufrufen. So bekommt zum Beispiel
-die Steuerkanzlei einen eigenen Zugang, ohne dass ein Passwort weitergegeben
-wird.
-
-### Zweiter Faktor
-
-Nach der ersten Anmeldung unter `auth.flipbase.de` im Bereich _Settings_ eine
-Authenticator-App unter _Einmal-Passwort_ hinterlegen. Authelia versendet den
-Bestätigungscode an die E-Mail-Adresse des Benutzers in
-`/opt/authelia/config/users.yml`. _WebAuthn Zugangsdaten_ sind für Passkeys und
-Sicherheitsschlüssel, nicht für Authenticator-Apps.
-
-Der Authelia-Dienst verwendet die vorhandenen Mailbox.org-Werte aus
-`/opt/supabase/.env`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` und
-`SMTP_ADMIN_EMAIL`. Docker Compose reicht `SMTP_PASS` als Secret-Datei weiter;
-das Passwort steht weder in `configuration.yml` noch in der Container-Umgebung.
-Vor dem Neustart müssen `deploy/docker-compose.authelia.yml` und
-`deploy/authelia/configuration.yml` an die oben genannten Serverorte kopiert
-werden. Die bestehende `COMPOSE_FILE`-Liste bindet die Authelia-Zusatzdatei
-bereits ein. Danach auf dem Server:
-
-```bash
-cd /opt/supabase
-docker compose config --quiet
-docker compose up -d --force-recreate authelia
-docker compose ps authelia
-```
-
-Der SMTP-Starttest muss erfolgreich sein. Anschließend _Einmal-Passwort →
-Hinzufügen_ öffnen und prüfen, dass der neue Bestätigungscode per E-Mail
-ankommt. Einen bereits offenen Code-Dialog zuerst abbrechen und neu öffnen.
-Nach der Eingabe des E-Mail-Codes erscheint der QR-Code für die
-Authenticator-App; deren aktuellen Code zur Registrierung bestätigen.
 
 ## Sicherung
 

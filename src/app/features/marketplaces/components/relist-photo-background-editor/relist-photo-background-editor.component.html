@@ -1,4 +1,4 @@
-<section aria-labelledby="vinted-studio-background-title" class="relative min-w-0 space-y-4">
+<section aria-labelledby="vinted-studio-background-title" class="min-w-0 space-y-4">
   <div class="grid min-h-8 grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
     <h2 id="vinted-studio-background-title" class="text-sm font-semibold">KI-Hintergrund</h2>
     <p role="status" class="line-clamp-2 text-right text-xs text-fb-text-secondary">
@@ -128,7 +128,7 @@
   </div>
   @if (displayError(); as message) {
     <div
-      class="absolute inset-x-0 top-full z-10 space-y-2 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2 text-sm text-fb-critical shadow-sm"
+      class="space-y-2 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2 text-sm text-fb-critical"
     >
       <p role="alert" class="whitespace-pre-line">{{ message }}</p>
       @if (failures().length) {

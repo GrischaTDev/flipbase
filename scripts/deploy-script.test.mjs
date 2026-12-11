@@ -2090,23 +2090,22 @@ test('der Botbrowser wird privat geroutet und mit dem geprüften Release vorbere
   assert.match(deploy, /SUPABASE_ANON_KEY/u);
 });
 
-test('öffentliche Proxy-Regeln sperren beide MCP-Einstiegspunkte vor der API-Freigabe', async () => {
+test('öffentliche Proxy-Regeln geben nur die API frei und beantworten alles andere mit 404', async () => {
   const configuration = await readFile(new URL('../deploy/Caddyfile', import.meta.url), 'utf8');
   const publicMatcher = configuration.match(/^\s*@supabase_api path (.+)$/mu)?.[1].split(/\s+/u);
   assert.ok(publicMatcher, 'Die erlaubten öffentlichen API-Pfade müssen ausdrücklich sein.');
   assert.ok(
     publicMatcher.every(
-      (path) => !['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*', '/*'].includes(path),
+      (path) => !['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*', '/pg/*', '/*'].includes(path),
     ),
     'Verwaltungszugriff darf nicht von einer öffentlichen API-Freigabe erfasst werden.',
   );
-  const blockedMatcher = configuration.match(/^\s*@supabase_mcp path (.+)$/mu)?.[1].split(/\s+/u);
-  for (const path of ['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*'])
-    assert.ok(blockedMatcher?.includes(path), `MCP-Einstiegspunkt ${path} muss gesperrt sein.`);
-  assert.match(configuration, /handle @supabase_mcp\s*\{\s*respond 404\s*\}/u);
-  assert.ok(
-    configuration.indexOf('handle @supabase_mcp') < configuration.indexOf('handle @supabase_api'),
+  const apiSite = configuration.slice(
+    configuration.indexOf('{$PROXY_DOMAIN} {'),
+    configuration.indexOf('\n}\n', configuration.indexOf('{$PROXY_DOMAIN} {')),
   );
+  assert.match(apiSite, /\thandle \{\s*respond 404\s*\}/u);
+  assert.doesNotMatch(configuration, /studio:3000|authelia|forward_auth|auth\.flipbase\.de/u);
 });
 
 test('jede öffentliche TLS-Domain erhält HSTS ohne pauschale Subdomainbindung', async () => {
@@ -2114,7 +2113,7 @@ test('jede öffentliche TLS-Domain erhält HSTS ohne pauschale Subdomainbindung'
   const sites = configuration
     .split(/^(?=\S.*\{$)/mu)
     .filter((section) => /^\S.*\{$/mu.test(section));
-  assert.equal(sites.length, 5);
+  assert.equal(sites.length, 4);
   for (const site of sites) {
     assert.match(site, />Strict-Transport-Security "max-age=300"/u);
     assert.doesNotMatch(site, /Strict-Transport-Security "[^"]*(?:includeSubDomains|preload)/u);

@@ -1,5 +1,85 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Tarif-PR mit dem abgeschlossenen Serverumbau zusammenführen
+
+Nach erneuter Freigabe den aktuellen master einschließlich #859, #860, #862
+und #863 in den Tarif-PR #858 übernommen. Damit enthält das Release bereits
+Caddy und Supabase-Konfiguration ohne Studio und Authelia. Die aktuelle
+Credit-Begrenzung des Fotostudios aus #863 bleibt erhalten; sie verändert
+keine Schnittstelle des Credit-Kaufs. Nur das Änderungsprotokoll hatte einen
+Konflikt, sämtliche Einträge beider Seiten bleiben erhalten.
+
+Die vorherigen fachlichen und visuellen Nachweise gelten für unveränderte
+Tarifdateien weiter. Der Entwicklungscheck wird am zusammengeführten Stand
+wiederholt; die ausgewählten GitHub-Pflichtprüfungen müssen vor dem Merge
+bestehen. Der frühere rote Browser-Kernjob brach beim Supabase-Start ab,
+bevor Browserfälle ausgeführt wurden. Ergebnisse werden im PR festgehalten.
+
+## 2026-12-11 - Juna - Gegenangebot-Dialog vereinfacht
+
+Der Gegenangebot-Dialog zeigt nach dem freigegebenen Mockup nur noch Artikelpreis
+und Käuferangebot nebeneinander, das Feld „Dein Gegenangebot“ und die Aktionen
+„Abbrechen“ und „Senden“. Doppelte Preisregeln, Rabattberechnung und Vorschautexte
+entfallen. Ungültige Beträge erhalten erst beim Absenden einen konkreten Hinweis
+direkt am gemeinsamen Zahlenfeld. Technische Fehler bleiben davon getrennt.
+
+„Senden“ und die Eingabetaste starten den vorhandenen Versandauftrag. Die
+Preisgrenzen, Centprüfung, Kontobindung und Absicherung gegen doppelte Anfragen
+bleiben bestehen. Der vorhandene Browserfall prüft die kompakte Darstellung,
+Feldfehler, Abbrechen mit Rückfokus und den Versandstatus mit gemockten Antworten.
+
+## 2026-12-11 - Juna - KI-Fotostudio nach Credits statt Stundenlimit begrenzen
+
+Neue OpenAI-Hintergrundbearbeitungen sind nicht mehr zusätzlich auf 24
+Anfragen pro Stunde oder 48 in 24 Stunden begrenzt. Es gilt die vorhandene
+Credit-Prüfung vor dem Anbieteraufruf. Cache-Treffer, Originalfotos, Sperren
+für laufende Aufträge und Anbieterlimits bleiben unverändert.
+
+Untergrund glätten entfällt in „Optik & Zuschnitt“ und kann auch von
+älteren Clients nicht mehr neu beauftragt werden. Zuschnitt, Drehung
+und weitere Regler bleiben. Vorhandene Masken bleiben in Vorschau und
+Relist nutzbar; Originale und gespeicherte Dateien werden nicht verändert.
+
+Fehlermeldungen stehen mit Abstand unter den Aktionen innerhalb der Karte.
+Der 390-Pixel-Browsertest prüft den Warnkasten und die Wiederholung im
+Fotostudio. Die Datenbanktests decken beide früheren Grenzen, die Sperre
+für laufende Aufträge und die Wiederverwendung einer fertigen Bearbeitung ab.
+
+## 2026-12-11 - Juna - Supabase Studio und Authelia entfernt
+
+Die grafische Supabase-Verwaltung wurde nie genutzt. Die Datenbank wird über
+Migrationen und `psql` gepflegt, eine eigene Nutzerverwaltung entsteht später
+im Admin-Bereich. Deshalb entfallen Studio, postgres-meta und Authelia samt
+`auth.flipbase.de`. Unter `api.flipbase.de` antworten alle Pfade außerhalb der
+API jetzt mit 404. `deploy/docker-compose.without-studio.yml` hält Studio und
+postgres-meta auf dem Server aus und ersetzt die Abhängigkeiten von API-Gateway
+und Caddy auf Studio. Lokal ist Studio in `supabase/config.toml` abgeschaltet;
+`supabase gen types` startet postgres-meta weiterhin nur kurz für die Typen.
+Die Studio-Variablen in der Server-`.env` und die Studio-Routen im Envoy des
+offiziellen Pakets bleiben unverändert: Ohne die Variablen warnt Compose bei
+jedem Lauf, und Envoy ist nur intern erreichbar.
+
+Gemessen am 11.12.2026: Die drei Container belegten zusammen etwa 205 MB RAM,
+ihre Abbilder etwa 2,3 GB Platz. Geprüft wurde die neue Compose-Zusammenstellung
+auf dem Server mit `docker compose config`; dabei fallen genau Studio, Meta und
+Authelia weg. Das Entfernen der Container und Abbilder auf dem Server folgt
+nach dem Merge.
+
+## 2026-12-11 - Juna - Sperrfilter auf dem Handy neben der Ansicht
+
+Der Knopf „Gesperrte“ steht unter 768 px rechts neben Raster- und
+Listenansicht statt als dritte Spalte in der Filterreihe. Dort wurde die Anzahl
+bei 320 und 390 px abgeschnitten, und der Knopf überschrieb die gemeinsame
+Button-Komponente per Nachfahrenselektor (Verstoß gegen die Shared-UI-Prüfung,
+der jeden PR mit Workflowprüfung blockierte). Konto und Zeitraum teilen sich auf
+dem Handy jetzt die Filterreihe. Ab 768 px bleibt die Anordnung unverändert.
+Der Knopf ist einmal als Vorlage definiert und wird je nach Breite eingeblendet.
+
+Geprüft: Shared-UI-Prüfung ohne Befund. Der erweiterte Browsertest
+„Kleiderschrank-Kontofilter“ prüft bei 320, 390 und 700 px die Position neben
+der Ansicht, das sichtbare Icon und ungekürzten Text samt Anzahl, außerdem den
+unveränderten Desktop. Lokal gegen eine frische Supabase mit allen Migrationen.
+
 ## 2026-12-11 - Juna - Neue Tarifbereiche an die freigegebenen Kartenköpfe angleichen
 
 Nach der Freigabe zur Veröffentlichung den aktuellen master einschließlich PR

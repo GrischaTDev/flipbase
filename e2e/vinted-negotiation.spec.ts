@@ -357,28 +357,55 @@ for (const width of [1440, 390]) {
       });
       await actions.getByRole('button', { name: 'Gegenangebot', exact: true }).click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByLabel('Dein Gegenpreis').fill('20');
-      await expect(dialog.locator('[data-counter-preview]')).toContainText('gültigen Gegenpreis');
-      await dialog.getByRole('button', { name: 'Gegenangebot vormerken' }).click();
-      await expect(dialog.getByRole('alert')).toContainText('centgenauen');
+      const price = dialog.getByLabel('Dein Gegenangebot', { exact: true });
+      await expect(
+        dialog.getByRole('heading', { name: 'Gegenangebot', exact: true }),
+      ).toBeVisible();
+      await expect(dialog.getByText('Artikelpreis', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('Käuferangebot', { exact: true })).toBeVisible();
+      await expect(dialog.getByRole('definition').filter({ hasText: /50,00\s*€/ })).toBeVisible();
+      await expect(dialog.getByRole('definition').filter({ hasText: /20,00\s*€/ })).toBeVisible();
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await price.fill('20');
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Senden', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toHaveText(/Gib mehr als 20,00\s*€ ein\./);
+      await expect(price).toHaveAttribute('aria-invalid', 'true');
+      await expect(price).toHaveAttribute('aria-describedby', 'counter-price-error');
       expect(mocked.enqueues).toHaveLength(0);
-      await dialog.getByLabel('Dein Gegenpreis').fill('35');
-      await expect(dialog).toContainText('Artikelpreis: 50,00');
-      await expect(dialog).toContainText('Käuferangebot: 20,00');
-      await expect(dialog).toContainText('mindestens 25,00');
-      await expect(dialog.locator('[data-counter-preview]')).toContainText(
-        'Dein Gegenangebot: 35,00',
-      );
-      await expect(dialog.locator('[data-counter-preview]')).toContainText(
-        'Nachlass zum Artikelpreis: 15,00',
-      );
+      await price.fill('35');
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await expect(price).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(dialog).not.toContainText(/Zulässig|Nachlass|Vorschau|vormerken/);
+      expect(
+        await dialog
+          .locator('[data-modal-surface]')
+          .evaluate((element) => element.scrollWidth > element.clientWidth + 1),
+      ).toBe(false);
+      const articleLabel = await dialog.getByText('Artikelpreis', { exact: true }).boundingBox();
+      const buyerLabel = await dialog.getByText('Käuferangebot', { exact: true }).boundingBox();
+      expect(articleLabel).not.toBeNull();
+      expect(buyerLabel).not.toBeNull();
+      expect(Math.abs(articleLabel!.y - buyerLabel!.y)).toBeLessThan(1);
+      expect(buyerLabel!.x).toBeGreaterThan(articleLabel!.x + articleLabel!.width);
       expect(mocked.enqueues).toHaveLength(0);
       await accessibility(page, '[role="dialog"]');
       await page.screenshot({
-        path: `.superpowers/sdd/2026-10-09-vinted-negotiation/task-3-counter-preview-${width}-${theme}.png`,
+        path: `.superpowers/sdd/2026-10-09-vinted-negotiation/task-3-counter-dialog-${width}-${theme}.png`,
         fullPage: true,
       });
-      await dialog.getByRole('button', { name: 'Gegenangebot vormerken' }).click();
+      await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(
+        actions.getByRole('button', { name: 'Gegenangebot', exact: true }),
+      ).toBeFocused();
+      expect(mocked.enqueues).toHaveLength(0);
+      await actions.getByRole('button', { name: 'Gegenangebot', exact: true }).click();
+      await expect(price).toHaveValue('');
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await price.fill('35');
+      await price.press('Enter');
+      await expect(dialog).toHaveCount(0);
       await expect(page.locator('[data-offer-action-tile]')).toContainText(
         'Gegenangebot wird gesendet',
       );
