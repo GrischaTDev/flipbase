@@ -30,7 +30,6 @@
           [image]="selectedPhoto()"
           [selectedIndex]="selectedPhotoIndex()"
           [options]="photoOptions()"
-          [backgroundMasks]="loadedBackgroundMasks()"
           [temporaryPreview]="temporaryPreview()"
           [temporaryPreviewLabel]="
             activeTab() === 'tryon' ? 'Vorschau des erzeugten KI-Tragebilds' : null
@@ -41,7 +40,7 @@
           </div>
         </app-vinted-listing-photo-preview>
       }
-      @if (cropError() || (activeTab() === 'adjust' && backgroundCalmError()); as error) {
+      @if (cropError(); as error) {
         <p
           role="alert"
           class="absolute inset-x-4 top-18 z-10 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-3 text-sm text-fb-critical"
@@ -225,80 +224,6 @@
               }
             </div>
           </div>
-          <details class="border-t border-fb-line pt-4">
-            <summary
-              class="cursor-pointer rounded text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
-            >
-              Untergrund glätten
-            </summary>
-            <div class="mt-3 space-y-3">
-              @if (activePhotoBackgroundCalm(); as activeCalm) {
-                <div
-                  class="flex min-h-7 items-center gap-3"
-                  (wheel)="backgroundCalmWheel.emit($event)"
-                >
-                  <label
-                    for="vinted-studio-slider-backgroundCalm"
-                    class="w-28 shrink-0 text-[13px] font-medium text-fb-text-secondary"
-                  >
-                    Stärke
-                  </label>
-                  <input
-                    id="vinted-studio-slider-backgroundCalm"
-                    type="range"
-                    min="1"
-                    max="100"
-                    step="1"
-                    [value]="activeCalm.strength"
-                    [attr.aria-valuetext]="activeCalm.strength + ' % geglättet'"
-                    [disabled]="
-                      busy() || backgroundBusy() || calmingBackground() || !canAdjustSelectedPhoto()
-                    "
-                    (input)="backgroundCalmSliderChange.emit($any($event.target).value)"
-                    (dblclick)="backgroundCalmSliderReset.emit()"
-                    class="h-5 min-w-0 flex-1 cursor-pointer accent-fb-primary disabled:cursor-not-allowed disabled:opacity-40"
-                  />
-                  <span
-                    class="w-12 shrink-0 text-right text-xs tabular-nums text-fb-text-secondary"
-                  >
-                    {{ activeCalm.strength }} %
-                  </span>
-                </div>
-              }
-              <div class="flex flex-wrap items-center gap-2">
-                @if (!activePhotoBackgroundCalm()) {
-                  <app-button
-                    size="slim"
-                    variant="secondary"
-                    [loading]="calmingBackground()"
-                    [disabled]="
-                      busy() || backgroundBusy() || !canAdjustSelectedPhoto() || calmingBackground()
-                    "
-                    (clicked)="backgroundCalmRequested.emit(false)"
-                    >Glätten (KI)</app-button
-                  >
-                } @else {
-                  <app-button
-                    size="slim"
-                    variant="secondary"
-                    [disabled]="busy() || backgroundBusy() || calmingBackground()"
-                    (clicked)="backgroundCalmRemoved.emit()"
-                    >Untergrund zurücksetzen</app-button
-                  >
-                }
-                @if (images().length > 1 && hasUnmaskedPhotos()) {
-                  <app-button
-                    size="slim"
-                    variant="secondary"
-                    [loading]="calmingBackground()"
-                    [disabled]="busy() || backgroundBusy() || calmingBackground()"
-                    (clicked)="backgroundCalmRequested.emit(true)"
-                    >Alle Fotos glätten</app-button
-                  >
-                }
-              </div>
-            </div>
-          </details>
         </div>
       } @else {
         <div

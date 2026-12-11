@@ -3433,6 +3433,7 @@ for (const [width, theme] of [
         await editor.getByRole('button', { name: 'Vorschau', exact: true }).click();
         await expect(opticsPreview).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
         await editor.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
+        await expect(editor.getByText('Untergrund glätten', { exact: true })).toHaveCount(0);
         await editor.getByRole('button', { name: 'Zuschneiden', exact: true }).click();
         const crop = editor.getByRole('region', { name: 'Foto zuschneiden', exact: true });
         await expect(crop).toBeVisible();
@@ -4038,7 +4039,19 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   const retry = backgroundEditor.getByRole('button', { name: 'Foto 2 wiederholen', exact: true });
   await expect(retry).toBeEnabled();
   await expect(actionsGroup).toHaveAccessibleDescription('Bis zu 20 Credits · 1 Foto');
-  await expect(backgroundEditor.getByRole('alert')).toContainText('Foto 2');
+  const warning = backgroundEditor.getByRole('alert');
+  await expect(warning).toContainText('Foto 2');
+  const warningLayout = await warning.evaluate((element) => {
+    const box = element.parentElement!.getBoundingClientRect();
+    const card = element.closest('section')!;
+    const actions = card.querySelector('[aria-label="Hintergrundaktionen"]')!;
+    return {
+      gap: box.top - actions.getBoundingClientRect().bottom,
+      bottomSpace: card.getBoundingClientRect().bottom - box.bottom,
+    };
+  });
+  expect(warningLayout.gap, 'Abstand zwischen Aktionen und Warnung').toBeGreaterThanOrEqual(8);
+  expect(warningLayout.bottomSpace, 'Warnung vollständig im Abschnitt').toBeGreaterThanOrEqual(0);
   const apply = backgroundEditor.getByRole('button', {
     name: 'Hintergrund übernehmen',
     exact: true,

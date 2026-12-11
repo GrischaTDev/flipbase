@@ -37,10 +37,6 @@ import { VintedRelistingSubmissionService } from '../../services/vinted-relistin
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import {
-  VintedPhotoBackgroundMaskService,
-  type ForegroundPhotoMask,
-} from '../../services/vinted-photo-background-mask.service';
-import {
   emptyVintedListingPhotoAdjustment,
   emptyVintedListingPhotoOptions,
   isNeutralVintedListingPhotoAdjustment,
@@ -435,9 +431,6 @@ export class VintedListingEditorComponent {
   readonly photoBackgroundCalm = signal<Readonly<Record<string, VintedListingPhotoBackgroundCalm>>>(
     {},
   );
-  readonly loadedBackgroundMasks = signal<Readonly<Record<string, ForegroundPhotoMask>>>({});
-  readonly calmingBackground = signal(false);
-  readonly backgroundCalmError = signal<string | null>(null);
   readonly photoBackgroundReplacements = signal<Readonly<Record<string, string>>>({});
   private readonly backgroundSourceDigests = new Map<string, string>();
   private photoStudioOriginals = new WeakMap<ListingImageDraft, Blob>();
@@ -484,12 +477,6 @@ export class VintedListingEditorComponent {
     return list[idx] ?? null;
   });
 
-  readonly activePhotoBackgroundCalm = computed<VintedListingPhotoBackgroundCalm | null>(() => {
-    const current = this.selectedPhoto();
-    if (!current) return null;
-    return this.photoBackgroundCalm()[current.key] ?? null;
-  });
-
   readonly backgroundSeriesPhotos = computed(() =>
     this.images().filter((photo) => !isVintedTryonFileName(photo.fileName)),
   );
@@ -504,13 +491,6 @@ export class VintedListingEditorComponent {
   });
   readonly prepareStudioBackground = (targetKeys: readonly string[] | null) =>
     this.openBackgroundEditor(targetKeys);
-
-  readonly hasUnmaskedRelistPhotos = computed<boolean>(() => {
-    const list = this.backgroundSeriesPhotos();
-    const calm = this.photoBackgroundCalm();
-    const replacements = this.photoBackgroundReplacements();
-    return list.length > 1 && list.some((item) => !calm[item.key] && !replacements[item.key]);
-  });
 
   readonly activePhotoAdjustment = computed<VintedListingPhotoAdjustment>(() => {
     if (this.photoEditTarget() === 'current') {
@@ -700,7 +680,6 @@ export class VintedListingEditorComponent {
       !photo ||
       this.saving() ||
       this.preparingPhotos() ||
-      this.calmingBackground() ||
       this.loadingBackgroundPhoto() ||
       this.savingBackgroundPhoto()
     )
@@ -903,113 +882,6 @@ export class VintedListingEditorComponent {
     return (accumulated < 0 ? 1 : -1) * (event.shiftKey ? 5 : 1);
   }
 
-  async calmSelectedPhotoBackground(applyAll = false): Promise<void> {
-    const workspaceId = this.workspaceId();
-    if (!workspaceId || this.calmingBackground() || this.saving() || this.preparingPhotos()) return;
-    const selected = this.selectedPhoto();
-    const replacements = this.photoBackgroundReplacements();
-    const calm = this.photoBackgroundCalm();
-    const candidates = applyAll ? this.backgroundSeriesPhotos() : selected ? [selected] : [];
-    const targets = candidates.filter(
-      (photo) => !replacements[photo.key] && (!applyAll || !calm[photo.key]),
-    );
-    if (!targets.length) return;
-    const expectedContext = this.loadedContext;
-    const defaultStrength = this.activePhotoBackgroundCalm()?.strength ?? 70;
-    this.calmingBackground.set(true);
-    this.backgroundCalmError.set(null);
-    let updated = false;
-    try {
-      for (const target of targets) {
-        const result = await this.backgroundMaskApi.createMask(
-          workspaceId,
-          target,
-          this.photoScope(),
-        );
-        if (this.loadedContext !== expectedContext) return;
-        this.loadedBackgroundMasks.update((map) => ({ ...map, [result.maskId]: result.mask }));
-        this.photoBackgroundCalm.update((map) => ({
-          ...map,
-          [target.key]: {
-            maskId: result.maskId,
-            strength: map[target.key]?.strength ?? defaultStrength,
-          },
-        }));
-        updated = true;
-      }
-      if (updated) this.markChanged();
-    } catch (error) {
-      if (this.loadedContext === expectedContext) {
-        this.backgroundCalmError.set(
-          error instanceof Error
-            ? error.message
-            : 'Der Untergrund konnte gerade nicht beruhigt werden.',
-        );
-      }
-    } finally {
-      if (this.loadedContext === expectedContext) {
-        this.calmingBackground.set(false);
-      }
-    }
-  }
-
-  onBackgroundCalmSlider(rawValue: string): void {
-    const parsed = Number(rawValue);
-    if (!Number.isFinite(parsed)) return;
-    this.setActiveBackgroundCalmStrength(Math.min(100, Math.max(1, Math.round(parsed))));
-  }
-
-  onBackgroundCalmWheel(event: WheelEvent): void {
-    const current = this.activePhotoBackgroundCalm();
-    if (!current || !this.canAdjustSelectedPhoto()) return;
-    const step = this.stepFromWheel('backgroundCalm', event);
-    if (step === null) return;
-    this.setActiveBackgroundCalmStrength(Math.min(100, Math.max(1, current.strength + step)));
-  }
-
-  resetBackgroundCalmSlider(): void {
-    if (this.saving() || this.preparingPhotos()) return;
-    this.setActiveBackgroundCalmStrength(70);
-  }
-
-  removeBackgroundCalm(): void {
-    if (this.saving() || this.preparingPhotos()) return;
-    if (this.photoEditTarget() === 'all') {
-      if (!Object.keys(this.photoBackgroundCalm()).length) return;
-      this.photoBackgroundCalm.set({});
-      this.backgroundCalmError.set(null);
-      this.markChanged();
-      return;
-    }
-    const current = this.selectedPhoto();
-    if (!current || !this.photoBackgroundCalm()[current.key]) return;
-    this.photoBackgroundCalm.update((map) => {
-      const copy = { ...map };
-      delete copy[current.key];
-      return copy;
-    });
-    this.backgroundCalmError.set(null);
-    this.markChanged();
-  }
-
-  private setActiveBackgroundCalmStrength(strength: number): void {
-    const current = this.selectedPhoto();
-    if (!current || !this.canAdjustSelectedPhoto()) return;
-    const replacements = this.photoBackgroundReplacements();
-    this.photoBackgroundCalm.update((map) => {
-      if (this.photoEditTarget() === 'all') {
-        const copy = { ...map };
-        for (const [key, entry] of Object.entries(copy)) {
-          if (!replacements[key]) copy[key] = { ...entry, strength };
-        }
-        return copy;
-      }
-      const existing = map[current.key];
-      return existing ? { ...map, [current.key]: { ...existing, strength } } : map;
-    });
-    this.markChanged();
-  }
-
   resetSinglePhotoSlider(key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>): void {
     if (this.saving() || this.preparingPhotos()) return;
     this.updatePhotoAdjustment({ [key]: 0 });
@@ -1174,11 +1046,6 @@ export class VintedListingEditorComponent {
     this.photoBackgroundReplacements.set({});
     this.backgroundSourceDigests.clear();
     this.photoBackgroundCalm.set({});
-    this.loadedBackgroundMasks.set({});
-    this.calmingBackground.set(false);
-    this.backgroundCalmError.set(null);
-    this.photoBackgroundCalm.set({});
-    this.backgroundCalmError.set(null);
     this.images.update((list) =>
       list.map((item) => (item.crop ? { ...item, crop: undefined } : item)),
     );
@@ -1199,7 +1066,6 @@ export class VintedListingEditorComponent {
   private readonly imageApi = inject(VintedListingImageService);
   private readonly originals = inject(VintedListingOriginalPhotoService);
   private readonly liveCategoryApi = inject(VintedListingCategoryService);
-  private readonly backgroundMaskApi = inject(VintedPhotoBackgroundMaskService);
   private readonly categoryFields = inject(VintedCategoryFieldStore);
   protected readonly colorSwatches = this.categoryFields.colorSwatches;
   private readonly dialog = inject(ConfirmDialogService);
@@ -2488,7 +2354,6 @@ export class VintedListingEditorComponent {
       this.perPhotoAdjustments.update(remapByPhotoKey);
       this.photoBackgroundCalm.update(remapByPhotoKey);
       this.photoBackgroundReplacements.update(remapByPhotoKey);
-      this.backgroundCalmError.set(null);
       this.closePublication();
       this.favoriteDiscountOverride.set(this.favoriteDiscountForSave());
       this.draft.set(null);
@@ -2705,9 +2570,6 @@ export class VintedListingEditorComponent {
     this.savingBackgroundPhoto.set(false);
     this.backgroundPhotoError.set(null);
     this.backgroundPhotoStatus.set('');
-    this.loadedBackgroundMasks.set({});
-    this.calmingBackground.set(false);
-    this.backgroundCalmError.set(null);
     this.selectedPhotoIndex.set(0);
     this.photoEditTarget.set('all');
     this.croppingPhotoKey.set(null);

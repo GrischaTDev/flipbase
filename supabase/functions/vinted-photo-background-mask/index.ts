@@ -23,15 +23,7 @@ import {
   parseTryonEditInput,
   type TryonEditInput,
 } from './tryon-edit.ts';
-import {
-  encodeBase64,
-  generateForegroundMask,
-  hasPngSignature,
-  parseImageDataUri,
-  resolvePhotoMaskProvider,
-  type PhotoMaskProviderConfig,
-  type PhotoMaskProviderName,
-} from './provider.ts';
+import { encodeBase64 } from './provider.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const origins = new Set(
@@ -53,7 +45,6 @@ type MaskReservation = {
 export interface MaskDependencies {
   authenticate(token: string): Promise<string | null>;
   authorize(token: string, workspaceId: string): Promise<boolean>;
-  provider(): PhotoMaskProviderConfig | null;
   openAiKey(): string;
   /** Betreiberfassungen der Bild-Prompts; fehlt die Abfrage, gelten die Standardtexte. */
   loadPrompts?(): Promise<AiSystemPromptTexts>;
@@ -61,13 +52,12 @@ export interface MaskDependencies {
     userId: string,
     workspaceId: string,
     hash: string,
-    provider: PhotoMaskProviderName | 'openai',
+    provider: 'openai',
     model: string,
   ): Promise<MaskReservation>;
   save(id: string, values: Record<string, unknown>): Promise<void>;
   uploadMask(storagePath: string, bytes: Uint8Array): Promise<void>;
   downloadStoredMask(storagePath: string): Promise<Uint8Array>;
-  generateMask(config: PhotoMaskProviderConfig, imageDataUrl: string): Promise<Uint8Array>;
   editBackground(
     apiKey: string,
     input: BackgroundEditInput,
@@ -163,6 +153,9 @@ export function createMaskHandler(deps: MaskDependencies) {
       return respond({ error: 'authorization_unavailable' }, 503);
     }
 
+    // Alte App-Versionen senden für „Untergrund glätten“ keinen action-Wert.
+    if (action === undefined) return respond({ error: 'background_calm_retired' }, 410);
+
     const runId = body?.['runId'];
     if (runId !== undefined && (typeof runId !== 'string' || !UUID.test(runId)))
       return respond({ error: 'invalid_input' }, 400);
@@ -223,43 +216,39 @@ export function createMaskHandler(deps: MaskDependencies) {
       }
     }
     let inputHash: string;
-    let backgroundEdit: BackgroundEditInput | null = null;
+    let backgroundEdit: BackgroundEditInput;
     try {
-      if (action === 'replace-background') {
-        backgroundEdit = parseBackgroundEditInput(
-          imageDataUrl,
-          body?.['editMaskDataUrl'],
-          body?.['backgroundPrompt'],
-        );
-      } else if (action === 'extract-foreground' || action === 'generate-background') {
-        backgroundEdit = parseAutomaticEditInput(
-          action,
-          imageDataUrl,
-          body?.['size'],
-          body?.['backgroundPrompt'],
-          backgroundReferenceDataUrl,
-        );
-      }
-      if (backgroundEdit && deps.loadPrompts)
+      backgroundEdit =
+        action === 'replace-background'
+          ? parseBackgroundEditInput(
+              imageDataUrl,
+              body?.['editMaskDataUrl'],
+              body?.['backgroundPrompt'],
+            )
+          : parseAutomaticEditInput(
+              action,
+              imageDataUrl,
+              body?.['size'],
+              body?.['backgroundPrompt'],
+              backgroundReferenceDataUrl,
+            );
+      if (deps.loadPrompts)
         backgroundEdit = { ...backgroundEdit, prompts: await deps.loadPrompts() };
-      inputHash = backgroundEdit
-        ? await hashBackgroundEdit(backgroundEdit)
-        : await sha256Hex(parseImageDataUri(imageDataUrl).bytes);
+      inputHash = await hashBackgroundEdit(backgroundEdit);
       if (retryId) inputHash = await sha256Hex(new TextEncoder().encode(inputHash + retryId));
     } catch {
       return respond({ error: 'invalid_image' }, 400);
     }
 
-    const provider = backgroundEdit ? null : deps.provider();
-    const openAiKey = backgroundEdit ? deps.openAiKey() : '';
-    if (!provider && !openAiKey) return respond({ error: 'not_configured' }, 503);
+    const openAiKey = deps.openAiKey();
+    if (!openAiKey) return respond({ error: 'not_configured' }, 503);
 
-    const validOutput = (bytes: Uint8Array) =>
-      backgroundEdit ? isBackgroundEditResult(bytes, backgroundEdit) : hasPngSignature(bytes);
-    const result = (id: string, bytes: Uint8Array, cached: boolean) =>
-      backgroundEdit
-        ? { imageBase64: encodeBase64(bytes), imageMimeType: 'image/png', cached }
-        : { maskId: id, maskBase64: encodeBase64(bytes), maskMimeType: 'image/png', cached };
+    const validOutput = (bytes: Uint8Array) => isBackgroundEditResult(bytes, backgroundEdit);
+    const result = (bytes: Uint8Array, cached: boolean) => ({
+      imageBase64: encodeBase64(bytes),
+      imageMimeType: 'image/png',
+      cached,
+    });
 
     let reservation: MaskReservation;
     try {
@@ -267,8 +256,8 @@ export function createMaskHandler(deps: MaskDependencies) {
         userId,
         workspaceId,
         inputHash,
-        provider?.provider ?? 'openai',
-        provider?.model ?? OPENAI_BACKGROUND_MODEL,
+        'openai',
+        OPENAI_BACKGROUND_MODEL,
       );
     } catch {
       return respond({ error: 'reservation_unavailable' }, 503);
@@ -284,7 +273,7 @@ export function createMaskHandler(deps: MaskDependencies) {
     if (reservation.cached) {
       try {
         const storedBytes = await deps.downloadStoredMask(reservation.storagePath);
-        if (validOutput(storedBytes)) return respond(result(reservation.id, storedBytes, true));
+        if (validOutput(storedBytes)) return respond(result(storedBytes, true));
       } catch {
         return respond({ error: 'mask_storage_unavailable' }, 503);
       }
@@ -293,14 +282,12 @@ export function createMaskHandler(deps: MaskDependencies) {
 
     let resultBytes: Uint8Array;
     try {
-      resultBytes = backgroundEdit
-        ? await deps.editBackground(openAiKey, backgroundEdit, {
-            id: reservation.id,
-            runId,
-            userId,
-            workspaceId,
-          })
-        : await deps.generateMask(provider!, imageDataUrl);
+      resultBytes = await deps.editBackground(openAiKey, backgroundEdit, {
+        id: reservation.id,
+        runId,
+        userId,
+        workspaceId,
+      });
       if (!validOutput(resultBytes)) throw new Error('Ungueltiges Ergebnis-PNG.');
     } catch (error) {
       const timedOut =
@@ -339,7 +326,6 @@ export function createMaskHandler(deps: MaskDependencies) {
       await deps.save(reservation.id, {
         status: 'completed',
         byte_size: resultBytes.byteLength,
-        estimated_cost_usd: provider?.estimatedCostUsd ?? null,
         finished_at: new Date().toISOString(),
       });
     } catch {
@@ -353,7 +339,7 @@ export function createMaskHandler(deps: MaskDependencies) {
       return respond({ error: 'mask_storage_unavailable' }, 503);
     }
 
-    return respond(result(reservation.id, resultBytes, false));
+    return respond(result(resultBytes, false));
   };
 }
 
@@ -368,7 +354,6 @@ export function createProductionDependencies(): MaskDependencies {
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
   return {
-    provider: () => resolvePhotoMaskProvider(),
     openAiKey: () => Deno.env.get('OPENAI_API_KEY')?.trim() ?? '',
     loadPrompts: () => loadAiSystemPrompts(admin),
     async authenticate(token) {
@@ -418,7 +403,6 @@ export function createProductionDependencies(): MaskDependencies {
       if (error || !data) throw new Error('Mask download failed');
       return new Uint8Array(await data.arrayBuffer());
     },
-    generateMask: (config, imageDataUrl) => generateForegroundMask(config, imageDataUrl),
     async editBackground(key, input, charge) {
       await reserveListingCredits(
         admin,
