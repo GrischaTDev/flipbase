@@ -1,5 +1,18 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Gegenangebot-Dialog vereinfacht
+
+Der Gegenangebot-Dialog zeigt nach dem freigegebenen Mockup nur noch Artikelpreis
+und Käuferangebot nebeneinander, das Feld „Dein Gegenangebot“ und die Aktionen
+„Abbrechen“ und „Senden“. Doppelte Preisregeln, Rabattberechnung und Vorschautexte
+entfallen. Ungültige Beträge erhalten erst beim Absenden einen konkreten Hinweis
+direkt am gemeinsamen Zahlenfeld. Technische Fehler bleiben davon getrennt.
+
+„Senden“ und die Eingabetaste starten den vorhandenen Versandauftrag. Die
+Preisgrenzen, Centprüfung, Kontobindung und Absicherung gegen doppelte Anfragen
+bleiben bestehen. Der vorhandene Browserfall prüft die kompakte Darstellung,
+Feldfehler, Abbrechen mit Rückfokus und den Versandstatus mit gemockten Antworten.
+
 ## 2026-12-11 - Juna - Supabase Studio und Authelia entfernt
 
 Die grafische Supabase-Verwaltung wurde nie genutzt. Die Datenbank wird über
