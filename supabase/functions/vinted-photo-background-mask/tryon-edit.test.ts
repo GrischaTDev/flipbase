@@ -125,7 +125,6 @@ Deno.test(
     const deps: MaskDependencies = {
       authenticate: async () => '11111111-1111-4111-8111-111111111111',
       authorize: async () => true,
-      provider: () => null,
       openAiKey: () => 'test-key',
       reserve: async () => {
         throw new Error('should not reserve mask for tryon');
@@ -133,7 +132,6 @@ Deno.test(
       save: async () => undefined,
       uploadMask: async () => undefined,
       downloadStoredMask: async () => new Uint8Array(),
-      generateMask: async () => new Uint8Array(),
       editBackground: async () => new Uint8Array(),
       generateTryon: async (_key, input) => {
         calledWithTemplate = Boolean(input.templateImage);

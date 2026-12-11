@@ -94,10 +94,8 @@ describe('VintedPhotoStudioComponent', () => {
     const photo = createImage('photo-1');
     const fixture = TestBed.createComponent(VintedPhotoStudioComponent);
     const closed = vi.fn();
-    const calmRequested = vi.fn();
     const rotated = vi.fn();
     fixture.componentInstance.closed.subscribe(closed);
-    fixture.componentInstance.backgroundCalmRequested.subscribe(calmRequested);
     fixture.componentInstance.rotate90.subscribe(rotated);
 
     fixture.componentRef.setInput('images', [photo]);
@@ -125,6 +123,10 @@ describe('VintedPhotoStudioComponent', () => {
     fixture.detectChanges();
 
     expect(root.querySelector('#vinted-photo-studio-panel-adjust')).not.toBeNull();
+    const adjustments = root.querySelector('#vinted-photo-studio-panel-adjust')!;
+    expect(adjustments.textContent).not.toContain('Untergrund glätten');
+    expect(adjustments.textContent).not.toContain('Glätten (KI)');
+    expect(adjustments.textContent).not.toContain('Alle Fotos glätten');
     expect(root.querySelector('app-vinted-listing-photo-preview')).toBe(preview);
     const rotateButton = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
       button.textContent?.includes('90° drehen'),
@@ -132,13 +134,7 @@ describe('VintedPhotoStudioComponent', () => {
     expect(rotateButton).toBeDefined();
     rotateButton?.click();
     expect(rotated).toHaveBeenCalledTimes(1);
-    root.querySelector('summary')?.click();
-    fixture.detectChanges();
-    const calmButton = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent?.trim() === 'Glätten (KI)',
-    );
-    calmButton?.click();
-    expect(calmRequested).toHaveBeenCalledExactlyOnceWith(false);
+    expect(adjustments.textContent).toContain('Zuschneiden');
 
     root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-tryon')?.click();
     fixture.detectChanges();

@@ -25,28 +25,23 @@ grant all on mask_ctx to authenticated;
 select is((select public from storage.buckets where id='marketplace-listing-masks'),false,'Masken-Bucket ist privat');
 select is((select public from storage.buckets where id='marketplace-listing-backgrounds'),false,'Bearbeitete Ausgaben liegen privat');
 
-insert into mask_ctx values('first',public.reserve_vinted_photo_background_mask(
- '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('a',64),'fal','fal-ai/birefnet'));
-select is((select body->>'cached' from mask_ctx where kind='first'),'false','Erste Maskenanfrage reserviert Slot');
-select is(public.reserve_vinted_photo_background_mask(
- '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('a',64),'fal','fal-ai/birefnet')->>'error',
- 'mask_busy','Parallele offene Maskenberechnung desselben Nutzers wird blockiert');
-
-update public.vinted_photo_background_masks set status='completed',byte_size=512,estimated_cost_usd=0.001,finished_at=now()
- where id=(select (body->>'id')::uuid from mask_ctx where kind='first');
+with legacy as (
+  insert into public.vinted_photo_background_masks
+    (workspace_id,user_id,input_hash,provider,model,status,byte_size,estimated_cost_usd,finished_at,storage_path)
+  values ('45900000-0000-4000-8000-000000000011','45900000-0000-4000-8000-000000000001',
+    repeat('a',64),'fal','fal-ai/birefnet','completed',512,0.001,now(),
+    '45900000-0000-4000-8000-000000000011/legacy-mask.png')
+  returning id, storage_path
+)
+insert into mask_ctx select 'first',jsonb_build_object('id',id,'storagePath',storage_path) from legacy;
 insert into storage.objects(bucket_id,name,metadata)
  select 'marketplace-listing-masks',body->>'storagePath','{"mimetype":"image/png","size":512}' from mask_ctx where kind='first';
 
-select is(public.reserve_vinted_photo_background_mask(
- '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('a',64),'fal','fal-ai/birefnet')->>'cached',
- 'true','Abgeschlossene Maske wird ohne neue Kosten wiederverwendet');
-select is((select count(*) from public.vinted_photo_background_masks),1::bigint,'Cache-Treffer erzeugt keinen neuen Eintrag');
-
-select throws_ok($$select public.reserve_vinted_photo_background_mask('45900000-0000-4000-8000-000000000002','45900000-0000-4000-8000-000000000011',repeat('b',64),'fal','fal-ai/birefnet')$$,
+select throws_ok($$select public.reserve_vinted_photo_background_mask('45900000-0000-4000-8000-000000000002','45900000-0000-4000-8000-000000000011',repeat('b',64),'openai','gpt-image-2.5-sunburst')$$,
  '42501',null,'Normales Mitglied ohne Verwaltungsrecht darf keine Masken reservieren');
-select throws_ok($$select public.reserve_vinted_photo_background_mask('45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000012',repeat('b',64),'fal','fal-ai/birefnet')$$,
+select throws_ok($$select public.reserve_vinted_photo_background_mask('45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000012',repeat('b',64),'openai','gpt-image-2.5-sunburst')$$,
  '42501',null,'Fremder Workspace wird abgewiesen');
-select throws_ok($$select public.reserve_vinted_photo_background_mask('45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011','kurz','fal','fal-ai/birefnet')$$,
+select throws_ok($$select public.reserve_vinted_photo_background_mask('45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011','kurz','openai','gpt-image-2.5-sunburst')$$,
  '22023',null,'Ungueltiger Hash wird abgewiesen');
 
 set local role authenticated;
@@ -131,16 +126,13 @@ select throws_ok($$select public.marketplace_set_listing_photo_options(
   '22023',null,'Ausgabe eines fremden Workspaces darf nicht übernommen werden');
 
 reset role;
-insert into public.vinted_photo_background_masks(workspace_id,user_id,input_hash,provider,model,status)
- select '45900000-0000-4000-8000-000000000011','45900000-0000-4000-8000-000000000001',repeat('c',64),'fal','fal-ai/birefnet','failed'
- from generate_series(1,59);
-select is(public.reserve_vinted_photo_background_mask(
- '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('d',64),'fal','fal-ai/birefnet')->>'error',
- 'mask_limit','Stundenlimit greift nach 60 Maskenanfragen');
+select throws_ok($$select public.reserve_vinted_photo_background_mask(
+ '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('d',64),'fal','fal-ai/birefnet')$$,
+ '22023',null,'Alte Glättungsaufträge können auch serverseitig nicht reserviert werden');
 
 insert into mask_ctx values('edit',public.reserve_vinted_photo_background_mask(
  '45900000-0000-4000-8000-000000000001','45900000-0000-4000-8000-000000000011',repeat('a',64),'openai','gpt-image-2.5-sunburst'));
-select is((select body->>'cached' from mask_ctx where kind='edit'),'false','OpenAI nutzt eigenes Kontingent und keine gespeicherte Fal-Maske');
+select is((select body->>'cached' from mask_ctx where kind='edit'),'false','OpenAI nutzt keine gespeicherte Fal-Maske');
 
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('45900000-0000-4000-8000-000000000011','45900000-0000-4000-8000-000000000003','admin');
@@ -159,15 +151,26 @@ select is(public.reserve_vinted_photo_background_mask(
  '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000012',repeat('a',64),'openai','gpt-image-2.5-sunburst')->>'cached',
  'false','Fertige Bearbeitung bleibt innerhalb des Workspaces');
 
+insert into public.vinted_photo_background_masks(workspace_id,user_id,input_hash,provider,model,status,created_at)
+ select '45900000-0000-4000-8000-000000000011','45900000-0000-4000-8000-000000000001',repeat('c',64),'openai','gpt-image-2.5-sunburst','failed',now() - interval '2 hours'
+ from generate_series(1,48);
+insert into mask_ctx values('after-daily-limit',public.reserve_vinted_photo_background_mask(
+ '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000011',repeat('d',64),'openai','gpt-image-2.5-sunburst'));
+select is((select body->>'cached' from mask_ctx where kind='after-daily-limit'),
+ 'false','48 ältere OpenAI-Anfragen blockieren keinen neuen creditbasierten Auftrag');
+update public.vinted_photo_background_masks set status='completed',finished_at=now()
+ where id=(select (body->>'id')::uuid from mask_ctx where kind='after-daily-limit');
+delete from public.vinted_photo_background_masks
+ where workspace_id='45900000-0000-4000-8000-000000000011' and provider='openai' and status='failed';
 insert into public.vinted_photo_background_masks(workspace_id,user_id,input_hash,provider,model,status)
  select '45900000-0000-4000-8000-000000000011','45900000-0000-4000-8000-000000000001',repeat('c',64),'openai','gpt-image-2.5-sunburst','failed'
- from generate_series(1,23);
+ from generate_series(1,24);
 select is(public.reserve_vinted_photo_background_mask(
- '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000011',repeat('d',64),'openai','gpt-image-2.5-sunburst')->>'error',
- 'mask_limit','OpenAI-Stundenlimit gilt über alle Admins des Workspaces');
+ '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000011',repeat('e',64),'openai','gpt-image-2.5-sunburst')->>'cached',
+ 'false','Auch 24 kurz zuvor gestellte Anfragen blockieren keinen neuen creditbasierten Auftrag');
 select is(public.reserve_vinted_photo_background_mask(
  '45900000-0000-4000-8000-000000000003','45900000-0000-4000-8000-000000000011',repeat('a',64),'openai','gpt-image-2.5-sunburst')->>'cached',
- 'true','Cache-Treffer benötigen auch bei erreichtem Kontingent keinen neuen Auftrag');
+ 'true','Fertige Bearbeitung wird auch während eines anderen aktiven Auftrags wiederverwendet');
 
 select * from finish();
 rollback;

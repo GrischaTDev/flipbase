@@ -277,10 +277,6 @@ function setup(
       {
         provide: VintedPhotoBackgroundMaskService,
         useValue: {
-          createMask: vi.fn().mockResolvedValue({
-            maskId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-            mask: { base64: btoa('mask-png'), mimeType: 'image/png' },
-          }),
           loadStoredMask: vi.fn().mockResolvedValue({
             base64: btoa('stored-mask-png'),
             mimeType: 'image/png',
@@ -1258,7 +1254,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     expect(f.component.images()).toBe(originals);
   });
 
-  it('schließt KI-Tragebilder aus Hintergrundserien und dem Beruhigen aller Fotos aus', async () => {
+  it('schließt KI-Tragebilder aus Hintergrundserien aus', async () => {
     const source = localRelisting();
     const imageUrls = ['vorderseite', 'etikett'].map(
       (name) => `https://images.example.test/${name}.jpg`,
@@ -1287,12 +1283,6 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     await Promise.all(dialog.seriesPhotos.map((photo) => photo.loadOriginal()));
     expect(vi.mocked(f.photoSources.read).mock.calls.map(([photo]) => photo)).toEqual(imageUrls);
 
-    f.component.closeBackgroundEditor();
-    f.component.photoBackgroundReplacements.set({});
-    await f.component.calmSelectedPhotoBackground(true);
-    expect(vi.mocked(f.maskService.createMask).mock.calls.map(([, photo]) => photo)).toEqual(
-      originals,
-    );
     expect(f.component.images()[0]).toBe(added);
   });
 
@@ -1412,7 +1402,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       },
     );
     await settle();
-    const [first, second] = f.component.images();
+    const [first] = f.component.images();
     f.component.setPhotoEditTarget('current');
     f.component.rotateSelectedPhoto90();
     f.component.photoBackgroundReplacements.set({
@@ -1424,14 +1414,6 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     f.component.onPhotoSlider('contrast', '20');
     expect(f.component.photoOptions().crops[first!.key]?.rotation).toBe(90);
     expect(f.component.photoOptions().photoAdjustments).toBeUndefined();
-    await f.component.calmSelectedPhotoBackground();
-    expect(f.maskService.createMask).not.toHaveBeenCalled();
-    await f.component.calmSelectedPhotoBackground(true);
-    expect(f.maskService.createMask).toHaveBeenCalledExactlyOnceWith(
-      source.entry.workspaceId,
-      second,
-      expect.anything(),
-    );
     f.component.removeBackgroundReplacement();
     expect(f.component.canAdjustSelectedPhoto()).toBe(true);
     f.component.onPhotoSlider('contrast', '20');
@@ -1556,14 +1538,14 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     expect(preview.preview()).toBe('https://images.example.test/original.jpg');
   });
 
-  it('beruhigt Foto-Untergründe über die Masken-API, rendert per Stärke-Regler ohne Modalsprung und übergibt photoKeys beim Relist', async () => {
-    const baseSource = localRelisting();
+  it('zeigt gespeicherte Glättungen weiterhin aus Storage an und erhält sie beim Relist', async () => {
+    const source = localRelisting();
     const f = setup(
       {},
       {
-        ...baseSource,
+        ...source,
         entry: {
-          ...baseSource.entry,
+          ...source.entry,
           imageUrls: [
             'https://images.example.test/photo-1.jpg',
             'https://images.example.test/photo-2.jpg',
@@ -1572,72 +1554,30 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       },
     );
     await settle();
-    const key1 = f.component.images()[0]!.key;
-    const key2 = f.component.images()[1]!.key;
-
-    await f.component.calmSelectedPhotoBackground(false);
+    const [key1, key2] = f.component.images().map(({ key }) => key);
+    const maskId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const backgroundCalm = { [key1!]: { maskId, strength: 70 } };
+    f.component.photoBackgroundCalm.set(backgroundCalm);
     await settle();
 
-    expect(f.maskService.createMask).toHaveBeenCalledTimes(1);
-    expect(f.component.photoOptions().backgroundCalm).toEqual({
-      [key1]: { maskId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', strength: 70 },
-    });
+    expect(f.component.photoOptions().backgroundCalm).toEqual(backgroundCalm);
     await vi.waitFor(() =>
       expect(mockRenderVintedListingPhoto).toHaveBeenCalledWith(
         expect.objectContaining({
-          maskBase64: btoa('mask-png'),
+          maskBase64: btoa('stored-mask-png'),
           maskMimeType: 'image/png',
           backgroundCalm: 70,
         }),
       ),
     );
-
-    // Stärke lokal und per Mausrad nachregeln ohne weiteren API-Aufruf
-    f.component.onBackgroundCalmSlider('85');
-    expect(f.component.photoOptions().backgroundCalm?.[key1]?.strength).toBe(85);
-    const wheel = new WheelEvent('wheel', { deltaY: -120, shiftKey: true, cancelable: true });
-    vi.spyOn(wheel, 'preventDefault');
-    f.component.onBackgroundCalmWheel(wheel);
-    expect(wheel.preventDefault).toHaveBeenCalledOnce();
-    expect(f.component.photoOptions().backgroundCalm?.[key1]?.strength).toBe(90);
-    expect(f.maskService.createMask).toHaveBeenCalledTimes(1);
-
-    // Zweites Foto ebenfalls über "Alle Fotos beruhigen" ergänzen, ohne Foto 1 erneut zu rufen
-    vi.mocked(f.maskService.createMask).mockResolvedValueOnce({
-      maskId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-      mask: { base64: btoa('mask-png-2'), mimeType: 'image/png' },
-    });
-    await f.component.calmSelectedPhotoBackground(true);
-    expect(f.maskService.createMask).toHaveBeenCalledTimes(2);
-    expect(f.component.photoOptions().backgroundCalm).toEqual({
-      [key1]: { maskId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', strength: 90 },
-      [key2]: { maskId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', strength: 90 },
-    });
-
+    expect(f.maskService.loadStoredMask).toHaveBeenCalledWith(source.entry.workspaceId, maskId);
     await f.component.submitRelisting();
     expect(f.startRelisting).toHaveBeenCalledWith(
       expect.objectContaining({
         photoKeys: [key1, key2],
-        photoOptions: expect.objectContaining({
-          backgroundCalm: {
-            [key1]: { maskId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', strength: 90 },
-            [key2]: { maskId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', strength: 90 },
-          },
-        }),
+        photoOptions: expect.objectContaining({ backgroundCalm }),
       }),
     );
-
-    // Fehlerfall sauber inline anzeigen ohne Exception
-  });
-
-  it('meldet Masken-Fehler im Relisting-Editor ohne laufende Formularwerte zu verwerfen', async () => {
-    const f = setup({}, localRelisting());
-    await settle();
-    vi.mocked(f.maskService.createMask).mockRejectedValueOnce(
-      new Error('Das Limit für KI-Masken ist vorübergehend erreicht.'),
-    );
-    await f.component.calmSelectedPhotoBackground(false);
-    expect(f.component.backgroundCalmError()).toContain('Limit für KI-Masken');
   });
 
   it('schließt nach dem bestätigten Klick sofort und übergibt unveränderliche Formularwerte', async () => {
