@@ -1,12 +1,40 @@
 <div class="space-y-4">
   <app-card title="Profil" subtitle="Deine persönlichen Kontodaten." padding="lg" rounded="xl">
     <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
-      <div
-        data-account-avatar
-        class="flex size-14 shrink-0 items-center justify-center rounded-full border border-fb-line bg-fb-well text-base font-semibold text-fb-text-primary"
-        aria-hidden="true"
-      >
-        {{ initials() }}
+      <div class="relative w-fit shrink-0">
+        <div
+          data-account-avatar
+          class="flex size-14 items-center justify-center overflow-hidden rounded-full border border-fb-line bg-fb-well text-base font-semibold text-fb-text-primary"
+          aria-hidden="true"
+        >
+          @if (avatarUrl(); as url) {
+            <img [src]="url" alt="" class="size-full object-cover" />
+          } @else {
+            {{ initials() }}
+          }
+        </div>
+        <input
+          #avatarInput
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          class="hidden"
+          data-shared-ui-exception="native-file-picker"
+          aria-label="Profilbild auswählen"
+          (change)="onAvatarSelected($event)"
+        />
+        <app-button
+          class="absolute -bottom-2 -right-2"
+          variant="secondary"
+          size="slim"
+          shape="circle"
+          [iconOnly]="true"
+          [icon]="editAvatarIcon"
+          ariaLabel="Profilbild ändern"
+          title="Profilbild ändern"
+          [disabled]="isSavingProfile() || isPreparingAvatar()"
+          [loading]="isPreparingAvatar()"
+          (clicked)="avatarInput.click()"
+        />
       </div>
 
       <div class="min-w-0 flex-1">
@@ -20,6 +48,9 @@
         </div>
 
         <form [formGroup]="profileForm" (ngSubmit)="onSaveProfile()" class="mt-5 space-y-4">
+          @if (avatarError()) {
+            <p role="alert" class="text-[13px] text-fb-critical">{{ avatarError() }}</p>
+          }
           <app-text-field
             id="profile-name"
             formControlName="fullName"
@@ -34,7 +65,7 @@
               type="submit"
               variant="primary"
               size="touch"
-              [disabled]="profileForm.invalid || isSavingProfile()"
+              [disabled]="profileForm.invalid || isSavingProfile() || isPreparingAvatar()"
               [loading]="isSavingProfile()"
             >
               {{ isSavingProfile() ? 'Speichere...' : 'Änderungen speichern' }}

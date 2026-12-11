@@ -128,7 +128,8 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
       await page.setViewportSize({ width: 2560, height: 1080 });
       await mockMarketplace(page);
       await page.goto(route);
-      await expect(page).toHaveURL(new URL(route, page.url()).href);
+      const target = route.replace(/^\/vinted-bot/, '/marketplaces/vinted/feed');
+      await expect(page).toHaveURL(new URL(target, page.url()).href);
       await expect(page.locator('main h1').first()).toBeVisible();
       const content = page.locator('[data-page-content]');
       await expect(content).toHaveCSS('max-width', '1408px');

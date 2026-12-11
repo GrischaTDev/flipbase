@@ -1,14 +1,12 @@
-<div
-  class="@container/settings mx-auto flex min-h-[calc(100dvh-7rem)] flex-col gap-4 animate-fade-in"
->
-  <header class="space-y-1">
+<div class="@container/settings mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 animate-fade-in">
+  <header class="shrink-0 space-y-1 print:hidden">
     <h1 class="text-xl font-bold tracking-tight text-fb-text-primary" tabindex="-1">
       {{ currentItem().label }}
     </h1>
     <p class="text-sm text-fb-text-muted">{{ currentItem().description }}</p>
   </header>
 
-  <div class="@min-[58rem]/settings:hidden">
+  <div class="shrink-0 @min-[58rem]/settings:hidden print:hidden">
     <app-custom-select
       ariaLabel="Einstellungsbereich auswählen"
       [options]="mobileOptions()"
@@ -17,10 +15,12 @@
     />
   </div>
 
-  <div class="grid gap-5 @min-[58rem]/settings:grid-cols-[17rem_minmax(0,1fr)]">
+  <div
+    class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-5 @min-[58rem]/settings:grid-cols-[17rem_minmax(0,1fr)] print:block"
+  >
     <nav
       aria-label="Einstellungsbereiche"
-      class="hidden self-start rounded-2xl border border-fb-border bg-fb-surface p-2 @min-[58rem]/settings:block"
+      class="hidden max-h-full min-h-0 self-start overflow-y-auto overscroll-contain rounded-2xl border border-fb-border bg-fb-surface p-2 @min-[58rem]/settings:block print:hidden"
     >
       <ul class="space-y-1">
         @for (item of navigation(); track item.path) {
@@ -43,13 +43,25 @@
       </ul>
     </nav>
 
-    <div class="min-w-0" aria-live="polite">
-      <router-outlet />
+    <div
+      #settingsContent
+      data-settings-content
+      role="region"
+      aria-label="Einstellungsinhalt"
+      aria-live="polite"
+      tabindex="0"
+      class="min-h-0 min-w-0 focus-visible:outline-2 focus-visible:outline-fb-primary"
+      [class.overflow-y-auto]="!printView()"
+      [class.overscroll-contain]="!printView()"
+    >
+      <div class="flex min-h-full flex-col">
+        <router-outlet />
+        <footer class="mt-auto pt-8 text-right text-xs text-fb-text-muted print:hidden">
+          <span [title]="'Stand ' + version.stand + ' · Commit ' + version.commit">
+            Flipbase v{{ version.nummer }}
+          </span>
+        </footer>
+      </div>
     </div>
   </div>
-  <footer class="mt-auto pt-8 text-right text-xs text-fb-text-muted">
-    <span [title]="'Stand ' + version.stand + ' · Commit ' + version.commit">
-      Flipbase v{{ version.nummer }}
-    </span>
-  </footer>
 </div>

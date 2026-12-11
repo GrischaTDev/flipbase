@@ -60,7 +60,9 @@ describe('SETTINGS_ROUTES', () => {
     expect(marketplacesRoute?.loadComponent).toBeTypeOf('function');
     expect(marketplacesRoute?.redirectTo).toBeUndefined();
 
-    const vintedRoute = MARKETPLACES_ROUTES.find((route) => route.path === 'vinted');
+    const vintedRoute = MARKETPLACES_ROUTES.find(
+      (route) => route.path === 'vinted' && route.loadComponent,
+    );
     expect(vintedRoute?.canActivate).toContain(marketplaceAccessGuard);
     expect(vintedRoute?.children?.find((route) => route.path === 'manage')).toMatchObject({
       redirectTo: 'accounts',

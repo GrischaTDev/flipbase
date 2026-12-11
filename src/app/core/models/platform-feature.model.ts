@@ -19,7 +19,7 @@ export const PLATFORM_FEATURE_AREAS: readonly PlatformFeatureArea[] = [
   { key: 'vinted', label: 'Vinted', path: '/marketplaces/vinted' },
   { key: 'ebay', label: 'eBay', path: '/marketplaces/ebay' },
   { key: 'kleinanzeigen', label: 'Kleinanzeigen', path: '/marketplaces/kleinanzeigen' },
-  { key: 'vinted_feed', label: 'Vinted-Feed', path: '/vinted-bot' },
+  { key: 'vinted_feed', label: 'Vinted-Feed', path: '/marketplaces/vinted/feed' },
 ];
 
 export function platformFeatureArea(key: string | null): PlatformFeatureArea | null {
