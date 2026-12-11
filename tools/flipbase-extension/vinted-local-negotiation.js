@@ -98,7 +98,7 @@
           claim.confirmedOffer.command.externalConversationId ===
             claim.command.externalConversationId)) &&
       !(claim.sourceOffer && claim.confirmedOffer) &&
-      !(claim.command.kind === 'offer' && (claim.sourceOffer || claim.confirmedOffer))
+      !(claim.command.kind !== 'message' && (claim.sourceOffer || claim.confirmedOffer))
     );
   }
   const api = { ...runtime, send, validClaim };

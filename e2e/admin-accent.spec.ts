@@ -61,7 +61,7 @@ test('trennt im dunklen Admin neutrale Navigation von gelben Hauptaktionen', asy
 
   const activeLink = page.locator('app-sidebar a[aria-current="page"]');
   await expect(activeLink).toBeVisible();
-  await expect(activeLink).toHaveCSS('background-color', 'rgb(40, 40, 43)');
+  await expect(activeLink).toHaveCSS('background-color', 'rgb(58, 59, 67)');
   await expect(activeLink).toHaveCSS('color', 'rgb(242, 242, 247)');
 });
 

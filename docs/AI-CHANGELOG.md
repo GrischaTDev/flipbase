@@ -1,5 +1,125 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Angebotsbutton für bestehende Chats veröffentlichen
+
+Nach ausdrücklichem Auftrag den vorhandenen Angebotszweig bis zum Merge und zur
+Veröffentlichung fortgesetzt. Lokaler und veröffentlichter Zweig hatten einen
+identischen Dateistand bei unterschiedlicher Historie; beide Historien wurden
+ohne Überschreiben zusammengeführt. Der aktuelle Hauptzweig einschließlich
+Tarifkorrektur #865 ist übernommen. Der einzige Konflikt betraf dieses Protokoll;
+alle Einträge bleiben erhalten. Unabhängige Reviews prüfen SQL und Versand sowie
+Dialog und Zustandswechsel. Die Abschlussprüfungen laufen am integrierten Stand.
+
+Der erste GitHub-Lauf zeigte eine fehlende Antwort in der gemeinsamen
+Browserfixture: Der neue Angebotsabruf erhielt das allgemeine leere Array und
+zeigte deshalb einen Fehler mit zusätzlichem Tab-Stopp. Der unveränderte
+Tastaturtest schlug lokal ebenso fehl; die Aufnahme zeigt den Fokus auf
+„Erneut versuchen“. Die Fixture liefert für ihren Chat ohne Artikelbindung
+jetzt den gültigen nicht verfügbaren Angebotskontext. Die Fokus-, Scroll- und
+Barrierefreiheitsprüfungen bleiben unverändert; der Anwendungscode bleibt gleich.
+
+Auch der zweite fehlgeschlagene CI-Fall, der mobile Einstieg über die
+Benachrichtigungsglocke, verwendet diese gemeinsame Fixture und besteht nach der
+Korrektur unverändert. Sieben gezielte Browserfälle bestehen: manuelles Angebot
+bei 1440 und 390 Pixeln, nicht verfügbarer Artikel, bestehendes Gegenangebot,
+Chatlayout mit Tastatur- und Scrollprüfung in beiden Größen sowie der mobile
+Benachrichtigungseinstieg. Nach einem beendeten Entwicklungsserver liefen die
+Chatprüfungen gegen den bereits erfolgreich gebauten, unveränderten Stand.
+
+Der vollständige lokale Preflight am integrierten Anwendungsstand bestand mit
+Node 24.24.0 und npm 11.13.0: Format, Lint, Typen, Suite-Audit, 343 Skriptprüfungen,
+11 Orchestrierungsfälle, 4.442 Anwendungstests und Produktionsbau. Für die reine
+Fixture-Korrektur werden diese unveränderten Nachweise wiederverwendet; Prüfplan,
+Format, Lint und betroffene Browserfälle wurden erneut geprüft.
+
+Während der CI wurde Profil-/Einstellungs-PR #866 veröffentlicht. Dessen
+Hauptzweigstand ist ebenfalls übernommen; nur dieses Protokoll erforderte eine
+Zusammenführung. Beide vollständigen Einträge bleiben erhalten. Angebotslogik
+und Versand sind unverändert, die gemeinsamen Navigations- und Chatabläufe
+werden am integrierten Stand nochmals geprüft.
+
+Die breitere Browserauswahl fand zusätzlich veraltete Farbwerte im Sidebar-Test
+und im Admin-Akzentfall. Design-PR #829 hatte aktive Flächen und Icons bereits auf neutrale
+Grautöne umgestellt; der bestehende Einstellungs-Designfall prüft genau diese
+Werte. Der separate Sidebar-Fall ist nun daran angeglichen. Textfarben, Fokus,
+mobile Auswahlfarbe und AXE-Prüfung bleiben unverändert. Produktcode
+und Styles werden dafür nicht geändert.
+
+Die Überlaufprüfung des Tarifbuttons zählte außerdem seine absichtlich
+abgeschnittenen Orbitflächen mit. Eine Browsermessung bestätigt 262 statt 207
+Pixel Scrollbreite; ohne die Orbitdekoration sind beide Breiten 207 Pixel.
+Beschriftung und Icon liegen vollständig innerhalb der Linkfläche. Normale
+Navigationslinks behalten die bisherige Überlaufprüfung; beim dekorierten Button
+prüft der Test jetzt die vollständigen Text- und Icongrenzen, die aktive
+Beschneidung sowie eine Navigation ohne horizontalen Überlauf.
+
+Am integrierten Stand mit #866 bestehen Format, Lint, App-/Testtypen und ein
+neuer Produktionsbau. Alle 17 betroffenen Browserfälle sind erfolgreich:
+sieben Angebots-/Chatfälle, vier Sidebar-Fälle und sechs Admin-Akzentfälle.
+Der zuletzt korrigierte Sidebar-Fall wurde vollständig einschließlich Fokus
+und AXE erneut erfolgreich ausgeführt. Die unveränderten Anwendungs-, SQL-,
+Worker- und Erweiterungsnachweise bleiben erhalten; GitHub prüft den gemeinsamen
+Stand vor dem Merge erneut.
+
+## 2026-12-11 - Juna - Angebots-PR nach Chatfortsetzung abschließen
+
+Den vorbereiteten Angebotszweig nach der Freigabe zur PR-Erstellung fortgesetzt.
+Der aktuelle Hauptzweig einschließlich Postfachkorrektur #864 ist übernommen;
+beide Änderungsprotokolle und die ergänzten Nachrichtentests bleiben erhalten.
+Unveränderte Nachweise des Angebotsstands werden weiterverwendet. Der gemeinsame
+Chatablauf und die seitdem geänderten Abhängigkeiten werden am integrierten Stand
+nochmals geprüft; der vollständige Freigabeumfang folgt auf GitHub.
+
+Das Abschlussreview fand zwei zusätzliche Randfälle. Die Angebotsfreigabe erkennt
+jetzt auch die tatsächlich importierten deutschen Endstatuswerte eines Chats,
+wenn der Artikelabgleich noch einen älteren aktiven Stand enthält. Sechs neue
+Datenbankfälle schlugen vor der Korrektur fehl; nach der aus dem Datenbankdiff
+neu erzeugten Migration bestehen 81/81 Angebotsfälle. Schema, Funktionsrechte
+und generierte Typen sind gegenüber dem korrigierten Zielstand identisch.
+
+Die lokale Erweiterung erhält Version 1.14.11 und meldet ihre Unterstützung für
+Verkäuferangebote ausdrücklich an die Anwendung. Ältere Erweiterungen erhalten
+am deaktivierten Einstieg einen knappen Aktualisierungshinweis. Vor dem Versand
+prüft die bestehende Identitätsabfrage auch den tatsächlichen Seitenskriptstand;
+ein veralteter eigener Arbeitstab wird über die vorhandene Wiederherstellung
+ersetzt. Fremde Nutzertabs bleiben erhalten, Cloud-Konten bleiben unabhängig.
+
+## 2026-12-11 - Juna - Angebote aus bestehenden Vinted-Chats senden
+
+PR #842 ergänzte Angebote nur beim Start eines neuen Favoriten-Chats. In bereits
+vorhandenen Gesprächen fehlte der Einstieg, auch wenn die Favoriten-Automatik
+zuvor nur eine Nachricht verschickt hatte. Bei einem eigenen verfügbaren Artikel
+steht deshalb jetzt rechts im Artikelbereich des Chats „Angebot senden“. Der
+kompakte Dialog zeigt Artikelpreis, Betragseingabe und die beiden Aktionen.
+Verkaufte, reservierte und nicht mehr angebotene Artikel erhalten keinen Einstieg.
+
+Der manuelle Auftrag benötigt weder ein Käuferangebot noch eine automatische
+Favoritenantwort und versendet keine zusätzliche Nachricht. Er läuft über die
+vorhandene Warteschlange und „Laufende Aktionen“, sowohl lokal als auch im
+Cloud-Worker. Rechte, Artikel, Preis, Käufer und aktuelle Transaktion werden vor
+dem Versand erneut geprüft. Gleichzeitige Preisaktionen und unklare Antworten
+dürfen keinen zweiten Versand auslösen. Nach vorübergehend fehlgeschlagenen
+Statusabrufen wird ein bekannter laufender Auftrag weiter abgeglichen; nach
+Abschluss endet diese Abfrage.
+
+Die deklarativen Schemata sind angepasst. Die Migration wurde aus dem tatsächlichen
+Datenbankunterschied erzeugt, auf einen unveränderten Migrationsstand angewendet
+und danach einschließlich Funktionsrechten ohne verbleibenden Unterschied geprüft.
+Die gezielten Datenbankfälle bestanden mit 552/552 Tests auf PostgreSQL 17;
+der neue Angebotsablauf zusätzlich mit 75/75 direkt nach der Migration. Lokal
+nachgebildet waren ausschließlich Supabase-Infrastrukturschemata. Die vollständige
+Supabase-Prüfung bleibt Teil der CI. Die gemeinsamen Versand- und Transporttests
+bestanden mit 62/62 Fällen; es wurden keine echten Vinted-Angebote versendet.
+
+Der lokale Prüfumfang ist mit Formatierung, Lint, Typprüfung, Suite-Audit,
+183 Skriptprüfungen und 4.378 Anwendungstests abgedeckt. Der Sammellauf wurde
+durch zwei unerwartet beendete Angular-Testprozesse unterbrochen; die genau
+fehlenden Dateien bestanden anschließend ohne Parallelität mit 11/11 Fällen.
+Der Anwendungsbuild sowie Produktionsbuild und Typprüfung des Workers bestanden.
+Vier Browserfälle mit Testdaten prüfen den neuen Ablauf bei 1440 und 390 Pixeln,
+einen nicht verfügbaren Artikel und den bestehenden Gegenangebot-Dialog.
+Der Stand enthält auch den inzwischen gemergten Tarif-PR #858.
+
 ## 2026-12-11 - Juna - Profilbilder, getrenntes Scrollen und Marktplatznavigation
 
 Im Profil öffnet der Stift am Avatar die Bildauswahl. PNG, JPEG und WebP werden

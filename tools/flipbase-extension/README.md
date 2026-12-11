@@ -1,6 +1,19 @@
 # Flipbase Listing-Assistent
 
-## Aktuell: Version 1.14.9
+## Aktuell: Version 1.14.11
+
+Im bestehenden Vinted-Chat kann Flipbase ein Verkäuferangebot ohne zusätzliche
+Nachricht senden. Die Erweiterung bestätigt ihre Unterstützung an Flipbase und
+prüft vor dem Versand auch den Vinted-Arbeitstab. Fehlende oder veraltete
+Arbeitstabs werden automatisch ersetzt. Aktualisiere die Erweiterung und lade
+die Flipbase-Seite neu.
+
+## Version 1.14.10
+
+Einzelne Favoritenmeldungen verwenden das Artikelbild und führen zum zugeordneten
+Gespräch im passenden Vinted-Konto.
+
+## Version 1.14.9
 
 Vinted-Bildnachrichten werden anhand der Antwort auf den Versand bestätigt,
 auch wenn der Gesprächsverlauf noch nicht aktualisiert ist.
