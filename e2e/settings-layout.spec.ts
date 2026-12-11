@@ -874,7 +874,7 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await expect(page.getByText('1 von 1 Inklusivplätzen belegt · 0 frei')).toBeVisible();
   await expect(page.getByText('1 von 2 separat gebuchten Cloud-Plätzen belegt')).toBeVisible();
   await expect(page.getByText('250 KI-Credits pro Monat')).toBeVisible();
-  await page.getByRole('button', { name: 'Kontoweites Abo verwalten' }).click();
+  await page.getByRole('button', { name: 'Abonnement verwalten' }).click();
   await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
   await page.route('https://billing.stripe.com/p/session/account-cancel-test', (route) =>
     route.fulfill({
@@ -1073,10 +1073,11 @@ for (const { width, theme, touch } of [
           return route.fulfill({
             json: {
               packs: [
-                { credits: 500, cents: 990 },
-                { credits: 1200, cents: 1990 },
-                { credits: 3000, cents: 3990 },
+                { credits: 500, cents: 990, available: true },
+                { credits: 1200, cents: 1990, available: true },
+                { credits: 3000, cents: 3990, available: true },
               ],
+              purchaseBlockedReason: null,
               planLimit: 250,
               planAvailable: 160,
               personalLimit: 1000,
@@ -1094,13 +1095,28 @@ for (const { width, theme, touch } of [
         route.fulfill({ contentType: 'text/html', body: '<main>Stripe-Testseite</main>' }),
       );
       await page.goto('/settings/subscription');
-      await page.evaluate((value) => {
-        document.documentElement.classList.toggle('dark', value === 'dark');
-        document.documentElement.setAttribute('data-theme', value);
-      }, theme);
+      if (theme === 'dark')
+        await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+      await expect(page.locator('html')).toHaveClass(
+        theme === 'dark' ? /\bdark\b/ : /^((?!dark).)*$/,
+      );
       const credits = page.getByRole('region', { name: 'KI-Credits' });
       await expect(credits).toContainText('160 von 250 übrig');
-      await credits.getByRole('button', { name: 'Credits kaufen' }).click();
+      await expect(credits.getByRole('link', { name: 'Credits kaufen' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
+      const profileMenu = page.locator('#header-user-menu');
+      const buyCredits = profileMenu.getByRole('link', { name: 'Credits kaufen' });
+      await expect(buyCredits).toBeVisible();
+      await expect(buyCredits).toHaveAttribute('href', '/plans/credits');
+      await buyCredits.press('Enter');
+      await expect(page).toHaveURL(/\/plans\/credits$/);
+      await expect(profileMenu).toHaveCount(0);
+      const offers = page.getByRole('region', { name: 'Credit-Pakete' });
+      await expect(offers.getByRole('article')).toHaveCount(3);
+      await offers
+        .getByRole('article', { name: '500 KI-Credits', exact: true })
+        .getByRole('button', { name: 'Paket auswählen' })
+        .click();
       const dialog = page.getByRole('dialog', { name: 'Credits kaufen' });
       await expect(dialog.getByRole('radio')).toHaveCount(3);
       await dialog.getByRole('radio', { name: /1\.200 KI-Credits/ }).check();
@@ -1119,7 +1135,9 @@ for (const { width, theme, touch } of [
       expect(issues).toEqual([]);
       await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
       await expect(page).toHaveURL('https://checkout.stripe.com/c/credits-test');
-      await page.goto('/settings/subscription?credit_checkout=cs_test_creditpurchase');
+      await page.goto('/plans/credits?credit_checkout=cs_test_creditpurchase');
+      if (theme === 'dark')
+        await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
       await expect(credits.getByRole('status')).toContainText('Zahlungsbestätigung steht aus.');
       await expect(credits.getByRole('button', { name: 'Aktualisieren' })).toBeVisible();
       // Die Seite fragt bei ausstehender Zahlung alle 2 s selbst nach. Ein Klick auf
@@ -1131,6 +1149,165 @@ for (const { width, theme, touch } of [
       });
       await expect(credits.getByRole('button', { name: 'Aktualisieren' })).toHaveCount(0);
       await expect(credits).toContainText('500 übrig');
+    });
+
+    test('Tarifbereiche zeigen Credit-Angebote und den gesperrten Sniper-Teaser @pwa-layout', async ({
+      page,
+    }, testInfo) => {
+      await settingsBackend(page);
+      const actions: string[] = [];
+      await page.route('**/functions/v1/cloud-billing', (route) => {
+        const { action } = route.request().postDataJSON();
+        actions.push(action);
+        if (action === 'credit_status')
+          return route.fulfill({
+            json: {
+              packs: [
+                { credits: 500, cents: 990, available: false },
+                { credits: 1200, cents: 1990, available: false },
+                { credits: 3000, cents: 3990, available: false },
+              ],
+              purchaseBlockedReason: 'admin_live',
+              planLimit: 0,
+              planAvailable: 0,
+              personalLimit: 1000,
+              personalAvailable: 1000,
+              purchasedAvailable: 0,
+              receiptCredits: null,
+            },
+          });
+        return route.fulfill({
+          json: {
+            canBook: false,
+            capacity: 0,
+            owner: true,
+            hasCustomer: false,
+            availablePlans: [],
+          },
+        });
+      });
+      await page.goto('/plans/credits');
+      if (theme === 'dark')
+        await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+      await expect(page.locator('html')).toHaveClass(
+        theme === 'dark' ? /\bdark\b/ : /^((?!dark).)*$/,
+      );
+      const navigation = page.getByRole('navigation', { name: 'Tarifangebote' });
+      await expect(navigation.getByRole('link')).toHaveCount(3);
+      await expect(navigation.getByRole('link', { name: 'KI-Credits' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      const offers = page.getByRole('region', { name: 'Credit-Pakete' });
+      await expect(offers.getByRole('article')).toHaveCount(3);
+      const blockedPurchases = offers.getByRole('button', { name: 'Derzeit nicht verfügbar' });
+      await expect(blockedPurchases).toHaveCount(3);
+      for (const button of await blockedPurchases.all()) await expect(button).toBeDisabled();
+      await expect(
+        page.getByText('Für Administratorkonten sind Käufe im Livebetrieb deaktiviert.'),
+      ).toBeVisible();
+      const headerAppearance = (element: HTMLElement) => ({
+        background: getComputedStyle(element).backgroundImage,
+        color: getComputedStyle(element.querySelector('h2, h3')!).color,
+      });
+      const creditHeaders = offers.locator('app-offer-header');
+      await expect(creditHeaders).toHaveCount(3);
+      const creditAppearance = await creditHeaders.first().evaluate(headerAppearance);
+      expect(creditAppearance.background).toContain('linear-gradient');
+      for (const header of await creditHeaders.all()) {
+        await expect(header.getByRole('heading', { level: 3 })).toBeVisible();
+        expect(
+          await header.evaluate((element) => {
+            const title = element.querySelector('h3')!.getBoundingClientRect();
+            const tile = element.querySelector('.tilefront')!.getBoundingClientRect();
+            return (
+              title.right <= tile.left && title.bottom <= element.getBoundingClientRect().bottom
+            );
+          }),
+        ).toBe(true);
+      }
+      await page.evaluate(axe.source);
+      const creditIssues = await offers.evaluate(async (element) =>
+        (
+          await window.axe.run(element, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+          })
+        ).violations.map(({ id }) => id),
+      );
+      expect(creditIssues).toEqual([]);
+      await page.screenshot({
+        path: testInfo.outputPath('credit-offers.png'),
+        animations: 'disabled',
+        fullPage: true,
+      });
+      await navigation.getByRole('link', { name: 'KI-Credits' }).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page).toHaveURL(/\/plans\/sniper$/);
+      await expect(navigation.getByRole('link', { name: 'Vinted Sniper' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      const teaser = page.locator('app-sniper-offer');
+      await expect(page.locator('html')).toHaveClass(
+        theme === 'dark' ? /\bdark\b/ : /^((?!dark).)*$/,
+      );
+      await expect(teaser.getByRole('figure', { name: 'Vorschau des Vinted-Feeds' })).toBeVisible();
+      await expect(teaser.getByText('Beispieldaten', { exact: true })).toBeVisible();
+      await expect(teaser.locator('app-card')).toHaveCount(1);
+      const sniperHeader = teaser.locator('app-offer-header');
+      await expect(
+        sniperHeader.getByRole('heading', { name: 'Sniper-Einzelabo', level: 3 }),
+      ).toBeVisible();
+      const sniperAppearance = await sniperHeader.evaluate(headerAppearance);
+      await expect(teaser).toContainText(/9,99\s*€/);
+      await expect(teaser.getByRole('button', { name: 'Bald einzeln buchbar' })).toBeDisabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.evaluate(axe.source);
+      const issues = await page.locator('app-subscription-products').evaluate(async (element) =>
+        (
+          await window.axe.run(element, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+          })
+        ).violations.map(({ id }) => id),
+      );
+      expect(issues).toEqual([]);
+      await page.screenshot({
+        path: testInfo.outputPath('sniper-teaser.png'),
+        animations: 'disabled',
+        fullPage: true,
+      });
+      await page.goBack();
+      await expect(page).toHaveURL(/\/plans\/credits$/);
+      await expect(navigation.getByRole('link', { name: 'KI-Credits' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await navigation.getByRole('link', { name: 'FlipBase-Tarife' }).click();
+      await expect(page).toHaveURL(/\/plans$/);
+      await expect(page.getByRole('region', { name: 'Tarife im Vergleich' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Tarife', exact: true })).toHaveCount(1);
+      await expect(page.locator('app-plan-card app-offer-header')).toHaveCount(4);
+      expect(
+        await page
+          .getByRole('article', { name: 'Ultra', exact: true })
+          .locator('app-offer-header')
+          .evaluate(headerAppearance),
+      ).toEqual(creditAppearance);
+      expect(
+        await page
+          .getByRole('article', { name: 'Pro', exact: true })
+          .locator('app-offer-header')
+          .evaluate(headerAppearance),
+      ).toEqual(sniperAppearance);
+      await page.screenshot({
+        path: testInfo.outputPath('application-plans.png'),
+        animations: 'disabled',
+        fullPage: true,
+      });
+      expect(actions).not.toContain('credit_checkout');
+      expect(actions).not.toContain('account_checkout');
     });
   });
 }

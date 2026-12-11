@@ -1,6 +1,7 @@
 import { AccountSubscriptionService } from './account-subscription.service';
 import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
+import { LucideExternalLink } from '@lucide/angular';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -26,6 +27,7 @@ import { subscriptionPlan } from './models/subscription-plans';
 })
 export class SubscriptionSettingsComponent {
   readonly billing = inject(AccountSubscriptionService);
+  readonly externalLinkIcon = LucideExternalLink;
   readonly formatCredits = new Intl.NumberFormat('de-DE').format;
   readonly planName = (key: string | null) => subscriptionPlan(key)?.name ?? 'Abonnement';
   private readonly returnParams = inject(ActivatedRoute).snapshot.queryParamMap;

@@ -30,12 +30,6 @@
   --wash: #252731;
   --card-wash: var(--fb-bg-surface);
 }
-.page-head {
-  margin-bottom: 16px;
-}
-.page-head > p {
-  margin-bottom: 6px;
-}
 .plans {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

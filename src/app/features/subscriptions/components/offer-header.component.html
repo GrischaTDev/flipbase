@@ -1,5 +1,9 @@
-<h2>{{ plan().name }}</h2>
-<span class="tier-weather" aria-hidden="true">
+@if (headingLevel() === 3) {
+  <h3 [attr.id]="headingId() || null">{{ title() }}</h3>
+} @else {
+  <h2 [attr.id]="headingId() || null">{{ title() }}</h2>
+}
+<span class="offer-weather" aria-hidden="true">
   @for (p of particles(); track $index) {
     <i
       [class]="'particle ' + p.form"
@@ -14,5 +18,5 @@
 <span class="module-art" aria-hidden="true"
   ><i class="orbit o1"></i><i class="orbit o2"></i><i class="orbit o3"></i><i class="grain"></i
   ><span class="tileback rear"></span><span class="tileback middle"></span
-  ><span class="tilefront"><svg [lucideIcon]="plan().icon"></svg></span
+  ><span class="tilefront"><svg [lucideIcon]="icon()"></svg></span
 ></span>

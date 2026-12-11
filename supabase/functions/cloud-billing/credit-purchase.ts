@@ -11,9 +11,16 @@ const purchaseType = 'flipbase_credit_pack';
 const sessionPattern = /^cs_(test|live)_[A-Za-z0-9]+$/;
 const accountPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
-async function availablePacks(db: SupabaseClient, account: string) {
+async function creditPurchaseAvailability(
+  db: SupabaseClient,
+  account: string,
+): Promise<{
+  offers: { credits: number; cents: number; priceId: string }[];
+  purchaseBlockedReason: 'admin_live' | 'unavailable' | null;
+}> {
   const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
-  if (!stripeKey || !Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET')) return [];
+  if (!stripeKey || !Deno.env.get('STRIPE_CLOUD_WEBHOOK_SECRET'))
+    return { offers: [], purchaseBlockedReason: 'unavailable' };
   if (!/^(sk|rk)_test_/.test(stripeKey)) {
     const operator = await db
       .from('platform_operators')
@@ -21,17 +28,18 @@ async function availablePacks(db: SupabaseClient, account: string) {
       .eq('user_id', account)
       .maybeSingle();
     if (operator.error) throw operator.error;
-    if (operator.data) return [];
+    if (operator.data) return { offers: [], purchaseBlockedReason: 'admin_live' };
   }
-  return packs.flatMap(({ credits, cents, priceSetting }) => {
+  const offers = packs.flatMap(({ credits, cents, priceSetting }) => {
     const priceId = Deno.env.get(priceSetting);
     return priceId && /^price_[A-Za-z0-9]+$/.test(priceId) ? [{ credits, cents, priceId }] : [];
   });
+  return { offers, purchaseBlockedReason: offers.length ? null : 'unavailable' };
 }
 
 export async function creditStatus(db: SupabaseClient, account: string, sessionId: unknown) {
-  const [offers, monthly, purchased, receipt] = await Promise.all([
-    availablePacks(db, account),
+  const [availability, monthly, purchased, receipt] = await Promise.all([
+    creditPurchaseAvailability(db, account),
     db.rpc('account_beta_credit_balance', { p_actor: account, p_workspace: null }),
     db.rpc('listing_ai_purchased_credit_balance', { p_actor: account }),
     typeof sessionId === 'string' && sessionPattern.test(sessionId)
@@ -47,7 +55,12 @@ export async function creditStatus(db: SupabaseClient, account: string, sessionI
     throw new Error('KI-Guthaben fehlt');
   const personalLimit = personalMonthlyCredits(monthly.data);
   return {
-    packs: offers.map(({ credits, cents }) => ({ credits, cents })),
+    packs: packs.map(({ credits, cents }) => ({
+      credits,
+      cents,
+      available: availability.offers.some((offer) => offer.credits === credits),
+    })),
+    purchaseBlockedReason: availability.purchaseBlockedReason,
     planLimit: monthly.data.credits,
     planAvailable: Math.max(0, monthly.data.credits - monthly.data.planUsed),
     personalLimit,
@@ -69,7 +82,7 @@ export async function creditCheckout(
   attempt: unknown,
   appUrl: string,
 ) {
-  const pack = (await availablePacks(db, account)).find(
+  const pack = (await creditPurchaseAvailability(db, account)).offers.find(
     (candidate) => candidate.credits === selected,
   );
   if (!pack || typeof attempt !== 'string' || !accountPattern.test(attempt)) return null;
@@ -99,7 +112,7 @@ export async function creditCheckout(
     credit_pack: String(pack.credits),
     price_id: price.id,
   };
-  const target = appUrl + '/settings/subscription';
+  const target = appUrl + '/plans/credits';
   const session = await stripe.checkout.sessions.create(
     {
       mode: 'payment',

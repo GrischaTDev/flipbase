@@ -26,6 +26,51 @@ Planung jährlicher Laufzeiten ist damit nicht umgesetzt. Erstbuchungen zeigen
 den Paketgrundpreis und zusätzliche Cloud-Konten getrennt. Nur serverseitig
 konfigurierte und geprüfte Preise werden zum Kauf freigegeben.
 
+## Tarifansicht und Einzelangebote
+
+Ergänzung vom 11. Dezember 2026: Die Seite „Tarife entdecken“ bündelt drei
+direkt verlinkbare Bereiche. `/plans` zeigt die bisherigen FlipBase-Tarife,
+`/plans/credits` die einmaligen KI-Credit-Pakete und `/plans/sniper` die
+Präsentation des geplanten eigenständigen Vinted Snipers. Die Guthabenübersicht
+bleibt unter Einstellungen → Abonnement. Der schmale Button „Credits kaufen“
+steht direkt unter dem KI-Verbrauch im Profilmenü der Kopfzeile und führt zum
+Credit-Tab; dabei schließt sich das Menü. Der Einstieg bleibt auch während
+eines Guthabenabrufs und für Admins erreichbar. Die Abonnement-Einstellungen
+enthalten keinen Kaufbutton mehr. Nach Zahlung oder Abbruch führt Stripe ebenfalls zum
+Credit-Tab zurück. Bestehende Rückkehrlinks in den Einstellungen bleiben
+auswertbar.
+
+Die Köpfe der App-Tarife und Einzelangebote verwenden denselben
+`OfferHeaderComponent` mit den freigegebenen dezenten Farbverläufen, Ringen
+und Punktraster aus PR #857. Credit-Pakete tragen den violetten KI-Kopf, das
+Sniper-Einzelabo den grünen Bot-Kopf. Die neuen Angebotstitel bleiben auch bei
+Umbruch neben der Dekoration lesbar; die zugehörigen Partikel sind pausiert.
+
+Der Credit-Katalog zeigt alle drei vorhandenen Pakete. Die tatsächliche
+Kaufverfügbarkeit kommt pro Paket vom Server. Eine fehlende Preiskonfiguration
+und die bestehende Live-Kaufsperre für Plattformadministratoren erhalten
+unterschiedliche Gründe. Administratoren sehen die Angebote, können im
+Livebetrieb aber weiterhin keine Credit-Zahlung auslösen. Eine separate
+Admin-Testkasse wird hierdurch nicht eingeführt.
+
+Die Guthabenabfrage hängt an Konto und Checkout-Rückkehr. Das erste Eintreffen
+der Abo-Daten und inhaltlich identische Aktualisierungen lösen keine zusätzliche
+Guthabenabfrage mehr aus. Tatsächliche Änderungen an Tarif, Zahlung oder
+Abrechnungsperiode aktualisieren das Guthaben unter Erhalt der bisherigen
+Anzeige. Beim Kontowechsel werden Guthaben und offene Kaufdialoge verworfen.
+
+Der Sniper ist ausdrücklich ein **Zukunftsangebot**: eine einzelne deaktivierte
+Buchungskarte, beschreibende Texte und eine als Beispieldaten gekennzeichnete
+Feed-Vorschau. Die geplanten 9,99 € pro Monat sind noch kein aktivierter Preis.
+Es gibt keinen neuen Stripe-Vertrag, keine Checkout-Aktion und keine Änderung
+der bestehenden Zugangsrechte. Der enthaltene Feed in Beta, Pro und Ultra
+bleibt davon unabhängig. Die spätere Einzelbuchung benötigt eine eigene
+Abrechnung und einen auf den Sniper begrenzten Zugang ohne App-Abonnement.
+
+Der Verwaltungsbutton heißt „Abonnement verwalten“. Symbol und Tooltip
+kennzeichnen den Weg in das Stripe-Kundenportal; Paketwechsel bleiben im
+bisherigen FlipBase-Ablauf.
+
 ## Upgrade innerhalb der bezahlten Periode
 
 Der Kunde erhält vor der Bestätigung eine vom Server gespeicherte Preisvorschau.

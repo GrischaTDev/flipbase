@@ -5,28 +5,28 @@
   --spark: #79a5df;
   --glint-rim: #7099cd;
 }
-:host([data-tier='beta']) {
+:host([data-tone='yellow']) {
   --dust: #ffdc2f;
   --light: #fffef0;
   --beam: #fff9b0;
   --spark: #ffe145;
   --glint-rim: #ffd422;
 }
-:host([data-tier='pro']) {
+:host([data-tone='green']) {
   --dust: #82baa9;
   --light: #f4fffa;
   --beam: #c0f0d7;
   --spark: #63bca4;
   --glint-rim: #60a695;
 }
-:host([data-tier='ultra']) {
+:host([data-tone='purple']) {
   --dust: #ab9cd8;
   --light: #fffbff;
   --beam: #f4e3ff;
   --spark: #ab89ce;
   --glint-rim: #9474ce;
 }
-.tier-weather {
+.offer-weather {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -82,7 +82,7 @@
   background: var(--light);
   clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
 }
-@keyframes tier-fall {
+@keyframes offer-fall {
   0% {
     transform: translate3d(0, -17px, 0);
     opacity: 0;
@@ -98,7 +98,7 @@
     opacity: 0;
   }
 }
-@keyframes tier-drift {
+@keyframes offer-drift {
   0% {
     transform: translate3d(0, 84px, 0);
     opacity: 0;
@@ -114,7 +114,7 @@
     opacity: 0;
   }
 }
-@keyframes tier-glint {
+@keyframes offer-glint {
   0% {
     transform: translate3d(0, 79px, 0) scale(0.5);
     opacity: 0;
@@ -132,17 +132,17 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .tier-weather .particle {
+  .offer-weather .particle {
     top: 0;
-    animation: tier-drift var(--cycle) linear var(--phase) infinite;
+    animation: offer-drift var(--cycle) linear var(--phase) infinite;
   }
-  :host([data-tier='beta']) .tier-weather .particle {
-    animation-name: tier-fall;
+  :host([data-tone='yellow']) .offer-weather .particle {
+    animation-name: offer-fall;
   }
-  :host([data-tier='ultra']) .particle.star {
-    animation-name: tier-glint;
+  :host([data-tone='purple']) .particle.star {
+    animation-name: offer-glint;
   }
-  :host(.paused) .tier-weather > * {
+  :host(.paused) .offer-weather > * {
     animation-play-state: paused;
   }
 }

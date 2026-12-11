@@ -374,9 +374,9 @@ export const routes: Routes = [
       },
       {
         path: 'plans',
-        loadComponent: () =>
-          import('./features/subscriptions/subscription-plan-selection.component').then(
-            (m) => m.SubscriptionPlanSelectionComponent,
+        loadChildren: () =>
+          import('./features/subscriptions/subscriptions.routes').then(
+            (m) => m.SUBSCRIPTION_ROUTES,
           ),
       },
       {

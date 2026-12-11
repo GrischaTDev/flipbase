@@ -4,34 +4,55 @@ import {
   computed,
   effect,
   inject,
+  input,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
+import { LucideSparkles } from '@lucide/angular';
 import { AuthService } from '../../../core/services/auth.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
-import { AccountCreditPurchaseService } from '../account-credit-purchase.service';
+import { AccountCreditPurchaseService, type CreditPack } from '../account-credit-purchase.service';
 import { AccountSubscriptionService } from '../account-subscription.service';
 import { money } from '../models/subscription-plans';
+import { OfferHeaderComponent } from './offer-header.component';
 
 @Component({
   selector: 'app-account-credit-purchases',
-  imports: [ButtonComponent, CardComponent, ModalShellComponent, DatePipe],
+  imports: [ButtonComponent, CardComponent, ModalShellComponent, DatePipe, OfferHeaderComponent],
   templateUrl: './account-credit-purchases.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountCreditPurchasesComponent {
+  readonly showOffers = input(false);
   private readonly auth = inject(AuthService);
   private readonly purchases = inject(AccountCreditPurchaseService);
   protected readonly billing = inject(AccountSubscriptionService);
-  private readonly returnParams = inject(ActivatedRoute).snapshot.queryParamMap;
-  private readonly sessionId = this.returnParams.get('credit_checkout');
-  private readonly canceled = this.returnParams.get('credit_cancel') === '1';
+  private readonly route = inject(ActivatedRoute);
+  private readonly returnParams = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
+  private readonly owner = computed(() => this.auth.currentUser()?.id);
+  private readonly sessionId = computed(() => {
+    const sessionId = this.returnParams().get('credit_checkout');
+    return sessionId && /^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId) ? sessionId : null;
+  });
+  private readonly canceled = computed(() => this.returnParams().get('credit_cancel') === '1');
+  private readonly subscriptionVersion = computed(() => {
+    const plan = this.billing.subscription();
+    return plan
+      ? JSON.stringify([plan.paid, plan.planKey, plan.monthlyCredits, plan.paidUntil])
+      : null;
+  });
+  private dialogOwner: string | undefined;
   private attempt = '';
   private polls = 0;
+  protected readonly creditsIcon = LucideSparkles;
   protected readonly money = money;
   protected readonly formatCredits = new Intl.NumberFormat('de-DE').format;
   protected readonly dialogOpen = signal(false);
@@ -40,16 +61,30 @@ export class AccountCreditPurchasesComponent {
   protected readonly checkoutError = signal('');
   protected readonly status = resource({
     params: () =>
-      this.auth.currentUser()?.id
-        ? { owner: this.auth.currentUser()!.id, subscription: this.billing.subscription() }
-        : undefined,
-    loader: ({ abortSignal }) => this.purchases.status(this.sessionId, abortSignal),
+      this.owner() ? { owner: this.owner()!, sessionId: this.sessionId() } : undefined,
+    loader: async ({ params, abortSignal }) => ({
+      ...(await this.purchases.status(params.sessionId, abortSignal)),
+      owner: params.owner,
+      sessionId: params.sessionId,
+    }),
   });
-  protected readonly balance = computed(() =>
-    this.status.hasValue() ? this.status.value() : null,
-  );
+  protected readonly balance = computed(() => {
+    const data = this.status.hasValue() ? this.status.value() : null;
+    return data?.owner === this.owner() && data?.sessionId === this.sessionId() ? data : null;
+  });
+  protected readonly purchaseStatusText = computed(() => {
+    const reason = this.balance()?.purchaseBlockedReason;
+    if (reason === 'admin_live')
+      return 'Für Administratorkonten sind Käufe im Livebetrieb deaktiviert.';
+    if (reason === 'unavailable') return 'Credit-Käufe sind derzeit nicht verfügbar.';
+    return '';
+  });
+  protected readonly canCheckout = computed(() => {
+    const pack = this.balance()?.packs.find((item) => item.credits === this.selectedCredits());
+    return !!pack && this.canPurchase(pack) && this.dialogOwner === this.owner();
+  });
   protected readonly receiptPending = computed(
-    () => !!this.sessionId && this.balance()?.receiptCredits == null,
+    () => !!this.owner() && !!this.sessionId() && this.balance()?.receiptCredits == null,
   );
   protected readonly statusText = computed(() => {
     if (this.status.error()) return 'Das KI-Guthaben konnte nicht geladen werden.';
@@ -57,11 +92,38 @@ export class AccountCreditPurchasesComponent {
     if (receipt === 0) return 'Zahlung erstattet.';
     if (receipt) return `${this.formatCredits(receipt)} KI-Credits gutgeschrieben.`;
     if (this.receiptPending()) return 'Zahlungsbestätigung steht aus.';
-    if (this.canceled) return 'Kauf abgebrochen.';
+    if (this.canceled()) return 'Kauf abgebrochen.';
     return this.status.isLoading() ? 'KI-Guthaben wird geladen …' : '';
   });
 
   constructor() {
+    let subscriptionOwner = this.owner();
+    let previousVersion = this.subscriptionVersion();
+    effect(() => {
+      const owner = this.owner();
+      const version = this.subscriptionVersion();
+      if (subscriptionOwner !== owner) {
+        subscriptionOwner = owner;
+        previousVersion = null;
+        return;
+      }
+      if (version === null) return;
+      const changed = previousVersion !== null && previousVersion !== version;
+      if (changed && this.status.isLoading()) return;
+      previousVersion = version;
+      if (changed) untracked(() => this.status.reload());
+    });
+    effect(() => {
+      this.owner();
+      this.sessionId();
+      this.polls = 0;
+      this.dialogOwner = undefined;
+      this.attempt = '';
+      this.dialogOpen.set(false);
+      this.selectedCredits.set(null);
+      this.checkoutError.set('');
+      this.pending.set(false);
+    });
     effect((onCleanup) => {
       if (!this.receiptPending() || this.status.isLoading() || this.polls >= 8) return;
       const timer = setTimeout(() => {
@@ -72,11 +134,15 @@ export class AccountCreditPurchasesComponent {
     });
   }
 
-  protected open() {
-    const first = this.balance()?.packs[0];
-    if (!first) return;
+  protected canPurchase(pack: CreditPack) {
+    return pack.available && !this.balance()?.purchaseBlockedReason && !this.status.isLoading();
+  }
+
+  protected open(pack: CreditPack) {
+    if (!this.canPurchase(pack) || !this.owner()) return;
+    this.dialogOwner = this.owner();
     this.attempt = crypto.randomUUID();
-    this.selectedCredits.set(first.credits);
+    this.selectedCredits.set(pack.credits);
     this.checkoutError.set('');
     this.dialogOpen.set(true);
   }
@@ -86,19 +152,20 @@ export class AccountCreditPurchasesComponent {
   }
 
   protected async checkout() {
-    const owner = this.auth.currentUser()?.id;
+    const owner = this.owner();
     const credits = this.selectedCredits();
-    if (!owner || !credits || this.pending()) return;
+    const attempt = this.attempt;
+    if (!owner || !credits || !this.canCheckout() || this.pending()) return;
     this.pending.set(true);
     this.checkoutError.set('');
     try {
-      const url = await this.purchases.checkout(credits, this.attempt);
-      if (this.auth.currentUser()?.id === owner) window.location.assign(url);
+      const url = await this.purchases.checkout(credits, attempt);
+      if (this.owner() === owner && this.attempt === attempt) window.location.assign(url);
     } catch {
-      if (this.auth.currentUser()?.id === owner)
+      if (this.owner() === owner && this.attempt === attempt)
         this.checkoutError.set('Die Kasse ist gerade nicht erreichbar.');
     } finally {
-      this.pending.set(false);
+      if (this.owner() === owner && this.attempt === attempt) this.pending.set(false);
     }
   }
 }

@@ -1,0 +1,132 @@
+<section
+  aria-labelledby="sniper-offer-title"
+  class="grid min-w-0 items-start gap-6 text-fb-text-primary lg:grid-cols-[minmax(0,1.7fr)_minmax(18rem,1fr)] lg:gap-8"
+>
+  <div class="min-w-0">
+    <div class="flex items-center gap-3">
+      <span
+        class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-fb-well text-fb-text-primary"
+        aria-hidden="true"
+      >
+        <svg [lucideIcon]="icons.bot" class="size-6"></svg>
+      </span>
+      <div>
+        <p class="text-xs font-medium text-fb-text-secondary">Neue Angebote im Blick</p>
+        <h2 id="sniper-offer-title" class="text-2xl font-semibold tracking-tight">Vinted Sniper</h2>
+      </div>
+    </div>
+    <p class="mt-4 max-w-xl text-sm leading-6 text-fb-text-secondary">
+      Finde neue Vinted-Angebote für deinen Einkauf. Mit eigenen Suchfiltern, mehreren Feeds und
+      einem Platz für deine Favoriten.
+    </p>
+
+    <figure
+      aria-label="Vorschau des Vinted-Feeds"
+      class="mt-6 overflow-hidden rounded-xl border border-fb-border bg-fb-surface"
+    >
+      <figcaption
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-fb-border bg-fb-subtle/50 px-4 py-3 sm:px-5"
+      >
+        <span class="text-sm font-semibold">Dein Vintage-Feed</span>
+        <app-badge tone="neutral">Beispieldaten</app-badge>
+      </figcaption>
+      <div
+        class="flex flex-wrap items-center gap-2 border-b border-fb-border px-4 py-3 sm:px-5"
+        aria-label="Beispielfilter"
+      >
+        <svg
+          [lucideIcon]="features[0].icon"
+          class="mr-1 size-4 text-fb-text-secondary"
+          aria-hidden="true"
+        ></svg>
+        <app-badge tone="neutral">Kleidung</app-badge>
+        <app-badge tone="neutral">Bis 50 €</app-badge>
+        <app-badge tone="neutral">M &amp; L</app-badge>
+      </div>
+      <ol class="divide-y divide-fb-border px-4 sm:px-5" aria-label="Beispielangebote">
+        @for (item of previewItems; track item.title) {
+          <li class="flex items-center gap-3 py-4">
+            <app-product-thumbnail [alt]="item.title" size="md" />
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold">{{ item.title }}</p>
+              <p class="mt-1 text-xs text-fb-text-secondary">{{ item.detail }}</p>
+            </div>
+            <div class="flex shrink-0 flex-col items-end gap-2">
+              <p class="text-sm font-semibold tabular-nums">{{ item.price }}</p>
+              <svg
+                [lucideIcon]="icons.heart"
+                class="size-4 text-fb-text-secondary"
+                aria-hidden="true"
+              ></svg>
+            </div>
+          </li>
+        }
+      </ol>
+      <div
+        class="flex items-center justify-between gap-3 border-t border-fb-border bg-fb-subtle/50 px-4 py-3 text-xs text-fb-text-secondary sm:px-5"
+      >
+        <span>Interessante Artikel direkt auf Vinted ansehen</span>
+        <svg [lucideIcon]="icons.arrow" class="size-4 shrink-0" aria-hidden="true"></svg>
+      </div>
+    </figure>
+
+    <ul class="mt-6 grid gap-5 sm:grid-cols-3" aria-label="Sniper-Funktionen">
+      @for (feature of features; track feature.title) {
+        <li class="flex gap-3 sm:block">
+          <svg
+            [lucideIcon]="feature.icon"
+            class="mt-0.5 size-5 shrink-0 text-fb-text-primary sm:mt-0"
+            aria-hidden="true"
+          ></svg>
+          <div class="sm:mt-3">
+            <h3 class="text-sm font-semibold">{{ feature.title }}</h3>
+            <p class="mt-1 text-xs leading-5 text-fb-text-secondary">{{ feature.description }}</p>
+          </div>
+        </li>
+      }
+    </ul>
+  </div>
+
+  <app-card variant="section" padding="none" class="min-w-0">
+    <section aria-labelledby="sniper-package-title">
+      <app-offer-header
+        title="Sniper-Einzelabo"
+        [icon]="icons.bot"
+        tone="green"
+        [headingLevel]="3"
+        headingId="sniper-package-title"
+        [paused]="true"
+      />
+      <div class="p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs font-medium text-fb-text-secondary">Geplanter Preis</p>
+          <app-locked-feature-badge [admin]="false" />
+        </div>
+        <p class="mt-2 flex flex-wrap items-baseline gap-2">
+          <span class="text-4xl font-semibold tracking-tight tabular-nums">9,99 €</span>
+          <span class="text-sm text-fb-text-secondary">/ Monat</span>
+        </p>
+        <p class="mt-4 text-sm leading-6 text-fb-text-secondary">
+          Künftig als eigenes Produkt, auch ohne FlipBase-App-Abo.
+        </p>
+
+        <ul class="my-6 space-y-3 text-sm" aria-label="Leistungen des geplanten Einzelabos">
+          @for (feature of features; track feature.title) {
+            <li class="flex items-center gap-2">
+              <svg [lucideIcon]="icons.check" class="size-4 shrink-0" aria-hidden="true"></svg>
+              {{ feature.title }}
+            </li>
+          }
+        </ul>
+
+        <app-button variant="primary" [fullWidth]="true" [disabled]="true"
+          >Bald einzeln buchbar</app-button
+        >
+        <p class="mt-5 border-t border-fb-border pt-5 text-xs leading-5 text-fb-text-secondary">
+          Der Vinted-Feed ist bereits in den FlipBase-Tarifen <strong>Beta, Pro und Ultra</strong>
+          enthalten.
+        </p>
+      </div>
+    </section>
+  </app-card>
+</section>

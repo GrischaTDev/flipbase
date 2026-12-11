@@ -1,21 +1,18 @@
-<header class="page-head">
-  <p class="text-xs text-fb-text-secondary">Mein Konto <span aria-hidden="true">›</span> Tarife</p>
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <h1 class="text-2xl font-bold tracking-tight">Tarife</h1>
-    <div class="flex items-center gap-2">
-      <span class="text-xs text-fb-text-secondary">Wähle eine Leistung für mehr Details.</span>
-      <app-button
-        class="motion-reduce:hidden"
-        size="slim"
-        [iconOnly]="true"
-        [icon]="paused() ? playIcon : pauseIcon"
-        [ariaLabel]="paused() ? 'Tarifanimationen abspielen' : 'Tarifanimationen pausieren'"
-        [title]="paused() ? 'Tarifanimationen abspielen' : 'Tarifanimationen pausieren'"
-        (clicked)="motion.toggle()"
-      />
-    </div>
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+  <h2 class="sr-only">FlipBase-Tarife</h2>
+  <div class="flex items-center gap-2">
+    <span class="text-xs text-fb-text-secondary">Wähle eine Leistung für mehr Details.</span>
+    <app-button
+      class="motion-reduce:hidden"
+      size="slim"
+      [iconOnly]="true"
+      [icon]="paused() ? playIcon : pauseIcon"
+      [ariaLabel]="paused() ? 'Tarifanimationen abspielen' : 'Tarifanimationen pausieren'"
+      [title]="paused() ? 'Tarifanimationen abspielen' : 'Tarifanimationen pausieren'"
+      (clicked)="motion.toggle()"
+    />
   </div>
-</header>
+</div>
 <section class="plans" aria-label="Tarife im Vergleich">
   @for (p of plans; track p.id) {
     <app-plan-card

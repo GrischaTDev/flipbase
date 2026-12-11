@@ -462,6 +462,15 @@
                 }
               </span>
             </div>
+            <app-button
+              class="mt-2"
+              size="slim"
+              [fullWidth]="true"
+              link="/plans/credits"
+              (clicked)="isUserDropdownOpen.set(false)"
+            >
+              {{ 'COMMON.AI_CREDIT_BUY' | translate }}
+            </app-button>
           </div>
 
           <!-- Layout und Sprache -->

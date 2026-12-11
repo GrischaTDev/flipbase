@@ -1,5 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Tarif-PR mit dem abgeschlossenen Serverumbau zusammenführen
+
+Nach erneuter Freigabe den aktuellen master einschließlich #859, #860, #862
+und #863 in den Tarif-PR #858 übernommen. Damit enthält das Release bereits
+Caddy und Supabase-Konfiguration ohne Studio und Authelia. Die aktuelle
+Credit-Begrenzung des Fotostudios aus #863 bleibt erhalten; sie verändert
+keine Schnittstelle des Credit-Kaufs. Nur das Änderungsprotokoll hatte einen
+Konflikt, sämtliche Einträge beider Seiten bleiben erhalten.
+
+Die vorherigen fachlichen und visuellen Nachweise gelten für unveränderte
+Tarifdateien weiter. Der Entwicklungscheck wird am zusammengeführten Stand
+wiederholt; die ausgewählten GitHub-Pflichtprüfungen müssen vor dem Merge
+bestehen. Der frühere rote Browser-Kernjob brach beim Supabase-Start ab,
+bevor Browserfälle ausgeführt wurden. Ergebnisse werden im PR festgehalten.
+
 ## 2026-12-11 - Juna - Gegenangebot-Dialog vereinfacht
 
 Der Gegenangebot-Dialog zeigt nach dem freigegebenen Mockup nur noch Artikelpreis
@@ -64,6 +79,68 @@ Geprüft: Shared-UI-Prüfung ohne Befund. Der erweiterte Browsertest
 „Kleiderschrank-Kontofilter“ prüft bei 320, 390 und 700 px die Position neben
 der Ansicht, das sichtbare Icon und ungekürzten Text samt Anzahl, außerdem den
 unveränderten Desktop. Lokal gegen eine frische Supabase mit allen Migrationen.
+
+## 2026-12-11 - Juna - Neue Tarifbereiche an die freigegebenen Kartenköpfe angleichen
+
+Nach der Freigabe zur Veröffentlichung den aktuellen master einschließlich PR
+#857 übernommen. Der einzige Konflikt lag im Änderungsprotokoll; beide Einträge
+bleiben erhalten. Die Headeroptik der App-Tarife wird als gemeinsamer
+OfferHeader für App-Tarife, Credit-Pakete und Sniper-Einzelabo verwendet.
+Credit-Angebote nutzen Violett und das KI-Symbol, der Sniper Grün und das
+Bot-Symbol. Die neuen Angebotstitel erhalten Platz für Umbruch und Abstand
+zur dekorativen Kachel. Verläufe, Ringe und Punktraster kommen in Hell und
+Dunkel aus derselben Gestaltung wie die App-Tarife.
+
+Der vorhandene Browserablauf prüft die tatsächlichen Headerfarben gegen die
+zugehörigen Tarifköpfe, freie Titel-/Symbolflächen sowie die neuen Angebote
+mit AXE. Der Sniper bleibt ein für alle gesperrtes zukünftiges Einzelabo.
+
+Geprüft am zusammengeführten Stand: `npm run preflight:plan` und
+`npm run preflight` mit Node 24/npm 11.13.0 erfolgreich, einschließlich Format,
+Lint, Typen, 181 Skriptverträgen, 11 Orchestrierungsfällen, 41 Logiktests,
+70 Angular-Tests und Produktionsbau. Fünf Browserfälle mit simuliertem Backend
+bestehen in 1280px hell und 390px dunkel; die Aufnahmen wurden zusätzlich
+visuell geprüft. Die GitHub-Pflichtprüfungen folgen im freigegebenen PR.
+
+## 2026-12-11 - Juna - Tarife, KI-Credits und Sniper-Vorschau bündeln
+
+„Tarife entdecken“ erhält die Bereiche FlipBase-Tarife, KI-Credits und Vinted
+Sniper mit eigenen URLs. Die Credit-Pakete sind direkt sichtbar; der schmale
+Button unter dem KI-Verbrauch im Profilmenü und die Stripe-Rückkehr führen
+dorthin. Auf Nutzerwunsch entfällt der Kaufbutton unter Einstellungen →
+Abonnement, die Guthabenübersicht bleibt dort erhalten. Der Profileinstieg
+schließt das Menü und bleibt unabhängig von Guthabenabruf und Adminstatus erreichbar. Die
+Guthabenanzeige lädt bei identischen Abo-Daten nicht erneut und behält ihre
+Werte während einer tatsächlichen Aktualisierung. Konto- und Checkoutwechsel
+entfernen vorheriges Guthaben und offene Kaufdialoge.
+
+Der Server zeigt den Credit-Katalog auch bei gesperrtem Kauf und unterscheidet
+die Live-Adminsperre von fehlender Zahlungskonfiguration. Die bestehende Sperre
+bleibt im Checkout wirksam. „Kontoweites Abo verwalten“ heißt jetzt „Abonnement
+verwalten“ und kennzeichnet das externe Stripe-Kundenportal.
+
+Der Vinted Sniper wird auf ausdrücklichen Nutzerwunsch nur als zukünftiges
+Einzelprodukt präsentiert: beschreibende Texte, gekennzeichnete Feed-Beispiele
+und eine deaktivierte Buchungskarte mit geplantem Preis von 9,99 € pro Monat.
+Es wird kein neues zahlbares Produkt aktiviert und kein bestehender Zugang
+verändert.
+
+Geprüft: lokaler Vorabcheck mit Node 24 und npm 11.13.0 erfolgreich, einschließlich
+Format, Lint, TypeScript, Suite-Zuordnung, 181 Skriptverträgen, 11
+Orchestrierungsfällen, 41 Logiktests, 70 Angular-Tests und Produktionsbau.
+Die beiden neuen Flackerregressionen schlugen vor der Korrektur reproduzierbar
+fehl und bestehen danach. Sechs Credit-/Zahlungstests bestehen mit Deno-Typprüfung
+und simulierten Stripe-Antworten; lokal lief Deno 2.9.9 statt der hier nicht
+verfügbaren 2.9.7 mit exakt versionierten echten npm-Typdefinitionen.
+
+Fünf gezielte Browserfälle mit simulierten Backend-/Stripe-Antworten bestehen
+am lokalen Produktionsbau: Buchung und Kundenportal, Credit-Kauf über das
+Profilmenü und Gutschrift sowie Tarifnavigation und gesperrter
+Sniper in 1280px hell und 390px dunkel. Tastaturwechsel, Browser-Zurück,
+Menüschließen, Bildschirmbreite und AXE-Prüfungen sind enthalten. Verwendet wurde Chromium
+158.0.8127.0; der vorgesehene Playwright-Browser 158.0.8127.18 war im lokalen
+Download nicht erreichbar. Die zusätzlichen GitHub-Pflichtprüfungen stehen
+vor PR-Freigabe und Veröffentlichung noch aus.
 
 ## 2026-12-11 - Juna - Liegengebliebene Zweige geprüft und aufgeräumt
 
