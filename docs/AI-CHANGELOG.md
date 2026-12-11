@@ -10,6 +10,28 @@ Tarifkorrektur #865 ist übernommen. Der einzige Konflikt betraf dieses Protokol
 alle Einträge bleiben erhalten. Unabhängige Reviews prüfen SQL und Versand sowie
 Dialog und Zustandswechsel. Die Abschlussprüfungen laufen am integrierten Stand.
 
+Der erste GitHub-Lauf zeigte eine fehlende Antwort in der gemeinsamen
+Browserfixture: Der neue Angebotsabruf erhielt das allgemeine leere Array und
+zeigte deshalb einen Fehler mit zusätzlichem Tab-Stopp. Der unveränderte
+Tastaturtest schlug lokal ebenso fehl; die Aufnahme zeigt den Fokus auf
+„Erneut versuchen“. Die Fixture liefert für ihren Chat ohne Artikelbindung
+jetzt den gültigen nicht verfügbaren Angebotskontext. Die Fokus-, Scroll- und
+Barrierefreiheitsprüfungen bleiben unverändert; der Anwendungscode bleibt gleich.
+
+Auch der zweite fehlgeschlagene CI-Fall, der mobile Einstieg über die
+Benachrichtigungsglocke, verwendet diese gemeinsame Fixture und besteht nach der
+Korrektur unverändert. Sieben gezielte Browserfälle bestehen: manuelles Angebot
+bei 1440 und 390 Pixeln, nicht verfügbarer Artikel, bestehendes Gegenangebot,
+Chatlayout mit Tastatur- und Scrollprüfung in beiden Größen sowie der mobile
+Benachrichtigungseinstieg. Nach einem beendeten Entwicklungsserver liefen die
+Chatprüfungen gegen den bereits erfolgreich gebauten, unveränderten Stand.
+
+Der vollständige lokale Preflight am integrierten Anwendungsstand bestand mit
+Node 24.24.0 und npm 11.13.0: Format, Lint, Typen, Suite-Audit, 343 Skriptprüfungen,
+11 Orchestrierungsfälle, 4.442 Anwendungstests und Produktionsbau. Für die reine
+Fixture-Korrektur werden diese unveränderten Nachweise wiederverwendet; Prüfplan,
+Format, Lint und betroffene Browserfälle wurden erneut geprüft.
+
 ## 2026-12-11 - Juna - Angebots-PR nach Chatfortsetzung abschließen
 
 Den vorbereiteten Angebotszweig nach der Freigabe zur PR-Erstellung fortgesetzt.
