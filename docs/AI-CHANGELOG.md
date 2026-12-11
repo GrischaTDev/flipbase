@@ -60,6 +60,18 @@ Prüfplan, Testtypen, Formatprüfung der zusammengeführten Dateien,
 Produktionsbau und alle sechs Browserfälle erneut erfolgreich. Der lokale
 Prüfumfang bleibt bei 73 Node-, 25 DOM- und 200 Angular-Testdateien.
 
+Im ersten Lauf von PR #866 bestanden 29 der 30 ausgewählten Prüfjobs, darunter
+alle Anwendungssuiten, Quality, Produktions-PWA und die vollständige Datenbank-
+Suite mit 175 Dateien und 6.550 Tests. Die Profilbildmigration wurde angewendet;
+`profile-avatars.test.sql` ist im erfolgreichen Ergebnis enthalten.
+Der verbleibende Browserfehler war eine alte exakte Vinted-Menüliste: Die
+beauftragten Einträge „Feed“ und „Favoriten“ fehlten in der Testerwartung.
+Beide wurden ergänzt, die vollständige Reihenfolge bleibt geprüft. Der zuvor
+fehlgeschlagene Fall und alle vier durch `maxFailures` abgebrochenen Fälle
+bestehen anschließend gezielt (5/5). Produktcode und ruhender Build sind dabei
+unverändert geblieben. Format und dateibezogenes Lint sind erfolgreich; der
+abschließende CI-Lauf folgt auf den Korrekturpush.
+
 ## 2026-12-11 - Juna - Tariftexte, Credit-Header und Sniper-Vorschau präzisiert
 
 Zusätzliche Cloud-Konten werden auf allen Tarifkarten ausdrücklich mit ihrem
