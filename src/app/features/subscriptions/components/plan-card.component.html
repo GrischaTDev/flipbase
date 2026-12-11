@@ -1,6 +1,6 @@
 @let p = plan(); @let beta = p.id === 'beta';
 <article [attr.aria-label]="p.name">
-  <app-plan-header [plan]="p" [paused]="paused()" />
+  <app-offer-header [title]="p.name" [icon]="p.icon" [tone]="headerTone()" [paused]="paused()" />
   <div class="inside">
     <p class="status">{{ beta ? 'Beta-Programm' : 'Monatsabo' }}</p>
     <div class="price" [attr.aria-live]="beta ? 'polite' : null">

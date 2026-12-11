@@ -8,7 +8,7 @@
       {{
         billing.message() ||
           (billing.state.error()
-            ? 'Kontoweites Abo konnte nicht geladen werden.'
+            ? 'Das Abonnement konnte nicht geladen werden.'
             : awaitingPayment()
               ? 'Zahlungsbestätigung steht aus.'
               : awaitingCancellation()
@@ -74,9 +74,11 @@
           <div class="flex flex-wrap gap-2">
             <app-button
               size="slim"
+              [icon]="externalLinkIcon"
               [disabled]="billing.pending()"
               (clicked)="billing.open('account_portal')"
-              >Kontoweites Abo verwalten</app-button
+              title="Abonnement, Rechnungen und Zahlungsarten bei Stripe verwalten"
+              >Abonnement verwalten</app-button
             >
             @if (canCancel()) {
               <app-button

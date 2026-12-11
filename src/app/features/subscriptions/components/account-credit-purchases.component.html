@@ -1,15 +1,65 @@
-<app-card padding="lg">
-  <section aria-labelledby="account-credit-title">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="account-credit-title" class="text-lg font-semibold">KI-Credits</h2>
-      <app-button
-        variant="primary"
-        ariaHaspopup="dialog"
-        [disabled]="!balance()?.packs?.length"
-        (clicked)="open()"
-        >Credits kaufen</app-button
-      >
+@if (showOffers()) {
+  <section aria-label="Credit-Pakete" class="mb-5">
+    <h2 class="text-lg font-semibold">KI-Credits kaufen</h2>
+    <p class="min-h-11 py-3 text-sm text-fb-text-secondary" role="status">
+      {{ purchaseStatusText() }}
+    </p>
+    <div class="grid gap-4 md:grid-cols-3" [attr.aria-busy]="status.isLoading()">
+      @for (pack of balance()?.packs; track pack.credits) {
+        <app-card variant="section" padding="none" contentLayout="fill">
+          <article
+            [attr.aria-label]="formatCredits(pack.credits) + ' KI-Credits'"
+            class="flex min-w-0 flex-1 flex-col"
+          >
+            <app-offer-header
+              [title]="formatCredits(pack.credits) + ' KI-Credits'"
+              [icon]="creditsIcon"
+              tone="purple"
+              [headingLevel]="3"
+              [headingId]="'credit-pack-title-' + pack.credits"
+              [paused]="true"
+            />
+            <div class="flex flex-1 flex-col gap-4 p-5">
+              <div>
+                <p class="text-3xl font-semibold tabular-nums">{{ money(pack.cents) }}</p>
+                <p class="mt-1 text-sm text-fb-text-secondary">einmalig · Verfallen nicht</p>
+              </div>
+              <p class="grow text-sm text-fb-text-secondary">
+                {{ pack.credits / 10 }} Tragebilder oder {{ pack.credits / 20 }} Hintergrundwechsel
+              </p>
+              <app-button
+                variant="primary"
+                [fullWidth]="true"
+                [wrapLabel]="true"
+                ariaHaspopup="dialog"
+                [disabled]="!canPurchase(pack)"
+                (clicked)="open(pack)"
+                >{{ pack.available ? 'Paket auswählen' : 'Derzeit nicht verfügbar' }}</app-button
+              >
+            </div>
+          </article>
+        </app-card>
+      } @empty {
+        @if (status.isLoading()) {
+          @for (placeholder of [1, 2, 3]; track placeholder) {
+            <app-card variant="section" padding="lg" aria-hidden="true">
+              <div class="flex min-h-56 flex-col gap-5">
+                <div class="h-5 w-32 rounded bg-fb-well"></div>
+                <div class="h-9 w-28 rounded bg-fb-well"></div>
+                <div class="h-10 rounded bg-fb-well"></div>
+                <div class="mt-auto h-7 rounded bg-fb-well"></div>
+              </div>
+            </app-card>
+          }
+        }
+      }
     </div>
+  </section>
+}
+
+<app-card variant="section" padding="lg">
+  <section aria-labelledby="account-credit-title">
+    <h2 id="account-credit-title" class="text-lg font-semibold">KI-Credits</h2>
     <div class="flex min-h-11 items-center gap-2 text-sm text-fb-text-secondary" role="status">
       {{ statusText() }}
       @if (status.error() || receiptPending()) {
@@ -69,7 +119,7 @@
 
 @if (dialogOpen()) {
   <app-modal-shell title="Credits kaufen" size="md" (closed)="close()">
-    <fieldset class="divide-y divide-fb-border" [disabled]="pending()">
+    <fieldset class="divide-y divide-fb-border" [disabled]="pending() || status.isLoading()">
       <legend class="sr-only">Credit-Paket</legend>
       @for (pack of balance()?.packs; track pack.credits) {
         <label class="flex min-h-11 cursor-pointer items-center gap-3 py-3">
@@ -77,6 +127,7 @@
             type="radio"
             class="size-4 shrink-0 accent-[#fcc601]"
             name="credit-pack"
+            [disabled]="!pack.available || !!balance()?.purchaseBlockedReason"
             [checked]="selectedCredits() === pack.credits"
             (change)="selectedCredits.set(pack.credits)"
           />
@@ -99,7 +150,7 @@
       <app-button
         class="shrink-0"
         variant="primary"
-        [disabled]="!selectedCredits()"
+        [disabled]="!canCheckout()"
         [loading]="pending()"
         (clicked)="checkout()"
         >Zur Kasse</app-button

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 import { LucideArrowRight, LucideCheck, LucideDynamicIcon } from '@lucide/angular';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
-import { PlanHeaderComponent } from './plan-header.component';
+import { OfferHeaderComponent, type OfferHeaderTone } from './offer-header.component';
 import { CloudSeatCountComponent } from './cloud-seat-count.component';
 import { features, featureOrder, type FeatureKey } from '../models/subscription-features';
 import {
@@ -17,9 +17,17 @@ export interface FeatureInteraction extends FeatureSelection {
   trigger: HTMLElement;
   keyboard: boolean;
 }
+
+const planHeaderTones: Record<SubscriptionPlanKey, OfferHeaderTone> = {
+  beta: 'yellow',
+  standard: 'blue',
+  pro: 'green',
+  ultra: 'purple',
+};
+
 @Component({
   selector: 'app-plan-card',
-  imports: [PlanHeaderComponent, ButtonComponent, CloudSeatCountComponent, LucideDynamicIcon],
+  imports: [OfferHeaderComponent, ButtonComponent, CloudSeatCountComponent, LucideDynamicIcon],
   templateUrl: './plan-card.component.html',
   styleUrl: './plan-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +52,7 @@ export class PlanCardComponent {
   readonly included = includesFeature;
   readonly arrow = LucideArrowRight;
   readonly check = LucideCheck;
+  readonly headerTone = computed(() => planHeaderTones[this.plan().id]);
   readonly price = computed(() =>
     this.plan().id === 'beta' && !this.paid()
       ? subscriptionTotal(

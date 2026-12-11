@@ -1,5 +1,5 @@
-// Leises Band im Stil der KI-Werkzeuge: nur angehauchte Tariffarbe, Titel in
-// normaler Schriftfarbe. Je Tarif: Akzent, Ringfarbe und Kachel-Schrift.
+// Leises Band im Stil der KI-Werkzeuge: nur angehauchte Angebotsfarbe, Titel in
+// normaler Schriftfarbe. Je Farbton: Akzent, Ringfarbe und Kachel-Schrift.
 :host {
   --acc: #77a9e8;
   --ink: #24416b;
@@ -11,7 +11,7 @@
   --dark-tile-rear: 16%;
 }
 // Gelb mischt sich auf Dunkelgrau zu Oliv: dort kaum Gelb in der Fläche.
-:host([data-tier='beta']) {
+:host([data-tone='yellow']) {
   --acc: #fcc601;
   --ink: #202431;
   --stroke: #b08a00;
@@ -21,13 +21,13 @@
   --dark-tile-middle: 22%;
   --dark-tile-rear: 12%;
 }
-:host([data-tier='pro']) {
+:host([data-tone='green']) {
   --acc: #4cad95;
   --ink: #174b41;
   --stroke: #539b87;
   --stroke-dark: #9ccebd;
 }
-:host([data-tier='ultra']) {
+:host([data-tone='purple']) {
   --acc: #a18ad8;
   --ink: #493b73;
   --stroke: #8d77b7;
@@ -55,8 +55,8 @@
   --tile-rear: color-mix(in srgb, var(--acc) var(--dark-tile-rear), var(--fb-bg-surface));
   --tile-ink: var(--fb-text-primary);
 }
-// Beta behält als buchbarer Tarif die Kachel im klaren Logo-Gelb.
-:host([data-tier='beta']) {
+// Die gelbe Variante behält die Kachel im klaren Logo-Gelb.
+:host([data-tone='yellow']) {
   --tile-front: #fcc601;
   --tile-edge: #efc910;
   --tile-ink: #202431;
@@ -86,6 +86,22 @@
   line-height: 1;
   font-weight: 700;
   letter-spacing: -1.3px;
+}
+// Längere Angebotsnamen bekommen Platz vor der Kachel und dürfen umbrechen.
+:host(.compact) {
+  height: auto;
+  min-height: 67px;
+  padding: 10px 88px 10px 19px;
+}
+:host h3 {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  overflow-wrap: anywhere;
 }
 .module-art {
   position: absolute;
@@ -157,9 +173,9 @@
   color: var(--tile-ink);
   stroke-width: 1.75;
 }
-:host([data-tier='pro']) .tilefront {
+:host([data-tone='green']) .tilefront {
   transform: rotate(-8deg) translateX(-3px);
 }
-:host([data-tier='ultra']) .tilefront {
+:host([data-tone='purple']) .tilefront {
   transform: rotate(-14deg) translateX(-5px);
 }
