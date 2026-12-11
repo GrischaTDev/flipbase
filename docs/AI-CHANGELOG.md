@@ -8,7 +8,11 @@ im Admin-Bereich. Deshalb entfallen Studio, postgres-meta und Authelia samt
 `auth.flipbase.de`. Unter `api.flipbase.de` antworten alle Pfade außerhalb der
 API jetzt mit 404. `deploy/docker-compose.without-studio.yml` hält Studio und
 postgres-meta auf dem Server aus und ersetzt die Abhängigkeiten von API-Gateway
-und Caddy auf Studio. Lokal ist Studio in `supabase/config.toml` abgeschaltet.
+und Caddy auf Studio. Lokal ist Studio in `supabase/config.toml` abgeschaltet;
+`supabase gen types` startet postgres-meta weiterhin nur kurz für die Typen.
+Die Studio-Variablen in der Server-`.env` und die Studio-Routen im Envoy des
+offiziellen Pakets bleiben unverändert: Ohne die Variablen warnt Compose bei
+jedem Lauf, und Envoy ist nur intern erreichbar.
 
 Gemessen am 11.12.2026: Die drei Container belegten zusammen etwa 205 MB RAM,
 ihre Abbilder etwa 2,3 GB Platz. Geprüft wurde die neue Compose-Zusammenstellung

@@ -359,9 +359,11 @@ Volumen, Datenbankdateien und Browserprofile sind keine pauschalen Löschkandida
 | `docker-compose.without-studio.yml` | `/opt/supabase/`                                     |
 | `landing/index.html`                | `/opt/flipbase-landing/index.html`                   |
 
-Die beiden Zusatzdateien unter `/opt/supabase` sind in `COMPOSE_FILE` in der
+Die Zusatzdateien unter `/opt/supabase` sind in `COMPOSE_FILE` in der
 `.env` eingetragen. Reihenfolge beachten: `docker-compose.caddy.yml` muss vor
 `docker-compose.landing.yml` stehen, und beide nach `docker-compose.yml`.
+`docker-compose.without-studio.yml` steht ganz am Ende, weil sie die
+Abhängigkeiten aus `docker-compose.caddy.yml` ersetzt.
 
 **Die Landingpage hängt am Caddyfile.** Sie ist eine Caddy-Vorlage und wertet
 im Kopfbereich eine Cookie-Bedingung aus. Ohne einen `flipbase.de`-Block mit
