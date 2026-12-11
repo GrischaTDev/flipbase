@@ -227,7 +227,7 @@ aktuelle IP, Gateway und Docker-Bridge prüfen und die Firewallregeln privat
 sichern. Caddy hat dafür in `/opt/supabase/docker-compose.caddy.yml` die feste
 Adresse `172.18.0.250` (`networks.default.ipv4_address`). Ohne feste Adresse
 vergibt Docker bei jedem Neuanlegen eine neue; so zeigte die Regel am 29.10.2026
-plötzlich auf Authelia und die Browser-API antwortete mit 502. Im bestätigten
+plötzlich auf einen anderen Container und die Browser-API antwortete mit 502. Im bestätigten
 Produktionsnetz lautet die gezielte UFW-Regel:
 
 ```bash

@@ -1,0 +1,20 @@
+# Supabase Studio und postgres-meta nicht starten.
+# Die Datenbank wird ausschliesslich ueber Migrationen und psql verwaltet; eine
+# Verwaltungsoberflaeche wird nicht gebraucht. Das offizielle Supabase-Paket
+# bringt beide Dienste in docker-compose.yml mit und ueberschreibt die Datei
+# beim Aktualisieren. Das Profil haelt sie deshalb hier dauerhaft aus.
+#
+# API-Gateway und Caddy warten im offiziellen Paket auf Studio. Ohne Studio
+# wuerden sie nie starten, darum werden ihre Abhaengigkeiten hier ersetzt.
+# Diese Datei muss in COMPOSE_FILE nach docker-compose.caddy.yml stehen.
+services:
+  studio:
+    profiles: ['studio']
+  meta:
+    profiles: ['studio']
+  api-gw:
+    depends_on: !reset {}
+  caddy:
+    depends_on: !override
+      api-gw:
+        condition: service_healthy
