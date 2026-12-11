@@ -1,5 +1,26 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Ungelesen-Zahl am Vinted-Postfach
+
+Der Punkt „Postfach“ in der Vinted-Seitenleiste zeigt rechts einen gelben Kreis
+mit der Zahl ungelesener Gespräche (ab 100 als „99+“). Anders als die Glocke, die
+alle Meldungen sammelt, zählt er nur ungelesene Chats. Die Zahl folgt derselben
+Kontoauswahl wie das Postfach: in der Gesamtansicht über alle Konten, sonst für
+das gewählte Konto. Sie stammt aus dem vorhandenen Datenbankzähler von
+`marketplace_read_vinted_list`; eine Migration ist nicht nötig.
+
+Geladen wird sie in der Vinted-Arbeitsfläche, weil der Konten-Store nur dort
+bereitsteht; die Seitenleiste liest sie aus einem kleinen app-weiten Store. Neu
+gelesen wird bei neuen Nachrichtenmeldungen, nach einem Kontoabgleich und nach
+jedem bestätigten Gelesen-Vermerk. Beim Verlassen des Vinted-Bereichs fällt sie
+auf null. Ein Lesefehler lässt die letzte bekannte Zahl stehen.
+
+Geprüft: neue Angular-Tests für Ladelogik und Seitenleiste, die angepassten
+Tests der Vinted-Arbeitsfläche sowie lokal die Browserfälle aus Postfach,
+Vinted-Oberfläche, Verhandlung, Favoritennachrichten und Kontoübersicht. Der
+Postfach-Browserfall prüft jetzt, dass der Kreis „1“ zeigt und nach dem Lesen
+verschwindet.
+
 ## 2026-12-11 - Juna - Tariftexte, Credit-Header und Sniper-Vorschau präzisiert
 
 Zusätzliche Cloud-Konten werden auf allen Tarifkarten ausdrücklich mit ihrem

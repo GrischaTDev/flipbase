@@ -89,6 +89,9 @@ export class MarketplaceAccountStore {
     connectionId: string;
     result: Promise<VintedProfileDetails>;
   };
+  private readonly readConversations = signal(0);
+  /** Steigt nach jedem bestätigten Gelesen-Vermerk, damit Zähler neu laden können. */
+  readonly conversationReadRevision = this.readConversations.asReadonly();
   private readonly accountSnapshot = signal<MarketplaceSnapshot | null>(null);
   private readonly conversationId = signal<string | null>(null);
   private readonly messagePage = signal<MarketplacePage<MarketplaceEntry> | null>(null);
@@ -745,7 +748,9 @@ export class MarketplaceAccountStore {
         version,
         observedAt,
       );
-      if (!marked || !valid()) return;
+      if (!marked) return;
+      this.readConversations.update((count) => count + 1);
+      if (!valid()) return;
       this.addressedConversation.update((item) =>
         item?.id === id && item.readVersion === version ? { ...item, unread: false } : item,
       );

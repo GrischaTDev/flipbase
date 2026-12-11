@@ -324,6 +324,15 @@ async function inboxFixture(
       },
     });
   });
+  await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) => {
+    const request = route.request().postDataJSON();
+    if (request['p_kind'] !== 'conversation' || request['p_filter'] !== 'unread')
+      return route.fallback();
+    const unread = conversations.filter((entry) => entry.unread).length;
+    return route.fulfill({
+      json: { items: [], total: 0, nextCursor: null, filterCounts: { unread } },
+    });
+  });
   await page.route('**/rest/v1/rpc/marketplace_mark_conversation_read', (route) => {
     const request = route.request().postDataJSON();
     const conversation = conversations.find((entry) => entry.id === request['p_conversation_id']);
@@ -557,10 +566,15 @@ for (const cloud of [true, false]) {
       `/marketplaces/vinted/messages?connectionId=${connectionId}&conversationId=${conversationId}`,
     );
     const conversation = page.getByRole('region', { name: 'Gespräch', exact: true });
+    const inboxUnread = page.locator(
+      'a[href="/marketplaces/vinted/messages"] [data-vinted-inbox-unread]',
+    );
     await expect(conversation.getByText('Ungelesen', { exact: true })).toBeVisible();
+    await expect(inboxUnread).toHaveText('1 ungelesen');
     fixture.resumeDetails();
     await expect(conversation.getByText('Synchronisiert', { exact: true })).toBeVisible();
     await expect(conversation.getByText('Ungelesen', { exact: true })).toHaveCount(0);
+    await expect(inboxUnread).toHaveCount(0);
     await page.reload();
     await expect(conversation.getByText('Synchronisiert', { exact: true })).toBeVisible();
     await expect(conversation.getByText('Ungelesen', { exact: true })).toHaveCount(0);
