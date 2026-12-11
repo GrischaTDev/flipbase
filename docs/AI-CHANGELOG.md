@@ -1,5 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Sperrfilter auf dem Handy neben der Ansicht
+
+Der Knopf „Gesperrte“ steht unter 768 px rechts neben Raster- und
+Listenansicht statt als dritte Spalte in der Filterreihe. Dort wurde die Anzahl
+bei 320 und 390 px abgeschnitten, und der Knopf überschrieb die gemeinsame
+Button-Komponente per Nachfahrenselektor (Verstoß gegen die Shared-UI-Prüfung,
+der jeden PR mit Workflowprüfung blockierte). Konto und Zeitraum teilen sich auf
+dem Handy jetzt die Filterreihe. Ab 768 px bleibt die Anordnung unverändert.
+Der Knopf ist einmal als Vorlage definiert und wird je nach Breite eingeblendet.
+
+Geprüft: Shared-UI-Prüfung ohne Befund. Der erweiterte Browsertest
+„Kleiderschrank-Kontofilter“ prüft bei 320, 390 und 700 px die Position neben
+der Ansicht, das sichtbare Icon und ungekürzten Text samt Anzahl, außerdem den
+unveränderten Desktop. Lokal gegen eine frische Supabase mit allen Migrationen.
+
 ## 2026-12-11 - Juna - Liegengebliebene Zweige geprüft und aufgeräumt
 
 Alle Zweige und Arbeitsordner ohne Stand im master gegen gemergte PRs, Commits
