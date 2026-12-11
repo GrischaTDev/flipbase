@@ -98,7 +98,9 @@ enabled = true
 # max_header_length = 4096
 
 [studio]
-enabled = true
+# Flipbase nutzt keine grafische Verwaltungsoberflaeche. Aus spart lokal
+# Studio und postgres-meta.
+enabled = false
 # Port to use for Supabase Studio.
 port = 54353
 # External URL of the API server that frontend connects to.

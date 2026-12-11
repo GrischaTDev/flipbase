@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Supabase Studio und Authelia entfernt
+
+Die grafische Supabase-Verwaltung wurde nie genutzt. Die Datenbank wird über
+Migrationen und `psql` gepflegt, eine eigene Nutzerverwaltung entsteht später
+im Admin-Bereich. Deshalb entfallen Studio, postgres-meta und Authelia samt
+`auth.flipbase.de`. Unter `api.flipbase.de` antworten alle Pfade außerhalb der
+API jetzt mit 404. `deploy/docker-compose.without-studio.yml` hält Studio und
+postgres-meta auf dem Server aus und ersetzt die Abhängigkeiten von API-Gateway
+und Caddy auf Studio. Lokal ist Studio in `supabase/config.toml` abgeschaltet.
+
+Gemessen am 11.12.2026: Die drei Container belegten zusammen etwa 205 MB RAM,
+ihre Abbilder etwa 2,3 GB Platz. Geprüft wurde die neue Compose-Zusammenstellung
+auf dem Server mit `docker compose config`; dabei fallen genau Studio, Meta und
+Authelia weg. Das Entfernen der Container und Abbilder auf dem Server folgt
+nach dem Merge.
+
 ## 2026-12-11 - Juna - Liegengebliebene Zweige geprüft und aufgeräumt
 
 Alle Zweige und Arbeitsordner ohne Stand im master gegen gemergte PRs, Commits
