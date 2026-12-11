@@ -62,7 +62,7 @@ jobs:
           git rev-parse HEAD > /tmp/marketplace-database/source-commit.txt
           node scripts/marketplace-review-commit.mjs register
       - name: Start disposable database
-        run: npx supabase start -x imgproxy,logflare,vector,supavisor
+        run: npx supabase start -x studio,imgproxy,logflare,vector,supavisor
       # Nur die Historie und dieses Feature vergleichen. Der vollständige
       # deklarative Stand kann unabhängige, noch nicht migrierte Änderungen enthalten.
       - name: Generate isolated marketplace migration
