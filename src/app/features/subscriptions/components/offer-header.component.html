@@ -4,15 +4,22 @@
   <h2 [attr.id]="headingId() || null">{{ title() }}</h2>
 }
 <span class="offer-weather" aria-hidden="true">
-  @for (p of particles(); track $index) {
-    <i
-      [class]="'particle ' + p.form"
-      [style.--x]="p.x + '%'"
-      [style.--rest]="p.rest + '%'"
-      [style.--cycle]="p.cycle + 's'"
-      [style.--phase]="p.delay + 's'"
-      [style.--drift]="p.drift + 'px'"
-    ></i>
+  @if (tone() === 'sniper') {
+    <i class="radar-rings"></i>
+    <i class="radar-sweep"></i>
+    <i class="radar-ping near"></i>
+    <i class="radar-ping far"></i>
+  } @else {
+    @for (p of particles(); track $index) {
+      <i
+        [class]="'particle ' + p.form"
+        [style.--x]="p.x + '%'"
+        [style.--rest]="p.rest + '%'"
+        [style.--cycle]="p.cycle + 's'"
+        [style.--phase]="p.delay + 's'"
+        [style.--drift]="p.drift + 'px'"
+      ></i>
+    }
   }
 </span>
 <span class="module-art" aria-hidden="true"

@@ -591,8 +591,10 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       );
       if (width === 1440) expect(new Set(rects.map((r) => Math.round(r.height))).size).toBe(1);
       const beta = cards.first();
-      await expect(beta).toContainText(/je weiteres\s*9,99\s*€/);
-      await expect(beta).toContainText(/9,99\s*€/);
+      for (const card of await cards.all()) {
+        await expect(card).toContainText(/je weiteres\s*9,99\s*€\s*pro Monat/);
+        await expect(card).not.toContainText(/9,99\s*€\s*separat/);
+      }
       await page.screenshot({
         path: testInfo.outputPath('tarife.png'),
         animations: 'disabled',
@@ -1155,6 +1157,7 @@ for (const { width, theme, touch } of [
       page,
     }, testInfo) => {
       await settingsBackend(page);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       const actions: string[] = [];
       await page.route('**/functions/v1/cloud-billing', (route) => {
         const { action } = route.request().postDataJSON();
@@ -1212,9 +1215,13 @@ for (const { width, theme, touch } of [
       });
       const creditHeaders = offers.locator('app-offer-header');
       await expect(creditHeaders).toHaveCount(3);
-      const creditAppearance = await creditHeaders.first().evaluate(headerAppearance);
-      expect(creditAppearance.background).toContain('linear-gradient');
-      for (const header of await creditHeaders.all()) {
+      const creditAppearances = await Promise.all(
+        (await creditHeaders.all()).map((header) => header.evaluate(headerAppearance)),
+      );
+      expect(new Set(creditAppearances.map(({ background }) => background)).size).toBe(3);
+      for (const [index, header] of (await creditHeaders.all()).entries()) {
+        await expect(header).toHaveAttribute('data-tone', ['blue', 'green', 'purple'][index]);
+        expect(creditAppearances[index].background).toContain('linear-gradient');
         await expect(header.getByRole('heading', { level: 3 })).toBeVisible();
         expect(
           await header.evaluate((element) => {
@@ -1225,7 +1232,41 @@ for (const { width, theme, touch } of [
             );
           }),
         ).toBe(true);
+        const particle = header.locator('.particle').first();
+        await expect(particle).not.toHaveCSS('animation-name', 'none');
+        await expect(particle).toHaveCSS('animation-iteration-count', 'infinite');
+        await expect(particle).toHaveCSS('animation-play-state', 'running');
       }
+      const creditParticle = creditHeaders.first().locator('.particle').first();
+      await expect
+        .poll(() =>
+          creditParticle.evaluate(async (element) => {
+            const before = getComputedStyle(element).transform;
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            return getComputedStyle(element).transform !== before;
+          }),
+        )
+        .toBe(true);
+      await offers.getByRole('button', { name: 'Creditanimationen pausieren' }).click();
+      for (const header of await creditHeaders.all())
+        await expect(header.locator('.particle').first()).toHaveCSS(
+          'animation-play-state',
+          'paused',
+        );
+      await offers.getByRole('button', { name: 'Creditanimationen abspielen' }).click();
+      for (const header of await creditHeaders.all())
+        await expect(header.locator('.particle').first()).toHaveCSS(
+          'animation-play-state',
+          'running',
+        );
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const header of await creditHeaders.all())
+        await expect(header.locator('.particle').first()).toHaveCSS('animation-name', 'none');
+      await expect(
+        offers.getByRole('button', { name: 'Creditanimationen pausieren' }),
+      ).toBeHidden();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect(creditParticle).toHaveCSS('animation-play-state', 'running');
       await page.evaluate(axe.source);
       const creditIssues = await offers.evaluate(async (element) =>
         (
@@ -1251,14 +1292,73 @@ for (const { width, theme, touch } of [
       await expect(page.locator('html')).toHaveClass(
         theme === 'dark' ? /\bdark\b/ : /^((?!dark).)*$/,
       );
-      await expect(teaser.getByRole('figure', { name: 'Vorschau des Vinted-Feeds' })).toBeVisible();
+      const preview = teaser.getByRole('figure', { name: 'Vorschau des Vinted-Feeds' });
+      await expect(preview).toBeVisible();
+      await expect(preview.getByText('Dein Vinted Feed', { exact: true })).toBeVisible();
       await expect(teaser.getByText('Beispieldaten', { exact: true })).toBeVisible();
-      await expect(teaser.locator('app-card')).toHaveCount(1);
+      await expect(teaser).not.toContainText(/geplant|künftig|Vintage-Feed/i);
+      const previewCards = preview.getByRole('article');
+      await expect(previewCards).toHaveCount(3);
+      const previewPositions = await previewCards.evaluateAll((elements) =>
+        elements.map((element) => ({
+          top: Math.round(element.getBoundingClientRect().top),
+          left: Math.round(element.getBoundingClientRect().left),
+        })),
+      );
+      expect(previewPositions[0].top).toBe(previewPositions[1].top);
+      expect(previewPositions[0].left).toBeLessThan(previewPositions[1].left);
+      expect(new Set(previewPositions.map(({ top }) => top)).size).toBe(width === 390 ? 2 : 1);
+      for (const card of await previewCards.all()) {
+        await expect(card.locator('app-product-thumbnail > span')).toHaveCSS(
+          'aspect-ratio',
+          '3 / 4',
+        );
+        await expect(
+          card.getByRole('button', { name: /auf Vinted ansehen \(Beispiel\)/ }),
+        ).toBeDisabled();
+      }
+      await expect(teaser.locator('app-card')).toHaveCount(4);
       const sniperHeader = teaser.locator('app-offer-header');
       await expect(
         sniperHeader.getByRole('heading', { name: 'Sniper-Einzelabo', level: 3 }),
       ).toBeVisible();
       const sniperAppearance = await sniperHeader.evaluate(headerAppearance);
+      await expect(sniperHeader).toHaveAttribute('data-tone', 'sniper');
+      expect(sniperAppearance.background).toContain('linear-gradient');
+      expect(creditAppearances.map(({ background }) => background)).not.toContain(
+        sniperAppearance.background,
+      );
+      const radar = sniperHeader.locator('.radar-sweep');
+      const radarEffects = sniperHeader.locator('.radar-sweep, .radar-ping');
+      await expect(radarEffects).toHaveCount(3);
+      for (const effect of await radarEffects.all()) {
+        await expect(effect).not.toHaveCSS('animation-name', 'none');
+        await expect(effect).toHaveCSS('animation-iteration-count', 'infinite');
+        await expect(effect).toHaveCSS('animation-play-state', 'running');
+      }
+      await expect
+        .poll(() =>
+          radar.evaluate(async (element) => {
+            const before = getComputedStyle(element).transform;
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            return getComputedStyle(element).transform !== before;
+          }),
+        )
+        .toBe(true);
+      await teaser.getByRole('button', { name: 'Sniperanimationen pausieren' }).click();
+      for (const effect of await radarEffects.all())
+        await expect(effect).toHaveCSS('animation-play-state', 'paused');
+      await teaser.getByRole('button', { name: 'Sniperanimationen abspielen' }).click();
+      for (const effect of await radarEffects.all())
+        await expect(effect).toHaveCSS('animation-play-state', 'running');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const effect of await radarEffects.all())
+        await expect(effect).toHaveCSS('animation-name', 'none');
+      await expect(
+        teaser.getByRole('button', { name: 'Sniperanimationen pausieren' }),
+      ).toBeHidden();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect(radar).toHaveCSS('animation-play-state', 'running');
       await expect(teaser).toContainText(/9,99\s*€/);
       await expect(teaser.getByRole('button', { name: 'Bald einzeln buchbar' })).toBeDisabled();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -1289,18 +1389,14 @@ for (const { width, theme, touch } of [
       await expect(page.getByRole('region', { name: 'Tarife im Vergleich' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Tarife', exact: true })).toHaveCount(1);
       await expect(page.locator('app-plan-card app-offer-header')).toHaveCount(4);
-      expect(
-        await page
-          .getByRole('article', { name: 'Ultra', exact: true })
-          .locator('app-offer-header')
-          .evaluate(headerAppearance),
-      ).toEqual(creditAppearance);
-      expect(
-        await page
-          .getByRole('article', { name: 'Pro', exact: true })
-          .locator('app-offer-header')
-          .evaluate(headerAppearance),
-      ).toEqual(sniperAppearance);
+      for (const [index, plan] of ['Standard', 'Pro', 'Ultra'].entries()) {
+        expect(
+          await page
+            .getByRole('article', { name: plan, exact: true })
+            .locator('app-offer-header')
+            .evaluate(headerAppearance),
+        ).toEqual(creditAppearances[index]);
+      }
       await page.screenshot({
         path: testInfo.outputPath('application-plans.png'),
         animations: 'disabled',
