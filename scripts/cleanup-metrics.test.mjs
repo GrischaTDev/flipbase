@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  collectMetrics,
+  compareWithBaseline,
+  DEBT_METRICS,
+  findUnusedSharedComponents,
+  METRIC_LABELS,
+} from './cleanup-metrics.mjs';
+
+const file = (path, source) => ({ path, source });
+
+test('counts UI debt in feature templates but not in shared components or tests', () => {
+  const { metrics } = collectMetrics([
+    file(
+      'src/app/features/sales/sales.component.html',
+      `<button class="bg-gray-100 text-red-600 text-[13px] w-[3px]">A</button>
+       <table></table>
+       <div style="color: #fcc601"></div>`,
+    ),
+    file('src/app/shared/components/button/button.component.html', '<button></button>'),
+    file('src/app/features/sales/sales.component.spec.ts', "it('a', () => 'bg-gray-100');"),
+    file(
+      'src/app/features/catalog/catalog.component.html',
+      '<app-data-table><table></table></app-data-table>',
+    ),
+    file('src/styles.css', '.a { color: red !important; }\n.b {}'),
+  ]);
+
+  assert.equal(metrics.rawButtons, 1);
+  assert.equal(metrics.tablesWithoutDataTable, 1);
+  assert.equal(metrics.tailwindPaletteColors, 2);
+  assert.equal(metrics.hexColorsInComponents, 1);
+  assert.equal(metrics.arbitraryFontSizes, 1);
+  assert.equal(metrics.arbitraryValues, 2);
+  assert.equal(metrics.importantRules, 1);
+  assert.equal(metrics.globalStyleLines, 2);
+});
+
+test('reports workspace references and German workspace texts per area', () => {
+  const { metrics } = collectMetrics([
+    file('src/app/core/services/workspace.service.ts', 'const workspaceId = 1; // Workspace'),
+    file('src/app/layout/header/header.component.html', 'Arbeitsbereich wechseln'),
+    file('supabase/schemas/10_core.sql', 'workspace_id uuid'),
+    file('services/marketplace-worker/src/job.ts', 'workspaceId'),
+    file('landing/index.html', 'Mehrere Arbeitsbereiche, eigene Workspaces'),
+  ]);
+
+  assert.equal(metrics.workspaceReferencesApp, 2);
+  assert.equal(metrics.workspaceReferencesDatabase, 1);
+  assert.equal(metrics.workspaceReferencesServices, 1);
+  assert.equal(metrics.workspaceReferencesLanding, 1);
+  assert.equal(metrics.workspaceUiTexts, 2);
+});
+
+test('counts unit and browser tests and browser files that assert styles', () => {
+  const { metrics } = collectMetrics([
+    file('src/app/a.spec.ts', "it('one', () => {});\n  it('two', () => {});"),
+    file('src/app/a.ts', 'export const a = 1;\nexport const b = 2;'),
+    file('e2e/layout.spec.ts', "test('x', async () => { await el.boundingBox(); });"),
+    file('e2e/sale.spec.ts', "test('sells', async () => {});\ntest('cancels', async () => {});"),
+    file('scripts/foo.test.mjs', ''),
+    file('services/push-worker/src/push.test.ts', ''),
+  ]);
+
+  assert.equal(metrics.unitTestFiles, 1);
+  assert.equal(metrics.unitTestCases, 2);
+  assert.equal(metrics.browserTestFiles, 2);
+  assert.equal(metrics.browserTestCases, 3);
+  assert.equal(metrics.browserStyleTestFiles, 1);
+  assert.equal(metrics.scriptTestFiles, 1);
+  assert.equal(metrics.serviceTestFiles, 1);
+  assert.equal(metrics.appLines, 2);
+});
+
+test('finds shared components whose selector is never used outside their folder', () => {
+  const unused = findUnusedSharedComponents([
+    file('src/app/shared/components/badge/badge.component.ts', "selector: 'app-badge',"),
+    file('src/app/shared/components/legacy/legacy.component.ts', "selector: 'app-legacy',"),
+    file('src/app/shared/components/legacy/legacy.component.html', '<app-legacy />'),
+    file('src/app/shared/components/legacy/legacy-test-host.ts', "selector: 'app-legacy-host',"),
+    file('src/app/features/sales/sales.component.html', '<app-badge />'),
+  ]);
+
+  assert.deepEqual(unused, ['app-legacy']);
+});
+
+test('fails only when a debt metric rises above its baseline', () => {
+  const baseline = { rawButtons: 10, importantRules: 5, unitTestCases: 100 };
+
+  assert.deepEqual(
+    compareWithBaseline({ rawButtons: 11, importantRules: 4, unitTestCases: 300 }, baseline),
+    {
+      increased: [{ key: 'rawButtons', before: 10, after: 11 }],
+      decreased: [{ key: 'importantRules', before: 5, after: 4 }],
+    },
+  );
+  assert.deepEqual(compareWithBaseline({ rawButtons: 10, importantRules: 5 }, baseline), {
+    increased: [],
+    decreased: [],
+  });
+});
+
+test('labels every debt metric', () => {
+  for (const key of DEBT_METRICS) assert.ok(METRIC_LABELS[key], key);
+});

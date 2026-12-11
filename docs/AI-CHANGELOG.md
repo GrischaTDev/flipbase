@@ -1,5 +1,22 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-11 - Juna - Aufräumaktion geplant, Messbasis angelegt
+
+Mit dem Nutzer ist ein Plan für eine große Aufräumaktion in Phasen abgestimmt
+(`docs/cleanup/README.md`). Festgelegt sind: Arbeitsbereiche entfallen
+vollständig, und die Teamverwaltung wird als Tarif-Merkmal mit 1, 3 und 5
+Personen angeboten. Tests sollen klug statt zahlreich sein, mit einer
+Schutzliste für kritische Abläufe und kürzeren GitHub-Prüfungen. Vor der
+Planung wurden Code, Styles, Tests, CI-Laufzeiten und aktuelle Testempfehlungen
+untersucht.
+
+Phase 0 legt die Messbasis an. `npm run cleanup:metrics` zählt Altlasten in
+Oberfläche und Styles, Arbeitsbereich-Fundstellen sowie Testumfang. Die
+Startwerte stehen in `docs/cleanup/baseline-2026-12-11.md`, zusammen mit
+CI-Laufzeiten und Bundlegrößen. `npm run cleanup:check` läuft im Quality-Job
+und im Vorabcheck. Er scheitert, sobald eine Schuld-Kennzahl über ihren
+Startwert steigt.
+
 ## 2026-12-11 - Juna - Tariftexte, Credit-Header und Sniper-Vorschau präzisiert
 
 Zusätzliche Cloud-Konten werden auf allen Tarifkarten ausdrücklich mit ihrem

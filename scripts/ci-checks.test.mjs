@@ -192,7 +192,7 @@ test('Quality entfernt geerbte PG-Verbindungen und aktiviert keine Release-Daten
       return child;
     },
   });
-  assert.equal(environments.length, 6);
+  assert.equal(environments.length, 7);
   for (const env of environments) {
     assert.equal(
       Object.keys(env).some((key) => /^PG/iu.test(key)),
@@ -213,6 +213,7 @@ test('leichte Qualität bleibt ohne Workflowinfrastruktur; vollständige Qualit�
       ['run', 'lint'],
       ['run', 'typecheck'],
       ['run', 'test:audit'],
+      ['run', 'cleanup:check'],
     ],
   );
   assert.deepEqual(
@@ -220,6 +221,7 @@ test('leichte Qualität bleibt ohne Workflowinfrastruktur; vollständige Qualit�
     [['run', 'test:workflow']],
   );
   assert.ok(getCheckCommands('quality').some(({ args }) => args.includes('test:workflow')));
+  assert.ok(getCheckCommands('quality').some(({ args }) => args.includes('cleanup:check')));
 });
 
 test('getrennte Qualitäts- und Workflowgruppe entfernen geerbte Datenbankverbindungen', async () => {

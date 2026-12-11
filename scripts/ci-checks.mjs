@@ -36,6 +36,7 @@ const checks = {
       command: 'npm',
       args: ['run', 'test:audit'],
     },
+    { name: 'Check cleanup metrics', command: 'npm', args: ['run', 'cleanup:check'] },
   ],
   'quality-light': [
     { name: 'Check package lock reproducibility', command: 'npm', args: ['run', 'lockfile:check'] },
@@ -43,6 +44,7 @@ const checks = {
     { name: 'Lint', command: 'npm', args: ['run', 'lint'] },
     { name: 'Check types', command: 'npm', args: ['run', 'typecheck'] },
     { name: 'Audit test suite classification', command: 'npm', args: ['run', 'test:audit'] },
+    { name: 'Check cleanup metrics', command: 'npm', args: ['run', 'cleanup:check'] },
   ],
   workflow: [{ name: 'Test workflow contracts', command: 'npm', args: ['run', 'test:workflow'] }],
   marketplace: [
