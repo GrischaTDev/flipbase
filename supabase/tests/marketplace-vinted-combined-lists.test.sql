@@ -3,14 +3,16 @@ create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select no_plan();
 
-insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data)
-values ('57300000-0000-4000-8000-000000000001','authenticated','authenticated','vinted-combined@example.test','{}','{}');
+insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) values
+('57300000-0000-4000-8000-000000000001','authenticated','authenticated','vinted-combined@example.test','{}','{}'),
+('57300000-0000-4000-8000-000000000002','authenticated','authenticated','vinted-combined-member@example.test','{}','{}');
 insert into public.platform_operators(user_id) values ('57300000-0000-4000-8000-000000000001');
 insert into public.workspaces(id,name) values
 ('57300000-0000-4000-8000-000000000011','Gemeinsames Postfach'),
 ('57300000-0000-4000-8000-000000000012','Fremder Workspace');
 insert into public.workspace_members(workspace_id,user_id,role) values
-('57300000-0000-4000-8000-000000000011','57300000-0000-4000-8000-000000000001','owner');
+('57300000-0000-4000-8000-000000000011','57300000-0000-4000-8000-000000000001','owner'),
+('57300000-0000-4000-8000-000000000011','57300000-0000-4000-8000-000000000002','member');
 insert into public.marketplace_connections(id,workspace_id,display_name,status,external_account_id) values
 ('57300000-0000-4000-8000-000000000021','57300000-0000-4000-8000-000000000011','Konto A','connected','123'),
 ('57300000-0000-4000-8000-000000000022','57300000-0000-4000-8000-000000000011','Konto B','paused','456'),
@@ -75,6 +77,90 @@ select throws_ok(
   $$ select public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000012','conversation') $$,
   '42501','Kontozugriff verweigert','Fremder Workspace ist auch ohne Kontoauswahl gesperrt');
 
+select ok(not exists(
+  select 1 from jsonb_array_elements(pg_temp.vinted_list('conversation')->'items') item
+  where item->>'readVersion' is distinct from public.marketplace_conversation_read_version(
+    (item->>'workspaceId')::uuid,(item->>'connectionId')::uuid,(item->>'id')::uuid)),
+  'Alle angezeigten Gespräche erhalten ihre vollständige Version, auch ohne Ungelesen-Markierung');
+select ok(not exists(
+  select 1 from jsonb_array_elements(pg_temp.vinted_list('conversation',
+    pg_temp.vinted_list('conversation')->>'nextCursor')->'items') item
+  where item->>'readVersion' is distinct from public.marketplace_conversation_read_version(
+    (item->>'workspaceId')::uuid,(item->>'connectionId')::uuid,(item->>'id')::uuid)),
+  'Auch die zweite gemeinsame Seite liefert die Version des jeweils richtigen Kontos');
+
+-- Eine Lesebestätigung hinter der ersten Seite muss den globalen Filterzähler verändern.
+reset role;
+update public.marketplace_account_entries set body=body||'{"sourceUpdatedAt":"2026-11-01T10:00:00Z"}'::jsonb
+where connection_id='57300000-0000-4000-8000-000000000022' and kind='conversation' and external_id='1';
+update public.marketplace_account_entries e set conversation_read_version=
+  public.marketplace_conversation_read_version(e.workspace_id,e.connection_id,e.id)
+where e.connection_id='57300000-0000-4000-8000-000000000022' and e.kind='conversation' and e.external_id='1';
+set local role authenticated;
+select is((pg_temp.vinted_list('conversation')->'filterCounts'->>'unread')::integer,0,
+  'Gelesenes Gespräch ohne gespeicherte Nachrichten fehlt auch hinter Seite eins im globalen Ungelesen-Zähler');
+select is((pg_temp.vinted_list('conversation',p_filter=>'unread')->>'total')::integer,0,
+  'Die passende Lesebestätigung entfernt das ältere Gespräch aus dem Ungelesen-Filter');
+select is(pg_temp.vinted_list('conversation',p_query=>'ältere')->'items'->0->>'unread','false',
+  'Der angezeigte Lesestatus stimmt trotz weiterhin gesetzter Anbieter-Markierung');
+
+reset role;
+update public.marketplace_account_entries set body=body||'{"sourceUpdatedAt":"2026-11-01T10:01:00Z"}'::jsonb
+where connection_id='57300000-0000-4000-8000-000000000022' and kind='conversation' and external_id='1';
+set local role authenticated;
+select is((pg_temp.vinted_list('conversation')->'filterCounts'->>'unread')::integer,1,
+  'Ohne gespeicherte Eingänge macht eine neue Anbieterzeit den bestätigten Stand wieder ungelesen');
+
+reset role;
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,parent_id,external_id,body,sort_at)
+select workspace_id,connection_id,'message',id,'701','{"direction":"inbound","text":"Neue Frage"}',
+  '2026-11-01T10:02:00Z'
+from public.marketplace_account_entries
+where connection_id='57300000-0000-4000-8000-000000000022' and kind='conversation' and external_id='1';
+update public.marketplace_account_entries e set conversation_read_version=
+  public.marketplace_conversation_read_version(e.workspace_id,e.connection_id,e.id)
+where e.connection_id='57300000-0000-4000-8000-000000000022' and e.kind='conversation' and e.external_id='1';
+set local role authenticated;
+select is((pg_temp.vinted_list('conversation')->'filterCounts'->>'unread')::integer,0,
+  'Die bestätigte Nachrichtenmenge entfernt den älteren Chat aus dem globalen Ungelesen-Zähler');
+
+reset role;
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,parent_id,external_id,body,sort_at)
+select workspace_id,connection_id,'message',id,'801','{"direction":"outbound","text":"Eigene Antwort"}',
+  '2026-11-01T10:03:00Z'
+from public.marketplace_account_entries
+where connection_id='57300000-0000-4000-8000-000000000022' and kind='conversation' and external_id='1';
+set local role authenticated;
+select is((pg_temp.vinted_list('conversation',p_filter=>'unread')->>'total')::integer,0,
+  'Eine eigene Antwort ändert die gemeinsame Lesebestätigung nicht');
+
+reset role;
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,parent_id,external_id,body,sort_at)
+select workspace_id,connection_id,'message',id,'702','{"direction":"inbound","text":"Noch eine Frage"}',
+  '2026-11-01T10:04:00Z'
+from public.marketplace_account_entries
+where connection_id='57300000-0000-4000-8000-000000000022' and kind='conversation' and external_id='1';
+set local role authenticated;
+select is((pg_temp.vinted_list('conversation')->'filterCounts'->>'unread')::integer,1,
+  'Eine neue eingehende Nachrichtenkennung hinter Seite eins wird im globalen Zähler erkannt');
+select is(pg_temp.vinted_list('conversation',p_filter=>'unread')->'items'->0->>'title','Ältere Anfrage',
+  'Der Ungelesen-Filter zeigt das erneut ungelesene Gespräch aus dem zweiten Konto');
+select ok(not exists(
+  select 1 from jsonb_array_elements(pg_temp.vinted_list('conversation',p_filter=>'unread')->'items') item
+  where item->>'readVersion' is distinct from public.marketplace_conversation_read_version(
+    (item->>'workspaceId')::uuid,(item->>'connectionId')::uuid,(item->>'id')::uuid)),
+  'Zum Filtern berechnete Versionen werden vollständig an die sichtbaren Gespräche weitergegeben');
+
+select set_config('request.jwt.claim.sub','57300000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"57300000-0000-4000-8000-000000000002","role":"authenticated"}',true);
+select throws_ok($$ select pg_temp.vinted_list('conversation') $$,
+  '42501','Kontozugriff verweigert','Einfache Workspace-Mitglieder erhalten keinen Zugriff auf die gemeinsame Liste');
+select is((select count(*)::integer from public.marketplace_account_entries
+  where workspace_id='57300000-0000-4000-8000-000000000011'),0,
+  'Die Tabellen-RLS verbirgt Kontodaten weiterhin vor einfachen Workspace-Mitgliedern');
+select set_config('request.jwt.claim.sub','57300000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"57300000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+
 -- Gesperrte Konten und aus ihnen neu eingestellte Inserate.
 reset role;
 update public.marketplace_connections set account_banned=true, account_banned_at='2026-12-01T10:00:00Z'
@@ -122,6 +208,83 @@ select throws_ok(
     select workspace_id,connection_id,id from public.marketplace_account_entries
     where connection_id='57300000-0000-4000-8000-000000000021' and kind='publication' $$,
   '42501',null,'Markierungen entstehen nur über die geprüfte Funktion');
+
+-- Der gemeinsame Lesezugriff behält die Sitzungs-, Lizenz- und Archivgrenzen bei.
+reset role;
+set local role anon;
+select throws_ok(
+  $$ select public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000011','conversation') $$,
+  '42501','permission denied for function marketplace_read_vinted_list',
+  'Die Rolle anon darf die gemeinsame Liste nicht ausführen');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','',true);
+select set_config('request.jwt.claims','{}',true);
+select throws_ok($$ select pg_temp.vinted_list('conversation') $$,
+  '42501','Kontozugriff verweigert','Ohne Nutzerkennung im JWT bleibt die gemeinsame Liste gesperrt');
+select set_config('request.jwt.claim.sub','57300000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims',
+  '{"sub":"57300000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}',true);
+select throws_ok($$ select pg_temp.vinted_list('conversation') $$,
+  '42501','Kontozugriff verweigert','Auch eine anonyme Sitzung mit passender Nutzerkennung erhält keinen Zugriff');
+select set_config('request.jwt.claims','{"sub":"57300000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+
+reset role;
+insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at) values
+('57300000-0000-4000-8000-000000000011','beta','active',60,now()-interval '61 days',now()-interval '1 day');
+set local role authenticated;
+select throws_ok($$ select pg_temp.vinted_list('conversation') $$,
+  '42501','Kontozugriff verweigert','Eine abgelaufene Lizenz sperrt auch den Eigentümer von der gemeinsamen Liste aus');
+reset role;
+update public.workspace_licenses set status='suspended',starts_at=now(),ends_at=now()+interval '60 days'
+where workspace_id='57300000-0000-4000-8000-000000000011';
+set local role authenticated;
+select throws_ok($$ select pg_temp.vinted_list('conversation') $$,
+  '42501','Kontozugriff verweigert','Eine gesperrte Lizenz verweigert den Zugriff trotz verbleibender Laufzeit');
+reset role;
+update public.workspace_licenses set status='active'
+where workspace_id='57300000-0000-4000-8000-000000000011';
+set local role authenticated;
+select is((pg_temp.vinted_list('conversation')->>'total')::integer,52,
+  'Nach Freigabe einer gültigen Lizenz kann der Eigentümer seine gemeinsame Liste wieder lesen');
+reset role;
+update public.workspaces set archived_at=now() where id='57300000-0000-4000-8000-000000000011';
+set local role authenticated;
+select throws_ok($$ select pg_temp.vinted_list('conversation') $$,
+  '42501','Kontozugriff verweigert','Ein archivierter Workspace bleibt auch mit gültiger Lizenz gesperrt');
+
+-- Große Postfächer können bei Vinted ungelesen bleiben, obwohl Flipbase sie lokal bestätigt hat.
+-- Der Lastfall nutzt einen eigenen Workspace, damit die fachlichen Fälle oben unverändert bleiben.
+reset role;
+insert into public.workspaces(id,name) values
+('57300000-0000-4000-8000-000000000013','Großes gemeinsames Postfach');
+insert into public.workspace_members(workspace_id,user_id,role) values
+('57300000-0000-4000-8000-000000000013','57300000-0000-4000-8000-000000000001','owner');
+insert into public.marketplace_connections(id,workspace_id,display_name,status,external_account_id) values
+('57300000-0000-4000-8000-000000000024','57300000-0000-4000-8000-000000000013','Lastfall A','connected','5731001'),
+('57300000-0000-4000-8000-000000000025','57300000-0000-4000-8000-000000000013','Lastfall B','connected','5731002');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,sort_at,body)
+select '57300000-0000-4000-8000-000000000013',
+  case when n<=500 then '57300000-0000-4000-8000-000000000024'::uuid
+    else '57300000-0000-4000-8000-000000000025'::uuid end,
+  'conversation',n::text,'2026-11-15T10:00:00Z'::timestamptz+n*interval '1 second',
+  jsonb_build_object('title','Lastfall '||n,'unread',true)
+from generate_series(1,1000) n;
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,parent_id,external_id,sort_at,body)
+select e.workspace_id,e.connection_id,'message',e.id,e.external_id||'-'||n,
+  e.sort_at+n*interval '1 second','{"direction":"inbound","text":"Eingehende Nachricht"}'::jsonb
+from public.marketplace_account_entries e cross join generate_series(1,10) n
+where e.workspace_id='57300000-0000-4000-8000-000000000013' and e.kind='conversation';
+update public.marketplace_account_entries e set conversation_read_version=
+  public.marketplace_conversation_read_version(e.workspace_id,e.connection_id,e.id)
+where e.workspace_id='57300000-0000-4000-8000-000000000013' and e.kind='conversation';
+analyze public.marketplace_connections;
+analyze public.marketplace_account_entries;
+set local role authenticated;
+set local statement_timeout='2s';
+select is((public.marketplace_read_vinted_list('57300000-0000-4000-8000-000000000013','conversation')->>'total')::integer,1000,
+  'Tausend lokal gelesene Gespräche mit je zehn Eingängen bleiben gemeinsam innerhalb von zwei Sekunden lesbar');
+set local statement_timeout=0;
 reset role;
 select * from finish();
 rollback;
