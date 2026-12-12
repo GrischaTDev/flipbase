@@ -30,7 +30,7 @@ $$;
 -- Freier Anbieterbestand wird erst bei der Einrichtung eines Cloud-Kontos benötigt.
 create function public.account_beta_free_inventory()
 returns integer language sql stable security invoker set search_path='' as $$
- select count(*)::integer from public.marketplace_cloud_ips i where i.enabled and i.country_code='DE'
+ select count(*)::integer from public.marketplace_cloud_ips i where i.slot_owner_id is null and i.enabled and i.country_code='DE'
    and i.is_dedicated_isp and i.verified_at is not null and i.retired_after_ban_at is null and i.expires_at>now()
    and not exists(select 1 from public.marketplace_cloud_setups s where s.cloud_ip_id=i.id and s.state<>'cancelled')
    and not exists(select 1 from public.marketplace_cloud_ip_purchases p where p.provider_order_id=i.order_reference and p.state='ordered')

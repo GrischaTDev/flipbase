@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChromiumAccountProfileRegistry } from '../src/chromium-account-profile-registry.ts';
@@ -13,6 +13,81 @@ const scope = {
   userId: 'user-a',
   userAccessToken: 'user-token',
 };
+
+test('cloud cleanup retries a failed purge before discarding the binding and creates a fresh profile on reuse', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'cloud-profile-cleanup-'));
+  try {
+    let fail = true;
+    const events: string[] = [];
+    const registry = new ChromiumAccountProfileRegistry({
+      root,
+      hostId: 'host-a',
+      purgeProfile: async (id) => {
+        events.push('purge:' + id);
+        if (fail) throw new Error('purge unavailable');
+      },
+    });
+    const networkId = 'iproyal-test-a';
+    const old = await registry.create({ ...scope, networkId });
+    const profilePath = join(root, 'profiles', old.profileId);
+    await mkdir(profilePath, { recursive: true });
+    await writeFile(join(profilePath, 'cookies'), 'old');
+    const setup: PrivateCloudSetup = {
+      setup: {
+        ...scope,
+        setupId: 'setup-a',
+        state: 'cleanup_pending',
+        sessionId: null,
+        startState: 'idle',
+        waitReason: null,
+        version: 0,
+        startActionId: null,
+      },
+      networkId,
+      profileId: old.profileId,
+      previousProfileId: null,
+      expiresAt: '2099-01-01T00:00:00Z',
+      ipExpiresAt: '2099-01-01T00:00:00Z',
+    };
+    const provisioner = new ChromiumProfileProvisioner({
+      supabaseUrl: 'https://example.test',
+      publishableKey: 'public',
+      serviceRoleKey: 'server',
+      registry,
+      stopProfile: async () => {
+        events.push('stop');
+      },
+      cloudSetups: {
+        readAuthorized: async () => setup,
+        assertNetwork: async () => null,
+        step: async (_scope, _id, action) => {
+          events.push(action);
+          return setup;
+        },
+      },
+      fetch: async () => Response.json([]),
+    });
+    await assert.rejects(provisioner.cleanupCloudSetup(scope, setup), /purge unavailable/);
+    assert.deepEqual(events, ['stop', 'detach', 'purge:' + old.profileId]);
+    assert.equal((await registry.resolve(old.profileId)).networkId, networkId);
+    fail = false;
+    await provisioner.cleanupCloudSetup(scope, setup);
+    await provisioner.cleanupCloudSetup(scope, setup);
+    assert.equal(await registry.find(scope.workspaceId, scope.connectionId), null);
+    await assert.rejects(readFile(join(profilePath, 'cookies')), { code: 'ENOENT' });
+    await assert.rejects(readFile(join(root, 'archive', old.profileId + '.json')), {
+      code: 'ENOENT',
+    });
+    const fresh = await registry.create({ ...scope, networkId, connectionId: 'account-b' });
+    assert.notEqual(fresh.profileId, old.profileId);
+    await assert.rejects(
+      provisioner.cleanupCloudSetup(scope, { ...setup, profileId: fresh.profileId }),
+    );
+    assert.equal((await registry.resolve(fresh.profileId)).connectionId, 'account-b');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 for (const existingProfile of [false, true]) {
   test(`a missing reserved IP cannot reuse or recreate a direct profile: existing=${existingProfile}`, async () => {

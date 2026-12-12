@@ -11,9 +11,14 @@ create table public.marketplace_cloud_ips (
   expires_at timestamptz not null check (isfinite(expires_at)),
   enabled boolean not null default false,
   verified_at timestamptz,
+  retired_after_ban_at timestamptz,
+  slot_owner_id uuid,
   created_at timestamptz not null default now()
 );
 comment on table public.marketplace_cloud_ips is 'Administrativ geprüfte gekaufte ISP-IPs; nur Netzwerkreferenzen, keine Proxyzugangsdaten.';
+-- Die Bindung überlebt die Löschung der Marktplatzverbindung. Die ID ist
+-- ausschließlich für den Worker sichtbar und darf bei Löschung nie frei werden.
+create index marketplace_cloud_ips_slot_owner on public.marketplace_cloud_ips(slot_owner_id,expires_at) where slot_owner_id is not null;
 alter table public.marketplace_cloud_ips enable row level security;
 revoke all on public.marketplace_cloud_ips from public,anon,authenticated;
 grant all on public.marketplace_cloud_ips to service_role;
@@ -135,14 +140,16 @@ begin
         (c.workspace_id,c.requested_by,c.request_id)=(p.workspace_id,p.requested_by,p.request_id))) then
     return jsonb_build_object('status','no_capacity');
   end if;
+  -- Der bezahlte Platz behält die IP unabhängig von der kurzlebigen Verbindung.
   select ip.id into v_ip_id from public.marketplace_cloud_ips ip
-    where ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
+    where (ip.slot_owner_id is null or ip.slot_owner_id=(select auth.uid()))
+      and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
       and not exists(select 1 from public.marketplace_cloud_setups setup where setup.cloud_ip_id=ip.id and setup.state<>'cancelled')
       and not exists(select 1 from public.marketplace_cloud_ip_purchases purchase where purchase.provider_order_id=ip.order_reference and purchase.state='ordered'
         and (purchase.workspace_id<>p_workspace_id or purchase.requested_by<>(select auth.uid()) or purchase.request_id<>p_request_id))
     order by exists(select 1 from public.marketplace_cloud_ip_purchases p where p.state='ordered'
       and p.provider_order_id=ip.order_reference and (p.workspace_id,p.requested_by,p.request_id)=(p_workspace_id,(select auth.uid()),p_request_id)) desc,
-      ip.created_at,ip.id limit 1 for update of ip skip locked;
+      (ip.slot_owner_id is not null) desc, ip.expires_at desc, ip.created_at,ip.id limit 1 for update of ip;
   if not found then return jsonb_build_object('status','no_capacity'); end if;
   if p_connection_id is null then
     insert into public.marketplace_connections(workspace_id,display_name) values(p_workspace_id,btrim(p_display_name)) returning * into v_connection;
@@ -154,6 +161,8 @@ begin
   insert into public.marketplace_cloud_setups(workspace_id,connection_id,requested_by,request_id,requested_name,is_new_connection,cloud_ip_id,expected_external_account_id,expected_grant_generation,expected_grant_revoked_at)
     values(p_workspace_id,v_connection.id,(select auth.uid()),p_request_id,case when p_connection_id is null then btrim(p_display_name) end,p_connection_id is null,v_ip_id,v_connection.external_account_id,v_generation,v_revoked_at)
     returning * into v_setup;
+  update public.marketplace_cloud_ips set slot_owner_id=(select auth.uid())
+    where id=v_ip_id and slot_owner_id is null;
   return jsonb_build_object('status','ready','setup',public.marketplace_cloud_setup_public(v_setup));
 end;
 $$;

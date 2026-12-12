@@ -126,6 +126,7 @@ async function main(): Promise<void> {
       hostId: config.chromiumHostId,
       networkId: config.chromiumNetworkId,
       archiveProfile: (profileId) => launcher.archive(profileId),
+      purgeProfile: (profileId) => launcher.purge(profileId),
     });
     registry = chromiumRegistry;
     networks = await ChromiumNetworkProfiles.load(config.chromiumNetworkFile);
