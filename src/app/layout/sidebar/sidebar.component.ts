@@ -72,6 +72,7 @@ import { PlatformOperatorService } from '../../core/services/platform-operator.s
 import { PwaService } from '../../core/services/pwa.service';
 import { TariffMotionService } from '../../core/services/tariff-motion.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
+import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { marketplacePlatformAppearance } from '../../shared/models/marketplace-platform';
 import {
@@ -171,6 +172,12 @@ export class SidebarComponent {
   readonly ebayNavigation = EBAY_WORKSPACE_NAVIGATION;
   readonly vintedMainLinks = VINTED_WORKSPACE_MAIN_LINKS;
   readonly vintedNavigationGroups = VINTED_WORKSPACE_NAVIGATION_GROUPS;
+  readonly vintedInboxPath = '/marketplaces/vinted/messages';
+  private readonly vintedInboxUnread = inject(VintedInboxUnreadCountStore);
+  readonly vintedInboxUnreadLabel = computed(() => {
+    const count = this.vintedInboxUnread.count();
+    return count > 99 ? '99+' : count > 0 ? String(count) : null;
+  });
   readonly pwaService = inject(PwaService);
 
   // Der Punkt bleibt verborgen, solange die bestehende Operator-Prüfung kein Ja liefert.

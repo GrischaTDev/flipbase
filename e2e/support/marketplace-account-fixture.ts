@@ -596,6 +596,13 @@ export async function mockMarketplace(
       json = marketplaceVisibility.get(key);
     }
     if (name === 'marketplace_can_manage') json = true;
+    // Postfach-Zahl der Seitenleiste; Tests mit eigenen Gesprächen überschreiben diese Antwort.
+    if (
+      name === 'marketplace_read_vinted_list' &&
+      body['p_kind'] === 'conversation' &&
+      body['p_filter'] === 'unread'
+    )
+      json = { items: [], total: 0, nextCursor: null, filterCounts: { unread: 0 } };
     if (name === 'marketplace_read_listing_metric_changes')
       json = {
         workspaceId,
