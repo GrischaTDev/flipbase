@@ -190,15 +190,12 @@ export class SidebarComponent {
     return WORKSPACE_NAVIGATION_GROUPS.map((group) => {
       if (group.id === 'merchandise' && !this.shop.active())
         return { ...group, items: group.items.filter((item) => item.path !== '/catalog') };
-      if (group.id !== 'marketplaces' && group.id !== 'tools') {
+      if (group.id !== 'marketplaces') {
         return group;
       }
 
       const activeItems = group.items.filter((item) => {
         if (item.path === '/marketplaces/vinted') {
-          return settings.vinted;
-        }
-        if (item.path === '/vinted-bot') {
           return settings.vinted;
         }
         if (item.path === '/marketplaces/ebay') {

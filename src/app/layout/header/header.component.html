@@ -393,9 +393,14 @@
       >
         <span class="sr-only">Benutzermenü öffnen</span>
         <div
-          class="size-7 rounded-md bg-[#fcc601] text-black font-black text-xs flex items-center justify-center shadow-xs shrink-0"
+          class="size-7 overflow-hidden rounded-md bg-[#fcc601] text-black font-black text-xs flex items-center justify-center shadow-xs shrink-0"
+          aria-hidden="true"
         >
-          {{ auth.userName().charAt(0).toUpperCase() }}
+          @if (profileAvatar.avatarUrl(); as avatarUrl) {
+            <img [src]="avatarUrl" alt="" class="size-full object-cover" />
+          } @else {
+            {{ auth.userName().charAt(0).toUpperCase() }}
+          }
         </div>
         <div class="hidden sm:flex min-w-0 items-center gap-1.5">
           <span class="text-xs font-semibold text-fb-text-primary truncate">
@@ -475,7 +480,8 @@
 
           <!-- Layout und Sprache -->
           <div class="px-3 py-2 border-b border-fb-border space-y-2.5">
-            <div>
+            <!-- Seitenbreite ist nur am Desktop sinnvoll; Handy und Tablet (Touch) blenden sie aus. -->
+            <div data-header-layout-settings class="max-lg:hidden pointer-coarse:hidden">
               <span
                 id="header-layout-label"
                 class="mb-1 block text-[11px] font-semibold text-fb-text-muted"

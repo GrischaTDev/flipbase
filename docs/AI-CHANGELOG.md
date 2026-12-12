@@ -21,6 +21,234 @@ Vinted-Oberfläche, Verhandlung, Favoritennachrichten und Kontoübersicht. Der
 Postfach-Browserfall prüft jetzt, dass der Kreis „1“ zeigt und nach dem Lesen
 verschwindet.
 
+## 2026-12-12 - Juna - Layoutwahl im Profilmenü nur am Desktop
+
+Die Auswahl „Layout“ (Normal, Volle Breite, Widescreen-Modus) im Profilmenü ist
+auf Handy und Tablet ohne Nutzen und wird dort ausgeblendet. Maßgeblich sind wie
+in der Designrichtlinie die Eingabeart und die Breite: Bei primärer
+Touchbedienung oder unter 1024 Pixeln Breite entfällt der Bereich, die
+Sprachwahl bleibt. Gespeicherte Layouteinstellungen bleiben unverändert.
+
+Der bisherige Browserfall, der die Layoutknöpfe bei 320, 390 und 768 Pixeln per
+Touch bediente, prüft jetzt, dass der Bereich dort fehlt. Hinzu kommen ein
+Tablet im Querformat (1180 Pixel, Touch) und ein schmales Mausfenster
+(900 Pixel). Die Desktopfälle mit Layoutwahl bleiben unverändert.
+
+Geprüft: lokal alle 18 Browserfälle aus „Einheitliche Seitenbreite“ sowie
+`npm run preflight`; Aufnahmen für Tablet und Desktop visuell kontrolliert.
+
+## 2026-12-12 - Juna - Bezahlte Abos unabhängig von der kostenlosen Beta verlängern
+
+Der Abgleich setzte bei kurzer Beta-Restzeit selbst eine Kündigung in Stripe.
+Kontopakete und frühere Arbeitsplatz-Abos übernehmen jetzt das Vertragsende
+aus Stripe. Ab der ersten bestätigten Zahlung gilt die bezahlte Laufzeit.
+Die Gratiszeit lebt nach Aboende nicht wieder auf. Echte Kündigungen und
+Sperren bleiben wirksam. Vor einem noch ausstehenden Verlängerungsabgleich
+bleiben die zugeordneten Cloud-IPs erhalten.
+
+Geprüft mit simulierten Stripe-Antworten für Erstzahlung, Upgrade, Kündigung,
+Rücknahme und alte Pilotaufträge sowie einer isolierten Supabase-Datenbank
+mit der bisherigen Migrationshistorie. Die erzeugte Migration ändert sechs
+Funktionen. Der Abgleich mit dem Zielschema ergab keinen Unterschied.
+Keine bestehenden Stripe-Verträge geändert.
+
+Nachprüfung auf Wunsch des Nutzers. Auch ohne den ursprünglichen Testeintrag
+oder nach Umstellung der Lizenz auf einen normalen Abozugang gelten der
+bezahlte Tarif und sein Vertragsende. Der Abostatus zeigt nach der ersten
+Zahlung kein kostenloses Restdatum mehr. Die Kundenverwaltung folgt separat.
+
+## 2026-12-11 - Juna - Angebotsbutton für bestehende Chats veröffentlichen
+
+Nach ausdrücklichem Auftrag den vorhandenen Angebotszweig bis zum Merge und zur
+Veröffentlichung fortgesetzt. Lokaler und veröffentlichter Zweig hatten einen
+identischen Dateistand bei unterschiedlicher Historie; beide Historien wurden
+ohne Überschreiben zusammengeführt. Der aktuelle Hauptzweig einschließlich
+Tarifkorrektur #865 ist übernommen. Der einzige Konflikt betraf dieses Protokoll;
+alle Einträge bleiben erhalten. Unabhängige Reviews prüfen SQL und Versand sowie
+Dialog und Zustandswechsel. Die Abschlussprüfungen laufen am integrierten Stand.
+
+Der erste GitHub-Lauf zeigte eine fehlende Antwort in der gemeinsamen
+Browserfixture: Der neue Angebotsabruf erhielt das allgemeine leere Array und
+zeigte deshalb einen Fehler mit zusätzlichem Tab-Stopp. Der unveränderte
+Tastaturtest schlug lokal ebenso fehl; die Aufnahme zeigt den Fokus auf
+„Erneut versuchen“. Die Fixture liefert für ihren Chat ohne Artikelbindung
+jetzt den gültigen nicht verfügbaren Angebotskontext. Die Fokus-, Scroll- und
+Barrierefreiheitsprüfungen bleiben unverändert; der Anwendungscode bleibt gleich.
+
+Auch der zweite fehlgeschlagene CI-Fall, der mobile Einstieg über die
+Benachrichtigungsglocke, verwendet diese gemeinsame Fixture und besteht nach der
+Korrektur unverändert. Sieben gezielte Browserfälle bestehen: manuelles Angebot
+bei 1440 und 390 Pixeln, nicht verfügbarer Artikel, bestehendes Gegenangebot,
+Chatlayout mit Tastatur- und Scrollprüfung in beiden Größen sowie der mobile
+Benachrichtigungseinstieg. Nach einem beendeten Entwicklungsserver liefen die
+Chatprüfungen gegen den bereits erfolgreich gebauten, unveränderten Stand.
+
+Der vollständige lokale Preflight am integrierten Anwendungsstand bestand mit
+Node 24.24.0 und npm 11.13.0: Format, Lint, Typen, Suite-Audit, 343 Skriptprüfungen,
+11 Orchestrierungsfälle, 4.442 Anwendungstests und Produktionsbau. Für die reine
+Fixture-Korrektur werden diese unveränderten Nachweise wiederverwendet; Prüfplan,
+Format, Lint und betroffene Browserfälle wurden erneut geprüft.
+
+Während der CI wurde Profil-/Einstellungs-PR #866 veröffentlicht. Dessen
+Hauptzweigstand ist ebenfalls übernommen; nur dieses Protokoll erforderte eine
+Zusammenführung. Beide vollständigen Einträge bleiben erhalten. Angebotslogik
+und Versand sind unverändert, die gemeinsamen Navigations- und Chatabläufe
+werden am integrierten Stand nochmals geprüft.
+
+Die breitere Browserauswahl fand zusätzlich veraltete Farbwerte im Sidebar-Test
+und im Admin-Akzentfall. Design-PR #829 hatte aktive Flächen und Icons bereits auf neutrale
+Grautöne umgestellt; der bestehende Einstellungs-Designfall prüft genau diese
+Werte. Der separate Sidebar-Fall ist nun daran angeglichen. Textfarben, Fokus,
+mobile Auswahlfarbe und AXE-Prüfung bleiben unverändert. Produktcode
+und Styles werden dafür nicht geändert.
+
+Die Überlaufprüfung des Tarifbuttons zählte außerdem seine absichtlich
+abgeschnittenen Orbitflächen mit. Eine Browsermessung bestätigt 262 statt 207
+Pixel Scrollbreite; ohne die Orbitdekoration sind beide Breiten 207 Pixel.
+Beschriftung und Icon liegen vollständig innerhalb der Linkfläche. Normale
+Navigationslinks behalten die bisherige Überlaufprüfung; beim dekorierten Button
+prüft der Test jetzt die vollständigen Text- und Icongrenzen, die aktive
+Beschneidung sowie eine Navigation ohne horizontalen Überlauf.
+
+Am integrierten Stand mit #866 bestehen Format, Lint, App-/Testtypen und ein
+neuer Produktionsbau. Alle 17 betroffenen Browserfälle sind erfolgreich:
+sieben Angebots-/Chatfälle, vier Sidebar-Fälle und sechs Admin-Akzentfälle.
+Der zuletzt korrigierte Sidebar-Fall wurde vollständig einschließlich Fokus
+und AXE erneut erfolgreich ausgeführt. Die unveränderten Anwendungs-, SQL-,
+Worker- und Erweiterungsnachweise bleiben erhalten; GitHub prüft den gemeinsamen
+Stand vor dem Merge erneut.
+
+## 2026-12-11 - Juna - Angebots-PR nach Chatfortsetzung abschließen
+
+Den vorbereiteten Angebotszweig nach der Freigabe zur PR-Erstellung fortgesetzt.
+Der aktuelle Hauptzweig einschließlich Postfachkorrektur #864 ist übernommen;
+beide Änderungsprotokolle und die ergänzten Nachrichtentests bleiben erhalten.
+Unveränderte Nachweise des Angebotsstands werden weiterverwendet. Der gemeinsame
+Chatablauf und die seitdem geänderten Abhängigkeiten werden am integrierten Stand
+nochmals geprüft; der vollständige Freigabeumfang folgt auf GitHub.
+
+Das Abschlussreview fand zwei zusätzliche Randfälle. Die Angebotsfreigabe erkennt
+jetzt auch die tatsächlich importierten deutschen Endstatuswerte eines Chats,
+wenn der Artikelabgleich noch einen älteren aktiven Stand enthält. Sechs neue
+Datenbankfälle schlugen vor der Korrektur fehl; nach der aus dem Datenbankdiff
+neu erzeugten Migration bestehen 81/81 Angebotsfälle. Schema, Funktionsrechte
+und generierte Typen sind gegenüber dem korrigierten Zielstand identisch.
+
+Die lokale Erweiterung erhält Version 1.14.11 und meldet ihre Unterstützung für
+Verkäuferangebote ausdrücklich an die Anwendung. Ältere Erweiterungen erhalten
+am deaktivierten Einstieg einen knappen Aktualisierungshinweis. Vor dem Versand
+prüft die bestehende Identitätsabfrage auch den tatsächlichen Seitenskriptstand;
+ein veralteter eigener Arbeitstab wird über die vorhandene Wiederherstellung
+ersetzt. Fremde Nutzertabs bleiben erhalten, Cloud-Konten bleiben unabhängig.
+
+## 2026-12-11 - Juna - Angebote aus bestehenden Vinted-Chats senden
+
+PR #842 ergänzte Angebote nur beim Start eines neuen Favoriten-Chats. In bereits
+vorhandenen Gesprächen fehlte der Einstieg, auch wenn die Favoriten-Automatik
+zuvor nur eine Nachricht verschickt hatte. Bei einem eigenen verfügbaren Artikel
+steht deshalb jetzt rechts im Artikelbereich des Chats „Angebot senden“. Der
+kompakte Dialog zeigt Artikelpreis, Betragseingabe und die beiden Aktionen.
+Verkaufte, reservierte und nicht mehr angebotene Artikel erhalten keinen Einstieg.
+
+Der manuelle Auftrag benötigt weder ein Käuferangebot noch eine automatische
+Favoritenantwort und versendet keine zusätzliche Nachricht. Er läuft über die
+vorhandene Warteschlange und „Laufende Aktionen“, sowohl lokal als auch im
+Cloud-Worker. Rechte, Artikel, Preis, Käufer und aktuelle Transaktion werden vor
+dem Versand erneut geprüft. Gleichzeitige Preisaktionen und unklare Antworten
+dürfen keinen zweiten Versand auslösen. Nach vorübergehend fehlgeschlagenen
+Statusabrufen wird ein bekannter laufender Auftrag weiter abgeglichen; nach
+Abschluss endet diese Abfrage.
+
+Die deklarativen Schemata sind angepasst. Die Migration wurde aus dem tatsächlichen
+Datenbankunterschied erzeugt, auf einen unveränderten Migrationsstand angewendet
+und danach einschließlich Funktionsrechten ohne verbleibenden Unterschied geprüft.
+Die gezielten Datenbankfälle bestanden mit 552/552 Tests auf PostgreSQL 17;
+der neue Angebotsablauf zusätzlich mit 75/75 direkt nach der Migration. Lokal
+nachgebildet waren ausschließlich Supabase-Infrastrukturschemata. Die vollständige
+Supabase-Prüfung bleibt Teil der CI. Die gemeinsamen Versand- und Transporttests
+bestanden mit 62/62 Fällen; es wurden keine echten Vinted-Angebote versendet.
+
+Der lokale Prüfumfang ist mit Formatierung, Lint, Typprüfung, Suite-Audit,
+183 Skriptprüfungen und 4.378 Anwendungstests abgedeckt. Der Sammellauf wurde
+durch zwei unerwartet beendete Angular-Testprozesse unterbrochen; die genau
+fehlenden Dateien bestanden anschließend ohne Parallelität mit 11/11 Fällen.
+Der Anwendungsbuild sowie Produktionsbuild und Typprüfung des Workers bestanden.
+Vier Browserfälle mit Testdaten prüfen den neuen Ablauf bei 1440 und 390 Pixeln,
+einen nicht verfügbaren Artikel und den bestehenden Gegenangebot-Dialog.
+Der Stand enthält auch den inzwischen gemergten Tarif-PR #858.
+
+## 2026-12-11 - Juna - Profilbilder, getrenntes Scrollen und Marktplatznavigation
+
+Im Profil öffnet der Stift am Avatar die Bildauswahl. PNG, JPEG und WebP werden
+zunächst lokal geprüft und als Vorschau gezeigt. Erst „Änderungen speichern“ lädt
+das Bild in den privaten Bucket `profile-avatars` und speichert Anzeigename und
+Bildpfad zusammen. Der Kopfbereich übernimmt das gespeicherte Bild unmittelbar;
+ohne geladenes Bild bleiben die Initialen sichtbar. Fehlgeschlagene Profilupdates
+räumen ihren neuen Upload auf. Nutzerwechsel verwerfen lokale Auswahl und
+verspätete Antworten. Speicherrechte gelten ausschließlich für eigene
+Nutzerordner; das aktuell verwendete Bild ist vor Löschung geschützt.
+
+Die Einstellungen verwenden die vorhandene Viewport-Begrenzung mit unabhängigen
+Scrollbereichen für Menü und Inhalt. Links zu scrollen verändert den rechten
+Inhalt nicht und umgekehrt. Bei einem Bereichswechsel beginnt nur der neue Inhalt
+oben. Die mobile Bereichsauswahl bleibt erreichbar. Die Druckansicht des
+Prüfprotokolls ist ausdrücklich von der Höhenbegrenzung ausgenommen.
+
+Der eBay-Gebührenrechner steht in der eBay-Navigation direkt unter Statistiken.
+Der Vinted Feed besitzt einen eigenen Abschnitt mit Feed und Favoriten. Die
+beiden bisherigen Tool-Einträge entfallen; alte URLs erhalten ihre Suchparameter
+und Fragmente beim Weiterleiten. Feed und Rechner behalten ihre bisherigen
+eigenständigen Zugriffsrechte. Der Vinted-Menüeinstieg führt Nutzer ohne
+Kontoverwaltung zum Feed, die weiterhin geschützten Kontoseiten bleiben getrennt.
+Bei abgeschalteter eBay-Integration führt deren Einstieg zum Gebührenrechner.
+Bewusst ausgeblendete Plattformen bleiben im Hauptmenü ausgeblendet.
+
+Die Migration wurde aus zwei isolierten PostgreSQL-Schemata erzeugt, nach allen
+388 Vorgängermigrationen angewendet und mit dem deklarativen Ziel abgeglichen.
+Die generierten öffentlichen TypeScript-Typen sind vor und nach der Änderung
+identisch. Die ergänzten Storage-Tests prüfen eigene und fremde Nutzer,
+anonymen Zugriff, unveränderliche Dateien und den Schutz des aktuellen Avatars.
+Alle 16 Datenbankfälle bestehen in der isolierten PostgreSQL-Instanz mit
+vereinfachtem Auth-/Storage-Unterbau; die vollständige Supabase-CI bleibt offen.
+
+Lokale Nachweise: `npm run preflight:plan` und `npm run preflight` mit gezielter
+Fortsetzung nach korrigierten Routenannahmen in zwei bestehenden Tests. Format,
+Lint, Anwendungs- und Testtypen, Migrationsstruktur, Lockfiles, Suite-Audit,
+163 Skriptverträge und 11 Orchestrierungsfälle sind erfolgreich. Die ausgewählten
+Anwendungssuiten umfassen 785 Node-, 195 DOM- und 2.620 Angular-Tests. Der zuletzt
+korrigierte eBay-Test wurde mit seiner vollständigen Datei erneut geprüft
+(26/26); bestandene Prüfungen unveränderter Teile wurden weiterverwendet.
+`npm run build` ist erfolgreich. Warnungen betreffen unveränderte Vorlagen,
+das initiale Bundlebudget und die bestehende CommonJS-Abhängigkeit pako.
+
+Sechs gezielte Chromium-Fälle mit simuliertem Backend bestehen: unabhängiges
+Scrollen einschließlich Bereichswechsel, mobile Bereichsauswahl, Profilbild
+auswählen/speichern/neuladen, mehrseitiger Druck sowie die vorhandenen
+Kontoprüfungen bei 390 und 1280 Pixeln einschließlich AXE. Der Downloadmock wurde
+an den tatsächlich verwendeten authentifizierten Storage-GET angepasst; der
+Avatarfall ist anschließend einzeln erfolgreich. Screenshots wurden visuell
+kontrolliert. PR, GitHub-Pflichtprüfungen und Veröffentlichung stehen noch aus.
+
+Die zwischenzeitlich gemergte Tarifänderung #865 wurde vor dem Abschluss aus
+`origin/master` übernommen. Nur das Änderungsprotokoll hatte einen Konflikt;
+beide Einträge sind erhalten. Der Vergleich der Änderungssätze bestätigt
+unveränderten eigenen Produktcode. Am zusammengeführten Stand sind aktualisierter
+Prüfplan, Testtypen, Formatprüfung der zusammengeführten Dateien,
+Produktionsbau und alle sechs Browserfälle erneut erfolgreich. Der lokale
+Prüfumfang bleibt bei 73 Node-, 25 DOM- und 200 Angular-Testdateien.
+
+Im ersten Lauf von PR #866 bestanden 29 der 30 ausgewählten Prüfjobs, darunter
+alle Anwendungssuiten, Quality, Produktions-PWA und die vollständige Datenbank-
+Suite mit 175 Dateien und 6.550 Tests. Die Profilbildmigration wurde angewendet;
+`profile-avatars.test.sql` ist im erfolgreichen Ergebnis enthalten.
+Der verbleibende Browserfehler war eine alte exakte Vinted-Menüliste: Die
+beauftragten Einträge „Feed“ und „Favoriten“ fehlten in der Testerwartung.
+Beide wurden ergänzt, die vollständige Reihenfolge bleibt geprüft. Der zuvor
+fehlgeschlagene Fall und alle vier durch `maxFailures` abgebrochenen Fälle
+bestehen anschließend gezielt (5/5). Produktcode und ruhender Build sind dabei
+unverändert geblieben. Format und dateibezogenes Lint sind erfolgreich; der
+abschließende CI-Lauf folgt auf den Korrekturpush.
+
 ## 2026-12-11 - Juna - Tariftexte, Credit-Header und Sniper-Vorschau präzisiert
 
 Zusätzliche Cloud-Konten werden auf allen Tarifkarten ausdrücklich mit ihrem

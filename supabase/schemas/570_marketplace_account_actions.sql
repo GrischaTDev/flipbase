@@ -673,7 +673,7 @@ language sql stable security invoker set search_path='' as $$
     from public.marketplace_local_message_outbox m where m.execution_mode='cloud' and m.state in ('queued','claimed','sending','outcome_unknown')
   union all select 'negotiation',j.id::text,j.workspace_id,j.connection_id,j.queue_order,j.created_at,not j.automated,
     case when j.state in ('claimed','sending') then 'running' else j.state end,
-    case when j.action<>'message' then 'offer:'||coalesce(j.source_offer->>'offerId',j.thread_id::text) end,true
+    case when j.action<>'message' then 'conversation_offer:'||coalesce(j.command->>'externalConversationId',j.conversation_id::text) end,true
     from public.marketplace_negotiation_jobs j where j.execution_mode='cloud' and j.state in ('queued','claimed','sending','outcome_unknown')
   union all select 'listing',j.id::text,j.workspace_id,j.connection_id,j.queue_order,j.created_at,true,
     case when j.state in ('claimed','writing') then 'running' else j.state end,
@@ -681,7 +681,8 @@ language sql stable security invoker set search_path='' as $$
     from public.marketplace_listing_jobs j where j.execution_mode='cloud' and j.state in ('queued','paused','claimed','writing','outcome_unknown')
   union all select case when e.state='sent' then 'favorite_offer' else 'favorite_message' end,e.id::text,e.workspace_id,e.connection_id,e.queue_order,e.event_at,e.origin='manual',
     case when e.state='sent' then case when e.offer_state='pending' then 'queued' when e.offer_state in ('claimed','sending') then 'running' else e.offer_state end
-      when e.state in ('claimed','sending') then 'running' else e.state end,'favorite:'||e.id::text,true
+      when e.state in ('claimed','sending') then 'running' else e.state end,
+    case when e.state='sent' and e.external_conversation_id is not null then 'conversation_offer:'||e.external_conversation_id else 'favorite:'||e.id::text end,true
     from public.marketplace_favorite_message_events e where e.execution_mode='cloud' and (e.state in ('queued','claimed','sending','outcome_unknown') or (e.state='sent' and e.offer_state in ('pending','claimed','sending','outcome_unknown')));
 $$;
 

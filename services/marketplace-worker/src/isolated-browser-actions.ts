@@ -430,7 +430,7 @@ export async function executeBrowserAction(
         (sourceOffer !== null && !isVintedNegotiationOffer(sourceOffer)) ||
         (confirmedOffer !== null && !isConfirmedNegotiationOffer(confirmedOffer)) ||
         (sourceOffer && confirmedOffer) ||
-        (command.kind === 'offer' && (sourceOffer || confirmedOffer)) ||
+        (command.kind !== 'message' && (sourceOffer || confirmedOffer)) ||
         (confirmedOffer &&
           command.externalConversationId !== confirmedOffer.command.externalConversationId)
       )

@@ -273,7 +273,13 @@
 
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (sender.id === chrome.runtime.id && request?.type === 'VINTED_LOCAL_READY') {
-      sendResponse({ success: true, ready: true });
+      sendResponse({
+        success: true,
+        ready: true,
+        capabilities: {
+          sellerOffers: globalThis.FlipbaseVintedNegotiation?.supportsSellerOffers === true,
+        },
+      });
       return false;
     }
     if (

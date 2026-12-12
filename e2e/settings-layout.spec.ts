@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
 import { defaultNumberSeries } from '../src/app/features/settings/models/numbering.models';
@@ -63,6 +63,290 @@ async function settingsBackend(page: Page) {
     }),
   );
 }
+
+async function wheelInside(page: Page, region: Locator, delta: number): Promise<void> {
+  const box = await region.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.wheel(0, delta);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+}
+
+const scrollTop = (region: Locator) => region.evaluate((element) => element.scrollTop);
+const remainingScroll = (region: Locator) =>
+  region.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+
+async function expectPageInsideViewport(page: Page): Promise<void> {
+  expect(
+    await page.evaluate(() => ({
+      top: window.scrollY,
+      horizontalOverflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+      verticalOverflow: Math.max(0, document.documentElement.scrollHeight - innerHeight),
+    })),
+  ).toEqual({ top: 0, horizontalOverflow: 0, verticalOverflow: 0 });
+}
+
+test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöhe @pwa-layout', async ({
+  page,
+}) => {
+  await settingsBackend(page);
+  await page.route('**/rest/v1/rpc/sniper_feed_access_status', (route) =>
+    route.fulfill({ json: 'allowed' }),
+  );
+  await page.route('**/rest/v1/vinted_listing_categories**', (route) =>
+    route.fulfill({
+      json: [{ id: 1, parent_id: null, title: 'Damen', path: null, tree_observed_at: null }],
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/settings/account');
+  const navigation = page.getByRole('navigation', { name: 'Einstellungsbereiche', exact: true });
+  const content = page.locator('[data-settings-content]');
+  await expect(navigation).toBeVisible();
+  await expect(content.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
+  await expect.poll(() => remainingScroll(navigation)).toBeGreaterThan(0);
+  await expect.poll(() => remainingScroll(content)).toBeGreaterThan(0);
+  const navigationTop = (await navigation.boundingBox())!.y;
+
+  await wheelInside(page, content, 240);
+  await expect.poll(() => scrollTop(content)).toBeGreaterThan(0);
+  const contentPosition = await scrollTop(content);
+  expect(await scrollTop(navigation)).toBe(0);
+  expect((await navigation.boundingBox())!.y).toBe(navigationTop);
+
+  await wheelInside(page, navigation, 220);
+  await expect.poll(() => scrollTop(navigation)).toBeGreaterThan(0);
+  expect(await scrollTop(content)).toBe(contentPosition);
+  await wheelInside(page, navigation, 10_000);
+  await expect.poll(() => remainingScroll(navigation)).toBeLessThan(2);
+  await wheelInside(page, navigation, 240);
+  expect(await scrollTop(content)).toBe(contentPosition);
+  const navigationPosition = await scrollTop(navigation);
+
+  await wheelInside(page, content, 10_000);
+  await expect.poll(() => remainingScroll(content)).toBeLessThan(2);
+  await wheelInside(page, content, 240);
+  expect(await scrollTop(navigation)).toBe(navigationPosition);
+  expect((await navigation.boundingBox())!.y).toBe(navigationTop);
+  await expectPageInsideViewport(page);
+
+  await navigation.getByRole('link', { name: 'App Persönliche Darstellung', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/app$/);
+  expect(await scrollTop(content)).toBe(0);
+  expect(await scrollTop(navigation)).toBe(navigationPosition);
+
+  const sidebar = page.locator('app-sidebar');
+  await sidebar.locator('a[href="/marketplaces/vinted"]').click();
+  await sidebar.getByRole('link', { name: 'Feed', exact: true }).click();
+  await expect(page).toHaveURL(/\/marketplaces\/vinted\/feed$/);
+  await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
+  await expectPageInsideViewport(page);
+  await sidebar.getByRole('link', { name: 'Allgemeine Einstellungen', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(navigation).toBeVisible();
+  await expect.poll(() => remainingScroll(content)).toBeGreaterThan(0);
+  await expectPageInsideViewport(page);
+});
+
+test.describe('Mobile Einstellungsnavigation', () => {
+  test.use({ viewport: { width: 390, height: 650 }, hasTouch: true, isMobile: true });
+
+  test('Bereichsauswahl bleibt beim Scrollen erreichbar und ein Bereichswechsel beginnt oben @pwa-layout', async ({
+    page,
+  }) => {
+    await settingsBackend(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/settings/account');
+    const selection = page.getByRole('combobox', { name: 'Einstellungsbereich auswählen' });
+    const content = page.locator('[data-settings-content]');
+    await expect(selection).toBeVisible();
+    await expect(content.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Einstellungsbereiche' })).toBeHidden();
+    const selectionTop = (await selection.boundingBox())!.y;
+
+    await wheelInside(page, content, 10_000);
+    await expect.poll(() => remainingScroll(content)).toBeLessThan(2);
+    const signOut = content.getByRole('button', {
+      name: 'Von allen Geräten abmelden',
+      exact: true,
+    });
+    await expect(signOut).toBeInViewport();
+    expect((await selection.boundingBox())!.y).toBe(selectionTop);
+    const bottomNavigation = await page.locator('[data-shell-bottom-nav] nav').boundingBox();
+    const contentBox = (await content.boundingBox())!;
+    expect(contentBox.y + contentBox.height).toBeLessThanOrEqual(bottomNavigation!.y);
+    await wheelInside(page, content, 240);
+    await expectPageInsideViewport(page);
+
+    await selection.click();
+    await page.getByRole('option', { name: 'App', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/app$/);
+    await expect(page.locator('app-settings-shell > div > header h1')).toHaveText('App');
+    expect(await scrollTop(content)).toBe(0);
+    await expect(selection).toBeInViewport();
+    await expectPageInsideViewport(page);
+  });
+
+  test('Profilbild wird über den Stift ausgewählt und erst beim Speichern dauerhaft übernommen @pwa-layout', async ({
+    page,
+  }) => {
+    await settingsBackend(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const userId = '25000000-0000-4000-8000-000000000001';
+    let profile = {
+      id: userId,
+      email: 'marketplace@example.test',
+      full_name: 'Marktplatz-Test',
+      avatar_url: null as string | null,
+    };
+    const writes: string[] = [];
+    const uploaded = new Map<string, Buffer>();
+    let downloads = 0;
+    await page.route('**/rest/v1/profiles**', (route) => {
+      if (route.request().method() === 'PATCH') {
+        const body = route.request().postDataJSON();
+        expect(new URL(route.request().url()).searchParams.get('id')).toBe(`eq.${userId}`);
+        expect(uploaded.has(body.avatar_url)).toBe(true);
+        writes.push('profile');
+        profile = { ...profile, full_name: body.full_name, avatar_url: body.avatar_url };
+      }
+      return route.fulfill({ json: profile });
+    });
+    await page.route('**/storage/v1/object/profile-avatars/**', (route) => {
+      const path = new URL(route.request().url()).pathname.split('/profile-avatars/')[1];
+      expect(route.request().headers()['authorization']).toMatch(/^Bearer /u);
+      if (route.request().method() === 'GET') {
+        const bytes = uploaded.get(path);
+        expect(bytes).toBeDefined();
+        downloads++;
+        return route.fulfill({ contentType: 'image/png', body: bytes! });
+      }
+      expect(route.request().method()).toBe('POST');
+      expect(path).toMatch(new RegExp(`^${userId}/[0-9a-f-]+\\.png$`));
+      expect(route.request().postDataBuffer()?.includes(image)).toBe(true);
+      uploaded.set(path, image);
+      writes.push('upload');
+      return route.fulfill({ json: { Id: path, Key: `profile-avatars/${path}` } });
+    });
+
+    await page.goto('/settings/account');
+    const settings = page.locator('app-account-settings');
+    const edit = settings.getByRole('button', { name: 'Profilbild ändern', exact: true });
+    const avatar = settings.locator('[data-account-avatar] img');
+    const headerAvatar = page.locator('app-header button[aria-controls="header-user-menu"] img');
+    await expect(edit).toBeInViewport();
+    await expect(avatar).toHaveCount(0);
+    await expect(headerAvatar).toHaveCount(0);
+    const image = Buffer.from(
+      await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 32;
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = '#fcc601';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/png').split(',')[1];
+      }),
+      'base64',
+    );
+
+    const chooserPromise = page.waitForEvent('filechooser');
+    await edit.click();
+    await (
+      await chooserPromise
+    ).setFiles({ name: 'profil.png', mimeType: 'image/png', buffer: image });
+    await expect(avatar).toHaveAttribute('src', /^blob:/u);
+    await expect
+      .poll(() => avatar.evaluate((element) => (element as HTMLImageElement).naturalWidth))
+      .toBe(32);
+    expect(writes).toEqual([]);
+    await expect(headerAvatar).toHaveCount(0);
+    await settings.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
+    await expect(headerAvatar).toHaveAttribute('src', /^blob:/u);
+    expect(writes).toEqual(['upload', 'profile']);
+    const savedPath = profile.avatar_url;
+    expect(savedPath).not.toBeNull();
+    const downloadsBeforeReload = downloads;
+
+    await page.reload();
+    await expect(avatar).toHaveAttribute('src', /^blob:/u);
+    await expect(headerAvatar).toHaveAttribute('src', /^blob:/u);
+    await expect
+      .poll(() => avatar.evaluate((element) => (element as HTMLImageElement).naturalWidth))
+      .toBe(32);
+    await expect
+      .poll(() => headerAvatar.evaluate((element) => (element as HTMLImageElement).naturalWidth))
+      .toBe(32);
+    expect(downloads).toBeGreaterThan(downloadsBeforeReload);
+    expect(profile.avatar_url).toBe(savedPath);
+    expect(writes).toEqual(['upload', 'profile']);
+    await expectPageInsideViewport(page);
+  });
+});
+
+test('Prüfprotokoll bleibt nach dem Wechsel aus den Einstellungen vollständig druckbar @pwa-layout', async ({
+  page,
+}) => {
+  await settingsBackend(page);
+  await page.route('**/rest/v1/workspace_members**', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: '25000000-0000-4000-8000-000000000051',
+          workspace_id: workspaceId,
+          user_id: '25000000-0000-4000-8000-000000000001',
+          role: 'owner',
+          created_at: '2026-10-01T12:00:00Z',
+          profile: { email: 'marketplace@example.test', full_name: 'Marktplatz-Test' },
+        },
+      ],
+    }),
+  );
+  const events = Array.from({ length: 16 }, (_, index) => ({
+    id: `25000000-0000-4000-8000-${String(100 + index).padStart(12, '0')}`,
+    workspace_id: workspaceId,
+    entity_type: 'purchase',
+    entity_id: '25000000-0000-4000-8000-000000000071',
+    event_type: 'purchase_corrected',
+    actor_id: null,
+    reason: `Druckereignis ${index + 1}`,
+    changes: { before: { total: index }, after: { total: index + 1 } },
+    correlation_id: null,
+    created_at: '2026-10-01T12:00:00Z',
+  }));
+  await page.route('**/rest/v1/rpc/list_business_events', (route) =>
+    route.fulfill({ json: events }),
+  );
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/settings/data');
+  await page.getByRole('button', { name: 'Weitere Exporte', exact: true }).click();
+  await page.getByRole('button', { name: 'Druckansicht / PDF', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/data\/print$/);
+  const document = page.locator('app-audit-print');
+  await expect(document.locator('ol > li')).toHaveCount(events.length);
+  await expect(document.getByText('Druckereignis 16', { exact: true })).toBeVisible();
+
+  await page.emulateMedia({ media: 'print' });
+  expect(
+    await document.evaluate((element) => {
+      const clipped: string[] = [];
+      for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        if (['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(ancestor).overflowY))
+          clipped.push(ancestor.tagName);
+      }
+      return clipped;
+    }),
+  ).toEqual([]);
+  const { PDFDocument } = await import('pdf-lib');
+  const pdf = await PDFDocument.load(await page.pdf({ format: 'A4' }));
+  expect(pdf.getPageCount()).toBeGreaterThan(1);
+});
 
 for (const width of [1280, 390, 1024]) {
   test(`AI connection access can be edited without reconnecting at ${width}px @pwa-layout`, async ({

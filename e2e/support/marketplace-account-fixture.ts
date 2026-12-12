@@ -525,6 +525,19 @@ export async function mockMarketplace(
       });
     if (name === 'marketplace_read_message_permission')
       json = { executionMode: 'cloud', allowed: false, authorizationVersion: 0 };
+    if (name === 'marketplace_read_conversation_offer')
+      json = {
+        ok: true,
+        workspaceId,
+        connectionId: body['p_connection_id'],
+        conversationId: body['p_conversation_id'],
+        available: false,
+        canSend: false,
+        pending: false,
+        itemId: null,
+        originalPriceCents: null,
+        currency: null,
+      };
     if (name === 'marketplace_read_local_extension') json = { binding: null };
     if (name === 'marketplace_account_actions_read') json = { actions: [] };
     if (name === 'user') json = user;

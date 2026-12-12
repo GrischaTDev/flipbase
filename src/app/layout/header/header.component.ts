@@ -38,6 +38,7 @@ import {
 } from '@lucide/angular';
 import { resolveNotificationVisual, formatNotificationTime } from './header-notification-visuals';
 import { AuthService } from '../../core/services/auth.service';
+import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
 import { AppDisplayPreferencesService } from '../../core/services/app-display-preferences.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { WebhookService } from '../../core/services/webhook.service';
@@ -88,6 +89,7 @@ export class HeaderComponent {
   readonly isSidebarOpen = input<boolean>(false);
   readonly workspaceActionsBlocked = input<boolean>(false);
   readonly auth = inject(AuthService);
+  readonly profileAvatar = inject(ProfileAvatarService);
   readonly displayPreferences = inject(AppDisplayPreferencesService);
   readonly workspaceService = inject(WorkspaceService);
   readonly webhookService = inject(WebhookService);
