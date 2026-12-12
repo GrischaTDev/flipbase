@@ -1,5 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-12 - Juna - Aufräumaktion Phase 1: Browsertests ausgedünnt
+
+Breiten- und Farbschema-Varianten desselben Ablaufs sind auf höchstens eine
+Telefon- und eine Desktopvariante reduziert; das Farbschema wechselt zwischen
+beiden. Die Varianten stehen jetzt direkt im Test, 36 Einträge der Filterliste
+`representativeBrowserFamilies` sind entfallen. Die Stripe-Abläufe liegen in der
+eigenen Datei `subscription-checkout.spec.ts`, die Tarifänderungen gezielt
+auswählen. Style- und Positionsprüfungen werden erst in Phase 5 und 7 ersetzt,
+wenn Theme und Shared Components ohnehin umgebaut werden.
+
+Geprüft: 722 → 533 Browserfälle insgesamt, bei einem vollen UI-Lauf 332 → 244
+ausgewählte Fälle. Alle 254 UI-Fälle einschließlich der Stripe-Datei liefen
+lokal mit drei Fenstern grün (6,7 statt 8,3 min, Testzeit −19 %). Auswahl- und
+Registrierungstests sind angepasst; `npm run preflight` ist bestanden.
+
 ## 2026-12-12 - Juna - Aufräumaktion Phase 1: schnellere Browserjobs
 
 Die langsamen PR-Läufe kamen vor allem von `playwright install --with-deps`,

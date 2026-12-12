@@ -136,10 +136,11 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
   await expect(page.getByText('Vintage-Schal · Testartikel').first()).toBeVisible();
   await expect(action).toHaveCount(0);
 });
-for (const { width, cloud } of [1440, 1024, 390, 320].flatMap((width) => [
-  { width, cloud: false },
-  { width, cloud: true },
-])) {
+// Beide Ausführungswege je einmal; einer auf dem Desktop, einer auf dem Telefon.
+for (const { width, cloud } of [
+  { width: 1440, cloud: false },
+  { width: 390, cloud: true },
+]) {
   test(`Favoritennachrichten (${cloud ? 'Cloud' : 'Extension'}) bleiben bis zum Speichern aus und aktivieren ohne Zusatzdialog bei ${width}px @marketplace-preview @core-smoke`, async ({
     page,
   }) => {

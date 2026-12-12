@@ -58,6 +58,20 @@ macht, wird zurückgenommen.
 | B3  | Die 40 Dateien mit Style- oder Positionsprüfungen einzeln durchgehen: Prüfung entfernen, wenn eine Shared Component sie abdeckt, sonst begründet behalten.                                                       |
 | B4  | Doppelte Unit-Tests nicht pauschal, sondern bereichsweise in den späteren Phasen bereinigen.                                                                                                                     |
 
-Schätzung, nicht gemessen: Mit A und B sinkt die Zahl der Browserfälle von 722
-auf etwa 250–300, und ein breiter PR braucht eher 12 als 25 Minuten. Die
-Schutzliste bleibt vollständig abgedeckt.
+### Umsetzung Block B (12. Dezember 2026)
+
+Regel für Varianten: höchstens eine Telefon- und eine Desktopvariante je Ablauf;
+das Farbschema wechselt zwischen beiden. Mehr Varianten nur, wenn die Breite
+einen eigenen Ablauf auslöst (z. B. KI-Hintergrund: 320 px wiederholt die
+Erkennung, 1280 px prüft einen verzerrten Ausschnitt).
+
+| Nr. | Stand                                                                                                                                                                                                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1  | Umgesetzt: Stripe-Abläufe (Tarifwahl, Buchung, Rückkehr, Verwaltung, Paketwechsel, Credits, Kündigung) stehen in `subscription-checkout.spec.ts`. Einstellungsseiten prüfen Struktur und AXE einmal bei 1280 px; Seitenüberlauf auf dem Telefon prüft `responsive-admin-layout` einmal je Route bei 390 px.   |
+| B2  | Umgesetzt in Vinted-Profil, Kontokacheln, Aktionsübersicht, Favoritennachrichten, Postfach, Übertragung, Entwürfe, Verhandlung, Verkäufe, Finanzen und Bankzuordnung. Varianten stehen jetzt direkt im Test statt in einer Filterliste; 36 Einträge der Liste `representativeBrowserFamilies` sind entfallen. |
+| B3  | Verschoben in Phase 5 und 7: Die Style- und Positionsprüfungen hängen an Theme-Variablen und Shared Components, die dort ohnehin umgebaut werden. Sie werden dabei durch Vertragstests der Shared Components ersetzt, statt jetzt zweimal angepasst zu werden.                                                |
+| B4  | Unverändert: doppelte Unit-Tests werden bereichsweise in den späteren Phasen bereinigt.                                                                                                                                                                                                                       |
+
+Ergebnis: 722 → 533 Browserfälle insgesamt (vollständige manuelle Regression);
+bei einem vollen UI-Lauf 332 → 244 ausgewählte Fälle. Die Schutzliste bleibt
+vollständig abgedeckt.

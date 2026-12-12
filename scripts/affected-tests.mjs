@@ -81,7 +81,7 @@ const featureSpecs = {
     'pwa-install-device',
   ],
   store: ['company-shop-shipping', 'product-editor-storefront'],
-  subscriptions: ['settings-layout'],
+  subscriptions: ['subscription-checkout'],
 };
 
 const globalPath =

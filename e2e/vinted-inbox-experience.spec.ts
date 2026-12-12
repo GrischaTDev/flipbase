@@ -948,11 +948,10 @@ test('zeigt einen bekannten Chat sofort auch während Datenbank und Vinted noch 
   await checkAxe(page);
 });
 
+// Eine Telefon- und eine Desktopvariante; das Farbschema wechselt zwischen beiden.
 for (const { width, theme } of [
-  { width: 1440, theme: 'light' },
   { width: 390, theme: 'light' },
   { width: 1440, theme: 'dark' },
-  { width: 390, theme: 'dark' },
 ]) {
   test(`lokales Postfach mit Artikel, Suche, Filter und Versandwarteschlange ${width}px ${theme} @marketplace-preview @core-smoke`, async ({
     page,

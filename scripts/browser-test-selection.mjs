@@ -52,6 +52,7 @@ export const uiBrowserFiles = [
   'kleinanzeigen-accounts',
   'vinted-kleinanzeigen-transfer',
   'settings-layout',
+  'subscription-checkout',
   'vinted-workspace-ui',
   'vinted-profile',
   'vinted-sales',
@@ -145,43 +146,19 @@ export const representativeBrowserFamilies = [
     ],
   ),
   ...[
-    [
-      'direkte Bearbeitung {size}px trennt Vinted-Entwürfe und speichert direkte Änderungen bei {size}px {theme} @marketplace-preview',
-      ['light', 'dark'],
-      'light',
-    ],
-    [
-      'Veröffentlichung ohne zweite Prüfseite planen bei {size}px {theme} @marketplace-preview',
+    'Veröffentlichung ohne zweite Prüfseite planen bei {size}px {theme} @marketplace-preview',
+    'Vinted-Artikelangaben auswählen bei {size}px {theme} @marketplace-preview',
+    'Vinted-Marke auswählen bei {size}px {theme} @marketplace-preview',
+    'Planung zentral ändern bei {size}px {theme} @marketplace-preview',
+    'Entwurf mit Fotos und Vorlagen bei {size}px {theme} @marketplace-preview @core-smoke',
+  ].map((title) =>
+    browserFamily(
+      'vinted-listing-drafts.spec.ts',
+      title,
+      [390, 1440],
+      [[390, 'hell']],
       ['hell', 'dunkel'],
-      'hell',
-    ],
-    [
-      'Vinted-Artikelangaben auswählen bei {size}px {theme} @marketplace-preview',
-      ['hell', 'dunkel'],
-      'hell',
-    ],
-    [
-      'Vinted-Marke auswählen bei {size}px {theme} @marketplace-preview',
-      ['hell', 'dunkel'],
-      'hell',
-    ],
-    [
-      'Planung zentral ändern bei {size}px {theme} @marketplace-preview',
-      ['hell', 'dunkel'],
-      'hell',
-    ],
-    [
-      'Entwurf mit Fotos und Vorlagen bei {size}px {theme} @marketplace-preview @core-smoke',
-      ['hell', 'dunkel'],
-      'hell',
-    ],
-    [
-      'Eigenes Schuhformular {size}px erstellt Damenschuhe trotz ausgefallenem Vinted-Formularabruf {size}px {theme} @marketplace-preview',
-      ['light', 'dark'],
-      'light',
-    ],
-  ].map(([title, themes, theme]) =>
-    browserFamily('vinted-listing-drafts.spec.ts', title, [390, 1440], [[390, theme]], themes),
+    ),
   ),
   browserFamily(
     'vinted-listing-drafts.spec.ts',
@@ -245,111 +222,6 @@ export const representativeBrowserFamilies = [
       ['Touch', 'light'],
       ['Desktop', 'dark'],
     ],
-  ),
-  ...[
-    'account',
-    'company',
-    'workspace',
-    'numbering',
-    'team',
-    'marketplaces',
-    'notifications',
-    'store',
-    'shipping',
-    'app',
-  ].map((page) =>
-    browserFamily(
-      'settings-layout.spec.ts',
-      `settings/${page} uses clear sections and accessible controls at {size}px @pwa-layout`,
-      [390, 1024, 1280],
-      [
-        [390, ''],
-        [1280, ''],
-      ],
-      [''],
-    ),
-  ),
-  browserFamily(
-    'responsive-admin-layout.spec.ts',
-    'Vinted-Konten nutzen die verfügbare Breite bei {size}px @core-smoke',
-    [320, 390, 768, 834, 1024, 1194, 1440],
-    [
-      [390, ''],
-      [1440, ''],
-    ],
-    [''],
-  ),
-  browserFamily(
-    'responsive-admin-layout.spec.ts',
-    'Touch-Dashboard Zeitraum und Plattform bleiben gleich hoch bei {size}px im {theme}-Theme @core-smoke',
-    [320, 390, 834, 1194],
-    [
-      [390, 'light'],
-      [1194, 'dark'],
-    ],
-  ),
-  browserFamily(
-    'responsive-admin-layout.spec.ts',
-    'Lokale Konten mit Touch Kartenaktionen bleiben bei {size}px innerhalb der Karte @core-smoke',
-    [320, 390, 834, 1194],
-    [
-      [390, ''],
-      [834, ''],
-    ],
-    [''],
-  ),
-  ...[
-    '/catalog',
-    '/purchases',
-    '/sales',
-    '/expenses',
-    '/listings',
-    '/vinted-bot',
-    '/deal-calculator',
-    '/deal-calculator/ebay',
-    '/image-optimizer',
-    '/purchases/new',
-    '/catalog/new',
-    '/sellers',
-    '/analytics',
-    '/marketplaces/ebay/connection',
-    '/marketplaces/kleinanzeigen',
-    '/settings/account',
-    '/settings/company',
-    '/settings/marketplaces',
-  ].map((route) =>
-    browserFamily(
-      'responsive-admin-layout.spec.ts',
-      `${route} bleibt bei {size}px innerhalb des Inhalts @core-smoke`,
-      [320, 390, 834, 1024, 1194, 1440],
-      [
-        [390, ''],
-        [1440, ''],
-      ],
-      [''],
-    ),
-  ),
-  browserFamily(
-    'responsive-admin-layout.spec.ts',
-    'Finanzen behalten ihre Abläufe mit gemeinsamen Controls {size}px {theme} Ausgaben, Steuer und Auswertung bleiben bedienbar',
-    [390, 834, 1440],
-    // Die Auswertungsnavigation hat unterschiedliche Auswahl- und Buttonwege.
-    [
-      [390, 'light'],
-      [1440, 'dark'],
-    ],
-  ),
-  browserFamily(
-    'responsive-admin-layout.spec.ts',
-    'Manuelle Bankzuordnung mit Auswahlfenster {size}px {theme} ordnet Einnahmen und Ausgänge zu, erlaubt Änderungen und bucht erst getrennt',
-    [390, 834, 1440],
-    [[1440, 'dark']],
-  ),
-  browserFamily(
-    'responsive-admin-layout.spec.ts',
-    'Manuelle Bankzuordnung bei Fehlern behält die Auswahl bei Speicherfehlern und bietet Laden erneut an in {theme}',
-    [''],
-    [['', 'light']],
   ),
   browserFamily(
     'vinted-action-overview.spec.ts',

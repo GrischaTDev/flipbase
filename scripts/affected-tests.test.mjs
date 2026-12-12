@@ -19,9 +19,10 @@ test('Tarifänderungen wählen den Browsertest für den Vergleich und die Buchun
   const plan = selectAffectedTests([file], {
     [file]: 'export const plans = [];',
     'e2e/settings-layout.spec.ts': '',
+    'e2e/subscription-checkout.spec.ts': '',
   });
   assert.equal(plan.full, false);
-  assert.deepEqual(plan.uiBrowserFiles, ['e2e/settings-layout.spec.ts']);
+  assert.deepEqual(plan.uiBrowserFiles, ['e2e/subscription-checkout.spec.ts']);
 });
 const files = {
   'src/app/shared/components/product-gallery/product-gallery.component.ts': `@Component({templateUrl: './product-gallery.component.html'}) export class Gallery {}`,

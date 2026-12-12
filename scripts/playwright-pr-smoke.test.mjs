@@ -237,8 +237,8 @@ test('Aktionsübersicht bleibt datenbankfrei und erhält Tabletwechsel und Speic
   assert.deepEqual(buildBrowserMatrix(plan), [
     { project: 'changed-ui', shard: '1/1', database: false },
   ]);
-  assert.equal(complete.selected.length, 23);
-  assert.equal(selected.length, 16);
+  assert.equal(complete.selected.length, 21);
+  assert.equal(selected.length, 14);
   for (const title of [
     'Aktionsleiste schließt bündig ab und respektiert Bewegung: no-preference',
     'Aktionsleiste schließt bündig ab und respektiert Bewegung: reduce',
@@ -250,16 +250,19 @@ test('Aktionsübersicht bleibt datenbankfrei und erhält Tabletwechsel und Speic
     'bietet bei fehlgeschlagener erster Wiederherstellung nur erneutes Lesen an',
   ])
     assert.equal(selected.filter(([, actual]) => actual.includes(title)).length, 1, title);
-  for (const width of [390, 1440])
-    for (const theme of ['light', 'dark']) {
-      const title = `Gespeicherte Cloud-Aktionen warten nach Neuladen, lassen sich abbrechen und prüfen ${width}px ${theme} @marketplace-preview`;
-      for (const selection of [complete.selected, selected])
-        assert.equal(
-          selection.filter(([file, actual]) => file === path.slice(4) && actual === title).length,
-          1,
-          title,
-        );
-    }
+  // Eine Telefon- und eine Desktopvariante; das Farbschema wechselt zwischen beiden.
+  for (const [width, theme] of [
+    [390, 'light'],
+    [1440, 'dark'],
+  ]) {
+    const title = `Gespeicherte Cloud-Aktionen warten nach Neuladen, lassen sich abbrechen und prüfen ${width}px ${theme} @marketplace-preview`;
+    for (const selection of [complete.selected, selected])
+      assert.equal(
+        selection.filter(([file, actual]) => file === path.slice(4) && actual === title).length,
+        1,
+        title,
+      );
+  }
 });
 
 test('gemeinsame Controls prüfen sechs echte Verbraucher ohne vollständige Seitenmatrix', async () => {
@@ -676,7 +679,7 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
   // Kachelabstände und der abgeschnittene Fokusring behalten ihre eigenen Darstellungsfälle.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 94);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 86);
   for (const useCase of [
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
     'KI-Hintergrundvorlagen speichern Stil, Muster und Beschreibung für das nächste Öffnen',
@@ -711,18 +714,20 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
       ).length,
       1,
     );
-  for (const width of [390, 1440])
-    for (const theme of ['light', 'dark'])
-      assert.equal(
-        complete.selected.filter(
-          ([file, title]) =>
-            file === 'vinted-listing-drafts.spec.ts' &&
-            title.includes(
-              `lädt ohne Originalarchiv Verkaufsangaben und Vinted-Foto und erlaubt das Ergänzen fehlender Fotos bei ${width}px ${theme}`,
-            ),
-        ).length,
-        1,
-      );
+  for (const [width, theme] of [
+    [390, 'light'],
+    [1440, 'dark'],
+  ])
+    assert.equal(
+      complete.selected.filter(
+        ([file, title]) =>
+          file === 'vinted-listing-drafts.spec.ts' &&
+          title.includes(
+            `lädt ohne Originalarchiv Verkaufsangaben und Vinted-Foto und erlaubt das Ergänzen fehlender Fotos bei ${width}px ${theme}`,
+          ),
+      ).length,
+      1,
+    );
   assert.deepEqual(
     [...new Set(complete.selected.map(([file]) => file))].sort(),
     [
