@@ -1,15 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
-## 2026-12-12 - Juna - Cloud-Konten im aktiven Abo nachbuchen
+## 2026-12-12 - Juna - Cloud-Konten zum vollen Monatspreis nachbuchen
 
-Unter Tarife gibt es den Reiter Cloud-Konten. Die Nachbuchung zeigt den
-anteiligen Preis und den neuen Monatspreis vor der Bestätigung. Sie erweitert
-das laufende Abo erst nach erfolgreicher Zahlung. Ein gemeinsamer Erstkauf
-bleibt möglich. Tarif, KI-Guthaben und bisherige IP-Zuordnungen bleiben bestehen.
+Unter „Tarife → Cloud-Konten“ können zahlende Abonnenten weitere Konten
+für je 9,99 € buchen. Jede Nachbuchung hat ihren eigenen monatlichen
+Zahlungstermin. Der gemeinsame Erstkauf bleibt möglich. Die Vorschau zeigt
+den vollen Betrag für heute und die nächste Zahlung. Die Plätze werden erst
+nach Zahlung freigeschaltet.
 
-Die Tests decken unter anderem offene Zahlungen, wiederholte Bestätigungen,
-Bestandsverträge, Kapazitätsgrenzen und die Bedienung am Handy und Desktop ab.
-Die Stripe-Antworten werden simuliert. Kein echter Kauf wurde ausgelöst.
+Tarifwechsel und zurückgenommene Kündigungen erhalten die Extras.
+Bei tatsächlichem Vertragsende laufen alle zugehörigen Extras mit aus.
+Vor der Kündigung und bei der Nachbuchung gibt es dazu einen kurzen Hinweis.
+
+Die Tests prüfen unter anderem offene Zahlungen, wiederholte Bestätigungen,
+Bestandsverträge, Kapazitätsgrenzen, Kündigung, Rücknahme und Bedienung
+am Handy und Desktop. Die Stripe-Antworten werden simuliert.
 
 ## 2026-12-11 - Juna - Ungelesen-Zahl am Vinted-Postfach
 

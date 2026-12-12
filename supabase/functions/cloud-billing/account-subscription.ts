@@ -1,3 +1,4 @@
+import { handleCloudAddonEvent, syncMembershipAddons } from './account-cloud-addons.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import {
@@ -312,6 +313,7 @@ export async function reconcileAccount(
   prices: AccountPrices,
 ) {
   const sub = await stripe.subscriptions.retrieve(id, { expand: ['latest_invoice'] });
+  if (sub.metadata.flipbase_addon) return handleCloudAddonEvent(stripe, db, row, sub);
   if (!accountSubscriptionOwned(sub, { ...row, subscription_id: row.subscription_id ?? id }))
     return;
   const period = accountPaidPeriod(sub, row, prices);
@@ -353,13 +355,8 @@ export async function reconcileAccount(
     p_addon_seats: parsed?.addonSeats ?? row.addon_seats ?? 0,
   });
   if (applyError) throw applyError;
-  // Eine verspätet bestätigte Nachbuchung vor der nächsten Monatsrechnung
-  // verbuchen, damit deren Mengenprüfung den bereits bezahlten Stand sieht.
-  if (change?.renewedAddon) {
-    const current = await readAccountBooking(db, row.account_id);
-    if (current && current.addon_seats === parsed?.addonSeats && current.revision !== row.revision)
-      await reconcileAccount(stripe, db, current, id, prices);
-  }
+  if (cancelsAt || row.cancels_at || ['canceled', 'incomplete_expired'].includes(status))
+    await syncMembershipAddons(stripe, db, row, sub);
   await releaseAppliedAccountSchedule(stripe, db, row, sub, prices);
 }
 export async function refreshAccount(

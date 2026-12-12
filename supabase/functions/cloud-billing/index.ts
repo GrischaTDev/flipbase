@@ -1,3 +1,4 @@
+import { refreshCloudAddons } from './account-cloud-addons.ts';
 import {
   accountCheckout,
   accountPortalSession,
@@ -169,6 +170,9 @@ Deno.serve(async (request) => {
       const prices = accountPrices();
       let processed = 0;
       if (configuredAccountPlans(prices).length) {
+        await refreshCloudAddons(newStripe(), db).catch(() => {
+          console.error('Nachbuchungen konnten nicht abgerufen werden.');
+        });
         const { data: accounts, error: accountError } = await db
           .from('cloud_beta_subscriptions')
           .select('*')

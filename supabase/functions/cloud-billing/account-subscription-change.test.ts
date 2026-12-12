@@ -1,3 +1,5 @@
+import { refreshCloudAddons } from './account-cloud-addons.ts';
+import { nextBillingDate } from './stripe-subscription.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import {
@@ -143,6 +145,9 @@ function fixture() {
     expires_at: string;
     invoice_id: string | null;
     schedule_id: string | null;
+    addon_subscription_id?: string;
+    addon_status?: string;
+    addon_paid_until?: string;
   }
   const changes = new Map<string, Change>();
   const grants = new Set<string>();
@@ -175,6 +180,10 @@ function fixture() {
   let betaEndsAt: string | null = null;
   let betaEligible = true;
   let changeFailure: { code: string; message: string } | null = null;
+  let child: typeof sub | null = null;
+  const creates: Stripe.SubscriptionCreateParams[] = [];
+  const childUpdates: Stripe.SubscriptionUpdateParams[] = [];
+  const cancellations: string[] = [];
   const db = {
     from: (table: string) => {
       const filters: [string, unknown][] = [];
@@ -189,6 +198,16 @@ function fixture() {
           return query;
         },
         limit: () => query,
+        or: () => ({
+          order: () => ({
+            limit: () => ({
+              data: [...changes.values()].filter((c) => c.details.kind === 'addon'),
+            }),
+          }),
+          data: [...changes.values()]
+            .filter((c) => c.details.kind === 'addon' && c.addon_status !== 'canceled')
+            .map((c) => structuredClone(c)),
+        }),
         maybeSingle: async () => {
           if (table === 'cloud_beta_subscriptions') return { data: structuredClone(row) };
           const found = [...changes.values()].find((change) =>
@@ -235,6 +254,8 @@ function fixture() {
           data: {
             paid: true,
             capacity: 10,
+            seats: row.seats,
+            addonSeats: row.addon_seats,
             includedUsed: 1,
             addonUsed: 0,
             used: 1,
@@ -281,6 +302,21 @@ function fixture() {
           row.scheduled_plan_key = change.details.targetPlanKey as AccountPlanKey;
         if (change.status === 'canceled') row.scheduled_plan_key = null;
         return { data: structuredClone(change) };
+      }
+      if (name === 'account_cloud_addon_apply') {
+        const change = changes.get(String(args.p_change_id))!;
+        equal(args.p_parent_id, sub.id);
+        equal(args.p_subscription_id, 'sub_extra');
+        change.addon_subscription_id = String(args.p_subscription_id);
+        change.addon_status = String(args.p_status);
+        if (args.p_paid_until) change.addon_paid_until = String(args.p_paid_until);
+        change.status =
+          change.addon_status === 'canceled'
+            ? 'canceled'
+            : change.addon_paid_until
+              ? 'applied'
+              : 'pending_payment';
+        return { data: change.status };
       }
       if (name === 'account_subscription_apply') {
         row.cancels_at = args.p_cancels_at as string | null;
@@ -349,6 +385,16 @@ function fixture() {
         has_more: false,
       }),
       createPreview: async (parameters: Stripe.InvoiceCreatePreviewParams) => {
+        if (!parameters.subscription) {
+          const item = parameters.subscription_details!.items![0];
+          equal(item.price, prices.proxy);
+          equal(parameters.subscription_details!.proration_behavior, undefined);
+          const preview = invoice('preview', now, prices.proxy, 999 * item.quantity!, false);
+          preview.lines.data = [
+            { ...line(prices.proxy, preview.total, now, false), quantity: item.quantity! },
+          ];
+          return preview;
+        }
         previewDate = parameters.subscription_details!.proration_date!;
         equal(parameters.subscription_details!.proration_behavior, 'always_invoice');
         const preview = invoice(
@@ -370,12 +416,76 @@ function fixture() {
       retrieve: async (id: string) => structuredClone(invoices.get(id) ?? sub.latest_invoice),
     },
     subscriptions: {
-      retrieve: async () => structuredClone(sub),
+      retrieve: async (id: string) => structuredClone(id === 'sub_extra' ? child : sub),
+      list: async function* () {
+        if (child) yield structuredClone(child);
+      },
+      create: async (
+        parameters: Stripe.SubscriptionCreateParams,
+        options: Stripe.RequestOptions,
+      ) => {
+        equal(options.idempotencyKey, 'flipbase-account-addon-change');
+        creates.push(parameters);
+        const quantity = parameters.items![0].quantity!;
+        const periodEnd = nextBillingDate(now, now) / 1000;
+        const bill = invoice('in_extra', now, prices.proxy, quantity * 999, paymentSucceeds);
+        bill.billing_reason = 'subscription_create';
+        bill.parent.subscription_details.subscription = 'sub_extra';
+        bill.lines.data = [
+          {
+            ...line(prices.proxy, bill.total, now, false),
+            quantity,
+            parent: {
+              subscription_item_details: { subscription_item: 'si_extra', proration: false },
+            },
+            period: { start: now, end: periodEnd },
+          },
+        ];
+        child = {
+          ...structuredClone(sub),
+          id: 'sub_extra',
+          metadata: parameters.metadata as Record<string, string>,
+          billing_cycle_anchor: now,
+          status: paymentSucceeds ? 'active' : 'incomplete',
+          items: {
+            has_more: false,
+            data: [
+              {
+                ...sub.items.data[0],
+                id: 'si_extra',
+                quantity,
+                price: { id: prices.proxy },
+                current_period_start: now,
+                current_period_end: periodEnd,
+              },
+            ],
+          },
+          latest_invoice: bill,
+        };
+        if (earlyWebhook)
+          await reconcileAccount(stripe, db, structuredClone(row), child.id, prices);
+        if (loseCreateResponse) throw new Error('Stripe response lost');
+        return structuredClone(child);
+      },
+      cancel: async (id: string, params: Stripe.SubscriptionCancelParams) => {
+        equal(id, 'sub_extra');
+        equal(params.prorate, false);
+        cancellations.push(id);
+        child!.status = 'canceled';
+        return structuredClone(child);
+      },
       update: async (
         id: string,
         parameters: Stripe.SubscriptionUpdateParams,
         options: Stripe.RequestOptions,
       ) => {
+        if (id === 'sub_extra') {
+          childUpdates.push(parameters);
+          if (parameters.cancel_at_period_end !== undefined)
+            child!.cancel_at_period_end = parameters.cancel_at_period_end;
+          Object.assign(child!.metadata, parameters.metadata);
+          return structuredClone(child);
+        }
         equal(id, row.subscription_id);
         equal(options.idempotencyKey, 'flipbase-account-change-change');
         updates.push(parameters);
@@ -387,24 +497,8 @@ function fixture() {
           due,
           paymentSucceeds,
         );
-        const addon = item.price === prices.proxy;
-        if (addon) {
-          const charge = sub.latest_invoice.lines.data[1];
-          charge.parent.subscription_item_details.subscription_item = 'si_proxy';
-          charge.quantity = item.quantity!;
-        }
         invoices.set(sub.latest_invoice.id, sub.latest_invoice);
-        if (paymentSucceeds && addon) {
-          const existing = sub.items.data.find((entry) => entry.id === item.id);
-          if (existing) existing.quantity = item.quantity!;
-          else
-            sub.items.data.push({
-              ...sub.items.data[0],
-              id: 'si_proxy',
-              price: { id: prices.proxy },
-              quantity: item.quantity!,
-            });
-        } else if (paymentSucceeds) {
+        if (paymentSucceeds) {
           sub.items.data[0].price.id = item.price!;
           sub.items.data[0].quantity = item.quantity!;
           Object.assign(sub.metadata, parameters.metadata);
@@ -454,6 +548,11 @@ function fixture() {
     row,
     sub,
     updates,
+    creates,
+    childUpdates,
+    cancellations,
+    child: () => child!,
+    sync: (id = sub.id) => reconcileAccount(stripe, db, structuredClone(row), id, prices),
     grants,
     changes,
     start,
@@ -1102,52 +1201,67 @@ Deno.test('Ein belegtes Bereichslimit bleibt als konkreter Wechselgrund sichtbar
   }),
 );
 
-Deno.test('Zwei Zusatzplätze am laufenden Beta-Abo bleiben auch bei frühem Webhook einmalig', () =>
-  fixedTime(async () => {
-    const f = fixture();
-    f.row.paid_from = f.row.paid_from!.replace('.000Z', '+00:00');
-    f.row.paid_until = f.row.paid_until!.replace('.000Z', '+00:00');
-    f.enableEarlyWebhook();
-    f.setDue(999);
-    const { quote } = await f.addon(2);
-    equal(
-      [
-        quote.kind,
-        quote.amountDueCents,
-        quote.nextAmountCents,
-        quote.addonSeats,
-        quote.creditGrant,
-      ],
-      ['addon', 999, 2997, 2, 0],
-    );
-    equal(f.updates.length, 0);
-    equal((await f.confirm()).status, 'applied');
-    equal((await f.confirm()).status, 'applied');
-    equal(f.updates.length, 1);
-    equal(f.updates[0].items, [{ price: prices.proxy, quantity: 2 }]);
-    equal(f.updates[0].payment_behavior, 'pending_if_incomplete');
-    equal(f.updates[0].proration_date, quote.prorationDate);
-    equal([f.row.plan_key, f.row.seats, f.row.period_credit_granted], ['beta', 3, 250]);
-  }),
+Deno.test(
+  'Zwei Cloud-Konten kosten sofort den vollen Preis und verlängern sich am eigenen Termin',
+  () =>
+    fixedTime(async () => {
+      Date.now = () => Date.parse('2027-01-07T12:00:00Z');
+      const f = fixture();
+      const end = Date.parse('2027-01-08T12:00:00Z');
+      f.row.paid_until = new Date(end).toISOString();
+      f.sub.items.data[0].current_period_end = end / 1000;
+      f.enableEarlyWebhook();
+      const { quote } = await f.addon(2);
+      equal(
+        [quote.amountDueCents, quote.nextAmountCents, quote.nextBillingAt, quote.creditGrant],
+        [1998, 1998, '2027-02-07T12:00:00.000Z', 0],
+      );
+      equal((await f.confirm()).status, 'applied');
+      equal((await f.confirm()).status, 'applied');
+      equal(f.creates.length, 1);
+      equal(f.creates[0].items, [{ price: prices.proxy, quantity: 2 }]);
+      equal(f.creates[0].billing_cycle_anchor, undefined);
+      equal(f.changes.get('change')?.addon_paid_until, quote.nextBillingAt);
+      equal(f.updates.length, 0);
+      equal(
+        [f.row.paid_until, f.row.seats, f.row.period_credit_granted],
+        ['2027-01-08T12:00:00.000Z', 1, 250],
+      );
+    }),
 );
-Deno.test('Zusatzplätze erhöhen nur den vorhandenen Proxy-Posten und behalten Altpreise', () =>
+Deno.test('Nachbuchung am Monatsende und Tarifwechsel lassen bestehende Posten unangetastet', () =>
   fixedTime(async () => {
+    Date.now = () => Date.parse('2027-01-31T12:00:00Z');
     const f = fixture();
-    f.row.plan_key = 'pro';
-    f.row.seats = 6;
-    f.row.addon_seats = 3;
+    f.row.seats = 3;
+    f.row.addon_seats = 2;
     const base = f.sub.items.data[0];
-    base.price.id = prices.pro;
     f.sub.items.data.push(
-      { ...base, id: 'si_proxy', price: { id: prices.proxy }, quantity: 2 },
       { ...base, id: 'si_old', price: { id: prices.legacyExtra } },
+      { ...base, id: 'si_bundled', price: { id: prices.proxy } },
     );
     const { quote } = await f.addon(1);
-    equal(quote.nextAmountCents, 3599 + 3 * 999 + 1000);
+    equal(quote.nextBillingAt, '2027-02-28T12:00:00.000Z');
+    equal(quote.addonSeats, 3);
     await f.confirm();
-    equal(f.updates[0].items, [{ id: 'si_proxy', price: prices.proxy, quantity: 3 }]);
-    equal(f.row.seats, 7);
-    equal(f.row.addon_seats, 4);
+    equal(f.creates[0].items, [{ price: prices.proxy, quantity: 1 }]);
+    equal(f.row.addon_seats, 2);
+    f.sub.schedule = 'sched_downgrade';
+    await f.sync('sub_extra');
+    f.sub.schedule = null;
+    f.sub.items.data[0].price.id = prices.pro;
+    await f.sync('sub_extra');
+    equal(f.childUpdates.length, 0);
+    equal(f.cancellations, []);
+  }),
+);
+Deno.test('Abweichender Zahlungsbetrag verhindert die Buchung', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    await f.addon(1);
+    f.setMoneyBalance(-500);
+    await rejects(f.confirm);
+    equal(f.creates.length, 0);
   }),
 );
 Deno.test('Ohne aktives Abo, mit Kündigung oder ungültiger Menge gibt es keine Nachbuchung', () =>
@@ -1166,46 +1280,144 @@ Deno.test('Ohne aktives Abo, mit Kündigung oder ungültiger Menge gibt es keine
     equal(f.updates.length, 0);
   }),
 );
+Deno.test('Offene Zahlung kann einmalig fortgesetzt werden und akzeptiert keine Teilrechnung', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.failPayment();
+    await f.addon(1);
+    equal((await f.confirm()).status, 'pending_payment');
+    equal((await f.confirm()).status, 'pending_payment');
+    equal(f.creates.length, 1);
+    const child = f.child();
+    const invoice = child.latest_invoice;
+    child.status = 'active';
+    invoice.status = 'paid';
+    invoice.amount_remaining = 0;
+    invoice.amount_paid = invoice.amount_due;
+    invoice.lines.data[0].parent.subscription_item_details.proration = true;
+    await f.sync(child.id);
+    equal(f.changes.get('change')!.addon_paid_until, undefined);
+    invoice.lines.data[0].parent.subscription_item_details.proration = false;
+    await f.sync(child.id);
+    equal(f.changes.get('change')!.status, 'applied');
+    equal(f.row.seats, 1);
+  }),
+);
 Deno.test(
-  'Offene Zahlung reserviert keine Plätze und lässt sich ohne erneute Abbuchung fortsetzen',
+  'Nach Antwortverlust wird dieselbe Nachbuchung wiedergefunden und getrennt verlängert',
   () =>
     fixedTime(async () => {
       const f = fixture();
-      f.failPayment();
-      await f.addon(1);
-      equal((await f.confirm()).status, 'pending_payment');
-      equal((await f.confirm()).status, 'pending_payment');
-      equal(f.updates.length, 1);
-      equal(f.row.seats, 1);
-      f.sub.pending_update = null;
-      f.sub.latest_invoice.status = 'paid';
-      f.sub.latest_invoice.amount_remaining = 0;
-      f.sub.latest_invoice.amount_paid = f.sub.latest_invoice.amount_due;
-      const proxy = { ...f.sub.items.data[0], id: 'si_other', price: { id: prices.proxy } };
-      f.sub.items.data.push(proxy);
-      await reconcileAccount(f.stripe, f.db, f.row, f.sub.id, prices);
-      equal(f.row.seats, 1);
-      proxy.id = 'si_proxy';
-      await reconcileAccount(f.stripe, f.db, f.row, f.sub.id, prices);
-      equal(f.row.seats, 2);
+      f.loseCreateResponse();
+      const { quote } = await f.addon(2);
+      await rejects(f.confirm);
+      equal((await f.confirm()).status, 'applied');
+      equal(f.creates.length, 1);
+      const child = f.child();
+      const start = Date.parse(quote.nextBillingAt!) / 1000;
+      const end = nextBillingDate(start, child.billing_cycle_anchor) / 1000;
+      Object.assign(child.items.data[0], { current_period_start: start, current_period_end: end });
+      child.latest_invoice.billing_reason = 'subscription_cycle';
+      child.latest_invoice.id = 'in_next';
+      child.latest_invoice.lines.data[0].period = { start, end };
+      await f.sync(child.id);
+      equal(f.changes.get('change')!.addon_paid_until, new Date(end * 1000).toISOString());
+      equal(f.row.period_credit_granted, 250);
     }),
 );
-
 Deno.test(
-  'Verspäteter Abgleich nach Monatswechsel übernimmt bezahlte Zusatzplätze vor der Verlängerung',
+  'Kündigung vormerken, zurücknehmen und tatsächlich beenden betrifft nur eigene Extras',
   () =>
     fixedTime(async () => {
       const f = fixture();
       await f.addon(2);
-      f.loseUpgradeResponse();
-      await rejects(f.confirm);
-      f.renew('beta', f.end, f.end + 30 * 86400);
-      Date.now = () => (f.end + 60) * 1000;
-      await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
-      equal(f.changes.get('change')!.status, 'applied');
-      equal(f.row.seats, 3);
-      equal(f.row.paid_from, new Date(f.end * 1000).toISOString());
-      equal(f.row.period_credit_granted, 250);
-      equal(f.updates.length, 1);
+      await f.confirm();
+      f.sub.cancel_at_period_end = true;
+      await f.sync();
+      equal(f.child().cancel_at_period_end, true);
+      equal(f.cancellations, []);
+      f.sub.cancel_at_period_end = false;
+      await f.sync();
+      equal(f.child().cancel_at_period_end, false);
+      equal(
+        f.childUpdates.map((p) => p.proration_behavior),
+        ['none', 'none'],
+      );
+      f.sub.status = 'canceled';
+      await f.sync();
+      await f.sync();
+      equal(f.cancellations, ['sub_extra']);
+      equal(f.updates.length, 0);
     }),
+);
+Deno.test('Eigene Kündigung des Extras und fremde Zuordnungen bleiben geschützt', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    await f.addon(1);
+    await f.confirm();
+    f.child().cancel_at_period_end = true;
+    f.sub.cancel_at_period_end = true;
+    await f.sync();
+    f.sub.cancel_at_period_end = false;
+    await f.sync();
+    equal(f.childUpdates.length, 0);
+    f.child().metadata.parent_subscription = 'sub_other';
+    f.sub.status = 'canceled';
+    await rejects(() => f.sync());
+    equal(f.cancellations, []);
+  }),
+);
+Deno.test('Bei zu vielen Cloud-Konten nennt die Buchung den nächsten Schritt', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.setChangeFailure({
+      code: '55000',
+      message: 'Zu wenige freie Cloud-Plätze für diese Buchung',
+    });
+    equal(
+      await f.addon(1).then(
+        () => '',
+        (error: Error) => error.message,
+      ),
+      'Bitte wähle weniger Cloud-Konten.',
+    );
+    equal(f.updates.length, 0);
+  }),
+);
+
+Deno.test(
+  'Abgleich holt das Ende nach einer verlorenen Buchungsantwort ohne weitere Zahlung nach',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      await f.addon(1);
+      f.loseCreateResponse();
+      await rejects(f.confirm);
+      f.sub.status = 'canceled';
+      await refreshCloudAddons(f.stripe, f.db);
+      equal(f.cancellations, ['sub_extra']);
+      equal(f.changes.get('change')!.status, 'canceled');
+      equal(f.creates.length, 1);
+    }),
+);
+Deno.test('Eine vor dem Vertragsende fällige Verlängerung wird nicht vorzeitig gestoppt', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    await f.addon(1);
+    await f.confirm();
+    const child = f.child();
+    const item = child.items.data[0];
+    const end = item.current_period_end;
+    f.sub.items.data[0].current_period_end = end + 86400;
+    f.sub.cancel_at_period_end = true;
+    await f.sync(child.id);
+    equal(child.cancel_at_period_end, false);
+    item.current_period_start = end;
+    item.current_period_end = nextBillingDate(end, child.billing_cycle_anchor) / 1000;
+    child.latest_invoice.billing_reason = 'subscription_cycle';
+    child.latest_invoice.lines.data[0].period = { start: end, end: item.current_period_end };
+    await f.sync(child.id);
+    equal(child.cancel_at_period_end, true);
+    equal(f.cancellations, []);
+  }),
 );

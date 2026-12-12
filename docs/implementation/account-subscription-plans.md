@@ -151,16 +151,29 @@ erhalten.
 
 Unter „Tarife → Cloud-Konten“ können zahlende Abonnenten weitere Plätze für
 9,99 € pro Monat und Platz buchen. Der gemeinsame Erstkauf bleibt möglich.
-Die Vorschau zeigt den anteiligen Rechnungsbetrag und den neuen monatlichen
-Gesamtpreis. Die Buchung erhöht nur die Menge der Zusatzposition im laufenden
-Stripe-Abo. Tarif, Laufzeit, bisherige Positionen und KI-Guthaben bleiben erhalten.
+Beim Erstkauf haben alle Positionen den Termin des Hauptabos. Jede spätere
+Nachbuchung wird bei Stripe als eigener Monatsvertrag für die gemeinsam
+bestellte Anzahl angelegt. Der volle Preis wird sofort und dann monatlich
+ab Buchung fällig. Eine Buchung am 7. Januar verlängert sich am 7. Februar,
+auch wenn das Hauptabo am 8. Januar verlängert wird. Die anteilige Berechnung
+beim Tarifwechsel betrifft ausschließlich den Tarif.
 
-Der Server prüft die bezahlte Laufzeit, die verfügbare Kapazität und den
-Stripe-Vertrag. Während einer Kündigung, einer offenen Zahlung oder eines
-vorgemerkten Tarifwechsels ist keine weitere Buchung möglich. Erst die zur
-Vorschau passende, bezahlte Rechnung und die bestätigte Stripe-Menge geben
-die Plätze frei. Eine offene Zahlung lässt sich unter „Cloud-Konten“ oder im
-Abonnement fortsetzen.
+Der Server prüft das aktive, bezahlte Hauptabo, die verfügbare Kapazität
+und die Rechnung. Während einer Kündigung, einer offenen Zahlung oder eines
+vorgemerkten Tarifwechsels ist keine weitere Buchung möglich. Erst die
+passende, bezahlte Rechnung gibt die Plätze frei. Eine offene Zahlung lässt
+sich unter „Cloud-Konten“ oder im Abonnement fortsetzen. Die Zuordnung in
+`account_subscription_changes` verbindet jede Nachbuchung mit dem Hauptabo,
+der bezahlten Laufzeit und den belegten Plätzen. Bei separater Kündigung
+werden nur die zugehörigen Cloud-Einrichtungen freigegeben.
+
+Ein Tarifwechsel behält das Hauptabo und die Extras bei. Bei vorgemerkter
+Kündigung verhindert Flipbase eine Verlängerung der Extras ab dem Stichtag.
+Bei Rücknahme hebt Flipbase nur die eigene Sperre auf. Eine unabhängige
+Kündigung des Extras bleibt bestehen. Mit dem tatsächlichen Vertragsende
+endet der Zugriff auch bei längerer bezahlter Laufzeit des Extras. Flipbase
+beendet die zugehörigen Monatsverträge ohne weitere Rechnung über den
+Stripe-Webhook. Der regelmäßige Abgleich holt ausgebliebene Ereignisse nach.
 
 ## Bestehende IPs und Zusatzplätze
 

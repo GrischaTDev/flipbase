@@ -1157,8 +1157,8 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await expect(page.getByText('Zahlungsbestätigung steht aus.', { exact: false })).toBeVisible();
   paid = true;
   await page.getByRole('button', { name: 'Status aktualisieren' }).click();
-  await expect(page.getByText('1 von 1 Inklusivplätzen belegt · 0 frei')).toBeVisible();
-  await expect(page.getByText('1 von 2 separat gebuchten Cloud-Plätzen belegt')).toBeVisible();
+  await expect(page.getByText('Cloud-Konten im Tarif · 1 von 1 genutzt · 0 frei')).toBeVisible();
+  await expect(page.getByText('Dazugebucht · 1 von 2 genutzt')).toBeVisible();
   await expect(page.getByText('250 KI-Credits pro Monat')).toBeVisible();
   await page.getByRole('button', { name: 'Abonnement verwalten' }).click();
   await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
@@ -1169,16 +1169,27 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
     }),
   );
   await page.goto('/settings/subscription');
+  await expect(
+    page.getByText(
+      'Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.',
+    ),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Abo kündigen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Stripe-Testkündigung' })).toBeVisible();
   await page.goto('/settings/subscription?cancellation=returned');
-  await expect(page.getByText('Kündigungsstatus wird bei Stripe abgeglichen.')).toBeVisible();
+  await expect(page.getByText('Deine Kündigung wird geprüft.')).toBeVisible();
   cancelsAt = '2027-01-08T12:00:00Z';
   await expect(page.getByText('Kündigung bestätigt.', { exact: true })).toBeVisible();
   await expect(page.getByText('Läuft aus')).toBeVisible();
   await expect(page.getByText(/Nutzbar bis 08\.01\.2027/u)).toBeVisible();
   await page.goto('/plans');
   await expect(beta.getByRole('link', { name: 'Abo verwalten' })).toBeVisible();
+  await page.getByRole('button', { name: 'Kündigung zurücknehmen' }).click();
+  await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
+  cancelsAt = null;
+  await page.goto('/settings/subscription');
+  await expect(page.getByText('Dazugebucht · 1 von 2 genutzt')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Abo kündigen', exact: true })).toBeVisible();
 });
 
 test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst zum Periodenende vor @pwa-layout', async ({
@@ -1319,8 +1330,8 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   pendingChangeStatus = null;
   await page.goto('/settings/subscription');
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
-  await expect(page.getByText('1 von 3 Inklusivplätzen belegt · 2 frei')).toBeVisible();
-  await expect(page.getByText('1 von 2 separat gebuchten Cloud-Plätzen belegt')).toBeVisible();
+  await expect(page.getByText('Cloud-Konten im Tarif · 1 von 3 genutzt · 2 frei')).toBeVisible();
+  await expect(page.getByText('Dazugebucht · 1 von 2 genutzt')).toBeVisible();
   await page.goto('/plans');
   await page.getByRole('button', { name: 'Zu Beta wechseln', exact: true }).click();
   await expect(dialog.getByText('Wechsel zum nächsten Abrechnungszeitraum')).toBeVisible();
@@ -1328,7 +1339,7 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await dialog.getByRole('button', { name: 'Wechsel vormerken' }).click();
   await page.goto('/settings/subscription');
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
-  await expect(page.getByText('1 von 3 Inklusivplätzen belegt · 2 frei')).toBeVisible();
+  await expect(page.getByText('Cloud-Konten im Tarif · 1 von 3 genutzt · 2 frei')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toBeVisible();
   await page.getByRole('button', { name: 'Geplanten Wechsel aufheben' }).click();
   await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toHaveCount(0);
@@ -1375,9 +1386,10 @@ for (const { width, theme, touch } of [
                 includedSeats: 1,
                 currency: 'eur',
                 canConfirm: true,
-                amountDueCents: 999,
-                nextAmountCents: 3996,
-                periodEnd: '2027-01-09T12:00:00Z',
+                amountDueCents: 1998,
+                nextAmountCents: 1998,
+                nextBillingAt: '2027-02-07T12:00:00Z',
+                periodEnd: '2027-01-08T12:00:00Z',
                 expiresAt: new Date(Date.now() + 600000).toISOString(),
               },
             },
@@ -1403,6 +1415,10 @@ for (const { width, theme, touch } of [
               used: 1,
               includedSeats: 1,
               addonSeats: addons,
+              cloudAccountBookings:
+                addons === 3
+                  ? [{ quantity: 2, paidUntil: '2027-02-07T12:00:00Z', cancelsAt: null }]
+                  : [],
               hasCustomer: active,
               pendingChangeKind: touch && confirmations === 1 ? 'addon' : null,
               pendingChangeId: touch && confirmations === 1 ? 'quote-addon' : null,
@@ -1428,6 +1444,8 @@ for (const { width, theme, touch } of [
       await expect(tab).toHaveAttribute('aria-current', 'page');
       const area = page.getByRole('region', { name: 'Vinted-Cloud-Konten' });
       await expect(area.getByText('1 von 2')).toBeVisible();
+      await expect(area).not.toContainText(/Proxy|Stripe|Zusatzplätze|Paketwechsel/);
+      await expect(area.getByText('9,99 €', { exact: true })).toBeVisible();
       const count = area.getByRole('spinbutton', { name: 'Weitere Cloud-Konten' });
       const preview = area.getByRole('button', { name: 'Preis prüfen' });
       const position = await preview.boundingBox();
@@ -1450,9 +1468,13 @@ for (const { width, theme, touch } of [
       );
       expect(issues).toEqual([]);
       await preview.click();
-      const dialog = page.getByRole('dialog', { name: 'Nachbuchung prüfen' });
-      await expect(dialog.getByText('9,99 €', { exact: true })).toBeVisible();
-      await expect(dialog.getByText('39,96 € / Monat', { exact: true })).toBeVisible();
+      const dialog = page.getByRole('dialog', { name: 'Buchung prüfen' });
+      await expect(dialog.getByText('19,98 € / Monat', { exact: true })).toBeVisible();
+      await expect(dialog).not.toContainText(
+        /Proxy|Stripe|Zusatzplätze|Paketwechsel|anteilig|08.01.2027/,
+      );
+      await expect(dialog.getByText('Heute fällig')).toBeVisible();
+      await expect(dialog.getByText('Ab 07.02.2027')).toBeVisible();
       await expect(dialog.getByText('19,98 €', { exact: true })).toBeVisible();
       expect(confirmations).toBe(0);
       await page.screenshot({
@@ -1463,15 +1485,17 @@ for (const { width, theme, touch } of [
       await expect(dialog).toHaveCount(0);
       await expect(preview).toBeFocused();
       await preview.press('Enter');
-      await dialog.getByRole('button', { name: 'Zahlungspflichtig nachbuchen' }).click();
+      await dialog.getByRole('button', { name: 'Zahlungspflichtig buchen' }).click();
       if (touch) {
-        const resume = area.getByRole('button', { name: 'Buchung fortsetzen' });
+        const resume = area.getByRole('button', { name: 'Zahlung fortsetzen' });
         await expect(resume).toBeVisible();
+        await expect(area.getByRole('status')).toContainText('Deine Zahlung ist noch offen.');
         await expect(area.getByText('1 von 2')).toBeVisible();
         await expect(preview).toHaveCount(0);
         await resume.click();
       }
       await expect(area.getByText('1 von 4')).toBeVisible();
+      await expect(area.getByText('Nächste Zahlung am 07.02.2027')).toBeVisible();
       await expect(count).toHaveValue('1');
       await expect(
         area.getByRole('button', { name: 'Weitere Cloud-Konten erhöhen' }),
@@ -1849,6 +1873,11 @@ test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis 
   });
   await page.goto('/kuendigen');
   await expect(page.getByRole('heading', { name: 'Abo kündigen' })).toBeVisible();
+  await expect(
+    page.getByText(
+      'Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.',
+    ),
+  ).toBeVisible();
   const submit = page.getByRole('button', { name: 'Jetzt kündigen' });
   await expect(submit).toBeDisabled();
   await page

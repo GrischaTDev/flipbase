@@ -23,6 +23,7 @@ export interface AccountSubscription {
   includedSeats: number;
   includedUsed: number;
   includedFree: number;
+  cloudAccountBookings?: { quantity: number; paidUntil: string; cancelsAt: string | null }[];
   addonSeats: number;
   addonUsed: number;
   availablePlans: SubscriptionPlanKey[];
@@ -70,6 +71,7 @@ export interface SubscriptionChangeQuote {
 export interface CloudAccountQuote extends Omit<SubscriptionChangeQuote, 'kind'> {
   kind: 'addon';
   additionalSeats: number;
+  nextBillingAt: string;
 }
 
 interface SubscriptionChangeResult {
@@ -100,7 +102,9 @@ async function changeErrorMessage(error: unknown, fallback: string): Promise<str
       'message' in body &&
       typeof body.message === 'string'
     )
-      return body.message;
+      return body.error === 'existing_pilot'
+        ? 'Bitte prüfe zuerst dein bestehendes Abo.'
+        : body.message;
   }
   return fallback;
 }
@@ -273,9 +277,10 @@ export class AccountSubscriptionService {
         quote.addonSeats !== state.addonSeats + additionalSeats ||
         quote.currency !== 'eur' ||
         !Number.isSafeInteger(quote.amountDueCents) ||
-        quote.amountDueCents < 0 ||
-        !Number.isSafeInteger(quote.nextAmountCents) ||
-        quote.nextAmountCents <= 0 ||
+        quote.amountDueCents !== additionalSeats * (state.additionalSeatPriceCents ?? 0) ||
+        quote.amountDueCents <= 0 ||
+        quote.nextAmountCents !== quote.amountDueCents ||
+        !Number.isFinite(Date.parse(quote.nextBillingAt)) ||
         !Number.isFinite(Date.parse(quote.expiresAt))
       )
         throw new Error();
@@ -283,7 +288,7 @@ export class AccountSubscriptionService {
     } catch (error) {
       const message = await changeErrorMessage(
         error,
-        'Der Preis konnte nicht berechnet werden. Bitte versuche es erneut.',
+        'Preis gerade nicht verfügbar. Bitte versuche es erneut.',
       );
       if (this.auth.currentUser()?.id === owner) this.message.set(message);
       return null;
@@ -302,7 +307,7 @@ export class AccountSubscriptionService {
     this.pending.set(true);
     this.message.set('');
     let failureMessage = addon
-      ? 'Die Nachbuchung konnte nicht bestätigt werden. Bitte prüfe dein Abo.'
+      ? 'Buchung nicht bestätigt. Bitte prüfe dein Abo.'
       : 'Der Paketwechsel konnte nicht bestätigt werden. Bitte aktualisiere die Vorschau.';
     try {
       const { data, error } = await this.client.functions.invoke<SubscriptionChangeResult>(
@@ -327,8 +332,8 @@ export class AccountSubscriptionService {
       this.message.set(
         addon
           ? data.status === 'applied'
-            ? 'Zusätzliche Cloud-Konten gebucht.'
-            : 'Die Zahlungsbestätigung für die Cloud-Konten steht noch aus.'
+            ? 'Buchung bestätigt.'
+            : 'Deine Zahlung ist noch offen.'
           : data.status === 'scheduled'
             ? 'Paketwechsel zum nächsten Abrechnungszeitraum vorgemerkt.'
             : data.status === 'pending_payment'

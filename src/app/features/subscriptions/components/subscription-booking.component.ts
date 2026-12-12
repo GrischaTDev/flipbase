@@ -70,11 +70,11 @@ export class SubscriptionBookingComponent {
     if (this.extras() === null || this.extras()! < 0 || !Number.isSafeInteger(this.extras()))
       return 'Gib eine gültige Anzahl ab 0 ein.';
     if (this.extras()! > 0 && this.extraPrice() === null)
-      return 'Zusätzliche Cloud-Plätze sind derzeit nicht buchbar.';
+      return 'Weitere Cloud-Konten sind gerade nicht verfügbar.';
     if (this.extras()! + this.plan().seats > state.capacity)
       return state.capacity === 0
-        ? 'Derzeit ist kein Cloud-Platz frei.'
-        : 'Aktuell verfügbare Cloud-Plätze: ' + state.capacity;
+        ? 'Zurzeit ist kein Cloud-Konto frei.'
+        : 'Verfügbare Cloud-Konten: ' + state.capacity;
     return '';
   });
   readonly canCheckout = computed(() => {

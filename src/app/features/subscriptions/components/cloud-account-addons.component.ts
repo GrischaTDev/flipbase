@@ -75,17 +75,24 @@ export class CloudAccountAddonsComponent {
     if (this.billing.message()) return this.billing.message();
     if (this.billing.state.error()) return 'Dein Abo konnte nicht geladen werden.';
     if (!state) return 'Abo wird geladen …';
-    if (state.legacyPilotBlockedReason) return state.legacyPilotBlockedReason;
+    if (state.legacyPilotBlockedReason) return 'Bitte prüfe zuerst dein bestehendes Abo.';
     if (state.pendingChangeId || state.pendingChange)
       return state.pendingChangeKind === 'addon'
-        ? 'Deine Nachbuchung ist noch offen.'
-        : 'Ein Paketwechsel ist noch offen.';
+        ? state.pendingChangeStatus === 'pending_payment'
+          ? 'Deine Zahlung ist noch offen.'
+          : 'Deine Buchung ist noch offen.'
+        : state.pendingChange
+          ? 'Ein Tarifwechsel ist vorgemerkt.'
+          : 'Dein Tarifwechsel ist noch offen.';
     if (!state.paid || state.status !== 'active')
-      return 'Für Zusatzplätze brauchst du ein aktives Abo.';
+      return 'Für weitere Cloud-Konten brauchst du ein aktives Abo.';
     if (state.cancelsAt) return 'Für dein Abo ist eine Kündigung vorgemerkt.';
-    if (!this.limit()) return 'Alle verfügbaren Cloud-Plätze sind gebucht.';
-    if (!this.available()) return 'Zusatzplätze sind gerade nicht verfügbar.';
-    if (!this.valid()) return 'Gib eine ganze Zahl von 1 bis ' + this.limit() + ' ein.';
+    if (!this.limit()) return 'Du hast bereits alle verfügbaren Cloud-Konten gebucht.';
+    if (!this.available()) return 'Weitere Cloud-Konten sind gerade nicht verfügbar.';
+    if (!this.valid())
+      return this.limit() === 1
+        ? 'Du kannst noch 1 Konto buchen.'
+        : 'Gib eine ganze Zahl von 1 bis ' + this.limit() + ' ein.';
     return '';
   });
 
@@ -125,7 +132,7 @@ export class CloudAccountAddonsComponent {
     if (!quote || !this.available() || this.billing.pending()) return;
     if (Date.parse(quote.expiresAt) <= Date.now()) {
       this.quote.set(null);
-      this.billing.message.set('Die Vorschau ist abgelaufen. Bitte prüfe den Preis erneut.');
+      this.billing.message.set('Bitte prüfe den Preis erneut.');
       return;
     }
     await this.completeBooking(quote.id);

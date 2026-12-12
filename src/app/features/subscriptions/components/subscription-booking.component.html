@@ -14,8 +14,8 @@
       <div>
         <h3 class="font-semibold">{{ plan().name }}</h3>
         <p class="text-xs text-fb-text-secondary">
-          {{ plan().seats }} {{ plan().seats === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} mit eigener
-          Proxy-IP · {{ formatCredits(plan().credits) }} KI-Credits pro Monat
+          {{ plan().seats }} {{ plan().seats === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} ·
+          {{ formatCredits(plan().credits) }} KI-Credits pro Monat
         </p>
       </div>
       <div class="shrink-0 text-right">
@@ -82,9 +82,9 @@
             </dl>
           </details>
         }
-        <section class="border-t border-fb-border pt-3" aria-label="Cloud-Plätze nach dem Wechsel">
+        <section class="border-t border-fb-border pt-3" aria-label="Cloud-Konten nach dem Wechsel">
           <h4 class="mb-2 font-semibold">
-            Cloud-Plätze
+            Cloud-Konten
             {{ change.kind === 'downgrade' ? 'ab dem Wechseltermin' : 'nach dem Upgrade' }}
           </h4>
           <dl class="space-y-2">
@@ -96,7 +96,7 @@
               </dd>
             </div>
             <div class="flex justify-between gap-3">
-              <dt>Separat gebuchte Cloud-Plätze</dt>
+              <dt>Dazugebucht</dt>
               <dd>{{ change.addonUsed }} von {{ change.addonSeats }} belegt</dd>
             </div>
           </dl>
@@ -136,7 +136,7 @@
           <label for="booking-extra" class="font-semibold">Zusätzliche Vinted-Cloud-Konten</label>
           @if (extraPrice(); as extraPrice) {
             <p class="text-xs text-fb-text-secondary">
-              Je Konto mit eigener Proxy-IP · {{ money(extraPrice) }} im Monat
+              {{ money(extraPrice) }} pro Konto und Monat
             </p>
           }
         </div>
@@ -153,7 +153,7 @@
           <dd>{{ money(plan().price) }}</dd>
         </div>
         <div class="flex justify-between gap-2">
-          <dt>Zusatzkonten · {{ extras() ?? '–' }}</dt>
+          <dt>Weitere Cloud-Konten · {{ extras() ?? '–' }}</dt>
           <dd>{{ total() !== null ? money(total()! - plan().price) : '–' }}</dd>
         </div>
       </dl>
@@ -162,7 +162,8 @@
           <strong>Monatlich gesamt</strong>
           @if (total() !== null) {
             <small class="block text-fb-text-secondary"
-              >{{ extras()! + plan().seats }} Cloud-Plätze insgesamt</small
+              >{{ extras()! + plan().seats }}
+              {{ extras()! + plan().seats === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} insgesamt</small
             >
           }
         </div>

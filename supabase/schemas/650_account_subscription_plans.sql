@@ -568,9 +568,105 @@ end;
 $$;
 
 -- Vorschau und Bestätigung prüfen denselben Stand unter der Buchungssperre.
+-- Die Bestätigung einer Nachbuchung ist zugleich ihre dauerhafte Zuordnung.
+alter table public.account_subscription_changes
+  add column addon_subscription_id text unique,
+  add column addon_paid_until timestamptz,
+  add column addon_cancels_at timestamptz,
+  add column addon_status text,
+  add column addon_reconciled_at timestamptz;
+create index account_addon_refresh_idx on public.account_subscription_changes(addon_reconciled_at)
+  where addon_subscription_id is not null and addon_status not in ('canceled','incomplete_expired');
+alter table public.marketplace_cloud_setups add column addon_change_id uuid
+  references public.account_subscription_changes(id) on delete restrict;
+create index marketplace_cloud_setup_addon_idx on public.marketplace_cloud_setups(addon_change_id)
+  where addon_change_id is not null;
+
+create function public.account_cloud_addons(p_booking public.cloud_beta_subscriptions)
+returns table(change_id uuid,quantity integer,paid_until timestamptz,cancels_at timestamptz)
+language sql stable security invoker set search_path = '' as $$
+  select c.id,(c.details->>'additionalSeats')::integer,c.addon_paid_until,least(c.addon_cancels_at,p_booking.cancels_at)
+    from public.account_subscription_changes c
+    where c.booking_id = p_booking.id and c.details->>'subscriptionId' = p_booking.subscription_id
+      and c.status = 'applied' and c.addon_status in ('active','past_due')
+      and c.addon_paid_until > now() and (c.addon_cancels_at is null or c.addon_cancels_at > now())
+      and public.account_beta_has_access(p_booking);
+$$;
+revoke all on function public.account_cloud_addons(public.cloud_beta_subscriptions) from public,anon,authenticated;
+grant execute on function public.account_cloud_addons(public.cloud_beta_subscriptions) to service_role;
+
+create function public.account_cloud_addon_seats(p_booking public.cloud_beta_subscriptions)
+returns integer language sql stable security invoker set search_path = '' as $$
+  select coalesce(sum(quantity),0)::integer from public.account_cloud_addons(p_booking);
+$$;
+revoke all on function public.account_cloud_addon_seats(public.cloud_beta_subscriptions) from public,anon,authenticated;
+grant execute on function public.account_cloud_addon_seats(public.cloud_beta_subscriptions) to service_role;
+
+create function public.account_cloud_addon_apply(
+  p_actor uuid,p_change_id uuid,p_parent_id text,p_subscription_id text,p_status text,
+  p_invoice_id text,p_paid_until timestamptz,p_cancels_at timestamptz,p_expected_update timestamptz
+)
+returns text language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  change public.account_subscription_changes;
+  next_status text;
+begin
+  perform pg_catalog.pg_advisory_xact_lock(91731,1);
+  select * into strict change from public.account_subscription_changes
+    where id = p_change_id and account_id = p_actor for update;
+  if change.details->>'kind' is distinct from 'addon' or p_parent_id is null
+    or change.details->>'subscriptionId' is distinct from p_parent_id
+    or p_subscription_id is null or p_subscription_id = p_parent_id
+    or (change.addon_subscription_id is not null and change.addon_subscription_id <> p_subscription_id)
+    or change.status not in ('processing','pending_payment','applied','canceled','expired')
+    or p_status is null or p_status not in ('active','incomplete','past_due','canceled','incomplete_expired','unpaid','paused')
+    or (p_paid_until is not null and (not isfinite(p_paid_until) or p_invoice_id is null))
+    or (change.invoice_id is not null and change.status <> 'applied' and p_invoice_id is distinct from change.invoice_id
+      and p_status not in ('canceled','incomplete_expired')) then
+    raise exception 'Ungültige Nachbuchung' using errcode = '22023';
+  end if;
+  if change.addon_reconciled_at is distinct from p_expected_update then
+    raise exception 'Nachbuchung erneut abrufen' using errcode = '40001';
+  end if;
+  next_status := case
+    when change.status in ('canceled','expired') then change.status
+    when p_status in ('canceled','incomplete_expired') then 'canceled'
+    when change.status = 'applied' or p_paid_until is not null then 'applied'
+    else 'pending_payment' end;
+  update public.account_subscription_changes set
+    addon_subscription_id = p_subscription_id,addon_status = p_status,
+    addon_paid_until = greatest(addon_paid_until,p_paid_until),addon_cancels_at = p_cancels_at,
+    addon_reconciled_at = clock_timestamp(),invoice_id = coalesce(invoice_id,p_invoice_id),
+    status = next_status,updated_at = now()
+    where id = p_change_id;
+  return next_status;
+end;
+$$;
+revoke all on function public.account_cloud_addon_apply(uuid,uuid,text,text,text,text,timestamptz,timestamptz,timestamptz) from public,anon,authenticated;
+grant execute on function public.account_cloud_addon_apply(uuid,uuid,text,text,text,text,timestamptz,timestamptz,timestamptz) to service_role;
+
+create or replace function public.vinted_cloud_account_capacity(p_workspace_id uuid)
+returns table(used_slots integer,free_slots integer) language plpgsql stable security definer set search_path='' as $$
+ declare b public.cloud_beta_subscriptions;
+ begin
+   if not public.marketplace_can_manage(p_workspace_id) then raise insufficient_privilege; end if;
+   select * into b from public.cloud_beta_subscriptions s where s.account_id=(select auth.uid()) and public.account_beta_has_access(s)
+     and public.account_beta_owns_workspace(s.account_id,p_workspace_id);
+   if found then used_slots:=public.account_beta_used(b.id); free_slots:=greatest(0,b.seats+public.account_cloud_addon_seats(b)-used_slots);
+   else
+     select count(*)::integer into used_slots from public.marketplace_cloud_setups where workspace_id=p_workspace_id and state<>'cancelled';
+     free_slots:=0;
+     if public.marketplace_can_manage_cloud(p_workspace_id) then free_slots:=greatest(0,least(10-used_slots,
+       (select a.ip_limit from public.marketplace_cloud_ip_allowances a where a.workspace_id=p_workspace_id)-used_slots,
+       case when public.cloud_beta_is_paid(p_workspace_id) then 1-used_slots else public.account_beta_free_inventory() end)); end if;
+   end if;
+   return next;
+ end;
+$$;
+
 create function public.account_subscription_validate_quote(p_booking public.cloud_beta_subscriptions,p_details jsonb)
 returns void language plpgsql stable security invoker set search_path = '' as $$
-declare additional integer;
+declare additional integer; existing integer;
 begin
   if p_details->>'kind' is distinct from 'addon' then
     perform public.account_subscription_validate_change(p_booking,p_details->>'targetPlanKey');
@@ -582,9 +678,12 @@ begin
     raise exception 'Zusatzplätze erfordern ein aktives Abo' using errcode = '55000';
   end if;
   additional := (p_details->>'additionalSeats')::integer;
-  if additional is null or additional not between 1 and 99999 - p_booking.seats
-    or (p_details->>'addonSeats')::integer is distinct from p_booking.addon_seats + additional
-    or p_booking.seats + additional > public.account_beta_checkout_capacity(p_booking.account_id) then
+  existing := public.account_cloud_addon_seats(p_booking);
+  if (p_details->>'amountDueCents')::integer is distinct from additional * 999
+    or (p_details->>'nextAmountCents')::integer is distinct from additional * 999
+    or additional is null or additional not between 1 and 99999 - p_booking.seats - existing
+    or (p_details->>'addonSeats')::integer is distinct from p_booking.addon_seats + existing + additional
+    or p_booking.seats + existing + additional > public.account_beta_checkout_capacity(p_booking.account_id) then
     raise exception 'Zu wenige freie Cloud-Plätze für diese Buchung' using errcode = '55000';
   end if;
 end;
@@ -724,18 +823,10 @@ begin
         or p_paid_from is distinct from booking.paid_from or p_paid_until is distinct from booking.paid_until
         or p_proration_at is null or p_proration_at < p_paid_from or p_proration_at >= p_paid_until
         or p_proration_at is distinct from to_timestamp((change.details->>'prorationDate')::double precision)
-        or (case when change.details->>'kind' = 'addon' then
-          p_plan_key <> booking.plan_key or p_addon_seats <= booking.addon_seats
-          or p_addon_seats is distinct from (change.details->>'addonSeats')::integer
-          or p_addon_seats - booking.addon_seats is distinct from (change.details->>'additionalSeats')::integer
-        else
-          (plan->>'rank')::integer <= (public.account_subscription_plan(booking.plan_key)->>'rank')::integer
-          or p_addon_seats <> booking.addon_seats
-        end) then
+        or (plan->>'rank')::integer <= (public.account_subscription_plan(booking.plan_key)->>'rank')::integer
+        or p_addon_seats <> booking.addon_seats then
         raise exception 'Bezahlter Paketwechsel passt nicht zur Preisvorschau' using errcode = '22023';
       end if;
-      -- Beim gleichen Tarif ist die Creditdifferenz null. Die Rechnung wird
-      -- trotzdem einmalig verbucht und schützt auch Zusatzplätze vor Wiederholung.
       added := floor(((plan->>'credits')::integer-(public.account_subscription_plan(booking.plan_key)->>'credits')::integer)::numeric
         * extract(epoch from (p_paid_until-p_proration_at)) / extract(epoch from (p_paid_until-p_paid_from)))::integer;
       grant_kind := 'upgrade';
@@ -799,19 +890,22 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     'betaEligible',public.account_subscription_checkout_eligible(p_actor,'beta'),
     'betaEndsAt',public.account_beta_license(p_actor)->'endsAt',
     'capacity',public.account_beta_checkout_capacity(p_actor),'paid',coalesce(public.account_beta_has_access(booking),false),
-    'seats',coalesce(booking.seats,0),'used',public.account_beta_used(booking.id),
+    'seats',coalesce(booking.seats,0)+extras.seats,'cloudAccountBookings',extras.bookings,'used',public.account_beta_used(booking.id),
     'status',booking.subscription_status,'paidFrom',booking.paid_from,'paidUntil',booking.paid_until,
     'cancelsAt',booking.cancels_at,'hasCustomer',booking.customer_id is not null,
     'planKey',booking.plan_key,'includedSeats',coalesce((public.account_subscription_plan(booking.plan_key)->>'includedSeats')::integer,0),
-    'addonSeats',coalesce(booking.addon_seats,greatest(0,booking.seats-1),0),
+    'addonSeats',coalesce(booking.addon_seats,greatest(0,booking.seats-1),0)+extras.seats,
     'includedUsed',counts.included_used,'addonUsed',counts.addon_used,
     'scheduledPlanKey',booking.scheduled_plan_key,
     'capacityBlocked',coalesce(counts.included_used > (public.account_subscription_plan(booking.plan_key)->>'includedSeats')::integer
-      or counts.addon_used > coalesce(booking.addon_seats,greatest(0,booking.seats-1))
+      or counts.addon_used > coalesce(booking.addon_seats,greatest(0,booking.seats-1))+extras.seats
       or (booking.plan_key in ('beta','standard') and public.account_subscription_active_workspaces(p_actor) > 1),false),
     'pendingChangeKind',pending.kind,'pendingChangeId',pending.id,'pendingChangeStatus',pending.status)
   from (values(1)) x(n) left join public.cloud_beta_subscriptions booking on booking.account_id = p_actor
   cross join lateral public.account_subscription_slot_counts(booking.id) counts
+  cross join lateral (select coalesce(sum(a.quantity),0)::integer as seats,
+    coalesce(jsonb_agg(jsonb_build_object('quantity',a.quantity,'paidUntil',a.paid_until,'cancelsAt',a.cancels_at)
+      order by a.paid_until,a.change_id),'[]'::jsonb) as bookings from public.account_cloud_addons(booking) a) extras
   left join lateral (select c.id,c.status,c.details->>'kind' as kind from public.account_subscription_changes c where c.booking_id = booking.id
     and c.status in ('processing','pending_payment','scheduled') order by c.created_at desc limit 1) pending on true;
 $$;
@@ -867,18 +961,27 @@ $$;
 
 create or replace function public.cloud_beta_bind_setup()
 returns trigger language plpgsql volatile security definer set search_path = '' as $$
-declare booking public.cloud_beta_subscriptions; counts record; included_limit integer;
+declare booking public.cloud_beta_subscriptions; counts record; included_limit integer; addon_limit integer;
 begin
   perform pg_catalog.pg_advisory_xact_lock(91731,1);
+  new.addon_change_id := null;
   select * into booking from public.cloud_beta_subscriptions s where s.account_id = new.requested_by
     and public.account_beta_has_access(s) and public.account_beta_owns_workspace(s.account_id,new.workspace_id) for update;
   if found then
     booking := public.account_subscription_prepare(booking.id);
     select * into counts from public.account_subscription_slot_counts(booking.id);
     included_limit := public.account_subscription_new_included_limit(booking);
-    if counts.included_used < included_limit and counts.addon_used <= booking.addon_seats then
+    addon_limit := coalesce(booking.addon_seats,greatest(0,booking.seats-1))+public.account_cloud_addon_seats(booking);
+    if counts.included_used < included_limit and counts.addon_used <= addon_limit then
       new.cloud_subscription_id := booking.id; new.subscription_slot_type := 'included'; return new;
-    elsif counts.included_used <= included_limit and counts.addon_used < booking.addon_seats then
+    elsif counts.included_used <= included_limit and counts.addon_used < addon_limit then
+      if (select count(*) from public.marketplace_cloud_setups c where c.cloud_subscription_id = booking.id
+          and c.subscription_slot_type = 'addon' and c.addon_change_id is null and c.state <> 'cancelled') >= booking.addon_seats then
+        select a.change_id into strict new.addon_change_id from public.account_cloud_addons(booking) a
+          where a.quantity > (select count(*) from public.marketplace_cloud_setups c
+            where c.addon_change_id = a.change_id and c.state <> 'cancelled')
+          order by a.paid_until,a.change_id limit 1;
+      end if;
       new.cloud_subscription_id := booking.id; new.subscription_slot_type := 'addon'; return new;
     elsif included_limit < (public.account_subscription_plan(booking.plan_key)->>'includedSeats')::integer
       and not exists(select 1 from public.platform_operators where user_id = new.requested_by) then
@@ -907,15 +1010,16 @@ $$;
 -- for each row execute function public.cloud_beta_bind_setup();
 create or replace function public.marketplace_cloud_actor_limit_reached(p_workspace_id uuid,p_actor uuid)
 returns boolean language plpgsql stable security invoker set search_path = '' as $$
-declare booking public.cloud_beta_subscriptions; counts record; included_limit integer;
+declare booking public.cloud_beta_subscriptions; counts record; included_limit integer; addon_limit integer;
 begin
   select * into booking from public.cloud_beta_subscriptions s where s.account_id = p_actor
     and public.account_beta_has_access(s) and public.account_beta_owns_workspace(p_actor,p_workspace_id);
   if found then
     select * into counts from public.account_subscription_slot_counts(booking.id);
     included_limit := public.account_subscription_new_included_limit(booking);
-    if counts.included_used < included_limit and counts.addon_used <= coalesce(booking.addon_seats,greatest(0,booking.seats-1)) then return false; end if;
-    if counts.included_used <= included_limit and counts.addon_used < coalesce(booking.addon_seats,greatest(0,booking.seats-1)) then return false; end if;
+    addon_limit := coalesce(booking.addon_seats,greatest(0,booking.seats-1))+public.account_cloud_addon_seats(booking);
+    if counts.included_used < included_limit and counts.addon_used <= addon_limit then return false; end if;
+    if counts.included_used <= included_limit and counts.addon_used < addon_limit then return false; end if;
     if included_limit < (public.account_subscription_plan(booking.plan_key)->>'includedSeats')::integer
       and not exists(select 1 from public.platform_operators where user_id = p_actor) then
       raise exception 'Der geplante Paketwechsel erlaubt keine weiteren Cloud-Konten. Hebe den Wechsel zuerst auf.' using errcode = 'P5101';
@@ -938,7 +1042,14 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(91731,1);
   for setup in select c.* from public.marketplace_cloud_setups c
     where c.cloud_subscription_id is not null and c.state not in ('cancelled','cleanup_pending')
-      and exists(select 1 from public.cloud_beta_subscriptions s where s.id = c.cloud_subscription_id
+      and (exists(select 1 from public.account_subscription_changes a
+        join public.cloud_beta_subscriptions parent on parent.id = a.booking_id
+        where a.id = c.addon_change_id and (
+          a.details->>'subscriptionId' is distinct from parent.subscription_id
+          or a.addon_status in ('canceled','unpaid','incomplete_expired')
+          or (a.addon_paid_until <= now() and a.addon_reconciled_at >= a.addon_paid_until
+            and a.addon_status in ('past_due','paused'))))
+      or exists(select 1 from public.cloud_beta_subscriptions s where s.id = c.cloud_subscription_id
         and (case when s.account_id is null then not public.cloud_beta_is_paid(c.workspace_id)
           else not public.account_beta_has_access(s) or not public.account_beta_owns_workspace(s.account_id,c.workspace_id)
             or not public.workspace_access_is_valid(c.workspace_id) end)
@@ -956,7 +1067,7 @@ begin
             left join public.beta_applications application on application.id = license.beta_application_id
             where license.workspace_id = c.workspace_id and license.account_subscription_id = s.id
               and license.status not in ('pending','suspended') and application.revoked_at is null)))
-    for update of c skip locked
+    ) for update of c skip locked
   loop
     update public.marketplace_browser_sessions set state = 'stopping',stop_reason = 'requested'
       where workspace_id = setup.workspace_id and connection_id = setup.connection_id and state = 'active';
