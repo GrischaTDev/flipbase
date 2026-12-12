@@ -1339,7 +1339,6 @@ test('restores a valid analytics choice and expires it after 180 days', () => {
 
 test('uses a valid heading hierarchy and the compact mobile header contract', () => {
   assert.doesNotMatch(html, /<h4\b/iu);
-  assertDeclaration(css, '.tech-box h3', 'display', 'flex');
 
   assertDeclaration(css, '.site-header-inner', 'display', 'grid');
   assertDeclaration(css, '.kopf-aktionen', 'min-width', '0');
@@ -1510,7 +1509,6 @@ test('explains the reselling workflow and the real marketplace scope', () => {
   assert.match(normalizedHtml, /für dein Reselling/u);
   assert.match(normalizedHtml, /Vinted Bot mit Filtern/u);
   assert.match(normalizedHtml, /Lade Kaufbelege und Rechnungen hoch/u);
-  assert.match(normalizedHtml, /Mehrere Betriebsbereiche sauber trennen/u);
   assert.match(normalizedHtml, /Inserate, Nachrichten und Verkäufe bleiben klar zugeordnet/u);
   assert.match(normalizedHtml, /Ob Vintage Reselling oder andere Produkte/u);
   assert.doesNotMatch(document.title, /Vintage/iu);
@@ -1531,22 +1529,8 @@ test('explains the reselling workflow and the real marketplace scope', () => {
 });
 
 test('limits privacy, infrastructure and accounting copy to technically bounded claims', () => {
-  assert.match(normalizedHtml, /Getrennte Workspaces und Datenzugriff/u);
-  assert.match(normalizedHtml, /Separate workspaces and data access/u);
-  assert.equal(
-    matches(
-      normalizedHtml,
-      /Deine Daten sind Workspaces zugeordnet\. Serverseitige Zugriffsregeln begrenzen den Zugriff auf berechtigte Nutzer\./gu,
-    ),
-    2,
-  );
-  assert.equal(
-    matches(
-      normalizedHtml,
-      /Your data belongs to workspaces\. Server-side access rules restrict access to authorized users\./gu,
-    ),
-    2,
-  );
+  // Ein Konto je Nutzer: keine Arbeitsbereiche und kein Ersatztext über Datentrennung.
+  assert.doesNotMatch(normalizedHtml, /Arbeitsbereich|Workspace|Datentrennung/iu);
 
   for (const phrase of [
     'Welche Einstellung im Einzelfall passt, muss fachlich geprüft werden.',

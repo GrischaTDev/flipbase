@@ -174,7 +174,7 @@ export class DataAndAuditComponent {
     { value: 'return', label: 'Retoure' },
     { value: 'expense', label: 'Ausgabe' },
     { value: 'export', label: 'Export' },
-    { value: 'workspace', label: 'Workspace' },
+    { value: 'workspace', label: 'Konto' },
   ];
   readonly pageSizeOptions: readonly SelectOption<number>[] = [
     { value: 25, label: '25 Einträge' },

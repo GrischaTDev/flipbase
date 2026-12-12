@@ -176,12 +176,12 @@ export class WebhookService {
     if (persistent && !workspaceId)
       return this.webhookFehler(
         'Speichern der Webhook-Konfiguration',
-        new Error('Kein aktiver Workspace.'),
+        new Error('Kein aktives Konto.'),
       );
     if (persistent && this.loadedWorkspaceId() !== workspaceId)
       return this.webhookFehler(
         'Speichern der Webhook-Konfiguration',
-        new Error('Die Webhook-Konfiguration des aktiven Workspace ist noch nicht geladen.'),
+        new Error('Die Webhook-Konfiguration des Kontos ist noch nicht geladen.'),
       );
     let updated = this.publicConfig({ ...this.config(), ...cfg });
     if (persistent && this.supabase && workspaceId) {
@@ -327,7 +327,7 @@ export class WebhookService {
     if (this.istPersistenterModus() && !ws) {
       return this.webhookFehler(
         'Aktualisieren der Benachrichtigung',
-        new Error('Kein aktiver Workspace.'),
+        new Error('Kein aktives Konto.'),
       );
     }
     if (this.istPersistenterModus()) {
@@ -362,7 +362,7 @@ export class WebhookService {
     if (this.istPersistenterModus() && !ws) {
       return this.webhookFehler(
         'Aktualisieren der Benachrichtigungen',
-        new Error('Kein aktiver Workspace.'),
+        new Error('Kein aktives Konto.'),
       );
     }
     if (this.istPersistenterModus()) {
@@ -391,10 +391,7 @@ export class WebhookService {
     if (vorher.length === 0) return { data: [], error: null, reportedBySyncStatus: false };
     const ws = this.workspaceService?.currentWorkspace();
     if (this.istPersistenterModus() && !ws) {
-      return this.webhookFehler(
-        'Löschen der Benachrichtigungen',
-        new Error('Kein aktiver Workspace.'),
-      );
+      return this.webhookFehler('Löschen der Benachrichtigungen', new Error('Kein aktives Konto.'));
     }
     if (this.istPersistenterModus()) {
       try {
@@ -486,7 +483,7 @@ export class WebhookService {
     if (!this.supabase || !workspaceId || this.loadedWorkspaceId() !== workspaceId)
       return {
         success: false,
-        message: 'Die Einstellungen des aktiven Workspace sind noch nicht geladen.',
+        message: 'Die Kontoeinstellungen sind noch nicht geladen.',
       };
     const { data, error } = await this.supabase.client.functions.invoke<{ success: boolean }>(
       'webhook-dispatch',
@@ -495,7 +492,7 @@ export class WebhookService {
       },
     );
     if (!this.isCurrentWorkspace(workspaceId))
-      return { success: false, message: 'Der Workspace wurde gewechselt.' };
+      return { success: false, message: 'Das Konto wurde gewechselt.' };
     return error || data?.success !== true
       ? {
           success: false,

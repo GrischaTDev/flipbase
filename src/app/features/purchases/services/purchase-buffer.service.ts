@@ -99,7 +99,7 @@ export class PurchaseBufferService {
       this.auth.currentUser()?.id !== context.userId ||
       this.workspace.currentWorkspace()?.id !== context.workspaceId
     )
-      throw new Error('Die Anmeldung oder der Workspace hat sich geändert.');
+      throw new Error('Die Anmeldung oder das Konto hat sich geändert.');
     return this.store.create({ draftName: '', purchaseDate, sellerNote: '', notes: '', lines: [] });
   }
   async flush(): Promise<void> {

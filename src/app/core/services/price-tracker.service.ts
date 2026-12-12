@@ -174,7 +174,7 @@ export class PriceTrackerService {
       if (!ws) {
         return this.mutationsfehler(
           'Speichern der Preisbeobachtung',
-          new Error('Es ist kein Workspace ausgewählt.'),
+          new Error('Es ist kein Konto geladen.'),
         );
       }
       try {
@@ -210,7 +210,7 @@ export class PriceTrackerService {
         if (!this.isCurrentWorkspace(ws.id)) {
           return this.mutationsfehler(
             'Speichern der Preisbeobachtung',
-            new Error('Der Workspace wurde während des Speicherns gewechselt.'),
+            new Error('Das Konto wurde während des Speicherns gewechselt.'),
           );
         }
         newItem = { ...newItem, id: data.id };
@@ -298,7 +298,7 @@ export class PriceTrackerService {
       if (!ws || vorhandener.workspace_id !== ws.id) {
         return this.mutationsfehler(
           'Löschen der Preisbeobachtung',
-          new Error('Die Preisbeobachtung gehört nicht zum ausgewählten Workspace.'),
+          new Error('Die Preisbeobachtung gehört nicht zum aktiven Konto.'),
         );
       }
       try {
@@ -316,7 +316,7 @@ export class PriceTrackerService {
         if (!this.isCurrentWorkspace(ws.id)) {
           return this.mutationsfehler(
             'Löschen der Preisbeobachtung',
-            new Error('Der Workspace wurde während des Löschens gewechselt.'),
+            new Error('Das Konto wurde während des Löschens gewechselt.'),
           );
         }
       } catch (error: unknown) {

@@ -259,9 +259,7 @@ export class WebPushService {
       }
       if (!settings.allowedCategories.length) {
         this.deviceStatus.set('disabled');
-        this.deviceMessage.set(
-          'Push ist in diesem Arbeitsbereich nicht verfügbar. Wähle einen aktiven Arbeitsbereich.',
-        );
+        this.deviceMessage.set('Push ist für dieses Konto nicht verfügbar.');
         return;
       }
       // Im iPad-Browser kann schon dieser Aufruf fehlschlagen. Erst nach der
@@ -466,9 +464,7 @@ export class WebPushService {
         }
         if (!settings.allowedCategories.length) {
           this.deviceStatus.set('disabled');
-          this.deviceMessage.set(
-            'Push ist in diesem Arbeitsbereich nicht verfügbar. Wähle einen aktiven Arbeitsbereich.',
-          );
+          this.deviceMessage.set('Push ist für dieses Konto nicht verfügbar.');
           return false;
         }
         if (permissionsChanged || selectionAdjusted) {

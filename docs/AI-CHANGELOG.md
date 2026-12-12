@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-12 - Juna - Aufräumaktion Phase 2: ein Konto je Nutzer
+
+Die Oberfläche für mehrere Arbeitsbereiche ist entfernt: Namensseite in der
+Registrierung (jetzt Passwort → Discord), Auswahl und Erstellen-Dialog im
+Header, die Seite „Workspace“ in den Einstellungen, die Holding-Auswertung, das
+Tarifmerkmal „Getrennte Arbeitsbereiche“ und alle Landingpage-Texte dazu.
+Mindest-ROI und Mindest-Reingewinn stehen als „Deal-Kriterien“ unter
+„Unternehmen“. Meldungen sprechen vom Konto. `workspace_id`, die RPC
+`create_workspace` (Testtrennung der Browsertests) und die Teamfunktion bleiben;
+offene Reste stehen in `docs/cleanup/phase-2-one-account.md`. In der Produktion
+hat jeder Nutzer genau ein Konto, ein Datenumzug war nicht nötig.
+
+Geprüft: Typprüfung, Lint, Angular-Bau, Landingpage-Test (58/58) und die
+betroffenen Komponententests; das Demobild der Auswertung ist neu aufgenommen.
+Der Vorabcheck läuft auf dem Endstand.
+
 ## 2026-12-12 - Juna - Aufräumaktion Phase 1: Browsertests ausgedünnt
 
 Breiten- und Farbschema-Varianten desselben Ablaufs sind auf höchstens eine

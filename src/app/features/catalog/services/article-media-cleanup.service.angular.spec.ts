@@ -29,7 +29,7 @@ describe('ArticleMediaCleanupService', () => {
     expect(invoke).toHaveBeenCalledWith('article-media-cleanup', {
       body: { workspaceId: 'own', force: true },
     });
-    await expect(service.retry('other', true)).rejects.toThrow('Workspace');
+    await expect(service.retry('other', true)).rejects.toThrow('Konto');
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 

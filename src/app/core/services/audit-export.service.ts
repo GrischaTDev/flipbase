@@ -793,7 +793,7 @@ export class AuditExportService {
 
   async createArchive(request: AuditArchiveRequest): Promise<AuditArchiveResult> {
     if (this.workspaceService.currentWorkspace()?.id !== request.workspaceId) {
-      throw new Error('Ein Datenarchiv kann nur für den aktiven Workspace erstellt werden.');
+      throw new Error('Ein Datenarchiv kann nur für das aktive Konto erstellt werden.');
     }
     this.assertCurrentRequest(request);
     const query = this.supabase.client.rpc('export_audit_snapshot', {
@@ -967,7 +967,7 @@ export class AuditExportService {
     this.throwIfAborted(request.signal);
     if (this.workspaceService.currentWorkspace()?.id !== request.workspaceId)
       throw new DOMException(
-        'Der Workspace wurde gewechselt. Der Export wurde abgebrochen.',
+        'Das Konto wurde gewechselt. Der Export wurde abgebrochen.',
         'AbortError',
       );
   }

@@ -357,12 +357,10 @@ describe('SetPasswordComponent', () => {
       data: { beta_registration_completed: true },
     });
     expect(activatePendingBetaAccess).toHaveBeenCalledOnce();
-    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/workspace'], {
-      queryParams: undefined,
-    });
+    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/discord']);
   });
 
-  it('laesst nach der Passwortvergabe ohne erneute Eingabe zum Workspace zurueckkehren', async () => {
+  it('laesst nach der Passwortvergabe ohne erneute Eingabe zu Discord zurueckkehren', async () => {
     const { component, updateUser, activatePendingBetaAccess, fakeRouter } = createComponent({
       review: true,
     });
@@ -372,9 +370,7 @@ describe('SetPasswordComponent', () => {
     expect(component.isReview()).toBe(true);
     expect(updateUser).not.toHaveBeenCalled();
     expect(activatePendingBetaAccess).not.toHaveBeenCalled();
-    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/workspace'], {
-      queryParams: { review: '1' },
-    });
+    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/discord']);
   });
 
   it('zeigt einen Aktivierungsfehler und meldet noch keinen Erfolg', async () => {
@@ -416,7 +412,7 @@ describe('SetPasswordComponent', () => {
       .componentInstance as CustomCheckboxComponent;
 
     expect(text).toContain('Passwort wiederholen');
-    expect(text).toContain('Einrichtung');
+    expect(text).not.toContain('Einrichtung');
     expect(text).toContain('Discord');
     expect(text).toContain('Sicherheitsstufe:');
     expect(text).not.toContain('AUTH.');

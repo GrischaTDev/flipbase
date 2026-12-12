@@ -2,9 +2,10 @@
 
 Stand: 11. Dezember 2026. Ziel ist eine schnelle, übersichtliche Anwendung ohne
 Altlasten: einheitliche Shared Components, Theme-Variablen statt fester Farben,
-kurze GitHub-Prüfungen und klug ausgewählte Tests. Die Arbeit läuft in Phasen;
-jede Phase ist ein eigener `juna/`-Zweig mit eigenem PR. Nach jeder Phase gibt es
-einen Zwischenstand und eine Freigabe, bevor die nächste beginnt.
+kurze GitHub-Prüfungen und klug ausgewählte Tests. Die Arbeit läuft in Phasen.
+Nach jeder Phase gibt es einen Zwischenstand und eine Freigabe, bevor die nächste
+beginnt. Phasen 0 bis 2 sind gebündelt im Zweig `juna/cleanup-baseline`; Details
+stehen in [Phase 1](phase-1-tests-and-pipeline.md) und [Phase 2](phase-2-one-account.md).
 
 ## Feste Entscheidungen
 

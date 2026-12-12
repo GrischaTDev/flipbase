@@ -120,7 +120,7 @@ export class WorkspaceMemberService {
       if (loadVersion !== this.membersLoadVersion) return;
 
       if (error) {
-        this.syncStatus.melde('Laden der Workspace-Mitglieder', error);
+        this.syncStatus.melde('Laden der Teammitglieder', error);
       } else {
         const mapped: WorkspaceMember[] = (data as WorkspaceMemberQueryRow[]).map((m) => ({
           id: m.id,
@@ -136,7 +136,7 @@ export class WorkspaceMemberService {
       }
     } catch (err) {
       if (loadVersion === this.membersLoadVersion) {
-        this.syncStatus.melde('Laden der Workspace-Mitglieder', err);
+        this.syncStatus.melde('Laden der Teammitglieder', err);
       }
     } finally {
       if (loadVersion === this.membersLoadVersion) {
@@ -153,7 +153,7 @@ export class WorkspaceMemberService {
     const cleanEmail = email.trim().toLowerCase();
 
     if (this.members().some((m) => (m.email ?? '').toLowerCase() === cleanEmail)) {
-      return { error: new Error('Dieses Mitglied ist bereits im Workspace registriert.') };
+      return { error: new Error('Dieses Mitglied ist bereits im Team.') };
     }
 
     if (
@@ -233,7 +233,7 @@ export class WorkspaceMemberService {
         return {
           label: 'Inhaber',
           class: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
-          description: 'Voller Zugriff auf Workspace, Finanzen & Abrechnung',
+          description: 'Voller Zugriff auf Konto, Finanzen & Abrechnung',
         };
       case 'admin':
         return {

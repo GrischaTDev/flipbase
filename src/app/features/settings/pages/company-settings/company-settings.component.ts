@@ -1,3 +1,4 @@
+import { DealCriteriaCardComponent } from '../../components/deal-criteria-card/deal-criteria-card.component';
 import { LucideTrash2 } from '@lucide/angular';
 import { StoreService } from '../../../../core/services/store.service';
 import { isValidCompanyIban, maskCompanyIban } from '../../../../core/models/company-store.models';
@@ -62,6 +63,7 @@ function validIban(control: AbstractControl<string>): ValidationErrors | null {
     CardComponent,
     CustomCheckboxComponent,
     CustomSelectComponent,
+    DealCriteriaCardComponent,
     TextFieldComponent,
   ],
   templateUrl: './company-settings.component.html',

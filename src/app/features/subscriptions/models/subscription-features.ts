@@ -9,7 +9,6 @@ import {
   LucideSparkles,
   LucidePlug,
   LucideZap,
-  LucideLayers,
   LucideCloud,
 } from '@lucide/angular';
 
@@ -39,15 +38,6 @@ export const features = {
       'Ob du im Monat 20 oder 200 Listings in Flipbase erstellst, dein Tarifpreis bleibt gleich.',
     caption: '',
     icon: LucideStore,
-  },
-  areas: {
-    name: 'Getrennte Arbeitsbereiche',
-    title: 'Bestände und Verkäufe getrennt führen',
-    body: 'Ab Pro kannst du eigene Bereiche anlegen, zum Beispiel für Winterware oder einen zweiten Verkaufskanal. Jeder Bereich hat seinen eigenen Bestand und eigene Verkäufe.',
-    benefit:
-      'Die Zahl freier Vinted-Cloud-Plätze ist in allen deinen Bereichen gleich. Nur eine Vinted-Cloud-Verbindung belegt einen Platz.',
-    caption: '',
-    icon: LucideLayers,
   },
   vinted: {
     name: 'Vinted',
@@ -156,5 +146,4 @@ export const featureOrder = [
   'credits',
   'mcp',
   'feed',
-  'areas',
 ] as const;

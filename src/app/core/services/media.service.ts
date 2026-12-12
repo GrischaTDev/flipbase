@@ -377,7 +377,7 @@ export class MediaService {
       const preparedFile = await prepareProductImage(file);
       const extension = preparedFile.name.split('.').at(-1)?.toLowerCase() ?? '';
       if (generation !== this.synchronizeContext())
-        throw new Error('Workspace oder Sitzung wurde gewechselt. Bitte erneut versuchen.');
+        throw new Error('Konto oder Sitzung wurde gewechselt. Bitte erneut versuchen.');
       const existing = await this.loadProductMedia(productId);
       const isPrimary = !existing.some((entry) => entry.is_primary);
       const id = crypto.randomUUID();
@@ -393,14 +393,14 @@ export class MediaService {
         mime_type: preparedFile.type,
       };
       if (generation !== this.synchronizeContext())
-        throw new Error('Workspace oder Sitzung wurde gewechselt.');
+        throw new Error('Konto oder Sitzung wurde gewechselt.');
       const { error: uploadError } = await this.supabase.client.storage
         .from('item-media')
         .upload(path, preparedFile, { contentType: preparedFile.type, upsert: false });
       if (uploadError) throw uploadError;
       uploadedPath = path;
       if (generation !== this.synchronizeContext())
-        throw new Error('Workspace oder Sitzung wurde gewechselt.');
+        throw new Error('Konto oder Sitzung wurde gewechselt.');
       const { data, error } = await this.supabase.client
         .from('catalog_product_media')
         .insert({ ...metadata, storage_path: path })
@@ -440,7 +440,7 @@ export class MediaService {
     const generation = this.synchronizeContext();
     try {
       if (this.workspace?.currentWorkspace()?.id !== workspaceId)
-        throw new Error('Der Workspace wurde gewechselt.');
+        throw new Error('Das Konto wurde gewechselt.');
       const fileName = details.fileName.trim();
       const altText = details.altText.trim();
       if (!fileName || fileName.length > 255 || altText.length > 500)
@@ -454,7 +454,7 @@ export class MediaService {
         .select()
         .single();
       if (generation !== this.synchronizeContext())
-        throw new Error('Workspace oder Sitzung wurde gewechselt.');
+        throw new Error('Konto oder Sitzung wurde gewechselt.');
       if (error || !data)
         throw error ?? new Error('Die Bildangaben konnten nicht gespeichert werden.');
       return { data, error: null, reportedBySyncStatus: false };
@@ -477,7 +477,7 @@ export class MediaService {
     const generation = this.synchronizeContext();
     try {
       if (this.workspace?.currentWorkspace()?.id !== workspaceId)
-        throw new Error('Der Workspace wurde gewechselt.');
+        throw new Error('Das Konto wurde gewechselt.');
       if (
         new Set(orderedMediaIds).size !== orderedMediaIds.length ||
         new Set(expectedMediaIds).size !== expectedMediaIds.length ||
@@ -486,7 +486,7 @@ export class MediaService {
         throw new Error('Die Bilderliste ist ungültig.');
       const existing = await this.loadProductMedia(productId);
       if (generation !== this.synchronizeContext())
-        throw new Error('Workspace oder Sitzung wurde gewechselt.');
+        throw new Error('Konto oder Sitzung wurde gewechselt.');
       const { data, error } = await this.supabase.client.rpc('update_product_media_layout', {
         p_product_id: productId,
         p_ordered_media_ids: [...orderedMediaIds],

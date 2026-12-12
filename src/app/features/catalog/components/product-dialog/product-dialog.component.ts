@@ -221,7 +221,7 @@ export class ProductDialogComponent {
     let externalLookupStarted = false;
     try {
       const workspaceId = this.workspace.currentWorkspace()?.id;
-      if (!workspaceId) throw new Error('Kein aktiver Workspace ausgewählt.');
+      if (!workspaceId) throw new Error('Kein aktives Konto geladen.');
       await this.catalog.loadProducts(workspaceId);
       if (
         requestId !== this.barcodeRequestId ||
@@ -460,7 +460,7 @@ export class ProductDialogComponent {
     if (this.form.invalid || this.saving() || this.workspaceChanged()) return;
     const workspaceId = this.workspace.currentWorkspace()?.id;
     if (!workspaceId) {
-      this.error.set('Kein aktiver Workspace ausgewählt.');
+      this.error.set('Kein aktives Konto geladen.');
       return;
     }
     this.saving.set(true);
@@ -484,7 +484,7 @@ export class ProductDialogComponent {
       }
       if (workspaceId !== this.workspace.currentWorkspace()?.id)
         throw new Error(
-          'Workspace wurde gewechselt. Das Produkt ist im ursprünglichen Workspace gespeichert.',
+          'Das Konto wurde gewechselt. Das Produkt ist im ursprünglichen Konto gespeichert.',
         );
       const failedImages: File[] = [];
       for (const file of this.images()) {

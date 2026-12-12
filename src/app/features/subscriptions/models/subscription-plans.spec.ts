@@ -7,9 +7,8 @@ describe('Kontoweite Tarifauswahl', () => {
     for (const invalid of [null, 0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER])
       expect(betaTotal(invalid)).toBeNull();
   });
-  it('unterscheidet den Live-Feed in der Beta und mehrere Arbeitsbereiche ab Pro', () => {
+  it('enthält den Live-Feed in der Beta und ab Pro', () => {
     expect(plans.map((p) => includesFeature(p, 'feed'))).toEqual([true, false, true, true]);
-    expect(plans.map((p) => includesFeature(p, 'areas'))).toEqual([false, false, true, true]);
   });
   it('hält die freigegebenen Paketpreise, Inklusivplätze und monatlichen Credits zusammen', () => {
     expect(plans.map(({ id, price, seats, credits }) => ({ id, price, seats, credits }))).toEqual([

@@ -14,7 +14,6 @@ export const actionOverviewMessagesUrl = `/marketplaces/vinted/messages?connecti
 export async function mockActionOverview(page: Page, enabled = true) {
   await mockMarketplace(page, false, false, false, false, []);
   let persistedEnabled = enabled;
-  let persistedWorkspaceSwitcherEnabled = true;
   let rejectSave = false;
   let rejectRead = false;
   const observedAt = new Date().toISOString();
@@ -39,7 +38,6 @@ export async function mockActionOverview(page: Page, enabled = true) {
     }),
   );
   const saves: boolean[] = [];
-  const workspaceSaves: boolean[] = [];
   const user = () => ({
     id: '25000000-0000-4000-8000-000000000001',
     email: 'marketplace@example.test',
@@ -48,7 +46,6 @@ export async function mockActionOverview(page: Page, enabled = true) {
     app_metadata: {},
     user_metadata: {
       flipbase_action_overview: persistedEnabled,
-      flipbase_workspace_switcher: persistedWorkspaceSwitcherEnabled,
     },
     created_at: '2026-09-26T00:00:00Z',
   });
@@ -57,15 +54,11 @@ export async function mockActionOverview(page: Page, enabled = true) {
       if (rejectSave)
         return route.fulfill({ status: 503, json: { message: 'Testverbindung unterbrochen' } });
       const requested = route.request().postDataJSON() as {
-        data?: { flipbase_action_overview?: unknown; flipbase_workspace_switcher?: unknown };
+        data?: { flipbase_action_overview?: unknown };
       };
       if (typeof requested.data?.flipbase_action_overview === 'boolean') {
         persistedEnabled = requested.data.flipbase_action_overview;
         saves.push(persistedEnabled);
-      }
-      if (typeof requested.data?.flipbase_workspace_switcher === 'boolean') {
-        persistedWorkspaceSwitcherEnabled = requested.data.flipbase_workspace_switcher;
-        workspaceSaves.push(persistedWorkspaceSwitcherEnabled);
       }
     }
     return route.fulfill({ json: user() });
@@ -209,11 +202,9 @@ export async function mockActionOverview(page: Page, enabled = true) {
   );
   return {
     saves,
-    workspaceSaves,
     setListingJobs: (jobs: Record<string, unknown>[]) => {
       listingJobs.splice(0, listingJobs.length, ...jobs);
     },
-    persistedWorkspaceSwitcherEnabled: () => persistedWorkspaceSwitcherEnabled,
     persistedEnabled: () => persistedEnabled,
     rejectSave: (reject: boolean) => {
       rejectSave = reject;

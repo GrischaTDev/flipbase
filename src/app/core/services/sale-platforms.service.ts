@@ -96,7 +96,7 @@ export class SalePlatformsService {
       });
       if (error) throw error;
       if (request !== this.loadRequest || this.workspace.currentWorkspace()?.id !== workspaceId)
-        return 'Der Workspace hat sich geändert. Bitte neu laden.';
+        return 'Das Konto hat sich geändert. Bitte neu laden.';
       if (
         data === null ||
         typeof data !== 'object' ||

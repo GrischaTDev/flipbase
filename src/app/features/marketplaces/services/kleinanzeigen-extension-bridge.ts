@@ -167,7 +167,7 @@ export class KleinanzeigenExtensionBridge {
     const result = await this.request('STATUS', {});
     if (result === null) return null;
     const binding = parseKleinanzeigenBinding(result, workspaceId);
-    if (!binding) throw new Error('Die lokale Kontobindung gehört nicht zu diesem Arbeitsbereich.');
+    if (!binding) throw new Error('Die lokale Kontobindung gehört nicht zu diesem Konto.');
     return binding;
   }
   async loadFormSchema(

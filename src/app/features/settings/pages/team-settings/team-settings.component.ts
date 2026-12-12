@@ -101,7 +101,7 @@ export class TeamSettingsComponent {
   async onRemoveMember(memberId: string): Promise<void> {
     const confirmed = await this.dialog.frage({
       titel: 'Mitglied entfernen?',
-      text: 'Die Person verliert damit den Zugriff auf diesen Workspace.',
+      text: 'Die Person verliert damit den Zugriff auf dieses Konto.',
       bestaetigenText: 'Entfernen',
       gefahr: true,
     });

@@ -8,7 +8,6 @@ import { AppSettingsComponent } from './app-settings.component';
 let user = signal({ id: 'user-a' });
 let preferences: {
   actionOverviewEnabled: ReturnType<typeof signal<boolean>>;
-  workspaceSwitcherEnabled: ReturnType<typeof signal<boolean>>;
   saving: ReturnType<typeof signal<boolean>>;
   error: ReturnType<typeof signal<string | null>>;
   save: ReturnType<typeof vi.fn>;
@@ -17,7 +16,6 @@ beforeEach(() => {
   user = signal({ id: 'user-a' });
   preferences = {
     actionOverviewEnabled: signal(false),
-    workspaceSwitcherEnabled: signal(true),
     saving: signal(false),
     error: signal(null),
     save: vi.fn(),
@@ -36,10 +34,10 @@ function create() {
   return component;
 }
 describe('Persönliche App-Einstellung speichern', () => {
-  it('wiederholt nach Teilfehlern ausschließlich die geänderte Einstellung', () => {
+  it('wiederholt nach einem Fehler dieselbe Änderung', () => {
     const component = create();
-    component.form.controls.workspaceSwitcherEnabled.setValue(false);
-    component.form.controls.workspaceSwitcherEnabled.markAsDirty();
+    component.form.controls.enabled.setValue(true);
+    component.form.controls.enabled.markAsDirty();
     component.save();
     preferences.saving.set(true);
     TestBed.tick();
@@ -48,33 +46,9 @@ describe('Persönliche App-Einstellung speichern', () => {
     TestBed.tick();
     component.save();
     expect(preferences.save.mock.calls).toEqual([
-      [{ workspaceSwitcherEnabled: false }],
-      [{ workspaceSwitcherEnabled: false }],
+      [{ actionOverviewEnabled: true }],
+      [{ actionOverviewEnabled: true }],
     ]);
-  });
-  it('speichert nur geänderte Felder und lässt unberührte Auswahl bei spätem Lesen nachziehen', () => {
-    const component = create();
-    component.form.controls.enabled.setValue(true);
-    component.form.controls.enabled.markAsDirty();
-    preferences.workspaceSwitcherEnabled.set(false);
-    TestBed.tick();
-    expect(component.form.controls.enabled.value).toBe(true);
-    expect(component.form.controls.workspaceSwitcherEnabled.value).toBe(false);
-    component.save();
-    expect(preferences.save).toHaveBeenCalledWith({ actionOverviewEnabled: true });
-  });
-  it('bereitet das Ausblenden nur als Entwurf vor und speichert beide Änderungen gemeinsam', () => {
-    const component = create();
-    component.form.controls.workspaceSwitcherEnabled.setValue(false);
-    component.form.controls.workspaceSwitcherEnabled.markAsDirty();
-    expect(preferences.save).not.toHaveBeenCalled();
-    component.form.controls.enabled.setValue(true);
-    component.form.controls.enabled.markAsDirty();
-    component.save();
-    expect(preferences.save).toHaveBeenCalledWith({
-      actionOverviewEnabled: true,
-      workspaceSwitcherEnabled: false,
-    });
   });
   it('speichert eine geänderte Auswahl erst mit dem Speichern-Aufruf', () => {
     const component = create();

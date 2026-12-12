@@ -178,7 +178,7 @@ describe('PriceTrackerService & Competitor Radar (Chapter 26)', () => {
     resolveInsert({ data: { id: 'track-a' }, error: null });
     const result = await operation;
 
-    expect(result.error?.message).toContain('Workspace');
+    expect(result.error?.message).toContain('Konto');
     expect(service.trackedItems().map((item) => item.id)).toEqual(['track-b']);
   });
 

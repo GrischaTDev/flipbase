@@ -76,7 +76,6 @@ export function subscriptionTotal(
   return Number.isSafeInteger(amount) ? amount : null;
 }
 export function includesFeature(plan: SubscriptionPlan, key: FeatureKey) {
-  if (key === 'areas') return plan.id === 'pro' || plan.id === 'ultra';
   return key !== 'feed' || plan.id !== 'standard';
 }
 export function describeFeature({ plan, key }: FeatureSelection) {
@@ -88,8 +87,7 @@ export function describeFeature({ plan, key }: FeatureSelection) {
   if (key === 'credits')
     body = `Mit ${plan.name} erhält dein Flipbase-Konto ${plan.credits} KI-Credits pro bezahltem Monat. Ein Tragebild kostet 10 Credits, ein Hintergrundwechsel bis zu 20 Credits. Nicht verbrauchte Abo-Credits verfallen am Ende des Abrechnungszeitraums. Separat gekaufte Credits bleiben erhalten.`;
   let status = `${plan.name} · inklusive`;
-  if (!includesFeature(plan, key))
-    status = key === 'areas' ? 'In Pro und Ultra' : 'In Beta, Pro und Ultra';
+  if (!includesFeature(plan, key)) status = 'In Beta, Pro und Ultra';
   if (key === 'credits') status = `${plan.name} · ${plan.credits} Credits`;
   return { ...feature, body, status, tier: plan.id };
 }

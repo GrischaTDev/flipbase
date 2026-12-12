@@ -18,7 +18,7 @@ export class InventoryArchiveService {
   async setArchived(workspaceId: string, itemId: string, archived: boolean): Promise<void> {
     const userId = this.auth.currentUser()?.id;
     if (this.workspace.currentWorkspace()?.id !== workspaceId)
-      throw new Error('Der Workspace hat sich geändert.');
+      throw new Error('Das Konto hat sich geändert.');
     if (this.pendingIds().has(itemId)) throw new Error('Die Archivaktion läuft bereits.');
     this.pendingIds.update((ids) => new Set([...ids, itemId]));
     try {

@@ -198,7 +198,7 @@ describe('ReturnService & Credit Note Engine (Chapter 25)', () => {
     const result = await operation;
 
     expect(result.status).toBe('error');
-    expect(result.error?.message).toContain('Workspace');
+    expect(result.error?.message).toContain('Konto');
     expect(service.returns().map((entry) => entry.id)).toEqual(['return-ws-2']);
   });
 

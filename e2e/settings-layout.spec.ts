@@ -383,7 +383,6 @@ for (const width of [1280]) {
   for (const [path, heading, selector] of [
     ['account', 'Konto', 'app-account-settings'],
     ['company', 'Unternehmen', 'app-company-settings'],
-    ['workspace', 'Workspace', 'app-workspace-settings'],
     ['numbering', 'Nummernkreise', 'app-numbering-settings'],
     ['team', 'Team & Rollen', 'app-team-settings'],
     ['marketplaces', 'Marktplätze', 'app-marketplaces-settings'],

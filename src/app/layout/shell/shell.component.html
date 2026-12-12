@@ -30,9 +30,7 @@
       data-shell-header
       class="sticky top-0 z-30"
       [isSidebarOpen]="isSidebarOpen()"
-      [workspaceActionsBlocked]="workspaceActionsBlocked()"
       (toggleSidebar)="toggleSidebar()"
-      (openCreateWorkspace)="openCreateWorkspace()"
     ></app-header>
 
     <!-- Page Content Container -->
@@ -78,12 +76,4 @@
   <!-- Rueckfragen und Hinweise der ganzen Anwendung. Steht genau einmal hier;
        jede Stelle, die etwas fragen will, ruft den ConfirmDialogService. -->
   <app-confirm-dialog></app-confirm-dialog>
-
-  <!-- Workspace Modal -->
-  @if (isCreateWorkspaceModalOpen()) {
-    <app-workspace-modal
-      (closed)="closeCreateWorkspace()"
-      (created)="onWorkspaceCreated()"
-    ></app-workspace-modal>
-  }
 </div>

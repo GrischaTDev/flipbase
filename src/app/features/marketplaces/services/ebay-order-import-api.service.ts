@@ -30,7 +30,7 @@ import { EbayAccountApiService } from './ebay-account-api.service';
 const messages: Readonly<Record<string, string>> = {
   import_unavailable: 'Die Bestellübernahme ist noch nicht verfügbar.',
   unauthorized: 'Melde dich erneut bei Flipbase an.',
-  forbidden: 'Du hast keinen Zugriff auf diesen Workspace.',
+  forbidden: 'Du hast keinen Zugriff auf dieses Konto.',
   needs_login: 'Verbinde dein eBay-Konto erneut.',
   connection_changed: 'Deine Kontoverbindung wurde geändert. Lade den Status erneut.',
   connection_busy_or_unavailable: 'Deine Verbindung ist gerade beschäftigt. Versuche es erneut.',

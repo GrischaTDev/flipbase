@@ -342,7 +342,7 @@ describe('AuthService: Rechte-Fehler als Hinweis auf eine tote Sitzung', () => {
     const umgebung = baueUmgebung({ status: 403, message: 'Session not found' });
     umgebung.melde('SIGNED_IN', sitzung());
 
-    umgebung.syncStatus.melde('Laden der Workspaces', { code: 'PGRST303' });
+    umgebung.syncStatus.melde('Laden des Kontos', { code: 'PGRST303' });
     await Promise.resolve();
     await Promise.resolve();
 

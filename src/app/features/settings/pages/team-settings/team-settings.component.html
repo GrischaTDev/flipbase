@@ -32,13 +32,13 @@
         >
           <div class="min-w-0">
             <strong class="block break-words text-fb-text-primary">{{
-              member.email || 'Workspace-Mitglied'
+              member.email || 'Teammitglied'
             }}</strong><span class="text-fb-text-secondary">{{ badge.description }}</span>
           </div>
           @if (member.role !== 'owner') {
             <div class="flex flex-wrap items-center gap-2">
               <app-custom-select
-                [ariaLabel]="'Rolle von ' + (member.email || 'Workspace-Mitglied')"
+                [ariaLabel]="'Rolle von ' + (member.email || 'Teammitglied')"
                 [options]="roleOptions"
                 [value]="member.role"
                 (valueChange)="onUpdateRole(member.id, $event ?? 'readonly')"

@@ -39,7 +39,6 @@ export class PurchasePrintComponent {
   private readonly purchase = signal<Purchase | null>(null);
   private loadSequence = 0;
 
-  readonly workspace = computed(() => this.workspaceService.currentWorkspace());
   readonly documentsError = computed(() => this.documentService.loadError());
   readonly model = computed(() => {
     const purchase = this.purchase();

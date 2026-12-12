@@ -100,7 +100,7 @@ export class BrandService {
     const workspaceId = this.workspace.currentWorkspace()?.id;
     const key = this.contextKey();
     if (!workspaceId || !key)
-      return { data: null, error: new Error('Kein aktiver Workspace ausgewählt.') };
+      return { data: null, error: new Error('Kein aktives Konto geladen.') };
 
     await this.ensureLoaded();
     const existing = this.findByName(trimmed);
@@ -141,7 +141,7 @@ export class BrandService {
     if (replacementBrandId === brandId)
       return { data: null, error: new Error('Die Ersatzmarke muss eine andere Marke sein.') };
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    if (!workspaceId) return { data: null, error: new Error('Kein aktiver Workspace ausgewählt.') };
+    if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto geladen.') };
 
     try {
       const { data, error } = await this.supabase.client.rpc('replace_and_delete_brand', {
@@ -183,7 +183,7 @@ export class BrandService {
     const workspaceId = this.workspace.currentWorkspace()?.id;
     const key = this.contextKey();
     if (!workspaceId || !key)
-      return { data: null, error: new Error('Kein aktiver Workspace ausgewählt.') };
+      return { data: null, error: new Error('Kein aktives Konto geladen.') };
     const duplicate = this.findByName(trimmed);
     if (duplicate && duplicate.id !== brandId)
       return {

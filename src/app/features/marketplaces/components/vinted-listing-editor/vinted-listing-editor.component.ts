@@ -2810,7 +2810,7 @@ export class VintedListingEditorComponent {
         else this.setListingSourcePhotos(this.entryPhotos(entry));
       } else if (source) {
         if (source.entry.workspaceId !== workspaceId)
-          throw new Error('Der Arbeitsbereich hat sich geändert.');
+          throw new Error('Das Konto hat sich geändert.');
         const description =
           this.store.cachedListingDescription(source.entry.connectionId, source.entry)
             ?.description ?? null;
@@ -2880,7 +2880,7 @@ export class VintedListingEditorComponent {
         );
         if (requestedId && !requestedAccount)
           this.error.set(
-            'Das ausgewählte Vinted-Konto ist nicht mehr verfügbar. Wähle ein Konto für diesen Arbeitsbereich.',
+            'Das ausgewählte Vinted-Konto ist nicht mehr verfügbar. Wähle es erneut aus.',
           );
         const staged = this.mediaLibrary.consumeStagedForNewListing();
         if (staged.length) {

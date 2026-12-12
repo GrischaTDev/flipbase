@@ -452,7 +452,7 @@ export class ListingService {
   }
 
   private noWorkspaceResult(): ListingActionResult {
-    return { data: null, error: new Error('Es ist kein Workspace ausgewählt.') };
+    return { data: null, error: new Error('Es ist kein Konto geladen.') };
   }
 
   private toRpcContent(

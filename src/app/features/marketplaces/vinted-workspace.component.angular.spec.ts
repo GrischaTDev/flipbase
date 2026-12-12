@@ -1149,7 +1149,7 @@ describe('Vinted-Bereich in Flipbase', () => {
   it('öffnet keine erneute Anmeldung für eine fremde Kontoverbindung', async () => {
     browserApi.available.mockResolvedValue({ available: true, readOnly: false });
     const { element } = await render('/marketplaces/vinted/connect/foreign-account?reauth=1');
-    expect(element.textContent).toContain('in diesem Workspace nicht verfügbar');
+    expect(element.textContent).toContain('in diesem Konto nicht verfügbar');
     expect(element.querySelector('input[type="password"]')).toBeNull();
   });
   it('zeigt echte Konten, Kontowechsler und die vorgesehenen Bereiche', async () => {
@@ -1602,7 +1602,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { element } = await render(
       '/marketplaces/vinted/connect/26000000-0000-4000-8000-000000000099',
     );
-    expect(element.textContent).toContain('in diesem Workspace nicht verfügbar');
+    expect(element.textContent).toContain('in diesem Konto nicht verfügbar');
     expect(element.querySelector('app-marketplace-browser-test')).toBeNull();
   });
   it('öffnet für eine pausierte Verbindung keinen Browser', async () => {

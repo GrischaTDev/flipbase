@@ -170,7 +170,7 @@ export class EbayListingEditorComponent {
         status.connection.connectionId !== this.connectionId()
       )
         throw new Error(
-          'Verbinde das zugehörige eBay-Konto in diesem Workspace und öffne das Inserat erneut.',
+          'Verbinde das zugehörige eBay-Konto in diesem Konto und öffne das Inserat erneut.',
         );
       const listing = await this.api.loadListingDetails(status.connection, this.listingId());
       if (revision !== this.revision) return;

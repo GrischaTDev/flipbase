@@ -378,7 +378,7 @@ export class ProductDetailComponent implements UnsavedEntryPage {
     this.barcodeMessage.set('Suche im Artikelstamm…');
     try {
       const workspaceId = this.workspace.currentWorkspace()?.id;
-      if (!workspaceId) throw new Error('Kein aktiver Workspace ausgewählt.');
+      if (!workspaceId) throw new Error('Kein aktives Konto geladen.');
       await this.catalog.loadProducts(workspaceId);
       if (
         requestId !== this.barcodeRequestId ||
@@ -1008,7 +1008,7 @@ export class ProductDetailComponent implements UnsavedEntryPage {
         if (result.error || !result.data)
           throw result.error ?? new Error('Artikel konnte nicht gespeichert werden.');
         if (result.data.workspace_id !== workspaceId)
-          throw new Error('Der Artikel gehört zu einem anderen Workspace.');
+          throw new Error('Der Artikel gehört zu einem anderen Konto.');
         // Anlage auch bei zwischenzeitlichem Workspacewechsel quittieren: ein Retry
         // darf keinen zweiten Artikel erzeugen. Die ursprüngliche Seite muss noch offen sein.
         if (

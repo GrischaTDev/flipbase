@@ -147,7 +147,7 @@ export class ExpenseDocumentService {
     if (invalid) return { data: null, error: invalid };
     const workspace = this.workspaceService.currentWorkspace();
     this.resetWorkspaceContext(workspace?.id ?? null);
-    if (!workspace) return { data: null, error: new Error('Kein aktiver Workspace') };
+    if (!workspace) return { data: null, error: new Error('Kein aktives Konto') };
 
     const extension = expenseDocumentExtension(file);
     if (!extension) return { data: null, error: new Error('Die Dateiendung passt nicht zum Typ.') };
@@ -212,7 +212,7 @@ export class ExpenseDocumentService {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
     if (!workspaceId || document.workspace_id !== workspaceId) {
-      return { data: null, error: new Error('Der Beleg gehört nicht zum aktiven Workspace.') };
+      return { data: null, error: new Error('Der Beleg gehört nicht zum aktiven Konto.') };
     }
     try {
       const { data, error } = await this.supabase.client.storage
@@ -229,7 +229,7 @@ export class ExpenseDocumentService {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
     if (!workspaceId || document.workspace_id !== workspaceId) {
-      return { error: new Error('Der Beleg gehört nicht zum aktiven Workspace.') };
+      return { error: new Error('Der Beleg gehört nicht zum aktiven Konto.') };
     }
     try {
       const { data, error } = await this.supabase.client

@@ -287,6 +287,7 @@
       </div>
     }
   </form>
+  <app-deal-criteria-card class="mt-4" [editable]="company.canEdit()" />
 } @else {
   <p role="status" class="text-sm text-fb-text-muted">Unternehmensdaten werden geladen …</p>
 }

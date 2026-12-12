@@ -56,7 +56,7 @@ describe('ArticleLifecycleService', () => {
     const pending = service.setArchived('own', 'catalog', 'article', true);
     workspace.set({ id: 'other' });
     finish({ data: { id: 'article', workspace_id: 'own' }, error: null });
-    await expect(pending).rejects.toThrow('Workspace');
+    await expect(pending).rejects.toThrow('Konto');
     expect(service.pendingIds().size).toBe(0);
   });
 

@@ -166,7 +166,7 @@ export class VintedListingStorageError extends Error {
         (code === 'conflict'
           ? 'Der Entwurf wurde auf einem anderen Gerät geändert. Deine Eingabe bleibt erhalten.'
           : code === 'forbidden'
-            ? 'Du hast keinen Zugriff auf diesen Arbeitsbereich.'
+            ? 'Du hast keinen Zugriff auf dieses Konto.'
             : code === 'unavailable'
               ? 'Die Inseratentwürfe sind auf diesem Server noch nicht verfügbar.'
               : 'Die Änderungen konnten nicht gespeichert werden. Deine Eingabe bleibt erhalten.'),

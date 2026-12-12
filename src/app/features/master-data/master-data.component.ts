@@ -370,7 +370,7 @@ export class MasterDataComponent {
     if (!mode || this.saving() || this.askingDiscard()) return;
 
     if (this.dialogWorkspaceId !== this.workspaceId() || !this.canEdit()) {
-      this.dialogError.set('Der Workspace oder deine Berechtigung hat sich geändert.');
+      this.dialogError.set('Das Konto oder deine Berechtigung hat sich geändert.');
       return;
     }
 

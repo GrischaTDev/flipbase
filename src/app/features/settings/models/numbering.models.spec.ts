@@ -12,7 +12,7 @@ describe('Nummernformatvorschau', () => {
     ]);
     expect(config.start_value).toBe(99);
   });
-  it('berücksichtigt die Workspace-Zeitzone an der Jahresgrenze', () => {
+  it('berücksichtigt die Konto-Zeitzone an der Jahresgrenze', () => {
     const config = defaultNumberSeries('purchase');
     const now = new Date('2026-12-31T23:30:00Z');
     expect(previewNumberSeries(config, 'Europe/Berlin', now)[0]).toBe('B 2027 01');

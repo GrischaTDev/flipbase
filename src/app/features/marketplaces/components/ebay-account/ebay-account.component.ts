@@ -209,7 +209,7 @@ export class EbayAccountComponent {
     const params = this.route.snapshot.queryParamMap;
     const workspaceId = params.get('workspace');
     if (workspaceId && workspaceId !== this.workspace.currentWorkspace()?.id)
-      return 'Die eBay-Anmeldung gehört zu einem anderen Workspace. Wechsle zu diesem Workspace, um den Verbindungsstatus zu prüfen.';
+      return 'Die eBay-Anmeldung gehört zu einem anderen Konto. Wechsle zu diesem Workspace, um den Verbindungsstatus zu prüfen.';
     const result = params.get('ebay_result');
     // Der Rückgabewert ist nur ein Hinweis; der bestätigte Status kommt vom Server.
     if (result === 'connected')

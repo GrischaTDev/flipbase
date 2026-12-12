@@ -1609,7 +1609,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     purchaseService.createPurchase.mockResolvedValue({
       status: 'failed',
       data: null,
-      error: new Error('Kein aktiver Workspace'),
+      error: new Error('Kein aktives Konto'),
       reportedBySyncStatus: false,
       problems: [],
     });
@@ -1623,7 +1623,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Einkauf konnte nicht angelegt werden.',
-      description: 'Kein aktiver Workspace',
+      description: 'Kein aktives Konto',
       persistent: true,
     });
   });
@@ -2076,7 +2076,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     const syncStatus = new SyncStatusService();
     const error = syncStatus.melde(
       'Speichern des Einkaufs',
-      new Error('Keine Berechtigung für diesen Workspace.'),
+      new Error('Keine Berechtigung für dieses Konto.'),
     );
     Object.assign(komponente, { syncStatus });
     purchaseService.createPurchase.mockResolvedValue({

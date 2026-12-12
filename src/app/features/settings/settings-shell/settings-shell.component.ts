@@ -67,12 +67,6 @@ export const SETTINGS_NAVIGATION: readonly SettingsNavigationItem[] = [
     icon: LucideBuilding2,
   },
   {
-    path: 'workspace',
-    label: 'Workspace',
-    description: 'Mandanten und Vorgaben',
-    icon: LucideBuilding2,
-  },
-  {
     path: 'numbering',
     label: 'Nummernkreise',
     description: 'Formate und Zähler',

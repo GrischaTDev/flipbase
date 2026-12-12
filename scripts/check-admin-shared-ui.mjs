@@ -331,7 +331,7 @@ export async function checkAdminSharedUi(root = process.cwd()) {
       ? findAdminSharedUiViolations(relativePath, source)
       : findAdminSharedStyleViolations(relativePath, source);
     const shared = relativePath.startsWith('src/app/shared/');
-    const compositeForm = /\/(?:workspace-modal|barcode-scanner)\//u.test(relativePath);
+    const compositeForm = /\/barcode-scanner\//u.test(relativePath);
     for (const violation of findings) {
       if (
         shared &&

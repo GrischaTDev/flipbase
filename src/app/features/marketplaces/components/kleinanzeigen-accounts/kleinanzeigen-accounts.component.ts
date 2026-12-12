@@ -153,7 +153,7 @@ export class KleinanzeigenAccountsComponent {
       const binding = await this.extension.status(workspaceId);
       if (!this.current(context)) return;
       if (binding && binding.workspaceId !== workspaceId)
-        throw new Error('Die lokale Kontobindung gehört zu einem anderen Arbeitsbereich.');
+        throw new Error('Die lokale Kontobindung gehört zu einem anderen Konto.');
       this.localBinding.set(binding);
       this.profileIssue.set(null);
     } catch (error) {

@@ -174,7 +174,7 @@ export class InventoryService {
   }
 
   /**
-   * Ob die Artikelliste dieses Arbeitsbereichs vollstaendig geladen ist.
+   * Ob die Artikelliste dieses Kontos vollstaendig geladen ist.
    *
    * Andere Dienste leiten daraus ab, ob sie sich auf `items()` verlassen
    * duerfen - etwa fuer die Artikelanzahl eines Einkaufs. Ohne diese
@@ -464,7 +464,7 @@ export class InventoryService {
 
   async resolveLegacySoldItem(itemId: string): Promise<{ error: Error | null }> {
     const workspace = this.workspaceService.currentWorkspace();
-    if (!workspace) return { error: new Error('Kein aktiver Workspace') };
+    if (!workspace) return { error: new Error('Kein aktives Konto') };
 
     try {
       const { data, error } = await this.integrityClient.rpc('resolve_legacy_sold_item', {
@@ -513,7 +513,7 @@ export class InventoryService {
     if (!ws) {
       return {
         data: null,
-        error: new Error('Kein aktiver Workspace'),
+        error: new Error('Kein aktives Konto'),
         reportedBySyncStatus: false,
         problems: [],
       };
@@ -830,7 +830,7 @@ export class InventoryService {
   async logActivity(itemId: string, action: string, notes?: string): Promise<ActivityLogResult> {
     const wsId = this.workspaceService.currentWorkspace()?.id;
     if (!wsId) {
-      return { error: new Error('Kein aktiver Workspace.'), reportedBySyncStatus: false };
+      return { error: new Error('Kein aktives Konto.'), reportedBySyncStatus: false };
     }
     const newLog: ActivityLog = {
       id: `log-${Date.now()}`,
@@ -905,7 +905,7 @@ export class InventoryService {
   async deleteItem(itemId: string): Promise<{ error: Error | null }> {
     if (this.isMutationLocked(itemId)) return this.lockedMutationResult();
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId) return { error: new Error('Kein aktiver Workspace.') };
+    if (!workspaceId) return { error: new Error('Kein aktives Konto.') };
     try {
       const { data, error } = await this.supabase.client.rpc('delete_unused_article', {
         p_workspace_id: workspaceId,
@@ -929,7 +929,7 @@ export class InventoryService {
         };
       }
       if (this.workspaceService.currentWorkspace()?.id !== workspaceId)
-        return { error: new Error('Der Workspace hat sich geändert. Bitte neu laden.') };
+        return { error: new Error('Das Konto hat sich geändert. Bitte neu laden.') };
     } catch (e: unknown) {
       return { error: this.syncStatus.melde('Löschen des Artikels', e) };
     }

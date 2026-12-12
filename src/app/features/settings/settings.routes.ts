@@ -46,13 +46,6 @@ export const SETTINGS_ROUTES: Routes = [
           ),
       },
       {
-        path: 'workspace',
-        loadComponent: () =>
-          import('./pages/workspace-settings/workspace-settings.component').then(
-            (m) => m.WorkspaceSettingsComponent,
-          ),
-      },
-      {
         path: 'numbering',
         canDeactivate: [unsavedEntryGuard],
         loadComponent: () =>

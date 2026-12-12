@@ -202,7 +202,7 @@ export class BankReconciliationService {
     if (!this.isCurrentContext(context))
       return this.fehlgeschlageneMutation(
         vorgang,
-        new Error('Der Arbeitsbereich wurde inzwischen gewechselt.'),
+        new Error('Das Konto wurde inzwischen gewechselt.'),
       );
     const ws = this.workspaceService?.currentWorkspace();
     this.loadRequestId++;
@@ -210,13 +210,13 @@ export class BankReconciliationService {
       if (!this.isCurrentContext(context))
         return this.fehlgeschlageneMutation(
           vorgang,
-          new Error('Der Arbeitsbereich wurde inzwischen gewechselt.'),
+          new Error('Das Konto wurde inzwischen gewechselt.'),
         );
       this.transactions.set(liste);
       return { status: 'success', success: true, message: `${vorgang} erfolgreich.` };
     }
     if (!ws) {
-      return this.fehlgeschlageneMutation(vorgang, new Error('Kein aktiver Workspace.'));
+      return this.fehlgeschlageneMutation(vorgang, new Error('Kein aktives Konto.'));
     }
 
     try {
@@ -245,7 +245,7 @@ export class BankReconciliationService {
       if (!this.isCurrentContext(context))
         return this.fehlgeschlageneMutation(
           vorgang,
-          new Error('Der Arbeitsbereich wurde inzwischen gewechselt.'),
+          new Error('Das Konto wurde inzwischen gewechselt.'),
         );
       this.transactions.set(liste);
       return { status: 'success', success: true, message: `${vorgang} erfolgreich.` };
@@ -281,7 +281,7 @@ export class BankReconciliationService {
       const text = await file.text();
       assertBankTextSize(text);
       if (!this.isCurrentContext(context))
-        throw new Error('Der Arbeitsbereich wurde inzwischen gewechselt.');
+        throw new Error('Das Konto wurde inzwischen gewechselt.');
       const fileName = file.name.toLowerCase();
 
       let parsed: BankTransaction[] = [];
@@ -818,7 +818,7 @@ export class BankReconciliationService {
     if (this.supabase && !ws) {
       return this.fehlgeschlageneMutation(
         'Buchen der Banktransaktion',
-        new Error('Kein aktiver Workspace.'),
+        new Error('Kein aktives Konto.'),
         aktion,
       );
     }
@@ -845,7 +845,7 @@ export class BankReconciliationService {
     if (!this.isCurrentContext(context))
       return this.fehlgeschlageneMutation(
         'Buchen der Banktransaktion',
-        new Error('Der Arbeitsbereich wurde inzwischen gewechselt.'),
+        new Error('Das Konto wurde inzwischen gewechselt.'),
         aktion,
       );
     const aktualisiert = list.map((t) =>
@@ -903,7 +903,7 @@ export class BankReconciliationService {
           results.push(
             this.fehlgeschlageneMutation(
               'Buchen der Banktransaktion',
-              new Error('Der Arbeitsbereich wurde inzwischen gewechselt.'),
+              new Error('Das Konto wurde inzwischen gewechselt.'),
               aktion,
             ),
           );
@@ -980,7 +980,7 @@ export class BankReconciliationService {
     if (!context.workspaceId || !this.isCurrentContext(context))
       return this.fehlgeschlageneMutation(
         'Zuordnen der Banktransaktion',
-        new Error('Der Arbeitsbereich wurde inzwischen gewechselt.'),
+        new Error('Das Konto wurde inzwischen gewechselt.'),
       );
     this.loadRequestId++;
     try {
@@ -1007,7 +1007,7 @@ export class BankReconciliationService {
       if (!this.isCurrentContext(context))
         return this.fehlgeschlageneMutation(
           'Zuordnen der Banktransaktion',
-          new Error('Der Arbeitsbereich wurde inzwischen gewechselt.'),
+          new Error('Das Konto wurde inzwischen gewechselt.'),
         );
       this.transactions.update((list) =>
         list.map((current) =>
@@ -1034,7 +1034,7 @@ export class BankReconciliationService {
     if (this.supabase && !context.workspaceId)
       return this.fehlgeschlageneMutation(
         'Ignorieren der Banktransaktion',
-        new Error('Kein aktiver Workspace.'),
+        new Error('Kein aktives Konto.'),
       );
     const vorhanden = this.transactions().some((tx) => tx.id === txId);
     if (!vorhanden) {

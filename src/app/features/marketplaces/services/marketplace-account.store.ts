@@ -943,7 +943,7 @@ export class MarketplaceAccountStore {
 
   async createConnection(name: string): Promise<string | null> {
     if (!this.remainingSlots()) {
-      this.writeError.set('Du kannst höchstens zehn Vinted-Konten pro Workspace hinzufügen.');
+      this.writeError.set('Du kannst höchstens zehn Vinted-Konten pro Flipbase-Konto hinzufügen.');
       return null;
     }
     const workspaceId = this.workspace.currentWorkspace()?.id;

@@ -13,8 +13,8 @@
       @if (clientName()) {
         <form [formGroup]="form" (ngSubmit)="decide(true)" class="space-y-4">
           <app-custom-select
-            label="Workspace"
-            ariaLabel="Workspace"
+            label="Flipbase-Konto"
+            ariaLabel="Flipbase-Konto"
             [options]="workspaceOptions()"
             formControlName="workspace"
             [disabled]="busy() || workspaceOptions().length === 1"

@@ -4,7 +4,7 @@ import localeDe from '@angular/common/locales/de';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { glob, readFile } from 'node:fs/promises';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { InventoryItem, Purchase, Sale, Workspace } from '../../core/models/flipbase.models';
 import { AnalyticsService } from '../../core/services/analytics.service';
 import { InventoryService } from '../../core/services/inventory.service';
@@ -117,9 +117,8 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
   const items = signal(initialItems);
   const workspaceService = Object.create(WorkspaceService.prototype) as WorkspaceService;
   Object.assign(workspaceService, {
-    workspaces: signal([workspace, { ...workspace, id: 'ws-2', name: 'Offener Workspace' }]),
+    workspaces: signal([workspace]),
     currentWorkspace: signal(workspace),
-    switchWorkspace: vi.fn(),
   });
   TestBed.configureTestingModule({
     imports: [AnalyticsComponent],
@@ -187,21 +186,6 @@ describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
     expect(host.textContent).not.toContain('Break-Even erreicht');
   });
 
-  it('zeigt Holding und betroffenen Workspace offen, den anderen Workspace weiterhin korrekt', () => {
-    const { fixture, host } = setup();
-    fixture.componentInstance.setSection('holding');
-    fixture.detectChanges();
-    expect(cardText(host, 'Realisierter Holding-Gewinn')).toContain('Offen');
-    expect(cardText(host, 'Lagerbestandswert (EK)')).toContain('Offen');
-    expect(cardText(host, 'Holding Durchschnitts-ROI')).toContain('Offen');
-    const rows = [...host.querySelectorAll('tbody tr')];
-    const knownRow = rows.find((row) => row.textContent?.includes('Bekannter Workspace'))!;
-    const openRow = rows.find((row) => row.textContent?.includes('Offener Workspace'))!;
-    expect(knownRow.textContent).toContain('30,00');
-    expect(knownRow.textContent).not.toContain('Offen');
-    expect(openRow.textContent?.match(/Offen/g)?.length).toBeGreaterThanOrEqual(3);
-  });
-
   it('vertraut keinem Gewinn bei offenem Snapshot und lässt retournierte/stornierte Vorgänge weg', () => {
     const stale = { ...known, cost_basis_status: 'unknown' as const };
     const { fixture, sales } = setup([stale]);
@@ -224,14 +208,11 @@ describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
     for (const [section, column] of [
       ['platforms', 6],
       ['categories', 5],
-      ['holding', 6],
     ] as const) {
       const { fixture, host } = setup([{ ...known, net_profit: profit }], []);
       fixture.componentInstance.setSection(section);
       fixture.detectChanges();
-      const row = [...host.querySelectorAll('tbody tr')].find((entry) =>
-        section === 'holding' ? entry.textContent?.includes('Bekannter Workspace') : true,
-      );
+      const row = host.querySelector('tbody tr');
       const cell = row?.querySelector(`td:nth-child(${column})`);
       expect(cell, `${section}: Gewinnspalte fehlt`).not.toBeNull();
       expect(cell?.classList.contains(color), `${section}: ${profit}`).toBe(true);

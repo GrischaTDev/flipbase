@@ -19,7 +19,6 @@ import { TRANSLATIONS_DE, TRANSLATIONS_EN } from '../../core/i18n/translations';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
-import { AppDisplayPreferencesService } from '../../core/services/app-display-preferences.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
@@ -127,10 +126,6 @@ describe('HeaderComponent', () => {
       imports: [HeaderComponent],
       providers: [
         {
-          provide: AppDisplayPreferencesService,
-          useValue: { workspaceSwitcherEnabled: signal(true) },
-        },
-        {
           provide: VintedActionOverviewHeaderStore,
           useValue: {
             enabled: signal(false),
@@ -193,7 +188,6 @@ describe('HeaderComponent', () => {
           useValue: {
             currentWorkspace: signal({ id: 'workspace-1', name: 'Flipbase' }),
             workspaces: signal([]),
-            switchWorkspace: vi.fn(),
           },
         },
         {
@@ -447,28 +441,6 @@ describe('HeaderComponent', () => {
     reconcileButton!.click();
     expect(accountActions.reconcile).toHaveBeenCalledWith(blockerAction);
   });
-  it('blendet nur die Workspace-Auswahl aus und schließt ein zuvor geöffnetes Menü', async () => {
-    const fixture = await renderHeader();
-    const element = fixture.nativeElement as HTMLElement;
-    const enabled = TestBed.inject(AppDisplayPreferencesService)
-      .workspaceSwitcherEnabled as ReturnType<typeof signal<boolean>>;
-    // Ohne Sperre gibt es keinen Tooltip; früher stand dort der Text "null".
-    expect(
-      element.querySelector('[aria-controls="header-workspace-menu"]')?.hasAttribute('title'),
-    ).toBe(false);
-    element.querySelector<HTMLButtonElement>('[aria-controls="header-workspace-menu"]')?.click();
-    fixture.detectChanges();
-    expect(element.querySelector('#header-workspace-menu')).not.toBeNull();
-    enabled.set(false);
-    fixture.detectChanges();
-    expect(element.querySelector('[aria-controls="header-workspace-menu"]')).toBeNull();
-    expect(element.querySelector('#header-workspace-menu')).toBeNull();
-    expect(element.querySelector('[aria-controls="header-notification-menu"]')).not.toBeNull();
-    enabled.set(true);
-    fixture.detectChanges();
-    expect(element.querySelector('[aria-controls="header-workspace-menu"]')).not.toBeNull();
-    expect(element.querySelector('#header-workspace-menu')).toBeNull();
-  });
   it('bietet zwei Layoutbreiten mit sofortiger Auswahl und eindeutigem Zustand an', async () => {
     const fixture = await renderHeader();
     const element = fixture.nativeElement as HTMLElement;
@@ -687,9 +659,6 @@ describe('HeaderComponent', () => {
     const fixture = await renderHeader();
     const element = fixture.nativeElement as HTMLElement;
     const header = element.querySelector('header');
-    const workspaceButton = element.querySelector<HTMLButtonElement>(
-      'button[aria-controls="header-workspace-menu"]',
-    );
     const notificationButton = element.querySelector<HTMLButtonElement>(
       'button[aria-controls="header-notification-menu"]',
     );
@@ -700,7 +669,6 @@ describe('HeaderComponent', () => {
     expect(header?.classList).toContain('min-h-14');
     expect(header?.classList).not.toContain('h-14');
     expect(header?.classList).toContain('flex-wrap');
-    expect(workspaceButton?.classList).toContain('h-9');
     expect(notificationButton?.classList).toContain('h-9');
     expect(notificationButton?.classList).toContain('w-9');
     expect(userButton?.classList).toContain('h-9');
@@ -833,7 +801,7 @@ describe('HeaderComponent', () => {
 
     expect(link?.getAttribute('href')).toBe('/admin');
     expect(link?.getAttribute('aria-label')).toBe('Administration öffnen');
-    // Ohne Workspace-Auswahl steht der Knopf direkt nach dem mobilen Menüknopf ganz links.
+    // Der Knopf steht direkt nach dem mobilen Menüknopf ganz links.
     const leftGroup = element.querySelector('header')?.firstElementChild;
     expect(adminButton?.parentElement).toBe(leftGroup);
     expect(leftGroup?.contains(element.querySelector('app-vinted-action-overview-menu'))).toBe(

@@ -172,7 +172,7 @@ export class LabelAdminComponent {
     if (
       !globalThis.confirm(
         enabled
-          ? 'Veröffentlichte Labels jetzt für Leser mit gültigem Workspacezugang öffnen?'
+          ? 'Veröffentlichte Labels jetzt für Leser mit gültigem Kontozugang öffnen?'
           : 'Bibliothek für Leser schließen? Die Veröffentlichungen bleiben gespeichert.',
       )
     )

@@ -268,8 +268,7 @@ export class VintedListingDetailComponent {
    */
   readonly readPhotoForCrop = async (image: ProductImageDraft): Promise<File> => {
     const workspaceId = this.workspaceId();
-    if (!workspaceId)
-      throw new Error('Das Foto kann diesem Arbeitsbereich nicht zugeordnet werden.');
+    if (!workspaceId) throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
     const blob = await this.photoSource.read(image.key, {
       workspaceId,
       connectionId: this.connectionId(),

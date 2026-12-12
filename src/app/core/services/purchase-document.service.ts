@@ -71,11 +71,11 @@ export class PurchaseDocumentService {
     if (invalid) return { data: null, error: invalid };
 
     const workspace = this.workspaceService.currentWorkspace();
-    if (!workspace) return { data: null, error: new Error('Kein aktiver Workspace') };
+    if (!workspace) return { data: null, error: new Error('Kein aktives Konto') };
     if (expectedWorkspaceId && workspace.id !== expectedWorkspaceId) {
       return {
         data: null,
-        error: new Error('Der Workspace wurde während der Belegerstellung gewechselt.'),
+        error: new Error('Das Konto wurde während der Belegerstellung gewechselt.'),
       };
     }
     if (documentType === 'self_receipt' && !companySnapshot) {
@@ -100,9 +100,7 @@ export class PurchaseDocumentService {
           this.auth?.currentUser()?.id !== bufferedUserId ||
           this.workspaceService.currentWorkspace()?.id !== workspace.id)
       )
-        throw new Error(
-          'Die Anmeldung oder der Workspace hat sich während des Beleguploads geändert.',
-        );
+        throw new Error('Die Anmeldung oder das Konto hat sich während des Beleguploads geändert.');
     };
     const path = purchaseDocumentPath(workspace.id, purchaseId, id, extension);
     let uploadedPath: string | null = null;
@@ -130,7 +128,7 @@ export class PurchaseDocumentService {
       uploadedPath = path;
       verifyIdentity();
       if (this.workspaceService.currentWorkspace()?.id !== workspace.id) {
-        throw new Error('Der Workspace wurde während des Beleguploads gewechselt.');
+        throw new Error('Das Konto wurde während des Beleguploads gewechselt.');
       }
 
       const { data, error } = await this.supabase.client
@@ -158,7 +156,7 @@ export class PurchaseDocumentService {
       if (this.workspaceService.currentWorkspace()?.id !== workspace.id) {
         return {
           data: null,
-          error: new Error('Der Workspace wurde während des Beleguploads gewechselt.'),
+          error: new Error('Das Konto wurde während des Beleguploads gewechselt.'),
         };
       }
       this.documentsRaw.update((current) => [...current, document]);
@@ -229,7 +227,7 @@ export class PurchaseDocumentService {
       throw new Error('Der bereits gespeicherte Beleg stimmt nicht mit deinen Eingaben überein.');
     await this.verifyBufferedFile(path, file);
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId)
-      throw new Error('Der Workspace hat sich geändert.');
+      throw new Error('Das Konto hat sich geändert.');
     this.documentsRaw.update((documents) => [
       ...documents.filter((entry) => entry.id !== document.id),
       document,

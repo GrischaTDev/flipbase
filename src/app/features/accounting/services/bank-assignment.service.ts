@@ -46,7 +46,7 @@ export class BankAssignmentService {
   private assertContext(context: BankAssignmentContext): void {
     if (!this.isCurrentContext(context))
       throw new Error(
-        'Dein Arbeitsbereich oder Deine Anmeldung hat sich geändert. Öffne die Zuordnung erneut.',
+        'Dein Konto oder Deine Anmeldung hat sich geändert. Öffne die Zuordnung erneut.',
       );
   }
   async loadTargets(

@@ -82,7 +82,7 @@ export class ExpenseCategoryService {
 
     const workspaceId = this.workspace.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
-    if (!workspaceId) return { data: null, error: new Error('Kein aktiver Workspace.') };
+    if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
 
     try {
       const { data, error } = await this.supabase.client
@@ -137,7 +137,7 @@ export class ExpenseCategoryService {
 
     const workspaceId = this.workspace.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
-    if (!workspaceId) return { data: null, error: new Error('Kein aktiver Workspace.') };
+    if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
 
     try {
       const { data, error } = await this.supabase.client

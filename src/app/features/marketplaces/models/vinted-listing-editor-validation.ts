@@ -76,7 +76,7 @@ export function vintedListingAccountIssue(
 ): string | null {
   if (!account) return 'Wähle ein Vinted-Zielkonto aus. Deinen Entwurf kannst Du schon speichern.';
   if (account.workspaceId !== workspaceId || account.marketplace !== 'vinted')
-    return 'Wähle ein Vinted-Konto dieses Arbeitsbereichs aus.';
+    return 'Wähle ein Vinted-Konto dieses Kontos aus.';
   if (account.executionMode !== 'cloud')
     return 'Für die Veröffentlichung brauchst Du ein verbundenes Vinted-Cloudkonto. Wähle es unter Zielkonto aus.';
   switch (account.status) {

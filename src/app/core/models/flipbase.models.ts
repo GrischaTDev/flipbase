@@ -25,30 +25,6 @@ export interface Workspace {
   setup_completed_at?: string | null;
 }
 
-export interface WorkspaceSummary {
-  workspace: Workspace;
-  inventoryCount: number;
-  inventoryValue: number | null;
-  purchasesCount: number;
-  totalInvested: number;
-  salesCount: number;
-  totalRevenue: number;
-  totalProfit: number | null;
-  roi: number | null;
-  role: WorkspaceRole;
-}
-
-export interface ConsolidatedHoldingSummary {
-  workspacesCount: number;
-  totalInventoryCount: number;
-  totalInventoryValue: number | null;
-  totalCapitalInvested: number;
-  totalRevenue: number;
-  totalNetProfit: number | null;
-  averageRoi: number | null;
-  workspaceSummaries: WorkspaceSummary[];
-}
-
 export type WorkspaceRole =
   'owner' | 'admin' | 'member' | 'fulfillment' | 'accountant' | 'readonly';
 

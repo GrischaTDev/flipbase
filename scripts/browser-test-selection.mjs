@@ -233,17 +233,6 @@ export const representativeBrowserFamilies = [
       [1280, 'light'],
     ],
   ),
-  browserFamily(
-    'vinted-action-overview.spec.ts',
-    'Workspace-Auswahl {size}px speichert das Ausblenden erst ausdrücklich und stellt die Auswahl wieder her @marketplace-preview',
-    [1440, 390, 320],
-    // Desktop erhält den nur dort geprüften Speicherfehler samt Wiederholung.
-    [
-      [1440, ''],
-      [320, ''],
-    ],
-    [''],
-  ),
 ];
 
 export const representativeBrowserGrepInvert = representativeBrowserFamilies.flatMap(

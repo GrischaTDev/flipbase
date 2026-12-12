@@ -265,7 +265,7 @@ describe('CompanySettingsComponent', () => {
       'Vorschlag ins Formular übernehmen',
     );
   });
-  it('gliedert Unternehmensdaten in vier gleichrangige Karten', () => {
+  it('gliedert Unternehmensdaten und Deal-Kriterien in gleichrangige Karten', () => {
     const { fixture } = makeEnvironment();
     const host = fixture.nativeElement as HTMLElement;
     const headings = [...host.querySelectorAll('h2')].map((element) =>
@@ -277,8 +277,9 @@ describe('CompanySettingsComponent', () => {
       'Geschäftsanschrift',
       'Steuerdaten',
       'Bankverbindung',
+      'Deal-Kriterien',
     ]);
-    expect(host.querySelectorAll('app-card')).toHaveLength(4);
+    expect(host.querySelectorAll('app-card')).toHaveLength(5);
     expect(host.querySelector('app-card app-card')).toBeNull();
     for (const heading of host.querySelectorAll('h2')) {
       expect(heading.className).not.toMatch(/uppercase|tracking-wider/);

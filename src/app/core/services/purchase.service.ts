@@ -620,7 +620,7 @@ export class PurchaseService {
       return {
         status: 'failed',
         data: null,
-        error: new Error('Kein aktiver Workspace'),
+        error: new Error('Kein aktives Konto'),
         reportedBySyncStatus: false,
         problems: [],
       };
@@ -851,7 +851,7 @@ export class PurchaseService {
     if (!workspace) {
       return {
         data: null,
-        error: new Error('Kein aktiver Workspace'),
+        error: new Error('Kein aktives Konto'),
         reportedBySyncStatus: false,
       };
     }
@@ -1014,7 +1014,7 @@ export class PurchaseService {
     if (!workspaceId) {
       return {
         data: null,
-        error: new Error('Kein aktiver Workspace'),
+        error: new Error('Kein aktives Konto'),
         reportedBySyncStatus: false,
       };
     }
@@ -1500,7 +1500,7 @@ export class PurchaseService {
     reason: string | null,
   ): Promise<{ error: Error | null; conflict: boolean }> {
     const workspace = this.workspaceService.currentWorkspace();
-    if (!workspace) return { error: new Error('Kein aktiver Workspace'), conflict: false };
+    if (!workspace) return { error: new Error('Kein aktives Konto'), conflict: false };
 
     const normalized = normalizePurchaseSellerDetails(details);
     const source = normalized.source_id
@@ -1781,7 +1781,7 @@ export class PurchaseService {
     if (!workspaceId) {
       return {
         data: null,
-        error: new Error('Kein aktiver Workspace'),
+        error: new Error('Kein aktives Konto'),
         reportedBySyncStatus: false,
       };
     }

@@ -123,16 +123,13 @@ export class PushNavigationService {
           (row) => row.workspace_id === payload.workspaceId && row.access_status === 'active',
         )
       )
-        throw new Error('Du hast keinen aktuellen Zugang zu diesem Workspace.');
+        throw new Error('Du hast keinen aktuellen Zugang zu diesem Konto.');
       const path = await this.resolveTarget(payload.target, payload.workspaceId, userId);
       if (this.auth.currentUser()?.id !== userId || this.pending()?.eventId !== payload.eventId)
         throw new Error('Die Anmeldung oder das Benachrichtigungsziel hat sich geändert.');
       if (this.isLocked()) throw new Error('Speichere zuerst deine offene Erfassung.');
-      if (
-        this.workspace.currentWorkspace()?.id !== payload.workspaceId &&
-        !this.workspace.switchWorkspace(payload.workspaceId)
-      )
-        throw new Error('Der Workspace konnte nicht gewechselt werden.');
+      if (this.workspace.currentWorkspace()?.id !== payload.workspaceId)
+        throw new Error('Diese Benachrichtigung gehört zu einem anderen Konto.');
       const navigated = await this.router.navigateByUrl(path);
       if (navigated && this.pending()?.eventId === payload.eventId) this.dismiss();
       return navigated;

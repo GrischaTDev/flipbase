@@ -124,7 +124,7 @@ describe('SettingsShellComponent', () => {
       ['Abonnement', 'Tarife und Rechnungen'],
       ['KI-Verbindung', 'Persönliche KI-Zugänge'],
       ['Unternehmen', 'Geschäfts- und Rechnungsdaten'],
-      ['Workspace', 'Mandanten und Vorgaben'],
+      ['Nummernkreise', 'Formate und Zähler'],
     ]);
     const accountLink = links.find((link) => link.textContent?.includes('Konto'));
     expect(accountLink?.getAttribute('aria-current')).toBe('page');

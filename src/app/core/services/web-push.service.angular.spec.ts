@@ -245,7 +245,7 @@ describe('Server-confirmed push devices', () => {
     await service.refreshDevice();
 
     expect(service.canActivate()).toBe(false);
-    expect(service.deviceMessage()).toContain('Arbeitsbereich');
+    expect(service.deviceMessage()).toContain('Konto');
     expect(await service.activateDevice()).toBe(false);
     expect(pushManager.subscribe).not.toHaveBeenCalled();
     expect(api.register).not.toHaveBeenCalled();
@@ -258,7 +258,7 @@ describe('Server-confirmed push devices', () => {
 
     expect(await service.activateDevice()).toBe(false);
     expect(service.deviceStatus()).toBe('disabled');
-    expect(service.deviceMessage()).toContain('Arbeitsbereich');
+    expect(service.deviceMessage()).toContain('Konto');
     expect(pushManager.subscribe).not.toHaveBeenCalled();
     expect(api.register).not.toHaveBeenCalled();
   });

@@ -21,14 +21,13 @@ const payload = {
   body: 'Test',
   target: { kind: 'settings' },
 };
-function setup(connection: { id: string; marketplace: string } | null = null) {
+function setup(
+  connection: { id: string; marketplace: string } | null = null,
+  currentWorkspaceId = workspaceId,
+) {
   const currentUser = signal<{ id: string } | null>({ id: userId });
   const locked = signal(false);
-  const currentWorkspace = signal({ id: '44444444-4444-4444-8444-444444444444' });
-  const switchWorkspace = vi.fn((id: string) => {
-    currentWorkspace.set({ id });
-    return true;
-  });
+  const currentWorkspace = signal({ id: currentWorkspaceId });
   const navigateByUrl = vi.fn(async () => true);
   const navigate = vi.fn(async () => true);
   const refresh = vi.fn(async () => [{ workspace_id: workspaceId, access_status: 'active' }]);
@@ -45,7 +44,7 @@ function setup(connection: { id: string; marketplace: string } | null = null) {
       { provide: SupabaseService, useValue: { client: { from } } },
       {
         provide: WorkspaceService,
-        useValue: { currentWorkspace, switchWorkspace, ensureLoaded: vi.fn(async () => undefined) },
+        useValue: { currentWorkspace, ensureLoaded: vi.fn(async () => undefined) },
       },
       { provide: WorkspaceAccessService, useValue: { refresh } },
       { provide: WorkspaceContextLockService, useValue: { locked } },
@@ -57,7 +56,6 @@ function setup(connection: { id: string; marketplace: string } | null = null) {
     service: TestBed.inject(PushNavigationService),
     currentUser,
     locked,
-    switchWorkspace,
     navigateByUrl,
     navigate,
     refresh,
@@ -115,13 +113,12 @@ describe('Authorized push navigation', () => {
     expect(service.pending()?.eventId).toBe(next.eventId);
   });
   it('retains the target without querying or switching an open entry', async () => {
-    const { service, locked, refresh, switchWorkspace, navigateByUrl } = setup();
+    const { service, locked, refresh, navigateByUrl } = setup();
     locked.set(true);
     service.enqueue(payload);
     expect(await service.openPending()).toBe(false);
     expect(service.pending()?.eventId).toBe(payload.eventId);
     expect(refresh).not.toHaveBeenCalled();
-    expect(switchWorkspace).not.toHaveBeenCalled();
     expect(navigateByUrl).not.toHaveBeenCalled();
   });
   it('rechecks the lock after asynchronous rights checks', async () => {
@@ -144,13 +141,19 @@ describe('Authorized push navigation', () => {
     expect(navigateByUrl).not.toHaveBeenCalled();
     expect(service.pending()).toBeNull();
   });
-  it('opens a checked target and switches only the authorized workspace', async () => {
-    const { service, switchWorkspace, navigateByUrl } = setup();
+  it('opens a checked target of the current account', async () => {
+    const { service, navigateByUrl } = setup();
     service.enqueue(payload);
     expect(await service.openPending()).toBe(true);
-    expect(switchWorkspace).toHaveBeenCalledWith(workspaceId);
     expect(navigateByUrl).toHaveBeenCalledWith('/settings/notifications');
     expect(service.pending()).toBeNull();
+  });
+  it('does not open a target that belongs to another account', async () => {
+    const { service, navigateByUrl } = setup(null, '44444444-4444-4444-8444-444444444444');
+    service.enqueue(payload);
+    expect(await service.openPending()).toBe(false);
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    expect(service.message()).toBe('Diese Benachrichtigung gehört zu einem anderen Konto.');
   });
   it('preserves the structured target through login and reload without trusting a URL', async () => {
     const { service, currentUser, navigate } = setup();

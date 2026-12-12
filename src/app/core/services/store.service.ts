@@ -442,8 +442,7 @@ export class StoreService {
     const updatedSettings = { ...this.storeSettings(), payments: updatedPayments };
     const persistent = Boolean(this.supabase);
 
-    if (persistent && !workspaceId)
-      return this.storeConfigFehler(new Error('Kein aktiver Workspace.'));
+    if (persistent && !workspaceId) return this.storeConfigFehler(new Error('Kein aktives Konto.'));
     if (persistent) {
       try {
         const { data, error } = await this.supabase!.client.from('store_settings')
@@ -474,7 +473,7 @@ export class StoreService {
       if (!this.isCurrentWorkspace(workspaceId!)) {
         return {
           data: null,
-          error: new Error('Der Workspace wurde während des Speicherns gewechselt.'),
+          error: new Error('Das Konto wurde während des Speicherns gewechselt.'),
           reportedBySyncStatus: false,
         };
       }
@@ -715,7 +714,7 @@ export class StoreService {
     const ws = this.workspaceService?.currentWorkspace();
     let bestaetigteBestellung = newOrder;
     if (this.supabase) {
-      if (!ws) return this.fehlgeschlageneBestellung(new Error('Kein aktiver Workspace.'));
+      if (!ws) return this.fehlgeschlageneBestellung(new Error('Kein aktives Konto.'));
 
       try {
         const { data, error } = await this.supabase.client.rpc('place_store_order', {

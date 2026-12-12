@@ -6,7 +6,7 @@ import {
   ɵɵviewQuerySignal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -56,7 +56,7 @@ import { NotificationSettingsComponent } from './notification-settings/notificat
 import { ShippingSettingsComponent } from './shipping-settings/shipping-settings.component';
 import { StoreSettingsComponent } from './store-settings/store-settings.component';
 import { TeamSettingsComponent } from './team-settings/team-settings.component';
-import { WorkspaceSettingsComponent } from './workspace-settings/workspace-settings.component';
+import { DealCriteriaCardComponent } from '../components/deal-criteria-card/deal-criteria-card.component';
 
 interface MutationResult {
   readonly data: unknown;
@@ -122,7 +122,8 @@ const resourceFiles: Readonly<Record<string, string>> = {
   'shipping-settings.component.html': './shipping-settings/shipping-settings.component.html',
   'store-settings.component.html': './store-settings/store-settings.component.html',
   'team-settings.component.html': './team-settings/team-settings.component.html',
-  'workspace-settings.component.html': './workspace-settings/workspace-settings.component.html',
+  'deal-criteria-card.component.html':
+    '../components/deal-criteria-card/deal-criteria-card.component.html',
   'custom-checkbox.component.html':
     '../../../shared/components/custom-checkbox/custom-checkbox.component.html',
   'custom-checkbox.component.scss':
@@ -763,63 +764,18 @@ async function renderAccount(
   return { fixture, auth, dialog, toast: TestBed.inject(ToastService) };
 }
 
-async function renderWorkspace(
-  options: {
-    readonly updateError?: Error | null;
-    readonly createError?: Error | null;
-    readonly deleteResult?: {
-      readonly success: boolean;
-      readonly reportedBySyncStatus: boolean;
-      readonly retentionBlocked?: boolean;
-    };
-    readonly archiveError?: Error | null;
-    readonly restoreError?: Error | null;
-    readonly confirmations?: readonly boolean[];
-    readonly workspaceBArchived?: boolean;
-  } = {},
-) {
-  const workspaceA = workspace('workspace-a', 'Workspace A');
-  const workspaceB = {
-    ...workspace('workspace-b', 'Workspace B'),
-    archived_at: options.workspaceBArchived ? '2026-09-04T12:00:00.000Z' : null,
-  };
-  const currentWorkspace = signal<Workspace | null>(workspaceA);
+async function renderDealCriteria(options: { readonly updateError?: Error | null } = {}) {
   const workspaceService = {
-    currentWorkspace,
-    workspaces: signal<Workspace[]>([workspaceA, workspaceB]),
+    currentWorkspace: signal<Workspace | null>(workspace('workspace-a', 'Konto A')),
     updateWorkspaceSettings: vi.fn(async () => ({ error: options.updateError ?? null })),
-    createWorkspace: vi.fn(async () => ({ error: options.createError ?? null })),
-    switchWorkspace: vi.fn(),
-    deleteWorkspace: vi.fn(() =>
-      Promise.resolve(options.deleteResult ?? { success: true, reportedBySyncStatus: false }),
-    ),
-    archiveWorkspace: vi.fn(() => Promise.resolve({ error: options.archiveError ?? null })),
-    restoreWorkspace: vi.fn(() => Promise.resolve({ error: options.restoreError ?? null })),
-  };
-  const router = { navigate: vi.fn(async () => true) };
-  const confirmations = [...(options.confirmations ?? [true, true])];
-  const dialog = {
-    frage: vi.fn(() => Promise.resolve(confirmations.shift() ?? true)),
   };
   await TestBed.configureTestingModule({
-    imports: [WorkspaceSettingsComponent],
-    providers: [
-      ToastService,
-      { provide: WorkspaceService, useValue: workspaceService },
-      { provide: Router, useValue: router },
-      { provide: ConfirmDialogService, useValue: dialog },
-    ],
+    imports: [DealCriteriaCardComponent],
+    providers: [ToastService, { provide: WorkspaceService, useValue: workspaceService }],
   }).compileComponents();
-  const fixture = TestBed.createComponent(WorkspaceSettingsComponent);
+  const fixture = TestBed.createComponent(DealCriteriaCardComponent);
   flushEffects(fixture);
-  return {
-    fixture,
-    workspaceService,
-    currentWorkspace,
-    router,
-    dialog,
-    toast: TestBed.inject(ToastService),
-  };
+  return { fixture, workspaceService, toast: TestBed.inject(ToastService) };
 }
 
 function member(id: string, role: WorkspaceRole = 'member'): WorkspaceMember {
@@ -969,39 +925,29 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
   });
 });
 
-describe('Workspace-Einstellungen – echte Angular-Fixture', () => {
-  it('zeigt keine zweite Auswahl für das Unternehmens-Steuerverfahren', async () => {
-    const { fixture } = await renderWorkspace();
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Steuer-Modus"]'),
-    ).toBeNull();
-  });
-  it('bindet den gerenderten Primärbutton an das Workspace-Payload', async () => {
-    const { fixture, workspaceService, toast } = await renderWorkspace();
-    fixture.componentInstance.settingsForm.patchValue({
-      workspaceName: 'Neuer Name',
-      currency: 'USD',
-      minRoiPercent: 27,
-      minProfitAmount: 18,
-    });
+describe('Deal-Kriterien – echte Angular-Fixture', () => {
+  it('speichert nur die geänderten Mindestwerte des Kontos', async () => {
+    const { fixture, workspaceService, toast } = await renderDealCriteria();
+    fixture.componentInstance.form.patchValue({ minRoiPercent: 27, minProfitAmount: 18 });
+    fixture.componentInstance.form.markAsDirty();
     fixture.detectChanges();
 
-    renderedButton(fixture, 'Einstellungen speichern').click();
+    renderedButton(fixture, 'Deal-Kriterien speichern').click();
     await flushAsyncAction(fixture);
 
     expect(workspaceService.updateWorkspaceSettings).toHaveBeenCalledWith('workspace-a', {
-      name: 'Neuer Name',
       min_roi_percent: 27,
       min_profit_amount: 18,
     });
-    expectOnlyToast(toast, 'success', 'Einstellungen wurden gespeichert.');
+    expectOnlyToast(toast, 'success', 'Deal-Kriterien wurden gespeichert.');
   });
 
-  it('blockiert ein ungültiges Workspace-Formular im gerenderten Button', async () => {
-    const { fixture, workspaceService, toast } = await renderWorkspace();
-    fixture.componentInstance.settingsForm.controls.workspaceName.setValue('');
+  it('blockiert negative Werte im gerenderten Button', async () => {
+    const { fixture, workspaceService, toast } = await renderDealCriteria();
+    fixture.componentInstance.form.controls.minRoiPercent.setValue(-1);
+    fixture.componentInstance.form.markAsDirty();
     fixture.detectChanges();
-    const saveButton = renderedButton(fixture, 'Einstellungen speichern');
+    const saveButton = renderedButton(fixture, 'Deal-Kriterien speichern');
 
     expect(saveButton.disabled).toBe(true);
     saveButton.click();
@@ -1011,126 +957,21 @@ describe('Workspace-Einstellungen – echte Angular-Fixture', () => {
     expect(toast.toasts()).toEqual([]);
   });
 
-  it('bestätigt einen fehlgeschlagenen Workspace-Update nicht und beendet den Ladezustand', async () => {
-    const { fixture, workspaceService, toast } = await renderWorkspace({
+  it('bestätigt ein fehlgeschlagenes Speichern nicht und beendet den Ladezustand', async () => {
+    const { fixture, workspaceService, toast } = await renderDealCriteria({
       updateError: new Error('Sync-Fehler'),
     });
+    fixture.componentInstance.form.controls.minProfitAmount.setValue(20);
+    fixture.componentInstance.form.markAsDirty();
+    fixture.detectChanges();
 
-    renderedButton(fixture, 'Einstellungen speichern').click();
+    renderedButton(fixture, 'Deal-Kriterien speichern').click();
     await flushAsyncAction(fixture);
 
     expect(workspaceService.updateWorkspaceSettings).toHaveBeenCalledOnce();
     expect(fixture.componentInstance.isSaving()).toBe(false);
+    expect(fixture.componentInstance.form.dirty).toBe(true);
     expect(toast.toasts()).toEqual([]);
-  });
-
-  it('ignoriert leere Neuanlagen und behält den Namen nach einem Fehler', async () => {
-    const { fixture, workspaceService, toast } = await renderWorkspace({
-      createError: new Error('Sync-Fehler'),
-    });
-    const createButton = renderedButton(fixture, 'Erstellen');
-    expect(createButton.disabled).toBe(true);
-    createButton.click();
-    await flushAsyncAction(fixture);
-    expect(workspaceService.createWorkspace).not.toHaveBeenCalled();
-
-    fixture.componentInstance.newWorkspaceName.setValue('   ');
-    fixture.detectChanges();
-    renderedButton(fixture, 'Erstellen').click();
-    await flushAsyncAction(fixture);
-    expect(workspaceService.createWorkspace).not.toHaveBeenCalled();
-
-    fixture.componentInstance.newWorkspaceName.setValue(' Zweiter Workspace ');
-    fixture.detectChanges();
-    renderedButton(fixture, 'Erstellen').click();
-    await flushAsyncAction(fixture);
-
-    expect(workspaceService.createWorkspace).toHaveBeenCalledWith('Zweiter Workspace');
-    expect(fixture.componentInstance.newWorkspaceName.value).toBe(' Zweiter Workspace ');
-    expect(fixture.componentInstance.isCreatingWorkspace()).toBe(false);
-    expect(toast.toasts()).toEqual([]);
-  });
-
-  it('erstellt über den gerenderten Button und leert das Feld erst nach Erfolg', async () => {
-    const { fixture, workspaceService, toast } = await renderWorkspace();
-    fixture.componentInstance.newWorkspaceName.setValue(' Zweiter Workspace ');
-    fixture.detectChanges();
-
-    renderedButton(fixture, 'Erstellen').click();
-    await flushAsyncAction(fixture);
-
-    expect(workspaceService.createWorkspace).toHaveBeenCalledWith('Zweiter Workspace');
-    expect(fixture.componentInstance.newWorkspaceName.value).toBe('');
-    expectOnlyToast(toast, 'success', 'Workspace wurde erstellt.');
-  });
-
-  it('aktiviert den gewählten Workspace und löscht einen leeren Workspace direkt', async () => {
-    const { fixture, workspaceService, dialog, router, toast } = await renderWorkspace();
-
-    renderedButton(fixture, 'Aktivieren').click();
-    await flushAsyncAction(fixture);
-    const deleteButton = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '[aria-label="Workspace B löschen"]',
-    );
-    expect(deleteButton).not.toBeNull();
-    deleteButton?.click();
-    await flushAsyncAction(fixture);
-
-    expect(workspaceService.switchWorkspace).toHaveBeenCalledWith('workspace-b');
-    expect(dialog.frage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        titel: 'Workspace löschen?',
-        bestaetigenText: 'Workspace löschen',
-        gefahr: true,
-      }),
-    );
-    expect(workspaceService.deleteWorkspace).toHaveBeenCalledWith('workspace-b');
-    expect(router.navigate).not.toHaveBeenCalled();
-    expectOnlyToast(toast, 'success', 'Workspace wurde gelöscht.');
-  });
-
-  it('bietet nach blockierter Löschung direkt die Archivierung an statt umzuleiten', async () => {
-    const { fixture, workspaceService, dialog, router, toast } = await renderWorkspace({
-      deleteResult: {
-        success: false,
-        reportedBySyncStatus: false,
-        retentionBlocked: true,
-      },
-      confirmations: [true, true],
-    });
-
-    const deleteButton = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '[aria-label="Workspace B löschen"]',
-    );
-    expect(deleteButton).not.toBeNull();
-    deleteButton?.click();
-    await flushAsyncAction(fixture);
-
-    expect(dialog.frage).toHaveBeenCalledTimes(2);
-    expect(dialog.frage).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        titel: 'Workspace kann nicht gelöscht werden',
-        bestaetigenText: 'Workspace archivieren',
-      }),
-    );
-
-    await flushAsyncAction(fixture);
-    expect(workspaceService.archiveWorkspace).toHaveBeenCalledWith('workspace-b');
-    expect(router.navigate).not.toHaveBeenCalled();
-    expectOnlyToast(toast, 'success', 'Workspace wurde archiviert.');
-  });
-
-  it('stellt einen archivierten Workspace direkt in der Workspace-Verwaltung wieder her', async () => {
-    const { fixture, workspaceService, toast } = await renderWorkspace({
-      workspaceBArchived: true,
-    });
-
-    renderedButton(fixture, 'Wiederherstellen').click();
-    await flushAsyncAction(fixture);
-
-    expect(workspaceService.restoreWorkspace).toHaveBeenCalledWith('workspace-b');
-    expectOnlyToast(toast, 'success', 'Workspace wurde wiederhergestellt.');
   });
 });
 
@@ -1220,7 +1061,7 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
     expect(memberService.updateMemberRole).toHaveBeenCalledWith('member-1', 'admin');
     expect(dialog.frage).toHaveBeenCalledWith({
       titel: 'Mitglied entfernen?',
-      text: 'Die Person verliert damit den Zugriff auf diesen Workspace.',
+      text: 'Die Person verliert damit den Zugriff auf dieses Konto.',
       bestaetigenText: 'Entfernen',
       gefahr: true,
     });

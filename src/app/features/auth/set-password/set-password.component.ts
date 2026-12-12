@@ -307,7 +307,7 @@ export class SetPasswordComponent implements OnInit {
       !this.form.controls.password.value &&
       !this.form.controls.confirmPassword.value
     ) {
-      await this.router.navigate(['/onboarding/workspace'], { queryParams: { review: '1' } });
+      await this.router.navigate(['/onboarding/discord']);
       return;
     }
     if (this.form.invalid) {
@@ -326,7 +326,7 @@ export class SetPasswordComponent implements OnInit {
         await this.registration.complete(this.managedToken, password, this.requestId);
         storeBetaToken(null);
         history.replaceState(null, '', window.location.pathname);
-        await this.router.navigate(['/onboarding/workspace']);
+        await this.router.navigate(['/onboarding/discord']);
         return;
       }
       const { error } = this.isPasswordChange()
@@ -364,9 +364,7 @@ export class SetPasswordComponent implements OnInit {
         await this.router.navigate(['/dashboard']);
         return;
       }
-      await this.router.navigate(['/onboarding/workspace'], {
-        queryParams: this.isReview() ? { review: '1' } : undefined,
-      });
+      await this.router.navigate(['/onboarding/discord']);
     } catch (err: unknown) {
       this.errorMessage.set(
         err instanceof Error ? err.message : 'Passwort konnte nicht gespeichert werden.',

@@ -83,7 +83,7 @@ export class ExpenseRecurringService {
   ): Promise<{ readonly data: ExpenseRecurringRule | null; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
-    if (!workspaceId) return { data: null, error: new Error('Kein aktiver Workspace.') };
+    if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
     try {
       const { data, error } = await this.supabase.client
         .from('expense_recurring_rules')
@@ -114,7 +114,7 @@ export class ExpenseRecurringService {
   ): Promise<{ readonly data: ExpenseRecurringRule | null; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
-    if (!workspaceId) return { data: null, error: new Error('Kein aktiver Workspace.') };
+    if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
     try {
       const { data, error } = await this.supabase.client
         .from('expense_recurring_rules')
@@ -147,7 +147,7 @@ export class ExpenseRecurringService {
   ): Promise<{ readonly count: number; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
-    if (!workspaceId) return { count: 0, error: new Error('Kein aktiver Workspace.') };
+    if (!workspaceId) return { count: 0, error: new Error('Kein aktives Konto.') };
     const candidates = this.rulesRaw()
       .filter((rule) => rule.workspace_id === workspaceId && rule.is_active)
       .flatMap((rule) =>

@@ -340,7 +340,7 @@ export class FulfillmentService {
     const updated = { ...this.carrierConfig(), ...cfg };
     const persistent = this.istPersistenterModus();
     if (persistent && !workspaceId)
-      return this.carrierConfigFehler(new Error('Kein aktiver Workspace.'));
+      return this.carrierConfigFehler(new Error('Kein aktives Konto.'));
     let confirmed = updated;
     if (persistent) {
       try {
@@ -403,7 +403,7 @@ export class FulfillmentService {
       if (!this.isCurrentWorkspace(workspaceId!)) {
         return {
           data: null,
-          error: new Error('Der Workspace wurde während des Speicherns gewechselt.'),
+          error: new Error('Das Konto wurde während des Speicherns gewechselt.'),
           reportedBySyncStatus: false,
         };
       }
@@ -476,7 +476,7 @@ export class FulfillmentService {
           data: null,
           error: this.meldePersistenzfehler(
             'Speichern der Sendungsverfolgung',
-            new Error('Die Sendung gehört nicht zum ausgewählten Workspace.'),
+            new Error('Die Sendung gehört nicht zum aktiven Konto.'),
           ),
         };
       }
@@ -583,7 +583,7 @@ export class FulfillmentService {
           data: null,
           error: this.meldePersistenzfehler(
             'Bündeln der Sendungen',
-            new Error('Die Sendungen gehören nicht zum ausgewählten Workspace.'),
+            new Error('Die Sendungen gehören nicht zum aktiven Konto.'),
           ),
         };
       }
@@ -681,7 +681,7 @@ export class FulfillmentService {
           data: null,
           error: this.meldePersistenzfehler(
             'Auflösen des Sammelpakets',
-            new Error('Das Sammelpaket gehört nicht zum ausgewählten Workspace.'),
+            new Error('Das Sammelpaket gehört nicht zum aktiven Konto.'),
           ),
         };
       }
@@ -769,7 +769,7 @@ export class FulfillmentService {
   private workspaceWechselFehler<T>(vorgang: string): FulfillmentMutationResult<T> {
     return {
       data: null,
-      error: new Error(`Der Workspace wurde während „${vorgang}“ gewechselt.`),
+      error: new Error(`Das Konto wurde während „${vorgang}“ gewechselt.`),
     };
   }
 
@@ -838,9 +838,7 @@ export class FulfillmentService {
     const ws = this.workspaceService?.currentWorkspace();
     if (this.istPersistenterModus()) {
       if (!ws || vorhandeneBestellung.workspace_id !== ws.id) {
-        return this.zustellfehler(
-          new Error('Die Sendung gehört nicht zum ausgewählten Workspace.'),
-        );
+        return this.zustellfehler(new Error('Die Sendung gehört nicht zum aktiven Konto.'));
       }
       try {
         const { error, count } = await this.supabase!.client.from('shipping_orders')

@@ -228,7 +228,7 @@ describe('InvoiceService – Workspace-Isolation', () => {
     const result = await creatingA;
 
     expect(result.data).toBeNull();
-    expect(result.error?.message).toContain('Workspace');
+    expect(result.error?.message).toContain('Konto');
     expect(service.invoices()).toEqual([]);
   });
 
@@ -260,7 +260,7 @@ describe('InvoiceService – Workspace-Isolation', () => {
     const result = await preparingA;
 
     expect(result.success).toBe(false);
-    expect(result.error?.message).toContain('Workspace');
+    expect(result.error?.message).toContain('Konto');
     expect(sentEmails()).toEqual([]);
   });
 });

@@ -56,7 +56,7 @@ export class MarketplaceApiError extends Error {
   ) {
     super(
       code === 'account_limit'
-        ? 'Du kannst höchstens zehn Vinted-Konten pro Workspace hinzufügen.'
+        ? 'Du kannst höchstens zehn Vinted-Konten pro Flipbase-Konto hinzufügen.'
         : code === 'forbidden'
           ? 'Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.'
           : code === 'unavailable'

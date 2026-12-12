@@ -136,7 +136,7 @@ export class OfflinePurchaseDraftStore {
             attempt.userId === context.userId && attempt.workspaceId === context.workspaceId,
         );
         if (unsaved && !drafts.some((draft) => draft.draftId === unsaved.draftId))
-          throw new Error('Die Eingaben gehören nicht zum ausgewählten Workspace.');
+          throw new Error('Die Eingaben gehören nicht zum aktiven Konto.');
         return { schemaVersion: 1, context, drafts, attempts, unsaved };
       },
     );
@@ -247,7 +247,7 @@ export class OfflinePurchaseDraftStore {
       async (transaction) => {
         const context = await this.requireContext(transaction);
         if (context.userId !== source.userId || context.workspaceId !== source.workspaceId)
-          throw new Error('Die Anmeldung oder der Workspace hat sich geändert.');
+          throw new Error('Die Anmeldung oder das Konto hat sich geändert.');
         const draft = await this.requireDraft(transaction, context, source.draftId);
         if (
           draft.requestId !== source.requestId ||
@@ -491,7 +491,7 @@ export class OfflinePurchaseDraftStore {
       async (transaction) => {
         const context = await this.requireContext(transaction);
         if (context.userId !== attempt.userId || context.workspaceId !== attempt.workspaceId)
-          throw new Error('Die Anmeldung oder der Workspace hat sich geändert.');
+          throw new Error('Die Anmeldung oder das Konto hat sich geändert.');
         const draft = await this.requireDraft(transaction, context, attempt.draftId);
         const transfers = transaction.objectStore('transfers');
         const stored = (await requestResult(
@@ -563,7 +563,7 @@ export class OfflinePurchaseDraftStore {
       Date.now() - context.verifiedAt > offlineContextLifetime
     )
       throw new Error(
-        'Melde dich zuerst online im vorbereiteten Workspace an. Lokale Entwürfe bleiben auf diesem Gerät erhalten.',
+        'Melde dich zuerst online in deinem Konto an. Lokale Entwürfe bleiben auf diesem Gerät erhalten.',
       );
   }
   private async requireContext(transaction: IDBTransaction): Promise<OfflinePurchaseContext> {

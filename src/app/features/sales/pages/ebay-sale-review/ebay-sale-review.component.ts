@@ -162,9 +162,7 @@ export class EbaySaleReviewComponent {
         )
       ) {
         this.store.clear();
-        this.routeError.set(
-          'Öffne die Bestellung aus Deinem eBay-Konto in einem aktiven Workspace.',
-        );
+        this.routeError.set('Öffne die Bestellung aus Deinem eBay-Konto in Deinem Flipbase-Konto.');
         return;
       }
       this.routeError.set(null);

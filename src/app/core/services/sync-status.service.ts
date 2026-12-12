@@ -177,7 +177,7 @@ export class SyncStatusService {
 
     switch (code) {
       case '42501':
-        return { meldung: 'Keine Berechtigung für diesen Workspace.', code };
+        return { meldung: 'Keine Berechtigung für dieses Konto.', code };
       case '23505':
         return { meldung: 'Ein Eintrag mit diesen Daten existiert bereits.', code };
       case '23503':

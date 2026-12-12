@@ -271,9 +271,7 @@ export class InvoiceService {
     }
     const ws = this.workspaceService?.currentWorkspace();
     if (ws && sale.workspace_id !== ws.id) {
-      return this.rechnungsfehler(
-        new Error('Der Verkauf gehört nicht zum ausgewählten Workspace.'),
-      );
+      return this.rechnungsfehler(new Error('Der Verkauf gehört nicht zum aktiven Konto.'));
     }
     let seller: InvoiceParty;
     try {
@@ -510,7 +508,7 @@ export class InvoiceService {
     const persistenterModus = this.istPersistenterModus();
     const requestVersion = this.loadVersion ?? 0;
     if (persistenterModus && !workspaceId) {
-      return this.rechnungsfehler(new Error('Kein aktiver Workspace.'));
+      return this.rechnungsfehler(new Error('Kein aktives Konto.'));
     }
 
     if (persistenterModus) {
@@ -679,7 +677,7 @@ export class InvoiceService {
   private veralteteRechnungsanfrage(): InvoiceGenerationResult {
     return {
       data: null,
-      error: new Error('Der Workspace wurde während der Rechnungserstellung gewechselt.'),
+      error: new Error('Das Konto wurde während der Rechnungserstellung gewechselt.'),
       created: false,
       reportedBySyncStatus: false,
     };
@@ -702,8 +700,8 @@ export class InvoiceService {
         error:
           this.syncStatus?.melde(
             'Speichern der E-Mail-Bestätigung',
-            new Error('Kein aktiver Workspace.'),
-          ) ?? new Error('Kein aktiver Workspace.'),
+            new Error('Kein aktives Konto.'),
+          ) ?? new Error('Kein aktives Konto.'),
         reportedBySyncStatus: Boolean(this.syncStatus),
       };
     }
@@ -751,7 +749,7 @@ export class InvoiceService {
             success: false,
             message: '',
             error: new Error(
-              'Der Workspace wurde während des Speicherns der E-Mail-Bestätigung gewechselt.',
+              'Das Konto wurde während des Speicherns der E-Mail-Bestätigung gewechselt.',
             ),
             reportedBySyncStatus: false,
           };

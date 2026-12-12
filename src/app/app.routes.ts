@@ -5,7 +5,6 @@ import { unsavedEntryGuard } from './shared/guards/unsaved-entry.guard';
 import { authGuard, guestGuard } from './core/guards/auth.guard';
 import { workspaceAccessGuard } from './core/guards/workspace-access.guard';
 import { operatorGuard } from './core/guards/operator.guard';
-import { workspaceSetupGuard, workspaceSetupPageGuard } from './core/guards/workspace-setup.guard';
 
 export const routes: Routes = [
   {
@@ -49,7 +48,7 @@ export const routes: Routes = [
   // sieht ihn nur, wer angemeldet ist.
   {
     path: 'shop',
-    canActivate: [authGuard, workspaceAccessGuard, workspaceSetupGuard],
+    canActivate: [authGuard, workspaceAccessGuard],
     canActivateChild: [workspaceAccessGuard],
     loadComponent: () =>
       import('./features/store/store-layout/store-layout.component').then(
@@ -141,16 +140,8 @@ export const routes: Routes = [
   },
 
   {
-    path: 'onboarding/workspace',
-    canActivate: [authGuard, workspaceAccessGuard, workspaceSetupPageGuard],
-    loadComponent: () =>
-      import('./features/onboarding/workspace-setup/workspace-setup.component').then(
-        (m) => m.WorkspaceSetupComponent,
-      ),
-  },
-  {
     path: 'onboarding/discord',
-    canActivate: [authGuard, workspaceAccessGuard, workspaceSetupGuard],
+    canActivate: [authGuard, workspaceAccessGuard],
     loadComponent: () =>
       import('./features/beta-discord/pages/discord-onboarding/discord-onboarding.component').then(
         (m) => m.DiscordOnboardingComponent,
@@ -161,7 +152,7 @@ export const routes: Routes = [
   {
     path: '',
     loadComponent: () => import('./layout/shell/shell.component').then((m) => m.ShellComponent),
-    canActivate: [authGuard, workspaceAccessGuard, workspaceSetupGuard],
+    canActivate: [authGuard, workspaceAccessGuard],
     canActivateChild: [workspaceAccessGuard],
     children: [
       {

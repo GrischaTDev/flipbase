@@ -237,7 +237,7 @@ export class PurchaseLineEditorComponent {
       this.shopActive();
       if (!workspaceId) {
         this.lastRequestedWorkspaceId = null;
-        this.catalogContextError.set('Kein aktiver Workspace ausgewählt.');
+        this.catalogContextError.set('Kein aktives Konto geladen.');
         return;
       }
       untracked(() => {
@@ -370,7 +370,7 @@ export class PurchaseLineEditorComponent {
   async loadCatalogProducts(force = false): Promise<void> {
     const workspaceId = this.activeWorkspaceId();
     if (!workspaceId) {
-      this.catalogContextError.set('Kein aktiver Workspace ausgewählt.');
+      this.catalogContextError.set('Kein aktives Konto geladen.');
       return;
     }
     if (
@@ -454,7 +454,7 @@ export class PurchaseLineEditorComponent {
       const text = await target.files[0].text();
       this.importText = text;
       if (workspaceId !== this.activeWorkspaceId())
-        throw new Error('Workspace wurde gewechselt. Bitte die Datei erneut auswählen.');
+        throw new Error('Das Konto wurde gewechselt. Bitte die Datei erneut auswählen.');
       this.importWorkspaceId = workspaceId;
       this.importPreview.set(
         previewPurchaseImport(text, this.availableProducts(), workspaceId, this.importMode()),
@@ -504,7 +504,7 @@ export class PurchaseLineEditorComponent {
       this.importWorkspaceId !== this.activeWorkspaceId() ||
       (this.importMode() === 'stock' && this.catalogSelectionDisabled())
     ) {
-      this.importError.set('Workspace wurde gewechselt. Bitte die Datei erneut auswählen.');
+      this.importError.set('Das Konto wurde gewechselt. Bitte die Datei erneut auswählen.');
       return;
     }
     if (!preview.length || this.importBlocked()) return;

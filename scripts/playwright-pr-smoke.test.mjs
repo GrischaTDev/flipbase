@@ -237,15 +237,13 @@ test('Aktionsübersicht bleibt datenbankfrei und erhält Tabletwechsel und Speic
   assert.deepEqual(buildBrowserMatrix(plan), [
     { project: 'changed-ui', shard: '1/1', database: false },
   ]);
-  assert.equal(complete.selected.length, 21);
-  assert.equal(selected.length, 14);
+  assert.equal(complete.selected.length, 18);
+  assert.equal(selected.length, 12);
   for (const title of [
     'Aktionsleiste schließt bündig ab und respektiert Bewegung: no-preference',
     'Aktionsleiste schließt bündig ab und respektiert Bewegung: reduce',
     'Aktionsübersicht 390px > zeigt wartende und laufende Aktionen am Header-Icon in dark',
     'Aktionsübersicht 1280px > zeigt wartende und laufende Aktionen am Header-Icon in light',
-    'Workspace-Auswahl 1440px > speichert das Ausblenden',
-    'Workspace-Auswahl 320px > speichert das Ausblenden',
     'behält den Entwurf bei Speicherfehler und speichert auf erneuten Klick',
     'bietet bei fehlgeschlagener erster Wiederherstellung nur erneutes Lesen an',
   ])

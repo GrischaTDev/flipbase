@@ -1,11 +1,10 @@
 import '@angular/compiler';
-import { Component, input, output, signal } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WorkspaceContextLockService } from '../../core/services/workspace-context-lock.service';
 import { ShellComponent } from './shell.component';
 
 class SidebarStubComponent {
@@ -16,9 +15,7 @@ Component({ selector: 'app-sidebar', template: '' })(SidebarStubComponent);
 
 class HeaderStubComponent {
   readonly isSidebarOpen = input(false);
-  readonly workspaceActionsBlocked = input(false);
   readonly toggleSidebar = output<void>();
-  readonly openCreateWorkspace = output<void>();
 }
 Component({ selector: 'app-header', template: '' })(HeaderStubComponent);
 
@@ -30,12 +27,6 @@ Component({ selector: 'app-bottom-nav', template: '' })(BottomNavStubComponent);
 
 class ConfirmDialogStubComponent {}
 Component({ selector: 'app-confirm-dialog', template: '' })(ConfirmDialogStubComponent);
-
-class WorkspaceModalStubComponent {
-  readonly closed = output<void>();
-  readonly created = output<void>();
-}
-Component({ selector: 'app-workspace-modal', template: '' })(WorkspaceModalStubComponent);
 
 class RouterOutletStubComponent {}
 Component({ selector: 'router-outlet', template: '' })(RouterOutletStubComponent);
@@ -50,7 +41,6 @@ describe('ShellComponent', () => {
           { path: 'plans', component: RouterOutletStubComponent },
           { path: 'settings', component: RouterOutletStubComponent },
         ]),
-        { provide: WorkspaceContextLockService, useValue: { locked: signal(false) } },
       ],
     });
     TestBed.overrideComponent(ShellComponent, {
@@ -61,7 +51,6 @@ describe('ShellComponent', () => {
           HeaderStubComponent,
           BottomNavStubComponent,
           ConfirmDialogStubComponent,
-          WorkspaceModalStubComponent,
           RouterOutletStubComponent,
         ],
       },
@@ -111,10 +100,7 @@ describe('ShellComponent', () => {
 
   it('rendert eindeutige Druckhaken für alle Teile des Admin-Rahmens', () => {
     TestBed.configureTestingModule({
-      providers: [
-        provideRouter([]),
-        { provide: WorkspaceContextLockService, useValue: { locked: signal(false) } },
-      ],
+      providers: [provideRouter([])],
     });
     TestBed.overrideComponent(ShellComponent, {
       set: {
@@ -124,7 +110,6 @@ describe('ShellComponent', () => {
           HeaderStubComponent,
           BottomNavStubComponent,
           ConfirmDialogStubComponent,
-          WorkspaceModalStubComponent,
           RouterOutletStubComponent,
         ],
       },

@@ -284,7 +284,7 @@ export class ItemCreateModalComponent {
 
     try {
       const workspaceId = this.workspaceService.currentWorkspace()?.id;
-      if (!workspaceId) throw new Error('Kein aktiver Workspace ausgewählt.');
+      if (!workspaceId) throw new Error('Kein aktives Konto geladen.');
       await this.catalogService.loadProducts(workspaceId);
       if (
         requestId !== this.barcodeRequestId ||

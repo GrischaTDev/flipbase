@@ -516,7 +516,7 @@ export class PurchaseEntryFormComponent {
         return;
       }
       if (this.workspace.currentWorkspace()?.id !== workspaceId)
-        throw new Error('Der Workspace hat sich geändert.');
+        throw new Error('Das Konto hat sich geändert.');
       this.applyingOffline = true;
       this.offlineDraft.set(draft);
       this.requestId = draft.requestId;

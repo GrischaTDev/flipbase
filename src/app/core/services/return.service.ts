@@ -187,7 +187,7 @@ export class ReturnService {
       return {
         status: 'error',
         data: null,
-        error: new Error('Der Verkauf gehört nicht zum ausgewählten Workspace.'),
+        error: new Error('Der Verkauf gehört nicht zum aktiven Konto.'),
         problems: [],
       };
     }
@@ -208,7 +208,7 @@ export class ReturnService {
       return {
         status: 'error',
         data: null,
-        error: new Error('Der Workspace wurde während des Speicherns gewechselt.'),
+        error: new Error('Das Konto wurde während des Speicherns gewechselt.'),
         problems: [],
       };
     }

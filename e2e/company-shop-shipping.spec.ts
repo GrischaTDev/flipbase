@@ -173,11 +173,8 @@ test('Shop und Versand verwenden Unternehmensdaten und bewahren individuelle Abs
     exact: true,
   });
   await settingsSection.click();
-  await page.getByRole('option', { name: 'Workspace', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace$/);
-  await expect(page.getByRole('heading', { name: 'Workspace', exact: true })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Steuer-Modus' })).toHaveCount(0);
-  await settingsSection.click();
+  await expect(page.getByRole('option', { name: 'Unternehmen', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Workspace', exact: true })).toHaveCount(0);
   await page.getByRole('option', { name: 'Unternehmen', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/company$/);
   await expect(page.getByRole('heading', { name: 'Unternehmen', exact: true })).toBeVisible();

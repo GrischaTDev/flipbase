@@ -482,7 +482,7 @@ test('zeigt bei Standard den Tarifhinweis und erhält den gespeicherten Feed fü
   await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
   await expect(
     page.getByText(
-      'Vinted-Feeds sind im aktuellen Tarif dieses Arbeitsbereichs nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.',
+      'Vinted-Feeds sind im aktuellen Tarif dieses Kontos nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.',
       { exact: true },
     ),
   ).toBeVisible();

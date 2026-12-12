@@ -367,19 +367,6 @@ for (const theme of ['light', 'dark'] as const)
         ).toEqual([]);
         await platforms.getByRole('button', { name: 'Schließen', exact: true }).click();
         await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
-        await page
-          .locator('app-header')
-          .getByRole('button', { name: /Test-Workspace 1/ })
-          .click();
-        await page.getByRole('button', { name: 'Test-Workspace 2', exact: true }).click();
-        await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toBeVisible();
-        await expect(page.getByText('1 ausgewählt', { exact: true })).toHaveCount(0);
-        await page
-          .locator('app-header')
-          .getByRole('button', { name: /Test-Workspace 2/ })
-          .click();
-        await page.getByRole('button', { name: 'Test-Workspace 1', exact: true }).click();
-        await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
         await expect(
           page.getByRole('button', { name: 'Inserate von Testkonto A ausblenden' }),
         ).toBeVisible();

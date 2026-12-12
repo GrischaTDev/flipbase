@@ -58,7 +58,7 @@ function formatTryonError(code: string | undefined): string {
     case 'not_configured':
       return 'Die KI-Tragebildfunktion ist auf dem Server noch nicht eingerichtet.';
     case 'forbidden':
-      return 'Du hast keine Berechtigung für diesen Arbeitsbereich.';
+      return 'Du hast keine Berechtigung für dieses Konto.';
     default:
       return 'Das KI-Tragebild konnte gerade nicht erstellt werden. Versuche es bitte erneut.';
   }
