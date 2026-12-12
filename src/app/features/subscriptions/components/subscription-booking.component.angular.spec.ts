@@ -118,9 +118,22 @@ describe('Kontoweite Paketbuchung', () => {
     const content = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
 
     expect(content()).toContain('53,97');
+    expect(component.canCheckout()).toBe(false);
+    await component.checkout();
+    expect(billing.open).not.toHaveBeenCalled();
+    const [terms, start] = (
+      fixture.nativeElement as HTMLElement
+    ).querySelectorAll<HTMLButtonElement>('[role="checkbox"]');
+    terms.click();
+    expect(component.canCheckout()).toBe(false);
+    start.click();
     expect(component.canCheckout()).toBe(true);
     await component.checkout();
-    expect(billing.open).toHaveBeenCalledWith('account_checkout', 'pro', 2);
+    expect(billing.open).toHaveBeenCalledWith('account_checkout', 'pro', 2, {
+      termsAccepted: true,
+      immediateStart: true,
+      legalVersion: '2026-12-12',
+    });
     expect(billing.previewChange).not.toHaveBeenCalled();
 
     billing.subscription.set({ ...account, availableAddonPlans: ['beta'] });
@@ -129,6 +142,21 @@ describe('Kontoweite Paketbuchung', () => {
     await component.checkout();
     expect(billing.open).toHaveBeenCalledTimes(1);
     expect(content()).toContain('Weitere Cloud-Konten sind gerade nicht verfügbar.');
+  });
+
+  it('kennzeichnet auch ein Upgrade ohne Sofortzahlung als kostenpflichtig und nennt die Folgerate', async () => {
+    billing.subscription.set({ ...account, paid: true, canBook: false, planKey: 'beta' });
+    billing.previewChange.mockResolvedValueOnce({
+      ...quote,
+      amountDueCents: 0,
+      nextTotalCents: 5597,
+    });
+    const fixture = await create(3);
+    const footer = (fixture.nativeElement as HTMLElement).querySelector('footer')!;
+    expect(footer.textContent).toContain('Zahlungspflichtig wechseln');
+    expect(footer.textContent).toMatch(/09\.01\.2027 monatlich 55,97\s*€/u);
+    expect(footer.textContent).toContain('hinterlegte Zahlungsmittel');
+    expect(footer.textContent).not.toContain('bezahlen und wechseln');
   });
 
   it('startet mit gesetzten Pflichtinputs und bestätigt ausschließlich die angezeigte Servervorschau', async () => {
@@ -156,11 +184,19 @@ describe('Kontoweite Paketbuchung', () => {
     expect(content).toContain('1.399');
     expect(content).toMatch(/1 von 3 belegt\s*·\s*2 frei/u);
     expect(content).toContain('1 von 2 belegt');
+    expect(fixture.componentInstance.canCheckout()).toBe(false);
+    (fixture.nativeElement as HTMLElement)
+      .querySelectorAll<HTMLButtonElement>('[role="checkbox"]')
+      .forEach((checkbox) => checkbox.click());
     const closed = vi.fn();
     fixture.componentInstance.closed.subscribe(closed);
     await fixture.componentInstance.checkout();
 
-    expect(billing.confirmChange).toHaveBeenCalledExactlyOnceWith('server-quote');
+    expect(billing.confirmChange).toHaveBeenCalledExactlyOnceWith('server-quote', {
+      termsAccepted: true,
+      immediateStart: true,
+      legalVersion: '2026-12-12',
+    });
     expect(billing.open).not.toHaveBeenCalled();
     expect(closed).toHaveBeenCalledOnce();
   });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -8,6 +9,12 @@ import { JSDOM } from 'jsdom';
 import { inspectDemoCapture } from './landing-demo-capture-audit.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
+test('Vertragsbestätigung entspricht den veröffentlichten Rechtstexten', () => {
+  execFileSync(process.execPath, ['scripts/generate-contract-documents.mjs', '--check'], {
+    cwd: repositoryRoot,
+  });
+});
+
 const landingDirectory = path.join(repositoryRoot, 'landing');
 const landingPath = path.join(landingDirectory, 'index.html');
 const landingScriptPath = path.join(landingDirectory, 'landing.js');
@@ -23,6 +30,14 @@ const landingScript =
   '\n' +
   (await readFile(path.join(landingDirectory, 'beta-application.js'), 'utf8'));
 const analyticsScript = await readFile(analyticsScriptPath, 'utf8');
+function savedChoice(value, chosenAt = Date.now()) {
+  return JSON.stringify({
+    value,
+    version: '2026-12-12',
+    chosenAt,
+    expires: chosenAt + 180 * 24 * 60 * 60 * 1000,
+  });
+}
 const normalizedHtml = html.replace(/\s+/gu, ' ');
 const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
 const css = extractElement(html, 'style');
@@ -43,10 +58,7 @@ async function submitBetaApplication(responseBody, responseStatus = 200, analyti
   };
   if (analyticsChoice !== null) {
     if (analyticsChoice !== 'unset') {
-      dom.window.localStorage.setItem(
-        'flipbase_analytics_consent',
-        JSON.stringify({ value: analyticsChoice, expires: Date.now() + 1000 }),
-      );
+      dom.window.localStorage.setItem('flipbase_analytics_consent', savedChoice(analyticsChoice));
     }
     dom.window.eval(analyticsScript);
   }
@@ -988,7 +1000,14 @@ test('provides a public cancellation link, legal links and consent settings in t
   const footer = dom.window.document.querySelector('footer');
   assert.deepEqual(
     [...footer.querySelectorAll('a')].map((link) => link.getAttribute('href')),
-    ['https://app.flipbase.de/kuendigen', '/impressum', '/datenschutz'],
+    [
+      'https://app.flipbase.de/kuendigen',
+      'https://app.flipbase.de/widerrufen',
+      '/impressum',
+      '/datenschutz',
+      '/agb/',
+      '/widerrufsbelehrung/',
+    ],
   );
   assert.match(
     footer.querySelector('a[href="https://app.flipbase.de/kuendigen"]').textContent,
@@ -998,6 +1017,44 @@ test('provides a public cancellation link, legal links and consent settings in t
   assert.match(footer.textContent, /© 2026 Flipbase/u);
   assert.doesNotMatch(footer.textContent, /Beta aktiv|Deal-Sniper|Roadmap/u);
   dom.window.close();
+});
+
+test('keeps legal documents and contract actions reachable without login or analytics consent', async () => {
+  const paths = ['agb', 'datenschutz', 'impressum', 'widerrufsbelehrung'];
+  const actions = ['https://app.flipbase.de/kuendigen', 'https://app.flipbase.de/widerrufen'];
+  const home = new JSDOM(html);
+  for (const url of actions) {
+    assert.ok(home.window.document.querySelector('#analytics-consent a[href="' + url + '"]'));
+  }
+  home.window.close();
+  for (const dir of paths) {
+    const page = new JSDOM(await readFile(path.join(landingDirectory, dir, 'index.html'), 'utf8'));
+    const { document } = page.window;
+    assert.equal(document.querySelector('script'), null);
+    for (const url of [...actions, ...paths.map((p) => '/' + p + '/'), '/#analyse-einstellungen']) {
+      assert.ok(document.querySelector('footer a[href="' + url + '"]'), dir + ' missing ' + url);
+    }
+    const content = document.querySelector('main').textContent.replace(/\s+/gu, ' ');
+    assert.match(content, /kontakt@flipbase\.de/u);
+    if (dir === 'agb') {
+      assert.match(content, /Proxy-IP/u);
+      assert.match(content, /dauerhaft sperrt/u);
+      assert.match(content, /Separat gekaufte Credits/u);
+      assert.doesNotMatch(content, /100 KI-Credits/u);
+    }
+    if (dir === 'widerrufsbelehrung') {
+      assert.match(content, /14 Tage ab dem Tag des Vertragsschlusses/u);
+      assert.match(content, /Wertersatz/u);
+      assert.ok(document.querySelector('a[download][href="./musterformular.txt"]'));
+    }
+    page.window.close();
+  }
+  const form = await readFile(
+    path.join(landingDirectory, 'widerrufsbelehrung', 'musterformular.txt'),
+    'utf8',
+  );
+  assert.match(form, /kontakt@flipbase\.de/u);
+  assert.match(form, /Unterschrift/u);
 });
 
 test('does not ask for consent or load Google without a GA4 measurement ID', () => {
@@ -1049,7 +1106,9 @@ test('loads Google Analytics only after an explicit choice and supports withdraw
   assert.equal(document.getElementById('analytics-panel-details').hidden, false);
   const analyticsOptional = document.getElementById('analytics-optional');
   assert.equal(analyticsOptional.checked, false);
+  assert.equal(document.getElementById('analytics-save').disabled, true);
   analyticsOptional.click();
+  assert.equal(document.getElementById('analytics-save').disabled, false);
   assert.equal(analyticsOptional.checked, true);
   document.getElementById('analytics-save').click();
   assert.equal(banner.hidden, true);
@@ -1306,16 +1365,47 @@ test('sends one anonymous lead event only for a new beta application with consen
   }
 });
 
+test('opens cookie settings directly without tracking the visit and rejects outdated consent', () => {
+  const key = 'flipbase_analytics_consent';
+  const dom = new JSDOM(html, {
+    runScripts: 'outside-only',
+    url: 'https://flipbase.de/#analyse-einstellungen',
+  });
+  const { document, localStorage } = dom.window;
+  localStorage.setItem(key, savedChoice('accepted'));
+  dom.window.eval(analyticsScript);
+  assert.equal(document.getElementById('google-analytics-script'), null);
+  assert.equal(document.getElementById('analytics-panel-details').hidden, false);
+  assert.equal(document.getElementById('analytics-optional').checked, true);
+  assert.equal(document.getElementById('analytics-save').disabled, true);
+  document.getElementById('analytics-optional').click();
+  document.getElementById('analytics-save').click();
+  const choice = JSON.parse(localStorage.getItem(key));
+  assert.equal(choice.value, 'rejected');
+  assert.equal(choice.version, '2026-12-12');
+  assert.equal(choice.expires - choice.chosenAt, 180 * 24 * 60 * 60 * 1000);
+  assert.equal(document.getElementById('google-analytics-script'), null);
+  assert.equal(dom.window.location.hash, '');
+  dom.window.close();
+
+  const old = new JSDOM(html, { runScripts: 'outside-only', url: 'https://flipbase.de/' });
+  old.window.localStorage.setItem(
+    key,
+    JSON.stringify({ value: 'accepted', expires: Date.now() + 1000 }),
+  );
+  old.window.eval(analyticsScript);
+  assert.equal(old.window.document.getElementById('google-analytics-script'), null);
+  assert.equal(old.window.document.getElementById('analytics-consent').hidden, false);
+  old.window.close();
+});
+
 test('restores a valid analytics choice and expires it after 180 days', () => {
   for (const [choice, expectedTag] of [
     ['accepted', true],
     ['rejected', false],
   ]) {
     const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://flipbase.de/' });
-    dom.window.localStorage.setItem(
-      'flipbase_analytics_consent',
-      JSON.stringify({ value: choice, expires: Date.now() + 1000 }),
-    );
+    dom.window.localStorage.setItem('flipbase_analytics_consent', savedChoice(choice));
     dom.window.eval(analyticsScript);
     assert.equal(
       Boolean(dom.window.document.getElementById('google-analytics-script')),
@@ -1328,7 +1418,7 @@ test('restores a valid analytics choice and expires it after 180 days', () => {
   const expired = new JSDOM(html, { runScripts: 'outside-only', url: 'https://flipbase.de/' });
   expired.window.localStorage.setItem(
     'flipbase_analytics_consent',
-    JSON.stringify({ value: 'accepted', expires: Date.now() - 1000 }),
+    savedChoice('accepted', Date.now() - 181 * 24 * 60 * 60 * 1000),
   );
   expired.window.eval(analyticsScript);
   assert.equal(expired.window.document.getElementById('google-analytics-script'), null);
@@ -1635,6 +1725,9 @@ test('pricing shows the four current packages and separates expiring subscriptio
   assert.match(pricing.textContent, /Abo-Credits verfallen am Ende des Abrechnungszeitraums/u);
   assert.match(pricing.textContent, /Separat\s+gekaufte Credits verfallen nicht/u);
   assert.match(pricing.textContent, /Die Beta mit lokaler Verbindung ist kostenlos/u);
+  assert.match(pricing.textContent, /dauerhaften\s+Kontosperre/u);
+  assert.match(pricing.textContent, /Ende des laufenden\s+Abrechnungsmonats/u);
+  assert.ok(pricing.querySelector('a[href="/widerrufsbelehrung/"]'));
   dom.window.close();
 });
 

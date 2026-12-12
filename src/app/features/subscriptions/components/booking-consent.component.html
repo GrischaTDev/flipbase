@@ -1,0 +1,15 @@
+<app-booking-legal-links />
+<app-custom-checkbox
+  presentation="row"
+  label="Ich akzeptiere die Allgemeinen Geschäftsbedingungen von Flipbase."
+  [(checked)]="agreement().termsAccepted"
+  [disabled]="disabled()"
+/>
+@if (agreement().immediateStart()) {
+  <app-custom-checkbox
+    presentation="row"
+    label="Ich verlange ausdrücklich und stimme zu, dass Flipbase vor Ablauf der Widerrufsfrist mit der gebuchten Dienstleistung beginnt. Bei einem Widerruf kann ich für die bis dahin erbrachte Leistung anteilig Wertersatz schulden. Mir ist bekannt, dass mein Widerrufsrecht bei vollständiger Vertragserfüllung durch Flipbase vorzeitig erlischt."
+    [(checked)]="agreement().startRequested"
+    [disabled]="disabled()"
+  />
+}

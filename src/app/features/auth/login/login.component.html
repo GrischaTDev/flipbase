@@ -136,5 +136,51 @@
         </app-button>
       </form>
     }
+    <nav
+      [attr.aria-label]="'AUTH.LEGAL' | translate"
+      class="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-fb-border pt-4 text-xs text-fb-text-secondary"
+    >
+      <app-button variant="secondary" size="slim" link="/kuendigen">{{
+        'AUTH.CANCEL_CONTRACT' | translate
+      }}</app-button>
+      <app-button variant="secondary" size="slim" link="/widerrufen">{{
+        'AUTH.WITHDRAW_CONTRACT' | translate
+      }}</app-button>
+      <a
+        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
+        href="https://flipbase.de/agb/"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ 'AUTH.TERMS_LINK' | translate }}</a
+      >
+      <a
+        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
+        href="https://flipbase.de/widerrufsbelehrung/"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ 'AUTH.WITHDRAWAL_POLICY' | translate }}</a
+      >
+      <a
+        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
+        href="https://flipbase.de/datenschutz/"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ 'AUTH.PRIVACY_LINK' | translate }}</a
+      >
+      <a
+        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
+        href="https://flipbase.de/impressum/"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ 'AUTH.IMPRINT' | translate }}</a
+      >
+      <a
+        class="py-1 underline underline-offset-2 hover:text-fb-text-primary"
+        href="https://flipbase.de/#analyse-einstellungen"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ 'AUTH.COOKIES' | translate }}</a
+      >
+    </nav>
   </div>
 </div>

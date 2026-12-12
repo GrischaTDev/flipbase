@@ -13,6 +13,7 @@ import {
   type Booking,
 } from './stripe-subscription.ts';
 import type Stripe from 'npm:stripe@23.2.0';
+import { ContractConsentError } from './contract-confirmation.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error('Erwartet ' + expected + ', erhalten ' + actual);
@@ -308,7 +309,7 @@ Deno.test(
 );
 
 Deno.test(
-  'Stripe-Checkout ersetzt offene Altpreise und verwendet 9,99 Euro je gewähltem Platz',
+  'Stripe-Checkout ersetzt alte Sitzungen und enthält Gesamtpreis und Rechtstexte',
   async () => {
     const setting = 'STRIPE_CLOUD_PORTAL_CONFIGURATION';
     const previous = Deno.env.get(setting);
@@ -328,18 +329,27 @@ Deno.test(
         id: 'cs_test',
         status: 'open',
         url: 'https://checkout.stripe.com/c/test',
-        metadata: { seat_unit_amount: '999' },
+        metadata: {
+          seat_unit_amount: '999',
+          legal_version: '2026-12-12',
+          plan_key: 'beta',
+          addon_seats: '2',
+          attempt: 'new-attempt',
+          flipbase_account: row.account_id,
+        },
+        custom_text: undefined as Stripe.Checkout.SessionCreateParams.CustomText | undefined,
       };
       const legacy = { id: 'cs_legacy', status: 'open', url: 'https://checkout.stripe.com/c/old' };
       let created = 0;
       let expired = 0;
+      let verified = 0;
       const db = {
         rpc: async (name: string, args: { p_actor: string; p_seats: number }) => {
           equal(name, 'account_beta_checkout_claim');
           equal(args.p_actor, row.account_id);
           equal(args.p_seats, 3);
           if (row.subscription_status === 'available') {
-            row.checkout_attempt = 'new-attempt';
+            row.checkout_attempt = created ? 'changed-attempt' : 'new-attempt';
             row.checkout_session_id = null;
             row.subscription_status = 'checkout_pending';
           }
@@ -382,7 +392,7 @@ Deno.test(
             list: async () => ({ data: [] }),
             retrieve: async (id: string) => (id === legacy.id ? legacy : session),
             expire: async (id: string) => {
-              equal(id, legacy.id);
+              equal(id, expired ? session.id : legacy.id);
               expired++;
               return { ...legacy, status: 'expired' };
             },
@@ -398,17 +408,38 @@ Deno.test(
               equal(params.line_items?.[0].price, 'base');
               equal(params.line_items?.[0].quantity, 3);
               equal(params.metadata?.seat_unit_amount, session.metadata.seat_unit_amount);
-              equal(options.idempotencyKey, 'flipbase-account-checkout-new-attempt');
+              equal(params.metadata?.legal_version, session.metadata.legal_version);
+              equal(
+                params.subscription_data?.metadata?.legal_version,
+                session.metadata.legal_version,
+              );
+              const submit = params.custom_text?.submit;
+              const notice = submit ? submit.message : '';
+              for (const url of [
+                'https://flipbase.de/agb/',
+                'https://flipbase.de/widerrufsbelehrung/',
+                'https://flipbase.de/datenschutz/',
+                'https://flipbase.de/impressum/',
+                'https://app.example.test/widerrufen',
+                'https://app.example.test/kuendigen',
+              ]) {
+                equal(notice.includes(`(${url})`), true);
+              }
+              session.custom_text = params.custom_text;
+              equal(notice.includes('29,97 € pro Monat'), true);
+              equal(options.idempotencyKey, 'flipbase-account-checkout-' + row.checkout_attempt);
               equal(
                 params.success_url,
                 'https://app.example.test/settings/subscription?checkout=success',
               );
-              return session;
+              return created === 1
+                ? session
+                : { ...session, id: 'cs_changed', url: session.url + '-changed' };
             },
           },
         },
       } as unknown as Stripe;
-      const start = () =>
+      const start = (changed = false) =>
         accountCheckout(
           stripe,
           db,
@@ -416,11 +447,24 @@ Deno.test(
           3,
           { base: 'base', legacyExtra: '' },
           'https://app.example.test',
+          async (reference, terms, mode) => {
+            equal(reference, 'subscription:' + row.checkout_attempt);
+            equal(terms.includes('29,97 € pro Monat'), true);
+            if (mode === 'verify') {
+              verified++;
+              if (changed) throw new ContractConsentError('E-Mail-Adresse geändert');
+            }
+          },
         );
       equal(await start(), session.url);
       equal(await start(), session.url);
       equal(created, 1);
       equal(expired, 1);
+      equal(verified, 1);
+      equal(await start(true), session.url + '-changed');
+      equal(created, 2);
+      equal(expired, 2);
+      equal(verified, 2);
     } finally {
       if (previous === undefined) Deno.env.delete(setting);
       else Deno.env.set(setting, previous);

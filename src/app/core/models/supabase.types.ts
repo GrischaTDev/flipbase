@@ -723,6 +723,48 @@ export type Database = {
           },
         ]
       }
+      billing_contract_confirmations: {
+        Row: {
+          accepted_at: string
+          account_id: string
+          confirmed_at: string | null
+          contract_text: string
+          email: string
+          id: number
+          immediate_start: boolean
+          legal_version: string
+          next_mail_attempt_at: string
+          reference: string
+          sent_at: string | null
+        }
+        Insert: {
+          accepted_at?: string
+          account_id: string
+          confirmed_at?: string | null
+          contract_text: string
+          email: string
+          id?: never
+          immediate_start: boolean
+          legal_version: string
+          next_mail_attempt_at?: string
+          reference: string
+          sent_at?: string | null
+        }
+        Update: {
+          accepted_at?: string
+          account_id?: string
+          confirmed_at?: string | null
+          contract_text?: string
+          email?: string
+          id?: never
+          immediate_start?: boolean
+          legal_version?: string
+          next_mail_attempt_at?: string
+          reference?: string
+          sent_at?: string | null
+        }
+        Relationships: []
+      }
       brands: {
         Row: {
           created_at: string
@@ -9855,6 +9897,7 @@ export type Database = {
         Row: {
           contract_details: string
           email: string
+          full_name: string | null
           id: number
           kind: string
           next_mail_attempt_at: string
@@ -9868,6 +9911,7 @@ export type Database = {
         Insert: {
           contract_details?: string
           email: string
+          full_name?: string | null
           id?: never
           kind: string
           next_mail_attempt_at?: string
@@ -9881,6 +9925,7 @@ export type Database = {
         Update: {
           contract_details?: string
           email?: string
+          full_name?: string | null
           id?: never
           kind?: string
           next_mail_attempt_at?: string
@@ -9890,6 +9935,42 @@ export type Database = {
           received_at?: string
           request_id?: string
           requested_end?: string | null
+        }
+        Relationships: []
+      }
+      subscription_withdrawals: {
+        Row: {
+          contract_details: string
+          email: string
+          full_name: string
+          id: number
+          next_mail_attempt_at: string
+          operator_notified_at: string | null
+          receipt_sent_at: string | null
+          received_at: string
+          request_id: string
+        }
+        Insert: {
+          contract_details?: string
+          email: string
+          full_name: string
+          id?: never
+          next_mail_attempt_at?: string
+          operator_notified_at?: string | null
+          receipt_sent_at?: string | null
+          received_at?: string
+          request_id: string
+        }
+        Update: {
+          contract_details?: string
+          email?: string
+          full_name?: string
+          id?: never
+          next_mail_attempt_at?: string
+          operator_notified_at?: string | null
+          receipt_sent_at?: string | null
+          received_at?: string
+          request_id?: string
         }
         Relationships: []
       }

@@ -1,6 +1,7 @@
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { checkout, reconcile, type Booking } from './stripe-subscription.ts';
+import { ContractConsentError } from './contract-confirmation.ts';
 
 function equal(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected))
@@ -78,6 +79,8 @@ function fixture() {
     },
   } as unknown as SupabaseClient;
   const refunds: string[] = [];
+  let session: Stripe.Checkout.SessionCreateParams | null = null;
+  const expired: string[] = [];
   const stripe = {
     prices: {
       retrieve: async () => ({
@@ -91,7 +94,20 @@ function fixture() {
     checkout: {
       sessions: {
         list: async () => ({ data: [] }),
-        create: async () => ({ id: 'new_session', url: 'https://checkout.stripe.test/session' }),
+        create: async (params: Stripe.Checkout.SessionCreateParams) => {
+          session = params;
+          return { id: 'new_session', url: 'https://checkout.stripe.test/session' };
+        },
+        retrieve: async (id: string) => ({
+          ...session,
+          id,
+          status: 'open',
+          url: 'https://checkout.stripe.test/open',
+        }),
+        expire: async (id: string) => {
+          expired.push(id);
+          return { status: 'expired' };
+        },
       },
     },
     subscriptions: { retrieve: async () => structuredClone(sub) },
@@ -109,7 +125,20 @@ function fixture() {
     row,
     sub,
     refunds,
-    rebook: () => checkout(stripe, db, structuredClone(row), 'https://app.example.test', 'price'),
+    expired,
+    rebook: (changedOwner = false) =>
+      checkout(
+        stripe,
+        db,
+        structuredClone(row),
+        'https://app.example.test',
+        'price',
+        async (reference, terms, mode) => {
+          equal(reference, 'subscription:' + row.checkout_attempt);
+          equal(terms.includes('9,99 € pro Monat'), true);
+          if (mode === 'verify' && changedOwner) throw new ContractConsentError('Inhaber geändert');
+        },
+      ),
     run: (snapshot = structuredClone(row)) => reconcile(stripe, db, snapshot, sub.id, 'price'),
   };
 }
@@ -123,6 +152,21 @@ Deno.test('Bezahlter Pilot bleibt ohne Abfrage der Testlaufzeit aktiv', async ()
   equal(f.row.first_paid_at, '2026-12-01T00:00:00.000Z');
   equal(f.refunds.length, 0);
 });
+
+Deno.test(
+  'Inhaberwechsel verwirft den offenen Pilot-Checkout und reserviert einen neuen Nachweis',
+  async () => {
+    const f = fixture();
+    f.row.subscription_status = 'canceled';
+    await f.rebook();
+    const attempt = f.row.checkout_attempt;
+    equal(await f.rebook(), 'https://checkout.stripe.test/open');
+    equal(f.expired, []);
+    equal(await f.rebook(true), 'https://checkout.stripe.test/session');
+    equal(f.expired, ['new_session']);
+    equal(f.row.checkout_attempt === attempt, false);
+  },
+);
 
 Deno.test('Eine neue Pilotkasse erhält die Zahlungshistorie des alten Vertrags', async () => {
   const f = fixture();

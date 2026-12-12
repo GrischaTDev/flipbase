@@ -3,6 +3,7 @@ create table public.subscription_cancellations (
   id bigint generated always as identity primary key,
   request_id uuid not null unique,
   email text not null check (char_length(email) between 3 and 254),
+  full_name text check (char_length(full_name) between 1 and 200),
   kind text not null check (kind in ('ordinary', 'extraordinary')),
   contract_details text not null default '' check (char_length(contract_details) <= 300),
   reason text not null default '' check (char_length(reason) <= 500),

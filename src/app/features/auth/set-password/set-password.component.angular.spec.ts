@@ -219,12 +219,31 @@ describe('SetPasswordComponent', () => {
   });
 
   it('verlangt für eine normale Sitzung das bisherige Passwort und nutzt die erneute Prüfung', async () => {
-    const { component, updateUser, changePassword } = createComponent({ method: 'password' });
+    const {
+      fixture,
+      component,
+      updateUser,
+      changePassword,
+      activatePendingBetaAccess,
+      fakeRouter,
+    } = createComponent({ method: 'password' });
     await component.ngOnInit();
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('#set-password-accept-terms'),
+    ).toBeNull();
+    expect(component.form.controls.acceptTerms.value).toBe(false);
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-beta-registration-progress')).toBeNull();
+    expect(element.querySelector('h1')?.textContent?.trim()).toBe('Neues Passwort festlegen');
+    expect(element.querySelector('#set-password-input')?.getAttribute('placeholder')).toBe(
+      'Mindestens 10 Zeichen',
+    );
+    component.form.patchValue({ password: 'Test1234!', confirmPassword: 'Test1234!' });
+    expect(component.isPasswordMatch).toBe(false);
     component.form.patchValue({
       password: 'NewPassword123!',
       confirmPassword: 'NewPassword123!',
-      acceptTerms: true,
     });
     await component.onSubmit();
     expect(changePassword).not.toHaveBeenCalled();
@@ -232,6 +251,8 @@ describe('SetPasswordComponent', () => {
     component.form.controls.currentPassword.setValue('OldPassword123!');
     await component.onSubmit();
     expect(changePassword).toHaveBeenCalledWith('OldPassword123!', 'NewPassword123!');
+    expect(activatePendingBetaAccess).not.toHaveBeenCalled();
+    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/dashboard']);
     expect(updateUser).not.toHaveBeenCalled();
   });
 
@@ -248,6 +269,14 @@ describe('SetPasswordComponent', () => {
       await component.onSubmit();
       expect(component.isPasswordChange()).toBe(false);
       expect(updateUser).toHaveBeenCalledOnce();
+      expect(updateUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            beta_terms_version: '2026-12-12',
+            beta_terms_accepted_at: expect.any(String),
+          }),
+        }),
+      );
       expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
       expect(signInWithPassword).toHaveBeenCalledWith({
         email: 'test@example.de',
@@ -280,6 +309,7 @@ describe('SetPasswordComponent', () => {
     });
     await component.onSubmit();
     expect(updateUser).toHaveBeenCalledOnce();
+    expect(updateUser).toHaveBeenCalledWith({ password: 'NewPassword123!' });
     expect(activatePendingBetaAccess).not.toHaveBeenCalled();
     expect(fakeRouter.navigate).toHaveBeenCalledWith(['/dashboard']);
   });
@@ -354,7 +384,11 @@ describe('SetPasswordComponent', () => {
 
     expect(updateUser).toHaveBeenCalledWith({
       password: 'SicheresPasswort123!',
-      data: { beta_registration_completed: true },
+      data: {
+        beta_registration_completed: true,
+        beta_terms_version: '2026-12-12',
+        beta_terms_accepted_at: expect.any(String),
+      },
     });
     expect(activatePendingBetaAccess).toHaveBeenCalledOnce();
     expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/workspace'], {

@@ -71,7 +71,14 @@ test('beendet und verlängert eine Beta bei offenem Browser und erhält die Anme
     ).error,
   ).toBeNull();
   const registered = await createAnonClient().functions.invoke('beta-register', {
-    body: { action: 'complete', token, password, acceptedTerms: true, requestId: randomUUID() },
+    body: {
+      action: 'complete',
+      token,
+      password,
+      acceptedTerms: true,
+      legalVersion: '2026-12-12',
+      requestId: randomUUID(),
+    },
   });
   const registrationFailure = registered.error ? await registered.error.context.json() : null;
   expect(registrationFailure).toBeNull();

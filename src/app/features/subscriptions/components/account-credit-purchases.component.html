@@ -157,6 +157,11 @@
         </label>
       }
     </fieldset>
+    <p class="my-3 text-sm text-fb-text-secondary">
+      Du kaufst die Credits einmalig. Der Endpreis enthält die gegebenenfalls anfallende
+      Umsatzsteuer. Es entsteht kein Abo. Gekaufte Credits verfallen nicht.
+    </p>
+    <app-booking-consent [agreement]="agreement" [disabled]="pending()" />
     <div modal-footer class="flex min-h-12 w-full items-center gap-2">
       <span class="grow text-xs text-fb-text-secondary" role="status">{{ checkoutError() }}</span>
       <app-button class="shrink-0" [disabled]="pending()" (clicked)="close()">Abbrechen</app-button>

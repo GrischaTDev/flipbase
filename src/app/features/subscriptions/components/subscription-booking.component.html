@@ -68,7 +68,18 @@
             <dt>Neuer Paketpreis pro Monat</dt>
             <dd class="shrink-0 tabular-nums">{{ money(change.nextAmountCents) }}</dd>
           </div>
+          @if (change.addonSeats > 0 && change.nextTotalCents !== undefined) {
+            <div class="flex justify-between gap-3 font-semibold">
+              <dt>Monatlich zusammen mit dem Tarif abgerechnet</dt>
+              <dd class="shrink-0 tabular-nums">{{ money(change.nextTotalCents) }}</dd>
+            </div>
+          }
         </dl>
+        @if (change.addonSeats > 0) {
+          <p class="text-xs text-fb-text-secondary">
+            Separat abgerechnete Cloud-Konten laufen zu ihren eigenen Zahlungsterminen weiter.
+          </p>
+        }
         @if (change.lines.length > 2) {
           <details class="border-t border-fb-border pt-3">
             <summary>Abrechnungspositionen</summary>
@@ -159,7 +170,7 @@
       </dl>
       <div aria-live="polite" aria-atomic="true" class="flex justify-between gap-3">
         <div>
-          <strong>Monatlich gesamt</strong>
+          <strong>Heute und danach monatlich</strong>
           @if (total() !== null) {
             <small class="block text-fb-text-secondary"
               >{{ extras()! + plan().seats }}
@@ -174,11 +185,27 @@
         erhalten.
       </p>
     }
+    @if (!changing() || quote()) {
+      <app-subscription-terms />
+      <app-booking-consent [agreement]="agreement" [disabled]="billing.pending()" />
+    }
   </div>
   <div modal-footer class="flex w-full flex-wrap items-center justify-end gap-3">
-    <span role="status" class="w-full text-xs text-fb-text-secondary">{{ availability() }}</span>
+    <span
+      role="status"
+      class="max-h-12 min-h-8 w-full overflow-y-auto text-xs text-fb-text-secondary"
+      >{{ availability() }}</span
+    >
     @if (billing.state.error()) {
       <app-button size="slim" (clicked)="billing.state.reload()">Erneut laden</app-button>
+    }
+    @if (quote(); as change) {
+      <p class="w-full border-t border-fb-border pt-2 text-[13px] leading-5">
+        <strong>{{ plan().name }} · heute {{ money(change.amountDueCents) }}</strong>
+        und ab {{ change.periodEnd | date: 'dd.MM.yyyy' }} monatlich
+        {{ money(change.nextTotalCents ?? change.nextAmountCents) }} über das hinterlegte
+        Zahlungsmittel deines Abos. Unbefristet, zum Ende des Abrechnungsmonats kündbar.
+      </p>
     }
     @if (changing()) {
       <app-button
