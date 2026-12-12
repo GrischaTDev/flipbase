@@ -866,9 +866,10 @@ test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Brei
   await page.reload();
   await expect(cards).toHaveCount(items.length);
   await page.setViewportSize({ width: 2560, height: 1000 });
-  await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
-  await page.getByRole('button', { name: 'Volle Breite', exact: true }).click();
-  await page.keyboard.press('Escape');
+  // Mit Touch fehlt die Layoutwahl im Menü; eine gespeicherte Breite gilt weiter.
+  await page.evaluate(() => localStorage.setItem('flipbase_page_width', 'full'));
+  await page.reload();
+  await expect(cards).toHaveCount(items.length);
   expect((await checkGrid()).columns).toBeGreaterThan(normal.columns);
 
   await page.setViewportSize({ width: 390, height: 1000 });
@@ -1236,20 +1237,29 @@ for (const width of [320, 390, 834, 1440]) {
         await page.setViewportSize({ width: 2560, height: 1000 });
         const normalColumns = await columns();
         const normalCardWidth = (await cards.first().boundingBox())!.width;
-        const menu = page.getByRole('button', { name: 'Benutzermenü öffnen' });
-        await menu.click();
-        await page.getByRole('button', { name: 'Volle Breite', exact: true }).click();
+        // Mit Touch fehlt die Layoutwahl im Menü; eine gespeicherte Breite gilt weiter.
+        const applyStoredLayout = async (pageWidth: 'medium' | 'full', widescreen: boolean) => {
+          await page.evaluate(
+            ([storedWidth, storedWidescreen]) => {
+              localStorage.setItem('flipbase_page_width', storedWidth);
+              localStorage.setItem('flipbase_widescreen', storedWidescreen);
+            },
+            [pageWidth, String(widescreen)] as const,
+          );
+          await page.reload();
+          await expect(cards.first()).toBeVisible();
+        };
+        await applyStoredLayout('full', false);
         await expect.poll(columns).toBeGreaterThan(normalColumns);
         expect((await cards.first().boundingBox())!.width).toBeLessThanOrEqual(
           normalCardWidth + 32,
         );
-        await page.getByRole('button', { name: 'Widescreen-Modus', exact: true }).click();
+        await applyStoredLayout('full', true);
         await expect.poll(columns).toBeGreaterThan(normalColumns);
         expect((await cards.first().boundingBox())!.width).toBeLessThanOrEqual(
           normalCardWidth + 32,
         );
-        await page.getByRole('button', { name: 'Normal', exact: true }).click();
-        await page.keyboard.press('Escape');
+        await applyStoredLayout('medium', false);
         await page.setViewportSize({ width, height: 1000 });
       }
       await listView.click();
