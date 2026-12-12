@@ -73,6 +73,10 @@ begin
   if p_action='reconcile' then
     -- Verlassene Einrichtungen erst nach Schonfrist und verifiziertem Bestandsimport freigeben.
     -- Ohne bekannte Bestellkennung bleibt die Zahlung ungeklärt und dauerhaft gesperrt.
+    -- Auch nach einem abgebrochenen Kauf bleibt die importierte IP beim Besteller.
+    update public.marketplace_cloud_ips ip set slot_owner_id=p.requested_by
+      from public.marketplace_cloud_ip_purchases p
+      where p.state='ordered' and p.provider_order_id=ip.order_reference and ip.slot_owner_id is null;
     update public.marketplace_cloud_ip_purchases purchase set state='completed',updated_at=clock_timestamp()
       where purchase.state='ordered' and purchase.created_at<clock_timestamp()-interval '2 minutes'
       and exists(select 1 from public.marketplace_cloud_ips ip where ip.order_reference=purchase.provider_order_id
@@ -112,8 +116,19 @@ begin
   end if;
   if public.marketplace_cloud_actor_limit_reached(p_workspace_id,p_user_id) then return jsonb_build_object('status','limit_reached'); end if;
   if exists(select 1 from public.marketplace_cloud_ip_purchases where state in ('submitting','ordered')) then return jsonb_build_object('status','purchase_pending'); end if;
-  if exists(select 1 from public.marketplace_cloud_ips ip where ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
+  if exists(select 1 from public.marketplace_cloud_ips ip where (ip.slot_owner_id is null or ip.slot_owner_id=p_user_id)
+    and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
     and not exists(select 1 from public.marketplace_cloud_setups setup where setup.cloud_ip_id=ip.id and setup.state<>'cancelled')) then return jsonb_build_object('status','available'); end if;
+  -- Auch gesperrte und deaktivierte IPs kosten bis zum Mietende Geld.
+  -- Auf dem bestehenden Kauf-Lock prüfen, bevor eine neue Zahlung erlaubt wird.
+  if exists(
+    select 1 from public.cloud_beta_subscriptions b
+    where ((b.account_id=p_user_id and public.account_beta_has_access(b)
+            and public.account_beta_owns_workspace(p_user_id,p_workspace_id))
+      or (b.account_id is null and b.workspace_id=p_workspace_id and public.cloud_beta_is_paid(p_workspace_id)))
+      and (select count(*) from public.marketplace_cloud_ips ip
+           where ip.slot_owner_id=p_user_id and ip.expires_at>clock_timestamp()) >= b.seats
+  ) then return jsonb_build_object('status','limit_reached'); end if;
   if p_action='inspect' then return jsonb_build_object('status','missing'); end if;
   if p_attempt_id is null or p_price_cents is null or p_price_cents<0 then raise exception 'Ungültige Kaufabsicht' using errcode='22023'; end if;
   insert into public.marketplace_cloud_ip_purchases(workspace_id,requested_by,request_id,connection_id,display_name,attempt_id,price_cents)

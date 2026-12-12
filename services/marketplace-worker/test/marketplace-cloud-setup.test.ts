@@ -293,7 +293,7 @@ function fixture(
         events.push('prepare');
       },
       cleanupCloudSetup: async () => {
-        events.push('archive');
+        events.push('purge');
         if (uncertainStop) throw new Error('stop uncertain');
       },
     },
@@ -534,7 +534,7 @@ test('completion verifies identity, finalizes, stops browser and only then commi
   await fixtureState.service.complete(scope, setupId);
   assert.equal(fixtureState.events.filter((event) => event === 'complete').length, 1);
   await fixtureState.service.cancel(scope, setupId);
-  assert.equal(fixtureState.events.includes('archive'), false);
+  assert.equal(fixtureState.events.includes('purge'), false);
 });
 test('uncertain stop retains finalization and never releases IP', async () => {
   const fixtureState = fixture(true);
@@ -561,7 +561,7 @@ test('no capacity never starts a browser and cancellation stops before freeing I
   );
   assert.deepEqual(fixtureState.events, []);
   assert.equal((await fixtureState.service.cancel(scope, setupId)).state, 'cancelled');
-  assert.deepEqual(fixtureState.events, ['stop-browser', 'recover', 'archive', 'cleanup']);
+  assert.deepEqual(fixtureState.events, ['stop-browser', 'recover', 'purge', 'cleanup']);
 });
 
 test('expired interrupted setup cannot free an IP after uncertain physical stop', async () => {
@@ -596,5 +596,5 @@ test('recovery keeps a completed cloud IP and releases only a confirmed local ac
   assert.deepEqual(fixtureState.events, []);
   row.marketplace_connections.execution_mode = 'local';
   await fixtureState.service.recover();
-  assert.deepEqual(fixtureState.events, ['recover', 'release', 'recover', 'archive', 'cleanup']);
+  assert.deepEqual(fixtureState.events, ['recover', 'release', 'recover', 'purge', 'cleanup']);
 });
