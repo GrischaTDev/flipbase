@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Stripe-Rabattcodes für die Partnerverwaltung geprüft
+
+Die Stripe-Dokumentation zu [Rabatten](https://docs.stripe.com/api/coupons/create), [Aktionscodes](https://docs.stripe.com/api/promotion_codes/create) und [Checkout](https://docs.stripe.com/payments/checkout/discounts?ui=full-page) wurde mit dem Abo-Kauf in Flipbase abgeglichen. Der Checkout bietet bisher keine Codeeingabe an. Für eine Partnerverwaltung lassen sich Codes über Stripe anlegen und deaktivieren. Die Zuordnung zum ersten bezahlten Tarifabschluss und die Partnervergütung gehören in Flipbase. Reine Analyse ohne Änderungen an der Anwendung oder am Stripe-Konto.
+
 ## 2026-12-13 - Juna - Empfehlungen und mobile Kundendetails im Entwurf
 
 Im [Entwurf der Kundenverwaltung](design/customer-panel-mockup.html) lassen sich Rabattcodes und Werbepartner suchen. Die Auswertung trennt bestätigte, abgerechnete und erstattete Erstkäufe und exportiert Summen ohne Kundendaten. Auf kleinen Bildschirmen öffnen sich Details auf einer eigenen Seite. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben die einmalige Zuordnung zum Partner.
