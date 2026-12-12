@@ -91,6 +91,64 @@ select is(public.marketplace_cloud_ip_purchase('claim',:'winter',gen_random_uuid
 reset role;
 select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),3::bigint,'Genau drei Bestellungen für drei tatsächlich eingerichtete Konten');
 
+-- Platz zwei wird nach bestätigter Profilbereinigung mehrfach neu belegt.
+-- Das Löschen der Verbindung entfernt auch das Setup, darf aber nie die IP freigeben.
+create function pg_temp.release_second_slot()
+returns void language plpgsql as $$
+declare old_connection uuid;
+begin
+  update public.marketplace_cloud_setups set state='cancelled'
+    where cloud_ip_id=(select id from public.marketplace_cloud_ips where order_reference='61002')
+      and state='reserved' returning connection_id into strict old_connection;
+  delete from public.marketplace_connections where id=old_connection;
+end;
+$$;
+select pg_temp.release_second_slot();
+select is(public.account_beta_free_inventory(),0,'Eine freie Restlaufzeit ist kein öffentlicher Vorrat');
+update public.cloud_beta_subscriptions set subscription_status='active', paid_from=now()-interval '1 day',
+  paid_until=now()+interval '29 days' where account_id=:'other';
+set local role authenticated;
+select set_config('request.jwt.claim.sub',:'other',true);
+select is(public.marketplace_cloud_setup_begin(:'foreign_space',null,gen_random_uuid(),'Fremdes Konto')->>'status',
+  'no_capacity','Ein anderer Kunde erhält die freie IP nicht');
+reset role;
+set local role service_role;
+select is(public.marketplace_cloud_ip_purchase('inspect',:'foreign_space',gen_random_uuid(),null,'Fremd',:'other',null,null,null)->>'status',
+  'missing','Auch die Kaufprüfung zählt nur eigene oder ungebundene IPs');
+select is(public.marketplace_cloud_ip_purchase('claim',:'winter',gen_random_uuid(),null,'Ersatz',:'payer',gen_random_uuid(),460,null)->>'status',
+  'available','Keine Zahlungsfreigabe bei verfügbarer eigener Restlaufzeit');
+reset role;
+insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
+  values ('spare-slot-test',repeat('c',64),'61009','DE',now()+interval '60 days',true,now());
+create function pg_temp.reuse_slot(p_actor uuid,p_space uuid)
+returns integer language plpgsql as $$
+declare request_id_new uuid;
+begin
+  for i in 1..30 loop
+    if i>1 then perform pg_temp.release_second_slot(); end if;
+    request_id_new:=gen_random_uuid();
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub',p_actor::text,true);
+    perform public.marketplace_cloud_setup_begin(p_space,null,request_id_new,'Ersatz '||i);
+    reset role;
+    if not exists(select 1 from public.marketplace_cloud_setups s join public.marketplace_cloud_ips ip on ip.id=s.cloud_ip_id
+      where s.request_id=request_id_new and ip.order_reference='61002' and ip.slot_owner_id=p_actor) then return i-1; end if;
+  end loop;
+  return 30;
+end;
+$$;
+select is(pg_temp.reuse_slot(:'payer',:'winter'),30,'30 Wechsel nutzen dieselbe IP vor länger gültigem Fremdbestand');
+select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),3::bigint,'Keine vierte Bestellung nach 30 Wechseln');
+select pg_temp.release_second_slot();
+delete from public.marketplace_cloud_ips where network_id='spare-slot-test';
+update public.marketplace_cloud_ips set retired_after_ban_at=now(),enabled=false where order_reference='61002';
+set local role service_role;
+select is(public.marketplace_cloud_ip_purchase('claim',:'winter',gen_random_uuid(),null,'Ersatz',:'payer',gen_random_uuid(),460,null)->>'status',
+  'limit_reached','Keine automatische zusätzliche Zahlung nach einer Sperre');
+reset role;
+update public.marketplace_cloud_ips set expires_at=now()-interval '1 second' where order_reference='61002';
+select is(pg_temp.add_cloud_account(:'payer',:'winter','61004'),:'expected'::text[],'Nach Mietende ist die nächste reguläre Bestellung möglich');
+
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','250','Bezahlter Beta-Monat enthält 250 Credits');
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'winter','rewrite','test',120,0),'reserved','Bezahltes Kontingent ist unabhängig von persönlichen Beta-Credits');
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',130,0),'reserved','Weitere 130 Credits sind kontoweit nutzbar');

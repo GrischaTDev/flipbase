@@ -163,7 +163,11 @@ export class ChromiumProfileProvisioner {
       if (setup.profileId) await store.step(scope, setup.setup.setupId, 'detach', { profileId });
       else if ((await this.mapping(scope)) !== null)
         throw new Error('Ungebundenes Cloudprofil ist weiterhin zugeordnet');
-      await this.options.registry.archive(profileId);
+      await this.options.registry.purgeCloudProfile(profileId, {
+        workspaceId: scope.workspaceId,
+        connectionId: scope.connectionId,
+        networkId: setup.networkId,
+      });
     } else await this.assertStopped(scope);
   }
 
@@ -212,8 +216,13 @@ export class ChromiumProfileProvisioner {
     );
     if (deleted.length !== 1 || !record(deleted[0]) || deleted[0]['id'] !== scope.connectionId)
       throw new Error('Verbindungslöschung konnte nicht bestätigt werden');
-    // Profil und eventueller GoLogin-Rückweg bleiben privat archiviert. Keine rekursive Löschung.
-    if (profileId) await this.options.registry.archive(profileId);
+    // Nur alte Profile ohne Cloud-Setup haben noch einen privaten Rückweg.
+    if (
+      profileId &&
+      (await this.options.registry.find(scope.workspaceId, scope.connectionId))?.profileId ===
+        profileId
+    )
+      await this.options.registry.archive(profileId);
   }
 
   private async prepareAccount(scope: BrowserSessionScope): Promise<void> {

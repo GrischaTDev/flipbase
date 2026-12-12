@@ -4476,6 +4476,7 @@ export type Database = {
           order_reference: string
           provider: string
           retired_after_ban_at: string | null
+          slot_owner_id: string | null
           verified_at: string | null
         }
         Insert: {
@@ -4490,6 +4491,7 @@ export type Database = {
           order_reference: string
           provider?: string
           retired_after_ban_at?: string | null
+          slot_owner_id?: string | null
           verified_at?: string | null
         }
         Update: {
@@ -4504,6 +4506,7 @@ export type Database = {
           order_reference?: string
           provider?: string
           retired_after_ban_at?: string | null
+          slot_owner_id?: string | null
           verified_at?: string | null
         }
         Relationships: []

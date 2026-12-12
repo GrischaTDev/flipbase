@@ -91,6 +91,15 @@ test('a released IP stops renewing and a reused IP renews again', async () => {
   ]);
 });
 
+test('pending cleanup stops renewal even without a subscription record', async () => {
+  const { renewal, toggles } = fixture(
+    [{ order_reference: '105', marketplace_cloud_setups: [{ state: 'cleanup_pending' }] }],
+    { '105': order(105, true) },
+  );
+  assert.deepEqual(await renewal.reconcile(), { enabled: 0, disabled: 1, failed: 0 });
+  assert.equal(toggles[0]?.['is_enabled'], false);
+});
+
 test('a bought IP that still waits for its account keeps renewing', async () => {
   const { renewal, toggles } = fixture(
     [{ order_reference: '201', marketplace_cloud_setups: [] }],

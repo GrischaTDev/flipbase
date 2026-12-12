@@ -995,7 +995,9 @@ begin
       raise exception 'Kein freier Cloud-Platz' using errcode = '42501';
     end if;
     new.subscription_slot_type := 'included';
-  elsif public.account_beta_free_inventory() < 1 and not exists(
+  elsif public.account_beta_free_inventory() < 1
+    and not exists(select 1 from public.marketplace_cloud_ips ip where ip.id=new.cloud_ip_id and ip.slot_owner_id=new.requested_by)
+    and not exists(
     select 1 from public.marketplace_cloud_ip_purchases purchase join public.marketplace_cloud_ips ip on ip.order_reference = purchase.provider_order_id
     where ip.id = new.cloud_ip_id and purchase.state = 'ordered' and purchase.workspace_id = new.workspace_id
       and purchase.requested_by = new.requested_by and purchase.request_id = new.request_id

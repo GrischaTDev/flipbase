@@ -16,6 +16,22 @@ Die Tests prüfen unter anderem offene Zahlungen, wiederholte Bestätigungen,
 Bestandsverträge, Kapazitätsgrenzen, Kündigung, Rücknahme und Bedienung
 am Handy und Desktop. Die Stripe-Antworten werden simuliert.
 
+## 2026-12-12 - Juna - Cloud-IP bei Kontowechsel weiterverwenden
+
+Freie Restlaufzeiten bleiben beim bisherigen Flipbase-Konto. Die neue Migration
+ordnet vorhandene IPs anhand der Einrichtung oder Bestellung zu. Bis zum Ablauf
+zählen auch gesperrte IPs zum Kaufbudget. Beim Entfernen löscht der Browserhost
+das gestoppte Chromium-Profil. Der Worker gibt die IP erst nach bestätigter
+Bereinigung frei. Vorhandene Archive werden nicht rückwirkend gelöscht.
+
+Lokal mit isolierter Datenbank und nachgebildetem Anbieter geprüft, darunter
+30 Kontowechsel, fremde Konten, Ablauf, Sperre und Wiederholung nach Löschfehler.
+Keine produktiven Bestellungen oder Änderungen am Anbieter.
+
+Die Integration berücksichtigt den aktuellen Hauptzweig mit der Anzeige für
+ungelesene Nachrichten. Worker und Browserdienst wurden zusätzlich über eine
+lokale Verbindung mit simuliertem Prozessstatus geprüft.
+
 ## 2026-12-11 - Juna - Ungelesen-Zahl am Vinted-Postfach
 
 Der Punkt „Postfach“ in der Vinted-Seitenleiste zeigt rechts einen gelben Kreis

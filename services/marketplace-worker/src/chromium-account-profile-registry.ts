@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { chmod, link, lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, open, readdir, rename, rm, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
 
@@ -21,6 +21,7 @@ interface RegistryOptions {
   hostId: string;
   networkId?: string;
   archiveProfile?: (profileId: string) => Promise<void>;
+  purgeProfile?: (profileId: string) => Promise<void>;
 }
 interface NewAccountProfile {
   workspaceId: string;
@@ -46,6 +47,7 @@ export class ChromiumAccountProfileRegistry {
   private readonly root: string;
   private readonly hostId: string;
   private readonly networkId: string;
+  private readonly purgeProfile?: RegistryOptions['purgeProfile'];
   private readonly archiveProfile?: RegistryOptions['archiveProfile'];
   private pending: Promise<unknown> = Promise.resolve();
 
@@ -58,6 +60,7 @@ export class ChromiumAccountProfileRegistry {
     )
       throw error();
     this.archiveProfile = options.archiveProfile;
+    this.purgeProfile = options.purgeProfile;
     this.root = resolve(options.root);
     this.hostId = options.hostId;
     this.networkId = options.networkId ?? 'direct';
@@ -187,6 +190,45 @@ export class ChromiumAccountProfileRegistry {
     return found;
   }
 
+  private async assertUnlocked(profileId: string): Promise<void> {
+    for (const suffix of ['running', 'recovery']) {
+      try {
+        await lstat(join(this.root, 'profiles', `${profileId}.${suffix}`));
+        throw error();
+      } catch (failure) {
+        if (!missing(failure)) throw failure;
+      }
+    }
+  }
+
+  async purgeCloudProfile(profileId: string, expected: NewAccountProfile): Promise<void> {
+    if (!this.purgeProfile || !chromiumAccountProfileIdPattern.test(profileId)) throw error();
+    try {
+      const current = await this.resolve(profileId);
+      if (
+        current.workspaceId !== expected.workspaceId ||
+        current.connectionId !== expected.connectionId ||
+        current.networkId !== expected.networkId
+      )
+        throw error();
+    } catch (failure) {
+      // Nach einem verlorenen Abschluss-ACK fehlt das Manifest bereits.
+      if (!missing(failure)) throw failure;
+    }
+    await this.assertUnlocked(profileId);
+    // Erst das echte Browserprofil, dann das lokale Arbeitsverzeichnis. Die
+    // Zuordnung bleibt bis zum Erfolg erhalten, damit Wiederholungen sicher sind.
+    const directory = join(this.root, 'profiles', profileId);
+    await this.assertSafePath(directory, true);
+    await this.purgeProfile(profileId);
+    await rm(directory, { recursive: true, force: true, maxRetries: 2 });
+    const binding = join(this.root, 'registry', `${profileId}.json`);
+    await this.assertSafePath(binding, true);
+    await unlink(binding).catch((failure: unknown) => {
+      if (!missing(failure)) throw failure;
+    });
+  }
+
   /** Nur nach bestätigtem Prozessstopp und bestätigter Entfernung der Profilzuordnung aufrufen. */
   async archive(profileId: string): Promise<void> {
     try {
@@ -197,14 +239,7 @@ export class ChromiumAccountProfileRegistry {
       await this.readProfile(profileId, true);
       return;
     }
-    for (const suffix of ['running', 'recovery']) {
-      try {
-        await lstat(join(this.root, 'profiles', `${profileId}.${suffix}`));
-        throw error();
-      } catch (failure) {
-        if (!missing(failure)) throw failure;
-      }
-    }
+    await this.assertUnlocked(profileId);
     await this.archiveProfile?.(profileId);
     const archive = join(this.root, 'archive');
     await this.privateDirectory(archive);
