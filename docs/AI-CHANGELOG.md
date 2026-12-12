@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-12 - Juna - Layoutwahl im Profilmenü nur am Desktop
+
+Die Auswahl „Layout“ (Normal, Volle Breite, Widescreen-Modus) im Profilmenü ist
+auf Handy und Tablet ohne Nutzen und wird dort ausgeblendet. Maßgeblich sind wie
+in der Designrichtlinie die Eingabeart und die Breite: Bei primärer
+Touchbedienung oder unter 1024 Pixeln Breite entfällt der Bereich, die
+Sprachwahl bleibt. Gespeicherte Layouteinstellungen bleiben unverändert.
+
+Der bisherige Browserfall, der die Layoutknöpfe bei 320, 390 und 768 Pixeln per
+Touch bediente, prüft jetzt, dass der Bereich dort fehlt. Hinzu kommen ein
+Tablet im Querformat (1180 Pixel, Touch) und ein schmales Mausfenster
+(900 Pixel). Die Desktopfälle mit Layoutwahl bleiben unverändert.
+
+Geprüft: lokal alle 18 Browserfälle aus „Einheitliche Seitenbreite“ sowie
+`npm run preflight`; Aufnahmen für Tablet und Desktop visuell kontrolliert.
+
 ## 2026-12-12 - Juna - Bezahlte Abos unabhängig von der kostenlosen Beta verlängern
 
 Der Abgleich setzte bei kurzer Beta-Restzeit selbst eine Kündigung in Stripe.
