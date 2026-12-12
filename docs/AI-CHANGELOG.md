@@ -30,6 +30,26 @@ Geprüft: Typprüfung, Angular-Bau, Shared-UI-Prüfung, die Angular-Tests beider
 Seiten und des Buttons, neue Tests der Platzhalterumrechnung sowie lokal die
 Browserfälle beider Seiten (1440–320 px, hell/dunkel, axe, kein Überlauf).
 
+## 2026-12-12 - Juna - Cloud-Konten zum vollen Monatspreis nachbuchen
+
+Unter „Tarife → Cloud-Konten“ können zahlende Abonnenten weitere Konten
+für je 9,99 € buchen. Jede Nachbuchung hat ihren eigenen monatlichen
+Zahlungstermin. Der gemeinsame Erstkauf bleibt möglich. Die Vorschau zeigt
+den vollen Betrag für heute und die nächste Zahlung. Die Plätze werden erst
+nach Zahlung freigeschaltet.
+
+Tarifwechsel und zurückgenommene Kündigungen erhalten die Extras.
+Bei tatsächlichem Vertragsende laufen alle zugehörigen Extras mit aus.
+Vor der Kündigung und bei der Nachbuchung gibt es dazu einen kurzen Hinweis.
+
+Das Kaufbudget für eigene IPs zählt bezahlte Nachbuchungen mit. Auch wenn
+alle ursprünglichen Plätze belegt sind, kann das nächste Cloud-Konto seine
+IP erhalten. Die bestehende Zuordnung für wiederverwendbare IPs bleibt erhalten.
+
+Die Tests prüfen unter anderem offene Zahlungen, wiederholte Bestätigungen,
+Bestandsverträge, Kapazitätsgrenzen, Kündigung, Rücknahme und Bedienung
+am Handy und Desktop. Die Stripe-Antworten werden simuliert.
+
 ## 2026-12-12 - Juna - Cloud-IP bei Kontowechsel weiterverwenden
 
 Freie Restlaufzeiten bleiben beim bisherigen Flipbase-Konto. Die neue Migration

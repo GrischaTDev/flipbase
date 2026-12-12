@@ -147,6 +147,34 @@ das persönliche Beta-Testbudget. Dieses Testbudget lebt auch nach einer
 Kündigung nicht wieder auf. Die bestehende Ausnahme für Betreiber bleibt
 erhalten.
 
+## Zusätzliche Cloud-Konten nachbuchen
+
+Unter „Tarife → Cloud-Konten“ können zahlende Abonnenten weitere Plätze für
+9,99 € pro Monat und Platz buchen. Der gemeinsame Erstkauf bleibt möglich.
+Beim Erstkauf haben alle Positionen den Termin des Hauptabos. Jede spätere
+Nachbuchung wird bei Stripe als eigener Monatsvertrag für die gemeinsam
+bestellte Anzahl angelegt. Der volle Preis wird sofort und dann monatlich
+ab Buchung fällig. Eine Buchung am 7. Januar verlängert sich am 7. Februar,
+auch wenn das Hauptabo am 8. Januar verlängert wird. Die anteilige Berechnung
+beim Tarifwechsel betrifft ausschließlich den Tarif.
+
+Der Server prüft das aktive, bezahlte Hauptabo, die verfügbare Kapazität
+und die Rechnung. Während einer Kündigung, einer offenen Zahlung oder eines
+vorgemerkten Tarifwechsels ist keine weitere Buchung möglich. Erst die
+passende, bezahlte Rechnung gibt die Plätze frei. Eine offene Zahlung lässt
+sich unter „Cloud-Konten“ oder im Abonnement fortsetzen. Die Zuordnung in
+`account_subscription_changes` verbindet jede Nachbuchung mit dem Hauptabo,
+der bezahlten Laufzeit und den belegten Plätzen. Bei separater Kündigung
+werden nur die zugehörigen Cloud-Einrichtungen freigegeben.
+
+Ein Tarifwechsel behält das Hauptabo und die Extras bei. Bei vorgemerkter
+Kündigung verhindert Flipbase eine Verlängerung der Extras ab dem Stichtag.
+Bei Rücknahme hebt Flipbase nur die eigene Sperre auf. Eine unabhängige
+Kündigung des Extras bleibt bestehen. Mit dem tatsächlichen Vertragsende
+endet der Zugriff auch bei längerer bezahlter Laufzeit des Extras. Flipbase
+beendet die zugehörigen Monatsverträge ohne weitere Rechnung über den
+Stripe-Webhook. Der regelmäßige Abgleich holt ausgebliebene Ereignisse nach.
+
 ## Bestehende IPs und Zusatzplätze
 
 Eine bestehende im Paket enthaltene Cloud-Verbindung behält ihre IP, ihre
@@ -214,7 +242,7 @@ wird nicht auf dieses eigene Bereichslimit angerechnet.
 | `STRIPE_ACCOUNT_STANDARD_PRICE_ID` |                      1.999 Cent | Standard                              |
 | `STRIPE_ACCOUNT_PRO_PRICE_ID`      |                      3.599 Cent | Pro                                   |
 | `STRIPE_ACCOUNT_ULTRA_PRICE_ID`    |                      5.999 Cent | Ultra                                 |
-| `STRIPE_ACCOUNT_PROXY_PRICE_ID`    |                        999 Cent | Optionaler separater Zusatzplatzpreis |
+| `STRIPE_ACCOUNT_PROXY_PRICE_ID`    |                        999 Cent | Erforderlich für Nachbuchungen        |
 | `STRIPE_ACCOUNT_EXTRA_PRICE_ID`    |                      1.000 Cent | Bestehende historische Zusatzplätze   |
 
 Die neuen Paketpreise haben die Menge eins, monatliche nutzungsunabhängige

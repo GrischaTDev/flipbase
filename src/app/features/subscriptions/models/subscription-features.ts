@@ -76,11 +76,10 @@ export const features = {
     icon: LucideStore,
   },
   cloud: {
-    name: 'Cloud-Konten mit Proxy',
-    title: 'Ein eigener Proxy für jedes Vinted-Cloud-Konto',
-    body: 'Wähle die Anzahl der Vinted-Konten, die Flipbase in der Cloud verbinden soll. Jeder gebuchte Platz umfasst eine eigene Proxy-IP.',
-    benefit:
-      'Ein Platz wird beim Verbinden eines Vinted-Cloud-Kontos belegt. Für eBay und Kleinanzeigen brauchst du keinen dieser Plätze.',
+    name: 'Vinted-Cloud-Konten',
+    title: 'Vinted-Konten verbinden',
+    body: 'Wähle, wie viele Vinted-Konten du in der Cloud nutzen möchtest.',
+    benefit: 'Für eBay und Kleinanzeigen brauchst du kein Cloud-Konto.',
     caption: '',
     icon: LucideCloud,
   },

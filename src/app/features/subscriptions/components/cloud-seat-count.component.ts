@@ -16,6 +16,7 @@ import { betaTotal } from '../models/subscription-plans';
 export class CloudSeatCountComponent {
   readonly value = model<number | null>(1);
   readonly minimum = input.required<0 | 1>();
+  readonly maximum = input(Number.MAX_SAFE_INTEGER);
   readonly label = input.required<string>();
   readonly fieldId = input.required<string>();
   readonly minus = LucideMinus;
@@ -27,6 +28,7 @@ export class CloudSeatCountComponent {
   step(delta: number) {
     const n = this.value() ?? this.minimum();
     const next = n + delta;
-    if (betaTotal(next + 1 - this.minimum()) !== null) this.value.set(next);
+    if (next <= this.maximum() && betaTotal(next + 1 - this.minimum()) !== null)
+      this.value.set(next);
   }
 }
