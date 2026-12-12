@@ -12,6 +12,10 @@ Tarifwechsel und zurückgenommene Kündigungen erhalten die Extras.
 Bei tatsächlichem Vertragsende laufen alle zugehörigen Extras mit aus.
 Vor der Kündigung und bei der Nachbuchung gibt es dazu einen kurzen Hinweis.
 
+Das Kaufbudget für eigene IPs zählt bezahlte Nachbuchungen mit. Auch wenn
+alle ursprünglichen Plätze belegt sind, kann das nächste Cloud-Konto seine
+IP erhalten. Die bestehende Zuordnung für wiederverwendbare IPs bleibt erhalten.
+
 Die Tests prüfen unter anderem offene Zahlungen, wiederholte Bestätigungen,
 Bestandsverträge, Kapazitätsgrenzen, Kündigung, Rücknahme und Bedienung
 am Handy und Desktop. Die Stripe-Antworten werden simuliert.

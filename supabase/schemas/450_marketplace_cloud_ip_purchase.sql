@@ -127,7 +127,7 @@ begin
             and public.account_beta_owns_workspace(p_user_id,p_workspace_id))
       or (b.account_id is null and b.workspace_id=p_workspace_id and public.cloud_beta_is_paid(p_workspace_id)))
       and (select count(*) from public.marketplace_cloud_ips ip
-           where ip.slot_owner_id=p_user_id and ip.expires_at>clock_timestamp()) >= b.seats
+           where ip.slot_owner_id=p_user_id and ip.expires_at>clock_timestamp()) >= b.seats + public.account_cloud_addon_seats(b)
   ) then return jsonb_build_object('status','limit_reached'); end if;
   if p_action='inspect' then return jsonb_build_object('status','missing'); end if;
   if p_attempt_id is null or p_price_cents is null or p_price_cents<0 then raise exception 'Ungültige Kaufabsicht' using errcode='22023'; end if;

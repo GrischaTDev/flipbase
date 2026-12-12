@@ -1,4 +1,4 @@
--- Eigene Monatszeiträume in account_subscription_changes und eindeutige Platzzuordnung in marketplace_cloud_setups.
+-- Eigene Monatszeiträume in account_subscription_changes und bezahlte IP-Plätze für marketplace_cloud_setups.
 
 set local check_function_bodies = off;
 
@@ -388,7 +388,9 @@ begin
       raise exception 'Kein freier Cloud-Platz' using errcode = '42501';
     end if;
     new.subscription_slot_type := 'included';
-  elsif public.account_beta_free_inventory() < 1 and not exists(
+  elsif public.account_beta_free_inventory() < 1
+    and not exists(select 1 from public.marketplace_cloud_ips ip where ip.id=new.cloud_ip_id and ip.slot_owner_id=new.requested_by)
+    and not exists(
     select 1 from public.marketplace_cloud_ip_purchases purchase join public.marketplace_cloud_ips ip on ip.order_reference = purchase.provider_order_id
     where ip.id = new.cloud_ip_id and purchase.state = 'ordered' and purchase.workspace_id = new.workspace_id
       and purchase.requested_by = new.requested_by and purchase.request_id = new.request_id
@@ -471,6 +473,100 @@ begin
   if found then return public.account_beta_used(booking.id) >= 1; end if;
   return (select count(*) from public.marketplace_cloud_setups where workspace_id = p_workspace_id and state <> 'cancelled')
     >= coalesce((select ip_limit from public.marketplace_cloud_ip_allowances where workspace_id = p_workspace_id),2147483647);
+end;
+$function$;
+
+create or replace function public.marketplace_cloud_ip_purchase (
+  p_action        text,
+  p_workspace_id  uuid,
+  p_request_id    uuid,
+  p_connection_id uuid,
+  p_display_name  text,
+  p_user_id       uuid,
+  p_attempt_id    uuid,
+  p_price_cents   bigint,
+  p_order_id      text
+)
+  returns jsonb
+  language plpgsql
+  set search_path to ''
+  as $function$
+declare v_purchase public.marketplace_cloud_ip_purchases;
+begin
+  -- Derselbe globale Lock wie bei Einrichtung und Reservierung.
+  perform pg_advisory_xact_lock(91731,1);
+  -- Eine bereits abgesendete Zahlung auch bei inzwischen abgelaufenem Abo verbuchen.
+  if p_action not in ('ordered','failed') and (not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id)
+      or not public.marketplace_local_extension_user_valid(p_user_id)) then
+    raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if p_request_id is null or (p_connection_id is null and (p_display_name is null or char_length(btrim(p_display_name)) not between 1 and 120 or p_display_name ~ '[[:cntrl:]]'))
+    or (p_connection_id is not null and p_display_name is not null) then raise exception 'Ungültige Kontoeinrichtung' using errcode='22023'; end if;
+  if p_action not in ('ordered','failed') and p_connection_id is not null and not exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' and status not in ('paused','blocked') and not account_banned) then
+    raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if p_action='reconcile' then
+    -- Verlassene Einrichtungen erst nach Schonfrist und verifiziertem Bestandsimport freigeben.
+    -- Ohne bekannte Bestellkennung bleibt die Zahlung ungeklärt und dauerhaft gesperrt.
+    -- Auch nach einem abgebrochenen Kauf bleibt die importierte IP beim Besteller.
+    update public.marketplace_cloud_ips ip set slot_owner_id=p.requested_by
+      from public.marketplace_cloud_ip_purchases p
+      where p.state='ordered' and p.provider_order_id=ip.order_reference and ip.slot_owner_id is null;
+    update public.marketplace_cloud_ip_purchases purchase set state='completed',updated_at=clock_timestamp()
+      where purchase.state='ordered' and purchase.created_at<clock_timestamp()-interval '2 minutes'
+      and exists(select 1 from public.marketplace_cloud_ips ip where ip.order_reference=purchase.provider_order_id
+        and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp());
+    return jsonb_build_object('status','completed');
+  end if;
+  select * into v_purchase from public.marketplace_cloud_ip_purchases where workspace_id=p_workspace_id and requested_by=p_user_id and request_id=p_request_id for update;
+  if found and (v_purchase.connection_id is distinct from p_connection_id or v_purchase.display_name is distinct from case when p_connection_id is null then btrim(p_display_name) end) then
+    raise exception 'Einrichtungskennung bereits verwendet' using errcode='23505'; end if;
+  if p_action='complete' then
+    if v_purchase.id is null then return jsonb_build_object('status','completed'); end if;
+    if v_purchase.state='completed' then return jsonb_build_object('status','completed'); end if;
+    if v_purchase.state<>'ordered' or not exists(select 1 from public.marketplace_cloud_setups where workspace_id=p_workspace_id and requested_by=p_user_id and request_id=p_request_id and state<>'cancelled') then
+      raise exception 'Bestellung noch nicht zugeordnet' using errcode='55000'; end if;
+    update public.marketplace_cloud_ip_purchases set state='completed',updated_at=clock_timestamp() where id=v_purchase.id;
+    return jsonb_build_object('status','completed');
+  elsif p_action in ('ordered','failed') then
+    if v_purchase.id is null or v_purchase.attempt_id is distinct from p_attempt_id or v_purchase.state<>'submitting' then
+      raise exception 'Bestellversuch wurde geändert' using errcode='42501'; end if;
+    if p_action='ordered' and (p_order_id is null or p_order_id !~ '^[1-9][0-9]{0,15}$') then raise exception 'Ungültige Anbieterbestellung' using errcode='22023'; end if;
+    update public.marketplace_cloud_ip_purchases set state=case when p_action='ordered' then 'ordered' else 'failed' end,
+      provider_order_id=case when p_action='ordered' then p_order_id end,updated_at=clock_timestamp() where id=v_purchase.id returning * into v_purchase;
+  elsif p_action is null or p_action not in ('inspect','claim') then raise exception 'Ungültiger Bestellschritt' using errcode='22023'; end if;
+  if v_purchase.id is not null then
+    return case v_purchase.state when 'ordered' then jsonb_build_object('status','ordered','orderId',v_purchase.provider_order_id)
+      when 'completed' then jsonb_build_object('status','available') when 'failed' then jsonb_build_object('status','purchase_failed')
+      else jsonb_build_object('status','purchase_pending') end;
+  end if;
+  -- Zwischen Bestandsprüfung und Kauf kann ein paralleler Aufruf das Konto bereits einrichten.
+  if exists(select 1 from public.marketplace_cloud_setups c where c.workspace_id=p_workspace_id
+      and ((c.requested_by=p_user_id and c.request_id=p_request_id) or (c.connection_id=p_connection_id and c.state<>'cancelled'))) then
+    return jsonb_build_object('status','available');
+  end if;
+  if p_connection_id is null and (select count(*) from public.marketplace_connections c
+      where c.workspace_id=p_workspace_id and c.marketplace='vinted')>=10 then
+    return jsonb_build_object('status','limit_reached');
+  end if;
+  if public.marketplace_cloud_actor_limit_reached(p_workspace_id,p_user_id) then return jsonb_build_object('status','limit_reached'); end if;
+  if exists(select 1 from public.marketplace_cloud_ip_purchases where state in ('submitting','ordered')) then return jsonb_build_object('status','purchase_pending'); end if;
+  if exists(select 1 from public.marketplace_cloud_ips ip where (ip.slot_owner_id is null or ip.slot_owner_id=p_user_id)
+    and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
+    and not exists(select 1 from public.marketplace_cloud_setups setup where setup.cloud_ip_id=ip.id and setup.state<>'cancelled')) then return jsonb_build_object('status','available'); end if;
+  -- Auch gesperrte und deaktivierte IPs kosten bis zum Mietende Geld.
+  -- Auf dem bestehenden Kauf-Lock prüfen, bevor eine neue Zahlung erlaubt wird.
+  if exists(
+    select 1 from public.cloud_beta_subscriptions b
+    where ((b.account_id=p_user_id and public.account_beta_has_access(b)
+            and public.account_beta_owns_workspace(p_user_id,p_workspace_id))
+      or (b.account_id is null and b.workspace_id=p_workspace_id and public.cloud_beta_is_paid(p_workspace_id)))
+      and (select count(*) from public.marketplace_cloud_ips ip
+           where ip.slot_owner_id=p_user_id and ip.expires_at>clock_timestamp()) >= b.seats + public.account_cloud_addon_seats(b)
+  ) then return jsonb_build_object('status','limit_reached'); end if;
+  if p_action='inspect' then return jsonb_build_object('status','missing'); end if;
+  if p_attempt_id is null or p_price_cents is null or p_price_cents<0 then raise exception 'Ungültige Kaufabsicht' using errcode='22023'; end if;
+  insert into public.marketplace_cloud_ip_purchases(workspace_id,requested_by,request_id,connection_id,display_name,attempt_id,price_cents)
+    values(p_workspace_id,p_user_id,p_request_id,p_connection_id,case when p_connection_id is null then btrim(p_display_name) end,p_attempt_id,p_price_cents);
+  return jsonb_build_object('status','submit');
 end;
 $function$;
 
