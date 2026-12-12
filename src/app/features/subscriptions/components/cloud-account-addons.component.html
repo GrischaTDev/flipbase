@@ -1,0 +1,148 @@
+<section class="mx-auto max-w-3xl" aria-label="Vinted-Cloud-Konten">
+  <app-card variant="section" padding="none">
+    <app-offer-header
+      title="Vinted-Cloud-Konten"
+      tone="blue"
+      [icon]="cloudIcon"
+      [paused]="true"
+      headingId="cloud-accounts-title"
+    />
+    <div class="space-y-5 p-4 text-sm sm:p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="font-semibold">Zusätzliche Cloud-Konten</h3>
+          <p class="text-fb-text-secondary">Jeweils mit eigener Proxy-IP</p>
+        </div>
+        @if (state()?.additionalSeatPriceCents; as price) {
+          <p class="text-right">
+            <strong class="text-xl tabular-nums">{{ money(price) }}</strong>
+            <span class="block text-xs text-fb-text-secondary">pro Konto und Monat</span>
+          </p>
+        }
+      </div>
+      @if (state(); as account) {
+        @if (account.paid && plan(); as activePlan) {
+          <dl class="grid grid-cols-2 gap-4 border-y border-fb-border py-4 sm:grid-cols-4">
+            <div>
+              <dt class="text-fb-text-secondary">Tarif</dt>
+              <dd class="font-semibold">{{ activePlan.name }}</dd>
+            </div>
+            <div>
+              <dt class="text-fb-text-secondary">Inklusive</dt>
+              <dd class="font-semibold">{{ account.includedSeats }}</dd>
+            </div>
+            <div>
+              <dt class="text-fb-text-secondary">Zusätzlich</dt>
+              <dd class="font-semibold">{{ account.addonSeats }}</dd>
+            </div>
+            <div>
+              <dt class="text-fb-text-secondary">Belegt</dt>
+              <dd class="font-semibold">{{ account.used }} von {{ account.seats }}</dd>
+            </div>
+          </dl>
+        }
+        @if (available()) {
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <label for="cloud-addon-count" class="font-semibold">Weitere Cloud-Konten</label>
+              <p class="text-xs text-fb-text-secondary">
+                {{
+                  limit() === 1 ? 'Noch 1 Platz buchbar' : 'Bis zu ' + limit() + ' Plätze buchbar'
+                }}
+              </p>
+            </div>
+            <app-cloud-seat-count
+              fieldId="cloud-addon-count"
+              label="Weitere Cloud-Konten"
+              [minimum]="1"
+              [maximum]="limit()"
+              [value]="count()"
+              (valueChange)="setCount($event)"
+            />
+          </div>
+        }
+      }
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p
+          role="status"
+          aria-atomic="true"
+          class="h-12 shrink-0 overflow-y-auto text-sm text-fb-text-secondary sm:flex-1"
+        >
+          {{ status() }}
+        </p>
+        @if (billing.state.error()) {
+          <app-button (clicked)="billing.state.reload()">Erneut laden</app-button>
+        } @else if (available()) {
+          <app-button
+            variant="primary"
+            class="self-end sm:self-center"
+            [loading]="billing.pending() && !quote()"
+            [disabled]="!valid() || billing.pending() || billing.state.isLoading()"
+            (clicked)="preview($event)"
+            ariaHaspopup="dialog"
+            >Preis prüfen</app-button
+          >
+        } @else if (state(); as account) {
+          @if (account.pendingChangeKind === 'addon' && billing.resumableChangeId(); as id) {
+            <app-button
+              variant="primary"
+              [loading]="billing.pending()"
+              [disabled]="billing.pending()"
+              (clicked)="completeBooking(id)"
+              >Buchung fortsetzen</app-button
+            >
+          } @else if (!account.paid && !account.hasCustomer) {
+            <app-button variant="primary" link="/plans">Tarif wählen</app-button>
+          } @else {
+            <app-button link="/settings/subscription">Zum Abonnement</app-button>
+          }
+        }
+      </div>
+    </div>
+  </app-card>
+</section>
+@if (quote(); as offer) {
+  <app-modal-shell
+    title="Nachbuchung prüfen"
+    size="md"
+    [closeOnBackdrop]="!billing.pending()"
+    (closed)="!billing.pending() && quote.set(null)"
+  >
+    <dl class="space-y-3 text-sm tabular-nums">
+      <div class="flex justify-between gap-3">
+        <dt>Weitere Vinted-Cloud-Konten</dt>
+        <dd>{{ offer.additionalSeats }}</dd>
+      </div>
+      <div class="flex justify-between gap-3">
+        <dt>Cloud-Konten insgesamt</dt>
+        <dd>{{ offer.includedSeats + offer.addonSeats }}</dd>
+      </div>
+      <div class="flex justify-between gap-3">
+        <dt>Zusätzlich pro Monat</dt>
+        <dd class="shrink-0">
+          {{ money(offer.additionalSeats * state()!.additionalSeatPriceCents!) }}
+        </dd>
+      </div>
+      <div class="flex justify-between gap-3">
+        <dt>
+          {{ plan()?.name }} mit allen Zusatzplätzen ab {{ offer.periodEnd | date: 'dd.MM.yyyy' }}
+        </dt>
+        <dd class="shrink-0">{{ money(offer.nextAmountCents) }} / Monat</dd>
+      </div>
+      <div class="flex justify-between gap-3 border-t border-fb-border pt-3 font-semibold">
+        <dt>Heute anteilig fällig</dt>
+        <dd class="shrink-0">{{ money(offer.amountDueCents) }}</dd>
+      </div>
+    </dl>
+    <div modal-footer class="flex w-full flex-wrap justify-end gap-2">
+      <app-button [disabled]="billing.pending()" (clicked)="quote.set(null)">Abbrechen</app-button>
+      <app-button
+        variant="primary"
+        [loading]="billing.pending()"
+        [disabled]="billing.pending() || !available()"
+        (clicked)="confirm()"
+        >Zahlungspflichtig nachbuchen</app-button
+      >
+    </div>
+  </app-modal-shell>
+}

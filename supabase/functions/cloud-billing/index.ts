@@ -7,6 +7,7 @@ import {
   reconcileAccount,
   refreshAccount,
   validSeats,
+  seatPrice,
   type AccountBooking,
 } from './account-subscription.ts';
 import {
@@ -247,15 +248,19 @@ Deno.serve(async (request) => {
         'account_checkout',
         'account_portal',
         'account_cancel',
+        'account_addon_preview',
         'account_change_preview',
         'account_change_confirm',
         'account_change_cancel',
       ].includes(String(body?.action))
     ) {
       const prices = accountPrices();
-      const pilot = ['account_status', 'account_checkout', 'account_change_preview'].includes(
-        String(body.action),
-      )
+      const pilot = [
+        'account_status',
+        'account_checkout',
+        'account_change_preview',
+        'account_addon_preview',
+      ].includes(String(body.action))
         ? await resolveAccountPilot(newStripe, db, user.id, prices)
         : { state: 'none', reason: null, workspaceId: null };
       if (pilot.state === 'blocked' && body.action !== 'account_status')
@@ -269,6 +274,20 @@ Deno.serve(async (request) => {
           },
           409,
         );
+      if (body.action === 'account_addon_preview') {
+        if (!validSeats(body.additionalSeats)) return reply({ error: 'quantity' }, 400);
+        if (!accountSalesEnabled(prices) || !prices.proxy)
+          return reply({ error: 'unavailable' }, 409);
+        return reply(
+          await accountChangePreview(
+            newStripe(),
+            db,
+            user.id,
+            { additionalSeats: body.additionalSeats },
+            prices,
+          ),
+        );
+      }
       if (body.action === 'account_change_preview') {
         if (!isAccountPlan(body.planKey)) return reply({ error: 'plan' }, 400);
         if (!accountSalesEnabled(prices)) return reply({ error: 'unavailable' }, 409);
@@ -332,8 +351,19 @@ Deno.serve(async (request) => {
           monthlyCredits: isAccountPlan(currentPlan) ? accountPlans[currentPlan].credits : 0,
           includedFree: Math.max(0, (state.includedSeats ?? 0) - (state.includedUsed ?? 0)),
           addonFree: Math.max(0, (state.addonSeats ?? 0) - (state.addonUsed ?? 0)),
-          additionalSeatPriceCents: prices.proxy || prices.base ? 999 : null,
-          canBuyAdditionalSeats: Boolean(enabled && (prices.proxy || prices.base)),
+          additionalSeatPriceCents: prices.proxy || prices.base ? seatPrice : null,
+          canBuyAdditionalSeats: Boolean(
+            enabled &&
+            prices.proxy &&
+            pilot.state !== 'blocked' &&
+            state.paid &&
+            state.status === 'active' &&
+            !state.cancelsAt &&
+            !state.pendingChangeId &&
+            !state.scheduledPlanKey &&
+            !state.capacityBlocked &&
+            state.seats < state.capacity,
+          ),
           availableAddonPlans: prices.proxy
             ? availablePlans
             : availablePlans.filter((key) => key === 'beta'),

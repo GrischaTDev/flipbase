@@ -15,6 +15,13 @@ export const SUBSCRIPTION_ROUTES: Routes = [
           ),
       },
       {
+        path: 'cloud-accounts',
+        loadComponent: () =>
+          import('./components/cloud-account-addons.component').then(
+            (m) => m.CloudAccountAddonsComponent,
+          ),
+      },
+      {
         path: 'credits',
         data: { showOffers: true },
         loadComponent: () =>

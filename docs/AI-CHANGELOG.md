@@ -1,5 +1,16 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-12 - Juna - Cloud-Konten im aktiven Abo nachbuchen
+
+Unter Tarife gibt es den Reiter Cloud-Konten. Die Nachbuchung zeigt den
+anteiligen Preis und den neuen Monatspreis vor der Bestätigung. Sie erweitert
+das laufende Abo erst nach erfolgreicher Zahlung. Ein gemeinsamer Erstkauf
+bleibt möglich. Tarif, KI-Guthaben und bisherige IP-Zuordnungen bleiben bestehen.
+
+Die Tests decken unter anderem offene Zahlungen, wiederholte Bestätigungen,
+Bestandsverträge, Kapazitätsgrenzen und die Bedienung am Handy und Desktop ab.
+Die Stripe-Antworten werden simuliert. Kein echter Kauf wurde ausgelöst.
+
 ## 2026-12-12 - Juna - Layoutwahl im Profilmenü nur am Desktop
 
 Die Auswahl „Layout“ (Normal, Volle Breite, Widescreen-Modus) im Profilmenü ist

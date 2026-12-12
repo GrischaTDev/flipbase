@@ -567,6 +567,31 @@ begin
 end;
 $$;
 
+-- Vorschau und Bestätigung prüfen denselben Stand unter der Buchungssperre.
+create function public.account_subscription_validate_quote(p_booking public.cloud_beta_subscriptions,p_details jsonb)
+returns void language plpgsql stable security invoker set search_path = '' as $$
+declare additional integer;
+begin
+  if p_details->>'kind' is distinct from 'addon' then
+    perform public.account_subscription_validate_change(p_booking,p_details->>'targetPlanKey');
+    return;
+  end if;
+  if not public.account_beta_has_access(p_booking) or p_booking.subscription_status <> 'active'
+    or p_booking.cancels_at is not null or p_booking.scheduled_plan_key is not null
+    or p_details->>'targetPlanKey' is distinct from p_booking.plan_key then
+    raise exception 'Zusatzplätze erfordern ein aktives Abo' using errcode = '55000';
+  end if;
+  additional := (p_details->>'additionalSeats')::integer;
+  if additional is null or additional not between 1 and 99999 - p_booking.seats
+    or (p_details->>'addonSeats')::integer is distinct from p_booking.addon_seats + additional
+    or p_booking.seats + additional > public.account_beta_checkout_capacity(p_booking.account_id) then
+    raise exception 'Zu wenige freie Cloud-Plätze für diese Buchung' using errcode = '55000';
+  end if;
+end;
+$$;
+revoke all on function public.account_subscription_validate_quote(public.cloud_beta_subscriptions,jsonb) from public,anon,authenticated;
+grant execute on function public.account_subscription_validate_quote(public.cloud_beta_subscriptions,jsonb) to service_role;
+
 create function public.account_subscription_change_create(p_actor uuid,p_booking_id bigint,p_expected_revision bigint,p_details jsonb)
 returns public.account_subscription_changes language plpgsql volatile security invoker set search_path = '' as $$
 declare booking public.cloud_beta_subscriptions; change public.account_subscription_changes; expires timestamptz; proration timestamptz;
@@ -575,7 +600,7 @@ begin
   select * into strict booking from public.cloud_beta_subscriptions where id = p_booking_id and account_id = p_actor for update;
   if booking.revision <> p_expected_revision then raise exception 'Buchungsstand erneut abrufen' using errcode = '40001'; end if;
   booking := public.account_subscription_prepare(booking.id);
-  perform public.account_subscription_validate_change(booking,p_details->>'targetPlanKey');
+  perform public.account_subscription_validate_quote(booking,p_details);
   expires := (p_details->>'expiresAt')::timestamptz;
   proration := to_timestamp((p_details->>'prorationDate')::double precision);
   if jsonb_typeof(p_details) <> 'object' or p_details->>'sourcePlanKey' is distinct from booking.plan_key
@@ -607,7 +632,7 @@ begin
   if change.status <> 'quoted' or change.expires_at <= now() then raise exception 'Preisvorschau abgelaufen' using errcode = '55000'; end if;
   if booking.revision <> change.expected_revision then raise exception 'Buchungsstand erneut abrufen' using errcode = '40001'; end if;
   booking := public.account_subscription_prepare(booking.id);
-  perform public.account_subscription_validate_change(booking,change.details->>'targetPlanKey');
+  perform public.account_subscription_validate_quote(booking,change.details);
   if exists(select 1 from public.account_subscription_changes c where c.account_id = p_actor and c.id <> change.id
     and c.status in ('processing','pending_payment','scheduled')) then
     raise exception 'Ein Paketwechsel ist bereits in Bearbeitung' using errcode = '55000';
@@ -699,15 +724,25 @@ begin
         or p_paid_from is distinct from booking.paid_from or p_paid_until is distinct from booking.paid_until
         or p_proration_at is null or p_proration_at < p_paid_from or p_proration_at >= p_paid_until
         or p_proration_at is distinct from to_timestamp((change.details->>'prorationDate')::double precision)
-        or (plan->>'rank')::integer <= (public.account_subscription_plan(booking.plan_key)->>'rank')::integer
-        or p_addon_seats <> booking.addon_seats then
+        or (case when change.details->>'kind' = 'addon' then
+          p_plan_key <> booking.plan_key or p_addon_seats <= booking.addon_seats
+          or p_addon_seats is distinct from (change.details->>'addonSeats')::integer
+          or p_addon_seats - booking.addon_seats is distinct from (change.details->>'additionalSeats')::integer
+        else
+          (plan->>'rank')::integer <= (public.account_subscription_plan(booking.plan_key)->>'rank')::integer
+          or p_addon_seats <> booking.addon_seats
+        end) then
         raise exception 'Bezahlter Paketwechsel passt nicht zur Preisvorschau' using errcode = '22023';
       end if;
+      -- Beim gleichen Tarif ist die Creditdifferenz null. Die Rechnung wird
+      -- trotzdem einmalig verbucht und schützt auch Zusatzplätze vor Wiederholung.
       added := floor(((plan->>'credits')::integer-(public.account_subscription_plan(booking.plan_key)->>'credits')::integer)::numeric
         * extract(epoch from (p_paid_until-p_proration_at)) / extract(epoch from (p_paid_until-p_paid_from)))::integer;
       grant_kind := 'upgrade';
       booking.period_credit_granted := coalesce(booking.period_credit_granted,
         (public.account_subscription_plan(booking.plan_key)->>'credits')::integer)+added;
+    elsif p_addon_seats <> booking.addon_seats then
+      raise exception 'Zusatzplätze passen nicht zur Buchung' using errcode = '22023';
     elsif booking.paid_from is null or (p_paid_from >= booking.paid_until and p_paid_until > booking.paid_until) then
       added := (plan->>'credits')::integer;
       grant_kind := 'renewal';
@@ -774,10 +809,10 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     'capacityBlocked',coalesce(counts.included_used > (public.account_subscription_plan(booking.plan_key)->>'includedSeats')::integer
       or counts.addon_used > coalesce(booking.addon_seats,greatest(0,booking.seats-1))
       or (booking.plan_key in ('beta','standard') and public.account_subscription_active_workspaces(p_actor) > 1),false),
-    'pendingChangeId',pending.id,'pendingChangeStatus',pending.status)
+    'pendingChangeKind',pending.kind,'pendingChangeId',pending.id,'pendingChangeStatus',pending.status)
   from (values(1)) x(n) left join public.cloud_beta_subscriptions booking on booking.account_id = p_actor
   cross join lateral public.account_subscription_slot_counts(booking.id) counts
-  left join lateral (select c.id,c.status from public.account_subscription_changes c where c.booking_id = booking.id
+  left join lateral (select c.id,c.status,c.details->>'kind' as kind from public.account_subscription_changes c where c.booking_id = booking.id
     and c.status in ('processing','pending_payment','scheduled') order by c.created_at desc limit 1) pending on true;
 $$;
 

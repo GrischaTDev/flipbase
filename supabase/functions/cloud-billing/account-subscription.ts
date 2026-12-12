@@ -14,7 +14,7 @@ import { paidAccountChange, releaseAppliedAccountSchedule } from './account-subs
 
 export type { AccountPrices } from './account-subscription-plans.ts';
 
-const seatPrice = 999;
+export const seatPrice = 999;
 
 export interface AccountBooking {
   id: number;
@@ -353,6 +353,13 @@ export async function reconcileAccount(
     p_addon_seats: parsed?.addonSeats ?? row.addon_seats ?? 0,
   });
   if (applyError) throw applyError;
+  // Eine verspätet bestätigte Nachbuchung vor der nächsten Monatsrechnung
+  // verbuchen, damit deren Mengenprüfung den bereits bezahlten Stand sieht.
+  if (change?.renewedAddon) {
+    const current = await readAccountBooking(db, row.account_id);
+    if (current && current.addon_seats === parsed?.addonSeats && current.revision !== row.revision)
+      await reconcileAccount(stripe, db, current, id, prices);
+  }
   await releaseAppliedAccountSchedule(stripe, db, row, sub, prices);
 }
 export async function refreshAccount(

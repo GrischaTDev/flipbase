@@ -95,12 +95,16 @@
             class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
           >
             <div>
-              <h3 class="font-semibold">Paketwechsel noch offen</h3>
+              <h3 class="font-semibold">
+                {{ plan.pendingChangeKind === 'addon' ? 'Nachbuchung' : 'Paketwechsel' }} noch offen
+              </h3>
               <p class="text-sm text-fb-text-secondary">
                 {{
                   plan.pendingChangeStatus === 'pending_payment'
                     ? 'Die Zahlungsbestätigung steht noch aus.'
-                    : 'Dein Paketwechsel wird noch abgeglichen.'
+                    : plan.pendingChangeKind === 'addon'
+                      ? 'Deine Nachbuchung wird noch abgeglichen.'
+                      : 'Dein Paketwechsel wird noch abgeglichen.'
                 }}
               </p>
             </div>
@@ -112,7 +116,9 @@
               {{
                 plan.pendingChangeStatus === 'pending_payment'
                   ? 'Zahlung fortsetzen'
-                  : 'Paketwechsel fortsetzen'
+                  : plan.pendingChangeKind === 'addon'
+                    ? 'Nachbuchung fortsetzen'
+                    : 'Paketwechsel fortsetzen'
               }}
             </app-button>
           </div>

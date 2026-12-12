@@ -1343,6 +1343,147 @@ for (const { width, theme, touch } of [
 ] as const) {
   test.describe(`Credit-Pakete ${width}px ${theme}`, () => {
     test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch });
+    test('Cloud-Konten am aktiven Abo nachbuchen und Preis bestätigen @pwa-layout', async ({
+      page,
+    }, testInfo) => {
+      await settingsBackend(page);
+      let active = false;
+      let addons = 1;
+      let confirmations = 0;
+      let blocked = false;
+      await page.route('**/functions/v1/cloud-billing', (route) => {
+        const body = route.request().postDataJSON();
+        if (body.action === 'account_addon_preview') {
+          expect(body).toEqual({ action: 'account_addon_preview', additionalSeats: 2 });
+          if (blocked)
+            return route.fulfill({
+              status: 409,
+              json: {
+                error: 'subscription_change_unavailable',
+                message: 'Bitte bezahle zuerst die offene Aborechnung.',
+              },
+            });
+          return route.fulfill({
+            json: {
+              quote: {
+                id: 'quote-addon',
+                kind: 'addon',
+                fromPlanKey: 'beta',
+                toPlanKey: 'beta',
+                additionalSeats: 2,
+                addonSeats: 3,
+                includedSeats: 1,
+                currency: 'eur',
+                canConfirm: true,
+                amountDueCents: 999,
+                nextAmountCents: 3996,
+                periodEnd: '2027-01-09T12:00:00Z',
+                expiresAt: new Date(Date.now() + 600000).toISOString(),
+              },
+            },
+          });
+        }
+        if (body.action === 'account_change_confirm') {
+          expect(body.quoteId).toBe('quote-addon');
+          confirmations++;
+          if (touch && confirmations === 1)
+            return route.fulfill({ json: { status: 'pending_payment' } });
+          addons += 2;
+          return route.fulfill({ json: { status: 'applied' } });
+        }
+        if (body.action === 'account_status')
+          return route.fulfill({
+            json: {
+              paid: active,
+              canBook: !active,
+              status: active ? 'active' : null,
+              capacity: 5,
+              planKey: active ? 'beta' : null,
+              seats: active ? 1 + addons : 0,
+              used: 1,
+              includedSeats: 1,
+              addonSeats: addons,
+              hasCustomer: active,
+              pendingChangeKind: touch && confirmations === 1 ? 'addon' : null,
+              pendingChangeId: touch && confirmations === 1 ? 'quote-addon' : null,
+              pendingChangeStatus: touch && confirmations === 1 ? 'pending_payment' : null,
+              canBuyAdditionalSeats: active && !(touch && confirmations === 1),
+              additionalSeatPriceCents: 999,
+              availablePlans: ['beta'],
+            },
+          });
+        return route.fulfill({ json: { packs: [], owner: true } });
+      });
+      await page.goto('/plans/cloud-accounts');
+      await expect(page.getByRole('link', { name: 'Tarif wählen' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Preis prüfen' })).toHaveCount(0);
+      active = true;
+      await page.goto('/plans');
+      if (theme === 'dark')
+        await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+      const tab = page
+        .getByRole('navigation', { name: 'Tarifangebote' })
+        .getByRole('link', { name: 'Cloud-Konten' });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-current', 'page');
+      const area = page.getByRole('region', { name: 'Vinted-Cloud-Konten' });
+      await expect(area.getByText('1 von 2')).toBeVisible();
+      const count = area.getByRole('spinbutton', { name: 'Weitere Cloud-Konten' });
+      const preview = area.getByRole('button', { name: 'Preis prüfen' });
+      const position = await preview.boundingBox();
+      await count.fill('4');
+      await expect(preview).toBeDisabled();
+      await count.fill('1');
+      await area.getByRole('button', { name: 'Weitere Cloud-Konten erhöhen' }).click();
+      blocked = true;
+      await preview.click();
+      await expect(area.getByRole('status')).toContainText('offene Aborechnung');
+      expect(await preview.boundingBox()).toEqual(position);
+      blocked = false;
+      await page.evaluate(axe.source);
+      const issues = await page.locator('app-subscription-products').evaluate(async (element) =>
+        (
+          await window.axe.run(element, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+          })
+        ).violations.map(({ id }) => id),
+      );
+      expect(issues).toEqual([]);
+      await preview.click();
+      const dialog = page.getByRole('dialog', { name: 'Nachbuchung prüfen' });
+      await expect(dialog.getByText('9,99 €', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('39,96 € / Monat', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('19,98 €', { exact: true })).toBeVisible();
+      expect(confirmations).toBe(0);
+      await page.screenshot({
+        path: testInfo.outputPath('addon-dialog.png'),
+        animations: 'disabled',
+      });
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(preview).toBeFocused();
+      await preview.press('Enter');
+      await dialog.getByRole('button', { name: 'Zahlungspflichtig nachbuchen' }).click();
+      if (touch) {
+        const resume = area.getByRole('button', { name: 'Buchung fortsetzen' });
+        await expect(resume).toBeVisible();
+        await expect(area.getByText('1 von 2')).toBeVisible();
+        await expect(preview).toHaveCount(0);
+        await resume.click();
+      }
+      await expect(area.getByText('1 von 4')).toBeVisible();
+      await expect(count).toHaveValue('1');
+      await expect(
+        area.getByRole('button', { name: 'Weitere Cloud-Konten erhöhen' }),
+      ).toBeDisabled();
+      await expect(preview).toBeEnabled();
+      expect(confirmations).toBe(touch ? 2 : 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.screenshot({ path: testInfo.outputPath('addon.png'), animations: 'disabled' });
+    });
+
     test('Credit-Pakete zeigen den Einmalpreis und warten auf die tatsächliche Gutschrift @pwa-layout', async ({
       page,
     }) => {
@@ -1480,7 +1621,7 @@ for (const { width, theme, touch } of [
         theme === 'dark' ? /\bdark\b/ : /^((?!dark).)*$/,
       );
       const navigation = page.getByRole('navigation', { name: 'Tarifangebote' });
-      await expect(navigation.getByRole('link')).toHaveCount(3);
+      await expect(navigation.getByRole('link')).toHaveCount(4);
       await expect(navigation.getByRole('link', { name: 'KI-Credits' })).toHaveAttribute(
         'aria-current',
         'page',

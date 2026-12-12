@@ -147,6 +147,21 @@ das persönliche Beta-Testbudget. Dieses Testbudget lebt auch nach einer
 Kündigung nicht wieder auf. Die bestehende Ausnahme für Betreiber bleibt
 erhalten.
 
+## Zusätzliche Cloud-Konten nachbuchen
+
+Unter „Tarife → Cloud-Konten“ können zahlende Abonnenten weitere Plätze für
+9,99 € pro Monat und Platz buchen. Der gemeinsame Erstkauf bleibt möglich.
+Die Vorschau zeigt den anteiligen Rechnungsbetrag und den neuen monatlichen
+Gesamtpreis. Die Buchung erhöht nur die Menge der Zusatzposition im laufenden
+Stripe-Abo. Tarif, Laufzeit, bisherige Positionen und KI-Guthaben bleiben erhalten.
+
+Der Server prüft die bezahlte Laufzeit, die verfügbare Kapazität und den
+Stripe-Vertrag. Während einer Kündigung, einer offenen Zahlung oder eines
+vorgemerkten Tarifwechsels ist keine weitere Buchung möglich. Erst die zur
+Vorschau passende, bezahlte Rechnung und die bestätigte Stripe-Menge geben
+die Plätze frei. Eine offene Zahlung lässt sich unter „Cloud-Konten“ oder im
+Abonnement fortsetzen.
+
 ## Bestehende IPs und Zusatzplätze
 
 Eine bestehende im Paket enthaltene Cloud-Verbindung behält ihre IP, ihre
@@ -214,7 +229,7 @@ wird nicht auf dieses eigene Bereichslimit angerechnet.
 | `STRIPE_ACCOUNT_STANDARD_PRICE_ID` |                      1.999 Cent | Standard                              |
 | `STRIPE_ACCOUNT_PRO_PRICE_ID`      |                      3.599 Cent | Pro                                   |
 | `STRIPE_ACCOUNT_ULTRA_PRICE_ID`    |                      5.999 Cent | Ultra                                 |
-| `STRIPE_ACCOUNT_PROXY_PRICE_ID`    |                        999 Cent | Optionaler separater Zusatzplatzpreis |
+| `STRIPE_ACCOUNT_PROXY_PRICE_ID`    |                        999 Cent | Erforderlich für Nachbuchungen        |
 | `STRIPE_ACCOUNT_EXTRA_PRICE_ID`    |                      1.000 Cent | Bestehende historische Zusatzplätze   |
 
 Die neuen Paketpreise haben die Menge eins, monatliche nutzungsunabhängige

@@ -11725,6 +11725,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      account_subscription_validate_quote: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+          p_details: Json
+        }
+        Returns: undefined
+      }
       account_subscription_workspace_paid_until: {
         Args: { p_workspace_id: string }
         Returns: string

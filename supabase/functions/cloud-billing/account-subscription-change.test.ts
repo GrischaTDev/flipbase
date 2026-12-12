@@ -231,7 +231,17 @@ function fixture() {
       if (name === 'account_beta_license')
         return { data: { access: betaEligible, eligible: betaEligible, endsAt: betaEndsAt } };
       if (name === 'account_beta_status')
-        return { data: { includedUsed: 1, addonUsed: 0, used: 1, betaEligible, betaEndsAt } };
+        return {
+          data: {
+            paid: true,
+            capacity: 10,
+            includedUsed: 1,
+            addonUsed: 0,
+            used: 1,
+            betaEligible,
+            betaEndsAt,
+          },
+        };
       if (name === 'account_beta_credit_balance')
         return { data: { credits: row.period_credit_granted, planUsed: 50 } };
       if (name === 'account_subscription_change_create') {
@@ -278,7 +288,8 @@ function fixture() {
         const invoiceId = args.p_invoice_id ? String(args.p_invoice_id) : null;
         if (invoiceId && !grants.has(invoiceId)) {
           row.plan_key = args.p_plan_key as AccountPlanKey;
-          row.seats = accountPlans[row.plan_key].includedSeats + row.addon_seats!;
+          row.addon_seats = Number(args.p_addon_seats);
+          row.seats = accountPlans[row.plan_key].includedSeats + row.addon_seats;
           const change = changes.get(String(args.p_change_id));
           if (change) {
             row.period_credit_granted! += Number(change.details.creditGrant);
@@ -376,8 +387,24 @@ function fixture() {
           due,
           paymentSucceeds,
         );
+        const addon = item.price === prices.proxy;
+        if (addon) {
+          const charge = sub.latest_invoice.lines.data[1];
+          charge.parent.subscription_item_details.subscription_item = 'si_proxy';
+          charge.quantity = item.quantity!;
+        }
         invoices.set(sub.latest_invoice.id, sub.latest_invoice);
-        if (paymentSucceeds) {
+        if (paymentSucceeds && addon) {
+          const existing = sub.items.data.find((entry) => entry.id === item.id);
+          if (existing) existing.quantity = item.quantity!;
+          else
+            sub.items.data.push({
+              ...sub.items.data[0],
+              id: 'si_proxy',
+              price: { id: prices.proxy },
+              quantity: item.quantity!,
+            });
+        } else if (paymentSucceeds) {
           sub.items.data[0].price.id = item.price!;
           sub.items.data[0].quantity = item.quantity!;
           Object.assign(sub.metadata, parameters.metadata);
@@ -435,6 +462,8 @@ function fixture() {
     schedule,
     preview: (target: AccountPlanKey = 'pro') =>
       accountChangePreview(stripe, db, row.account_id, target, prices),
+    addon: (additionalSeats: number) =>
+      accountChangePreview(stripe, db, row.account_id, { additionalSeats }, prices),
     confirm: () => accountChangeConfirm(stripe, db, row.account_id, 'change', prices),
     cancelChange: () => accountChangeCancel(stripe, db, row.account_id),
     failPayment: () => {
@@ -513,9 +542,21 @@ function fixture() {
         true,
       );
       sub.latest_invoice.billing_reason = 'subscription_cycle';
-      sub.latest_invoice.lines.data = [
-        line(sub.items.data[0].price.id, accountPlans[plan].cents, periodStart, false),
-      ];
+      sub.latest_invoice.lines.data = sub.items.data.map((item, index) => {
+        const entry = line(
+          item.price.id,
+          (index === 0 ? accountPlans[plan].cents : 999) * item.quantity,
+          periodStart,
+          false,
+        );
+        entry.quantity = item.quantity;
+        entry.parent.subscription_item_details.subscription_item = item.id;
+        return entry;
+      });
+      const total = sub.latest_invoice.lines.data.reduce((sum, item) => sum + item.amount, 0);
+      sub.latest_invoice.amount_paid = total;
+      sub.latest_invoice.amount_due = total;
+      sub.latest_invoice.total = total;
       invoices.set(sub.latest_invoice.id, sub.latest_invoice);
     },
     previewDate: () => previewDate,
@@ -1059,4 +1100,112 @@ Deno.test('Ein belegtes Bereichslimit bleibt als konkreter Wechselgrund sichtbar
     equal(f.updates.length, 0);
     equal(f.scheduleUpdates.length, 0);
   }),
+);
+
+Deno.test('Zwei Zusatzplätze am laufenden Beta-Abo bleiben auch bei frühem Webhook einmalig', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.row.paid_from = f.row.paid_from!.replace('.000Z', '+00:00');
+    f.row.paid_until = f.row.paid_until!.replace('.000Z', '+00:00');
+    f.enableEarlyWebhook();
+    f.setDue(999);
+    const { quote } = await f.addon(2);
+    equal(
+      [
+        quote.kind,
+        quote.amountDueCents,
+        quote.nextAmountCents,
+        quote.addonSeats,
+        quote.creditGrant,
+      ],
+      ['addon', 999, 2997, 2, 0],
+    );
+    equal(f.updates.length, 0);
+    equal((await f.confirm()).status, 'applied');
+    equal((await f.confirm()).status, 'applied');
+    equal(f.updates.length, 1);
+    equal(f.updates[0].items, [{ price: prices.proxy, quantity: 2 }]);
+    equal(f.updates[0].payment_behavior, 'pending_if_incomplete');
+    equal(f.updates[0].proration_date, quote.prorationDate);
+    equal([f.row.plan_key, f.row.seats, f.row.period_credit_granted], ['beta', 3, 250]);
+  }),
+);
+Deno.test('Zusatzplätze erhöhen nur den vorhandenen Proxy-Posten und behalten Altpreise', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.row.plan_key = 'pro';
+    f.row.seats = 6;
+    f.row.addon_seats = 3;
+    const base = f.sub.items.data[0];
+    base.price.id = prices.pro;
+    f.sub.items.data.push(
+      { ...base, id: 'si_proxy', price: { id: prices.proxy }, quantity: 2 },
+      { ...base, id: 'si_old', price: { id: prices.legacyExtra } },
+    );
+    const { quote } = await f.addon(1);
+    equal(quote.nextAmountCents, 3599 + 3 * 999 + 1000);
+    await f.confirm();
+    equal(f.updates[0].items, [{ id: 'si_proxy', price: prices.proxy, quantity: 3 }]);
+    equal(f.row.seats, 7);
+    equal(f.row.addon_seats, 4);
+  }),
+);
+Deno.test('Ohne aktives Abo, mit Kündigung oder ungültiger Menge gibt es keine Nachbuchung', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    for (const n of [0, -1, 1.5, 10, NaN]) await rejects(() => f.addon(n));
+    f.row.subscription_status = 'past_due';
+    await rejects(() => f.addon(1));
+    f.row.subscription_status = 'active';
+    f.sub.cancel_at_period_end = true;
+    await rejects(() => f.addon(1));
+    f.sub.cancel_at_period_end = false;
+    await f.addon(1);
+    f.sub.status = 'past_due';
+    await rejects(() => f.confirm());
+    equal(f.updates.length, 0);
+  }),
+);
+Deno.test(
+  'Offene Zahlung reserviert keine Plätze und lässt sich ohne erneute Abbuchung fortsetzen',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.addon(1);
+      equal((await f.confirm()).status, 'pending_payment');
+      equal((await f.confirm()).status, 'pending_payment');
+      equal(f.updates.length, 1);
+      equal(f.row.seats, 1);
+      f.sub.pending_update = null;
+      f.sub.latest_invoice.status = 'paid';
+      f.sub.latest_invoice.amount_remaining = 0;
+      f.sub.latest_invoice.amount_paid = f.sub.latest_invoice.amount_due;
+      const proxy = { ...f.sub.items.data[0], id: 'si_other', price: { id: prices.proxy } };
+      f.sub.items.data.push(proxy);
+      await reconcileAccount(f.stripe, f.db, f.row, f.sub.id, prices);
+      equal(f.row.seats, 1);
+      proxy.id = 'si_proxy';
+      await reconcileAccount(f.stripe, f.db, f.row, f.sub.id, prices);
+      equal(f.row.seats, 2);
+    }),
+);
+
+Deno.test(
+  'Verspäteter Abgleich nach Monatswechsel übernimmt bezahlte Zusatzplätze vor der Verlängerung',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      await f.addon(2);
+      f.loseUpgradeResponse();
+      await rejects(f.confirm);
+      f.renew('beta', f.end, f.end + 30 * 86400);
+      Date.now = () => (f.end + 60) * 1000;
+      await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+      equal(f.changes.get('change')!.status, 'applied');
+      equal(f.row.seats, 3);
+      equal(f.row.paid_from, new Date(f.end * 1000).toISOString());
+      equal(f.row.period_credit_granted, 250);
+      equal(f.updates.length, 1);
+    }),
 );
