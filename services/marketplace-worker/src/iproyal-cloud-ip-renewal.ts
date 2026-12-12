@@ -101,7 +101,12 @@ export class IpRoyalCloudIpRenewal {
       const used =
         waiting.has(reference) ||
         row['marketplace_cloud_setups'].some((setup: unknown) => {
-          if (!record(setup) || setup['state'] === 'cancelled') return false;
+          if (
+            !record(setup) ||
+            setup['state'] === 'cancelled' ||
+            setup['state'] === 'cleanup_pending'
+          )
+            return false;
           if (setup['cloud_subscription_id'] == null) return true;
           const booking = setup['cloud_beta_subscriptions'];
           if (
@@ -114,10 +119,7 @@ export class IpRoyalCloudIpRenewal {
           const cancelAt = booking['cancels_at']
             ? Date.parse(String(booking['cancels_at']))
             : Infinity;
-          return (
-            setup['state'] !== 'cleanup_pending' &&
-            Math.min(paidUntil, cancelAt) > Math.max(Date.now(), providerEnd)
-          );
+          return Math.min(paidUntil, cancelAt) > Math.max(Date.now(), providerEnd);
         });
       try {
         const response = await this.provider(`orders/${reference}`);

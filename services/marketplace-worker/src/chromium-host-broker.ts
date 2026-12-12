@@ -1,6 +1,6 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { chmod, lstat, mkdir, readdir, rename } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { browserCommandLimit } from './isolated-browser-actions.ts';
 import type { BrowserDesktop, BrowserDragPoint } from './gologin-cloud-browser.ts';
@@ -19,6 +19,7 @@ export interface ChromiumHostOperations {
   recover(profileId: string): Promise<void>;
   inspect(profileId: string): Promise<number[]>;
   archive(profileId: string): Promise<void>;
+  purge(profileId: string): Promise<void>;
   desktop(profileId: string): BrowserDesktop;
   launchGoLogin?(profileId: string, token: string): Promise<string>;
   invoke?(profileId: string, session: string, command: unknown): Promise<unknown>;
@@ -106,6 +107,13 @@ export function chromiumHostOperations(
       if (warning) throw warning;
     },
     inspect: (profileId) => launcher.inspectProfileProcesses(profiles.directory(profileId)),
+    purge: async (profileId) => {
+      if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
+      // Der Broker serialisiert Aufträge pro Profil. Vor dem Löschen prüft der
+      // Store Eigentümer, realen Pfad und Prozessstopp auch nach einem Neustart.
+      const directory = await profiles.prepareStopped(profileId);
+      await rm(directory, { recursive: true, maxRetries: 2 });
+    },
     archive: async (profileId) => {
       if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
       const directory = profiles.directory(profileId);
@@ -248,6 +256,7 @@ export async function dispatchChromiumHostCommand(
     recover: [],
     inspect: [],
     archive: [],
+    purge: [],
     capture: [],
     click: ['x', 'y'],
     type: ['text'],
@@ -294,6 +303,11 @@ export async function dispatchChromiumHostCommand(
     return {};
   }
   if (action === 'inspect') return { processes: await operations.inspect(profileId) };
+  if (action === 'purge') {
+    if (!profileId.startsWith('chromium_')) throw new Error('Ungültiges Cloudprofil');
+    await operations.purge(profileId);
+    return { purged: true };
+  }
   if (action === 'archive') {
     await operations.archive(profileId);
     return {};
