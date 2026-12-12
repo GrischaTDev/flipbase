@@ -37,6 +37,11 @@ export type Database = {
       account_subscription_changes: {
         Row: {
           account_id: string
+          addon_cancels_at: string | null
+          addon_paid_until: string | null
+          addon_reconciled_at: string | null
+          addon_status: string | null
+          addon_subscription_id: string | null
           booking_id: number
           created_at: string
           details: Json
@@ -50,6 +55,11 @@ export type Database = {
         }
         Insert: {
           account_id: string
+          addon_cancels_at?: string | null
+          addon_paid_until?: string | null
+          addon_reconciled_at?: string | null
+          addon_status?: string | null
+          addon_subscription_id?: string | null
           booking_id: number
           created_at?: string
           details: Json
@@ -63,6 +73,11 @@ export type Database = {
         }
         Update: {
           account_id?: string
+          addon_cancels_at?: string | null
+          addon_paid_until?: string | null
+          addon_reconciled_at?: string | null
+          addon_status?: string | null
+          addon_subscription_id?: string | null
           booking_id?: number
           created_at?: string
           details?: Json
@@ -4555,6 +4570,7 @@ export type Database = {
       }
       marketplace_cloud_setups: {
         Row: {
+          addon_change_id: string | null
           browser_dialog_id: string | null
           browser_presence_expires_at: string | null
           cloud_ip_id: number
@@ -4583,6 +4599,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          addon_change_id?: string | null
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id: number
@@ -4611,6 +4628,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          addon_change_id?: string | null
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id?: number
@@ -4639,6 +4657,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "marketplace_cloud_setups_addon_change_id_fkey"
+            columns: ["addon_change_id"]
+            isOneToOne: false
+            referencedRelation: "account_subscription_changes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "marketplace_cloud_setups_cloud_ip_id_fkey"
             columns: ["cloud_ip_id"]
@@ -11429,6 +11454,37 @@ export type Database = {
       }
       account_beta_status: { Args: { p_actor: string }; Returns: Json }
       account_beta_used: { Args: { p_booking: number }; Returns: number }
+      account_cloud_addon_apply: {
+        Args: {
+          p_actor: string
+          p_cancels_at: string
+          p_change_id: string
+          p_expected_update: string
+          p_invoice_id: string
+          p_paid_until: string
+          p_parent_id: string
+          p_status: string
+          p_subscription_id: string
+        }
+        Returns: string
+      }
+      account_cloud_addon_seats: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+        }
+        Returns: number
+      }
+      account_cloud_addons: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+        }
+        Returns: {
+          cancels_at: string
+          change_id: string
+          paid_until: string
+          quantity: number
+        }[]
+      }
       account_subscription_active_workspaces: {
         Args: { p_actor: string }
         Returns: number
@@ -11534,6 +11590,11 @@ export type Database = {
         Args: { p_actor: string; p_change_id: string }
         Returns: {
           account_id: string
+          addon_cancels_at: string | null
+          addon_paid_until: string | null
+          addon_reconciled_at: string | null
+          addon_status: string | null
+          addon_subscription_id: string | null
           booking_id: number
           created_at: string
           details: Json
@@ -11561,6 +11622,11 @@ export type Database = {
         }
         Returns: {
           account_id: string
+          addon_cancels_at: string | null
+          addon_paid_until: string | null
+          addon_reconciled_at: string | null
+          addon_status: string | null
+          addon_subscription_id: string | null
           booking_id: number
           created_at: string
           details: Json
@@ -11588,6 +11654,11 @@ export type Database = {
         }
         Returns: {
           account_id: string
+          addon_cancels_at: string | null
+          addon_paid_until: string | null
+          addon_reconciled_at: string | null
+          addon_status: string | null
+          addon_subscription_id: string | null
           booking_id: number
           created_at: string
           details: Json
@@ -11725,6 +11796,13 @@ export type Database = {
         Args: {
           p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
           p_target_plan: string
+        }
+        Returns: undefined
+      }
+      account_subscription_validate_quote: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+          p_details: Json
         }
         Returns: undefined
       }

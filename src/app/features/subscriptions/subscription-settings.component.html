@@ -12,7 +12,7 @@
             : awaitingPayment()
               ? 'Zahlungsbestätigung steht aus.'
               : awaitingCancellation()
-                ? 'Kündigungsstatus wird bei Stripe abgeglichen.'
+                ? 'Deine Kündigung wird geprüft.'
                 : cancellationConfirmed()
                   ? 'Kündigung bestätigt.'
                   : status())
@@ -45,12 +45,11 @@
             }
             @if (plan.paid) {
               <p class="text-sm">
-                {{ plan.includedUsed }} von {{ plan.includedSeats }} Inklusivplätzen belegt ·
-                {{ plan.includedFree }} frei
+                Cloud-Konten im Tarif · {{ plan.includedUsed }} von {{ plan.includedSeats }} genutzt
+                · {{ plan.includedFree }} frei
               </p>
               <p class="text-sm">
-                {{ plan.addonUsed }} von {{ plan.addonSeats }} separat gebuchten Cloud-Plätzen
-                belegt
+                Dazugebucht · {{ plan.addonUsed }} von {{ plan.addonSeats }} genutzt
               </p>
               <p class="text-sm">{{ formatCredits(plan.monthlyCredits) }} KI-Credits pro Monat</p>
               <p class="text-sm text-fb-text-secondary">
@@ -77,7 +76,7 @@
               [icon]="externalLinkIcon"
               [disabled]="billing.pending()"
               (clicked)="billing.open('account_portal')"
-              title="Abonnement, Rechnungen und Zahlungsarten bei Stripe verwalten"
+              title="Abo, Rechnungen und Zahlungsarten verwalten"
               >Abonnement verwalten</app-button
             >
             @if (canCancel()) {
@@ -90,17 +89,28 @@
             }
           </div>
         </div>
+        @if (canCancel() || (plan.paid && plan.cancelsAt)) {
+          <p class="pb-3 text-sm text-fb-text-secondary">
+            Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.
+          </p>
+        }
         @if (billing.resumableChangeId(); as changeId) {
           <div
             class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
           >
             <div>
-              <h3 class="font-semibold">Paketwechsel noch offen</h3>
+              <h3 class="font-semibold">
+                {{
+                  plan.pendingChangeKind === 'addon' ? 'Cloud-Konten' : 'Paketwechsel noch offen'
+                }}
+              </h3>
               <p class="text-sm text-fb-text-secondary">
                 {{
                   plan.pendingChangeStatus === 'pending_payment'
-                    ? 'Die Zahlungsbestätigung steht noch aus.'
-                    : 'Dein Paketwechsel wird noch abgeglichen.'
+                    ? 'Deine Zahlung ist noch offen.'
+                    : plan.pendingChangeKind === 'addon'
+                      ? 'Deine Buchung ist noch offen.'
+                      : 'Dein Paketwechsel wird noch abgeglichen.'
                 }}
               </p>
             </div>
@@ -112,7 +122,9 @@
               {{
                 plan.pendingChangeStatus === 'pending_payment'
                   ? 'Zahlung fortsetzen'
-                  : 'Paketwechsel fortsetzen'
+                  : plan.pendingChangeKind === 'addon'
+                    ? 'Buchung fortsetzen'
+                    : 'Paketwechsel fortsetzen'
               }}
             </app-button>
           </div>

@@ -18,6 +18,6 @@
   [iconOnly]="true"
   size="slim"
   [ariaLabel]="label() + ' erhöhen'"
-  [disabled]="!valid()"
+  [disabled]="!valid() || (value() ?? 0) >= maximum()"
   (clicked)="step(1)"
 />

@@ -49,11 +49,21 @@
     }
     <app-button size="slim" (clicked)="billing.state.reload()">Erneut prüfen</app-button>
   }
-  @if (billing.resumableChangeId(); as changeId) {
+  @if (billing.subscription()?.paid && billing.subscription()?.cancelsAt) {
+    <span>Für einen Tarifwechsel nimm zuerst deine Kündigung zurück.</span>
+    <app-button
+      size="slim"
+      [disabled]="billing.pending()"
+      (clicked)="billing.open('account_portal')"
+      >Kündigung zurücknehmen</app-button
+    >
+  } @else if (billing.resumableChangeId(); as changeId) {
     <span>{{
       billing.subscription()?.pendingChangeStatus === 'pending_payment'
-        ? 'Die Zahlung für deinen Paketwechsel steht noch aus.'
-        : 'Dein Paketwechsel wird noch abgeglichen.'
+        ? 'Deine Zahlung ist noch offen.'
+        : billing.subscription()?.pendingChangeKind === 'addon'
+          ? 'Deine Buchung für Cloud-Konten ist noch offen.'
+          : 'Dein Paketwechsel wird noch abgeglichen.'
     }}</span>
     <app-button
       size="slim"
@@ -63,7 +73,9 @@
       {{
         billing.subscription()?.pendingChangeStatus === 'pending_payment'
           ? 'Zahlung fortsetzen'
-          : 'Paketwechsel fortsetzen'
+          : billing.subscription()?.pendingChangeKind === 'addon'
+            ? 'Buchung fortsetzen'
+            : 'Paketwechsel fortsetzen'
       }}
     </app-button>
   } @else if (billing.subscription()?.pendingChange) {

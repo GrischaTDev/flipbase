@@ -94,6 +94,75 @@ select is(public.account_beta_credit_balance(:'payer',:'foreign_workspace')->>'c
 select is(pg_temp.add_setup(:'payer',:'workspace','included') > 0,true,'Vorhandener Paketproxy wird eingerichtet');
 select is(pg_temp.add_setup(:'payer',:'workspace','addon-a') > 0,true,'Erster separat bezahlter Proxy wird eingerichtet');
 select is(pg_temp.add_setup(:'payer',:'workspace','addon-b') > 0,true,'Zweiter separat bezahlter Proxy wird eingerichtet');
+savepoint before_addons;
+create function pg_temp.addon_quote(p_actor uuid,p_count integer)
+returns public.account_subscription_changes language plpgsql as $$
+declare booking public.cloud_beta_subscriptions;
+begin
+  select * into strict booking from public.cloud_beta_subscriptions where account_id = p_actor;
+  return public.account_subscription_change_create(p_actor,booking.id,booking.revision,jsonb_build_object(
+    'kind','addon','sourcePlanKey',booking.plan_key,'targetPlanKey',booking.plan_key,'subscriptionId',booking.subscription_id,
+    'additionalSeats',p_count,'addonSeats',booking.addon_seats+p_count+public.account_cloud_addon_seats(booking),
+    'amountDueCents',999*p_count,'nextAmountCents',999*p_count,
+    'periodStart',booking.paid_from,'periodEnd',booking.paid_until,'expiresAt',now()+interval '10 minutes',
+    'prorationDate',extract(epoch from date_trunc('second',now()))::bigint));
+end;
+$$;
+select ok(not has_function_privilege('authenticated','public.account_subscription_validate_quote(public.cloud_beta_subscriptions,jsonb)','EXECUTE'),
+  'Die Nachbuchungsprüfung ist nur serverseitig verfügbar');
+select throws_ok(format('select pg_temp.addon_quote(%L,8)',:'payer'),'55000',null,'Keine Buchung über dem Bereichslimit');
+select throws_ok(format('select pg_temp.addon_quote(%L,0)',:'payer'),'55000',null,'Keine leere Nachbuchung');
+select (pg_temp.addon_quote(:'payer',2)).id as addon \gset
+update public.cloud_beta_subscriptions set subscription_status = 'past_due' where account_id = :'payer';
+select throws_ok(format('select public.account_subscription_change_claim(%L,%L)',:'payer',:'addon'),'55000',null,
+  'Zahlungsrückstand sperrt auch eine bestehende Vorschau');
+update public.cloud_beta_subscriptions set subscription_status = 'active' where account_id = :'payer';
+select public.account_subscription_change_claim(:'payer',:'addon');
+select public.account_subscription_change_update(:'addon','pending_payment','in_test_addon');
+select is(public.account_beta_status(:'payer')->>'seats','3','Offene Zahlung gibt keinen Platz frei');
+select throws_ok(format('select pg_temp.quote(%L,%L)',:'payer','pro'),'55000',null,'Eine Nachbuchung blockiert parallelen Paketwechsel');
+select throws_ok(format('select pg_temp.pay(%L,%L,%L,%L,%L,5,%L,%L)',:'payer','beta','in_other',
+  date_trunc('second',now())-interval '15 days',date_trunc('second',now())+interval '15 days',:'addon',date_trunc('second',now())),
+  '22023',null,'Die Rechnung muss zur Nachbuchung passen');
+create function pg_temp.pay_addon(p_id uuid,p_end timestamptz,p_status text default 'active')
+returns text language sql as $$
+  select public.account_cloud_addon_apply(c.account_id,c.id,c.details->>'subscriptionId','sub_extra',p_status,
+    'in_test_addon',p_end,null,c.addon_reconciled_at)
+  from public.account_subscription_changes c where c.id=p_id;
+$$;
+select is(pg_temp.pay_addon(:'addon',now()+interval '1 month'),'applied','Separat bezahlte Nachbuchung wird übernommen');
+select is(public.account_beta_status(:'payer')->>'seats','5','Zwei neue Plätze nach Zahlung');
+select is(pg_temp.pay_addon(:'addon',now()+interval '1 month'),'applied','Erneuter Abgleich bleibt einmalig');
+select is(public.account_beta_status(:'payer')->>'addonSeats','4','Doppelte Bestätigung erhöht die Menge nicht');
+select is((select seats from public.cloud_beta_subscriptions where account_id=:'payer'),3,'Hauptabo bleibt unverändert');
+select throws_ok(format('select pg_temp.addon_quote(%L,6)',:'payer'),'55000',null,'Nachbuchungen zählen gegen das Limit');
+select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'credits','250','Nachbuchung vergibt keine KI-Credits');
+select ok(pg_temp.add_setup(:'payer',:'workspace','new-addon') > 0,'Bezahlter Platz ist für Vinted nutzbar');
+select is((select count(*) from public.marketplace_cloud_setups where addon_change_id=:'addon'),1::bigint,'Nachbuchung hat eine eigene Zuordnung');
+update public.cloud_beta_subscriptions set cancels_at = now()+interval '15 days' where account_id=:'payer';
+select is(public.account_beta_status(:'payer')->>'seats','5','Vorgemerkte Kündigung beendet keine Nachbuchung');
+update public.cloud_beta_subscriptions set cancels_at = null where account_id=:'payer';
+select is(public.account_beta_status(:'payer')->>'seats','5','Nach Rücknahme bleiben alle Plätze erhalten');
+select (pg_temp.quote(:'payer','pro')).id as addon_upgrade \gset
+select public.account_subscription_change_claim(:'payer',:'addon_upgrade');
+select pg_temp.pay(:'payer','pro','in_extra_upgrade',date_trunc('second',now())-interval '15 days',
+  date_trunc('second',now())+interval '15 days',2,:'addon_upgrade',date_trunc('second',now()));
+select is(public.account_beta_status(:'payer')->>'seats','7','Beim Upgrade bleiben die zwei separat bezahlten Plätze zusätzlich zu drei Paketplätzen und zwei Altplätzen');
+select (pg_temp.quote(:'payer','standard')).id as addon_downgrade \gset
+select public.account_subscription_change_claim(:'payer',:'addon_downgrade');
+select public.account_subscription_change_update(:'addon_downgrade','scheduled',null,'sched_extra');
+select is(public.account_beta_status(:'payer')->>'addonSeats','4','Geplanter Tarifwechsel lässt alle Zusatzplätze bestehen');
+select is((public.account_beta_status(:'payer')->'cloudAccountBookings'->0->>'paidUntil')::timestamptz,
+  now()+interval '1 month','Monatstermin bleibt von den Tarifwechseln unabhängig');
+update public.cloud_beta_subscriptions set subscription_status='canceled' where account_id=:'payer';
+select is(public.account_beta_status(:'payer')->'cloudAccountBookings','[]'::jsonb,'Keine Extras ohne Mitgliedschaft');
+update public.cloud_beta_subscriptions set subscription_status='active' where account_id=:'payer';
+select is(pg_temp.pay_addon(:'addon',null,'canceled'),'canceled','Ein einzelner Zusatz kann auslaufen');
+select public.cloud_beta_release_expired();
+select is((select state::text from public.marketplace_cloud_setups where addon_change_id=:'addon'),'cleanup_pending','Zugeordnete IP wird freigegeben');
+select is((select count(*) from public.marketplace_cloud_setups where addon_change_id is null and workspace_id=:'workspace' and state='cleanup_pending'),0::bigint,'Alle bisherigen Plätze bleiben erhalten');
+rollback to before_addons;
+
 create temporary table original_setups as select id,cloud_ip_id,connection_id,provider_profile_id,cloud_subscription_id
   from public.marketplace_cloud_setups where requested_by = :'payer';
 -- So sahen die vorhandenen Datensätze vor Einführung der ausdrücklichen Zuordnung aus.

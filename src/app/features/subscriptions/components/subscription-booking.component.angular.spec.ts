@@ -128,7 +128,7 @@ describe('Kontoweite Paketbuchung', () => {
     expect(component.canCheckout()).toBe(false);
     await component.checkout();
     expect(billing.open).toHaveBeenCalledTimes(1);
-    expect(content()).toContain('Zusätzliche Cloud-Plätze sind derzeit nicht buchbar.');
+    expect(content()).toContain('Weitere Cloud-Konten sind gerade nicht verfügbar.');
   });
 
   it('startet mit gesetzten Pflichtinputs und bestätigt ausschließlich die angezeigte Servervorschau', async () => {

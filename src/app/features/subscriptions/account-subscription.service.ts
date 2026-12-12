@@ -23,11 +23,14 @@ export interface AccountSubscription {
   includedSeats: number;
   includedUsed: number;
   includedFree: number;
+  cloudAccountBookings?: { quantity: number; paidUntil: string; cancelsAt: string | null }[];
   addonSeats: number;
   addonUsed: number;
   availablePlans: SubscriptionPlanKey[];
   availableAddonPlans: SubscriptionPlanKey[];
   additionalSeatPriceCents: number | null;
+  canBuyAdditionalSeats?: boolean;
+  pendingChangeKind?: 'upgrade' | 'downgrade' | 'addon' | null;
   pendingChange: { planKey: SubscriptionPlanKey; effectiveAt: string } | null;
   pendingChangeId: string | null;
   pendingChangeStatus: 'processing' | 'pending_payment' | 'scheduled' | null;
@@ -65,6 +68,12 @@ export interface SubscriptionChangeQuote {
   effectiveAt: string;
 }
 
+export interface CloudAccountQuote extends Omit<SubscriptionChangeQuote, 'kind'> {
+  kind: 'addon';
+  additionalSeats: number;
+  nextBillingAt: string;
+}
+
 interface SubscriptionChangeResult {
   status: 'applied' | 'pending_payment' | 'scheduled';
   url?: string;
@@ -93,7 +102,9 @@ async function changeErrorMessage(error: unknown, fallback: string): Promise<str
       'message' in body &&
       typeof body.message === 'string'
     )
-      return body.message;
+      return body.error === 'existing_pilot'
+        ? 'Bitte prüfe zuerst dein bestehendes Abo.'
+        : body.message;
   }
   return fallback;
 }
@@ -230,14 +241,74 @@ export class AccountSubscriptionService {
     return data.quote;
   }
 
-  async confirmChange(quoteId: string): Promise<SubscriptionChangeResult | null> {
+  async previewAddons(additionalSeats: number): Promise<CloudAccountQuote | null> {
+    const owner = this.auth.currentUser()?.id;
+    const state = this.subscription();
+    if (
+      !owner ||
+      this.pending() ||
+      !state?.canBuyAdditionalSeats ||
+      !state.paid ||
+      state.status !== 'active' ||
+      !Number.isSafeInteger(additionalSeats) ||
+      additionalSeats < 1 ||
+      additionalSeats + state.seats > state.capacity
+    )
+      return null;
+    this.pending.set(true);
+    this.message.set('');
+    try {
+      const { data, error } = await this.client.functions.invoke<{ quote: CloudAccountQuote }>(
+        'cloud-billing',
+        {
+          body: { action: 'account_addon_preview', additionalSeats },
+        },
+      );
+      if (error) throw error;
+      const quote = data?.quote;
+      if (
+        !quote ||
+        quote.kind !== 'addon' ||
+        !quote.id ||
+        !quote.canConfirm ||
+        quote.fromPlanKey !== state.planKey ||
+        quote.toPlanKey !== state.planKey ||
+        quote.additionalSeats !== additionalSeats ||
+        quote.addonSeats !== state.addonSeats + additionalSeats ||
+        quote.currency !== 'eur' ||
+        !Number.isSafeInteger(quote.amountDueCents) ||
+        quote.amountDueCents !== additionalSeats * (state.additionalSeatPriceCents ?? 0) ||
+        quote.amountDueCents <= 0 ||
+        quote.nextAmountCents !== quote.amountDueCents ||
+        !Number.isFinite(Date.parse(quote.nextBillingAt)) ||
+        !Number.isFinite(Date.parse(quote.expiresAt))
+      )
+        throw new Error();
+      return this.auth.currentUser()?.id === owner && this.subscription() === state ? quote : null;
+    } catch (error) {
+      const message = await changeErrorMessage(
+        error,
+        'Preis gerade nicht verfügbar. Bitte versuche es erneut.',
+      );
+      if (this.auth.currentUser()?.id === owner) this.message.set(message);
+      return null;
+    } finally {
+      this.pending.set(false);
+    }
+  }
+
+  async confirmChange(
+    quoteId: string,
+    addon = this.subscription()?.pendingChangeKind === 'addon',
+  ): Promise<SubscriptionChangeResult | null> {
     if (this.pending()) return null;
     const owner = this.auth.currentUser()?.id;
     if (!owner) return null;
     this.pending.set(true);
     this.message.set('');
-    let failureMessage =
-      'Der Paketwechsel konnte nicht bestätigt werden. Bitte aktualisiere die Vorschau.';
+    let failureMessage = addon
+      ? 'Buchung nicht bestätigt. Bitte prüfe dein Abo.'
+      : 'Der Paketwechsel konnte nicht bestätigt werden. Bitte aktualisiere die Vorschau.';
     try {
       const { data, error } = await this.client.functions.invoke<SubscriptionChangeResult>(
         'cloud-billing',
@@ -259,11 +330,15 @@ export class AccountSubscriptionService {
         window.location.assign(url.href);
       }
       this.message.set(
-        data.status === 'scheduled'
-          ? 'Paketwechsel zum nächsten Abrechnungszeitraum vorgemerkt.'
-          : data.status === 'pending_payment'
-            ? 'Die Zahlungsbestätigung für den Paketwechsel steht noch aus.'
-            : 'Paketwechsel bestätigt.',
+        addon
+          ? data.status === 'applied'
+            ? 'Buchung bestätigt.'
+            : 'Deine Zahlung ist noch offen.'
+          : data.status === 'scheduled'
+            ? 'Paketwechsel zum nächsten Abrechnungszeitraum vorgemerkt.'
+            : data.status === 'pending_payment'
+              ? 'Die Zahlungsbestätigung für den Paketwechsel steht noch aus.'
+              : 'Paketwechsel bestätigt.',
       );
       this.state.reload();
       return data;

@@ -124,6 +124,7 @@ export class SubscriptionPlanSelectionComponent {
     return !!(
       state?.availablePlans.includes(plan.id) &&
       (state.paid || state.canBook) &&
+      !(state.paid && state.cancelsAt) &&
       !state.legacyPilotBlockedReason &&
       !state.pendingChangeId &&
       !this.billing.pending()
