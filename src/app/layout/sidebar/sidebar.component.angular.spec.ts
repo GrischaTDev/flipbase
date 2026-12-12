@@ -10,6 +10,7 @@ import { MarketplaceSettingsService } from '../../core/services/marketplace-sett
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { PwaService } from '../../core/services/pwa.service';
+import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
 import { SidebarComponent } from './sidebar.component';
 
 class TestPageComponent {}
@@ -58,7 +59,12 @@ describe('SidebarComponent', () => {
   });
 
   afterAll(() => restoreBindings?.());
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vintedInboxUnread.set(0);
+  });
+
+  const vintedInboxUnread = signal(0);
 
   async function renderAt(url: string, operator = true) {
     await TestBed.configureTestingModule({
@@ -94,6 +100,10 @@ describe('SidebarComponent', () => {
         {
           provide: PlatformOperatorService,
           useValue: { operator: signal(operator), isOperator: vi.fn(async () => operator) },
+        },
+        {
+          provide: VintedInboxUnreadCountStore,
+          useValue: { count: vintedInboxUnread },
         },
         {
           provide: PwaService,
@@ -448,6 +458,27 @@ describe('SidebarComponent', () => {
     fixture.detectChanges();
     expect(element.querySelector('a[href="/purchases"]')).not.toBeNull();
     expect(element.querySelector('a[href="/marketplaces/vinted/manage"]')).toBeNull();
+  });
+
+  it('zeigt am Vinted-Postfach die Zahl ungelesener Gespräche', async () => {
+    vintedInboxUnread.set(3);
+    const { element, fixture } = await renderAt('/marketplaces/vinted/overview');
+    const inboxLink = () =>
+      element.querySelector<HTMLAnchorElement>('a[href="/marketplaces/vinted/messages"]');
+    expect(inboxLink()?.querySelector('[data-vinted-inbox-unread]')?.textContent?.trim()).toBe(
+      '3 ungelesen',
+    );
+    expect(element.querySelectorAll('[data-vinted-inbox-unread]')).toHaveLength(1);
+
+    vintedInboxUnread.set(140);
+    fixture.detectChanges();
+    expect(inboxLink()?.querySelector('[data-vinted-inbox-unread]')?.textContent?.trim()).toBe(
+      '99+ ungelesen',
+    );
+
+    vintedInboxUnread.set(0);
+    fixture.detectChanges();
+    expect(inboxLink()?.querySelector('[data-vinted-inbox-unread]')).toBeNull();
   });
 
   it('hat keine automatisch erkennbaren schwerwiegenden Barrieren', async () => {

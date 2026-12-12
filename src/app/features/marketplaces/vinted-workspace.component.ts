@@ -31,6 +31,7 @@ import { MarketplacePlatformIdentityComponent } from '../../shared/components/ma
 import { AuthService } from '../../core/services/auth.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { MarketplaceAccountStore } from './services/marketplace-account.store';
+import { VintedInboxUnreadCountLoader } from './services/vinted-inbox-unread-count-loader.service';
 import { MarketplaceApiService } from './services/marketplace-api.service';
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
 import { vintedAccountListVersion } from './services/vinted-list-first-pages';
@@ -84,6 +85,7 @@ const vintedAccountViewRoutes = new Set([
     VintedLocalExtensionStore,
     VintedMessagingStore,
     VintedLocalRuntimeStore,
+    VintedInboxUnreadCountLoader,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -92,6 +94,8 @@ export class VintedWorkspaceComponent {
   readonly store = inject(MarketplaceAccountStore);
   readonly local = inject(VintedLocalExtensionStore);
   readonly runtime = inject(VintedLocalRuntimeStore);
+  // Hält die Postfach-Zahl der Seitenleiste aktuell, solange die Arbeitsfläche offen ist.
+  readonly inboxUnreadCount = inject(VintedInboxUnreadCountLoader);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly api = inject(MarketplaceApiService);

@@ -310,6 +310,11 @@
         aria-hidden="true"
       ></svg>
       <span class="min-w-0 break-words">{{ item.label }}</span>
+      @if (item.path === vintedInboxPath && vintedInboxUnreadLabel(); as unreadLabel) {
+        <app-badge data-vinted-inbox-unread class="ml-auto shrink-0" tone="brand" shape="pill">
+          {{ unreadLabel }}<span class="sr-only"> ungelesen</span>
+        </app-badge>
+      }
     </a>
   </ng-template>
 
