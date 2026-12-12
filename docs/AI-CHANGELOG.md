@@ -12,9 +12,10 @@ Mindest-ROI und Mindest-Reingewinn stehen als „Deal-Kriterien“ unter
 offene Reste stehen in `docs/cleanup/phase-2-one-account.md`. In der Produktion
 hat jeder Nutzer genau ein Konto, ein Datenumzug war nicht nötig.
 
-Geprüft: Typprüfung, Lint, Angular-Bau, Landingpage-Test (58/58) und die
-betroffenen Komponententests; das Demobild der Auswertung ist neu aufgenommen.
-Der Vorabcheck läuft auf dem Endstand.
+Geprüft: `npm run preflight` auf dem Endstand bestanden (Format, Lint, Typen,
+Skripttests 354, Landingpage 58, Node 1237, DOM 216, Angular 2907, Bau). Das
+Demobild der Auswertung ist neu aufgenommen. Browser- und Datenbankläufe stehen
+noch in der CI aus.
 
 ## 2026-12-12 - Juna - Aufräumaktion Phase 1: Browsertests ausgedünnt
 
