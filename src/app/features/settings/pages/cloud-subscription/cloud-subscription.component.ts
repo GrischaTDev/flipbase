@@ -1,3 +1,4 @@
+import { createBookingConsent } from '../../../subscriptions/models/booking-consent';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,6 +14,8 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
+import { BookingConsentComponent } from '../../../subscriptions/components/booking-consent.component';
+import { SubscriptionTermsComponent } from '../../../subscriptions/components/subscription-terms.component';
 import {
   CloudSubscriptionService,
   type CloudSubscription,
@@ -20,11 +23,22 @@ import {
 
 @Component({
   selector: 'app-cloud-subscription',
-  imports: [ButtonComponent, CardComponent, DatePipe, NoticeBannerComponent],
+  imports: [
+    ButtonComponent,
+    CardComponent,
+    DatePipe,
+    NoticeBannerComponent,
+    BookingConsentComponent,
+    SubscriptionTermsComponent,
+  ],
   templateUrl: './cloud-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CloudSubscriptionComponent {
+  readonly agreement = createBookingConsent(
+    () => this.workspace()?.id ?? null,
+    () => true,
+  );
   readonly workspace = inject(WorkspaceService).currentWorkspace;
   private readonly service = inject(CloudSubscriptionService);
   private readonly checkoutReturn =
@@ -76,10 +90,12 @@ export class CloudSubscriptionComponent {
   async open(action: 'checkout' | 'portal') {
     const id = this.workspace()?.id;
     if (!id || this.busy() || !this.subscription()?.owner) return;
+    const consent = action === 'checkout' ? this.agreement.consent() : undefined;
+    if (action === 'checkout' && (!consent || !this.subscription()?.canBook)) return;
     this.busy.set(true);
     this.error.set('');
     try {
-      const url = await this.service.paymentPage(action, id);
+      const url = await this.service.paymentPage(action, id, consent);
       if (this.workspace()?.id === id) window.location.assign(url);
     } catch {
       if (this.workspace()?.id === id)

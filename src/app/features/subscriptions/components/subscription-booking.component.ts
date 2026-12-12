@@ -1,3 +1,4 @@
+import { createBookingConsent } from '../models/booking-consent';
 import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -15,6 +16,8 @@ import { ModalShellComponent } from '../../../shared/components/modal-shell/moda
 import { AccountSubscriptionService } from '../account-subscription.service';
 import { money, subscriptionTotal, type SubscriptionPlan } from '../models/subscription-plans';
 import { CloudSeatCountComponent } from './cloud-seat-count.component';
+import { BookingConsentComponent } from './booking-consent.component';
+import { SubscriptionTermsComponent } from './subscription-terms.component';
 
 @Component({
   selector: 'app-subscription-booking',
@@ -24,11 +27,17 @@ import { CloudSeatCountComponent } from './cloud-seat-count.component';
     CloudSeatCountComponent,
     LucideDynamicIcon,
     DatePipe,
+    BookingConsentComponent,
+    SubscriptionTermsComponent,
   ],
   templateUrl: './subscription-booking.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SubscriptionBookingComponent {
+  readonly agreement = createBookingConsent(
+    () => this.quote()?.id ?? this.plan().id + ':' + this.extras(),
+    () => this.quote()?.kind !== 'downgrade',
+  );
   readonly billing = inject(AccountSubscriptionService);
   readonly plan = input.required<SubscriptionPlan>();
   readonly seats = input.required<number>();
@@ -78,7 +87,7 @@ export class SubscriptionBookingComponent {
     return '';
   });
   readonly canCheckout = computed(() => {
-    if (this.billing.pending()) return false;
+    if (this.billing.pending() || !this.agreement.consent()) return false;
     if (this.changing())
       return (
         !!this.quote()?.canConfirm && !this.quoteRequest.isLoading() && !this.quoteRequest.error()
@@ -94,7 +103,8 @@ export class SubscriptionBookingComponent {
   readonly actionLabel = computed(() => {
     const quote = this.quote();
     if (!this.changing()) return 'Zur Kasse';
-    if (quote?.kind === 'downgrade') return 'Wechsel vormerken';
+    if (quote?.kind === 'downgrade' || quote?.amountDueCents === 0)
+      return 'Zahlungspflichtig wechseln';
     return quote
       ? `${money(quote.amountDueCents)} bezahlen und wechseln`
       : 'Paketwechsel bestätigen';
@@ -112,9 +122,10 @@ export class SubscriptionBookingComponent {
     this.billing.state.reload();
   }
   async checkout() {
-    if (!this.canCheckout()) return;
+    const consent = this.agreement.consent();
+    if (!this.canCheckout() || !consent) return;
     if (!this.changing()) {
-      await this.billing.open('account_checkout', this.plan().id, this.extras() ?? 0);
+      await this.billing.open('account_checkout', this.plan().id, this.extras() ?? 0, consent);
       return;
     }
     const quote = this.quote();
@@ -125,7 +136,7 @@ export class SubscriptionBookingComponent {
       );
       return;
     }
-    const result = await this.billing.confirmChange(quote.id);
+    const result = await this.billing.confirmChange(quote.id, consent);
     if (result) this.closed.emit();
   }
   close() {

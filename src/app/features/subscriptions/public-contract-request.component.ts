@@ -3,52 +3,78 @@ import {
   Component,
   ElementRef,
   inject,
+  effect,
   signal,
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { NgOptimizedImage } from '@angular/common';
+import { DatePipe, NgOptimizedImage } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { AuthService } from '../../core/services/auth.service';
+import { flipbaseLegalDocuments } from '../../core/models/flipbase-legal-documents';
+import { ActivatedRoute } from '@angular/router';
 import { ThemeService } from '../../core/services/theme.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
-import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
 import { FormFieldComponent } from '../../shared/components/form-field/form-field.component';
 import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
 import {
-  PublicCancellationService,
+  PublicContractRequestService,
   type CancellationDeclaration,
-} from './public-cancellation.service';
+} from './public-contract-request.service';
 
 @Component({
-  selector: 'app-public-cancellation',
+  selector: 'app-public-contract-request',
   imports: [
     ReactiveFormsModule,
     NgOptimizedImage,
     ButtonComponent,
     CardComponent,
-    CustomSelectComponent,
+    DatePipe,
     DatePickerComponent,
     FormFieldComponent,
     TextFieldComponent,
   ],
-  templateUrl: './public-cancellation.component.html',
+  templateUrl: './public-contract-request.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block fb-admin' },
 })
-export class PublicCancellationComponent {
-  private readonly cancellation = inject(PublicCancellationService);
+export class PublicContractRequestComponent {
+  private readonly requests = inject(PublicContractRequestService);
+  readonly withdrawal = inject(ActivatedRoute).snapshot.data['action'] === 'withdraw';
+  readonly actionName = this.withdrawal ? 'Widerruf' : 'Kündigung';
   private readonly status = viewChild.required<ElementRef<HTMLElement>>('status');
   private lastSubmission?: { contents: string; requestId: string };
 
+  readonly documents = flipbaseLegalDocuments;
   constructor() {
     inject(ThemeService);
+    const auth = inject(AuthService);
+    effect(() => {
+      const { email, fullName } = this.form.controls;
+      if (this.pending() || this.receipt()) return;
+      if (email.pristine && auth.userEmail()) email.setValue(auth.userEmail());
+      const name = auth.profile()?.full_name ?? auth.currentUser()?.user_metadata?.['full_name'];
+      if (fullName.pristine && typeof name === 'string') fullName.setValue(name);
+    });
   }
 
   readonly form = new FormGroup({
+    fullName: new FormControl('', {
+      nonNullable: true,
+      validators: this.withdrawal
+        ? [Validators.required, Validators.pattern(/\S/u), Validators.maxLength(200)]
+        : [Validators.maxLength(200)],
+    }),
     email: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.email, Validators.maxLength(254)],
+      validators: [
+        Validators.required,
+        Validators.email,
+        Validators.pattern(/@[^@]+\.[^.@]+$/u),
+        Validators.maxLength(254),
+      ],
     }),
     kind: new FormControl<CancellationDeclaration['kind']>('ordinary', { nonNullable: true }),
     contractDetails: new FormControl('', {
@@ -58,9 +84,14 @@ export class PublicCancellationComponent {
     reason: new FormControl('', { nonNullable: true, validators: Validators.maxLength(500) }),
     requestedEnd: new FormControl<string | null>(null),
   });
+  readonly values = toSignal(this.form.valueChanges, { initialValue: this.form.value });
   readonly kinds = [
-    { value: 'ordinary', label: 'Ordentlich' },
-    { value: 'extraordinary', label: 'Außerordentlich' },
+    {
+      value: 'ordinary',
+      label: 'Ordentliche Kündigung',
+      detail: 'Zum Ende des Abrechnungszeitraums.',
+    },
+    { value: 'extraordinary', label: 'Außerordentliche Kündigung', detail: 'Aus wichtigem Grund.' },
   ];
   readonly pending = signal(false);
   readonly failed = signal(false);
@@ -69,11 +100,19 @@ export class PublicCancellationComponent {
   async submit(): Promise<void> {
     if (this.form.invalid || this.pending() || this.receipt()) return;
     const value = this.form.getRawValue();
-    const declaration = {
-      ...value,
+    const contact = {
+      fullName: value.fullName.trim(),
       email: value.email.trim(),
-      requestedEnd: value.requestedEnd ?? '',
+      contractDetails: value.contractDetails.trim(),
     };
+    const declaration = this.withdrawal
+      ? contact
+      : {
+          ...contact,
+          kind: value.kind,
+          reason: value.kind === 'extraordinary' ? value.reason.trim() : '',
+          requestedEnd: value.requestedEnd ?? '',
+        };
     const contents = JSON.stringify(declaration);
     if (this.lastSubmission?.contents !== contents)
       this.lastSubmission = { contents, requestId: crypto.randomUUID() };
@@ -83,7 +122,7 @@ export class PublicCancellationComponent {
     this.form.disable();
     try {
       this.receipt.set(
-        await this.cancellation.submit({
+        await this.requests.submit({
           ...declaration,
           requestId: this.lastSubmission.requestId,
         }),
@@ -93,7 +132,7 @@ export class PublicCancellationComponent {
       this.form.enable();
     } finally {
       this.pending.set(false);
-      this.status().nativeElement.focus();
+      this.status().nativeElement.focus({ preventScroll: true });
     }
   }
 
@@ -103,7 +142,7 @@ export class PublicCancellationComponent {
     );
     const download = document.createElement('a');
     download.href = url;
-    download.download = 'flipbase-kuendigung.txt';
+    download.download = this.withdrawal ? 'flipbase-widerruf.txt' : 'flipbase-kuendigung.txt';
     download.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

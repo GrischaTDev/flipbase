@@ -16,6 +16,13 @@ export const SETTINGS_ROUTES: Routes = [
           ),
       },
       {
+        path: 'legal',
+        loadComponent: () =>
+          import('./pages/legal-settings/legal-settings.component').then(
+            (m) => m.LegalSettingsComponent,
+          ),
+      },
+      {
         path: 'cloud-subscription',
         loadComponent: () =>
           import('./pages/cloud-subscription/cloud-subscription.component').then(

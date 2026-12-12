@@ -150,6 +150,8 @@ function fixture() {
     addon_paid_until?: string;
   }
   const changes = new Map<string, Change>();
+  const contracts: { immediate: boolean; reference: string; terms: string }[] = [];
+  const confirmations: string[] = [];
   const grants = new Set<string>();
   const updates: Stripe.SubscriptionUpdateParams[] = [];
   const scheduleUpdates: Stripe.SubscriptionScheduleUpdateParams[] = [];
@@ -189,8 +191,14 @@ function fixture() {
       const filters: [string, unknown][] = [];
       const query = {
         select: () => query,
+        update: () => query,
+        is: () => query,
         eq: (key: string, value: unknown) => {
-          filters.push([key, value]);
+          // Postgres vergleicht UUIDs unabhängig von der Großschreibung.
+          filters.push([
+            key,
+            key === 'id' && typeof value === 'string' ? value.toLowerCase() : value,
+          ]);
           return query;
         },
         in: (key: string, value: unknown) => {
@@ -209,6 +217,10 @@ function fixture() {
             .map((c) => structuredClone(c)),
         }),
         maybeSingle: async () => {
+          if (table === 'billing_contract_confirmations') {
+            confirmations.push(String(filters.find(([key]) => key === 'reference')?.[1]));
+            return { data: null };
+          }
           if (table === 'cloud_beta_subscriptions') return { data: structuredClone(row) };
           const found = [...changes.values()].find((change) =>
             filters.every(([key, value]) => {
@@ -563,7 +575,19 @@ function fixture() {
       accountChangePreview(stripe, db, row.account_id, target, prices),
     addon: (additionalSeats: number) =>
       accountChangePreview(stripe, db, row.account_id, { additionalSeats }, prices),
-    confirm: () => accountChangeConfirm(stripe, db, row.account_id, 'change', prices),
+    contracts,
+    confirmations,
+    confirm: (quoteId = 'change') =>
+      accountChangeConfirm(
+        stripe,
+        db,
+        row.account_id,
+        quoteId,
+        prices,
+        (immediate) => async (reference, terms) => {
+          contracts.push({ immediate, reference, terms });
+        },
+      ),
     cancelChange: () => accountChangeCancel(stripe, db, row.account_id),
     failPayment: () => {
       paymentSucceeds = false;
@@ -696,6 +720,7 @@ Deno.test('Vorschau nennt Stripebeträge, Creditrest und zusätzliche Plätze ge
     equal(quote.chargeAmountCents, 1800);
     equal(quote.amountDueCents, 1300);
     equal(quote.nextAmountCents, 3599);
+    equal(quote.nextTotalCents, 3599);
     equal(quote.creditsAvailableBefore, 200);
     equal(quote.creditGrant, 625);
     equal(quote.creditsAvailableAfter, 825);
@@ -740,6 +765,9 @@ Deno.test(
       equal(f.row.period_credit_granted, 250);
       equal(f.grants.size, 0);
       equal((await f.confirm()).status, 'pending_payment');
+      equal(f.contracts.length, 1);
+      equal(f.contracts[0].immediate, true);
+      equal(f.contracts[0].terms.includes('Jetzt zu bezahlen: 13,00 €'), true);
       equal(f.updates.length, 1);
     }),
 );
@@ -800,11 +828,30 @@ Deno.test('Parallele Änderungen am Paket verwerfen die alte Vorschau', () =>
   }),
 );
 
+Deno.test('Fehlende Erklärungen blockieren eine erste Nachbuchung vor der Reservierung', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    await f.addon(1);
+    await rejects(() =>
+      accountChangeConfirm(f.stripe, f.db, f.row.account_id, 'change', prices, () => {
+        throw new Error('Zustimmung fehlt');
+      }),
+    );
+    equal(f.changes.get('change')!.status, 'quoted');
+    equal(f.creates.length, 0);
+    equal(f.confirmations.length, 0);
+  }),
+);
+
 Deno.test('Fremde Bestätigungs-ID kann kein Abo ändern', () =>
   fixedTime(async () => {
     const f = fixture();
     await f.preview();
-    await rejects(() => accountChangeConfirm(f.stripe, f.db, 'someone_else', 'change', prices));
+    await rejects(() =>
+      accountChangeConfirm(f.stripe, f.db, 'someone_else', 'change', prices, () => {
+        throw new Error('Fremde Bestätigung');
+      }),
+    );
     equal(f.updates.length, 0);
   }),
 );
@@ -825,10 +872,13 @@ Deno.test('Downgrade plant nur den nächsten Monatsbeginn und erhält separat be
     });
     const { quote } = await f.preview('standard');
     equal(quote.kind, 'downgrade');
+    equal(quote.nextTotalCents, 3999);
     equal(quote.amountDueCents, 0);
     equal(quote.effectiveAt, f.row.paid_until);
     equal(quote.creditsAvailableAfter, 500);
     equal((await f.confirm()).status, 'scheduled');
+    equal(f.contracts[0].immediate, false);
+    equal(f.contracts[0].terms.includes('39,99 € pro Monat'), true);
     equal(f.row.plan_key, 'pro');
     equal(f.row.period_credit_granted, 1500);
     equal(f.updates.length, 0);
@@ -851,15 +901,21 @@ Deno.test('Nachgeholte Zahlung vergibt Credits erst bei angewendetem Stripe-Pake
     const f = fixture();
     f.failPayment();
     await f.preview();
-    await f.confirm();
+    await f.confirm('CHANGE');
+    equal(f.contracts[0].reference, 'change:change');
+    equal(f.confirmations, []);
     f.sub.latest_invoice.status = 'paid';
     f.sub.latest_invoice.amount_paid = 1300;
     f.sub.latest_invoice.amount_remaining = 0;
     await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
     equal(f.grants.size, 0);
+    equal(f.confirmations, []);
     f.sub.items.data[0].price.id = prices.pro;
     f.sub.pending_update = null;
     await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+    await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+    equal(f.confirmations, [f.contracts[0].reference]);
+    equal(f.contracts.length, 1);
     equal(f.grants.size, 1);
     equal(f.row.period_credit_granted, 875);
   }),
@@ -1030,6 +1086,7 @@ Deno.test(
       await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
       equal(f.changes.get('change')!.status, 'expired');
       equal(f.changes.get('change')!.invoice_id, 'in_upgrade');
+      equal(f.confirmations, ['change:change']);
       equal(f.row.plan_key, 'pro');
       equal(f.row.period_credit_granted, 1500);
       equal(f.grants.size, 1);
@@ -1219,6 +1276,10 @@ Deno.test(
       equal((await f.confirm()).status, 'applied');
       equal((await f.confirm()).status, 'applied');
       equal(f.creates.length, 1);
+      equal(f.contracts.length, 1);
+      equal(f.contracts[0].immediate, true);
+      equal(f.contracts[0].terms.includes('Nachbuchung: 2 zusätzliche Cloud-Plätze'), true);
+      equal(f.contracts[0].terms.includes('19,98 € pro Monat'), true);
       equal(f.creates[0].items, [{ price: prices.proxy, quantity: 2 }]);
       equal(f.creates[0].billing_cycle_anchor, undefined);
       equal(f.changes.get('change')?.addon_paid_until, quote.nextBillingAt);

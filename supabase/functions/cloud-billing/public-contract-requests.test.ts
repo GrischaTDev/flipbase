@@ -3,8 +3,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import {
   cancellationReceipt,
   parseCancellation,
-  receiveCancellation,
-} from './public-cancellation.ts';
+  parseWithdrawal,
+  receiveContractRequest,
+  withdrawalReceipt,
+} from './public-contract-requests.ts';
 
 const minimal = {
   requestId: '4bf9eeb2-3d74-4d58-a55c-95efef5ad13e',
@@ -34,6 +36,7 @@ Deno.test('Außerordentliche Kündigung enthält den gewünschten Termin und Kü
   const declaration = parseCancellation({
     ...minimal,
     kind: 'extraordinary',
+    fullName: '  Anna Beispiel ',
     requestedEnd: '2026-12-15',
     reason: 'Wichtiger Grund',
   })!;
@@ -45,6 +48,8 @@ Deno.test('Außerordentliche Kündigung enthält den gewünschten Termin und Kü
   });
   assert.match(receipt, /15\.12\.2026/u);
   assert.match(receipt, /Wichtiger Grund/u);
+  assert.match(receipt, /Name: Anna Beispiel/u);
+  assert.equal(parseCancellation({ ...minimal, fullName: 'Anna\nBeispiel' }), null);
   assert.equal(parseCancellation({ ...minimal, requestedEnd: '2026-02-31' }), null);
   assert.equal(parseCancellation({ ...minimal, email: 'a@a.test,b@b.test' }), null);
 });
@@ -84,17 +89,73 @@ Deno.test('Die Eingangsbestätigung folgt erst auf den gespeicherten Eingang', a
       body: JSON.stringify(body),
     });
 
-  assert.equal((await receiveCancellation(request({}), db)).status, 400);
+  assert.equal((await receiveContractRequest(request({}), db, 'cancel')).status, 400);
   assert.deepEqual(methods, []);
-  await assert.rejects(() => receiveCancellation(request(minimal), db));
+  await assert.rejects(() => receiveContractRequest(request(minimal), db, 'cancel'));
   assert.deepEqual(methods, ['POST']);
   fail = false;
-  const accepted = await receiveCancellation(request(minimal), db);
+  const accepted = await receiveContractRequest(request(minimal), db, 'cancel');
   assert.equal(accepted.status, 202);
   assert.match(accepted.body.receipt ?? '', /Eingang/u);
   assert.deepEqual(methods, ['POST', 'POST', 'GET', 'PATCH']);
   assert.equal(
-    (await receiveCancellation(request({ ...minimal, email: 'other@example.test' }), db)).status,
+    (
+      await receiveContractRequest(
+        request({ ...minimal, email: 'other@example.test' }),
+        db,
+        'cancel',
+      )
+    ).status,
     409,
   );
 });
+
+Deno.test(
+  'Widerruf benötigt einen Namen und bestätigt genau die gespeicherte Erklärung',
+  async () => {
+    const declaration = {
+      requestId: minimal.requestId,
+      email: minimal.email,
+      fullName: '  Anna Beispiel  ',
+      contractDetails: 'Credit-Paket vom 8. Dezember',
+    };
+    const parsed = parseWithdrawal(declaration)!;
+    assert.equal(parseWithdrawal({ ...declaration, fullName: '   ' }), null);
+    assert.equal(parseWithdrawal({ ...declaration, fullName: 'Anna\nBeispiel' }), null);
+    assert.equal(parsed.full_name, 'Anna Beispiel');
+    const saved = {
+      ...parsed,
+      received_at: '2026-12-08T19:51:00Z',
+      receipt_sent_at: null,
+      operator_notified_at: null,
+    };
+    const db = createClient('http://db.example.test', 'test-key', {
+      auth: { persistSession: false },
+      global: {
+        fetch: async (input, init) => {
+          assert.match(String(input), /subscription_withdrawals/u);
+          if (init?.method === 'POST') {
+            assert.deepEqual(JSON.parse(String(init.body)), parsed);
+            return new Response(null, { status: 201 });
+          }
+          return Response.json(init?.method === 'PATCH' ? [] : saved);
+        },
+      },
+    });
+    const request = () =>
+      new Request('https://api.example.test/cloud-billing/withdraw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(declaration),
+      });
+    const first = await receiveContractRequest(request(), db, 'withdraw');
+    assert.equal(first.status, 202);
+    assert.equal(first.body.receipt, withdrawalReceipt(saved));
+    assert.match(first.body.receipt ?? '', /Widerruf bestätigen/u);
+    assert.match(first.body.receipt ?? '', /Anna Beispiel/u);
+    assert.match(first.body.receipt ?? '', /Credit-Paket vom 8. Dezember/u);
+    assert.doesNotMatch(first.body.receipt ?? '', /Flipbase-Abonnement/u);
+    assert.match(first.body.receipt ?? '', /20:51:00/u);
+    assert.deepEqual(await receiveContractRequest(request(), db, 'withdraw'), first);
+  },
+);

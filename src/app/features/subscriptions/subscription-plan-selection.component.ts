@@ -1,3 +1,5 @@
+import { BookingLegalLinksComponent } from './components/booking-legal-links.component';
+import { SubscriptionTermsComponent } from './components/subscription-terms.component';
 import { AccountSubscriptionService } from './account-subscription.service';
 import { NgTemplateOutlet } from '@angular/common';
 import {
@@ -27,6 +29,8 @@ import {
 @Component({
   selector: 'app-subscription-plan-selection',
   imports: [
+    BookingLegalLinksComponent,
+    SubscriptionTermsComponent,
     NgTemplateOutlet,
     LucideDynamicIcon,
     ButtonComponent,

@@ -1,5 +1,6 @@
 (function () {
   var measurementId = 'G-8ZMSVBRJPK';
+  var consentVersion = '2026-12-12';
   var storageKey = 'flipbase_analytics_consent';
   var choiceLifetimeMs = 180 * 24 * 60 * 60 * 1000;
   var banner = document.getElementById('analytics-consent');
@@ -7,6 +8,7 @@
   var settingsButton = document.getElementById('analytics-settings');
   var acceptButton = document.getElementById('analytics-accept');
   var rejectButton = document.getElementById('analytics-reject');
+  var closeButton = document.getElementById('analytics-close');
   var saveButton = document.getElementById('analytics-save');
   var languageButton = document.getElementById('analytics-language');
   var languageToggle = document.getElementById('lang-toggle');
@@ -65,7 +67,18 @@
   function readChoice() {
     try {
       var stored = JSON.parse(localStorage.getItem(storageKey));
-      if (stored && stored.expires > Date.now()) return stored.value;
+      var now = Date.now();
+      if (stored && stored.expires > now) {
+        if (stored.value === 'rejected') return 'rejected';
+        if (
+          stored.value === 'accepted' &&
+          stored.version === consentVersion &&
+          Number.isFinite(stored.chosenAt) &&
+          stored.chosenAt <= now &&
+          stored.expires === stored.chosenAt + choiceLifetimeMs
+        )
+          return 'accepted';
+      }
       localStorage.removeItem(storageKey);
       return null;
     } catch {
@@ -75,9 +88,15 @@
 
   function saveChoice(value) {
     try {
+      var chosenAt = Date.now();
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ value: value, expires: Date.now() + choiceLifetimeMs }),
+        JSON.stringify({
+          version: consentVersion,
+          value: value,
+          chosenAt: chosenAt,
+          expires: chosenAt + choiceLifetimeMs,
+        }),
       );
     } catch {
       // Eine gesperrte Speicherung verhindert die Entscheidung für diese Seite nicht.
@@ -197,11 +216,17 @@
     acceptButton.hidden = details;
     rejectButton.hidden = details;
     saveButton.hidden = !details;
+    closeButton.hidden = !details;
   }
 
+  function updateSaveButton() {
+    saveButton.disabled = readChoice() === (analyticsOptional.checked ? 'accepted' : 'rejected');
+  }
+  analyticsOptional.addEventListener('change', updateSaveButton);
   function openConsent(details) {
     returnFocusTo = document.activeElement;
     analyticsOptional.checked = readChoice() === 'accepted';
+    updateSaveButton();
     selectTab(details);
     banner.hidden = false;
     document.body.classList.add('analytics-dialog-open');
@@ -213,6 +238,9 @@
 
   function closeConsent() {
     banner.hidden = true;
+    if (location.hash === '#analyse-einstellungen') {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
     document.body.classList.remove('analytics-dialog-open');
     pageRegions.forEach(function (region) {
       region.inert = false;
@@ -224,6 +252,11 @@
     focusTarget.focus({ preventScroll: true });
   }
 
+  function stopAnalytics() {
+    analyticsEnabled = false;
+    window['ga-disable-' + measurementId] = true;
+    removeAnalyticsCookies();
+  }
   function choose(value) {
     var previouslyAccepted = readChoice() === 'accepted';
     saveChoice(value);
@@ -232,17 +265,25 @@
       loadAnalytics();
       return;
     }
-    analyticsEnabled = false;
-    window['ga-disable-' + measurementId] = true;
-    removeAnalyticsCookies();
-    if (previouslyAccepted) window.location.reload();
+    stopAnalytics();
+    if (previouslyAccepted && readChoice() === 'rejected') window.location.reload();
   }
 
   settingsButton.hidden = false;
   var choice = readChoice();
-  if (choice === 'accepted') loadAnalytics();
-  if (choice !== 'accepted' && choice !== 'rejected') openConsent(false);
-  else if (location.hash === '#analyse-einstellungen') openConsent(true);
+  if (location.hash === '#analyse-einstellungen') openConsent(true);
+  else if (choice === 'accepted') loadAnalytics();
+  else if (choice !== 'rejected') openConsent(false);
+  window.addEventListener('storage', function (event) {
+    if (event.key !== storageKey && event.key !== null) return;
+    if (readChoice() !== 'accepted' && analyticsEnabled) {
+      stopAnalytics();
+      window.location.reload();
+    }
+  });
+  window.addEventListener('hashchange', function () {
+    if (location.hash === '#analyse-einstellungen' && banner.hidden) openConsent(true);
+  });
 
   settingsButton.addEventListener('click', function () {
     openConsent(true);
@@ -278,18 +319,25 @@
     choose(analyticsOptional.checked ? 'accepted' : 'rejected');
   });
 
+  function dismissConsent() {
+    if (readChoice() === null) choose('rejected');
+    else {
+      closeConsent();
+      if (readChoice() === 'accepted') loadAnalytics();
+    }
+  }
+  closeButton.addEventListener('click', dismissConsent);
   document.addEventListener('keydown', function (event) {
     if (banner.hidden) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (readChoice() === null) choose('rejected');
-      else closeConsent();
+      dismissConsent();
       return;
     }
     if (event.key !== 'Tab') return;
     var focusable = Array.from(banner.querySelectorAll('button, input, a[href]')).filter(
       function (element) {
-        return element.tabIndex >= 0 && !element.closest('[hidden]');
+        return !element.disabled && element.tabIndex >= 0 && !element.closest('[hidden]');
       },
     );
     var currentIndex = focusable.indexOf(document.activeElement);

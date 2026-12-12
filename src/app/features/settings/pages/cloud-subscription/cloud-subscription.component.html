@@ -52,6 +52,10 @@
           <dd>{{ plan.cancelsAt || plan.paidUntil | date: 'dd.MM.yyyy' }}</dd>
         }
       </dl>
+      @if (plan.owner && !plan.paid && plan.canBook) {
+        <app-subscription-terms />
+        <app-booking-consent [agreement]="agreement" [disabled]="busy()" />
+      }
       <div class="flex flex-wrap gap-2">
         @if (plan.paid) {
           <app-button variant="primary" link="/marketplaces/vinted/accounts">{{
@@ -65,7 +69,7 @@
         ) {
           <app-button
             variant="primary"
-            [disabled]="!plan.canBook || busy()"
+            [disabled]="!plan.canBook || busy() || !agreement.consent()"
             (clicked)="open('checkout')"
             >Cloud-Abo buchen</app-button
           >

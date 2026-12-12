@@ -1,3 +1,4 @@
+import { BookingLegalLinksComponent } from './components/booking-legal-links.component';
 import { AccountSubscriptionService } from './account-subscription.service';
 import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
@@ -21,7 +22,13 @@ import { subscriptionPlan } from './models/subscription-plans';
 
 @Component({
   selector: 'app-subscription-settings',
-  imports: [CardComponent, ButtonComponent, DatePipe, AccountCreditPurchasesComponent],
+  imports: [
+    BookingLegalLinksComponent,
+    CardComponent,
+    ButtonComponent,
+    DatePipe,
+    AccountCreditPurchasesComponent,
+  ],
   templateUrl: './subscription-settings.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -1,6 +1,14 @@
 import { handleCloudAddonEvent, syncMembershipAddons } from './account-cloud-addons.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
+import { checkoutLegalText } from './stripe-subscription.ts';
+import {
+  legalVersion,
+  canResumeCheckout,
+  confirmContract,
+  monthlyTerms,
+  type RecordContract,
+} from './contract-confirmation.ts';
 import {
   accountPlanPrice,
   accountPlans,
@@ -157,6 +165,7 @@ export async function accountCheckout(
   selected: number | AccountPlanKey,
   prices: AccountPrices,
   appUrl: string,
+  record: RecordContract,
   additionalSeats = 0,
 ) {
   const legacy = typeof selected === 'number';
@@ -193,14 +202,22 @@ export async function accountCheckout(
   };
   let row = await claimSelected();
   let existing = await findSession(stripe, row);
+  const terms =
+    monthlyTerms(planKey, addonSeats, accountPlans[planKey].cents + seatPrice * addonSeats) +
+    ' Start nach Zahlung.';
+  const legalText = checkoutLegalText(appUrl, terms);
   if (
     existing?.status === 'open' &&
     row.seats === seats &&
     (row.plan_key ?? 'beta') === planKey &&
     existing.url &&
-    (existing.metadata?.plan_key === planKey ||
-      (planKey === 'beta' &&
-        (seats === 1 || existing.metadata?.seat_unit_amount === String(seatPrice))))
+    existing.custom_text?.submit?.message === legalText.submit.message &&
+    existing.metadata?.legal_version === legalVersion &&
+    existing.metadata?.plan_key === planKey &&
+    existing.metadata?.addon_seats === String(addonSeats) &&
+    existing.metadata?.attempt === row.checkout_attempt &&
+    existing.metadata?.flipbase_account === actor &&
+    (await canResumeCheckout(record, row.checkout_attempt, terms))
   )
     return existing.url;
   if (existing?.status === 'complete') throw new Error('Zahlung wird verarbeitet');
@@ -221,7 +238,13 @@ export async function accountCheckout(
     );
     row = await update(db, row, { customer_id: customer.id });
   }
-  const metadata = { flipbase_account: actor, attempt: row.checkout_attempt, plan_key: planKey };
+  await record('subscription:' + row.checkout_attempt, terms);
+  const metadata = {
+    flipbase_account: actor,
+    attempt: row.checkout_attempt,
+    plan_key: planKey,
+    legal_version: legalVersion,
+  };
   const session = await stripe.checkout.sessions.create(
     {
       customer: row.customer_id!,
@@ -231,6 +254,7 @@ export async function accountCheckout(
         ...(proxy ? [{ price: proxy.id, quantity: addonSeats }] : []),
       ],
       // Ohne feste Liste zeigt Stripe alle im Dashboard aktiven, abofähigen Zahlungsarten.
+      custom_text: legalText,
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',
@@ -321,6 +345,8 @@ export async function reconcileAccount(
     period && (!row.paid_until || Date.parse(period.paid_until) > Date.parse(row.paid_until)),
   );
   const change = await paidAccountChange(stripe, db, row, sub, prices);
+  if (renewed && !row.paid_until && sub.metadata.legal_version)
+    await confirmContract(db, 'subscription:' + row.checkout_attempt);
   const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
   // Die Beta-Freigabe betrifft die Buchung. Über das Vertragsende entscheidet Stripe.
   const status = sub.status;

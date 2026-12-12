@@ -1,3 +1,4 @@
+import type { BookingConsent } from './models/booking-consent';
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../core/services/supabase.service';
 
@@ -74,9 +75,9 @@ export class AccountCreditPurchaseService {
     };
   }
 
-  async checkout(credits: number, attempt: string): Promise<string> {
+  async checkout(credits: number, attempt: string, consent: BookingConsent): Promise<string> {
     const { data, error } = await this.client.functions.invoke<{ url: string }>('cloud-billing', {
-      body: { action: 'credit_checkout', credits, attempt },
+      body: { action: 'credit_checkout', credits, attempt, ...consent },
     });
     if (error || !data?.url) throw new Error('Die Kasse ist gerade nicht erreichbar.');
     const url = new URL(data.url);

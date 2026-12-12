@@ -19,6 +19,7 @@ Deno.serve(async (request: Request) => {
     '/cloud-billing/reconcile',
     '/cloud-billing/portal',
     '/cloud-billing/cancel',
+    '/cloud-billing/withdraw',
   ].includes(path);
   const functionName = billing
     ? 'cloud-billing'

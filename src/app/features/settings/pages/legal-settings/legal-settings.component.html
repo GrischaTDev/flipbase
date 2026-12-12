@@ -1,0 +1,61 @@
+<div class="space-y-5">
+  <app-card variant="section" padding="md">
+    <section aria-labelledby="legal-documents">
+      <h2 id="legal-documents" class="mb-2 px-2 text-sm font-semibold">Dokumente</h2>
+      <ul class="divide-y divide-fb-border">
+        @for (document of documents; track document.url) {
+          <li>
+            <app-button
+              variant="list-row"
+              size="touch"
+              contentAlign="start"
+              [icon]="document.icon"
+              [fullWidth]="true"
+              [wrapLabel]="true"
+              [href]="document.url"
+              target="_blank"
+              >{{ document.label }}</app-button
+            >
+          </li>
+        }
+      </ul>
+    </section>
+  </app-card>
+  <app-card variant="section" padding="md">
+    <section aria-labelledby="legal-contracts">
+      <h2 id="legal-contracts" class="mb-2 px-2 text-sm font-semibold">Verträge</h2>
+      <ul class="divide-y divide-fb-border">
+        <li>
+          <app-button
+            variant="list-row"
+            size="touch"
+            contentAlign="start"
+            [icon]="cancelIcon"
+            [fullWidth]="true"
+            link="/kuendigen"
+          >
+            <span class="flex items-center justify-between gap-2">
+              Verträge hier kündigen
+              <span class="text-fb-text-muted" aria-hidden="true">›</span>
+            </span>
+          </app-button>
+        </li>
+        <li>
+          <app-button
+            variant="list-row"
+            size="touch"
+            contentAlign="start"
+            [icon]="withdrawIcon"
+            [fullWidth]="true"
+            link="/widerrufen"
+          >
+            <span class="flex items-center justify-between gap-2">
+              Vertrag widerrufen
+              <span class="text-fb-text-muted" aria-hidden="true">›</span>
+            </span>
+          </app-button>
+        </li>
+      </ul>
+    </section>
+  </app-card>
+</div>

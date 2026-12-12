@@ -1,3 +1,4 @@
+import type { BookingConsent } from '../../subscriptions/models/booking-consent';
 import { inject, Injectable } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
@@ -37,9 +38,13 @@ export class CloudSubscriptionService {
     };
   }
 
-  async paymentPage(action: 'checkout' | 'portal', workspaceId: string): Promise<string> {
+  async paymentPage(
+    action: 'checkout' | 'portal',
+    workspaceId: string,
+    consent?: BookingConsent,
+  ): Promise<string> {
     const { data, error } = await this.client.functions.invoke<{ url: string }>('cloud-billing', {
-      body: { action, workspaceId },
+      body: { action, workspaceId, ...consent },
     });
     if (error || !data?.url)
       throw new Error('Die Bezahlseite ist gerade nicht erreichbar. Bitte versuche es erneut.');

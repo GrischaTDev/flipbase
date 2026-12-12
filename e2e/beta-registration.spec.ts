@@ -78,7 +78,7 @@ test('genehmigt eine Bewerbung und startet nach der Passwortvergabe 60 Beta-Tage
   await expect(page).toHaveURL(/\/auth\/set-password/u);
   await page.locator('#set-password-input').fill(applicantPassword);
   await page.locator('#set-password-confirm-input').fill(applicantPassword);
-  await page.getByRole('checkbox', { name: /AGB und Datenschutzerklärung/u }).click();
+  await page.getByRole('checkbox', { name: /AGB akzeptieren/u }).click();
   await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/onboarding\/workspace$/u, { timeout: 15_000 });
   await expect(page.getByText('Einrichtung', { exact: true })).toBeVisible();

@@ -27,7 +27,12 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import Stripe from 'npm:stripe@23.2.0';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import { creditCheckout, creditStatus, reconcileCreditPayment } from './credit-purchase.ts';
-import { receiveCancellation, retryCancellationEmails } from './public-cancellation.ts';
+import { receiveContractRequest, retryContractRequestEmails } from './public-contract-requests.ts';
+import {
+  contractRecorder,
+  ContractConsentError,
+  retryContractConfirmations,
+} from './contract-confirmation.ts';
 import {
   checkout,
   checkoutEnabled,
@@ -73,8 +78,9 @@ Deno.serve(async (request) => {
   const price = Deno.env.get('STRIPE_CLOUD_PRICE_ID') ?? '';
   try {
     const db = database();
-    if (new URL(request.url).pathname.endsWith('/cancel')) {
-      const result = await receiveCancellation(request, db);
+    const requestRoute = new URL(request.url).pathname.split('/').at(-1);
+    if (requestRoute === 'cancel' || requestRoute === 'withdraw') {
+      const result = await receiveContractRequest(request, db, requestRoute);
       return reply(result.body, result.status);
     }
     const signature = request.headers.get('stripe-signature');
@@ -162,8 +168,13 @@ Deno.serve(async (request) => {
       if (token !== Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN'))
         return reply({ error: 'auth' }, 403);
 
-      await retryCancellationEmails(db).catch(() => {
-        console.error('Offene Kündigungs-E-Mails konnten nicht erneut versendet werden.');
+      await retryContractRequestEmails(db).catch(() => {
+        console.error(
+          'Offene E-Mails zu Vertragserklärungen konnten nicht erneut versendet werden.',
+        );
+      });
+      await retryContractConfirmations(db).catch(() => {
+        console.error('Offene Vertragsbestätigungen konnten nicht erneut versendet werden.');
       });
       const { error: cleanupError } = await db.rpc('cloud_beta_release_expired');
       if (cleanupError) throw cleanupError;
@@ -231,6 +242,7 @@ Deno.serve(async (request) => {
     } = await db.auth.getUser(token);
     if (authError || !user || user.is_anonymous) return reply({ error: 'auth' }, 401);
     const body = (await readLimitedJsonBody(request, 2048)) as Record<string, unknown>;
+    const record = (immediate: boolean) => contractRecorder(db, user, body, appUrl, immediate);
     if (body?.action === 'credit_status')
       return reply(await creditStatus(db, user.id, body.sessionId));
     if (body?.action === 'credit_checkout') {
@@ -243,6 +255,7 @@ Deno.serve(async (request) => {
         body.credits,
         body.attempt,
         appUrl,
+        record(false),
       );
       return url ? reply({ url }) : reply({ error: 'unavailable' }, 409);
     }
@@ -300,7 +313,9 @@ Deno.serve(async (request) => {
       if (body.action === 'account_change_confirm') {
         if (typeof body.quoteId !== 'string' || !workspacePattern.test(body.quoteId))
           return reply({ error: 'quote' }, 400);
-        return reply(await accountChangeConfirm(newStripe(), db, user.id, body.quoteId, prices));
+        return reply(
+          await accountChangeConfirm(newStripe(), db, user.id, body.quoteId, prices, record),
+        );
       }
       if (body.action === 'account_change_cancel')
         return reply(await accountChangeCancel(newStripe(), db, user.id));
@@ -403,6 +418,7 @@ Deno.serve(async (request) => {
           legacy ? seats : planKey,
           prices,
           appUrl,
+          record(true),
           legacy ? 0 : additionalSeats,
         ),
       });
@@ -499,13 +515,16 @@ Deno.serve(async (request) => {
         409,
       );
     if (!enabled || !state.eligible || !state.capacity) return reply({ error: 'unavailable' }, 409);
+    const recordPilot = record(true);
     const { data: row, error: claimError } = await db.rpc('cloud_beta_checkout_attempt', {
       p_workspace_id: ws,
       p_actor: user.id,
     });
     if (claimError || !row) return reply({ error: 'unavailable' }, 409);
-    return reply({ url: await checkout(newStripe(), db, row, appUrl, price) });
+    return reply({ url: await checkout(newStripe(), db, row, appUrl, price, recordPilot) });
   } catch (error) {
+    if (error instanceof ContractConsentError)
+      return reply({ error: 'contract_confirmation_required', message: error.message }, 409);
     if (error instanceof AccountChangeError)
       return reply({ error: 'subscription_change_unavailable', message: error.message }, 409);
     return reply({ error: 'billing_unavailable' }, 503);

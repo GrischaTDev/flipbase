@@ -12,6 +12,7 @@ import {
   accountChangedItems,
   accountPlanPrice,
   accountPlans,
+  accountRecurringAmount,
   accountSubscriptionItems,
   upgradeCreditGrant,
   validAccountPrice,
@@ -20,6 +21,14 @@ import {
   type AccountSubscriptionItems,
 } from './account-subscription-plans.ts';
 import { nextBillingDate } from './stripe-subscription.ts';
+import {
+  legalVersion,
+  monthlyTerms,
+  localDate,
+  euros,
+  confirmContract,
+  type RecordContract,
+} from './contract-confirmation.ts';
 
 import {
   findCloudAddon,
@@ -70,6 +79,8 @@ interface AccountChangeDetails {
   chargeAmountCents: number;
   amountDueCents: number;
   nextAmountCents: number;
+  nextTotalCents: number;
+  legalVersion: string;
   adjustmentAmountCents: number;
   adjustmentLabel: string;
   creditGrant: number;
@@ -91,6 +102,7 @@ interface AccountChangeDetails {
 
 export interface AccountChange {
   addon_subscription_id?: string | null;
+  addon_paid_until?: string | null;
   addon_reconciled_at?: string | null;
   id: string;
   account_id: string;
@@ -366,6 +378,12 @@ export async function accountChangePreview(
     chargeAmountCents: additionalSeats * seatPrice,
     amountDueCents: additionalSeats * seatPrice,
     nextAmountCents: addon ? additionalSeats * seatPrice : accountPlans[target].cents,
+    nextTotalCents: addon
+      ? additionalSeats * seatPrice
+      : accountRecurringAmount(parsed, prices) -
+        accountPlans[parsed.planKey].cents +
+        accountPlans[target].cents,
+    legalVersion,
     adjustmentAmountCents: 0,
     adjustmentLabel: '',
     creditGrant,
@@ -496,6 +514,7 @@ export async function paidAccountChange(
   ) {
     // Nach dem Periodenende sind alte Abo-Credits bereits verfallen. Der
     // nachgeholte Renewal-Abgleich vergibt ausschließlich das neue Monatsbudget.
+    if (change.details.legalVersion) await confirmContract(db, 'change:' + change.id);
     await changeUpdate(db, change.id, 'expired', invoice.id);
     return null;
   }
@@ -530,6 +549,7 @@ export async function paidAccountChange(
     return null;
   if (parsed.addonSeats !== (change.details.bundledSeats ?? change.details.addonSeats))
     throw new Error('Zusatzplätze haben sich während des Paketwechsels geändert');
+  if (change.details.legalVersion) await confirmContract(db, 'change:' + change.id);
   return {
     id: change.id,
     invoiceId: invoice.id,
@@ -654,6 +674,7 @@ async function scheduleDowngrade(
   // Ein verlorener HTTP-Abschluss ändert nichts am bereits autorisierten
   // Stripe-Auftrag. Auch nach Ablauf der Preisvorschau dessen Stand nachziehen.
   if (scheduledTargetMatches(created, change)) {
+    if (change.details.legalVersion) await confirmContract(db, 'change:' + change.id);
     await changeUpdate(db, change.id, 'scheduled', null, created.id);
     return { status: 'scheduled', effectiveAt: change.details.effectiveAt };
   }
@@ -707,6 +728,7 @@ async function scheduleDowngrade(
     },
     { idempotencyKey: `flipbase-change-schedule-phases-${change.id}` },
   );
+  if (change.details.legalVersion) await confirmContract(db, 'change:' + change.id);
   await changeUpdate(db, change.id, 'scheduled', null, created.id);
   return { status: 'scheduled', effectiveAt: change.details.effectiveAt };
 }
@@ -747,16 +769,79 @@ async function changeResult(
   };
 }
 
+function changeTerms(details: AccountChangeDetails) {
+  if (details.kind === 'addon') {
+    return [
+      'Nachbuchung: ' +
+        details.additionalSeats +
+        (details.additionalSeats === 1
+          ? ' zusätzlicher Cloud-Platz'
+          : ' zusätzliche Cloud-Plätze') +
+        ' mit je eigener Proxy-IP.',
+      'Jetzt zu bezahlen: ' + euros(details.amountDueCents) + '.',
+      'Danach ' +
+        euros(details.nextAmountCents) +
+        ' pro Monat mit eigenem Abrechnungstermin. Nächste Zahlung voraussichtlich am ' +
+        localDate(details.nextBillingAt!) +
+        '.',
+      'Unbefristet, jederzeit zum Ende des laufenden Abrechnungsmonats kündbar. Die Nachbuchung setzt ein aktives Hauptabo voraus.',
+    ].join('\n');
+  }
+  return [
+    'Paketwechsel ab ' + localDate(details.effectiveAt) + '.',
+    'Jetzt zu bezahlen: ' + euros(details.amountDueCents) + '.',
+    ...(details.kind === 'upgrade'
+      ? [
+          'Restlaufzeit: ' +
+            euros(details.chargeAmountCents) +
+            ', Gutschrift: ' +
+            euros(details.creditAmountCents) +
+            ', weitere Verrechnung: ' +
+            euros(details.adjustmentAmountCents) +
+            '.',
+          'Zusätzliche KI-Credits für die Restlaufzeit: ' + details.creditGrant + '.',
+        ]
+      : []),
+    'Nächste monatliche Abrechnung am ' + localDate(details.periodEnd) + '.',
+    monthlyTerms(
+      details.targetPlanKey,
+      details.bundledSeats ?? details.addonSeats,
+      details.nextTotalCents,
+    ),
+    ...(details.addonSeats > (details.bundledSeats ?? details.addonSeats)
+      ? ['Getrennt abgerechnete Nachbuchungen bleiben unverändert.']
+      : []),
+  ].join('\n');
+}
+
 export async function accountChangeConfirm(
   stripe: Stripe,
   db: SupabaseClient,
   actor: string,
   quoteId: string,
   prices: AccountPrices,
+  record: (immediate: boolean) => RecordContract,
 ) {
+  // Erst nach der Zustimmung darf der atomare Claim die Vorschau auf „processing“
+  // setzen. Bereits beauftragte Zahlungen müssen ohne erneuten Klick abgleichbar sein.
+  const { data: preview, error: previewError } = await db
+    .from('account_subscription_changes')
+    .select('id,status,details')
+    .eq('id', quoteId)
+    .eq('account_id', actor)
+    .maybeSingle();
+  if (previewError || !preview) throw new AccountChangeError('Bitte prüfe den Wechsel erneut.');
+  if (preview.status === 'quoted') {
+    const details = preview.details as AccountChangeDetails;
+    if (details.legalVersion !== legalVersion || Date.parse(details.expiresAt) <= Date.now())
+      throw new AccountChangeError(
+        'Die Vorschau ist nicht mehr aktuell. Bitte prüfe den Wechsel erneut.',
+      );
+    await record(details.kind !== 'downgrade')('change:' + preview.id, changeTerms(details));
+  }
   const { data, error } = await db.rpc('account_subscription_change_claim', {
     p_actor: actor,
-    p_change_id: quoteId,
+    p_change_id: preview.id,
   });
   if (error || !data)
     throw new AccountChangeError(changeDatabaseReason(error, 'Bitte prüfe den Preis erneut.'));

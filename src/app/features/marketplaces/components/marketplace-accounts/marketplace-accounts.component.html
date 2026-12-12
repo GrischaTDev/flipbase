@@ -168,8 +168,8 @@
         />
         @if (currentDialog.mode === 'create' && currentDialog.registration) {
           <p class="mt-3 text-sm text-fb-text-secondary">
-            Zuerst wird eine freie Cloud-IP geprüft und reserviert. Über diese IP registrierst Du
-            anschließend Dein neues Vinted-Konto.
+            Zur Registrierung stellt Flipbase für deinen Cloud-Platz eine eigene IP bereit. Erstelle
+            nur ein Konto, das nach den Vinted-Regeln zulässig ist.
           </p>
         } @else if (currentDialog.mode === 'create') {
           <div class="mt-4">
@@ -228,10 +228,35 @@
             </details>
           } @else {
             <p class="mt-3 text-sm text-fb-text-secondary">
-              Zuerst wird eine freie Cloud-IP geprüft und reserviert. Anschließend meldest Du Dich
-              im Cloudbrowser bei Vinted an.
+              Du meldest dich im Cloudbrowser bei Vinted an. Das Browserprofil bleibt für spätere
+              Zugriffe gespeichert.
             </p>
           }
+        }
+        @if (currentDialog.mode === 'create') {
+          <p class="mt-3 text-sm text-fb-text-secondary">
+            @if (currentDialog.registration || connectionMethod.value === 'cloud') {
+              Flipbase nutzt eine noch gültige IP deines Kontos oder beschafft eine neue. Für die IP
+              zahlst du innerhalb deiner gebuchten Plätze nichts extra. Entfernst du dein
+              Cloud-Konto, läuft dein Abo weiter.
+            }
+            Vinted kann externe Tools einschränken und dein Konto sperren.
+            <a
+              class="font-medium underline underline-offset-2"
+              href="https://www.vinted.de/terms-and-conditions"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Vinted-Regeln</a
+            >
+            ·
+            <a
+              class="font-medium underline underline-offset-2"
+              href="https://flipbase.de/datenschutz/#flipbase-app"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Datenschutz</a
+            >
+          </p>
         }
         @if (store.mutationError(); as error) {
           <app-notice-banner class="mt-3" announcement="alert">{{ error }}</app-notice-banner>

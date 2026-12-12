@@ -64,6 +64,48 @@ test('MCP discovery and native token forms use the isolated runtime with authent
   }
 });
 
+test('Öffentlicher Vertragswiderruf wird begrenzt und ohne Stripe-Signatur weitergeleitet', async () => {
+  const backend = createServer((request, response) => {
+    response
+      .writeHead(202, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify({ path: request.url, signature: request.headers['stripe-signature'] }));
+  });
+  await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const backendAddress = backend.address();
+  assert.ok(backendAddress && typeof backendAddress !== 'string');
+  const gateway = createPushGateway({
+    commit: 'a'.repeat(40),
+    upstream: `http://127.0.0.1:${backendAddress.port}`,
+  });
+  await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+  const address = gateway.address();
+  assert.ok(address && typeof address !== 'string');
+  const root = `http://127.0.0.1:${address.port}/functions/v1/cloud-billing/withdraw`;
+  const submit = (body: string) =>
+    fetch(root, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Stripe-Signature': 'ignored' },
+      body,
+    });
+  try {
+    assert.equal((await fetch(root)).status, 405);
+    assert.equal((await submit('x'.repeat(4097))).status, 413);
+    for (let count = 0; count < 5; count++) {
+      const response = await submit('{}');
+      assert.equal(response.status, 202);
+      assert.deepEqual(await response.json(), { path: '/cloud-billing/withdraw' });
+    }
+    assert.equal((await submit('{}')).status, 429);
+  } finally {
+    gateway.closeAllConnections();
+    backend.closeAllConnections();
+    await Promise.all([
+      new Promise((resolve) => gateway.close(resolve)),
+      new Promise((resolve) => backend.close(resolve)),
+    ]);
+  }
+});
+
 test('Gateway begrenzt unbekannte Widerrufe pro IP und global; nur feste Routen', async () => {
   let forwarded = 0;
   const backend = createServer((_request, response) => {

@@ -33,10 +33,19 @@ export const routes: Routes = [
   },
   {
     path: 'kuendigen',
-    title: 'Abo kündigen · Flipbase',
+    title: 'Vertrag kündigen · Flipbase',
     loadComponent: () =>
-      import('./features/subscriptions/public-cancellation.component').then(
-        (m) => m.PublicCancellationComponent,
+      import('./features/subscriptions/public-contract-request.component').then(
+        (m) => m.PublicContractRequestComponent,
+      ),
+  },
+  {
+    path: 'widerrufen',
+    title: 'Vertrag widerrufen · Flipbase',
+    data: { action: 'withdraw' },
+    loadComponent: () =>
+      import('./features/subscriptions/public-contract-request.component').then(
+        (m) => m.PublicContractRequestComponent,
       ),
   },
   // Kundenansicht des Shops.
