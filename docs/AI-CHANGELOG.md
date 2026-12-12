@@ -1,5 +1,25 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-12 - Juna - Bezahlte Abos unabhängig von der kostenlosen Beta verlängern
+
+Der Abgleich setzte bei kurzer Beta-Restzeit selbst eine Kündigung in Stripe.
+Kontopakete und frühere Arbeitsplatz-Abos übernehmen jetzt das Vertragsende
+aus Stripe. Ab der ersten bestätigten Zahlung gilt die bezahlte Laufzeit.
+Die Gratiszeit lebt nach Aboende nicht wieder auf. Echte Kündigungen und
+Sperren bleiben wirksam. Vor einem noch ausstehenden Verlängerungsabgleich
+bleiben die zugeordneten Cloud-IPs erhalten.
+
+Geprüft mit simulierten Stripe-Antworten für Erstzahlung, Upgrade, Kündigung,
+Rücknahme und alte Pilotaufträge sowie einer isolierten Supabase-Datenbank
+mit der bisherigen Migrationshistorie. Die erzeugte Migration ändert sechs
+Funktionen. Der Abgleich mit dem Zielschema ergab keinen Unterschied.
+Keine bestehenden Stripe-Verträge geändert.
+
+Nachprüfung auf Wunsch des Nutzers. Auch ohne den ursprünglichen Testeintrag
+oder nach Umstellung der Lizenz auf einen normalen Abozugang gelten der
+bezahlte Tarif und sein Vertragsende. Der Abostatus zeigt nach der ersten
+Zahlung kein kostenloses Restdatum mehr. Die Kundenverwaltung folgt separat.
+
 ## 2026-12-11 - Juna - Angebotsbutton für bestehende Chats veröffentlichen
 
 Nach ausdrücklichem Auftrag den vorhandenen Angebotszweig bis zum Merge und zur
