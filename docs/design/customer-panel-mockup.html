@@ -492,8 +492,8 @@
         min-width: 0;
       }
       .tools {
-        padding: 16px;
-        gap: 8px;
+        padding: 8px;
+        gap: 4px;
       }
       .tools select {
         font-weight: 510;
@@ -676,16 +676,22 @@
       }
       .pager {
         border-top: 1px solid var(--line);
-        height: 55px;
-        padding: 0 17px;
+        min-height: 53px;
+        padding: 12px;
         color: var(--muted);
-        font-size: 12px;
+        font-size: 13px;
+      }
+      .pager .row {
+        gap: 4px;
+      }
+      .pager .row span {
+        min-width: 56px;
+        text-align: center;
       }
       .pager button {
-        border: 1px solid var(--edge);
-        height: 27px;
+        height: 28px;
         width: 28px;
-        min-height: 27px;
+        min-height: 28px;
       }
       .empty {
         padding: 58px 15px;
@@ -1019,7 +1025,7 @@
         }
       }
       @media (min-width: 916px) {
-        #directory:has(.entry:nth-child(8)) {
+        #directory.card:has(.entry:nth-child(8)) {
           display: flex;
           flex-direction: column;
           min-height: 100%;
@@ -1056,7 +1062,7 @@
           min-height: 68px;
         }
         .tools {
-          padding: 14px;
+          padding: 8px;
         }
         .who {
           gap: 8px;
@@ -1111,7 +1117,7 @@
           width: 115px;
         }
       }
-      @media (max-width: 915px) {
+      @media (max-width: 1100px), (pointer: coarse) and (max-width: 1280px) {
         .grid {
           display: block;
         }
@@ -1123,7 +1129,7 @@
         }
         .showDetail #directory,
         .showDetail #sections,
-        .showDetail #grants,
+        .showDetail #actions,
         body:not(.showDetail) #detail {
           display: none;
         }
@@ -1136,7 +1142,8 @@
         }
         .showDetail #back {
           display: flex;
-          margin-bottom: 12px;
+          width: fit-content;
+          margin: 0 0 12px max(0px, calc(50% - 345px));
         }
         .showDetail main {
           padding-top: 12px;
@@ -1464,6 +1471,170 @@
           transition: none !important;
         }
       }
+      dialog:has(#report) {
+        width: min(540px, calc(100vw - 24px));
+      }
+      .partnerFilters,
+      .totals {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .totals {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        background: var(--soft);
+        border-radius: 11px;
+        padding: 14px 0;
+        margin-top: 16px;
+        gap: 0;
+      }
+      .totals div {
+        text-align: center;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .totals div + div {
+        border-left: 1px solid var(--line);
+      }
+      .totals strong {
+        display: block;
+        color: var(--ink);
+        font-size: 20px;
+        letter-spacing: -0.03em;
+      }
+      .partnerBlock {
+        margin-top: 22px;
+      }
+      .partnerBlock .spread {
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 10px;
+      }
+      .partnerBlock .logentry {
+        align-items: center;
+        gap: 7px;
+        flex-wrap: nowrap;
+      }
+      .partnerBlock .logentry > svg {
+        width: 15px;
+        color: var(--muted);
+      }
+      .partnerBlock button:hover strong {
+        color: var(--blue);
+      }
+      @media (max-width: 410px) {
+        .partnerFilters {
+          grid-template-columns: 1fr;
+        }
+        .totals div {
+          font-size: 10px;
+        }
+        .partnerBlock .subtle {
+          font-size: 10px;
+        }
+        .partnerBlock .logentry {
+          gap: 4px;
+        }
+        .partnerBlock .logentry > svg {
+          display: none;
+        }
+      }
+      .promo,
+      .codePair {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .promo {
+        font-size: 12px;
+        letter-spacing: 0.02em;
+        border-radius: 6px;
+        padding: 2px 6px;
+        font-weight: 650;
+        background: var(--soft);
+        color: var(--mid);
+      }
+      .promo svg {
+        width: 13px;
+        height: 13px;
+      }
+      .codePair .textbtn {
+        min-height: 28px;
+        gap: 0;
+      }
+      .codePair .textbtn svg {
+        width: 14px;
+      }
+      @media (max-width: 480px) {
+        .codePair {
+          flex-direction: column;
+          align-items: flex-end;
+          gap: 3px;
+        }
+        .meta:has(.codePair) {
+          align-items: flex-start;
+        }
+        .meta:has(.codePair) > span {
+          max-width: 45%;
+        }
+      }
+      .shared {
+        min-width: 0;
+      }
+      .shared .tools {
+        padding: 0;
+        gap: 4px;
+      }
+      .shared .colhead {
+        border-top: 0;
+      }
+      .shared #list {
+        overflow: hidden;
+        border-radius: 0 0 12px 12px;
+      }
+      .shared #list:has(.entry:nth-child(8)) {
+        border-radius: 0;
+      }
+      @media (min-width: 1101px) {
+        .shared .entry {
+          min-height: 85.3px;
+        }
+      }
+      @media (min-width: 621px) and (max-width: 1150px) {
+        .top .side-toggle {
+          display: none;
+        }
+      }
+      @media (max-width: 740px) {
+        #heading {
+          flex-wrap: wrap;
+          gap: 9px;
+        }
+        #actions {
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+      }
+      @media (max-width: 620px) {
+        .shared .tools {
+          width: 100%;
+          grid-template-columns: 1fr 1fr 44px;
+        }
+        .shared .tools .select:last-child {
+          grid-column: 2;
+        }
+        .shared .mobileSort + .select:last-child {
+          grid-column: 1/3;
+        }
+      }
+      @media (max-width: 374px) {
+        #actions .btn {
+          font-size: 11px;
+          padding-inline: 6px;
+          gap: 4px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1732,14 +1903,17 @@ SOFTWARE.
       <main>
         <div class="headrow" id="heading">
           <h1>Kundenverwaltung</h1>
-          <button id="grants" class="btn" data-action="grants"></button>
+          <div id="actions" class="row">
+            <button id="partners" class="btn" data-action="partners"></button
+            ><button id="grants" class="btn" data-action="grants"></button>
+          </div>
         </div>
         <div class="tabs" id="sections" role="group" aria-label="Kundengruppen"></div>
         <button id="back" class="textbtn" data-action="back"></button>
         <div class="grid">
           <section class="card" id="directory" aria-label="Kundenliste">
-            <div class="tools" id="tools"></div>
-            <div id="list"></div>
+            <div class="tools" slot="filters" id="tools"></div>
+            <div id="list" slot="list"></div>
           </section>
           <section class="card" id="detail" aria-label="Kundendetails"></section>
         </div>
@@ -1747,6 +1921,7 @@ SOFTWARE.
     </div>
     <dialog id="dialog" aria-labelledby="modalTitle"></dialog>
     <div id="toast" role="status" aria-live="polite"></div>
+    <!-- Shared Table -->
     <script>
       // Reiner Designentwurf. Die Daten existieren nur bis zum Neuladen.
       const $ = (id) => document.getElementById(id);
@@ -1810,6 +1985,9 @@ SOFTWARE.
       const groups = ['Abonnenten', 'Kostenlose Beta', 'Bewerbungen', 'Ohne Abo'];
       const colors = ['purple', 'blue', 'aqua', 'rose', 'mint', 'gray'];
       const tones = {
+        Bestätigt: 'green',
+        Abgerechnet: 'blue',
+        Erstattet: 'rose',
         Aktiv: 'green',
         'Zahlung offen': 'rose',
         'Läuft aus': 'gray ending',
@@ -1859,6 +2037,32 @@ SOFTWARE.
           String(d.getMonth() + 1).padStart(2, '0'),
           String(d.getDate()).padStart(2, '0'),
         ].join('-');
+      // Je Kunde höchstens ein Erstabschluss, auch bei Tarifwechsel oder erneutem Abo.
+      const firstOrders = {
+        0: { code: 'SARAH10', partner: '@sarahvintage', discount: 360, state: 'Bestätigt' },
+        2: { code: 'MILO10', partner: '@milostyle', discount: 600, state: 'Abgerechnet' },
+        3: { code: 'START20', discount: 200 },
+        4: { code: 'SARAH10', partner: '@sarahvintage', discount: 360, state: 'Abgerechnet' },
+        5: { code: 'MILO10', partner: '@milostyle', discount: 200, state: 'Bestätigt' },
+        7: { code: 'VINTAGE15', partner: '@sarahvintage', discount: 540, state: 'Abgerechnet' },
+        8: { code: 'MILO10', partner: '@milostyle', discount: 100, state: 'Abgerechnet' },
+        9: { unknown: true },
+        11: { code: 'VINTAGE15', partner: '@sarahvintage', discount: 900, state: 'Abgerechnet' },
+        19: {
+          code: 'SARAH10',
+          partner: '@sarahvintage',
+          discount: 200,
+          state: 'Erstattet',
+          date: day(-51),
+        },
+        21: {
+          code: 'MILO10',
+          partner: '@milostyle',
+          discount: 200,
+          state: 'Abgerechnet',
+          date: day(-62),
+        },
+      };
       const initialRecords = () =>
         records.map(
           (
@@ -1906,6 +2110,7 @@ SOFTWARE.
               name,
               email,
               group,
+              order: firstOrders[i],
               plan: group ? '' : plan,
               status,
               extra,
@@ -2016,6 +2221,8 @@ SOFTWARE.
           iconBtn('reset', 'Entwurf zurücksetzen', 'RotateCcw') +
           iconBtn('theme', dark ? 'Helle Ansicht' : 'Dunkle Ansicht', dark ? 'Sun' : 'Moon') +
           '<span class="divider"></span><span class="admin center">G</span><strong class="identity">Grischa</strong></div>';
+        $('directory').classList.toggle('dark', dark);
+        $('partners').innerHTML = icon('Tag') + 'Empfehlungen';
         $('grants').innerHTML = icon('ClipboardList') + 'Vergabeprotokoll';
         $('back').innerHTML = icon('ArrowLeft') + groups[group];
         $('sections').innerHTML = tabs(
@@ -2030,6 +2237,14 @@ SOFTWARE.
           group,
         );
       }
+      let updateTable;
+      const placeholder = () =>
+        group === 0 || group === 3 ? 'Name, E-Mail, Code oder Partner' : 'Name oder E-Mail';
+      function search(value) {
+        query = value;
+        page = 0;
+        list();
+      }
       function tools() {
         const statuses = [...new Set(people.filter((p) => p.group === group).map((p) => p.status))];
         const sort =
@@ -2037,7 +2252,7 @@ SOFTWARE.
           icon('ArrowUpDown') +
           '<select id="mobileSort" aria-label="Sortierung"><option value="">Sortierung</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option><option value="status">Status</option></select></div>';
         $('tools').innerHTML =
-          inputSearch('search', 'Name oder E-Mail') +
+          (updateTable ? '' : inputSearch('search', placeholder())) +
           sort +
           (group === 0
             ? select(
@@ -2053,7 +2268,7 @@ SOFTWARE.
             [['', 'Alle Status'], ...statuses.map((s) => [s, s])],
             statusFilter,
           );
-        $('search').value = query;
+        if (!updateTable) $('search').value = query;
         $('mobileSort').value =
           sortKey === 'name' ? (ascending ? 'az' : 'za') : sortKey === 'status' ? 'status' : '';
       }
@@ -2063,7 +2278,10 @@ SOFTWARE.
             p.group === group &&
             (!tariff || p.plan === tariff) &&
             (!statusFilter || p.status === statusFilter) &&
-            (p.name + ' ' + p.email).toLowerCase().includes(query.trim().toLowerCase()),
+            [p.name, p.email, p.order?.code, p.order?.partner]
+              .join(' ')
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
         );
         const field = (p) =>
           sortKey === 'since' ? p.since.split('.').reverse().join('') : p[sortKey];
@@ -2129,24 +2347,39 @@ SOFTWARE.
           )
           .join('');
         const footer =
-          '<div class="pager"><span>' +
-          (from + 1) +
-          '–' +
-          (from + rows.length) +
-          ' von ' +
-          results.length +
-          '</span><div class="row">' +
-          iconBtn('prev', 'Vorherige Seite', 'ChevronLeft', page ? '' : 'disabled') +
-          iconBtn(
-            'next',
-            'Nächste Seite',
-            'ChevronRight',
-            from + rows.length >= results.length ? 'disabled' : '',
-          ) +
-          '</div></div>';
+          updateTable || results.length <= pageSize
+            ? ''
+            : '<div class="pager"><span>' +
+              (from + 1) +
+              '–' +
+              (from + rows.length) +
+              ' von ' +
+              results.length +
+              '</span><div class="row">' +
+              iconBtn('prev', 'Vorherige Seite', 'ChevronLeft', page ? '' : 'disabled') +
+              '<span>' +
+              (page + 1) +
+              ' / ' +
+              Math.ceil(results.length / pageSize) +
+              '</span>' +
+              iconBtn(
+                'next',
+                'Nächste Seite',
+                'ChevronRight',
+                from + rows.length >= results.length ? 'disabled' : '',
+              ) +
+              '</div></div>';
         $('list').innerHTML = rows.length
           ? heading + entries + footer
           : noResults('Keine passenden Konten', btn('clear', 'Filter zurücksetzen'));
+        updateTable?.({
+          totalItems: results.length,
+          page: page + 1,
+          pageSize,
+          searchValue: query,
+          searchPlaceholder: placeholder(),
+          searchAriaLabel: placeholder(),
+        });
         detail();
       }
       function render() {
@@ -2261,6 +2494,23 @@ SOFTWARE.
           ),
         ].join('');
       }
+      function referral(p) {
+        const order = p.order;
+        if (!order?.code)
+          return meta('Rabattcode beim Erstkauf', order?.unknown ? 'Nicht erfasst' : 'Keiner');
+        const partner = order.partner
+          ? btn('referrals', order.partner + icon('ChevronRight'), '', 'textbtn')
+          : '<span class="subtle">Ohne Partner</span>';
+        return meta(
+          'Rabattcode beim Erstkauf',
+          '<span class="codePair"><span class="promo">' +
+            icon('Tag') +
+            order.code +
+            '</span>' +
+            partner +
+            '</span>',
+        );
+      }
       function overview(p) {
         let plan = '';
         if (p.group === 0) {
@@ -2279,7 +2529,8 @@ SOFTWARE.
               eur(p.price) +
               ' <small>/ Monat</small></div></div>' +
               meta(ends ? 'Abo-Ende' : late ? 'Offen seit' : 'Nächste Tarifzahlung', day(p.due)) +
-              (p.status === 'Wechsel geplant' ? meta('Wechsel zu Standard', day(p.due)) : ''),
+              (p.status === 'Wechsel geplant' ? meta('Wechsel zu Standard', day(p.due)) : '') +
+              referral(p),
           );
         } else if (p.group === 1) {
           plan = section(
@@ -2325,7 +2576,8 @@ SOFTWARE.
             '<div class="spread"><h3>Kein aktives Abo</h3>' +
               badge(p.status) +
               '</div>' +
-              meta(p.status === 'Beendet' ? 'Abo beendet am' : 'Registriert am', p.since),
+              meta(p.status === 'Beendet' ? 'Abo beendet am' : 'Registriert am', p.since) +
+              (p.status === 'Beendet' ? referral(p) : ''),
           );
         return (
           plan +
@@ -2377,6 +2629,16 @@ SOFTWARE.
                 : '') +
               (ends ? '<p class="subtle">Alle Cloud-Konten enden mit dem Abo.</p>' : ''),
           ) +
+          (p.order?.code
+            ? section(
+                '<h3>Erste Tarifzahlung · ' +
+                  p.since +
+                  '</h3>' +
+                  referral(p) +
+                  meta('Einmaliger Rabatt', eur(p.order.discount)) +
+                  (p.order.partner ? meta('Empfehlung', p.order.state) : ''),
+              )
+            : '') +
           section(
             '<h3>Rechnungen</h3>' +
               entry(
@@ -2605,6 +2867,134 @@ SOFTWARE.
         );
         dialog.querySelector('[data-action=edit]').focus();
       }
+      const firstDate = (p) => p.order.date || p.since;
+      const monthKey = (p) => firstDate(p).split('.').reverse().slice(0, 2).join('-');
+      const referred = () =>
+        people
+          .filter((p) => p.order?.partner)
+          .sort((a, b) =>
+            firstDate(b)
+              .split('.')
+              .reverse()
+              .join('')
+              .localeCompare(firstDate(a).split('.').reverse().join('')),
+          );
+      const states = ['Bestätigt', 'Abgerechnet', 'Erstattet'];
+      const counts = (rows) =>
+        states.map((state) => rows.filter((p) => p.order.state === state).length);
+      function partners(partner = '') {
+        const rows = referred();
+        const names = [...new Set(rows.map((p) => p.order.partner))];
+        const months = [...new Set(rows.map(monthKey))];
+        const monthTitle = (m) =>
+          new Date(m + '-01T12:00:00').toLocaleDateString('de-DE', {
+            month: 'long',
+            year: 'numeric',
+          });
+        const filters =
+          select(
+            'partner',
+            'Werbepartner',
+            [['', 'Alle Partner'], ...names.map((n) => [n, n])],
+            partner,
+          ) +
+          select('month', 'Monat des Erstkaufs', [
+            ['', 'Alle Monate'],
+            ...months.map((m) => [m, monthTitle(m)]),
+          ]);
+        modal(
+          'Empfehlungen',
+          '<div class="partnerFilters">' + filters + '</div><div id="report"></div>',
+          btn('csv', 'CSV exportieren', 'ArrowDown', 'btn', 'id="csv"'),
+          'Erstkäufe nach Partner und Rabattcode',
+        );
+        report();
+      }
+      function filteredOrders() {
+        return referred().filter(
+          (p) =>
+            (!$('partner').value || p.order.partner === $('partner').value) &&
+            (!$('month').value || monthKey(p) === $('month').value),
+        );
+      }
+      function report() {
+        const rows = filteredOrders();
+        $('csv').disabled = !rows.length;
+        const totals = counts(rows)
+          .map(
+            (count, i) => '<div><strong>' + count + '</strong><span>' + states[i] + '</span></div>',
+          )
+          .join('');
+        const details = Object.entries(Object.groupBy(rows, (p) => p.order.partner))
+          .map(([partner, customers]) => {
+            const [ready, paid] = counts(customers);
+            const heading =
+              '<div class="spread"><h3>' +
+              partner +
+              '</h3><span class="subtle">' +
+              (ready + paid) +
+              ' ' +
+              (ready + paid === 1 ? 'Neukunde' : 'Neukunden') +
+              '</span></div>';
+            return (
+              '<div class="partnerBlock">' +
+              heading +
+              customers
+                .map((p) =>
+                  btn(
+                    'customer-' + p.id,
+                    '<span class="grow"><strong>' +
+                      p.name +
+                      '</strong><span class="subtle block">' +
+                      firstDate(p) +
+                      ' · ' +
+                      p.order.code +
+                      '</span></span>' +
+                      badge(p.order.state) +
+                      icon('ChevronRight'),
+                    '',
+                    'logentry',
+                  ),
+                )
+                .join('') +
+              '</div>'
+            );
+          })
+          .join('');
+        $('report').innerHTML =
+          '<div class="totals" aria-live="polite">' +
+          totals +
+          '</div>' +
+          (details || noResults('Keine Erstkäufe in diesem Monat'));
+      }
+      function exportReport() {
+        const rows = filteredOrders();
+        if (!rows.length) return;
+        const lines = [['Monat', 'Partner', 'Rabattcode', 'Neukunden', ...states]];
+        const byCode = Object.groupBy(rows, (p) =>
+          [monthKey(p), p.order.partner, p.order.code].join('/'),
+        );
+        for (const orders of Object.values(byCode)) {
+          const p = orders[0],
+            amounts = counts(orders);
+          lines.push([
+            monthKey(p),
+            p.order.partner.slice(1),
+            p.order.code,
+            amounts[0] + amounts[1],
+            ...amounts,
+          ]);
+        }
+        const content = lines.map((row) => row.join(';')).join('\\r\\n');
+        const url = URL.createObjectURL(
+          new Blob(['\\uFEFF', content], { type: 'text/csv;charset=utf-8' }),
+        );
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'Flipbase-Empfehlungen-' + ($('month').value || 'Gesamt') + '.csv';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
       function audit(filter = '') {
         const entries = people
           .flatMap((p) => p.gifts.map((g) => ({ p, g })))
@@ -2648,11 +3038,45 @@ SOFTWARE.
             )
             .join('') || noResults('Keine Vergaben gefunden');
       }
+      const compact = matchMedia('(max-width:1100px), (pointer:coarse) and (max-width:1280px)');
+      history.scrollRestoration = 'manual';
+      let scrollPosition = 0,
+        listSelection;
+      function showDirectory() {
+        if (listSelection !== undefined) {
+          selected = listSelection;
+          listSelection = undefined;
+          list();
+        }
+        document.body.classList.remove('showDetail');
+        document
+          .querySelector('[data-action="person-' + selected + '"]')
+          ?.focus({ preventScroll: true });
+        window.scrollTo(0, scrollPosition);
+      }
+      addEventListener('popstate', (event) => {
+        if (dialog.open) dialog.close();
+        if (event.state?.customer !== undefined && compact.matches) {
+          selected = event.state.customer;
+          scrollPosition = event.state.scroll;
+          listSelection = selected;
+          list();
+          document.body.classList.add('showDetail');
+          window.scrollTo(0, 0);
+          $('name')?.focus({ preventScroll: true });
+        } else showDirectory();
+      });
+      compact.addEventListener('change', () => {
+        if (!compact.matches && document.body.classList.contains('showDetail')) history.back();
+      });
       function openPerson(id) {
         selected = id;
         detailTab = 0;
         list();
-        if (matchMedia('(max-width:915px)').matches) {
+        if (compact.matches) {
+          listSelection = id;
+          scrollPosition = window.scrollY;
+          history.pushState({ customer: id, scroll: scrollPosition }, '');
           document.body.classList.add('showDetail');
           window.scrollTo(0, 0);
           $('name').focus({ preventScroll: true });
@@ -2688,15 +3112,24 @@ SOFTWARE.
           return;
         }
         if (kind === 'person') return openPerson(Number(value));
-        if (kind === 'jump') {
+        if (kind === 'customer' && document.body.classList.contains('showDetail')) {
+          dialog.close();
+          selected = Number(value);
+          detailTab = 0;
+          detail();
+          window.scrollTo(0, 0);
+          $('name').focus({ preventScroll: true });
+          return;
+        }
+        if (kind === 'jump' || kind === 'customer') {
           dialog.close();
           group = people[Number(value)].group;
           resetFilters();
           page = Math.floor(matches().findIndex((a) => a.id === Number(value)) / pageSize);
           openPerson(Number(value));
-          detailTab = 2;
+          detailTab = kind === 'jump' ? 2 : 0;
           detail();
-          if (matchMedia('(max-width:915px)').matches) $('name').focus();
+          if (compact.matches) $('name').focus();
           return;
         }
         if (kind === 'qty') {
@@ -2734,11 +3167,19 @@ SOFTWARE.
             break;
           case 'clear':
             resetFilters();
-            $('search').focus();
+            ($('search') || $('directory').shadowRoot.querySelector('input')).focus();
             break;
           case 'back':
-            document.body.classList.remove('showDetail');
-            focusAction('person-' + selected);
+            history.back();
+            break;
+          case 'partners':
+            partners();
+            break;
+          case 'referrals':
+            partners(p.order.partner);
+            break;
+          case 'csv':
+            exportReport();
             break;
           case 'grants':
             modal(
@@ -2878,11 +3319,7 @@ SOFTWARE.
       });
       document.addEventListener('input', (e) => {
         const { id, value } = e.target;
-        if (id === 'search') {
-          query = value;
-          page = 0;
-          list();
-        }
+        if (id === 'search') search(value);
         if (id === 'auditSearch') audit(value);
         if (id === 'amount') {
           form.value = value;
@@ -2897,6 +3334,7 @@ SOFTWARE.
       });
       document.addEventListener('change', (e) => {
         const { id, value } = e.target;
+        if (id === 'partner' || id === 'month') report();
         if (id === 'mobileSort') {
           sortKey = value === 'status' ? 'status' : value ? 'name' : '';
           ascending = value !== 'za';
@@ -2924,7 +3362,19 @@ SOFTWARE.
         )
           navigate('back');
       });
-      render();
+      async function start() {
+        if (window.mountTable) {
+          const host = $('directory');
+          host.removeAttribute('aria-label');
+          host.classList.replace('card', 'shared');
+          updateTable = await window.mountTable(host, window.tableStyles, search, (n) => {
+            page = n - 1;
+            list();
+          });
+        }
+        render();
+      }
+      window.addEventListener('DOMContentLoaded', start);
     </script>
   </body>
 </html>

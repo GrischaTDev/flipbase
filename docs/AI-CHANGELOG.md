@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Empfehlungen und mobile Kundendetails im Entwurf
+
+Im [Entwurf der Kundenverwaltung](design/customer-panel-mockup.html) lassen sich Rabattcodes und Werbepartner suchen. Die Auswertung trennt bestätigte, abgerechnete und erstattete Erstkäufe und exportiert Summen ohne Kundendaten. Auf kleinen Bildschirmen öffnen sich Details auf einer eigenen Seite. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben die einmalige Zuordnung zum Partner.
+
+Die lokale Offline-Vorschau mit der gemeinsamen Flipbase-Tabelle wurde bei acht Breiten mit Maus und Touch geprüft, einschließlich Rücksprung, CSV und Vergabe. 26 automatisierte Prüfungen in hellen und dunklen Ansichten meldeten keine Barrierefreiheitsverstöße. Die vereinfachte HTML-Fassung und die Offline-Vorschau wurden auch per Tastatur geprüft. Keine produktiven Kundendaten oder Zahlungsabläufe wurden verändert.
+
 ## 2026-12-13 - Juna - Entwurf der Kundenverwaltung
 
 Der [klickbare Entwurf](design/customer-panel-mockup.html) trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Er zeigt Zahlungen und Kontingente nach Herkunft. Gratis-Cloud-Konten und einmalige KI-Credits lassen sich mit Beispieldaten vergeben. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben den Schutz bezahlter Leistungen und das Vergabeprotokoll.

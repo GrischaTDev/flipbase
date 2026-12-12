@@ -6,7 +6,9 @@ Der Entwurf arbeitet mit Beispieldaten. Beim Neuladen werden alle Änderungen zu
 
 ## Was muss der Support sofort sehen?
 
-Die Liste zeigt Name, E-Mail, Tarif und Status. Die Suche findet Kunden über Name oder E-Mail. Mit den Filtern lassen sich etwa alle offenen Zahlungen im Pro-Tarif aufrufen. Die Details öffnen sich neben der Liste, auf dem Handy in einer eigenen Ansicht. Die Auswahl und die Filter bleiben beim Zurückgehen erhalten.
+Die Liste zeigt Name, E-Mail, Tarif und Status. Die Suche findet Kunden über Name, E-Mail, Rabattcode oder Werbepartner. Mit den Filtern lassen sich etwa alle offenen Zahlungen im Pro-Tarif aufrufen. Auf dem Desktop erscheinen die Details rechts. Auf einem Tablet oder Handy öffnen sie sich als eigene Seite. Der Zurück-Pfeil und die Zurück-Funktion des Browsers führen wieder zur bisherigen Auswahl mit Suche, Filtern, Sortierung, Seite und Scrollposition.
+
+Die exportierte Offline-Vorschau verwendet die gemeinsame Flipbase-Tabelle `app-data-table` mit Suche und Seitennavigation. Die direkt aufrufbare HTML-Datei im Repository enthält für die Ansicht ohne Angular eine vereinfachte Darstellung. In der Anwendung soll ausschließlich die gemeinsame Tabelle den Kopfbereich, die Suche, den leeren Zustand und die Seitennavigation steuern.
 
 | Bereich         | Was gehört hinein?                                               | Wichtigste Aufgabe                                                         |
 | --------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -22,6 +24,20 @@ Nach dem ersten bezahlten Abschluss wechselt das Konto zu den Abonnenten. Bereit
 - **Übersicht** zeigt die belegten Cloud-Konten und die verbleibenden KI-Credits, jeweils aufgeteilt nach Tarif, Zukauf und Geschenk.
 - **Zahlungen** zeigt den Tarif, den monatlichen Gesamtbetrag und die getrennten Zahlungstermine jeder Nachbuchung. Geschenke kosten 0 €.
 - **Verlauf** bündelt Vertragsereignisse, Vergaben und interne Notizen. Das kundenübergreifende Vergabeprotokoll beantwortet, wer wem wann welche Extras gegeben hat.
+
+## Wie viele Neukunden hat ein Partner geworben?
+
+Im Profil steht der Rabattcode beim ersten bezahlten Tarifabschluss. Ein Klick auf den Partner öffnet dessen Empfehlungen. Die Zahlungsansicht zeigt zusätzlich den einmaligen Rabatt. Ein allgemeiner Aktionscode kann ohne Werbepartner hinterlegt sein. „Keiner“ bedeutet, dass der Abschluss nachweislich ohne Code erfolgte. „Nicht erfasst“ kennzeichnet fehlende historische Daten.
+
+**Empfehlungen** zeigt die Erstkäufe aller Partner, auch für inzwischen beendete Abos. Ein Partner kann mehrere Codes haben. Der Monatsfilter bezieht sich auf den Erstkauf. Die CSV fasst die Zahlen je Monat, Partner und Code zusammen. Kundennamen und E-Mail-Adressen bleiben intern.
+
+- **Bestätigt** bedeutet, der Erstkauf ist bezahlt und noch offen für die Partnerabrechnung.
+- **Abgerechnet** kennzeichnet Erstkäufe, die bereits in einer Abrechnung enthalten sind.
+- **Erstattet** zählt im Beispiel bei vollständiger Erstattung nicht zu den vergüteten Neukunden. Eine spätere Korrektur einer abgeschlossenen Abrechnung sollte separat dokumentiert werden.
+
+Für die Umsetzung empfiehlt sich eine feste Zuordnung je Kunde beim ersten bezahlten Tarifabschluss. Code, Partner, Zeitpunkt und damals vereinbarte Provision bleiben nachvollziehbar, auch wenn sich Partnernamen oder Konditionen ändern. Verlängerungen, Tarifwechsel, Zusatzkonten und spätere Neuabschlüsse lösen keine weitere Provision aus. Spätere Rabatte gehören zur jeweiligen Rechnung. Bei Bestandskunden ist zunächst zu prüfen, ob der ursprüngliche Code belegt ist.
+
+Provisionshöhe, Wartefrist, Umgang mit Teilerstattungen und Auszahlung sind offen. Der Entwurf enthält ausschließlich Beispieldaten und löst keine Auszahlung aus.
 
 ## Leitplanken für die Umsetzung
 
