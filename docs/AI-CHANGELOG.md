@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Entwurf der Kundenverwaltung
+
+Der [klickbare Entwurf](design/customer-panel-mockup.html) trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Er zeigt Zahlungen und Kontingente nach Herkunft. Gratis-Cloud-Konten und einmalige KI-Credits lassen sich mit Beispieldaten vergeben. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben den Schutz bezahlter Leistungen und das Vergabeprotokoll.
+
+Im Browser wurden Suche, Filter, Vergabe, Bestätigung und Navigation bei sechs Breiten mit Maus und Touch geprüft. Die automatisierten Barrierefreiheitsprüfungen deckten helle und dunkle Ansichten ab. Der Entwurf hat keine Verbindung zu Kundenkonten oder Zahlungsdiensten.
+
 ## 2026-12-12 - Juna - Rechtstexte und Vertragswege für Flipbase
 
 Die [Gegenüberstellung mit Vintz](research/2026-12-12-vintz-legal-review.md) und der frühere Rechtsentwurf wurden mit den aktuellen Tarifen und Nachbuchungen abgeglichen. Die Website und App verlinken AGB, Widerrufsbelehrung, Datenschutz und Impressum. Öffentliche Formulare erfassen Kündigung und Widerruf getrennt. Buchungen enthalten die Preisübersicht, getrennte Erklärungen und einen gespeicherten Vertragsstand für die E-Mail.
