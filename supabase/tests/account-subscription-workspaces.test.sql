@@ -67,6 +67,7 @@ select throws_ok(format('select public.account_subscription_validate_change((sel
   'P0002','Archiviere zuerst Deine weiteren Bereiche. Dieses Paket erlaubt einen aktiven Bereich.','Die Bereichsgrenze gilt ebenso für Beta');
 
 update public.cloud_beta_subscriptions set paid_until = now()-interval '1 second' where id = :id;
+select is(public.account_beta_status(:'payer')->>'betaEndsAt',null,'Nach Aboende erscheint keine kostenlose Restlaufzeit');
 select ok(not public.workspace_access_is_valid(:'workspace'),'Die ursprüngliche Beta lebt nach Pro-Ende nicht wieder auf');
 select ok(not public.workspace_access_is_valid(:'additional'),'Eine statisch noch aktive Abo-Lizenz überlebt das Ende der bezahlten Periode nicht');
 set local role authenticated;

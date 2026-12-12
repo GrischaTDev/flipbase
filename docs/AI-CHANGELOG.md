@@ -15,6 +15,11 @@ mit der bisherigen Migrationshistorie. Die erzeugte Migration ändert sechs
 Funktionen. Der Abgleich mit dem Zielschema ergab keinen Unterschied.
 Keine bestehenden Stripe-Verträge geändert.
 
+Nachprüfung auf Wunsch des Nutzers. Auch ohne den ursprünglichen Testeintrag
+oder nach Umstellung der Lizenz auf einen normalen Abozugang gelten der
+bezahlte Tarif und sein Vertragsende. Der Abostatus zeigt nach der ersten
+Zahlung kein kostenloses Restdatum mehr. Die Kundenverwaltung folgt separat.
+
 ## 2026-12-11 - Juna - Angebotsbutton für bestehende Chats veröffentlichen
 
 Nach ausdrücklichem Auftrag den vorhandenen Angebotszweig bis zum Merge und zur

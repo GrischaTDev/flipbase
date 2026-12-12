@@ -11,22 +11,26 @@ create or replace function public.account_beta_license (
   stable
   set search_path to ''
   as $function$
-  with licenses as (
-    select license.ends_at,public.account_beta_has_access(booking) as paid
+  with owned as (
+    select license.access_source,license.status,license.starts_at,license.ends_at,license.ended_at,
+      booking.plan_key,public.account_beta_has_access(booking) as paid,
+      coalesce(booking.first_paid_at,booking.paid_from) as first_payment
     from public.workspace_members member
     join public.workspaces workspace on workspace.id = member.workspace_id
-    join public.workspace_licenses license on license.workspace_id = workspace.id
+    left join public.workspace_licenses license on license.workspace_id = workspace.id
     left join public.beta_applications application on application.id = license.beta_application_id
     left join public.cloud_beta_subscriptions booking on booking.account_id = member.user_id
     where member.user_id = p_actor and member.role = 'owner' and workspace.archived_at is null
-      and license.access_source = 'beta' and license.status in ('active','expired')
-      and license.ended_at is null and application.revoked_at is null and license.starts_at <= now()
-      and ((license.status = 'active' and license.ends_at > now())
-        or (public.account_beta_has_access(booking)
-          and coalesce(booking.first_paid_at,booking.paid_from) >= license.starts_at
-          and coalesce(booking.first_paid_at,booking.paid_from) < license.ends_at))
+      and coalesce(license.status,'active') not in ('pending','suspended') and application.revoked_at is null
+  ), eligible as (
+    select * from owned
+    where (paid and plan_key = 'beta')
+      or (access_source = 'beta' and ended_at is null and starts_at <= now()
+        and ((status = 'active' and ends_at > now())
+          or (paid and first_payment >= starts_at and first_payment < ends_at)))
   )
-  select jsonb_build_object('access',count(*) > 0,'eligible',count(*) > 0,'endsAt',max(ends_at) filter(where not paid)) from licenses;
+  select jsonb_build_object('access',count(*) > 0,'eligible',count(*) > 0,
+    'endsAt',max(ends_at) filter(where first_payment is null)) from eligible;
 $function$;
 
 create or replace function public.account_subscription_validate_change (
@@ -82,8 +86,7 @@ create or replace function public.account_subscription_workspace_paid_until (
       on member.user_id = booking.account_id and member.role = 'owner' and member.workspace_id = p_workspace_id
     left join public.workspace_licenses license on license.workspace_id = p_workspace_id
     where public.account_beta_has_access(booking)
-      and ((license.account_subscription_id is null
-          and (booking.plan_key <> 'beta' or license.access_source = 'beta'))
+      and (license.account_subscription_id is null
         or (license.account_subscription_id = booking.id
           and (booking.plan_key in ('pro','ultra') or public.account_subscription_active_workspaces(booking.account_id) <= 1)))
     union all

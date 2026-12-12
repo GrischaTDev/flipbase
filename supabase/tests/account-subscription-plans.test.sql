@@ -76,6 +76,15 @@ update public.workspace_licenses set starts_at = now()-interval '91 days',ends_a
 select ok(public.workspace_access_is_valid(:'workspace'),'Das bezahlte Beta-Abo überlebt das Ende der kostenlosen Beta');
 select is(public.account_subscription_workspace_paid_until(:'workspace'),date_trunc('second',now())+interval '15 days',
   'Der bezahlte Monat bestimmt das Zugangsende');
+delete from public.workspace_licenses where workspace_id = :'workspace';
+select is(public.account_subscription_workspace_paid_until(:'workspace'),date_trunc('second',now())+interval '15 days',
+  'Die bezahlte Vertragslaufzeit ist unabhängig vom früheren Testeintrag');
+select is(public.account_beta_status(:'payer')->>'betaEligible','true','Ein laufendes Beta-Paket bleibt ohne Testeintrag verfügbar');
+select lives_ok(format('select public.account_subscription_validate_change((select b from public.cloud_beta_subscriptions b where account_id=%L),%L)',:'payer','pro'),
+  'Ein Upgrade aus dem bezahlten Beta-Tarif braucht keine kostenlose Testlizenz');
+insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at,ended_at)
+  values(:'workspace','subscription','expired',90,now()-interval '91 days',now()-interval '1 day',now()-interval '1 day');
+select ok(public.workspace_access_is_valid(:'workspace'),'Ein als Abonnent geführter Bereich benötigt keine aktive Testlizenz');
 update public.cloud_beta_subscriptions set cancels_at = now()+interval '2 days' where account_id = :'payer';
 select is(public.account_subscription_workspace_paid_until(:'workspace'),now()+interval '2 days','Eine echte Kündigung begrenzt die Laufzeit');
 update public.cloud_beta_subscriptions set cancels_at = null where account_id = :'payer';
