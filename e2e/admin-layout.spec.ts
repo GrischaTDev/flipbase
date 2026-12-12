@@ -138,13 +138,21 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
     });
   }
 
-  for (const width of [320, 390, 768]) {
+  // Seitenbreite gehört an den Desktop: Handy und Tablet (Touch) sowie schmale Fenster blenden sie aus.
+  for (const { width, height, touch } of [
+    { width: 320, height: 900, touch: true },
+    { width: 390, height: 900, touch: true },
+    { width: 768, height: 1024, touch: true },
+    { width: 1180, height: 820, touch: true },
+    { width: 900, height: 900, touch: false },
+  ]) {
     previewTest(
-      `bleibt bei ${width}px per Touch bedienbar und ohne Überlauf @core-smoke`,
+      `blendet die Layoutwahl bei ${width}px ${touch ? 'per Touch' : 'mit Maus'} aus @core-smoke`,
       async ({ browser }) => {
         const context = await browser.newContext({
-          viewport: { width, height: width === 768 ? 390 : 900 },
-          hasTouch: true,
+          viewport: { width, height },
+          hasTouch: touch,
+          isMobile: touch,
           storageState: { cookies: [], origins: [] },
           serviceWorkers: 'block',
         });
@@ -153,17 +161,18 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
           await mockMarketplace(page);
           await page.goto('/marketplaces/overview');
           await expect(page.locator('main h1')).toBeVisible();
-          await page.getByRole('button', { name: 'Benutzermenü öffnen' }).tap();
-          const layout = page.getByRole('group', { name: 'Layout', exact: true });
-          for (const name of ['Volle Breite', 'Normal']) {
-            const button = layout.getByRole('button', { name, exact: true });
-            await expect
-              .poll(async () => (await button.boundingBox())!.height)
-              .toBeGreaterThanOrEqual(44);
-            await button.tap();
-            await expect(button).toHaveAttribute('aria-pressed', 'true');
-            expect(await page.evaluate(horizontalOverflow)).toBe(0);
-          }
+          const menuButton = page.getByRole('button', { name: 'Benutzermenü öffnen' });
+          if (touch) await menuButton.tap();
+          else await menuButton.click();
+          const profileMenu = page.locator('#header-user-menu');
+          await expect(
+            profileMenu.getByRole('group', { name: 'Sprache', exact: true }),
+          ).toBeVisible();
+          await expect(profileMenu.locator('[data-header-layout-settings]')).toBeHidden();
+          await expect(profileMenu.getByRole('group', { name: 'Layout', exact: true })).toHaveCount(
+            0,
+          );
+          expect(await page.evaluate(horizontalOverflow)).toBe(0);
         } finally {
           await context.close();
         }
