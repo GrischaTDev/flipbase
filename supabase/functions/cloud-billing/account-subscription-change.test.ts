@@ -173,6 +173,7 @@ function fixture() {
   let pilotBlockedReason: string | null = null;
   let adoptions = 0;
   let betaEndsAt: string | null = null;
+  let betaEligible = true;
   let changeFailure: { code: string; message: string } | null = null;
   const db = {
     from: (table: string) => {
@@ -228,9 +229,9 @@ function fixture() {
         return { data: structuredClone(row) };
       }
       if (name === 'account_beta_license')
-        return { data: { access: true, eligible: true, endsAt: betaEndsAt } };
+        return { data: { access: betaEligible, eligible: betaEligible, endsAt: betaEndsAt } };
       if (name === 'account_beta_status')
-        return { data: { includedUsed: 1, addonUsed: 0, used: 1, betaEligible: true, betaEndsAt } };
+        return { data: { includedUsed: 1, addonUsed: 0, used: 1, betaEligible, betaEndsAt } };
       if (name === 'account_beta_credit_balance')
         return { data: { credits: row.period_credit_granted, planUsed: 50 } };
       if (name === 'account_subscription_change_create') {
@@ -272,6 +273,8 @@ function fixture() {
         return { data: structuredClone(change) };
       }
       if (name === 'account_subscription_apply') {
+        row.cancels_at = args.p_cancels_at as string | null;
+        row.subscription_status = String(args.p_status);
         const invoiceId = args.p_invoice_id ? String(args.p_invoice_id) : null;
         if (invoiceId && !grants.has(invoiceId)) {
           row.plan_key = args.p_plan_key as AccountPlanKey;
@@ -466,6 +469,9 @@ function fixture() {
     },
     releases: () => releases,
     adoptions: () => adoptions,
+    revokeBeta: () => {
+      betaEligible = false;
+    },
     setBetaEnd: (value: string) => {
       betaEndsAt = value;
     },
@@ -951,30 +957,87 @@ Deno.test('Ein unbezahlter Pilot wird bis zur bestätigten laufenden Zahlung nic
   }),
 );
 
+Deno.test('Erstzahlung im letzten Testmonat lässt das Beta-Abo aktiv und ein Upgrade zu', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.row.paid_from = null;
+    f.row.paid_until = null;
+    f.sub.latest_invoice.billing_reason = 'subscription_create';
+    f.setBetaEnd(new Date((f.end - 86400) * 1000).toISOString());
+    await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+    equal(f.row.paid_until, new Date(f.end * 1000).toISOString());
+    equal(f.row.cancels_at, null);
+    f.revokeBeta();
+    await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+    equal(f.updates.length, 0);
+    equal((await f.preview()).quote.canConfirm, true);
+    equal((await f.confirm()).status, 'applied');
+    equal(f.row.plan_key, 'pro');
+    equal(f.updates.length, 1);
+    equal(f.updates[0].cancel_at_period_end, undefined);
+  }),
+);
+
+Deno.test('Die nächste bezahlte Beta-Periode verlängert das Abo ohne neue Testfreigabe', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.revokeBeta();
+    const nextEnd = f.end + 30 * 86400;
+    f.renew('beta', f.end, nextEnd);
+    await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+    equal(f.row.paid_until, new Date(nextEnd * 1000).toISOString());
+    equal(f.row.subscription_status, 'active');
+    equal(f.row.cancels_at, null);
+    equal(f.updates.length, 0);
+    equal(f.grants.size, 1);
+  }),
+);
+
 Deno.test(
-  'Beta-Downgrade verlangt die Freigabe für den ganzen kommenden Monat bei Vorschau und Bestätigung',
+  'Eine vorgemerkte Kündigung bleibt sichtbar und blockiert den Wechsel bis zur Rücknahme',
   () =>
     fixedTime(async () => {
-      const blocked = fixture();
-      blocked.row.plan_key = 'pro';
-      blocked.row.seats = 3;
-      blocked.sub.items.data[0].price.id = prices.pro;
-      blocked.setBetaEnd(new Date((blocked.end + 86400) * 1000).toISOString());
-      const result = await blocked.preview('beta');
-      equal(result.quote.canConfirm, false);
-      equal(result.quote.id, '');
-      equal(result.quote.reason?.includes('Beta-Freigabe'), true);
-      equal(blocked.changes.size, 0);
-      const changed = fixture();
-      changed.row.plan_key = 'pro';
-      changed.row.seats = 3;
-      changed.sub.items.data[0].price.id = prices.pro;
-      await changed.preview('beta');
-      changed.setBetaEnd(new Date((changed.end + 86400) * 1000).toISOString());
-      await rejects(changed.confirm);
-      equal(changed.scheduleUpdates.length, 0);
-      equal(changed.sub.schedule, null);
+      const f = fixture();
+      f.sub.cancel_at_period_end = true;
+      await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+      equal(f.row.cancels_at, f.row.paid_until);
+      const message = await f.preview().then(
+        () => '',
+        (error: Error) => error.message,
+      );
+      equal(message.includes('Kündigung'), true);
+      equal(f.changes.size, 0);
+      f.sub.cancel_at_period_end = false;
+      await reconcileAccount(f.stripe, f.db, structuredClone(f.row), f.sub.id, prices);
+      equal(f.row.cancels_at, null);
+      equal((await f.preview()).quote.canConfirm, true);
+      f.sub.cancel_at_period_end = true;
+      await rejects(f.confirm);
+      equal(f.updates.length, 0);
     }),
+);
+
+Deno.test('Ein Beta-Downgrade verlangt eine Freigabe, aber keinen weiteren kostenlosen Monat', () =>
+  fixedTime(async () => {
+    const pro = () => {
+      const f = fixture();
+      f.row.plan_key = 'pro';
+      f.row.seats = 3;
+      f.sub.items.data[0].price.id = prices.pro;
+      return f;
+    };
+    const f = pro();
+    f.setBetaEnd(new Date((f.end - 86400) * 1000).toISOString());
+    equal((await f.preview('beta')).quote.canConfirm, true);
+    equal((await f.confirm()).status, 'scheduled');
+    equal(f.scheduleUpdates[0].end_behavior, 'release');
+    const changed = pro();
+    await changed.preview('beta');
+    changed.revokeBeta();
+    await rejects(changed.confirm);
+    equal(changed.scheduleUpdates.length, 0);
+    equal((await changed.preview('beta')).quote.canConfirm, false);
+  }),
 );
 
 Deno.test('Ein belegtes Bereichslimit bleibt als konkreter Wechselgrund sichtbar', () =>

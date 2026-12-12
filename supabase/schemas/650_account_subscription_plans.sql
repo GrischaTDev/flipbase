@@ -132,19 +132,26 @@ returns integer language sql stable security invoker set search_path = '' as $$
         and c.status in ('processing','pending_payment','scheduled')),2147483647));
 $$;
 
--- Eine bezahlte Pro-Laufzeit verlängert nicht die tatsächliche Beta-Freigabe.
+-- Nur Beta-Teilnehmer dürfen den Beta-Tarif buchen. Eine bei der ersten
+-- Zahlung gültige Freigabe bleibt im laufenden Abo auch für Wechsel gültig.
 create or replace function public.account_beta_license(p_actor uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with licenses as (
-    select license.ends_at from public.workspace_members member
+    select license.ends_at,public.account_beta_has_access(booking) as paid
+    from public.workspace_members member
     join public.workspaces workspace on workspace.id = member.workspace_id
     join public.workspace_licenses license on license.workspace_id = workspace.id
     left join public.beta_applications application on application.id = license.beta_application_id
+    left join public.cloud_beta_subscriptions booking on booking.account_id = member.user_id
     where member.user_id = p_actor and member.role = 'owner' and workspace.archived_at is null
-      and license.access_source = 'beta' and license.status = 'active' and license.ended_at is null
-      and license.starts_at <= now() and license.ends_at > now() and application.revoked_at is null
+      and license.access_source = 'beta' and license.status in ('active','expired')
+      and license.ended_at is null and application.revoked_at is null and license.starts_at <= now()
+      and ((license.status = 'active' and license.ends_at > now())
+        or (public.account_beta_has_access(booking)
+          and coalesce(booking.first_paid_at,booking.paid_from) >= license.starts_at
+          and coalesce(booking.first_paid_at,booking.paid_from) < license.ends_at))
   )
-  select jsonb_build_object('access',count(*) > 0,'eligible',count(*) > 0,'endsAt',max(ends_at)) from licenses;
+  select jsonb_build_object('access',count(*) > 0,'eligible',count(*) > 0,'endsAt',max(ends_at) filter(where not paid)) from licenses;
 $$;
 
 create function public.account_subscription_active_workspaces(p_actor uuid)
@@ -164,17 +171,23 @@ $$;
 
 create function public.account_subscription_workspace_paid_until(p_workspace_id uuid)
 returns timestamptz language sql stable security definer set search_path = '' as $$
-  select max(least(booking.paid_until,coalesce(booking.cancels_at,booking.paid_until),
-    case when booking.plan_key = 'beta' then (public.account_beta_license(booking.account_id)->>'endsAt')::timestamptz
-      else booking.paid_until end))
-  from public.cloud_beta_subscriptions booking join public.workspace_members member
-    on member.user_id = booking.account_id and member.role = 'owner' and member.workspace_id = p_workspace_id
-  left join public.workspace_licenses license on license.workspace_id = p_workspace_id
-  where public.account_beta_has_access(booking)
-    and ((license.account_subscription_id is null and booking.plan_key <> 'beta')
-      or (license.account_subscription_id = booking.id
-        and (booking.plan_key in ('pro','ultra') or public.account_subscription_active_workspaces(booking.account_id) <= 1)
-        and (booking.plan_key <> 'beta' or (public.account_beta_license(booking.account_id)->>'access')::boolean)));
+  -- Die kostenlose Beta begrenzt weder das Kontopaket noch einen bezahlten Pilotvertrag.
+  select max(paid.until) from (
+    select least(booking.paid_until,booking.cancels_at) as until
+    from public.cloud_beta_subscriptions booking join public.workspace_members member
+      on member.user_id = booking.account_id and member.role = 'owner' and member.workspace_id = p_workspace_id
+    left join public.workspace_licenses license on license.workspace_id = p_workspace_id
+    where public.account_beta_has_access(booking)
+      and ((license.account_subscription_id is null
+          and (booking.plan_key <> 'beta' or license.access_source = 'beta'))
+        or (license.account_subscription_id = booking.id
+          and (booking.plan_key in ('pro','ultra') or public.account_subscription_active_workspaces(booking.account_id) <= 1)))
+    union all
+    select least(pilot.paid_until,pilot.cancels_at)
+    from public.cloud_beta_subscriptions pilot
+    where pilot.workspace_id = p_workspace_id and pilot.subscription_status in ('active','past_due')
+      and pilot.paid_until > now() and (pilot.cancels_at is null or pilot.cancels_at > now())
+  ) paid;
 $$;
 
 create or replace function public.workspace_access_is_valid(p_workspace_id uuid)
@@ -187,7 +200,16 @@ returns boolean language sql stable security definer set search_path = '' as $$
     and (coalesce(public.account_subscription_workspace_paid_until(p_workspace_id) > now(),false)
       or not exists(select 1 from public.workspace_licenses license where license.workspace_id = p_workspace_id
         and (license.account_subscription_id is not null or license.status <> 'active'
-          or license.ended_at is not null or license.ends_at <= now())));
+          or license.ended_at is not null or license.ends_at <= now()
+          -- Nach der ersten Zahlung lebt die Gratiszeit auch bei einer offenen Wiederbuchung nicht auf.
+          or (license.access_source = 'beta' and (
+            exists(select 1 from public.workspace_members owner
+              join public.cloud_beta_subscriptions booking on booking.account_id = owner.user_id
+              where owner.workspace_id = p_workspace_id and owner.role = 'owner'
+                and (booking.first_paid_at is not null or booking.paid_from is not null))
+            or exists(select 1 from public.cloud_beta_subscriptions pilot
+              where pilot.workspace_id = p_workspace_id
+                and (pilot.first_paid_at is not null or pilot.paid_until is not null)))))));
 $$;
 
 create or replace function public.list_my_workspace_access()
@@ -200,9 +222,11 @@ language sql stable security definer set search_path = '' as $$
       when paid.until > now() then 'active'
       when license.account_subscription_id is not null then 'expired'
       when license.ended_at is not null then 'ended'
-      when license.status = 'expired' or license.ends_at <= now() then 'expired'
+      when not public.workspace_access_is_valid(member.workspace_id) then 'expired'
       else 'active' end,
-    case when paid.until > now() then paid.until else license.ends_at end,now()
+    case when paid.until > now() then paid.until
+      when license.ends_at > now() and not public.workspace_access_is_valid(member.workspace_id) then null
+      else license.ends_at end,now()
   from public.workspace_members member
   left join public.workspace_licenses license on license.workspace_id = member.workspace_id
   left join public.beta_applications application on application.id = license.beta_application_id
@@ -487,9 +511,6 @@ begin
   end if;
   if p_target_plan = 'beta' and not public.account_subscription_checkout_eligible(p_booking.account_id,'beta') then
     raise exception 'Kein buchbarer Beta-Zugang' using errcode = '42501';
-  end if;
-  if p_target_plan = 'beta' and (public.account_beta_license(p_booking.account_id)->>'endsAt')::timestamptz < p_booking.paid_until then
-    raise exception 'Dein Beta-Zugang endet vor dem geplanten Paketwechsel.' using errcode = '42501';
   end if;
   if (target->>'rank')::integer < (public.account_subscription_plan(p_booking.plan_key)->>'rank')::integer then
     if p_target_plan in ('beta','standard') and public.account_subscription_active_workspaces(p_booking.account_id) > 1 then
@@ -884,11 +905,15 @@ begin
           else not public.account_beta_has_access(s) or not public.account_beta_owns_workspace(s.account_id,c.workspace_id)
             or not public.workspace_access_is_valid(c.workspace_id) end)
         and (s.subscription_status in ('canceled','unpaid','incomplete_expired')
-          or s.reconciled_at >= least(s.paid_until,s.cancels_at) or not public.workspace_access_is_valid(c.workspace_id)
+          -- Ein noch nicht abgeglichener Monatswechsel darf keine IP freigeben.
+          or s.reconciled_at >= least(s.paid_until,s.cancels_at)
+          or exists(select 1 from public.workspace_licenses blocked
+            left join public.beta_applications application on application.id = blocked.beta_application_id
+            where blocked.workspace_id = c.workspace_id
+              and (blocked.status in ('pending','suspended') or application.revoked_at is not null))
           or (s.account_id is not null and not public.account_beta_owns_workspace(s.account_id,c.workspace_id)))
         and not (public.account_beta_has_access(s) and public.account_beta_owns_workspace(s.account_id,c.workspace_id)
           and s.plan_key in ('beta','standard') and public.account_subscription_active_workspaces(s.account_id) > 1
-          and (s.plan_key <> 'beta' or (public.account_beta_license(s.account_id)->>'access')::boolean)
           and exists(select 1 from public.workspace_licenses license
             left join public.beta_applications application on application.id = license.beta_application_id
             where license.workspace_id = c.workspace_id and license.account_subscription_id = s.id

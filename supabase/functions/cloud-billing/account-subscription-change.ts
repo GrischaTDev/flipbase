@@ -33,19 +33,9 @@ function changeDatabaseReason(error: { code?: string; message?: string } | null,
     : fallback;
 }
 
-function betaDowngradeReason(
-  eligible: unknown,
-  endsAt: unknown,
-  periodEnd: number,
-  anchor: number,
-) {
-  if (
-    eligible === false ||
-    (typeof endsAt === 'string' && Date.parse(endsAt) < nextBillingDate(periodEnd, anchor))
-  )
-    return 'Deine Beta-Freigabe reicht nicht für den nächsten Abrechnungsmonat. Wähle einen regulären Tarif.';
-  return null;
-}
+const betaUnavailable = 'Der Beta-Tarif ist für dein Konto nicht verfügbar.';
+const cancellationPending =
+  'Für dein Abo ist eine Kündigung vorgemerkt. Prüfe sie vor dem Tarifwechsel unter „Abonnement verwalten“.';
 
 interface AccountChangeDetails {
   kind: 'upgrade' | 'downgrade';
@@ -237,11 +227,10 @@ async function mutableSubscription(stripe: Stripe, row: AccountBooking, prices: 
   const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
   if (!accountSubscriptionOwned(sub, row) || !parsed || !validCurrentPeriod(row, parsed))
     throw new AccountChangeError('Der Abostand hat sich geändert. Bitte erneut laden.');
+  if (sub.cancel_at || sub.cancel_at_period_end) throw new AccountChangeError(cancellationPending);
   if (
     sub.status !== 'active' ||
     sub.collection_method !== 'charge_automatically' ||
-    sub.cancel_at ||
-    sub.cancel_at_period_end ||
     sub.pause_collection ||
     sub.pending_update ||
     sub.schedule
@@ -291,8 +280,8 @@ export async function accountChangePreview(
   const reason =
     includedUsed > includedSeats
       ? 'Deine belegten Paketplätze passen noch nicht in das kleinere Paket.'
-      : target === 'beta' && kind === 'downgrade'
-        ? betaDowngradeReason(state.betaEligible, state.betaEndsAt, end, sub.billing_cycle_anchor)
+      : target === 'beta' && kind === 'downgrade' && !state.betaEligible
+        ? betaUnavailable
         : null;
   const canConfirm = reason === null;
   const creditsAvailableBefore = Math.max(0, Number(balance.credits) - Number(balance.planUsed));
@@ -750,7 +739,9 @@ export async function accountChangeConfirm(
   ) {
     await changeUpdate(db, change.id, 'failed');
     throw new AccountChangeError(
-      'Dein Abostand oder die Laufzeit hat sich geändert. Bitte prüfe den Wechsel erneut.',
+      sub.cancel_at || sub.cancel_at_period_end
+        ? cancellationPending
+        : 'Dein Abostand oder die Laufzeit hat sich geändert. Bitte prüfe den Wechsel erneut.',
     );
   }
   const open = await stripe.invoices.list({ subscription: sub.id, status: 'open', limit: 1 });
@@ -764,15 +755,9 @@ export async function accountChangeConfirm(
         p_actor: actor,
       });
       if (licenseError || !license) throw new Error('Beta-Freigabe konnte nicht geprüft werden');
-      const reason = betaDowngradeReason(
-        license.access && license.eligible,
-        license.endsAt,
-        Date.parse(change.details.periodEnd) / 1000,
-        sub.billing_cycle_anchor,
-      );
-      if (reason) {
+      if (!license.eligible) {
         await changeUpdate(db, change.id, 'failed');
-        throw new AccountChangeError(reason);
+        throw new AccountChangeError(betaUnavailable);
       }
     }
     return scheduleDowngrade(stripe, db, change, sub);

@@ -1,6 +1,5 @@
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
-import { nextBillingDate, refundUnusedPeriod } from './stripe-subscription.ts';
 import {
   accountPlanPrice,
   accountPlans,
@@ -321,49 +320,11 @@ export async function reconcileAccount(
   );
   const change = await paidAccountChange(stripe, db, row, sub, prices);
   const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
-  const item = parsed?.base;
-  let status = sub.status;
-  let cancelAt = sub.cancel_at ?? (sub.cancel_at_period_end ? item?.current_period_end : null);
-  const betaPlan = (change?.planKey ?? period?.plan_key ?? row.plan_key ?? 'beta') === 'beta';
-  const { data: license, error } = betaPlan
-    ? await db.rpc('account_beta_license', { p_actor: row.account_id })
-    : { data: { access: true, endsAt: null }, error: null };
-  if (error || !license) throw new Error('Beta-Laufzeit fehlt');
-  let endedAt = sub.canceled_at;
-  if (!['canceled', 'incomplete_expired'].includes(status)) {
-    if (!license.access) {
-      const ended = await stripe.subscriptions.cancel(
-        id,
-        { invoice_now: false, prorate: false },
-        { idempotencyKey: 'flipbase-account-end-' + id },
-      );
-      status = ended.status;
-      cancelAt = ended.canceled_at;
-      endedAt = ended.canceled_at;
-    } else if (
-      item &&
-      !cancelAt &&
-      license.endsAt &&
-      nextBillingDate(item.current_period_end, sub.billing_cycle_anchor) >
-        Date.parse(license.endsAt)
-    ) {
-      await stripe.subscriptions.update(
-        id,
-        { cancel_at_period_end: true },
-        { idempotencyKey: 'flipbase-account-end-' + id + '-' + item.current_period_end },
-      );
-      cancelAt = item.current_period_end;
-    }
-  }
+  // Die Beta-Freigabe betrifft die Buchung. Über das Vertragsende entscheidet Stripe.
+  const status = sub.status;
+  const cancelAt =
+    sub.cancel_at ?? (sub.cancel_at_period_end ? parsed?.base.current_period_end : null);
   const invoice = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
-  if (!license.access && status === 'canceled' && period && invoice && endedAt) {
-    await refundUnusedPeriod(
-      stripe,
-      invoice,
-      { start: Date.parse(period.paid_from) / 1000, end: Date.parse(period.paid_until) / 1000 },
-      endedAt,
-    );
-  }
   const cancelsAt = cancelAt ? new Date(cancelAt * 1000).toISOString() : null;
   // Alte Test-/Pilotdatensätze ohne Tarifspalten bleiben bis zur Migration lesbar.
   if (row.plan_key === undefined) {

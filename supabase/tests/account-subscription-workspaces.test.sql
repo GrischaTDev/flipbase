@@ -35,12 +35,16 @@ insert into public.cloud_beta_subscriptions(account_id,customer_id,subscription_
 
 update public.workspace_licenses set starts_at = now()-interval '91 days',ends_at = now()-interval '1 day' where workspace_id = :'workspace';
 select ok(public.workspace_access_is_valid(:'workspace'),'Pro hält den ursprünglichen Bereich nach dem normalen Betaablauf zugänglich');
-select is(public.account_beta_status(:'payer')->>'betaEligible','false','Bezahltes Pro macht eine abgelaufene Beta-Freigabe nicht erneut buchbar');
+select is(public.account_beta_status(:'payer')->>'betaEndsAt',null,'Ein Abonnent hat kein kostenloses Beta-Enddatum');
+select lives_ok(format('select public.account_subscription_validate_change((select b from public.cloud_beta_subscriptions b where id=%s),%L)',:id,'beta'),
+  'Die beim Kauf gültige Beta-Freigabe bleibt im laufenden Abo erhalten');
+update public.workspace_licenses set ends_at = now()-interval '16 days' where workspace_id = :'workspace';
+select is(public.account_beta_status(:'payer')->>'betaEligible','false','Eine bereits vor dem ersten Kauf abgelaufene Beta wird nicht neu freigeschaltet');
 select throws_ok(format('select public.account_subscription_validate_change((select b from public.cloud_beta_subscriptions b where id=%s),%L)',:id,'beta'),
   '42501','Kein buchbarer Beta-Zugang','Abgelaufene Beta darf kein Downgradeziel sein');
 update public.workspace_licenses set ends_at = now()+interval '10 days' where workspace_id = :'workspace';
-select throws_ok(format('select public.account_subscription_validate_change((select b from public.cloud_beta_subscriptions b where id=%s),%L)',:id,'beta'),
-  '42501','Dein Beta-Zugang endet vor dem geplanten Paketwechsel.','Heute gültige Beta muss auch den tatsächlichen Wechseltermin erreichen');
+select lives_ok(format('select public.account_subscription_validate_change((select b from public.cloud_beta_subscriptions b where id=%s),%L)',:id,'beta'),
+  'Ein bezahlter Wechsel braucht keinen weiteren kostenlosen Monat');
 update public.workspace_licenses set ends_at = now()+interval '90 days' where workspace_id = :'workspace';
 select lives_ok(format('select public.account_subscription_validate_change((select b from public.cloud_beta_subscriptions b where id=%s),%L)',:id,'beta'),
   'Eine ausreichende reale Beta-Freigabe bleibt als Wechselziel zulässig');
@@ -63,8 +67,10 @@ select throws_ok(format('select public.account_subscription_validate_change((sel
   'P0002','Archiviere zuerst Deine weiteren Bereiche. Dieses Paket erlaubt einen aktiven Bereich.','Die Bereichsgrenze gilt ebenso für Beta');
 
 update public.cloud_beta_subscriptions set paid_until = now()-interval '1 second' where id = :id;
+select ok(not public.workspace_access_is_valid(:'workspace'),'Die ursprüngliche Beta lebt nach Pro-Ende nicht wieder auf');
 select ok(not public.workspace_access_is_valid(:'additional'),'Eine statisch noch aktive Abo-Lizenz überlebt das Ende der bezahlten Periode nicht');
 set local role authenticated;
+select is((select access_status from public.list_my_workspace_access() where workspace_id = :'workspace'),'expired','Die kostenlose Restzeit erscheint nicht als aktiver Zugang');
 select is((select access_status from public.list_my_workspace_access() where workspace_id = :'additional'),'expired','Die Zugangsauskunft zeigt das tatsächliche Vertragsende');
 select throws_ok($$select public.create_workspace('Nach Ablauf')$$,'42501','Dein bezahlter Zugang ist abgelaufen. Verlängere zuerst Dein Abo.',
   'Ein abgelaufenes Pro-Abo erzeugt keinen weiteren lizenzlosen Bereich');

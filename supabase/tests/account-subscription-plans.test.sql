@@ -72,6 +72,13 @@ select ok(not has_table_privilege('authenticated','public.account_subscription_c
 select is((public.account_beta_checkout_claim(:'payer',3)).seats,3,'Alte Beta-Buchung mit drei Plätzen bleibt buchbar');
 select is((pg_temp.pay(:'payer','beta','in_test_beta',date_trunc('second',now())-interval '15 days',
   date_trunc('second',now())+interval '15 days',2)).addon_seats,2,'Drei alte Beta-Plätze werden als ein Paketplatz und zwei Zusätze übernommen');
+update public.workspace_licenses set starts_at = now()-interval '91 days',ends_at = now()-interval '1 day' where workspace_id = :'workspace';
+select ok(public.workspace_access_is_valid(:'workspace'),'Das bezahlte Beta-Abo überlebt das Ende der kostenlosen Beta');
+select is(public.account_subscription_workspace_paid_until(:'workspace'),date_trunc('second',now())+interval '15 days',
+  'Der bezahlte Monat bestimmt das Zugangsende');
+update public.cloud_beta_subscriptions set cancels_at = now()+interval '2 days' where account_id = :'payer';
+select is(public.account_subscription_workspace_paid_until(:'workspace'),now()+interval '2 days','Eine echte Kündigung begrenzt die Laufzeit');
+update public.cloud_beta_subscriptions set cancels_at = null where account_id = :'payer';
 select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'credits','250','Die erste bestätigte Periode hat 250 Credits');
 select is(public.account_beta_credit_balance(:'payer',:'workspace')->>'personalCreditsAllowed','false','Ein bezahlter Kunde erhält kein zusätzliches Testbudget');
 select is(public.account_beta_credit_balance(:'payer',:'foreign_workspace')->>'credits','0','Adminrolle in fremdem Bereich überträgt das eigene Guthaben nicht');
