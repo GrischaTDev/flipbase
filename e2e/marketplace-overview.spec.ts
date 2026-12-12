@@ -323,7 +323,7 @@ test('Ein Vinted-Ausfall erhält die eBay-Inserate und bietet keine fremden Filt
 for (const theme of ['light', 'dark'] as const)
   for (const width of [320, 390, 834, 1440]) {
     test(
-      'Workspacewechsel trennt Sichtbarkeit und Auswahl bei ' +
+      'Marktplatzübersicht prüft Auswahl und Plattformsichtbarkeit bei ' +
         width +
         'px im ' +
         theme +

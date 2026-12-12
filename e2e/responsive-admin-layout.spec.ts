@@ -615,7 +615,6 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
         );
         const sectionLabels = [
           'Übersicht',
-          'Alle Workspaces',
           'Plattformen',
           'Bestand & Kapital',
           'Einkaufsgruppen',

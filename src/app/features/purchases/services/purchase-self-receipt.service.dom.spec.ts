@@ -97,7 +97,7 @@ describe('PurchaseSelfReceiptService', () => {
       return companyParty;
     });
     expect((await service.ensureForFinalizedPurchase(purchase.id)).error?.message).toContain(
-      'Workspace',
+      'Konto',
     );
     expect(upload).not.toHaveBeenCalled();
   });

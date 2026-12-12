@@ -210,7 +210,7 @@ export const representativeBrowserFamilies = [
   ),
   browserFamily(
     'marketplace-overview.spec.ts',
-    'Workspacewechsel trennt Sichtbarkeit und Auswahl bei {size}px im {theme}-Theme @core-smoke',
+    'Marktplatzübersicht prüft Auswahl und Plattformsichtbarkeit bei {size}px im {theme}-Theme @core-smoke',
     [320, 390, 834, 1440],
     [[390, 'light']],
   ),
