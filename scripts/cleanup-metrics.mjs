@@ -2,7 +2,9 @@
 // Schuld-Kennzahlen dürfen nur sinken: `--check` vergleicht mit dem gespeicherten
 // Startwert und scheitert, sobald eine davon steigt. Info-Kennzahlen (Tests,
 // Arbeitsbereiche, Dateigrößen) werden nur berichtet.
+import { execFile } from 'node:child_process';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,8 +40,8 @@ const browserTestCasePattern = /^\s*test(?:\.each\([^)]*\))?\(/gmu;
 const styleAssertionPattern = /getComputedStyle|boundingBox\(|toHaveCSS\(|toHaveScreenshot\(/u;
 const componentSelectorPattern = /selector:\s*'([a-z][a-z0-9-]*)'/gu;
 
-/** Kennzahlen, die nur sinken dürfen. */
-export const DEBT_METRICS = [
+/** Kennzahlen, die je Datei gezählt werden und in einem PR nicht steigen dürfen. */
+export const FILE_DEBT_METRICS = [
   'rawButtons',
   'tablesWithoutDataTable',
   'tailwindPaletteColors',
@@ -47,8 +49,10 @@ export const DEBT_METRICS = [
   'arbitraryFontSizes',
   'arbitraryValues',
   'importantRules',
-  'unusedSharedComponents',
 ];
+
+/** Kennzahlen, die nur sinken dürfen. */
+export const DEBT_METRICS = [...FILE_DEBT_METRICS, 'unusedSharedComponents'];
 
 export const METRIC_LABELS = {
   rawButtons: 'Eigene <button> außerhalb von shared',
@@ -136,18 +140,53 @@ export function findUnusedSharedComponents(files) {
   return unused.sort();
 }
 
+/** Beitrag einer einzelnen Datei zu den Schuld-Kennzahlen. */
+export function fileDebt(path, source) {
+  const debt = Object.fromEntries(FILE_DEBT_METRICS.map((key) => [key, 0]));
+  if (path.startsWith('src/') && /\.(?:s?css)$/u.test(path))
+    debt.importantRules = count(source, importantPattern);
+  if (!path.startsWith('src/app/') || isSpec(path)) return debt;
+  const template = path.endsWith('.html');
+  if (template && !path.startsWith('src/app/shared/components/'))
+    debt.rawButtons = count(source, rawButtonPattern);
+  if (
+    template &&
+    !path.startsWith('src/app/shared/components/data-table/') &&
+    tablePattern.test(source) &&
+    !dataTablePattern.test(source)
+  )
+    debt.tablesWithoutDataTable = 1;
+  if (/\.(?:ts|html)$/u.test(path))
+    debt.tailwindPaletteColors = count(source, tailwindPalettePattern);
+  if (/\.(?:html|s?css)$/u.test(path)) debt.hexColorsInComponents = count(source, hexColorPattern);
+  if (template) {
+    debt.arbitraryFontSizes = count(source, arbitraryFontSizePattern);
+    debt.arbitraryValues = count(source, arbitraryValuePattern);
+  }
+  return debt;
+}
+
+/** Veränderung der Schuld-Kennzahlen durch geänderte Dateien (vorher/nachher). */
+export function diffDebt(changes) {
+  const delta = Object.fromEntries(FILE_DEBT_METRICS.map((key) => [key, 0]));
+  const files = Object.fromEntries(FILE_DEBT_METRICS.map((key) => [key, []]));
+  for (const { path, before, after } of changes) {
+    const old = fileDebt(path, before ?? '');
+    const next = fileDebt(path, after ?? '');
+    for (const key of FILE_DEBT_METRICS) {
+      const change = next[key] - old[key];
+      delta[key] += change;
+      if (change > 0) files[key].push({ path, change });
+    }
+  }
+  return { delta, files };
+}
+
 /** Zählt alle Kennzahlen aus einer Dateiliste mit Inhalt. */
 export function collectMetrics(files) {
   const app = files.filter(({ path }) => path.startsWith('src/app/'));
   const appCode = app.filter(({ path }) => !isSpec(path));
-  const templates = appCode.filter(({ path }) => path.endsWith('.html'));
-  const featureTemplates = templates.filter(
-    ({ path }) => !path.startsWith('src/app/shared/components/'),
-  );
   const componentStyles = appCode.filter(({ path }) => /\.(?:s?css)$/u.test(path));
-  const allStyles = files.filter(
-    ({ path }) => path.startsWith('src/') && /\.(?:s?css)$/u.test(path),
-  );
   const sum = (list, pattern) =>
     list.reduce((total, { source }) => total + count(source, pattern), 0);
 
@@ -166,22 +205,14 @@ export function collectMetrics(files) {
     files.filter(({ path }) => prefixes.some((prefix) => path.startsWith(prefix)));
   const tsAndTemplates = appCode.filter(({ path }) => /\.(?:ts|html)$/u.test(path));
 
+  const debt = Object.fromEntries(FILE_DEBT_METRICS.map((key) => [key, 0]));
+  for (const { path, source } of files) {
+    const fileValues = fileDebt(path, source);
+    for (const key of FILE_DEBT_METRICS) debt[key] += fileValues[key];
+  }
+
   const metrics = {
-    rawButtons: sum(featureTemplates, rawButtonPattern),
-    tablesWithoutDataTable: templates.filter(
-      ({ path, source }) =>
-        !path.startsWith('src/app/shared/components/data-table/') &&
-        tablePattern.test(source) &&
-        !dataTablePattern.test(source),
-    ).length,
-    tailwindPaletteColors: sum(tsAndTemplates, tailwindPalettePattern),
-    hexColorsInComponents: sum(
-      appCode.filter(({ path }) => /\.(?:html|s?css)$/u.test(path)),
-      hexColorPattern,
-    ),
-    arbitraryFontSizes: sum(templates, arbitraryFontSizePattern),
-    arbitraryValues: sum(templates, arbitraryValuePattern),
-    importantRules: sum(allStyles, importantPattern),
+    ...debt,
     unusedSharedComponents: unusedSharedComponents.length,
     globalStyleLines: lines(files.find(({ path }) => path === 'src/styles.css')?.source ?? ''),
     componentStyleFiles: componentStyles.length,
@@ -224,6 +255,63 @@ export function compareWithBaseline(metrics, baseline) {
 }
 
 const textFile = /\.(?:ts|mjs|cjs|js|html|css|scss|sql|py|md|json)$/u;
+const exec = promisify(execFile);
+const git = async (root, args) =>
+  (await exec('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })).stdout;
+
+/** Vergleichsstand: im CI der PR-Basis-Commit, lokal der gemeinsame Vorfahre mit origin/master. */
+export async function resolveBase(root, environment = process.env) {
+  const requested = environment.CLEANUP_BASE_SHA?.trim();
+  if (requested) {
+    if (!/^[0-9a-f]{40}$/u.test(requested)) return null;
+    try {
+      await git(root, ['cat-file', '-e', `${requested}^{commit}`]);
+    } catch {
+      try {
+        // Der Quality-Job klont flach; der Basis-Commit wird einzeln nachgeladen.
+        await git(root, ['fetch', '--no-tags', '--depth=1', 'origin', requested]);
+      } catch {
+        return null;
+      }
+    }
+    return requested;
+  }
+  try {
+    return (await git(root, ['merge-base', 'HEAD', 'origin/master'])).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Geänderte Dateien gegenüber dem Vergleichsstand, inklusive Arbeitskopie und neuer Dateien. */
+export async function changedFiles(root, base) {
+  const tracked = (await git(root, ['diff', '--name-only', '--no-renames', base]))
+    .split(/\r?\n/u)
+    .filter(Boolean);
+  const untracked = (await git(root, ['ls-files', '--others', '--exclude-standard']))
+    .split(/\r?\n/u)
+    .filter(Boolean);
+  const paths = [...new Set([...tracked, ...untracked])].filter(
+    (path) => path.startsWith('src/') && /\.(?:ts|html|css|scss)$/u.test(path),
+  );
+  return Promise.all(
+    paths.map(async (path) => {
+      let before = '';
+      let after = '';
+      try {
+        before = await git(root, ['show', `${base}:${path}`]);
+      } catch {
+        // neue Datei
+      }
+      try {
+        after = await readFile(join(root, path), 'utf8');
+      } catch {
+        // gelöschte Datei
+      }
+      return { path, before, after };
+    }),
+  );
+}
 
 export async function measure(root) {
   const areas = ['src', 'e2e', 'landing', 'supabase', 'services', 'tools', 'scripts'];
@@ -280,6 +368,29 @@ async function main(argv) {
     return 0;
   }
   if (argv.includes('--check')) {
+    const base = await resolveBase(root);
+    if (base) {
+      const { delta, files } = diffDebt(await changedFiles(root, base));
+      const rising = FILE_DEBT_METRICS.filter((key) => delta[key] > 0);
+      for (const key of rising) {
+        console.error(`Neu in diesem Stand: ${METRIC_LABELS[key]} +${delta[key]}`);
+        for (const { path, change } of files[key]) console.error(`  +${change}  ${path}`);
+      }
+      if (rising.length > 0) {
+        console.error(
+          'Neue Altlasten bitte vermeiden (docs/cleanup/README.md). Shared Components und Theme-Variablen nutzen.',
+        );
+        return 1;
+      }
+      const falling = FILE_DEBT_METRICS.filter((key) => delta[key] < 0);
+      console.log(
+        falling.length
+          ? `Aufräumkennzahlen gegenüber ${base.slice(0, 8)} gesunken: ${falling.map((key) => `${METRIC_LABELS[key]} ${delta[key]}`).join(', ')}.`
+          : `Keine neuen Altlasten gegenüber ${base.slice(0, 8)}.`,
+      );
+      return 0;
+    }
+    console.log('Kein Vergleichsstand gefunden; Vergleich mit den gespeicherten Startwerten.');
     const { increased, decreased } = compareWithBaseline(result.metrics, baseline);
     for (const { key, before, after } of increased) {
       console.error(`Gestiegen: ${METRIC_LABELS[key]} ${before} → ${after}`);

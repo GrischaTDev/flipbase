@@ -10,6 +10,7 @@ import {
   coreBrowserFiles as coreFiles,
   layoutBrowserFiles as layoutFiles,
   uiBrowserFiles as uiFiles,
+  uiBrowserFilesPerJob,
 } from './browser-test-selection.mjs';
 import {
   classifyChanges,
@@ -494,9 +495,11 @@ export function buildBrowserMatrix(plan) {
             ? Math.max(plan.full ? 6 : 3, Math.ceil(files.length / 6))
             : 3;
       // Die UI-Jobzahl folgt einem Dateibudget, keiner garantierten Zeitprognose.
+      // UI-Dateien nutzen eigene Mocks und laufen mit mehreren Browserfenstern je Job;
+      // so trägt nicht jede kleine Gruppe die volle Vorbereitungszeit eines Jobs.
       const groups =
         project === 'ui'
-          ? Math.ceil(files.length / 2)
+          ? Math.ceil(files.length / uiBrowserFilesPerJob)
           : (plan.full || (project === 'chromium' && files.length > 10)) &&
               project !== 'core-smoke' &&
               project !== 'ui-layout'

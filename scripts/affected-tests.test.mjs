@@ -1006,14 +1006,14 @@ test('die Browsermatrix enthält jeden gewählten Bereich und jede Teilgruppe ge
   }
 });
 
-test('normale UI-Dateien erhalten je zwei Dateien eine verpflichtende Gruppe ohne leere oder doppelte Jobs', () => {
+test('normale UI-Dateien erhalten je sechs Dateien eine verpflichtende Gruppe ohne leere oder doppelte Jobs', () => {
   for (const full of [false, true]) {
     for (const [count, groups] of [
       [0, 0],
       [1, 1],
-      [2, 1],
-      [3, 2],
-      [11, 6],
+      [6, 1],
+      [7, 2],
+      [17, 3],
     ]) {
       const plan = {
         full,

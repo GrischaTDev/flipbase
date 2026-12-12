@@ -4,6 +4,8 @@ import {
   collectMetrics,
   compareWithBaseline,
   DEBT_METRICS,
+  diffDebt,
+  fileDebt,
   findUnusedSharedComponents,
   METRIC_LABELS,
 } from './cleanup-metrics.mjs';
@@ -103,4 +105,37 @@ test('fails only when a debt metric rises above its baseline', () => {
 
 test('labels every debt metric', () => {
   for (const key of DEBT_METRICS) assert.ok(METRIC_LABELS[key], key);
+});
+
+test('counts debt per file only where the rule applies', () => {
+  assert.deepEqual(fileDebt('src/app/shared/components/button/button.component.html', '<button>'), {
+    rawButtons: 0,
+    tablesWithoutDataTable: 0,
+    tailwindPaletteColors: 0,
+    hexColorsInComponents: 0,
+    arbitraryFontSizes: 0,
+    arbitraryValues: 0,
+    importantRules: 0,
+  });
+  assert.equal(fileDebt('src/styles.css', 'a { color: red !important; }').importantRules, 1);
+  assert.equal(fileDebt('src/app/a.spec.ts', "'bg-red-500'").tailwindPaletteColors, 0);
+});
+
+test('judges a change by what it adds, not by debt that already existed', () => {
+  const unchanged = '<button class="bg-gray-100"></button>';
+  const { delta, files } = diffDebt([
+    {
+      path: 'src/app/features/a/a.html',
+      before: unchanged,
+      after: unchanged + '<button></button>',
+    },
+    { path: 'src/app/features/b/b.html', before: '<table></table>', after: '' },
+    { path: 'src/app/features/c/c.html', before: '', after: '<p class="text-red-600"></p>' },
+  ]);
+
+  assert.equal(delta.rawButtons, 1);
+  assert.equal(delta.tablesWithoutDataTable, -1);
+  assert.equal(delta.tailwindPaletteColors, 1);
+  assert.deepEqual(files.rawButtons, [{ path: 'src/app/features/a/a.html', change: 1 }]);
+  assert.deepEqual(files.tablesWithoutDataTable, []);
 });

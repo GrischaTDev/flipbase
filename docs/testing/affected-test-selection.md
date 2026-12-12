@@ -131,12 +131,13 @@ Fälle nicht mehrfach in verschiedenen Gruppen. Auflistungstests prüfen
 nichtleere Gruppen, eindeutige Zuordnung und den erwarteten Umfang. Eine
 Testauflistung bestätigt die Auswahl, nicht das Browserverhalten.
 
-Eine normale UI-Gruppe enthält höchstens zwei zugeordnete Dateien. Drei
-betroffene UI-Dateien laufen daher in zwei parallelen Teilgruppen, statt ihre
-verschiedenen Abläufe nacheinander in einem Job zu sammeln. Dies ist ein
-Aufteilungsbudget, keine Zusage einer bestimmten Minutenzahl. Innerhalb der
-Gruppe bleiben ein Worker, gleiche Erwartungen und derselbe ausgewählte
-Fallumfang bestehen; direkt geänderte Fälle behalten ihre eigene Gruppe.
+Eine normale UI-Gruppe enthält bis zu sechs zugeordnete Dateien und testet sie
+mit drei Browserfenstern. UI-Dateien setzen Sitzung und Serverantworten selbst
+und teilen keine Datenbank; so trägt nicht jede kleine Gruppe die volle
+Vorbereitungszeit eines Jobs (Abhängigkeiten, Chromium, App-Start). Dies ist ein
+Aufteilungsbudget, keine Zusage einer bestimmten Minutenzahl. Erwartungen und
+ausgewählter Fallumfang bleiben gleich; direkt geänderte Fälle behalten ihre
+eigene Gruppe.
 
 Die datenbankfreien Gruppen sind auf die ausdrücklich geprüfte Dateiliste in
 `browser-test-selection.mjs` begrenzt. Neue Dateien erhalten diese Einstufung

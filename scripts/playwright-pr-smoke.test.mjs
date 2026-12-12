@@ -527,7 +527,7 @@ test('CI prüft MV3-Wiederaufnahme und Veröffentlichung einmal im eigenen Exten
   const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const browserJob = ci.split('  browser-smoke:')[1]?.split('  extension:')[0] ?? '';
   const extensionJob = ci.split('  extension:')[1]?.split('  worker-browser:')[0] ?? '';
-  const install = extensionJob.indexOf('run: npx playwright install --with-deps chromium');
+  const install = extensionJob.indexOf('run: node scripts/install-ci-browsers.mjs chromium');
   const run = extensionJob.indexOf('run: node scripts/run-marketplace-checks.mjs extension');
   assert.ok(
     install >= 0 && run > install,
@@ -661,8 +661,7 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   const matrix = buildBrowserMatrix(complete.plan);
   assert.deepEqual(matrix, [
     { project: 'core-smoke', shard: '1/1', database: true },
-    { project: 'ui', shard: '1/2', database: false },
-    { project: 'ui', shard: '2/2', database: false },
+    { project: 'ui', shard: '1/1', database: false },
     { project: 'changed-ui', shard: '1/1', database: false },
   ]);
   // Der appweite Cloud-Aktionsstore liest über den bisherigen Headerstore mit;

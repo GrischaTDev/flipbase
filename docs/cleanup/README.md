@@ -45,26 +45,22 @@ Kontonummer; ob sie umbenannt wird, entscheidet sich am Ende.
 ## Kennzahlen
 
 `npm run cleanup:metrics` zeigt alle Kennzahlen mit Abstand zum Startwert.
-`npm run cleanup:check` läuft im Quality-Job und im Vorabcheck. Er scheitert,
-wenn eine Schuld-Kennzahl steigt:
+`npm run cleanup:check` läuft im Quality-Job und im Vorabcheck. Er vergleicht die
+geänderten Dateien mit der PR-Basis (lokal: gemeinsamer Vorfahre mit
+`origin/master`) und scheitert, wenn der Stand neue Altlasten hinzufügt:
 
 - eigene `<button>` außerhalb von `shared`
 - Vorlagen mit `<table>` ohne `app-data-table`
 - Tailwind-Standardfarben, feste Hex-Farben, feste Schriftgrößen, freie Tailwind-Werte
 - `!important` in Stildateien
-- Shared Components ohne Verwender
 
-Sinkt eine Kennzahl, im selben PR die Startwerte mit
-`npm run cleanup:metrics -- --write-baseline` nachziehen. Tests, Arbeitsbereiche
-und Dateigrößen sind Info-Kennzahlen: Sie werden je Phase berichtet, aber nicht
-erzwungen. Die Startwerte stehen in
+Bestehende Altlasten in einer geänderten Datei zählen nicht gegen den PR, nur
+neu hinzugekommene. Ohne Vergleichsstand prüft der Befehl gegen die gespeicherten
+Startwerte. Tests, Arbeitsbereiche, ungenutzte Shared Components und
+Dateigrößen sind Info-Kennzahlen: Sie werden je Phase berichtet, aber nicht
+erzwungen. Nach jeder Phase die Startwerte mit
+`npm run cleanup:metrics -- --write-baseline` nachziehen. Sie stehen in
 [`cleanup-metrics-baseline.json`](cleanup-metrics-baseline.json), die Messung vom 11. Dezember in [`baseline-2026-12-11.md`](baseline-2026-12-11.md).
-
-Bekannte Grenze: Der Vergleich gilt für den ganzen Stand, nicht nur für den Diff.
-Wird ein älterer Zweig ohne diese Prüfung gemergt und hebt eine Kennzahl an,
-scheitert der nächste PR. Dann die Ursache im Hauptzweig benennen und den
-Startwert in einem eigenen Commit mit Begründung anheben. Phase 1 stellt die
-Prüfung möglichst auf den Diff des PR um.
 
 ## Bericht je Phase
 

@@ -65,6 +65,11 @@ export const uiBrowserFiles = [
   'platform-system-vinted-access',
 ].map((name) => `e2e/${name}.spec.ts`);
 
+// UI-Dateien mit eigenem Mock teilen keine Datenbank. Ein Job übernimmt bis zu sechs
+// Dateien und testet sie mit drei Browserfenstern (playwright.ui.config.ts).
+export const uiBrowserFilesPerJob = 6;
+export const uiBrowserWorkers = 3;
+
 // Gemeinsame Controls: gezielte Verbraucher mit Maus/Touch und Hell/Dunkel.
 // Die vollständigen Seiten-/Breitenkombinationen bleiben manuell ausführbar.
 export const sharedUiBrowserGrep = [

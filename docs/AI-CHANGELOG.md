@@ -1,5 +1,22 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-12 - Juna - Aufräumaktion Phase 1: schnellere Browserjobs
+
+Die langsamen PR-Läufe kamen vor allem von `playwright install --with-deps`,
+das am Ubuntu-Paketspiegel 8–15 Minuten hängen konnte. Auf dem Runner fehlten
+dabei nur Zusatzschriften. `scripts/install-ci-browsers.mjs` lädt jetzt nur den
+Browser und ruft apt nur noch auf, wenn ein echter Browserstart scheitert. UI-
+Browsertests mit eigenen Mocks laufen mit bis zu sechs Dateien und drei
+Browserfenstern je Job, also 3 statt 9 Jobs für 17 Dateien. Die lokale Supabase
+startet im CI ohne ungenutzte Dienste. `cleanup:check` bewertet nur noch die
+Änderungen gegenüber der PR-Basis.
+
+Geprüft: Alle 332 UI-Fälle liefen lokal mit drei Fenstern grün (8,3 min).
+Der wiederholte Einstellungsfall lief 80 von 80 Mal grün, mit drei Fenstern in
+3,3 statt 8,6 Minuten. Ein erster Komplettlauf hatte einmal einen Neustart der
+Seite beim Start. Außerdem bestand `npm run preflight` mit actionlint. Die
+tatsächliche CI-Zeitersparnis zeigt erst der PR-Lauf.
+
 ## 2026-12-11 - Juna - Aufräumaktion geplant, Messbasis angelegt
 
 Mit dem Nutzer ist ein Plan für eine große Aufräumaktion in Phasen abgestimmt
