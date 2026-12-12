@@ -1,5 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
+-- Die Fixtures entziehen dem Inhaber Rollen; Inhaberschutz prüft team_invitations.test.sql.
+alter table public.workspace_members disable trigger protect_workspace_member_changes;
 select no_plan();
 select has_function('public', 'export_audit_snapshot', array['uuid', 'jsonb'], 'Prüfarchiv besitzt eine gemeinsame Snapshot-RPC');
 select is((select provolatile::text from pg_proc where oid = 'public.export_audit_snapshot(uuid,jsonb)'::regprocedure), 's', 'Alle Abfragen benutzen den aufrufenden STABLE-Snapshot');
@@ -174,9 +176,9 @@ update public.workspace_members set role = 'accountant' where workspace_id = '84
 set local role authenticated;
 select lives_ok($$select public.export_audit_snapshot('84000000-0000-4000-8000-000000000002', '{}')$$, 'Buchhalter behalten die bestehenden Exportrechte');
 reset role;
-update public.workspace_members set role = 'viewer' where workspace_id = '84000000-0000-4000-8000-000000000002';
+update public.workspace_members set role = 'member' where workspace_id = '84000000-0000-4000-8000-000000000002';
 set local role authenticated;
-select throws_ok($$select public.export_audit_snapshot('84000000-0000-4000-8000-000000000002', '{}')$$, '42501', 'Keine Berechtigung für das Prüfarchiv.', 'Viewer dürfen kein Vollarchiv abrufen');
+select throws_ok($$select public.export_audit_snapshot('84000000-0000-4000-8000-000000000002', '{}')$$, '42501', 'Keine Berechtigung für das Prüfarchiv.', 'Mitarbeiter dürfen kein Vollarchiv abrufen');
 select set_config('request.jwt.claim.sub', '', true);
 select throws_ok($$select public.export_audit_snapshot('84000000-0000-4000-8000-000000000002', '{}')$$, '42501', 'Keine Berechtigung für das Prüfarchiv.', 'Fehlende Anmeldung wird abgewiesen');
 reset role;

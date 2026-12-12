@@ -66,6 +66,7 @@ const checks = {
         'supabase/functions/kleinanzeigen-local-extension/index.ts',
         'supabase/functions/vinted-listing-ai/index.ts',
         'supabase/functions/vinted-photo-background-mask/index.ts',
+        'supabase/functions/team-invite/index.ts',
       ],
     },
     {
@@ -78,6 +79,7 @@ const checks = {
         '--allow-env',
         'supabase/functions/vinted-listing-ai/listing-suggestion.test.ts',
         'supabase/functions/vinted-photo-background-mask/index.test.ts',
+        'supabase/functions/team-invite/index.test.ts',
         'supabase/functions/vinted-photo-background-mask/provider.test.ts',
         'supabase/functions/vinted-photo-background-mask/tryon-edit.test.ts',
         'supabase/functions/ai-connection/handler.test.ts',

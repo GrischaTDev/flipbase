@@ -28,6 +28,10 @@ import {
   LucideMoon as Moon,
 } from '@lucide/angular';
 import { BetaRegistrationService } from '../services/beta-registration.service';
+import {
+  TeamInvitationService,
+  teamInvitationRoleLabel,
+} from '../services/team-invitation.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ThemeService } from '../../../core/services/theme.service';
@@ -49,22 +53,43 @@ const passwordMatchValidator: ValidatorFn = (control: AbstractControl): Validati
 };
 
 const BETA_TOKEN_STORAGE_KEY = 'flipbase.betaRegistrationToken';
+const TEAM_TOKEN_STORAGE_KEY = 'flipbase.teamInvitationToken';
 
-function readStoredBetaToken(): string | null {
+function readStoredToken(key: string): string | null {
   try {
-    return sessionStorage.getItem(BETA_TOKEN_STORAGE_KEY);
+    return sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function storeBetaToken(token: string | null): void {
+function storeToken(key: string, token: string | null): void {
   try {
-    if (token) sessionStorage.setItem(BETA_TOKEN_STORAGE_KEY, token);
-    else sessionStorage.removeItem(BETA_TOKEN_STORAGE_KEY);
+    if (token) sessionStorage.setItem(key, token);
+    else sessionStorage.removeItem(key);
   } catch {
     // Ohne Speicher bleibt nur der Link selbst gültig.
   }
+}
+
+function readStoredBetaToken(): string | null {
+  return readStoredToken(BETA_TOKEN_STORAGE_KEY);
+}
+
+function storeBetaToken(token: string | null): void {
+  storeToken(BETA_TOKEN_STORAGE_KEY, token);
+}
+
+/** Entfernt einen Link-Token aus der Adresse, damit er nicht im Verlauf bleibt. */
+function removeHashParameter(name: string): void {
+  const parameters = new URLSearchParams(window.location.hash.slice(1));
+  parameters.delete(name);
+  const remainingHash = parameters.toString();
+  history.replaceState(
+    history.state,
+    '',
+    window.location.pathname + window.location.search + (remainingHash ? `#${remainingHash}` : ''),
+  );
 }
 
 @Component({
@@ -88,7 +113,9 @@ function storeBetaToken(token: string | null): void {
 })
 export class SetPasswordComponent implements OnInit {
   private readonly registration = inject(BetaRegistrationService);
+  private readonly teamInvitations = inject(TeamInvitationService);
   private managedToken: string | null = null;
+  private teamToken: string | null = null;
   private readonly requestId = crypto.randomUUID();
   private readonly authService = inject(AuthService);
   private readonly supabase = inject(SupabaseService);
@@ -119,6 +146,8 @@ export class SetPasswordComponent implements OnInit {
   readonly isPasswordChange = signal(false);
   /** Ein Rücksetz-Link eines bereits registrierten Kontos statt einer Ersteinrichtung. */
   readonly isPasswordReset = signal(false);
+  /** Einladung in ein bestehendes Team statt eigener Beta-Registrierung. */
+  readonly teamInvitation = signal<{ inviter: string; role: string } | null>(null);
 
   readonly greetingName = computed<string>(() => {
     const user = this.authService.currentUser();
@@ -195,6 +224,26 @@ export class SetPasswordComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    const reviewingTeam = this.route.snapshot.queryParamMap.get('review') === '1';
+    const teamToken =
+      new URLSearchParams(window.location.hash.slice(1)).get('team_token') ??
+      (reviewingTeam ? null : readStoredToken(TEAM_TOKEN_STORAGE_KEY));
+    if (teamToken) {
+      this.teamToken = teamToken;
+      storeToken(TEAM_TOKEN_STORAGE_KEY, teamToken);
+      removeHashParameter('team_token');
+      try {
+        const preview = await this.teamInvitations.inspect(teamToken);
+        this.teamInvitation.set({
+          inviter: preview.inviterName ?? 'Jemand',
+          role: teamInvitationRoleLabel(preview.role),
+        });
+      } catch {
+        storeToken(TEAM_TOKEN_STORAGE_KEY, null);
+        this.isTokenInvalid.set(true);
+      }
+      return;
+    }
     const hashToken = new URLSearchParams(window.location.hash.slice(1)).get('beta_token');
     // Der Link-Token verschwindet nach dem ersten Laden aus der Adresse. Ohne diese Sicherung
     // hielte ein Neuladen eine bestehende Sitzung für eine Passwortänderung.
@@ -203,16 +252,7 @@ export class SetPasswordComponent implements OnInit {
     if (token) {
       this.managedToken = token;
       storeBetaToken(token);
-      const parameters = new URLSearchParams(window.location.hash.slice(1));
-      parameters.delete('beta_token');
-      const remainingHash = parameters.toString();
-      history.replaceState(
-        history.state,
-        '',
-        window.location.pathname +
-          window.location.search +
-          (remainingHash ? `#${remainingHash}` : ''),
-      );
+      removeHashParameter('beta_token');
       try {
         await this.registration.inspect(token);
       } catch {
@@ -322,6 +362,13 @@ export class SetPasswordComponent implements OnInit {
     const { password } = this.form.getRawValue();
 
     try {
+      if (this.teamToken) {
+        await this.teamInvitations.accept(this.teamToken, password);
+        storeToken(TEAM_TOKEN_STORAGE_KEY, null);
+        history.replaceState(null, '', window.location.pathname);
+        await this.router.navigate(['/dashboard']);
+        return;
+      }
       if (this.managedToken) {
         await this.registration.complete(this.managedToken, password, this.requestId);
         storeBetaToken(null);

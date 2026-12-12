@@ -1,5 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
+-- Die Fixtures entziehen dem Inhaber Rollen; Inhaberschutz prüft team_invitations.test.sql.
+alter table public.workspace_members disable trigger protect_workspace_member_changes;
 set local search_path=public,extensions;
 select no_plan();
 insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) values

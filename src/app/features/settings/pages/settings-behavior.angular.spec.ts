@@ -788,14 +788,13 @@ function member(id: string, role: WorkspaceRole = 'member'): WorkspaceMember {
   };
 }
 
-function invite(id: string): WorkspaceInvite {
+function invite(id: number): WorkspaceInvite {
   return {
     id,
-    workspace_id: 'workspace-a',
-    email: `${id}@flipbase.de`,
+    email: `invite-${id}@flipbase.de`,
     role: 'accountant',
-    status: 'pending',
     created_at: '2026-08-25T10:00:00.000Z',
+    expires_at: '2026-09-01T10:00:00.000Z',
   };
 }
 
@@ -806,15 +805,18 @@ async function renderTeam(
     readonly removeError?: Error | null;
     readonly cancelError?: Error | null;
     readonly confirmed?: boolean;
+    readonly canManage?: boolean;
   } = {},
 ) {
   const memberService = {
     members: signal<WorkspaceMember[]>([member('member-1')]),
-    invites: signal<WorkspaceInvite[]>([invite('invite-1')]),
+    invites: signal<WorkspaceInvite[]>([invite(1)]),
+    canManageTeam: signal(options.canManage ?? true),
+    teamLimit: signal<number | null>(3),
+    teamUsed: signal(2),
     getRoleBadge: vi.fn((role: WorkspaceRole) => ({
-      label: role === 'accountant' ? 'Steuerberater / DATEV' : 'Sourcing & Einkauf',
-      description:
-        role === 'accountant' ? 'Nur-Lesen auf Finanzen' : 'Einkauf und Inventar bearbeiten',
+      label: role === 'accountant' ? 'Steuerberater' : 'Mitarbeiter',
+      description: role === 'accountant' ? 'Nur Lesen' : 'Einkauf, Inventar, Inserate und Verkauf',
     })),
     inviteMember: vi.fn(async () => ({ error: options.inviteError ?? null })),
     updateMemberRole: vi.fn(async () => ({ error: options.roleError ?? null })),
@@ -976,10 +978,18 @@ describe('Deal-Kriterien – echte Angular-Fixture', () => {
 });
 
 describe('Team-Einstellungen – echte Angular-Fixture', () => {
+  it('zeigt belegte Plätze und blendet die Verwaltung für Mitarbeiter aus', async () => {
+    const { fixture } = await renderTeam({ canManage: false });
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('2 von 3 Personen');
+    expect(element.textContent).not.toContain('Mitglied einladen');
+    expect(element.querySelector('[aria-label="member-1@flipbase.de entfernen"]')).toBeNull();
+  });
+
   it('öffnet und schließt den Einladungsdialog über seine gerenderten Aktionen', async () => {
     const { fixture } = await renderTeam();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
-      'Steuerberater / DATEV · Nur-Lesen auf Finanzen',
+      'Steuerberater · Nur Lesen',
     );
 
     renderedButton(fixture, 'Mitglied einladen').click();
@@ -1012,14 +1022,14 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Mitglied einladen').click();
     fixture.componentInstance.inviteForm.setValue({
       email: 'team@flipbase.de',
-      role: 'fulfillment',
+      role: 'accountant',
     });
     fixture.detectChanges();
 
     renderedButton(fixture, 'Einladung senden').click();
     await flushAsyncAction(fixture);
 
-    expect(memberService.inviteMember).toHaveBeenCalledWith('team@flipbase.de', 'fulfillment');
+    expect(memberService.inviteMember).toHaveBeenCalledWith('team@flipbase.de', 'accountant');
     expect((fixture.nativeElement as HTMLElement).querySelector('[role="dialog"]')).toBeNull();
     expectOnlyToast(toast, 'success', 'Einladung wurde versendet.');
   });
@@ -1066,7 +1076,7 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
       gefahr: true,
     });
     expect(memberService.removeMember).toHaveBeenCalledWith('member-1');
-    expect(memberService.cancelInvite).toHaveBeenCalledWith('invite-1');
+    expect(memberService.cancelInvite).toHaveBeenCalledWith(1);
     expect(toast.toasts().map(({ title }) => title)).toEqual([
       'Rolle wurde geändert.',
       'Mitglied wurde entfernt.',
@@ -1084,12 +1094,14 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
 
     await selectRenderedOption(fixture, 'Rolle von member-1@flipbase.de', 'Administrator');
     await fixture.componentInstance.onRemoveMember('member-1');
-    await fixture.componentInstance.onCancelInvite('invite-1');
+    await fixture.componentInstance.onCancelInvite(1);
 
     expect(memberService.updateMemberRole).toHaveBeenCalledWith('member-1', 'admin');
     expect(memberService.removeMember).not.toHaveBeenCalled();
-    expect(memberService.cancelInvite).toHaveBeenCalledWith('invite-1');
-    expect(toast.toasts()).toEqual([]);
+    expect(memberService.cancelInvite).toHaveBeenCalledWith(1);
+    expect(toast.toasts().map(({ type, title }) => [type, title])).toEqual([
+      ['error', 'Rollenfehler'],
+    ]);
   });
 
   it('bestätigt einen fehlgeschlagenen, zuvor bestätigten Entfernvorgang nicht', async () => {

@@ -9,8 +9,9 @@ import {
   LucideUsers,
   LucideX,
 } from '@lucide/angular';
-import { WorkspaceRole } from '../../../../core/models/flipbase.models';
+import { TeamInvitationRole } from '../../../../core/models/flipbase.models';
 import { WorkspaceMemberService } from '../../../../core/services/workspace-member.service';
+import { SyncStatusService } from '../../../../core/services/sync-status.service';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import {
   CustomSelectComponent,
@@ -40,31 +41,23 @@ export class TeamSettingsComponent {
   readonly memberService = inject(WorkspaceMemberService);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  private readonly syncStatus = inject(SyncStatusService);
   readonly usersIcon = LucideUsers;
   readonly userPlusIcon = LucideUserPlus;
   readonly mailIcon = LucideMail;
   readonly trashIcon = LucideTrash2;
   readonly closeIcon = LucideX;
-  readonly roleOptions: readonly SelectOption<WorkspaceRole>[] = [
+  readonly roleOptions: readonly SelectOption<TeamInvitationRole>[] = [
     { value: 'admin', label: 'Administrator' },
-    { value: 'member', label: 'Sourcing & Einkauf' },
-    { value: 'fulfillment', label: 'Packstation & Logistik' },
-    { value: 'accountant', label: 'Steuerberater / DATEV' },
-    { value: 'readonly', label: 'Nur-Lesen' },
-  ];
-  readonly inviteRoleOptions: readonly SelectOption<WorkspaceRole>[] = [
-    { value: 'member', label: 'Sourcing & Einkauf (Einkauf & Inventar)' },
-    { value: 'fulfillment', label: 'Packstation & Logistik (Versand & Sendungsverfolgung)' },
-    { value: 'accountant', label: 'Steuerberater / DATEV (Nur-Lesen auf Finanzen)' },
-    { value: 'readonly', label: 'Nur-Lesen (Reine Ansicht)' },
-    { value: 'admin', label: 'Administrator (Voller Zugriff ohne Inhaber-Rechte)' },
+    { value: 'member', label: 'Mitarbeiter' },
+    { value: 'accountant', label: 'Steuerberater' },
   ];
   readonly inviteForm = new FormGroup({
     email: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required, Validators.email],
     }),
-    role: new FormControl<WorkspaceRole>('member', {
+    role: new FormControl<TeamInvitationRole>('member', {
       nonNullable: true,
       validators: [Validators.required],
     }),
@@ -94,9 +87,13 @@ export class TeamSettingsComponent {
     this.toast.success('Einladung wurde versendet.');
     this.closeInviteModal();
   }
-  async onUpdateRole(memberId: string, role: WorkspaceRole): Promise<void> {
+  async onUpdateRole(memberId: string, role: TeamInvitationRole): Promise<void> {
     const { error } = await this.memberService.updateMemberRole(memberId, role);
-    if (!error) this.toast.success('Rolle wurde geändert.');
+    if (error) {
+      if (!this.syncStatus.istZentralGemeldet(error)) this.toast.error(error.message);
+      return;
+    }
+    this.toast.success('Rolle wurde geändert.');
   }
   async onRemoveMember(memberId: string): Promise<void> {
     const confirmed = await this.dialog.frage({
@@ -109,7 +106,7 @@ export class TeamSettingsComponent {
     const { error } = await this.memberService.removeMember(memberId);
     if (!error) this.toast.success('Mitglied wurde entfernt.');
   }
-  async onCancelInvite(inviteId: string): Promise<void> {
+  async onCancelInvite(inviteId: number): Promise<void> {
     const { error } = await this.memberService.cancelInvite(inviteId);
     if (!error) this.toast.success('Einladung wurde zurückgezogen.');
   }

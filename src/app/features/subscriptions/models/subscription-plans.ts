@@ -7,6 +7,7 @@ export const plans = [
     name: 'Beta',
     price: 999,
     seats: 1,
+    teamMembers: 1,
     credits: 250,
     icon: LucideZap,
     audience: 'Teste den Live-Feed schon ab einem Cloud-Konto.',
@@ -16,6 +17,7 @@ export const plans = [
     name: 'Standard',
     price: 1999,
     seats: 1,
+    teamMembers: 1,
     credits: 500,
     icon: LucideBox,
     audience: 'Für deinen Verkauf mit einem Vinted-Konto.',
@@ -25,6 +27,7 @@ export const plans = [
     name: 'Pro',
     price: 3599,
     seats: 3,
+    teamMembers: 3,
     credits: 1500,
     icon: LucideLayers,
     audience: 'Behalte neue Angebote für deinen Einkauf im Blick.',
@@ -34,6 +37,7 @@ export const plans = [
     name: 'Ultra',
     price: 5999,
     seats: 6,
+    teamMembers: 5,
     credits: 3000,
     icon: LucideStar,
     audience: 'Für größere Bestände und mehr KI-Fotos.',
@@ -86,8 +90,15 @@ export function describeFeature({ plan, key }: FeatureSelection) {
       ' Während der Beta ist der Feed ab dem ersten Konto dabei. Bei den regulären Tarifen ist er ab Pro enthalten.';
   if (key === 'credits')
     body = `Mit ${plan.name} erhält dein Flipbase-Konto ${plan.credits} KI-Credits pro bezahltem Monat. Ein Tragebild kostet 10 Credits, ein Hintergrundwechsel bis zu 20 Credits. Nicht verbrauchte Abo-Credits verfallen am Ende des Abrechnungszeitraums. Separat gekaufte Credits bleiben erhalten.`;
+  if (key === 'team')
+    body =
+      plan.teamMembers === 1
+        ? `Mit ${plan.name} arbeitest du allein in deinem Flipbase-Konto. Deine Steuerkanzlei kannst du trotzdem mit Lesezugriff einladen.`
+        : `Mit ${plan.name} arbeiten bis zu ${plan.teamMembers} Personen in deinem Flipbase-Konto, du eingeschlossen. Deine Steuerkanzlei lädst du zusätzlich mit Lesezugriff ein.`;
   let status = `${plan.name} · inklusive`;
   if (!includesFeature(plan, key)) status = 'In Beta, Pro und Ultra';
   if (key === 'credits') status = `${plan.name} · ${plan.credits} Credits`;
+  if (key === 'team')
+    status = `${plan.name} · ${plan.teamMembers} ${plan.teamMembers === 1 ? 'Person' : 'Personen'}`;
   return { ...feature, body, status, tier: plan.id };
 }

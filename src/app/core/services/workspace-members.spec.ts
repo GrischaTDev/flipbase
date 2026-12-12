@@ -30,18 +30,10 @@ describe('Workspace Member & Role Management', () => {
   ];
 
   it('should verify defined roles in workspace hierarchy', () => {
-    const roles: WorkspaceRole[] = [
-      'owner',
-      'admin',
-      'member',
-      'fulfillment',
-      'accountant',
-      'readonly',
-    ];
-    expect(roles.length).toBe(6);
+    const roles: WorkspaceRole[] = ['owner', 'admin', 'member', 'accountant'];
+    expect(roles.length).toBe(4);
     expect(roles).toContain('owner');
     expect(roles).toContain('accountant');
-    expect(roles).toContain('fulfillment');
   });
 
   it('should correctly filter members by role', () => {

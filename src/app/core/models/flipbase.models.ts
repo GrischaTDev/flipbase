@@ -25,8 +25,10 @@ export interface Workspace {
   setup_completed_at?: string | null;
 }
 
-export type WorkspaceRole =
-  'owner' | 'admin' | 'member' | 'fulfillment' | 'accountant' | 'readonly';
+export type WorkspaceRole = 'owner' | 'admin' | 'member' | 'accountant';
+
+/** Rollen, die per Einladung vergeben werden; der Inhaber entsteht nur mit dem Konto. */
+export type TeamInvitationRole = Exclude<WorkspaceRole, 'owner'>;
 
 export interface WorkspaceMember {
   id: string;
@@ -40,13 +42,11 @@ export interface WorkspaceMember {
 }
 
 export interface WorkspaceInvite {
-  id: string;
-  workspace_id: string;
+  id: number;
   email: string;
-  role: WorkspaceRole;
-  invited_by_name?: string;
-  status: 'pending' | 'accepted' | 'declined';
+  role: TeamInvitationRole;
   created_at: string;
+  expires_at: string;
 }
 
 export interface Source {

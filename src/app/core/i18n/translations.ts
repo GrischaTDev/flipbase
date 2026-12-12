@@ -118,6 +118,9 @@ export const TRANSLATIONS_DE = {
     REGISTER_CHECK_SPAM: 'Keine E-Mail erhalten? Bitte prüfe auch deinen Spam-Ordner.',
     GO_TO_LOGIN: 'Jetzt anmelden',
     SET_PASSWORD_TITLE: 'Passwort festlegen',
+    TEAM_INVITATION_TITLE: 'Team beitreten',
+    TEAM_INVITATION_SUBTITLE: '{{inviter}} lädt dich als {{role}} in das Flipbase-Konto ein.',
+    TEAM_INVITATION_SUBMIT: 'Passwort festlegen und beitreten',
     SET_PASSWORD_SUBTITLE:
       'Willkommen bei Flipbase! Bitte wähle dein persönliches Passwort, um deinen Beta-Zugang zu starten.',
     SUBMIT_SET_PASSWORD: 'Weiter',
@@ -546,6 +549,9 @@ export const TRANSLATIONS_EN = {
     REGISTER_CHECK_SPAM: "Didn't receive an email? Please check your spam folder.",
     GO_TO_LOGIN: 'Sign in now',
     SET_PASSWORD_TITLE: 'Set Password',
+    TEAM_INVITATION_TITLE: 'Join team',
+    TEAM_INVITATION_SUBTITLE: '{{inviter}} invites you as {{role}} to their Flipbase account.',
+    TEAM_INVITATION_SUBMIT: 'Set password and join',
     SET_PASSWORD_SUBTITLE:
       'Welcome to Flipbase! Please choose your personal password to start your beta access.',
     SUBMIT_SET_PASSWORD: 'Continue',

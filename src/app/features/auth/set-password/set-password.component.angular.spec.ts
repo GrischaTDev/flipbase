@@ -19,6 +19,7 @@ import { ButtonComponent } from '../../../shared/components/button/button.compon
 import { TRANSLATIONS_DE } from '../../../core/i18n/translations';
 import { BetaRegistrationProgressComponent } from '../../onboarding/components/beta-registration-progress/beta-registration-progress.component';
 import { BetaRegistrationService } from '../services/beta-registration.service';
+import { TeamInvitationService } from '../services/team-invitation.service';
 
 beforeAll(async () => {
   const lookup: Record<string, string> = {
@@ -176,6 +177,10 @@ describe('SetPasswordComponent', () => {
       inspect: vi.fn().mockResolvedValue({}),
       complete: vi.fn().mockResolvedValue({}),
     };
+    const teamInvitations = {
+      inspect: vi.fn().mockResolvedValue({ inviterName: 'Alex', role: 'accountant' }),
+      accept: vi.fn().mockResolvedValue(undefined),
+    };
 
     TestBed.configureTestingModule({
       imports: [SetPasswordComponent],
@@ -186,6 +191,7 @@ describe('SetPasswordComponent', () => {
         { provide: TranslateService, useValue: fakeTranslate },
         { provide: Router, useValue: fakeRouter },
         { provide: BetaRegistrationService, useValue: registration },
+        { provide: TeamInvitationService, useValue: teamInvitations },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -204,6 +210,7 @@ describe('SetPasswordComponent', () => {
       fakeRouter,
       changePassword: fakeAuth.changePassword,
       registration,
+      teamInvitations,
       signOut: fakeSupabase.client.auth.signOut,
       signInWithPassword: fakeSupabase.client.auth.signInWithPassword,
     };
@@ -306,6 +313,33 @@ describe('SetPasswordComponent', () => {
     );
     expect(window.location.href).not.toContain('test-secret');
     expect(sessionStorage.getItem('flipbase.betaRegistrationToken')).toBeNull();
+  });
+
+  it('nimmt eine Team-Einladung ohne Beta-Registrierung an und öffnet das Dashboard', async () => {
+    history.replaceState(null, '', '#team_token=team-secret');
+    const { component, registration, teamInvitations, fakeRouter } = createComponent();
+    await component.ngOnInit();
+    expect(window.location.hash).toBe('');
+    expect(component.teamInvitation()).toEqual({ inviter: 'Alex', role: 'Steuerberater' });
+    component.form.patchValue({
+      password: 'NewPassword123!',
+      confirmPassword: 'NewPassword123!',
+      acceptTerms: true,
+    });
+    await component.onSubmit();
+    expect(teamInvitations.accept).toHaveBeenCalledWith('team-secret', 'NewPassword123!');
+    expect(registration.complete).not.toHaveBeenCalled();
+    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/dashboard']);
+    expect(sessionStorage.getItem('flipbase.teamInvitationToken')).toBeNull();
+  });
+
+  it('zeigt einen ungültigen Team-Link wie einen abgelaufenen Link', async () => {
+    history.replaceState(null, '', '#team_token=old-secret');
+    const { component, teamInvitations } = createComponent();
+    teamInvitations.inspect.mockRejectedValue(new Error('abgelaufen'));
+    await component.ngOnInit();
+    expect(component.isTokenInvalid()).toBe(true);
+    expect(sessionStorage.getItem('flipbase.teamInvitationToken')).toBeNull();
   });
 
   it('zeigt nach dem Neuladen des Registrierungslinks kein Feld für das bisherige Passwort', async () => {

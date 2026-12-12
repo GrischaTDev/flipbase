@@ -1,5 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 2b: echte Team-Einladungen
+
+Team-Einladungen waren bisher nur eine lokale Liste ohne Versand. Jetzt lädt
+die Edge Function `team-invite` per E-Mail ein, die Datenbank prüft die
+Personengrenze des Tarifs (Beta und Standard 1, Pro 3, Ultra 5, Steuerberater
+zählen nicht) und verbindet die Person beim Annehmen mit dem Konto, ohne ein
+eigenes Konto anzulegen. Wer schon ein Flipbase-Konto hat, wird nicht
+eingeladen. Rollen sind auf Administrator, Mitarbeiter und Steuerberater
+reduziert; die Inhaberrolle ist geschützt, direkte Mitgliedereinträge durch
+Administratoren sind gesperrt. Tarifkarten und Landingpage nennen die Grenze.
+
+Geprüft: neue SQL-Tests (40) und die ganze lokale SQL-Suite, Edge-Tests (10),
+Typen, Lint, betroffene Angular-Specs, Landingpage-Tests und `ng build`. Der
+echte Mailversand und die Annahme im Browser sind lokal nicht durchgespielt.
+
 ## 2026-12-12 - Juna - Aufräumaktion Phase 2: ein Konto je Nutzer
 
 Die Oberfläche für mehrere Arbeitsbereiche ist entfernt: Namensseite in der

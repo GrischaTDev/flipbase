@@ -13,7 +13,7 @@ insert into public.workspaces(id,name) values
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('48500000-0000-4000-8000-000000000011','48500000-0000-4000-8000-000000000001','owner'),
  ('48500000-0000-4000-8000-000000000011','48500000-0000-4000-8000-000000000002','member'),
- ('48500000-0000-4000-8000-000000000011','48500000-0000-4000-8000-000000000003','readonly');
+ ('48500000-0000-4000-8000-000000000011','48500000-0000-4000-8000-000000000003','accountant');
 select ok(not has_table_privilege('anon','public.sale_platform_settings','select'),'Kein anonymes Lesen');
 select ok(not has_function_privilege('anon','public.save_sale_platforms(uuid,jsonb,integer)','execute'),'Kein anonymes Speichern');
 select ok(not public.sale_platform_list_valid('[{"value":"a","label":"Vinted"},{"value":"b","label":" Ｖｉｎｔｅｄ "}]'),'Normalisierte Dubletten verweigert');

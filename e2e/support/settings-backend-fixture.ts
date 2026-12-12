@@ -39,6 +39,9 @@ export async function settingsBackend(page: Page) {
       },
     }),
   );
+  await page.route('**/rest/v1/rpc/get_team_overview', (route) =>
+    route.fulfill({ json: { limit: 3, used: 1, invitations: [] } }),
+  );
   await page.route('**/rest/v1/rpc/get_number_settings', (route) =>
     route.fulfill({
       json: {

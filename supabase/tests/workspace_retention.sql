@@ -1,5 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
+-- Die Fixtures entziehen dem Inhaber Rollen; Inhaberschutz prüft team_invitations.test.sql.
+alter table public.workspace_members disable trigger protect_workspace_member_changes;
 select no_plan();
 select has_column('public', 'workspaces', 'archived_at', 'Workspace besitzt einen Archivstatus');
 select has_function('public', 'archive_workspace', array['uuid'], 'Archivierung ist eine Serveroperation');

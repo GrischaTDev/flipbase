@@ -10,6 +10,7 @@ import {
   LucidePlug,
   LucideZap,
   LucideCloud,
+  LucideUsers,
 } from '@lucide/angular';
 
 export const features = {
@@ -124,6 +125,15 @@ export const features = {
     caption: '',
     icon: LucidePlug,
   },
+  team: {
+    name: 'Team',
+    title: 'Gemeinsam in einem Flipbase-Konto arbeiten',
+    body: 'Lade Mitarbeiter und Administratoren per E-Mail in dein Konto ein.',
+    benefit:
+      'Alle arbeiten mit demselben Bestand; jede Person meldet sich mit eigenem Passwort an.',
+    caption: '',
+    icon: LucideUsers,
+  },
   feed: {
     name: 'Vinted-Live-Feed',
     title: 'Neue Vinted-Angebote für deinen Einkauf finden',
@@ -144,6 +154,7 @@ export const featureOrder = [
   'finance',
   'photos',
   'credits',
+  'team',
   'mcp',
   'feed',
 ] as const;

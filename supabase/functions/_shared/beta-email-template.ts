@@ -134,3 +134,37 @@ export function renderRegistrationInvite(input: {
     text: `Hallo ${firstName},\n\nDeine Bewerbung wurde angenommen. Du kannst jetzt deine Registrierung für die geschlossene Flipbase Beta abschließen. Deine Beta-Laufzeit von ${grantedDays} Tagen beginnt erst, nachdem du dein Passwort festgelegt hast. Danach kannst du im Dashboard dein Discord-Konto verbinden und erhältst automatisch die Rolle „Beta-Tester“.\n\n${deadline}\n\nRegistrierung abschließen: ${input.actionLink}\n\nDein Flipbase-Team`,
   };
 }
+
+export function renderTeamInvitation(input: {
+  inviterName: string;
+  roleLabel: string;
+  actionLink: string;
+  expiresAt: string;
+}): BetaRenderedEmail {
+  const inviterName = input.inviterName.trim() || 'Jemand';
+  const safeInviterName = escapeHtml(inviterName);
+  const safeRoleLabel = escapeHtml(input.roleLabel);
+  const safeActionLink = escapeHtml(input.actionLink);
+  const deadline =
+    'Die Einladung ist gültig bis ' +
+    new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Europe/Berlin',
+    }).format(new Date(input.expiresAt)) +
+    ' Uhr (Europe/Berlin).';
+  const html = renderEmailCard(`
+    <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;text-align:center;color:#0f172a">Du wurdest in ein Flipbase-Team eingeladen</h1>
+    <p style="margin:0 0 16px;font-size:15px;line-height:24px;text-align:center;color:#475569">${safeInviterName} lädt dich als ${safeRoleLabel} in das eigene Flipbase-Konto ein. Lege dein Passwort fest, um beizutreten.</p>
+    <p style="text-align:center;color:#475569">${escapeHtml(deadline)}</p>
+    <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px auto"><tr><td align="center" style="border-radius:12px;background:#fcc601">
+      <a href="${safeActionLink}" target="_blank" style="display:inline-block;padding:14px 32px;border:1px solid #eab308;border-radius:12px;background:#fcc601;color:#111827;font-size:15px;font-weight:700;text-decoration:none">Einladung annehmen</a>
+    </td></tr></table>
+    <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #f1f5f9;font-size:12px;line-height:18px;text-align:center;color:#94a3b8;word-break:break-all">Falls der Button nicht funktioniert, kopiere diesen Link in deinen Browser:<br />${safeActionLink}</p>
+  `);
+  return {
+    subject: `${inviterName} lädt dich zu Flipbase ein`,
+    html,
+    text: `Hallo,\n\n${inviterName} lädt dich als ${input.roleLabel} in das eigene Flipbase-Konto ein. Lege dein Passwort fest, um beizutreten.\n\n${deadline}\n\nEinladung annehmen: ${input.actionLink}\n\nDein Flipbase-Team`,
+  };
+}

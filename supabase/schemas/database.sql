@@ -1548,10 +1548,6 @@ create policy "Mitgliedschaften lesen"
 on public.workspace_members for select to authenticated
 using (public.is_workspace_member(workspace_id));
 
-create policy "Mitglied hinzufuegen"
-on public.workspace_members for insert to authenticated
-with check (public.is_workspace_admin(workspace_id));
-
 create policy "Mitgliedsrolle aendern"
 on public.workspace_members for update to authenticated
 using (public.is_workspace_admin(workspace_id))

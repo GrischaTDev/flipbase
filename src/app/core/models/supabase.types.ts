@@ -9998,6 +9998,56 @@ export type Database = {
           },
         ]
       }
+      team_invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_user_id: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: number
+          invited_by: string | null
+          revoked_at: string | null
+          role: string
+          token_hash: string
+          workspace_id: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_user_id?: string | null
+          created_at?: string
+          email: string
+          expires_at: string
+          id?: never
+          invited_by?: string | null
+          revoked_at?: string | null
+          role: string
+          token_hash: string
+          workspace_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_user_id?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: never
+          invited_by?: string | null
+          revoked_at?: string | null
+          role?: string
+          token_hash?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_invitations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vinted_categories: {
         Row: {
           id: number
@@ -11370,6 +11420,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      accept_team_invitation: {
+        Args: { p_token_hash: string; p_user_id: string }
+        Returns: Json
+      }
       account_beta_checkout_capacity: {
         Args: { p_actor: string }
         Returns: number
@@ -11731,6 +11785,10 @@ export type Database = {
       account_subscription_workspace_paid_until: {
         Args: { p_workspace_id: string }
         Returns: string
+      }
+      account_team_member_limit: {
+        Args: { p_plan_key: string }
+        Returns: number
       }
       activate_beta_access: {
         Args: never
@@ -12232,6 +12290,17 @@ export type Database = {
         }
         Returns: Json
       }
+      create_team_invitation: {
+        Args: {
+          p_actor: string
+          p_email: string
+          p_expires_at: string
+          p_role: string
+          p_token_hash: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       create_workspace: { Args: { p_name: string }; Returns: string }
       delete_purchase_draft: {
         Args: { p_purchase_id: string; p_workspace_id: string }
@@ -12261,6 +12330,10 @@ export type Database = {
           p_revision_id: number
         }
         Returns: Json
+      }
+      discard_team_invitation: {
+        Args: { p_invitation_id: number }
+        Returns: undefined
       }
       ebay_begin_authorization: {
         Args: {
@@ -12700,6 +12773,7 @@ export type Database = {
         Args: { p_purchase_id: string; p_workspace_id: string }
         Returns: string
       }
+      get_team_overview: { Args: { p_workspace_id: string }; Returns: Json }
       get_workspace_company_settings: {
         Args: { p_workspace_id: string }
         Returns: Json
@@ -12724,6 +12798,7 @@ export type Database = {
         Args: { p_token_hash: string }
         Returns: Json
       }
+      inspect_team_invitation: { Args: { p_token_hash: string }; Returns: Json }
       is_catalog_product_media_path: {
         Args: { p_path: string; p_product_id: string; p_workspace_id: string }
         Returns: boolean
@@ -16223,6 +16298,10 @@ export type Database = {
         }
         Returns: string
       }
+      revoke_team_invitation: {
+        Args: { p_invitation_id: number }
+        Returns: undefined
+      }
       sale_platform_list_valid: {
         Args: { p_platforms: Json }
         Returns: boolean
@@ -16843,6 +16922,8 @@ export type Database = {
         Returns: Json
       }
       tax_cost_allocations: { Args: { p_unit_costs: number[] }; Returns: Json }
+      team_email_has_account: { Args: { p_email: string }; Returns: boolean }
+      team_inviter_name: { Args: { p_user_id: string }; Returns: string }
       unbundle_shipping_order: {
         Args: { p_bundled_order_id: string; p_workspace_id: string }
         Returns: {
@@ -17114,6 +17195,14 @@ export type Database = {
       workspace_shop_active: {
         Args: { p_workspace_id: string }
         Returns: boolean
+      }
+      workspace_team_member_count: {
+        Args: { p_workspace_id: string }
+        Returns: number
+      }
+      workspace_team_member_limit: {
+        Args: { p_workspace_id: string }
+        Returns: number
       }
     }
     Enums: {

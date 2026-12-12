@@ -54,13 +54,15 @@ test('Verkaufsartikel kopieren wählt Verkaufs- und Editorfälle ohne fachfremde
   assert.equal(plan.pwa, false);
 });
 
-test('Vinted-Fotomaskenfunktion und ihre Tests aktivieren die verbindlichen Edge-Prüfungen', () => {
+test('Vinted-Fotomasken-, KI- und Team-Einladungsfunktion aktivieren die verbindlichen Edge-Prüfungen', () => {
   for (const file of [
     'vinted-photo-background-mask/index.ts',
     'vinted-photo-background-mask/provider.ts',
     'vinted-photo-background-mask/index.test.ts',
     'vinted-listing-ai/index.ts',
     'vinted-listing-ai/listing-suggestion.test.ts',
+    'team-invite/index.ts',
+    'team-invite/index.test.ts',
   ]) {
     const path = 'supabase/functions/' + file;
     const plan = selectAffectedTests([path], { ...files, [path]: '' });
