@@ -1,5 +1,35 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-12 - Juna - Favoritennachrichten und Verhandlung übersichtlicher
+
+Beide Seiten sind nach dem abgestimmten Entwurf neu aufgeteilt. Favoritennachrichten
+haben die Bereiche „Einstellungen“ und „Verlauf“. Die Verhandlung hat „Preise“,
+„Nachrichten“ und „Verlauf“. Der Verlauf nutzt die gemeinsame Tabelle mit Seiten,
+Filter (Alle/Gesendet bzw. Ausgeführt/Fehler) und aufklappbaren Details.
+„Speichern“ bleibt immer sichtbar und ist nur bei Änderungen aktiv. „Verwerfen“
+setzt den gespeicherten Stand zurück. Regeln lassen sich auf- und zuklappen.
+Wochentage sind Umschaltknöpfe; dafür hat `app-button` die Variante `toggle`
+bekommen. Platzhalter erscheinen deutsch als `{Artikel}`, `{Rabatt}`, `{Preis}`
+und `{Originalpreis}`. Gespeichert werden weiter die bisherigen englischen Namen,
+Worker und Datenbank bleiben unverändert. Die nicht verfügbare Karte „Käufer nimmt
+Gegenangebot an“ entfällt aus der Oberfläche; ihr gespeicherter Wert bleibt erhalten.
+
+Ursache der gemeldeten Fehler bei mehreren Textvarianten: Die Texte selbst waren es
+nicht. In der Produktionsdatenbank schlagen Favoritennachrichten auf allen drei
+Konten mit `source_partial` fehl, auch ohne geänderte Texte. Der Worker durchsucht
+Kleiderschrank und Postfach höchstens 500 Einträge tief; größere Konten laufen
+darüber hinaus. Das ist ein eigener Folgefix. Im Verlauf steht der Grund jetzt
+lesbar. Mehrere Texte bleiben eine Auswahl: Je Favorit wird einer davon gesendet.
+
+Vorab untersucht (ohne Codeänderung): Webshare-„Dedicated Static Residential“ als
+Alternative zu IPRoyal. Eigene IPs kosten dort 2,10 $ je IP, mindestens 20 IPs. Der
+API-Kauf verlangt ein reCAPTCHA, die Verlängerung gilt nur für den ganzen Tarif.
+IPRoyal bleibt vorerst passender.
+
+Geprüft: Typprüfung, Angular-Bau, Shared-UI-Prüfung, die Angular-Tests beider
+Seiten und des Buttons, neue Tests der Platzhalterumrechnung sowie lokal die
+Browserfälle beider Seiten (1440–320 px, hell/dunkel, axe, kein Überlauf).
+
 ## 2026-12-12 - Juna - Cloud-IP bei Kontowechsel weiterverwenden
 
 Freie Restlaufzeiten bleiben beim bisherigen Flipbase-Konto. Die neue Migration

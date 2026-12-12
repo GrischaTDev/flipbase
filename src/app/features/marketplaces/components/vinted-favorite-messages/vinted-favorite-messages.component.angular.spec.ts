@@ -156,14 +156,12 @@ describe('Favorite message form rendering', () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
     const offerCheckbox = [
-      ...element.querySelectorAll<HTMLButtonElement>('button[role="checkbox"]'),
+      ...element.querySelectorAll<HTMLButtonElement>('button[role="switch"]'),
     ].find((button) => button.getAttribute('aria-label') === 'Angebot mitschicken');
     expect(offerCheckbox).toBeDefined();
     offerCheckbox?.click();
     fixture.detectChanges();
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Artikelpreis 40,00 € → Angebot 35,00 €',
-    );
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Bei 40,00\s€\s*Angebot 35,00\s€/);
     fixture.componentInstance.form.controls.offerType.setValue('percentage');
     fixture.detectChanges();
     const offerInput = element.querySelector<HTMLInputElement>('#favorite-offer-value');
@@ -172,7 +170,7 @@ describe('Favorite message form rendering', () => {
     offerInput.value = '10';
     offerInput.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain('Angebot 36,00 €');
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Angebot 36,00\s€/);
     offerInput.value = '60';
     offerInput.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
@@ -201,11 +199,15 @@ describe('Favorite message form rendering', () => {
     });
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Nachricht: Gesendet');
+    fixture.componentInstance.selectTab('history');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Gesendet');
+    element.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('Angebotsversand unklar');
     expect(element.textContent).toContain('Der genaue Angebotsgrund ist nicht verfügbar.');
     expect(element.textContent).not.toContain('request_failed');
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain('Angebotspreis: 36,00 €');
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Angebotspreis 36,00\s€/);
     const results = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(
       results.violations.filter(
@@ -233,7 +235,11 @@ describe('Favorite message form rendering', () => {
     });
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Nachricht: Gesendet');
+    fixture.componentInstance.selectTab('history');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Gesendet');
+    element.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('Angebot ausgelassen');
     expect(element.textContent).toContain(
       'Für dieses Gespräch fehlt die Zuordnung zu einem Vinted-Angebot.',

@@ -205,26 +205,28 @@ for (const { width, cloud } of [1440, 1024, 390, 320].flatMap((width) => [
     await page.goto('/marketplaces/vinted/favorite-messages');
     const view = page.locator('app-vinted-favorite-messages');
     await expect(view.getByText('Ausgeschaltet', { exact: true })).toBeVisible();
-    await expect(view.getByRole('textbox', { name: 'Textvariante 1' })).toBeVisible();
-    const offerToggle = view.getByRole('checkbox', { name: 'Angebot mitschicken', exact: true });
+    await expect(view.getByRole('textbox', { name: 'Text 1', exact: true })).toBeVisible();
+    const offerToggle = view.getByRole('switch', { name: 'Angebot mitschicken', exact: true });
     await expect(offerToggle).toHaveAttribute('aria-checked', 'false');
-    await expect(view.getByRole('button', { name: 'Für alle Konten speichern' })).toHaveCount(0);
+    const saveButton = view.getByRole('button', { name: 'Speichern', exact: true });
+    await expect(saveButton).toBeDisabled();
     await offerToggle.click();
-    await expect(
-      view.getByText('Beispiel: Artikelpreis 40,00 € → Angebot 35,00 €.', { exact: true }),
-    ).toBeVisible();
+    await expect(saveButton).toBeEnabled();
+    await expect(view.locator('#favorite-offer-preview')).toContainText(/Bei 40,00\s€/);
+    await expect(view.locator('#favorite-offer-preview')).toContainText(/Angebot 35,00\s€/);
     await view.getByRole('button', { name: 'Regel hinzufügen', exact: true }).click();
-    await view.getByRole('textbox', { name: 'Regelname' }).fill('Nacht');
+    await view.getByRole('textbox', { name: 'Name der Regel' }).fill('Nacht');
     await view.getByLabel('Ab Stunde', { exact: true }).fill('22');
-    await view.getByLabel('Bis Stunde (ausschließlich)', { exact: true }).fill('8');
+    await view.getByLabel('Bis Stunde', { exact: true }).fill('8');
     await view
       .getByRole('textbox', { name: 'Regeltext 1' })
       .fill('Guten Abend! Danke für Dein Interesse.');
-    const monday = view.getByRole('checkbox', { name: 'Mo', exact: true });
+    const monday = view.getByRole('button', { name: 'Mo', exact: true });
     await monday.click();
-    await expect(monday).toHaveAttribute('aria-checked', 'true');
-    await view.getByRole('button', { name: 'Für alle Konten speichern' }).click();
+    await expect(monday).toHaveAttribute('aria-pressed', 'true');
+    await saveButton.click();
     await expect(view.getByRole('status').filter({ hasText: 'gespeichert' })).toBeVisible();
+    await expect(saveButton).toBeDisabled();
     expect(saves).toHaveLength(1);
     expect(approvals).toHaveLength(0);
     expect(saves[0]['p_enabled']).toBe(false);
@@ -233,14 +235,12 @@ for (const { width, cloud } of [1440, 1024, 390, 320].flatMap((width) => [
       offer: { type: 'amount', value: 5 },
       rules: [{ startHour: 22, endHour: 8, days: [1] }],
     });
-    const activation = view.getByRole('checkbox', {
-      name: 'Favoritennachrichten für alle Konten aktivieren',
-    });
+    const activation = view.getByRole('switch', { name: 'Automatisch antworten', exact: true });
     await activation.click();
     await expect(activation).toHaveAttribute('aria-checked', 'true');
     expect(saves).toHaveLength(1);
     expect(approvals).toHaveLength(0);
-    await view.getByRole('button', { name: 'Für alle Konten speichern' }).click();
+    await saveButton.click();
     await expect(view.getByText('Aktiv', { exact: true })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(saves).toHaveLength(2);
