@@ -281,6 +281,23 @@ describe('ButtonComponent', () => {
     expect(button.querySelector('svg')?.classList).toContain('fill-current');
   });
 
+  it('füllt einen Umschaltknopf nur im eingeschalteten Zustand dunkel', () => {
+    fixture.componentRef.setInput('variant', 'toggle');
+    fixture.componentRef.setInput('size', 'slim');
+    fixture.componentRef.setInput('ariaPressed', false);
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.classList).toContain('bg-fb-surface');
+    expect(button.classList).not.toContain('bg-fb-text-primary');
+
+    fixture.componentRef.setInput('ariaPressed', true);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.classList).toContain('bg-fb-text-primary');
+    expect(button.classList).toContain('text-fb-surface');
+  });
+
   it('verwendet für neutrale Tabellenaktionen denselben grauen Hover wie die übrigen Controls', () => {
     fixture.componentRef.setInput('variant', 'table-action');
     fixture.componentRef.setInput('tone', 'neutral');

@@ -386,51 +386,52 @@ for (const width of [1440, 390]) {
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto('/marketplaces/vinted/automatic-negotiation');
       const view = page.locator('app-vinted-negotiation');
-      await expect(view.getByRole('button', { name: 'Für alle Konten speichern' })).toHaveCount(0);
-      await view.getByRole('combobox', { name: 'Art des Nachlasses' }).click();
-      await page.getByRole('option', { name: 'Euro', exact: true }).click();
-      await view.getByLabel('Maximaler Nachlass').fill('10');
-      await view.getByRole('combobox', { name: 'Zeitpunkt auswählen' }).click();
+      const saveButton = view.getByRole('button', { name: 'Speichern', exact: true });
+      await expect(saveButton).toBeDisabled();
+      await view.getByRole('combobox', { name: 'Art des Nachlasses', exact: true }).click();
+      await page.getByRole('option', { name: '€', exact: true }).click();
+      await view.getByLabel('Höchstens nachlassen', { exact: true }).fill('10');
+      await expect(saveButton).toBeEnabled();
+      await view.getByRole('combobox', { name: 'Wartezeit', exact: true }).click();
       await page.getByRole('option', { name: '1 Minute', exact: true }).click();
-      await expect(view.getByLabel('Wartezeit nach dem Ereignis')).toHaveValue('60');
-      await view.getByRole('combobox', { name: 'Zeitpunkt auswählen' }).click();
-      await page.getByRole('option', { name: 'Individuelle Wartezeit', exact: true }).click();
-      await view.getByRole('combobox', { name: 'Zeiteinheit', exact: true }).click();
+      await view.getByRole('combobox', { name: 'Wartezeit', exact: true }).click();
+      await page.getByRole('option', { name: 'Eigene Wartezeit', exact: true }).click();
+      await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('60');
+      await view.getByRole('combobox', { name: 'Zeiteinheit der Wartezeit', exact: true }).click();
       await page.getByRole('option', { name: 'Minuten', exact: true }).click();
-      await expect(view.getByLabel('Wartezeit nach dem Ereignis')).toHaveValue('1');
-      await view.getByLabel('Wartezeit nach dem Ereignis').fill('7');
-      await expect(view.getByLabel('Wartezeit nach dem Ereignis')).toHaveValue('7');
+      await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('1');
+      await view.getByLabel('Eigene Wartezeit', { exact: true }).fill('7');
+      await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('7');
       await expect(view).toContainText('45,00');
       await expect(view).toContainText('42,00');
       await expect(view).toContainText('40,00');
+      await view.getByRole('tab', { name: 'Nachrichten', exact: true }).click();
+      await view.getByRole('button', { name: /^Artikel gekauft/ }).click();
       const purchase = view
         .locator('app-card')
-        .filter({ has: page.getByText('Bestätigter Kauf', { exact: true }) });
-      await purchase
-        .getByRole('button', { name: 'Erste Nachricht hinzufügen', exact: true })
-        .click();
+        .filter({ has: page.getByText('Artikel gekauft', { exact: true }) })
+        .last();
+      await purchase.getByRole('button', { name: 'Nachricht hinzufügen', exact: true }).click();
       await purchase.getByRole('textbox').fill('Danke für Deinen Kauf.');
-      await purchase.getByRole('button', { name: 'Textalternative hinzufügen' }).click();
+      await purchase.getByRole('button', { name: 'Weiterer Text', exact: true }).click();
       await purchase.getByRole('textbox').nth(1).fill('Vielen Dank!');
-      await purchase
-        .getByRole('button', { name: 'Folgenachricht hinzufügen', exact: true })
-        .click();
+      await purchase.getByRole('button', { name: 'Weitere Nachricht', exact: true }).click();
       await purchase.getByRole('textbox').nth(2).fill('Dein Paket folgt.');
       await purchase
-        .getByRole('combobox', {
-          name: 'Bestätigter Kauf: Zeiteinheit für Nachricht 2',
-          exact: true,
-        })
+        .getByRole('combobox', { name: 'Zeiteinheit vor Nachricht 2', exact: true })
         .click();
       await page.getByRole('option', { name: 'Minuten', exact: true }).click();
-      await purchase.getByLabel('Wartezeit für diese Folgenachricht').fill('3');
+      await purchase.getByLabel('Wartezeit vor Nachricht 2', { exact: true }).fill('3');
       mocked.changeSettings();
-      await view.getByRole('button', { name: 'Verlauf aktualisieren' }).click();
-      await expect(view.getByRole('button', { name: 'Für alle Konten speichern' })).toBeEnabled();
-      await expect(view.getByLabel('Maximaler Nachlass')).toHaveValue('10');
+      await view.getByRole('tab', { name: /^Verlauf/ }).click();
+      await view.getByRole('button', { name: 'Aktualisieren', exact: true }).click();
+      await expect(saveButton).toBeEnabled();
+      await view.getByRole('tab', { name: 'Preise', exact: true }).click();
+      await expect(view.getByLabel('Höchstens nachlassen', { exact: true })).toHaveValue('10');
+      await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('7');
+      await view.getByRole('tab', { name: 'Nachrichten', exact: true }).click();
       await expect(purchase.getByRole('textbox').nth(2)).toHaveValue('Dein Paket folgt.');
-      await expect(view.getByLabel('Wartezeit nach dem Ereignis')).toHaveValue('7');
-      await view.getByRole('button', { name: 'Für alle Konten speichern' }).click();
+      await saveButton.click();
       await expect(view.getByRole('status')).toContainText('gespeichert');
       expect(mocked.saves).toHaveLength(1);
       expect(mocked.saves[0].p_enabled).toBe(false);
@@ -447,21 +448,26 @@ for (const width of [1440, 390]) {
           ],
         },
       });
-      await expect(view.getByLabel('Wartezeit nach dem Ereignis')).toHaveValue('7');
-      await expect(purchase.getByLabel('Wartezeit für diese Folgenachricht')).toHaveValue('3');
+      await expect(saveButton).toBeDisabled();
+      await expect(purchase.getByLabel('Wartezeit vor Nachricht 2', { exact: true })).toHaveValue(
+        '3',
+      );
       await expect(
         purchase.getByRole('textbox', {
-          name: 'Bestätigter Kauf: Alternative 2 für Nachricht 1',
+          name: 'Artikel gekauft: Text 2 für Nachricht 1',
           exact: true,
         }),
       ).toBeVisible();
+      await view.getByRole('tab', { name: 'Preise', exact: true }).click();
+      await expect(view.getByLabel('Eigene Wartezeit', { exact: true })).toHaveValue('7');
       await expect(
         page.getByText(
           'Die Kontodaten konnten nicht sicher zugeordnet werden. Bitte lade die Ansicht erneut.',
           { exact: true },
         ),
       ).toHaveCount(0);
-      await expect(view).toContainText('Derzeit nicht verfügbar');
+      await view.getByRole('tab', { name: /^Verlauf/ }).click();
+      await expect(view.locator('app-data-table')).toBeVisible();
       await accessibility(page, 'app-vinted-negotiation');
       expect(await view.evaluate((element) => element.scrollWidth > element.clientWidth + 1)).toBe(
         false,
