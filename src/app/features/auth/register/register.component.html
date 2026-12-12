@@ -270,15 +270,13 @@
               <button
                 type="button"
                 (click)="showTermsModal.set(true)"
-                class="text-amber-500 dark:text-amber-400 underline font-semibold hover:text-amber-300 cursor-pointer inline"
+                class="text-fb-text-primary underline font-semibold underline-offset-2 cursor-pointer inline"
               >
-                {{ 'AUTH.TERMS_LINK' | translate }}
-              </button>
-              {{ 'AUTH.AND' | translate }}
+                {{ 'AUTH.TERMS_LINK' | translate }}</button>. {{ 'AUTH.READ_PRIVACY' | translate }}
               <button
                 type="button"
                 (click)="showPrivacyModal.set(true)"
-                class="text-amber-500 dark:text-amber-400 underline font-semibold hover:text-amber-300 cursor-pointer inline"
+                class="text-fb-text-primary underline font-semibold underline-offset-2 cursor-pointer inline"
               >
                 {{ 'AUTH.PRIVACY_LINK' | translate }}</button>.
             </span>

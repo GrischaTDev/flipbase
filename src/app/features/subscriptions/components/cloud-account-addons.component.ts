@@ -22,6 +22,11 @@ import { money, subscriptionPlan } from '../models/subscription-plans';
 import { CloudSeatCountComponent } from './cloud-seat-count.component';
 import { OfferHeaderComponent } from './offer-header.component';
 
+import { createBookingConsent, type BookingConsent } from '../models/booking-consent';
+import { BookingConsentComponent } from './booking-consent.component';
+import { SubscriptionTermsComponent } from './subscription-terms.component';
+import { BookingLegalLinksComponent } from './booking-legal-links.component';
+
 @Component({
   selector: 'app-cloud-account-addons',
   templateUrl: './cloud-account-addons.component.html',
@@ -31,6 +36,9 @@ import { OfferHeaderComponent } from './offer-header.component';
     ModalShellComponent,
     CloudSeatCountComponent,
     OfferHeaderComponent,
+    BookingConsentComponent,
+    BookingLegalLinksComponent,
+    SubscriptionTermsComponent,
     DatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +56,10 @@ export class CloudAccountAddonsComponent {
     source: this.state,
     computation: (): CloudAccountQuote | null => null,
   });
+  readonly agreement = createBookingConsent(
+    () => this.quote()?.id ?? null,
+    () => true,
+  );
   readonly limit = computed(() => {
     const state = this.state();
     return state ? Math.max(0, Math.min(state.capacity, 99999) - state.seats) : 0;
@@ -129,17 +141,18 @@ export class CloudAccountAddonsComponent {
   }
   async confirm() {
     const quote = this.quote();
-    if (!quote || !this.available() || this.billing.pending()) return;
+    const consent = this.agreement.consent();
+    if (!quote || !consent || !this.available() || this.billing.pending()) return;
     if (Date.parse(quote.expiresAt) <= Date.now()) {
       this.quote.set(null);
       this.billing.message.set('Bitte prüfe den Preis erneut.');
       return;
     }
-    await this.completeBooking(quote.id);
+    await this.completeBooking(quote.id, consent);
   }
 
-  async completeBooking(id: string) {
-    const result = await this.billing.confirmChange(id, true);
+  async completeBooking(id: string, consent?: BookingConsent) {
+    const result = await this.billing.confirmChange(id, consent, true);
     this.quote.set(null);
     if (result?.status === 'applied') this.count.set(1);
   }

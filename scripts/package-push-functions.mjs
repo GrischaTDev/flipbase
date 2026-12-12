@@ -18,7 +18,13 @@ const sources = {
     'supabase/functions/cloud-billing/account-subscription-pilot.ts',
   'cloud-billing/credit-purchase.ts': 'supabase/functions/cloud-billing/credit-purchase.ts',
   'cloud-billing/index.ts': 'supabase/functions/cloud-billing/index.ts',
-  'cloud-billing/public-cancellation.ts': 'supabase/functions/cloud-billing/public-cancellation.ts',
+  'cloud-billing/contract-mail-delivery.ts':
+    'supabase/functions/cloud-billing/contract-mail-delivery.ts',
+  'cloud-billing/contract-confirmation.ts':
+    'supabase/functions/cloud-billing/contract-confirmation.ts',
+  'cloud-billing/contract-documents.ts': 'supabase/functions/cloud-billing/contract-documents.ts',
+  'cloud-billing/public-contract-requests.ts':
+    'supabase/functions/cloud-billing/public-contract-requests.ts',
   '_shared/beta-email-delivery.ts': 'supabase/functions/_shared/beta-email-delivery.ts',
   '_shared/listing-ai-credits.ts': 'supabase/functions/_shared/listing-ai-credits.ts',
   'cloud-billing/stripe-subscription.ts': 'supabase/functions/cloud-billing/stripe-subscription.ts',

@@ -1,3 +1,4 @@
+import type { BookingConsent } from './models/booking-consent';
 import { Injectable, computed, inject, resource, signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { SupabaseService } from '../../core/services/supabase.service';
@@ -52,6 +53,7 @@ export interface SubscriptionChangeQuote {
   chargeAmountCents: number;
   amountDueCents: number;
   nextAmountCents: number;
+  nextTotalCents?: number;
   adjustmentAmountCents?: number;
   adjustmentLabel?: string;
   creditGrant: number;
@@ -166,6 +168,7 @@ export class AccountSubscriptionService {
     action: 'account_checkout' | 'account_portal' | 'account_cancel' | 'legacy_portal',
     planKey?: SubscriptionPlanKey,
     additionalSeats = 0,
+    consent?: BookingConsent,
   ) {
     if (this.pending()) return;
     const owner = this.auth.currentUser()?.id;
@@ -179,6 +182,7 @@ export class AccountSubscriptionService {
       const { data, error } = await this.client.functions.invoke<{ url: string }>('cloud-billing', {
         body: {
           action: action === 'legacy_portal' ? 'portal' : action,
+          ...consent,
           ...(workspaceId ? { workspaceId } : {}),
           ...(planKey === undefined ? {} : { planKey, additionalSeats }),
         },
@@ -299,6 +303,7 @@ export class AccountSubscriptionService {
 
   async confirmChange(
     quoteId: string,
+    consent?: BookingConsent,
     addon = this.subscription()?.pendingChangeKind === 'addon',
   ): Promise<SubscriptionChangeResult | null> {
     if (this.pending()) return null;
@@ -312,7 +317,7 @@ export class AccountSubscriptionService {
     try {
       const { data, error } = await this.client.functions.invoke<SubscriptionChangeResult>(
         'cloud-billing',
-        { body: { action: 'account_change_confirm', quoteId } },
+        { body: { action: 'account_change_confirm', quoteId, ...consent } },
       );
       if (error) failureMessage = await changeErrorMessage(error, failureMessage);
       if (error || !data || !['applied', 'pending_payment', 'scheduled'].includes(data.status))

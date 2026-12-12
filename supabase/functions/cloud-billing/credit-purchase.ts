@@ -1,6 +1,13 @@
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { personalMonthlyCredits } from '../_shared/listing-ai-credits.ts';
+import { checkoutLegalText } from './stripe-subscription.ts';
+import {
+  euros,
+  legalVersion,
+  confirmContract,
+  type RecordContract,
+} from './contract-confirmation.ts';
 
 const packs = [
   { credits: 500, cents: 990, priceSetting: 'STRIPE_CREDIT_500_PRICE_ID' },
@@ -81,6 +88,7 @@ export async function creditCheckout(
   selected: unknown,
   attempt: unknown,
   appUrl: string,
+  record: RecordContract,
 ) {
   const pack = (await creditPurchaseAvailability(db, account)).offers.find(
     (candidate) => candidate.credits === selected,
@@ -106,7 +114,15 @@ export async function creditCheckout(
   )
     throw new Error('Credit-Preis stimmt nicht');
 
+  const terms =
+    pack.credits +
+    ' KI-Credits für Flipbase. Einmalzahlung ' +
+    euros(pack.cents) +
+    '. Kein Abonnement. Gekaufte Credits bleiben über den Abrechnungszeitraum hinaus erhalten.';
+  await record(`credit:${account}:${attempt}:${pack.credits}`, terms);
   const metadata = {
+    legal_version: legalVersion,
+    attempt,
     purpose: purchaseType,
     flipbase_account: account,
     credit_pack: String(pack.credits),
@@ -116,6 +132,7 @@ export async function creditCheckout(
   const session = await stripe.checkout.sessions.create(
     {
       mode: 'payment',
+      custom_text: checkoutLegalText(appUrl, terms),
       line_items: [{ price: price.id, quantity: 1 }],
       ...(customer.data?.customer_id
         ? { customer: customer.data.customer_id, customer_update: { address: 'auto' } }
@@ -183,6 +200,11 @@ export async function reconcileCreditPayment(
   )
     throw new Error('Credit-Zahlung stimmt nicht');
 
+  if (session.metadata?.legal_version) {
+    const attempt = session.metadata.attempt;
+    if (!accountPattern.test(attempt)) throw new Error('Bestellnummer des Credit-Pakets fehlt');
+    await confirmContract(db, `credit:${account}:${attempt}:${pack.credits}`);
+  }
   const { error } = await db.from('listing_ai_credit_purchases').upsert(
     {
       account_id: account,

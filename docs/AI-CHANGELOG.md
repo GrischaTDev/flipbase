@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-12 - Juna - Rechtstexte und Vertragswege für Flipbase
+
+Die [Gegenüberstellung mit Vintz](research/2026-12-12-vintz-legal-review.md) und der frühere Rechtsentwurf wurden mit den aktuellen Tarifen und Nachbuchungen abgeglichen. Die Website und App verlinken AGB, Widerrufsbelehrung, Datenschutz und Impressum. Öffentliche Formulare erfassen Kündigung und Widerruf getrennt. Buchungen enthalten die Preisübersicht, getrennte Erklärungen und einen gespeicherten Vertragsstand für die E-Mail.
+
+Unabhängige Gegenprüfungen führten zu Korrekturen bei offenen Zahlungen, der Zuordnung von Vertragsnachweisen und dem Mailversand. Die Migration wurde in einer isolierten Datenbank eingespielt. SQL-, Funktions- und Browserprüfungen verwenden Testdaten. Die [Hinweise zur Freigabe und Bearbeitung](implementation/flipbase-legal-and-contracts.md) beschreiben die offenen fachlichen Prüfungen und den getrennten Rollout der Beta-Funktionen.
+
 ## 2026-12-12 - Juna - Favoritennachrichten und Verhandlung übersichtlicher
 
 Beide Seiten sind nach dem abgestimmten Entwurf neu aufgeteilt. Favoritennachrichten

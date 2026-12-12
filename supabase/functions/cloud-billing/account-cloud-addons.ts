@@ -2,6 +2,7 @@ import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { readAccountBooking, seatPrice, type AccountBooking } from './account-subscription.ts';
 import { AccountChangeError, type AccountChange } from './account-subscription-change.ts';
+import { confirmContract } from './contract-confirmation.ts';
 
 const objectId = (value: string | { id: string } | null | undefined) =>
   typeof value === 'string' ? value : value?.id;
@@ -175,6 +176,8 @@ export async function reconcileCloudAddon(
     invoice.amount_paid === invoice.amount_due &&
     !sub.pending_update;
   const cancelAt = sub.cancel_at ?? (sub.cancel_at_period_end ? item.current_period_end : null);
+  if (paid && details.legalVersion && !change.addon_paid_until)
+    await confirmContract(db, 'change:' + change.id);
   const { data: status, error } = await db.rpc('account_cloud_addon_apply', {
     p_actor: row.account_id,
     p_change_id: change.id,

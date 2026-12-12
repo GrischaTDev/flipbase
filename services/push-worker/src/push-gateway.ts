@@ -27,7 +27,7 @@ export function createPushGateway(options: {
     count: 0,
     until: 0,
   };
-  const cancellations = {
+  const contractRequests = {
     windows: new Map<string, { count: number; until: number }>(),
     count: 0,
     until: 0,
@@ -81,9 +81,11 @@ export function createPushGateway(options: {
       path === '/functions/v1/ai-connection/oauth/token' ||
       path === '/functions/v1/ai-connection' ||
       path === '/functions/v1/ai-connection/.well-known/oauth-protected-resource';
-    const cancellation = path === '/functions/v1/cloud-billing/cancel';
+    const contractRequest =
+      path === '/functions/v1/cloud-billing/cancel' ||
+      path === '/functions/v1/cloud-billing/withdraw';
     const billing =
-      cancellation ||
+      contractRequest ||
       path === '/functions/v1/cloud-billing' ||
       path === '/functions/v1/cloud-billing/portal';
     const name = billing
@@ -109,7 +111,7 @@ export function createPushGateway(options: {
       return;
     }
     const limit =
-      billing && !cancellation
+      billing && !contractRequest
         ? 262144
         : aiConnection
           ? 300000
@@ -152,9 +154,9 @@ export function createPushGateway(options: {
         request.method !== 'OPTIONS' &&
         !admit(
           client,
-          cancellation ? cancellations : billingStatus ? billingStatusRequests : general,
-          cancellation ? 5 : (options.perIp ?? (aiConnection ? 60 : billingStatus ? 30 : 10)),
-          cancellation ? 30 : (options.global ?? 120),
+          contractRequest ? contractRequests : billingStatus ? billingStatusRequests : general,
+          contractRequest ? 5 : (options.perIp ?? (aiConnection ? 60 : billingStatus ? 30 : 10)),
+          contractRequest ? 30 : (options.global ?? 120),
         )
       ) {
         const origin = request.headers.origin;
@@ -180,7 +182,7 @@ export function createPushGateway(options: {
             : 'application/json',
       };
       for (const header of [
-        ...(billing && !cancellation ? ['stripe-signature'] : []),
+        ...(billing && !contractRequest ? ['stripe-signature'] : []),
         'authorization',
         'accept',
         'mcp-protocol-version',

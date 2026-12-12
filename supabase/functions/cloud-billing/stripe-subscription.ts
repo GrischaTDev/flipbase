@@ -1,5 +1,11 @@
 import Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
+import {
+  legalVersion,
+  canResumeCheckout,
+  confirmContract,
+  type RecordContract,
+} from './contract-confirmation.ts';
 
 export interface Booking {
   workspace_id: string;
@@ -25,6 +31,18 @@ export interface PilotOperation {
 }
 
 export const priceCents = 999;
+
+export function checkoutLegalText(appUrl: string, terms: string) {
+  return {
+    submit: {
+      message:
+        terms +
+        '\n\n' +
+        '[AGB](https://flipbase.de/agb/) · [Widerrufsbelehrung und Musterformular](https://flipbase.de/widerrufsbelehrung/) · [Datenschutz](https://flipbase.de/datenschutz/) · [Impressum](https://flipbase.de/impressum/)\n\n' +
+        `[Vertrag widerrufen](${appUrl}/widerrufen) · [Verträge hier kündigen](${appUrl}/kuendigen)`,
+    },
+  };
+}
 export function checkoutEnabled(workspaceId: string, setting: string | undefined) {
   const values = (setting ?? '').split(',').map((value) => value.trim());
   return values.includes('*') || values.includes(workspaceId);
@@ -72,6 +90,7 @@ export async function checkout(
   row: Booking,
   appUrl: string,
   priceId: string,
+  record: RecordContract,
 ) {
   const price = await stripe.prices.retrieve(priceId);
   if (
@@ -99,12 +118,25 @@ export async function checkout(
     existing =
       sessions.data.find((session) => session.metadata?.attempt === row.checkout_attempt) ?? null;
   }
-  if (existing?.status === 'open' && existing.url) return existing.url;
+  const terms =
+    'Flipbase Cloud Beta · 1 Cloud-Konto mit eigener Proxy-IP für 9,99 € pro Monat. Start nach Zahlung. Unbefristet, jederzeit zum Ende des laufenden Abrechnungsmonats kündbar.';
+  const legalText = checkoutLegalText(appUrl, terms);
+  if (
+    existing?.status === 'open' &&
+    existing.url &&
+    existing.metadata?.legal_version === legalVersion &&
+    existing.metadata?.attempt === row.checkout_attempt &&
+    existing.metadata?.workspace_id === row.workspace_id &&
+    existing.custom_text?.submit?.message === legalText.submit.message &&
+    (await canResumeCheckout(record, row.checkout_attempt, terms))
+  )
+    return existing.url;
   if (
     existing?.status === 'complete' &&
     !['canceled', 'incomplete_expired'].includes(row.subscription_status)
   )
     throw new Error('Zahlung wird verarbeitet');
+  if (existing?.status === 'open') existing = await stripe.checkout.sessions.expire(existing.id);
   if (
     existing?.status === 'expired' ||
     Date.parse(row.attempt_started_at) + 30 * 60000 <= Date.now() ||
@@ -134,13 +166,19 @@ export async function checkout(
       cancels_at: null,
     });
   }
-  const metadata = { workspace_id: row.workspace_id, attempt: row.checkout_attempt };
+  await record('subscription:' + row.checkout_attempt, terms);
+  const metadata = {
+    workspace_id: row.workspace_id,
+    attempt: row.checkout_attempt,
+    legal_version: legalVersion,
+  };
   const session = await stripe.checkout.sessions.create(
     {
       customer,
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
       // Ohne feste Liste zeigt Stripe alle im Dashboard aktiven, abofähigen Zahlungsarten.
+      custom_text: legalText,
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',
@@ -194,6 +232,8 @@ export async function reconcile(
     invoice.amount_paid === priceCents &&
     line
   ) {
+    if (!paidUntil && sub.metadata.legal_version)
+      await confirmContract(db, 'subscription:' + row.checkout_attempt);
     firstPaidAt ??= new Date(line.period.start * 1000).toISOString();
     const end = new Date(line.period.end * 1000).toISOString();
     if (!paidUntil || Date.parse(end) > Date.parse(paidUntil)) paidUntil = end;

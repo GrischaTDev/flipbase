@@ -150,6 +150,11 @@ const checks = {
   ],
   push: [
     {
+      name: 'Check contract documents against public pages',
+      command: 'node',
+      args: ['scripts/generate-contract-documents.mjs', '--check'],
+    },
+    {
       name: 'Install push worker dependencies',
       command: 'npm',
       args: ['ci', '--prefix', 'services/push-worker', '--ignore-scripts'],
@@ -194,8 +199,10 @@ const checks = {
         'supabase/functions/push-settings/contracts.test.ts',
         'supabase/functions/push-settings/handler.test.ts',
         'supabase/functions/push-revoke/handler.test.ts',
+        'supabase/functions/beta-register/index.test.ts',
         'supabase/functions/cloud-billing/stripe-subscription.test.ts',
-        'supabase/functions/cloud-billing/public-cancellation.test.ts',
+        'supabase/functions/cloud-billing/public-contract-requests.test.ts',
+        'supabase/functions/cloud-billing/contract-confirmation.test.ts',
         'supabase/functions/cloud-billing/credit-purchase.test.ts',
         'supabase/functions/cloud-billing/account-subscription-change.test.ts',
         'supabase/functions/cloud-billing/pilot-subscription-operation.test.ts',

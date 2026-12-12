@@ -810,6 +810,9 @@ for (const hasTouch of [false, true]) {
           'border-radius',
           '16px',
         );
+        await expect(
+          publicDialog.getByRole('link', { name: 'Vollständige AGB öffnen' }),
+        ).toHaveAttribute('href', 'https://flipbase.de/agb/');
         const publicClose = publicDialog.getByRole('button', { name: 'Dialog schließen' });
         await expect
           .poll(async () => (await publicClose.boundingBox())?.height)
@@ -1062,6 +1065,9 @@ test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das
   await page.goto('/settings/subscription');
   await page.getByRole('link', { name: 'Pilotangebot ansehen' }).click();
   await expect(page.getByRole('heading', { name: 'Flipbase Cloud-Beta' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cloud-Abo buchen' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+  await page.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
   await page.getByRole('button', { name: 'Cloud-Abo buchen' }).click();
   await expect(page.getByRole('heading', { name: 'Test-Checkout' })).toBeVisible();
   paid = true;
@@ -1118,6 +1124,11 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
       });
     if (body.action === 'account_checkout') {
       expect(body.planKey).toBe('beta');
+      expect(body).toMatchObject({
+        termsAccepted: true,
+        immediateStart: true,
+        legalVersion: '2026-12-12',
+      });
       expect(body.additionalSeats).toBe(2);
       if (++attempts === 1) return route.fulfill({ status: 409, json: { error: 'unavailable' } });
       return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/account-test' } });
@@ -1144,9 +1155,23 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await beta.getByRole('spinbutton').fill('4');
   await beta.getByRole('button', { name: 'Beta auswählen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Buchung prüfen' });
+  for (const [label, url] of [
+    ['Impressum', 'impressum'],
+    ['Datenschutzerklärung', 'datenschutz'],
+    ['AGB', 'agb'],
+    ['Widerrufsbelehrung und Musterformular', 'widerrufsbelehrung'],
+  ]) {
+    await expect(dialog.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href',
+      `https://flipbase.de/${url}/`,
+    );
+  }
   await expect(dialog.getByRole('button', { name: 'Zur Kasse' })).toBeDisabled();
   await dialog.getByRole('spinbutton').fill('2');
   await expect(dialog).toContainText(/29,97\s*€/);
+  await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+  await dialog.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
+
   await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
   await expect(dialog.getByRole('status')).toContainText(
     'Die Buchung konnte nicht gestartet werden.',
@@ -1316,6 +1341,8 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await expect(dialog.getByText('1 von 2 belegt', { exact: true })).toBeVisible();
   await expect(dialog.getByText('+1.209', { exact: true })).toBeVisible();
   await expect(dialog.getByText('1.399', { exact: true })).toBeVisible();
+  await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+  await dialog.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
   await dialog.getByRole('button', { name: '25,14 € bezahlen und wechseln' }).click();
   await expect(dialog).toHaveCount(0);
   await page.goto('/settings/subscription');
@@ -1336,7 +1363,8 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await page.getByRole('button', { name: 'Zu Beta wechseln', exact: true }).click();
   await expect(dialog.getByText('Wechsel zum nächsten Abrechnungszeitraum')).toBeVisible();
   await expect(dialog.getByText('0,00 €', { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Wechsel vormerken' }).click();
+  await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+  await dialog.getByRole('button', { name: 'Zahlungspflichtig wechseln' }).click();
   await page.goto('/settings/subscription');
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
   await expect(page.getByText('Cloud-Konten im Tarif · 1 von 3 genutzt · 2 frei')).toBeVisible();
@@ -1397,6 +1425,13 @@ for (const { width, theme, touch } of [
         }
         if (body.action === 'account_change_confirm') {
           expect(body.quoteId).toBe('quote-addon');
+          if (confirmations === 0)
+            expect(body).toMatchObject({
+              termsAccepted: true,
+              immediateStart: true,
+              legalVersion: '2026-12-12',
+            });
+          else expect(body).not.toHaveProperty('termsAccepted');
           confirmations++;
           if (touch && confirmations === 1)
             return route.fulfill({ json: { status: 'pending_payment' } });
@@ -1470,11 +1505,18 @@ for (const { width, theme, touch } of [
       await preview.click();
       const dialog = page.getByRole('dialog', { name: 'Buchung prüfen' });
       await expect(dialog.getByText('19,98 € / Monat', { exact: true })).toBeVisible();
-      await expect(dialog).not.toContainText(
+      await expect(dialog.locator('dl')).not.toContainText(
         /Proxy|Stripe|Zusatzplätze|Paketwechsel|anteilig|08.01.2027/,
       );
       await expect(dialog.getByText('Heute fällig')).toBeVisible();
-      await expect(dialog.getByText('Ab 07.02.2027')).toBeVisible();
+      await expect(dialog).toContainText(
+        'jederzeit zum Ende ihres laufenden Abrechnungsmonats kündigen',
+      );
+      await expect(dialog.locator('footer')).toContainText('hinterlegte Zahlungsmittel');
+      await expect(dialog.locator('footer')).toContainText(/07\.02\.2027 monatlich 19,98\s*€/u);
+      await expect(
+        dialog.getByText('Voraussichtlich ab 07.02.2027', { exact: true }),
+      ).toBeVisible();
       await expect(dialog.getByText('19,98 €', { exact: true })).toBeVisible();
       expect(confirmations).toBe(0);
       await page.screenshot({
@@ -1485,7 +1527,13 @@ for (const { width, theme, touch } of [
       await expect(dialog).toHaveCount(0);
       await expect(preview).toBeFocused();
       await preview.press('Enter');
-      await dialog.getByRole('button', { name: 'Zahlungspflichtig buchen' }).click();
+      const buy = dialog.getByRole('button', { name: 'Zahlungspflichtig buchen' });
+      await expect(buy).toBeDisabled();
+      await expect(dialog).toContainText('dauerhaft sperrt');
+      await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+      await expect(buy).toBeDisabled();
+      await dialog.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
+      await buy.click();
       if (touch) {
         const resume = area.getByRole('button', { name: 'Zahlung fortsetzen' });
         await expect(resume).toBeVisible();
@@ -1516,6 +1564,11 @@ for (const { width, theme, touch } of [
       await page.route('**/functions/v1/cloud-billing', (route) => {
         const body = route.request().postDataJSON();
         if (body.action === 'credit_checkout') {
+          expect(body).toMatchObject({
+            termsAccepted: true,
+            immediateStart: false,
+            legalVersion: '2026-12-12',
+          });
           expect(body.credits).toBe(500);
           expect(body.attempt).toMatch(/^[a-f0-9-]{36}$/);
           return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/credits-test' } });
@@ -1584,6 +1637,7 @@ for (const { width, theme, touch } of [
         ).violations.map(({ id }) => id),
       );
       expect(issues).toEqual([]);
+      await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
       await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
       await expect(page).toHaveURL('https://checkout.stripe.com/c/credits-test');
       await page.goto('/plans/credits?credit_checkout=cs_test_creditpurchase');
@@ -1872,18 +1926,25 @@ test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis 
         });
   });
   await page.goto('/kuendigen');
-  await expect(page.getByRole('heading', { name: 'Abo kündigen' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vertrag kündigen' })).toBeVisible();
   await expect(
     page.getByText(
       'Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.',
     ),
   ).toBeVisible();
-  const submit = page.getByRole('button', { name: 'Jetzt kündigen' });
+  const submit = page.getByRole('button', { name: 'jetzt kündigen' });
+  await expect(submit).toBeDisabled();
+  await page
+    .getByRole('textbox', { name: 'E-Mail-Adresse deines Flipbase-Kontos' })
+    .fill('kunde@test');
   await expect(submit).toBeDisabled();
   await page
     .getByRole('textbox', { name: 'E-Mail-Adresse deines Flipbase-Kontos' })
     .fill('kunde@example.test');
   await expect(submit).toBeEnabled();
+  await submit.evaluate((button) =>
+    button.scrollIntoView({ block: 'center', behavior: 'instant' }),
+  );
   const before = await submit.boundingBox();
   await submit.click();
   await expect(
@@ -1899,6 +1960,7 @@ test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis 
   expect(submitted[0]).toMatchObject({
     email: 'kunde@example.test',
     kind: 'ordinary',
+    fullName: '',
     contractDetails: '',
     reason: '',
     requestedEnd: '',
@@ -1916,4 +1978,78 @@ test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis 
     ).axe.run(),
   );
   expect(result.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test('Rechtliches verlinkt Dokumente und Vertragsaktionen @pwa-layout', async ({ page }) => {
+  await settingsBackend(page);
+  await page.goto('/settings/legal');
+  await expect(page.getByRole('heading', { name: 'Rechtliches' })).toBeVisible();
+  const documents = page.getByRole('region', { name: 'Dokumente' });
+  await expect(documents.getByRole('link')).toHaveCount(5);
+  await expect(documents.getByRole('link', { name: 'Cookie-Einstellungen' })).toHaveAttribute(
+    'href',
+    'https://flipbase.de/#analyse-einstellungen',
+  );
+  const contracts = page.getByRole('region', { name: 'Verträge' });
+  await expect(contracts.getByRole('link', { name: 'Verträge hier kündigen' })).toHaveAttribute(
+    'href',
+    '/kuendigen',
+  );
+  await page.addScriptTag({ content: axe.source });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, colorScheme] of [
+    [1440, 'light'],
+    [390, 'dark'],
+  ] as const) {
+    if (colorScheme === 'dark') {
+      await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+      await expect(page.locator('html')).toHaveClass(/\bdark\b/u);
+    }
+    await page.setViewportSize({ width, height: 900 });
+    const violations = await page.locator('app-legal-settings').evaluate(async (element) =>
+      (await window.axe.run(element)).violations.map(({ id, nodes }) => ({
+        id,
+        elements: nodes.map((node) => ({ target: node.target, reason: node.failureSummary })),
+      })),
+    );
+    expect(violations, colorScheme).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+  await contracts.getByRole('link', { name: 'Vertrag widerrufen' }).click();
+  await expect(page).toHaveURL(/\/widerrufen$/u);
+  await expect(page.getByRole('heading', { name: 'Vertrag widerrufen' })).toBeVisible();
+});
+
+test('Öffentlicher Widerruf benötigt nur Name und E-Mail und bietet einen Nachweis @pwa-layout', async ({
+  page,
+}) => {
+  await page.route('**/functions/v1/cloud-billing/withdraw', (route) => {
+    expect(route.request().headers()['authorization']).toBeUndefined();
+    expect(route.request().postDataJSON()).toEqual({
+      fullName: 'Anna Beispiel',
+      email: 'kunde@example.test',
+      contractDetails: '',
+      requestId: expect.any(String),
+    });
+    return route.fulfill({ status: 202, json: { receipt: 'Widerruf von Anna Beispiel' } });
+  });
+  await page.goto('/widerrufen');
+  const submit = page.getByRole('button', { name: 'Widerruf bestätigen' });
+  await expect(submit).toBeDisabled();
+  await page.getByRole('textbox', { name: 'E-Mail-Adresse' }).fill('kunde@example.test');
+  await expect(submit).toBeDisabled();
+  await page.getByRole('textbox', { name: 'Vor- und Nachname' }).fill('Anna Beispiel');
+  await expect(submit).toBeEnabled();
+  await submit.evaluate((button) =>
+    button.scrollIntoView({ block: 'center', behavior: 'instant' }),
+  );
+  const before = await submit.boundingBox();
+  await submit.click();
+  await expect(page.getByRole('status')).toContainText('Widerruf eingegangen.');
+  expect(await submit.boundingBox()).toEqual(before);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Bestätigung speichern' }).click();
+  expect((await download).suggestedFilename()).toBe('flipbase-widerruf.txt');
 });
