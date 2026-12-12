@@ -4,7 +4,6 @@ import {
   PLATFORM_ADMIN_SIDEBAR_NAVIGATION,
   isPlatformAdminRoute,
 } from './platform-admin-navigation';
-import { VINTED_BOT_NAVIGATION } from './vinted-bot-navigation';
 import {
   DASHBOARD_NAVIGATION,
   IDEAS_NAVIGATION,
@@ -34,28 +33,17 @@ describe('Arbeitsnavigation', () => {
           '/marketplaces/kleinanzeigen',
         ],
         ['/expenses', '/accounting', '/analytics'],
-        [
-          '/vinted-bot',
-          '/tools/brand-labels',
-          '/image-optimizer',
-          '/deal-calculator',
-          '/deal-calculator/ebay',
-        ],
+        ['/tools/brand-labels', '/image-optimizer', '/deal-calculator'],
       ],
     );
   });
 
-  it('führt den Vinted Feed unter Tools mit seiner bisherigen Route und den Unterpunkten', () => {
-    const groupsWithFeed = WORKSPACE_NAVIGATION_GROUPS.filter((group) =>
-      group.items.some((item) => item.path === '/vinted-bot'),
-    );
+  it('führt marktplatzbezogene Werkzeuge nicht mehr als eigene Hauptlinks', () => {
+    const tools = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'tools');
     assert.deepEqual(
-      groupsWithFeed.map((group) => group.id),
-      ['tools'],
+      tools?.items.map((item) => item.path),
+      ['/tools/brand-labels', '/image-optimizer', '/deal-calculator'],
     );
-    const feed = groupsWithFeed[0]?.items.find((item) => item.path === '/vinted-bot');
-    assert.equal(feed?.labelKey, 'NAV.VINTED_FEED');
-    assert.equal(feed?.children, VINTED_BOT_NAVIGATION);
   });
   it('haelt ausschliesslich die drei zurueckgestellten Bereiche unter Ideen erreichbar', () => {
     assert.equal(IDEAS_NAVIGATION.label, 'Ideen');
@@ -93,10 +81,6 @@ describe('Arbeitsnavigation', () => {
     assert.equal(items.find((item) => item.path === '/sales')?.label, 'Verkäufe');
     assert.equal(items.find((item) => item.path === '/expenses')?.label, 'Ausgaben');
     assert.equal(items.find((item) => item.path === '/analytics')?.label, 'Auswertungen');
-    assert.equal(
-      items.find((item) => item.path === '/deal-calculator/ebay')?.label,
-      'eBay-Gebührenrechner',
-    );
   });
 
   it('erhaelt jeden Hauptlink genau einmal', () => {
@@ -116,7 +100,6 @@ describe('Arbeitsnavigation', () => {
       '/catalog',
       '/dashboard',
       '/deal-calculator',
-      '/deal-calculator/ebay',
       '/expenses',
       '/fulfillment',
       '/image-optimizer',
@@ -131,7 +114,6 @@ describe('Arbeitsnavigation', () => {
       '/settings',
       '/shop',
       '/tools/brand-labels',
-      '/vinted-bot',
     ]);
   });
 
@@ -194,16 +176,14 @@ describe('Aktive Navigationspfade', () => {
     }
   });
 
-  it('unterscheidet Deal-Rechner und eBay-Gebührenrechner als eigene Tools', () => {
+  it('markiert den Deal-Rechner nicht für den verlegten eBay-Gebührenrechner', () => {
     const tools = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'tools')?.items ?? [];
     const deal = tools.find((item) => item.path === '/deal-calculator');
-    const ebay = tools.find((item) => item.path === '/deal-calculator/ebay');
 
     assert.ok(deal);
-    assert.ok(ebay);
     assert.equal(isNavigationItemActive(deal, '/deal-calculator'), true);
     assert.equal(isNavigationItemActive(deal, '/deal-calculator/ebay'), false);
-    assert.equal(isNavigationItemActive(ebay, '/deal-calculator/ebay'), true);
+    assert.equal(isNavigationItemActive(deal, '/marketplaces/ebay/fee-calculator'), false);
   });
 
   it('markiert Katalog und Bestandsdetails als Artikelbereich', () => {
@@ -228,24 +208,6 @@ describe('Aktive Navigationspfade', () => {
     assert.equal(isNavigationItemActive(SETTINGS_NAVIGATION, '/settings/account?tab=1'), true);
     assert.equal(isNavigationItemActive(SETTINGS_NAVIGATION, '/settings-old'), false);
     assert.equal(isNavigationItemActive(DASHBOARD_NAVIGATION, '/sales'), false);
-  });
-
-  it('markiert bei Bot-Unterseiten nicht gleichzeitig die Bot-Startseite', () => {
-    for (const path of ['/vinted-bot', '/vinted-bot/favorites']) {
-      const active = VINTED_BOT_NAVIGATION.filter((child) => isNavigationChildActive(child, path));
-      assert.deepEqual(
-        active.map((child) => child.path),
-        [path],
-      );
-    }
-    assert.equal(
-      isNavigationChildActive(VINTED_BOT_NAVIGATION[1], '/vinted-bot/favorites?sort=asc'),
-      true,
-    );
-    assert.equal(
-      isNavigationChildActive(VINTED_BOT_NAVIGATION[1], '/vinted-bot/favorites-old'),
-      false,
-    );
   });
 
   it('markiert den administrativen Nutzereintrag auf der Detailseite', () => {

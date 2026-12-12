@@ -179,11 +179,10 @@ Vertragsbindung und bietet die vorhandene Verwaltung an. Ein neuer paralleler
 Vertrag wird in diesem Fall serverseitig verhindert. Auch die umgekehrte
 Doppelbuchung eines Piloten bei vorhandenem kontoweitem Abo ist geschützt.
 
-Eine bereits laufende Pilot-Kündigung oder Erstattung hält eine gemeinsame
-Reservierung bis zum bestätigten Stripe-Ergebnis und gesicherten
-Datenbankabgleich. Bei einer verlorenen Antwort setzt der Abgleich denselben
-gespeicherten Auftrag fort. Eine bloß verstrichene Wartezeit gibt keine
-ungeklärte Operation für die Übernahme frei.
+Der Abgleich liest bei alten Kündigungsaufträgen den aktuellen Stripe-Stand
+und sendet keine erneute Kündigung. Eine ausstehende Erstattung für einen
+beendeten Vertrag behält bis zur Bestätigung ihre Reservierung und denselben
+Stripe-Schlüssel.
 
 ## Bereits vorgesehene Paketfunktionen
 
@@ -197,9 +196,9 @@ Paketwechsel.
 Entscheidend ist der berechtigte Eigentümer des jeweiligen Bereichs. Eine
 Administratorrolle in einem fremden Standardbereich überträgt den eigenen
 Pro-Tarif nicht dorthin. Ein berechtigter Pro-Miteigentümer kann den gemeinsam
-genutzten Bereich freischalten. Bisher gültige kostenlose Beta- und
-Legacyzugänge bleiben erhalten; ein bereits bestätigtes reguläres Abo öffnet
-nach seinem Ende keinen neuen kostenlosen Feedzugang.
+genutzten Bereich freischalten. Kostenlose Beta-Zugänge gelten bis zur
+ersten Abozahlung oder zum Ende der Testzeit. Ein abgelaufenes Abo schaltet
+keinen kostenlosen Zugang frei. Unabhängige Altzugänge bleiben erhalten.
 
 Pro und Ultra erlauben mehrere Bereiche. Neu über das Abo angelegte Bereiche
 bleiben an dessen bezahlten Zugang gebunden. Vor einem Downgrade auf Beta oder
@@ -235,9 +234,18 @@ reichen bei der vorherigen Compose-Fassung nicht aus.
 Vor der öffentlichen Freigabe müssen Schema/Migration, Edge-Funktion und
 Frontend gemeinsam ausgerollt und die vorgesehenen Preise konfiguriert sein.
 Das Vorhandensein einer Tarifkarte allein schaltet keinen unkonfigurierten
-Preis zum Verkauf frei. Die regulären Tarife werden beim Ende einer alten
-Beta-Freigabe nicht automatisch beendet. Ausdrückliche Sperren eines
-Arbeitsbereichs oder Nutzers behalten ihre Wirkung.
+Preis zum Verkauf frei. Ab der ersten bestätigten Zahlung bestimmt die bezahlte
+Periode den Zugriff. Das gilt auch für den Tarif Beta und ältere
+Arbeitsplatz-Abos. Die kostenlose Testzeit löst weder Kündigungen noch
+Erstattungen aus. Eine beim Kauf bestehende Beta-Freigabe bleibt im laufenden
+Abo für Tarifwechsel erhalten. Ausdrückliche Sperren bleiben wirksam.
+
+Bei einer bereits vorgemerkten Kündigung zuerst den Auslöser in den
+Stripe-Ereignissen prüfen. Frühere automatische Anfragen für Kontopakete
+verwendeten den Schlüssel `flipbase-account-end-<Abo-ID>-<Periodenende>`.
+Keine Kündigung allein wegen des Tarifnamens oder Enddatums zurücknehmen.
+Nach einer bestätigten Rücknahme übernimmt der Abgleich das neue Vertragsende
+oder entfernt die Vormerkung. Erst dann ist ein Wechsel wieder möglich.
 
 ## Einordnung des Vintz-Vergleichs
 

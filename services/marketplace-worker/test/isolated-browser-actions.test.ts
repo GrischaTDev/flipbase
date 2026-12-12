@@ -16,6 +16,60 @@ import {
 import { VintedInteractionRequiredError } from '../src/vinted-browser-reader.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
 
+test('isolated seller offers reach the browser only without unrelated buyer offer evidence', async () => {
+  const command = {
+    kind: 'seller_offer',
+    externalConversationId: '77',
+    itemId: '42',
+    buyerId: '73',
+    originalPriceCents: 10000,
+    priceCents: 9000,
+    currency: 'EUR',
+  };
+  let writes = 0;
+  const browser = {
+    version: () => 'fixture',
+    sendNegotiation: async () => {
+      writes++;
+      return { outcome: 'sent' as const, externalId: '98' };
+    },
+  };
+  const authorize = async () => undefined;
+  const failWrite = async () => {
+    throw new Error('unexpected write callback');
+  };
+  assert.deepEqual(
+    await executeBrowserAction(
+      browser,
+      { name: 'sendNegotiation', arguments: ['9', command, null, null] },
+      authorize,
+      failWrite,
+    ),
+    { outcome: 'sent', externalId: '98' },
+  );
+  const buyerOffer = {
+    offerId: '44',
+    transactionId: '66',
+    itemId: '42',
+    buyerId: '73',
+    sellerId: '9',
+    originalPriceCents: 10000,
+    offeredPriceCents: 8000,
+    currency: 'EUR',
+    status: 'pending',
+  };
+  await assert.rejects(
+    executeBrowserAction(
+      browser,
+      { name: 'sendNegotiation', arguments: ['9', command, buyerOffer, null] },
+      authorize,
+      failWrite,
+    ),
+    /Ungültiger Verhandlungsauftrag/,
+  );
+  assert.equal(writes, 1);
+});
+
 test('isolated sold source read forwards only a validated transaction identifier', async () => {
   const source = {
     externalAccountId: '123',

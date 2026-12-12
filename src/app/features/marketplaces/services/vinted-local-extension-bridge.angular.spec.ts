@@ -8,8 +8,9 @@ import {
 describe('Lokale Vinted-Erweiterungsbrücke', () => {
   it('nimmt die Erreichbarkeitsmeldung bei verlorenem Hintergrunddienst zurück', () => {
     const bridge = TestBed.inject(VintedLocalExtensionBridge);
-    accountStatus(null);
+    accountStatus(null, true);
     expect(bridge.installed()).toBe(true);
+    expect(bridge.sellerOffersAvailable()).toBe(true);
     window.dispatchEvent(
       new MessageEvent('message', {
         origin: location.origin,
@@ -19,6 +20,7 @@ describe('Lokale Vinted-Erweiterungsbrücke', () => {
     );
     expect(bridge.installed()).toBe(false);
     expect(bridge.localAccount()).toBeUndefined();
+    expect(bridge.sellerOffersAvailable()).toBe(false);
   });
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [VintedLocalExtensionBridge] });
@@ -43,7 +45,7 @@ describe('Lokale Vinted-Erweiterungsbrücke', () => {
       }),
     );
   }
-  function accountStatus(localAccount?: unknown): void {
+  function accountStatus(localAccount?: unknown, sellerOffers?: boolean): void {
     window.dispatchEvent(
       new MessageEvent('message', {
         origin: location.origin,
@@ -52,11 +54,25 @@ describe('Lokale Vinted-Erweiterungsbrücke', () => {
           type: 'FLIPBASE_EXTENSION_STATUS',
           installed: true,
           vintedLocal: true,
+          ...(sellerOffers === undefined ? {} : { vintedSellerOffers: sellerOffers }),
           ...(localAccount === undefined ? {} : { localAccount }),
         },
       }),
     );
   }
+  it('gibt Verkäuferangebote nur mit ausdrücklich gemeldeter aktueller Fähigkeit frei', () => {
+    const bridge = TestBed.inject(VintedLocalExtensionBridge);
+    accountStatus(null);
+    expect(bridge.sellerOffersAvailable()).toBe(false);
+    accountStatus(null, true);
+    expect(bridge.sellerOffersAvailable()).toBe(true);
+    accountStatus(null);
+    expect(bridge.sellerOffersAvailable()).toBe(false);
+    accountStatus(null, true);
+    bridge.checkInstallation();
+    vi.advanceTimersByTime(3_000);
+    expect(bridge.sellerOffersAvailable()).toBe(false);
+  });
   it('unterscheidet unbekannte und freie Browserprofile', () => {
     const bridge = TestBed.inject(VintedLocalExtensionBridge);
     expect(bridge.localAccount()).toBeUndefined();

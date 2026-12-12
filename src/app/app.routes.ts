@@ -1,7 +1,6 @@
-import { platformFeatureGuard } from './core/guards/platform-feature.guard';
 import { inject } from '@angular/core';
 import { workspaceShopGuard } from './core/guards/workspace-shop.guard';
-import { Router, Routes } from '@angular/router';
+import { Router, Routes, type Route } from '@angular/router';
 import { unsavedEntryGuard } from './shared/guards/unsaved-entry.guard';
 import { authGuard, guestGuard } from './core/guards/auth.guard';
 import { workspaceAccessGuard } from './core/guards/workspace-access.guard';
@@ -261,32 +260,33 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/research/research.component').then((m) => m.ResearchComponent),
       },
-      // Frueher "Deal-Monitor"; die alte Adresse leitet fuer Lesezeichen weiter.
-      { path: 'deal-monitor', redirectTo: 'vinted-bot', pathMatch: 'full' },
-      {
-        path: 'vinted-bot',
-        canActivate: [platformFeatureGuard('vinted_feed')],
-        canDeactivate: [unsavedEntryGuard],
-        loadComponent: () =>
-          import('./features/deal-monitor/deal-monitor.component').then(
-            (m) => m.DealMonitorComponent,
-          ),
-      },
-      { path: 'vinted-bot/filters', redirectTo: 'vinted-bot', pathMatch: 'full' },
+      // Frühere Tool-Adressen bleiben einschließlich Filtern und Fragmenten erreichbar.
+      ...['deal-monitor', 'vinted-bot', 'vinted-bot/filters'].map<Route>((path) => ({
+        path,
+        pathMatch: 'full',
+        redirectTo: ({ queryParams, fragment }) =>
+          inject(Router).createUrlTree(['/marketplaces/vinted/feed'], {
+            queryParams,
+            fragment: fragment ?? undefined,
+          }),
+      })),
       {
         path: 'vinted-bot/favorites',
-        canActivate: [platformFeatureGuard('vinted_feed')],
-        loadComponent: () =>
-          import('./features/deal-monitor/pages/deal-favorites/deal-favorites.component').then(
-            (m) => m.DealFavoritesComponent,
-          ),
+        pathMatch: 'full',
+        redirectTo: ({ queryParams, fragment }) =>
+          inject(Router).createUrlTree(['/marketplaces/vinted/feed/favorites'], {
+            queryParams,
+            fragment: fragment ?? undefined,
+          }),
       },
       {
         path: 'deal-calculator/ebay',
-        loadComponent: () =>
-          import('./features/ebay-fee-calculator/ebay-fee-calculator.component').then(
-            (m) => m.EbayFeeCalculatorComponent,
-          ),
+        pathMatch: 'full',
+        redirectTo: ({ queryParams, fragment }) =>
+          inject(Router).createUrlTree(['/marketplaces/ebay/fee-calculator'], {
+            queryParams,
+            fragment: fragment ?? undefined,
+          }),
       },
       {
         path: 'deal-calculator',

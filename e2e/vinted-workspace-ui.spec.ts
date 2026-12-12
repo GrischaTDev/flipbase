@@ -437,6 +437,8 @@ for (const width of [1440, 390, 320]) {
         'Verlauf',
         'Verhandlung',
         'Favoritennachrichten',
+        'Feed',
+        'Favoriten',
       ]);
       await expect(nav.getByRole('link', { name: 'Alle Marktplätze', exact: true })).toHaveCount(0);
       await expect(nav.locator('[data-sidebar-lower]')).toHaveCount(1);

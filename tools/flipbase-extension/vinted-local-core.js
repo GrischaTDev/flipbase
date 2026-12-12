@@ -1295,7 +1295,9 @@
           if (claim === null) return { empty: true };
           if (!root.FlipbaseVintedNegotiation?.validClaim(claim, binding, adapter.now()))
             throw new Error('Ungültiger Verhandlungsauftrag.');
-          const current = await adapter.readIdentity(installation.tabId);
+          const current = await adapter.readIdentity(installation.tabId, {
+            sellerOffers: claim.command.kind === 'seller_offer',
+          });
           if (current.identity.id !== binding.externalAccountId) throw identityChangedError();
           installation.tabId = current.tabId;
           const receipt = {

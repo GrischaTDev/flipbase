@@ -27,6 +27,9 @@ select is((public.cloud_beta_checkout_attempt('62100000-0000-4000-8000-000000000
 select ok(not public.cloud_beta_is_paid('62100000-0000-4000-8000-000000000011'),'Checkout allein gibt keine Cloud frei');
 update public.cloud_beta_subscriptions set paid_until=now()+interval '1 month',subscription_status='active'
  where workspace_id='62100000-0000-4000-8000-000000000011';
+update public.workspace_licenses set starts_at=now()-interval '61 days',ends_at=now()-interval '1 day'
+ where workspace_id='62100000-0000-4000-8000-000000000011';
+select ok(public.cloud_beta_is_paid('62100000-0000-4000-8000-000000000011'),'Ein bezahlter Pilot bleibt nach Ende der Testzeit aktiv');
 select ok(public.marketplace_sync_authorization_valid('62100000-0000-4000-8000-000000000011','62100000-0000-4000-8000-000000000001'),'Bezahlter Arbeitsplatz kann Cloud-Aufträge nutzen');
 select ok(not public.marketplace_sync_authorization_valid('62100000-0000-4000-8000-000000000012','62100000-0000-4000-8000-000000000001'),'Zweiter Arbeitsplatz desselben Inhabers bleibt getrennt');
 select ok(not public.marketplace_sync_authorization_valid('62100000-0000-4000-8000-000000000011','62100000-0000-4000-8000-000000000002'),'Mitglied erhält keine administrative Cloud-Berechtigung');

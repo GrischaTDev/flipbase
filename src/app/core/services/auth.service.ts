@@ -423,7 +423,7 @@ export class AuthService {
    * bewusst aussen vor: Sie gehoert zur Anmeldung und braucht eine
    * Bestaetigung ueber den Posteingang, nicht ein Formularfeld.
    */
-  async aktualisiereProfil(vollerName: string): Promise<ProfileUpdateResult> {
+  async aktualisiereProfil(vollerName: string, avatarPath?: string): Promise<ProfileUpdateResult> {
     const nutzer = this.currentUser();
     if (!nutzer) {
       return { error: new Error('Nicht angemeldet'), reportedBySyncStatus: false };
@@ -437,7 +437,11 @@ export class AuthService {
     try {
       const { data, error } = await this.supabase.client
         .from('profiles')
-        .update({ full_name: name, updated_at: new Date().toISOString() })
+        .update({
+          full_name: name,
+          updated_at: new Date().toISOString(),
+          ...(avatarPath === undefined ? {} : { avatar_url: avatarPath }),
+        })
         .eq('id', nutzer.id)
         .select()
         .single();
@@ -457,7 +461,7 @@ export class AuthService {
         };
       }
 
-      this.profile.set(data as UserProfile);
+      if (this.currentUser()?.id === nutzer.id) this.profile.set(data as UserProfile);
     } catch (e: unknown) {
       const reportedError = this.syncStatus?.melde('Speichern des Profils', e);
       return {

@@ -256,29 +256,35 @@
               <span class="sr-only">Gespräch wird geladen …</span>
             </div>
           } @else if (conversation(); as conversation) {
-            @if (conversationItemLink(); as itemLink) {
-              <a
-                data-conversation-item
-                [routerLink]="itemLink.route"
-                [queryParams]="itemLink.queryParams"
-                class="group flex shrink-0 items-center gap-3 border-b border-fb-line px-3 py-2 hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-primary"
-              >
-                <span class="sr-only">{{ itemLink.label }}. </span>
-                <ng-container [ngTemplateOutlet]="conversationItemDetails" />
-                <svg
-                  lucideChevronRight
-                  class="size-4 shrink-0 text-fb-text-secondary"
-                  aria-hidden="true"
-                ></svg>
-              </a>
-            } @else {
-              <div
-                data-conversation-item
-                class="flex shrink-0 items-center gap-3 border-b border-fb-line px-3 py-2"
-              >
-                <ng-container [ngTemplateOutlet]="conversationItemDetails" />
-              </div>
-            }
+            <div
+              data-conversation-item-row
+              class="flex shrink-0 items-center border-b border-fb-line"
+            >
+              @if (conversationItemLink(); as itemLink) {
+                <a
+                  data-conversation-item
+                  [routerLink]="itemLink.route"
+                  [queryParams]="itemLink.queryParams"
+                  class="group flex min-w-0 flex-1 items-center gap-3 px-3 py-2 hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-primary"
+                >
+                  <span class="sr-only">{{ itemLink.label }}. </span>
+                  <ng-container [ngTemplateOutlet]="conversationItemDetails" />
+                  <svg
+                    lucideChevronRight
+                    class="hidden size-4 shrink-0 text-fb-text-secondary sm:block"
+                    aria-hidden="true"
+                  ></svg>
+                </a>
+              } @else {
+                <div
+                  data-conversation-item
+                  class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2"
+                >
+                  <ng-container [ngTemplateOutlet]="conversationItemDetails" />
+                </div>
+              }
+              <app-vinted-conversation-offer [conversation]="conversation" />
+            </div>
             <ng-template #conversationItemDetails>
               <app-product-thumbnail
                 [src]="conversation.itemImageUrl ?? null"

@@ -86,6 +86,7 @@ export class VintedNegotiationComponent {
     accept: 'Annahme',
     decline: 'Ablehnung',
     counter: 'Gegenangebot',
+    send_offer: 'Angebot',
     message: 'Nachricht',
   };
   readonly discountOptions = [

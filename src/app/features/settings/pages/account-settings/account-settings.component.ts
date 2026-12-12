@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -14,8 +15,10 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { LucideKeyRound, LucideLogOut } from '@lucide/angular';
-import { AuthService } from '../../../../core/services/auth.service';
+import { LucideKeyRound, LucideLogOut, LucidePencil } from '@lucide/angular';
+import { AuthService, ProfileUpdateResult } from '../../../../core/services/auth.service';
+import { ProfileAvatarService } from '../../../../core/services/profile-avatar.service';
+import { validateProfileAvatar } from '../../../../core/utils/profile-avatar-validation';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -47,11 +50,23 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
 })
 export class AccountSettingsComponent {
   readonly auth = inject(AuthService);
+  readonly avatars = inject(ProfileAvatarService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
 
   readonly keyIcon = LucideKeyRound;
   readonly logoutIcon = LucideLogOut;
+  readonly editAvatarIcon = LucidePencil;
+  private selectedAvatar: File | null = null;
+  private selectedAvatarUserId: string | undefined;
+  private editingUserId = this.auth.currentUser()?.id;
+  private profileContextVersion = 0;
+  private avatarSelectionVersion = 0;
+  private readonly avatarPreviewUrl = signal<string | null>(null);
+  readonly avatarUrl = computed(() => this.avatarPreviewUrl() ?? this.avatars.avatarUrl());
+  readonly isPreparingAvatar = signal(false);
+  readonly avatarError = signal<string | null>(null);
 
   readonly profileForm = new FormGroup({
     fullName: new FormControl('', {
@@ -99,8 +114,26 @@ export class AccountSettingsComponent {
   });
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.avatarSelectionVersion++;
+      this.clearAvatarPreview();
+    });
     effect(() => {
-      const profileName = this.auth.profile()?.full_name?.trim() || this.auth.userName().trim();
+      const userId = this.auth.currentUser()?.id;
+      if (userId !== this.editingUserId) {
+        this.editingUserId = userId;
+        this.profileContextVersion++;
+        this.avatarSelectionVersion++;
+        this.selectedAvatar = null;
+        this.selectedAvatarUserId = undefined;
+        this.clearAvatarPreview();
+        this.avatarError.set(null);
+        this.isPreparingAvatar.set(false);
+        this.profileForm.reset({ fullName: '' });
+      }
+      const profile = this.auth.profile();
+      if (profile && profile.id !== userId) return;
+      const profileName = profile?.full_name?.trim() || this.auth.userName().trim();
       const control = this.profileForm.controls.fullName;
       if (profileName && control.pristine && control.value !== profileName) {
         control.setValue(profileName, { emitEvent: false });
@@ -108,18 +141,94 @@ export class AccountSettingsComponent {
     });
   }
 
+  async onAvatarSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.isSavingProfile()) return;
+    const userId = this.auth.currentUser()?.id;
+    if (!userId) return;
+    const version = ++this.avatarSelectionVersion;
+    this.isPreparingAvatar.set(true);
+    this.avatarError.set(null);
+    try {
+      await validateProfileAvatar(file);
+      if (
+        version !== this.avatarSelectionVersion ||
+        this.destroyRef.destroyed ||
+        this.auth.currentUser()?.id !== userId
+      )
+        return;
+      const url = URL.createObjectURL(file);
+      this.clearAvatarPreview();
+      this.selectedAvatar = file;
+      this.selectedAvatarUserId = userId;
+      this.avatarPreviewUrl.set(url);
+    } catch (cause: unknown) {
+      if (
+        version === this.avatarSelectionVersion &&
+        !this.destroyRef.destroyed &&
+        this.auth.currentUser()?.id === userId
+      ) {
+        this.avatarError.set(
+          cause instanceof Error ? cause.message : 'Das Profilbild konnte nicht gelesen werden.',
+        );
+      }
+    } finally {
+      if (version === this.avatarSelectionVersion) this.isPreparingAvatar.set(false);
+    }
+  }
+
+  private clearAvatarPreview(): void {
+    const url = this.avatarPreviewUrl();
+    this.avatarPreviewUrl.set(null);
+    if (url) URL.revokeObjectURL(url);
+  }
+
   async onSaveProfile(): Promise<void> {
-    if (this.profileForm.invalid || this.isSavingProfile()) return;
+    if (this.profileForm.invalid || this.isSavingProfile() || this.isPreparingAvatar()) return;
+    const userId = this.auth.currentUser()?.id;
+    if (this.selectedAvatar && this.selectedAvatarUserId !== userId) return;
+    const contextVersion = this.profileContextVersion;
     this.isSavingProfile.set(true);
-    const { error, reportedBySyncStatus } = await this.auth.aktualisiereProfil(
-      this.profileForm.getRawValue().fullName,
-    );
-    this.isSavingProfile.set(false);
+    let result: ProfileUpdateResult;
+    try {
+      const fullName = this.profileForm.getRawValue().fullName;
+      result = this.selectedAvatar
+        ? await this.avatars.saveProfile(fullName, this.selectedAvatar)
+        : await this.auth.aktualisiereProfil(fullName);
+    } catch (cause: unknown) {
+      if (
+        !this.destroyRef.destroyed &&
+        this.auth.currentUser()?.id === userId &&
+        contextVersion === this.profileContextVersion
+      ) {
+        this.toast.error(
+          'Profil konnte nicht gespeichert werden.',
+          cause instanceof Error ? cause.message : String(cause),
+        );
+      }
+      return;
+    } finally {
+      this.isSavingProfile.set(false);
+    }
+    if (
+      this.destroyRef.destroyed ||
+      this.auth.currentUser()?.id !== userId ||
+      contextVersion !== this.profileContextVersion
+    )
+      return;
+    const { error, reportedBySyncStatus } = result;
     if (error) {
       if (!reportedBySyncStatus)
         this.toast.error('Profil konnte nicht gespeichert werden.', error.message);
       return;
     }
+
+    this.selectedAvatar = null;
+    this.selectedAvatarUserId = undefined;
+    this.avatarError.set(null);
+    this.clearAvatarPreview();
 
     const confirmedName =
       this.auth.profile()?.full_name?.trim() || this.profileForm.controls.fullName.value.trim();

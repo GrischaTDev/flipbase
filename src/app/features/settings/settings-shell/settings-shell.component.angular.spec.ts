@@ -1,12 +1,19 @@
 import '@angular/compiler';
-import { Component, signal, ɵresolveComponentResources } from '@angular/core';
+import {
+  Component,
+  signal,
+  ɵresolveComponentResources,
+  ɵɵqueryAdvance,
+  ɵɵviewQuerySignal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes } from '@angular/router';
 import axe from 'axe-core';
 import { readFile } from 'node:fs/promises';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
 import { PlatformOperatorService } from '../../../core/services/platform-operator.service';
+import { PageLayoutService } from '../../../core/services/page-layout.service';
 import { SettingsShellComponent } from './settings-shell.component';
 
 class TestPageComponent {}
@@ -14,6 +21,8 @@ Component({ selector: 'app-test-page', template: '<p>Testseite</p>' })(TestPageC
 
 describe('SettingsShellComponent', () => {
   const operator = signal(false);
+  let shellMetadata: { viewQuery?: (flags: number, context: unknown) => void };
+  let originalViewQuery: typeof shellMetadata.viewQuery;
   beforeAll(async () => {
     await ɵresolveComponentResources((url) => {
       const resource = url.includes('custom-select.component')
@@ -21,6 +30,22 @@ describe('SettingsShellComponent', () => {
         : url;
       return readFile(new URL(resource, import.meta.url), 'utf8');
     });
+    shellMetadata = (
+      SettingsShellComponent as unknown as {
+        ɵcmp: typeof shellMetadata;
+      }
+    ).ɵcmp;
+    originalViewQuery = shellMetadata.viewQuery;
+    // Signal-Queries benötigen im JIT-Test denselben Bindungsschritt wie im Angular-Bau.
+    shellMetadata.viewQuery = (flags, context) => {
+      const component = context as { content: Parameters<typeof ɵɵviewQuerySignal>[0] };
+      if (flags & 1) ɵɵviewQuerySignal(component.content, ['settingsContent'], 5);
+      if (flags & 2) ɵɵqueryAdvance();
+    };
+  });
+
+  afterAll(() => {
+    shellMetadata.viewQuery = originalViewQuery;
   });
 
   beforeEach(async () => {
@@ -49,6 +74,7 @@ describe('SettingsShellComponent', () => {
         children: [
           { path: 'account', component: TestPageComponent },
           { path: 'data', component: TestPageComponent },
+          { path: 'data/print', component: TestPageComponent },
         ],
       },
     ];
@@ -125,6 +151,58 @@ describe('SettingsShellComponent', () => {
 
     expect(router.url).toBe('/settings/data');
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('Daten & Protokolle');
+  });
+
+  it('begrenzt Einstellungen auf den Viewport und gibt ihn beim Verlassen wieder frei', () => {
+    const layout = TestBed.inject(PageLayoutService);
+    const fixture = TestBed.createComponent(SettingsShellComponent);
+    fixture.detectChanges();
+
+    expect(layout.viewportLocked()).toBe(true);
+
+    fixture.destroy();
+
+    expect(layout.viewportLocked()).toBe(false);
+  });
+
+  it('setzt beim Bereichswechsel nur den Inhaltsbereich an den Anfang', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(SettingsShellComponent);
+    fixture.detectChanges();
+    await router.navigateByUrl('/settings/account');
+    fixture.detectChanges();
+    const content = fixture.nativeElement.querySelector('[data-settings-content]') as HTMLElement;
+    const navigation = fixture.nativeElement.querySelector('nav') as HTMLElement;
+    content.scrollTop = 320;
+    navigation.scrollTop = 220;
+
+    await fixture.componentInstance.onMobileSectionChange('data');
+    fixture.detectChanges();
+
+    expect(content.scrollTop).toBe(0);
+    expect(navigation.scrollTop).toBe(220);
+  });
+
+  it('laesst die Druckansicht ohne Hoehenbegrenzung und sperrt erst die normale Ansicht wieder', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/settings/data/print?from=2026-01-01');
+    const fixture = TestBed.createComponent(SettingsShellComponent);
+    fixture.detectChanges();
+    const layout = TestBed.inject(PageLayoutService);
+
+    expect(layout.viewportLocked()).toBe(false);
+    expect(fixture.componentInstance.printView()).toBe(true);
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-settings-content]')
+        .classList.contains('overflow-y-auto'),
+    ).toBe(false);
+
+    await router.navigateByUrl('/settings/data');
+    fixture.detectChanges();
+
+    expect(layout.viewportLocked()).toBe(true);
+    expect(fixture.componentInstance.printView()).toBe(false);
   });
 
   it('hat keine automatisch erkennbaren schwerwiegenden Barrieren', async () => {

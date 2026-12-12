@@ -1,0 +1,65 @@
+@if (visible()) {
+  <div class="mr-3 shrink-0">
+    <app-button
+      data-conversation-offer-open
+      variant="primary"
+      size="slim"
+      [icon]="offerIcon"
+      [disabled]="!canSend()"
+      (clicked)="openOffer()"
+      >Angebot senden</app-button
+    >
+    @if (extensionUpdateRequired()) {
+      <p class="mt-1 max-w-44 text-xs text-fb-text-secondary">Erweiterung aktualisieren.</p>
+    }
+  </div>
+} @else if (loadError(); as message) {
+  <div class="min-w-0 px-3 py-2 text-[13px] text-fb-text-secondary">
+    <p role="alert">{{ message }}</p>
+    <app-button size="slim" [loading]="loading()" (clicked)="refresh()"
+      >Erneut versuchen</app-button
+    >
+  </div>
+}
+@if (dialogOpen()) {
+  <app-modal-shell title="Angebot senden" size="sm" (closed)="closeOffer()">
+    <form
+      id="conversation-offer-form"
+      class="space-y-5"
+      [formGroup]="offerForm"
+      (ngSubmit)="sendOffer()"
+    >
+      @if (dialogTarget(); as target) {
+        <dl>
+          <dt class="text-[13px] text-fb-text-secondary">Artikelpreis</dt>
+          <dd class="mt-1 text-base font-medium tabular-nums text-fb-text-primary">
+            {{ formatPrice(target.originalPriceCents) }}
+          </dd>
+        </dl>
+      }
+      <app-number-input
+        id="conversation-offer-price"
+        label="Dein Angebot"
+        formControlName="price"
+        [error]="priceError()"
+        (valueChange)="clearPriceError()"
+        [step]="0.01"
+        unit="€"
+      />
+      @if (error(); as message) {
+        <p role="alert" class="text-[13px]">{{ message }}</p>
+      }
+    </form>
+    <div modal-footer class="flex gap-2">
+      <app-button [disabled]="busy()" (clicked)="closeOffer()">Abbrechen</app-button>
+      <app-button
+        type="submit"
+        formId="conversation-offer-form"
+        variant="primary"
+        [disabled]="!canSend()"
+        [loading]="busy()"
+        >Senden</app-button
+      >
+    </div>
+  </app-modal-shell>
+}

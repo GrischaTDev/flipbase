@@ -95,7 +95,11 @@ select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','25
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'winter','rewrite','test',120,0),'reserved','Bezahltes Kontingent ist unabhängig von persönlichen Beta-Credits');
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',130,0),'reserved','Weitere 130 Credits sind kontoweit nutzbar');
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',1,0),'credit_limit','Zuletzt bezahlter Monat ist ausgeschöpft');
-update public.cloud_beta_subscriptions set reconciled_at=now() where account_id=:'payer';
+update public.cloud_beta_subscriptions set paid_until=now()-interval '1 minute',reconciled_at=now()-interval '2 minutes' where account_id=:'payer';
+select public.cloud_beta_release_expired();
+select is((select count(*) from public.marketplace_cloud_setups where requested_by=:'payer' and state='cleanup_pending'),0::bigint,
+  'Vor dem Stripe-Abgleich zur Verlängerung wird kein Platz freigegeben');
+update public.cloud_beta_subscriptions set paid_until=now()+interval '29 days',reconciled_at=now() where account_id=:'payer';
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'planUsed','250','Wiederholte Bestätigung derselben Periode erzeugt kein neues Guthaben');
 select is(public.reserve_listing_ai_credits(gen_random_uuid(),:'payer',:'summer','rewrite','test',4,4),'credit_limit','Ein bezahltes Abo erhält kein zusätzliches persönliches Testbudget');
 update public.cloud_beta_subscriptions set paid_from=now(),paid_until=now()+interval '1 month' where account_id=:'payer';

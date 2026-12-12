@@ -1,6 +1,6 @@
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
-import { runPilotOperation, type Booking, type PilotOperation } from './stripe-subscription.ts';
+import { checkout, reconcile, type Booking } from './stripe-subscription.ts';
 
 function equal(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected))
@@ -24,45 +24,40 @@ function fixture() {
   };
   const sub = {
     id: 'sub_pilot',
+    start_date: 1796083200,
     status: 'active',
     canceled_at: null as number | null,
     cancel_at: null,
     cancel_at_period_end: false,
-    items: { data: [{ current_period_end: 1798761600 }] },
-  };
-  let adoptBeforeClaim = false;
-  let attemptAdoptionDuringMutation = false;
-  let loseResponse = false;
-  let adoptionSucceeded = false;
-  const keys: string[] = [];
-  const requests: unknown[] = [];
-  const adopt = () => {
-    if (row.pilot_operation_id) return false;
-    row.account_id = 'account';
-    adoptionSucceeded = true;
-    return true;
+    customer: row.customer_id,
+    metadata: { workspace_id: row.workspace_id, attempt: row.checkout_attempt },
+    items: {
+      data: [{ id: 'item', price: { id: 'price' }, quantity: 1, current_period_end: 1798761600 }],
+    },
+    latest_invoice: {
+      id: 'invoice',
+      status: 'paid',
+      currency: 'eur',
+      amount_paid: 999,
+      lines: {
+        data: [
+          {
+            pricing: { price_details: { price: 'price' } },
+            quantity: 1,
+            parent: { subscription_item_details: { subscription_item: 'item' } },
+            period: { start: 1796083200, end: 1798761600 },
+          },
+        ],
+      },
+    },
   };
   const db = {
     rpc: async (name: string, args: Record<string, unknown>) => {
-      if (name === 'account_subscription_pilot_mutation_claim') {
-        if (adoptBeforeClaim) adopt();
-        if (
-          row.account_id ||
-          (row.pilot_operation_id && row.pilot_operation_id !== args.p_operation_id)
-        )
-          return { data: false };
-        if (row.pilot_operation_details) equal(args.p_details, row.pilot_operation_details);
-        row.pilot_operation_id = String(args.p_operation_id);
-        row.pilot_operation_details = structuredClone(args.p_details) as PilotOperation;
-        return { data: true };
-      }
-      if (name === 'account_subscription_pilot_mutation_release') {
-        equal(args.p_operation_id, row.pilot_operation_id);
-        row.pilot_operation_id = null;
-        row.pilot_operation_details = null;
-        return {};
-      }
-      throw new Error(`Unerwarteter RPC ${name}`);
+      equal(name, 'account_subscription_pilot_mutation_release');
+      equal(args.p_operation_id, row.pilot_operation_id);
+      row.pilot_operation_id = null;
+      row.pilot_operation_details = null;
+      return {};
     },
     from: () => {
       let updates: Partial<Booking> | null = null;
@@ -82,110 +77,119 @@ function fixture() {
       return query;
     },
   } as unknown as SupabaseClient;
-  const mutate = async (
-    id: string,
-    params: unknown,
-    options: Stripe.RequestOptions,
-    cancel: boolean,
-  ) => {
-    equal(id, row.subscription_id);
-    equal(Boolean(row.pilot_operation_id), true);
-    if (attemptAdoptionDuringMutation) equal(adopt(), false);
-    keys.push(options.idempotencyKey!);
-    requests.push(params);
-    if (cancel) {
-      sub.status = 'canceled';
-      sub.canceled_at = 1797000000;
-    } else sub.cancel_at_period_end = true;
-    if (loseResponse) {
-      loseResponse = false;
-      throw new Error('Stripe-Antwort verloren');
-    }
-    return structuredClone(sub);
-  };
+  const refunds: string[] = [];
   const stripe = {
-    subscriptions: {
-      cancel: (id: string, params: unknown, options: Stripe.RequestOptions) =>
-        mutate(id, params, options, true),
-      update: (id: string, params: unknown, options: Stripe.RequestOptions) =>
-        mutate(id, params, options, false),
+    prices: {
+      retrieve: async () => ({
+        active: true,
+        currency: 'eur',
+        unit_amount: 999,
+        recurring: { interval: 'month', interval_count: 1 },
+        tax_behavior: 'inclusive',
+      }),
+    },
+    checkout: {
+      sessions: {
+        list: async () => ({ data: [] }),
+        create: async () => ({ id: 'new_session', url: 'https://checkout.stripe.test/session' }),
+      },
+    },
+    subscriptions: { retrieve: async () => structuredClone(sub) },
+    invoices: { retrieve: async () => sub.latest_invoice },
+    invoicePayments: { list: async () => ({ data: [{ payment: { payment_intent: 'payment' } }] }) },
+    refunds: {
+      list: async () => ({ data: [] }),
+      create: async (_params: unknown, options: Stripe.RequestOptions) => {
+        refunds.push(options.idempotencyKey!);
+        if (refunds.length === 1) throw new Error('Stripe-Antwort verloren');
+      },
     },
   } as unknown as Stripe;
   return {
     row,
     sub,
-    keys,
-    requests,
-    adoptBeforeClaim: () => {
-      adoptBeforeClaim = true;
-    },
-    adoptDuringMutation: () => {
-      attemptAdoptionDuringMutation = true;
-    },
-    loseResponse: () => {
-      loseResponse = true;
-    },
-    wasAdopted: () => adoptionSucceeded,
-    run: (operation: PilotOperation, snapshot = structuredClone(row)) =>
-      runPilotOperation(
-        stripe,
-        db,
-        snapshot,
-        structuredClone(sub) as unknown as Stripe.Subscription,
-        row.paid_until,
-        operation,
-      ),
+    refunds,
+    rebook: () => checkout(stripe, db, structuredClone(row), 'https://app.example.test', 'price'),
+    run: (snapshot = structuredClone(row)) => reconcile(stripe, db, snapshot, sub.id, 'price'),
   };
 }
 
+Deno.test('Bezahlter Pilot bleibt ohne Abfrage der Testlaufzeit aktiv', async () => {
+  const f = fixture();
+  f.row.paid_until = null;
+  await f.run();
+  equal(f.row.subscription_status, 'active');
+  equal(f.row.paid_until, '2027-01-01T00:00:00.000Z');
+  equal(f.row.first_paid_at, '2026-12-01T00:00:00.000Z');
+  equal(f.refunds.length, 0);
+});
+
+Deno.test('Eine neue Pilotkasse erhält die Zahlungshistorie des alten Vertrags', async () => {
+  const f = fixture();
+  f.row.subscription_status = 'canceled';
+  f.sub.status = 'canceled';
+  await f.rebook();
+  equal(f.row.first_paid_at, '2026-12-01T00:00:00.000Z');
+  equal(f.row.paid_until, null);
+  equal(f.row.subscription_id, null);
+});
+
 Deno.test(
-  'Übernahme zwischen altem Pilot-Snapshot und Mutation verhindert den Stripe-Cancel',
+  'Ein übernommener Pilot wird durch einen veralteten Abgleich nicht verändert',
   async () => {
     const f = fixture();
-    const stale = structuredClone(f.row);
-    f.adoptBeforeClaim();
-    await f.run({ kind: 'cancel', subscriptionId: 'sub_pilot' }, stale);
-    equal(f.wasAdopted(), true);
-    equal(f.keys.length, 0);
-    equal(f.sub.status, 'active');
+    const previous = structuredClone(f.row);
+    f.row.account_id = 'account';
+    await f.run(previous);
+    equal(f.row.revision, 1);
   },
 );
 
 Deno.test(
-  'Ein laufender Pilot-Cancel sperrt die konkurrierende Übernahme bis zum Ergebnis',
+  'Offene automatische Pilotkündigungen werden nur mit dem Stripe-Stand abgeglichen',
   async () => {
-    const f = fixture();
-    f.adoptDuringMutation();
-    await f.run({ kind: 'cancel', subscriptionId: 'sub_pilot' });
-    equal(f.wasAdopted(), false);
-    equal(f.row.subscription_status, 'canceled');
-    equal(f.row.pilot_operation_id, null);
-    equal(f.keys.length, 1);
-  },
-);
-
-Deno.test(
-  'Verlorene Pilotantwort hält die Reservierung und wiederholt den gespeicherten Auftrag mit gleichem Schlüssel',
-  async () => {
-    const f = fixture();
-    const operation: PilotOperation = { kind: 'cancel_at_period_end', subscriptionId: 'sub_pilot' };
-    f.loseResponse();
-    let failed = false;
-    try {
-      await f.run(operation);
-    } catch {
-      failed = true;
+    for (const kind of ['cancel', 'cancel_at_period_end'] as const) {
+      for (const scheduled of [false, true]) {
+        const f = fixture();
+        f.row.pilot_operation_id = 'old';
+        f.row.pilot_operation_details = { kind, subscriptionId: f.sub.id };
+        f.sub.cancel_at_period_end = scheduled;
+        await f.run();
+        equal(f.row.subscription_status, 'active');
+        equal(f.row.pilot_operation_id, null);
+        equal(f.row.pilot_operation_details, null);
+        equal(f.row.cancels_at, scheduled ? f.row.paid_until : null);
+        equal(f.refunds.length, 0);
+      }
     }
-    equal(failed, true);
-    equal(Boolean(f.row.pilot_operation_id), true);
-    equal(f.row.pilot_operation_details, operation);
-    f.adoptDuringMutation();
-    await f.run(f.row.pilot_operation_details!);
-    equal(f.wasAdopted(), false);
-    equal(f.keys.length, 2);
-    equal(f.keys[0], f.keys[1]);
-    equal(f.requests[0], f.requests[1]);
+  },
+);
+
+Deno.test(
+  'Eine ausstehende Erstattung für einen beendeten Pilotvertrag bleibt bis zur Bestätigung reserviert',
+  async () => {
+    const f = fixture();
+    f.sub.status = 'canceled';
+    f.sub.canceled_at = 1797000000;
+    f.row.pilot_operation_id = 'old';
+    f.row.pilot_operation_details = {
+      kind: 'cancel',
+      subscriptionId: f.sub.id,
+      refund: {
+        invoiceId: 'invoice',
+        period: f.sub.latest_invoice.lines.data[0].period,
+        cutoff: null,
+      },
+    };
+    const message = await f.run().then(
+      () => '',
+      (error: Error) => error.message,
+    );
+    equal(message, 'Stripe-Antwort verloren');
+    equal(f.row.pilot_operation_id, 'old');
+    await f.run();
+    equal(f.refunds, ['cloud-beta-refund-invoice', 'cloud-beta-refund-invoice']);
     equal(f.row.pilot_operation_id, null);
-    equal(f.row.pilot_operation_details, null);
+    equal(f.row.subscription_status, 'canceled');
   },
 );

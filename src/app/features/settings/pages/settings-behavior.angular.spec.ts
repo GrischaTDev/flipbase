@@ -20,6 +20,7 @@ import { CarrierConfig } from '../../../core/models/fulfillment.models';
 import { PaymentGatewayConfig } from '../../../core/models/store.models';
 import { WebhookConfig } from '../../../core/models/webhook.models';
 import { AuthService } from '../../../core/services/auth.service';
+import { ProfileAvatarService } from '../../../core/services/profile-avatar.service';
 import {
   NotificationSoundKind,
   NotificationSoundPreviewResult,
@@ -733,7 +734,7 @@ async function renderAccount(
   });
   const auth = {
     profile,
-    currentUser: signal({ email: 'ada@flipbase.de' }),
+    currentUser: signal({ id: 'user-1', email: 'ada@flipbase.de' }),
     userName: () => profile()?.full_name || 'Ada Lovelace',
     aktualisiereProfil: vi.fn(async () =>
       Promise.resolve(
@@ -753,6 +754,7 @@ async function renderAccount(
     providers: [
       ToastService,
       { provide: AuthService, useValue: auth },
+      { provide: ProfileAvatarService, useValue: { avatarUrl: signal(null) } },
       { provide: ConfirmDialogService, useValue: dialog },
     ],
   }).compileComponents();

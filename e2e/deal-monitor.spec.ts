@@ -575,7 +575,7 @@ for (const theme of ['light', 'dark'] as const) {
           await page.addInitScript((color) => localStorage.setItem('flipbase_theme', color), theme);
           const mock = await fixture(page, new Map(), undefined, 8, false);
           await page.goto('/deal-monitor');
-          await expect(page).toHaveURL(/\/vinted-bot$/);
+          await expect(page).toHaveURL(/\/marketplaces\/vinted\/feed$/);
           await expect(page.getByRole('heading', { name: 'Noch keine Feeds' })).toBeVisible();
           expect(mock.calls.filter(({ name }) => name === 'sniper_feed_search')).toHaveLength(0);
 

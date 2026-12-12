@@ -68,6 +68,7 @@ import { VintedOfferActionsComponent } from '../vinted-offer-actions/vinted-offe
 import { VintedActionOverviewStore } from '../../services/vinted-action-overview.store';
 import { VintedChatPendingBubbleComponent } from '../vinted-chat-pending-bubble/vinted-chat-pending-bubble.component';
 import { VintedFavoriteDraftChatComponent } from '../vinted-favorite-draft-chat/vinted-favorite-draft-chat.component';
+import { VintedConversationOfferComponent } from '../vinted-conversation-offer/vinted-conversation-offer.component';
 import type { FavoriteChatDraftScope } from '../../models/vinted-favorite-chat-draft';
 import { VintedNegotiationActionStore } from '../../services/vinted-negotiation-action.store';
 import {
@@ -169,6 +170,7 @@ interface ConversationItemLookup {
     VintedOfferActionsComponent,
     VintedChatPendingBubbleComponent,
     VintedFavoriteDraftChatComponent,
+    VintedConversationOfferComponent,
     VintedShippingLabelActionsComponent,
     NoticeBannerComponent,
   ],

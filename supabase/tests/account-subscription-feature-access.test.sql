@@ -91,10 +91,10 @@ update public.workspace_members set role = 'admin' where workspace_id = :'standa
 
 update public.cloud_beta_subscriptions set subscription_status = 'canceled',paid_until = now()-interval '1 second'
   where account_id = :'standard';
-select is(public.sniper_user_workspace_access_status(:'standard_workspace',:'standard'),'plan_required',
+select is(public.sniper_user_workspace_access_status(:'standard_workspace',:'standard'),'workspace_denied',
   'Nach Standard-Aboende wird trotz weiterlaufender Beta-Lizenz kein kostenloser Feed freigeschaltet');
 select public.account_subscription_checkout_claim(:'standard','pro',0);
-select is(public.sniper_user_workspace_access_status(:'standard_workspace',:'standard'),'plan_required',
+select is(public.sniper_user_workspace_access_status(:'standard_workspace',:'standard'),'workspace_denied',
   'Ein noch unbezahlter Wiederbuchungsversuch setzt den historischen Standard-Anspruch nicht zurück');
 select pg_temp.pay(:'standard','pro','in_feed_reactivated_pro');
 select is(public.sniper_user_workspace_access_status(:'standard_workspace',:'standard'),'allowed',
@@ -115,15 +115,15 @@ select is(public.sniper_user_workspace_access_status(:'standard_workspace',:'sta
   'Ein ausdrücklich gültiges bezahltes Beta-Abo berechtigt auch nach einem regulären Tarif');
 update public.cloud_beta_subscriptions set subscription_status = 'canceled',paid_until = now()-interval '1 second'
   where account_id = :'standard';
-select is(public.sniper_user_workspace_access_status(:'standard_workspace',:'standard'),'plan_required',
+select is(public.sniper_user_workspace_access_status(:'standard_workspace',:'standard'),'workspace_denied',
   'Nach dem späteren Beta-Aboende verhindert die bestätigte reguläre Historie den kostenlosen Rückfall');
 
 select pg_temp.pay(:'beta','beta','in_feed_beta');
 update public.cloud_beta_subscriptions set subscription_status = 'canceled',paid_until = now()-interval '1 second'
   where account_id = :'beta';
 select public.account_subscription_checkout_claim(:'beta','pro',0);
-select is(public.sniper_user_workspace_access_status(:'beta_workspace',:'beta'),'allowed',
-  'Ein unbezahlter erster Pro-Checkout deutet die frühere Beta-Zahlung nicht als reguläres Abo um');
+select is(public.sniper_user_workspace_access_status(:'beta_workspace',:'beta'),'workspace_denied',
+  'Nach Ende des bezahlten Beta-Abos schaltet ein unbezahlter Pro-Checkout keine Gratiszeit frei');
 
 select * from finish();
 rollback;

@@ -525,6 +525,19 @@ export async function mockMarketplace(
       });
     if (name === 'marketplace_read_message_permission')
       json = { executionMode: 'cloud', allowed: false, authorizationVersion: 0 };
+    if (name === 'marketplace_read_conversation_offer')
+      json = {
+        ok: true,
+        workspaceId,
+        connectionId: body['p_connection_id'],
+        conversationId: body['p_conversation_id'],
+        available: false,
+        canSend: false,
+        pending: false,
+        itemId: null,
+        originalPriceCents: null,
+        currency: null,
+      };
     if (name === 'marketplace_read_local_extension') json = { binding: null };
     if (name === 'marketplace_account_actions_read') json = { actions: [] };
     if (name === 'user') json = user;
@@ -583,6 +596,13 @@ export async function mockMarketplace(
       json = marketplaceVisibility.get(key);
     }
     if (name === 'marketplace_can_manage') json = true;
+    // Postfach-Zahl der Seitenleiste; Tests mit eigenen Gesprächen überschreiben diese Antwort.
+    if (
+      name === 'marketplace_read_vinted_list' &&
+      body['p_kind'] === 'conversation' &&
+      body['p_filter'] === 'unread'
+    )
+      json = { items: [], total: 0, nextCursor: null, filterCounts: { unread: 0 } };
     if (name === 'marketplace_read_listing_metric_changes')
       json = {
         workspaceId,

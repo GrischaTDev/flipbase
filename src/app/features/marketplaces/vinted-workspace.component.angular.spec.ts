@@ -418,6 +418,9 @@ beforeEach(() => {
             version: 0,
           })),
           setSettings: vi.fn(),
+          read: vi.fn(async (workspaceId: string) => ({ workspaceId, items: [], unreadCount: 0 })),
+          listen: vi.fn(() => () => undefined),
+          authenticate: vi.fn(),
         },
       },
       {

@@ -33,6 +33,8 @@ import { VintedOfferActionsComponent } from '../vinted-offer-actions/vinted-offe
 import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.store';
 import { VintedShippingLabelActionsComponent } from '../vinted-shipping-label-actions/vinted-shipping-label-actions.component';
 import { VintedNegotiationApiService } from '../../services/vinted-negotiation-api.service';
+import { VintedConversationOfferApiService } from '../../services/vinted-conversation-offer-api.service';
+import type { ConversationOfferScope } from '../../models/vinted-conversation-offer';
 import { VintedNegotiationActionStore } from '../../services/vinted-negotiation-action.store';
 import { VintedChatPendingBubbleComponent } from '../vinted-chat-pending-bubble/vinted-chat-pending-bubble.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
@@ -130,6 +132,7 @@ let local: {
   error: ReturnType<typeof signal<string | null>>;
   busy: ReturnType<typeof signal<boolean>>;
   messagesAllowed: ReturnType<typeof signal<boolean>>;
+  sellerOffersAvailable: ReturnType<typeof signal<boolean>>;
   inboxImported: ReturnType<typeof signal<null>>;
   hasValidBinding: ReturnType<typeof vi.fn<() => boolean>>;
   approveInbox: ReturnType<typeof vi.fn>;
@@ -209,6 +212,7 @@ beforeEach(() => {
     error: signal<string | null>(null),
     busy: signal(false),
     messagesAllowed: signal(false),
+    sellerOffersAvailable: signal(false),
     inboxImported: signal(null),
     hasValidBinding: vi.fn().mockReturnValue(true),
     approveInbox: vi.fn().mockResolvedValue(undefined),
@@ -258,6 +262,21 @@ beforeEach(() => {
       { provide: VintedLocalExtensionStore, useValue: local },
       { provide: VintedMessagingStore, useValue: messaging },
       { provide: VintedNegotiationApiService, useValue: { enqueue: vi.fn(), read: vi.fn() } },
+      {
+        provide: VintedConversationOfferApiService,
+        useValue: {
+          read: vi.fn().mockImplementation(async (scope: ConversationOfferScope) => ({
+            ...scope,
+            available: false,
+            canSend: false,
+            pending: false,
+            itemId: null,
+            originalPriceCents: null,
+            currency: null,
+          })),
+          enqueue: vi.fn(),
+        },
+      },
       { provide: ConfirmDialogService, useValue: dialog },
       {
         provide: ActivatedRoute,
@@ -312,6 +331,42 @@ function button(fixture: ComponentFixture<VintedMessagesComponent>, text: string
   return result;
 }
 describe('Freigabe aktueller Käuferangebote', () => {
+  it('zeigt Angebot senden im Artikelstreifen eines bestehenden Chats mit reiner Favoritennachricht', async () => {
+    api.readPage.mockImplementation(async (scope: AccountScope) =>
+      messages(scope, [
+        {
+          id: 'favorite-message',
+          direction: 'outbound',
+          messageType: 'text',
+          text: 'Danke für Deinen Favoriten!',
+          isAutomated: true,
+        },
+      ]),
+    );
+    vi.spyOn(TestBed.inject(VintedConversationOfferApiService), 'read').mockImplementation(
+      async (scope) => ({
+        ...scope,
+        available: true,
+        canSend: true,
+        pending: false,
+        itemId: '123',
+        originalPriceCents: 5000,
+        currency: 'EUR',
+      }),
+    );
+    messaging.cloudSendAllowed.set(true);
+    const fixture = await render();
+    const entry = store.snapshot()?.conversations.items[0];
+    if (!entry) throw new Error('Testgespräch fehlt');
+    await fixture.componentInstance.openConversation(entry);
+    await settle(fixture);
+    const offerButton = fixture.nativeElement.querySelector('[data-conversation-offer-open]');
+    expect(offerButton?.textContent).toContain('Angebot senden');
+    expect(offerButton?.closest('[data-conversation-item-row]')).not.toBeNull();
+    expect(offerButton?.closest('a')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-offer-actions]')).toBeNull();
+  });
+
   function offerComponent() {
     const scope = { workspaceId: accounts[0].workspaceId, connectionId: accounts[0].connectionId };
     const account = {
