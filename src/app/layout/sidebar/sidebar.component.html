@@ -282,6 +282,10 @@
         <div data-sidebar-divider class="mt-1.5 border-t border-fb-border-subtle pt-1.5 pb-2">
           <ng-container
             [ngTemplateOutlet]="navigationItem"
+            [ngTemplateOutletContext]="{ $implicit: communityItem, indented: false }"
+          />
+          <ng-container
+            [ngTemplateOutlet]="navigationItem"
             [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
           />
           <ng-container

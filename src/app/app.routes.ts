@@ -34,6 +34,14 @@ export const routes: Routes = [
         (module) => module.PushEntryComponent,
       ),
   },
+  { path: 'support', pathMatch: 'full', redirectTo: 'support/tickets' },
+  {
+    path: 'support/:area',
+    canActivate: [authGuard],
+    data: { accountOnly: true },
+    loadComponent: () =>
+      import('./features/community/community.component').then((m) => m.CommunityComponent),
+  },
   {
     path: 'beta-ended',
     canActivate: [authGuard],
@@ -182,6 +190,12 @@ export const routes: Routes = [
     canActivate: [authGuard, workspaceAccessGuard, workspaceSetupGuard],
     canActivateChild: [workspaceAccessGuard],
     children: [
+      { path: 'community', pathMatch: 'full', redirectTo: 'community/home' },
+      {
+        path: 'community/:area',
+        loadComponent: () =>
+          import('./features/community/community.component').then((m) => m.CommunityComponent),
+      },
       {
         path: 'dashboard',
         loadComponent: () =>

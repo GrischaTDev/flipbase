@@ -1352,6 +1352,349 @@ export type Database = {
         }
         Relationships: []
       }
+      community_chat_actions: {
+        Row: {
+          case_id: number
+          created_at: string
+          ends_at: string | null
+          id: number
+          kind: string
+          operator_id: string | null
+          reason: string
+          revoked_at: string | null
+        }
+        Insert: {
+          case_id: number
+          created_at?: string
+          ends_at?: string | null
+          id?: never
+          kind: string
+          operator_id?: string | null
+          reason: string
+          revoked_at?: string | null
+        }
+        Update: {
+          case_id?: number
+          created_at?: string
+          ends_at?: string | null
+          id?: never
+          kind?: string
+          operator_id?: string | null
+          reason?: string
+          revoked_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_chat_actions_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "community_chat_cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_chat_cases: {
+        Row: {
+          author_id: string
+          created_at: string
+          decided_at: string | null
+          decision: string | null
+          id: number
+          is_direct: boolean
+          message_id: number
+          original_body: string | null
+          sent_at: string
+        }
+        Insert: {
+          author_id: string
+          created_at?: string
+          decided_at?: string | null
+          decision?: string | null
+          id?: never
+          is_direct: boolean
+          message_id: number
+          original_body?: string | null
+          sent_at: string
+        }
+        Update: {
+          author_id?: string
+          created_at?: string
+          decided_at?: string | null
+          decision?: string | null
+          id?: never
+          is_direct?: boolean
+          message_id?: number
+          original_body?: string | null
+          sent_at?: string
+        }
+        Relationships: []
+      }
+      community_chat_mentions: {
+        Row: {
+          id: number
+          message_id: number
+          user_id: string
+        }
+        Insert: {
+          id?: never
+          message_id: number
+          user_id: string
+        }
+        Update: {
+          id?: never
+          message_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_chat_mentions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "community_chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_chat_messages: {
+        Row: {
+          author_id: string
+          body: string
+          client_id: string
+          created_at: string
+          hidden_at: string | null
+          id: number
+          reply_id: number | null
+        }
+        Insert: {
+          author_id: string
+          body: string
+          client_id: string
+          created_at?: string
+          hidden_at?: string | null
+          id?: never
+          reply_id?: number | null
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          client_id?: string
+          created_at?: string
+          hidden_at?: string | null
+          id?: never
+          reply_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_chat_messages_reply_id_fkey"
+            columns: ["reply_id"]
+            isOneToOne: false
+            referencedRelation: "community_chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_chat_reports: {
+        Row: {
+          body: string
+          case_id: number
+          created_at: string
+          id: number
+          reason: string
+          reporter_id: string | null
+        }
+        Insert: {
+          body: string
+          case_id: number
+          created_at?: string
+          id?: never
+          reason: string
+          reporter_id?: string | null
+        }
+        Update: {
+          body?: string
+          case_id?: number
+          created_at?: string
+          id?: never
+          reason?: string
+          reporter_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_chat_reports_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "community_chat_cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_cleanup_runs: {
+        Row: {
+          id: number
+          run_day: string
+          started_at: string
+        }
+        Insert: {
+          id?: never
+          run_day: string
+          started_at?: string
+        }
+        Update: {
+          id?: never
+          run_day?: string
+          started_at?: string
+        }
+        Relationships: []
+      }
+      community_direct_chats: {
+        Row: {
+          first_blocked: boolean
+          first_id: string
+          first_read: number
+          id: number
+          requester_id: string | null
+          second_blocked: boolean
+          second_id: string
+          second_read: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          first_blocked?: boolean
+          first_id: string
+          first_read?: number
+          id?: never
+          requester_id?: string | null
+          second_blocked?: boolean
+          second_id: string
+          second_read?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          first_blocked?: boolean
+          first_id?: string
+          first_read?: number
+          id?: never
+          requester_id?: string | null
+          second_blocked?: boolean
+          second_id?: string
+          second_read?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      community_direct_messages: {
+        Row: {
+          author_id: string
+          body: string
+          chat_id: number
+          client_id: string
+          created_at: string
+          id: number
+        }
+        Insert: {
+          author_id: string
+          body: string
+          chat_id: number
+          client_id: string
+          created_at?: string
+          id?: never
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          chat_id?: number
+          client_id?: string
+          created_at?: string
+          id?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_direct_messages_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "community_direct_chats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_limits: {
+        Row: {
+          actions: number
+          id: number
+          scope: string
+          started_at: string
+          user_id: string
+        }
+        Insert: {
+          actions?: number
+          id?: never
+          scope: string
+          started_at?: string
+          user_id: string
+        }
+        Update: {
+          actions?: number
+          id?: never
+          scope?: string
+          started_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      community_notifications: {
+        Row: {
+          created_at: string
+          entity: string
+          hidden: boolean
+          id: number
+          kind: string
+          read_at: string | null
+          recipient_id: string
+          target: string
+        }
+        Insert: {
+          created_at?: string
+          entity: string
+          hidden?: boolean
+          id?: never
+          kind: string
+          read_at?: string | null
+          recipient_id: string
+          target: string
+        }
+        Update: {
+          created_at?: string
+          entity?: string
+          hidden?: boolean
+          id?: never
+          kind?: string
+          read_at?: string | null
+          recipient_id?: string
+          target?: string
+        }
+        Relationships: []
+      }
+      community_profiles: {
+        Row: {
+          display_name: string
+          handle: string
+          user_id: string
+        }
+        Insert: {
+          display_name: string
+          handle: string
+          user_id: string
+        }
+        Update: {
+          display_name?: string
+          handle?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       customer_extras: {
         Row: {
           account_id: string
@@ -2475,6 +2818,108 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "expense_recurring_rules"
             referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      feedback_posts: {
+        Row: {
+          answer: string | null
+          body: string
+          created_at: string
+          hidden: boolean
+          id: number
+          kind: string
+          merged_into: number | null
+          status: string
+          title: string
+          user_id: string | null
+        }
+        Insert: {
+          answer?: string | null
+          body: string
+          created_at?: string
+          hidden?: boolean
+          id?: never
+          kind: string
+          merged_into?: number | null
+          status?: string
+          title: string
+          user_id?: string | null
+        }
+        Update: {
+          answer?: string | null
+          body?: string
+          created_at?: string
+          hidden?: boolean
+          id?: never
+          kind?: string
+          merged_into?: number | null
+          status?: string
+          title?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_posts_merged_into_fkey"
+            columns: ["merged_into"]
+            isOneToOne: false
+            referencedRelation: "feedback_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_reports: {
+        Row: {
+          body: string
+          id: number
+          post_id: number
+          user_id: string
+        }
+        Insert: {
+          body: string
+          id?: never
+          post_id: number
+          user_id: string
+        }
+        Update: {
+          body?: string
+          id?: never
+          post_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_reports_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_votes: {
+        Row: {
+          id: number
+          post_id: number
+          user_id: string
+        }
+        Insert: {
+          id?: never
+          post_id: number
+          user_id: string
+        }
+        Update: {
+          id?: never
+          post_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_votes_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_posts"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -10304,6 +10749,116 @@ export type Database = {
           },
         ]
       }
+      support_images: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      support_messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: number
+          image_id: string | null
+          request_id: string
+          sender_id: string | null
+          staff: boolean
+          ticket_id: number
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: never
+          image_id?: string | null
+          request_id: string
+          sender_id?: string | null
+          staff: boolean
+          ticket_id: number
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: never
+          image_id?: string | null
+          request_id?: string
+          sender_id?: string | null
+          staff?: boolean
+          ticket_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_messages_image_id_fkey"
+            columns: ["image_id"]
+            isOneToOne: true
+            referencedRelation: "support_images"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_tickets: {
+        Row: {
+          assigned_id: string | null
+          category: string
+          id: number
+          status: string
+          title: string
+          updated_at: string
+          user_id: string
+          waiting_since: string | null
+        }
+        Insert: {
+          assigned_id?: string | null
+          category: string
+          id?: never
+          status?: string
+          title: string
+          updated_at?: string
+          user_id: string
+          waiting_since?: string | null
+        }
+        Update: {
+          assigned_id?: string | null
+          category?: string
+          id?: never
+          status?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+          waiting_since?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_tickets_assigned_id_fkey"
+            columns: ["assigned_id"]
+            isOneToOne: false
+            referencedRelation: "platform_operators"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       tax_advisor_configs: {
         Row: {
           advisor_email: string | null
@@ -12544,6 +13099,112 @@ export type Database = {
         Args: { p_actor: string; p_workspace_id: string }
         Returns: Json
       }
+      community_admin_signal: { Args: never; Returns: undefined }
+      community_can_listen: { Args: never; Returns: boolean }
+      community_chat_case_summary: {
+        Args: {
+          p_case: Database["public"]["Tables"]["community_chat_cases"]["Row"]
+        }
+        Returns: Json
+      }
+      community_chat_cleanup: { Args: never; Returns: undefined }
+      community_chat_contact: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_decide: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_open_reports: { Args: never; Returns: number }
+      community_chat_page: {
+        Args: { p_direct_id: number; p_payload: Json }
+        Returns: Json
+      }
+      community_chat_people: {
+        Args: { p_query: string; p_user: string }
+        Returns: Json
+      }
+      community_chat_read: {
+        Args: { p_payload: Json; p_restriction: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_report: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_reports_page: { Args: { p_payload: Json }; Returns: Json }
+      community_chat_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      community_chat_restriction: {
+        Args: { p_case?: number; p_user: string }
+        Returns: Json
+      }
+      community_chat_review: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_send: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_cleanup: { Args: never; Returns: undefined }
+      community_direct_summary: {
+        Args: {
+          p_chat: Database["public"]["Tables"]["community_direct_chats"]["Row"]
+          p_peer: string
+        }
+        Returns: Json
+      }
+      community_feedback_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      community_jpeg_dimensions: {
+        Args: { p_bytes: string }
+        Returns: number[]
+      }
+      community_limit: {
+        Args: { p_count: number; p_scope: string; p_seconds: number }
+        Returns: undefined
+      }
+      community_notify: {
+        Args: {
+          p_entity: string
+          p_kind: string
+          p_recipient: string
+          p_target: string
+        }
+        Returns: undefined
+      }
+      community_paid: { Args: { p_user_id: string }; Returns: boolean }
+      community_person: { Args: { p_user_id: string }; Returns: Json }
+      community_post: {
+        Args: {
+          p_admin: boolean
+          p_post: Database["public"]["Tables"]["feedback_posts"]["Row"]
+        }
+        Returns: Json
+      }
+      community_request: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
+      community_signal: { Args: { p_user_id: string }; Returns: undefined }
+      community_ticket_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      community_ticket_summary: {
+        Args: {
+          p_admin: boolean
+          p_ticket: Database["public"]["Tables"]["support_tickets"]["Row"]
+        }
+        Returns: Json
+      }
+      community_upload: { Args: { p_bytes: string }; Returns: string }
       company_document_party: {
         Args: { p_workspace_id: string }
         Returns: Json

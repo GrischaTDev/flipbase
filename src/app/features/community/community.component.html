@@ -1,0 +1,115 @@
+<app-page-header title="Community & Support" [backLink]="accountOnly ? '/beta-ended' : null">
+  @if (!admin && (area() === 'tickets' || area() === 'feedback')) {
+    <app-button
+      header-inline-actions
+      variant="primary"
+      [disabled]="!state()"
+      [iconOnly]="compact()"
+      [ariaLabel]="area() === 'tickets' ? 'Neues Ticket' : 'Beitrag erstellen'"
+      [title]="area() === 'tickets' ? 'Neues Ticket' : 'Beitrag erstellen'"
+      [icon]="plus"
+      (clicked)="start()"
+      >{{ area() === 'tickets' ? 'Neues Ticket' : 'Beitrag erstellen' }}</app-button
+    >
+  }
+</app-page-header>
+<app-route-tabs
+  [tabs]="tabs()"
+  [activeId]="area()"
+  appearance="underline"
+  label="Community und Support"
+/>
+@if (state(); as current) {
+  @switch (area()) {
+    @case ('chat') {
+      @if (!current.paid) {
+        <div
+          class="grid flex-1 place-content-center justify-items-center gap-4 rounded-xl border border-fb-border-subtle bg-fb-surface p-6 text-center"
+        >
+          <h2 class="font-semibold">Der Live-Chat ist mit einem bezahlten Abo verfügbar.</h2>
+          <app-button (clicked)="go('tickets')">Privaten Support öffnen</app-button>
+        </div>
+      } @else if (!current.profile) {
+        <div
+          class="grid flex-1 place-content-center justify-items-center gap-4 rounded-xl border border-fb-border-subtle bg-fb-surface p-6 text-center"
+        >
+          <h2 class="text-xl font-semibold">Wie möchtest du im Chat heißen?</h2>
+          <app-button variant="primary" (clicked)="start()">Community-Profil erstellen</app-button>
+        </div>
+      } @else {
+        <app-community-chat
+          [admin]="admin"
+          [target]="target()"
+          [direct]="direct()"
+          [popular]="current.popular"
+          (openReport)="go('reports', $event)"
+          (openSupport)="go('tickets')"
+          (openPost)="go('feedback', $event)"
+        />
+      }
+    }
+    @case ('reports') {
+      @if (admin && current.staff) {
+        <app-community-moderation [admin]="admin" [target]="target()" />
+      }
+    }
+    @case ('tickets') {
+      <app-community-tickets [admin]="admin" [target]="target()" [create]="create()" />
+    }
+    @case ('feedback') {
+      <app-community-feedback [admin]="admin" [target]="target()" [create]="create()" />
+    }
+  }
+} @else if (failed()) {
+  <div role="alert" class="m-auto grid justify-items-center gap-3">
+    Community & Support konnte nicht geladen werden.
+    <app-button (clicked)="reload()">Erneut versuchen</app-button>
+  </div>
+} @else {
+  <div class="m-auto text-sm text-fb-text-muted" role="status">Wird geladen …</div>
+}
+@if (editing()) {
+  <app-modal-shell
+    size="md"
+    title="Community-Profil erstellen"
+    (closed)="!busy() && editing.set(false)"
+  >
+    <form [formGroup]="form" id="community-profile" (ngSubmit)="register()">
+      <fieldset [disabled]="busy()" class="grid min-w-0 gap-4">
+        <app-text-field
+          formControlName="name"
+          label="Anzeigename"
+          [required]="true"
+          [maxLength]="40"
+          placeholder="Lea M."
+        />
+        <app-text-field
+          formControlName="handle"
+          label="Kürzel für Erwähnungen"
+          [required]="true"
+          [maxLength]="24"
+          [error]="
+            form.controls.handle.dirty && form.controls.handle.invalid
+              ? '3 bis 24 Zeichen aus A–Z, a–z, 0–9, Bindestrich oder Unterstrich.'
+              : null
+          "
+          placeholder="lea_m"
+        />
+      </fieldset>
+    </form>
+    <div modal-footer class="flex flex-wrap justify-end gap-2">
+      <app-button [disabled]="busy()" (clicked)="editing.set(false)">Abbrechen</app-button>
+      <div class="w-36">
+        <app-button
+          [fullWidth]="true"
+          type="submit"
+          formId="community-profile"
+          variant="primary"
+          [loading]="busy()"
+          [disabled]="busy() || form.invalid"
+          >Profil erstellen</app-button
+        >
+      </div>
+    </div>
+  </app-modal-shell>
+}

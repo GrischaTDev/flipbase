@@ -1,0 +1,76 @@
+<app-button
+  [icon]="smile"
+  [iconOnly]="true"
+  ariaLabel="Emoji einfügen"
+  title="Emoji einfügen"
+  variant="ghost"
+  [disabled]="disabled()"
+  (clicked)="open()"
+/>
+@if (visible()) {
+  <app-modal-shell size="md" title="Emojis" (closed)="visible.set(false)" [closeOnBackdrop]="true">
+    <div class="grid gap-3">
+      <div class="grid gap-2 sm:grid-cols-2">
+        <app-custom-search-input
+          placeholder="Emojis suchen"
+          ariaLabel="Emojis suchen"
+          (searched)="query.set($event); reset()"
+        />
+        <app-custom-select
+          ariaLabel="Kategorie"
+          [options]="groups()"
+          [(value)]="category"
+          [disabled]="!!query().trim()"
+          (valueChange)="reset()"
+        />
+      </div>
+      <div class="min-h-44">
+        @if (error()) {
+          <p role="alert">Die Emojis konnten nicht geladen werden.</p>
+        } @else if (!groups().length) {
+          <span role="status">Emojis werden geladen …</span>
+        } @else if (!shown().length) {
+          <span role="status">Keine passenden Emojis</span>
+        } @else {
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-0.5">
+            @for (item of shown(); track item.emoji) {
+              <app-button
+                variant="plain"
+                [fullWidth]="true"
+                [wrapLabel]="true"
+                size="touch"
+                [title]="item.label"
+                [ariaLabel]="item.label"
+                (clicked)="select(item)"
+                ><span class="text-xl" aria-hidden="true">{{ item.emoji }}</span></app-button
+              >
+            }
+          </div>
+        }
+      </div>
+    </div>
+    <div modal-footer class="flex items-center justify-end gap-2">
+      @if (variants()) {
+        <app-button [icon]="previous" (clicked)="reset()">Zurück</app-button>
+      } @else {
+        <app-button
+          ariaLabel="Vorherige Emojis"
+          [icon]="previous"
+          [iconOnly]="true"
+          [disabled]="page() === 0"
+          (clicked)="page.set(page() - 1)"
+        />
+        <span aria-live="polite" class="min-w-16 text-center text-sm tabular-nums"
+          >{{ pages() ? page() + 1 : 0 }} / {{ pages() }}</span
+        >
+        <app-button
+          ariaLabel="Weitere Emojis"
+          [icon]="next"
+          [iconOnly]="true"
+          [disabled]="page() + 1 >= pages()"
+          (clicked)="page.set(page() + 1)"
+        />
+      }
+    </div>
+  </app-modal-shell>
+}

@@ -1,0 +1,32 @@
+<app-modal-shell title="Beiträge zusammenführen" size="md" (closed)="!busy() && closed.emit()">
+  <p class="text-sm break-words text-fb-text-primary">{{ post().title }}</p>
+  <app-custom-select
+    [searchable]="true"
+    [options]="options()"
+    [value]="target()"
+    (valueChange)="choose($event)"
+    (queryChange)="query.set($event)"
+    label="Hauptbeitrag"
+    ariaLabel="Hauptbeitrag"
+    placeholder="Hauptbeitrag suchen"
+    [emptyLabel]="list.pending() ? 'Suche …' : 'Keine passenden Beiträge'"
+    [disabled]="busy()"
+    [required]="true"
+  />
+  @if (list.failed()) {
+    <app-button (clicked)="list.refresh()">Suche wiederholen</app-button>
+  }
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+    <div class="w-42">
+      <app-button
+        variant="primary"
+        [fullWidth]="true"
+        [disabled]="!target() || busy()"
+        [loading]="busy()"
+        (clicked)="merge()"
+        >Zusammenführen</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

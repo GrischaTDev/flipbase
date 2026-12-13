@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Community und Support in Flipbase
+
+Mitglieder öffnen die Chataktionen per Rechtsklick auf die gesamte Nachricht oder über den Namen. Der lokal geladene Emoji-Katalog bietet eine deutsche Suche, Kategorien und Hauttöne. Wer ein bezahltes Abo hat, kann im gemeinsamen Raum schreiben, Personen erwähnen und nach angenommener Anfrage privat chatten. Chatmaßnahmen lassen Abo, Forum und Support unverändert.
+
+Unter „Administration → Community & Support“ bearbeitet das Team private Tickets samt Screenshots, prüft Meldungen und antwortet auf Bugs und Ideen. Die Glocke führt zum jeweiligen Fall. Eigene Tickets bleiben ohne aktiven Arbeitsbereich erreichbar. Zugriffsgrenzen, Mitteilungen und Aufbewahrung sind im [Umsetzungsplan](implementation/community-support.md) dokumentiert.
+
+In der isolierten lokalen Datenbank und im Browser mit getrennten Konten wurden unter anderem der Austausch von Bildern, die Zustellung der Benachrichtigungen, der private Chat, Abstimmungen und eine siebentägige Stummschaltung geprüft.
+
+## 2026-12-13 - Juna - Community und Support als Klickentwurf
+
+Der [Umsetzungsplan](implementation/community-support.md) und die [interaktiven Ansichten](design/community-support-mockup.html) zeigen einen gemeinsamen Chat für zahlende Konten, Erwähnungen, Direktnachrichten mit Anfragen, Bugs und Ideen mit Stimmen sowie private Tickets. Die Moderation sieht bei einer gemeldeten Direktnachricht nur die freigegebene Nachricht und den Meldetext. Rollen, Zugang ohne aktives Abo und Löschfristen stehen zur Entscheidung.
+
+Die überarbeitete Vorschau zeigt die Ticketlösung für beide Seiten im Kopf, öffnet Beiträge über die ganze Zeile und bietet Emojis in allen drei Gesprächsarten. Auswahllisten folgen dem Flipbase-Design. Die Projektregel für Dialogaktionen stimmt wieder mit der Gestaltungsrichtlinie überein. Alle Dialogaktionen stehen unten rechts im Fuß.
+
+Die Abläufe mit Beispieldaten wurden in Chromium, Firefox und WebKit geprüft, einschließlich Rollenwechsel, Meldungen, Sperren, Ticketantworten und Bildanhang. Automatisierte Barrierefreiheitsprüfungen liefen in Chromium bei vier Breiten in Hell und Dunkel. Anwendung, Datenbank und laufender Betrieb bleiben unverändert.
+
 ## 2026-12-13 - Juna - Offene Tarifwechsel und Cloud-Nachbuchungen abbrechen
 
 Die gemeldete Zahlung gehörte zu einem anteiligen Tarifwechsel. Der Abgleich mit Stripe und Flipbase erfolgte ausschließlich lesend. Beim Schließen der Zahlungsseite blieb der Wechsel offen und blockierte weitere Buchungen. Die Tarifauswahl, die Cloud-Konten und das Abonnement zeigen jetzt den Auftrag mit Betrag und bieten neben dem Fortsetzen einen bestätigten Abbruch an.

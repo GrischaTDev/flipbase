@@ -205,7 +205,11 @@ for (const width of [1440, 1024, 390]) {
         const nav = page.locator('[data-admin-navigation]');
         await expect(
           nav.getByRole('group', { name: 'Kunden & Vertrieb' }).getByRole('link'),
-        ).toHaveCount(2);
+        ).toHaveCount(3);
+        await expect(nav.getByRole('link', { name: 'Community & Support' })).toHaveAttribute(
+          'href',
+          '/admin/community',
+        );
         await expect(nav.getByRole('group', { name: 'Anwendung' }).getByRole('link')).toHaveCount(
           3,
         );

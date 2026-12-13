@@ -1,3 +1,4 @@
+import { CommunityApiService } from '../../features/community/community-api.service';
 import { EbaySaleActivityStore } from '../../features/sales/services/ebay-sale-activity.store';
 import '@angular/compiler';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
@@ -126,6 +127,16 @@ describe('HeaderComponent', () => {
     await TestBed.configureTestingModule({
       imports: [HeaderComponent],
       providers: [
+        {
+          provide: CommunityApiService,
+          useValue: {
+            notifications: signal([]),
+            unreadCount: signal(0),
+            reload: vi.fn(),
+            markAllAsRead: vi.fn(),
+            clearNotifications: vi.fn(),
+          },
+        },
         {
           provide: AppDisplayPreferencesService,
           useValue: { workspaceSwitcherEnabled: signal(true) },

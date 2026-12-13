@@ -44,6 +44,7 @@ const routes: Routes = [
       { path: 'system/:area', component: TestPageComponent },
       { path: 'system-prompts/:prompt', component: TestPageComponent },
       { path: 'partners', component: TestPageComponent },
+      { path: 'community/:area', component: TestPageComponent },
       { path: 'users', component: TestPageComponent },
       { path: 'users/:userId', component: TestPageComponent },
     ],
@@ -142,6 +143,7 @@ describe('SidebarComponent', () => {
       'Übersicht',
       'Kundenverwaltung',
       'Partner & Rabatte',
+      'Community & Support',
       'Vinted-Katalog',
       'Systemprompts',
       'Referenzbibliothek',
@@ -155,7 +157,7 @@ describe('SidebarComponent', () => {
         ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
       ]),
     ).toEqual([
-      ['Kunden & Vertrieb', '/admin/users', '/admin/partners'],
+      ['Kunden & Vertrieb', '/admin/users', '/admin/partners', '/admin/community'],
       ['Anwendung', '/admin/vinted-catalog', '/admin/system-prompts', '/tools/brand-labels/admin'],
       ['Server & System', '/admin/system', '/admin/server-storage'],
     ]);
@@ -183,7 +185,17 @@ describe('SidebarComponent', () => {
         link.getAttribute('aria-current'),
       );
     const partners = await renderAt('/admin/partners');
-    expect(current(partners.element)).toEqual([null, null, 'page', null, null, null, null, null]);
+    expect(current(partners.element)).toEqual([
+      null,
+      null,
+      'page',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(partners.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
     TestBed.resetTestingModule();
@@ -197,8 +209,15 @@ describe('SidebarComponent', () => {
       null,
       null,
       null,
+      null,
     ]);
     expect(userDetails.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    TestBed.resetTestingModule();
+    const support = await renderAt('/admin/community/reports');
+    const active = support.element.querySelectorAll(
+      '[data-admin-navigation] a[aria-current="page"]',
+    );
+    expect(Array.from(active, (link) => link.getAttribute('href'))).toEqual(['/admin/community']);
   });
 
   it('klappt unter Systemprompts je Prompt einen Unterpunkt auf', async () => {
@@ -495,7 +514,7 @@ describe('SidebarComponent', () => {
         [...(lower?.querySelectorAll('a[href="/plans"], [data-sidebar-divider] a') ?? [])].map(
           (link) => link.getAttribute('href'),
         ),
-      ).toEqual(['/plans', '/master-data', '/settings']);
+      ).toEqual(['/plans', '/community', '/master-data', '/settings']);
       expect(lower?.querySelector('a[href="/admin"]')).toBeNull();
     },
   );

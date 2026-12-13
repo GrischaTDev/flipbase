@@ -1,0 +1,263 @@
+@if (admin()) {
+  <section
+    aria-label="Meldungen"
+    class="relative min-h-0 min-w-0 flex-col md:w-[37%] md:min-w-72 md:max-w-[410px] md:border-r md:border-fb-border-subtle"
+    [class]="showDetail() ? 'hidden md:flex' : 'flex w-full'"
+  >
+    @if (loading()) {
+      <div class="absolute inset-x-0 top-0 h-0.5 bg-fb-brand-strong" role="status">
+        <span class="sr-only">Meldungen werden geladen</span>
+      </div>
+    }
+    <div class="flex flex-wrap items-center gap-2 border-b border-fb-border-subtle p-3">
+      <app-custom-select
+        variant="toolbar"
+        ariaLabel="Meldungen filtern"
+        class="max-w-full"
+        [options]="filters"
+        [(value)]="status"
+      />
+      <app-custom-search-input
+        class="min-w-24 flex-1"
+        variant="toolbar"
+        ariaLabel="Meldungen suchen"
+        placeholder="Suchen"
+        [maxLength]="100"
+        [(value)]="query"
+      />
+    </div>
+    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      @if (listError()) {
+        <div class="space-y-2 p-4">
+          <p role="alert" class="text-sm text-fb-critical">{{ listError() }}</p>
+          <app-button (clicked)="loadList()">Erneut versuchen</app-button>
+        </div>
+      } @else if (list(); as page) {
+        @if (paged()) {
+          <div class="p-3">
+            <app-button [disabled]="loading()" (clicked)="changePage()"
+              >Neueste Meldungen</app-button
+            >
+          </div>
+        }
+        @for (item of page.reports; track item.id) {
+          <div
+            class="border-b border-fb-border-subtle"
+            [class.border-l-4]="selected() === item.id"
+            [class.border-l-fb-brand-strong]="selected() === item.id"
+          >
+            <app-button
+              variant="list-row"
+              [ariaPressed]="selected() === item.id"
+              [fullWidth]="true"
+              [wrapLabel]="true"
+              contentAlign="start"
+              (clicked)="open(item.id)"
+            >
+              <span class="flex flex-col gap-1.5 px-1 py-1">
+                <span
+                  class="flex flex-wrap items-center justify-between gap-1 text-xs text-fb-text-muted"
+                >
+                  <span>M-{{ item.id }} · {{ item.createdAt | date: 'dd.MM. HH:mm' }}</span>
+                  <app-badge
+                    size="sm"
+                    [tone]="
+                      item.status === 'new'
+                        ? 'info'
+                        : item.status === 'decided'
+                          ? 'success'
+                          : 'neutral'
+                    "
+                    >{{ statuses[item.status] }}</app-badge
+                  >
+                </span>
+                <strong class="text-sm [overflow-wrap:anywhere]">{{ item.author.name }}</strong>
+                <span class="text-xs text-fb-text-muted [overflow-wrap:anywhere]"
+                  >{{ item.reason }} · {{ item.private ? 'Direktnachricht' : 'Allgemein' }}</span
+                >
+              </span>
+            </app-button>
+          </div>
+        } @empty {
+          <p class="p-5 text-center text-sm text-fb-text-muted">Keine passenden Meldungen</p>
+        }
+        @if (page.hasOlder) {
+          <div class="p-3">
+            <app-button
+              [disabled]="loading()"
+              (clicked)="changePage(page.reports[page.reports.length - 1].id)"
+              >Ältere Meldungen</app-button
+            >
+          </div>
+        }
+      }
+    </div>
+  </section>
+  <section
+    aria-label="Prüfung der Meldung"
+    class="relative min-h-0 min-w-0 flex-1 flex-col"
+    [class]="showDetail() ? 'flex' : 'hidden md:flex'"
+  >
+    @if (reviewing()) {
+      <div role="status" class="absolute inset-x-0 top-0 h-0.5 bg-fb-brand-strong">
+        <span class="sr-only">Fall wird geöffnet</span>
+      </div>
+    }
+    @if (review(); as details) {
+      @let item = details.report;
+      <header class="shrink-0 space-y-2 border-b border-fb-border-subtle p-3 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <app-button
+              variant="ghost"
+              class="md:hidden"
+              ariaLabel="Zur Liste"
+              [icon]="icons.back"
+              [iconOnly]="true"
+              (clicked)="closeReview()"
+            />
+            <strong class="text-[13px]">M-{{ item.id }}</strong>
+            <app-badge
+              [tone]="
+                item.status === 'new' ? 'info' : item.status === 'decided' ? 'success' : 'neutral'
+              "
+              >{{ statuses[item.status] }}</app-badge
+            >
+          </div>
+          <time [attr.datetime]="item.createdAt" class="text-xs text-fb-text-muted">{{
+            item.createdAt | date: 'dd.MM.yyyy HH:mm'
+          }}</time>
+        </div>
+        <h2 class="text-base font-semibold [overflow-wrap:anywhere]">
+          {{ item.reason }} · {{ item.author.name }}
+        </h2>
+      </header>
+      <div
+        tabindex="0"
+        role="region"
+        aria-label="Meldung und Nachrichten"
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-brand-strong"
+      >
+        <div class="space-y-2 p-3 sm:px-5">
+          @for (note of item.notes; track $index) {
+            <div class="space-y-1">
+              @if (item.reportCount > 1) {
+                <strong>{{ note.reason }} · {{ note.createdAt | date: 'dd.MM. HH:mm' }}</strong>
+              }
+              <p class="whitespace-pre-wrap text-fb-text-secondary [overflow-wrap:anywhere]">
+                {{ note.body }}
+              </p>
+              <p class="text-xs text-fb-text-muted [overflow-wrap:anywhere]">
+                Gemeldet von {{ note.reporter.name }}
+              </p>
+            </div>
+          }
+          @if (item.decision) {
+            <div class="space-y-1">
+              <strong
+                >{{ decisions[item.decision] }}
+                @if (item.restriction?.endsAt && item.decision === 'mute') {
+                  bis {{ item.restriction.endsAt | date: 'dd.MM.yyyy HH:mm' }}
+                }
+              </strong>
+              <p class="whitespace-pre-wrap text-fb-text-secondary [overflow-wrap:anywhere]">
+                {{ item.note }}
+              </p>
+            </div>
+          }
+        </div>
+        @if (item.private) {
+          <h3 class="px-3 py-2 font-semibold sm:px-5">Gemeldete Direktnachricht</h3>
+        } @else {
+          <div class="flex flex-wrap gap-2 px-3 py-2 sm:px-5">
+            <app-button variant="toggle" [ariaPressed]="!history()" (clicked)="toggleHistory(false)"
+              >Kontext</app-button
+            >
+            <app-button
+              class="min-w-0 max-w-full"
+              variant="toggle"
+              [icon]="icons.history"
+              [ariaPressed]="history()"
+              (clicked)="toggleHistory(true)"
+              >Verlauf von {{ item.author.name }}</app-button
+            >
+            @if (history() && historyPaged()) {
+              <app-button [disabled]="reviewing()" (clicked)="loadReview()"
+                >Zum Meldetag</app-button
+              >
+            }
+          </div>
+        }
+        @if (history() && details.hasOlder && details.messages.length) {
+          <div class="px-4 py-2">
+            <app-button [disabled]="reviewing()" (clicked)="loadReview(details.messages[0].id)"
+              >Ältere Nachrichten</app-button
+            >
+          </div>
+        }
+        @for (message of visibleMessages(); track message.id; let index = $index) {
+          @if (
+            index === 0 ||
+            (message.createdAt | date: 'dd.MM.yyyy') !==
+              (visibleMessages()[index - 1].createdAt | date: 'dd.MM.yyyy')
+          ) {
+            <p class="py-2 text-center text-[11px] text-fb-text-muted">
+              {{ message.createdAt | date: 'dd.MM.yyyy' }}
+            </p>
+          }
+          <app-chat-message
+            [readOnly]="true"
+            [flagged]="item.message.id === message.id"
+            [message]="message"
+          />
+        } @empty {
+          <p class="p-4 text-center text-fb-text-muted">Keine Nachrichten im Zeitraum</p>
+        }
+      </div>
+      @if (item.author.id !== profileId() && (item.restriction || item.status === 'new')) {
+        <div
+          class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-fb-border-subtle px-3 py-3 sm:p-5"
+        >
+          @if (item.restriction) {
+            <app-button
+              [icon]="icons.history"
+              [disabled]="reviewing()"
+              (clicked)="mode.set('revoke')"
+              >Aufheben</app-button
+            >
+          }
+          @if (item.status === 'new') {
+            <app-button [disabled]="reviewing()" (clicked)="mode.set('dismiss')"
+              >Verwerfen</app-button
+            >
+            <app-button
+              variant="primary"
+              [icon]="icons.shield"
+              [disabled]="reviewing()"
+              (clicked)="mode.set('decide')"
+              >Maßnahme</app-button
+            >
+          }
+        </div>
+      }
+      @if (mode(); as action) {
+        <app-chat-decision
+          [report]="item"
+          [mode]="action"
+          (closed)="mode.set(null)"
+          (decided)="decided()"
+        />
+      }
+    } @else if (reviewError()) {
+      <div class="m-auto space-y-3 p-4 text-center">
+        <p role="alert" class="break-words text-sm text-fb-critical">{{ reviewError() }}</p>
+        <div class="flex flex-wrap gap-2">
+          <app-button (clicked)="closeReview()">Zur Liste</app-button
+          ><app-button (clicked)="loadReview()">Erneut versuchen</app-button>
+        </div>
+      </div>
+    } @else if (!reviewing()) {
+      <p class="m-auto p-4 text-sm text-fb-text-muted">Wähle eine Meldung aus</p>
+    }
+  </section>
+}

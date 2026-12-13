@@ -1,0 +1,124 @@
+@if (!compact() || !current()) {
+  <section
+    class="flex min-h-0 min-w-0 w-full flex-col lg:w-[34%] lg:min-w-72 lg:max-w-96 lg:shrink-0 lg:border-r border-fb-border-subtle"
+    aria-label="Tickets"
+  >
+    <div class="flex flex-wrap items-center gap-2 border-b border-fb-border-subtle p-3">
+      <app-custom-select
+        class="min-w-0 max-w-[53%]"
+        variant="toolbar"
+        ariaLabel="Tickets filtern"
+        [options]="filters()"
+        [value]="filter()"
+        (valueChange)="filter.set($event || 'all')"
+      />
+      <app-custom-search-input
+        class="min-w-26 flex-1"
+        variant="toolbar"
+        placeholder="Tickets suchen"
+        ariaLabel="Tickets suchen"
+        [maxLength]="100"
+        [(value)]="query"
+      />
+    </div>
+    <div
+      class="min-h-0 flex-1 divide-y divide-fb-border-subtle overflow-y-auto overscroll-contain"
+      [attr.aria-busy]="list.pending()"
+    >
+      @for (ticket of list.items(); track ticket.id) {
+        <div
+          class="border-l-[3px]"
+          [class]="
+            current() === ticket.id ? 'border-fb-primary bg-fb-subtle' : 'border-transparent'
+          "
+        >
+          <app-button
+            variant="list-row"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            contentAlign="start"
+            [ariaPressed]="ticket.id === current()"
+            (clicked)="select(ticket.id)"
+          >
+            <span class="grid min-w-0 gap-1.5 py-1 text-[13px]">
+              <span class="flex flex-wrap items-center justify-between gap-1">
+                <span class="text-xs text-fb-text-muted">
+                  @if (ticket.unread && ticket.id !== current()) {
+                    <span class="mr-1 inline-block size-2 rounded-full bg-fb-primary"></span
+                    ><span class="sr-only">Ungelesen</span>
+                  }
+                  FB-{{ ticket.id }} ·
+                  <time [attr.datetime]="ticket.updatedAt">{{
+                    ticket.updatedAt | date: 'dd.MM. HH:mm'
+                  }}</time></span
+                >
+                <app-badge [tone]="tones[ticket.status]">{{
+                  label(ticket.status, admin())
+                }}</app-badge>
+              </span>
+              <span class="text-sm break-words font-semibold">{{ ticket.title }}</span>
+              <span class="text-xs break-words text-fb-text-muted">
+                @if (admin()) {
+                  {{ ticket.author }} · {{ ticket.assigned || 'Nicht zugewiesen' }}
+                } @else {
+                  {{ ticket.category }}
+                }
+              </span>
+            </span>
+          </app-button>
+        </div>
+      } @empty {
+        <div class="grid justify-items-center gap-2 p-6 text-center text-fb-text-secondary">
+          @if (list.pending()) {
+            <app-loading-indicator />
+          } @else if (list.failed()) {
+            <p role="alert">Tickets konnten nicht geladen werden.</p>
+            <app-button (clicked)="list.refresh()">Erneut versuchen</app-button>
+          } @else {
+            <p>
+              {{
+                filter() === 'all' && !query() ? 'Noch keine Tickets' : 'Keine passenden Tickets'
+              }}
+            </p>
+          }
+        </div>
+      }
+    </div>
+    @if (list.offset() || list.page().more) {
+      <div
+        class="flex flex-wrap items-center justify-between gap-1 border-t border-fb-border-subtle p-2"
+      >
+        <app-button
+          [icon]="previous"
+          [iconOnly]="true"
+          ariaLabel="Vorherige Tickets"
+          [disabled]="!list.offset() || list.pending()"
+          (clicked)="list.changePage(-1)"
+        />
+        <span>{{ list.offset() + 1 }}–{{ list.offset() + list.items().length }}</span>
+        <app-button
+          [icon]="next"
+          [iconOnly]="true"
+          ariaLabel="Weitere Tickets"
+          [disabled]="!list.page().more || list.pending()"
+          (clicked)="list.changePage(1)"
+        />
+      </div>
+    }
+  </section>
+}
+@if (current(); as id) {
+  <app-ticket-conversation
+    [ticketId]="id"
+    [admin]="admin()"
+    [compact]="compact()"
+    (back)="select(null)"
+    (changed)="list.refresh()"
+    (seen)="read($event)"
+  />
+} @else if (!compact()) {
+  <div class="m-auto p-5 text-fb-text-muted">Wähle ein Ticket aus</div>
+}
+@if (creating()) {
+  <app-create-ticket-dialog (closed)="creating.set(false)" (created)="created($event)" />
+}

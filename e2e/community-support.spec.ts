@@ -1,0 +1,145 @@
+import { expect, test, type Page } from '@playwright/test';
+import axe from 'axe-core';
+import { mockMarketplace } from './support/marketplace-account-fixture';
+
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+
+const user = { id: '25000000-0000-4000-8000-000000000001', name: 'Mara', handle: 'mara' };
+const peer = { id: '25000000-0000-4000-8000-000000000002', name: 'Tom', handle: 'tom' };
+const message = {
+  id: 1,
+  author: peer,
+  body: 'Habt ihr eine Idee?',
+  createdAt: '2026-12-13T15:00:00Z',
+  mentions: [] as (typeof user)[],
+  reply: null,
+};
+
+async function mockCommunity(page: Page) {
+  await mockMarketplace(page);
+  const messages = [message];
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action: action, p_payload: payload } = route.request().postDataJSON() as {
+      p_action: string;
+      p_payload: { body: string; mentionIds: string[] };
+    };
+    switch (action) {
+      case 'overview':
+        return route.fulfill({
+          json: { profile: user, paid: true, staff: false, tickets: 0, reports: 0, popular: [] },
+        });
+      case 'inbox':
+        return route.fulfill({ json: { items: [], unread: 0 } });
+      case 'chat_read':
+        return route.fulfill({
+          json: {
+            access: 'paid',
+            people: [peer],
+            peer: null,
+            direct: null,
+            messages,
+            chats: [],
+            restriction: null,
+            hasOlder: false,
+            hasNewer: false,
+          },
+        });
+      case 'chat_send':
+        messages.push({
+          ...message,
+          id: 2,
+          author: user,
+          body: payload.body,
+          mentions: payload.mentionIds.includes(peer.id) ? [peer] : [],
+        });
+        return route.fulfill({ json: { id: 2 } });
+      default:
+        return route.fulfill({ status: 400, json: { message: 'Unbekannte Aktion' } });
+    }
+  });
+}
+
+for (const width of [1440, 834, 390]) {
+  const touch = width < 1000;
+  const theme = width === 834 ? 'dark' : 'light';
+  test.describe(`Community & Support ${width}px ${theme}`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch: touch, colorScheme: theme });
+    test('öffnet das Personenmenü und sendet eine Erwähnung mit gesuchtem Emoji', async ({
+      page,
+    }) => {
+      await mockCommunity(page);
+      if (theme === 'dark')
+        await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
+      await page.goto('/community');
+      const tabs = page.getByRole('navigation', { name: 'Community und Support' });
+      await expect(tabs.getByRole('link', { name: 'Live-Chat' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await expect(tabs.getByRole('link')).toHaveText([
+        'Live-Chat',
+        'Bugs & Ideen',
+        'Privater Support',
+      ]);
+      if (!touch)
+        await expect(page.locator('app-sidebar a[href="/community"]')).toHaveAccessibleName(
+          'Community & Support',
+        );
+      expect(await page.locator('html').evaluate((el) => el.classList.contains('dark'))).toBe(
+        theme === 'dark',
+      );
+
+      const log = page.getByRole('log', { name: 'Allgemeiner Chat' });
+      const row = log.getByRole('article').filter({ hasText: message.body });
+      if (touch) {
+        await row.getByRole('button', { name: peer.name, exact: true }).tap();
+      } else {
+        // Auch die freie Fläche am Zeilenrand gehört zum markierten Eintrag.
+        await row.click({ button: 'right', position: { x: 4, y: 4 } });
+      }
+      const menu = page.getByRole('dialog', { name: peer.name, exact: true });
+      await expect(menu.getByRole('button', { name: 'Privaten Chat starten' })).toBeVisible();
+      await menu.getByRole('button', { name: 'Erwähnen' }).click();
+      const composer = page.getByRole('textbox', { name: 'Nachricht an alle …' });
+      await expect(composer).toHaveValue('@tom ');
+      const emojis = page.getByRole('button', { name: 'Emoji einfügen' });
+      if (touch) await emojis.tap();
+      else await emojis.click();
+      const picker = page.getByRole('dialog', { name: 'Emojis' });
+      const glyphs = picker.locator('button[title] span[aria-hidden="true"]');
+      await expect(glyphs).toHaveCount(48);
+      // Ein einzelner Suchtreffer kann die ganze Zeile belegen. Die volle
+      // Auswahl muss auch bei der schmalsten Spaltenbreite lesbar bleiben.
+      expect(
+        await glyphs.evaluateAll((items) =>
+          items.every((item) => {
+            const parent = item.parentElement!;
+            const box = item.getBoundingClientRect();
+            const bounds = parent.getBoundingClientRect();
+            return box.width > 0 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+          }),
+        ),
+      ).toBe(true);
+      await picker.getByRole('searchbox', { name: 'Emojis suchen' }).fill('Rakete');
+      await picker.getByRole('button', { name: 'Rakete', exact: true }).click();
+      await expect(composer).toHaveValue('@tom 🚀');
+      await page.getByRole('button', { name: 'Senden', exact: true }).click();
+      const reply = log.getByRole('article').filter({ hasText: '@tom 🚀' });
+      await expect(reply.getByText('@tom', { exact: true })).toBeVisible();
+      await expect(composer).toHaveValue('');
+
+      await page.evaluate(axe.source);
+      const violations = await page.evaluate(async () =>
+        (
+          await (window as typeof window & { axe: typeof axe }).axe.run('app-community', {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+          })
+        ).violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
+      );
+      expect(violations).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    });
+  });
+}

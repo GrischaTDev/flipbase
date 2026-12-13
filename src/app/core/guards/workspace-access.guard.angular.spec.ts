@@ -50,7 +50,13 @@ describe('Workspace-Zugangsgrenze', () => {
             setCurrentWorkspace: current.set,
           },
         },
-        { provide: Router, useValue: { createUrlTree: (commands: string[]) => commands } },
+        {
+          provide: Router,
+          useValue: {
+            createUrlTree: (commands: string[]) => commands,
+            parseUrl: (url: string) => url,
+          },
+        },
       ],
     });
     return {
@@ -59,9 +65,9 @@ describe('Workspace-Zugangsgrenze', () => {
       failStartup,
       connectionError,
       refresh,
-      run: () =>
+      run: (url = '/') =>
         runInInjectionContext(injector, () =>
-          workspaceAccessGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+          workspaceAccessGuard({} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot),
         ),
     };
   }
@@ -74,6 +80,13 @@ describe('Workspace-Zugangsgrenze', () => {
     expect(await test.run()).toBe(true);
     expect(test.current().id).toBe('valid');
     expect(test.select).toHaveBeenCalledWith('valid');
+  });
+
+  it('behält den Ticketlink ohne aktiven Workspace auf der Kontoseite und gibt keine Adminseite frei', async () => {
+    const test = setup([{ workspace_id: 'expired', access_status: 'ended' }]);
+    expect(await test.run('/community/tickets?target=72')).toBe('/support/tickets?target=72');
+    expect(await test.run('/admin/community/tickets?target=72')).toEqual(['/beta-ended']);
+    expect(test.select).not.toHaveBeenCalled();
   });
 
   it('zeigt ohne aktiven Workspace die Dankesseite', async () => {

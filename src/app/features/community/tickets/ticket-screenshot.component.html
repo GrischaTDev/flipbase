@@ -1,0 +1,36 @@
+<input
+  #picker
+  type="file"
+  class="hidden"
+  data-shared-ui-exception="native-file-picker"
+  aria-label="Screenshot auswählen"
+  accept="image/png,image/jpeg,image/webp"
+  (change)="select(picker)"
+  [disabled]="disabled()"
+/>
+@if (file(); as selected) {
+  <div class="flex min-w-0 items-center gap-1">
+    <span class="truncate text-[13px] text-fb-text-secondary" [title]="selected.name">{{
+      selected.name
+    }}</span>
+    <app-button
+      variant="ghost"
+      [icon]="removeIcon"
+      [iconOnly]="true"
+      ariaLabel="Screenshot entfernen"
+      [disabled]="disabled()"
+      (clicked)="file.set(null)"
+    />
+  </div>
+} @else {
+  <app-button
+    [variant]="compact() ? 'ghost' : 'secondary'"
+    [icon]="attachIcon"
+    [iconOnly]="compact()"
+    [disabled]="disabled()"
+    ariaLabel="Screenshot anhängen"
+    title="Screenshot anhängen"
+    (clicked)="picker.click()"
+    >Screenshot anhängen</app-button
+  >
+}
