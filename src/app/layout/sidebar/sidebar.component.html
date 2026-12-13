@@ -212,6 +212,18 @@
             </div>
           }
         }
+        @if (financesGroup) {
+          <div
+            role="group"
+            data-navigation-group="finances"
+            aria-labelledby="sidebar-group-finances"
+          >
+            <ng-container
+              [ngTemplateOutlet]="expandableGroup"
+              [ngTemplateOutletContext]="{ $implicit: financesGroup, icon: financesIcon }"
+            />
+          </div>
+        }
       </div>
     }
     @if (!adminContext()) {
@@ -227,42 +239,18 @@
             <span>App installieren</span>
           </button>
         }
-        @let ideasLabel = ideasGroup.labelKey | translate;
-        <button
-          type="button"
-          aria-controls="sidebar-ideas"
-          [attr.aria-expanded]="ideasExpanded()"
-          [class.font-semibold]="ideasActive()"
-          (click)="toggleIdeas()"
-          class="w-full flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-left text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent cursor-pointer"
-        >
-          <svg
-            [lucideIcon]="ideasIcon"
-            class="w-4 h-4 text-fb-text-muted shrink-0"
-            aria-hidden="true"
-          ></svg>
-          <span class="min-w-0 break-words">{{
-            ideasLabel === ideasGroup.labelKey ? ideasGroup.label : ideasLabel
-          }}</span>
-          <svg
-            [lucideIcon]="chevronIcon"
-            [class]="
-              'ml-auto w-4 h-4 shrink-0 transition-transform motion-reduce:transition-none' +
-              (ideasExpanded() ? ' rotate-90' : '')
-            "
-            aria-hidden="true"
-          ></svg>
-        </button>
-        <ul id="sidebar-ideas" [hidden]="!ideasExpanded()" class="space-y-0.5">
-          @for (item of ideasGroup.items; track item.path) {
-            <li>
-              <ng-container
-                [ngTemplateOutlet]="navigationItem"
-                [ngTemplateOutletContext]="{ $implicit: item, indented: true }"
-              />
-            </li>
-          }
-        </ul>
+        @if (!marketplaceContext() && toolsGroup) {
+          <div role="group" data-navigation-group="tools" aria-labelledby="sidebar-group-tools">
+            <ng-container
+              [ngTemplateOutlet]="expandableGroup"
+              [ngTemplateOutletContext]="{ $implicit: toolsGroup, icon: toolsIcon }"
+            />
+          </div>
+        }
+        <ng-container
+          [ngTemplateOutlet]="expandableGroup"
+          [ngTemplateOutletContext]="{ $implicit: ideasGroup, icon: ideasIcon }"
+        />
         <a
           routerLink="/plans"
           routerLinkActive="font-bold"
@@ -335,6 +323,40 @@
   </ng-template>
 
   <!-- Ein Linktemplate erhält Markierungen und Untermenüs in allen Gruppen konsistent. -->
+  <ng-template #expandableGroup let-group let-icon="icon">
+    @let expanded = expandedGroups()[group.id] ?? false;
+    @let label = group.labelKey | translate;
+    <button
+      type="button"
+      [id]="'sidebar-group-' + group.id"
+      [attr.aria-controls]="'sidebar-' + group.id"
+      [attr.aria-expanded]="expanded"
+      [class.font-semibold]="isGroupActive(group)"
+      (click)="toggleGroup(group.id)"
+      class="w-full flex items-center hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary pointer-coarse:min-h-11 gap-2 px-2 py-1 leading-5 rounded-md text-left text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent cursor-pointer"
+    >
+      <svg [lucideIcon]="icon" class="w-4 h-4 text-fb-text-muted shrink-0" aria-hidden="true"></svg>
+      <span class="min-w-0 break-words">{{ label === group.labelKey ? group.label : label }}</span>
+      <svg
+        [lucideIcon]="chevronIcon"
+        [class]="
+          'ml-auto w-4 h-4 shrink-0 transition-transform motion-reduce:transition-none' +
+          (expanded ? ' rotate-90' : '')
+        "
+        aria-hidden="true"
+      ></svg>
+    </button>
+    <ul [id]="'sidebar-' + group.id" [hidden]="!expanded" class="space-y-0.5">
+      @for (item of group.items; track item.path) {
+        <li>
+          <ng-container
+            [ngTemplateOutlet]="navigationItem"
+            [ngTemplateOutletContext]="{ $implicit: item, indented: true }"
+          />
+        </li>
+      }
+    </ul>
+  </ng-template>
   <ng-template #navigationItem let-item let-indented="indented">
     @let itemLabel = item.labelKey | translate;
     <a
@@ -393,7 +415,9 @@
               [class.text-fb-text-primary]="active"
               [class.text-fb-text-secondary]="!active"
               (click)="closed.emit()"
-              class="flex items-center py-1 pl-8 pr-2 leading-5 rounded-md text-[13px] motion-safe:transition-colors border border-transparent"
+              [class.pl-12]="indented"
+              [class.pl-8]="!indented"
+              class="flex items-center py-1 pr-2 leading-5 rounded-md text-[13px] motion-safe:transition-colors border border-transparent"
             >
               <span class="min-w-0 break-words">{{ child.label }}</span>
             </a>
