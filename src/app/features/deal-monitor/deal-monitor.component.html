@@ -63,7 +63,7 @@
           >
             <span
               class="h-2 w-2 shrink-0 rounded-full"
-              [class]="item.is_active ? 'bg-emerald-500' : 'bg-fb-text-muted/40'"
+              [class]="item.is_active ? 'bg-fb-success-strong' : 'bg-fb-text-muted/40'"
               aria-hidden="true"
             ></span>
             <span>{{ item.title }}</span>
@@ -195,7 +195,7 @@
             @if (hasOutdatedCategory(columnFeed)) {
               <div
                 role="status"
-                class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-fb-text-primary"
+                class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-fb-brand-strong/40 bg-fb-brand-strong/10 px-3 py-2 text-xs text-fb-text-primary"
               >
                 <span
                   >Bitte prüfe die Kategorie – bei Vinted gab es Änderungen im Kategoriebaum.</span

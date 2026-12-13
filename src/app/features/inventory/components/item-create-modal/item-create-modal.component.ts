@@ -140,8 +140,8 @@ export class ItemCreateModalComponent {
   ];
 
   readonly statusOptions: SelectOption<ItemStatus>[] = [
-    { value: 'received', label: 'Auf Lager', badgeClass: 'bg-blue-400' },
-    { value: 'ready', label: 'Bereit', badgeClass: 'bg-amber-400' },
+    { value: 'received', label: 'Auf Lager', badgeClass: 'bg-fb-status-neutral' },
+    { value: 'ready', label: 'Bereit', badgeClass: 'bg-fb-warning' },
     { value: 'listed', label: 'Gelistet', badgeClass: 'bg-emerald-400' },
     { value: 'reserved', label: 'Reserviert', badgeClass: 'bg-fb-neutral' },
     { value: 'defective', label: 'Defekt / Ersatzteil', badgeClass: 'bg-rose-400' },

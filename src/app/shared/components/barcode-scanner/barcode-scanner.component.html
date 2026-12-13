@@ -12,7 +12,7 @@
     <div class="flex items-center justify-between pb-3 border-b border-fb-border">
       <div class="flex items-end gap-2">
         <div
-          class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center"
+          class="w-8 h-8 rounded-lg bg-fb-success-strong/15 border border-fb-success-strong/30 text-emerald-400 flex items-center justify-center"
         >
           <svg [lucideIcon]="cameraIcon" class="w-4 h-4"></svg>
         </div>
@@ -34,7 +34,7 @@
     <!-- Error Banner -->
     @if (errorMessage()) {
       <div
-        class="p-3 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs flex items-start gap-2"
+        class="p-3 rounded-lg bg-fb-brand-strong/15 border border-fb-brand-strong/30 text-fb-warning text-xs flex items-start gap-2"
       >
         <svg [lucideIcon]="alertIcon" class="w-4 h-4 shrink-0 mt-0.5"></svg>
         <span>{{ errorMessage() }}</span>
@@ -76,7 +76,7 @@
       <!-- Success Flash Overlay -->
       @if (scannedResult()) {
         <div
-          class="absolute inset-0 bg-emerald-500/40 backdrop-blur-sm flex flex-col items-center justify-center gap-2 animate-fade-in text-fb-text-primary font-bold"
+          class="absolute inset-0 bg-fb-success-strong/40 backdrop-blur-sm flex flex-col items-center justify-center gap-2 animate-fade-in text-fb-text-primary font-bold"
         >
           <svg [lucideIcon]="checkIcon" class="w-10 h-10 text-fb-text-primary animate-bounce"></svg>
           <span class="text-sm font-mono">{{ scannedResult() }}</span>
@@ -95,7 +95,7 @@
           >
             <svg
               [lucideIcon]="isTorchOn() ? torchOnIcon : torchOffIcon"
-              class="w-4 h-4 text-amber-400"
+              class="w-4 h-4 text-fb-warning"
             ></svg>
           </button>
         }

@@ -13,9 +13,11 @@
           @if (!state.loaded()) {
             Artikel werden geladen …
           } @else if (stale()) {
-            <span class="text-amber-700 dark:text-amber-300">Aktualisierung verzögert sich …</span>
+            <span class="text-fb-warning dark:text-fb-warning"
+              >Aktualisierung verzögert sich …</span
+            >
           } @else if (!state.covered()) {
-            <span class="text-amber-700 dark:text-amber-300"
+            <span class="text-fb-warning dark:text-fb-warning"
               >Feed startet – erste Artikel erscheinen in wenigen Sekunden …</span
             >
           } @else {
@@ -139,7 +141,7 @@
       }
 
       @if (priceBoundHint(); as hint) {
-        <p role="status" class="w-full text-xs text-amber-700 dark:text-amber-300">{{ hint }}</p>
+        <p role="status" class="w-full text-xs text-fb-warning dark:text-fb-warning">{{ hint }}</p>
       }
     </section>
   }

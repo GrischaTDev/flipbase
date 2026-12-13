@@ -230,10 +230,10 @@
                   activeDetailSale()?.id === sale.id &&
                   highlightedSaleId() !== sale.id
                 "
-                [class.bg-indigo-500/15]="highlightedSaleId() === sale.id"
+                [class.bg-fb-brand-strong/15]="highlightedSaleId() === sale.id"
                 [class.ring-2]="highlightedSaleId() === sale.id"
                 [class.ring-inset]="highlightedSaleId() === sale.id"
-                [class.ring-indigo-400]="highlightedSaleId() === sale.id"
+                [class.ring-fb-brand]="highlightedSaleId() === sale.id"
               >
                 @for (column of orderedVisibleColumns(); track column.id) {
                   @switch (column.id) {
@@ -315,7 +315,7 @@
                     @case ('cost_of_goods_sold') {
                       <td class="px-3 py-3 text-right font-mono text-fb-text-secondary">
                         @if (metrics.costOfGoodsSold === null) {
-                          <span class="font-sans text-caption text-amber-300"
+                          <span class="font-sans text-caption text-fb-warning"
                             >Kosten noch offen</span
                           >
                         } @else {
@@ -347,7 +347,7 @@
                         "
                       >
                         @if (metrics.resultAfterDirectCosts === null) {
-                          <span class="font-sans text-caption text-amber-300"
+                          <span class="font-sans text-caption text-fb-warning"
                             >Kosten noch offen</span
                           >
                         } @else {
@@ -398,9 +398,9 @@
             tabindex="-1"
             [attr.data-sale-highlighted]="highlightedSaleId() === sale.id ? 'true' : null"
             class="linear-card-interactive p-3.5 rounded-xl block space-y-2.5 font-mono outline-none"
-            [class.bg-indigo-500/15]="highlightedSaleId() === sale.id"
+            [class.bg-fb-brand-strong/15]="highlightedSaleId() === sale.id"
             [class.ring-2]="highlightedSaleId() === sale.id"
-            [class.ring-indigo-400]="highlightedSaleId() === sale.id"
+            [class.ring-fb-brand]="highlightedSaleId() === sale.id"
           >
             <div class="flex min-w-0 items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
@@ -455,7 +455,7 @@
                   salesLabels.profit
                 }}</span>
                 @if (metrics.resultAfterDirectCosts === null) {
-                  <strong class="font-sans text-amber-300">Kosten noch offen</strong>
+                  <strong class="font-sans text-fb-warning">Kosten noch offen</strong>
                 } @else {
                   <strong
                     [class.text-fb-success]="metrics.resultAfterDirectCosts > 0"
@@ -641,7 +641,7 @@
                 <span class="block text-caption text-fb-text-muted">Wareneinsatz</span>
                 <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
                   @if (detailMetrics.costOfGoodsSold === null) {
-                    <span class="font-sans text-xs text-amber-300">Kosten noch offen</span>
+                    <span class="font-sans text-xs text-fb-warning">Kosten noch offen</span>
                   } @else {
                     {{
                       detailMetrics.costOfGoodsSold | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
@@ -658,7 +658,7 @@
               <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
                 <span class="block text-caption text-fb-text-muted">{{ salesLabels.profit }}</span>
                 @if (detailMetrics.resultAfterDirectCosts === null) {
-                  <strong class="mt-0.5 block font-sans text-xs text-amber-300"
+                  <strong class="mt-0.5 block font-sans text-xs text-fb-warning"
                     >Kosten noch offen</strong
                   >
                 } @else {
@@ -828,7 +828,7 @@
                 class="px-2 py-1 rounded text-xs font-bold border transition cursor-pointer"
                 [class.bg-indigo-600]="returnForm.get('isFullRefund')?.value"
                 [class.text-fb-text-primary]="returnForm.get('isFullRefund')?.value"
-                [class.border-indigo-500]="returnForm.get('isFullRefund')?.value"
+                [class.border-fb-brand-strong]="returnForm.get('isFullRefund')?.value"
                 [class.bg-fb-subtle]="!returnForm.get('isFullRefund')?.value"
                 [class.text-fb-text-muted]="!returnForm.get('isFullRefund')?.value"
                 [class.border-fb-border]="!returnForm.get('isFullRefund')?.value"
@@ -846,7 +846,7 @@
                 class="px-2 py-1 rounded text-xs font-bold border transition cursor-pointer"
                 [class.bg-indigo-600]="!returnForm.get('isFullRefund')?.value"
                 [class.text-fb-text-primary]="!returnForm.get('isFullRefund')?.value"
-                [class.border-indigo-500]="!returnForm.get('isFullRefund')?.value"
+                [class.border-fb-brand-strong]="!returnForm.get('isFullRefund')?.value"
                 [class.bg-fb-subtle]="returnForm.get('isFullRefund')?.value"
                 [class.text-fb-text-muted]="returnForm.get('isFullRefund')?.value"
                 [class.border-fb-border]="returnForm.get('isFullRefund')?.value"
@@ -880,10 +880,10 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label
                 class="p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer transition"
-                [class.bg-emerald-500/15]="
+                [class.bg-fb-success-strong/15]="
                   returnForm.get('restockAction')?.value === 'restock_ready'
                 "
-                [class.border-emerald-500/40]="
+                [class.border-fb-success-strong/40]="
                   returnForm.get('restockAction')?.value === 'restock_ready'
                 "
                 [class.bg-fb-subtle]="returnForm.get('restockAction')?.value !== 'restock_ready'"
@@ -907,10 +907,10 @@
 
               <label
                 class="p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer transition"
-                [class.bg-amber-500/15]="
+                [class.bg-fb-brand-strong/15]="
                   returnForm.get('restockAction')?.value === 'restock_repair'
                 "
-                [class.border-amber-500/40]="
+                [class.border-fb-brand-strong/40]="
                   returnForm.get('restockAction')?.value === 'restock_repair'
                 "
                 [class.bg-fb-subtle]="returnForm.get('restockAction')?.value !== 'restock_repair'"
@@ -934,8 +934,12 @@
 
               <label
                 class="p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer transition"
-                [class.bg-rose-500/15]="returnForm.get('restockAction')?.value === 'write_off'"
-                [class.border-rose-500/40]="returnForm.get('restockAction')?.value === 'write_off'"
+                [class.bg-fb-critical-strong/15]="
+                  returnForm.get('restockAction')?.value === 'write_off'
+                "
+                [class.border-fb-critical-strong/40]="
+                  returnForm.get('restockAction')?.value === 'write_off'
+                "
                 [class.bg-fb-subtle]="returnForm.get('restockAction')?.value !== 'write_off'"
                 [class.border-fb-border]="returnForm.get('restockAction')?.value !== 'write_off'"
               >
@@ -953,10 +957,10 @@
 
               <label
                 class="p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer transition"
-                [class.bg-indigo-500/15]="
+                [class.bg-fb-brand-strong/15]="
                   returnForm.get('restockAction')?.value === 'keep_with_buyer'
                 "
-                [class.border-indigo-500/40]="
+                [class.border-fb-brand-strong/40]="
                   returnForm.get('restockAction')?.value === 'keep_with_buyer'
                 "
                 [class.bg-fb-subtle]="returnForm.get('restockAction')?.value !== 'keep_with_buyer'"

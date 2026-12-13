@@ -296,7 +296,7 @@ describe('Benachrichtigungseinstellungen bei lokalen Vinted-Konten', () => {
     expect(element.textContent).toContain('Zuletzt aktualisiert:');
     expect(element.textContent).toContain('14.10.2026');
     expect(element.textContent).toContain('Uhr');
-    const greenDot = element.querySelector('.bg-emerald-500');
+    const greenDot = element.querySelector('.bg-fb-success-strong');
     expect(greenDot).not.toBeNull();
   });
   it.each([

@@ -29,7 +29,9 @@
 
 <ng-template #formContent>
   @if (errorMessage()) {
-    <div class="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs">
+    <div
+      class="p-3 rounded-lg bg-fb-critical-strong/15 border border-fb-critical-strong/30 text-rose-400 text-xs"
+    >
       {{ errorMessage() }}
     </div>
   }
@@ -124,7 +126,7 @@
       @if (selectedImageDataUrl()) {
         <div class="flex items-center gap-3 p-2 rounded-lg bg-fb-surface border border-fb-border">
           <div
-            class="w-16 h-16 rounded-lg overflow-hidden bg-black/40 border border-emerald-500/40 shrink-0 relative aspect-square"
+            class="w-16 h-16 rounded-lg overflow-hidden bg-black/40 border border-fb-success-strong/40 shrink-0 relative aspect-square"
           >
             <img
               [src]="selectedImageDataUrl()"
@@ -161,7 +163,7 @@
         <button
           type="button"
           (click)="isCropperOpen.set(true)"
-          class="p-3 border border-dashed border-fb-border hover:border-emerald-500/40 rounded-lg text-center bg-fb-surface/50 hover:bg-emerald-500/5 transition cursor-pointer w-full"
+          class="p-3 border border-dashed border-fb-border hover:border-fb-success-strong/40 rounded-lg text-center bg-fb-surface/50 hover:bg-fb-success-strong/5 transition cursor-pointer w-full"
         >
           <p
             class="text-caption text-fb-text-secondary font-medium flex items-center justify-center gap-1.5"

@@ -140,7 +140,7 @@
       </app-badge>
     } @else if (syncedAt(); as syncedAt) {
       <div class="flex items-center gap-1.5 text-xs text-fb-text-secondary">
-        <span class="size-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+        <span class="size-2 rounded-full bg-fb-success-strong" aria-hidden="true"></span>
         <time [attr.datetime]="syncedAt" [attr.title]="syncedAt | date: 'dd.MM.yyyy, HH:mm:ss'">
           Zuletzt aktualisiert:
           @if (syncedAtDay() === 'yesterday') {

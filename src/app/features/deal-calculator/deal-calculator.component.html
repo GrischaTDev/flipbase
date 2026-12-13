@@ -33,10 +33,10 @@
           <button
             type="button"
             (click)="isScanningBarcode.set(true)"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 text-xs font-semibold transition cursor-pointer"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-fb-info-strong/15 hover:bg-fb-info-strong/25 text-fb-status-neutral border border-fb-info-strong/30 text-xs font-semibold transition cursor-pointer"
             title="Barcode scannen"
           >
-            <svg [lucideIcon]="cameraIcon" class="w-3.5 h-3.5 text-blue-400"></svg>
+            <svg [lucideIcon]="cameraIcon" class="w-3.5 h-3.5 text-fb-status-neutral"></svg>
             <span>Barcode scannen</span>
           </button>
         </div>
@@ -135,10 +135,10 @@
         <!-- Deal Verdict Card -->
         <div
           class="rounded-xl p-5 border transition space-y-4"
-          [class.bg-emerald-500/10]="evalRes.expectedProfit > 0"
-          [class.border-emerald-500/40]="evalRes.expectedProfit > 0"
-          [class.bg-rose-500/10]="evalRes.expectedProfit <= 0"
-          [class.border-rose-500/40]="evalRes.expectedProfit <= 0"
+          [class.bg-fb-success-strong/10]="evalRes.expectedProfit > 0"
+          [class.border-fb-success-strong/40]="evalRes.expectedProfit > 0"
+          [class.bg-fb-critical-strong/10]="evalRes.expectedProfit <= 0"
+          [class.border-fb-critical-strong/40]="evalRes.expectedProfit <= 0"
         >
           <div class="flex items-center justify-between">
             <span
@@ -151,9 +151,9 @@
 
             <span
               class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase"
-              [class.bg-emerald-500/20]="evalRes.expectedProfit > 0"
+              [class.bg-fb-success-strong/20]="evalRes.expectedProfit > 0"
               [class.text-emerald-400]="evalRes.expectedProfit > 0"
-              [class.bg-rose-500/20]="evalRes.expectedProfit <= 0"
+              [class.bg-fb-critical-strong/20]="evalRes.expectedProfit <= 0"
               [class.text-rose-400]="evalRes.expectedProfit <= 0"
             >
               {{ evalRes.verdict }}

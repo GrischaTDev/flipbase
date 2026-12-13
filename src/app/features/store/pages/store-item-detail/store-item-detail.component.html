@@ -3,7 +3,7 @@
   <div class="flex items-center justify-between">
     <a
       routerLink="/shop"
-      class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer"
+      class="inline-flex items-center gap-1.5 text-xs font-bold text-shop-muted hover:text-shop-ink transition cursor-pointer"
     >
       <svg [lucideIcon]="backIcon" class="w-4 h-4"></svg>
       <span>Zurück zum Sortiment</span>
@@ -12,21 +12,21 @@
     <button
       type="button"
       (click)="onShareProduct()"
-      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition cursor-pointer shadow-2xs"
+      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-shop-paper border border-shop-line text-xs font-semibold text-shop-body hover:text-shop-ink hover:bg-shop-canvas transition cursor-pointer shadow-2xs"
     >
       <svg
         [lucideIcon]="linkCopied() ? copiedIcon : shareIcon"
-        [class]="linkCopied() ? 'w-3.5 h-3.5 text-emerald-600' : 'w-3.5 h-3.5'"
+        [class]="linkCopied() ? 'w-3.5 h-3.5 text-shop-success-600' : 'w-3.5 h-3.5'"
       ></svg>
       <span>{{ linkCopied() ? 'Link kopiert!' : 'Teilen' }}</span>
     </button>
   </div>
   @if (shareError()) {
-    <p role="status" class="text-sm text-slate-700">Der Link konnte nicht kopiert werden.</p>
+    <p role="status" class="text-sm text-shop-body">Der Link konnte nicht kopiert werden.</p>
   }
 
   @if (item(); as currentItem) {
-    <h1 class="text-xl md:text-2xl font-black text-slate-900 leading-snug break-words">
+    <h1 class="text-xl md:text-2xl font-black text-shop-ink leading-snug break-words">
       {{ currentItem.title }}
     </h1>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -34,7 +34,7 @@
       <div class="lg:col-span-7 min-w-0 space-y-4">
         <!-- Main Photo Frame -->
         <div
-          class="relative aspect-square w-full rounded-3xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shadow-sm"
+          class="relative aspect-square w-full rounded-3xl bg-shop-paper border border-shop-line overflow-hidden flex items-center justify-center shadow-sm"
         >
           @if (activeImageUrl(); as imageUrl) {
             @let photo = activePhoto();
@@ -46,7 +46,7 @@
             />
           } @else {
             <div
-              class="flex flex-col items-center justify-center text-slate-600 space-y-2 bg-slate-50 w-full h-full"
+              class="flex flex-col items-center justify-center text-shop-muted space-y-2 bg-shop-canvas w-full h-full"
             >
               <svg [lucideIcon]="tagIcon" class="w-12 h-12"></svg>
               <span class="text-xs" role="status">{{
@@ -63,7 +63,7 @@
           <div class="absolute top-4 left-4">
             @let badge = getConditionBadge(currentItem.condition);
             <span
-              class="px-3 py-1 rounded-xl text-xs font-bold border backdrop-blur-md bg-white/95 shadow-2xs {{
+              class="px-3 py-1 rounded-xl text-xs font-bold border backdrop-blur-md bg-shop-paper/95 shadow-2xs {{
                 badge.class
               }}"
             >
@@ -85,11 +85,11 @@
                 [attr.aria-label]="'Bild ' + (idx + 1) + ' von ' + images().length + ' anzeigen'"
                 [attr.aria-pressed]="activeImageIndex() === idx"
                 (click)="activeImageIndex.set(idx)"
-                class="w-20 h-20 rounded-2xl bg-white border overflow-hidden shrink-0 transition cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                [class.border-slate-900]="activeImageIndex() === idx"
+                class="w-20 h-20 rounded-2xl bg-shop-paper border overflow-hidden shrink-0 transition cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-shop-ink"
+                [class.border-shop-ink]="activeImageIndex() === idx"
                 [class.ring-2]="activeImageIndex() === idx"
-                [class.ring-slate-900/20]="activeImageIndex() === idx"
-                [class.border-slate-200]="activeImageIndex() !== idx"
+                [class.ring-shop-ink/20]="activeImageIndex() === idx"
+                [class.border-shop-line]="activeImageIndex() !== idx"
               >
                 @if (photoUrl(m.path); as thumbnailUrl) {
                   <img
@@ -101,7 +101,7 @@
                 } @else {
                   <svg
                     [lucideIcon]="tagIcon"
-                    class="w-6 h-6 mx-auto text-slate-600"
+                    class="w-6 h-6 mx-auto text-shop-muted"
                     aria-hidden="true"
                   ></svg>
                 }
@@ -111,69 +111,71 @@
         }
 
         <!-- Product Description & Specifications -->
-        <div class="bg-white rounded-3xl p-6 md:p-8 space-y-5 border border-slate-200 shadow-xs">
+        <div
+          class="bg-shop-paper rounded-3xl p-6 md:p-8 space-y-5 border border-shop-line shadow-xs"
+        >
           <h2
-            class="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-100 pb-3"
+            class="text-xs font-bold uppercase tracking-wider text-shop-ink border-b border-shop-fill pb-3"
           >
             Artikelbeschreibung & Zustand
           </h2>
 
-          <div class="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+          <div class="text-xs sm:text-sm text-shop-muted leading-relaxed whitespace-pre-line">
             {{
               currentItem.description ||
                 'Zu diesem Artikel wurde noch keine Beschreibung hinterlegt.'
             }}
           </div>
           @if (currentItem.conditionNotes) {
-            <p class="text-sm text-slate-600 whitespace-pre-line">
+            <p class="text-sm text-shop-muted whitespace-pre-line">
               {{ currentItem.conditionNotes }}
             </p>
           }
 
           <!-- Specs Table -->
-          <div class="pt-4 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+          <div class="pt-4 border-t border-shop-fill grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
             @if (currentItem.brand) {
               <div>
-                <span class="text-micro uppercase font-semibold text-slate-600 block"
+                <span class="text-micro uppercase font-semibold text-shop-muted block"
                   >Hersteller / Marke</span
                 >
-                <strong class="text-slate-900 mt-0.5 block font-bold">{{
+                <strong class="text-shop-ink mt-0.5 block font-bold">{{
                   currentItem.brand
                 }}</strong>
               </div>
             }
             @if (currentItem.model) {
               <div>
-                <span class="text-micro uppercase font-semibold text-slate-600 block">Modell</span>
-                <strong class="text-slate-900 mt-0.5 block font-bold">{{
+                <span class="text-micro uppercase font-semibold text-shop-muted block">Modell</span>
+                <strong class="text-shop-ink mt-0.5 block font-bold">{{
                   currentItem.model
                 }}</strong>
               </div>
             }
             @if (currentItem.category) {
               <div>
-                <span class="text-micro uppercase font-semibold text-slate-600 block"
+                <span class="text-micro uppercase font-semibold text-shop-muted block"
                   >Kategorie</span
                 >
-                <strong class="text-slate-900 mt-0.5 block font-bold">{{
+                <strong class="text-shop-ink mt-0.5 block font-bold">{{
                   currentItem.category
                 }}</strong>
               </div>
             }
             @if (currentItem.ean) {
               <div>
-                <span class="text-micro uppercase font-semibold text-slate-600 block"
+                <span class="text-micro uppercase font-semibold text-shop-muted block"
                   >EAN / Barcode</span
                 >
-                <span class="font-mono text-slate-700 mt-0.5 block">{{ currentItem.ean }}</span>
+                <span class="font-mono text-shop-body mt-0.5 block">{{ currentItem.ean }}</span>
               </div>
             }
             @if (currentItem.sku) {
               <div>
-                <span class="text-micro uppercase font-semibold text-slate-600 block"
+                <span class="text-micro uppercase font-semibold text-shop-muted block"
                   >Artikel-SKU</span
                 >
-                <span class="font-mono text-slate-700 mt-0.5 block">{{ currentItem.sku }}</span>
+                <span class="font-mono text-shop-body mt-0.5 block">{{ currentItem.sku }}</span>
               </div>
             }
           </div>
@@ -183,46 +185,48 @@
       <!-- Right Column: Buy Box & Quality Guarantees (5 cols) -->
       <div class="lg:col-span-5 min-w-0 space-y-4">
         <div
-          class="bg-white rounded-3xl p-6 md:p-8 space-y-6 shadow-sm border border-slate-200 sticky top-24"
+          class="bg-shop-paper rounded-3xl p-6 md:p-8 space-y-6 shadow-sm border border-shop-line sticky top-24"
         >
           <div>
-            <div class="flex items-center gap-2 text-xs text-slate-600 mb-1">
+            <div class="flex items-center gap-2 text-xs text-shop-muted mb-1">
               <span>{{ currentItem.category || 'Gebrauchtware' }}</span>
               @if (currentItem.brand) {
                 <span>•</span>
-                <span class="text-slate-900 font-semibold">{{ currentItem.brand }}</span>
+                <span class="text-shop-ink font-semibold">{{ currentItem.brand }}</span>
               }
             </div>
           </div>
 
           <!-- Price Section -->
-          <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-            <span class="text-micro uppercase font-semibold text-slate-600 block">Gesamtpreis</span>
-            <div class="text-3xl font-black font-mono text-slate-950">
+          <div class="p-5 rounded-2xl bg-shop-canvas border border-shop-line space-y-1">
+            <span class="text-micro uppercase font-semibold text-shop-muted block"
+              >Gesamtpreis</span
+            >
+            <div class="text-3xl font-black font-mono text-shop-ink-deep">
               {{ getItemPrice(currentItem) | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
             </div>
-            <p class="text-micro text-slate-600">
+            <p class="text-micro text-shop-muted">
               {{ storeService.storeSettings().noticeText }}
             </p>
           </div>
-          <p class="text-sm text-slate-600">{{ currentItem.availableQuantity }} Stück verfügbar</p>
+          <p class="text-sm text-shop-muted">{{ currentItem.availableQuantity }} Stück verfügbar</p>
           @if (variantChoices().length > 1) {
             <div class="space-y-2" role="group" aria-label="Größe und Farbe wählen">
-              <p class="text-sm font-semibold text-slate-900">Größe und Farbe</p>
+              <p class="text-sm font-semibold text-shop-ink">Größe und Farbe</p>
               <div class="flex flex-wrap gap-2">
                 @for (variant of variantChoices(); track variant.id) {
                   @if (variant.available) {
                     <a
                       [routerLink]="productStorePath(variant.id, variant.urlHandle)"
                       [attr.aria-current]="variant.id === currentItem.id ? 'page' : null"
-                      class="rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                      [class.border-slate-900]="variant.id === currentItem.id"
-                      [class.border-slate-300]="variant.id !== currentItem.id"
+                      class="rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-shop-ink"
+                      [class.border-shop-ink]="variant.id === currentItem.id"
+                      [class.border-shop-line-strong]="variant.id !== currentItem.id"
                       >{{ variant.size || 'Ohne Größe' }} · {{ variant.color || 'Ohne Farbe' }}</a
                     >
                   } @else {
                     <span
-                      class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
+                      class="rounded-lg border border-shop-line bg-shop-canvas px-3 py-2 text-sm text-shop-subtle"
                       aria-disabled="true"
                     >
                       {{ variant.size || 'Ohne Größe' }} · {{ variant.color || 'Ohne Farbe' }} ·
@@ -239,7 +243,7 @@
             <button
               type="button"
               (click)="onBuyNow(currentItem)"
-              class="w-full py-3.5 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-slate-900 hover:bg-slate-800 text-white shadow-sm shadow-slate-900/20 transition"
+              class="w-full py-3.5 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-shop-ink hover:bg-shop-ink-soft text-shop-paper shadow-sm shadow-shop-ink/20 transition"
             >
               <svg [lucideIcon]="bagIcon" class="w-4 h-4"></svg>
               <span>Direkt zur Kasse</span>
@@ -248,7 +252,7 @@
             <button
               type="button"
               (click)="onAddToCart(currentItem)"
-              class="w-full py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition"
+              class="w-full py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-shop-fill hover:bg-shop-line text-shop-ink-soft border border-shop-line transition"
             >
               <svg [lucideIcon]="bagIcon" class="w-4 h-4"></svg>
               <span>In den Warenkorb legen</span>
@@ -258,19 +262,21 @@
       </div>
     </div>
   } @else {
-    <div class="bg-white rounded-3xl p-16 text-center space-y-3 border border-slate-200 shadow-sm">
+    <div
+      class="bg-shop-paper rounded-3xl p-16 text-center space-y-3 border border-shop-line shadow-sm"
+    >
       <div
-        class="w-12 h-12 rounded-xl bg-slate-100 text-slate-600 mx-auto flex items-center justify-center"
+        class="w-12 h-12 rounded-xl bg-shop-fill text-shop-muted mx-auto flex items-center justify-center"
       >
         <svg [lucideIcon]="tagIcon" class="w-6 h-6"></svg>
       </div>
-      <h1 class="text-base font-bold text-slate-900">Artikel nicht gefunden</h1>
-      <p class="text-xs text-slate-600 max-w-sm mx-auto">
+      <h1 class="text-base font-bold text-shop-ink">Artikel nicht gefunden</h1>
+      <p class="text-xs text-shop-muted max-w-sm mx-auto">
         Dieser Artikel existiert nicht oder wurde bereits verkauft.
       </p>
       <a
         routerLink="/shop"
-        class="bg-slate-900 hover:bg-slate-800 text-white inline-flex px-4 py-2 rounded-xl text-xs font-bold mt-2 shadow-sm"
+        class="bg-shop-ink hover:bg-shop-ink-soft text-shop-paper inline-flex px-4 py-2 rounded-xl text-xs font-bold mt-2 shadow-sm"
       >
         Zum Shop-Sortiment
       </a>

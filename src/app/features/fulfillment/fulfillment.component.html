@@ -9,7 +9,7 @@
           Packtisch & Versandetiketten
         </h1>
         <span
-          class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 uppercase"
+          class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-fb-brand-strong/15 text-fb-warning border border-fb-brand-strong/30 uppercase"
         >
           Fulfillment Center
         </span>
@@ -41,20 +41,20 @@
       (click)="selectedStatusTab.set('ready_to_pack')"
       [attr.aria-pressed]="selectedStatusTab() === 'ready_to_pack'"
       class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-amber-500/50]="selectedStatusTab() === 'ready_to_pack'"
-      [class.bg-amber-500/10]="selectedStatusTab() === 'ready_to_pack'"
+      [class.border-fb-brand-strong/50]="selectedStatusTab() === 'ready_to_pack'"
+      [class.bg-fb-brand-strong/10]="selectedStatusTab() === 'ready_to_pack'"
     >
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
           >Zu verpacken & versenden</span
         >
         <div
-          class="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center"
+          class="w-8 h-8 rounded-xl bg-fb-brand-strong/15 border border-fb-brand-strong/30 text-fb-warning flex items-center justify-center"
         >
           <svg [lucideIcon]="packageIcon" class="w-4 h-4"></svg>
         </div>
       </div>
-      <div class="text-2xl font-black text-amber-400 mt-2 font-mono">
+      <div class="text-2xl font-black text-fb-warning mt-2 font-mono">
         {{ fulfillmentService.readyToPackCount() }}
       </div>
       <p class="text-caption text-fb-text-muted mt-1">Paketmarke erstellen oder drucken</p>
@@ -66,20 +66,20 @@
       (click)="selectedStatusTab.set('shipped')"
       [attr.aria-pressed]="selectedStatusTab() === 'shipped'"
       class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-indigo-500/50]="selectedStatusTab() === 'shipped'"
-      [class.bg-indigo-500/10]="selectedStatusTab() === 'shipped'"
+      [class.border-fb-brand-strong/50]="selectedStatusTab() === 'shipped'"
+      [class.bg-fb-brand-strong/10]="selectedStatusTab() === 'shipped'"
     >
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
           >Unterwegs (In Transit)</span
         >
         <div
-          class="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center"
+          class="w-8 h-8 rounded-xl bg-fb-brand-strong/15 border border-fb-brand-strong/30 text-fb-brand flex items-center justify-center"
         >
           <svg [lucideIcon]="truckIcon" class="w-4 h-4"></svg>
         </div>
       </div>
-      <div class="text-2xl font-black text-indigo-400 mt-2 font-mono">
+      <div class="text-2xl font-black text-fb-brand mt-2 font-mono">
         {{ fulfillmentService.shippedCount() }}
       </div>
       <p class="text-caption text-fb-text-muted mt-1">Mit Sendungsverfolgung aktiv</p>
@@ -91,15 +91,15 @@
       (click)="selectedStatusTab.set('delivered')"
       [attr.aria-pressed]="selectedStatusTab() === 'delivered'"
       class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-emerald-500/50]="selectedStatusTab() === 'delivered'"
-      [class.bg-emerald-500/10]="selectedStatusTab() === 'delivered'"
+      [class.border-fb-success-strong/50]="selectedStatusTab() === 'delivered'"
+      [class.bg-fb-success-strong/10]="selectedStatusTab() === 'delivered'"
     >
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
           >Erfolgreich zugestellt</span
         >
         <div
-          class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center"
+          class="w-8 h-8 rounded-xl bg-fb-success-strong/15 border border-fb-success-strong/30 text-emerald-400 flex items-center justify-center"
         >
           <svg [lucideIcon]="checkIcon" class="w-4 h-4"></svg>
         </div>
@@ -113,14 +113,14 @@
 
   @if (fulfillmentService.bundleCandidates().length > 0) {
     <div
-      class="linear-surface rounded-2xl p-5 border border-indigo-500/40 bg-indigo-500/5 shadow-2xl space-y-4 animate-fade-in"
+      class="linear-surface rounded-2xl p-5 border border-fb-brand-strong/40 bg-fb-brand-strong/5 shadow-2xl space-y-4 animate-fade-in"
     >
       <div
-        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-indigo-500/20"
+        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-fb-brand-strong/20"
       >
         <div class="flex items-center gap-3">
           <div
-            class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 flex items-center justify-center"
+            class="w-10 h-10 rounded-xl bg-fb-brand-strong/20 border border-fb-brand-strong/40 text-fb-brand flex items-center justify-center"
           >
             <svg [lucideIcon]="boxesIcon" class="w-5 h-5"></svg>
           </div>
@@ -132,7 +132,7 @@
               Vorschläge)
             </h2>
             <span
-              class="px-2 py-0.5 rounded text-micro font-mono font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+              class="px-2 py-0.5 rounded text-micro font-mono font-black bg-fb-brand-strong/20 text-fb-brand border border-fb-brand-strong/30"
             >
               Kombiversand
             </span>
@@ -155,7 +155,7 @@
                   <span class="text-micro text-fb-text-muted">({{ candidate.customerCity }})</span>
                 </div>
                 <span
-                  class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                  class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-fb-success-strong/20 text-fb-success border border-fb-success-strong/40"
                 >
                   {{ candidate.itemsCount }} Artikel
                 </span>
@@ -211,7 +211,7 @@
       class="px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border inline-flex items-center gap-1.5"
       [class.bg-indigo-600]="selectedStatusTab() === 'shipped'"
       [class.text-fb-text-primary]="selectedStatusTab() === 'shipped'"
-      [class.border-indigo-500]="selectedStatusTab() === 'shipped'"
+      [class.border-fb-brand-strong]="selectedStatusTab() === 'shipped'"
       [class.bg-fb-surface]="selectedStatusTab() !== 'shipped'"
       [class.text-fb-text-secondary]="selectedStatusTab() !== 'shipped'"
       [class.border-fb-border]="selectedStatusTab() !== 'shipped'"
@@ -226,7 +226,7 @@
       class="px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border inline-flex items-center gap-1.5"
       [class.bg-emerald-600]="selectedStatusTab() === 'delivered'"
       [class.text-fb-text-primary]="selectedStatusTab() === 'delivered'"
-      [class.border-emerald-500]="selectedStatusTab() === 'delivered'"
+      [class.border-fb-success-strong]="selectedStatusTab() === 'delivered'"
       [class.bg-fb-surface]="selectedStatusTab() !== 'delivered'"
       [class.text-fb-text-secondary]="selectedStatusTab() !== 'delivered'"
       [class.border-fb-border]="selectedStatusTab() !== 'delivered'"
@@ -253,8 +253,8 @@
     @for (order of filteredOrders(); track order.id) {
       <div
         class="linear-surface rounded-2xl p-5 border border-fb-border shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-        [class.border-indigo-500/40]="order.is_bundled"
-        [class.bg-indigo-500/5]="order.is_bundled"
+        [class.border-fb-brand-strong/40]="order.is_bundled"
+        [class.bg-fb-brand-strong/5]="order.is_bundled"
       >
         <!-- Order & Item Info -->
         <div class="flex-1 space-y-1.5">
@@ -265,7 +265,7 @@
               {{ order.order_number }}
             </span>
             <span
-              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase bg-fb-brand-strong/15 text-fb-brand border border-fb-brand-strong/30"
             >
               {{ order.platform }}
             </span>
@@ -297,7 +297,7 @@
               <ul class="space-y-0.5 text-fb-text-secondary">
                 @for (title of order.bundled_item_titles; track title) {
                   <li class="flex items-center gap-1">
-                    <svg [lucideIcon]="packageIcon" class="w-3 h-3 text-indigo-400 shrink-0"></svg>
+                    <svg [lucideIcon]="packageIcon" class="w-3 h-3 text-fb-brand shrink-0"></svg>
                     <span>{{ title }}</span>
                   </li>
                 }
@@ -320,14 +320,14 @@
               }}</strong></span
             >
             <span>•</span>
-            <span class="text-indigo-400 font-semibold">{{ order.package_type }}</span>
+            <span class="text-fb-brand font-semibold">{{ order.package_type }}</span>
           </div>
 
           <!-- Customer Address Snippet -->
           <div
             class="p-2.5 rounded-xl bg-fb-subtle border border-fb-border text-xs text-fb-text-secondary flex items-start gap-2 max-w-lg mt-2"
           >
-            <svg [lucideIcon]="pinIcon" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></svg>
+            <svg [lucideIcon]="pinIcon" class="w-4 h-4 text-fb-brand shrink-0 mt-0.5"></svg>
             <div>
               <strong class="text-fb-text-primary">{{ order.customer.name }}</strong>
               <div class="text-caption text-fb-text-muted">
@@ -348,7 +348,7 @@
                 [href]="order.tracking_url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 hover:underline"
+                class="text-fb-brand hover:text-fb-brand font-bold flex items-center gap-1 hover:underline"
               >
                 <span>{{ order.tracking_number }}</span>
                 <svg [lucideIcon]="linkIcon" class="w-3 h-3"></svg>
@@ -670,7 +670,7 @@
       >
         <div class="space-y-5">
           <div
-            class="flex items-center gap-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs"
+            class="flex items-center gap-3 p-3 rounded-2xl bg-fb-brand-strong/10 border border-fb-brand-strong/30 text-fb-warning text-xs"
           >
             <svg [lucideIcon]="zapIcon" class="w-5 h-5 shrink-0"></svg>
             <span>Es ist keine Zusteller-Schnittstelle angebunden.</span>
@@ -705,8 +705,8 @@
               @for (rate of fulfillmentService.availableRates; track rate.id) {
                 <label
                   class="p-3.5 rounded-xl border flex items-center justify-between cursor-pointer transition"
-                  [class.bg-indigo-500/10]="selectedRateId() === rate.id"
-                  [class.border-indigo-500/50]="selectedRateId() === rate.id"
+                  [class.bg-fb-brand-strong/10]="selectedRateId() === rate.id"
+                  [class.border-fb-brand-strong/50]="selectedRateId() === rate.id"
                   [class.bg-fb-subtle]="selectedRateId() !== rate.id"
                   [class.border-fb-border]="selectedRateId() !== rate.id"
                 >
@@ -723,10 +723,10 @@
                         <strong class="text-xs text-fb-text-primary block">{{ rate.name }}</strong>
                         <span
                           class="px-1.5 py-0.2 rounded text-micro font-mono font-bold uppercase"
-                          [class.bg-amber-500/20]="rate.carrier === 'dhl'"
-                          [class.text-amber-300]="rate.carrier === 'dhl'"
-                          [class.bg-blue-500/20]="rate.carrier === 'hermes'"
-                          [class.text-blue-300]="rate.carrier === 'hermes'"
+                          [class.bg-fb-brand-strong/20]="rate.carrier === 'dhl'"
+                          [class.text-fb-warning]="rate.carrier === 'dhl'"
+                          [class.bg-fb-info-strong/20]="rate.carrier === 'hermes'"
+                          [class.text-fb-info]="rate.carrier === 'hermes'"
                         >
                           {{ rate.carrier }}
                         </span>

@@ -5,7 +5,7 @@
     <button
       type="button"
       (click)="back()"
-      class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-indigo-500"
+      class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-fb-brand-strong"
     >
       <svg [lucideIcon]="backIcon" class="h-4 w-4" aria-hidden="true"></svg>
       Zurück
@@ -26,7 +26,7 @@
   </div>
 
   @if (error()) {
-    <p role="alert" class="my-5 border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+    <p role="alert" class="my-5 border border-fb-warning bg-amber-50 p-3 text-sm text-amber-950">
       {{ error() }}
     </p>
   }

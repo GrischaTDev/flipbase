@@ -197,7 +197,7 @@ export class SetPasswordComponent implements OnInit {
       return {
         score: 1,
         labelKey: 'AUTH.PASSWORD_STRENGTH_WEAK',
-        colorClass: 'bg-rose-500',
+        colorClass: 'bg-fb-critical-strong',
         widthClass: 'w-1/3',
       };
     }
@@ -205,14 +205,14 @@ export class SetPasswordComponent implements OnInit {
       return {
         score: 2,
         labelKey: 'AUTH.PASSWORD_STRENGTH_MEDIUM',
-        colorClass: 'bg-amber-500',
+        colorClass: 'bg-fb-brand-strong',
         widthClass: 'w-2/3',
       };
     }
     return {
       score: 3,
       labelKey: 'AUTH.PASSWORD_STRENGTH_STRONG',
-      colorClass: 'bg-emerald-500',
+      colorClass: 'bg-fb-success-strong',
       widthClass: 'w-full',
     };
   });

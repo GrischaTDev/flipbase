@@ -25,7 +25,7 @@
   </app-page-header>
   @if (csvError(); as error) {
     <div
-      class="linear-surface rounded-xl border border-rose-500/30 p-3 text-sm text-rose-300"
+      class="linear-surface rounded-xl border border-fb-critical-strong/30 p-3 text-sm text-fb-critical"
       role="alert"
     >
       {{ error }}
@@ -97,7 +97,7 @@
               <tr>
                 <td class="px-3 py-2">{{ row.title || '—' }}</td>
                 <td class="px-3 py-2 font-mono">{{ row.ean || '—' }}</td>
-                <td class="px-3 py-2" [class.text-rose-300]="row.error">
+                <td class="px-3 py-2" [class.text-fb-critical]="row.error">
                   {{ row.error || 'Bereit' }}
                 </td>
               </tr>

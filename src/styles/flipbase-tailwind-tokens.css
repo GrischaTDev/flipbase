@@ -167,4 +167,45 @@
   --color-fb-art-mystery: var(--fb-art-mystery);
   --color-fb-art-lot: var(--fb-art-lot);
   --color-fb-art-pallet: var(--fb-art-pallet);
+
+  /* Öffentlicher Shop: eigene, dauerhaft helle Farbnamen mit den bisherigen Werten. */
+  --color-shop-accent-50: oklch(96.2% 0.018 272.314);
+  --color-shop-accent-200: var(--fb-c-indigo-200);
+  --color-shop-accent-700: oklch(45.7% 0.24 277.023);
+  --color-shop-body: oklch(37.2% 0.044 257.287);
+  --color-shop-canvas: oklch(98.4% 0.003 247.858);
+  --color-shop-danger-600: var(--fb-c-rose-600);
+  --color-shop-faint: oklch(70.4% 0.04 256.788);
+  --color-shop-fill: oklch(96.8% 0.007 247.896);
+  --color-shop-info-50: oklch(97% 0.014 254.604);
+  --color-shop-info-200: oklch(88.2% 0.059 254.128);
+  --color-shop-info-600: var(--fb-c-blue-600);
+  --color-shop-info-700: oklch(48.8% 0.243 264.376);
+  --color-shop-ink: oklch(20.8% 0.042 265.755);
+  --color-shop-ink-deep: oklch(12.9% 0.042 264.695);
+  --color-shop-ink-soft: oklch(27.9% 0.041 260.031);
+  --color-shop-line: oklch(92.9% 0.013 255.508);
+  --color-shop-line-strong: oklch(86.9% 0.022 252.894);
+  --color-shop-muted: oklch(44.6% 0.043 257.281);
+  --color-shop-notice-50: oklch(98% 0.016 73.684);
+  --color-shop-notice-200: oklch(90.1% 0.076 70.697);
+  --color-shop-notice-700: oklch(55.3% 0.195 38.402);
+  --color-shop-paper: #fff;
+  --color-shop-subtle: oklch(55.4% 0.046 257.417);
+  --color-shop-success-50: oklch(97.9% 0.021 166.113);
+  --color-shop-success-100: var(--fb-c-emerald-100);
+  --color-shop-success-200: oklch(90.5% 0.093 164.15);
+  --color-shop-success-300: var(--fb-c-emerald-300);
+  --color-shop-success-400: var(--fb-c-emerald-400);
+  --color-shop-success-500: var(--fb-c-emerald-500);
+  --color-shop-success-600: var(--fb-c-emerald-600);
+  --color-shop-success-700: var(--fb-c-emerald-700);
+  --color-shop-success-800: var(--fb-c-emerald-800);
+  --color-shop-warning-50: oklch(98.7% 0.022 95.277);
+  --color-shop-warning-200: var(--fb-c-amber-200);
+  --color-shop-warning-400: var(--fb-c-amber-400);
+  --color-shop-warning-500: var(--fb-c-amber-500);
+  --color-shop-warning-700: var(--fb-c-amber-700);
+  --color-shop-warning-800: oklch(47.3% 0.137 46.201);
+  --color-shop-warning-900: oklch(41.4% 0.112 45.904);
 }

@@ -12,7 +12,7 @@
     <div class="flex items-start justify-between border-b border-fb-border pb-3">
       <div>
         <div class="flex items-center gap-2">
-          <svg [lucideIcon]="sparklesIcon" class="w-5 h-5 text-indigo-400"></svg>
+          <svg [lucideIcon]="sparklesIcon" class="w-5 h-5 text-fb-brand"></svg>
           <h2 class="text-base font-bold text-fb-text-primary">
             Visual Sourcing AI (KI-Foto-Erkennung)
           </h2>
@@ -40,7 +40,7 @@
           class="px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border"
           [class.bg-indigo-600]="activeTab() === 'upload'"
           [class.text-fb-text-primary]="activeTab() === 'upload'"
-          [class.border-indigo-500]="activeTab() === 'upload'"
+          [class.border-fb-brand-strong]="activeTab() === 'upload'"
           [class.bg-fb-subtle]="activeTab() !== 'upload'"
           [class.text-fb-text-secondary]="activeTab() !== 'upload'"
           [class.border-fb-border]="activeTab() !== 'upload'"
@@ -57,7 +57,7 @@
           class="px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border"
           [class.bg-indigo-600]="activeTab() === 'camera'"
           [class.text-fb-text-primary]="activeTab() === 'camera'"
-          [class.border-indigo-500]="activeTab() === 'camera'"
+          [class.border-fb-brand-strong]="activeTab() === 'camera'"
           [class.bg-fb-subtle]="activeTab() !== 'camera'"
           [class.text-fb-text-secondary]="activeTab() !== 'camera'"
           [class.border-fb-border]="activeTab() !== 'camera'"
@@ -73,7 +73,7 @@
     <!-- Tab 1: Upload Zone -->
     @if (!previewImage() && activeTab() === 'upload') {
       <div
-        class="border-2 border-dashed border-fb-border hover:border-indigo-500/50 rounded-2xl p-10 text-center transition cursor-pointer bg-fb-subtle/50 relative"
+        class="border-2 border-dashed border-fb-border hover:border-fb-brand-strong/50 rounded-2xl p-10 text-center transition cursor-pointer bg-fb-subtle/50 relative"
       >
         <input
           type="file"
@@ -83,7 +83,7 @@
         />
         <div class="space-y-3 pointer-events-none">
           <div
-            class="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 mx-auto flex items-center justify-center"
+            class="w-12 h-12 rounded-2xl bg-fb-brand-strong/15 border border-fb-brand-strong/30 text-fb-brand mx-auto flex items-center justify-center"
           >
             <svg [lucideIcon]="uploadIcon" class="w-6 h-6"></svg>
           </div>
@@ -149,11 +149,11 @@
             >
               <div class="scan-laser"></div>
               <div
-                class="p-3 rounded-2xl bg-indigo-600/30 border border-indigo-500/50 animate-pulse"
+                class="p-3 rounded-2xl bg-indigo-600/30 border border-fb-brand-strong/50 animate-pulse"
               >
-                <svg [lucideIcon]="sparklesIcon" class="w-6 h-6 text-indigo-300"></svg>
+                <svg [lucideIcon]="sparklesIcon" class="w-6 h-6 text-fb-brand"></svg>
               </div>
-              <span class="text-xs font-mono font-bold tracking-wider uppercase text-indigo-200">
+              <span class="text-xs font-mono font-bold tracking-wider uppercase text-fb-brand">
                 KI analysiert Objektmerkmale...
               </span>
             </div>
@@ -163,17 +163,17 @@
         <!-- AI Detected Result Card -->
         @if (scanResult(); as res) {
           <div
-            class="p-4 rounded-2xl bg-fb-subtle border border-indigo-500/40 space-y-3 animate-fade-in shadow-xl"
+            class="p-4 rounded-2xl bg-fb-subtle border border-fb-brand-strong/40 space-y-3 animate-fade-in shadow-xl"
           >
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
-                <svg [lucideIcon]="zapIcon" class="w-4 h-4 text-indigo-400"></svg>
-                <span class="text-caption font-bold uppercase tracking-wider text-indigo-300">
+                <svg [lucideIcon]="zapIcon" class="w-4 h-4 text-fb-brand"></svg>
+                <span class="text-caption font-bold uppercase tracking-wider text-fb-brand">
                   Erkanntes Produkt ({{ (res.confidenceScore * 100).toFixed(0) }}% Konfidenz)
                 </span>
               </div>
               <span
-                class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-fb-success-strong/15 text-emerald-400 border border-fb-success-strong/30"
               >
                 Marktwert: ~{{
                   res.estimatedMarketValue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
@@ -218,7 +218,7 @@
               <div class="flex flex-wrap gap-1.5 pt-1">
                 @for (lbl of res.detectedLabels; track lbl) {
                   <span
-                    class="px-2 py-0.5 rounded text-micro font-mono bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
+                    class="px-2 py-0.5 rounded text-micro font-mono bg-fb-brand-strong/10 text-fb-brand border border-fb-brand-strong/20"
                   >
                     #{{ lbl }}
                   </span>

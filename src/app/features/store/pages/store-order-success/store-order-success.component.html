@@ -2,41 +2,41 @@
   @if (order(); as ord) {
     <!-- Success Banner Card -->
     <div
-      class="bg-white rounded-3xl p-8 md:p-10 text-center space-y-6 border border-slate-200 shadow-sm"
+      class="bg-shop-paper rounded-3xl p-8 md:p-10 text-center space-y-6 border border-shop-line shadow-sm"
     >
       <div
-        class="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center shadow-md shadow-emerald-500/20"
+        class="w-16 h-16 rounded-2xl bg-shop-success-100 text-shop-success-700 mx-auto flex items-center justify-center shadow-md shadow-shop-success-500/20"
       >
         <svg [lucideIcon]="checkIcon" class="w-8 h-8"></svg>
       </div>
 
       <div class="space-y-1">
-        <span class="text-xs uppercase font-bold tracking-wider text-emerald-700"
+        <span class="text-xs uppercase font-bold tracking-wider text-shop-success-700"
           >Bestellung erfolgreich abgeschlossen</span
         >
-        <h1 class="text-2xl sm:text-3xl font-black text-slate-900">
+        <h1 class="text-2xl sm:text-3xl font-black text-shop-ink">
           Vielen Dank für deinen Einkauf!
         </h1>
-        <p class="text-xs text-slate-500">
+        <p class="text-xs text-shop-subtle">
           Bestellnummer:
-          <strong class="font-mono text-slate-900 font-bold">{{ ord.orderNumber }}</strong>
+          <strong class="font-mono text-shop-ink font-bold">{{ ord.orderNumber }}</strong>
         </p>
       </div>
 
       <!-- Payment Status Pill -->
       <div
         class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border"
-        [class.bg-emerald-50]="ord.paymentStatus === 'paid'"
-        [class.border-emerald-200]="ord.paymentStatus === 'paid'"
-        [class.text-emerald-800]="ord.paymentStatus === 'paid'"
-        [class.bg-amber-50]="ord.paymentStatus === 'pending'"
-        [class.border-amber-200]="ord.paymentStatus === 'pending'"
-        [class.text-amber-800]="ord.paymentStatus === 'pending'"
+        [class.bg-shop-success-50]="ord.paymentStatus === 'paid'"
+        [class.border-shop-success-200]="ord.paymentStatus === 'paid'"
+        [class.text-shop-success-800]="ord.paymentStatus === 'paid'"
+        [class.bg-shop-warning-50]="ord.paymentStatus === 'pending'"
+        [class.border-shop-warning-200]="ord.paymentStatus === 'pending'"
+        [class.text-shop-warning-800]="ord.paymentStatus === 'pending'"
       >
         <span
           class="w-2 h-2 rounded-full"
-          [class.bg-emerald-500]="ord.paymentStatus === 'paid'"
-          [class.bg-amber-500]="ord.paymentStatus === 'pending'"
+          [class.bg-shop-success-500]="ord.paymentStatus === 'paid'"
+          [class.bg-shop-warning-500]="ord.paymentStatus === 'pending'"
         ></span>
         @if (ord.paymentMethod === 'stripe_card') {
           <span>Bezahlt mit Kreditkarte (Stripe • Transaktion: {{ ord.paymentId }})</span>
@@ -51,30 +51,30 @@
 
       <!-- Order Details Strip -->
       <div
-        class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 text-left space-y-2.5"
+        class="p-4 rounded-2xl bg-shop-canvas border border-shop-line text-xs text-shop-body text-left space-y-2.5"
       >
         <div class="flex justify-between">
-          <span class="text-slate-500">Kunde:</span>
-          <strong class="text-slate-900"
+          <span class="text-shop-subtle">Kunde:</span>
+          <strong class="text-shop-ink"
             >{{ ord.customer.firstName }} {{ ord.customer.lastName }}</strong
           >
         </div>
         <div class="flex justify-between">
-          <span class="text-slate-500">Lieferadresse:</span>
-          <span class="text-slate-900 font-medium"
+          <span class="text-shop-subtle">Lieferadresse:</span>
+          <span class="text-shop-ink font-medium"
             >{{ ord.customer.street }} {{ ord.customer.houseNumber }}, {{ ord.customer.zip }}
             {{ ord.customer.city }}</span
           >
         </div>
         <div class="flex justify-between">
-          <span class="text-slate-500">Versandart:</span>
-          <span class="text-slate-900 font-medium">{{
+          <span class="text-shop-subtle">Versandart:</span>
+          <span class="text-shop-ink font-medium">{{
             ord.customer.shippingMethod === 'pickup' ? 'Selbstabholung' : 'DHL Standard Paket'
           }}</span>
         </div>
-        <div class="flex justify-between pt-2 border-t border-slate-200">
-          <span class="text-slate-500">Gesamtbetrag:</span>
-          <strong class="font-mono text-slate-950 text-base font-black">{{
+        <div class="flex justify-between pt-2 border-t border-shop-line">
+          <span class="text-shop-subtle">Gesamtbetrag:</span>
+          <strong class="font-mono text-shop-ink-deep text-base font-black">{{
             ord.total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
           }}</strong>
         </div>
@@ -84,40 +84,40 @@
       @if (ord.customer.paymentMethod === 'bank_transfer') {
         @if (storeService.companyBankAccount(); as account) {
           <div
-            class="p-4 rounded-2xl bg-slate-100 border border-slate-200 text-left space-y-2 text-xs"
+            class="p-4 rounded-2xl bg-shop-fill border border-shop-line text-left space-y-2 text-xs"
           >
-            <div class="flex items-center gap-2 font-bold text-slate-900">
-              <svg [lucideIcon]="bankIcon" class="w-4 h-4 text-slate-700"></svg>
+            <div class="flex items-center gap-2 font-bold text-shop-ink">
+              <svg [lucideIcon]="bankIcon" class="w-4 h-4 text-shop-body"></svg>
               <span>Überweisungsinformationen</span>
             </div>
-            <p class="text-caption text-slate-600">
+            <p class="text-caption text-shop-muted">
               Bitte überweise den Gesamtbetrag von
               <strong>{{ ord.total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</strong> auf
               unser Bankkonto:
             </p>
             <div
-              class="font-mono text-caption bg-white p-3.5 rounded-xl border border-slate-200 space-y-1.5 shadow-2xs"
+              class="font-mono text-caption bg-shop-paper p-3.5 rounded-xl border border-shop-line space-y-1.5 shadow-2xs"
             >
               <div class="flex justify-between">
-                <span class="text-slate-500">Empfänger:</span>
-                <strong class="text-slate-900">{{ account.accountHolder }}</strong>
+                <span class="text-shop-subtle">Empfänger:</span>
+                <strong class="text-shop-ink">{{ account.accountHolder }}</strong>
               </div>
               <div class="flex justify-between">
-                <span class="text-slate-500">IBAN:</span>
-                <strong class="text-emerald-700 font-bold">{{ account.iban }}</strong>
+                <span class="text-shop-subtle">IBAN:</span>
+                <strong class="text-shop-success-700 font-bold">{{ account.iban }}</strong>
               </div>
               <div class="flex justify-between">
-                <span class="text-slate-500">BIC:</span>
-                <strong class="text-slate-900">{{ account.bic }}</strong>
+                <span class="text-shop-subtle">BIC:</span>
+                <strong class="text-shop-ink">{{ account.bic }}</strong>
               </div>
-              <div class="flex justify-between pt-1.5 border-t border-slate-100">
-                <span class="text-slate-500">Verwendungszweck:</span>
-                <strong class="text-slate-950 font-bold">{{ ord.orderNumber }}</strong>
+              <div class="flex justify-between pt-1.5 border-t border-shop-fill">
+                <span class="text-shop-subtle">Verwendungszweck:</span>
+                <strong class="text-shop-ink-deep font-bold">{{ ord.orderNumber }}</strong>
               </div>
             </div>
           </div>
         } @else {
-          <p class="text-sm text-slate-600">
+          <p class="text-sm text-shop-muted">
             Bankdaten sind derzeit nicht verfügbar. Bitte kontaktiere den Shop vor der Überweisung.
           </p>
         }
@@ -131,9 +131,9 @@
           [disabled]="isCreatingInvoice()"
           [attr.aria-busy]="isCreatingInvoice()"
           [attr.aria-disabled]="isCreatingInvoice()"
-          class="px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50"
+          class="px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer bg-shop-paper border border-shop-line-strong text-shop-ink-soft hover:bg-shop-canvas shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <svg [lucideIcon]="fileIcon" class="w-4 h-4 text-slate-700"></svg>
+          <svg [lucideIcon]="fileIcon" class="w-4 h-4 text-shop-body"></svg>
           <span>{{
             isCreatingInvoice() ? 'Rechnung wird erstellt...' : '§ 25a Rechnung drucken'
           }}</span>
@@ -141,7 +141,7 @@
 
         <a
           routerLink="/shop"
-          class="px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition"
+          class="px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer bg-shop-ink hover:bg-shop-ink-soft text-shop-paper shadow-sm transition"
         >
           <svg [lucideIcon]="bagIcon" class="w-4 h-4"></svg>
           <span>Weiter einkaufen</span>
@@ -149,7 +149,7 @@
 
         <a
           routerLink="/sales"
-          class="px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition"
+          class="px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer bg-shop-fill hover:bg-shop-line text-shop-body border border-shop-line transition"
         >
           <span>Händler-Cockpit</span>
         </a>
@@ -161,11 +161,13 @@
       <app-invoice-modal [invoice]="inv" (closed)="closeInvoice()"></app-invoice-modal>
     }
   } @else {
-    <div class="bg-white rounded-3xl p-16 text-center space-y-3 border border-slate-200 shadow-sm">
-      <h3 class="text-base font-bold text-slate-900">Bestellung nicht gefunden</h3>
+    <div
+      class="bg-shop-paper rounded-3xl p-16 text-center space-y-3 border border-shop-line shadow-sm"
+    >
+      <h3 class="text-base font-bold text-shop-ink">Bestellung nicht gefunden</h3>
       <a
         routerLink="/shop"
-        class="bg-slate-900 hover:bg-slate-800 text-white inline-flex px-4 py-2 rounded-xl text-xs font-bold shadow-sm"
+        class="bg-shop-ink hover:bg-shop-ink-soft text-shop-paper inline-flex px-4 py-2 rounded-xl text-xs font-bold shadow-sm"
       >
         Zum Shop-Sortiment
       </a>
