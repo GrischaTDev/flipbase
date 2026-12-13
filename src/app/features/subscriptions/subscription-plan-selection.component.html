@@ -34,11 +34,13 @@
     />
   }
 </section>
+@let pendingPayment =
+  billing.subscription()?.pendingChangeStatus === 'pending_payment' && billing.resumableChangeId();
 <div
-  role="status"
+  [attr.role]="pendingPayment ? null : 'status'"
   class="flex min-h-9 flex-wrap items-center justify-center gap-2 text-center text-sm text-fb-text-secondary"
 >
-  {{ billing.message() }}
+  {{ pendingPayment ? '' : billing.message() }}
   @if (billing.subscription()?.legacyPilotBlockedReason; as reason) {
     <span role="alert">{{ reason }}</span>
     @if (billing.subscription()?.legacyPilotWorkspaceId) {
@@ -51,7 +53,9 @@
     }
     <app-button size="slim" (clicked)="billing.state.reload()">Erneut prüfen</app-button>
   }
-  @if (billing.subscription()?.paid && billing.subscription()?.cancelsAt) {
+  @if (pendingPayment) {
+    <app-pending-subscription-payment class="w-full max-w-3xl" />
+  } @else if (billing.subscription()?.paid && billing.subscription()?.cancelsAt) {
     <span>Für einen Tarifwechsel nimm zuerst deine Kündigung zurück.</span>
     <app-button
       size="slim"
@@ -61,11 +65,9 @@
     >
   } @else if (billing.resumableChangeId(); as changeId) {
     <span>{{
-      billing.subscription()?.pendingChangeStatus === 'pending_payment'
-        ? 'Deine Zahlung ist noch offen.'
-        : billing.subscription()?.pendingChangeKind === 'addon'
-          ? 'Deine Buchung für Cloud-Konten ist noch offen.'
-          : 'Dein Paketwechsel wird noch abgeglichen.'
+      billing.subscription()?.pendingChangeKind === 'addon'
+        ? 'Deine Buchung für Cloud-Konten ist noch offen.'
+        : 'Dein Paketwechsel wird noch abgeglichen.'
     }}</span>
     <app-button
       size="slim"
@@ -73,11 +75,9 @@
       (clicked)="billing.confirmChange(changeId)"
     >
       {{
-        billing.subscription()?.pendingChangeStatus === 'pending_payment'
-          ? 'Zahlung fortsetzen'
-          : billing.subscription()?.pendingChangeKind === 'addon'
-            ? 'Buchung fortsetzen'
-            : 'Paketwechsel fortsetzen'
+        billing.subscription()?.pendingChangeKind === 'addon'
+          ? 'Buchung fortsetzen'
+          : 'Paketwechsel fortsetzen'
       }}
     </app-button>
   } @else if (billing.subscription()?.pendingChange) {

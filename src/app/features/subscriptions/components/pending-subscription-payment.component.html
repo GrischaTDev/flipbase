@@ -1,0 +1,32 @@
+<div class="min-w-0 flex-auto basis-60">
+  @if (offer(); as payment) {
+    <strong class="font-semibold text-fb-text-primary tabular-nums">{{ payment.summary }}</strong>
+  }
+  <p role="status" aria-atomic="true" class="h-10 overflow-y-auto text-fb-text-secondary">
+    {{ billing.message() || 'Deine Zahlung ist noch offen.' }}
+  </p>
+</div>
+<div class="flex max-w-full flex-wrap gap-2">
+  @if (offer(); as payment) {
+    <div class="w-52 max-w-full">
+      <app-button
+        [fullWidth]="true"
+        [disabled]="disabled()"
+        [loading]="action() === 'cancel'"
+        ariaHaspopup="dialog"
+        (clicked)="cancel()"
+        >{{ payment.cancelLabel }}</app-button
+      >
+    </div>
+  }
+  <div class="w-44 max-w-full">
+    <app-button
+      variant="primary"
+      [fullWidth]="true"
+      [disabled]="disabled()"
+      [loading]="action() === 'resume'"
+      (clicked)="resume()"
+      >Zahlung fortsetzen</app-button
+    >
+  </div>
+</div>

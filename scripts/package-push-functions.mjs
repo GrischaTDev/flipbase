@@ -17,6 +17,8 @@ const sources = {
     'supabase/functions/cloud-billing/account-subscription-change.ts',
   'cloud-billing/account-cloud-addons.ts':
     'supabase/functions/cloud-billing/account-cloud-addons.ts',
+  'cloud-billing/account-payment-cancellation.ts':
+    'supabase/functions/cloud-billing/account-payment-cancellation.ts',
   'cloud-billing/account-subscription-pilot.ts':
     'supabase/functions/cloud-billing/account-subscription-pilot.ts',
   'cloud-billing/credit-purchase.ts': 'supabase/functions/cloud-billing/credit-purchase.ts',

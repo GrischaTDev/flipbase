@@ -2,6 +2,7 @@ import type { BookingConsent, SubscriptionCheckout } from './models/booking-cons
 import { Injectable, computed, inject, resource, signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { SupabaseService } from '../../core/services/supabase.service';
+import { ToastService } from '../../shared/components/toast/toast.service';
 import {
   isSubscriptionPlanKey,
   subscriptionPlan,
@@ -40,6 +41,11 @@ export interface AccountSubscription {
   pendingChange: { planKey: SubscriptionPlanKey; effectiveAt: string } | null;
   pendingChangeId: string | null;
   pendingChangeStatus: 'processing' | 'pending_payment' | 'scheduled' | null;
+  pendingPayment?: {
+    amountDueCents: number;
+    targetPlanKey: SubscriptionPlanKey;
+    additionalSeats?: number;
+  } | null;
   legacyPilotBlockedReason: string | null;
   legacyPilotWorkspaceId: string | null;
 }
@@ -123,6 +129,8 @@ async function changeErrorMessage(error: unknown, fallback: string): Promise<str
 export class AccountSubscriptionService {
   private readonly client = inject(SupabaseService).client;
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
+  private paymentErrorId: number | null = null;
   readonly pending = signal(false);
   readonly message = signal('');
   readonly state = resource({
@@ -172,6 +180,28 @@ export class AccountSubscriptionService {
       ? state.pendingChangeId
       : null;
   });
+  readonly pendingPayment = computed(() => {
+    const state = this.subscription();
+    const payment = state?.pendingPayment;
+    if (
+      state?.pendingChangeStatus !== 'pending_payment' ||
+      !state.pendingChangeId ||
+      !payment ||
+      !Number.isSafeInteger(payment.amountDueCents) ||
+      payment.amountDueCents <= 0 ||
+      !isSubscriptionPlanKey(payment.targetPlanKey)
+    )
+      return null;
+    const kind = state.pendingChangeKind;
+    if (kind !== 'upgrade' && kind !== 'addon') return null;
+    if (
+      kind === 'addon' &&
+      (!Number.isSafeInteger(payment.additionalSeats) || (payment.additionalSeats ?? 0) < 1)
+    )
+      return null;
+    return { ...payment, quoteId: state.pendingChangeId, kind };
+  });
+
   async open(
     action: 'account_checkout' | 'account_portal' | 'account_cancel' | 'legacy_portal',
     planKey?: SubscriptionPlanKey,
@@ -320,6 +350,7 @@ export class AccountSubscriptionService {
     const owner = this.auth.currentUser()?.id;
     if (!owner) return null;
     this.pending.set(true);
+    this.dismissPaymentError();
     this.message.set('');
     let failureMessage = addon
       ? 'Buchung nicht bestätigt. Bitte prüfe dein Abo.'
@@ -364,6 +395,40 @@ export class AccountSubscriptionService {
       }
       return null;
     } finally {
+      this.pending.set(false);
+    }
+  }
+
+  private dismissPaymentError() {
+    if (this.paymentErrorId !== null) this.toast.dismiss(this.paymentErrorId);
+    this.paymentErrorId = null;
+  }
+
+  async cancelPayment(quoteId: string) {
+    const owner = this.auth.currentUser()?.id;
+    const payment = this.pendingPayment();
+    if (!owner || this.pending() || this.state.isLoading() || payment?.quoteId !== quoteId) return;
+    this.pending.set(true);
+    this.dismissPaymentError();
+    this.message.set('');
+    try {
+      const { data, error } = await this.client.functions.invoke<{ status: string }>(
+        'cloud-billing',
+        { body: { action: 'account_payment_cancel', quoteId } },
+      );
+      if (error || data?.status !== 'cancelled') throw error ?? new Error();
+      if (owner === this.auth.currentUser()?.id)
+        this.toast.success(
+          payment.kind === 'addon' ? 'Nachbuchung abgebrochen.' : 'Wechsel abgebrochen.',
+        );
+    } catch (error) {
+      const message = await changeErrorMessage(
+        error,
+        'Abbruch nicht bestätigt. Bitte prüfe dein Abo.',
+      );
+      if (owner === this.auth.currentUser()?.id) this.paymentErrorId = this.toast.error(message);
+    } finally {
+      if (owner === this.auth.currentUser()?.id) this.state.reload();
       this.pending.set(false);
     }
   }

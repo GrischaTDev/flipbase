@@ -424,7 +424,7 @@ export async function accountChangePreview(
   return { quote: publicQuote(data as AccountChange) };
 }
 
-function invoiceMatchesChange(invoice: Stripe.Invoice, change: AccountChange): boolean {
+export function invoiceMatchesChange(invoice: Stripe.Invoice, change: AccountChange): boolean {
   const details = change.details;
   return (
     invoice.currency === details.currency &&
