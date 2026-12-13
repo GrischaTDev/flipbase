@@ -167,6 +167,8 @@
   --color-fb-art-mystery: var(--fb-art-mystery);
   --color-fb-art-lot: var(--fb-art-lot);
   --color-fb-art-pallet: var(--fb-art-pallet);
+  /* Abdunklung über Fotos, Bildern und Seitenleiste. */
+  --color-fb-scrim: #000;
 
   /* Öffentlicher Shop: eigene, dauerhaft helle Farbnamen mit den bisherigen Werten. */
   --color-shop-accent-50: oklch(96.2% 0.018 272.314);
@@ -208,4 +210,39 @@
   --color-shop-warning-700: var(--fb-c-amber-700);
   --color-shop-warning-800: oklch(47.3% 0.137 46.201);
   --color-shop-warning-900: oklch(41.4% 0.112 45.904);
+
+  /* Papier- und Druckansichten: feste Farben unabhängig vom Design. */
+  --color-paper-accent-400: var(--fb-c-indigo-400);
+  --color-paper-accent-500: var(--fb-c-indigo-500);
+  --color-paper-black: #000;
+  --color-paper-body: oklch(37.2% 0.044 257.287);
+  --color-paper-canvas: oklch(98.4% 0.003 247.858);
+  --color-paper-faint: oklch(70.4% 0.04 256.788);
+  --color-paper-fill: oklch(96.8% 0.007 247.896);
+  --color-paper-gray-700: oklch(37.3% 0.034 259.733);
+  --color-paper-gray-800: oklch(27.8% 0.033 256.848);
+  --color-paper-ink: oklch(20.8% 0.042 265.755);
+  --color-paper-ink-deep: oklch(12.9% 0.042 264.695);
+  --color-paper-ink-soft: oklch(27.9% 0.041 260.031);
+  --color-paper-line: oklch(92.9% 0.013 255.508);
+  --color-paper-line-strong: oklch(86.9% 0.022 252.894);
+  --color-paper-muted: oklch(44.6% 0.043 257.281);
+  --color-paper-neutral-100: oklch(97% 0 none);
+  --color-paper-neutral-900: oklch(20.5% 0 none);
+  --color-paper-sheet: #fff;
+  --color-paper-subtle: oklch(55.4% 0.046 257.417);
+  --color-paper-success-700: var(--fb-c-emerald-700);
+  --color-paper-warning-50: oklch(98.7% 0.022 95.277);
+  --color-paper-warning-700: var(--fb-c-amber-700);
+  --color-paper-warning-900: oklch(41.4% 0.112 45.904);
+  --color-paper-warning-950: oklch(27.9% 0.077 45.635);
+
+  /* Flächen über Fotos und Kamerabild: feste Farben unabhängig vom Design. */
+  --color-media-accent-600: var(--fb-c-indigo-600);
+  --color-media-accent-950: var(--fb-c-indigo-950);
+  --color-media-danger-400: var(--fb-c-rose-400);
+  --color-media-light: #fff;
+  --color-media-scrim: #000;
+  --color-media-success-100: var(--fb-c-emerald-100);
+  --color-media-success-400: var(--fb-c-emerald-400);
 }

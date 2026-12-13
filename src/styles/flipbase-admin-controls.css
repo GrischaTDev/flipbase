@@ -57,11 +57,6 @@ html:not(.dark) .fb-admin :is(.linear-card, .linear-card-interactive, .linear-kp
   background: var(--fb-bg-surface);
 }
 
-html:not(.dark) .fb-admin .bg-indigo-600.text-white {
-  background-color: var(--fb-primary);
-  color: var(--fb-text-on-accent);
-}
-
 .fb-admin app-bottom-nav a[aria-current='page'] {
   border-radius: 0.375rem;
   background-color: var(--fb-color-brand);

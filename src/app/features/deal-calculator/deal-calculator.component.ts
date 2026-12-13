@@ -132,7 +132,7 @@ export class DealCalculatorComponent {
   getScoreColorClass(score: number): string {
     if (score >= 86)
       return 'text-fb-success-strong bg-fb-success-strong/10 border-fb-success-strong/30';
-    if (score >= 71) return 'text-emerald-400 bg-fb-success-strong/10 border-fb-success-strong/20';
+    if (score >= 71) return 'text-fb-success bg-fb-success-strong/10 border-fb-success-strong/20';
     if (score >= 51) return 'text-fb-brand-strong bg-fb-brand-strong/10 border-fb-brand-strong/20';
     if (score >= 31) return 'text-fb-warning bg-fb-brand-strong/10 border-fb-brand-strong/20';
     return 'text-fb-critical-strong bg-fb-critical-strong/10 border-fb-critical-strong/20';

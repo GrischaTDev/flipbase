@@ -85,6 +85,22 @@ Zeilenhöhe kommt wie bisher aus der Umgebung oder einem `leading-*`-Wert.
 | `text-page-title-compact` | 26px  | Seitentitel in kompakter Kopfzeile  |
 | `text-page-title`         | 28px  | Seitentitel und große Kennzahlen    |
 
+## Farbnamen (13.12.2026)
+
+Komponenten verwenden keine Tailwind-Standardfarben wie `text-emerald-600` oder
+`bg-slate-900`. Die Farben kommen aus `src/styles/flipbase-tailwind-tokens.css`:
+
+| Präfix     | Wofür                                                                      |
+| ---------- | -------------------------------------------------------------------------- |
+| `fb-*`     | Verwaltung: Flächen, Text, Status (`fb-success`, `fb-critical`, `fb-info`) |
+| `fb-scrim` | Abdunklung über Fotos und hinter Seitenleisten, mit Deckkraft (`/60`)      |
+| `shop-*`   | öffentlicher Shop, dauerhaft hell                                          |
+| `paper-*`  | Druck-, Beleg- und Etikettenansichten, unabhängig vom Design               |
+| `media-*`  | Flächen über Kamerabild und Fotos                                          |
+
+Offen sind noch wenige Farben mit eigener Bedeutung (Himmelblau, Türkis,
+Violett, Grau); sie bekommen in Phase 7 eigene Statusrollen.
+
 ## Formulare und Aktionen
 
 **Dateneditor:** dauerhafte Labels oberhalb der Felder, kurze zusammengehörige Angaben bei genügend Platz nebeneinander, lange Texte über die verfügbare Breite. Die bestehende Anordnung bleibt erhalten; innerhalb dieser Struktur gilt eine verständliche Feldfolge. DOM-, Lese- und Tastaturreihenfolge bleiben auch bei eingeklappter Spaltenansicht sinnvoll. Kein CSS-`order` als Ersatz für eine falsche DOM-Reihenfolge.

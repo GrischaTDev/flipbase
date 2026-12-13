@@ -1,5 +1,23 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 5: Farben aus dem Theme
+
+Tailwind-Standardfarben in Komponenten sind von 1298 auf 59 Treffer gesunken.
+Die Verwaltung nutzt Flipbase-Rollen (`fb-*`), der Shop eigene `shop-*`-Namen,
+Druckansichten `paper-*`, Flächen über Fotos `media-*` und Abdunklungen
+`fb-scrim`. Wo eine Rolle exakt dieselbe Farbe ergibt, wurde das für jede
+Klasse in acht Kontexten gemessen (hell/dunkel × App, Verwaltung, öffentlich,
+Shop). Nach Nutzerfreigabe ändern sich sichtbar nur Kleinigkeiten: einige
+Gewinn-, Verlust- und Akzentfarben im Dunkelmodus sowie gemeinsame Bausteine
+im Shop und in Hinweisen, die jetzt Flipbase-Farben zeigen. Die alte
+Sonderregel für Indigo-Flächen und ihr Browsertest entfallen; die
+Formatknöpfe im Etikettendialog nutzen direkt die Akzentfarbe. Offen bleiben
+Farben mit eigener Bedeutung (Himmelblau, Türkis, Violett, Grau) für Phase 7.
+
+Geprüft: Farbmessung aller ersetzten Klassen, Suche nach konkurrierenden
+Farbklassen und nach Tests mit geänderten Farbwerten, Tests der betroffenen
+Komponenten (162 Dateien), Vorabcheck mit Format, Lint, Typen, Node- und DOM-Tests; alle Angular-Tests einzeln gestartet grün, im Gesamtlauf überschritt ein Marktplatz-Test unter Last das 10-s-Limit seiner Vorbereitung.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 5: Schriftskala und Stildateien
 
 Alle 829 festen Schriftgrößen wie `text-[13px]` nutzen jetzt eine benannte
@@ -13,7 +31,7 @@ Dateien.
 
 Geprüft: gebautes CSS vor und nach der Umstellung verglichen, betroffene
 Stiltests, Browsertest zum Verkäuferdialog aus Phase 4 auf eigener lokaler
-Supabase (4 Varianten), `npm run preflight`.
+Supabase (4 Varianten), Vorabcheck mit Format, Lint, Typen, Node- und DOM-Tests; alle Angular-Tests einzeln gestartet grün, im Gesamtlauf überschritt ein Marktplatz-Test unter Last das 10-s-Limit seiner Vorbereitung.
 
 ## 2026-12-13 - Juna - Aufräumaktion Phase 4: schnellerer Start
 

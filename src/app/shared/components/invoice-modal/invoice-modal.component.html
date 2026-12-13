@@ -6,14 +6,14 @@
   Schaltflaechen - gehoert dagegen zur Anwendung und faerbt mit.
 -->
 <div
-  class="fixed inset-0 fb-dialog-overlay z-50 flex items-center justify-center p-3 sm:p-6 print:p-0 print:bg-white print:static print:z-auto overflow-y-auto animate-fade-in"
+  class="fixed inset-0 fb-dialog-overlay z-50 flex items-center justify-center p-3 sm:p-6 print:p-0 print:bg-paper-sheet print:static print:z-auto overflow-y-auto animate-fade-in"
   appModalDialog
   schliesstBeiKlickAussen
   dialogTitel="Rechnung / Gutschrift"
   (dialogClose)="closed.emit()"
 >
   <div
-    class="fb-dialog-surface bg-fb-surface text-fb-text-secondary border border-fb-border rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl print:border-none print:shadow-none print:max-w-none print:max-h-none print:rounded-none print:bg-white print:text-black my-auto animate-modal-card"
+    class="fb-dialog-surface bg-fb-surface text-fb-text-secondary border border-fb-border rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl print:border-none print:shadow-none print:max-w-none print:max-h-none print:rounded-none print:bg-paper-sheet print:text-paper-black my-auto animate-modal-card"
   >
     <!-- Modal Header (Hidden on Print) -->
     <div
@@ -21,7 +21,7 @@
     >
       <div class="flex items-center gap-3">
         <div
-          class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center"
+          class="w-10 h-10 rounded-xl bg-paper-accent-500/15 border border-paper-accent-500/30 text-paper-accent-400 flex items-center justify-center"
         >
           <svg [lucideIcon]="fileIcon" class="w-5 h-5"></svg>
         </div>
@@ -60,11 +60,11 @@
           >
             @if (isSendingEmail()) {
               <div
-                class="w-3.5 h-3.5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"
+                class="w-3.5 h-3.5 border-2 border-paper-accent-400 border-t-transparent rounded-full animate-spin"
               ></div>
               <span>Wird vorbereitet...</span>
             } @else {
-              <svg [lucideIcon]="sendIcon" class="w-3.5 h-3.5 text-indigo-400"></svg>
+              <svg [lucideIcon]="sendIcon" class="w-3.5 h-3.5 text-paper-accent-400"></svg>
               <span>E-Mail vorbereiten</span>
             }
           </app-button>
@@ -94,17 +94,17 @@
 
     <!-- Document Body / Printable DIN-A4 Paper Canvas -->
     <div
-      class="flex-1 overflow-y-auto p-6 md:p-10 bg-fb-canvas print:p-0 print:bg-white print:overflow-visible flex justify-center"
+      class="flex-1 overflow-y-auto p-6 md:p-10 bg-fb-canvas print:p-0 print:bg-paper-sheet print:overflow-visible flex justify-center"
       tabindex="0"
       role="region"
       aria-label="Druckfertiger Beleg"
     >
       <!-- DIN-A4 Invoice Sheet -->
       <div
-        class="din-a4-sheet bg-white text-slate-900 shadow-xl border border-slate-200 rounded-xl p-8 md:p-12 w-full max-w-3xl min-h-[297mm] print:border-none print:shadow-none print:rounded-none print:p-0 print:w-full print:min-h-0 print:text-black font-sans leading-normal"
+        class="din-a4-sheet bg-paper-sheet text-paper-ink shadow-xl border border-paper-line rounded-xl p-8 md:p-12 w-full max-w-3xl min-h-[297mm] print:border-none print:shadow-none print:rounded-none print:p-0 print:w-full print:min-h-0 print:text-paper-black font-sans leading-normal"
       >
         <!-- Header / Briefkopf (DIN 5008) -->
-        <div class="flex items-start justify-between border-b border-slate-200 pb-6 mb-8">
+        <div class="flex items-start justify-between border-b border-paper-line pb-6 mb-8">
           <div>
             <div class="flex items-center gap-2">
               @if (documentLogoUrl(); as logoUrl) {
@@ -115,14 +115,14 @@
                   (error)="onLogoError()"
                 />
               }
-              <strong class="text-lg font-black tracking-tight text-slate-900">{{
+              <strong class="text-lg font-black tracking-tight text-paper-ink">{{
                 invoice().seller.company || invoice().seller.name
               }}</strong>
             </div>
           </div>
 
-          <div class="text-right text-caption text-slate-600 space-y-0.5">
-            <strong class="text-slate-900 block font-bold">{{ invoice().seller.name }}</strong>
+          <div class="text-right text-caption text-paper-muted space-y-0.5">
+            <strong class="text-paper-ink block font-bold">{{ invoice().seller.name }}</strong>
             <div>{{ invoice().seller.street }}</div>
             <div>{{ invoice().seller.postalCode }} {{ invoice().seller.city }}</div>
             <div>{{ invoice().seller.country }}</div>
@@ -142,21 +142,21 @@
         <div class="grid grid-cols-2 gap-8 mb-8">
           <!-- Empfänger -->
           <div>
-            <span class="text-micro text-slate-600 block uppercase tracking-wider mb-1 underline">
+            <span class="text-micro text-paper-muted block uppercase tracking-wider mb-1 underline">
               {{ invoice().seller.name }} • {{ invoice().seller.street }} •
               {{ invoice().seller.postalCode }} {{ invoice().seller.city }}
             </span>
             <div
-              class="bg-slate-50 border border-slate-200 rounded-lg p-3.5 text-xs text-slate-800 space-y-0.5"
+              class="bg-paper-canvas border border-paper-line rounded-lg p-3.5 text-xs text-paper-ink-soft space-y-0.5"
             >
-              <strong class="text-sm font-bold text-slate-900 block">{{
+              <strong class="text-sm font-bold text-paper-ink block">{{
                 invoice().buyer.name
               }}</strong>
               <div>{{ invoice().buyer.street }}</div>
               <div>{{ invoice().buyer.postalCode }} {{ invoice().buyer.city }}</div>
               <div>{{ invoice().buyer.country }}</div>
               @if (invoice().buyer.email) {
-                <div class="text-slate-500 pt-1 text-caption">
+                <div class="text-paper-subtle pt-1 text-caption">
                   E-Mail: {{ invoice().buyer.email }}
                 </div>
               }
@@ -165,31 +165,31 @@
 
           <!-- Rechnungs-Metadaten -->
           <div class="text-right text-xs space-y-1.5 self-end">
-            <h1 class="text-2xl font-black tracking-tight text-slate-900 uppercase">
+            <h1 class="text-2xl font-black tracking-tight text-paper-ink uppercase">
               {{ documentLabel() }}
             </h1>
             <div class="space-y-1 pt-1">
               <div>
-                <span class="text-slate-500">Rechnungsnummer:</span>
-                <strong class="font-mono font-bold text-slate-900 ml-2">{{
+                <span class="text-paper-subtle">Rechnungsnummer:</span>
+                <strong class="font-mono font-bold text-paper-ink ml-2">{{
                   invoice().invoiceNumber
                 }}</strong>
               </div>
               <div>
-                <span class="text-slate-500">Rechnungsdatum:</span>
-                <strong class="text-slate-900 ml-2">{{
+                <span class="text-paper-subtle">Rechnungsdatum:</span>
+                <strong class="text-paper-ink ml-2">{{
                   invoice().invoiceDate | date: 'dd.MM.yyyy'
                 }}</strong>
               </div>
               <div>
-                <span class="text-slate-500">Liefer-/Leistungsdatum:</span>
-                <span class="text-slate-800 ml-2">{{
+                <span class="text-paper-subtle">Liefer-/Leistungsdatum:</span>
+                <span class="text-paper-ink-soft ml-2">{{
                   invoice().deliveryDate | date: 'dd.MM.yyyy'
                 }}</span>
               </div>
               <div>
-                <span class="text-slate-500">Bestellreferenz:</span>
-                <span class="font-mono text-slate-800 ml-2">{{ invoice().orderNumber }}</span>
+                <span class="text-paper-subtle">Bestellreferenz:</span>
+                <span class="font-mono text-paper-ink-soft ml-2">{{ invoice().orderNumber }}</span>
               </div>
             </div>
           </div>
@@ -198,7 +198,9 @@
         <!-- Positionstabelle -->
         <table class="w-full text-xs text-left mb-8 border-collapse">
           <thead>
-            <tr class="border-b-2 border-slate-800 text-caption font-bold text-slate-900 uppercase">
+            <tr
+              class="border-b-2 border-paper-ink-soft text-caption font-bold text-paper-ink uppercase"
+            >
               <th class="py-2.5 px-2 w-10">Pos.</th>
               <th class="py-2.5 px-2">Bezeichnung / Artikel</th>
               <th class="py-2.5 px-2 w-24">Zustand</th>
@@ -207,22 +209,22 @@
               <th class="py-2.5 px-2 w-24 text-right">Gesamt</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-200">
+          <tbody class="divide-y divide-paper-line">
             @for (item of invoice().items; track item.sku || $index; let i = $index) {
               <tr class="align-top">
-                <td class="py-3 px-2 font-mono text-slate-500">{{ i + 1 }}</td>
+                <td class="py-3 px-2 font-mono text-paper-subtle">{{ i + 1 }}</td>
                 <td class="py-3 px-2">
-                  <strong class="text-slate-900 block font-semibold">{{ item.title }}</strong>
+                  <strong class="text-paper-ink block font-semibold">{{ item.title }}</strong>
                   @if (item.sku) {
-                    <span class="text-micro text-slate-500 font-mono">SKU: {{ item.sku }}</span>
+                    <span class="text-micro text-paper-subtle font-mono">SKU: {{ item.sku }}</span>
                   }
                 </td>
-                <td class="py-3 px-2 text-slate-600">{{ item.condition || 'Gebraucht' }}</td>
+                <td class="py-3 px-2 text-paper-muted">{{ item.condition || 'Gebraucht' }}</td>
                 <td class="py-3 px-2 text-center font-mono font-bold">{{ item.quantity }}</td>
-                <td class="py-3 px-2 text-right font-mono text-slate-700">
+                <td class="py-3 px-2 text-right font-mono text-paper-body">
                   {{ item.unitPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                 </td>
-                <td class="py-3 px-2 text-right font-mono font-bold text-slate-900">
+                <td class="py-3 px-2 text-right font-mono font-bold text-paper-ink">
                   {{ item.totalPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                 </td>
               </tr>
@@ -233,13 +235,13 @@
         <!-- Summenblock -->
         <div class="flex justify-end mb-8">
           <div class="w-72 space-y-1.5 text-xs text-right">
-            <div class="flex justify-between text-slate-600">
+            <div class="flex justify-between text-paper-muted">
               <span>Warenwert (Netto/Brutto):</span>
               <span class="font-mono">{{
                 invoice().subtotal | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
               }}</span>
             </div>
-            <div class="flex justify-between text-slate-600">
+            <div class="flex justify-between text-paper-muted">
               <span>Versandkosten:</span>
               <span class="font-mono">
                 {{
@@ -250,7 +252,7 @@
               </span>
             </div>
             <div
-              class="flex justify-between pt-2 border-t-2 border-slate-900 text-sm font-black text-slate-900"
+              class="flex justify-between pt-2 border-t-2 border-paper-ink text-sm font-black text-paper-ink"
             >
               <span>Gesamtbetrag:</span>
               <span class="font-mono">{{
@@ -262,28 +264,28 @@
 
         <!-- § 25a UStG Gesetzlicher Hinweis Box -->
         <div
-          class="p-4 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-700 mb-8 leading-relaxed"
+          class="p-4 rounded-lg bg-paper-fill border border-paper-line text-xs text-paper-body mb-8 leading-relaxed"
         >
-          <strong class="text-slate-900 block font-bold mb-1">Steuerlicher Hinweis:</strong>
+          <strong class="text-paper-ink block font-bold mb-1">Steuerlicher Hinweis:</strong>
           <p>{{ invoice().taxClause }}</p>
         </div>
 
         <!-- Zahlungsdetails -->
         <div
-          class="grid grid-cols-2 gap-6 text-xs text-slate-700 border-t border-slate-200 pt-6 mb-8"
+          class="grid grid-cols-2 gap-6 text-xs text-paper-body border-t border-paper-line pt-6 mb-8"
         >
           <div>
-            <strong class="text-slate-900 block font-bold mb-1">Zahlungsinformation:</strong>
+            <strong class="text-paper-ink block font-bold mb-1">Zahlungsinformation:</strong>
             <div>
               Zahlungsart:
-              <span class="font-semibold text-slate-900">{{ invoice().paymentMethod }}</span>
+              <span class="font-semibold text-paper-ink">{{ invoice().paymentMethod }}</span>
             </div>
             <div>
               Status:
               @if (invoice().paymentStatus === 'paid') {
-                <span class="font-bold text-emerald-700">Vollständig bezahlt</span>
+                <span class="font-bold text-paper-success-700">Vollständig bezahlt</span>
               } @else {
-                <span class="font-bold text-amber-700"
+                <span class="font-bold text-paper-warning-700"
                   >Zahlung ausstehend (Fällig bis
                   {{ invoice().paymentDueDate | date: 'dd.MM.yyyy' }})</span
                 >
@@ -293,7 +295,7 @@
 
           @if (invoice().seller.iban || invoice().seller.bankName || invoice().seller.bic) {
             <div class="text-right">
-              <strong class="text-slate-900 block font-bold mb-1">Bankverbindung:</strong>
+              <strong class="text-paper-ink block font-bold mb-1">Bankverbindung:</strong>
               @if (invoice().seller.bankName) {
                 <div>{{ invoice().seller.bankName }}</div>
               }
@@ -303,7 +305,7 @@
               @if (invoice().seller.bic) {
                 <div class="font-mono">BIC: {{ invoice().seller.bic }}</div>
               }
-              <div class="text-micro text-slate-500 mt-1">
+              <div class="text-micro text-paper-subtle mt-1">
                 Verwendungszweck: {{ invoice().invoiceNumber }} / {{ invoice().orderNumber }}
               </div>
             </div>
@@ -311,12 +313,12 @@
         </div>
 
         <!-- Footer -->
-        <div class="text-micro text-slate-600 text-center border-t border-slate-100 pt-4">
+        <div class="text-micro text-paper-muted text-center border-t border-paper-fill pt-4">
           {{ invoice().seller.company || invoice().seller.name }} • Inhaber:
           {{ invoice().seller.name }} • {{ invoice().seller.street }},
           {{ invoice().seller.postalCode }} {{ invoice().seller.city }}
           @if (invoice().notes && invoice().total < 0) {
-            <p class="text-sm text-slate-900">{{ invoice().notes }}</p>
+            <p class="text-sm text-paper-ink">{{ invoice().notes }}</p>
           }
         </div>
       </div>

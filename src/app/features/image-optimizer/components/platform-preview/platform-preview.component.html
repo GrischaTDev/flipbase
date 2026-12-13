@@ -10,12 +10,12 @@
         />
       }
       @if (isRendering()) {
-        <div class="absolute inset-0 grid place-items-center bg-black/35" aria-live="polite">
-          <span class="text-xs font-medium text-white/70">Vorschau wird aktualisiert …</span>
+        <div class="absolute inset-0 grid place-items-center bg-media-scrim/35" aria-live="polite">
+          <span class="text-xs font-medium text-media-light/70">Vorschau wird aktualisiert …</span>
         </div>
       } @else if (hasPreviewError()) {
         <div
-          class="absolute inset-0 grid place-items-center bg-black/35 px-4 text-center"
+          class="absolute inset-0 grid place-items-center bg-media-scrim/35 px-4 text-center"
           role="status"
         >
           <span class="text-xs font-medium text-fb-critical-strong">Vorschau nicht verfügbar</span>
@@ -40,7 +40,7 @@
         [attr.aria-label]="platform().name + ' als Bearbeitungsziel auswählen'"
         class="flex flex-1 cursor-pointer flex-col bg-fb-surface text-left focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <div class="flex flex-1 items-center justify-center bg-black/30 p-2">
+        <div class="flex flex-1 items-center justify-center bg-media-scrim/30 p-2">
           <div class="relative flex h-32 w-full items-center justify-center">
             @if (previewUrl(); as url) {
               <img
@@ -51,12 +51,15 @@
               />
             }
             @if (isRendering()) {
-              <div class="absolute inset-0 grid place-items-center bg-black/35" aria-live="polite">
-                <span class="text-micro font-medium text-white/70">Wird aktualisiert …</span>
+              <div
+                class="absolute inset-0 grid place-items-center bg-media-scrim/35"
+                aria-live="polite"
+              >
+                <span class="text-micro font-medium text-media-light/70">Wird aktualisiert …</span>
               </div>
             } @else if (hasPreviewError()) {
               <div
-                class="absolute inset-0 grid place-items-center bg-black/35 px-2 text-center"
+                class="absolute inset-0 grid place-items-center bg-media-scrim/35 px-2 text-center"
                 role="status"
               >
                 <span class="text-micro font-medium text-fb-critical-strong"

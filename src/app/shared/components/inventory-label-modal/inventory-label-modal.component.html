@@ -57,8 +57,8 @@
             type="button"
             (click)="setFormat('compact')"
             class="px-2.5 py-1 rounded-lg text-caption font-semibold transition cursor-pointer"
-            [class.bg-indigo-600]="selectedFormat() === 'compact'"
-            [class.text-white]="selectedFormat() === 'compact'"
+            [class.bg-fb-primary]="selectedFormat() === 'compact'"
+            [class.text-fb-on-accent]="selectedFormat() === 'compact'"
             [class.text-fb-text-muted]="selectedFormat() !== 'compact'"
           >
             Kompakt (50×30 mm)
@@ -67,8 +67,8 @@
             type="button"
             (click)="setFormat('standard')"
             class="px-2.5 py-1 rounded-lg text-caption font-semibold transition cursor-pointer"
-            [class.bg-indigo-600]="selectedFormat() === 'standard'"
-            [class.text-white]="selectedFormat() === 'standard'"
+            [class.bg-fb-primary]="selectedFormat() === 'standard'"
+            [class.text-fb-on-accent]="selectedFormat() === 'standard'"
             [class.text-fb-text-muted]="selectedFormat() !== 'standard'"
           >
             Standard (70×36 mm)
@@ -77,8 +77,8 @@
             type="button"
             (click)="setFormat('large')"
             class="px-2.5 py-1 rounded-lg text-caption font-semibold transition cursor-pointer"
-            [class.bg-indigo-600]="selectedFormat() === 'large'"
-            [class.text-white]="selectedFormat() === 'large'"
+            [class.bg-fb-primary]="selectedFormat() === 'large'"
+            [class.text-fb-on-accent]="selectedFormat() === 'large'"
             [class.text-fb-text-muted]="selectedFormat() !== 'large'"
           >
             Groß / Box (DIN-A6)
@@ -111,28 +111,30 @@
     </div>
 
     <!-- Printable & Preview Container -->
-    <div class="flex-1 overflow-y-auto p-4 bg-neutral-900 rounded-2xl border border-fb-border">
+    <div
+      class="flex-1 overflow-y-auto p-4 bg-paper-neutral-900 rounded-2xl border border-fb-border"
+    >
       <div class="printable-labels-container">
         <!-- Compact Layout (50x30mm) -->
         @if (selectedFormat() === 'compact') {
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             @for (item of items(); track item.id) {
               <div
-                class="print-page-break bg-white text-black p-3 rounded-lg border-2 border-black space-y-1.5 font-sans shadow-sm w-full max-w-[240px] mx-auto"
+                class="print-page-break bg-paper-sheet text-paper-black p-3 rounded-lg border-2 border-paper-black space-y-1.5 font-sans shadow-sm w-full max-w-[240px] mx-auto"
               >
                 <div class="flex justify-between items-start">
                   <div class="space-y-0.5 max-w-[150px]">
                     <strong
-                      class="text-caption font-black line-clamp-1 block leading-tight text-black"
+                      class="text-caption font-black line-clamp-1 block leading-tight text-paper-black"
                       >{{ item.title }}</strong
                     >
-                    <span class="text-micro text-gray-700 font-bold block"
+                    <span class="text-micro text-paper-gray-700 font-bold block"
                       >{{ item.brand }} {{ item.model }}</span
                     >
                   </div>
                   @if (showPrice() && item.expected_value) {
                     <span
-                      class="text-micro font-mono font-black border border-black px-1 rounded bg-neutral-100 shrink-0"
+                      class="text-micro font-mono font-black border border-paper-black px-1 rounded bg-paper-neutral-100 shrink-0"
                     >
                       {{ item.expected_value | currency: 'EUR' : 'symbol' : '1.0-0' : 'de' }}
                     </span>
@@ -140,7 +142,7 @@
                 </div>
 
                 <div
-                  class="flex items-center justify-between pt-1 border-t border-black text-micro font-mono"
+                  class="flex items-center justify-between pt-1 border-t border-paper-black text-micro font-mono"
                 >
                   <span>{{ getConditionLabel(item.condition) }}</span>
                   @if (showDate() && item.created_at) {
@@ -170,14 +172,15 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             @for (item of items(); track item.id) {
               <div
-                class="print-page-break bg-white text-black p-3.5 rounded-xl border-2 border-black space-y-2 font-sans shadow-md"
+                class="print-page-break bg-paper-sheet text-paper-black p-3.5 rounded-xl border-2 border-paper-black space-y-2 font-sans shadow-md"
               >
                 <div class="flex justify-between items-start gap-2">
                   <div class="space-y-0.5">
-                    <strong class="text-xs font-black line-clamp-2 leading-tight text-black">{{
-                      item.title
-                    }}</strong>
-                    <div class="text-micro text-gray-800 font-bold">
+                    <strong
+                      class="text-xs font-black line-clamp-2 leading-tight text-paper-black"
+                      >{{ item.title }}</strong
+                    >
+                    <div class="text-micro text-paper-gray-800 font-bold">
                       @if (item.brand) {
                         <span>{{ item.brand }}</span>
                       }
@@ -189,10 +192,10 @@
 
                   @if (showQrCode()) {
                     <div
-                      class="w-10 h-10 border border-black p-0.5 shrink-0 flex items-center justify-center bg-white rounded"
+                      class="w-10 h-10 border border-paper-black p-0.5 shrink-0 flex items-center justify-center bg-paper-sheet rounded"
                     >
                       <!-- Simulated QR Code SVG -->
-                      <svg viewBox="0 0 24 24" class="w-full h-full text-black fill-current">
+                      <svg viewBox="0 0 24 24" class="w-full h-full text-paper-black fill-current">
                         <path
                           d="M2 2h7v7H2V2zm2 2v3h3V4H4zm11-2h7v7h-7V2zm2 2v3h3V4h-3zM2 15h7v7H2v-7zm2 2v3h3v-3H4zm14-2h3v3h-3v-3zm0 4h3v3h-3v-3zm-3-4h2v2h-2v-2zm0 3h2v3h-2v-3zm-4-3h2v5h-2v-5zM11 2h2v4h-2V2zm0 6h2v3h-2V8zm0 5h2v2h-2v-2zm-6-2h7v2H5v-2z"
                         />
@@ -202,7 +205,7 @@
                 </div>
 
                 <div
-                  class="flex items-center justify-between text-micro font-mono border-t border-b border-black py-1"
+                  class="flex items-center justify-between text-micro font-mono border-t border-b border-paper-black py-1"
                 >
                   <span
                     >Zustand: <strong>{{ getConditionLabel(item.condition) }}</strong></span
@@ -220,18 +223,18 @@
                 @if (showBarcode()) {
                   <div class="text-center">
                     <div class="h-6 flex items-center justify-center gap-[2px] overflow-hidden">
-                      <div class="h-full w-[2px] bg-black"></div>
-                      <div class="h-full w-[1px] bg-black"></div>
-                      <div class="h-full w-[3px] bg-black"></div>
-                      <div class="h-full w-[1px] bg-black"></div>
-                      <div class="h-full w-[2px] bg-black"></div>
-                      <div class="h-full w-[4px] bg-black"></div>
-                      <div class="h-full w-[1px] bg-black"></div>
-                      <div class="h-full w-[3px] bg-black"></div>
-                      <div class="h-full w-[2px] bg-black"></div>
-                      <div class="h-full w-[1px] bg-black"></div>
-                      <div class="h-full w-[2px] bg-black"></div>
-                      <div class="h-full w-[4px] bg-black"></div>
+                      <div class="h-full w-[2px] bg-paper-black"></div>
+                      <div class="h-full w-[1px] bg-paper-black"></div>
+                      <div class="h-full w-[3px] bg-paper-black"></div>
+                      <div class="h-full w-[1px] bg-paper-black"></div>
+                      <div class="h-full w-[2px] bg-paper-black"></div>
+                      <div class="h-full w-[4px] bg-paper-black"></div>
+                      <div class="h-full w-[1px] bg-paper-black"></div>
+                      <div class="h-full w-[3px] bg-paper-black"></div>
+                      <div class="h-full w-[2px] bg-paper-black"></div>
+                      <div class="h-full w-[1px] bg-paper-black"></div>
+                      <div class="h-full w-[2px] bg-paper-black"></div>
+                      <div class="h-full w-[4px] bg-paper-black"></div>
                     </div>
                     <span class="text-micro font-mono font-black tracking-wider block mt-0.5">
                       {{ item.sku || 'FB-' + item.id.substring(0, 8).toUpperCase() }}
@@ -248,22 +251,22 @@
           <div class="space-y-6">
             @for (item of items(); track item.id) {
               <div
-                class="print-page-break bg-white text-black p-6 rounded-2xl border-4 border-black space-y-4 font-sans max-w-lg mx-auto shadow-xl"
+                class="print-page-break bg-paper-sheet text-paper-black p-6 rounded-2xl border-4 border-paper-black space-y-4 font-sans max-w-lg mx-auto shadow-xl"
               >
-                <div class="flex justify-between items-start border-b-2 border-black pb-3">
+                <div class="flex justify-between items-start border-b-2 border-paper-black pb-3">
                   <div>
                     <span
-                      class="text-micro font-mono font-black uppercase tracking-widest text-gray-700 block"
+                      class="text-micro font-mono font-black uppercase tracking-widest text-paper-gray-700 block"
                       >Flipbase Lagerfach-Etikett</span
                     >
-                    <h3 class="text-lg font-black text-black leading-tight mt-0.5">
+                    <h3 class="text-lg font-black text-paper-black leading-tight mt-0.5">
                       {{ item.title }}
                     </h3>
                   </div>
 
                   @if (showPrice() && item.expected_value) {
                     <div class="text-right">
-                      <span class="text-micro font-mono block text-gray-700">Zielpreis</span>
+                      <span class="text-micro font-mono block text-paper-gray-700">Zielpreis</span>
                       <strong class="text-xl font-mono font-black">{{
                         item.expected_value | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                       }}</strong>
@@ -272,37 +275,39 @@
                 </div>
 
                 <div class="grid grid-cols-2 gap-4 text-xs font-mono">
-                  <div class="p-2 border border-black rounded-lg">
-                    <span class="text-micro text-gray-700 block uppercase"
+                  <div class="p-2 border border-paper-black rounded-lg">
+                    <span class="text-micro text-paper-gray-700 block uppercase"
                       >Hersteller & Modell</span
                     >
                     <strong class="text-sm block"
                       >{{ item.brand || '-' }} {{ item.model || '' }}</strong
                     >
                   </div>
-                  <div class="p-2 border border-black rounded-lg">
-                    <span class="text-micro text-gray-700 block uppercase">Zustand</span>
+                  <div class="p-2 border border-paper-black rounded-lg">
+                    <span class="text-micro text-paper-gray-700 block uppercase">Zustand</span>
                     <strong class="text-sm block">{{ getConditionLabel(item.condition) }}</strong>
                   </div>
                 </div>
 
-                <div class="flex items-center justify-between gap-4 pt-2 border-t-2 border-black">
+                <div
+                  class="flex items-center justify-between gap-4 pt-2 border-t-2 border-paper-black"
+                >
                   @if (showBarcode()) {
                     <div class="flex-1 text-center">
                       <div
                         class="h-10 flex items-center justify-center gap-[3px] overflow-hidden my-1"
                       >
-                        <div class="h-full w-[3px] bg-black"></div>
-                        <div class="h-full w-[2px] bg-black"></div>
-                        <div class="h-full w-[4px] bg-black"></div>
-                        <div class="h-full w-[1px] bg-black"></div>
-                        <div class="h-full w-[3px] bg-black"></div>
-                        <div class="h-full w-[5px] bg-black"></div>
-                        <div class="h-full w-[2px] bg-black"></div>
-                        <div class="h-full w-[4px] bg-black"></div>
-                        <div class="h-full w-[2px] bg-black"></div>
-                        <div class="h-full w-[1px] bg-black"></div>
-                        <div class="h-full w-[3px] bg-black"></div>
+                        <div class="h-full w-[3px] bg-paper-black"></div>
+                        <div class="h-full w-[2px] bg-paper-black"></div>
+                        <div class="h-full w-[4px] bg-paper-black"></div>
+                        <div class="h-full w-[1px] bg-paper-black"></div>
+                        <div class="h-full w-[3px] bg-paper-black"></div>
+                        <div class="h-full w-[5px] bg-paper-black"></div>
+                        <div class="h-full w-[2px] bg-paper-black"></div>
+                        <div class="h-full w-[4px] bg-paper-black"></div>
+                        <div class="h-full w-[2px] bg-paper-black"></div>
+                        <div class="h-full w-[1px] bg-paper-black"></div>
+                        <div class="h-full w-[3px] bg-paper-black"></div>
                       </div>
                       <span class="text-xs font-mono font-black tracking-widest">{{
                         item.sku || 'FB-' + item.id.substring(0, 8).toUpperCase()
@@ -312,9 +317,9 @@
 
                   @if (showQrCode()) {
                     <div
-                      class="w-16 h-16 border-2 border-black p-1 shrink-0 flex items-center justify-center bg-white rounded-lg"
+                      class="w-16 h-16 border-2 border-paper-black p-1 shrink-0 flex items-center justify-center bg-paper-sheet rounded-lg"
                     >
-                      <svg viewBox="0 0 24 24" class="w-full h-full text-black fill-current">
+                      <svg viewBox="0 0 24 24" class="w-full h-full text-paper-black fill-current">
                         <path
                           d="M2 2h7v7H2V2zm2 2v3h3V4H4zm11-2h7v7h-7V2zm2 2v3h3V4h-3zM2 15h7v7H2v-7zm2 2v3h3v-3H4zm14-2h3v3h-3v-3zm0 4h3v3h-3v-3zm-3-4h2v2h-2v-2zm0 3h2v3h-2v-3zm-4-3h2v5h-2v-5zM11 2h2v4h-2V2zm0 6h2v3h-2V8zm0 5h2v2h-2v-2zm-6-2h7v2H5v-2z"
                         />

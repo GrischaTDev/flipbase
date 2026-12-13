@@ -62,7 +62,7 @@
             : 'Bild ' + (i + 1) + ' auswählen' + (i === 0 ? ' (Hauptbild)' : '')
         "
         [attr.aria-current]="image.id === activeId() ? 'true' : null"
-        class="relative block aspect-[4/3] w-full cursor-pointer overflow-hidden bg-black/25 disabled:cursor-not-allowed disabled:opacity-50"
+        class="relative block aspect-[4/3] w-full cursor-pointer overflow-hidden bg-media-scrim/25 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <img
           [src]="image.dataUrl"
@@ -84,7 +84,7 @@
         }
         @if (i === 0) {
           <span
-            class="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-1 text-badge font-bold text-white shadow"
+            class="absolute bottom-2 left-2 rounded-full bg-media-scrim/75 px-2 py-1 text-badge font-bold text-media-light shadow"
           >
             Hauptbild
           </span>
@@ -93,7 +93,7 @@
 
       <div
         data-testid="image-tools"
-        class="pointer-events-none absolute right-1.5 top-1.5 flex items-center gap-1 rounded-lg bg-black/75 p-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+        class="pointer-events-none absolute right-1.5 top-1.5 flex items-center gap-1 rounded-lg bg-media-scrim/75 p-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
         [class.opacity-100]="image.id === activeId()"
         [class.pointer-events-auto]="image.id === activeId()"
       >
@@ -101,7 +101,7 @@
           type="button"
           (click)="moved.emit({ id: image.id, direction: -1 })"
           [disabled]="disabled() || i === 0"
-          class="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-white/80 hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-25"
+          class="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-media-light/80 hover:bg-media-light/15 hover:text-media-light disabled:cursor-not-allowed disabled:opacity-25"
           aria-label="Bild in der Reihenfolge nach vorne schieben"
           title="Nach vorne"
         >
@@ -111,7 +111,7 @@
           type="button"
           (click)="moved.emit({ id: image.id, direction: 1 })"
           [disabled]="disabled() || i === images().length - 1"
-          class="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-white/80 hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-25"
+          class="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-media-light/80 hover:bg-media-light/15 hover:text-media-light disabled:cursor-not-allowed disabled:opacity-25"
           aria-label="Bild in der Reihenfolge nach hinten schieben"
           title="Nach hinten"
         >
@@ -121,7 +121,7 @@
           type="button"
           (click)="removed.emit(image.id)"
           [disabled]="disabled()"
-          class="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-white/80 hover:bg-fb-critical-surface hover:text-fb-critical disabled:cursor-not-allowed disabled:opacity-40"
+          class="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-media-light/80 hover:bg-fb-critical-surface hover:text-fb-critical disabled:cursor-not-allowed disabled:opacity-40"
           aria-label="Bild entfernen"
           title="Entfernen"
         >

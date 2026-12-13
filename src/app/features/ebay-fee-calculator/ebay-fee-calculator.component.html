@@ -360,7 +360,7 @@
           </div>
           <div class="mt-2 flex justify-between gap-4 text-fb-text-secondary">
             <span>eBay-Gebühren gesamt</span>
-            <strong class="font-mono text-rose-400">
+            <strong class="font-mono text-fb-critical">
               −{{ result().ebayFeesTotal | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
             </strong>
           </div>
@@ -396,7 +396,7 @@
               </span>
             </div>
             @if (result().platinumDiscount > 0) {
-              <div class="flex justify-between gap-3 text-emerald-400">
+              <div class="flex justify-between gap-3 text-fb-success">
                 <span>Platin-Shop Rabatt</span>
                 <span class="font-mono">
                   −{{ result().platinumDiscount | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
@@ -444,7 +444,7 @@
           <div class="border-t border-fb-border pt-2">
             <div class="flex justify-between gap-3 font-semibold text-fb-text-primary">
               <span>eBay gesamt</span>
-              <span class="font-mono text-rose-400">
+              <span class="font-mono text-fb-critical">
                 {{ result().ebayFeesTotal | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
               </span>
             </div>
@@ -462,7 +462,7 @@
         <div class="flex items-center gap-2">
           <svg
             [lucideIcon]="trendingIcon"
-            [class]="result().profit >= 0 ? 'h-4 w-4 text-emerald-400' : 'h-4 w-4 text-rose-400'"
+            [class]="result().profit >= 0 ? 'h-4 w-4 text-fb-success' : 'h-4 w-4 text-fb-critical'"
           ></svg>
           <span class="text-micro font-bold uppercase tracking-wider text-fb-text-muted">
             Gewinn nach eigenen Kosten
@@ -470,8 +470,8 @@
         </div>
         <div
           class="mt-1 font-mono text-2xl font-black"
-          [class.text-emerald-400]="result().profit >= 0"
-          [class.text-rose-400]="result().profit < 0"
+          [class.text-fb-success]="result().profit >= 0"
+          [class.text-fb-critical]="result().profit < 0"
         >
           {{ result().profit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
         </div>

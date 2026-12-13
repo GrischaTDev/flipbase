@@ -327,25 +327,25 @@ export class WorkspaceMemberService {
       case 'owner':
         return {
           label: 'Inhaber',
-          class: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+          class: 'bg-fb-info-strong/15 text-fb-info border-fb-info-strong/30',
           description: 'Voller Zugriff auf Konto, Finanzen & Abrechnung',
         };
       case 'admin':
         return {
           label: 'Administrator',
-          class: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+          class: 'bg-fb-brand-strong/15 text-fb-brand border-fb-brand-strong/30',
           description: 'Voller Zugriff einschließlich Team und Einstellungen',
         };
       case 'member':
         return {
           label: 'Mitarbeiter',
-          class: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
+          class: 'bg-fb-info-strong/15 text-fb-info border-fb-info-strong/30',
           description: 'Einkauf, Inventar, Inserate und Verkauf',
         };
       case 'accountant':
         return {
           label: 'Steuerberater',
-          class: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+          class: 'bg-fb-success-strong/15 text-fb-success border-fb-success-strong/30',
           description: 'Nur Lesen: Auswertung, Steuer & DATEV-Export',
         };
     }

@@ -41,7 +41,7 @@
         type="button"
         (click)="activeTab.set('radar')"
         class="px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer"
-        [class.bg-indigo-600]="activeTab() === 'radar'"
+        [class.bg-fb-brand]="activeTab() === 'radar'"
         [class.text-fb-text-primary]="activeTab() === 'radar'"
         [class.shadow-md]="activeTab() === 'radar'"
         [class.shadow-fb-brand-strong/20]="activeTab() === 'radar'"
@@ -54,7 +54,7 @@
         <span>Konkurrenz-Radar</span>
         @if (priceTrackerService.activeAlertsCount() > 0) {
           <span
-            class="px-1.5 py-0.2 rounded-full text-micro font-mono font-black bg-rose-600 text-fb-on-accent"
+            class="px-1.5 py-0.2 rounded-full text-micro font-mono font-black bg-fb-critical text-fb-on-accent"
           >
             {{ priceTrackerService.activeAlertsCount() }}
           </span>
@@ -148,7 +148,7 @@
             <span class="font-bold text-fb-text-primary"
               >Analyse für "{{ searchForm.get('query')?.value }}":</span
             >
-            <span class="font-mono text-emerald-400 font-bold"
+            <span class="font-mono text-fb-success font-bold"
               >Median {{ s.medianPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</span
             >
           </div>
@@ -192,7 +192,7 @@
             <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
               >Median-Marktwert</span
             >
-            <span class="text-xl font-bold text-emerald-400 mt-1 block">{{
+            <span class="text-xl font-bold text-fb-success mt-1 block">{{
               s.medianPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
             <span class="text-micro text-fb-text-muted font-sans block">Realistischer Wert</span>
@@ -252,7 +252,7 @@
                   <span class="text-micro text-fb-text-muted block font-sans"
                     >Geschätzter Gewinn</span
                   >
-                  <span class="text-sm font-bold text-emerald-400"
+                  <span class="text-sm font-bold text-fb-success"
                     >+{{
                       strat.estimatedProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                     }}</span
@@ -314,7 +314,7 @@
             >
               <button
                 type="button"
-                class="relative aspect-square w-full rounded-lg bg-black/40 overflow-hidden cursor-pointer"
+                class="relative aspect-square w-full rounded-lg bg-fb-scrim/40 overflow-hidden cursor-pointer"
                 (click)="previewImageUrl.set(item.imageUrl)"
                 [attr.aria-label]="'Bild von ' + item.title + ' vergrössern'"
               >
@@ -324,7 +324,7 @@
                   class="w-full h-full object-cover group-hover:scale-105 transition"
                 />
                 <span
-                  class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-micro font-mono font-bold bg-black/75 text-fb-text-primary"
+                  class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-micro font-mono font-bold bg-fb-scrim/75 text-fb-text-primary"
                 >
                   {{
                     item.source === 'ebay_sold'
@@ -344,7 +344,7 @@
                   {{ item.title }}
                 </h4>
                 <div class="flex items-center justify-between mt-1.5 font-mono">
-                  <span class="text-xs font-bold text-emerald-400">{{
+                  <span class="text-xs font-bold text-fb-success">{{
                     item.price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</span>
                   <button
@@ -445,10 +445,10 @@
           <span
             class="text-micro text-fb-critical font-sans uppercase font-bold flex items-center gap-1"
           >
-            <svg [lucideIcon]="alertIcon" class="w-3 h-3 text-rose-400"></svg>
+            <svg [lucideIcon]="alertIcon" class="w-3 h-3 text-fb-critical"></svg>
             <span>Unterboten</span>
           </span>
-          <span class="text-xl font-bold text-rose-400 mt-1 block">{{
+          <span class="text-xl font-bold text-fb-critical mt-1 block">{{
             priceTrackerService.undercutCount()
           }}</span>
           <span class="text-micro text-fb-critical/80 font-sans block">Konkurrenz günstiger</span>
@@ -460,10 +460,10 @@
           <span
             class="text-micro text-fb-success font-sans uppercase font-bold flex items-center gap-1"
           >
-            <svg [lucideIcon]="trendingIcon" class="w-3 h-3 text-emerald-400"></svg>
+            <svg [lucideIcon]="trendingIcon" class="w-3 h-3 text-fb-success"></svg>
             <span>Preisanstieg</span>
           </span>
-          <span class="text-xl font-bold text-emerald-400 mt-1 block">{{
+          <span class="text-xl font-bold text-fb-success mt-1 block">{{
             priceTrackerService.surgeCount()
           }}</span>
           <span class="text-micro text-fb-success/80 font-sans block">Preiserhöhung möglich</span>
@@ -481,8 +481,8 @@
               <svg [lucideIcon]="refreshIcon" class="w-3.5 h-3.5 animate-spin text-fb-brand"></svg>
               <span>Scan läuft...</span>
             } @else {
-              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span class="text-emerald-400">Bereit</span>
+              <span class="w-2 h-2 rounded-full bg-fb-success animate-pulse"></span>
+              <span class="text-fb-success">Bereit</span>
             }
           </div>
           <span class="text-micro text-fb-text-muted font-sans block">eBay & Kleinanzeigen</span>
@@ -517,14 +517,14 @@
                   <span
                     class="px-2 py-0.5 rounded text-micro font-bold uppercase font-mono bg-fb-critical-strong/20 text-fb-critical border border-fb-critical-strong/40 animate-pulse flex items-center gap-1"
                   >
-                    <svg [lucideIcon]="alertIcon" class="w-3 h-3 text-rose-400"></svg>
+                    <svg [lucideIcon]="alertIcon" class="w-3 h-3 text-fb-critical"></svg>
                     <span>UNTERBOTEN ({{ item.priceDifferencePercent }}%)</span>
                   </span>
                 } @else if (item.alertTriggered === 'price_surge') {
                   <span
                     class="px-2 py-0.5 rounded text-micro font-bold uppercase font-mono bg-fb-success-strong/20 text-fb-success border border-fb-success-strong/40 flex items-center gap-1"
                   >
-                    <svg [lucideIcon]="trendingIcon" class="w-3 h-3 text-emerald-400"></svg>
+                    <svg [lucideIcon]="trendingIcon" class="w-3 h-3 text-fb-success"></svg>
                     <span>PREISANSTIEG (+{{ item.priceDifferencePercent }}%)</span>
                   </span>
                 } @else {
@@ -570,8 +570,8 @@
                   <span class="text-micro font-sans text-fb-text-muted block">Günstigster</span>
                   <strong
                     class="text-sm font-black"
-                    [class.text-rose-400]="item.currentMarketLowest < item.currentOurPrice"
-                    [class.text-emerald-400]="item.currentMarketLowest >= item.currentOurPrice"
+                    [class.text-fb-critical]="item.currentMarketLowest < item.currentOurPrice"
+                    [class.text-fb-success]="item.currentMarketLowest >= item.currentOurPrice"
                   >
                     {{ item.currentMarketLowest | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                   </strong>
@@ -624,7 +624,7 @@
                 type="button"
                 (click)="onDeleteTrackItem(item.id)"
                 [disabled]="isRadarMutationPending()"
-                class="p-2 rounded-xl text-fb-text-muted hover:text-rose-400 hover:bg-fb-critical-strong/10 transition cursor-pointer"
+                class="p-2 rounded-xl text-fb-text-muted hover:text-fb-critical hover:bg-fb-critical-strong/10 transition cursor-pointer"
                 title="Aus dem Radar entfernen"
               >
                 <svg [lucideIcon]="trashIcon" class="w-4 h-4"></svg>

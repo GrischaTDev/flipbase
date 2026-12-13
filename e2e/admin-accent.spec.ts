@@ -64,22 +64,3 @@ test('trennt im dunklen Admin neutrale Navigation von gelben Hauptaktionen', asy
   await expect(activeLink).toHaveCSS('background-color', 'rgb(58, 59, 67)');
   await expect(activeLink).toHaveCSS('color', 'rgb(242, 242, 247)');
 });
-
-test('hält umgebogene Indigo-Aktionsflächen im hellen Admin gelb und kontrastreich', async ({
-  page,
-}) => {
-  await openDashboard(page);
-  await page.goto('/purchases');
-
-  const probe = page.locator('.fb-admin').evaluate((admin) => {
-    const element = document.createElement('span');
-    element.dataset['accentContrastProbe'] = '';
-    element.className = 'bg-indigo-600 text-white';
-    admin.append(element);
-  });
-  await probe;
-
-  const accent = page.locator('[data-accent-contrast-probe]');
-  await expect(accent).toHaveCSS('background-color', 'rgb(252, 198, 1)');
-  await expect(accent).toHaveCSS('color', 'rgb(26, 26, 26)');
-});

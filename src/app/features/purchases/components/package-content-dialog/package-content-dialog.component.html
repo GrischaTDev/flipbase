@@ -11,7 +11,7 @@
       Artikel ergänzen.
     </p>
     @if (error(); as message) {
-      <p role="alert" class="text-body text-rose-700 dark:text-rose-400">{{ message }}</p>
+      <p role="alert" class="text-body text-rose-700 dark:text-fb-critical">{{ message }}</p>
     }
     <div [attr.inert]="saving() ? '' : null" class="space-y-4">
       @for (row of rows.controls; track row; let index = $index) {

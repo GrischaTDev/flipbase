@@ -1,11 +1,11 @@
 <article
-  class="mx-auto max-w-5xl rounded-2xl bg-white p-5 text-slate-950 shadow-xl sm:p-8 print:max-w-none print:rounded-none print:p-0 print:shadow-none"
+  class="mx-auto max-w-5xl rounded-2xl bg-paper-sheet p-5 text-paper-ink-deep shadow-xl sm:p-8 print:max-w-none print:rounded-none print:p-0 print:shadow-none"
 >
   <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
     <button
       type="button"
       (click)="back()"
-      class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-fb-brand-strong"
+      class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-paper-line-strong px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-fb-brand-strong"
     >
       <svg [lucideIcon]="backIcon" class="h-4 w-4" aria-hidden="true"></svg>
       Zurück
@@ -20,8 +20,8 @@
     </button>
   </div>
 
-  <header class="border-b-2 border-slate-900 pb-5">
-    <p class="text-xs font-bold uppercase tracking-widest text-slate-500">Flipbase</p>
+  <header class="border-b-2 border-paper-ink pb-5">
+    <p class="text-xs font-bold uppercase tracking-widest text-paper-subtle">Flipbase</p>
     <h1 class="mt-1 text-2xl font-bold">Prüfprotokoll</h1>
     <dl class="mt-4 grid gap-2 text-sm sm:grid-cols-2">
       <div>
@@ -37,31 +37,34 @@
         <dd>{{ filters.from || 'Beginn' }} bis {{ filters.to || 'heute' }}</dd>
       </div>
     </dl>
-    <p class="mt-4 text-xs leading-relaxed text-slate-600">
+    <p class="mt-4 text-xs leading-relaxed text-paper-muted">
       Diese lesbare Druckansicht unterstützt die Dokumentation. Für eine maschinenlesbare Sicherung
       nutze zusätzlich das ZIP-Datenarchiv.
     </p>
   </header>
 
   @if (error()) {
-    <p role="alert" class="my-5 border border-fb-warning bg-amber-50 p-3 text-sm text-amber-950">
+    <p
+      role="alert"
+      class="my-5 border border-fb-warning bg-paper-warning-50 p-3 text-sm text-paper-warning-950"
+    >
       {{ error() }}
     </p>
   }
   @if (isLoading()) {
-    <p role="status" class="my-6 text-sm text-slate-600">Vorgänge werden geladen …</p>
+    <p role="status" class="my-6 text-sm text-paper-muted">Vorgänge werden geladen …</p>
   } @else if (events().length === 0) {
-    <p class="my-6 text-sm text-slate-600">Keine Vorgänge für diese Auswahl.</p>
+    <p class="my-6 text-sm text-paper-muted">Keine Vorgänge für diese Auswahl.</p>
   } @else {
     <ol class="mt-6 space-y-5">
       @for (event of events(); track event.id) {
-        <li class="break-inside-avoid border-b border-slate-300 pb-5">
+        <li class="break-inside-avoid border-b border-paper-line-strong pb-5">
           <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h2 class="text-base font-bold">{{ event.label }}</h2>
-              <p class="font-mono text-xs text-slate-600">{{ event.eventType }}</p>
+              <p class="font-mono text-xs text-paper-muted">{{ event.eventType }}</p>
             </div>
-            <time class="text-xs text-slate-600" [attr.datetime]="event.createdAt">{{
+            <time class="text-xs text-paper-muted" [attr.datetime]="event.createdAt">{{
               event.createdAt | date: 'dd.MM.yyyy, HH:mm:ss'
             }}</time>
           </div>
@@ -90,7 +93,7 @@
               Vorher-/Nachher-Werte
             </summary>
             <pre
-              class="mt-2 overflow-wrap-anywhere whitespace-pre-wrap rounded bg-slate-100 p-3 text-micro"
+              class="mt-2 overflow-wrap-anywhere whitespace-pre-wrap rounded bg-paper-fill p-3 text-micro"
               >{{ event.changes }}</pre>
           </details>
         </li>

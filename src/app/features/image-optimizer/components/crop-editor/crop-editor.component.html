@@ -52,46 +52,46 @@
         type="button"
         (click)="rotateRequested.emit()"
         [disabled]="disabled()"
-        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-media-light/75 hover:bg-media-light/10 hover:text-media-light disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="Bild drehen"
         title="Drehen"
       >
         <svg [lucideIcon]="rotateIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
       </button>
 
-      <div class="mx-0.5 h-5 w-px bg-white/15" aria-hidden="true"></div>
+      <div class="mx-0.5 h-5 w-px bg-media-light/15" aria-hidden="true"></div>
 
       <button
         type="button"
         (click)="zoomOut()"
         [disabled]="disabled()"
-        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-media-light/75 hover:bg-media-light/10 hover:text-media-light disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="Verkleinern"
         title="Verkleinern"
       >
         <svg [lucideIcon]="minusIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
       </button>
-      <span class="w-12 text-center text-micro tabular-nums text-white/70" aria-live="polite">
+      <span class="w-12 text-center text-micro tabular-nums text-media-light/70" aria-live="polite">
         {{ ((transform().scale ?? 1) * 100).toFixed(0) }} %
       </span>
       <button
         type="button"
         (click)="zoomIn()"
         [disabled]="disabled()"
-        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-media-light/75 hover:bg-media-light/10 hover:text-media-light disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="Vergrößern"
         title="Vergrößern"
       >
         <svg [lucideIcon]="plusIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
       </button>
 
-      <div class="mx-0.5 h-5 w-px bg-white/15" aria-hidden="true"></div>
+      <div class="mx-0.5 h-5 w-px bg-media-light/15" aria-hidden="true"></div>
 
       <button
         type="button"
         (click)="center()"
         [disabled]="disabled()"
-        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-media-light/75 hover:bg-media-light/10 hover:text-media-light disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="Bild im Ausschnitt zentrieren"
         title="Zentrieren"
       >
@@ -101,7 +101,7 @@
         type="button"
         (click)="reset()"
         [disabled]="disabled()"
-        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+        class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-media-light/75 hover:bg-media-light/10 hover:text-media-light disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="Bildbearbeitung zurücksetzen"
         title="Zurücksetzen"
       >
@@ -116,7 +116,7 @@
       <button
         type="button"
         (click)="metadataRequested.emit()"
-        class="relative ml-auto inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-caption font-semibold text-white/75 hover:bg-white/10 hover:text-white"
+        class="relative ml-auto inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-caption font-semibold text-media-light/75 hover:bg-media-light/10 hover:text-media-light"
       >
         <svg [lucideIcon]="infoIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
         Metadaten
@@ -134,8 +134,8 @@
         (click)="togglePanel()"
         [disabled]="disabled()"
         [attr.aria-expanded]="isPanelOpen()"
-        class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-caption font-semibold text-white/75 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-        [class.bg-white/15]="isPanelOpen()"
+        class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-caption font-semibold text-media-light/75 hover:bg-media-light/10 hover:text-media-light disabled:cursor-not-allowed disabled:opacity-40"
+        [class.bg-media-light/15]="isPanelOpen()"
       >
         <svg [lucideIcon]="panelIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
         Farbe

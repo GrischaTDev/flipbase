@@ -826,7 +826,7 @@
                 [attr.aria-checked]="returnForm.get('isFullRefund')?.value"
                 (click)="onRefundModeChange(true)"
                 class="px-2 py-1 rounded text-xs font-bold border transition cursor-pointer"
-                [class.bg-indigo-600]="returnForm.get('isFullRefund')?.value"
+                [class.bg-fb-brand]="returnForm.get('isFullRefund')?.value"
                 [class.text-fb-text-primary]="returnForm.get('isFullRefund')?.value"
                 [class.border-fb-brand-strong]="returnForm.get('isFullRefund')?.value"
                 [class.bg-fb-subtle]="!returnForm.get('isFullRefund')?.value"
@@ -844,7 +844,7 @@
                 [attr.aria-checked]="!returnForm.get('isFullRefund')?.value"
                 (click)="onRefundModeChange(false)"
                 class="px-2 py-1 rounded text-xs font-bold border transition cursor-pointer"
-                [class.bg-indigo-600]="!returnForm.get('isFullRefund')?.value"
+                [class.bg-fb-brand]="!returnForm.get('isFullRefund')?.value"
                 [class.text-fb-text-primary]="!returnForm.get('isFullRefund')?.value"
                 [class.border-fb-brand-strong]="!returnForm.get('isFullRefund')?.value"
                 [class.bg-fb-subtle]="returnForm.get('isFullRefund')?.value"
@@ -895,7 +895,7 @@
                   type="radio"
                   formControlName="restockAction"
                   value="restock_ready"
-                  class="mt-0.5 cursor-pointer text-indigo-600"
+                  class="mt-0.5 cursor-pointer text-fb-brand"
                 />
                 <div>
                   <strong class="block text-xs text-fb-text-primary">Wieder verkaufsbereit</strong>
@@ -922,7 +922,7 @@
                   type="radio"
                   formControlName="restockAction"
                   value="restock_repair"
-                  class="mt-0.5 cursor-pointer text-indigo-600"
+                  class="mt-0.5 cursor-pointer text-fb-brand"
                 />
                 <div>
                   <strong class="block text-xs text-fb-text-primary"
@@ -947,7 +947,7 @@
                   type="radio"
                   formControlName="restockAction"
                   value="write_off"
-                  class="mt-0.5 cursor-pointer text-indigo-600"
+                  class="mt-0.5 cursor-pointer text-fb-brand"
                 />
                 <div>
                   <strong class="block text-xs text-fb-text-primary">Als Defekt abschreiben</strong>
@@ -972,7 +972,7 @@
                   type="radio"
                   formControlName="restockAction"
                   value="keep_with_buyer"
-                  class="mt-0.5 cursor-pointer text-indigo-600"
+                  class="mt-0.5 cursor-pointer text-fb-brand"
                 />
                 <div>
                   <strong class="block text-xs text-fb-text-primary">Bleibt beim Käufer</strong>

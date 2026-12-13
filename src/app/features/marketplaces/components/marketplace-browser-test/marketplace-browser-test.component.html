@@ -744,7 +744,9 @@
                 }
               </div>
             </div>
-            <div class="max-w-full overflow-auto rounded-lg border border-fb-border/60 bg-black/5">
+            <div
+              class="max-w-full overflow-auto rounded-lg border border-fb-border/60 bg-fb-scrim/5"
+            >
               <button
                 type="button"
                 class="relative block w-full cursor-pointer touch-none select-none focus-visible:outline-2 focus-visible:outline-fb-primary disabled:opacity-50"
@@ -765,7 +767,7 @@
                 />
                 @if (pointerPosition(); as position) {
                   <span
-                    class="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black bg-fb-primary"
+                    class="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-fb-on-accent bg-fb-primary"
                     [style.left.%]="position.x * 100"
                     [style.top.%]="position.y * 100"
                     aria-hidden="true"

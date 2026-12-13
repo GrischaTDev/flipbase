@@ -22,7 +22,7 @@
             <button
               type="button"
               (click)="prevImage()"
-              class="absolute left-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white shadow-md backdrop-blur-xs transition hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-white"
+              class="absolute left-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-fb-scrim/60 text-white shadow-md backdrop-blur-xs transition hover:bg-fb-scrim/80 focus-visible:outline-2 focus-visible:outline-white"
               aria-label="Vorheriges Bild"
             >
               <svg [lucideIcon]="icons.prev" class="h-5 w-5" aria-hidden="true"></svg>
@@ -30,13 +30,13 @@
             <button
               type="button"
               (click)="nextImage()"
-              class="absolute right-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white shadow-md backdrop-blur-xs transition hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-white"
+              class="absolute right-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-fb-scrim/60 text-white shadow-md backdrop-blur-xs transition hover:bg-fb-scrim/80 focus-visible:outline-2 focus-visible:outline-white"
               aria-label="Nächstes Bild"
             >
               <svg [lucideIcon]="icons.next" class="h-5 w-5" aria-hidden="true"></svg>
             </button>
             <div
-              class="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-black/65 px-2.5 py-0.5 text-xs text-white backdrop-blur-xs"
+              class="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-fb-scrim/65 px-2.5 py-0.5 text-xs text-white backdrop-blur-xs"
             >
               {{ activeImageIndex() + 1 }} / {{ validImages().length }}
             </div>
@@ -110,7 +110,7 @@
           <dt class="flex items-center gap-1.5 text-fb-text-secondary">
             <svg
               [lucideIcon]="icons.condition"
-              class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+              class="h-4 w-4 text-fb-success dark:text-fb-success"
               aria-hidden="true"
             ></svg>
             <span>Zustand</span>

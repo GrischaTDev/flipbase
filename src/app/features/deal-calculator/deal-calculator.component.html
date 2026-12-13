@@ -143,8 +143,8 @@
           <div class="flex items-center justify-between">
             <span
               class="text-xs font-bold uppercase tracking-wider"
-              [class.text-emerald-400]="evalRes.expectedProfit > 0"
-              [class.text-rose-400]="evalRes.expectedProfit <= 0"
+              [class.text-fb-success]="evalRes.expectedProfit > 0"
+              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               Score: {{ evalRes.dealScore }}/100
             </span>
@@ -152,9 +152,9 @@
             <span
               class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase"
               [class.bg-fb-success-strong/20]="evalRes.expectedProfit > 0"
-              [class.text-emerald-400]="evalRes.expectedProfit > 0"
+              [class.text-fb-success]="evalRes.expectedProfit > 0"
               [class.bg-fb-critical-strong/20]="evalRes.expectedProfit <= 0"
-              [class.text-rose-400]="evalRes.expectedProfit <= 0"
+              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               {{ evalRes.verdict }}
             </span>
@@ -166,15 +166,15 @@
             >
             <div
               class="text-3xl font-black font-mono tracking-tight"
-              [class.text-emerald-400]="evalRes.expectedProfit > 0"
-              [class.text-rose-400]="evalRes.expectedProfit <= 0"
+              [class.text-fb-success]="evalRes.expectedProfit > 0"
+              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               {{ evalRes.expectedProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
             </div>
             <span
               class="text-xs font-mono font-bold"
-              [class.text-emerald-400]="evalRes.expectedProfit > 0"
-              [class.text-rose-400]="evalRes.expectedProfit <= 0"
+              [class.text-fb-success]="evalRes.expectedProfit > 0"
+              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               ROI: {{ evalRes.expectedRoiPercent }}% | Vertrauen: {{ evalRes.confidenceScore }}%
             </span>
@@ -199,7 +199,7 @@
         <!-- Max Buy Price Calculator -->
         <div class="linear-surface rounded-xl p-4 space-y-2 font-mono">
           <div class="flex items-center gap-2 pb-2 border-b border-fb-border">
-            <svg [lucideIcon]="sparklesIcon" class="w-4 h-4 text-emerald-400"></svg>
+            <svg [lucideIcon]="sparklesIcon" class="w-4 h-4 text-fb-success"></svg>
             <h3 class="text-xs font-bold uppercase tracking-wider text-fb-text-primary font-sans">
               Maximaler Einkaufspreis
             </h3>
@@ -210,7 +210,7 @@
             maximal zahlen:
           </p>
 
-          <div class="text-2xl font-bold text-emerald-400 pt-1">
+          <div class="text-2xl font-bold text-fb-success pt-1">
             {{ evalRes.maxBuyPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
           </div>
         </div>

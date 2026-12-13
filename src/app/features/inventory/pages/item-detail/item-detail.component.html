@@ -264,7 +264,7 @@
                 <span
                   class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-micro font-semibold bg-fb-success-strong/20 text-fb-success border border-fb-success-strong/40"
                 >
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-fb-success animate-pulse"></span>
                   <span>Live im Shop</span>
                 </span>
               } @else {
@@ -330,7 +330,7 @@
     >
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-0">
         <div class="flex items-center gap-2">
-          <svg [lucideIcon]="imageIcon" class="w-4 h-4 text-emerald-400"></svg>
+          <svg [lucideIcon]="imageIcon" class="w-4 h-4 text-fb-success"></svg>
           <div>
             <h2 class="text-title font-semibold leading-5 text-fb-text-primary">
               Bilder und Belege
@@ -363,7 +363,7 @@
 
       @if (uploadError()) {
         <div
-          class="p-2.5 rounded-lg bg-fb-critical-strong/15 border border-fb-critical-strong/30 text-rose-400 text-xs"
+          class="p-2.5 rounded-lg bg-fb-critical-strong/15 border border-fb-critical-strong/30 text-fb-critical text-xs"
         >
           {{ uploadError() }}
         </div>
@@ -378,7 +378,7 @@
             >
               <!-- Image Container -->
               <div
-                class="relative aspect-square w-full bg-black/20 flex items-center justify-center overflow-hidden"
+                class="relative aspect-square w-full bg-fb-scrim/20 flex items-center justify-center overflow-hidden"
               >
                 @if (media.mime_type?.includes('pdf')) {
                   <div class="flex flex-col items-center gap-1 text-fb-text-muted p-2 text-center">
@@ -405,7 +405,7 @@
                 <!-- Primary Badge -->
                 @if (media.is_primary) {
                   <span
-                    class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-micro font-bold uppercase bg-emerald-700 text-fb-on-accent shadow-xs"
+                    class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-micro font-bold uppercase bg-fb-success text-fb-on-accent shadow-xs"
                   >
                     ⭐ Hauptbild
                   </span>
@@ -413,12 +413,12 @@
 
                 <!-- Quick Action Overlay on Hover -->
                 <div
-                  class="absolute inset-0 flex flex-wrap items-center justify-center gap-1.5 bg-black/50 p-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100"
+                  class="absolute inset-0 flex flex-wrap items-center justify-center gap-1.5 bg-fb-scrim/50 p-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100"
                 >
                   <button
                     type="button"
                     (click)="previewModalUrl.set(getMediaUrl(media.storage_path))"
-                    class="flex min-h-7 min-w-7 items-center justify-center rounded-md bg-fb-surface/95 p-1.5 text-fb-text-primary focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-emerald-400 transition cursor-pointer"
+                    class="flex min-h-7 min-w-7 items-center justify-center rounded-md bg-fb-surface/95 p-1.5 text-fb-text-primary focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-fb-success transition cursor-pointer"
                     title="Vollbild"
                   >
                     <svg [lucideIcon]="eyeIcon" class="w-3.5 h-3.5"></svg>
@@ -439,7 +439,7 @@
                     <button
                       type="button"
                       (click)="onDeleteMedia(media)"
-                      class="flex min-h-7 min-w-7 items-center justify-center rounded-md bg-fb-surface/95 p-1.5 text-fb-text-primary focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-rose-400 transition cursor-pointer"
+                      class="flex min-h-7 min-w-7 items-center justify-center rounded-md bg-fb-surface/95 p-1.5 text-fb-text-primary focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-fb-critical transition cursor-pointer"
                       title="Löschen"
                     >
                       <svg [lucideIcon]="trashIcon" class="w-3.5 h-3.5"></svg>
@@ -488,7 +488,7 @@
                 <div>
                   <a
                     [routerLink]="['/purchases', item.purchase.id]"
-                    class="text-xs font-semibold text-emerald-400 hover:underline"
+                    class="text-xs font-semibold text-fb-success hover:underline"
                   >
                     {{ item.purchase.title }}
                   </a>
@@ -607,7 +607,7 @@
                         <button
                           type="button"
                           (click)="onDeleteCost(c.id!)"
-                          class="p-1 text-fb-text-muted hover:text-rose-400 transition cursor-pointer"
+                          class="p-1 text-fb-text-muted hover:text-fb-critical transition cursor-pointer"
                         >
                           <svg
                             [lucideIcon]="trashIcon"
@@ -638,7 +638,7 @@
           <div class="space-y-2.5 pt-3">
             @for (log of inventoryService.activityLogs(); track log.id) {
               <div class="flex items-start gap-2.5 text-xs">
-                <div class="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 shrink-0"></div>
+                <div class="w-1.5 h-1.5 rounded-full bg-fb-success mt-1.5 shrink-0"></div>
                 <div class="flex-1">
                   <div class="flex items-center justify-between">
                     <strong class="text-fb-text-secondary font-semibold">{{ log.action }}</strong>
