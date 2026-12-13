@@ -1,5 +1,18 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block A: wackelnder Angular-Test
+
+Die Vorbereitung großer Marktplatztests (`vinted-workspace` und andere) riss
+im lokalen Vorabcheck immer wieder das 10-s-Limit. Messung: Sie liest und zerlegt
+162 Quelldateien, allein in 0,3 s, im Gesamtlauf bis 8,5 s. Ursache ist die
+Überbuchung: Vitest startet lokal einen Prozess je Hardware-Thread (32 auf 16
+Kernen), Speicher war genug frei. Lokal läuft das Angular-Projekt jetzt mit
+höchstens der Hälfte der Threads; die CI behält ihre Verteilung. Zeitlimits
+und Prüfungen bleiben unverändert.
+
+Geprüft: Gesamtlauf aller 309 Angular-Testdateien mit und ohne Begrenzung
+(langsamste Vorbereitung 1,5–2,3 s statt bis 11 s), Vorabcheck.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 6: gemeinsamer Premium-Effekt
 
 Ringe, Punktraster und Funkeln waren dreimal einzeln gebaut: im Tarifkopf, im
