@@ -1,3 +1,5 @@
+import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
+import { referralCode, rememberReferral } from '../models/referral-link';
 import { subscriptionCheckoutNotice } from '../../../../../supabase/functions/cloud-billing/subscription-checkout-notice';
 import { legalVersion } from '../../../core/models/flipbase-legal-documents';
 import { CustomCheckboxComponent } from '../../../shared/components/custom-checkbox/custom-checkbox.component';
@@ -10,6 +12,7 @@ import {
   input,
   inject,
   linkedSignal,
+  signal,
   output,
   resource,
 } from '@angular/core';
@@ -25,6 +28,7 @@ import { SubscriptionTermsComponent } from './subscription-terms.component';
 @Component({
   selector: 'app-subscription-booking',
   imports: [
+    TextFieldComponent,
     ButtonComponent,
     ModalShellComponent,
     CloudSeatCountComponent,
@@ -38,6 +42,7 @@ import { SubscriptionTermsComponent } from './subscription-terms.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SubscriptionBookingComponent {
+  readonly discount = signal(referralCode());
   readonly notice = subscriptionCheckoutNotice;
   readonly userIcon = LucideUser;
   readonly agreement = createBookingConsent(
@@ -66,7 +71,8 @@ export class SubscriptionBookingComponent {
   });
   readonly total = computed(() => subscriptionTotal(this.plan(), this.extras(), this.extraPrice()));
   readonly startRequested = linkedSignal({
-    source: () => (this.changing() ? null : this.plan().id + ':' + this.total()),
+    source: () =>
+      this.changing() ? null : this.plan().id + ':' + this.total() + ':' + this.discount(),
     computation: () => false,
   });
   readonly availability = computed(() => {
@@ -138,11 +144,19 @@ export class SubscriptionBookingComponent {
   async checkout() {
     if (!this.canCheckout()) return;
     if (!this.changing()) {
-      await this.billing.open('account_checkout', this.plan().id, this.extras() ?? 0, {
-        legalVersion,
-        termsNotice: this.notice.version,
-        immediateStart: true,
-      });
+      const code = this.discount().trim().toUpperCase();
+      rememberReferral(code);
+      await this.billing.open(
+        'account_checkout',
+        this.plan().id,
+        this.extras() ?? 0,
+        {
+          legalVersion,
+          termsNotice: this.notice.version,
+          immediateStart: true,
+        },
+        ...(code ? [code] : []),
+      );
       return;
     }
     const consent = this.agreement.consent();

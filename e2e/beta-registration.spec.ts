@@ -136,6 +136,7 @@ test('genehmigt eine Bewerbung und startet nach der Passwortvergabe 60 Beta-Tage
   await expect(activeApplicationRow.getByText('Beta aktiv')).toBeVisible();
 
   await page.goto('/admin/users');
+  await page.getByRole('button', { name: 'Kostenlose Beta', exact: true }).click();
   const userRow = page.getByRole('row').filter({ hasText: applicantEmail });
   await expect(userRow.getByText('Registriert')).toBeVisible();
   await expect(userRow.getByText('Beta aktiv')).toBeVisible();

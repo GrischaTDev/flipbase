@@ -34,8 +34,8 @@ export const PLATFORM_ADMIN_SIDEBAR_NAVIGATION: readonly PlatformAdminNavigation
     icon: 'activity',
     children: SYSTEM_HEALTH_NAVIGATION,
   },
-  { label: 'Bewerbungen', path: '/admin/applications', icon: 'userPlus' },
-  { label: 'Nutzer', path: '/admin/users', icon: 'users' },
+  { label: 'Partner & Rabatte', path: '/admin/partners', icon: 'userPlus' },
+  { label: 'Kundenverwaltung', path: '/admin/users', icon: 'users' },
   { label: 'Vinted-Katalog', path: '/admin/vinted-catalog', icon: 'tag' },
   { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
   {

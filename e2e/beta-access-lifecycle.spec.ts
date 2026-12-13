@@ -139,6 +139,7 @@ test('beendet und verlängert eine Beta bei offenem Browser und erhält die Anme
       operatorLogin.data.session,
     ] as const);
     await page.goto('/admin/users');
+    await page.getByRole('button', { name: 'Kostenlose Beta', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: created.data.user!.email! });
     await row.getByRole('button', { name: 'Laufzeit ändern', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Beta-Laufzeit ändern' })).toBeVisible();
@@ -300,6 +301,7 @@ for (const expired of [false, true]) {
       login.data.session,
     ] as const);
     await page.goto('/admin/users');
+    await page.getByRole('button', { name: 'Kostenlose Beta', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: email });
     await expect(
       row.getByText(expired ? 'Registrierungsfrist abgelaufen' : 'Wartet auf Registrierung', {

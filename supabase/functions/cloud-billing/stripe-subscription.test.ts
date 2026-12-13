@@ -314,7 +314,7 @@ Deno.test(
   () => {
     equal(
       subscriptionCheckoutSummary('standard', 0),
-      'Flipbase Standard · 19,99 € pro Monat für 1 Cloud-Konto mit eigener Proxy-IP und 500 KI-Credits (ohne Übertrag). Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.',
+      'Flipbase Standard · regulär 19,99 € pro Monat für 1 Cloud-Konto mit eigener Proxy-IP und 500 KI-Credits (ohne Übertrag). Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.',
     );
     const pro = subscriptionCheckoutSummary('pro', 2);
     equal(

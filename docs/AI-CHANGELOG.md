@@ -2,6 +2,8 @@
 
 ## 2026-12-13 - Juna - Deutsche Stripe-Kasse mit kürzerer Zusammenfassung
 
+Nach der Zusammenführung mit der Partnerverwaltung kennzeichnet die Kasse den angegebenen Tarifpreis als regulären Monatspreis. Stripe berechnet den fälligen Betrag mit dem eingelösten Rabatt. Beim Wiedereinstieg prüft Flipbase weiterhin auch den Rabattcode.
+
 Neue Stripe-Kassen für Abos, Pilotzugänge und Credit-Pakete geben Deutsch vor. Beim erneuten Einstieg prüft Flipbase auch die Sprache der offenen Abo-Kasse. Der Tariftext nennt den Monatspreis einmal und zählt Zusatzkonten mit. Die Vertragsbestätigung enthält weiterhin die Preisaufteilung.
 
 Die Abo-Kasse verlinkt AGB, Datenschutz mit Impressum und die beiden öffentlichen Vertragsformulare. Bei Einmalzahlungen entfällt der Kündigungslink. Die Belehrung mit Musterformular bleibt vor der Weiterleitung erreichbar. Die Datenschutzseite verlinkt das Impressum direkt neben dem Stand des Dokuments.
@@ -9,6 +11,32 @@ Die Abo-Kasse verlinkt AGB, Datenschutz mit Impressum und die beiden öffentlich
 ## 2026-12-13 - Juna - Live-Prüfung der Stripe-Kasse für Standard
 
 Standard ohne Zusatzkonten bis zur letzten Schaltfläche geprüft. Stripe zeigte 19,99 € heute und monatlich. Die Flipbase-Hinweise und sechs Rechtslinks waren deutsch, die Stripe-Oberfläche und die Schaltfläche „Subscribe with obligation to pay“ englisch. Die Sitzung gibt keine Sprache vor. Karte, PayPal und Klarna im Formular geprüft. Keine Zahlungsdaten eingegeben, keine Bestellung abgeschickt und keine Einstellungen geändert.
+
+## 2026-12-13 - Juna - Auslieferung der Partnerverwaltung in PR #877
+
+Die GitHub-Prüfung hat drei fehlende Zahlungsdateien im Docker-Kontext erkannt. Die Freigabeliste enthält jetzt auch die Rabattprüfung, die Partnerverwaltung und die Erfassung der Tarifzahlungen. Der betroffene Test für das vollständige Auslieferungspaket hat den Fehler lokal reproduziert und besteht nach der Korrektur.
+
+## 2026-12-13 - Juna - Kunden, Empfehlungen und Partnerabrechnungen
+
+Die Administration trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Zusätzliche Cloud-Konten und KI-Credits haben eine eigene Vergabehistorie. Die neue Partnerverwaltung verknüpft Stripe-Aktionscodes mit dem ersten bezahlten Tarifabschluss und führt monatliche Auswertungen sowie manuell bestätigte Auszahlungen. Die Wartefrist beträgt standardmäßig 14 Tage. Tarifwechsel und Nachbuchungen erzeugen keine weitere Erstprovision.
+
+Lokale Prüfungen verwenden getrennte Testdaten und nachgebildete Stripe-Antworten. Die Migration wurde in einer isolierten Datenbank angewendet. Abgedeckt sind unter anderem Berechtigungen, erneute Zustellung, Erstattungen und der Erhalt bezahlter Kontingente. Keine echten Rabattcodes oder Auszahlungen wurden ausgelöst.
+
+## 2026-12-13 - Juna - Stripe-Rabattcodes für die Partnerverwaltung geprüft
+
+Die Stripe-Dokumentation zu [Rabatten](https://docs.stripe.com/api/coupons/create), [Aktionscodes](https://docs.stripe.com/api/promotion_codes/create) und [Checkout](https://docs.stripe.com/payments/checkout/discounts?ui=full-page) wurde mit dem Abo-Kauf in Flipbase abgeglichen. Der Checkout bietet bisher keine Codeeingabe an. Für eine Partnerverwaltung lassen sich Codes über Stripe anlegen und deaktivieren. Die Zuordnung zum ersten bezahlten Tarifabschluss und die Partnervergütung gehören in Flipbase. Reine Analyse ohne Änderungen an der Anwendung oder am Stripe-Konto.
+
+## 2026-12-13 - Juna - Empfehlungen und mobile Kundendetails im Entwurf
+
+Im [Entwurf der Kundenverwaltung](design/customer-panel-mockup.html) lassen sich Rabattcodes und Werbepartner suchen. Die Auswertung trennt bestätigte, abgerechnete und erstattete Erstkäufe und exportiert Summen ohne Kundendaten. Auf kleinen Bildschirmen öffnen sich Details auf einer eigenen Seite. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben die einmalige Zuordnung zum Partner.
+
+Die lokale Offline-Vorschau mit der gemeinsamen Flipbase-Tabelle wurde bei acht Breiten mit Maus und Touch geprüft, einschließlich Rücksprung, CSV und Vergabe. 26 automatisierte Prüfungen in hellen und dunklen Ansichten meldeten keine Barrierefreiheitsverstöße. Die vereinfachte HTML-Fassung und die Offline-Vorschau wurden auch per Tastatur geprüft. Keine produktiven Kundendaten oder Zahlungsabläufe wurden verändert.
+
+## 2026-12-13 - Juna - Entwurf der Kundenverwaltung
+
+Der [klickbare Entwurf](design/customer-panel-mockup.html) trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Er zeigt Zahlungen und Kontingente nach Herkunft. Gratis-Cloud-Konten und einmalige KI-Credits lassen sich mit Beispieldaten vergeben. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben den Schutz bezahlter Leistungen und das Vergabeprotokoll.
+
+Im Browser wurden Suche, Filter, Vergabe, Bestätigung und Navigation bei sechs Breiten mit Maus und Touch geprüft. Die automatisierten Barrierefreiheitsprüfungen deckten helle und dunkle Ansichten ab. Der Entwurf hat keine Verbindung zu Kundenkonten oder Zahlungsdiensten.
 
 ## 2026-12-13 - Juna - Cookie-Auswahl und Rechtstexte in Website und App
 

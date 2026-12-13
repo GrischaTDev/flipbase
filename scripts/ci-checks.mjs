@@ -204,6 +204,7 @@ const checks = {
         'supabase/functions/cloud-billing/public-contract-requests.test.ts',
         'supabase/functions/cloud-billing/contract-confirmation.test.ts',
         'supabase/functions/cloud-billing/credit-purchase.test.ts',
+        'supabase/functions/cloud-billing/partner-management.test.ts',
         'supabase/functions/cloud-billing/account-subscription-change.test.ts',
         'supabase/functions/cloud-billing/pilot-subscription-operation.test.ts',
         'supabase/functions/_shared/listing-ai-credits.test.ts',

@@ -6,6 +6,9 @@ const commit = requestedCommit || '0000000000000000000000000000000000000000';
 if (!destination || !/^[a-f0-9]{40}$/u.test(commit ?? ''))
   throw new Error('Push artifact requires a release commit');
 const sources = {
+  'cloud-billing/partner-management.ts': 'supabase/functions/cloud-billing/partner-management.ts',
+  'cloud-billing/partner-receipts.ts': 'supabase/functions/cloud-billing/partner-receipts.ts',
+  'cloud-billing/checkout-promotion.ts': 'supabase/functions/cloud-billing/checkout-promotion.ts',
   'cloud-billing/account-subscription.ts':
     'supabase/functions/cloud-billing/account-subscription.ts',
   'cloud-billing/account-subscription-plans.ts':
