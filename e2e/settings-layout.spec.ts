@@ -828,6 +828,32 @@ for (const hasTouch of [false, true]) {
   }
 }
 
+async function expectSeatControlAlignment(container: Locator) {
+  const group = container.locator('app-cloud-seat-count');
+  await expect(group).toBeVisible();
+  const touch = await group.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const bounds = await group.evaluate((element) =>
+    Array.from(element.querySelectorAll<HTMLElement>('button, input'), (control) => {
+      const style = getComputedStyle(control);
+      const inset = style.backgroundClip === 'padding-box';
+      const top = inset ? parseFloat(style.borderTopWidth) : 0;
+      const bottom = inset ? parseFloat(style.borderBottomWidth) : 0;
+      const rect = control.getBoundingClientRect();
+      return {
+        target: control.offsetHeight,
+        visible: control.offsetHeight - top - bottom,
+        center: rect.top + rect.height / 2,
+      };
+    }),
+  );
+  expect(bounds).toHaveLength(3);
+  const [minus, field, plus] = bounds;
+  expect(field.target).toBe(touch ? 44 : 28);
+  expect(field.visible).toBe(touch ? 34 : 28);
+  expect(minus).toEqual(field);
+  expect(plus).toEqual(field);
+}
+
 for (const width of [320, 390, 1024, 1280, 1440]) {
   test.describe(`Tarifauswahl ${width}px`, () => {
     test.use({
@@ -1016,6 +1042,7 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       }
       await expect(notes.getByRole('link', { name: /Credits kaufen|Impressum/ })).toHaveCount(0);
       const qty = beta.getByRole('spinbutton', { name: 'Cloud-Konten insgesamt' });
+      await expectSeatControlAlignment(beta);
       await qty.fill('0');
       await expect(beta.getByRole('button', { name: 'Beta auswählen' })).toBeDisabled();
       await qty.fill('3');
@@ -1068,7 +1095,11 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       await beta.getByRole('button', { name: 'Beta auswählen' }).click();
       const booking = page.getByRole('dialog', { name: 'Buchung prüfen' });
       await expect(booking.getByRole('spinbutton')).toHaveValue('2');
-      await booking.getByRole('button', { name: 'Weitere Cloud-Konten erhöhen' }).click();
+      await expectSeatControlAlignment(booking);
+      await page.screenshot({ path: testInfo.outputPath('buchung.png'), animations: 'disabled' });
+      const increase = booking.getByRole('button', { name: 'Weitere Cloud-Konten erhöhen' });
+      if (width <= 390) await increase.tap();
+      else await increase.click();
       await expect(booking).toContainText(/39,96\s*€/);
       await page.evaluate(axe.source);
       const dialogViolations = await booking.evaluate(async (el) =>
@@ -1104,7 +1135,6 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       await booking.getByRole('spinbutton').fill('1');
       await expect(booking.getByRole('checkbox')).not.toBeChecked();
       await expect(booking.getByRole('button', { name: 'Weiter zur Zahlung' })).toBeDisabled();
-      await page.screenshot({ path: testInfo.outputPath('buchung.png'), animations: 'disabled' });
       await page.keyboard.press('Escape');
       await expect(beta.getByRole('button', { name: 'Beta auswählen' })).toBeFocused();
       if (width === 1440) {
@@ -1606,6 +1636,7 @@ for (const { width, theme, touch } of [
       await expect(area.getByText('1 von 2')).toBeVisible();
       await expect(area).not.toContainText(/Proxy|Stripe|Zusatzplätze|Paketwechsel/);
       await expect(area.getByText('9,99 €', { exact: true })).toBeVisible();
+      await expectSeatControlAlignment(area);
       const count = area.getByRole('spinbutton', { name: 'Weitere Cloud-Konten' });
       const preview = area.getByRole('button', { name: 'Preis prüfen' });
       const position = await preview.boundingBox();
