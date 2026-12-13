@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Auslieferung der Partnerverwaltung in PR #877
+
+Die GitHub-Prüfung hat drei fehlende Zahlungsdateien im Docker-Kontext erkannt. Die Freigabeliste enthält jetzt auch die Rabattprüfung, die Partnerverwaltung und die Erfassung der Tarifzahlungen. Der betroffene Test für das vollständige Auslieferungspaket hat den Fehler lokal reproduziert und besteht nach der Korrektur.
+
 ## 2026-12-13 - Juna - Kunden, Empfehlungen und Partnerabrechnungen
 
 Die Administration trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Zusätzliche Cloud-Konten und KI-Credits haben eine eigene Vergabehistorie. Die neue Partnerverwaltung verknüpft Stripe-Aktionscodes mit dem ersten bezahlten Tarifabschluss und führt monatliche Auswertungen sowie manuell bestätigte Auszahlungen. Die Wartefrist beträgt standardmäßig 14 Tage. Tarifwechsel und Nachbuchungen erzeugen keine weitere Erstprovision.
