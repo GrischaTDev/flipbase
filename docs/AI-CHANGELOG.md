@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Community-Beitritt, aktive Chats und Sprechblasen
+
+Beim Beitritt genügt der Anzeigename. Flipbase erzeugt das Kürzel für Erwähnungen automatisch und ergänzt bei bereits vergebenen Kürzeln eine zufällige Endung. Bestehende Profile behalten ihr Kürzel. Die Suche nach Personen über @ berücksichtigt auch Namen mit Umlauten und anderen Schriften. Die Datenschutzerklärung beschreibt die automatische Vergabe.
+
+In der Chatliste markiert eine durchgehende Fläche mit gelbem Streifen den aktuellen Kanal oder die aktive Direktnachricht. Im Dunkelmodus entfällt die zusätzliche schwarze Fläche im Button. Der Browserfall prüft den Beitritt mit einem bereits vergebenen Kürzel und die Markierung im Dunkelmodus.
+
+Im Live-Chat und in Direktnachrichten stehen eigene Sprechblasen rechts und empfangene links. Im Ticketverlauf wechselt die Anordnung mit der Kunden- oder Supportansicht. Die Nachrichtenzeile bleibt über die gesamte Breite per Rechtsklick bedienbar.
+
 ## 2026-12-13 - Juna - Datenschutzanfragen und Löschfristen
 
 Flipbase bearbeitet Datenschutzanfragen unabhängig vom Abo. Die Administration prüft Ticketnachweise, befristete Löschsperren, fällige Moderationsfälle und den täglichen Lauf. Eine bestätigte Community-Löschung lässt Buchungsdaten und Anmeldekonto bestehen. Der Server holt ausgefallene Bereinigungen nach. Der Dialog für private Meldungen benennt die übermittelten Daten.

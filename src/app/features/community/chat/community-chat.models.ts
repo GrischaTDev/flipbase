@@ -142,7 +142,7 @@ export function messageParts(message: ChatMessage): { text: string; mention: boo
 }
 
 export function mentionAtCaret(body: string, caret: number) {
-  const match = body.slice(0, caret).match(/(?:^|\s)@([a-zA-Z0-9_-]*)$/u);
+  const match = body.slice(0, caret).match(/(?:^|\s)@([\p{L}\p{M}\p{N}_-]*)$/u);
   return match ? { query: match[1], start: caret - match[1].length - 1 } : null;
 }
 

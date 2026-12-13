@@ -10,7 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   LucideHeadset,
@@ -34,11 +34,8 @@ import { TextFieldComponent } from '../../shared/components/text-field/text-fiel
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { CommunityChatComponent } from './chat/community-chat.component';
 import { CommunityModerationComponent } from './chat/community-moderation.component';
-import {
-  CommunityApiService,
-  type CommunityOverview,
-  type CommunityPerson,
-} from './community-api.service';
+import { CommunityApiService, type CommunityOverview } from './community-api.service';
+import { validateCommunityName } from './community-profile';
 import { CommunityFeedbackComponent } from './feedback/community-feedback.component';
 import { CommunityTicketsComponent } from './tickets/community-tickets.component';
 
@@ -133,16 +130,7 @@ export class CommunityComponent {
   protected readonly editing = linkedSignal({ source: this.area, computation: () => false });
   protected readonly busy = signal(false);
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    name: [
-      '',
-      [
-        Validators.required,
-        Validators.maxLength(40),
-        Validators.pattern(/^[^@]*$/),
-        Validators.pattern(/\S.*\S/),
-      ],
-    ],
-    handle: ['', [Validators.required, Validators.pattern(/^[a-zA-Z0-9_-]{3,24}$/)]],
+    name: ['', validateCommunityName],
   });
 
   constructor() {
@@ -208,7 +196,7 @@ export class CommunityComponent {
     if (this.form.invalid || this.busy()) return;
     this.busy.set(true);
     try {
-      const profile = await this.api.request<CommunityPerson>('profile', this.form.getRawValue());
+      const profile = await this.api.createProfile(this.form.controls.name.value);
       if (this.destroy.destroyed) return;
       this.sequence++;
       this.api.profile.set(profile);

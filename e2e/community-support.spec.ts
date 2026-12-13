@@ -59,6 +59,55 @@ async function mockCommunity(page: Page) {
   });
 }
 
+test.describe('Community-Beitritt im Dunkelmodus', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
+  test('vergibt bei gleichem Namen ein freies Kürzel und markiert den Kanal nur einmal', async ({
+    page,
+  }) => {
+    await mockCommunity(page);
+    await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
+    const attempts: string[] = [];
+    let profile: typeof user | null = null;
+    await page.route('**/rest/v1/rpc/community_request', async (route) => {
+      const { p_action, p_payload } = route.request().postDataJSON();
+      if (p_action === 'overview') {
+        return route.fulfill({
+          json: { profile, paid: true, staff: false, tickets: 0, reports: 0, popular: [] },
+        });
+      }
+      if (p_action !== 'profile') return route.fallback();
+      attempts.push(p_payload.handle);
+      if (attempts.length === 1) {
+        return route.fulfill({
+          status: 400,
+          json: { code: 'P0001', message: 'Dieses Kürzel ist schon vergeben.' },
+        });
+      }
+      profile = { id: user.id, name: p_payload.name, handle: p_payload.handle };
+      return route.fulfill({ json: profile });
+    });
+    await page.goto('/community');
+    await page.getByRole('button', { name: 'Community-Profil erstellen' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Community-Profil erstellen' });
+    const save = dialog.getByRole('button', { name: 'Profil erstellen', exact: true });
+    const name = dialog.getByRole('textbox');
+    await expect(name).toHaveCount(1);
+    await expect(save).toBeDisabled();
+    await name.fill(' Admin ');
+    await expect(save).toBeDisabled();
+    await name.fill(' Léa M. ');
+    await expect(save).toBeEnabled();
+    await name.press('Enter');
+    await expect(dialog).toBeHidden();
+    expect(attempts).toEqual(['lea_m', expect.stringMatching(/^lea_m_[a-f0-9]{6}$/)]);
+    expect(profile).toMatchObject({ name: 'Léa M.' });
+    const selected = page.locator('aside app-chat-contacts [aria-current="true"]');
+    await expect(selected).toHaveText(/Allgemein/);
+    await expect(selected).toHaveCSS('border-left-width', '3px');
+    await expect(selected.getByRole('button')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  });
+});
+
 for (const width of [1440, 834, 390]) {
   const touch = width < 1000;
   const theme = width === 834 ? 'dark' : 'light';
@@ -153,6 +202,17 @@ for (const width of [1440, 834, 390]) {
       await page.getByRole('button', { name: 'Senden', exact: true }).click();
       const reply = log.getByRole('article').filter({ hasText: '@tom 🚀' });
       await expect(reply.getByText('@tom', { exact: true })).toBeVisible();
+      for (const [article, outgoing] of [
+        [row, false],
+        [reply, true],
+      ] as const) {
+        const alignment = await article.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const bubble = element.querySelector('app-message-bubble p')!.getBoundingClientRect();
+          return { left: bubble.left - bounds.left, right: bounds.right - bubble.right };
+        });
+        expect(alignment.left > alignment.right).toBe(outgoing);
+      }
       await expect(composer).toHaveValue('');
 
       await page.evaluate(axe.source);

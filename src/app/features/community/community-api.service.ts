@@ -4,6 +4,7 @@ import type { AppNotification } from '../../core/models/webhook.models';
 import { AuthService } from '../../core/services/auth.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import type { CommunityPerson } from './community-contracts';
+import { communityHandle } from './community-profile';
 export type { CommunityPerson } from './community-contracts';
 
 export interface CommunityOverview {
@@ -139,6 +140,22 @@ export class CommunityApiService {
       void this.db.removeChannel(channel);
     };
   }
+  async createProfile(displayName: string): Promise<CommunityPerson> {
+    const name = displayName.trim();
+    // Der Server entscheidet beim Einfügen atomar, ob das Kürzel noch frei ist.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const handle = communityHandle(name, attempt > 0);
+      try {
+        return await this.request<CommunityPerson>('profile', { name, handle });
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== 'Dieses Kürzel ist schon vergeben.') {
+          throw error;
+        }
+      }
+    }
+    throw new Error('Das Profil konnte nicht erstellt werden. Bitte versuche es erneut.');
+  }
+
   async request<T>(action: string, payload: object = {}): Promise<T> {
     const id = this.auth.currentUser()?.id;
     if (!id) throw new Error('Bitte melde dich erneut an.');
