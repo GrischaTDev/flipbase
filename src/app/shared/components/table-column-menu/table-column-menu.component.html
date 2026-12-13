@@ -107,8 +107,9 @@
 
           <div class="ml-2 flex shrink-0 items-center gap-1">
             <button
+              #moveUp
               type="button"
-              (click)="moveColumnKeyboard(i, 'up', $event)"
+              (click)="moveColumnKeyboard(i, 'up', moveUp, moveDown)"
               [disabled]="i === 0"
               class="sr-only rounded border border-fb-border bg-fb-surface px-1 text-xs text-fb-text-primary focus:not-sr-only"
               [attr.aria-label]="'Spalte ' + col.label + ' nach oben verschieben'"
@@ -116,8 +117,9 @@
               Nach oben
             </button>
             <button
+              #moveDown
               type="button"
-              (click)="moveColumnKeyboard(i, 'down', $event)"
+              (click)="moveColumnKeyboard(i, 'down', moveDown, moveUp)"
               [disabled]="i === sortedColumns().length - 1"
               class="sr-only rounded border border-fb-border bg-fb-surface px-1 text-xs text-fb-text-primary focus:not-sr-only"
               [attr.aria-label]="'Spalte ' + col.label + ' nach unten verschieben'"

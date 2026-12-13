@@ -29,6 +29,15 @@
     }
   </div>
   <app-data-table
+    [columns]="layout.state().columns"
+    [sortOptions]="layout.config().sortOptions"
+    [currentSort]="layout.state().sort"
+    [viewModified]="viewModified()"
+    (columnVisibilityToggled)="layout.toggle($event)"
+    (columnsReordered)="layout.move($event)"
+    (sortChanged)="onSort($event)"
+    (viewResetRequested)="resetView()"
+    [pageSize]="pageSize"
     [ariaLabel]="tabs[tab()]"
     [loading]="service.busy() && !service.report()"
     [errorMessage]="service.error() || null"
@@ -79,177 +88,224 @@
       >
     </div>
     <div table-content class="overflow-x-auto">
-      @if (report(); as r) {
+      @if (report()) {
         <table class="linear-table w-full">
           <caption class="sr-only">
             {{
               tabs[tab()]
             }}
           </caption>
+          <thead>
+            <tr>
+              @for (column of layout.visible(); track column.id) {
+                <th scope="col" [attr.aria-sort]="layout.ariaSort(column.id)">
+                  @if (layout.sortable(column.id)) {
+                    <app-table-sort-header
+                      [label]="column.label"
+                      [sortField]="column.id"
+                      [currentSort]="layout.state().sort"
+                      (sortChanged)="onSort($event)"
+                    />
+                  } @else {
+                    {{ column.label }}
+                  }
+                </th>
+              }
+            </tr>
+          </thead>
           @switch (tab()) {
             @case (0) {
-              <thead>
-                <tr>
-                  <th>Partner</th>
-                  <th>Neukunden</th>
-                  <th>Provision</th>
-                  <th>Wartefrist</th>
-                  <th>Fällig</th>
-                  <th>Aktionen</th>
-                </tr>
-              </thead>
               <tbody>
-                @for (p of r.partners.slice(start(), start() + 10); track p.id) {
+                @for (p of partners(); track p.id) {
                   <tr>
-                    <td>
-                      <strong>{{ p.name }}</strong><span
-                        class="block text-xs text-fb-text-secondary"
-                        >{{ '@' + p.handle }}</span
-                      >
-                    </td>
-                    <td>
-                      <app-button size="slim" variant="plain" (clicked)="switchTab(2, p.id)"
-                        >{{ p.count }} anzeigen</app-button
-                      >
-                    </td>
-                    <td>
-                      {{ money(p.reward_cents)
-                      }}<span class="block text-xs text-fb-text-secondary">{{
-                        p.recurring ? 'je Tarifmonat' : 'einmalig'
-                      }}</span>
-                    </td>
-                    <td>
-                      {{ p.hold_days }} Tage<span class="block text-xs text-fb-text-secondary">{{
-                        money(p.waiting)
-                      }}</span>
-                    </td>
-                    <td class="font-semibold">{{ money(p.amount) }}</td>
-                    <td>
-                      <div class="flex flex-wrap gap-1">
-                        <app-button size="slim" (clicked)="switchTab(1, p.id)">Codes</app-button>
-                        <app-button size="slim" (clicked)="open('terms', p)"
-                          >Konditionen</app-button
-                        >
-                        <app-button
-                          size="slim"
-                          [disabled]="p.amount <= 0 || service.busy()"
-                          (clicked)="pay(p)"
-                          >Auszahlung erfassen</app-button
-                        >
-                      </div>
-                    </td>
+                    @for (column of layout.visible(); track column.id) {
+                      @switch (column.id) {
+                        @case ('name') {
+                          <td>
+                            <strong>{{ p.name }}</strong><span
+                              class="block text-xs text-fb-text-secondary"
+                              >{{ '@' + p.handle }}</span
+                            >
+                          </td>
+                        }
+                        @case ('count') {
+                          <td>
+                            <app-button size="slim" variant="plain" (clicked)="switchTab(2, p.id)"
+                              >{{ p.count }} anzeigen</app-button
+                            >
+                          </td>
+                        }
+                        @case ('reward') {
+                          <td>
+                            {{ money(p.reward_cents)
+                            }}<span class="block text-xs text-fb-text-secondary">{{
+                              p.recurring ? 'je Tarifmonat' : 'einmalig'
+                            }}</span>
+                          </td>
+                        }
+                        @case ('days') {
+                          <td>
+                            {{ p.hold_days }} Tage<span
+                              class="block text-xs text-fb-text-secondary"
+                              >{{ money(p.waiting) }}</span
+                            >
+                          </td>
+                        }
+                        @case ('amount') {
+                          <td class="font-semibold">{{ money(p.amount) }}</td>
+                        }
+                        @case ('actions') {
+                          <td>
+                            <div class="flex flex-wrap gap-1">
+                              <app-button size="slim" (clicked)="switchTab(1, p.id)"
+                                >Codes</app-button
+                              >
+                              <app-button size="slim" (clicked)="open('terms', p)"
+                                >Konditionen</app-button
+                              >
+                              <app-button
+                                size="slim"
+                                [disabled]="p.amount <= 0 || service.busy()"
+                                (clicked)="pay(p)"
+                                >Auszahlung erfassen</app-button
+                              >
+                            </div>
+                          </td>
+                        }
+                      }
+                    }
                   </tr>
                 }
               </tbody>
             }
             @case (1) {
-              <thead>
-                <tr>
-                  <th>Rabattcode</th>
-                  <th>Partner</th>
-                  <th>Rabatt</th>
-                  <th>Tarife</th>
-                  <th>Gültigkeit</th>
-                  <th>Aktionen</th>
-                </tr>
-              </thead>
               <tbody>
-                @for (c of r.codes.slice(start(), start() + 10); track c.id) {
+                @for (c of codes(); track c.id) {
                   <tr>
-                    <td>
-                      <strong>{{ c.code }}</strong><span class="block text-xs">{{
-                        c.expired ? 'Abgelaufen' : c.active ? 'Aktiv' : 'Inaktiv'
-                      }}</span>
-                    </td>
-                    <td>{{ c.partner }}</td>
-                    <td>
-                      {{ c.percent_off ? c.percent_off + ' %' : money(c.cents_off || 0) }} ·
-                      {{
-                        c.duration_months === 1
-                          ? 'einmalig'
-                          : c.duration_months
-                            ? c.duration_months + ' Monate'
-                            : 'dauerhaft'
-                      }}
-                    </td>
-                    <td class="capitalize">{{ c.plan_keys.join(', ') }}</td>
-                    <td>
-                      {{ c.expires_at ? (c.expires_at | date: 'dd.MM.yyyy') : 'Unbefristet'
-                      }}<span class="block text-xs text-fb-text-secondary"
-                        >{{ c.new_only ? 'Nur Neukunden' : 'Alle Kunden'
-                        }}{{ c.redemption_limit ? ' · max. ' + c.redemption_limit : '' }}</span
-                      >
-                    </td>
-                    <td>
-                      <div class="flex flex-wrap gap-1">
-                        <app-button
-                          size="slim"
-                          [disabled]="c.expired || !c.active"
-                          (clicked)="copy(c.code)"
-                          >Link kopieren</app-button
-                        ><app-button
-                          size="slim"
-                          [disabled]="service.busy() || c.expired"
-                          (clicked)="toggle(c)"
-                          >{{ c.active ? 'Deaktivieren' : 'Aktivieren' }}</app-button
-                        >
-                      </div>
-                    </td>
+                    @for (column of layout.visible(); track column.id) {
+                      @switch (column.id) {
+                        @case ('code') {
+                          <td>
+                            <strong>{{ c.code }}</strong><span class="block text-xs">{{
+                              c.expired ? 'Abgelaufen' : c.active ? 'Aktiv' : 'Inaktiv'
+                            }}</span>
+                          </td>
+                        }
+                        @case ('partner') {
+                          <td>{{ c.partner }}</td>
+                        }
+                        @case ('discount') {
+                          <td>
+                            {{ c.percent_off ? c.percent_off + ' %' : money(c.cents_off || 0) }} ·
+                            {{
+                              c.duration_months === 1
+                                ? 'einmalig'
+                                : c.duration_months
+                                  ? c.duration_months + ' Monate'
+                                  : 'dauerhaft'
+                            }}
+                          </td>
+                        }
+                        @case ('plans') {
+                          <td class="capitalize">{{ c.plan_keys.join(', ') }}</td>
+                        }
+                        @case ('expires') {
+                          <td>
+                            {{ c.expires_at ? (c.expires_at | date: 'dd.MM.yyyy') : 'Unbefristet'
+                            }}<span class="block text-xs text-fb-text-secondary"
+                              >{{ c.new_only ? 'Nur Neukunden' : 'Alle Kunden'
+                              }}{{
+                                c.redemption_limit ? ' · max. ' + c.redemption_limit : ''
+                              }}</span
+                            >
+                          </td>
+                        }
+                        @case ('actions') {
+                          <td>
+                            <div class="flex flex-wrap gap-1">
+                              <app-button
+                                size="slim"
+                                [disabled]="c.expired || !c.active"
+                                (clicked)="copy(c.code)"
+                                >Link kopieren</app-button
+                              ><app-button
+                                size="slim"
+                                [disabled]="service.busy() || c.expired"
+                                (clicked)="toggle(c)"
+                                >{{ c.active ? 'Deaktivieren' : 'Aktivieren' }}</app-button
+                              >
+                            </div>
+                          </td>
+                        }
+                      }
+                    }
                   </tr>
                 }
               </tbody>
             }
             @case (2) {
-              <thead>
-                <tr>
-                  <th>Partner</th>
-                  <th>Code</th>
-                  <th>Kauf</th>
-                  <th>Provision</th>
-                  <th>Fällig ab</th>
-                  <th>Status</th>
-                  <th>Kunde</th>
-                </tr>
-              </thead>
               <tbody>
-                @for (c of r.commissions.slice(start(), start() + 10); track c.id) {
+                @for (c of commissions(); track c.id) {
                   <tr>
-                    <td>{{ c.partner }}</td>
-                    <td>{{ c.code }}</td>
-                    <td>
-                      {{ c.paid_at | date: 'dd.MM.yyyy' }} ·
-                      {{ c.first_order ? 'Erstkauf' : 'Verlängerung' }}
-                    </td>
-                    <td>{{ money(c.reward_cents) }}</td>
-                    <td>{{ c.available_at | date: 'dd.MM.yyyy' }}</td>
-                    <td>{{ states[c.state] }}</td>
-                    <td>
-                      <app-button size="slim" [link]="'/admin/users/profile/' + c.account_id"
-                        >Profil</app-button
-                      >
-                    </td>
+                    @for (column of layout.visible(); track column.id) {
+                      @switch (column.id) {
+                        @case ('partner') {
+                          <td>{{ c.partner }}</td>
+                        }
+                        @case ('code') {
+                          <td>{{ c.code }}</td>
+                        }
+                        @case ('purchase') {
+                          <td>
+                            {{ c.paid_at | date: 'dd.MM.yyyy' }} ·
+                            {{ c.first_order ? 'Erstkauf' : 'Verlängerung' }}
+                          </td>
+                        }
+                        @case ('reward') {
+                          <td>{{ money(c.reward_cents) }}</td>
+                        }
+                        @case ('available') {
+                          <td>{{ c.available_at | date: 'dd.MM.yyyy' }}</td>
+                        }
+                        @case ('status') {
+                          <td>{{ states[c.state] }}</td>
+                        }
+                        @case ('customer') {
+                          <td>
+                            <app-button size="slim" [link]="'/admin/users/profile/' + c.account_id"
+                              >Profil</app-button
+                            >
+                          </td>
+                        }
+                      }
+                    }
                   </tr>
                 }
               </tbody>
             }
             @case (3) {
-              <thead>
-                <tr>
-                  <th>Ausgezahlt am</th>
-                  <th>Partner</th>
-                  <th>Provisionen</th>
-                  <th>Korrekturen</th>
-                  <th>Ausgezahlt</th>
-                </tr>
-              </thead>
               <tbody>
-                @for (p of r.payouts.slice(start(), start() + 10); track p.id) {
+                @for (p of payouts(); track p.id) {
                   <tr>
-                    <td>{{ p.paid_at | date: 'dd.MM.yyyy, HH:mm' }}</td>
-                    <td>{{ p.partner }}</td>
-                    <td>{{ p.receipt_ids.length }}</td>
-                    <td>{{ p.correction_ids.length }}</td>
-                    <td>{{ money(p.paid_cents) }}</td>
+                    @for (column of layout.visible(); track column.id) {
+                      @switch (column.id) {
+                        @case ('paidAt') {
+                          <td>{{ p.paid_at | date: 'dd.MM.yyyy, HH:mm' }}</td>
+                        }
+                        @case ('partner') {
+                          <td>{{ p.partner }}</td>
+                        }
+                        @case ('receipts') {
+                          <td>{{ p.receipt_ids.length }}</td>
+                        }
+                        @case ('corrections') {
+                          <td>{{ p.correction_ids.length }}</td>
+                        }
+                        @case ('amount') {
+                          <td>{{ money(p.paid_cents) }}</td>
+                        }
+                      }
+                    }
                   </tr>
                 }
               </tbody>

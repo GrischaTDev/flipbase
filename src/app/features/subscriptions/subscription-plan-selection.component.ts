@@ -13,6 +13,7 @@ import { TariffMotionService } from '../../core/services/tariff-motion.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { PlanCardComponent } from './components/plan-card.component';
+import { PendingSubscriptionPaymentComponent } from './components/pending-subscription-payment.component';
 import { SubscriptionBookingComponent } from './components/subscription-booking.component';
 import {
   betaTotal,
@@ -28,6 +29,7 @@ import {
     ButtonComponent,
     ModalShellComponent,
     PlanCardComponent,
+    PendingSubscriptionPaymentComponent,
     SubscriptionBookingComponent,
   ],
   templateUrl: './subscription-plan-selection.component.html',

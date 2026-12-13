@@ -21,6 +21,7 @@ import {
 import { money, subscriptionPlan } from '../models/subscription-plans';
 import { CloudSeatCountComponent } from './cloud-seat-count.component';
 import { OfferHeaderComponent } from './offer-header.component';
+import { PendingSubscriptionPaymentComponent } from './pending-subscription-payment.component';
 
 import { createBookingConsent, type BookingConsent } from '../models/booking-consent';
 import { BookingConsentComponent } from './booking-consent.component';
@@ -36,6 +37,7 @@ import { BookingLegalLinksComponent } from './booking-legal-links.component';
     ModalShellComponent,
     CloudSeatCountComponent,
     OfferHeaderComponent,
+    PendingSubscriptionPaymentComponent,
     BookingConsentComponent,
     BookingLegalLinksComponent,
     SubscriptionTermsComponent,
@@ -90,9 +92,7 @@ export class CloudAccountAddonsComponent {
     if (state.legacyPilotBlockedReason) return 'Bitte prüfe zuerst dein bestehendes Abo.';
     if (state.pendingChangeId || state.pendingChange)
       return state.pendingChangeKind === 'addon'
-        ? state.pendingChangeStatus === 'pending_payment'
-          ? 'Deine Zahlung ist noch offen.'
-          : 'Deine Buchung ist noch offen.'
+        ? 'Deine Buchung ist noch offen.'
         : state.pendingChange
           ? 'Ein Tarifwechsel ist vorgemerkt.'
           : 'Dein Tarifwechsel ist noch offen.';

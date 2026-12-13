@@ -1,8 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Offene Tarifwechsel und Cloud-Nachbuchungen abbrechen
+
+Die gemeldete Zahlung gehörte zu einem anteiligen Tarifwechsel. Der Abgleich mit Stripe und Flipbase erfolgte ausschließlich lesend. Beim Schließen der Zahlungsseite blieb der Wechsel offen und blockierte weitere Buchungen. Die Tarifauswahl, die Cloud-Konten und das Abonnement zeigen jetzt den Auftrag mit Betrag und bieten neben dem Fortsetzen einen bestätigten Abbruch an.
+
+Der Server prüft die Rechnung und den Zahlungsstand bei Stripe. Die Sperre entfällt erst nach dem Abgleich. Tests mit simulierten Stripe-Antworten prüfen auch parallele Zahlungen, abgelaufene Vorgänge, fremde Aufträge und geschützte Monatsrechnungen. Im Browser wurden Abbrechen, Fortsetzen und erneutes Buchen mit Maus und Touch geprüft.
+
 ## 2026-12-13 - Juna - Laufende Aktionen und ungelesene Vinted-Gespräche
 
-Der Zähler oben und der Reiter „Laufend“ verwenden dieselbe Liste. Wenn eine direkte Aktion die Übersicht einblendet, lädt sie auch bei ausgeschalteter Daueransicht die laufenden Inserataufträge. So erscheinen eine wartende Preisänderung, eine geprüfte Veröffentlichung und ein vorbereitetes Relisting zusammen.
+Der Zähler oben und der Reiter „Laufend“ verwenden dieselbe Liste. Wenn eine direkte Aktion die Übersicht einblendet, lädt sie auch bei ausgeschalteter Daueransicht die laufenden Inserataufträge. So erscheinen eine wartende Preisänderung, eine laufende Veröffentlichungsprüfung und ein vorbereitetes Relisting zusammen.
 
 Beim Öffnen verschwindet die Ungelesen-Markierung sofort. Flipbase bestätigt die geöffnete Gesprächsversion nach dem Laden der gespeicherten Nachrichten unabhängig vom Vinted-Abgleich. Scheitert das Lesen, wird die Anzeige korrigiert. „Alle gelesen“ an der Glocke erfasst auch ältere Gespräche ohne eigene Meldung im Arbeitsbereich. Im Einzelkonto findet „Ungelesen“ auch Treffer hinter der ersten Seite. Der Lesestatus gilt intern und eine neue Nachricht erhält eine eigene Version.
 
@@ -17,6 +23,10 @@ Finanzen und Tools lassen sich wie Ideen unabhängig aufklappen. Tools steht dir
 Die Bedienleiste folgt in der gesamten Anwendung den Einkäufen. Auf die Hauptauswahl und die Suche folgen zusätzliche Filter, Aktionen und bei konfigurierbaren Tabellen das Spaltenmenü. Die rechte Gruppe bricht auf schmalen Flächen gemeinsam um. Der Bankabgleich behält die Anzahlen je Status. Ausgaben zeigen den Status links und den Zeitraum mit Monatswechsel neben der Kategorie.
 
 Alle 35 Einsatzstellen der gemeinsamen Tabelle wurden durchgesehen. Bestehende Browserprüfungen kontrollieren auch die Reihenfolge, die Position des Spaltenmenüs und Überläufe zwischen 320 und 1440 Pixeln. Weitere Fälle prüfen unter anderem die Filter der Kundenverwaltung, die Bankansicht, die Spaltenauswahl und das Zurücksetzen der Ansicht.
+
+## 2026-12-13 - Juna - Spaltenlayout für Kunden und Partner
+
+In der Kundenverwaltung und bei Partner & Rabatte hat jede Tabelle ein eigenes Spaltenmenü wie bei den Einkäufen. Sichtbarkeit, Reihenfolge und Sortierung bleiben je Reiter gespeichert. Die Bewerbungen nutzen weiterhin ihr bestehendes Menü. Beim Verschieben per Tastatur bleibt der Fokus auf der verschobenen Spalte, sodass Escape das Menü auch am Listenrand schließt.
 
 ## 2026-12-13 - Juna - Administration gruppiert und Kundentabellen vereinheitlicht
 
