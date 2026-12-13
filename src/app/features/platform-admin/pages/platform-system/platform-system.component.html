@@ -6,7 +6,12 @@
   </app-page-header>
 
   @if (error(); as message) {
-    <p role="alert" class="text-sm text-fb-critical">{{ message }}</p>
+    <p
+      role="alert"
+      class="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
+    >
+      {{ message }}
+    </p>
   }
 
   @if (health(); as current) {
@@ -130,7 +135,12 @@
 
   <app-card variant="section" title="Bereiche" data-platform-feature-switches>
     @if (switchError(); as message) {
-      <p role="alert" class="mb-3 text-sm text-fb-critical">{{ message }}</p>
+      <p
+        role="alert"
+        class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
+      >
+        {{ message }}
+      </p>
     }
     <ul class="divide-y divide-fb-border-subtle">
       @for (area of areas; track area.key) {

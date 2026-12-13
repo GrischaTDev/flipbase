@@ -1,5 +1,19 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Favoritenmeldungen, Inseratprüfung und Administration
+
+Der Abruf der Favoritenmeldungen prüft die Gespräche der beteiligten Konten einmal pro Abruf. Im rein lesenden Vergleich lieferte die neue Abfrage dieselben 50 Meldungen im Zeitlimit. Der Versand von Favoritennachrichten ist davon unabhängig.
+
+Die Veröffentlichung berücksichtigt eine ausdrücklich gemeldete Farb- oder Materialpflicht je Kategorie. Der Cloud-Browser prüft auch die sichtbaren Pflichtmerkmale. Bei Abweichungen protokolliert Flipbase den Prüfschritt und die Belegung der Inseratfelder ohne Freitexte und Fotos.
+
+Die Administration stellt Server und System nach oben. Die Übersicht verlinkt offene Bewerbungen und Support-Tickets, Fehler und Hinweise. Die gemeinsamen Tabellen bieten Suche, Filter, Sortierung und eine aufklappbare Diagnose einschließlich nachträglicher Bestätigungen.
+
+## 2026-12-13 - Juna - Farbe bei Vinted-Inseraten für Schals geprüft
+
+Flipbase empfiehlt eine Farbe und erlaubt eine leere Auswahl. Zwei lokale Browsertests mit leerer Farbauswahl in „Tücher & Schals“ bestätigten die Formularprüfung und die simulierte Veröffentlichung.
+
+Der gemeldete Fall betraf die andere Kategorie „Activewear > Accessoires > Schals“. Laut Serverprotokoll brach die Prüfung vor dem Absenden ab. Beim bestätigten Folgeauftrag unterschied sich ausschließlich die Farbauswahl. Der Katalog weist für diese Kategorie keine eindeutige Farbpflicht aus. Das Protokoll nennt keinen einzelnen fehlgeschlagenen Feldvergleich. Die Untersuchung erfolgte rein lesend.
+
 ## 2026-12-13 - Juna - Datenschutzanfragen und Löschfristen
 
 Flipbase bearbeitet Datenschutzanfragen unabhängig vom Abo. Die Administration prüft Ticketnachweise, befristete Löschsperren, fällige Moderationsfälle und den täglichen Lauf. Eine bestätigte Community-Löschung lässt Buchungsdaten und Anmeldekonto bestehen. Der Server holt ausgefallene Bereinigungen nach. Der Dialog für private Meldungen benennt die übermittelten Daten.

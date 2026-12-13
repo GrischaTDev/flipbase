@@ -566,7 +566,9 @@ export async function readVintedListingCategoryFields(
     timeout: 5000,
   });
   options.onReadField?.('metadata');
-  const { presentFields, ...metadata } = await page.evaluate(collectVintedListingFormMetadata);
+  const { presentFields, requiredSelections, ...metadata } = await page.evaluate(
+    collectVintedListingFormMetadata,
+  );
   const department = options.confirmedAccessoryDepartment;
   if (department && !presentFields.includes('accessory_department'))
     throw new VintedListingReadError('accessory_department');
@@ -574,7 +576,10 @@ export async function readVintedListingCategoryFields(
   for (const field of presentFields) {
     options.onReadField?.(field);
     if (field !== 'accessory_department' || !department) {
-      fields.push(await readPopup(page, field, [], options));
+      const selection = await readPopup(page, field, [], options);
+      fields.push(
+        requiredSelections?.includes(field) ? { ...selection, required: true } : selection,
+      );
       continue;
     }
     // Nach den Foto-Uploads zählt der aktuelle Formularwert der zuvor eindeutig

@@ -29,7 +29,7 @@ describe('Fehlerprotokoll', () => {
     expect(events[0].accountLabel).toBe('Wiehen Store');
     expect(events[0].detail).toEqual([
       { label: 'Auslöser', value: 'Automatik' },
-      { label: 'Schritt', value: 'cleanup' },
+      { label: 'Schritt', value: 'Sitzung abschließen' },
     ]);
   });
 
@@ -37,6 +37,30 @@ describe('Fehlerprotokoll', () => {
     expect(platformErrorCodeLabel('retry_limit')).toBe('Automatik nach Fehlversuchen angehalten');
     expect(platformErrorCodeLabel('neuer_code')).toBe('neuer_code');
     expect(platformErrorSourceLabel('marketplace_sync_schedules')).toBe('Automatik');
+  });
+
+  it('trennt eine Feldabweichung, ungültige Auswahl und spätere Bestätigung', () => {
+    const [difference, invalid, confirmed] = parsePlatformErrorEvents(
+      ['verify_color', 'invalid_color', 'save_response'].map((stage, id) => ({
+        id,
+        occurredAt: '2026-12-13T21:00:00Z',
+        code: id === 0 ? 'provider_unavailable' : 'provider_unconfirmed_save_response',
+        area: 'vinted_actions',
+        detail: {
+          stage,
+          fields: { color: false, photos: 2, title: 'privat' },
+          current_state: id === 2 ? 'confirmed' : null,
+        },
+      })),
+    );
+    expect(difference.diagnosis).toContain('Abweichung');
+    expect(difference.fields).toEqual([
+      { label: 'Farben', value: 'Leer' },
+      { label: 'Fotos', value: '2' },
+    ]);
+    expect(invalid.diagnosis).toContain('ungültig');
+    expect(confirmed.diagnosis).toContain('nicht sofort bestätigt');
+    expect(confirmed.resolution).toBe('Inzwischen bestätigt');
   });
 
   it('ordnet Adressteile den Bereichen zu', () => {
