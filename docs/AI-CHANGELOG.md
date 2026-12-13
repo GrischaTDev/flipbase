@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 1: normale Knöpfe
+
+30 eigene Aktions- und Symbolknöpfe laufen jetzt über `app-button`
+(Kopfzeile, Seitenleiste, Bildoptimierer, Recherche, Deal-Rechner, Deal-Feed,
+Belege, Artikel-Galerie, Fotostudio, Verlauf, Browser-Anmeldung). Fehlende
+Namen für Vorlesesoftware sind dabei ergänzt. Die Zahl der Glocke liegt jetzt
+neben statt im Knopf. Der Kopf des Bildoptimierers bricht den Knopf bei wenig
+Platz um, statt die Überschrift zu quetschen. Nebenbei behoben: Seit Block A
+lehnte Vitest gemeinsame Läufe aller Projekte (`test:coverage`) wegen der
+abweichenden Prozesszahl ab; das Angular-Projekt läuft dort jetzt als eigene
+Gruppe.
+
+Geprüft: Vorher-/Nachher-Bilder von Kopfzeile, Meldungen, Recherche,
+Deal-Rechner, Bildoptimierer (hell/dunkel) und mobiler Seitenleiste;
+betroffene Komponententests, Shared-UI-Prüfung, Vorabcheck.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block C: Tabellen
 
 Die 11 Vorlagen mit eigener `<table>` sind feste Tabellen: Belege und Druck

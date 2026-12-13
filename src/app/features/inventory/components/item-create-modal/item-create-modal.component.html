@@ -149,15 +149,17 @@
             </p>
           </div>
 
-          <button
-            type="button"
-            (click)="removeSelectedImage()"
-            class="flex min-h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-fb-text-muted transition-colors hover:bg-fb-critical-surface hover:text-fb-critical focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          <app-button
+            class="shrink-0"
+            variant="table-action"
+            tone="critical"
+            size="slim"
+            [icon]="trashIcon"
+            [iconOnly]="true"
+            ariaLabel="Foto entfernen"
             title="Foto entfernen"
-            aria-label="Foto entfernen"
-          >
-            <svg [lucideIcon]="trashIcon" class="w-4 h-4"></svg>
-          </button>
+            (clicked)="removeSelectedImage()"
+          />
         </div>
       } @else {
         <button

@@ -1,10 +1,10 @@
 {
-  "rawButtons": 136,
+  "rawButtons": 106,
   "tablesWithoutDataTable": 0,
   "tailwindPaletteColors": 59,
   "hexColorsInComponents": 77,
   "arbitraryFontSizes": 0,
-  "arbitraryValues": 429,
+  "arbitraryValues": 425,
   "importantRules": 29,
   "unusedSharedComponents": 0,
   "globalStyleLines": 2288,
@@ -22,6 +22,6 @@
   "browserStyleTestFiles": 41,
   "scriptTestFiles": 77,
   "serviceTestFiles": 185,
-  "testLines": 144741,
-  "appLines": 167657
+  "testLines": 144731,
+  "appLines": 167672
 }

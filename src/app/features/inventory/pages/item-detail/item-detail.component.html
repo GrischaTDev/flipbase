@@ -415,35 +415,41 @@
                 <div
                   class="absolute inset-0 flex flex-wrap items-center justify-center gap-1.5 bg-fb-scrim/50 p-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100"
                 >
-                  <button
-                    type="button"
-                    (click)="previewModalUrl.set(getMediaUrl(media.storage_path))"
-                    class="flex min-h-7 min-w-7 items-center justify-center rounded-md bg-fb-surface/95 p-1.5 text-fb-text-primary focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-fb-success transition cursor-pointer"
+                  <app-button
+                    variant="image-overlay"
+                    density="compact"
+                    size="slim"
+                    [icon]="eyeIcon"
+                    [iconOnly]="true"
+                    ariaLabel="Vollbild"
                     title="Vollbild"
-                  >
-                    <svg [lucideIcon]="eyeIcon" class="w-3.5 h-3.5"></svg>
-                  </button>
+                    (clicked)="previewModalUrl.set(getMediaUrl(media.storage_path))"
+                  />
 
                   @if (!isMutationLocked(item) && !media.is_primary) {
-                    <button
-                      type="button"
-                      (click)="onSetPrimary(media)"
-                      class="flex min-h-7 min-w-7 items-center justify-center rounded-md bg-fb-surface/95 p-1.5 text-fb-text-primary focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-fb-warning transition cursor-pointer"
+                    <app-button
+                      variant="image-overlay"
+                      density="compact"
+                      size="slim"
+                      [icon]="starIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Als Hauptbild setzen"
                       title="Als Hauptbild setzen"
-                    >
-                      <svg [lucideIcon]="starIcon" class="w-3.5 h-3.5"></svg>
-                    </button>
+                      (clicked)="onSetPrimary(media)"
+                    />
                   }
 
                   @if (!isMutationLocked(item)) {
-                    <button
-                      type="button"
-                      (click)="onDeleteMedia(media)"
-                      class="flex min-h-7 min-w-7 items-center justify-center rounded-md bg-fb-surface/95 p-1.5 text-fb-text-primary focus-visible:outline-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-fb-critical transition cursor-pointer"
+                    <app-button
+                      variant="image-overlay"
+                      density="compact"
+                      size="slim"
+                      [icon]="trashIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Löschen"
                       title="Löschen"
-                    >
-                      <svg [lucideIcon]="trashIcon" class="w-3.5 h-3.5"></svg>
-                    </button>
+                      (clicked)="onDeleteMedia(media)"
+                    />
                   }
                 </div>
               </div>
@@ -604,17 +610,15 @@
                         {{ c.amount | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                       </span>
                       @if (!isMutationLocked(item)) {
-                        <button
-                          type="button"
-                          (click)="onDeleteCost(c.id!)"
-                          class="p-1 text-fb-text-muted hover:text-fb-critical transition cursor-pointer"
-                        >
-                          <svg
-                            [lucideIcon]="trashIcon"
-                            aria-hidden="true"
-                            class="w-3.5 h-3.5"
-                          ></svg>
-                        </button>
+                        <app-button
+                          variant="table-action"
+                          tone="critical"
+                          size="slim"
+                          [icon]="trashIcon"
+                          [iconOnly]="true"
+                          ariaLabel="Kosten entfernen"
+                          (clicked)="onDeleteCost(c.id!)"
+                        />
                       }
                     </div>
                   </div>

@@ -3,16 +3,16 @@
 >
   <!-- Left: Mobile Toggle -->
   <div class="flex min-w-0 flex-1 items-center gap-2.5">
-    <button
-      type="button"
-      (click)="toggleSidebar.emit()"
-      [attr.aria-expanded]="isSidebarOpen()"
-      aria-controls="app-sidebar"
-      class="shrink-0 p-1.5 rounded-md text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover md:hidden cursor-pointer"
-      aria-label="Toggle navigation"
-    >
-      <svg [lucideIcon]="MenuIcon" class="w-4 h-4"></svg>
-    </button>
+    <app-button
+      class="shrink-0 md:hidden"
+      variant="ghost"
+      [icon]="MenuIcon"
+      [iconOnly]="true"
+      [ariaExpanded]="isSidebarOpen()"
+      ariaControls="app-sidebar"
+      ariaLabel="Toggle navigation"
+      (clicked)="toggleSidebar.emit()"
+    />
 
     @if (headerAdminRole()) {
       <app-button
@@ -44,24 +44,26 @@
 
     <!-- Notification Bell Dropdown -->
     <div class="sm:relative" #notificationContainer>
-      <button
-        type="button"
-        (click)="toggleNotificationDropdown()"
-        [attr.aria-expanded]="isNotificationDropdownOpen()"
-        aria-controls="header-notification-menu"
-        class="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-fb-border bg-fb-surface text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer"
-        title="Benachrichtigungen"
-        aria-label="Benachrichtigungen"
-      >
-        <svg [lucideIcon]="BellIcon" class="w-4 h-4"></svg>
+      <span data-notification-bell class="relative inline-flex">
+        <app-button
+          size="search"
+          [icon]="BellIcon"
+          [iconOnly]="true"
+          [ariaExpanded]="isNotificationDropdownOpen()"
+          ariaControls="header-notification-menu"
+          ariaLabel="Benachrichtigungen"
+          title="Benachrichtigungen"
+          (clicked)="toggleNotificationDropdown()"
+        />
         @if (unreadCount() > 0) {
           <span
-            class="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-fb-primary text-fb-on-accent text-micro font-bold flex items-center justify-center animate-pulse"
+            class="pointer-events-none absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-fb-primary text-fb-on-accent text-micro font-bold flex items-center justify-center animate-pulse"
+            aria-hidden="true"
           >
             {{ unreadCount() }}
           </span>
         }
-      </button>
+      </span>
 
       @if (isNotificationDropdownOpen()) {
         <div
@@ -85,26 +87,27 @@
             </div>
 
             <div class="flex items-center gap-1.5">
-              <button
-                type="button"
-                (click)="onMarkAllNotificationsRead()"
+              <app-button
+                variant="ghost"
+                size="slim"
+                [icon]="CheckCheckIcon"
                 [disabled]="isUpdatingNotifications()"
-                class="inline-flex items-center gap-1 text-xs text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover px-2 py-1 rounded-md transition font-medium cursor-pointer disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 title="Alle als gelesen markieren"
+                (clicked)="onMarkAllNotificationsRead()"
               >
-                <svg [lucideIcon]="CheckCheckIcon" class="w-3.5 h-3.5"></svg>
-                <span>Gelesen</span>
-              </button>
-              <button
-                type="button"
-                (click)="onClearNotifications()"
+                Gelesen
+              </app-button>
+              <app-button
+                variant="table-action"
+                tone="critical"
+                size="slim"
+                [icon]="TrashIcon"
+                [iconOnly]="true"
                 [disabled]="isUpdatingNotifications()"
-                class="text-xs text-fb-text-muted hover:text-fb-critical hover:bg-fb-critical-surface p-1.5 rounded-md transition cursor-pointer disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                ariaLabel="Benachrichtigungsverlauf leeren"
                 title="Verlauf leeren"
-                aria-label="Benachrichtigungsverlauf leeren"
-              >
-                <svg [lucideIcon]="TrashIcon" class="w-3.5 h-3.5"></svg>
-              </button>
+                (clicked)="onClearNotifications()"
+              />
             </div>
           </div>
 
@@ -291,22 +294,15 @@
       }
     </div>
 
-    <button
-      type="button"
+    <app-button
       data-header-action="theme"
-      (click)="themeService.toggleTheme()"
-      [attr.aria-label]="
-        themeService.isDark() ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'
-      "
+      size="search"
+      [icon]="themeService.isDark() ? SunIcon : MoonIcon"
+      [iconOnly]="true"
+      [ariaLabel]="themeService.isDark() ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'"
       [title]="themeService.isDark() ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'"
-      class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-fb-border bg-fb-surface text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer"
-    >
-      <svg
-        [lucideIcon]="themeService.isDark() ? SunIcon : MoonIcon"
-        class="w-4 h-4"
-        aria-hidden="true"
-      ></svg>
-    </button>
+      (clicked)="themeService.toggleTheme()"
+    />
 
     <!-- User Profile Dropdown -->
     <div class="relative" #userContainer>

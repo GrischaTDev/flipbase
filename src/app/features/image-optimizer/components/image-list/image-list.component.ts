@@ -14,6 +14,7 @@ import {
 } from '@lucide/angular';
 import { OptimizerImage } from '../../models/optimizer-image';
 
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
 /**
  * Die Bilderliste als Raster. Das erste Bild ist das Hauptbild - bei eBay das
  * Bild im Suchergebnis, bei Vinted das im Raster. Umsortiert wird per Ziehen;
@@ -35,7 +36,14 @@ import { OptimizerImage } from '../../models/optimizer-image';
  */
 @Component({
   selector: 'app-image-list',
-  imports: [LucideDynamicIcon, CdkDropList, CdkDrag, CdkDragHandle, CdkDragPlaceholder],
+  imports: [
+    ButtonComponent,
+    LucideDynamicIcon,
+    CdkDropList,
+    CdkDrag,
+    CdkDragHandle,
+    CdkDragPlaceholder,
+  ],
   templateUrl: './image-list.component.html',
   styleUrl: './image-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -228,13 +228,13 @@
                         </div>
                       }
                       @if (hiddenChangeCount(entry)) {
-                        <button
-                          type="button"
-                          (click)="showAllChanges(entry.id)"
-                          class="rounded-md font-medium text-fb-text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-accent"
+                        <app-button
+                          variant="plain"
+                          size="slim"
+                          (clicked)="showAllChanges(entry.id)"
                         >
                           Alle {{ changes(entry).length }} Änderungen zeigen
-                        </button>
+                        </app-button>
                       }
                     </dl>
                   }

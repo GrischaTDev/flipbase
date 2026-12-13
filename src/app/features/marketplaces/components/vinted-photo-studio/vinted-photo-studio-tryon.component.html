@@ -167,15 +167,17 @@
                     </span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  [attr.aria-label]="'Vorlage ' + template.name + ' löschen'"
+                <app-button
+                  class="absolute top-1.5 right-1.5"
+                  variant="table-action"
+                  tone="critical"
+                  size="slim"
+                  [icon]="icons.delete"
+                  [iconOnly]="true"
+                  [ariaLabel]="'Vorlage ' + template.name + ' löschen'"
                   title="Vorlage löschen"
-                  class="absolute top-1.5 right-1.5 rounded p-1 text-fb-text-secondary hover:bg-fb-subtle hover:text-fb-critical"
-                  (click)="deleteTemplate(template)"
-                >
-                  <span aria-hidden="true" class="text-xs">&times;</span>
-                </button>
+                  (clicked)="deleteTemplate(template)"
+                />
               </li>
             }
           </ul>

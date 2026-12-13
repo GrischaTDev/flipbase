@@ -484,11 +484,9 @@ describe('HeaderComponent', () => {
     };
     const fixture = await renderHeader([], 0, [], [], 0, [incoming], 67);
     const element = fixture.nativeElement as HTMLElement;
-    const bell = element.querySelector<HTMLButtonElement>(
-      'button[aria-controls="header-notification-menu"]',
-    );
-    expect(bell?.textContent).toContain('67');
-    bell?.click();
+    const bellArea = element.querySelector('[data-notification-bell]');
+    expect(bellArea?.textContent).toContain('67');
+    bellArea?.querySelector('button')?.click();
     fixture.detectChanges();
     expect(
       element
@@ -533,10 +531,9 @@ describe('HeaderComponent', () => {
   it('zeigt beide Meldungsströme chronologisch und zählt alle ungelesenen Favoriten', async () => {
     const fixture = await renderHeader([favoriteNotification], 70);
     const element = fixture.nativeElement as HTMLElement;
-    const bell = element.querySelector<HTMLButtonElement>(
-      'button[aria-controls="header-notification-menu"]',
-    )!;
-    expect(bell.textContent).toContain('71');
+    const bellArea = element.querySelector('[data-notification-bell]')!;
+    expect(bellArea.textContent).toContain('71');
+    const bell = bellArea.querySelector('button')!;
     bell.click();
     fixture.detectChanges();
     const items = [
@@ -573,9 +570,7 @@ describe('HeaderComponent', () => {
     ];
     expect(items).toHaveLength(50);
     expect(items[0].textContent).toContain('Favoriten 52');
-    expect(
-      element.querySelector('button[aria-controls="header-notification-menu"]')?.textContent,
-    ).toContain('54');
+    expect(element.querySelector('[data-notification-bell]')?.textContent).toContain('54');
   });
 
   it('zeigt das Artikelbild statt des Vinted-Logos in einer Favoritenmeldung', async () => {
@@ -649,11 +644,7 @@ describe('HeaderComponent', () => {
     expect(
       element.querySelector('#header-notification-menu [role="status"]')?.textContent,
     ).toContain('Favoritenmeldungen konnten nicht geladen werden.');
-    expect(
-      element
-        .querySelector('button[aria-controls="header-notification-menu"]')
-        ?.textContent?.trim(),
-    ).toBe('1');
+    expect(element.querySelector('[data-notification-bell]')?.textContent?.trim()).toBe('1');
   });
 
   it('erlaubt eine wachsende Kopfhoehe und gleich grosse Bedienelemente', async () => {
@@ -765,16 +756,15 @@ describe('HeaderComponent', () => {
     expect(userMenu?.textContent).not.toContain('Design');
     expect(userMenu?.textContent).not.toContain('Erscheinungsbild');
 
-    const themeButton = element.querySelector<HTMLButtonElement>('[data-header-action="theme"]');
-    const bellContainer = element.querySelector(
-      '[aria-controls="header-notification-menu"]',
-    )?.parentElement;
+    const themeAction = element.querySelector('[data-header-action="theme"]');
+    const themeButton = themeAction?.querySelector('button');
+    const bellContainer = element.querySelector('[data-notification-bell]')?.parentElement;
     const profileContainer = element.querySelector(
       '[aria-controls="header-user-menu"]',
     )?.parentElement;
     expect(themeButton?.getAttribute('aria-label')).toBe('Dunkles Design aktivieren');
-    expect(bellContainer?.nextElementSibling).toBe(themeButton);
-    expect(themeButton?.nextElementSibling).toBe(profileContainer);
+    expect(bellContainer?.nextElementSibling).toBe(themeAction);
+    expect(themeAction?.nextElementSibling).toBe(profileContainer);
     expect(userMenu?.querySelector('[data-header-action="theme"]')).toBeNull();
     themeButton?.click();
     expect(TestBed.inject(ThemeService).toggleTheme).toHaveBeenCalledOnce();

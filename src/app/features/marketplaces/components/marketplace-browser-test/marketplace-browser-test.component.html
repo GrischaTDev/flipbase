@@ -413,13 +413,14 @@
                     </div>
 
                     <div class="pt-1 text-center">
-                      <button
-                        type="button"
-                        (click)="openManualBrowser()"
-                        class="cursor-pointer text-xs text-fb-text-secondary underline underline-offset-4 transition hover:text-fb-text-primary"
+                      <app-button
+                        variant="plain"
+                        size="slim"
+                        [wrapLabel]="true"
+                        (clicked)="openManualBrowser()"
                       >
                         Nutzt Du Google-/Apple-Login? Direkt im Browser anmelden →
-                      </button>
+                      </app-button>
                     </div>
                   </form>
                 }

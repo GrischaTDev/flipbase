@@ -27,14 +27,15 @@
           (platformSelected)="togglePlatform($event)"
           (helpRequested)="photoGuide.open($event)"
         />
-        <button
-          type="button"
-          (click)="photoGuide.open()"
-          class="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-fb-brand-border bg-fb-brand-surface px-2.5 py-1.5 text-caption font-semibold text-fb-text-primary hover:bg-fb-primary-subtle focus-visible:outline-2 focus-visible:outline-fb-primary"
+        <app-button
+          class="ml-auto"
+          variant="secondary"
+          size="slim"
+          [icon]="bookIcon"
+          (clicked)="photoGuide.open()"
         >
-          <svg [lucideIcon]="bookIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
           Fotoguide
-        </button>
+        </app-button>
         <span class="text-micro text-fb-text-muted">{{ images().length }} Bild(er)</span>
       </div>
     </div>
@@ -51,7 +52,9 @@
         class="linear-surface min-w-0 rounded-2xl border border-fb-border p-4 shadow-xl"
       >
         @if (workingPlatform(); as platform) {
-          <header class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <header
+            class="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+          >
             <div>
               <p class="text-xs font-medium text-fb-text-muted">Ausschnitt bearbeiten</p>
               <h2 class="mt-0.5 text-sm font-bold text-fb-text-primary">
@@ -59,14 +62,13 @@
                 maximal
               </h2>
             </div>
-            <button
-              type="button"
-              (click)="applyToAll(image.id)"
+            <app-button
+              variant="secondary"
               [disabled]="isBusy() || activeCrop() === null || selectedPlatforms().length < 2"
-              class="cursor-pointer rounded-lg border border-fb-border px-3 py-2 text-caption font-semibold text-fb-text-secondary hover:border-fb-brand-border hover:bg-fb-brand-surface hover:text-fb-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+              (clicked)="applyToAll(image.id)"
             >
               Auf andere Plattformen übernehmen
-            </button>
+            </app-button>
           </header>
 
           <app-crop-editor

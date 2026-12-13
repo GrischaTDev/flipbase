@@ -69,6 +69,7 @@ import { SplitPaneComponent } from '../../shared/components/split-pane/split-pan
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { createLocalClientId } from '../../core/utils/client-identity';
 
+import { ButtonComponent } from '../../shared/components/button/button.component';
 /**
  * Hinweistext fuer Bilder, die der Browser nicht als Bild dekodieren kann -
  * typischerweise HEIC-Fotos vom iPhone. An genau dieser einen Stelle
@@ -107,6 +108,7 @@ export function isHeic(file: File): boolean {
 @Component({
   selector: 'app-image-optimizer',
   imports: [
+    ButtonComponent,
     LucideDynamicIcon,
     CropEditorComponent,
     PlatformPreviewComponent,

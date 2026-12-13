@@ -42,8 +42,10 @@ export default defineConfig({
           // Lokal startet Vitest sonst einen Prozess je Hardware-Thread. Mit Hyperthreading
           // bremsen sich die JIT-Übersetzungen dann so stark aus, dass die Vorbereitung
           // großer Marktplatztests das 10-s-Limit reißt (gemessen 13.12.2026: 5,5 s statt
-          // 0,4 s). Die CI-Runner behalten ihre Standardverteilung.
-          ...(process.env['CI'] ? {} : { maxWorkers: '50%' }),
+          // 0,4 s). Die CI-Runner behalten ihre Standardverteilung. Projekte mit eigener
+          // Prozesszahl verlangt Vitest in einer eigenen Gruppe; gemeinsame Läufe wie
+          // `test:coverage` führen die Angular-Tests deshalb nach node und dom aus.
+          ...(process.env['CI'] ? {} : { maxWorkers: '50%', sequence: { groupOrder: 1 } }),
         },
       },
     ],

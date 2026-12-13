@@ -27,9 +27,11 @@ import {
 import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';
 import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
 
+import { ButtonComponent } from '../../shared/components/button/button.component';
 @Component({
   selector: 'app-deal-calculator',
   imports: [
+    ButtonComponent,
     ReactiveFormsModule,
     CurrencyPipe,
     TranslatePipe,

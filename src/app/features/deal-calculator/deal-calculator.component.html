@@ -30,15 +30,14 @@
             Parameter des Deals
           </h2>
 
-          <button
-            type="button"
-            (click)="isScanningBarcode.set(true)"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-fb-info-strong/15 hover:bg-fb-info-strong/25 text-fb-status-neutral border border-fb-info-strong/30 text-xs font-semibold transition cursor-pointer"
-            title="Barcode scannen"
+          <app-button
+            variant="secondary"
+            size="slim"
+            [icon]="cameraIcon"
+            (clicked)="isScanningBarcode.set(true)"
           >
-            <svg [lucideIcon]="cameraIcon" class="w-3.5 h-3.5 text-fb-status-neutral"></svg>
-            <span>Barcode scannen</span>
-          </button>
+            Barcode scannen
+          </app-button>
         </div>
 
         <div>

@@ -184,8 +184,8 @@ describe('PurchaseDocumentsCardComponent', () => {
     );
     expect(previewButton).not.toBeNull();
     expect(removeButton).not.toBeNull();
-    expect(previewButton?.classList).toContain('hover:text-fb-success');
-    expect(removeButton?.classList).toContain('hover:text-fb-critical');
+    expect(previewButton?.classList).toContain('hover:text-[var(--fb-color-success-text)]');
+    expect(removeButton?.classList).toContain('hover:text-[var(--fb-color-critical-text)]');
   });
 
   it('öffnet den Dateidialog über die vollständige Ablagefläche', async () => {
@@ -262,7 +262,7 @@ describe('PurchaseDocumentsCardComponent', () => {
       '[aria-label="Vorgemerkten Beleg entfernen"]',
     );
     if (!removeButton) throw new Error('Entfernenaktion für vorgemerkten Beleg fehlt.');
-    expect(removeButton.classList).toContain('hover:text-fb-critical');
+    expect(removeButton.classList).toContain('hover:text-[var(--fb-color-critical-text)]');
 
     removeButton.click();
     fixture.detectChanges();

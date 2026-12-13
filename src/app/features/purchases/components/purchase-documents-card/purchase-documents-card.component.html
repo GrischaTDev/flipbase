@@ -75,14 +75,15 @@
                   Erneut versuchen
                 </app-button>
               }
-              <button
-                type="button"
-                aria-label="Vorgemerkten Beleg entfernen"
-                class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-fb-text-muted hover:bg-fb-critical-surface hover:text-fb-critical focus-visible:outline-2 focus-visible:outline-fb-critical"
-                (click)="removePendingDocument(pending.id)"
-              >
-                <svg [lucideIcon]="removeIcon" class="h-4 w-4" aria-hidden="true"></svg>
-              </button>
+              <app-button
+                variant="table-action"
+                tone="critical"
+                size="lg"
+                [icon]="removeIcon"
+                [iconOnly]="true"
+                ariaLabel="Vorgemerkten Beleg entfernen"
+                (clicked)="removePendingDocument(pending.id)"
+              />
             </div>
           </li>
         }
@@ -112,25 +113,25 @@
               </p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                data-preview-document
-                aria-label="Beleg ansehen"
-                class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-fb-text-muted hover:bg-fb-success-surface hover:text-fb-success focus-visible:outline-2 focus-visible:outline-fb-primary"
-                (click)="previewDocument.set(row.document)"
-              >
-                <svg [lucideIcon]="previewIcon" class="h-4 w-4" aria-hidden="true"></svg>
-              </button>
+              <app-button
+                variant="table-action"
+                tone="positive"
+                size="lg"
+                [icon]="previewIcon"
+                [iconOnly]="true"
+                ariaLabel="Beleg ansehen"
+                (clicked)="previewDocument.set(row.document)"
+              />
               @if (row.document.document_type !== 'self_receipt') {
-                <button
-                  type="button"
-                  data-remove-document
-                  aria-label="Beleg entfernen"
-                  class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-fb-text-muted hover:bg-fb-critical-surface hover:text-fb-critical focus-visible:outline-2 focus-visible:outline-fb-critical"
-                  (click)="removeDocument(row.document)"
-                >
-                  <svg [lucideIcon]="removeIcon" class="h-4 w-4" aria-hidden="true"></svg>
-                </button>
+                <app-button
+                  variant="table-action"
+                  tone="critical"
+                  size="lg"
+                  [icon]="removeIcon"
+                  [iconOnly]="true"
+                  ariaLabel="Beleg entfernen"
+                  (clicked)="removeDocument(row.document)"
+                />
               }
             </div>
           </li>

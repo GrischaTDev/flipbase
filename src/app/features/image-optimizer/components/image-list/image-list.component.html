@@ -3,14 +3,15 @@
     <p class="text-micro text-fb-text-muted" aria-live="polite">
       {{ reviewedCount() }} von {{ images().length }} durchgesehen
     </p>
-    <button
-      type="button"
-      (click)="clearAllRequested.emit()"
+    <app-button
+      variant="table-action"
+      tone="critical"
+      size="slim"
       [disabled]="disabled()"
-      class="cursor-pointer rounded-lg px-2 py-1 text-micro font-semibold text-fb-text-muted hover:bg-fb-critical-surface hover:text-fb-critical disabled:cursor-not-allowed disabled:opacity-40"
+      (clicked)="clearAllRequested.emit()"
     >
       Alle entfernen
-    </button>
+    </app-button>
   </div>
 }
 <!--
