@@ -1,11 +1,6 @@
 @let entry = post();
 @if (admin()) {
-  <span
-    class="flex min-h-8 items-center justify-center gap-1 rounded-lg bg-fb-well px-2 font-semibold"
-  >
-    <svg [lucideIcon]="icon" class="size-4" aria-hidden="true"></svg>{{ entry.votes
-    }}<span class="sr-only"> Stimmen</span>
-  </span>
+  <app-feedback-score [votes]="entry.votes" />
 } @else {
   <app-button
     variant="toggle"

@@ -1,4 +1,4 @@
-<div class="grid min-w-0 gap-1">
+<div class="grid min-w-0 grid-cols-1 gap-1">
   @if (admin()) {
     <app-custom-checkbox
       label="Auf Antwort warten"
@@ -7,32 +7,38 @@
       (checkedChange)="edit({ waiting: $event })"
     />
   }
-  <div class="flex min-w-0 flex-wrap items-end gap-1">
-    <div [class]="draft().file ? 'w-full' : 'shrink-0'">
-      <app-ticket-screenshot
-        [compact]="true"
-        [file]="draft().file"
-        (fileChange)="edit({ file: $event })"
-        [disabled]="busy()"
-      />
-    </div>
-    <div class="shrink-0">
-      <app-emoji-picker [disabled]="busy()" (picked)="emoji($event)" />
-    </div>
-    <app-text-field
-      class="min-w-20 flex-1"
-      [multiline]="1"
-      appearance="message"
-      [autoGrow]="true"
-      [ariaLabel]="admin() ? 'Privat antworten' : 'Nachricht an den Support'"
-      [placeholder]="admin() ? 'Privat antworten …' : 'Nachricht an den Support …'"
-      [value]="draft().body"
-      (valueChange)="edit({ body: $event })"
-      [maxLength]="2000"
+  @if (draft().file) {
+    <app-ticket-screenshot
+      [compact]="true"
+      [file]="draft().file"
+      (fileChange)="edit({ file: $event })"
       [disabled]="busy()"
-      (keydown)="keydown($event)"
     />
+  }
+  <app-text-field
+    [multiline]="1"
+    appearance="composer"
+    [autoGrow]="true"
+    [ariaLabel]="admin() ? 'Privat antworten' : 'Nachricht an den Support'"
+    [placeholder]="admin() ? 'Privat antworten …' : 'Nachricht an den Support …'"
+    [value]="draft().body"
+    (valueChange)="edit({ body: $event })"
+    [maxLength]="2000"
+    [disabled]="busy()"
+    (keydown)="keydown($event)"
+  >
+    <ng-container composer-start>
+      @if (!draft().file) {
+        <app-ticket-screenshot
+          [compact]="true"
+          (fileChange)="edit({ file: $event })"
+          [disabled]="busy()"
+        />
+      }
+      <app-emoji-picker [disabled]="busy()" (picked)="emoji($event)" />
+    </ng-container>
     <app-button
+      composer-end
       variant="primary"
       [icon]="sendIcon"
       [iconOnly]="true"
@@ -42,5 +48,5 @@
       [loading]="busy()"
       (clicked)="send()"
     />
-  </div>
+  </app-text-field>
 </div>

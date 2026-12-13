@@ -14,6 +14,7 @@ import { ButtonComponent } from '../../../shared/components/button/button.compon
 import {
   type ChatMenu,
   type ChatMessage,
+  avatarColor,
   initials,
   messageParts,
   type MessageAction,
@@ -41,16 +42,7 @@ export class ChatMessageComponent {
   protected readonly flag = LucideFlag;
   protected readonly reply = LucideReply;
   protected readonly shield = LucideShieldCheck;
-  protected readonly colors = [
-    'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200',
-    'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
-    'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200',
-    'bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200',
-    'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
-  ];
-  protected readonly color = computed(
-    () => this.colors[this.message().author.id.charCodeAt(0) % this.colors.length],
-  );
+  protected readonly color = computed(() => avatarColor(this.message().author));
 
   protected showActions(event: MouseEvent): void {
     if (this.readOnly()) return;

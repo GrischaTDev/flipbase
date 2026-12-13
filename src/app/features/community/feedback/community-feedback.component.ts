@@ -15,8 +15,7 @@ import { feedbackKinds, feedbackLabel, feedbackTones } from './feedback-status';
 @Component({
   selector: 'app-community-feedback',
   host: {
-    class:
-      'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface text-[13px] text-fb-text-primary shadow-xs',
+    class: 'flex min-h-0 min-w-0 flex-1 flex-col text-[13px] text-fb-text-primary',
   },
   imports: [
     BadgeComponent,

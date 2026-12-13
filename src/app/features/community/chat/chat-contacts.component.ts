@@ -5,7 +5,7 @@ import { BadgeComponent } from '../../../shared/components/badge/badge.component
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
 import type { CommunityPerson } from '../community-contracts';
-import { type DirectConversation, initials } from './community-chat.models';
+import { avatarColor, type DirectConversation, initials } from './community-chat.models';
 import { chatPeopleSearch } from './chat-people-search';
 
 @Component({
@@ -29,6 +29,7 @@ export class ChatContactsComponent {
   readonly openChat = output<string | null>();
   protected readonly icons = { plus: LucidePlus, hash: LucideHash };
   protected readonly initials = initials;
+  protected readonly avatarColor = avatarColor;
   protected readonly finding = signal(false);
   protected readonly query = signal('');
   protected readonly conversations = computed(() =>

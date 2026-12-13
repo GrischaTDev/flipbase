@@ -39,36 +39,37 @@
     </div>
   }
   <span class="sr-only" aria-live="polite">{{ announcement() }}</span>
-  <div class="flex min-w-0 items-end gap-0.5 sm:gap-1.5">
-    <app-emoji-picker [disabled]="busy()" (picked)="insert($event)" />
-    @if (!peer()) {
-      <app-button
-        variant="ghost"
-        [icon]="icons.at"
-        [iconOnly]="true"
-        ariaLabel="Person erwähnen"
-        title="Person erwähnen"
-        [disabled]="busy()"
-        (clicked)="insert('@')"
-      />
-    }
-    <app-text-field
-      class="max-h-[25dvh] min-w-0 flex-1 overflow-y-auto"
-      [multiline]="1"
-      [autoGrow]="true"
-      appearance="message"
-      [maxLength]="2000"
-      [ariaLabel]="placeholder()"
-      [placeholder]="placeholder()"
-      [value]="draft().body"
-      [disabled]="busy()"
-      (valueChange)="edit($event)"
-      (keydown)="key($event)"
-      (keyup.arrowleft)="updateMatch()"
-      (keyup.arrowright)="updateMatch()"
-      (pointerup)="updateMatch()"
-    />
+  <app-text-field
+    [multiline]="1"
+    [autoGrow]="true"
+    appearance="composer"
+    [maxLength]="2000"
+    [ariaLabel]="placeholder()"
+    [placeholder]="placeholder()"
+    [value]="draft().body"
+    [disabled]="busy()"
+    (valueChange)="edit($event)"
+    (keydown)="key($event)"
+    (keyup.arrowleft)="updateMatch($event)"
+    (keyup.arrowright)="updateMatch($event)"
+    (pointerup)="updateMatch($event)"
+  >
+    <ng-container composer-start>
+      <app-emoji-picker [disabled]="busy()" (picked)="insert($event)" />
+      @if (!peer()) {
+        <app-button
+          variant="ghost"
+          [icon]="icons.at"
+          [iconOnly]="true"
+          ariaLabel="Person erwähnen"
+          title="Person erwähnen"
+          [disabled]="busy()"
+          (clicked)="insert('@')"
+        />
+      }
+    </ng-container>
     <app-button
+      composer-end
       variant="primary"
       [icon]="icons.send"
       [iconOnly]="true"
@@ -77,5 +78,5 @@
       [loading]="busy()"
       (clicked)="send()"
     />
-  </div>
+  </app-text-field>
 </div>

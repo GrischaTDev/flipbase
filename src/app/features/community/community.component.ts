@@ -16,12 +16,14 @@ import {
   LucideHeadset,
   LucideFlag,
   LucideLightbulb,
+  LucideLockKeyhole,
   LucideMessagesSquare,
   LucidePlus,
 } from '@lucide/angular';
 import { AuthService } from '../../core/services/auth.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
+import { CardComponent } from '../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import {
@@ -48,6 +50,7 @@ import { CommunityTicketsComponent } from './tickets/community-tickets.component
     CommunityFeedbackComponent,
     CommunityTicketsComponent,
     ButtonComponent,
+    CardComponent,
     ModalShellComponent,
     PageHeaderComponent,
     RouteTabsComponent,
@@ -60,7 +63,7 @@ import { CommunityTicketsComponent } from './tickets/community-tickets.component
     class: 'flex min-h-0 min-w-0 flex-1 flex-col gap-3 text-fb-text-primary',
     '[class.h-dvh]': 'accountOnly',
     '[class.p-4]': 'accountOnly',
-    '[class.bg-fb-background]': 'accountOnly',
+    '[class.bg-fb-bg]': 'accountOnly',
   },
 })
 export class CommunityComponent {
@@ -105,7 +108,7 @@ export class CommunityComponent {
       id: 'tickets',
       label: this.admin ? 'Tickets' : 'Privater Support',
       path: this.base + '/tickets',
-      icon: LucideHeadset,
+      icon: this.admin ? LucideHeadset : LucideLockKeyhole,
       count: this.state()?.tickets || undefined,
     };
     const reports = {

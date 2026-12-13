@@ -1,13 +1,18 @@
-<app-button
-  [fullWidth]="true"
-  variant="list-row"
-  density="compact"
-  contentAlign="start"
-  [ariaPressed]="!peer()"
-  [icon]="icons.hash"
-  (clicked)="choose(null)"
-  >Allgemein</app-button
+<div
+  class="border-l-[3px]"
+  [class]="peer() ? 'border-transparent' : 'border-fb-primary bg-fb-subtle'"
 >
+  <app-button
+    [fullWidth]="true"
+    variant="list-row"
+    density="compact"
+    contentAlign="start"
+    [ariaPressed]="!peer()"
+    [icon]="icons.hash"
+    (clicked)="choose(null)"
+    >Allgemein</app-button
+  >
+</div>
 <div class="mb-1 mt-2 flex items-center justify-between gap-2 pl-2">
   <h3 class="text-sm font-semibold">Direktnachrichten</h3>
   @if (writable()) {
@@ -66,40 +71,46 @@
   }
 }
 <ng-template #row let-contact>
-  <app-button
-    variant="list-row"
-    density="compact"
-    contentAlign="start"
-    [fullWidth]="true"
-    [ariaPressed]="peer() === contact.peer.id"
-    (clicked)="choose(contact.peer.id)"
+  <div
+    class="border-l-[3px]"
+    [class]="peer() === contact.peer.id ? 'border-fb-primary bg-fb-subtle' : 'border-transparent'"
   >
-    <span class="flex min-w-0 items-center gap-2">
-      <span
-        aria-hidden="true"
-        class="grid size-7 shrink-0 place-items-center rounded-full bg-fb-well text-[11px] font-semibold"
-        >{{ initials(contact.peer) }}</span
-      >
-      <span class="min-w-0 flex-1 truncate">{{ contact.peer.name }}</span>
-      @if (contact.blocked) {
-        <app-badge size="sm">Blockiert</app-badge>
-      } @else if (contact.status === 'incoming') {
-        <app-badge tone="info" size="sm">Anfrage</app-badge>
-      } @else if (contact.status === 'outgoing') {
-        <app-badge size="sm">Gesendet</app-badge>
-      } @else {
-        <time
-          class="text-xs text-fb-text-muted"
-          [attr.datetime]="contact.updatedAt"
-          [title]="contact.updatedAt | date: 'dd.MM.yyyy HH:mm'"
-          >{{ contact.updatedAt | date: 'HH:mm' }}</time
+    <app-button
+      variant="list-row"
+      density="compact"
+      contentAlign="start"
+      [fullWidth]="true"
+      [ariaPressed]="peer() === contact.peer.id"
+      (clicked)="choose(contact.peer.id)"
+    >
+      <span class="flex min-w-0 items-center gap-2">
+        <span
+          aria-hidden="true"
+          [class]="avatarColor(contact.peer)"
+          class="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+          >{{ initials(contact.peer) }}</span
         >
-      }
-      @if (contact.unread) {
-        <span class="size-2 shrink-0 rounded-full bg-fb-text-primary"
-          ><span class="sr-only">Ungelesen</span></span
-        >
-      }
-    </span>
-  </app-button>
+        <span class="min-w-0 flex-1 truncate">{{ contact.peer.name }}</span>
+        @if (contact.blocked) {
+          <app-badge size="sm">Blockiert</app-badge>
+        } @else if (contact.status === 'incoming') {
+          <app-badge tone="info" size="sm">Anfrage</app-badge>
+        } @else if (contact.status === 'outgoing') {
+          <app-badge size="sm">Gesendet</app-badge>
+        } @else {
+          <time
+            class="text-xs text-fb-text-muted"
+            [attr.datetime]="contact.updatedAt"
+            [title]="contact.updatedAt | date: 'dd.MM.yyyy HH:mm'"
+            >{{ contact.updatedAt | date: 'HH:mm' }}</time
+          >
+        }
+        @if (contact.unread) {
+          <span class="size-2 shrink-0 rounded-full bg-fb-badge-on-info"
+            ><span class="sr-only">Ungelesen</span></span
+          >
+        }
+      </span>
+    </app-button>
+  </div>
 </ng-template>

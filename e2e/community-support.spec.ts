@@ -90,6 +90,34 @@ for (const width of [1440, 834, 390]) {
       );
 
       const log = page.getByRole('log', { name: 'Allgemeiner Chat' });
+      const live = page.locator('app-community-chat app-badge').filter({ hasText: 'Live' });
+      const dot = live.locator('[aria-hidden="true"]');
+      await expect(dot).toBeVisible();
+      await expect(dot).toHaveCSS('width', '7px');
+      await expect(dot).toHaveCSS('height', '7px');
+
+      const field = page.locator('app-chat-composer .linear-input');
+      const composer = page.getByRole('textbox', { name: 'Nachricht an alle …' });
+      await expect(field).toHaveCSS('box-shadow', 'none');
+      await composer.focus();
+      await expect(field).toHaveCSS('box-shadow', /rgb\(252, 198, 1\).*2px/);
+      await expect(composer).toHaveCSS('border-width', '0px');
+      await expect(composer).toHaveCSS('box-shadow', 'none');
+      const actions = field.getByRole('button');
+      await expect(actions).toHaveCount(3);
+      const offsets = await actions.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const icon = button.querySelector('svg')!.getBoundingClientRect();
+          const bounds = button.getBoundingClientRect();
+          const frame = button.closest('.linear-input')!.getBoundingClientRect();
+          return Math.max(
+            Math.abs(icon.x + icon.width / 2 - (bounds.x + bounds.width / 2)),
+            Math.abs(icon.y + icon.height / 2 - (bounds.y + bounds.height / 2)),
+            Math.abs(icon.y + icon.height / 2 - (frame.y + frame.height / 2)),
+          );
+        }),
+      );
+      expect(Math.max(...offsets)).toBeLessThanOrEqual(0.5);
       const row = log.getByRole('article').filter({ hasText: message.body });
       if (touch) {
         await row.getByRole('button', { name: peer.name, exact: true }).tap();
@@ -100,11 +128,10 @@ for (const width of [1440, 834, 390]) {
       const menu = page.getByRole('dialog', { name: peer.name, exact: true });
       await expect(menu.getByRole('button', { name: 'Privaten Chat starten' })).toBeVisible();
       await menu.getByRole('button', { name: 'Erwähnen' }).click();
-      const composer = page.getByRole('textbox', { name: 'Nachricht an alle …' });
       await expect(composer).toHaveValue('@tom ');
       const emojis = page.getByRole('button', { name: 'Emoji einfügen' });
       if (touch) await emojis.tap();
-      else await emojis.click();
+      else await emojis.press('Enter');
       const picker = page.getByRole('dialog', { name: 'Emojis' });
       const glyphs = picker.locator('button[title] span[aria-hidden="true"]');
       await expect(glyphs).toHaveCount(48);

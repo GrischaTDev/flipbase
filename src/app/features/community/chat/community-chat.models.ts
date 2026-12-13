@@ -110,6 +110,19 @@ export const decisionLabels: Record<DecisionAction, string> = {
   revoke: 'Aufgehoben',
 };
 
+const avatarColors = [
+  'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200',
+  'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
+  'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200',
+  'bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200',
+  'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
+];
+
+export function avatarColor(person: CommunityPerson): string {
+  const index = person.id.charCodeAt(person.id.length - 1) % avatarColors.length;
+  return avatarColors[index];
+}
+
 export function initials(person: CommunityPerson): string {
   return person.name
     .trim()

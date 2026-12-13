@@ -42,7 +42,7 @@ export class TicketDrafts {
 
 @Component({
   selector: 'app-ticket-reply',
-  host: { class: 'block shrink-0 border-t border-fb-border-subtle p-2 sm:p-4' },
+  host: { class: 'block shrink-0 p-2 sm:p-4' },
   imports: [
     ButtonComponent,
     CustomCheckboxComponent,
@@ -91,6 +91,7 @@ export class TicketReplyComponent {
   }
   protected keydown(event: KeyboardEvent) {
     if (
+      !(event.target instanceof HTMLTextAreaElement) ||
       event.key !== 'Enter' ||
       event.shiftKey ||
       event.isComposing ||

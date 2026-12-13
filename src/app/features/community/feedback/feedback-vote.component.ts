@@ -7,16 +7,17 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { LucideThumbsUp, LucideDynamicIcon } from '@lucide/angular';
+import { LucideThumbsUp } from '@lucide/angular';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
 import type { FeedbackPost } from '../community-contracts';
+import { FeedbackScoreComponent } from './feedback-score.component';
 
 @Component({
   selector: 'app-feedback-vote',
   templateUrl: './feedback-vote.component.html',
-  imports: [ButtonComponent, LucideDynamicIcon],
+  imports: [ButtonComponent, FeedbackScoreComponent],
   host: { class: 'block w-17 shrink-0' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
