@@ -56,6 +56,7 @@ beforeEach(() => {
           connections,
           selectedConnection: signal({ connectionId: 'account-b' }),
           conversationReadRevision: readRevision,
+          refreshInbox: vi.fn(),
         },
       },
     ],
@@ -119,6 +120,24 @@ describe('Zahl ungelesener Vinted-Gespräche in der Seitenleiste', () => {
     await settle();
     expect(readVintedList).toHaveBeenCalledTimes(4);
     expect(store.count()).toBe(2);
+  });
+
+  it('gleicht nach „Alle gelesen“ auch ohne neue Meldung die Liste und die Zahl ab', async () => {
+    const count = TestBed.inject(VintedInboxUnreadCountStore);
+    const accounts = TestBed.inject(MarketplaceAccountStore);
+    TestBed.inject(VintedInboxUnreadCountLoader);
+    await settle();
+    expect(count.count()).toBe(4);
+    readVintedList.mockResolvedValueOnce({
+      items: [],
+      total: 0,
+      nextCursor: null,
+      filterCounts: { unread: 0 },
+    });
+    count.refresh();
+    await settle();
+    expect(accounts.refreshInbox).toHaveBeenCalledOnce();
+    expect(count.count()).toBe(0);
   });
 
   it('behält bei einem Lesefehler die letzte bekannte Zahl', async () => {

@@ -2,6 +2,7 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import { AuthService } from '../../../core/services/auth.service';
 import { LoggerService } from '../../../core/services/logger.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
+import type { VintedAccountListPage } from '../models/vinted-account-list';
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import { MarketplaceApiService } from './marketplace-api.service';
 import { MarketplaceMessageNotificationStore } from './marketplace-message-notification.store';
@@ -30,7 +31,10 @@ export class VintedInboxUnreadCountLoader {
   private readonly logger = inject(LoggerService);
   private readonly messageNotifications = inject(MarketplaceMessageNotificationStore);
   private readonly unreadCount = inject(VintedInboxUnreadCountStore);
-  private readonly result = signal<{ readonly key: string; readonly count: number } | null>(null);
+  private readonly result = signal<{
+    readonly key: string;
+    readonly page: VintedAccountListPage;
+  } | null>(null);
   private revision = 0;
   private destroyed = false;
 
@@ -60,6 +64,7 @@ export class VintedInboxUnreadCountLoader {
           connections.map((account) => [account.connectionId, account.lastSyncedAt]),
           this.notificationSignature(),
           this.accounts.conversationReadRevision(),
+          this.unreadCount.revision(),
         ]),
         workspaceId,
         connectionId,
@@ -71,10 +76,15 @@ export class VintedInboxUnreadCountLoader {
   /** Bis zur ersten Antwort für eine neue Auswahl bleibt der Punkt ohne Zahl. */
   readonly count = computed(() => {
     const result = this.result();
-    return result && result.key === this.request()?.key ? result.count : 0;
+    if (!result || result.key !== this.request()?.key) return 0;
+    const alreadyRead = result.page.items.filter(
+      (entry) => entry.unread && !this.accounts.withConversationReadState(entry).unread,
+    ).length;
+    return Math.max(0, (result.page.filterCounts.unread ?? 0) - alreadyRead);
   });
 
   constructor() {
+    this.unreadCount.onRefresh(() => this.accounts.refreshInbox());
     effect(() => {
       const target = this.request();
       untracked(() => void this.load(target));
@@ -98,7 +108,7 @@ export class VintedInboxUnreadCountLoader {
         connectionId: target.connectionId,
       });
       if (revision !== this.revision) return;
-      this.result.set({ key: target.key, count: page.filterCounts.unread ?? 0 });
+      this.result.set({ key: target.key, page });
     } catch {
       // Eine fehlende Zahl ist kein Bedienfehler; die letzte bekannte Zahl bleibt stehen.
       if (revision === this.revision)

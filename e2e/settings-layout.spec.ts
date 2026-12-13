@@ -1355,6 +1355,7 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await page.setViewportSize({ width: 1280, height: 950 });
   await page.goto('/settings/subscription?checkout=success');
   await expect(page.getByText('Zahlungsbestätigung steht aus.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Kein Abonnement', { exact: true })).toBeVisible();
   paid = true;
   await page.getByRole('button', { name: 'Status aktualisieren' }).click();
   await expect(page.getByText('Cloud-Konten im Tarif · 1 von 1 genutzt · 0 frei')).toBeVisible();

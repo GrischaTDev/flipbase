@@ -2,6 +2,7 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { WebhookService } from '../../../core/services/webhook.service';
+import { VintedInboxUnreadCountStore } from './vinted-inbox-unread-count.store';
 import { NotificationArrivalTracker } from '../../../core/models/notification-arrival-tracker';
 import {
   messageNotificationToInbox,
@@ -17,6 +18,7 @@ export class MarketplaceMessageNotificationStore {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly webhook = inject(WebhookService);
+  private readonly inbox = inject(VintedInboxUnreadCountStore);
   private readonly notificationArrivals = new NotificationArrivalTracker();
   private readonly context = computed(() => {
     const userId = this.auth.currentUser()?.id;
@@ -83,6 +85,7 @@ export class MarketplaceMessageNotificationStore {
       this.disconnect = this.api.listen(
         workspaceId,
         () => {
+          if (this.workspace.currentWorkspace()?.id === workspaceId) this.inbox.refresh();
           void this.reload();
         },
         () => {
@@ -131,7 +134,8 @@ export class MarketplaceMessageNotificationStore {
     await this.mark(id.startsWith('marketplace-message:') ? id.slice(20) : id, false);
   }
   async markAllAsRead(): Promise<void> {
-    if (this.unreadCount()) await this.mark(null, false);
+    // Auch ein leeres Meldungsfenster kann zu einem Postfach mit ungelesenen Gesprächen gehören.
+    if (this.context() && (this.feed() || this.inbox.count())) await this.mark(null, false);
   }
   async clearNotifications(): Promise<void> {
     if (this.feed()?.items.length) await this.mark(null, true);
@@ -156,6 +160,9 @@ export class MarketplaceMessageNotificationStore {
       }
       throw error;
     }
-    if (key === this.context()) await this.reload();
+    if (key === this.context()) {
+      if (id === null && !clear) this.inbox.refresh();
+      await this.reload();
+    }
   }
 }

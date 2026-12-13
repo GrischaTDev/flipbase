@@ -10,6 +10,7 @@ import {
   MessageNotificationApiError,
 } from './marketplace-message-notification-api.service';
 import { MarketplaceMessageNotificationStore } from './marketplace-message-notification.store';
+import { VintedInboxUnreadCountStore } from './vinted-inbox-unread-count.store';
 
 const item = {
   id: '7',
@@ -184,6 +185,22 @@ describe('Kontogebundene Nachrichtenmeldungen außerhalb der Vinted-Ansicht', ()
     });
     await store.reload();
     expect(playSound).not.toHaveBeenCalled();
+  });
+  it('bestätigt alle Gespräche auch ohne Glockeneinträge und lässt Leeren davon getrennt', async () => {
+    api.read.mockResolvedValue({ workspaceId: 'workspace-a', items: [], unreadCount: 0 });
+    const store = TestBed.inject(MarketplaceMessageNotificationStore);
+    const inbox = TestBed.inject(VintedInboxUnreadCountStore);
+    await settle();
+    await store.markAllAsRead();
+    expect(api.mark).toHaveBeenCalledWith('workspace-a', null, false);
+    expect(inbox.revision()).toBe(1);
+    api.read.mockResolvedValue({ workspaceId: 'workspace-a', items: [item], unreadCount: 1 });
+    await store.reload();
+    await store.clearNotifications();
+    expect(api.mark).toHaveBeenLastCalledWith('workspace-a', null, true);
+    expect(inbox.revision()).toBe(1);
+    changed();
+    expect(inbox.revision()).toBe(2);
   });
   it('markiert mit Workspacebindung und lädt das bestätigte Ergebnis', async () => {
     const store = TestBed.inject(MarketplaceMessageNotificationStore);

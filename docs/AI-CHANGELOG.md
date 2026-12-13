@@ -6,6 +6,16 @@ Die gemeldete Zahlung gehörte zu einem anteiligen Tarifwechsel. Der Abgleich mi
 
 Der Server prüft die Rechnung und den Zahlungsstand bei Stripe. Die Sperre entfällt erst nach dem Abgleich. Tests mit simulierten Stripe-Antworten prüfen auch parallele Zahlungen, abgelaufene Vorgänge, fremde Aufträge und geschützte Monatsrechnungen. Im Browser wurden Abbrechen, Fortsetzen und erneutes Buchen mit Maus und Touch geprüft.
 
+## 2026-12-13 - Juna - Laufende Aktionen und ungelesene Vinted-Gespräche
+
+Der Zähler oben und der Reiter „Laufend“ verwenden dieselbe Liste. Wenn eine direkte Aktion die Übersicht einblendet, lädt sie auch bei ausgeschalteter Daueransicht die laufenden Inserataufträge. So erscheinen eine wartende Preisänderung, eine laufende Veröffentlichungsprüfung und ein vorbereitetes Relisting zusammen.
+
+Beim Öffnen verschwindet die Ungelesen-Markierung sofort. Flipbase bestätigt die geöffnete Gesprächsversion nach dem Laden der gespeicherten Nachrichten unabhängig vom Vinted-Abgleich. Scheitert das Lesen, wird die Anzeige korrigiert. „Alle gelesen“ an der Glocke erfasst auch ältere Gespräche ohne eigene Meldung im Arbeitsbereich. Im Einzelkonto findet „Ungelesen“ auch Treffer hinter der ersten Seite. Der Lesestatus gilt intern und eine neue Nachricht erhält eine eigene Version.
+
+Die Browserfälle prüfen gemischte Aktionen und das Lesen bei angehaltenem Abgleich für Cloud und Erweiterung. Beim Bearbeiten eines Inserats ließ sich der in der CI gemeldete Fehler lokal nachstellen. Die gemeinsamen Testdaten liefern leere Auftragslisten jetzt im Format der Datenbankfunktion. Die Migration wurde in einer isolierten Datenbank neu aufgebaut und mit der vollständigen Datenbanktestsuite geprüft.
+
+Zwei weitere Browserprüfungen folgen jetzt dem tatsächlichen Bedienablauf. Die Schriftprüfung öffnet bei Bedarf die Gruppe „Finanzen“. Der Buchungstest wartet auf das geladene Konto ohne Abonnement, bevor er die Zahlung bestätigt.
+
 ## 2026-12-13 - Juna - Finanzen und Tools in der Seitenleiste
 
 Finanzen und Tools lassen sich wie Ideen unabhängig aufklappen. Tools steht direkt über Ideen. Beim Aufruf einer zugehörigen Seite öffnet sich ihre Gruppe. Manuelles Zuklappen bleibt bis zum nächsten passenden Seitenwechsel erhalten. Die Navigation in der Administration und auf Marktplätzen bleibt getrennt.
