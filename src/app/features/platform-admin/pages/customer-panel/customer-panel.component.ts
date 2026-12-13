@@ -1,4 +1,5 @@
 import { TableSortHeaderComponent } from '../../../../shared/components/table-sort-header/table-sort-header.component';
+import { AdminTableLayout } from '../../models/admin-table-layout';
 import type { TableSortState } from '../../../../core/models/table-preferences.models';
 import { tablePageRows } from '../../../../shared/components/table-pager/table-page';
 import {
@@ -94,7 +95,16 @@ export class CustomerPanelComponent {
   readonly kind = signal<'cloud' | 'credits' | 'note'>('cloud');
   readonly note = signal('');
   readonly end = signal<string | null>(null);
-  readonly sort = signal<TableSortState>({ field: '', direction: 'asc' });
+
+  readonly layout = new AdminTableLayout(
+    () =>
+      (['admin_subscribers', 'admin_beta', 'beta_applications', 'admin_without_plan'] as const)[
+        this.group()
+      ],
+  );
+  readonly viewModified = computed(
+    () => this.layout.modified() || !!(this.query() || this.filter() || this.tier()),
+  );
 
   readonly tiers = [
     { value: '', label: 'Alle Tarife' },
@@ -122,12 +132,13 @@ export class CustomerPanelComponent {
         (!this.tier() || p.member?.plan === this.tier()) &&
         (!this.filter() || p.status === this.filter()),
     );
-    const { field, direction } = this.sort();
-    if (!field) return rows;
-    const value = (p: Customer) => (field === 'status' ? p.status : p.user.fullName);
-    return rows.sort(
-      (a, b) => value(a).localeCompare(value(b), 'de') * (direction === 'asc' ? 1 : -1),
-    );
+
+    return this.layout.sorted(rows, {
+      name: (p) => p.user.fullName,
+      status: (p) => p.status,
+      plan: (p) => p.plan?.name,
+      betaEnd: (p) => (p.user.betaEndsAt ? Date.parse(p.user.betaEndsAt) : null),
+    });
   });
   readonly visible = computed(() => tablePageRows(this.filtered(), this.page(), this.pageSize));
   readonly selected = computed<Customer | undefined>(() =>
@@ -182,12 +193,15 @@ export class CustomerPanelComponent {
     this.query.set('');
     this.filter.set('');
     this.tier.set('');
-    this.sort.set({ field: '', direction: 'asc' });
     this.reset();
   }
-  ariaSort(field: string) {
-    if (this.sort().field !== field) return null;
-    return this.sort().direction === 'asc' ? 'ascending' : 'descending';
+  onSort(sort: TableSortState) {
+    this.layout.setSort(sort);
+    this.reset();
+  }
+  resetView() {
+    this.layout.reset();
+    this.choose(this.group());
   }
   reset() {
     this.page.set(1);
