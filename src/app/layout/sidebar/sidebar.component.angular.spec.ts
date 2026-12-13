@@ -140,24 +140,26 @@ describe('SidebarComponent', () => {
 
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Übersicht',
-      'Systemzustand',
-      'Partner & Rabatte',
       'Kundenverwaltung',
+      'Partner & Rabatte',
       'Vinted-Katalog',
-      'Server-Speicher',
       'Systemprompts',
       'Referenzbibliothek',
+      'Systemzustand',
+      'Server-Speicher',
     ]);
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/admin/overview',
-      '/admin/system',
-      '/admin/partners',
-      '/admin/users',
-      '/admin/vinted-catalog',
-      '/admin/server-storage',
-      '/admin/system-prompts',
-      '/tools/brand-labels/admin',
+    const groups = element.querySelectorAll('[data-admin-navigation] [role="group"]');
+    expect(
+      Array.from(groups, (group) => [
+        group.querySelector('h2')?.textContent?.trim(),
+        ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
+      ]),
+    ).toEqual([
+      ['Kunden & Vertrieb', '/admin/users', '/admin/partners'],
+      ['Anwendung', '/admin/vinted-catalog', '/admin/system-prompts', '/tools/brand-labels/admin'],
+      ['Server & System', '/admin/system', '/admin/server-storage'],
     ]);
+    expect(links[0].getAttribute('href')).toBe('/admin/overview');
     expect(element.querySelector('a[href="/dashboard"]')?.textContent).toContain(
       'Zurück zu Flipbase',
     );
@@ -188,9 +190,9 @@ describe('SidebarComponent', () => {
     const userDetails = await renderAt('/admin/users/example');
     expect(current(userDetails.element)).toEqual([
       null,
-      null,
-      null,
       'page',
+      null,
+      null,
       null,
       null,
       null,
