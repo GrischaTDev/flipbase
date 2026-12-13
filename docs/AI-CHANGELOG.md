@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Unbestätigte Zahlungen nach 30 Minuten abbrechen
+
+Flipbase prüft offene Tarifwechsel und Cloud-Nachbuchungen jede Minute auf dem Server. Ab 30 Minuten nach Erstellung der Stripe-Rechnung wird ein weiterhin unbestätigter Auftrag auch bei geschlossenem Browser abgebrochen. Fortsetzen verlängert die Frist nicht. Laufende und bereits bestätigte Zahlungen bleiben geschützt. Offene Ansichten laden den Zahlungsstand bei Rückkehr und minütlich nach.
+
+Tests mit simulierten Stripe-Antworten prüfen die Zeitgrenze, gleichzeitige Zahlung, wiederholte Aufrufe und die Erholung nach einem Ausfall. Die Browserfälle prüfen, dass der offene Abbruchdialog verschwindet und eine neue Buchung möglich ist.
+
 ## 2026-12-13 - Juna - Community und Support in Flipbase
 
 Mitglieder öffnen die Chataktionen per Rechtsklick auf die gesamte Nachricht oder über den Namen. Der lokal geladene Emoji-Katalog bietet eine deutsche Suche, Kategorien und Hauttöne. Wer ein bezahltes Abo hat, kann im gemeinsamen Raum schreiben, Personen erwähnen und nach angenommener Anfrage privat chatten. Chatmaßnahmen lassen Abo, Forum und Support unverändert.

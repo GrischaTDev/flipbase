@@ -375,17 +375,14 @@ export class AccountSubscriptionService {
           throw new Error();
         window.location.assign(url.href);
       }
-      this.message.set(
-        addon
-          ? data.status === 'applied'
+      if (data.status !== 'pending_payment')
+        this.message.set(
+          addon
             ? 'Buchung bestätigt.'
-            : 'Deine Zahlung ist noch offen.'
-          : data.status === 'scheduled'
-            ? 'Paketwechsel zum nächsten Abrechnungszeitraum vorgemerkt.'
-            : data.status === 'pending_payment'
-              ? 'Die Zahlungsbestätigung für den Paketwechsel steht noch aus.'
+            : data.status === 'scheduled'
+              ? 'Paketwechsel zum nächsten Abrechnungszeitraum vorgemerkt.'
               : 'Paketwechsel bestätigt.',
-      );
+        );
       this.state.reload();
       return data;
     } catch {

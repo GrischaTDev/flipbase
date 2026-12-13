@@ -1,5 +1,9 @@
 import { refreshCloudAddons } from './account-cloud-addons.ts';
-import { cancelAccountPayment, pendingPaymentDetails } from './account-payment-cancellation.ts';
+import {
+  cancelAccountPayment,
+  expirePendingAccountPayments,
+  pendingPaymentDetails,
+} from './account-payment-cancellation.ts';
 import {
   accountCheckout,
   accountPortalSession,
@@ -203,7 +207,11 @@ Deno.serve(async (request) => {
       const prices = accountPrices();
       let processed = 0;
       if (configuredAccountPlans(prices).length) {
-        await refreshCloudAddons(newStripe(), db).catch(() => {
+        const accountStripe = newStripe();
+        await expirePendingAccountPayments(accountStripe, db, prices).catch(() => {
+          console.error('Offene Zahlungen konnten nicht auf Ablauf geprüft werden.');
+        });
+        await refreshCloudAddons(accountStripe, db).catch(() => {
           console.error('Nachbuchungen konnten nicht abgerufen werden.');
         });
         const { data: accounts, error: accountError } = await db
@@ -219,7 +227,7 @@ Deno.serve(async (request) => {
           .limit(5);
         if (accountError) throw accountError;
         for (const row of accounts ?? []) {
-          await refreshAccount(newStripe(), db, row, prices);
+          await refreshAccount(accountStripe, db, row, prices);
           processed++;
         }
       }

@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  DOCUMENT,
   inject,
   output,
   signal,
@@ -41,6 +42,19 @@ export class PendingSubscriptionPaymentComponent {
     };
   });
 
+  constructor() {
+    const document = inject(DOCUMENT);
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && !this.disabled()) this.billing.state.reload();
+    };
+    const timer = setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    this.destroyRef.onDestroy(() => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    });
+  }
+
   async resume() {
     const id = this.billing.resumableChangeId();
     if (!id || this.disabled()) return;
@@ -53,14 +67,20 @@ export class PendingSubscriptionPaymentComponent {
   async cancel() {
     const offer = this.offer();
     if (!offer || this.disabled()) return;
-    const confirmed = await this.dialog.frage({
+    const question = {
       titel: offer.cancelLabel + '?',
       text: offer.summary + '\nDein bisheriges Abo bleibt unverändert.',
       bestaetigenText: offer.cancelLabel,
       abbrechenText: 'Zurück',
       gefahr: true,
+    };
+    const unregister = this.destroyRef.onDestroy(() => {
+      if (this.dialog.anfrage() === question) this.dialog.antworte(false);
     });
-    if (!confirmed || this.destroyRef.destroyed || this.offer()?.quoteId !== offer.quoteId) return;
+    const confirmed = await this.dialog.frage(question);
+    if (this.destroyRef.destroyed) return;
+    unregister();
+    if (!confirmed || this.offer()?.quoteId !== offer.quoteId) return;
     this.action.set('cancel');
     await this.billing.cancelPayment(offer.quoteId);
     this.action.set(null);

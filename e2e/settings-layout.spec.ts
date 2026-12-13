@@ -1396,7 +1396,9 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
 test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst zum Periodenende vor @pwa-layout', async ({
   page,
 }) => {
+  await page.clock.install();
   await settingsBackend(page);
+  let upgradeId = 'expired-upgrade';
   let planKey: 'beta' | 'pro' = 'beta';
   let pendingChange: { planKey: string; effectiveAt: string } | null = null;
   let pendingChangeId: string | null = 'quote-standard';
@@ -1461,7 +1463,7 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
       return route.fulfill({
         json: {
           quote: {
-            id: upgrade ? 'quote-upgrade' : 'quote-downgrade',
+            id: upgrade ? upgradeId : 'quote-downgrade',
             kind: upgrade ? 'upgrade' : 'downgrade',
             fromPlanKey: planKey,
             toPlanKey: body.planKey,
@@ -1490,7 +1492,7 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
       });
     }
     if (body.action === 'account_change_confirm') {
-      if (body.quoteId === 'quote-upgrade') {
+      if (body.quoteId === upgradeId) {
         const resume = pendingChangeId === body.quoteId;
         pendingChangeId = body.quoteId;
         pendingChangeStatus = 'pending_payment';
@@ -1566,10 +1568,30 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await expect(dialog.getByText('1 von 2 belegt', { exact: true })).toBeVisible();
   await expect(dialog.getByText('+1.209', { exact: true })).toBeVisible();
   await expect(dialog.getByText('1.399', { exact: true })).toBeVisible();
-  await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
-  await dialog.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
-  await dialog.getByRole('button', { name: '25,14 € bezahlen und wechseln' }).click();
-  await expect(dialog).toHaveCount(0);
+  const submitUpgrade = async () => {
+    await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+    await dialog.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
+    await dialog.getByRole('button', { name: '25,14 € bezahlen und wechseln' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await submitUpgrade();
+  await cancel.click();
+  await expect(confirmation).toBeVisible();
+  // Der Server hat die Zahlung inzwischen abgebrochen. Der Tab liest nur den Status.
+  pendingChangeId = null;
+  pendingChangeStatus = null;
+  await page.clock.fastForward(60_000);
+  await expect(confirmation).toHaveCount(0);
+  await expect(upgrade).toBeEnabled();
+  await expect(cancel).toHaveCount(0);
+  await expect(
+    page.getByText(/Zahlungsbestätigung für den Paketwechsel|Deine Zahlung ist noch offen/),
+  ).toHaveCount(0);
+  expect(cancellationAttempts).toBe(2);
+  upgradeId = 'quote-upgrade';
+  await upgrade.click();
+  await submitUpgrade();
+  await expect(cancel).toBeEnabled();
   await page.goto('/settings/subscription');
   await expect(page.getByRole('heading', { name: 'Beta · Mein Flipbase-Konto' })).toBeVisible();
   await expect(page.getByText(/Wechsel zu Pro · 25,14\s*€/u)).toBeVisible();
@@ -1603,7 +1625,7 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await page.getByRole('button', { name: 'Geplanten Wechsel aufheben' }).click();
   await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
-  expect(actions.filter((action) => action === 'account_change_confirm')).toHaveLength(3);
+  expect(actions.filter((action) => action === 'account_change_confirm')).toHaveLength(4);
   expect(actions).not.toContain('account_checkout');
 });
 
@@ -1732,6 +1754,16 @@ for (const { width, theme, touch } of [
       await expect(area.getByText(/2 weitere Cloud-Konten · 19,98\s*€/u)).toBeVisible();
       await expect(preview).toHaveCount(0);
       await expect(area.getByRole('button', { name: 'Zahlung fortsetzen' })).toBeEnabled();
+      const refresh = page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/functions/v1/cloud-billing') &&
+          response.request().method() === 'POST' &&
+          response.request().postDataJSON()?.action === 'account_status',
+      );
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await refresh;
+      await expect(cancel).toBeEnabled();
+      await expect(preview).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

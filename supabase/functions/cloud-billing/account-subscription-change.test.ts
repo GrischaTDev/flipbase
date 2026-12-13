@@ -1,5 +1,9 @@
 import { refreshCloudAddons } from './account-cloud-addons.ts';
-import { cancelAccountPayment, pendingPaymentDetails } from './account-payment-cancellation.ts';
+import {
+  cancelAccountPayment,
+  expirePendingAccountPayments,
+  pendingPaymentDetails,
+} from './account-payment-cancellation.ts';
 import { nextBillingDate } from './stripe-subscription.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -82,6 +86,7 @@ function fixture() {
   });
   const invoice = (id: string, at: number, target: string, due: number, paid: boolean) => ({
     id,
+    created: Math.floor(Date.now() / 1000),
     status: paid ? 'paid' : 'open',
     currency: 'eur',
     amount_due: Math.max(0, due + startingBalance),
@@ -97,6 +102,7 @@ function fixture() {
           amount_requested: due,
           payment: {
             payment_intent: {
+              confirmation_method: 'automatic',
               customer: row.customer_id,
               currency: 'eur',
               amount: due,
@@ -163,6 +169,8 @@ function fixture() {
     details: Record<string, unknown>;
     status: string;
     expires_at: string;
+    created_at: string;
+    updated_at: string;
     invoice_id: string | null;
     schedule_id: string | null;
     addon_subscription_id?: string;
@@ -211,9 +219,22 @@ function fixture() {
   const db = {
     from: (table: string) => {
       const filters: [string, unknown][] = [];
+      let createdBy = '';
+      let requireInvoice = false;
+      let touchAt: string | undefined;
+      const matches = (change: Change) =>
+        filters.every(([key, value]) => {
+          const actual = key.startsWith('details->>')
+            ? change.details[key.slice(10)]
+            : change[key as keyof Change];
+          return Array.isArray(value) ? value.includes(actual) : value === actual;
+        });
       const query = {
         select: () => query,
-        update: () => query,
+        update: (values: { updated_at?: string }) => {
+          if (table === 'account_subscription_changes') touchAt = values.updated_at;
+          return query;
+        },
         is: () => query,
         eq: (key: string, value: unknown) => {
           // Postgres vergleicht UUIDs unabhängig von der Großschreibung.
@@ -225,8 +246,37 @@ function fixture() {
         },
         in: (key: string, value: unknown) => {
           filters.push([key, value]);
+          if (touchAt && key === 'id')
+            for (const change of changes.values()) if (matches(change)) change.updated_at = touchAt;
           return query;
         },
+        not: (key: string, operator: string, value: unknown) => {
+          equal([key, operator, value], ['invoice_id', 'is', null]);
+          requireInvoice = true;
+          return query;
+        },
+        lte: (key: string, value: string) => {
+          equal(key, 'created_at');
+          createdBy = value;
+          return query;
+        },
+        order: (key: string) => ({
+          order: (next: string) => ({
+            limit: (size: number) => {
+              equal([key, next], ['updated_at', 'id']);
+              return {
+                data: [...changes.values()]
+                  .filter(matches)
+                  .filter((c) => c.created_at <= createdBy && (!requireInvoice || c.invoice_id))
+                  .sort(
+                    (a, b) => a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id),
+                  )
+                  .slice(0, size)
+                  .map((c) => structuredClone(c)),
+              };
+            },
+          }),
+        }),
         limit: () => query,
         or: () => ({
           order: () => ({
@@ -244,14 +294,7 @@ function fixture() {
             return { data: null };
           }
           if (table === 'cloud_beta_subscriptions') return { data: structuredClone(row) };
-          const found = [...changes.values()].find((change) =>
-            filters.every(([key, value]) => {
-              const actual = key.startsWith('details->>')
-                ? change.details[key.slice(10)]
-                : change[key as keyof Change];
-              return Array.isArray(value) ? value.includes(actual) : value === actual;
-            }),
-          );
+          const found = [...changes.values()].find(matches);
           return { data: found ? structuredClone(found) : null };
         },
       };
@@ -310,6 +353,8 @@ function fixture() {
           expected_revision: row.revision,
           details: structuredClone(details),
           status: 'quoted',
+          created_at: new Date(Date.now()).toISOString(),
+          updated_at: new Date(Date.now()).toISOString(),
           expires_at: String(details.expiresAt),
           invoice_id: null,
           schedule_id: null,
@@ -607,10 +652,12 @@ function fixture() {
     row,
     sub,
     updates,
+    invoices,
     creates,
     childUpdates,
     cancellations,
     voids,
+    expirePayments: () => expirePendingAccountPayments(stripe, db, prices),
     beforeVoid: (action: () => void) => {
       beforeVoid = action;
     },
@@ -847,6 +894,158 @@ Deno.test(
       await f.preview();
       equal((await f.confirm()).status, 'applied');
       equal(f.grants.size, 1);
+    }),
+);
+
+for (const kind of ['upgrade', 'addon']) {
+  Deno.test(`${kind} läuft erst 30 Minuten nach Rechnungserstellung ab, auch nach Fortsetzen`, () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      if (kind === 'upgrade') await f.preview('standard');
+      else await f.addon(2);
+      const paymentTime = Date.now() + 5 * 60_000;
+      Date.now = () => paymentTime;
+      equal((await f.confirm()).status, 'pending_payment');
+      const invoice = kind === 'upgrade' ? f.sub.latest_invoice : f.child().latest_invoice;
+      equal(invoice.created * 1000, paymentTime);
+      Date.now = () => paymentTime + 1_799_000;
+      await f.expirePayments();
+      equal((await f.confirm()).status, 'pending_payment');
+      equal(f.voids, []);
+      f.changes.get('change')!.updated_at = new Date(Date.now()).toISOString();
+      Date.now = () => paymentTime + 1_800_000;
+      await f.expirePayments();
+      await f.expirePayments();
+      equal(f.voids, [kind === 'upgrade' ? 'in_upgrade' : 'in_extra']);
+      equal(invoice.status, 'void');
+      equal(f.changes.get('change')?.status, kind === 'upgrade' ? 'expired' : 'canceled');
+      equal(f.cancellations, []);
+      equal(f.row.subscription_status, 'active');
+      equal(f.row.plan_key, 'beta');
+      equal(f.row.seats, 1);
+      equal(f.grants.size, 0);
+      equal(f.confirmations, []);
+      equal((await f.preview()).quote.kind, 'upgrade');
+    }),
+  );
+}
+
+Deno.test(
+  'Fortsetzen liefert nach 30 Minuten auch bei verlorener Stripe-Antwort keinen alten Zahlungslink',
+  () =>
+    fixedTime(async () => {
+      for (const lost of [false, true]) {
+        const f = fixture();
+        f.failPayment();
+        await f.preview();
+        if (lost) {
+          f.loseUpgradeResponse();
+          await rejects(() => f.confirm());
+          equal(f.changes.get('change')?.status, 'processing');
+        } else await f.confirm();
+        const deadline = Date.now() + 1_800_000;
+        Date.now = () => deadline;
+        await rejects(() => f.confirm());
+        equal(f.voids, ['in_upgrade']);
+        equal(f.changes.get('change')?.status, 'expired');
+        equal(f.updates.length, 1);
+      }
+    }),
+);
+
+Deno.test(
+  'Fristablauf schützt laufende, autorisierte, teilweise und manuell bestätigte Zahlungen',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.preview();
+      await f.confirm();
+      const bill = f.sub.latest_invoice;
+      const intent = bill.payments.data[0].payment.payment_intent;
+      const created = bill.created;
+      Date.now = () => (created + 1800) * 1000;
+      for (const status of ['processing', 'succeeded', 'requires_capture']) {
+        intent.status = status;
+        await f.expirePayments();
+      }
+      intent.status = 'requires_confirmation';
+      intent.confirmation_method = 'manual';
+      await f.expirePayments();
+      intent.confirmation_method = 'automatic';
+      bill.amount_paid = 100;
+      await f.expirePayments();
+      bill.amount_paid = 0;
+      bill.created = 0;
+      await f.expirePayments();
+      equal(f.voids, []);
+      equal(f.changes.get('change')?.status, 'pending_payment');
+      bill.created = created;
+      intent.status = 'requires_payment_method';
+      await f.expirePayments();
+      equal(f.voids, ['in_upgrade']);
+    }),
+);
+
+Deno.test(
+  'Nach einem Stripe-Ausfall bleibt der Auftrag gesperrt und der nächste Lauf gleicht eine gleichzeitige Zahlung ab',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.preview();
+      await f.confirm();
+      const deadline = Date.now() + 1_800_000;
+      Date.now = () => deadline;
+      f.beforeVoid(() => {
+        throw new Error('Stripe unavailable');
+      });
+      await f.expirePayments();
+      equal(f.changes.get('change')?.status, 'pending_payment');
+      f.beforeVoid(() => {
+        f.sub.latest_invoice.status = 'paid';
+        f.sub.latest_invoice.amount_paid = 1300;
+        f.sub.latest_invoice.amount_remaining = 0;
+        f.sub.items.data[0].price.id = prices.pro;
+        f.sub.pending_update = null;
+      });
+      Date.now = () => deadline + 60_000;
+      await f.expirePayments();
+      equal(f.voids, []);
+      equal(f.changes.get('change')?.status, 'applied');
+      equal(f.row.plan_key, 'pro');
+      equal(f.grants.size, 1);
+    }),
+);
+
+Deno.test(
+  'Weitere fällige Aufträge folgen auch bei einer vollen Gruppe mit jüngeren Rechnungen',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.preview();
+      await f.confirm();
+      const original = f.changes.get('change')!;
+      const deadline = Date.now() + 1_800_000;
+      for (let i = 0; i < 8; i++) {
+        const id = 'before-' + i;
+        const invoice = {
+          ...f.sub.latest_invoice,
+          id: 'in_' + i,
+          created: f.sub.latest_invoice.created + 240,
+        };
+        f.invoices.set(invoice.id, invoice);
+        f.changes.set(id, { ...original, id, invoice_id: invoice.id });
+      }
+      Date.now = () => deadline;
+      await f.expirePayments();
+      equal(f.voids, []);
+      Date.now = () => deadline + 60_000;
+      await f.expirePayments();
+      equal(f.voids, ['in_upgrade']);
+      equal(original.status, 'expired');
     }),
 );
 
