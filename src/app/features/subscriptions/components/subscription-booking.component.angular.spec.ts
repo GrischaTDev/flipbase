@@ -155,6 +155,36 @@ describe('Kontoweite Paketbuchung', () => {
     expect(content()).toContain('Weitere Cloud-Konten sind gerade nicht verfügbar.');
   });
 
+  it('übernimmt den Empfehlungscode und erneuert die Zustimmung nach einer Änderung', async () => {
+    sessionStorage.setItem('flipbase-referral', 'START10');
+    try {
+      const fixture = await create(4);
+      const component = fixture.componentInstance;
+      expect(component.discount()).toBe('START10');
+      component.startRequested.set(true);
+      expect(component.canCheckout()).toBe(true);
+      component.discount.set('sarah20');
+      fixture.detectChanges();
+      expect(component.canCheckout()).toBe(false);
+      expect(fixture.nativeElement.textContent).toContain('Monatspreis vor Rabatt');
+      component.startRequested.set(true);
+      await component.checkout();
+      expect(billing.open).toHaveBeenCalledWith(
+        'account_checkout',
+        'pro',
+        1,
+        {
+          termsNotice: 'subscription-checkout-v1',
+          immediateStart: true,
+          legalVersion: '2026-12-12',
+        },
+        'SARAH20',
+      );
+    } finally {
+      sessionStorage.removeItem('flipbase-referral');
+    }
+  });
+
   it('kennzeichnet auch ein Upgrade ohne Sofortzahlung als kostenpflichtig und nennt die Folgerate', async () => {
     billing.subscription.set({ ...account, paid: true, canBook: false, planKey: 'beta' });
     billing.previewChange.mockResolvedValueOnce({

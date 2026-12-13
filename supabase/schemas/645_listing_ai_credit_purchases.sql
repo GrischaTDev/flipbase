@@ -33,6 +33,7 @@ returns bigint language sql stable security invoker set search_path = '' as $$
   select greatest(0,
     coalesce((select sum(credits - ceil(credits::numeric * refunded_cents / amount_cents))::bigint
       from public.listing_ai_credit_purchases where account_id = p_actor), 0)
+    + coalesce((select sum(quantity) from public.customer_extras where account_id = p_actor and kind='credits'),0)
     - coalesce((select sum(least(purchased_credits, greatest(0, credits - plan_credits)))
       from public.listing_ai_usage where user_id = p_actor and purchased_credits > 0), 0));
 $$;

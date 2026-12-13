@@ -1,3 +1,4 @@
+import { rememberReferral } from './features/subscriptions/models/referral-link';
 import { inject } from '@angular/core';
 import { workspaceShopGuard } from './core/guards/workspace-shop.guard';
 import { Router, Routes, type Route } from '@angular/router';
@@ -8,6 +9,14 @@ import { operatorGuard } from './core/guards/operator.guard';
 import { workspaceSetupGuard, workspaceSetupPageGuard } from './core/guards/workspace-setup.guard';
 
 export const routes: Routes = [
+  {
+    path: 'r/:code',
+    pathMatch: 'full',
+    redirectTo: ({ params }) => {
+      rememberReferral(params['code']);
+      return '/plans';
+    },
+  },
   {
     path: 'offline',
     pathMatch: 'full',

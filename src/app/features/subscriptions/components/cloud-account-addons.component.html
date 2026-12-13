@@ -44,8 +44,17 @@
                 {{ booking.quantity === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }}</span
               >
               <span class="text-fb-text-secondary">
-                {{ booking.cancelsAt ? 'Endet am' : 'Nächste Zahlung am' }}
-                {{ booking.cancelsAt || booking.paidUntil | date: 'dd.MM.yyyy' }}
+                @if (booking.gift) {
+                  Gratis ·
+                  {{
+                    booking.cancelsAt
+                      ? 'bis ' + (booking.cancelsAt | date: 'dd.MM.yyyy')
+                      : 'bis zum Abo-Ende'
+                  }}
+                } @else {
+                  {{ booking.cancelsAt ? 'Endet am' : 'Nächste Zahlung am' }}
+                  {{ booking.cancelsAt || booking.paidUntil | date: 'dd.MM.yyyy' }}
+                }
               </span>
             </div>
           }

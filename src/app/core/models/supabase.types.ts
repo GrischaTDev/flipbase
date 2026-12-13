@@ -765,6 +765,68 @@ export type Database = {
         }
         Relationships: []
       }
+      billing_promotions: {
+        Row: {
+          active: boolean
+          cents_off: number | null
+          code: string
+          created_at: string
+          created_by: string
+          duration_months: number
+          expires_at: string | null
+          id: number
+          new_only: boolean
+          partner_id: number | null
+          percent_off: number | null
+          plan_keys: string[]
+          redemption_limit: number | null
+          request_id: string
+          stripe_code_id: string | null
+        }
+        Insert: {
+          active?: boolean
+          cents_off?: number | null
+          code: string
+          created_at?: string
+          created_by: string
+          duration_months: number
+          expires_at?: string | null
+          id?: never
+          new_only: boolean
+          partner_id?: number | null
+          percent_off?: number | null
+          plan_keys: string[]
+          redemption_limit?: number | null
+          request_id: string
+          stripe_code_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          cents_off?: number | null
+          code?: string
+          created_at?: string
+          created_by?: string
+          duration_months?: number
+          expires_at?: string | null
+          id?: never
+          new_only?: boolean
+          partner_id?: number | null
+          percent_off?: number | null
+          plan_keys?: string[]
+          redemption_limit?: number | null
+          request_id?: string
+          stripe_code_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_promotions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brands: {
         Row: {
           created_at: string
@@ -1287,6 +1349,42 @@ export type Database = {
           event_id?: string
           id?: never
           received_at?: string
+        }
+        Relationships: []
+      }
+      customer_extras: {
+        Row: {
+          account_id: string
+          created_at: string
+          created_by: string
+          expires_at: string | null
+          id: number
+          kind: string
+          note: string
+          quantity: number
+          request_id: string
+        }
+        Insert: {
+          account_id: string
+          created_at?: string
+          created_by: string
+          expires_at?: string | null
+          id?: never
+          kind: string
+          note: string
+          quantity: number
+          request_id: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string | null
+          id?: never
+          kind?: string
+          note?: string
+          quantity?: number
+          request_id?: string
         }
         Relationships: []
       }
@@ -6960,6 +7058,90 @@ export type Database = {
         }
         Relationships: []
       }
+      membership_receipts: {
+        Row: {
+          account_id: string
+          discount_cents: number
+          first_order: boolean
+          hold_days: number | null
+          id: number
+          invoice_id: string
+          paid_at: string
+          paid_cents: number
+          partner_id: number | null
+          payment_intents: string[]
+          recurring: boolean | null
+          reward_cents: number | null
+          stripe_code_id: string | null
+          subscription_id: string
+        }
+        Insert: {
+          account_id: string
+          discount_cents: number
+          first_order: boolean
+          hold_days?: number | null
+          id?: never
+          invoice_id: string
+          paid_at: string
+          paid_cents: number
+          partner_id?: number | null
+          payment_intents: string[]
+          recurring?: boolean | null
+          reward_cents?: number | null
+          stripe_code_id?: string | null
+          subscription_id: string
+        }
+        Update: {
+          account_id?: string
+          discount_cents?: number
+          first_order?: boolean
+          hold_days?: number | null
+          id?: never
+          invoice_id?: string
+          paid_at?: string
+          paid_cents?: number
+          partner_id?: number | null
+          payment_intents?: string[]
+          recurring?: boolean | null
+          reward_cents?: number | null
+          stripe_code_id?: string | null
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_receipts_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "account_subscription_credit_grants"
+            referencedColumns: ["stripe_invoice_id"]
+          },
+          {
+            foreignKeyName: "membership_receipts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      membership_refunds: {
+        Row: {
+          id: number
+          payment_intent: string
+          recorded_at: string
+        }
+        Insert: {
+          id?: never
+          payment_intent: string
+          recorded_at?: string
+        }
+        Update: {
+          id?: never
+          payment_intent?: string
+          recorded_at?: string
+        }
+        Relationships: []
+      }
       number_assignments: {
         Row: {
           assigned_at: string
@@ -7190,6 +7372,47 @@ export type Database = {
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      partner_payouts: {
+        Row: {
+          correction_ids: number[]
+          created_by: string
+          id: number
+          paid_at: string
+          paid_cents: number
+          partner_id: number
+          receipt_ids: number[]
+          request_id: string
+        }
+        Insert: {
+          correction_ids: number[]
+          created_by: string
+          id?: never
+          paid_at?: string
+          paid_cents: number
+          partner_id: number
+          receipt_ids: number[]
+          request_id: string
+        }
+        Update: {
+          correction_ids?: number[]
+          created_by?: string
+          id?: never
+          paid_at?: string
+          paid_cents?: number
+          partner_id?: number
+          receipt_ids?: number[]
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_payouts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
             referencedColumns: ["id"]
           },
         ]
@@ -8009,6 +8232,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      referral_partners: {
+        Row: {
+          created_at: string
+          created_by: string
+          handle: string
+          hold_days: number
+          id: number
+          name: string
+          recurring: boolean
+          reward_cents: number
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          handle: string
+          hold_days?: number
+          id?: never
+          name: string
+          recurring: boolean
+          reward_cents: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          handle?: string
+          hold_days?: number
+          id?: never
+          name?: string
+          recurring?: boolean
+          reward_cents?: number
+        }
+        Relationships: []
       }
       research_comparables: {
         Row: {
@@ -11375,6 +11631,38 @@ export type Database = {
           },
         ]
       }
+      partner_commissions: {
+        Row: {
+          account_id: string | null
+          available_at: string | null
+          first_order: boolean | null
+          id: number | null
+          invoice_id: string | null
+          paid_at: string | null
+          paid_cents: number | null
+          partner_id: number | null
+          recurring: boolean | null
+          reward_cents: number | null
+          state: string | null
+          stripe_code_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_receipts_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "account_subscription_credit_grants"
+            referencedColumns: ["stripe_invoice_id"]
+          },
+          {
+            foreignKeyName: "membership_receipts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sniper_active_feed_sources: {
         Row: {
           brand_id: number | null
@@ -12300,6 +12588,16 @@ export type Database = {
         }
         Returns: Json
       }
+      confirm_partner_payout: {
+        Args: {
+          p_actor: string
+          p_expected: number
+          p_items: number[]
+          p_partner: number
+          p_request: string
+        }
+        Returns: undefined
+      }
       correct_purchase_costing: {
         Args: {
           p_costs: Json
@@ -12866,6 +13164,18 @@ export type Database = {
       get_workspace_shop_state: {
         Args: { p_workspace_id: string }
         Returns: Json
+      }
+      grant_customer_extra: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_expires: string
+          p_kind: string
+          p_note: string
+          p_quantity: number
+          p_request: string
+        }
+        Returns: undefined
       }
       has_purchase_recorded_sales: {
         Args: { p_purchase_id: string; p_workspace_id: string }
@@ -15863,6 +16173,7 @@ export type Database = {
         Returns: Json
       }
       normalize_sniper_keyword: { Args: { p_value: string }; Returns: string }
+      partner_report: { Args: { p_actor: string }; Returns: Json }
       place_store_order: {
         Args: {
           p_buyer_notes: string
@@ -17134,22 +17445,6 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: boolean
       }
-      uuid_generate_v1: { Args: never; Returns: string }
-      uuid_generate_v1mc: { Args: never; Returns: string }
-      uuid_generate_v3: {
-        Args: { name: string; namespace: string }
-        Returns: string
-      }
-      uuid_generate_v4: { Args: never; Returns: string }
-      uuid_generate_v5: {
-        Args: { name: string; namespace: string }
-        Returns: string
-      }
-      uuid_nil: { Args: never; Returns: string }
-      uuid_ns_dns: { Args: never; Returns: string }
-      uuid_ns_oid: { Args: never; Returns: string }
-      uuid_ns_url: { Args: never; Returns: string }
-      uuid_ns_x500: { Args: never; Returns: string }
       validate_inventory_item_sale_integrity: {
         Args: { p_inventory_item_id: string }
         Returns: undefined
@@ -17292,12 +17587,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -17319,12 +17614,13 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -17343,12 +17639,13 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -17367,12 +17664,13 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -17385,11 +17683,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never) = never,
+    : never = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

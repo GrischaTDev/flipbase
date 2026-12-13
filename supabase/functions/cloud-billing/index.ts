@@ -25,6 +25,8 @@ import {
 import { resolveAccountPilot } from './account-subscription-pilot.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import Stripe from 'npm:stripe@23.2.0';
+import { managePartners, PromotionError } from './partner-management.ts';
+import { recordReceipt, recordRefund } from './partner-receipts.ts';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import { creditCheckout, creditStatus, reconcileCreditPayment } from './credit-purchase.ts';
 import { receiveContractRequest, retryContractRequestEmails } from './public-contract-requests.ts';
@@ -44,6 +46,12 @@ import {
 
 const appUrl = Deno.env.get('CLOUD_BILLING_APP_URL') ?? 'https://app.flipbase.de';
 const origins = new Set([appUrl, 'https://flipbase.de']);
+if (
+  /^http:\/\/(?:kong|127\.0\.0\.1|localhost)(?::\d+)?\/?$/.test(Deno.env.get('SUPABASE_URL') ?? '')
+) {
+  origins.add('http://127.0.0.1:4200');
+  origins.add('http://localhost:4200');
+}
 const workspacePattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const database = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -101,6 +109,10 @@ Deno.serve(async (request) => {
         return reply({ error: 'signature' }, 400);
       }
       if (await reconcileCreditPayment(stripe, db, event)) return reply({ received: true });
+      if (event.type === 'charge.refunded') {
+        await recordRefund(db, event.data.object);
+        return reply({ received: true });
+      }
       let subId: string | null = null;
       let customerId: string | null = null;
       if (
@@ -148,6 +160,14 @@ Deno.serve(async (request) => {
               if (!configuredAccountPlans(prices).length)
                 throw new Error('Tarifkonfiguration fehlt');
               await reconcileAccount(stripe, db, data as AccountBooking, subId, prices);
+              if (event.type === 'invoice.paid')
+                await recordReceipt(
+                  stripe,
+                  db,
+                  data as AccountBooking,
+                  subId,
+                  event.data.object.id,
+                );
             } else {
               if (!price) throw new Error('Pilotpreis fehlt');
               await reconcile(stripe, db, data as Booking, subId, price);
@@ -241,7 +261,14 @@ Deno.serve(async (request) => {
       error: authError,
     } = await db.auth.getUser(token);
     if (authError || !user || user.is_anonymous) return reply({ error: 'auth' }, 401);
-    const body = (await readLimitedJsonBody(request, 2048)) as Record<string, unknown>;
+    const body = (await readLimitedJsonBody(
+      request,
+      requestRoute === 'partners' ? 65536 : 2048,
+    )) as Record<string, unknown>;
+    if (requestRoute === 'partners') {
+      const result = await managePartners(db, newStripe, user.id, body, accountPrices());
+      return result ? reply(result) : reply({ error: 'auth' }, 403);
+    }
     const record = (immediate: boolean) => contractRecorder(db, user, body, appUrl, immediate);
     if (body?.action === 'credit_status')
       return reply(await creditStatus(db, user.id, body.sessionId));
@@ -420,6 +447,7 @@ Deno.serve(async (request) => {
           appUrl,
           record(true),
           legacy ? 0 : additionalSeats,
+          typeof body.discountCode === 'string' ? body.discountCode.trim().toUpperCase() : '',
         ),
       });
     }
@@ -523,6 +551,19 @@ Deno.serve(async (request) => {
     if (claimError || !row) return reply({ error: 'unavailable' }, 409);
     return reply({ url: await checkout(newStripe(), db, row, appUrl, price, recordPilot) });
   } catch (error) {
+    if (error instanceof PromotionError)
+      return reply({ error: 'invalid_promotion', message: error.message }, 409);
+    if (
+      error instanceof Stripe.errors.StripeInvalidRequestError &&
+      error.param?.startsWith('discounts')
+    )
+      return reply(
+        {
+          error: 'invalid_promotion',
+          message: 'Der Rabattcode ist für diese Buchung nicht gültig.',
+        },
+        409,
+      );
     if (error instanceof ContractConsentError)
       return reply({ error: 'contract_confirmation_required', message: error.message }, 409);
     if (error instanceof AccountChangeError)

@@ -157,10 +157,20 @@
           [(value)]="extras"
         />
       </div>
+      <app-text-field
+        label="Rabattcode"
+        placeholder="Optional"
+        [maxLength]="40"
+        [disabled]="billing.pending()"
+        [value]="discount()"
+        (valueChange)="discount.set($event); billing.message.set('')"
+      />
       <div class="border-y border-fb-border py-3">
         <div aria-live="polite" aria-atomic="true" class="flex items-center justify-between gap-2">
           <div>
-            <strong>Heute und monatlich</strong>
+            <strong>{{
+              discount().trim() ? 'Monatspreis vor Rabatt' : 'Heute und monatlich'
+            }}</strong>
             @if (total() !== null) {
               <span class="block text-xs text-fb-text-secondary">
                 {{ extras()! + plan().seats }}

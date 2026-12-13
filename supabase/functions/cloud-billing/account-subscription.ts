@@ -1,3 +1,4 @@
+import { checkoutPromotion } from './checkout-promotion.ts';
 import { handleCloudAddonEvent, syncMembershipAddons } from './account-cloud-addons.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -168,6 +169,7 @@ export async function accountCheckout(
   appUrl: string,
   record: RecordContract,
   additionalSeats = 0,
+  discountCode = '',
 ) {
   const legacy = typeof selected === 'number';
   const planKey: AccountPlanKey = legacy ? 'beta' : selected;
@@ -191,6 +193,15 @@ export async function accountCheckout(
     (proxy && !validAccountPrice(proxy, seatPrice))
   )
     throw new Error('Falscher Tarifpreis');
+  const promotion = await checkoutPromotion(
+    db,
+    stripe,
+    discountCode,
+    planKey,
+    price.product,
+    proxy,
+    bundledBeta && addonSeats > 0,
+  );
   const claimSelected = async () => {
     if (legacy) return claim(db, actor, seats);
     const { data, error } = await db.rpc('account_subscription_checkout_claim', {
@@ -217,6 +228,7 @@ export async function accountCheckout(
     (row.plan_key ?? 'beta') === planKey &&
     existing.url &&
     existing.custom_text?.submit?.message === legalText.submit.message &&
+    (existing.metadata?.promotion ?? '') === (promotion ?? '') &&
     existing.metadata?.legal_version === legalVersion &&
     existing.metadata?.plan_key === planKey &&
     existing.metadata?.addon_seats === String(addonSeats) &&
@@ -254,6 +266,11 @@ export async function accountCheckout(
     {
       customer: row.customer_id!,
       mode: 'subscription',
+      ...(promotion
+        ? { discounts: [{ promotion_code: promotion }] }
+        : addonSeats === 0
+          ? { allow_promotion_codes: true }
+          : {}),
       line_items: [
         { price: priceId, quantity: bundledBeta ? seats : 1 },
         ...(proxy ? [{ price: proxy.id, quantity: addonSeats }] : []),
@@ -266,6 +283,7 @@ export async function accountCheckout(
       client_reference_id: actor,
       metadata: {
         ...metadata,
+        ...(promotion ? { promotion } : {}),
         seat_unit_amount: String(seatPrice),
         addon_seats: String(addonSeats),
       },
