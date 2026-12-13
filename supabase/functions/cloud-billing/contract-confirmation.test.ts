@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import type Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
+import { firstSubscriptionInvoice } from './account-subscription.ts';
 import {
   legalVersion,
   canResumeCheckout,
   confirmContract,
   ContractConsentError,
   contractRecorder,
+  monthlyTerms,
   retryContractConfirmations,
 } from './contract-confirmation.ts';
 
@@ -50,6 +53,190 @@ function fixture() {
   });
   return { db, row };
 }
+
+function discountedInvoice(overrides: Partial<Stripe.Invoice> = {}) {
+  return {
+    id: 'in_first',
+    status: 'paid',
+    currency: 'eur',
+    billing_reason: 'subscription_create',
+    total: 999,
+    amount_paid: 999,
+    total_discount_amounts: [{ amount: 1000, discount: 'di_test' }],
+    discounts: [
+      {
+        id: 'di_test',
+        promotion_code: { code: 'TEST50' },
+        source: { coupon: { duration: 'once', percent_off: 50 } },
+      },
+    ],
+    ...overrides,
+  } as Stripe.Invoice;
+}
+
+Deno.test(
+  'Verspäteter Abgleich lädt die Rabattdetails der bezahlten Erstrechnung des Abos',
+  async () => {
+    const renewal = discountedInvoice({
+      id: 'in_renewal',
+      billing_reason: 'subscription_cycle',
+      total_discount_amounts: [],
+    });
+    const expanded = discountedInvoice();
+    const requests: string[] = [];
+    const stripe = {
+      invoices: {
+        async *list(options: Stripe.InvoiceListParams) {
+          assert.equal(options.subscription, 'sub_test');
+          assert.equal(options.status, 'paid');
+          yield renewal;
+          yield discountedInvoice({ discounts: ['di_test'] });
+        },
+        async retrieve(id: string, options: Stripe.InvoiceRetrieveParams) {
+          requests.push(id, ...options.expand!);
+          return expanded;
+        },
+      },
+    } as unknown as Stripe;
+    assert.equal(await firstSubscriptionInvoice(stripe, 'sub_test', renewal), expanded);
+    assert.deepEqual(requests, ['in_first', 'discounts.promotion_code', 'discounts.source.coupon']);
+  },
+);
+
+Deno.test('Fehlende Codedetails lassen den tatsächlichen Rabattbetrag erhalten', async () => {
+  const { db, row } = fixture();
+  const stripe = {
+    invoices: {
+      retrieve: async () => {
+        throw new Error('Stripe');
+      },
+    },
+  } as unknown as Stripe;
+  const invoice = await firstSubscriptionInvoice(
+    stripe,
+    'sub_test',
+    discountedInvoice({ discounts: ['di_test'] }),
+  );
+  await contractRecorder(
+    db,
+    user,
+    consent,
+    appUrl,
+    true,
+  )(reference, monthlyTerms('standard', 0, 1999));
+  await confirmContract(db, reference, { invoice, deliver: async () => {} });
+  assert.match(String(row.contract_text), /Rabatt: −10,00 €\nGesamtpreis nach Rabatt: 9,99 €/u);
+  assert.ok(row.sent_at);
+});
+
+Deno.test(
+  'Erstrechnung ergänzt den eingelösten Code und den Stripe-Endbetrag genau einmal',
+  async () => {
+    const { db, row } = fixture();
+    await contractRecorder(
+      db,
+      user,
+      consent,
+      appUrl,
+      true,
+    )(reference, monthlyTerms('standard', 0, 1999));
+    const original = String(row.contract_text);
+    const invoice = discountedInvoice();
+    const texts: string[] = [];
+    const deliver = async (mail: { text: string }) => {
+      texts.push(mail.text);
+    };
+    await Promise.all([
+      confirmContract(db, reference, { invoice, deliver }),
+      confirmContract(db, reference, { invoice, deliver }),
+    ]);
+    assert.equal(texts.length, 1);
+    assert.equal(texts[0].split('Rabattcode TEST50').length, 2);
+    assert.match(texts[0], /Rabattcode TEST50 \(50 %, einmalig\): −10,00 €/u);
+    assert.match(texts[0], /Gesamtpreis nach Rabatt: 9,99 €\n\nReguläre Konditionen ohne Rabatt/u);
+    assert.ok(texts[0].endsWith(original));
+    assert.doesNotMatch(texts[0], /Zahlbetrag/u);
+  },
+);
+
+Deno.test(
+  'Festbetrag für mehrere Monate bleibt beim erneuten Versand mit Zusatzplatz und Guthaben erhalten',
+  async () => {
+    const { db, row } = fixture();
+    await contractRecorder(
+      db,
+      user,
+      consent,
+      appUrl,
+      true,
+    )(reference, monthlyTerms('standard', 1, 2998));
+    const invoice = discountedInvoice({ total: 1998, amount_paid: 1498 });
+    const discount = invoice.discounts[0] as Stripe.Discount;
+    discount.promotion_code = { code: 'SOMMER' } as Stripe.PromotionCode;
+    discount.source.coupon = { duration: 'repeating', duration_in_months: 3 } as Stripe.Coupon;
+    await confirmContract(db, reference, {
+      invoice,
+      deliver: async () => {
+        throw new Error('SMTP');
+      },
+    });
+    assert.equal(row.sent_at, null);
+    row.next_mail_attempt_at = '2020-01-01T00:00:00Z';
+    const texts: string[] = [];
+    await retryContractConfirmations(db, async (mail) => {
+      texts.push(mail.text);
+    });
+    assert.equal(texts.length, 1);
+    assert.match(texts[0], /Rabattcode SOMMER \(für 3 Monate\): −10,00 €/u);
+    assert.match(texts[0], /Gesamtpreis nach Rabatt: 19,98 €\nZahlbetrag: 14,98 €/u);
+    assert.match(texts[0], /Gesamtpreis 29,98 € pro Monat/u);
+  },
+);
+
+Deno.test('Dauerhafter Vollrabatt bestätigt null Euro, auch ohne Kartenzahlung', async () => {
+  const { db, row } = fixture();
+  await contractRecorder(
+    db,
+    user,
+    consent,
+    appUrl,
+    true,
+  )(reference, monthlyTerms('standard', 0, 1999));
+  const invoice = discountedInvoice({ total: 0, amount_paid: 0 });
+  invoice.total_discount_amounts![0].amount = 1999;
+  const discount = invoice.discounts[0] as Stripe.Discount;
+  discount.promotion_code = 'promo_123';
+  discount.source.coupon = { duration: 'forever', percent_off: 100 } as Stripe.Coupon;
+  await confirmContract(db, reference, { invoice, deliver: async () => {} });
+  assert.match(
+    String(row.contract_text),
+    /Rabatt \(100 %, dauerhaft\): −19,99 €\nGesamtpreis nach Rabatt: 0,00 €/u,
+  );
+  assert.doesNotMatch(String(row.contract_text), /promo_123/u);
+});
+
+Deno.test(
+  'Guthaben allein und spätere Monatsrabatte ändern die ursprüngliche Bestätigung nicht',
+  async () => {
+    for (const invoice of [
+      discountedInvoice({ total_discount_amounts: [], total: 1999 }),
+      discountedInvoice({ billing_reason: 'subscription_cycle' }),
+    ]) {
+      const { db, row } = fixture();
+      await contractRecorder(
+        db,
+        user,
+        consent,
+        appUrl,
+        true,
+      )(reference, monthlyTerms('standard', 0, 1999));
+      const original = row.contract_text;
+      await confirmContract(db, reference, { invoice, deliver: async () => {} });
+      assert.equal(row.contract_text, original);
+      assert.ok(row.sent_at);
+    }
+  },
+);
 
 Deno.test('Fehlende oder veraltete Erklärungen erlauben keine neue Buchung', () => {
   const { db } = fixture();
@@ -165,8 +352,8 @@ Deno.test(
     await retryContractConfirmations(db, deliver);
     assert.equal(count, 0);
     await Promise.all([
-      confirmContract(db, reference, deliver),
-      confirmContract(db, reference, deliver),
+      confirmContract(db, reference, { deliver }),
+      confirmContract(db, reference, { deliver }),
     ]);
     assert.equal(count, 1);
     assert.ok(row.sent_at);
@@ -184,8 +371,10 @@ Deno.test(
       appUrl,
       false,
     )('credit:demo', '500 KI-Credits · 9,90 €');
-    await confirmContract(db, 'credit:demo', async () => {
-      throw new Error('SMTP');
+    await confirmContract(db, 'credit:demo', {
+      deliver: async () => {
+        throw new Error('SMTP');
+      },
     });
     assert.ok(row.confirmed_at);
     assert.equal(row.sent_at, null);
@@ -220,7 +409,7 @@ Deno.test(
     const smtp = Promise.withResolvers<void>();
     runtime.EdgeRuntime = { waitUntil: (task) => deliveries.push(task) };
     try {
-      await confirmContract(db, reference, () => smtp.promise);
+      await confirmContract(db, reference, { deliver: () => smtp.promise });
       assert.ok(row.confirmed_at);
       assert.equal(row.sent_at, null);
       assert.equal(deliveries.length, 1);
