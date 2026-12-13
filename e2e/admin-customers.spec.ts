@@ -83,10 +83,42 @@ async function mockAdministration(page: Page) {
         ],
         gifts: [],
         invoices: [],
-        commissions: [],
-        payouts: [],
+        commissions: [
+          {
+            id: 21,
+            partner_id: 1,
+            stripe_code_id: 'promo1',
+            account_id: 'subscriber0',
+            paid_at: '2026-10-12',
+            available_at: '2026-10-26',
+            first_order: true,
+            reward_cents: 500,
+            state: 'paid',
+          },
+        ],
+        payouts: [
+          {
+            id: 1,
+            partner_id: 1,
+            paid_at: '2026-10-26',
+            receipt_ids: [21],
+            correction_ids: [],
+            paid_cents: 500,
+          },
+        ],
         plans: ['pro'],
-        codes: [],
+        codes: [
+          {
+            id: 10,
+            partner_id: 1,
+            stripe_code_id: 'promo1',
+            code: 'ANNA10',
+            plan_keys: ['pro'],
+            percent_off: 10,
+            active: true,
+            duration_months: 1,
+          },
+        ],
       },
     });
   });
@@ -120,6 +152,23 @@ for (const width of [1440, 1024, 390]) {
     }, testInfo) => {
       const online = await mockAdministration(page);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+      const menu = button('Spalten und Sortierung anpassen');
+      const table = page.locator('app-data-table table');
+      const headers = table.locator('thead th');
+      const cells = table.locator('tbody tr').first().getByRole('cell');
+      const hideColumn = async (label: string, count: number) => {
+        await expect(cells.first()).toBeVisible();
+        await expect(headers).toHaveCount(count);
+        await expect(headers.filter({ hasText: label })).toHaveCount(1);
+        if (width <= 1024) await menu.tap();
+        else await menu.click();
+        await button('Spalte ' + label + ' ausblenden').click();
+        await expect(headers).toHaveCount(count - 1);
+        await expect(cells).toHaveCount(count - 1);
+        await expect(headers.filter({ hasText: label })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+      };
       const checkTabs = async (name: string) => {
         const tabs = page.getByRole('group', { name }).getByRole('button');
         const rows = await tabs.evaluateAll((elements) =>
@@ -149,7 +198,7 @@ for (const width of [1440, 1024, 390]) {
       await expect(filters).toContainText('Alle Tarife');
       await expect(list.locator('[data-table-pager]')).toContainText('1–10 von 11');
       await button('Nächste Seite').click();
-      await expect(button('Luis Berg')).toBeVisible();
+      await expect(button('Simon Klein')).toBeVisible();
       await button('Vorherige Seite').click();
       await expect(button('Lena Hoffmann')).toBeVisible();
       if (width === 1440) {
@@ -179,15 +228,46 @@ for (const width of [1440, 1024, 390]) {
       else await page.keyboard.press('Escape');
       await expect(details).toHaveCount(0);
       await fullWidth();
+
+      await button('Nach Name sortieren').click();
+      await expect(cells.first()).toContainText('Simon Klein');
+      await menu.click();
+      if (process.env['RESPONSIVE_SCREENSHOT_DIR']) {
+        await expect(button('Spalte Tarif ausblenden')).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath('columns.png'), animations: 'disabled' });
+      }
+      await button('Spalte Tarif nach oben verschieben').press('Enter');
+      await expect(headers.first()).toContainText('Tarif');
+      await expect(button('Spalte Tarif nach unten verschieben')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveAttribute('aria-expanded', 'false');
+      await expect(menu).toBeFocused();
+      await expect(cells.first()).toContainText('Standard');
+      await hideColumn('Status', 3);
+      await page.reload();
+      await expect(headers.first()).toContainText('Tarif');
+      await expect(headers).toHaveCount(2);
+      await expect(cells.last()).toContainText('Simon Klein');
       for (const group of ['Kostenlose Beta', 'Bewerbungen', 'Ohne Abo']) {
         await button(group).click();
         await expect(view).toContainText('Alle Status');
         await expect(page.locator('[data-data-table-search]')).toBeVisible();
         if (group === 'Kostenlose Beta') await expect(button('Mia Berg')).toBeVisible();
         if (group === 'Ohne Abo') await expect(button('Ella König')).toBeVisible();
-        if (group === 'Bewerbungen')
-          await expect(page.locator('[data-data-table-settings]')).toBeVisible();
+
+        await expect(menu).toBeVisible();
+        if (group !== 'Bewerbungen') {
+          await hideColumn('Status', group === 'Kostenlose Beta' ? 4 : 2);
+          await button('Ansicht zurücksetzen').click();
+          await expect(headers.filter({ hasText: 'Status' })).toHaveCount(1);
+        }
       }
+
+      await button('Abonnenten').click();
+      await expect(headers).toHaveCount(2);
+      await button('Ansicht zurücksetzen').click();
+      await expect(headers).toHaveCount(3);
+      await expect(cells.first()).toContainText('Elisa Brandt');
       online(false);
       await page.goto('/admin/partners');
       await expect(button('Erneut laden')).toBeVisible();
@@ -195,7 +275,17 @@ for (const width of [1440, 1024, 390]) {
       await button('Erneut laden').click();
       await expect(page.getByText('Anna Mode', { exact: true })).toBeVisible();
       await checkTabs('Partnerverwaltung');
+
+      await hideColumn('Wartefrist', 6);
+      await button('Rabattcodes').click();
+      await hideColumn('Tarife', 6);
+      await button('Auszahlungen').click();
+      await hideColumn('Korrekturen', 5);
       await button('Empfehlungen').click();
+      await hideColumn('Provision', 7);
+      await expect(cells.nth(1)).toContainText('ANNA10');
+      await button('Ansicht zurücksetzen').click();
+      await expect(headers).toHaveCount(7);
       await expect(view).toContainText('Alle Partner');
       await expect(filters).toContainText('Alle Monate');
       await expect(page.locator('[data-data-table-filters]')).toContainText('CSV exportieren');

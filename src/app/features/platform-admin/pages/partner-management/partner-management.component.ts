@@ -1,3 +1,7 @@
+import { TableSortHeaderComponent } from '../../../../shared/components/table-sort-header/table-sort-header.component';
+import { AdminTableLayout } from '../../models/admin-table-layout';
+import type { TableSortState } from '../../../../core/models/table-preferences.models';
+import { tablePageRows } from '../../../../shared/components/table-pager/table-page';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { PartnerManagementService } from '../../services/partner-management.service';
@@ -38,6 +42,7 @@ import {
     FormFieldComponent,
     CustomSelectComponent,
     DataTableComponent,
+    TableSortHeaderComponent,
     PageHeaderComponent,
     CustomCheckboxComponent,
   ],
@@ -131,7 +136,67 @@ export class PartnerManagementComponent {
       ? [r.partners.length, r.codes.length, r.commissions.length, r.payouts.length][this.tab()]
       : 0;
   });
-  readonly start = computed(() => (this.page() - 1) * 10);
+
+  readonly layout = new AdminTableLayout(
+    () =>
+      (['admin_partners', 'admin_codes', 'admin_referrals', 'admin_payouts'] as const)[this.tab()],
+  );
+  readonly viewModified = computed(
+    () => this.layout.modified() || !!(this.query() || this.partnerFilter() || this.month()),
+  );
+  readonly pageSize = 10;
+  readonly partners = computed(() =>
+    tablePageRows(
+      this.layout.sorted(this.report()?.partners ?? [], {
+        name: (p) => p.name,
+        count: (p) => p.count,
+        reward: (p) => p.reward_cents,
+        days: (p) => p.hold_days,
+        amount: (p) => p.amount,
+      }),
+      this.page(),
+      this.pageSize,
+    ),
+  );
+  readonly codes = computed(() =>
+    tablePageRows(
+      this.layout.sorted(this.report()?.codes ?? [], {
+        code: (c) => c.code,
+        partner: (c) => c.partner,
+        plans: (c) => c.plan_keys.join(', '),
+        expires: (c) => (c.expires_at ? Date.parse(c.expires_at) : null),
+      }),
+      this.page(),
+      this.pageSize,
+    ),
+  );
+  readonly commissions = computed(() =>
+    tablePageRows(
+      this.layout.sorted(this.report()?.commissions ?? [], {
+        partner: (c) => c.partner,
+        code: (c) => c.code,
+        purchase: (c) => Date.parse(c.paid_at),
+        reward: (c) => c.reward_cents,
+        available: (c) => Date.parse(c.available_at),
+        status: (c) => commissionStates[c.state],
+      }),
+      this.page(),
+      this.pageSize,
+    ),
+  );
+  readonly payouts = computed(() =>
+    tablePageRows(
+      this.layout.sorted(this.report()?.payouts ?? [], {
+        paidAt: (p) => Date.parse(p.paid_at),
+        partner: (p) => p.partner,
+        receipts: (p) => p.receipt_ids.length,
+        corrections: (p) => p.correction_ids.length,
+        amount: (p) => p.paid_cents,
+      }),
+      this.page(),
+      this.pageSize,
+    ),
+  );
   readonly edit = signal<'partner' | 'code' | 'terms' | null>(null);
   readonly current = signal<Partner | null>(null);
   readonly name = signal('');
@@ -193,6 +258,15 @@ export class PartnerManagementComponent {
   });
   constructor() {
     void this.service.reload();
+  }
+
+  onSort(sort: TableSortState) {
+    this.layout.setSort(sort);
+    this.page.set(1);
+  }
+  resetView() {
+    this.layout.reset();
+    this.switchTab(this.tab());
   }
   switchTab(tab: number, id = 0) {
     this.tab.set(tab);

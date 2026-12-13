@@ -35,6 +35,14 @@
     >
       <app-data-table
         class="min-w-0"
+        [columns]="layout.state().columns"
+        [sortOptions]="layout.config().sortOptions"
+        [currentSort]="layout.state().sort"
+        [viewModified]="viewModified()"
+        (columnVisibilityToggled)="layout.toggle($event)"
+        (columnsReordered)="layout.move($event)"
+        (sortChanged)="onSort($event)"
+        (viewResetRequested)="resetView()"
         ariaLabel="Kundenliste"
         searchPlaceholder="Name, E-Mail, Code oder Partner"
         searchAriaLabel="Kunden durchsuchen"
@@ -86,27 +94,19 @@
             </caption>
             <thead>
               <tr>
-                <th scope="col" [attr.aria-sort]="ariaSort('name')">
-                  <app-table-sort-header
-                    label="Name"
-                    sortField="name"
-                    [currentSort]="sort()"
-                    (sortChanged)="sort.set($event); reset()"
-                  />
-                </th>
-                @if (group() !== 3) {
-                  <th>{{ group() === 1 ? 'Beta-Ende' : 'Tarif' }}</th>
-                }
-                <th scope="col" [attr.aria-sort]="ariaSort('status')">
-                  <app-table-sort-header
-                    label="Status"
-                    sortField="status"
-                    [currentSort]="sort()"
-                    (sortChanged)="sort.set($event); reset()"
-                  />
-                </th>
-                @if (group() === 1) {
-                  <th>Beta-Zugang</th>
+                @for (column of layout.visible(); track column.id) {
+                  <th scope="col" [attr.aria-sort]="layout.ariaSort(column.id)">
+                    @if (layout.sortable(column.id)) {
+                      <app-table-sort-header
+                        [label]="column.label"
+                        [sortField]="column.id"
+                        [currentSort]="layout.state().sort"
+                        (sortChanged)="onSort($event)"
+                      />
+                    } @else {
+                      {{ column.label }}
+                    }
+                  </th>
                 }
               </tr>
             </thead>
@@ -117,68 +117,77 @@
                   [class.bg-fb-surface-alt]="selected()?.id === p.id"
                   (click)="show(p.id)"
                 >
-                  <td>
-                    <div class="flex items-center gap-2">
-                      <span
-                        class="hidden size-8 shrink-0 items-center justify-center rounded-full bg-fb-surface-alt text-xs font-semibold text-fb-text-primary sm:flex"
-                        aria-hidden="true"
-                        >{{ p.initials }}</span
-                      >
-                      <div class="min-w-0">
-                        <app-button
-                          size="slim"
-                          variant="plain"
-                          [ariaPressed]="selected()?.id === p.id"
-                          (clicked)="$event.stopPropagation(); show(p.id)"
-                          >{{ p.user.fullName }}</app-button><small
-                          class="block max-w-32 truncate text-fb-text-secondary sm:max-w-52"
-                          >{{ p.user.email }}</small
-                        >
-                      </div>
-                    </div>
-                  </td>
-                  @if (group() !== 3) {
-                    <td>
-                      {{ group() === 1 ? (p.user.betaEndsAt | date: 'dd.MM.yy') : p.plan?.name }}
-                    </td>
-                  }
-                  <td>
-                    <app-badge
-                      shape="pill"
-                      [tone]="
-                        p.status === 'Aktiv' || p.status === 'Beta aktiv'
-                          ? 'success'
-                          : p.status === 'Zahlung offen'
-                            ? 'critical'
-                            : p.status === 'Wechsel geplant'
-                              ? 'info'
-                              : 'neutral'
-                      "
-                      >{{ p.status }}</app-badge
-                    >
-                  </td>
-                  @if (group() === 1) {
-                    <td (click)="$event.stopPropagation()">
-                      @if (p.user.registeredAt) {
-                        <span class="block text-xs">Registriert · Noch {{ p.days }} Tage</span
-                        ><app-button size="slim" (clicked)="focus.set(p.id); dialog.set('beta')"
-                          >Laufzeit ändern</app-button
-                        >
-                      } @else {
-                        <app-button
-                          [disabled]="service.busy()"
-                          size="slim"
-                          (clicked)="betaAction(p, 'resend')"
-                          >Einladung erneut senden</app-button
-                        >
-                        <app-button
-                          size="slim"
-                          [disabled]="service.busy()"
-                          (clicked)="betaAction(p, 'withdraw')"
-                          >Freigabe zurückziehen und löschen</app-button
-                        >
+                  @for (column of layout.visible(); track column.id) {
+                    @switch (column.id) {
+                      @case ('name') {
+                        <td>
+                          <div class="flex items-center gap-2">
+                            <span
+                              class="hidden size-8 shrink-0 items-center justify-center rounded-full bg-fb-surface-alt text-xs font-semibold text-fb-text-primary sm:flex"
+                              aria-hidden="true"
+                              >{{ p.initials }}</span
+                            >
+                            <div class="min-w-0">
+                              <app-button
+                                size="slim"
+                                variant="plain"
+                                [ariaPressed]="selected()?.id === p.id"
+                                (clicked)="$event.stopPropagation(); show(p.id)"
+                                >{{ p.user.fullName }}</app-button><small
+                                class="block max-w-32 truncate text-fb-text-secondary sm:max-w-52"
+                                >{{ p.user.email }}</small
+                              >
+                            </div>
+                          </div>
+                        </td>
                       }
-                    </td>
+                      @case ('plan') {
+                        <td>{{ p.plan?.name }}</td>
+                      }
+                      @case ('betaEnd') {
+                        <td>{{ p.user.betaEndsAt | date: 'dd.MM.yy' }}</td>
+                      }
+                      @case ('status') {
+                        <td>
+                          <app-badge
+                            shape="pill"
+                            [tone]="
+                              p.status === 'Aktiv' || p.status === 'Beta aktiv'
+                                ? 'success'
+                                : p.status === 'Zahlung offen'
+                                  ? 'critical'
+                                  : p.status === 'Wechsel geplant'
+                                    ? 'info'
+                                    : 'neutral'
+                            "
+                            >{{ p.status }}</app-badge
+                          >
+                        </td>
+                      }
+                      @case ('actions') {
+                        <td (click)="$event.stopPropagation()">
+                          @if (p.user.registeredAt) {
+                            <span class="block text-xs">Registriert · Noch {{ p.days }} Tage</span
+                            ><app-button size="slim" (clicked)="focus.set(p.id); dialog.set('beta')"
+                              >Laufzeit ändern</app-button
+                            >
+                          } @else {
+                            <app-button
+                              [disabled]="service.busy()"
+                              size="slim"
+                              (clicked)="betaAction(p, 'resend')"
+                              >Einladung erneut senden</app-button
+                            >
+                            <app-button
+                              size="slim"
+                              [disabled]="service.busy()"
+                              (clicked)="betaAction(p, 'withdraw')"
+                              >Freigabe zurückziehen und löschen</app-button
+                            >
+                          }
+                        </td>
+                      }
+                    }
                   }
                 </tr>
               }
