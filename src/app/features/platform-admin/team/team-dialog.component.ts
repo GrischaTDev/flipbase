@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { LucideUserMinus } from '@lucide/angular';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomCheckboxComponent } from '../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
@@ -53,6 +54,7 @@ export class TeamDialogComponent {
   private readonly api = inject(CommunityApiService);
   private readonly toast = inject(ToastService);
   protected readonly busy = signal(false);
+  protected readonly removeIcon = LucideUserMinus;
   protected readonly removing = signal(false);
   protected readonly role = computed(() => {
     const d = this.dialog();

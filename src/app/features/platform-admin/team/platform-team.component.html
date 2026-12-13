@@ -42,7 +42,7 @@
                 [fullWidth]="true"
                 contentAlign="start"
                 density="compact"
-                [ariaPressed]="role()?.id === item.id"
+                [ariaPressed]="role().id === item.id"
                 (clicked)="selected.set(item.id)"
               >
                 <span class="flex w-full min-w-0 items-center justify-between gap-2"

@@ -89,8 +89,10 @@
   <div modal-footer class="flex w-full flex-wrap justify-end gap-2">
     @if (kind() === 'member') {
       <app-button
-        class="mr-auto"
-        variant="destructive"
+        [icon]="removeIcon"
+        variant="list-row"
+        density="menu"
+        tone="critical"
         [disabled]="busy()"
         (clicked)="removing.set(true)"
         >Entfernen</app-button
@@ -104,7 +106,10 @@
         type="submit"
         formId="team-change"
         [fullWidth]="true"
-        [variant]="kind() === 'remove' || kind() === 'cancel' ? 'destructive' : 'primary'"
+        [icon]="kind() === 'remove' || kind() === 'cancel' ? removeIcon : null"
+        [variant]="kind() === 'remove' || kind() === 'cancel' ? 'list-row' : 'primary'"
+        density="menu"
+        [tone]="kind() === 'remove' || kind() === 'cancel' ? 'critical' : 'neutral'"
         [disabled]="busy() || !valid()"
         [loading]="busy()"
         >{{ role() ? 'Speichern' : actions[kind()] }}</app-button
