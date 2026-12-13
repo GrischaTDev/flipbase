@@ -123,6 +123,19 @@ nach einer Rückfrage abbrechen. Flipbase prüft Konto, Abo, Rechnungspositionen
 und Zahlungsstand erneut. Eine laufende, autorisierte oder bereits teilweise
 bezahlte Zahlung sowie reguläre Monatsrechnungen sind vom Abbruch ausgeschlossen.
 
+Fehlt die Zahlungsbestätigung nach 30 Minuten, bricht Flipbase den Wechsel
+oder die Nachbuchung beim nächsten minütlichen Serverabgleich automatisch ab.
+Die Frist beginnt mit der Erstellung der Stripe-Rechnung. Die Vorschau zählt
+nicht mit und „Zahlung fortsetzen“ verlängert die Frist nicht. Auch beim
+Fortsetzen prüft Flipbase den Ablauf. Das Schließen des Tabs hat keinen
+Einfluss. Ein sichtbarer Tab aktualisiert den Status jede Minute und bei der
+Rückkehr. Für den erstmaligen Abschluss eines Hauptabos gilt diese Regel nicht.
+
+Der automatische Abbruch setzt eine eindeutig zugeordnete, vollständig
+unbezahlte Rechnung voraus, bei der Stripe noch auf eine Kundenaktion wartet.
+Bei unklarem Zahlungsstand oder einem Fehler bleibt die Buchung gesperrt,
+bis ein späterer Abgleich den Stand klärt.
+
 Für einen [ausstehenden Wechsel](https://docs.stripe.com/billing/subscriptions/pending-updates)
 verwirft Stripe die Änderung mit der zugehörigen Rechnung. Bei einer
 [unbezahlten Erstrechnung](https://docs.stripe.com/billing/invoices/subscription)

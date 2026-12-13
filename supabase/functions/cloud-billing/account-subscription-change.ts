@@ -21,6 +21,7 @@ import {
   type AccountSubscriptionItems,
 } from './account-subscription-plans.ts';
 import { nextBillingDate } from './stripe-subscription.ts';
+import { checkPaymentDeadline } from './account-payment-cancellation.ts';
 import {
   legalVersion,
   monthlyTerms,
@@ -765,7 +766,9 @@ async function changeResult(
   return {
     status: 'pending_payment',
     effectiveAt: change.details.effectiveAt,
-    ...(invoice.hosted_invoice_url ? { url: invoice.hosted_invoice_url } : {}),
+    ...(invoice.status === 'open' && invoice.hosted_invoice_url
+      ? { url: invoice.hosted_invoice_url }
+      : {}),
   };
 }
 
@@ -848,6 +851,23 @@ export async function accountChangeConfirm(
   const change = data as AccountChange;
   if (change.status === 'applied' || change.status === 'scheduled')
     return { status: change.status, effectiveAt: change.details.effectiveAt };
+  const result = await confirmClaimedChange(stripe, db, actor, change, prices);
+  if (result.status !== 'pending_payment') return result;
+  // Auch zwischen Fristende und dem nächsten Minutenlauf keinen
+  // abgelaufenen Zahlungslink mehr anbieten.
+  const status = await checkPaymentDeadline(stripe, db, change, prices);
+  if (status === 'cancelled')
+    throw new AccountChangeError('Die Zahlungsfrist ist abgelaufen. Bitte prüfe den Preis erneut.');
+  return status === 'applied' ? { status, effectiveAt: change.details.effectiveAt } : result;
+}
+
+async function confirmClaimedChange(
+  stripe: Stripe,
+  db: SupabaseClient,
+  actor: string,
+  change: AccountChange,
+  prices: AccountPrices,
+) {
   const row = await readAccountBooking(db, actor);
   if (!row?.subscription_id || row.subscription_id !== change.details.subscriptionId)
     throw new AccountChangeError('Dein Abo hat sich geändert. Bitte lade die Seite neu.');
