@@ -1,0 +1,214 @@
+<app-page-header [title]="title()">
+  @if (section() === 'roles' && owner()) {
+    <app-button
+      header-inline-actions
+      variant="primary"
+      [icon]="icons.plus"
+      ariaLabel="Rolle erstellen"
+      title="Rolle erstellen"
+      (clicked)="dialog.set({ kind: 'role' })"
+      ><span class="max-[425px]:sr-only">Rolle erstellen</span></app-button
+    >
+  } @else if (section() !== 'roles' && section() !== 'log') {
+    <app-button
+      header-inline-actions
+      variant="primary"
+      [disabled]="!directory()?.ownerId"
+      [icon]="icons.invite"
+      ariaLabel="Einladen"
+      title="Einladen"
+      (clicked)="dialog.set({ kind: 'invite' })"
+      ><span class="max-[374px]:sr-only">Einladen</span></app-button
+    >
+  }
+</app-page-header>
+@if (directory(); as team) {
+  @if (!team.ownerId) {
+    <div role="alert" class="text-sm text-fb-critical">
+      Der Super-Admin ist noch nicht eingerichtet. Teamänderungen sind gesperrt.
+    </div>
+  }
+  <app-card variant="section" padding="none">
+    @switch (section()) {
+      @case ('roles') {
+        <div class="grid min-w-0 md:grid-cols-[minmax(13rem,28%)_1fr]">
+          <nav
+            class="grid content-start gap-1 border-b border-fb-border-subtle p-2 md:border-r md:border-b-0"
+            aria-label="Rollen"
+          >
+            @for (item of roles(); track item.id) {
+              <app-button
+                variant="list-row"
+                [fullWidth]="true"
+                contentAlign="start"
+                density="compact"
+                [ariaPressed]="role()?.id === item.id"
+                (clicked)="selected.set(item.id)"
+              >
+                <span class="flex w-full min-w-0 items-center justify-between gap-2"
+                  ><span class="truncate">{{ item.name }}</span
+                  ><app-badge>{{ item.count }}</app-badge></span
+                >
+              </app-button>
+            }
+          </nav>
+          @if (role(); as current) {
+            <section class="min-w-0 p-4 sm:p-6">
+              <div class="flex min-h-10 flex-wrap items-center gap-2 pb-3">
+                <h2 class="text-lg font-semibold [overflow-wrap:anywhere]">{{ current.name }}</h2>
+                @if (current.code) {
+                  <app-badge>{{ current.protected ? 'Geschützt' : 'Systemrolle' }}</app-badge>
+                } @else if (owner()) {
+                  <app-button
+                    class="ml-auto"
+                    (clicked)="dialog.set({ kind: 'role', role: current })"
+                    >Bearbeiten</app-button
+                  >
+                }
+              </div>
+              <ul class="divide-y divide-fb-border-subtle text-sm">
+                @for (key of permissions; track key) {
+                  @let allowed = current.permissions.includes(key);
+                  <li class="flex items-center justify-between gap-3 py-3">
+                    {{ labels[key] }}
+                    <span [class]="allowed ? 'text-fb-success' : 'text-fb-text-muted'"
+                      ><span class="sr-only">{{ allowed ? 'Erlaubt' : 'Gesperrt' }}</span
+                      ><svg
+                        [lucideIcon]="allowed ? icons.check : icons.minus"
+                        class="size-4"
+                        aria-hidden="true"
+                      ></svg
+                    ></span>
+                  </li>
+                }
+                @if (current.code === 'admin') {
+                  <li class="py-3 font-medium">Administration und Teamverwaltung</li>
+                  @if (current.protected) {
+                    <li class="py-3 font-medium">Adminrechte vergeben und entziehen</li>
+                    <li class="py-3 font-medium">Eigene Rollen erstellen und bearbeiten</li>
+                  }
+                }
+              </ul>
+            </section>
+          }
+        </div>
+      }
+      @case ('log') {
+        <ul class="divide-y divide-fb-border-subtle">
+          @for (event of team.events; track event.id) {
+            <li
+              class="grid gap-1 p-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-[10rem_1fr_1fr] sm:items-center sm:gap-4"
+            >
+              <time class="text-xs text-fb-text-muted" [attr.datetime]="event.at">{{
+                event.at | date: 'dd.MM.yyyy · HH:mm'
+              }}</time>
+              <div>
+                <strong>{{ eventLabels[event.action] }}</strong>
+                <div class="text-xs text-fb-text-muted">
+                  {{ event.actor || 'Gelöschtes Konto' }}
+                </div>
+              </div>
+              <div>
+                {{ event.subject }}
+                <div class="text-xs text-fb-text-secondary">
+                  {{ eventRole(event.before) }}{{ event.before && event.after ? ' → ' : ''
+                  }}{{ eventRole(event.after) }}
+                </div>
+              </div>
+            </li>
+          } @empty {
+            <li class="p-6 text-center text-sm text-fb-text-muted">Noch keine Teamänderungen</li>
+          }
+        </ul>
+      }
+      @default {
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-fb-border-subtle p-4"
+        >
+          <app-custom-search-input
+            class="w-full sm:w-72"
+            variant="toolbar"
+            ariaLabel="Mitglieder suchen"
+            placeholder="Mitglieder suchen"
+            [(value)]="query"
+          />
+          <span class="text-xs text-fb-text-muted"
+            >{{ active() }} aktiv · {{ team.members.length - active() }} ausstehend</span
+          >
+        </div>
+        <div
+          class="hidden grid-cols-[minmax(0,2fr)_1fr_1fr_8rem] gap-3 border-b border-fb-border-subtle px-5 py-3 text-xs font-medium text-fb-text-secondary md:grid"
+        >
+          <span>Mitglied</span><span>Rolle</span><span>Status</span
+          ><span class="text-right">Aktion</span>
+        </div>
+        <ul class="divide-y divide-fb-border-subtle">
+          @for (m of members(); track m.userId) {
+            <li
+              class="grid grid-cols-[auto_1fr_auto] items-center gap-2 p-4 text-sm md:grid-cols-[minmax(0,2fr)_1fr_1fr_8rem] md:gap-3 md:px-5"
+            >
+              <div class="col-span-3 flex min-w-0 items-center gap-3 md:col-span-1">
+                <span
+                  aria-hidden="true"
+                  class="grid size-9 shrink-0 place-items-center rounded-full bg-fb-well font-semibold"
+                  >{{ (m.name || m.email).slice(0, 1).toUpperCase() }}</span
+                >
+                <div class="min-w-0 [overflow-wrap:anywhere]">
+                  <strong>{{ m.userId === user() ? 'Du' : m.name || m.email }}</strong>
+                  @if (m.name || m.userId === user()) {
+                    <div class="text-xs text-fb-text-muted">{{ m.email }}</div>
+                  }
+                </div>
+              </div>
+              <div class="max-w-36 [overflow-wrap:anywhere]">
+                @if (m.owner) {
+                  <app-badge tone="admin">Super-Admin</app-badge>
+                } @else if (m.role?.code; as code) {
+                  <app-community-role-badge [badge]="code" />
+                } @else {
+                  {{ m.role?.name }}
+                }
+              </div>
+              <app-badge [tone]="m.invitationId ? 'info' : 'success'">{{
+                m.invitationId ? 'Eingeladen' : 'Aktiv'
+              }}</app-badge>
+              <div class="justify-self-end">
+                @if (m.editable) {
+                  <app-button
+                    [ariaLabel]="(m.invitationId ? 'Einladung für ' : 'Bearbeiten für ') + m.email"
+                    (clicked)="
+                      dialog.set({ kind: m.invitationId ? 'cancel' : 'member', member: m })
+                    "
+                    >{{ m.invitationId ? 'Einladung' : 'Bearbeiten' }}</app-button
+                  >
+                } @else {
+                  <span class="flex items-center gap-1 text-xs text-fb-text-muted"
+                    ><svg [lucideIcon]="icons.lock" class="size-4" aria-hidden="true"></svg
+                    >Geschützt</span
+                  >
+                }
+              </div>
+            </li>
+          } @empty {
+            <li class="p-6 text-center text-sm text-fb-text-muted">Keine passenden Mitglieder</li>
+          }
+        </ul>
+      }
+    }
+  </app-card>
+  @if (dialog(); as action) {
+    <app-team-dialog
+      [dialog]="action"
+      [team]="team"
+      [owner]="owner()"
+      (closed)="dialog.set(null)"
+      (saved)="saved($event)"
+    />
+  }
+} @else if (failed()) {
+  <div role="alert" class="grid justify-items-center gap-3 p-5">
+    Team konnte nicht geladen werden.<app-button (clicked)="reload()">Erneut versuchen</app-button>
+  </div>
+} @else {
+  <div role="status" class="p-4 text-sm text-fb-text-muted">Wird geladen …</div>
+}

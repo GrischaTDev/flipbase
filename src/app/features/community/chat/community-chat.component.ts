@@ -29,6 +29,7 @@ import {
   LucideShieldCheck,
 } from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
+import { CommunityRoleBadgeComponent } from './community-role-badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
@@ -60,6 +61,7 @@ type Jump = 'latest' | 'first' | 'target' | 'refresh';
 @Component({
   selector: 'app-community-chat',
   imports: [
+    CommunityRoleBadgeComponent,
     BadgeComponent,
     ButtonComponent,
     CardComponent,

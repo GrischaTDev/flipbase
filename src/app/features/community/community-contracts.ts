@@ -1,4 +1,5 @@
 export interface CommunityPerson {
+  badge?: 'admin' | 'support' | 'moderation' | null;
   id: string;
   name: string;
   handle: string;

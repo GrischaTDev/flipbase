@@ -5,7 +5,12 @@ import { mockMarketplace } from './support/marketplace-account-fixture';
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
 const user = { id: '25000000-0000-4000-8000-000000000001', name: 'Mara', handle: 'mara' };
-const peer = { id: '25000000-0000-4000-8000-000000000002', name: 'Tom', handle: 'tom' };
+const peer = {
+  id: '25000000-0000-4000-8000-000000000002',
+  name: 'Tom',
+  handle: 'tom',
+  badge: 'support',
+};
 const message = {
   id: 1,
   author: peer,
@@ -108,6 +113,96 @@ test.describe('Community-Beitritt im Dunkelmodus', () => {
   });
 });
 
+test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung', async ({
+  page,
+}) => {
+  await mockCommunity(page);
+  const roles = [
+    {
+      id: 1,
+      code: 'admin',
+      name: 'Admin',
+      permissions: ['moderate', 'tickets', 'private_reports', 'feedback'],
+    },
+  ];
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action, p_payload } = route.request().postDataJSON();
+    if (p_action === 'team_directory')
+      return route.fulfill({
+        json: {
+          ownerId: user.id,
+          roles,
+          events: [],
+          members: [
+            {
+              userId: user.id,
+              name: user.name,
+              email: 'mara@example.test',
+              roleId: 1,
+              invitationId: null,
+              expiresAt: null,
+            },
+          ],
+        },
+      });
+    if (p_action === 'team_save_role') {
+      roles.push({ ...p_payload, code: null, id: 2 });
+      return route.fulfill({ body: 'null', contentType: 'application/json' });
+    }
+    return route.fallback();
+  });
+  await page.goto('/admin/team/members');
+  const team = page.locator('app-platform-team');
+  await expect(team.getByText('Super-Admin')).toBeVisible();
+  await expect(team.getByText('Geschützt')).toBeVisible();
+  await expect(team.getByText('Bearbeiten')).toHaveCount(0);
+  await page.goto('/admin/team/roles');
+  await expect(team.getByRole('heading', { name: 'Super-Admin' })).toBeVisible();
+  await team.getByRole('button', { name: 'Rolle erstellen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rolle erstellen' });
+  const save = dialog.getByRole('button', { name: 'Erstellen', exact: true });
+  await dialog.getByRole('textbox').fill('Redaktion');
+  await expect(save).toBeDisabled();
+  const checkbox = dialog.getByText('Bugs & Ideen verwalten');
+  await checkbox.click();
+  await expect(save).toBeEnabled();
+  await checkbox.click();
+  await expect(save).toBeDisabled();
+  await checkbox.click();
+  await save.click();
+  await expect(team.getByRole('button', { name: /Redaktion/ })).toBeVisible();
+});
+test('zeigt der Moderation nur öffentliche Meldungen und den Chat', async ({ page }) => {
+  await mockCommunity(page);
+  await page.route('**/rest/v1/rpc/is_platform_operator', (route) =>
+    route.fulfill({ json: false }),
+  );
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action } = route.request().postDataJSON();
+    if (p_action === 'overview')
+      return route.fulfill({
+        json: {
+          profile: user,
+          staff: true,
+          paid: true,
+          permissions: ['moderate'],
+          tickets: 0,
+          reports: 0,
+          popular: [],
+        },
+      });
+    if (p_action === 'chat_reports')
+      return route.fulfill({ json: { reports: [], count: 0, hasOlder: false } });
+    return route.fallback();
+  });
+  await page.goto('/team/community/tickets');
+  await expect(
+    page.getByRole('navigation', { name: 'Community und Support' }).getByRole('link'),
+  ).toHaveText(['Meldungen', 'Live-Chat']);
+  await expect(page.locator('app-community-moderation')).toBeVisible();
+  await expect(page.locator('app-community-tickets')).toHaveCount(0);
+});
+
 for (const width of [1440, 834, 390]) {
   const touch = width < 1000;
   const theme = width === 834 ? 'dark' : 'light';
@@ -139,6 +234,7 @@ for (const width of [1440, 834, 390]) {
       );
 
       const log = page.getByRole('log', { name: 'Allgemeiner Chat' });
+      await expect(log.locator('app-community-role-badge')).toHaveText('Support');
       const live = page.locator('app-community-chat app-badge').filter({ hasText: 'Live' });
       const dot = live.locator('[aria-hidden="true"]');
       await expect(dot).toBeVisible();

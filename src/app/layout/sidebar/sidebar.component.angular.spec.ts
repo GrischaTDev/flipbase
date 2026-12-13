@@ -147,6 +147,9 @@ describe('SidebarComponent', () => {
       'Partner & Rabatte',
       'Community & Support',
       'Datenschutz',
+      'Mitglieder',
+      'Rollen',
+      'Protokoll',
       'Vinted-Katalog',
       'Systemprompts',
       'Referenzbibliothek',
@@ -167,6 +170,7 @@ describe('SidebarComponent', () => {
         '/admin/community',
         '/admin/privacy',
       ],
+      ['Team & Rechte', '/admin/team/members', '/admin/team/roles', '/admin/team/log'],
       ['Anwendung', '/admin/vinted-catalog', '/admin/system-prompts', '/tools/brand-labels/admin'],
       ['Server & System', '/admin/system', '/admin/server-storage'],
     ]);

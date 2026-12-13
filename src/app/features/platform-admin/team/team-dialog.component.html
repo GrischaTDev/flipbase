@@ -1,0 +1,114 @@
+<app-modal-shell
+  size="md"
+  [title]="role() ? 'Rolle bearbeiten' : titles[kind()]"
+  (closed)="!busy() && closed.emit()"
+>
+  <form id="team-change" (submit)="$event.preventDefault(); save()">
+    <fieldset [disabled]="busy()" class="grid min-w-0 gap-4 text-sm">
+      @if (kind() === 'invite') {
+        <div class="grid min-w-0 gap-2">
+          <app-custom-search-input
+            placeholder="Anzeigename oder vollständige E-Mail"
+            ariaLabel="Registriertes Konto suchen"
+            [(value)]="query"
+            [disabled]="busy()"
+          />
+          <div class="h-36 overflow-y-auto" aria-live="polite">
+            @for (person of results(); track person.userId) {
+              <app-button
+                variant="list-row"
+                contentAlign="start"
+                density="compact"
+                [fullWidth]="true"
+                [wrapLabel]="true"
+                [ariaPressed]="account() === person.userId"
+                (clicked)="account.set(person.userId)"
+              >
+                <span class="grid min-w-0 text-left [overflow-wrap:anywhere]"
+                  ><strong>{{ person.name || person.email }}</strong>
+                  @if (person.name) {
+                    <span class="text-xs text-fb-text-secondary">{{ person.email }}</span>
+                  }
+                </span>
+              </app-button>
+            } @empty {
+              <p class="p-3 text-center text-xs text-fb-text-muted">
+                {{
+                  searching()
+                    ? 'Suche …'
+                    : query().trim().length >= 3
+                      ? 'Kein verfügbares Konto gefunden'
+                      : 'Mindestens 3 Zeichen'
+                }}
+              </p>
+            }
+          </div>
+        </div>
+      }
+      @if (member(); as person) {
+        <div class="[overflow-wrap:anywhere]">
+          <strong>{{ person.name || person.email }}</strong>
+          @if (person.name) {
+            <div>{{ person.email }}</div>
+          }
+          @if (person.expiresAt) {
+            <div>Gültig bis {{ person.expiresAt | date: 'dd.MM.yyyy · HH:mm' }}</div>
+          }
+        </div>
+      }
+      @if (kind() === 'invite' || kind() === 'member') {
+        <app-custom-select
+          label="Rolle"
+          ariaLabel="Rolle"
+          [options]="roleOptions()"
+          [(value)]="roleId"
+          [disabled]="busy()"
+        />
+      }
+      @if (kind() === 'role') {
+        <app-text-field
+          label="Rollenname"
+          [formControl]="name"
+          [maxLength]="40"
+          [required]="true"
+        />
+        <fieldset class="grid gap-3">
+          <legend class="mb-3 font-semibold">Berechtigungen</legend>
+          @for (key of permissions; track key) {
+            <app-custom-checkbox
+              [label]="labels[key]"
+              [checked]="checked().includes(key)"
+              [disabled]="busy()"
+              (checkedChange)="toggle(key, $event)"
+            />
+          }
+        </fieldset>
+      }
+    </fieldset>
+  </form>
+  <div modal-footer class="flex w-full flex-wrap justify-end gap-2">
+    @if (kind() === 'member') {
+      <app-button
+        class="mr-auto"
+        variant="destructive"
+        [disabled]="busy()"
+        (clicked)="removing.set(true)"
+        >Entfernen</app-button
+      >
+    }
+    <app-button [disabled]="busy()" (clicked)="removing() ? removing.set(false) : closed.emit()"
+      >Abbrechen</app-button
+    >
+    <div class="w-36">
+      <app-button
+        type="submit"
+        formId="team-change"
+        [fullWidth]="true"
+        [variant]="kind() === 'remove' || kind() === 'cancel' ? 'destructive' : 'primary'"
+        [disabled]="busy() || !valid()"
+        [loading]="busy()"
+        >{{ role() ? 'Speichern' : actions[kind()] }}</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

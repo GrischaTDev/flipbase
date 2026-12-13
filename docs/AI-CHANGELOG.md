@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Teamverwaltung und Rollen im Community-Chat
+
+Unter „Team & Rechte“ können Plattform-Admins bestätigte Konten per Glocke einladen, Zuständigkeiten verwalten und Änderungen nachvollziehen. Nur der geschützte Super-Admin darf weitere Admins ernennen, abberufen und eigene Fachrollen definieren. Bei uneindeutiger Ausgangslage sind Änderungen gesperrt.
+
+Der Teameingang und die Datenbank trennen öffentliche Moderation, gemeldete Direktnachrichten, Supporttickets und Feedback. Bei Rechteentzug werden Zuständigkeiten und Hinweise bereinigt. Chat-Abzeichen stammen aus den aktuellen Berechtigungen. Die Datenschutzhinweise beschreiben die Verarbeitung und Fristen. Die Datenbanktests decken Kontoschutz, Rollengrenzen und Bereinigung ab. Browserfälle prüfen unter anderem das Rollenformular und den eingeschränkten Teameingang.
+
+## 2026-12-13 - Juna - Entwurf für Teamrechte und Rollen im Chat
+
+Die Prüfung der Administration zeigt, dass Betreiberrechte heute auch Moderation, Ticketzuweisung und Benachrichtigungen steuern. Der Entwurf trennt den geschützten Haupt-Admin, weitere Admins, Support und Moderation von Kundenkonten und Arbeitsbereichsrollen. Für neue interne Rollen stehen einzelne Aufgaben zur Auswahl. Im Chat erscheinen ausschließlich festgelegte öffentliche Bezeichnungen.
+
+Im lokalen Entwurf wurden die Badge-Varianten und der Ablauf von der Einladung bis zum Entzug des Teamzugriffs mit Beispielkonten geprüft. Die Anwendung, Zugriffsrechte und Konten blieben unverändert.
+
 ## 2026-12-13 - Juna - Community-Beitritt, aktive Chats und Sprechblasen
 
 Beim Beitritt genügt der Anzeigename. Flipbase erzeugt das Kürzel für Erwähnungen automatisch und ergänzt bei bereits vergebenen Kürzeln eine zufällige Endung. Bestehende Profile behalten ihr Kürzel. Die Suche nach Personen über @ berücksichtigt auch Namen mit Umlauten und anderen Schriften. Die Datenschutzerklärung beschreibt die automatische Vergabe.

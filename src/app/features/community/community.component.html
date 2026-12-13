@@ -1,4 +1,7 @@
-<app-page-header title="Community & Support" [backLink]="accountOnly ? '/beta-ended' : null">
+<app-page-header
+  title="Community & Support"
+  [backLink]="accountOnly ? (admin ? '/team' : '/beta-ended') : null"
+>
   @if (!admin && (area() === 'tickets' || area() === 'feedback')) {
     <app-button
       header-inline-actions

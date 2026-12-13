@@ -76,7 +76,9 @@ export class CommunityComponent {
   protected readonly admin = this.route.snapshot.data['admin'] === true;
   protected readonly accountOnly = this.route.snapshot.data['accountOnly'] === true;
   private readonly base = this.admin
-    ? '/admin/community'
+    ? this.accountOnly
+      ? '/team/community'
+      : '/admin/community'
     : this.accountOnly
       ? '/support'
       : '/community';
@@ -86,7 +88,11 @@ export class CommunityComponent {
   protected readonly compact = signal(this.narrow?.matches ?? false);
   protected readonly state = signal<CommunityOverview | null>(null);
   protected readonly failed = signal(false);
-  protected readonly target = computed(() => this.query().get('target') ?? '');
+  protected readonly target = computed(() =>
+    this.admin && this.params().get('area') !== this.area()
+      ? ''
+      : (this.query().get('target') ?? ''),
+  );
   protected readonly direct = computed(() => this.query().get('direct') === '1');
   protected readonly tabs = computed<readonly RouteTab[]>(() => {
     const chat = {
@@ -115,7 +121,19 @@ export class CommunityComponent {
       icon: LucideFlag,
       count: this.state()?.reports || undefined,
     };
-    const tabs = this.admin ? [tickets, reports, feedback, chat] : [chat, feedback, tickets];
+    const permissions = this.state()?.permissions;
+    const tabs = this.admin
+      ? [
+          ...(!permissions || permissions.includes('tickets') ? [tickets] : []),
+          ...(!permissions ||
+          permissions.includes('moderate') ||
+          permissions.includes('private_reports')
+            ? [reports]
+            : []),
+          ...(!permissions || permissions.includes('feedback') ? [feedback] : []),
+          ...(!permissions || permissions.includes('moderate') ? [chat] : []),
+        ]
+      : [chat, feedback, tickets];
     if (!this.compact()) return tabs;
     return tabs.map((tab) => ({ ...tab, icon: undefined }));
   });
@@ -123,7 +141,7 @@ export class CommunityComponent {
     const id = this.params().get('area');
     return (
       this.tabs().find((tab) => tab.id === id)?.id ??
-      (this.admin || !this.state()?.paid ? 'tickets' : 'chat')
+      (this.admin ? this.tabs()[0]?.id : !this.state()?.paid ? 'tickets' : 'chat')
     );
   });
   protected readonly create = linkedSignal({ source: this.area, computation: () => 0 });
@@ -174,17 +192,34 @@ export class CommunityComponent {
       const next = await this.api.request<CommunityOverview>('overview', { admin: this.admin });
       if (this.destroy.destroyed || seq !== this.sequence) return;
       if (this.admin && !next.staff) {
-        void this.router.navigateByUrl('/community');
+        this.state.set(null);
+        void this.router.navigateByUrl('/team');
+        return;
+      }
+      if (
+        this.admin &&
+        this.state() &&
+        this.state()?.permissions?.join() !== next.permissions?.join()
+      ) {
+        this.state.set(null);
+        void this.router.navigateByUrl('/team');
         return;
       }
       this.api.profile.set(next.profile);
       this.state.set(next);
       this.failed.set(false);
     } catch {
-      if (seq === this.sequence && !this.destroy.destroyed) this.failed.set(true);
+      if (seq === this.sequence && !this.destroy.destroyed) {
+        if (this.admin) this.state.set(null);
+        this.failed.set(true);
+      }
     }
   }
   protected go(area: string, target?: number) {
+    if (this.admin && !this.tabs().some((tab) => tab.id === area)) {
+      void this.router.navigate(['/support', area], { queryParams: { target } });
+      return;
+    }
     void this.router.navigate([this.base, area], { queryParams: { target } });
   }
   protected start() {

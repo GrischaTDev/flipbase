@@ -16,13 +16,14 @@ import {
   LucideReply,
   LucideShieldCheck,
 } from '@lucide/angular';
+import { CommunityRoleBadgeComponent } from './community-role-badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import type { ChatMenu, MessageAction } from './community-chat.models';
 
 @Component({
   selector: 'app-chat-actions',
   templateUrl: './chat-actions.component.html',
-  imports: [ButtonComponent],
+  imports: [CommunityRoleBadgeComponent, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class:
