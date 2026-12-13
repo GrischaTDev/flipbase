@@ -32,22 +32,30 @@ export interface PilotOperation {
 
 export const priceCents = 999;
 
-export function checkoutLegalText(
+export function checkoutSettings(
   appUrl: string,
-  terms: string,
+  mode: 'subscription' | 'payment',
+  summary: string,
   termsLink = '[AGB](https://flipbase.de/agb/)',
 ) {
+  // Die Belehrung mit Musterformular ist bereits vor der Weiterleitung verlinkt.
+  const actions = [`[Vertrag widerrufen](${appUrl}/widerrufen)`];
+  if (mode === 'subscription') actions.push(`[Verträge hier kündigen](${appUrl}/kuendigen)`);
   return {
-    submit: {
-      message:
-        terms +
-        '\n\n' +
-        termsLink +
-        ' · [Widerrufsbelehrung und Musterformular](https://flipbase.de/widerrufsbelehrung/) · [Datenschutz](https://flipbase.de/datenschutz/) · [Impressum](https://flipbase.de/impressum/)\n\n' +
-        `[Vertrag widerrufen](${appUrl}/widerrufen) · [Verträge hier kündigen](${appUrl}/kuendigen)`,
+    mode,
+    locale: 'de' as const,
+    custom_text: {
+      submit: {
+        message: [
+          summary,
+          termsLink + ' · [Datenschutz & Impressum](https://flipbase.de/datenschutz/)',
+          actions.join(' · '),
+        ].join('\n\n'),
+      },
     },
   };
 }
+
 export function checkoutEnabled(workspaceId: string, setting: string | undefined) {
   const values = (setting ?? '').split(',').map((value) => value.trim());
   return values.includes('*') || values.includes(workspaceId);
@@ -124,15 +132,16 @@ export async function checkout(
       sessions.data.find((session) => session.metadata?.attempt === row.checkout_attempt) ?? null;
   }
   const terms =
-    'Flipbase Cloud Beta · 1 Cloud-Konto mit eigener Proxy-IP für 9,99 € pro Monat. Start nach Zahlung. Unbefristet, jederzeit zum Ende des laufenden Abrechnungsmonats kündbar.';
-  const legalText = checkoutLegalText(appUrl, terms);
+    'Flipbase Cloud Beta · 9,99 € pro Monat für 1 Cloud-Konto mit eigener Proxy-IP. Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.';
+  const settings = checkoutSettings(appUrl, 'subscription', terms);
   if (
     existing?.status === 'open' &&
     existing.url &&
     existing.metadata?.legal_version === legalVersion &&
     existing.metadata?.attempt === row.checkout_attempt &&
     existing.metadata?.workspace_id === row.workspace_id &&
-    existing.custom_text?.submit?.message === legalText.submit.message &&
+    existing.locale === settings.locale &&
+    existing.custom_text?.submit?.message === settings.custom_text.submit.message &&
     (await canResumeCheckout(record, row.checkout_attempt, terms))
   )
     return existing.url;
@@ -180,10 +189,9 @@ export async function checkout(
   const session = await stripe.checkout.sessions.create(
     {
       customer,
-      mode: 'subscription',
+      ...settings,
       line_items: [{ price: priceId, quantity: 1 }],
       // Ohne feste Liste zeigt Stripe alle im Dashboard aktiven, abofähigen Zahlungsarten.
-      custom_text: legalText,
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',

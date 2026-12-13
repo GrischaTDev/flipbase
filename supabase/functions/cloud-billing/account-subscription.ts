@@ -3,11 +3,12 @@ import { handleCloudAddonEvent, syncMembershipAddons } from './account-cloud-add
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { subscriptionCheckoutNotice as notice } from './subscription-checkout-notice.ts';
-import { checkoutLegalText } from './stripe-subscription.ts';
+import { checkoutSettings } from './stripe-subscription.ts';
 import {
   legalVersion,
   canResumeCheckout,
   confirmContract,
+  euros,
   monthlyTerms,
   type RecordContract,
 } from './contract-confirmation.ts';
@@ -160,6 +161,21 @@ export async function accountPortalSession(
   return session.url;
 }
 
+// Stripe zeigt die Einzelpositionen. Der Vertragsnachweis behält die vollständige Aufschlüsselung.
+export function subscriptionCheckoutSummary(plan: AccountPlanKey, addons: number) {
+  const { includedSeats, credits, cents } = accountPlans[plan];
+  const seats = includedSeats + addons;
+  const name = plan[0].toUpperCase() + plan.slice(1);
+  const accounts =
+    seats === 1
+      ? '1 Cloud-Konto mit eigener Proxy-IP'
+      : `${seats} Cloud-Konten mit je eigener Proxy-IP`;
+  return [
+    `Flipbase ${name} · regulär ${euros(cents + seatPrice * addons)} pro Monat für ${accounts} und ${credits} KI-Credits (ohne Übertrag).`,
+    'Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.',
+  ].join(' ');
+}
+
 export async function accountCheckout(
   stripe: Stripe,
   db: SupabaseClient,
@@ -217,9 +233,10 @@ export async function accountCheckout(
   const terms =
     monthlyTerms(planKey, addonSeats, accountPlans[planKey].cents + seatPrice * addonSeats) +
     ' Start nach Zahlung.';
-  const legalText = checkoutLegalText(
+  const settings = checkoutSettings(
     appUrl,
-    terms,
+    'subscription',
+    subscriptionCheckoutSummary(planKey, addonSeats),
     notice.terms + ' [' + notice.termsLabel + '](' + notice.termsUrl + ').',
   );
   if (
@@ -227,7 +244,8 @@ export async function accountCheckout(
     row.seats === seats &&
     (row.plan_key ?? 'beta') === planKey &&
     existing.url &&
-    existing.custom_text?.submit?.message === legalText.submit.message &&
+    existing.locale === settings.locale &&
+    existing.custom_text?.submit?.message === settings.custom_text.submit.message &&
     (existing.metadata?.promotion ?? '') === (promotion ?? '') &&
     existing.metadata?.legal_version === legalVersion &&
     existing.metadata?.plan_key === planKey &&
@@ -265,7 +283,7 @@ export async function accountCheckout(
   const session = await stripe.checkout.sessions.create(
     {
       customer: row.customer_id!,
-      mode: 'subscription',
+      ...settings,
       ...(promotion
         ? { discounts: [{ promotion_code: promotion }] }
         : addonSeats === 0
@@ -276,7 +294,6 @@ export async function accountCheckout(
         ...(proxy ? [{ price: proxy.id, quantity: addonSeats }] : []),
       ],
       // Ohne feste Liste zeigt Stripe alle im Dashboard aktiven, abofähigen Zahlungsarten.
-      custom_text: legalText,
       automatic_tax: { enabled: true },
       customer_update: { address: 'auto' },
       billing_address_collection: 'required',

@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Deutsche Stripe-Kasse mit kürzerer Zusammenfassung
+
+Nach der Zusammenführung mit der Partnerverwaltung kennzeichnet die Kasse den angegebenen Tarifpreis als regulären Monatspreis. Stripe berechnet den fälligen Betrag mit dem eingelösten Rabatt. Beim Wiedereinstieg prüft Flipbase weiterhin auch den Rabattcode.
+
+Neue Stripe-Kassen für Abos, Pilotzugänge und Credit-Pakete geben Deutsch vor. Beim erneuten Einstieg prüft Flipbase auch die Sprache der offenen Abo-Kasse. Der Tariftext nennt den Monatspreis einmal und zählt Zusatzkonten mit. Die Vertragsbestätigung enthält weiterhin die Preisaufteilung.
+
+Die Abo-Kasse verlinkt AGB, Datenschutz mit Impressum und die beiden öffentlichen Vertragsformulare. Bei Einmalzahlungen entfällt der Kündigungslink. Die Belehrung mit Musterformular bleibt vor der Weiterleitung erreichbar. Die Datenschutzseite verlinkt das Impressum direkt neben dem Stand des Dokuments.
+
+## 2026-12-13 - Juna - Live-Prüfung der Stripe-Kasse für Standard
+
+Standard ohne Zusatzkonten bis zur letzten Schaltfläche geprüft. Stripe zeigte 19,99 € heute und monatlich. Die Flipbase-Hinweise und sechs Rechtslinks waren deutsch, die Stripe-Oberfläche und die Schaltfläche „Subscribe with obligation to pay“ englisch. Die Sitzung gibt keine Sprache vor. Karte, PayPal und Klarna im Formular geprüft. Keine Zahlungsdaten eingegeben, keine Bestellung abgeschickt und keine Einstellungen geändert.
+
 ## 2026-12-13 - Juna - Auslieferung der Partnerverwaltung in PR #877
 
 Die GitHub-Prüfung hat drei fehlende Zahlungsdateien im Docker-Kontext erkannt. Die Freigabeliste enthält jetzt auch die Rabattprüfung, die Partnerverwaltung und die Erfassung der Tarifzahlungen. Der betroffene Test für das vollständige Auslieferungspaket hat den Fehler lokal reproduziert und besteht nach der Korrektur.

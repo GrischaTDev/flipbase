@@ -1064,6 +1064,11 @@ test('legal documents restore the landing theme and keep contract actions access
     assert.equal(document.querySelector('meta[name="theme-color"]').content, '#f4f5f7');
     if (dir === 'datenschutz') {
       assert.ok(document.querySelector('main .privacy-actions a[href="/#analyse-einstellungen"]'));
+      assert.equal(
+        document.querySelector('main .privacy-actions a[href="/impressum/"]')?.textContent,
+        'Impressum',
+      );
+      assert.ok(document.querySelector('main address a[href^="mailto:"]'));
     }
     const content = document.querySelector('main').textContent.replace(/\s+/gu, ' ');
     assert.match(content, /kontakt@flipbase\.de/u);

@@ -1,7 +1,7 @@
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { personalMonthlyCredits } from '../_shared/listing-ai-credits.ts';
-import { checkoutLegalText } from './stripe-subscription.ts';
+import { checkoutSettings } from './stripe-subscription.ts';
 import {
   euros,
   legalVersion,
@@ -114,11 +114,7 @@ export async function creditCheckout(
   )
     throw new Error('Credit-Preis stimmt nicht');
 
-  const terms =
-    pack.credits +
-    ' KI-Credits für Flipbase. Einmalzahlung ' +
-    euros(pack.cents) +
-    '. Kein Abonnement. Gekaufte Credits bleiben über den Abrechnungszeitraum hinaus erhalten.';
+  const terms = `${pack.credits} KI-Credits · Einmalzahlung ${euros(pack.cents)}. Kein Abo. Die Credits bleiben über den Abrechnungsmonat hinaus gültig.`;
   await record(`credit:${account}:${attempt}:${pack.credits}`, terms);
   const metadata = {
     legal_version: legalVersion,
@@ -131,8 +127,7 @@ export async function creditCheckout(
   const target = appUrl + '/plans/credits';
   const session = await stripe.checkout.sessions.create(
     {
-      mode: 'payment',
-      custom_text: checkoutLegalText(appUrl, terms),
+      ...checkoutSettings(appUrl, 'payment', terms),
       line_items: [{ price: price.id, quantity: 1 }],
       ...(customer.data?.customer_id
         ? { customer: customer.data.customer_id, customer_update: { address: 'auto' } }

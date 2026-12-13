@@ -2180,6 +2180,10 @@ test('Rechtliches öffnet Dokumente und Vertragsaktionen in der App @pwa-layout'
   );
   const cookieLinks = documents.getByRole('link', { name: 'Cookie-Einstellungen' });
   await expect(cookieLinks).toHaveCount(2);
+  await documents.getByRole('link', { name: 'Impressum', exact: true }).click();
+  await expect(imprint).toHaveAttribute('aria-expanded', 'true');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/legal\?document=datenschutz$/u);
   await expect(cookieLinks.first()).toHaveAttribute(
     'href',
     'https://flipbase.de/#analyse-einstellungen',

@@ -4,6 +4,7 @@ import {
   accountPortalSession,
   accountSalesEnabled,
   reconcileAccount,
+  subscriptionCheckoutSummary,
   type AccountBooking,
 } from './account-subscription.ts';
 import {
@@ -309,6 +310,24 @@ Deno.test(
 );
 
 Deno.test(
+  'Tariftext nennt einmal den gesamten Monatspreis und zählt zusätzliche Konten mit',
+  () => {
+    equal(
+      subscriptionCheckoutSummary('standard', 0),
+      'Flipbase Standard · regulär 19,99 € pro Monat für 1 Cloud-Konto mit eigener Proxy-IP und 500 KI-Credits (ohne Übertrag). Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.',
+    );
+    const pro = subscriptionCheckoutSummary('pro', 2);
+    equal(
+      pro.includes(
+        '55,97 € pro Monat für 5 Cloud-Konten mit je eigener Proxy-IP und 1500 KI-Credits',
+      ),
+      true,
+    );
+    equal(pro.match(/€/g)?.length, 1);
+  },
+);
+
+Deno.test(
   'Stripe-Checkout ersetzt alte Sitzungen und enthält Gesamtpreis und Rechtstexte',
   async () => {
     const setting = 'STRIPE_CLOUD_PORTAL_CONFIGURATION';
@@ -327,6 +346,7 @@ Deno.test(
       };
       const session = {
         id: 'cs_test',
+        locale: 'de',
         status: 'open',
         url: 'https://checkout.stripe.com/c/test',
         metadata: {
@@ -402,6 +422,7 @@ Deno.test(
             ) => {
               created++;
               equal(params.mode, 'subscription');
+              equal(params.locale, 'de');
               equal(params.client_reference_id, row.account_id);
               equal(params.subscription_data?.metadata?.flipbase_account, row.account_id);
               equal(params.line_items?.length, 1);
@@ -417,14 +438,20 @@ Deno.test(
               const notice = submit ? submit.message : '';
               for (const url of [
                 'https://flipbase.de/agb/',
-                'https://flipbase.de/widerrufsbelehrung/',
                 'https://flipbase.de/datenschutz/',
-                'https://flipbase.de/impressum/',
                 'https://app.example.test/widerrufen',
                 'https://app.example.test/kuendigen',
               ]) {
                 equal(notice.includes(`(${url})`), true);
               }
+              equal(notice.match(/\]\(/g)?.length, 4);
+              equal(
+                notice.includes('Mit deiner Bestellung akzeptierst du die [AGB von Flipbase]'),
+                true,
+              );
+              equal(notice.includes('[Datenschutz & Impressum]'), true);
+              equal(notice.includes('[Vertrag widerrufen]'), true);
+              equal(notice.includes('[Verträge hier kündigen]'), true);
               session.custom_text = params.custom_text;
               equal(notice.includes('29,97 € pro Monat'), true);
               equal(options.idempotencyKey, 'flipbase-account-checkout-' + row.checkout_attempt);
@@ -464,6 +491,13 @@ Deno.test(
       equal(await start(true), session.url + '-changed');
       equal(created, 2);
       equal(expired, 2);
+      equal(verified, 2);
+      // Auch mit identischem Text darf eine automatisch lokalisierte Sitzung nicht zurückkehren.
+      session.locale = 'auto';
+      session.metadata.attempt = row.checkout_attempt;
+      await start();
+      equal(created, 3);
+      equal(expired, 3);
       equal(verified, 2);
     } finally {
       if (previous === undefined) Deno.env.delete(setting);

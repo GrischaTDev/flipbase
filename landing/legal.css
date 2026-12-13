@@ -129,11 +129,11 @@ main a {
   text-underline-offset: 0.2em;
 }
 main a:hover,
-.cookie-link {
+.privacy-actions a {
   text-decoration-color: var(--brand);
   text-decoration-thickness: 2px;
 }
-.cookie-link {
+.privacy-actions a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -183,7 +183,7 @@ main a:hover,
   header,
   footer,
   .primary-link,
-  .cookie-link,
+  .privacy-actions a,
   [download] {
     display: none;
   }
