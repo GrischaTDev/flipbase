@@ -40,6 +40,7 @@
           >
             <app-attribute-picker
               [label]="field.label"
+              [requiredIndicator]="field.required"
               [options]="labelsFor(field.name)"
               [swatches]="field.name === 'color' ? colorSwatches() : {}"
               [multiple]="true"
@@ -56,7 +57,7 @@
         } @else {
           <fieldset class="space-y-2">
             <legend class="text-[13px] font-semibold text-fb-text-primary">
-              {{ field.label }} (höchstens {{ field.maximum }})
+              {{ field.label }}{{ field.required ? ' *' : '' }} (höchstens {{ field.maximum }})
             </legend>
             <div class="grid gap-3 sm:grid-cols-2">
               @for (choice of choices(field.name); track choice.id) {

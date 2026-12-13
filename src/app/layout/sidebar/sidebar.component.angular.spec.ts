@@ -143,6 +143,8 @@ describe('SidebarComponent', () => {
 
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Übersicht',
+      'Systemzustand',
+      'Server-Speicher',
       'Kundenverwaltung',
       'Partner & Rabatte',
       'Community & Support',
@@ -153,8 +155,6 @@ describe('SidebarComponent', () => {
       'Vinted-Katalog',
       'Systemprompts',
       'Referenzbibliothek',
-      'Systemzustand',
-      'Server-Speicher',
     ]);
     const groups = element.querySelectorAll('[data-admin-navigation] [role="group"]');
     expect(
@@ -163,6 +163,7 @@ describe('SidebarComponent', () => {
         ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
       ]),
     ).toEqual([
+      ['Server & System', '/admin/system', '/admin/server-storage'],
       [
         'Kunden & Vertrieb',
         '/admin/users',
@@ -172,7 +173,6 @@ describe('SidebarComponent', () => {
       ],
       ['Team & Rechte', '/admin/team/members', '/admin/team/roles', '/admin/team/log'],
       ['Anwendung', '/admin/vinted-catalog', '/admin/system-prompts', '/tools/brand-labels/admin'],
-      ['Server & System', '/admin/system', '/admin/server-storage'],
     ]);
     expect(links[0].getAttribute('href')).toBe('/admin/overview');
     expect(element.querySelector('a[href="/dashboard"]')?.textContent).toContain(
@@ -194,38 +194,17 @@ describe('SidebarComponent', () => {
   // fest auf einem Punkt stuende.
   it('zeichnet nur den aktiven Admin-Punkt als aktuelle Seite aus', async () => {
     const current = (element: HTMLElement) =>
-      Array.from(element.querySelectorAll('[data-admin-navigation] a')).map((link) =>
-        link.getAttribute('aria-current'),
+      Array.from(
+        element.querySelectorAll('[data-admin-navigation] a[aria-current="page"]'),
+        (link) => link.getAttribute('href'),
       );
     const partners = await renderAt('/admin/partners');
-    expect(current(partners.element)).toEqual([
-      null,
-      null,
-      'page',
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(current(partners.element)).toEqual(['/admin/partners']);
     expect(partners.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
     TestBed.resetTestingModule();
     const userDetails = await renderAt('/admin/users/example');
-    expect(current(userDetails.element)).toEqual([
-      null,
-      'page',
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(current(userDetails.element)).toEqual(['/admin/users']);
     expect(userDetails.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     TestBed.resetTestingModule();
     const support = await renderAt('/admin/community/reports');
@@ -279,6 +258,7 @@ describe('SidebarComponent', () => {
     );
     expect(children.map((link) => link.textContent?.trim())).toEqual([
       'Übersicht',
+      'Alle Meldungen',
       'Vinted-Abrufe',
       'Vinted-Aktionen',
       'Kleinanzeigen',
@@ -286,9 +266,9 @@ describe('SidebarComponent', () => {
       'Feed-Bot',
       'App',
     ]);
-    expect(children.map((link) => link.getAttribute('href'))[4]).toBe('/admin/system/push');
+    expect(children.map((link) => link.getAttribute('href'))[5]).toBe('/admin/system/push');
     expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-    expect(children[4].getAttribute('aria-current')).toBe('page');
+    expect(children[5].getAttribute('aria-current')).toBe('page');
     expect(
       element
         .querySelector('[data-admin-navigation] a[href="/admin/system"]')

@@ -359,6 +359,12 @@ begin
     select s.*, c.display_name,c.status from sources s
     join public.marketplace_connections c on (c.workspace_id,c.id)=(s.workspace_id,s.connection_id) and c.marketplace='vinted'
     order by s.observed_at desc,s.id desc limit 50
+  ), chats as materialized (
+    -- Die Leserechte nur einmal je Gespräch prüfen, nicht erneut für jede Meldung.
+    select id, connection_id, body->>'partnerId' as partner_id, body->>'itemId' as item_id
+    from public.marketplace_account_entries
+    where workspace_id=p_workspace_id and kind='conversation'
+      and connection_id in (select connection_id from latest where native_id is not null)
   )
   select coalesce(jsonb_agg(jsonb_build_object('id',n.id,'connectionId',n.connection_id,'accountName',n.display_name,'observedAt',n.observed_at,'read',n.read,
     'listings',case when f.id is not null then jsonb_build_array(jsonb_build_object('entryId',f.entry_id,'title',f.title,'previousFavorites',0,'favorites',1))
@@ -368,9 +374,8 @@ begin
       select 1 from public.marketplace_account_entries p where (p.workspace_id,p.connection_id,p.id)=(n.workspace_id,n.connection_id,f.entry_id)
         and p.kind='publication' and p.external_id=f.item_id
     ) then jsonb_build_object('itemId',f.item_id,'actorId',f.actor_id,'conversationId',(
-      select case when count(*)=1 then min(chat.id::text) end from public.marketplace_account_entries chat
-      where (chat.workspace_id,chat.connection_id)=(n.workspace_id,n.connection_id) and chat.kind='conversation'
-        and chat.body->>'partnerId'=f.actor_id and chat.body->>'itemId'=f.item_id
+      select case when count(*)=1 then min(chat.id::text) end from chats chat
+      where chat.connection_id=n.connection_id and chat.partner_id=f.actor_id and chat.item_id=f.item_id
     )) end) order by n.observed_at desc,n.id desc),'[]'::jsonb), (select count(*) from sources where not read)
     into v_items,v_unread from latest n left join public.marketplace_native_favorite_notifications f on (f.workspace_id,f.connection_id,f.id)=(n.workspace_id,n.connection_id,n.native_id);
   return jsonb_build_object('workspaceId',p_workspace_id,'items',v_items,'unreadCount',v_unread);

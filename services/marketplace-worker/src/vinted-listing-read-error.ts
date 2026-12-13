@@ -38,6 +38,25 @@ export const vintedListingReadSteps = [
   'fields',
   'metadata',
   'form_verify',
+  'required_color',
+  'required_material',
+  ...(
+    [
+      'title',
+      'description',
+      'price',
+      'currency',
+      'category',
+      'brand',
+      'package',
+      'photos',
+      'attributes',
+      'ai_photo',
+      'bump',
+      'controls',
+      ...ordinaryChoiceFields,
+    ] as const
+  ).map((field) => `verify_${field}` as const),
   'publish_button',
   'relisting_delete',
   'brand',
@@ -107,9 +126,21 @@ export class VintedListingNotSavedError extends Error {
 export class VintedListingReadError extends Error {
   readonly step: VintedListingReadStep;
   constructor(step: VintedListingReadStep) {
-    super('Das Vinted-Inserat konnte nicht gelesen werden.');
+    super(
+      step.startsWith('verify_') || step.startsWith('required_') || step === 'form_verify'
+        ? 'Die Vinted-Inseratangaben konnten nicht übernommen werden.'
+        : 'Das Vinted-Inserat konnte nicht gelesen werden.',
+    );
     this.step = step;
   }
+}
+
+export function listingFieldError(field: string, code?: string): VintedListingReadError {
+  const phase =
+    code === 'missing' && (field === 'color' || field === 'material') ? 'required' : 'verify';
+  return new VintedListingReadError(
+    vintedListingReadSteps.find((step) => step === `${phase}_${field}`) ?? 'form_verify',
+  );
 }
 
 /** Überträgt ausschließlich eine vorhandene Feld-/Phasenkombination. */

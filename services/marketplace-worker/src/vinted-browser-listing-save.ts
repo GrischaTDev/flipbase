@@ -53,6 +53,34 @@ export function parseVintedListingSaveDiagnostic(
   return value as unknown as VintedListingSaveDiagnostic;
 }
 
+// Wird im Browser ausgeführt. Nur feste Feldnamen zurückgeben, niemals Texte oder echte DOM-Kennungen.
+export function invalidListingFields(elements: Element[]) {
+  const selectors: Record<string, string> = {
+    title: '[name="title"]',
+    description: '[name="description"]',
+    price: '[name="price"]',
+    category: '#category,[data-testid="catalog-select-dropdown-input"]',
+    brand: '#brand,[data-testid="brand-select-dropdown-input"]',
+    size: '#size,[data-testid="category-size-single-grid-input"],[data-testid="category-size-single-grid_chips-input"]',
+    condition: '#condition,[data-testid="category-condition-single-list-input"]',
+    color: '#color,[data-testid="color-select-dropdown-input"]',
+    material: '#material,[data-testid="category-material-multi-list-input"]',
+    accessory_department:
+      '#accessory_department,[data-testid="category-accessory_department-single-list-input"]',
+    package: '[id^="package_type_selector_"]',
+    photos: '[name="photos"]',
+    ai_photo: '#ai_photo',
+    bump: '#bump',
+    height: '#height,#measurement_length',
+    shoulder_width: '#shoulder_width,#measurement_width',
+    isbn: '#isbn',
+  };
+  const names = Object.keys(selectors).filter((name) =>
+    elements.some((element) => element.matches(selectors[name]!)),
+  );
+  return { count: Math.min(100, elements.length), field: names[0] };
+}
+
 /** Erkennt ausschließlich das eigene Profil oder eine Artikeladresse nach dem Speichern. */
 export function vintedListingSaveDestination(url: URL, accountId: string): string | null {
   if (url.origin !== origin || url.hash) return null;

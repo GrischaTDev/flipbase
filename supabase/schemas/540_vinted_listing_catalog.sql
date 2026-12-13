@@ -500,6 +500,18 @@ begin
     end if;
   end loop;
 
+  -- Ohne ausdrückliche Pflicht sind leere Mehrfachauswahlen zulässig.
+  for v_field in
+    select field.code, field.label from public.vinted_listing_category_fields f
+    join (values ('color','Farbe'),('material','Material')) field(code,label) on f.field_code=field.code
+    where f.category_id=v_category.id and f.required is true
+  loop
+    if nullif(btrim(v_content->(v_field.code||'Labels')->>0),'') is null
+      and nullif(v_content->(v_field.code||'Ids')->>0,'') is null then
+      raise exception 'Ergänze im Entwurf „%“ für diese Vinted-Kategorie.', v_field.label using errcode = 'PV001';
+    end if;
+  end loop;
+
   -- Marken werden bei Vinted gesucht; der lokale Katalog enthält keine vollständige Markenliste.
   if nullif(btrim(v_content->>'brandLabel'), '') is null and (
     v_content->>'brandId' is not null or exists(select 1 from public.vinted_listing_category_fields

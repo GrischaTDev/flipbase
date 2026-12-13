@@ -41,6 +41,8 @@ export interface VintedListingChoice {
 }
 
 export interface VintedListingChoiceSnapshot {
+  /** Nur bei ausdrücklich bestätigter Pflicht für eine Mehrfachauswahl. */
+  readonly required?: true;
   readonly field: VintedListingChoiceField;
   readonly choices: readonly VintedListingChoice[];
   readonly sizeGroupId: number | null;

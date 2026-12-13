@@ -1,3 +1,4 @@
+import { listingVerificationLabel } from '../../../core/config/listing-field-labels';
 import { actionPreviewImageUrl, actionPreviewStoragePath } from './action-preview-image';
 import { listingIdentifier } from './vinted-listing-draft';
 import type { VintedListingLatePolicy } from './vinted-listing-schedule';
@@ -312,6 +313,8 @@ const listingFailureLabels: Record<string, string> = {
 export function vintedListingFailureLabel(job: VintedListingJob): string | undefined {
   if ((job.state !== 'failed' && job.state !== 'outcome_unknown') || !job.stage) return undefined;
   const stage = job.stage;
+  const verification = listingVerificationLabel(stage);
+  if (verification) return verification;
   if (Object.hasOwn(listingFailureLabels, stage)) return listingFailureLabels[stage];
   if (/^category(?:_|$)/.test(stage)) return 'Vinted-Kategorieprüfung fehlgeschlagen';
   if (/^brand(?:_|$)/.test(stage)) return 'Vinted-Markenprüfung fehlgeschlagen';

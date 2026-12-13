@@ -125,9 +125,21 @@ export class VintedFeedSourcesCardComponent {
 
   fieldError(control: 'maxCategorySources' | 'categoryPollIntervalSeconds'): string | null {
     const field = this.settingsForm.controls[control];
-    if (!field.invalid || !(this.saveAttempted() || field.touched)) return null;
+    if (!field.invalid || !(this.saveAttempted() || field.touched || field.dirty)) return null;
     const { min, max } = this.limits[control];
     return `Bitte gib eine ganze Zahl von ${min} bis ${max} ein.`;
+  }
+
+  canSave(): boolean {
+    const current = this.capacity();
+    const settings = this.settingsForm.getRawValue();
+    return (
+      !!current &&
+      !this.saving() &&
+      this.settingsForm.valid &&
+      (settings.maxCategorySources !== current.maxCategorySources ||
+        settings.categoryPollIntervalSeconds !== current.categoryPollIntervalSeconds)
+    );
   }
 
   async saveSettings(): Promise<void> {
@@ -135,12 +147,9 @@ export class VintedFeedSourcesCardComponent {
     this.saveAttempted.set(true);
     this.settingsForm.markAllAsTouched();
     const { maxCategorySources, categoryPollIntervalSeconds } = this.settingsForm.getRawValue();
-    if (
-      this.settingsForm.invalid ||
-      maxCategorySources === null ||
-      categoryPollIntervalSeconds === null
-    )
+    if (!this.canSave() || maxCategorySources === null || categoryPollIntervalSeconds === null)
       return;
+    this.settingsForm.disable();
     this.saving.set(true);
     this.saveError.set(null);
     try {
@@ -158,7 +167,10 @@ export class VintedFeedSourcesCardComponent {
           errorMessage(error, 'Die Einstellungen konnten nicht gespeichert werden.'),
         );
     } finally {
-      if (!this.destroyRef.destroyed) this.saving.set(false);
+      if (!this.destroyRef.destroyed) {
+        this.settingsForm.enable();
+        this.saving.set(false);
+      }
     }
   }
 

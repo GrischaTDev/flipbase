@@ -38,6 +38,19 @@ export const ADMIN_NAVIGATION_GROUPS: readonly {
   items: readonly PlatformAdminNavigationItem[];
 }[] = [
   {
+    id: 'system',
+    label: 'Server & System',
+    items: [
+      {
+        label: 'Systemzustand',
+        path: '/admin/system',
+        icon: 'activity',
+        children: SYSTEM_HEALTH_NAVIGATION,
+      },
+      { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
+    ],
+  },
+  {
     id: 'customers',
     label: 'Kunden & Vertrieb',
     items: [
@@ -71,19 +84,6 @@ export const ADMIN_NAVIGATION_GROUPS: readonly {
         })),
       },
       { label: 'Referenzbibliothek', path: '/tools/brand-labels/admin', icon: 'bookOpen' },
-    ],
-  },
-  {
-    id: 'system',
-    label: 'Server & System',
-    items: [
-      {
-        label: 'Systemzustand',
-        path: '/admin/system',
-        icon: 'activity',
-        children: SYSTEM_HEALTH_NAVIGATION,
-      },
-      { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
     ],
   },
 ];

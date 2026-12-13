@@ -161,7 +161,12 @@
       seen = new Set();
     for (const field of input.fields) {
       if (
-        !exact(field, ['field', 'choices', 'sizeGroupId']) ||
+        !(
+          exact(field, ['field', 'choices', 'sizeGroupId']) ||
+          (exact(field, ['field', 'choices', 'sizeGroupId', 'required']) &&
+            field.required === true &&
+            ['color', 'material'].includes(field.field))
+        ) ||
         ![
           'brand',
           'size',
@@ -212,7 +217,7 @@
         // Die Feldgruppe muss eine der gelieferten Gruppen sein.
         if (!field.choices.some((choice) => choice.sizeGroupId === field.sizeGroupId)) invalid();
         fields.push({ ...parsed, sizeGroupId: field.sizeGroupId });
-      } else fields.push(parsed);
+      } else fields.push(field.required ? { ...parsed, required: true } : parsed);
     }
     return {
       categoryId: expectedCategoryId,
@@ -516,6 +521,7 @@
       }
       return true;
     };
+    const requiredSelections = [];
     const control = (field) => {
       const absent = {
         state: 'missing',
@@ -543,6 +549,12 @@
       if (elements.length === 0) return absent;
       if (elements.length !== 1) return { ...absent, state: 'multiple' };
       const element = elements[0];
+      if (
+        ['color', 'material'].includes(field) &&
+        visible(element) &&
+        (element.required === true || element.getAttribute('aria-required') === 'true')
+      )
+        requiredSelections.push(field);
       if (
         inputs.includes(element) &&
         element instanceof HTMLInputElement &&
@@ -720,6 +732,7 @@
     };
     return {
       presentFields,
+      ...(requiredSelections.length ? { requiredSelections } : {}),
       unknownFields: [...unknownFields],
       acceptedPhotoMimeTypes: photos
         ? [
@@ -857,6 +870,11 @@
         continue;
       }
       if (ids.length > max) add(field, 'limit');
+      if (
+        !ids.length &&
+        schema.fields.some((entry) => entry.field === field && entry.required === true)
+      )
+        add(field, 'missing');
       const choices = fields.get(field);
       if (!choices) {
         if (ids.length) add(field, 'unsupported');
@@ -1375,22 +1393,27 @@
     return values;
   }
   function formMatches(content, photos, schema, values, aiPhoto) {
+    return formMismatch(content, photos, schema, values, aiPhoto) === null;
+  }
+
+  // Nur feste Feldnamen verlassen die Maske. Auch bei abweichenden Freitexten bleibt der Inhalt privat.
+  function formMismatch(content, photos, schema, values, aiPhoto) {
+    if (!values) return 'controls';
+    if (!Number.isSafeInteger(content?.priceCents)) return 'price';
+    const [issue] = validateSubmission(content, photos, schema);
+    if (issue) return issue.field;
+    if (values.title !== content.title) return 'title';
+    if (values.description !== content.description) return 'description';
+    if (typeof values.price !== 'string') return 'price';
     if (
-      !values ||
-      !Number.isSafeInteger(content?.priceCents) ||
-      validateSubmission(content, photos, schema).length > 0 ||
-      values.title !== content.title ||
-      values.description !== content.description ||
-      typeof values.price !== 'string' ||
       (schema.aiPhoto !== aiPhoto && !(schema.aiPhoto === null && aiPhoto === false)) ||
-      schema.bump !== false ||
-      values.ai_photo !== aiPhoto ||
-      values.bump !== false
+      values.ai_photo !== aiPhoto
     )
-      return false;
+      return 'ai_photo';
+    if (schema.bump !== false || values.bump !== false) return 'bump';
     let price = values.price.replace(/[€\s]/gu, '');
     if (price.includes('.') && price.includes(',')) {
-      if (!/^[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{1,2}$/.test(price)) return false;
+      if (!/^[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{1,2}$/.test(price)) return 'price';
       price = price.replaceAll('.', '');
     }
     const match = /^([0-9]+)(?:[,.]([0-9]{1,2}))?$/.exec(price);
@@ -1399,8 +1422,8 @@
       BigInt(match[1]) * 100n + BigInt((match[2] ?? '').padEnd(2, '0') || '0') !==
         BigInt(content.priceCents)
     )
-      return false;
-    return schema.fields.every((field) => {
+      return 'price';
+    for (const field of schema.fields) {
       const expected = {
         brand: [content.brandId],
         size: [content.sizeId],
@@ -1411,12 +1434,14 @@
         material: content.materialIds,
       }[field.field];
       const selected = field.choices.filter((choice) => choice.selected).map((choice) => choice.id);
-      return (
-        expected &&
-        selected.length === expected.length &&
-        selected.every((id) => expected.includes(id))
-      );
-    });
+      if (
+        !expected ||
+        selected.length !== expected.length ||
+        selected.some((id) => !expected.includes(id))
+      )
+        return field.field;
+    }
+    return null;
   }
   /** Ordner und Dateiname bleiben zwischen Vinteds Galerie und Bearbeitungsformular gleich. */
   function photoAssetKey(input) {
@@ -1744,6 +1769,7 @@
     collectPhotoState,
     collectFormValues,
     formMatches,
+    formMismatch,
     parseSnapshot,
     hasActiveListingEvidence,
     parseChoices,
