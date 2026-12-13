@@ -168,7 +168,8 @@ begin
     select to_jsonb(encode(i.content,'base64')) into v_rows
       from public.support_images i join public.support_messages m on m.image_id=i.id
       join public.support_tickets t on t.id=m.ticket_id
-      where i.id=v_image and (t.user_id=v_user or public.is_platform_operator());
+      where i.id=v_image and i.expired_at is null and public.privacy_ticket_visible(t,true)
+        and (t.user_id=v_user or public.is_platform_operator());
     if not found then raise exception 'Bild nicht verfügbar.'; end if;
     return v_rows;
   elsif p_action='ticket_discard' then
@@ -181,7 +182,7 @@ begin
   elsif p_action='ticket_list' then
     select coalesce(jsonb_agg(public.community_ticket_summary(q.t,v_admin)),'[]') into v_rows from (
       select t from public.support_tickets t join auth.users u on u.id=t.user_id
-      where (v_admin or t.user_id=v_user)
+      where (v_admin or t.user_id=v_user) and public.privacy_ticket_visible(t,false)
         and (v_filter='all' or (v_filter='active' and t.status<>'solved') or (v_filter='mine' and t.assigned_id=v_user)
           or (v_filter='todo' and t.status in ('new','open')) or t.status=v_filter)
         and strpos(lower(concat_ws(' ', 'FB-'||t.id,t.title,t.category,u.email)),v_query)>0
@@ -197,7 +198,8 @@ begin
     select to_jsonb(ticket_id) into v_rows from public.support_messages where sender_id=v_user and request_id=v_request;
     if found then return v_rows; end if;
     if v_image is not null then
-      perform 1 from public.support_images where id=v_image and user_id=v_user for update;
+      perform 1 from public.support_images where id=v_image and user_id=v_user
+        and created_at>now()-interval '1 day' and expired_at is null for update;
       if not found or exists(select 1 from public.support_messages where image_id=v_image) then raise exception 'Bild nicht verfügbar.'; end if;
     end if;
     if btrim(coalesce(p_payload->>'body',''))='' then raise exception 'Nachricht fehlt.'; end if;
@@ -210,12 +212,15 @@ begin
       values(v_user,btrim(p_payload->>'title'),btrim(p_payload->>'category')) returning * into v_ticket;
     v_kind:='new_ticket';
   else
-    select * into v_ticket from public.support_tickets where id=v_id and (v_admin or user_id=v_user) for update;
+    select * into v_ticket from public.support_tickets t where t.id=v_id and (v_admin or t.user_id=v_user)
+      and public.privacy_ticket_visible(t,false) for update;
     if not found then raise exception 'Ticket nicht verfügbar.'; end if;
   end if;
   if p_action='ticket_get' then
     select coalesce(jsonb_agg(jsonb_build_object('id',m.id,'staff',m.staff,'body',m.body,'createdAt',m.created_at,
-      'path',m.image_id,'author',case when m.staff then coalesce((select display_name from public.community_profiles where user_id=m.sender_id),'Support')
+      'path',case when m.image_id is not null and public.privacy_ticket_visible(v_ticket,true)
+        and exists(select from public.support_images i where i.id=m.image_id and i.expired_at is null)
+        then m.image_id end,'author',case when m.staff then coalesce((select display_name from public.community_profiles where user_id=m.sender_id),'Support')
       when v_admin then coalesce((select email from auth.users where id=v_ticket.user_id),'Konto') else 'Du' end) order by m.id asc),'[]')
     into v_rows from (select * from public.support_messages where ticket_id=v_id
       and (p_payload->>'before' is null or id<(p_payload->>'before')::bigint) order by id desc limit 51) m;

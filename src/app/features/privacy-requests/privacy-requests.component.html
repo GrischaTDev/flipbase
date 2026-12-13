@@ -1,0 +1,52 @@
+<div class="grid min-w-0 gap-4" [class]="api.admin ? '' : 'mx-auto max-w-4xl py-3 sm:py-8'">
+  <app-page-header
+    [title]="api.admin ? 'Datenschutz' : 'Datenschutzanfragen'"
+    [backLink]="api.admin ? null : back"
+  >
+    @if (api.allowed()) {
+      <div header-inline-actions class="flex items-center gap-2 max-sm:ml-auto">
+        <app-button
+          [icon]="refresh"
+          [iconOnly]="true"
+          ariaLabel="Aktualisieren"
+          title="Aktualisieren"
+          (clicked)="api.refresh()"
+        />
+        @if (!api.admin || section() === 'holds') {
+          <app-button variant="primary" [icon]="plus" (clicked)="creating.set(true)">{{
+            api.admin ? 'Löschsperre anlegen' : 'Neue Anfrage'
+          }}</app-button>
+        }
+      </div>
+    }
+  </app-page-header>
+  @if (api.allowed()) {
+    @if (api.admin) {
+      <app-route-tabs
+        [tabs]="tabs"
+        [activeId]="section()"
+        appearance="underline"
+        label="Datenschutz"
+      />
+    }
+    @switch (section()) {
+      @case ('evidence') {
+        <app-evidence-queue />
+      }
+      @case ('archives') {
+        <app-privacy-archive />
+      }
+      @case ('holds') {
+        <app-privacy-holds [(creating)]="creating" />
+      }
+      @case ('monitor') {
+        <app-deletion-monitor />
+      }
+      @default {
+        <app-privacy-inbox [(creating)]="creating" />
+      }
+    }
+  } @else {
+    <p role="alert">Diese Ansicht ist für dein Konto nicht verfügbar.</p>
+  }
+</div>

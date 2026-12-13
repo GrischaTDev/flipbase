@@ -4,6 +4,15 @@ import { Routes } from '@angular/router';
 // (core/config/platform-admin-navigation.ts) und ersetzen dort das Hauptmenü.
 export const platformAdminRoutes: Routes = [
   { path: '', redirectTo: 'overview', pathMatch: 'full' },
+  ...['privacy', 'privacy/:section'].map((path) => ({
+    path,
+    title: 'Datenschutz · Flipbase',
+    data: { admin: true },
+    loadComponent: () =>
+      import('../privacy-requests/privacy-requests.component').then(
+        (m) => m.PrivacyRequestsComponent,
+      ),
+  })),
   { path: 'community', pathMatch: 'full', redirectTo: 'community/tickets' },
   {
     path: 'community/:area',

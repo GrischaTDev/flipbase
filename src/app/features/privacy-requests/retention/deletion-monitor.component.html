@@ -1,0 +1,85 @@
+@if (data(); as state) {
+  <div class="grid min-w-0 gap-3 md:grid-cols-3" [attr.aria-busy]="pending()">
+    <app-card variant="section" title="Letzter Löschlauf">
+      <div class="grid justify-items-start gap-2">
+        <strong class="text-base">{{
+          state.lastRun ? (state.lastRun | date: 'dd.MM.yyyy HH:mm') : 'Kein Lauf erfasst'
+        }}</strong>
+        @if (state.error) {
+          <app-badge tone="critical">Fehler oder überfällig</app-badge>
+        } @else {
+          <app-badge tone="success">Im Zeitplan</app-badge>
+        }
+      </div>
+    </app-card>
+    <app-card
+      variant="section"
+      title="Überfällige Anfragen"
+      link="/admin/privacy"
+      linkLabel="Datenschutzanfragen öffnen"
+    >
+      <strong class="text-2xl" [class.text-fb-critical]="state.overdue > 0">{{
+        state.overdue
+      }}</strong>
+    </app-card>
+    <app-card
+      variant="section"
+      title="Ungeprüfte Tickets"
+      link="/admin/privacy/evidence"
+      linkLabel="Ticketprüfung öffnen"
+    >
+      <strong class="text-2xl">{{ state.unreviewed }}</strong>
+    </app-card>
+  </div>
+  @if (state.expiredInvites > 0) {
+    <div class="flex">
+      <app-button link="/admin/users/applications" [wrapLabel]="true"
+        >{{ state.expiredInvites }}
+        {{ state.expiredInvites === 1 ? 'abgelaufene Einladung' : 'abgelaufene Einladungen' }}
+        prüfen</app-button
+      >
+    </div>
+  }
+  <app-card variant="section" title="Fällige Moderationsprüfungen">
+    <div class="divide-y divide-fb-border-subtle">
+      @for (item of state.reviews; track item.id) {
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+          <div class="grid gap-1">
+            <strong
+              >M-{{ item.id }} ·
+              {{ item.kind === 'open' ? 'Offene Meldung' : 'Dauerhafte Chatsperre' }}</strong
+            >
+            <span class="text-fb-text-secondary"
+              >Fällig am {{ item.dueAt | date: 'dd.MM.yyyy' }}</span
+            >
+          </div>
+          <div class="ml-auto flex flex-wrap justify-end gap-2">
+            <app-button link="/admin/community/reports" [queryParams]="{ target: item.id }"
+              >Meldung öffnen</app-button
+            >
+            <div class="w-48">
+              <app-button
+                [fullWidth]="true"
+                [loading]="busy() === item.id"
+                [disabled]="!!busy() || pending()"
+                (clicked)="review(item)"
+                >{{
+                  item.kind === 'open' ? 'Fall weiterhin offen' : 'Sperre weiter nötig'
+                }}</app-button
+              >
+            </div>
+          </div>
+        </div>
+      } @empty {
+        <p class="text-fb-text-secondary">Keine fälligen Prüfungen</p>
+      }
+    </div>
+  </app-card>
+} @else if (error(); as message) {
+  <div class="grid justify-items-center gap-2">
+    <p role="alert">{{ message }}</p>
+    <app-button (clicked)="api.refresh()">Erneut versuchen</app-button>
+  </div>
+} @else {
+  <app-loading-indicator />
+}

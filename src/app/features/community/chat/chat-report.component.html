@@ -21,9 +21,14 @@
     [disabled]="busy()"
     [(value)]="body"
   />
-  <app-badge tone="info">{{
-    direct() ? 'Nur diese Nachricht & dein Text' : 'Nur für die Moderation'
-  }}</app-badge>
+  @if (direct()) {
+    <p class="text-sm text-fb-text-secondary">
+      Die Moderation sieht eure Profile, diese Nachricht mit Sendezeit sowie deinen Meldegrund und
+      deine Beschreibung. Der übrige private Verlauf bleibt privat.
+    </p>
+  } @else {
+    <app-badge tone="info">Nur für die Moderation</app-badge>
+  }
   <p role="alert" class="h-10 overflow-y-auto break-words text-[13px] text-fb-critical">
     {{ error() }}
   </p>

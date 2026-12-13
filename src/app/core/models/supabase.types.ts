@@ -1396,34 +1396,46 @@ export type Database = {
       community_chat_cases: {
         Row: {
           author_id: string
+          check_basis: string | null
+          checked_at: string | null
+          checked_by: string | null
           created_at: string
           decided_at: string | null
           decision: string | null
           id: number
           is_direct: boolean
           message_id: number
+          notified_at: string | null
           original_body: string | null
           sent_at: string
         }
         Insert: {
           author_id: string
+          check_basis?: string | null
+          checked_at?: string | null
+          checked_by?: string | null
           created_at?: string
           decided_at?: string | null
           decision?: string | null
           id?: never
           is_direct: boolean
           message_id: number
+          notified_at?: string | null
           original_body?: string | null
           sent_at: string
         }
         Update: {
           author_id?: string
+          check_basis?: string | null
+          checked_at?: string | null
+          checked_by?: string | null
           created_at?: string
           decided_at?: string | null
           decision?: string | null
           id?: never
           is_direct?: boolean
           message_id?: number
+          notified_at?: string | null
           original_body?: string | null
           sent_at?: string
         }
@@ -1627,6 +1639,7 @@ export type Database = {
           scope: string
           started_at: string
           user_id: string
+          window_seconds: number
         }
         Insert: {
           actions?: number
@@ -1634,6 +1647,7 @@ export type Database = {
           scope: string
           started_at?: string
           user_id: string
+          window_seconds?: number
         }
         Update: {
           actions?: number
@@ -1641,6 +1655,7 @@ export type Database = {
           scope?: string
           started_at?: string
           user_id?: string
+          window_seconds?: number
         }
         Relationships: []
       }
@@ -2824,36 +2839,42 @@ export type Database = {
       feedback_posts: {
         Row: {
           answer: string | null
+          answered_by: string | null
           body: string
           created_at: string
           hidden: boolean
           id: number
           kind: string
           merged_into: number | null
+          retired_at: string | null
           status: string
           title: string
           user_id: string | null
         }
         Insert: {
           answer?: string | null
+          answered_by?: string | null
           body: string
           created_at?: string
           hidden?: boolean
           id?: never
           kind: string
           merged_into?: number | null
+          retired_at?: string | null
           status?: string
           title: string
           user_id?: string | null
         }
         Update: {
           answer?: string | null
+          answered_by?: string | null
           body?: string
           created_at?: string
           hidden?: boolean
           id?: never
           kind?: string
           merged_into?: number | null
+          retired_at?: string | null
           status?: string
           title?: string
           user_id?: string | null
@@ -8040,6 +8061,209 @@ export type Database = {
           },
         ]
       }
+      privacy_archives: {
+        Row: {
+          archived_at: string
+          archived_by: string
+          body: string
+          created_at: string
+          document_year: number
+          email: string
+          expires_at: string
+          id: number
+          image: string | null
+          kind: string
+          message_id: number
+          staff: boolean
+          ticket_id: number
+          title: string
+        }
+        Insert: {
+          archived_at?: string
+          archived_by: string
+          body: string
+          created_at: string
+          document_year: number
+          email: string
+          expires_at: string
+          id?: never
+          image?: string | null
+          kind: string
+          message_id: number
+          staff: boolean
+          ticket_id: number
+          title: string
+        }
+        Update: {
+          archived_at?: string
+          archived_by?: string
+          body?: string
+          created_at?: string
+          document_year?: number
+          email?: string
+          expires_at?: string
+          id?: never
+          image?: string | null
+          kind?: string
+          message_id?: number
+          staff?: boolean
+          ticket_id?: number
+          title?: string
+        }
+        Relationships: []
+      }
+      privacy_events: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          operator_id: string
+          reference_id: number
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: never
+          operator_id: string
+          reference_id: number
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: never
+          operator_id?: string
+          reference_id?: number
+        }
+        Relationships: []
+      }
+      privacy_holds: {
+        Row: {
+          created_at: string
+          created_by: string
+          entity: string
+          id: number
+          kind: string
+          reason: string
+          released_at: string | null
+          until_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          entity: string
+          id?: never
+          kind: string
+          reason: string
+          released_at?: string | null
+          until_at: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          entity?: string
+          id?: never
+          kind?: string
+          reason?: string
+          released_at?: string | null
+          until_at?: string
+        }
+        Relationships: []
+      }
+      privacy_requests: {
+        Row: {
+          answer: string | null
+          body: string
+          closed_at: string | null
+          created_at: string
+          due_at: string
+          email: string
+          erased_at: string | null
+          id: number
+          kind: string
+          reminded_at: string | null
+          status: string
+          subject_id: string
+        }
+        Insert: {
+          answer?: string | null
+          body: string
+          closed_at?: string | null
+          created_at?: string
+          due_at: string
+          email: string
+          erased_at?: string | null
+          id?: never
+          kind: string
+          reminded_at?: string | null
+          status?: string
+          subject_id: string
+        }
+        Update: {
+          answer?: string | null
+          body?: string
+          closed_at?: string | null
+          created_at?: string
+          due_at?: string
+          email?: string
+          erased_at?: string | null
+          id?: never
+          kind?: string
+          reminded_at?: string | null
+          status?: string
+          subject_id?: string
+        }
+        Relationships: []
+      }
+      privacy_schedule: {
+        Row: {
+          failed_at: string | null
+          id: number
+          introduced_at: string
+          last_success: string | null
+        }
+        Insert: {
+          failed_at?: string | null
+          id?: never
+          introduced_at?: string
+          last_success?: string | null
+        }
+        Update: {
+          failed_at?: string | null
+          id?: never
+          introduced_at?: string
+          last_success?: string | null
+        }
+        Relationships: []
+      }
+      privacy_ticket_reviews: {
+        Row: {
+          id: number
+          reviewed_at: string
+          reviewed_by: string
+          ticket_id: number
+        }
+        Insert: {
+          id?: never
+          reviewed_at?: string
+          reviewed_by: string
+          ticket_id: number
+        }
+        Update: {
+          id?: never
+          reviewed_at?: string
+          reviewed_by?: string
+          ticket_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "privacy_ticket_reviews_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: true
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_categories: {
         Row: {
           full_name: string
@@ -10753,18 +10977,21 @@ export type Database = {
         Row: {
           content: string
           created_at: string
+          expired_at: string | null
           id: string
           user_id: string
         }
         Insert: {
           content: string
           created_at?: string
+          expired_at?: string | null
           id?: string
           user_id: string
         }
         Update: {
           content?: string
           created_at?: string
+          expired_at?: string | null
           id?: string
           user_id?: string
         }
@@ -10823,6 +11050,7 @@ export type Database = {
           assigned_id: string | null
           category: string
           id: number
+          reminded_at: string | null
           status: string
           title: string
           updated_at: string
@@ -10833,6 +11061,7 @@ export type Database = {
           assigned_id?: string | null
           category: string
           id?: never
+          reminded_at?: string | null
           status?: string
           title: string
           updated_at?: string
@@ -10843,6 +11072,7 @@ export type Database = {
           assigned_id?: string | null
           category?: string
           id?: never
+          reminded_at?: string | null
           status?: string
           title?: string
           updated_at?: string
@@ -13101,6 +13331,12 @@ export type Database = {
       }
       community_admin_signal: { Args: never; Returns: undefined }
       community_can_listen: { Args: never; Returns: boolean }
+      community_case_held: {
+        Args: {
+          p_case: Database["public"]["Tables"]["community_chat_cases"]["Row"]
+        }
+        Returns: boolean
+      }
       community_chat_case_summary: {
         Args: {
           p_case: Database["public"]["Tables"]["community_chat_cases"]["Row"]
@@ -13158,6 +13394,10 @@ export type Database = {
         }
         Returns: Json
       }
+      community_feedback_cleanup: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
       community_feedback_request: {
         Args: { p_action: string; p_payload: Json }
         Returns: Json
@@ -13170,6 +13410,23 @@ export type Database = {
         Args: { p_count: number; p_scope: string; p_seconds: number }
         Returns: undefined
       }
+      community_minimize_cases: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      community_moderation_checked: {
+        Args: { p_basis: string; p_case_id: number; p_operator_id: string }
+        Returns: undefined
+      }
+      community_moderation_due: {
+        Args: never
+        Returns: {
+          case_id: number
+          due_at: string
+          review_kind: string
+        }[]
+      }
+      community_notification_cleanup: { Args: never; Returns: undefined }
       community_notify: {
         Args: {
           p_entity: string
@@ -13187,6 +13444,10 @@ export type Database = {
           p_post: Database["public"]["Tables"]["feedback_posts"]["Row"]
         }
         Returns: Json
+      }
+      community_post_held: {
+        Args: { p_post: Database["public"]["Tables"]["feedback_posts"]["Row"] }
+        Returns: boolean
       }
       community_request: {
         Args: { p_action: string; p_payload?: Json }
@@ -13766,6 +14027,10 @@ export type Database = {
       }
       ensure_sniper_feed_sources: {
         Args: { p_keys: string[] }
+        Returns: undefined
+      }
+      erase_community_content: {
+        Args: { p_user_id: string }
         Returns: undefined
       }
       expense_audit_values: {
@@ -16979,6 +17244,53 @@ export type Database = {
           reason: string
         }[]
       }
+      privacy_beta_cleanup: { Args: never; Returns: undefined }
+      privacy_case_summary: {
+        Args: {
+          p_request: Database["public"]["Tables"]["privacy_requests"]["Row"]
+        }
+        Returns: Json
+      }
+      privacy_check_removal: { Args: { p_user_id: string }; Returns: undefined }
+      privacy_cutover: { Args: never; Returns: string }
+      privacy_erase_community: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      privacy_hold_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      privacy_image: { Args: { p_bytes: string }; Returns: string }
+      privacy_is_held: {
+        Args: { p_id: string; p_kind: string }
+        Returns: boolean
+      }
+      privacy_monitor: { Args: never; Returns: Json }
+      privacy_page: { Args: { p_rows: Json }; Returns: Json }
+      privacy_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      privacy_support_cleanup: { Args: never; Returns: undefined }
+      privacy_support_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      privacy_ticket_held: {
+        Args: {
+          p_ticket: Database["public"]["Tables"]["support_tickets"]["Row"]
+        }
+        Returns: boolean
+      }
+      privacy_ticket_version: { Args: { p_ticket_id: number }; Returns: string }
+      privacy_ticket_visible: {
+        Args: {
+          p_image: boolean
+          p_ticket: Database["public"]["Tables"]["support_tickets"]["Row"]
+        }
+        Returns: boolean
+      }
       publish_label_draft: {
         Args: {
           p_expected_version: number
@@ -17354,6 +17666,7 @@ export type Database = {
         }
         Returns: string
       }
+      run_privacy_cleanup: { Args: never; Returns: Json }
       sale_platform_list_valid: {
         Args: { p_platforms: Json }
         Returns: boolean

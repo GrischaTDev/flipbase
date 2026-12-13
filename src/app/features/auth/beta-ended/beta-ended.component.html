@@ -54,6 +54,9 @@
         >Cloud-Abo verwalten</app-button
       >
       <app-button variant="secondary" link="/support/tickets">Community & Support</app-button>
+      <app-button variant="secondary" link="/privacy-requests" [queryParams]="{ from: 'expired' }"
+        >Datenschutzanfragen</app-button
+      >
       <app-button variant="secondary" link="/kuendigen">Verträge hier kündigen</app-button>
       <app-button variant="secondary" link="/widerrufen">Vertrag widerrufen</app-button>
       <app-button variant="secondary" (clicked)="logout()">{{

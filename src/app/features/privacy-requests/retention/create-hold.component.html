@@ -1,0 +1,58 @@
+<app-modal-shell title="Löschsperre anlegen" size="md" (closed)="!busy() && closed.emit()">
+  @if (loadError(); as message) {
+    <p role="alert">{{ message }}</p>
+  } @else {
+    <form [formGroup]="form" id="create-privacy-hold" (ngSubmit)="save()">
+      <fieldset class="grid min-w-0 gap-4" [disabled]="busy()">
+        <app-custom-select
+          formControlName="kind"
+          label="Bereich"
+          ariaLabel="Bereich"
+          [options]="targets"
+          [required]="true"
+        />
+        <app-text-field
+          formControlName="entity"
+          [label]="form.controls.kind.value === 'account' ? 'Konto-ID' : 'Nummer'"
+          [required]="true"
+          [error]="idError"
+          [maxLength]="36"
+        />
+        <app-custom-select
+          formControlName="reason"
+          label="Grund"
+          ariaLabel="Grund"
+          [options]="reasons"
+          [required]="true"
+        />
+        <app-form-field
+          label="Bis einschließlich"
+          controlId="hold-end"
+          [required]="true"
+          [error]="dateError"
+        >
+          <app-date-picker
+            id="hold-end"
+            ariaLabel="Bis einschließlich"
+            formControlName="untilAt"
+            [required]="true"
+          />
+        </app-form-field>
+      </fieldset>
+    </form>
+  }
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+    <div class="w-42">
+      <app-button
+        type="submit"
+        formId="create-privacy-hold"
+        [fullWidth]="true"
+        variant="primary"
+        [disabled]="disabled"
+        [loading]="busy()"
+        >Sperre anlegen</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

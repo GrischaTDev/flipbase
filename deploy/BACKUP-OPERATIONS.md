@@ -142,7 +142,10 @@ Fehlern oder Entfernen aller Rechte passend machen.
 Bei einer echten Wiederherstellung anschließend Konfiguration, ursprüngliche Rechte,
 Storage-Dateien und den separaten `configuration/postgres-custom/pgsodium_root.key`
 an ihre vorgesehenen Pfade zurückbringen. Der aktuelle lokale Storage-Pfad ist
-`stub/stub/<bucket>/<object name>/<version>`. Abschließend Anmeldung, Bilder,
+`stub/stub/<bucket>/<object name>/<version>`. Vor Wiederfreigabe den
+[Datenschutzabgleich](../docs/privacy-restore.md) in der isolierten Zielkopie durchführen.
+Ohne lückenlosen Nachweis zwischenzeitlicher Löschungen und Sperren bleibt der Zugang geschlossen.
+Abschließend Anmeldung, Bilder,
 Geschäftsdaten und gegebenenfalls entschlüsselte Vault-Einträge in der isolierten
 Installation prüfen, bevor produktive DNS-/Proxyumschaltung erfolgt.
 

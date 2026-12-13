@@ -207,14 +207,16 @@ select pg_temp.community(:'ben','ticket_upload',jsonb_build_object('base64',:'we
 reset role;
 update public.support_images set created_at=now()-interval '25 hours' where id in (:'abandoned',:'image_id');
 select pg_temp.community(:'max','inbox');
-select is((select count(*) from public.support_images where id=:'abandoned'),1::bigint,'Am selben Tag läuft die Bereinigung nur einmal');
-delete from public.community_cleanup_runs where run_day=(now() at time zone 'UTC')::date;
-select pg_temp.community(:'max','inbox');
+select is((select count(*) from public.support_images where id=:'abandoned'),1::bigint,'Die Glocke führt keine Löschungen aus');
+select public.run_privacy_cleanup();
 select is((select count(*) from public.community_cleanup_runs where run_day=(now() at time zone 'UTC')::date),1::bigint,
-  'Die erste Glockenabfrage des Tages startet die Bereinigung');
+  'Der unabhängige Dienst protokolliert den Lauf');
 select is((select count(*) from public.support_images where id=:'abandoned'),0::bigint,'Abgebrochene Anhänge werden aufgeräumt');
 select is((select count(*) from public.support_images where id=:'image_id'),1::bigint,'Verknüpfte neue Bilder bleiben erhalten');
 update public.support_tickets set updated_at=now()-interval '31 days' where id=:ticket_id;
+select public.community_cleanup();
+select is((select count(*) from public.support_images where id=:'image_id'),1::bigint,'Die Prüfung schützt abgelaufene Bilder bis zur Entscheidung');
+insert into public.privacy_ticket_reviews(ticket_id,reviewed_by) values(:ticket_id,:'max');
 select public.community_cleanup();
 select is((select count(*) from public.support_images where id=:'image_id'),0::bigint,'Geschlossene Fallbilder verfallen vor dem Text');
 select is((select count(*) from public.support_messages where ticket_id=:ticket_id),3::bigint,'Text bleibt nach Bildlöschung verfügbar');

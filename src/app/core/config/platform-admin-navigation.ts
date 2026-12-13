@@ -44,6 +44,7 @@ export const ADMIN_NAVIGATION_GROUPS: readonly {
       { label: 'Kundenverwaltung', path: '/admin/users', icon: 'users' },
       { label: 'Partner & Rabatte', path: '/admin/partners', icon: 'userPlus' },
       { label: 'Community & Support', path: '/admin/community', icon: 'messageCircle' },
+      { label: 'Datenschutz', path: '/admin/privacy', icon: 'shieldCheck' },
     ],
   },
   {
