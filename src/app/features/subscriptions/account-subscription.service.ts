@@ -31,8 +31,6 @@ export interface AccountSubscription {
   pendingChange: { planKey: SubscriptionPlanKey; effectiveAt: string } | null;
   pendingChangeId: string | null;
   pendingChangeStatus: 'processing' | 'pending_payment' | 'scheduled' | null;
-  legacyPilotBlockedReason: string | null;
-  legacyPilotWorkspaceId: string | null;
 }
 
 export interface SubscriptionChangeQuote {
@@ -87,9 +85,7 @@ async function changeErrorMessage(error: unknown, fallback: string): Promise<str
       body &&
       typeof body === 'object' &&
       'error' in body &&
-      ['subscription_change_unavailable', 'existing_pilot', 'subscription_exists'].includes(
-        String(body.error),
-      ) &&
+      body.error === 'subscription_change_unavailable' &&
       'message' in body &&
       typeof body.message === 'string'
     )
@@ -137,10 +133,6 @@ export class AccountSubscriptionService {
         pendingChange: data.pendingChange ?? null,
         pendingChangeId: typeof data.pendingChangeId === 'string' ? data.pendingChangeId : null,
         pendingChangeStatus: data.pendingChangeStatus ?? null,
-        legacyPilotBlockedReason:
-          typeof data.legacyPilotBlockedReason === 'string' ? data.legacyPilotBlockedReason : null,
-        legacyPilotWorkspaceId:
-          typeof data.legacyPilotWorkspaceId === 'string' ? data.legacyPilotWorkspaceId : null,
       };
     },
   });
@@ -152,23 +144,19 @@ export class AccountSubscriptionService {
       : null;
   });
   async open(
-    action: 'account_checkout' | 'account_portal' | 'account_cancel' | 'legacy_portal',
+    action: 'account_checkout' | 'account_portal' | 'account_cancel',
     planKey?: SubscriptionPlanKey,
     additionalSeats = 0,
   ) {
     if (this.pending()) return;
     const owner = this.auth.currentUser()?.id;
     if (!owner) return;
-    const workspaceId =
-      action === 'legacy_portal' ? this.subscription()?.legacyPilotWorkspaceId : null;
-    if (action === 'legacy_portal' && !workspaceId) return;
     this.pending.set(true);
     this.message.set('');
     try {
       const { data, error } = await this.client.functions.invoke<{ url: string }>('cloud-billing', {
         body: {
-          action: action === 'legacy_portal' ? 'portal' : action,
-          ...(workspaceId ? { workspaceId } : {}),
+          action,
           ...(planKey === undefined ? {} : { planKey, additionalSeats }),
         },
       });

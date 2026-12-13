@@ -57,7 +57,6 @@ export interface AccountSubscriptionItems {
 export function accountSubscriptionItems(
   sub: Stripe.Subscription,
   prices: AccountPrices,
-  legacyPriceId?: string | null,
 ): AccountSubscriptionItems | null {
   if (sub.items.has_more || sub.items.data.length === 0) return null;
   const keys = configuredAccountPlans(prices);
@@ -66,17 +65,9 @@ export function accountSubscriptionItems(
     keys.some((key) => key !== 'beta' && accountPlanPrice(prices, key) === item.price.id),
   );
   if (regular.length > 1) return null;
-  const base =
-    regular[0] ??
-    sub.items.data.find(
-      (item) =>
-        item.price.id === prices.base || Boolean(legacyPriceId && item.price.id === legacyPriceId),
-    );
+  const base = regular[0] ?? sub.items.data.find((item) => item.price.id === prices.base);
   if (!base) return null;
-  const planKey =
-    legacyPriceId && base.price.id === legacyPriceId
-      ? 'beta'
-      : keys.find((key) => accountPlanPrice(prices, key) === base.price.id);
+  const planKey = keys.find((key) => accountPlanPrice(prices, key) === base.price.id);
   if (!planKey || !Number.isSafeInteger(base.quantity) || (base.quantity ?? 0) < 1) return null;
   if (planKey !== 'beta' && base.quantity !== 1) return null;
   const addons = sub.items.data.filter((item) => item.id !== base.id);

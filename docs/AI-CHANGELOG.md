@@ -1,5 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 3: Cloud-Pilot entfernt
+
+Die alte Cloud-Pilot-Abrechnung je Arbeitsplatz ist entfernt: die Pilotanzeige
+unter „Abo“, die Seite „Cloud-Abo“, die Arbeitsplatz-Aktionen und die
+Pilotübernahme in `cloud-billing`, die Pilot-Funktionen und Pilot-Spalten in
+der Datenbank (Migration `20261213110000_remove_cloud_pilot_billing`). Eine
+lesende Prüfung der Produktion zeigte vorher keinen Pilotvertrag und keine
+gesetzten Pilotfelder. Die Arbeitsplatz-Zweige in den Cloud-Rechteprüfungen
+bleiben vorerst, weil sie in zentrale Vinted-Cloud-Funktionen verwoben sind.
+In der Produktion sind außerdem 5 leere Konten ohne Mitglieder und Daten
+gelöscht; das archivierte Konto mit Geschäftsdaten bleibt.
+
+Geprüft: komplette Datenbank-Testsuite (177 Dateien, 6666 Tests), Deno-Tests
+der Abrechnung (41), `npm run preflight`.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 3: ungenutzter Code
 
 Nicht mehr erreichbare Bausteine sind entfernt, darunter die alte Inventarseite,

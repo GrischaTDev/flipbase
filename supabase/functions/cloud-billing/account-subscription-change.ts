@@ -17,12 +17,12 @@ import {
   type AccountPrices,
   type AccountSubscriptionItems,
 } from './account-subscription-plans.ts';
-import { nextBillingDate } from './stripe-subscription.ts';
+import { nextBillingDate } from './stripe-client.ts';
 
 export class AccountChangeError extends Error {}
 
 function changeDatabaseReason(error: { code?: string; message?: string } | null, fallback: string) {
-  const known = ['P0002', 'P5102', 'P5104', 'P5105', '55000', '42501'];
+  const known = ['P0002', 'P5104', 'P5105', '55000', '42501'];
   return error?.code &&
     known.includes(error.code) &&
     error.message &&
@@ -224,7 +224,7 @@ async function mutableSubscription(stripe: Stripe, row: AccountBooking, prices: 
   const sub = await stripe.subscriptions.retrieve(row.subscription_id, {
     expand: ['latest_invoice'],
   });
-  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const parsed = accountSubscriptionItems(sub, prices);
   if (!accountSubscriptionOwned(sub, row) || !parsed || !validCurrentPeriod(row, parsed))
     throw new AccountChangeError('Der Abostand hat sich geändert. Bitte erneut laden.');
   if (sub.cancel_at || sub.cancel_at_period_end) throw new AccountChangeError(cancellationPending);
@@ -373,7 +373,7 @@ export async function paidAccountChange(
   prices: AccountPrices,
 ) {
   if (row.plan_key === undefined) return null;
-  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const parsed = accountSubscriptionItems(sub, prices);
   const { data, error } = await db
     .from('account_subscription_changes')
     .select('*')
@@ -548,7 +548,7 @@ export async function releaseAppliedAccountSchedule(
     .maybeSingle();
   if (error) throw error;
   const change = data as AccountChange | null;
-  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const parsed = accountSubscriptionItems(sub, prices);
   if (
     !change ||
     change.details.kind !== 'downgrade' ||
@@ -725,8 +725,7 @@ export async function accountChangeConfirm(
     latest &&
     invoiceMatchesChange(latest, change) &&
     (sub.pending_update ||
-      accountSubscriptionItems(sub, prices, row.legacy_price_id)?.planKey ===
-        change.details.targetPlanKey)
+      accountSubscriptionItems(sub, prices)?.planKey === change.details.targetPlanKey)
   )
     return changeResult(stripe, db, change, sub, prices);
   if (

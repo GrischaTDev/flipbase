@@ -34,8 +34,6 @@ const account: AccountSubscription = {
   pendingChange: null,
   pendingChangeId: null,
   pendingChangeStatus: null,
-  legacyPilotBlockedReason: null,
-  legacyPilotWorkspaceId: null,
 };
 
 const quote: SubscriptionChangeQuote = {

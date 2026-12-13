@@ -30,9 +30,6 @@ select is(public.account_beta_status(:'other')->>'eligible','true','Aktive Beta 
 select is((public.account_beta_checkout_claim(:'payer',3)).seats,3,'Drei Plätze für das gesamte Konto reserviert');
 select is((public.account_beta_checkout_claim(:'other',1)).seats,1,'Anderer Kunde kann ebenfalls ohne Bestand buchen');
 update public.workspace_licenses set ends_at=now()+interval '90 days' where workspace_id=:'foreign_space';
-select throws_ok(format('select public.cloud_beta_checkout_attempt(%L,%L)',:'foreign_space',:'other'),
-  'P5103','Dein Cloud-Zugang wird über Dein Konto abgerechnet. Öffne Deine Aboeinstellungen.',
-  'Ein bestehender Kontocheckout verhindert einen zweiten Pilotvertrag');
 select is(public.account_beta_status(:'payer')->>'paid','false','Checkout allein schaltet keine Plätze frei');
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','0','Unbezahlte Monate erhalten keine KI-Credits');
 

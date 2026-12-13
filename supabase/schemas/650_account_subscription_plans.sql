@@ -4,15 +4,7 @@ alter table public.cloud_beta_subscriptions
   add column addon_seats integer check (addon_seats >= 0),
   add column period_credit_granted integer check (period_credit_granted >= 0),
   add column first_paid_at timestamptz,
-  add column scheduled_plan_key text check (scheduled_plan_key in ('beta','standard','pro','ultra')),
-  add column legacy_workspace_id uuid unique references public.workspaces(id) on delete restrict,
-  add column legacy_price_id text,
-  add column pilot_operation_id uuid,
-  add column pilot_operation_started_at timestamptz,
-  add column pilot_operation_details jsonb,
-  add constraint cloud_beta_pilot_operation_complete check (
-    num_nonnulls(pilot_operation_id,pilot_operation_started_at,pilot_operation_details) in (0,3)
-    and (pilot_operation_details is null or jsonb_typeof(pilot_operation_details) = 'object'));
+  add column scheduled_plan_key text check (scheduled_plan_key in ('beta','standard','pro','ultra'));
 
 alter table public.workspace_licenses add column account_subscription_id bigint
   references public.cloud_beta_subscriptions(id) on delete restrict;
@@ -341,131 +333,15 @@ returns integer language sql stable security invoker set search_path = '' as $$
     and coalesce(license.status,'active') not in ('pending','suspended') and application.revoked_at is null;
 $$;
 
--- Alte Arbeitsplatz-Piloten werden nur bei eindeutiger Eigentümerschaft übernommen.
--- Schon offene Checkouts und ungeklärte Anbieteraufrufe verhindern einen zweiten Vertrag.
-create function public.account_subscription_pilot_status(p_actor uuid)
-returns jsonb language plpgsql stable security invoker set search_path = '' as $$
-declare booking public.cloud_beta_subscriptions; candidates integer; reason text;
-begin
-  select count(*) into candidates from public.cloud_beta_subscriptions subscription
-    where subscription.account_id is null and public.account_beta_owns_workspace(p_actor,subscription.workspace_id)
-      and (subscription.subscription_status not in ('available','canceled','incomplete_expired')
-        or subscription.paid_until > now() or public.account_beta_used(subscription.id) > 0
-        or subscription.pilot_operation_id is not null or subscription.pilot_reserved_until > now()
-        or (subscription.subscription_status = 'available' and (subscription.customer_id is not null
-          or subscription.checkout_session_id is not null or subscription.subscription_id is not null
-          or subscription.attempt_started_at > now()-interval '1 hour')));
-  if candidates = 0 then return jsonb_build_object('state','none'); end if;
-  if candidates > 1 then return jsonb_build_object('state','blocked',
-    'reason','Mehrere alte Cloud-Abos müssen vor einer neuen Buchung zugeordnet werden.'); end if;
-  select * into booking from public.cloud_beta_subscriptions subscription
-    where subscription.account_id is null and public.account_beta_owns_workspace(p_actor,subscription.workspace_id)
-      and (subscription.subscription_status not in ('available','canceled','incomplete_expired')
-        or subscription.paid_until > now() or public.account_beta_used(subscription.id) > 0
-        or subscription.pilot_operation_id is not null or subscription.pilot_reserved_until > now()
-        or (subscription.subscription_status = 'available' and (subscription.customer_id is not null
-          or subscription.checkout_session_id is not null or subscription.subscription_id is not null
-          or subscription.attempt_started_at > now()-interval '1 hour')));
-  if exists(select 1 from public.cloud_beta_subscriptions where account_id = p_actor) then
-    reason := 'Ein Kontovertrag und ein altes Cloud-Abo müssen zuerst gemeinsam geprüft werden.';
-  elsif booking.pilot_operation_id is not null then
-    reason := 'Dein bestehendes Cloud-Abo wird noch mit Stripe abgeglichen. Bitte erneut versuchen.';
-  elsif exists(select 1 from public.workspace_members where workspace_id = booking.workspace_id and user_id <> p_actor) then
-    reason := 'Ein gemeinsam genutztes altes Cloud-Abo muss vor einer neuen Buchung zugeordnet werden.';
-  elsif booking.subscription_status <> 'active' or booking.customer_id is null or booking.subscription_id is null
-    or booking.paid_until is null or booking.paid_until <= now() or booking.cancels_at is not null or booking.seats <> 1 then
-    reason := 'Dein bestehendes Cloud-Abo oder dessen Zahlung muss vor einer neuen Buchung geklärt werden.';
-  elsif not public.workspace_access_is_valid(booking.workspace_id)
-    or exists(select 1 from public.workspaces where id = booking.workspace_id and archived_at is not null) then
-    reason := 'Der Zugang des bisherigen Cloud-Bereichs muss vor der Übernahme geklärt werden.';
-  elsif public.account_beta_used(booking.id) > 1 or exists(select 1 from public.marketplace_cloud_setups setup
-    where setup.cloud_subscription_id = booking.id and setup.state <> 'cancelled'
-      and (setup.workspace_id <> booking.workspace_id or setup.requested_by <> p_actor)) then
-    reason := 'Die bestehenden Cloud-Konten müssen vor der Übernahme eindeutig zugeordnet werden.';
-  elsif exists(select 1 from public.marketplace_cloud_ip_purchases purchase
-    where purchase.workspace_id = booking.workspace_id and purchase.state in ('submitting','ordered')
-      and not exists(select 1 from public.marketplace_cloud_setups setup
-        where (setup.workspace_id,setup.requested_by,setup.request_id) = (purchase.workspace_id,purchase.requested_by,purchase.request_id))) then
-    reason := 'Eine Cloud-Einrichtung läuft noch. Warte vor der Übernahme auf den Abschluss.';
-  end if;
-  return jsonb_build_object('state',case when reason is null then 'adoptable' else 'blocked' end,
-    'reason',reason,'bookingId',booking.id,'workspaceId',booking.workspace_id);
-end;
-$$;
 
-create function public.account_subscription_pilot_mutation_claim(
-  p_workspace_id uuid,p_revision bigint,p_operation_id uuid,p_details jsonb)
-returns boolean language plpgsql volatile security invoker set search_path = '' as $$
-declare booking public.cloud_beta_subscriptions;
-begin
-  perform pg_catalog.pg_advisory_xact_lock(91731,1);
-  select * into booking from public.cloud_beta_subscriptions where workspace_id = p_workspace_id for update;
-  if booking.id is null or booking.account_id is not null or p_operation_id is null
-    or jsonb_typeof(p_details) is distinct from 'object'
-    or coalesce(p_details->>'kind','') not in ('cancel','cancel_at_period_end','refund')
-    or coalesce(p_details->>'subscriptionId','') = ''
-    or (booking.subscription_id is not null and p_details->>'subscriptionId' is distinct from booking.subscription_id) then return false; end if;
-  if booking.pilot_operation_id is not null then
-    return booking.pilot_operation_id = p_operation_id and booking.pilot_operation_details = p_details;
-  end if;
-  if booking.revision is distinct from p_revision then return false; end if;
-  update public.cloud_beta_subscriptions set pilot_operation_id = p_operation_id,
-    pilot_operation_started_at = now(),pilot_operation_details = p_details where id = booking.id;
-  return true;
-end;
-$$;
 
-create function public.account_subscription_pilot_mutation_release(p_workspace_id uuid,p_operation_id uuid)
-returns void language plpgsql volatile security invoker set search_path = '' as $$
-begin
-  perform pg_catalog.pg_advisory_xact_lock(91731,1);
-  update public.cloud_beta_subscriptions set pilot_operation_id = null,pilot_operation_started_at = null,pilot_operation_details = null
-    where workspace_id = p_workspace_id and account_id is null and pilot_operation_id = p_operation_id;
-end;
-$$;
 
-create function public.account_subscription_adopt_pilot(
-  p_actor uuid,p_booking_id bigint,p_revision bigint,p_subscription_id text,p_customer_id text,p_price_id text,
-  p_paid_from timestamptz,p_paid_until timestamptz,p_invoice_id text)
-returns public.cloud_beta_subscriptions language plpgsql volatile security invoker set search_path = '' as $$
-declare booking public.cloud_beta_subscriptions; pilot jsonb;
-begin
-  perform pg_catalog.pg_advisory_xact_lock(91731,1);
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_actor::text,596));
-  select * into strict booking from public.cloud_beta_subscriptions where id = p_booking_id for update;
-  if booking.account_id = p_actor and booking.legacy_workspace_id is not null
-    and booking.subscription_id = p_subscription_id and booking.customer_id = p_customer_id
-    and booking.legacy_price_id = p_price_id then return booking; end if;
-  perform 1 from public.workspaces where id = booking.workspace_id for update;
-  pilot := public.account_subscription_pilot_status(p_actor);
-  if pilot->>'state' is distinct from 'adoptable' or (pilot->>'bookingId')::bigint is distinct from booking.id
-    or booking.revision is distinct from p_revision or booking.pilot_operation_id is not null
-    or booking.subscription_id is distinct from p_subscription_id or booking.customer_id is distinct from p_customer_id
-    or coalesce(p_price_id,'') = '' or coalesce(p_invoice_id,'') = '' or p_paid_from is null or p_paid_until is null
-    or p_paid_from > now() or p_paid_until <= now() or p_paid_until <= p_paid_from
-    or p_paid_until is distinct from booking.paid_until then
-    raise exception 'Das bestehende Cloud-Abo kann gerade nicht übernommen werden.' using errcode = 'P5102';
-  end if;
-  insert into public.account_subscription_credit_grants(booking_id,stripe_invoice_id,period_start,period_end,plan_key,credits,kind)
-    values(booking.id,p_invoice_id,p_paid_from,p_paid_until,'beta',250,'legacy');
-  update public.cloud_beta_subscriptions set legacy_workspace_id = workspace_id,workspace_id = null,account_id = p_actor,
-    legacy_price_id = p_price_id,plan_key = 'beta',seats = 1,addon_seats = 0,
-    paid_from = p_paid_from,paid_until = p_paid_until,period_credit_granted = 250,
-    first_paid_at = coalesce(first_paid_at,p_paid_from),revision = revision+1,reconciled_at = now()
-    where id = booking.id returning * into booking;
-  booking := public.account_subscription_prepare(booking.id);
-  return booking;
-end;
-$$;
 
 create function public.account_subscription_checkout_claim(p_actor uuid,p_plan_key text,p_addon_seats integer default 0)
 returns public.cloud_beta_subscriptions language plpgsql volatile security invoker set search_path = '' as $$
 declare booking public.cloud_beta_subscriptions; plan jsonb; total integer;
 begin
   perform pg_catalog.pg_advisory_xact_lock(91731,1);
-  if public.account_subscription_pilot_status(p_actor)->>'state' <> 'none' then
-    raise exception 'Dein bestehendes Cloud-Abo muss vor einer neuen Buchung zugeordnet werden.' using errcode = 'P5102';
-  end if;
   plan := public.account_subscription_plan(p_plan_key);
   if plan is null or p_addon_seats is null or p_addon_seats < 0 or p_addon_seats > 99998
     or not public.account_subscription_checkout_eligible(p_actor,p_plan_key) then
@@ -533,28 +409,6 @@ begin
 end;
 $$;
 
-create or replace function public.cloud_beta_checkout_attempt(p_workspace_id uuid,p_actor uuid)
-returns public.cloud_beta_subscriptions language plpgsql volatile security invoker set search_path = '' as $$
-declare access jsonb; booking public.cloud_beta_subscriptions;
-begin
-  perform pg_catalog.pg_advisory_xact_lock(91731,1);
-  access := public.cloud_beta_workspace(p_workspace_id,p_actor);
-  if (access->>'owner')::boolean is not true or (access->>'eligible')::boolean is not true then raise insufficient_privilege; end if;
-  if exists(select 1 from public.cloud_beta_subscriptions where account_id = p_actor or legacy_workspace_id = p_workspace_id) then
-    raise exception 'Dein Cloud-Zugang wird über Dein Konto abgerechnet. Öffne Deine Aboeinstellungen.' using errcode = 'P5103';
-  end if;
-  insert into public.cloud_beta_subscriptions(workspace_id) values(p_workspace_id) on conflict(workspace_id) do nothing;
-  select * into strict booking from public.cloud_beta_subscriptions where workspace_id = p_workspace_id for update;
-  if booking.subscription_status not in ('available','canceled','incomplete_expired') then raise exception 'Abo bereits vorhanden'; end if;
-  if booking.pilot_operation_id is not null then
-    raise exception 'Dein bestehendes Cloud-Abo wird noch mit Stripe abgeglichen. Bitte erneut versuchen.' using errcode = '55000';
-  end if;
-  -- Auch ein lange verwaister Platzhalter reserviert vor dem ersten Stripe-Aufruf wieder den Checkout.
-  update public.cloud_beta_subscriptions set pilot_reserved_until = now()+interval '1 hour',revision = revision+1
-    where id = booking.id returning * into booking;
-  return booking;
-end;
-$$;
 
 -- Noch laufende ältere Checkout-Aufrufe benutzen denselben kontoweiten Anspruch.
 create or replace function public.account_beta_checkout_claim(p_actor uuid,p_seats integer)
@@ -946,14 +800,6 @@ revoke all on function public.account_subscription_single_workspace(public.cloud
 grant execute on function public.account_subscription_single_workspace(public.cloud_beta_subscriptions) to service_role;
 revoke all on function public.account_subscription_workspace_paid_until(uuid) from public,anon,authenticated;
 grant execute on function public.account_subscription_workspace_paid_until(uuid) to service_role;
-revoke all on function public.account_subscription_pilot_status(uuid) from public,anon,authenticated;
-grant execute on function public.account_subscription_pilot_status(uuid) to service_role;
-revoke all on function public.account_subscription_pilot_mutation_claim(uuid,bigint,uuid,jsonb) from public,anon,authenticated;
-grant execute on function public.account_subscription_pilot_mutation_claim(uuid,bigint,uuid,jsonb) to service_role;
-revoke all on function public.account_subscription_pilot_mutation_release(uuid,uuid) from public,anon,authenticated;
-grant execute on function public.account_subscription_pilot_mutation_release(uuid,uuid) to service_role;
-revoke all on function public.account_subscription_adopt_pilot(uuid,bigint,bigint,text,text,text,timestamptz,timestamptz,text) from public,anon,authenticated;
-grant execute on function public.account_subscription_adopt_pilot(uuid,bigint,bigint,text,text,text,timestamptz,timestamptz,text) to service_role;
 revoke all on function public.account_subscription_checkout_eligible(uuid,text) from public,anon,authenticated;
 grant execute on function public.account_subscription_checkout_eligible(uuid,text) to service_role;
 revoke all on function public.account_subscription_checkout_claim(uuid,text,integer) from public,anon,authenticated;

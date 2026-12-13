@@ -13,7 +13,6 @@ import {
   type AccountPlanKey,
 } from './account-subscription-plans.ts';
 import { reconcileAccount, type AccountBooking } from './account-subscription.ts';
-import { resolveAccountPilot } from './account-subscription-pilot.ts';
 
 function equal(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected))
@@ -52,7 +51,7 @@ function fixture() {
   const end = now + 15 * 86400;
   let invoicePeriodEnd = end;
   let startingBalance = 0;
-  const row: AccountBooking & { workspace_id?: string | null } = {
+  const row: AccountBooking = {
     id: 1,
     account_id: 'account',
     seats: 1,
@@ -170,8 +169,6 @@ function fixture() {
   let loseCreateResponse = false;
   let loseUpgradeResponse = false;
   let releases = 0;
-  let pilotBlockedReason: string | null = null;
-  let adoptions = 0;
   let betaEndsAt: string | null = null;
   let betaEligible = true;
   let changeFailure: { code: string; message: string } | null = null;
@@ -205,29 +202,6 @@ function fixture() {
       return query;
     },
     rpc: async (name: string, args: Record<string, unknown>) => {
-      if (name === 'account_subscription_pilot_status')
-        return {
-          data: pilotBlockedReason
-            ? { state: 'blocked', reason: pilotBlockedReason, workspaceId: row.workspace_id }
-            : row.workspace_id && !row.account_id
-              ? { state: 'adoptable', bookingId: row.id, workspaceId: row.workspace_id }
-              : { state: 'none' },
-        };
-      if (name === 'account_subscription_adopt_pilot') {
-        equal(args.p_booking_id, row.id);
-        equal(args.p_revision, row.revision);
-        equal(args.p_subscription_id, row.subscription_id);
-        equal(args.p_customer_id, row.customer_id);
-        adoptions++;
-        row.account_id = String(args.p_actor);
-        row.legacy_workspace_id = row.workspace_id;
-        row.legacy_price_id = String(args.p_price_id);
-        row.workspace_id = null;
-        row.paid_from = String(args.p_paid_from);
-        row.paid_until = String(args.p_paid_until);
-        grants.add(String(args.p_invoice_id));
-        return { data: structuredClone(row) };
-      }
       if (name === 'account_beta_license')
         return { data: { access: betaEligible, eligible: betaEligible, endsAt: betaEndsAt } };
       if (name === 'account_beta_status')
@@ -468,7 +442,6 @@ function fixture() {
       loseUpgradeResponse = true;
     },
     releases: () => releases,
-    adoptions: () => adoptions,
     revokeBeta: () => {
       betaEligible = false;
     },
@@ -478,26 +451,6 @@ function fixture() {
     setChangeFailure: (value: { code: string; message: string }) => {
       changeFailure = value;
     },
-    blockPilot: (reason: string) => {
-      pilotBlockedReason = reason;
-    },
-    preparePilot: () => {
-      row.account_id = '';
-      row.workspace_id = 'workspace';
-      delete sub.metadata.flipbase_account;
-      sub.metadata.workspace_id = 'workspace';
-      Object.assign(sub.items.data[0].price, {
-        id: 'price_pilot',
-        active: false,
-        currency: 'eur',
-        unit_amount: 999,
-        recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
-        billing_scheme: 'per_unit',
-        tax_behavior: 'inclusive',
-      });
-      sub.latest_invoice.lines.data[0].pricing.price_details.price = 'price_pilot';
-    },
-    resolvePilot: () => resolveAccountPilot(() => stripe, db, 'account', prices),
     renew: (plan: AccountPlanKey, periodStart: number, periodEnd: number) => {
       invoicePeriodEnd = periodEnd;
       sub.items.data[0].price.id = prices[plan === 'beta' ? 'base' : plan];
@@ -895,66 +848,6 @@ Deno.test(
       equal(f.grants.size, 1);
       equal((await f.preview('ultra')).quote.kind, 'upgrade');
     }),
-);
-
-Deno.test(
-  'Ein eigener bezahlter Pilot wird übernommen und mit derselben Subscription auf Pro geändert',
-  () =>
-    fixedTime(async () => {
-      const f = fixture();
-      f.preparePilot();
-      equal(accountSubscriptionItems(f.sub as unknown as Stripe.Subscription, prices), null);
-      const bookingId = f.row.id;
-      const customerId = f.row.customer_id;
-      const subscriptionId = f.row.subscription_id;
-      equal((await f.resolvePilot()).state, 'adopted');
-      equal(f.adoptions(), 1);
-      equal(f.row.id, bookingId);
-      equal(f.row.customer_id, customerId);
-      equal(f.row.subscription_id, subscriptionId);
-      equal(f.row.legacy_workspace_id, 'workspace');
-      equal(f.row.legacy_price_id, 'price_pilot');
-      equal(f.updates.length, 0);
-      const { quote } = await f.preview();
-      equal(quote.fromPlanKey, 'beta');
-      equal(quote.includedUsed, 1);
-      equal(quote.includedFree, 2);
-      equal((await f.confirm()).status, 'applied');
-      equal(f.row.subscription_id, subscriptionId);
-      equal(f.updates[0].items?.[0].id, 'si_base');
-      equal(f.row.plan_key, 'pro');
-      equal(f.row.period_credit_granted, 875);
-      equal(f.adoptions(), 1);
-      equal((await f.resolvePilot()).state, 'none');
-    }),
-);
-
-Deno.test(
-  'Mehrdeutige oder fremde Pilotverträge werden nicht übernommen und erzeugen keine Stripe-Buchung',
-  () =>
-    fixedTime(async () => {
-      const f = fixture();
-      f.preparePilot();
-      f.blockPilot('Mehrere bestehende Cloud-Abos müssen zuerst zugeordnet werden.');
-      equal((await f.resolvePilot()).state, 'blocked');
-      equal(f.adoptions(), 0);
-      f.blockPilot('');
-      f.sub.metadata.workspace_id = 'foreign-workspace';
-      equal((await f.resolvePilot()).state, 'blocked');
-      equal(f.adoptions(), 0);
-      equal(f.updates.length, 0);
-    }),
-);
-
-Deno.test('Ein unbezahlter Pilot wird bis zur bestätigten laufenden Zahlung nicht übernommen', () =>
-  fixedTime(async () => {
-    const f = fixture();
-    f.preparePilot();
-    f.sub.latest_invoice.status = 'open';
-    equal((await f.resolvePilot()).state, 'blocked');
-    equal(f.adoptions(), 0);
-    equal(f.updates.length, 0);
-  }),
 );
 
 Deno.test('Erstzahlung im letzten Testmonat lässt das Beta-Abo aktiv und ein Upgrade zu', () =>

@@ -1124,15 +1124,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -1152,15 +1146,9 @@ export type Database = {
           customer_id?: string | null
           first_paid_at?: string | null
           id?: never
-          legacy_price_id?: string | null
-          legacy_workspace_id?: string | null
           paid_from?: string | null
           paid_until?: string | null
           period_credit_granted?: number | null
-          pilot_operation_details?: Json | null
-          pilot_operation_id?: string | null
-          pilot_operation_started_at?: string | null
-          pilot_reserved_until?: string | null
           plan_key?: string
           reconciled_at?: string | null
           revision?: number
@@ -1180,15 +1168,9 @@ export type Database = {
           customer_id?: string | null
           first_paid_at?: string | null
           id?: never
-          legacy_price_id?: string | null
-          legacy_workspace_id?: string | null
           paid_from?: string | null
           paid_until?: string | null
           period_credit_granted?: number | null
-          pilot_operation_details?: Json | null
-          pilot_operation_id?: string | null
-          pilot_operation_started_at?: string | null
-          pilot_reserved_until?: string | null
           plan_key?: string
           reconciled_at?: string | null
           revision?: number
@@ -1199,13 +1181,6 @@ export type Database = {
           workspace_id?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "cloud_beta_subscriptions_legacy_workspace_id_fkey"
-            columns: ["legacy_workspace_id"]
-            isOneToOne: true
-            referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "cloud_beta_subscriptions_workspace_id_fkey"
             columns: ["workspace_id"]
@@ -11440,15 +11415,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -11487,53 +11456,6 @@ export type Database = {
         Args: { p_actor: string }
         Returns: number
       }
-      account_subscription_adopt_pilot: {
-        Args: {
-          p_actor: string
-          p_booking_id: number
-          p_customer_id: string
-          p_invoice_id: string
-          p_paid_from: string
-          p_paid_until: string
-          p_price_id: string
-          p_revision: number
-          p_subscription_id: string
-        }
-        Returns: {
-          account_id: string | null
-          addon_seats: number | null
-          attempt_started_at: string
-          cancels_at: string | null
-          checkout_attempt: string
-          checkout_session_id: string | null
-          customer_id: string | null
-          first_paid_at: string | null
-          id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
-          paid_from: string | null
-          paid_until: string | null
-          period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
-          plan_key: string
-          reconciled_at: string | null
-          revision: number
-          scheduled_plan_key: string | null
-          seats: number
-          subscription_id: string | null
-          subscription_status: string
-          workspace_id: string | null
-        }
-        SetofOptions: {
-          from: "*"
-          to: "cloud_beta_subscriptions"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       account_subscription_apply: {
         Args: {
           p_actor: string
@@ -11559,15 +11481,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -11672,15 +11588,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -11707,23 +11617,6 @@ export type Database = {
         }
         Returns: number
       }
-      account_subscription_pilot_mutation_claim: {
-        Args: {
-          p_details: Json
-          p_operation_id: string
-          p_revision: number
-          p_workspace_id: string
-        }
-        Returns: boolean
-      }
-      account_subscription_pilot_mutation_release: {
-        Args: { p_operation_id: string; p_workspace_id: string }
-        Returns: undefined
-      }
-      account_subscription_pilot_status: {
-        Args: { p_actor: string }
-        Returns: Json
-      }
       account_subscription_plan: { Args: { p_plan_key: string }; Returns: Json }
       account_subscription_prepare: {
         Args: { p_booking_id: number }
@@ -11737,15 +11630,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -12113,49 +12000,8 @@ export type Database = {
         Args: { p_expected_user_id: string; p_workspace_id: string }
         Returns: boolean
       }
-      cloud_beta_checkout_attempt: {
-        Args: { p_actor: string; p_workspace_id: string }
-        Returns: {
-          account_id: string | null
-          addon_seats: number | null
-          attempt_started_at: string
-          cancels_at: string | null
-          checkout_attempt: string
-          checkout_session_id: string | null
-          customer_id: string | null
-          first_paid_at: string | null
-          id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
-          paid_from: string | null
-          paid_until: string | null
-          period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
-          plan_key: string
-          reconciled_at: string | null
-          revision: number
-          scheduled_plan_key: string | null
-          seats: number
-          subscription_id: string | null
-          subscription_status: string
-          workspace_id: string | null
-        }
-        SetofOptions: {
-          from: "*"
-          to: "cloud_beta_subscriptions"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       cloud_beta_is_paid: { Args: { p_workspace_id: string }; Returns: boolean }
       cloud_beta_release_expired: { Args: never; Returns: undefined }
-      cloud_beta_workspace: {
-        Args: { p_actor: string; p_workspace_id: string }
-        Returns: Json
-      }
       company_document_party: {
         Args: { p_workspace_id: string }
         Returns: Json
@@ -17059,22 +16905,6 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: boolean
       }
-      uuid_generate_v1: { Args: never; Returns: string }
-      uuid_generate_v1mc: { Args: never; Returns: string }
-      uuid_generate_v3: {
-        Args: { name: string; namespace: string }
-        Returns: string
-      }
-      uuid_generate_v4: { Args: never; Returns: string }
-      uuid_generate_v5: {
-        Args: { name: string; namespace: string }
-        Returns: string
-      }
-      uuid_nil: { Args: never; Returns: string }
-      uuid_ns_dns: { Args: never; Returns: string }
-      uuid_ns_oid: { Args: never; Returns: string }
-      uuid_ns_url: { Args: never; Returns: string }
-      uuid_ns_x500: { Args: never; Returns: string }
       validate_inventory_item_sale_integrity: {
         Args: { p_inventory_item_id: string }
         Returns: undefined

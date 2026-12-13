@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
-import { workspaceId } from './support/marketplace-account-fixture';
 import { settingsBackend } from './support/settings-backend-fixture';
 
 // Schutzliste: Abo, Credits und Bezahlung (Stripe). Stripe selbst ist simuliert;
@@ -195,68 +194,6 @@ for (const width of [390, 1440]) {
   });
 }
 
-test('Bestehender Tester bucht die Cloud-Beta vom Arbeitsplatz und verwaltet das Abo @pwa-layout', async ({
-  page,
-}) => {
-  await settingsBackend(page);
-  let paid = false;
-  const actions: string[] = [];
-  await page.route('**/functions/v1/cloud-billing', async (route) => {
-    const { action, workspaceId: requestedId } = route.request().postDataJSON();
-    if (action === 'credit_status') return route.fulfill({ json: { packs: [] } });
-    if (action === 'account_status')
-      return route.fulfill({ json: { canBook: false, capacity: 0 } });
-    expect(requestedId).toBe(workspaceId);
-    actions.push(action);
-    if (action === 'status')
-      return route.fulfill({
-        json: {
-          owner: true,
-          eligible: true,
-          canBook: true,
-          capacity: true,
-          paid,
-          used: paid ? 1 : 0,
-          accountName: paid ? 'Mein Betakonto' : null,
-          status: paid ? 'active' : null,
-          paidUntil: paid ? '2027-01-07T12:00:00Z' : null,
-          cancelsAt: null,
-          hasCustomer: paid,
-        },
-      });
-    return route.fulfill({
-      json: {
-        url:
-          action === 'checkout'
-            ? 'https://checkout.stripe.com/c/test-beta'
-            : 'https://billing.stripe.com/p/session/test-beta',
-      },
-    });
-  });
-  await page.route('https://checkout.stripe.com/c/test-beta', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<h1>Test-Checkout</h1>' }),
-  );
-  await page.route('https://billing.stripe.com/p/session/test-beta', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<h1>Test-Kundenportal</h1>' }),
-  );
-  await page.goto('/settings/subscription');
-  await page.getByRole('link', { name: 'Pilotangebot ansehen' }).click();
-  await expect(page.getByRole('heading', { name: 'Flipbase Cloud-Beta' })).toBeVisible();
-  await page.getByRole('button', { name: 'Cloud-Abo buchen' }).click();
-  await expect(page.getByRole('heading', { name: 'Test-Checkout' })).toBeVisible();
-  paid = true;
-  await page.goto('/settings/cloud-subscription?checkout=success');
-  await expect(page.getByText('1 von 1 belegt')).toBeVisible();
-  await expect(page.getByText('Mein Betakonto')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Abo und Rechnungen verwalten' })).toBeVisible();
-  await page.goto('/settings/subscription');
-  await expect(page.getByRole('heading', { name: /Cloud-Beta ·/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Abo und Rechnungen verwalten' }).click();
-  await expect(page.getByRole('heading', { name: 'Test-Kundenportal' })).toBeVisible();
-  expect(actions).toContain('checkout');
-  expect(actions).toContain('portal');
-});
-
 test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vertrag @pwa-layout', async ({
   page,
 }) => {
@@ -267,8 +204,6 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await page.route('**/functions/v1/cloud-billing', (route) => {
     const body = route.request().postDataJSON();
     if (body.action === 'credit_status') return route.fulfill({ json: { packs: [] } });
-    if (body.action === 'status')
-      return route.fulfill({ json: { owner: true, hasCustomer: false, canBook: false } });
     expect(body.workspaceId).toBeUndefined();
     if (body.action === 'account_status')
       return route.fulfill({
@@ -374,8 +309,6 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await page.route('**/functions/v1/cloud-billing', (route) => {
     const body = route.request().postDataJSON();
     actions.push(body.action);
-    if (body.action === 'status')
-      return route.fulfill({ json: { owner: true, hasCustomer: false, canBook: false } });
     if (body.action === 'credit_status')
       return route.fulfill({
         json: {

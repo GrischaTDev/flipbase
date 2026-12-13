@@ -34,24 +34,15 @@ export interface AccountBooking {
   period_credit_granted?: number | null;
   scheduled_plan_key?: AccountPlanKey | null;
   cancels_at?: string | null;
-  legacy_workspace_id?: string | null;
-  legacy_price_id?: string | null;
 }
 
 export function accountSubscriptionOwned(sub: Stripe.Subscription, row: AccountBooking): boolean {
   const customer = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
-  const accountMatches =
-    sub.metadata.flipbase_account === row.account_id ||
-    Boolean(
-      row.legacy_workspace_id &&
-      sub.metadata.workspace_id === row.legacy_workspace_id &&
-      !sub.metadata.flipbase_account,
-    );
   return (
     sub.id === row.subscription_id &&
     customer === row.customer_id &&
     sub.metadata.attempt === row.checkout_attempt &&
-    accountMatches
+    sub.metadata.flipbase_account === row.account_id
   );
 }
 export const accountPrices = (): AccountPrices => ({
@@ -267,7 +258,7 @@ export function accountPaidPeriod(
     invoice.lines.has_more
   )
     return null;
-  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const parsed = accountSubscriptionItems(sub, prices);
   if (!parsed) return null;
   const items = sub.items.data;
   if (sub.items.has_more || invoice.lines.data.length !== items.length) return null;
@@ -319,7 +310,7 @@ export async function reconcileAccount(
     period && (!row.paid_until || Date.parse(period.paid_until) > Date.parse(row.paid_until)),
   );
   const change = await paidAccountChange(stripe, db, row, sub, prices);
-  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const parsed = accountSubscriptionItems(sub, prices);
   // Die Beta-Freigabe betrifft die Buchung. Über das Vertragsende entscheidet Stripe.
   const status = sub.status;
   const cancelAt =

@@ -177,8 +177,7 @@ export class SettingsShellComponent {
   }
 
   private pathFromUrl(url: string): string {
-    const child = url.split(/[?#]/u)[0].split('/').filter(Boolean)[1] ?? 'account';
-    return child === 'cloud-subscription' ? 'subscription' : child;
+    return url.split(/[?#]/u)[0].split('/').filter(Boolean)[1] ?? 'account';
   }
 
   private isPrintView(url: string): boolean {

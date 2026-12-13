@@ -16,13 +16,6 @@ export const SETTINGS_ROUTES: Routes = [
           ),
       },
       {
-        path: 'cloud-subscription',
-        loadComponent: () =>
-          import('./pages/cloud-subscription/cloud-subscription.component').then(
-            (m) => m.CloudSubscriptionComponent,
-          ),
-      },
-      {
         path: 'ai-connections',
         loadComponent: () =>
           import('./pages/ai-connections/ai-connections.component').then(

@@ -37,18 +37,6 @@
 </section>
 <div role="status" class="mt-3 flex flex-wrap items-center gap-2 text-sm text-fb-text-secondary">
   {{ billing.message() }}
-  @if (billing.subscription()?.legacyPilotBlockedReason; as reason) {
-    <span role="alert">{{ reason }}</span>
-    @if (billing.subscription()?.legacyPilotWorkspaceId) {
-      <app-button
-        size="slim"
-        [loading]="billing.pending()"
-        (clicked)="billing.open('legacy_portal')"
-        >Bestehendes Cloud-Abo verwalten</app-button
-      >
-    }
-    <app-button size="slim" (clicked)="billing.state.reload()">Erneut prüfen</app-button>
-  }
   @if (billing.resumableChangeId(); as changeId) {
     <span>{{
       billing.subscription()?.pendingChangeStatus === 'pending_payment'

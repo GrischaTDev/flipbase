@@ -3,7 +3,6 @@ alter table public.cloud_beta_subscriptions alter column workspace_id drop not n
 alter table public.cloud_beta_subscriptions add column account_id uuid references auth.users(id) on delete restrict unique;
 alter table public.cloud_beta_subscriptions add constraint cloud_beta_single_owner check (num_nonnulls(workspace_id, account_id)=1);
 alter table public.cloud_beta_subscriptions add column seats integer not null default 1 check (seats>=1);
-alter table public.cloud_beta_subscriptions add column pilot_reserved_until timestamptz;
 alter table public.cloud_beta_subscriptions add column paid_from timestamptz;
 alter table public.listing_ai_usage add column plan_period_start timestamptz;
 alter table public.listing_ai_usage add column plan_credits integer not null default 0 check (plan_credits>=0);
@@ -36,37 +35,7 @@ returns integer language sql stable security invoker set search_path='' as $$
    and not exists(select 1 from public.marketplace_cloud_ip_purchases p where p.provider_order_id=i.order_reference and p.state='ordered')
 $$;
 
-create or replace function public.cloud_beta_workspace(p_workspace_id uuid,p_actor uuid)
-returns jsonb language sql stable security invoker set search_path = '' as $$
-  select jsonb_build_object('owner',m.role='owner','name',w.name,
-    'betaEndsAt',l.ends_at,'eligible',coalesce(l.access_source='beta' and l.status='active'
-      and l.ended_at is null and w.archived_at is null and public.workspace_access_is_valid(w.id)
-      and (l.ends_at is null or l.ends_at>=now()+interval '1 month'+interval '1 hour'),false),
-    'capacity',true,
-    'betaActive',w.archived_at is null and public.workspace_access_is_valid(w.id),
-    'paid',public.cloud_beta_is_paid(w.id),'paidUntil',s.paid_until,'status',s.subscription_status,
-    'cancelsAt',s.cancels_at,'hasCustomer',s.customer_id is not null,
-    'used',(select count(*) from public.marketplace_cloud_setups c where c.workspace_id=w.id and c.state<>'cancelled'))
-  from public.workspace_members m join public.workspaces w on w.id=m.workspace_id
-  left join public.workspace_licenses l on l.workspace_id=w.id
-  left join public.cloud_beta_subscriptions s on s.workspace_id=w.id
-  where m.workspace_id=p_workspace_id and m.user_id=p_actor;
-$$;
 
-create or replace function public.cloud_beta_checkout_attempt(p_workspace_id uuid,p_actor uuid)
-returns public.cloud_beta_subscriptions language plpgsql volatile security invoker set search_path = '' as $$
-declare access jsonb; booking public.cloud_beta_subscriptions;
-begin
-  perform pg_advisory_xact_lock(91731,1);
-  access:=public.cloud_beta_workspace(p_workspace_id,p_actor);
-  if (access->>'owner')::boolean is not true or (access->>'eligible')::boolean is not true then
-    raise insufficient_privilege; end if;
-  insert into public.cloud_beta_subscriptions(workspace_id) values(p_workspace_id) on conflict(workspace_id) do nothing;
-  select * into strict booking from public.cloud_beta_subscriptions where workspace_id=p_workspace_id for update;
-  if booking.subscription_status not in ('available','canceled','incomplete_expired') then raise exception 'Abo bereits vorhanden'; end if;
-  return booking;
-end;
-$$;
 
 create function public.account_beta_license(p_actor uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
