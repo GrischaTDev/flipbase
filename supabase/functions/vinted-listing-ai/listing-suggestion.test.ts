@@ -284,6 +284,16 @@ Deno.test('Optimierung trennt EA7 und internationale Suchbegriffe von Etikettcod
     '📏 Größe: M\n🎨 Farbe: Blau\n🧵 Material: Baumwolle\n✨ Zustand: Gut\n📐 Länge: 68 cm\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
   );
   assertEquals(tags, '#EA7 #EmporioArmani #Trainingsanzug #Tracksuit #FullZip');
+
+  // Live lieferte das Modell die englische Farbe als Klammerzusatz direkt in color.
+  for (const keywords of [['Full Zip Tracksuit'], ['Slate Blue', 'Full Zip Tracksuit']]) {
+    const result = parseSuggestionResult(
+      providerResult({ ...copy, color: 'Blau (Slate Blue)', keywords }),
+      input,
+    );
+    assertEquals(result.title, suggestion.title);
+    assertMatch(result.description, /🎨 Farbe: Blau \(Slate Blue\)/u);
+  }
 });
 
 Deno.test(
