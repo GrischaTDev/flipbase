@@ -9,6 +9,11 @@ und die drei ungenutzten Shared Components. Die Suche lief über alle Imports
 in drei Durchgängen, bis nichts mehr übrig war. `WorkspaceContextLockService`
 heißt jetzt `UnsavedEntryLockService`, weil er nur ungespeicherte Eingaben
 schützt. Die Kennzahlen zählen keine lokalen Zwischendateien mehr.
+Aus `docs/superpowers` sind 165 abgeschlossene Pläne und Entwürfe gelöscht;
+die 28, auf die andere Dokumente noch verlinken (etwa die
+Verfahrensdokumentation), bleiben. Eine nur lesende Abfrage der Produktion ergab:
+kein Pilotvertrag mehr, 5 leere Konten ohne Mitglieder und 1 archiviertes Konto
+mit Geschäftsdaten.
 
 Geprüft: `npm run preflight` bestanden (Format, Lint, Typen, Skripttests 355,
 Node 1301, DOM 228, Angular 3121, Bau).
