@@ -410,49 +410,30 @@
               >
                 {{ 'COMMON.LAYOUT' | translate }}
               </span>
-              <div
+              <app-segmented-choice
                 data-header-action="layout"
-                role="group"
-                aria-labelledby="header-layout-label"
-                class="flex items-center rounded-lg border border-fb-border bg-fb-subtle p-0.5"
-              >
-                @for (width of pageLayout.options; track width) {
-                  <button
-                    type="button"
-                    (click)="pageLayout.setWidth(width)"
-                    [attr.data-page-width]="width"
-                    [attr.aria-pressed]="!pageLayout.widescreen() && pageLayout.width() === width"
-                    class="min-h-8 flex-1 cursor-pointer whitespace-nowrap rounded-md px-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary pointer-coarse:min-h-11"
-                    [class.bg-fb-surface]="!pageLayout.widescreen() && pageLayout.width() === width"
-                    [class.text-fb-text-primary]="
-                      !pageLayout.widescreen() && pageLayout.width() === width
-                    "
-                    [class.shadow-xs]="!pageLayout.widescreen() && pageLayout.width() === width"
-                    [class.text-fb-text-secondary]="
-                      pageLayout.widescreen() || pageLayout.width() !== width
-                    "
-                  >
-                    {{ 'COMMON.PAGE_WIDTH_' + width | translate }}
-                  </button>
-                }
-              </div>
+                labelledBy="header-layout-label"
+                [fullWidth]="true"
+                [options]="[
+                  { value: 'medium', label: 'COMMON.PAGE_WIDTH_medium' | translate },
+                  { value: 'full', label: 'COMMON.PAGE_WIDTH_full' | translate },
+                ]"
+                [value]="pageLayout.widescreen() ? null : pageLayout.width()"
+                (valueChange)="$event && pageLayout.setWidth($event)"
+              />
               <!-- Widescreen: volle Breite, dazu mehrere Bereiche nebeneinander (z. B. Feed-Suchen). -->
-              <button
-                type="button"
-                data-header-action="widescreen"
-                (click)="pageLayout.setWidescreen(!pageLayout.widescreen())"
-                [attr.aria-pressed]="pageLayout.widescreen()"
-                class="mt-1.5 min-h-8 w-full cursor-pointer whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary pointer-coarse:min-h-11"
-                [class.border-fb-primary]="pageLayout.widescreen()"
-                [class.bg-fb-surface]="pageLayout.widescreen()"
-                [class.text-fb-text-primary]="pageLayout.widescreen()"
-                [class.shadow-xs]="pageLayout.widescreen()"
-                [class.border-fb-border]="!pageLayout.widescreen()"
-                [class.bg-fb-subtle]="!pageLayout.widescreen()"
-                [class.text-fb-text-secondary]="!pageLayout.widescreen()"
-              >
-                {{ 'COMMON.WIDESCREEN_MODE' | translate }}
-              </button>
+              <div class="mt-1.5 rounded-xl border border-fb-line bg-fb-subtle/70 p-1">
+                <app-button
+                  data-header-action="widescreen"
+                  variant="segment"
+                  size="slim"
+                  [fullWidth]="true"
+                  [ariaPressed]="pageLayout.widescreen()"
+                  (clicked)="pageLayout.setWidescreen(!pageLayout.widescreen())"
+                >
+                  {{ 'COMMON.WIDESCREEN_MODE' | translate }}
+                </app-button>
+              </div>
             </div>
 
             <!-- Sprache -->
@@ -460,37 +441,14 @@
               <span class="text-caption font-semibold text-fb-text-muted block mb-1">
                 {{ 'COMMON.LANGUAGE' | translate }}
               </span>
-              <div
+              <app-segmented-choice
                 data-header-action="language"
-                class="flex h-8 items-center rounded-lg border border-fb-border bg-fb-subtle p-0.5 text-xs"
-                role="group"
-                [attr.aria-label]="'COMMON.LANGUAGE' | translate"
-              >
-                <button
-                  type="button"
-                  (click)="switchLanguage('de')"
-                  class="flex-1 h-7 flex items-center justify-center rounded-md text-xs font-medium transition cursor-pointer"
-                  [class.bg-fb-surface]="currentLanguage() === 'de'"
-                  [class.text-fb-text-primary]="currentLanguage() === 'de'"
-                  [class.shadow-xs]="currentLanguage() === 'de'"
-                  [class.text-fb-text-muted]="currentLanguage() !== 'de'"
-                  [attr.aria-pressed]="currentLanguage() === 'de'"
-                >
-                  DE
-                </button>
-                <button
-                  type="button"
-                  (click)="switchLanguage('en')"
-                  class="flex-1 h-7 flex items-center justify-center rounded-md text-xs font-medium transition cursor-pointer"
-                  [class.bg-fb-surface]="currentLanguage() === 'en'"
-                  [class.text-fb-text-primary]="currentLanguage() === 'en'"
-                  [class.shadow-xs]="currentLanguage() === 'en'"
-                  [class.text-fb-text-muted]="currentLanguage() !== 'en'"
-                  [attr.aria-pressed]="currentLanguage() === 'en'"
-                >
-                  EN
-                </button>
-              </div>
+                [fullWidth]="true"
+                [label]="'COMMON.LANGUAGE' | translate"
+                [options]="languageOptions"
+                [value]="currentLanguage()"
+                (valueChange)="$event && switchLanguage($event)"
+              />
             </div>
           </div>
 

@@ -124,8 +124,10 @@ describe('VintedMediaLibraryComponent', () => {
     expect(root.textContent).toContain('Hoodie auf Bettwäsche');
     expect(root.textContent).toContain('jacke-original.webp');
 
-    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    const aiTab = tabs.find((tab) => tab.textContent?.includes('KI-Bilder'));
+    const filters = [
+      ...root.querySelectorAll<HTMLButtonElement>('[aria-label="Mediathek filtern"] button'),
+    ];
+    const aiTab = filters.find((filter) => filter.textContent?.includes('KI-Bilder'));
     aiTab?.click();
     fixture.detectChanges();
 

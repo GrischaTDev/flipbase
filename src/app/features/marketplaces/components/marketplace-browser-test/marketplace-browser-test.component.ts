@@ -15,7 +15,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideArrowRight, LucideExternalLink, LucideRefreshCw } from '@lucide/angular';
+import {
+  LucideArrowRight,
+  LucideExternalLink,
+  LucideLock,
+  LucideMonitor,
+  LucideRefreshCw,
+} from '@lucide/angular';
 import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -31,6 +37,7 @@ import type {
   BrowserSessionTarget,
 } from '../../services/marketplace-browser-test-api.service';
 
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 interface BrowserPointerGesture {
   sessionId: string;
   pointerId: number;
@@ -47,6 +54,7 @@ interface BrowserPointerGesture {
 @Component({
   selector: 'app-marketplace-browser-test',
   imports: [
+    SegmentedChoiceComponent,
     NgTemplateOutlet,
     ActionStatusIndicatorComponent,
     MarketplaceSyncProgressComponent,
@@ -109,6 +117,8 @@ export class MarketplaceBrowserTestComponent {
   readonly loginIcon = LucideArrowRight;
   readonly browserIcon = LucideExternalLink;
   readonly reconnectIcon = LucideRefreshCw;
+  readonly credentialsIcon = LucideLock;
+  readonly monitorIcon = LucideMonitor;
   readonly previewActive = output<boolean>();
   readonly isPreviewActive = computed(
     () =>

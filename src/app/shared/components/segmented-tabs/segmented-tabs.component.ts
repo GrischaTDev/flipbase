@@ -33,13 +33,16 @@ export class SegmentedTabsComponent {
   /** Präfix für die IDs der Reiter und ihrer Inhaltsflächen (`<präfix>-panel-<wert>`). */
   readonly idPrefix = input.required<string>();
   readonly value = model.required<string>();
+  /** Sperrt alle Reiter, etwa solange eine Bearbeitung läuft. */
+  readonly disabled = input(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   select(value: string): void {
-    this.value.set(value);
+    if (!this.disabled()) this.value.set(value);
   }
 
   onKeydown(event: KeyboardEvent): void {
+    if (this.disabled()) return;
     const tabs = this.tabs();
     const index = tabs.findIndex((tab) => tab.value === this.value());
     const next =

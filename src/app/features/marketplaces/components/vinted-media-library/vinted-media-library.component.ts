@@ -36,11 +36,18 @@ import {
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 const MAX_LISTING_PHOTOS = 20;
 
 @Component({
   selector: 'app-vinted-media-library',
-  imports: [ButtonComponent, CardComponent, DatePipe, NoticeBannerComponent],
+  imports: [
+    SegmentedChoiceComponent,
+    ButtonComponent,
+    CardComponent,
+    DatePipe,
+    NoticeBannerComponent,
+  ],
   templateUrl: './vinted-media-library.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 space-y-4' },

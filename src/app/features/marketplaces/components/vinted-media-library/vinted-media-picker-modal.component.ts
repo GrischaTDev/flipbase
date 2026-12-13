@@ -25,6 +25,7 @@ import {
 } from '../../models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 export interface VintedMediaPickerResult {
   readonly files: readonly File[];
   readonly includesAi: boolean;
@@ -32,7 +33,13 @@ export interface VintedMediaPickerResult {
 
 @Component({
   selector: 'app-vinted-media-picker-modal',
-  imports: [ButtonComponent, DatePipe, ModalShellComponent, NoticeBannerComponent],
+  imports: [
+    SegmentedChoiceComponent,
+    ButtonComponent,
+    DatePipe,
+    ModalShellComponent,
+    NoticeBannerComponent,
+  ],
   templateUrl: './vinted-media-picker-modal.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

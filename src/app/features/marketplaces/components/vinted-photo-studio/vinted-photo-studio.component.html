@@ -51,34 +51,15 @@
     </app-card>
 
     <app-card variant="section" class="min-w-0">
-      <div
+      <app-segmented-tabs
         card-header
-        role="tablist"
-        aria-label="Bereiche im KI-Fotostudio"
-        class="grid grid-cols-3 gap-1 rounded-lg bg-fb-well p-1"
-      >
-        @for (tab of tabs(); track tab.value) {
-          <button
-            type="button"
-            role="tab"
-            [id]="'vinted-photo-studio-tab-' + tab.value"
-            [attr.aria-controls]="'vinted-photo-studio-panel-' + tab.value"
-            [attr.aria-selected]="activeTab() === tab.value"
-            [attr.tabindex]="activeTab() === tab.value ? 0 : -1"
-            [disabled]="workspaceLocked()"
-            (keydown)="moveTabFocus($event)"
-            (click)="selectTab(tab.value)"
-            class="flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
-            [class]="
-              activeTab() === tab.value
-                ? 'bg-fb-surface text-fb-text-primary shadow-sm'
-                : 'text-fb-text-secondary hover:text-fb-text-primary'
-            "
-          >
-            {{ tab.label }}
-          </button>
-        }
-      </div>
+        label="Bereiche im KI-Fotostudio"
+        idPrefix="vinted-photo-studio"
+        [tabs]="tabs()"
+        [value]="activeTab()"
+        [disabled]="workspaceLocked()"
+        (valueChange)="selectTab($event)"
+      />
 
       @if (activeTab() === 'background') {
         <div

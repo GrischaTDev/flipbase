@@ -83,6 +83,7 @@ import {
   TableSortState,
 } from '../../core/models/table-preferences.models';
 
+import { SegmentedChoiceComponent } from '../../shared/components/segmented-choice/segmented-choice.component';
 const SALE_TARGET_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 
 function validatedSaleTargetId(value: string | null): string | null {
@@ -93,6 +94,7 @@ function validatedSaleTargetId(value: string | null): string | null {
 @Component({
   selector: 'app-sales',
   imports: [
+    SegmentedChoiceComponent,
     SaleDraftListComponent,
     ProductThumbnailComponent,
     EbaySaleDraftsComponent,

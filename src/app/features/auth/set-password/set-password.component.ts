@@ -44,6 +44,10 @@ import { TermsModalComponent } from '../components/terms-modal/terms-modal.compo
 import { PrivacyModalComponent } from '../components/privacy-modal/privacy-modal.component';
 import { BetaRegistrationProgressComponent } from '../../onboarding/components/beta-registration-progress/beta-registration-progress.component';
 
+import {
+  SegmentedChoiceComponent,
+  type SegmentedChoiceOption,
+} from '../../../shared/components/segmented-choice/segmented-choice.component';
 /** Validator to ensure password and confirmPassword match */
 const passwordMatchValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
   const password = control.get('password')?.value;
@@ -95,6 +99,7 @@ function removeHashParameter(name: string): void {
 @Component({
   selector: 'app-set-password',
   imports: [
+    SegmentedChoiceComponent,
     ReactiveFormsModule,
     RouterLink,
     TranslatePipe,
@@ -133,6 +138,10 @@ export class SetPasswordComponent implements OnInit {
   readonly moonIcon = Moon;
 
   readonly landingUrl = environment.landingUrl;
+  readonly languageOptions: readonly SegmentedChoiceOption<string>[] = [
+    { value: 'de', label: 'DE' },
+    { value: 'en', label: 'EN' },
+  ];
   readonly currentLanguage = signal<string>(this.translate.currentLang() || 'de');
 
   readonly showTermsModal = signal<boolean>(false);

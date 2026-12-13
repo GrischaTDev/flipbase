@@ -53,6 +53,10 @@ import { MarketplaceFavoriteNotificationStore } from '../../features/marketplace
 import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/services/marketplace-message-notification.store';
 import { VintedActionOverviewMenuComponent } from '../../features/marketplaces/components/vinted-action-overview-menu/vinted-action-overview-menu.component';
 
+import {
+  SegmentedChoiceComponent,
+  type SegmentedChoiceOption,
+} from '../../shared/components/segmented-choice/segmented-choice.component';
 export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
   return isPlatformOperator ? 'admin' : null;
 }
@@ -60,6 +64,7 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
 @Component({
   selector: 'app-header',
   imports: [
+    SegmentedChoiceComponent,
     ButtonComponent,
     NgOptimizedImage,
     RouterLink,
@@ -173,6 +178,10 @@ export class HeaderComponent {
   readonly resolveNotificationVisual = resolveNotificationVisual;
   readonly formatNotificationTime = formatNotificationTime;
 
+  readonly languageOptions: readonly SegmentedChoiceOption<string>[] = [
+    { value: 'de', label: 'DE' },
+    { value: 'en', label: 'EN' },
+  ];
   currentLanguage = signal<string>('de');
   readonly creditNumberFormat = computed(() => new Intl.NumberFormat(this.currentLanguage()));
 

@@ -202,55 +202,20 @@
           @if (compact() || registration()) {
             <div class="space-y-4">
               <!-- Segmented Method Tabs (Umschalter zwischen den 2 Wegen) -->
-              <div
-                class="grid grid-cols-2 rounded-xl border border-fb-line bg-fb-subtle/70 p-1 text-xs font-medium"
-              >
-                <button
-                  type="button"
-                  (click)="activeTab.set('credentials')"
-                  class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-center transition"
-                  [class.bg-fb-surface]="activeTab() === 'credentials'"
-                  [class.text-fb-text-primary]="activeTab() === 'credentials'"
-                  [class.shadow-sm]="activeTab() === 'credentials'"
-                  [class.text-fb-text-secondary]="activeTab() !== 'credentials'"
-                >
-                  <svg
-                    class="size-3.5 text-fb-primary"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
-                  <span>{{ registration() ? 'Daten eingeben' : 'Zugangsdaten eingeben' }}</span>
-                </button>
-                <button
-                  type="button"
-                  (click)="activeTab.set('browser')"
-                  class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-center transition"
-                  [class.bg-fb-surface]="activeTab() === 'browser'"
-                  [class.text-fb-text-primary]="activeTab() === 'browser'"
-                  [class.shadow-sm]="activeTab() === 'browser'"
-                  [class.text-fb-text-secondary]="activeTab() !== 'browser'"
-                >
-                  <svg
-                    class="size-3.5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
-                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                    <line x1="8" y1="21" x2="16" y2="21"></line>
-                    <line x1="12" y1="17" x2="12" y2="21"></line>
-                  </svg>
-                  <span>Direkt im Browser</span>
-                </button>
-              </div>
+              <app-segmented-choice
+                label="Anmeldeweg"
+                [fullWidth]="true"
+                [options]="[
+                  {
+                    value: 'credentials',
+                    label: registration() ? 'Daten eingeben' : 'Zugangsdaten eingeben',
+                    icon: credentialsIcon,
+                  },
+                  { value: 'browser', label: 'Direkt im Browser', icon: monitorIcon },
+                ]"
+                [value]="activeTab()"
+                (valueChange)="$event && activeTab.set($event)"
+              />
 
               @if (activeTab() === 'credentials') {
                 @if (registration()) {

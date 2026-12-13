@@ -12,54 +12,16 @@
 >
   <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div
-        role="tablist"
-        aria-label="Mediathek-Auswahl filtern"
-        class="inline-grid grid-cols-3 gap-1 rounded-lg bg-fb-well p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          [attr.aria-selected]="filter() === 'all'"
-          (click)="setFilter('all')"
-          class="min-h-8 rounded-md px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
-          [class]="
-            filter() === 'all'
-              ? 'bg-fb-surface text-fb-text-primary shadow-sm'
-              : 'text-fb-text-secondary hover:text-fb-text-primary'
-          "
-        >
-          Alle ({{ usage().totalCount }})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          [attr.aria-selected]="filter() === 'ai'"
-          (click)="setFilter('ai')"
-          class="min-h-8 rounded-md px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
-          [class]="
-            filter() === 'ai'
-              ? 'bg-fb-surface text-fb-text-primary shadow-sm'
-              : 'text-fb-text-secondary hover:text-fb-text-primary'
-          "
-        >
-          KI-Bilder ({{ usage().aiCount }})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          [attr.aria-selected]="filter() === 'upload'"
-          (click)="setFilter('upload')"
-          class="min-h-8 rounded-md px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
-          [class]="
-            filter() === 'upload'
-              ? 'bg-fb-surface text-fb-text-primary shadow-sm'
-              : 'text-fb-text-secondary hover:text-fb-text-primary'
-          "
-        >
-          Hochgeladen ({{ usage().uploadCount }})
-        </button>
-      </div>
+      <app-segmented-choice
+        label="Mediathek-Auswahl filtern"
+        [options]="[
+          { value: 'all', label: 'Alle (' + usage().totalCount + ')' },
+          { value: 'ai', label: 'KI-Bilder (' + usage().aiCount + ')' },
+          { value: 'upload', label: 'Hochgeladen (' + usage().uploadCount + ')' },
+        ]"
+        [value]="filter()"
+        (valueChange)="$event && setFilter($event)"
+      />
       <span class="text-xs text-fb-text-secondary">
         {{ selectedOrder().length }} von {{ maxSelectable() }} gewählt
       </span>

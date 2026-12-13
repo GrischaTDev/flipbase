@@ -97,7 +97,7 @@ for (const view of [
         await expect(
           page.getByText('Wiedereinlagerung in den Warenbestand', { exact: true }),
         ).toHaveCount(0);
-        await page.getByRole('radio', { name: 'Teilerstattung', exact: true }).click();
+        await page.getByRole('button', { name: 'Teilerstattung', exact: true }).click();
         await page
           .getByRole('spinbutton', { name: 'Erstattungsbetrag in Euro', exact: true })
           .fill('5');
@@ -113,7 +113,7 @@ for (const view of [
           .getByRole('button', { name: 'Aktionen für Pullover korrigiert', exact: true })
           .click();
         await page.getByRole('button', { name: 'Retoure erfassen', exact: true }).click();
-        await expect(page.getByRole('radio', { name: /Vollerstattung/ })).toContainText('15,00');
+        await expect(page.getByRole('button', { name: /Vollerstattung/ })).toContainText('15,00');
         await page
           .getByRole('button', { name: 'Gutschrift erstellen & Erstattung buchen', exact: true })
           .click();

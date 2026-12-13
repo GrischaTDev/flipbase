@@ -5,9 +5,13 @@ import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceAccessService } from '../../../core/services/workspace-access.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 
+import {
+  SegmentedChoiceComponent,
+  type SegmentedChoiceOption,
+} from '../../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-beta-ended',
-  imports: [ButtonComponent, TranslatePipe],
+  imports: [SegmentedChoiceComponent, ButtonComponent, TranslatePipe],
   templateUrl: './beta-ended.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -16,6 +20,10 @@ export class BetaEndedComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
+  readonly languageOptions: readonly SegmentedChoiceOption<string>[] = [
+    { value: 'de', label: 'DE' },
+    { value: 'en', label: 'EN' },
+  ];
   readonly currentLanguage = signal(this.translate.currentLang() || 'de');
   readonly ended = computed(() =>
     this.access.access().some((row) => row.access_status === 'ended'),

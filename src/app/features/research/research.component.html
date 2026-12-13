@@ -21,46 +21,22 @@
     </div>
 
     <!-- Main Tabs -->
-    <div
-      class="flex items-center gap-1.5 p-1 bg-fb-subtle rounded-xl border border-fb-border self-start md:self-auto text-xs"
-    >
-      <button
-        type="button"
-        (click)="activeTab.set('search')"
-        class="px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer"
-        [class.bg-fb-surface]="activeTab() === 'search'"
-        [class.text-fb-text-primary]="activeTab() === 'search'"
-        [class.shadow-sm]="activeTab() === 'search'"
-        [class.text-fb-text-muted]="activeTab() !== 'search'"
-      >
-        <svg [lucideIcon]="searchIcon" class="w-3.5 h-3.5"></svg>
-        <span>Marktrecherche</span>
-      </button>
-
-      <button
-        type="button"
-        (click)="activeTab.set('radar')"
-        class="px-3.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer"
-        [class.bg-fb-brand]="activeTab() === 'radar'"
-        [class.text-fb-text-primary]="activeTab() === 'radar'"
-        [class.shadow-md]="activeTab() === 'radar'"
-        [class.shadow-fb-brand-strong/20]="activeTab() === 'radar'"
-        [class.text-fb-text-muted]="activeTab() !== 'radar'"
-      >
-        <svg
-          [lucideIcon]="radarIcon"
-          [class]="activeTab() === 'radar' ? 'w-3.5 h-3.5 text-fb-warning' : 'w-3.5 h-3.5'"
-        ></svg>
-        <span>Konkurrenz-Radar</span>
-        @if (priceTrackerService.activeAlertsCount() > 0) {
-          <span
-            class="px-1.5 py-0.2 rounded-full text-micro font-mono font-black bg-fb-critical text-fb-on-accent"
-          >
-            {{ priceTrackerService.activeAlertsCount() }}
-          </span>
-        }
-      </button>
-    </div>
+    <app-segmented-choice
+      class="self-start md:self-auto"
+      label="Bereich"
+      [options]="[
+        { value: 'search', label: 'Marktrecherche', icon: searchIcon },
+        {
+          value: 'radar',
+          label: 'Konkurrenz-Radar',
+          icon: radarIcon,
+          count: priceTrackerService.activeAlertsCount(),
+          countTone: 'critical',
+        },
+      ]"
+      [value]="activeTab()"
+      (valueChange)="$event && activeTab.set($event)"
+    />
   </div>
 
   <!-- TAB 1: MARKTRECHERCHE -->
@@ -273,38 +249,16 @@
             </h3>
           </div>
 
-          <div class="flex items-center gap-1.5 text-xs">
-            <button
-              type="button"
-              (click)="selectedPlatformFilter.set('all')"
-              class="px-2.5 py-1 rounded-md font-semibold transition cursor-pointer"
-              [class.bg-fb-subtle]="selectedPlatformFilter() === 'all'"
-              [class.text-fb-text-primary]="selectedPlatformFilter() === 'all'"
-              [class.text-fb-text-muted]="selectedPlatformFilter() !== 'all'"
-            >
-              Alle
-            </button>
-            <button
-              type="button"
-              (click)="selectedPlatformFilter.set('ebay_sold')"
-              class="px-2.5 py-1 rounded-md font-semibold transition cursor-pointer"
-              [class.bg-fb-subtle]="selectedPlatformFilter() === 'ebay_sold'"
-              [class.text-fb-text-primary]="selectedPlatformFilter() === 'ebay_sold'"
-              [class.text-fb-text-muted]="selectedPlatformFilter() !== 'ebay_sold'"
-            >
-              eBay Sold
-            </button>
-            <button
-              type="button"
-              (click)="selectedPlatformFilter.set('kleinanzeigen')"
-              class="px-2.5 py-1 rounded-md font-semibold transition cursor-pointer"
-              [class.bg-fb-subtle]="selectedPlatformFilter() === 'kleinanzeigen'"
-              [class.text-fb-text-primary]="selectedPlatformFilter() === 'kleinanzeigen'"
-              [class.text-fb-text-muted]="selectedPlatformFilter() !== 'kleinanzeigen'"
-            >
-              Kleinanzeigen
-            </button>
-          </div>
+          <app-segmented-choice
+            label="Plattform filtern"
+            [options]="[
+              { value: 'all', label: 'Alle' },
+              { value: 'ebay_sold', label: 'eBay Sold' },
+              { value: 'kleinanzeigen', label: 'Kleinanzeigen' },
+            ]"
+            [value]="selectedPlatformFilter()"
+            (valueChange)="$event && selectedPlatformFilter.set($event)"
+          />
         </div>
 
         <!-- Comparison Grid -->

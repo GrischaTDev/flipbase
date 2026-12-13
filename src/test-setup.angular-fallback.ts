@@ -24,6 +24,10 @@ beforeAll(async () => {
       'PremiumEffectComponent',
       'src/app/shared/components/premium-effect/premium-effect.component.ts',
     ],
+    [
+      'SegmentedChoiceComponent',
+      'src/app/shared/components/segmented-choice/segmented-choice.component.ts',
+    ],
   ]);
   const components = [...queue.keys()].flatMap((type) => {
     const path = sharedPaths.get(type.name);

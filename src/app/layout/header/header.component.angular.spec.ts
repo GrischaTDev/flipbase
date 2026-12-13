@@ -447,7 +447,9 @@ describe('HeaderComponent', () => {
     const element = fixture.nativeElement as HTMLElement;
     element.querySelector<HTMLButtonElement>('button[aria-controls="header-user-menu"]')!.click();
     fixture.detectChanges();
-    const buttons = [...element.querySelectorAll<HTMLButtonElement>('[data-page-width]')];
+    const buttons = [
+      ...element.querySelectorAll<HTMLButtonElement>('[data-header-action="layout"] button'),
+    ];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Normal', 'Volle Breite']);
     expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
     buttons[1].click();
@@ -455,7 +457,7 @@ describe('HeaderComponent', () => {
     expect(TestBed.inject(PageLayoutService).width()).toBe('full');
     expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
     const widescreen = element.querySelector<HTMLButtonElement>(
-      '[data-header-action="widescreen"]',
+      '[data-header-action="widescreen"] button',
     )!;
     expect([widescreen.textContent?.trim(), widescreen.getAttribute('aria-pressed')]).toEqual([
       'Widescreen-Modus',

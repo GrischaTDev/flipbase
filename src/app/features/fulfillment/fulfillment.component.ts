@@ -50,9 +50,11 @@ import { SyncStatusService } from '../../core/services/sync-status.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 
+import { SegmentedChoiceComponent } from '../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-fulfillment',
   imports: [
+    SegmentedChoiceComponent,
     ButtonComponent,
     ModalShellComponent,
     TextFieldComponent,

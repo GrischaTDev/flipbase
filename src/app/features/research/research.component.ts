@@ -52,9 +52,11 @@ import {
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 
+import { SegmentedChoiceComponent } from '../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-research',
   imports: [
+    SegmentedChoiceComponent,
     ButtonComponent,
     ModalShellComponent,
     NumberInputComponent,

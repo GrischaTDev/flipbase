@@ -1,5 +1,23 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 2: Umschalter
+
+Neuer gemeinsamer Baustein `app-segmented-choice` für Knopfreihen, in denen
+genau eine Möglichkeit gilt: benannte Gruppe, jede Möglichkeit ein Schalter
+mit „gedrückt“-Zustand, Optik wie die bestehenden Reiter (graue Leiste, Wahl
+weiß). Darauf laufen jetzt Sprache (Anmeldung, Passwort setzen, Beta-Ende,
+Benutzermenü), Seitenbreite, Erstattungsart im Verkauf, Recherche-Bereich und
+Plattformfilter, Versandfilter, Mediathek-Filter (Seite und Auswahlfenster),
+Anmeldeweg im Browser-Test und die Bereiche des Fotoguides. Das KI-Fotostudio
+mit echten Inhaltsflächen nutzt `app-segmented-tabs`, das dafür einen
+Sperrzustand bekommen hat. Mehrfachauswahlen (Größenchips, Feed-Reiter) bleiben
+für Teil 3. Die Erstattungsart war zuvor als Radiogruppe ausgezeichnet; der
+Browsertest fragt jetzt die Schalter ab.
+
+Geprüft: Vorher-/Nachher-Bilder (hell/dunkel) von Anmeldung, Benutzermenü,
+Recherche, Versand und Fotoguide; betroffene Komponententests, Bau,
+Shared-UI-Prüfung, Vorabcheck.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 1: normale Knöpfe
 
 30 eigene Aktions- und Symbolknöpfe laufen jetzt über `app-button`

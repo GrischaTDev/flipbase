@@ -196,57 +196,29 @@
   }
 
   <!-- Status Filter Tabs -->
-  <div class="flex items-center gap-2 border-b border-fb-border pb-1 text-xs">
-    <app-button
-      variant="segment"
-      [ariaPressed]="selectedStatusTab() === 'ready_to_pack'"
-      [icon]="packageIcon"
-      (clicked)="selectedStatusTab.set('ready_to_pack')"
-      >Zu verpacken ({{ fulfillmentService.readyToPackCount() }})</app-button
-    >
-
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('shipped')"
-      class="px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border inline-flex items-center gap-1.5"
-      [class.bg-fb-brand]="selectedStatusTab() === 'shipped'"
-      [class.text-fb-text-primary]="selectedStatusTab() === 'shipped'"
-      [class.border-fb-brand-strong]="selectedStatusTab() === 'shipped'"
-      [class.bg-fb-surface]="selectedStatusTab() !== 'shipped'"
-      [class.text-fb-text-secondary]="selectedStatusTab() !== 'shipped'"
-      [class.border-fb-border]="selectedStatusTab() !== 'shipped'"
-    >
-      <svg [lucideIcon]="truckIcon" class="w-3.5 h-3.5"></svg>
-      <span>Unterwegs ({{ fulfillmentService.shippedCount() }})</span>
-    </button>
-
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('delivered')"
-      class="px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border inline-flex items-center gap-1.5"
-      [class.bg-fb-success]="selectedStatusTab() === 'delivered'"
-      [class.text-fb-text-primary]="selectedStatusTab() === 'delivered'"
-      [class.border-fb-success-strong]="selectedStatusTab() === 'delivered'"
-      [class.bg-fb-surface]="selectedStatusTab() !== 'delivered'"
-      [class.text-fb-text-secondary]="selectedStatusTab() !== 'delivered'"
-      [class.border-fb-border]="selectedStatusTab() !== 'delivered'"
-    >
-      <svg [lucideIcon]="checkIcon" class="w-3.5 h-3.5"></svg>
-      <span>Zugestellt ({{ fulfillmentService.deliveredCount() }})</span>
-    </button>
-
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('all')"
-      class="px-3.5 py-1.5 rounded-xl font-semibold transition cursor-pointer border"
-      [class.bg-fb-subtle]="selectedStatusTab() === 'all'"
-      [class.text-fb-text-primary]="selectedStatusTab() === 'all'"
-      [class.border-fb-border]="selectedStatusTab() === 'all'"
-      [class.text-fb-text-muted]="selectedStatusTab() !== 'all'"
-    >
-      Alle Sendungen
-    </button>
-  </div>
+  <app-segmented-choice
+    label="Sendungen filtern"
+    [options]="[
+      {
+        value: 'ready_to_pack',
+        label: 'Zu verpacken (' + fulfillmentService.readyToPackCount() + ')',
+        icon: packageIcon,
+      },
+      {
+        value: 'shipped',
+        label: 'Unterwegs (' + fulfillmentService.shippedCount() + ')',
+        icon: truckIcon,
+      },
+      {
+        value: 'delivered',
+        label: 'Zugestellt (' + fulfillmentService.deliveredCount() + ')',
+        icon: checkIcon,
+      },
+      { value: 'all', label: 'Alle Sendungen' },
+    ]"
+    [value]="selectedStatusTab()"
+    (valueChange)="$event && selectedStatusTab.set($event)"
+  />
 
   <!-- Orders Fulfillment List -->
   <div class="space-y-3">

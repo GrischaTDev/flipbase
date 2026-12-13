@@ -8,24 +8,14 @@
   [closeOnBackdrop]="true"
   (closed)="closed.emit()"
 >
-  <nav
-    class="-mx-5 -mt-5 flex gap-1 overflow-x-auto border-b border-fb-border px-5 py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    aria-label="Bereiche des Fotoguides"
-  >
-    @for (tab of tabs; track tab.id) {
-      <button
-        type="button"
-        [attr.aria-pressed]="state().activeTab() === tab.id"
-        [class.bg-fb-brand-surface]="state().activeTab() === tab.id"
-        [class.text-fb-text-primary]="state().activeTab() === tab.id"
-        [class.text-fb-text-muted]="state().activeTab() !== tab.id"
-        class="shrink-0 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-fb-primary"
-        (click)="state().selectTab(tab.id)"
-      >
-        {{ tab.label }}
-      </button>
-    }
-  </nav>
+  <div class="-mx-5 -mt-5 overflow-x-auto border-b border-fb-border px-5 py-2">
+    <app-segmented-choice
+      label="Bereiche des Fotoguides"
+      [options]="tabOptions"
+      [value]="state().activeTab()"
+      (valueChange)="$event && state().selectTab($event)"
+    />
+  </div>
 
   @switch (state().activeTab()) {
     @case ('aufnehmen') {

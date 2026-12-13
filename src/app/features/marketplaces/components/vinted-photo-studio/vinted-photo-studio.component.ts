@@ -27,6 +27,7 @@ import { VintedListingPhotoPreviewComponent } from '../vinted-listing-editor/vin
 import { VintedPhotoOrderComponent, type VintedPhotoMove } from './vinted-photo-order.component';
 import { VintedPhotoStudioTryonComponent } from './vinted-photo-studio-tryon.component';
 
+import { SegmentedTabsComponent } from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
 export type VintedPhotoStudioTab = 'background' | 'adjust' | 'tryon';
 
 export interface VintedPhotoAdjustmentSliderSpec {
@@ -41,6 +42,7 @@ export interface VintedPhotoAdjustmentSliderSpec {
 @Component({
   selector: 'app-vinted-photo-studio',
   imports: [
+    SegmentedTabsComponent,
     ButtonComponent,
     CardComponent,
     CustomSelectComponent,
@@ -179,35 +181,13 @@ export class VintedPhotoStudioComponent {
     return this.hasAnyEdits() ? 'Fotoanpassungen aktiv' : 'Originale unverändert';
   });
 
-  protected selectTab(tab: VintedPhotoStudioTab): void {
-    if (!this.workspaceLocked() && this.tabs().some(({ value }) => value === tab))
-      this.activeTab.set(tab);
+  protected selectTab(tab: string): void {
+    const match = this.tabs().find(({ value }) => value === tab);
+    if (!this.workspaceLocked() && match) this.activeTab.set(match.value);
   }
 
   protected closeStudio(): void {
     if (!this.backgroundBusy()) this.closed.emit();
-  }
-
-  protected moveTabFocus(event: KeyboardEvent): void {
-    if (this.workspaceLocked()) return;
-    const tabs = this.tabs();
-    const index = tabs.findIndex(({ value }) => value === this.activeTab());
-    const length = tabs.length;
-    const directions: Partial<Record<string, number>> = {
-      ArrowLeft: (index + length - 1) % length,
-      ArrowRight: (index + 1) % length,
-      Home: 0,
-      End: length - 1,
-    };
-    const next = directions[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    const tab = tabs[next]!.value;
-    this.selectTab(tab);
-    (event.currentTarget as HTMLElement)
-      .closest('[role="tablist"]')
-      ?.querySelector<HTMLElement>('#vinted-photo-studio-tab-' + tab)
-      ?.focus();
   }
 
   protected formatSliderValue(
