@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Finanzen und Tools in der Seitenleiste
+
+Finanzen und Tools lassen sich wie Ideen unabhängig aufklappen. Tools steht direkt über Ideen. Beim Aufruf einer zugehörigen Seite öffnet sich ihre Gruppe. Manuelles Zuklappen bleibt bis zum nächsten passenden Seitenwechsel erhalten. Die Navigation in der Administration und auf Marktplätzen bleibt getrennt.
+
 ## 2026-12-13 - Juna - Tabellenköpfe in Flipbase vereinheitlicht
 
 Die Bedienleiste folgt in der gesamten Anwendung den Einkäufen. Auf die Hauptauswahl und die Suche folgen zusätzliche Filter, Aktionen und bei konfigurierbaren Tabellen das Spaltenmenü. Die rechte Gruppe bricht auf schmalen Flächen gemeinsam um. Der Bankabgleich behält die Anzahlen je Status. Ausgaben zeigen den Status links und den Zeitraum mit Monatswechsel neben der Kategorie.

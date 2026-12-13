@@ -23,6 +23,9 @@ const routes: Routes = [
   'catalog',
   'inventory/:id',
   'research',
+  'expenses',
+  'accounting',
+  'tools/brand-labels/sizes',
   'deal-calculator',
   'fulfillment',
   'shop',
@@ -141,6 +144,48 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     expect(element.textContent).not.toContain('System & Daten');
   });
 
+  it('ordnet Tools vor Ideen an und öffnet Finanzen und Tools unabhängig voneinander', async () => {
+    const { element, fixture, router, toggle } = await renderAt('/dashboard');
+    const lower = element.querySelector('[data-sidebar-lower]')!;
+    const tools = lower.querySelector<HTMLButtonElement>('[aria-controls="sidebar-tools"]')!;
+    const finances = element.querySelector<HTMLButtonElement>(
+      '[data-sidebar-primary] [aria-controls="sidebar-finances"]',
+    )!;
+    expect(tools.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const button of [tools, finances]) {
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(
+        element.querySelector<HTMLElement>('#' + button.getAttribute('aria-controls'))?.hidden,
+      ).toBe(true);
+      button.click();
+      fixture.detectChanges();
+    }
+    expect(router.url).toBe('/dashboard');
+    expect(tools.getAttribute('aria-expanded')).toBe('true');
+    expect(finances.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('öffnet den aktiven Bereich beim Einstieg und respektiert Zuklappen bis zum nächsten Wechsel', async () => {
+    const { element, fixture, router } = await renderAt('/expenses', true);
+    const finances = element.querySelector<HTMLButtonElement>(
+      '[aria-controls="sidebar-finances"]',
+    )!;
+    expect(finances.getAttribute('aria-expanded')).toBe('true');
+    finances.click();
+    fixture.detectChanges();
+    expect(finances.getAttribute('aria-expanded')).toBe('false');
+    await router.navigateByUrl('/accounting');
+    fixture.detectChanges();
+    expect(finances.getAttribute('aria-expanded')).toBe('true');
+    await router.navigateByUrl('/tools/brand-labels/sizes');
+    fixture.detectChanges();
+    expect(element.querySelector('#sidebar-tools')?.hasAttribute('hidden')).toBe(false);
+    expect(
+      element.querySelector('#sidebar-tools [aria-current="page"]')?.getAttribute('href'),
+    ).toBe('/tools/brand-labels/sizes');
+  });
+
   it('haelt Ideen anfangs geschlossen und erhaelt alle drei Links samt Demo-Hinweis', async () => {
     const { element, toggle, list } = await renderAt('/dashboard');
     const paths = Array.from(list.querySelectorAll('a')).map((link) => link.getAttribute('href'));
@@ -249,7 +294,9 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     await firstValueFrom(TestBed.inject(TranslateService).use('en'));
     await fixture.whenStable();
     fixture.detectChanges();
-    const headings = Array.from(element.querySelectorAll('[data-navigation-group] [id]'));
+    const headings = Array.from(
+      element.querySelectorAll('[data-navigation-group] [id^="sidebar-group-"]'),
+    );
     const names = headings.map((heading) => heading.textContent?.trim());
     const article = element.querySelector('a[href="/catalog"]');
     const sales = element.querySelector('a[href="/sales"]');

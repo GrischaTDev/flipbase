@@ -40,6 +40,8 @@ import {
   LucideUsers as Users,
   LucideBot as Bot,
   LucideLightbulb as Lightbulb,
+  LucideWallet,
+  LucideWrench,
   LucideChevronRight as ChevronRight,
   LucideArrowLeft as ArrowLeft,
   LucideUserPlus as UserPlus,
@@ -60,11 +62,12 @@ import {
   SETTINGS_NAVIGATION,
   MASTER_DATA_NAVIGATION,
   WORKSPACE_NAVIGATION_GROUPS,
-  isIdeasRoute,
+  isNavigationGroupActive,
   isNavigationChildActive,
   isNavigationItemActive,
 } from '../../core/config/workspace-navigation';
 import type {
+  WorkspaceNavigationGroup,
   WorkspaceNavigationIcon,
   WorkspaceNavigationItem,
 } from '../../core/config/workspace-navigation';
@@ -153,6 +156,8 @@ export class SidebarComponent {
   readonly closeIcon = X;
   readonly smartphoneIcon = Smartphone;
   readonly ideasIcon = Lightbulb;
+  readonly financesIcon = LucideWallet;
+  readonly toolsIcon = LucideWrench;
   readonly chevronIcon = ChevronRight;
   readonly backIcon = ArrowLeft;
   readonly vintedContext = computed(() => isVintedWorkspaceRoute(this.currentUrl()));
@@ -189,32 +194,38 @@ export class SidebarComponent {
   readonly navigationGroups = computed(() => {
     const settings = this.marketplaceSettingsService.settings();
 
-    return WORKSPACE_NAVIGATION_GROUPS.map((group) => {
-      if (group.id === 'merchandise' && !this.shop.active())
-        return { ...group, items: group.items.filter((item) => item.path !== '/catalog') };
-      if (group.id !== 'marketplaces') {
-        return group;
-      }
+    return WORKSPACE_NAVIGATION_GROUPS.filter(
+      (group) => group.id !== 'tools' && group.id !== 'finances',
+    )
+      .map((group) => {
+        if (group.id === 'merchandise' && !this.shop.active())
+          return { ...group, items: group.items.filter((item) => item.path !== '/catalog') };
+        if (group.id !== 'marketplaces') {
+          return group;
+        }
 
-      const activeItems = group.items.filter((item) => {
-        if (item.path === '/marketplaces/vinted') {
-          return settings.vinted;
-        }
-        if (item.path === '/marketplaces/ebay') {
-          return settings.ebay;
-        }
-        if (item.path === '/marketplaces/kleinanzeigen') {
-          return settings.kleinanzeigen;
-        }
-        return true;
-      });
+        const activeItems = group.items.filter((item) => {
+          if (item.path === '/marketplaces/vinted') {
+            return settings.vinted;
+          }
+          if (item.path === '/marketplaces/ebay') {
+            return settings.ebay;
+          }
+          if (item.path === '/marketplaces/kleinanzeigen') {
+            return settings.kleinanzeigen;
+          }
+          return true;
+        });
 
-      return {
-        ...group,
-        items: activeItems,
-      };
-    }).filter((group) => group.items.length > 0);
+        return {
+          ...group,
+          items: activeItems,
+        };
+      })
+      .filter((group) => group.items.length > 0);
   });
+  readonly financesGroup = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'finances');
+  readonly toolsGroup = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'tools');
   readonly ideasGroup = IDEAS_NAVIGATION;
   readonly masterDataItem = MASTER_DATA_NAVIGATION;
   readonly plansIcon = LucideArrowUpRight;
@@ -227,20 +238,26 @@ export class SidebarComponent {
   }));
   readonly settingsItem = SETTINGS_NAVIGATION;
   readonly operatorItem = OPERATOR_NAVIGATION;
-  readonly ideasExpanded = signal(isIdeasRoute(this.router.url));
-  readonly ideasActive = computed(() => isIdeasRoute(this.currentUrl()));
+  readonly expandedGroups = signal<Record<string, boolean>>({});
 
   constructor() {
     void this.operatorService.isOperator();
     effect(() => {
-      // Nur URL-Wechsel öffnen automatisch. Ein manuelles Zuklappen auf einer
-      // Ideen-Seite darf sich nicht durch die nächste Darstellung zurücksetzen.
-      if (isIdeasRoute(this.currentUrl())) this.ideasExpanded.set(true);
+      // Nur ein Seitenwechsel öffnet den aktiven Bereich wieder.
+      const url = this.currentUrl();
+      const active = [this.financesGroup, this.toolsGroup, this.ideasGroup].find(
+        (group) => group && isNavigationGroupActive(group, url),
+      );
+      if (active) this.expandedGroups.update((groups) => ({ ...groups, [active.id]: true }));
     });
   }
 
-  toggleIdeas(): void {
-    this.ideasExpanded.update((expanded) => !expanded);
+  toggleGroup(id: string): void {
+    this.expandedGroups.update((groups) => ({ ...groups, [id]: !groups[id] }));
+  }
+
+  isGroupActive(group: WorkspaceNavigationGroup): boolean {
+    return isNavigationGroupActive(group, this.currentUrl());
   }
 
   isItemActive(item: WorkspaceNavigationItem): boolean {
