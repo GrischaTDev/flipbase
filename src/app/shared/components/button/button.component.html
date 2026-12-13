@@ -50,21 +50,31 @@
 }
 
 <ng-template #content>
+  @if (variant() === 'premium') {
+    <app-premium-effect tone="on-accent" size="compact" />
+  }
   @if (loading()) {
     <svg
       [lucideIcon]="spinnerIcon"
       [class]="iconClasses()"
+      [class.relative]="variant() === 'premium'"
       class="animate-spin"
       aria-hidden="true"
     ></svg>
   } @else if (icon(); as buttonIcon) {
     @if (iconPosition() === 'start') {
-      <svg [lucideIcon]="buttonIcon" [class]="iconClasses()" aria-hidden="true"></svg>
+      <svg
+        [lucideIcon]="buttonIcon"
+        [class]="iconClasses()"
+        [class.relative]="variant() === 'premium'"
+        aria-hidden="true"
+      ></svg>
     }
   }
 
   @if (!iconOnly()) {
     <span
+      [class.relative]="variant() === 'premium'"
       [class.truncate]="variant() !== 'list-row' && !wrapLabel()"
       [class.whitespace-normal]="wrapLabel()"
       [class.w-full]="variant() === 'list-row'"
@@ -77,7 +87,12 @@
 
   @if (!loading() && iconPosition() === 'end') {
     @if (icon(); as buttonIcon) {
-      <svg [lucideIcon]="buttonIcon" [class]="iconClasses()" aria-hidden="true"></svg>
+      <svg
+        [lucideIcon]="buttonIcon"
+        [class]="iconClasses()"
+        [class.relative]="variant() === 'premium'"
+        aria-hidden="true"
+      ></svg>
     }
   }
 </ng-template>

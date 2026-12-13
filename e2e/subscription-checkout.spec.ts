@@ -74,7 +74,7 @@ for (const width of [390, 1440]) {
         const tariffLink = page
           .locator('app-sidebar')
           .getByRole('link', { name: 'Tarife entdecken' });
-        const spark = tariffLink.locator('.tariff-spark').first();
+        const spark = tariffLink.locator('.premium-sparkle').first();
         await expect(spark).not.toHaveCSS('animation-name', 'none');
         await expect(spark).toHaveCSS('animation-iteration-count', 'infinite');
         await expect
@@ -87,7 +87,10 @@ for (const width of [390, 1440]) {
           )
           .toBe(true);
         await page.getByRole('button', { name: 'Tarifanimationen pausieren' }).click();
-        await expect(beta.locator('.particle').first()).toHaveCSS('animation-play-state', 'paused');
+        await expect(beta.locator('.premium-sparkle').first()).toHaveCSS(
+          'animation-play-state',
+          'paused',
+        );
         await expect(spark).toHaveCSS('animation-play-state', 'paused');
         await page.reload();
         await expect(
@@ -102,7 +105,7 @@ for (const width of [390, 1440]) {
         await page.keyboard.press('Escape');
         await expect(page.locator('.bubble')).toHaveCount(0);
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await expect(beta.locator('.particle').first()).toHaveCSS('animation-name', 'none');
+        await expect(beta.locator('.premium-sparkle').first()).toHaveCSS('animation-name', 'none');
         await expect(spark).toHaveCSS('animation-name', 'none');
       }
       await studio.scrollIntoViewIfNeeded();
@@ -629,12 +632,12 @@ for (const { width, theme, touch } of [
             );
           }),
         ).toBe(true);
-        const particle = header.locator('.particle').first();
+        const particle = header.locator('.premium-sparkle').first();
         await expect(particle).not.toHaveCSS('animation-name', 'none');
         await expect(particle).toHaveCSS('animation-iteration-count', 'infinite');
         await expect(particle).toHaveCSS('animation-play-state', 'running');
       }
-      const creditParticle = creditHeaders.first().locator('.particle').first();
+      const creditParticle = creditHeaders.first().locator('.premium-sparkle').first();
       await expect
         .poll(() =>
           creditParticle.evaluate(async (element) => {
@@ -646,19 +649,22 @@ for (const { width, theme, touch } of [
         .toBe(true);
       await offers.getByRole('button', { name: 'Creditanimationen pausieren' }).click();
       for (const header of await creditHeaders.all())
-        await expect(header.locator('.particle').first()).toHaveCSS(
+        await expect(header.locator('.premium-sparkle').first()).toHaveCSS(
           'animation-play-state',
           'paused',
         );
       await offers.getByRole('button', { name: 'Creditanimationen abspielen' }).click();
       for (const header of await creditHeaders.all())
-        await expect(header.locator('.particle').first()).toHaveCSS(
+        await expect(header.locator('.premium-sparkle').first()).toHaveCSS(
           'animation-play-state',
           'running',
         );
       await page.emulateMedia({ reducedMotion: 'reduce' });
       for (const header of await creditHeaders.all())
-        await expect(header.locator('.particle').first()).toHaveCSS('animation-name', 'none');
+        await expect(header.locator('.premium-sparkle').first()).toHaveCSS(
+          'animation-name',
+          'none',
+        );
       await expect(
         offers.getByRole('button', { name: 'Creditanimationen pausieren' }),
       ).toBeHidden();

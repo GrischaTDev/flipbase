@@ -1,9 +1,11 @@
 import { Injectable, signal } from '@angular/core';
 
+// Der Speicherschlüssel bleibt, damit gespeicherte Pausen erhalten bleiben.
 const motionKey = 'flipbase.tariff-motion';
 
+/** Gemeinsame Pause für alle Premium-Effekte: Tarifköpfe, KI-Band, Tarif-Link und Kaufknöpfe. */
 @Injectable({ providedIn: 'root' })
-export class TariffMotionService {
+export class PremiumEffectMotionService {
   private readonly preference = signal(this.restorePause());
   readonly paused = this.preference.asReadonly();
 

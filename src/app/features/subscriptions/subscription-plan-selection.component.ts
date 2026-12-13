@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { LucideDynamicIcon, LucidePause, LucidePlay } from '@lucide/angular';
 import { AuthService } from '../../core/services/auth.service';
-import { TariffMotionService } from '../../core/services/tariff-motion.service';
+import { PremiumEffectMotionService } from '../../core/services/premium-effect-motion.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { PlanCardComponent, type FeatureInteraction } from './components/plan-card.component';
@@ -49,7 +49,7 @@ export class SubscriptionPlanSelectionComponent {
   readonly seats = signal<number | null>(1);
   readonly bookingSeats = signal<number | null>(null);
   readonly bookingPlan = signal<SubscriptionPlan | null>(null);
-  readonly motion = inject(TariffMotionService);
+  readonly motion = inject(PremiumEffectMotionService);
   readonly paused = this.motion.paused;
   readonly pauseIcon = LucidePause;
   readonly playIcon = LucidePlay;

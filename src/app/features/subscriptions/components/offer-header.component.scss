@@ -1,10 +1,9 @@
 // Leises Band im Stil der KI-Werkzeuge: nur angehauchte Angebotsfarbe, Titel in
-// normaler Schriftfarbe. Je Farbton: Akzent, Ringfarbe und Kachel-Schrift.
+// normaler Schriftfarbe. Je Farbton: Akzent und Kachel-Schrift. Ringe, Raster und
+// Funkeln kommen aus app-premium-effect.
 :host {
   --acc: #77a9e8;
   --ink: #24416b;
-  --stroke: #6687bc;
-  --stroke-dark: #a9c8f1;
   --dark-band-start: 13%;
   --dark-band-end: 32%;
   --dark-tile-middle: 26%;
@@ -14,8 +13,6 @@
 :host([data-tone='yellow']) {
   --acc: #fcc601;
   --ink: #202431;
-  --stroke: #b08a00;
-  --stroke-dark: #ffe77e;
   --dark-band-start: 5%;
   --dark-band-end: 16%;
   --dark-tile-middle: 22%;
@@ -24,28 +21,20 @@
 :host([data-tone='green']) {
   --acc: #4cad95;
   --ink: #174b41;
-  --stroke: #539b87;
-  --stroke-dark: #9ccebd;
 }
 :host([data-tone='purple']) {
   --acc: #a18ad8;
   --ink: #493b73;
-  --stroke: #8d77b7;
-  --stroke-dark: #c9b9e8;
 }
 :host([data-tone='sniper']) {
   --acc: #39afbf;
   --ink: #125360;
-  --stroke: #3895a7;
-  --stroke-dark: #97dce6;
   --dark-band-start: 18%;
   --dark-band-end: 40%;
 }
 :host {
   --band-start: color-mix(in srgb, var(--acc) 7%, var(--fb-bg-surface));
   --band-end: color-mix(in srgb, var(--acc) 22%, var(--fb-bg-surface));
-  --ring-opacity: 0.22;
-  --grain-opacity: 0.19;
   --tile-front: color-mix(in srgb, var(--acc) 40%, var(--fb-bg-surface));
   --tile-middle: color-mix(in srgb, var(--acc) 22%, var(--fb-bg-surface));
   --tile-rear: color-mix(in srgb, var(--acc) 14%, var(--fb-bg-surface));
@@ -55,9 +44,6 @@
 :host-context(.dark) {
   --band-start: color-mix(in srgb, var(--acc) var(--dark-band-start), var(--fb-bg-surface));
   --band-end: color-mix(in srgb, var(--acc) var(--dark-band-end), var(--fb-bg-surface));
-  --stroke: var(--stroke-dark);
-  --ring-opacity: 0.28;
-  --grain-opacity: 0.14;
   --tile-front: color-mix(in srgb, var(--acc) 45%, var(--fb-bg-surface));
   --tile-middle: color-mix(in srgb, var(--acc) var(--dark-tile-middle), var(--fb-bg-surface));
   --tile-rear: color-mix(in srgb, var(--acc) var(--dark-tile-rear), var(--fb-bg-surface));
@@ -117,38 +103,6 @@
   width: 48%;
   max-width: 155px;
   pointer-events: none;
-}
-.module-art .orbit {
-  display: block;
-  position: absolute;
-  border: 1px solid var(--stroke);
-  border-radius: 42%;
-  opacity: var(--ring-opacity);
-  transform: rotate(-30deg);
-  right: -45px;
-  top: -30px;
-  width: 144px;
-  height: 144px;
-}
-.module-art .o2 {
-  width: 168px;
-  height: 168px;
-  right: -58px;
-  top: -40px;
-}
-.module-art .o3 {
-  width: 193px;
-  height: 193px;
-  right: -70px;
-  top: -52px;
-}
-.module-art .grain {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(var(--stroke) 0.65px, transparent 1px);
-  background-size: 8px 8px;
-  opacity: var(--grain-opacity);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 85%);
 }
 .tileback,
 .tilefront {

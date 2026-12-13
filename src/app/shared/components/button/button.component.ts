@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { LucideDynamicIcon, LucideIconInput, LucideLoader2 } from '@lucide/angular';
 import { NgTemplateOutlet } from '@angular/common';
 import { Params, RouterLink } from '@angular/router';
+import { PremiumEffectComponent } from '../premium-effect/premium-effect.component';
 
 export type ButtonVariant =
   | 'primary'
+  | 'premium'
   | 'discord'
   | 'secondary'
   | 'ai-feature'
@@ -26,7 +28,7 @@ export type ButtonSize = 'slim' | 'md' | 'lg' | 'search' | 'comfortable' | 'touc
 
 @Component({
   selector: 'app-button',
-  imports: [LucideDynamicIcon, NgTemplateOutlet, RouterLink],
+  imports: [LucideDynamicIcon, NgTemplateOutlet, RouterLink, PremiumEffectComponent],
   templateUrl: './button.component.html',
   styleUrl: './button.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -94,6 +96,8 @@ export class ButtonComponent {
 
     const variantStyles: Record<ButtonVariant, string> = {
       primary: 'linear-btn-primary text-fb-on-accent',
+      // Kaufaktionen: Logo-Gelb mit dem gemeinsamen Premium-Effekt.
+      premium: 'linear-btn-primary text-fb-on-accent relative isolate',
       discord: 'bg-[#5865F2] hover:bg-[#4752C4] text-white shadow-sm font-semibold',
       // Ein eingeschalteter Filter auf kritische Inhalte (z. B. gesperrte Konten) bleibt sichtbar markiert.
       secondary:
@@ -195,7 +199,9 @@ export class ButtonComponent {
       width,
       this.wrapLabel() ? 'max-w-full min-w-0 py-2' : '',
       variantStyles[this.variant()],
-      (this.variant() === 'primary' || this.variant() === 'secondary') &&
+      (this.variant() === 'primary' ||
+        this.variant() === 'premium' ||
+        this.variant() === 'secondary') &&
       (this.size() === 'slim' || this.size() === 'md') &&
       this.shape() === 'default'
         ? this.iconOnly()

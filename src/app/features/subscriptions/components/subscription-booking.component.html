@@ -188,7 +188,7 @@
     }
     <app-button [disabled]="billing.pending()" (clicked)="close()">Abbrechen</app-button>
     <app-button
-      variant="primary"
+      variant="premium"
       [loading]="billing.pending()"
       [disabled]="!canCheckout()"
       (clicked)="checkout()"

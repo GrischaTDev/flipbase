@@ -253,23 +253,16 @@
           <a
             routerLink="/plans"
             routerLinkActive="font-bold"
+            #tariffLinkActive="routerLinkActive"
             ariaCurrentWhenActive="page"
-            [class.motion-paused]="tariffMotionPaused()"
             (click)="closed.emit()"
             class="tariff-link relative isolate my-1 flex min-h-11 items-center gap-2 overflow-hidden rounded-[10px] bg-fb-primary py-1.5 pr-4 pl-3 text-body font-semibold text-fb-on-accent shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
           >
-            <span class="tariff-orbits" aria-hidden="true"></span>
-            <span class="tariff-sparks" aria-hidden="true">
-              @for (spark of tariffSparks; track $index) {
-                <span
-                  class="tariff-spark"
-                  [class.tariff-spark-diamond]="spark.diamond"
-                  [style.left.%]="spark.x"
-                  [style.top.%]="spark.y"
-                  [style.--phase]="spark.phase + 'ms'"
-                ></span>
-              }
-            </span>
+            <app-premium-effect
+              tone="on-accent"
+              size="compact"
+              [loop]="tariffLinkActive.isActive"
+            />
             <span class="relative min-w-0 flex-1">{{ 'COMMON.EXPLORE_PLANS' | translate }}</span>
             <span
               class="tariff-link-icon relative grid size-6 shrink-0 place-items-center rounded-md border border-[#20243140] bg-[#ffdf49]"

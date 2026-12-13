@@ -1,5 +1,23 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 6: gemeinsamer Premium-Effekt
+
+Ringe, Punktraster und Funkeln waren dreimal einzeln gebaut: im Tarifkopf, im
+KI-Band des Inserat-Editors und im Tarif-Link der Seitenleiste. Jetzt gibt es
+dafür `app-premium-effect` mit Schaltern für Farbton, Größe, Intensität, Funken,
+Ringe und Wiederholung. „Bewegung reduzieren“ und die gemeinsame Pause gelten
+überall, auch im KI-Band, das bisher nicht pausierte. `app-button` hat die
+Variante `premium`; die Kaufknöpfe für Tarife und Credits nutzen sie. Der Dienst
+für die Pause heißt jetzt `PremiumEffectMotionService`; der gespeicherte
+Schlüssel bleibt, damit vorhandene Pausen erhalten bleiben.
+
+Geprüft: Vorher-/Nachher-Bilder (Tarifköpfe, Sniper, Tarif-Link, KI-Band; hell
+und dunkel), Browsertests zu Tarifen, Credits, Sniper und Seitenleiste (13),
+neue Komponententests für den Effekt, Farbwerte je Ton gemessen, Produktionsbau.
+Im Vorabcheck liefen Format, Lint, Typen, Node- und DOM-Tests grün; der
+Marktplatz-Test `vinted-workspace` überschritt im Gesamtlauf wie schon in Phase 5
+das 10-s-Limit seiner Vorbereitung und läuft einzeln grün (54 Tests).
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 5: Farben aus dem Theme
 
 Tailwind-Standardfarben in Komponenten sind von 1298 auf 59 Treffer gesunken.

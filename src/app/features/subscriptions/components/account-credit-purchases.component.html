@@ -30,7 +30,6 @@
               [tone]="packHeaderTones[pack.credits] ?? 'purple'"
               [headingLevel]="3"
               [headingId]="'credit-pack-title-' + pack.credits"
-              [paused]="motion.paused()"
             />
             <div class="flex flex-1 flex-col gap-4 p-5">
               <div>
@@ -41,7 +40,7 @@
                 {{ pack.credits / 10 }} Tragebilder oder {{ pack.credits / 20 }} Hintergrundwechsel
               </p>
               <app-button
-                variant="primary"
+                variant="premium"
                 [fullWidth]="true"
                 [wrapLabel]="true"
                 ariaHaspopup="dialog"
@@ -162,7 +161,7 @@
       <app-button class="shrink-0" [disabled]="pending()" (clicked)="close()">Abbrechen</app-button>
       <app-button
         class="shrink-0"
-        variant="primary"
+        variant="premium"
         [disabled]="!canCheckout()"
         [loading]="pending()"
         (clicked)="checkout()"

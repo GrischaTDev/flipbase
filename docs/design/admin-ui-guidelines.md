@@ -101,6 +101,25 @@ Komponenten verwenden keine Tailwind-Standardfarben wie `text-emerald-600` oder
 Offen sind noch wenige Farben mit eigener Bedeutung (Himmelblau, Türkis,
 Violett, Grau); sie bekommen in Phase 7 eigene Statusrollen.
 
+## Premium-Effekt (13.12.2026)
+
+Ringe, Punktraster und Funkeln gibt es nur über `app-premium-effect`
+(`src/app/shared/components/premium-effect/`). Er liegt als dekorative Ebene im
+positionierten Element; Inhalte darüber bekommen `relative`.
+
+| Eingang     | Werte                                                                    |
+| ----------- | ------------------------------------------------------------------------ |
+| `tone`      | `yellow`, `blue`, `green`, `purple`, `sniper` (Radar), `ai`, `on-accent` |
+| `size`      | `regular` für Kopfzeilen und Bänder, `compact` für Knöpfe und Links      |
+| `intensity` | `normal` oder `subtle` (etwa 60 % der Funken)                            |
+| `sparkles`  | Funken an oder aus                                                       |
+| `rings`     | Ringe und Raster an oder aus                                             |
+| `loop`      | ohne Wiederholung läuft das Funkeln einmal durch                         |
+
+Bewegung läuft nur ohne „Bewegung reduzieren“ und folgt der gemeinsamen Pause
+(`PremiumEffectMotionService`). Kaufknöpfe nutzen `app-button` mit
+`variant="premium"`.
+
 ## Formulare und Aktionen
 
 **Dateneditor:** dauerhafte Labels oberhalb der Felder, kurze zusammengehörige Angaben bei genügend Platz nebeneinander, lange Texte über die verfügbare Breite. Die bestehende Anordnung bleibt erhalten; innerhalb dieser Struktur gilt eine verständliche Feldfolge. DOM-, Lese- und Tastaturreihenfolge bleiben auch bei eingeklappter Spaltenansicht sinnvoll. Kein CSS-`order` als Ersatz für eine falsche DOM-Reihenfolge.

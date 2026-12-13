@@ -1,0 +1,24 @@
+<span class="premium-sparkles">
+  @if (radar()) {
+    <i class="radar-rings"></i>
+    <i class="radar-sweep"></i>
+    <i class="radar-ping near"></i>
+    <i class="radar-ping far"></i>
+  } @else {
+    @for (p of particles(); track $index) {
+      <i
+        [class]="'premium-sparkle ' + p.form"
+        [style.--x]="p.x + '%'"
+        [style.--rest]="p.rest + '%'"
+        [style.--cycle]="p.cycle + 's'"
+        [style.--phase]="p.delay + 's'"
+        [style.--drift]="p.drift + 'px'"
+      ></i>
+    }
+  }
+</span>
+@if (rings()) {
+  <span class="premium-art"
+    ><i class="orbit o1"></i><i class="orbit o2"></i><i class="orbit o3"></i><i class="grain"></i
+  ></span>
+}

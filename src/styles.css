@@ -2,6 +2,7 @@
 @import 'tailwindcss';
 @import 'intl-tel-input/styles';
 @import './styles/flipbase-theme.css';
+@import './styles/flipbase-premium-effect.css';
 @import './styles/flipbase-shell.css';
 @import './styles/flipbase-dialogs.css';
 @import './styles/flipbase-safe-areas.css';

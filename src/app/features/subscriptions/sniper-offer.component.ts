@@ -10,7 +10,7 @@ import {
   LucidePlay,
   LucideSlidersHorizontal,
 } from '@lucide/angular';
-import { TariffMotionService } from '../../core/services/tariff-motion.service';
+import { PremiumEffectMotionService } from '../../core/services/premium-effect-motion.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
@@ -32,7 +32,7 @@ import { OfferHeaderComponent } from './components/offer-header.component';
   host: { class: 'block' },
 })
 export class SniperOfferComponent {
-  protected readonly motion = inject(TariffMotionService);
+  protected readonly motion = inject(PremiumEffectMotionService);
   protected readonly icons = {
     bot: LucideBot,
     check: LucideCheck,

@@ -14,7 +14,7 @@ import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { LucidePause, LucidePlay, LucideSparkles } from '@lucide/angular';
 import { AuthService } from '../../../core/services/auth.service';
-import { TariffMotionService } from '../../../core/services/tariff-motion.service';
+import { PremiumEffectMotionService } from '../../../core/services/premium-effect-motion.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
@@ -34,7 +34,7 @@ export class AccountCreditPurchasesComponent {
   private readonly auth = inject(AuthService);
   private readonly purchases = inject(AccountCreditPurchaseService);
   protected readonly billing = inject(AccountSubscriptionService);
-  protected readonly motion = inject(TariffMotionService);
+  protected readonly motion = inject(PremiumEffectMotionService);
   private readonly route = inject(ActivatedRoute);
   private readonly returnParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,

@@ -39,7 +39,6 @@ export class PlanCardComponent {
   readonly currentPlanKey = input<SubscriptionPlanKey | null>(null);
   readonly canSelect = input(false);
   readonly additionalSeatPrice = input<number | null>(null);
-  readonly paused = input(false);
   readonly selected = input.required<FeatureSelection>();
   readonly seats = model<number | null>(1);
   readonly preview = output<FeatureInteraction>();
