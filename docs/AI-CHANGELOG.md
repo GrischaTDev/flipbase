@@ -11,8 +11,8 @@ sieht er nur Steuern & DATEV, Auswertungen und persönliche Einstellungen.
 
 Geprüft: neuer SQL-Test, angepasster KI-Verbindungstest, ganze lokale SQL-Suite,
 echte PostgREST-Anfragen (Version 14 und 16) gegen die lokale Datenbank,
-KI-Edge-Tests, betroffene Angular-Specs. Bearbeitungsknöpfe innerhalb von
-Steuern & DATEV sind noch sichtbar und enden mit einer klaren Meldung.
+KI-Edge-Tests, betroffene Angular-Specs und der Bau. Auf Steuern & DATEV sind
+Import-, Buchungs- und Versandknöpfe für Steuerberater ausgeblendet.
 
 ## 2026-12-13 - Juna - Aufräumaktion Phase 2b: echte Team-Einladungen
 

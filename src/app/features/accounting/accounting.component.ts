@@ -141,6 +141,8 @@ export class AccountingComponent {
   private readonly toast = inject(ToastService);
   // Tab State
   readonly activeTab = signal<AccountingTab>('tax_journal');
+  /** Steuerberater lesen nur; Import, Buchen und Versand bleiben ihnen verborgen. */
+  readonly canEdit = computed(() => this.workspaceService.currentRole() !== 'accountant');
 
   // Icons
   readonly spreadsheetIcon = FileSpreadsheet;
@@ -371,6 +373,7 @@ export class AccountingComponent {
   onFileDrop(event: DragEvent): void {
     event.preventDefault();
     this.isDraggingFile.set(false);
+    if (!this.canEdit()) return;
     if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
       const file = event.dataTransfer.files[0];
       this.processBankFile(file);
@@ -379,6 +382,7 @@ export class AccountingComponent {
 
   onDragOver(event: DragEvent): void {
     event.preventDefault();
+    if (!this.canEdit()) return;
     this.isDraggingFile.set(true);
   }
 

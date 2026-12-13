@@ -17,61 +17,65 @@
     [icon]="receiptIcon"
   >
     <div header-actions class="flex flex-wrap items-center gap-2">
-      @if (activeTab() === 'tax_journal') {
-        <app-button
-          variant="primary"
-          [icon]="mailIcon"
-          [disabled]="reviewCount() > 0"
-          (clicked)="openTaxAdvisorModal()"
-        >
-          Berichtspaket vorbereiten
-        </app-button>
-      } @else {
-        @if (bankService.transactions().length > 0) {
-          <app-button [icon]="trashIcon" (clicked)="onResetBankStatement()"
-            >Kontoauszug zurücksetzen</app-button
+      @if (canEdit()) {
+        @if (activeTab() === 'tax_journal') {
+          <app-button
+            variant="primary"
+            [icon]="mailIcon"
+            [disabled]="reviewCount() > 0"
+            (clicked)="openTaxAdvisorModal()"
           >
-        }
-        @if (bankService.transactions().length > 0) {
-          <app-button variant="primary" [icon]="uploadIcon" (clicked)="bankFileInput.click()"
-            >Datei auswählen</app-button
-          >
+            Berichtspaket vorbereiten
+          </app-button>
+        } @else {
+          @if (bankService.transactions().length > 0) {
+            <app-button [icon]="trashIcon" (clicked)="onResetBankStatement()"
+              >Kontoauszug zurücksetzen</app-button
+            >
+          }
+          @if (bankService.transactions().length > 0) {
+            <app-button variant="primary" [icon]="uploadIcon" (clicked)="bankFileInput.click()"
+              >Datei auswählen</app-button
+            >
+          }
         }
       }
     </div>
   </app-page-header>
 
-  <div
-    class="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-fb-subtle p-1"
-    role="group"
-    aria-label="Finanzansicht"
-  >
-    <app-button
-      size="slim"
-      variant="segment"
-      [ariaPressed]="activeTab() === 'tax_journal'"
-      [icon]="spreadsheetIcon"
-      (clicked)="activeTab.set('tax_journal')"
+  @if (canEdit() || bankService.transactions().length > 0) {
+    <div
+      class="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-fb-subtle p-1"
+      role="group"
+      aria-label="Finanzansicht"
     >
-      § 25a Steuer & DATEV
-    </app-button>
-    <app-button
-      size="slim"
-      variant="segment"
-      [ariaPressed]="activeTab() === 'bank_reconciliation'"
-      [icon]="cardIcon"
-      (clicked)="activeTab.set('bank_reconciliation')"
-    >
-      Bankabgleich
-      @if (bankService.summary().matchedCount > 0) {
-        <span
-          class="ml-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-fb-success text-black tabular-nums"
-        >
-          {{ bankService.summary().matchedCount }}
-        </span>
-      }
-    </app-button>
-  </div>
+      <app-button
+        size="slim"
+        variant="segment"
+        [ariaPressed]="activeTab() === 'tax_journal'"
+        [icon]="spreadsheetIcon"
+        (clicked)="activeTab.set('tax_journal')"
+      >
+        § 25a Steuer & DATEV
+      </app-button>
+      <app-button
+        size="slim"
+        variant="segment"
+        [ariaPressed]="activeTab() === 'bank_reconciliation'"
+        [icon]="cardIcon"
+        (clicked)="activeTab.set('bank_reconciliation')"
+      >
+        Bankabgleich
+        @if (bankService.summary().matchedCount > 0) {
+          <span
+            class="ml-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-fb-success text-black tabular-nums"
+          >
+            {{ bankService.summary().matchedCount }}
+          </span>
+        }
+      </app-button>
+    </div>
+  }
 
   <!-- ========================================================================= -->
   <!-- TAB 1: BANK RECONCILIATION ENGINE (MT940 / CAMT / CSV)                     -->
@@ -87,7 +91,7 @@
       (drop)="onFileDrop($event)"
     >
       <!-- Leerer Zustand: Import anbieten, vorhandene Umsätze behalten Vorrang. -->
-      @if (bankService.transactions().length === 0) {
+      @if (bankService.transactions().length === 0 && canEdit()) {
         <div
           class="rounded-xl border border-dashed p-8 text-center transition relative"
           [class.border-fb-success]="isDraggingFile()"
@@ -265,7 +269,7 @@
             </app-button>
           </div>
 
-          @if (sum.matchedCount > 0) {
+          @if (sum.matchedCount > 0 && canEdit()) {
             <app-button
               table-filters
               variant="primary"
@@ -417,7 +421,7 @@
                         @case ('actions') {
                           <td class="whitespace-nowrap text-right">
                             <div class="flex items-center justify-end gap-1.5">
-                              @if (tx.status === 'matched') {
+                              @if (tx.status === 'matched' && canEdit()) {
                                 <app-table-action-button
                                   label="Transaktion buchen"
                                   tone="positive"
@@ -425,7 +429,9 @@
                                   (clicked)="onBookTransaction(tx.id)"
                                 />
                               }
-                              @if (tx.status === 'pending' || tx.status === 'matched') {
+                              @if (
+                                (tx.status === 'pending' || tx.status === 'matched') && canEdit()
+                              ) {
                                 <app-table-action-button
                                   [label]="
                                     tx.status === 'matched'
@@ -436,7 +442,7 @@
                                   (clicked)="openManualAssign(tx)"
                                 />
                               }
-                              @if (tx.status !== 'booked') {
+                              @if (tx.status !== 'booked' && canEdit()) {
                                 <app-table-action-button
                                   tone="warning"
                                   [icon]="closeIcon"

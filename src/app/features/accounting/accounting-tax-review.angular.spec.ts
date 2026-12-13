@@ -151,10 +151,12 @@ const complete: TaxCalculationResult = {
 describe('Steuerjournal – ungeklärte Kosten', () => {
   const results = signal<TaxCalculationResult[]>([]);
   const transactions = signal<BankTransaction[]>([]);
+  const role = signal<string | null>('owner');
   beforeEach(() => {
     TestBed.resetTestingModule();
     results.set([]);
     transactions.set([]);
+    role.set('owner');
     TestBed.configureTestingModule({
       imports: [AccountingComponent],
       providers: [
@@ -185,7 +187,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
         },
         {
           provide: WorkspaceService,
-          useValue: { currentWorkspace: signal({ id: 'w', name: 'Test' }) },
+          useValue: { currentWorkspace: signal({ id: 'w', name: 'Test' }), currentRole: role },
         },
         { provide: PurchaseService, useValue: { purchases: signal([]) } },
         { provide: SalesService, useValue: { sales: signal([]) } },
@@ -334,6 +336,47 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
     expect(amounts[2]?.className).toContain('text-fb-text-primary');
     expect(amounts[2]?.className).not.toMatch(/text-fb-finance-(positive|negative)/);
   });
+  it('zeigt dem Steuerberater Bankumsätze ohne Import-, Buchungs- und Versandknöpfe', () => {
+    transactions.set([
+      {
+        id: 'bank-1',
+        bookingDate: '2026-08-20',
+        counterpartyName: 'Testkonto',
+        purpose: 'Testbuchung',
+        amount: 5,
+        currency: 'EUR',
+        status: 'pending' as const,
+      },
+    ]);
+    const labels = (fixture: { nativeElement: HTMLElement }) =>
+      [...fixture.nativeElement.querySelectorAll('button')].map(
+        (button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '',
+      );
+
+    const owner = TestBed.createComponent(AccountingComponent);
+    owner.componentInstance.activeTab.set('bank_reconciliation');
+    owner.detectChanges();
+    expect(labels(owner)).toEqual(
+      expect.arrayContaining(['Datei auswählen', 'Transaktion zuweisen', 'Transaktion ignorieren']),
+    );
+
+    role.set('accountant');
+    const accountant = TestBed.createComponent(AccountingComponent);
+    accountant.detectChanges();
+    expect(labels(accountant).join('|')).not.toContain('Berichtspaket vorbereiten');
+    accountant.componentInstance.activeTab.set('bank_reconciliation');
+    accountant.detectChanges();
+    const shown = labels(accountant).join('|');
+    expect(accountant.nativeElement.textContent).toContain('Testbuchung');
+    for (const hidden of [
+      'Datei auswählen',
+      'Kontoauszug zurücksetzen',
+      'Transaktion zuweisen',
+      'Transaktion ignorieren',
+    ])
+      expect(shown).not.toContain(hidden);
+  });
+
   it('vertraut Datensätzen ohne Berechnungsstatus nicht', () => {
     const legacyResult = { ...complete };
     Reflect.deleteProperty(legacyResult, 'calculation_status');

@@ -52,9 +52,9 @@ arbeiten im selben Konto mit, wenn der Tarif das erlaubt.
 - **Oberfläche:** Steuerberater sehen nur „Steuern & DATEV“, „Auswertungen“ und
   persönliche Einstellungen (Konto, KI-Verbindungen, Benachrichtigungen, App,
   Daten-Export). Andere Seiten leiten auf „Steuern & DATEV“ um.
-- **Offen:** Innerhalb von „Steuern & DATEV“ sind Bearbeitungsknöpfe (etwa
-  Bankabgleich) noch sichtbar; sie enden mit „Als Steuerberater hast du nur
-  Lesezugriff.“
+- **Steuern & DATEV:** Import, Zurücksetzen, Buchen, Zuweisen und Ignorieren im
+  Bankabgleich sowie „Berichtspaket vorbereiten“ sind ausgeblendet. Ansehen,
+  DATEV-Export und Rechnungsanzeige bleiben.
 
 ## Ausrollen
 
