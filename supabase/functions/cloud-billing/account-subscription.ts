@@ -369,6 +369,35 @@ export function accountPaidPeriod(
   };
 }
 
+export async function firstSubscriptionInvoice(
+  stripe: Stripe,
+  subscription: string,
+  latest: Stripe.Invoice,
+) {
+  let first = latest;
+  // Nach verspäteter Zustellung kann bereits die nächste Monatsrechnung vorliegen.
+  if (latest.billing_reason === 'subscription_cycle') {
+    const history = stripe.invoices.list({ subscription, status: 'paid', limit: 100 });
+    for await (const invoice of history) {
+      if (invoice.billing_reason === 'subscription_create' && invoice.currency === 'eur') {
+        first = invoice;
+        break;
+      }
+    }
+  }
+  if (first.billing_reason !== 'subscription_create') return undefined;
+  if (!first.total_discount_amounts?.some((item) => item.amount > 0)) return first;
+  try {
+    return await stripe.invoices.retrieve(first.id, {
+      expand: ['discounts.promotion_code', 'discounts.source.coupon'],
+    });
+  } catch {
+    // Code und Laufzeit sind Zusatzangaben. Die geprüften Beträge liegen schon vor.
+    console.error('Rabattdetails nicht verfügbar. Bestätigung enthält nur die Rechnungsbeträge.');
+    return first;
+  }
+}
+
 export async function reconcileAccount(
   stripe: Stripe,
   db: SupabaseClient,
@@ -385,14 +414,16 @@ export async function reconcileAccount(
     period && (!row.paid_until || Date.parse(period.paid_until) > Date.parse(row.paid_until)),
   );
   const change = await paidAccountChange(stripe, db, row, sub, prices);
-  if (renewed && !row.paid_until && sub.metadata.legal_version)
-    await confirmContract(db, 'subscription:' + row.checkout_attempt);
+  const invoice = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
+  if (renewed && !row.paid_until && sub.metadata.legal_version && invoice)
+    await confirmContract(db, 'subscription:' + row.checkout_attempt, {
+      invoice: await firstSubscriptionInvoice(stripe, id, invoice),
+    });
   const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
   // Die Beta-Freigabe betrifft die Buchung. Über das Vertragsende entscheidet Stripe.
   const status = sub.status;
   const cancelAt =
     sub.cancel_at ?? (sub.cancel_at_period_end ? parsed?.base.current_period_end : null);
-  const invoice = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
   const cancelsAt = cancelAt ? new Date(cancelAt * 1000).toISOString() : null;
   // Alte Test-/Pilotdatensätze ohne Tarifspalten bleiben bis zur Migration lesbar.
   if (row.plan_key === undefined) {

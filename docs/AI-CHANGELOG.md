@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Rabatt in der Vertragsbestätigung
+
+Die Bestätigung ergänzt die regulären Tarifkonditionen um den tatsächlichen Rabatt und den Gesamtpreis der ersten Stripe-Rechnung. Soweit verfügbar nennt sie auch Code und Laufzeit. Guthaben bleibt vom Rabatt getrennt. Bei erneutem Mailversand bleibt der ursprüngliche Preisnachweis erhalten.
+
+In der Live-Kasse für Standard hat ein temporärer Stripe-Code den Preis einmalig von 19,99 € auf 9,99 € reduziert. Ab dem zweiten Monat zeigte Stripe 19,99 €. Keine Bestellung oder Zahlung ausgelöst. Den Code aus der Kasse entfernt und in Stripe archiviert, Status inaktiv bei null Einlösungen. Versand lokal mit nachgebildeten Rechnungen geprüft. Die Partnerübersicht meldete beim Laden einen Fehler.
+
 ## 2026-12-13 - Juna - Deutsche Stripe-Kasse mit kürzerer Zusammenfassung
 
 Nach der Zusammenführung mit der Partnerverwaltung kennzeichnet die Kasse den angegebenen Tarifpreis als regulären Monatspreis. Stripe berechnet den fälligen Betrag mit dem eingelösten Rabatt. Beim Wiedereinstieg prüft Flipbase weiterhin auch den Rabattcode.
