@@ -78,7 +78,7 @@
         (imageLoaded)="imageLoaded($event)"
         (cropperReady)="cropperAccess.updateFrame()"
         (loadImageFailed)="loadImageFailed()"
-        class="block max-h-[45vh] w-full [--cropper-outline-color:rgba(0,0,0,0.55)] [--cropper-overlay-color:var(--fb-bg-surface)] [--cropper-color:#fcc601] [--cropper-border:2px_solid_#fcc601] [--cropper-focus-border:3px_solid_#fcc601]"
+        class="block max-h-[45vh] w-full [--cropper-outline-color:rgba(0,0,0,0.55)] [--cropper-overlay-color:var(--fb-bg-surface)] [--cropper-color:var(--fb-color-brand)] [--cropper-border:2px_solid_var(--fb-color-brand)] [--cropper-focus-border:3px_solid_var(--fb-color-brand)]"
         [class]="presentation() === 'inline' ? 'h-[min(50dvh,30rem)]' : ''"
       />
     }

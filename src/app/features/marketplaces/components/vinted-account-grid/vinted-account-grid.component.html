@@ -120,9 +120,7 @@
             @for (slot of cloudSegments(); track slot) {
               <span
                 class="min-w-0 flex-1 rounded-xs"
-                [class]="
-                  capacity && slot < capacity.used ? 'bg-sky-600 dark:bg-sky-400' : 'bg-fb-line'
-                "
+                [class]="capacity && slot < capacity.used ? 'bg-fb-vinted-strong' : 'bg-fb-line'"
               ></span>
             }
           </div>
@@ -213,7 +211,7 @@
               } @else {
                 <span
                   aria-hidden="true"
-                  class="grid size-9 shrink-0 place-items-center rounded-full bg-blue-100 text-sm font-bold text-blue-900 @[35rem]:size-10 data-[color=1]:bg-teal-100 data-[color=1]:text-teal-900 data-[color=2]:bg-indigo-100 data-[color=2]:text-indigo-900 data-[color=3]:bg-violet-100 data-[color=3]:text-violet-900"
+                  class="grid size-9 shrink-0 place-items-center rounded-full bg-account-blue text-sm font-bold text-account-blue-ink @[35rem]:size-10 data-[color=1]:bg-account-teal data-[color=1]:text-account-teal-ink data-[color=2]:bg-account-indigo data-[color=2]:text-account-indigo-ink data-[color=3]:bg-account-violet data-[color=3]:text-account-violet-ink"
                   [attr.data-color]="index % 4"
                   >{{ initials(account.displayName) }}</span
                 >
@@ -259,7 +257,7 @@
             >
               <div class="flex items-baseline gap-2">
                 <span
-                  class="size-2 shrink-0 rounded-full bg-fb-text-muted @[45rem]:relative @[45rem]:top-px @[45rem]:size-2.5 data-[tone=success]:bg-green-600 dark:data-[tone=success]:bg-green-400 data-[tone=critical]:bg-red-500 dark:data-[tone=critical]:bg-red-400 data-[tone=caution]:bg-fb-info dark:data-[tone=caution]:bg-fb-status-neutral"
+                  class="size-2 shrink-0 rounded-full bg-fb-text-muted @[45rem]:relative @[45rem]:top-px @[45rem]:size-2.5 data-[tone=success]:bg-fb-success-strong data-[tone=critical]:bg-fb-critical-strong data-[tone=caution]:bg-fb-info dark:data-[tone=caution]:bg-fb-status-neutral"
                   [attr.data-tone]="status.tone"
                   aria-hidden="true"
                 ></span>

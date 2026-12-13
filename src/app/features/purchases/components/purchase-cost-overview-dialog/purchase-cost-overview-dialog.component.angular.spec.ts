@@ -2,7 +2,6 @@ import '@angular/compiler';
 import { ɵresolveComponentResources } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
@@ -11,6 +10,7 @@ import { NumberInputComponent } from '../../../../shared/components/number-input
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import { PurchaseCostEditorComponent } from '../purchase-cost-editor/purchase-cost-editor.component';
 import { PurchaseCostOverviewDialogComponent } from './purchase-cost-overview-dialog.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularBindingMetadata {
   inputs: Record<string, unknown>;
@@ -72,17 +72,7 @@ function findButton(host: HTMLElement, label: string): HTMLButtonElement {
 
 describe('PurchaseCostOverviewDialogComponent', () => {
   beforeAll(async () => {
-    await ɵresolveComponentResources(async (url) => {
-      const resourceUrl = String(url);
-      if (!url || resourceUrl === 'undefined' || resourceUrl.endsWith('/undefined')) return '';
-      const fileName = resourceUrl.replace(/^\.\//, '');
-      const matches: string[] = [];
-      for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-      if (matches.length !== 1) {
-        throw new Error(`Test-Ressource ${resourceUrl} ist nicht eindeutig: ${matches.join(', ')}`);
-      }
-      return readFile(matches[0], 'utf8');
-    });
+    await ɵresolveComponentResources(readTestComponentResource);
     bridgeBindings(PurchaseCostOverviewDialogComponent, [
       'purchaseType',
       'initialDiscountAmount',

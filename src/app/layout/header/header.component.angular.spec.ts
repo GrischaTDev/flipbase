@@ -281,9 +281,9 @@ describe('HeaderComponent', () => {
     const toggle = element.querySelector<HTMLButtonElement>('[aria-controls="header-user-menu"]')!;
     const cases = [
       { used: 499, limit: 1000, total: 'von 1.000', tone: null },
-      { used: 500, limit: 1000, total: 'von 1.000', tone: 'text-[#6e6600]' },
-      { used: 899, limit: 1000, total: 'von 1.000', tone: 'text-[#6e6600]' },
-      { used: 900, limit: 1000, total: 'von 1.000', tone: 'text-[#b42838]' },
+      { used: 500, limit: 1000, total: 'von 1.000', tone: 'text-fb-warning' },
+      { used: 899, limit: 1000, total: 'von 1.000', tone: 'text-fb-warning' },
+      { used: 900, limit: 1000, total: 'von 1.000', tone: 'text-fb-critical' },
       { used: 1025, limit: null, total: '/ ∞', tone: null },
     ];
     expect(load).not.toHaveBeenCalled();
@@ -298,8 +298,8 @@ describe('HeaderComponent', () => {
       expect(value.parentElement?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
         used.toLocaleString('de') + ' ' + total,
       );
-      expect(value.classList.contains('text-[#6e6600]')).toBe(tone === 'text-[#6e6600]');
-      expect(value.classList.contains('text-[#b42838]')).toBe(tone === 'text-[#b42838]');
+      expect(value.classList.contains('text-fb-warning')).toBe(tone === 'text-fb-warning');
+      expect(value.classList.contains('text-fb-critical')).toBe(tone === 'text-fb-critical');
       expect(element.querySelector('[data-header-action="language"]')).not.toBeNull();
       toggle.click();
       fixture.detectChanges();
@@ -742,7 +742,7 @@ describe('HeaderComponent', () => {
     expect(userBtn?.textContent).toContain('D');
     expect(userBtn?.textContent).toContain('▾');
 
-    const avatar = userBtn?.querySelector('.bg-\\[\\#fcc601\\]');
+    const avatar = userBtn?.querySelector('.bg-fb-brand-strong');
     expect(avatar).not.toBeNull();
   });
 

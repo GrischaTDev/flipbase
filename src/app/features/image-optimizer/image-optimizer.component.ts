@@ -6,11 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import {
-  LucideBookOpen as BookOpen,
-  LucideCircleHelp as CircleHelp,
-  LucideDynamicIcon,
-} from '@lucide/angular';
+import { LucideBookOpen as BookOpen, LucideCircleHelp as CircleHelp } from '@lucide/angular';
 import {
   PLATFORM_PROFILES,
   PlatformProfile,
@@ -109,7 +105,6 @@ export function isHeic(file: File): boolean {
   selector: 'app-image-optimizer',
   imports: [
     ButtonComponent,
-    LucideDynamicIcon,
     CropEditorComponent,
     PlatformPreviewComponent,
     ImageListComponent,

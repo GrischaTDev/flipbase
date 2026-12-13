@@ -79,7 +79,7 @@
               <strong class="text-sm font-semibold text-fb-text-primary">Benachrichtigungen</strong>
               @if (unreadCount() > 0) {
                 <span
-                  class="px-2 py-0.5 rounded-full text-caption font-bold bg-[#fcc601] text-[#1a1a1a] shadow-xs"
+                  class="px-2 py-0.5 rounded-full text-caption font-bold bg-fb-brand-strong text-fb-on-accent shadow-xs"
                 >
                   {{ unreadCount() }} neu
                 </span>
@@ -275,7 +275,7 @@
                     </span>
                     @if (!notif.read) {
                       <span
-                        class="size-2 rounded-full bg-[#fcc601] ring-1 ring-fb-brand-strong/40 shrink-0"
+                        class="size-2 rounded-full bg-fb-brand-strong ring-1 ring-fb-brand-strong/40 shrink-0"
                         title="Ungelesen"
                         aria-label="Ungelesen"
                       ></span>
@@ -317,7 +317,7 @@
       >
         <span class="sr-only">Benutzermenü öffnen</span>
         <div
-          class="size-7 overflow-hidden rounded-md bg-[#fcc601] text-fb-on-accent font-black text-xs flex items-center justify-center shadow-xs shrink-0"
+          class="size-7 overflow-hidden rounded-md bg-fb-brand-strong text-fb-on-accent font-black text-xs flex items-center justify-center shadow-xs shrink-0"
           aria-hidden="true"
         >
           @if (profileAvatar.avatarUrl(); as avatarUrl) {
@@ -364,15 +364,12 @@
                       ) | translate: { used, limit }
                     }}
                   </span>
-                  @let dark = themeService.isDark();
                   <span aria-hidden="true">
                     <strong
                       data-credit-used
                       class="font-semibold"
-                      [class.text-[#6e6600]]="creditWarning() === 'warning' && !dark"
-                      [class.text-fb-primary]="creditWarning() === 'warning' && dark"
-                      [class.text-[#b42838]]="creditWarning() === 'critical' && !dark"
-                      [class.text-[#ff8e9a]]="creditWarning() === 'critical' && dark"
+                      [class.text-fb-warning]="creditWarning() === 'warning'"
+                      [class.text-fb-critical]="creditWarning() === 'critical'"
                       >{{ used }}</strong
                     >
                     {{ usage.limit === null ? '/' : ('COMMON.AI_CREDIT_OF' | translate) }}

@@ -86,7 +86,7 @@
                   class="inline-flex min-h-7 items-center rounded-full border px-3 py-1 text-xs font-bold"
                   [class.border-fb-info-strong/40]="row.status.kind === 'sold'"
                   [class.bg-fb-info-strong/15]="row.status.kind === 'sold'"
-                  [class.text-purple-200]="row.status.kind === 'sold'"
+                  [class.text-fb-info]="row.status.kind === 'sold'"
                   [class.border-fb-brand-strong/40]="row.status.kind === 'review'"
                   [class.bg-fb-brand-strong/15]="row.status.kind === 'review'"
                   [class.text-fb-warning]="row.status.kind === 'review'"
@@ -271,7 +271,7 @@
                 <span
                   class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-micro font-semibold bg-fb-subtle text-fb-text-muted border border-fb-border"
                 >
-                  <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-fb-text-muted"></span>
                   <span>Nicht gelistet</span>
                 </span>
               }

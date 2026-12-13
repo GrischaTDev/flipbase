@@ -117,9 +117,9 @@ export class ButtonComponent {
       'image-overlay':
         'max-sm:min-h-11 max-sm:min-w-11 ' +
         ((this.density() === 'compact'
-          ? 'min-h-7 min-w-7 border border-white/25 bg-zinc-900/60 '
-          : 'min-h-11 min-w-11 border border-white/25 bg-zinc-900/85 ') +
-          'shadow-sm hover:bg-zinc-900 focus-visible:outline-fb-brand-strong ' +
+          ? 'min-h-7 min-w-7 border border-white/25 bg-media-ink/60 '
+          : 'min-h-11 min-w-11 border border-white/25 bg-media-ink/85 ') +
+          'shadow-sm hover:bg-media-ink focus-visible:outline-fb-brand-strong ' +
           (this.ariaPressed() ? 'text-fb-brand-strong' : 'text-white')),
       destructive:
         'bg-fb-critical-surface hover:bg-fb-critical-border text-fb-critical border border-fb-critical-border shadow-sm font-semibold focus-visible:outline-fb-critical',
@@ -135,7 +135,7 @@ export class ButtonComponent {
         'bg-transparent text-fb-text-secondary hover:text-fb-text-primary p-0 border-0 underline-offset-4 hover:underline',
       'table-action': 'border border-transparent bg-transparent text-fb-text-muted shadow-none',
       'thumbnail-remove':
-        'rounded-full border border-zinc-300 bg-white text-zinc-900 shadow-sm hover:bg-zinc-100 focus-visible:outline-zinc-900',
+        'rounded-full border border-media-line bg-media-light text-media-ink shadow-sm hover:bg-media-hover focus-visible:outline-media-ink',
     };
 
     const tableActionToneStyles: Record<TableActionTone, string> = {

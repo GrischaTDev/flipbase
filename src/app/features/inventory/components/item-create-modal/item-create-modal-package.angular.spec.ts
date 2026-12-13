@@ -1,7 +1,6 @@
 import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InventoryItem } from '../../../../core/models/flipbase.models';
 import { InventoryService } from '../../../../core/services/inventory.service';
@@ -23,6 +22,7 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { ItemCreateModalComponent } from './item-create-modal.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -50,12 +50,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${url.replace(/^\.\//, '')}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 
   registerSignalInputs(ButtonComponent, [
     'variant',

@@ -6,7 +6,6 @@ import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
-import { glob, readFile } from 'node:fs/promises';
 import axe from 'axe-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InventoryItem, Sale } from '../../../../core/models/flipbase.models';
@@ -27,6 +26,7 @@ import { TwoColumnLayoutComponent } from '../../../../shared/components/two-colu
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ItemDetailComponent } from './item-detail.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -53,13 +53,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(ButtonComponent, [
     'link',
     'href',

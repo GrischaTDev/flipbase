@@ -41,7 +41,7 @@ describe('ButtonComponent', () => {
     fixture.componentRef.setInput('ariaLabel', 'Zu Favoriten hinzufügen');
     fixture.detectChanges();
     const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
-    expect(button.classList).toContain('bg-zinc-900/85');
+    expect(button.classList).toContain('bg-media-ink/85');
     expect(button.classList).toContain('text-white');
     expect(button.classList).toContain('min-h-11');
     expect(button.classList).toContain('min-w-11');

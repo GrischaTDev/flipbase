@@ -1,5 +1,33 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block E: Restfarben
+
+Die letzten 136 festen Farben (59 Tailwind-Standardfarben, 77 Hex-Werte)
+laufen über Theme-Farben. Sichtbar: Fehlertexte und rote Warnkästen nutzen
+einheitlich das Theme-Rot, KI-Guthaben „fast leer“ ist dunkelgrau statt oliv,
+das Tarif-Symbol der Seitenleiste hat echtes Logo-Gelb. Behobene Fehler:
+„Verkauft“ war im hellen Design fast unsichtbar, die Striche des simulierten
+Versandetiketts ebenso, der T-Shirt-Platzhalter im dunklen. Neu: eine
+gemeinsame Vinted-Akzentfarbe (Blau wie bisher, Nutzerentscheidung), feste
+Medien- und Kontofarben bei den Tailwind-Farben sowie
+`flipbase-plan-colors.css` für Tarif- und Marktplatzfarben; die Werte dort
+bleiben gleich. Die eBay-Legende liest die Diagrammfarben aus einer Stelle.
+
+Nebenbefund behoben: `dark:`-Klassen folgten bisher dem Betriebssystem statt
+dem in Flipbase gewählten Design; jetzt folgen sie der Klasse `dark` am html.
+Die Farbzählung ignoriert `&#123;` (HTML-Zeichen) nicht mehr als Farbe.
+Ungenutzte Symbol-Importe aus Block D entfernt. Der Vorabcheck scheiterte
+einmal an einem Zeitlimit in `purchase-detail-table`: 34 Komponententests
+durchsuchten für jede Vorlage den ganzen `src/app`-Baum. Ein gemeinsamer
+Helfer (`src/test-support/test-component-resources.ts`) liest den Baum jetzt
+einmal je Testdatei mit einem einzigen Verzeichnislesen. Eine erste Fassung mit
+asynchroner Einzelsuche war unter Last langsamer (12 Zeitlimits) und ist verworfen.
+
+Geprüft: Farbvergleichstafel (hell/dunkel) vor der Umsetzung; Vorher-/
+Nachher-Bilder von Seitenleiste, Benutzermenü, leeren Favoriten und
+Abo-Seite (Abo-Seite höchstens 3/255 Abweichung); betroffene Komponententests,
+Bau, Shared-UI-Prüfung, Vorabcheck.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 3: Spezialflächen
 
 Die 53 verbliebenen eigenen Knöpfe außerhalb von `shared/` und Shop sind

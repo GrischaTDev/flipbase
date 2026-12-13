@@ -51,6 +51,8 @@ import { EbayListingPerformanceComponent } from '../ebay-listing-performance/eba
   host: { class: 'block min-w-0' },
 })
 export class EbayTrafficOverviewComponent {
+  /** Diagramm und Legende teilen dieselben Linienfarben (Logo-Gelb, Werbeblau). */
+  protected readonly impressionChartColors = ['#fcc601', '#2563eb'] as const;
   readonly connection = input.required<EbayConnection>();
   readonly periods = [7, 30, 90] as const;
   readonly selectedDays = signal<EbayTrafficDays>(30);
@@ -210,7 +212,7 @@ export class EbayTrafficOverviewComponent {
             ]
           : []),
       ],
-      colors: ['#fcc601', '#2563eb'],
+      colors: [...this.impressionChartColors],
       dataLabels: { enabled: false },
       legend: { show: false },
       tooltip: {

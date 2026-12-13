@@ -1,13 +1,13 @@
 {
   "rawButtons": 0,
   "tablesWithoutDataTable": 0,
-  "tailwindPaletteColors": 59,
-  "hexColorsInComponents": 77,
+  "tailwindPaletteColors": 0,
+  "hexColorsInComponents": 0,
   "arbitraryFontSizes": 0,
-  "arbitraryValues": 425,
+  "arbitraryValues": 404,
   "importantRules": 29,
   "unusedSharedComponents": 0,
-  "globalStyleLines": 2288,
+  "globalStyleLines": 2355,
   "componentStyleFiles": 31,
   "largeFiles": 27,
   "workspaceReferencesApp": 6942,
@@ -22,6 +22,6 @@
   "browserStyleTestFiles": 41,
   "scriptTestFiles": 77,
   "serviceTestFiles": 185,
-  "testLines": 144808,
-  "appLines": 167774
+  "testLines": 144587,
+  "appLines": 167807
 }

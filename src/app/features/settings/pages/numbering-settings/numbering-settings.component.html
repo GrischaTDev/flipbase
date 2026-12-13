@@ -22,7 +22,7 @@
     >
   </div>
   @if (error()) {
-    <p role="alert" class="text-sm text-red-700">{{ error() }}</p>
+    <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
   }
   @if (success()) {
     <p role="status" class="text-sm text-fb-text-primary">{{ success() }}</p>
@@ -116,7 +116,7 @@
           />
         </fieldset>
         @if (invalidReset()) {
-          <p role="alert" class="text-sm text-red-700">
+          <p role="alert" class="text-sm text-fb-critical">
             Für einen jährlichen Neustart muss das Jahr in der Nummer stehen.
           </p>
         }

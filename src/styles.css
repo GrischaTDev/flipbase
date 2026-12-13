@@ -1,5 +1,7 @@
 /* Die Reihenfolge der Importe ist die Reihenfolge der Kaskade: nicht umsortieren. */
 @import 'tailwindcss';
+/* `dark:` folgt dem in Flipbase gewählten Design (Klasse `dark` am html), nicht dem Betriebssystem. */
+@custom-variant dark (&:where(.dark, .dark *));
 @import 'intl-tel-input/styles';
 @import './styles/flipbase-theme.css';
 @import './styles/flipbase-premium-effect.css';
@@ -9,6 +11,7 @@
 @import './styles/flipbase-startup-screen.css';
 @import './styles/flipbase-color-palette.css';
 @import './styles/flipbase-tailwind-tokens.css';
+@import './styles/flipbase-plan-colors.css';
 @import './styles/flipbase-base-layer.css';
 @import './styles/flipbase-admin-controls.css';
 @import './styles/flipbase-data-tables.css';

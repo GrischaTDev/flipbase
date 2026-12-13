@@ -103,6 +103,12 @@
   --fb-color-info-surface: rgb(95 102 112 / 9%);
   --fb-color-info-border: rgb(95 102 112 / 20%);
 
+  /* Vinted-Akzent: das bisherige Himmelblau als eine gemeinsame Rolle. */
+  --fb-color-vinted: oklch(68.5% 0.169 237.323);
+  --fb-color-vinted-text: oklch(50% 0.134 242.749);
+  --fb-color-vinted-surface: color-mix(in srgb, var(--fb-color-vinted) 6.5%, transparent);
+  --fb-color-vinted-badge-surface: color-mix(in srgb, var(--fb-color-vinted) 14%, transparent);
+
   --fb-color-neutral: #7b818a;
   --fb-color-neutral-text: #5f6670;
   --fb-color-neutral-surface: rgb(95 102 112 / 8%);
@@ -216,6 +222,9 @@ html.dark {
   --fb-color-info-text: #d6d6d6;
   --fb-color-info-surface: rgb(196 196 196 / 10%);
   --fb-color-info-border: rgb(196 196 196 / 20%);
+
+  --fb-color-vinted: oklch(74.6% 0.16 232.661);
+  --fb-color-vinted-text: oklch(82.8% 0.111 230.318);
 
   --fb-color-neutral: #a8a8a8;
   --fb-color-neutral-text: #c4c4c4;

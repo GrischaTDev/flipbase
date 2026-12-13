@@ -52,7 +52,7 @@
     >
   } @else if (loadError(); as error) {
     <app-card variant="section" rounded="xl"
-      ><p role="alert" class="mb-3 text-sm text-rose-700 dark:text-fb-critical">{{ error }}</p>
+      ><p role="alert" class="mb-3 text-sm text-fb-critical">{{ error }}</p>
       <app-button (clicked)="reload()">Erneut laden</app-button></app-card
     >
   } @else if (loading() && !product()) {
@@ -66,7 +66,7 @@
   }
   @if ((product() || creating()) && !workspaceChanged()) {
     @if (saveError(); as error) {
-      <p role="alert" class="text-sm text-rose-700 dark:text-fb-critical">{{ error }}</p>
+      <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
     }
     @if (barcodeMessage(); as message) {
       <p role="status" class="text-body">{{ message }}</p>
@@ -381,7 +381,7 @@
               </p>
             }
             @if (mediaError(); as error) {
-              <p role="alert" class="text-sm text-rose-700 dark:text-fb-critical">{{ error }}</p>
+              <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
               <app-button (clicked)="loadImages()">Bilder erneut laden</app-button>
             }
             <app-product-media-editor
@@ -395,7 +395,7 @@
         @if (product(); as currentProduct) {
           <app-card variant="section" title="Varianten" rounded="xl">
             @if (variantsError(); as error) {
-              <p role="alert" class="mb-3 text-sm text-rose-700 dark:text-fb-critical">
+              <p role="alert" class="mb-3 text-sm text-fb-critical">
                 {{ error }}
               </p>
               <app-button (clicked)="loadVariants()">Varianten erneut laden</app-button>
@@ -551,7 +551,7 @@
                 />
               </div>
               @if (form.hasError('publicListingPrice')) {
-                <p role="alert" class="text-sm text-rose-700 dark:text-fb-critical">
+                <p role="alert" class="text-sm text-fb-critical">
                   Bitte einen positiven Shoppreis eingeben.
                 </p>
               }
@@ -583,7 +583,7 @@
         <p role="status" class="text-sm text-fb-text-muted">Bestand wird geladen …</p>
       } @else if (stockError(); as error) {
         <app-card variant="section" rounded="xl"
-          ><p role="alert" class="mb-3 text-sm text-rose-700 dark:text-fb-critical">{{ error }}</p>
+          ><p role="alert" class="mb-3 text-sm text-fb-critical">{{ error }}</p>
           <app-button (clicked)="reload()">Bestand erneut laden</app-button></app-card
         >
       } @else {

@@ -5,7 +5,7 @@
         {{ clientName() ? clientName() + ' mit Flipbase verbinden' : 'KI-Verbindung' }}
       </h1>
       @if (error()) {
-        <p role="alert" class="text-sm text-red-700 dark:text-red-400">{{ error() }}</p>
+        <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
       }
       @if (busy() && !clientName()) {
         <p role="status" class="text-sm text-fb-text-secondary">Anmeldung wird geladen …</p>

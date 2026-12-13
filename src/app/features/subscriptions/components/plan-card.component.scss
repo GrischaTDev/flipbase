@@ -13,10 +13,10 @@ article {
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--fb-border));
   border-radius: 14px;
   background: linear-gradient(0deg, var(--card-wash), var(--fb-bg-surface) 19%);
-  box-shadow: 0 2px 6px #10132108;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--fb-plan-shadow-ink) 3%, transparent);
 }
 :host([data-tier='beta']) article {
-  border-color: color-mix(in srgb, #fcc601 65%, var(--fb-border));
+  border-color: color-mix(in srgb, var(--fb-plan-yellow) 65%, var(--fb-border));
 }
 .inside {
   padding: 12px clamp(9px, 1vw, 16px) 25px;
@@ -97,16 +97,16 @@ article {
   border: 1px solid transparent;
 }
 .vinted {
-  background: #e2f5ee;
-  color: #165c50;
+  background: var(--fb-market-vinted-surface);
+  color: var(--fb-market-vinted-ink);
 }
 .ebay {
-  background: #e8f1ff;
-  color: #24578e;
+  background: var(--fb-market-ebay-surface);
+  color: var(--fb-market-ebay-ink);
 }
 .kleinanzeigen {
-  background: #e5f4dd;
-  color: #325d27;
+  background: var(--fb-market-kleinanzeigen-surface);
+  color: var(--fb-market-kleinanzeigen-ink);
 }
 ul {
   list-style: none;

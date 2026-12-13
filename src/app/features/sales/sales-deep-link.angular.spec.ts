@@ -10,7 +10,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslateService } from '@ngx-translate/core';
-import { glob, readFile } from 'node:fs/promises';
 import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Sale } from '../../core/models/flipbase.models';
 import { InvoiceService } from '../../core/services/invoice.service';
@@ -73,16 +72,11 @@ afterAll(() => {
   }
 });
 import { SalesComponent } from './sales.component';
+import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(TableActionMenuComponent, ['label']);
   registerSignalInputs(SummaryMetricComponent, ['label', 'value', 'icon', 'negative']);
   registerSignalInputs(CardComponent, ['variant', 'padding']);

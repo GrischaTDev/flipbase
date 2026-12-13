@@ -49,7 +49,7 @@
             class="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-micro font-bold transition"
             [class.border-fb-primary]="selection().has(entry.id) && isSelectable(entry)"
             [class.bg-fb-primary]="selection().has(entry.id) && isSelectable(entry)"
-            [class.text-slate-950]="selection().has(entry.id) && isSelectable(entry)"
+            [class.text-fb-on-accent]="selection().has(entry.id) && isSelectable(entry)"
             [class.border-fb-border-hover]="!selection().has(entry.id) || !isSelectable(entry)"
             [class.bg-fb-well]="!selection().has(entry.id) || !isSelectable(entry)"
           >

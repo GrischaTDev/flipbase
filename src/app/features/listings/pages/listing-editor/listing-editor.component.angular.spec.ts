@@ -7,7 +7,6 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { KleinanzeigenAccountService } from '../../../marketplaces/services/kleinanzeigen-account.service';
 import { KleinanzeigenExtensionBridge } from '../../../marketplaces/services/kleinanzeigen-extension-bridge';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { glob, readFile } from 'node:fs/promises';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { InventoryItem } from '../../../../core/models/flipbase.models';
@@ -37,6 +36,7 @@ import { ListingExtensionService } from '../../services/listing-extension.servic
 import { ListingService } from '../../services/listing.service';
 import { ListingTemplateService } from '../../services/listing-template.service';
 import { ListingEditorComponent } from './listing-editor.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -62,13 +62,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(ButtonComponent, [
     'variant',
     'size',

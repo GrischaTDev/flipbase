@@ -26,7 +26,8 @@ const tailwindPalettePattern = new RegExp(
   `\\b(?:bg|text|border|ring|from|to|via|fill|stroke|shadow|outline|divide|placeholder|accent|caret|decoration)-(?:${palette})-\\d{2,3}\\b`,
   'gu',
 );
-const hexColorPattern = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![0-9a-fA-F-])/gu;
+// `&#123;` ist ein HTML-Zeichen (geschweifte Klammer), keine Farbe.
+const hexColorPattern = /(?<!&)#(?:[0-9a-fA-F]{6}\b|[0-9a-fA-F]{3}\b(?![0-9a-fA-F-]))/gu;
 const arbitraryValuePattern = /\b[a-z][a-z0-9-]*-\[[^\]\s]+\]/gu;
 const arbitraryFontSizePattern = /\btext-\[\d+(?:\.\d+)?(?:px|rem)\]/gu;
 const importantPattern = /!important/gu;

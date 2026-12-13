@@ -2,7 +2,6 @@ import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import axe from 'axe-core';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Purchase } from '../../../../core/models/flipbase.models';
 import {
@@ -19,6 +18,7 @@ import {
   formatFileSize,
   PurchaseDocumentsCardComponent,
 } from './purchase-documents-card.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 const openPurchase = {
   id: 'purchase-1',
@@ -80,15 +80,7 @@ function bridgeSignalInputs(component: unknown, names: readonly string[]): void 
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${url} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   bridgeSignalInputs(PurchaseDocumentsCardComponent, ['purchase', 'pendingDocuments']);
   bridgeSignalInputs(CardComponent, ['title', 'subtitle', 'rounded']);
   bridgeSignalInputs(CustomSelectComponent, ['options', 'ariaLabel', 'size', 'widthClass']);

@@ -3,7 +3,6 @@ import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountingComponent } from './accounting.component';
 import { TaxCalculationResult } from '../../core/models/flipbase.models';
@@ -26,6 +25,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
+import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
 interface InputMetadata {
   inputs: Record<string, unknown>;
@@ -47,12 +47,7 @@ function registerInputs(component: unknown, names: string[]) {
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const matches = [];
-    for await (const path of glob(`src/app/**/${url.replace(/^\.\//, '')}`)) matches.push(path);
-    if (matches.length !== 1) throw new Error(`Uneindeutige Ressource: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerInputs(PageHeaderComponent, ['title', 'subtitle', 'icon']);
   registerInputs(CardComponent, ['padding', 'rounded', 'variant']);
   registerInputs(DataTableComponent, [

@@ -114,7 +114,7 @@ describe('CustomCheckboxComponent', () => {
     fixture.detectChanges();
 
     const box = fixture.nativeElement.querySelector('[aria-hidden="true"]') as HTMLElement;
-    expect(box.classList).toContain('bg-[#fcc601]');
+    expect(box.classList).toContain('bg-fb-brand-strong');
   });
 
   it('deaktiviert den nativen Button bei einem disabled-Input und ignoriert Klicks', () => {

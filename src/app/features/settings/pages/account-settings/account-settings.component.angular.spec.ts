@@ -2,7 +2,6 @@ import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import axe from 'axe-core';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../../core/services/auth.service';
 import { ProfileAvatarService } from '../../../../core/services/profile-avatar.service';
@@ -16,6 +15,7 @@ import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { AccountSettingsComponent } from './account-settings.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 const profile = signal<{ id: string; full_name: string } | null>({
   id: 'user-1',
@@ -78,13 +78,7 @@ function registerOutput(component: unknown, outputName: string): void {
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 
   registerSignalInputs(CardComponent, ['title', 'subtitle', 'padding', 'rounded']);
   registerSignalInputs(BadgeComponent, ['tone']);

@@ -3,7 +3,6 @@ import { Location } from '@angular/common';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
-import { glob, readFile } from 'node:fs/promises';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Purchase, PurchaseLine } from '../../../../core/models/flipbase.models';
 import { PurchaseDocument } from '../../../../core/models/purchase-document.models';
@@ -11,6 +10,7 @@ import { PurchaseDocumentService } from '../../../../core/services/purchase-docu
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PurchasePrintComponent } from './purchase-print.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 const purchase = {
   id: 'purchase-1',
@@ -34,15 +34,7 @@ const loadForPurchase = vi.fn(async () => undefined);
 const back = vi.fn();
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${url} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 });
 
 function createPage(id = 'purchase-1') {

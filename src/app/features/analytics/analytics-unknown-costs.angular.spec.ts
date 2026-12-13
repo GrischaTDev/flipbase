@@ -3,7 +3,6 @@ import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { InventoryItem, Purchase, Sale, Workspace } from '../../core/models/flipbase.models';
 import { AnalyticsService } from '../../core/services/analytics.service';
@@ -15,6 +14,7 @@ import { ButtonComponent } from '../../shared/components/button/button.component
 import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
 import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { AnalyticsComponent } from './analytics.component';
+import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
 interface InputMetadata {
   inputs: Record<string, unknown>;
@@ -41,12 +41,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${url.replace(/^\.\//, '')}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(ButtonComponent, ['tone']);
   registerSignalInputs(CustomSelectComponent, [
     'ariaLabel',

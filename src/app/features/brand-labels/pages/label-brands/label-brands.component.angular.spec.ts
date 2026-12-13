@@ -6,7 +6,6 @@ import { BadgeComponent } from '../../../../shared/components/badge/badge.compon
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
-import { glob, readFile } from 'node:fs/promises';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -21,6 +20,7 @@ import {
   type LabelBrandEditResult,
 } from '../../models/brand-label-admin-brands';
 import { LabelBrandsComponent } from './label-brands.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface Bindings {
   inputs: Record<string, unknown>;
@@ -59,12 +59,7 @@ afterAll(() => {
   snapshots.clear();
 });
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const path of glob(`src/app/**/${url.replace(/^\.\//, '')}`)) matches.push(path);
-    if (matches.length !== 1) throw new Error(`Uneindeutige Testvorlage: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   bind(PageHeaderComponent, ['title', 'subtitle']);
   bind(
     DataTableComponent,

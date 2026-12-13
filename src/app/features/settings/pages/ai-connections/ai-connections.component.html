@@ -13,7 +13,7 @@
     </div>
   </app-card>
   @if (error()) {
-    <p role="alert" class="text-sm text-red-700 dark:text-red-400">{{ error() }}</p>
+    <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
   }
   @if (busy()) {
     <p role="status" class="text-sm text-fb-text-secondary">Verbindungen werden geladen …</p>
@@ -80,7 +80,7 @@
     </div>
     <form [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
       @if (editError()) {
-        <p role="alert" class="text-sm text-red-700 dark:text-red-400">{{ editError() }}</p>
+        <p role="alert" class="text-sm text-fb-critical">{{ editError() }}</p>
       }
       <app-custom-select
         label="Zugriff auf die Anwendung"
