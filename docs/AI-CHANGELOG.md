@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Rabatt in der Vertragsbestätigung
+
+Die Bestätigung ergänzt die regulären Tarifkonditionen um den tatsächlichen Rabatt und den Gesamtpreis der ersten Stripe-Rechnung. Soweit verfügbar nennt sie auch Code und Laufzeit. Guthaben bleibt vom Rabatt getrennt. Bei erneutem Mailversand bleibt der ursprüngliche Preisnachweis erhalten.
+
+In der Live-Kasse für Standard hat ein temporärer Stripe-Code den Preis einmalig von 19,99 € auf 9,99 € reduziert. Ab dem zweiten Monat zeigte Stripe 19,99 €. Keine Bestellung oder Zahlung ausgelöst. Den Code aus der Kasse entfernt und in Stripe archiviert, Status inaktiv bei null Einlösungen. Versand lokal mit nachgebildeten Rechnungen geprüft. Die Partnerübersicht meldete beim Laden einen Fehler.
+
 ## 2026-12-13 - Juna - KI-Inserate mit klarer Größe und internationalen Suchbegriffen
 
 Der Titel beginnt auch beim erneuten Optimieren mit Marke, Artikelart und abgekürzter Größe („Gr. M“). In den Details bleibt „Größe“ ausgeschrieben. Im Titel folgen Zielgruppe, Farbe, Hauptmaterial und passende internationale Suchbegriffe. Prompt und Textaufbereitung schließen technische Kennzeichnungen aus. Die Tests unterscheiden typische Etikettcodes von EA7, Air Max 97, Größen und Maßen.

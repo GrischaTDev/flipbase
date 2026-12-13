@@ -1,5 +1,6 @@
 import { finishMailInBackground } from './contract-mail-delivery.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
+import type Stripe from 'npm:stripe@23.2.0';
 import { sendBetaEmail } from '../_shared/beta-email-delivery.ts';
 import { subscriptionCheckoutNotice as notice } from './subscription-checkout-notice.ts';
 import { accountPlans, isAccountPlan, type AccountPlanKey } from './account-subscription-plans.ts';
@@ -182,14 +183,71 @@ async function attemptDelivery(
   }
 }
 
+function discountLabel(invoice: Stripe.Invoice, item: Stripe.Invoice.TotalDiscountAmount) {
+  const discount =
+    typeof item.discount === 'string'
+      ? invoice.discounts.find((entry) => typeof entry === 'object' && entry.id === item.discount)
+      : item.discount;
+  if (!discount || typeof discount === 'string') return 'Rabatt';
+  const promo = discount.promotion_code;
+  const code = typeof promo === 'object' && promo ? promo.code : null;
+  const label = code ? 'Rabattcode ' + code : 'Rabatt';
+  const coupon = discount.source.coupon;
+  if (!coupon || typeof coupon === 'string') return label;
+  const details = [];
+  if (coupon.percent_off) details.push(coupon.percent_off.toLocaleString('de-DE') + ' %');
+  if (coupon.duration === 'once') details.push('einmalig');
+  if (coupon.duration === 'forever') details.push('dauerhaft');
+  if (coupon.duration === 'repeating' && coupon.duration_in_months)
+    details.push(
+      'für ' + coupon.duration_in_months + (coupon.duration_in_months === 1 ? ' Monat' : ' Monate'),
+    );
+  return details.length ? label + ' (' + details.join(', ') + ')' : label;
+}
+
+function firstInvoiceDiscount(invoice: Stripe.Invoice) {
+  if (invoice.billing_reason !== 'subscription_create') return null;
+  const discounts = invoice.total_discount_amounts?.filter((item) => item.amount > 0);
+  if (!discounts?.length) return null;
+  // Stripe rundet pro Position. Kontoguthaben beeinflusst die Zahlung, nicht den Preis.
+  return [
+    'Erste Rechnung',
+    ...discounts.map((item) => discountLabel(invoice, item) + ': −' + euros(item.amount)),
+    'Gesamtpreis nach Rabatt: ' + euros(invoice.total),
+    ...(invoice.amount_paid !== invoice.total ? ['Zahlbetrag: ' + euros(invoice.amount_paid)] : []),
+    '',
+    'Reguläre Konditionen ohne Rabatt',
+  ].join('\n');
+}
+
 export async function confirmContract(
   db: SupabaseClient,
   reference: string,
-  deliver = sendBetaEmail,
+  {
+    invoice,
+    deliver = sendBetaEmail,
+  }: { invoice?: Stripe.Invoice; deliver?: typeof sendBetaEmail } = {},
 ) {
+  const discount = invoice && firstInvoiceDiscount(invoice);
+  const confirmation: { confirmed_at: string; contract_text?: string } = {
+    confirmed_at: new Date().toISOString(),
+  };
+  if (discount) {
+    const { data: snapshot, error } = await db
+      .from(table)
+      .select('contract_text')
+      .eq('reference', reference)
+      .is('confirmed_at', null)
+      .maybeSingle();
+    if (error) throw error;
+    if (!snapshot) return;
+    // Den ursprünglichen Wortlaut erhalten und den endgültigen Preis beim ersten
+    // Bestätigen mit sichern. Auch ein späterer Versand braucht so kein Stripe.
+    confirmation.contract_text = discount + '\n' + snapshot.contract_text;
+  }
   const { data, error } = await db
     .from(table)
-    .update({ confirmed_at: new Date().toISOString() })
+    .update(confirmation)
     .eq('reference', reference)
     .is('confirmed_at', null)
     .select('reference')
