@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Weiterleitung für die Partnerverwaltung
+
+Die Browser-Voranfrage an `cloud-billing/partners` scheiterte live und im lokalen Test mit HTTP 404. Die Korrektur aus der parallelen Arbeit zur Kundenverwaltung ist hier auf die Weiterleitung und ihre Tests begrenzt. Nur erfolgreiche Berichtsabfragen mit Anmeldedaten erhalten das höhere Antwortlimit. Die Prüfung der Betreiberrolle bleibt in der Zahlungsfunktion. Die Tests prüfen auch zu große Schreibanfragen und Antworten sowie die Weiterleitung eines Berichts mit 400 Testkunden.
+
 ## 2026-12-13 - Juna - Rabatt in der Vertragsbestätigung
 
 Die Bestätigung ergänzt die regulären Tarifkonditionen um den tatsächlichen Rabatt und den Gesamtpreis der ersten Stripe-Rechnung. Soweit verfügbar nennt sie auch Code und Laufzeit. Guthaben bleibt vom Rabatt getrennt. Bei erneutem Mailversand bleibt der ursprüngliche Preisnachweis erhalten.
