@@ -185,14 +185,12 @@
         </div>
         <app-custom-checkbox
           size="lg"
-          [ariaLabel]="notice.start"
+          boxAlignment="cap"
+          class="pt-1"
+          [label]="notice.start"
           [(checked)]="startRequested"
           [disabled]="billing.pending()"
-        >
-          <span class="text-left text-[13px] leading-5 text-fb-text-secondary">{{
-            notice.start
-          }}</span>
-        </app-custom-checkbox>
+        />
       </section>
     }
   </div>

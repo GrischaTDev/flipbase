@@ -1088,7 +1088,18 @@ for (const width of [320, 390, 1024, 1280, 1440]) {
       await expect(booking.getByRole('checkbox')).toHaveCount(1);
       await booking.getByRole('spinbutton').fill('2');
       await expect(booking.getByRole('status')).not.toContainText('Verfügbare Cloud-Konten');
-      await booking.getByRole('checkbox').click();
+      const consent = booking.getByRole('checkbox');
+      const text = consent.getByText(/Ich verlange ausdrücklich/);
+      const box = consent.locator(':scope > [aria-hidden="true"]');
+      await text.scrollIntoViewIfNeeded();
+      await expect(text).toHaveCSS('text-box-trim', 'trim-start');
+      await expect(text).toHaveCSS('text-box-edge', 'cap alphabetic');
+      expect(Math.abs((await box.boundingBox())!.y - (await text.boundingBox())!.y)).toBeLessThan(
+        1,
+      );
+      if (width <= 390) await text.tap();
+      else await text.click();
+      await expect(consent).toBeChecked();
       await expect(booking.getByRole('button', { name: 'Weiter zur Zahlung' })).toBeEnabled();
       await booking.getByRole('spinbutton').fill('1');
       await expect(booking.getByRole('checkbox')).not.toBeChecked();
@@ -1268,11 +1279,20 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await expect(start.getByRole('link', { name: 'Widerrufsbelehrung' })).toBeVisible();
   await expect(request).not.toBeChecked();
   await expect(proceed).toBeDisabled();
-  await request.click();
+  await page
+    .context()
+    .route('https://flipbase.de/widerrufsbelehrung/', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<h1>Widerrufsbelehrung</h1>' }),
+    );
+  const opened = page.waitForEvent('popup');
+  await start.getByRole('link', { name: 'Widerrufsbelehrung' }).click();
+  await (await opened).close();
+  await expect(request).not.toBeChecked();
+  await request.click({ position: { x: 10, y: 10 } });
   await expect(proceed).toBeEnabled();
-  await request.click();
+  await request.getByText(/Ich verlange ausdrücklich/).click();
   await expect(proceed).toBeDisabled();
-  await request.click();
+  await request.press('Space');
   await page.setViewportSize({ width: 390, height: 600 });
   await request.scrollIntoViewIfNeeded();
   await dialog.getByRole('button', { name: 'Weiter zur Zahlung' }).click();
