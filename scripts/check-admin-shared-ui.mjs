@@ -66,6 +66,16 @@ const approvedTableExceptions = new Map([
     'src/app/features/marketplaces/components/vinted-statistics/vinted-reach-chart.component.html',
     new Set(['static-table']),
   ],
+  // Textalternative des Umsatzdiagramms.
+  [
+    'src/app/shared/components/revenue-chart/revenue-chart.component.html',
+    new Set(['static-table']),
+  ],
+  // Positionstabelle des Rechnungsbelegs (DIN-A4-Papieransicht).
+  [
+    'src/app/shared/components/invoice-modal/invoice-modal.component.html',
+    new Set(['static-table']),
+  ],
 ]);
 
 function lineAt(source, offset) {
@@ -327,9 +337,13 @@ export async function checkAdminSharedUi(root = process.cwd()) {
     for (const violation of findings) {
       if (
         shared &&
-        !['native-styled-action', 'shared-control-override', 'projected-button-icon'].includes(
-          violation.rule,
-        ) &&
+        ![
+          'native-styled-action',
+          'shared-control-override',
+          'projected-button-icon',
+          'managed-table-without-data-table',
+          'unapproved-table-exception',
+        ].includes(violation.rule) &&
         !(compositeForm && violation.rule === 'native-form-control')
       )
         continue;

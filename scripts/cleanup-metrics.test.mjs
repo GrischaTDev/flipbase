@@ -26,6 +26,10 @@ test('counts UI debt in feature templates but not in shared components or tests'
       'src/app/features/catalog/catalog.component.html',
       '<app-data-table><table></table></app-data-table>',
     ),
+    file(
+      'src/app/features/purchases/purchase-print.component.html',
+      '<table data-shared-ui-exception="static-table"></table>',
+    ),
     file('src/styles.css', '.a { color: red !important; }\n.b {}'),
     file('src/styles/flipbase-print.css', '.c {}'),
   ]);

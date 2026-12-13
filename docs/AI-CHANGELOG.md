@@ -1,5 +1,26 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block C: Tabellen
+
+Die 11 Vorlagen mit eigener `<table>` sind feste Tabellen: Belege und Druck
+(Einkaufsdruck, Rechnung, Lieferschein), Textalternativen zu Diagrammen,
+Positionseditoren und kleine Auswertungen. Eine Umstellung auf
+`app-data-table` brächte Suche und Spaltenwahl, die dort nicht gewünscht sind.
+Die gemeinsame Optik kommt bereits aus `flipbase-data-tables.css`. Deshalb:
+die zwei ungekennzeichneten Tabellen (Umsatzdiagramm, Rechnung) als
+freigegebene Ausnahme markiert, die Tabellenprüfung gilt jetzt auch für
+`shared/`, die Kennzahl zählt nur noch ungeregelte Tabellen (11 → 0), und
+der 15-fach wiederholte Tabellenselektor steht nur noch einmal (CSS-Nesting).
+
+Geprüft: Mustertabellen aller Varianten vorher/nachher (Maus hell/dunkel,
+Touch, schmale Breite) mit identischen berechneten Stilen aller 131 Elemente
+und pixelgleichen Bildern, Skripttests, Vorabcheck.
+
+Nachtrag Block A: Der Marktplatz-Test riss im Vorabcheck trotz halber
+Prozesszahl einmal erneut sein Limit. Die Testvorbereitung liest ihre Dateien
+jetzt gleichzeitig und zerlegt Quelltext ohne Elternverweise; unter Volllast
+sinkt die langsamste Vorbereitung von 465–484 ms auf 238–327 ms.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block B: Auswahlbausteine
 
 Die Plattformauswahl des Bildoptimierers war eine eigene Kopie der gemeinsamen

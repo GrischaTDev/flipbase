@@ -31,7 +31,8 @@ const arbitraryValuePattern = /\b[a-z][a-z0-9-]*-\[[^\]\s]+\]/gu;
 const arbitraryFontSizePattern = /\btext-\[\d+(?:\.\d+)?(?:px|rem)\]/gu;
 const importantPattern = /!important/gu;
 const rawButtonPattern = /<button\b/gu;
-const tablePattern = /<table\b/u;
+// Tabellen mit freigegebener Ausnahme (Druck, Diagrammtext, Positionseditor) zählen nicht.
+const unmarkedTablePattern = /<table\b(?![^>]*\bdata-shared-ui-exception=)[^>]*>/u;
 const dataTablePattern = /<app-data-table\b/u;
 const workspacePattern = /workspace/giu;
 const workspaceTextPattern = /arbeitsbereich/giu;
@@ -56,7 +57,7 @@ export const DEBT_METRICS = [...FILE_DEBT_METRICS, 'unusedSharedComponents'];
 
 export const METRIC_LABELS = {
   rawButtons: 'Eigene <button> außerhalb von shared',
-  tablesWithoutDataTable: 'Vorlagen mit <table> ohne app-data-table',
+  tablesWithoutDataTable: 'Vorlagen mit <table> ohne app-data-table und ohne freigegebene Ausnahme',
   tailwindPaletteColors: 'Tailwind-Standardfarben statt Theme',
   hexColorsInComponents: 'Feste Hex-Farben in Komponenten',
   arbitraryFontSizes: 'Feste Schriftgrößen (text-[13px] …)',
@@ -171,7 +172,7 @@ export function fileDebt(path, source) {
   if (
     template &&
     !path.startsWith('src/app/shared/components/data-table/') &&
-    tablePattern.test(source) &&
+    unmarkedTablePattern.test(source) &&
     !dataTablePattern.test(source)
   )
     debt.tablesWithoutDataTable = 1;

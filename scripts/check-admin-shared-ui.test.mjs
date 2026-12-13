@@ -173,6 +173,16 @@ test('requires zero findings in admin feature templates', async () => {
 
     await writeFile(join(root, path), '<select></select>', 'utf8');
     await assert.rejects(checkAdminSharedUi(root), /example\.html:1 native-select/u);
+
+    // Auch gemeinsame Bausteine brauchen für eine freie Tabelle eine freigegebene Ausnahme.
+    await rm(join(root, path));
+    const shared = join(root, 'src/app/shared/components/example');
+    await mkdir(shared, { recursive: true });
+    await writeFile(join(shared, 'example.html'), '<table></table>', 'utf8');
+    await assert.rejects(
+      checkAdminSharedUi(root),
+      /example\.html:1 managed-table-without-data-table/u,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

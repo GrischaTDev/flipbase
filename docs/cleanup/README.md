@@ -57,7 +57,8 @@ geänderten Dateien mit der PR-Basis (lokal: gemeinsamer Vorfahre mit
 `origin/master`) und scheitert, wenn der Stand neue Altlasten hinzufügt:
 
 - eigene `<button>` außerhalb von `shared`
-- Vorlagen mit `<table>` ohne `app-data-table`
+- Vorlagen mit `<table>` ohne `app-data-table` und ohne freigegebene Ausnahme
+  (`data-shared-ui-exception`, geprüft von `check-admin-shared-ui`)
 - Tailwind-Standardfarben, feste Hex-Farben, feste Schriftgrößen, freie Tailwind-Werte
 - `!important` in Stildateien
 
