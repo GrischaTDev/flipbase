@@ -47,6 +47,7 @@
     <div
       aria-hidden="true"
       class="relative flex items-center justify-center rounded border transition-all duration-150 outline-none shrink-0"
+      [class.self-start]="boxAlignment() === 'cap'"
       [class.w-3.5]="size() === 'sm'"
       [class.h-3.5]="size() === 'sm'"
       [class.w-4]="size() === 'md'"
@@ -111,8 +112,14 @@
     <!-- Optional Label -->
     @if (label()) {
       <span
-        class="font-medium text-fb-text-secondary group-hover:text-fb-text-primary transition-colors select-none"
-        [class.text-xs]="presentation() === 'default'"
+        class="text-fb-text-secondary group-hover:text-fb-text-primary transition-colors select-none"
+        [class.cap-aligned-label]="boxAlignment() === 'cap'"
+        [class]="
+          presentation() === 'default' && boxAlignment() === 'cap'
+            ? 'text-left text-[13px] leading-5'
+            : 'font-medium'
+        "
+        [class.text-xs]="presentation() === 'default' && boxAlignment() !== 'cap'"
         [class.text-sm]="presentation() === 'row'"
         [class.min-w-0]="presentation() === 'row'"
         [class.wrap-anywhere]="presentation() === 'row'"

@@ -40,7 +40,10 @@ function savedChoice(value, chosenAt = Date.now()) {
 }
 const normalizedHtml = html.replace(/\s+/gu, ' ');
 const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
-const css = extractElement(html, 'style');
+const css =
+  (await readFile(path.join(landingDirectory, 'site.css'), 'utf8')) +
+  '\n' +
+  extractElement(html, 'style');
 
 async function submitBetaApplication(responseBody, responseStatus = 200, analyticsChoice = null) {
   const dom = new JSDOM(html, {
@@ -995,44 +998,72 @@ test('keeps local landing assets intact', async () => {
   }
 });
 
-test('provides a public cancellation link, legal links and consent settings in the footer', () => {
-  const dom = new JSDOM(html);
-  const footer = dom.window.document.querySelector('footer');
+const legalPaths = ['impressum', 'datenschutz', 'agb', 'widerrufsbelehrung'];
+
+function checkPublicFooter(document) {
+  const footer = document.querySelector('footer');
   assert.deepEqual(
-    [...footer.querySelectorAll('a')].map((link) => link.getAttribute('href')),
-    [
-      'https://app.flipbase.de/kuendigen',
-      'https://app.flipbase.de/widerrufen',
-      '/impressum',
-      '/datenschutz',
-      '/agb/',
-      '/widerrufsbelehrung/',
-    ],
+    [...footer.querySelectorAll('.footer-documents a')].map((link) => link.getAttribute('href')),
+    legalPaths.map((slug) => '/' + slug + '/'),
   );
-  assert.match(
-    footer.querySelector('a[href="https://app.flipbase.de/kuendigen"]').textContent,
-    /Verträge hier kündigen/u,
-  );
-  assert.ok(footer.querySelector('#analytics-settings'));
+  for (const [action, label] of [
+    ['kuendigen', 'Verträge hier kündigen'],
+    ['widerrufen', 'Vertrag widerrufen'],
+  ]) {
+    const link = footer.querySelector(
+      '.footer-contracts a[href="https://app.flipbase.de/' + action + '"]',
+    );
+    assert.ok(link?.textContent.includes(label));
+  }
+  assert.equal(footer.querySelectorAll('a,button').length, 6);
   assert.match(footer.textContent, /© 2026 Flipbase/u);
-  assert.doesNotMatch(footer.textContent, /Beta aktiv|Deal-Sniper|Roadmap/u);
+  assert.doesNotMatch(footer.textContent, /Cookie-Einstellungen|Beta aktiv|Deal-Sniper|Roadmap/u);
+}
+
+test('groups legal documents and contract actions separately from consent', () => {
+  const dom = new JSDOM(html);
+  const { document } = dom.window;
+  assert.ok(document.querySelector('link[rel="stylesheet"][href="site.css"]'));
+  checkPublicFooter(document);
+  const banner = document.querySelector('#analytics-consent');
+  assert.deepEqual(
+    [...banner.querySelectorAll('a')]
+      .map((link) => link.getAttribute('href').replace(/\/$/u, ''))
+      .sort(),
+    ['/datenschutz', '/impressum'],
+  );
   dom.window.close();
 });
 
-test('keeps legal documents and contract actions reachable without login or analytics consent', async () => {
-  const paths = ['agb', 'datenschutz', 'impressum', 'widerrufsbelehrung'];
-  const actions = ['https://app.flipbase.de/kuendigen', 'https://app.flipbase.de/widerrufen'];
-  const home = new JSDOM(html);
-  for (const url of actions) {
-    assert.ok(home.window.document.querySelector('#analytics-consent a[href="' + url + '"]'));
-  }
-  home.window.close();
-  for (const dir of paths) {
-    const page = new JSDOM(await readFile(path.join(landingDirectory, dir, 'index.html'), 'utf8'));
-    const { document } = page.window;
-    assert.equal(document.querySelector('script'), null);
-    for (const url of [...actions, ...paths.map((p) => '/' + p + '/'), '/#analyse-einstellungen']) {
-      assert.ok(document.querySelector('footer a[href="' + url + '"]'), dir + ' missing ' + url);
+test('legal documents restore the landing theme and keep contract actions accessible without analytics', async () => {
+  const script = await readFile(landingScriptPath, 'utf8');
+  for (const dir of legalPaths) {
+    const page = new JSDOM(await readFile(path.join(landingDirectory, dir, 'index.html'), 'utf8'), {
+      runScripts: 'outside-only',
+      url: 'https://flipbase.de/' + dir + '/',
+    });
+    const { document, localStorage } = page.window;
+    checkPublicFooter(document);
+    assert.ok(document.querySelector('link[rel="stylesheet"][href="/site.css"]'));
+    assert.deepEqual(
+      [...document.scripts].map((item) => item.getAttribute('src')),
+      ['/landing.js'],
+    );
+    const toggle = document.querySelector('#theme-toggle');
+    assert.ok(document.querySelector('label[for="theme-toggle"]'));
+    const key = 'flipbase_landing_theme';
+    localStorage.setItem(key, 'light');
+    page.window.matchMedia = () => ({ matches: false, addEventListener() {} });
+    page.window.eval(script);
+    assert.equal(toggle.checked, true);
+    toggle.click();
+    assert.equal(localStorage.getItem(key), 'dark');
+    localStorage.setItem(key, 'light');
+    page.window.dispatchEvent(new page.window.PageTransitionEvent('pageshow', { persisted: true }));
+    assert.equal(toggle.checked, true);
+    assert.equal(document.querySelector('meta[name="theme-color"]').content, '#f4f5f7');
+    if (dir === 'datenschutz') {
+      assert.ok(document.querySelector('main .privacy-actions a[href="/#analyse-einstellungen"]'));
     }
     const content = document.querySelector('main').textContent.replace(/\s+/gu, ' ');
     assert.match(content, /kontakt@flipbase\.de/u);
@@ -1066,7 +1097,6 @@ test('does not ask for consent or load Google without a GA4 measurement ID', () 
   assert.notEqual(unconfiguredScript, analyticsScript);
   dom.window.eval(unconfiguredScript);
   assert.equal(dom.window.document.getElementById('analytics-consent').hidden, true);
-  assert.equal(dom.window.document.getElementById('analytics-settings').hidden, true);
   assert.equal(dom.window.document.getElementById('google-analytics-script'), null);
   dom.window.close();
 });
@@ -1076,10 +1106,10 @@ test('returns focus to the landing heading after the initial consent decision', 
   const { document } = dom.window;
   dom.window.eval(analyticsScript);
 
+  document.getElementById('analytics-accept').focus();
   document.getElementById('analytics-accept').click();
   assert.equal(document.getElementById('analytics-consent').hidden, true);
   assert.equal(document.activeElement, document.querySelector('main h1'));
-  assert.notEqual(document.activeElement, document.getElementById('analytics-settings'));
   dom.window.close();
 });
 
@@ -1101,16 +1131,13 @@ test('loads Google Analytics only after an explicit choice and supports withdraw
   assert.equal(document.getElementById('google-analytics-script'), null);
   assert.equal(JSON.parse(localStorage.getItem('flipbase_analytics_consent')).value, 'rejected');
 
-  document.getElementById('analytics-settings').click();
+  dom.window.location.hash = '#analyse-einstellungen';
+  dom.window.dispatchEvent(new dom.window.HashChangeEvent('hashchange'));
   assert.equal(banner.hidden, false);
-  assert.equal(document.getElementById('analytics-panel-details').hidden, false);
-  const analyticsOptional = document.getElementById('analytics-optional');
-  assert.equal(analyticsOptional.checked, false);
-  assert.equal(document.getElementById('analytics-save').disabled, true);
-  analyticsOptional.click();
-  assert.equal(document.getElementById('analytics-save').disabled, false);
-  assert.equal(analyticsOptional.checked, true);
-  document.getElementById('analytics-save').click();
+  assert.equal(document.activeElement, banner);
+  assert.equal(document.getElementById('analytics-current-rejected').hidden, false);
+  assert.equal(document.getElementById('analytics-current-accepted').hidden, true);
+  document.getElementById('analytics-accept').click();
   assert.equal(banner.hidden, true);
   assert.equal(
     document.getElementById('google-analytics-script').src,
@@ -1129,11 +1156,11 @@ test('loads Google Analytics only after an explicit choice and supports withdraw
   assert.equal(commands[3][2].page_referrer, '');
 
   document.cookie = '_ga=test; Path=/';
-  document.getElementById('analytics-settings').click();
-  assert.equal(analyticsOptional.checked, true);
-  analyticsOptional.click();
-  assert.equal(analyticsOptional.checked, false);
-  document.getElementById('analytics-save').click();
+  dom.window.location.hash = '#analyse-einstellungen';
+  dom.window.dispatchEvent(new dom.window.HashChangeEvent('hashchange'));
+  assert.equal(document.getElementById('analytics-current-accepted').hidden, false);
+  assert.equal(document.getElementById('analytics-current-rejected').hidden, true);
+  document.getElementById('analytics-reject').click();
   assert.equal(dom.window['ga-disable-G-8ZMSVBRJPK'], true);
   assert.equal(document.cookie.includes('_ga='), false);
   assert.equal(JSON.parse(localStorage.getItem('flipbase_analytics_consent')).value, 'rejected');
@@ -1229,70 +1256,74 @@ test('counts important landing sections and the beta CTA once after consent', ()
   dom.window.close();
 });
 
-test('shows accessible consent details in a modal without preselecting analytics', () => {
+test('keeps direct cookie choices and legal links available without blocking the page', () => {
   const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://flipbase.de/' });
   const { document } = dom.window;
   dom.window.eval(analyticsScript);
 
   const banner = document.getElementById('analytics-consent');
-  const dialog = banner.querySelector('[role="dialog"]');
-  const pageRegions = document.querySelectorAll('body > header, body > main, body > footer');
+  const details = banner.querySelector('details');
   assert.equal(banner.hidden, false);
-  assert.equal(dom.window.getComputedStyle(banner).position, 'fixed');
-  assert.equal(dom.window.getComputedStyle(banner).alignItems, 'flex-end');
-  assert.equal(dialog.getAttribute('aria-modal'), 'true');
-  assert.ok([...pageRegions].every((region) => region.inert === true));
-  assert.equal(document.activeElement.id, 'analytics-consent-panel');
-  assert.equal(document.getElementById('analytics-panel-details').hidden, true);
-  assert.equal(document.getElementById('analytics-optional').checked, false);
-  assert.equal(document.getElementById('analytics-optional').getAttribute('role'), 'switch');
-  assert.equal(document.querySelectorAll('#analytics-panel-details input').length, 1);
-  assert.equal(dom.window.dataLayer, undefined);
-
-  const overviewTab = document.getElementById('analytics-tab-overview');
-  overviewTab.focus();
-  overviewTab.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
-  assert.equal(document.activeElement.id, 'analytics-tab-details');
-  assert.equal(document.getElementById('analytics-panel-details').hidden, false);
-  assert.equal(document.getElementById('analytics-accept').hidden, true);
-  assert.equal(document.getElementById('analytics-reject').hidden, true);
-  assert.equal(document.getElementById('analytics-save').hidden, false);
-
-  document.getElementById('analytics-language').click();
-  assert.equal(document.getElementById('lang-toggle').checked, true);
-  document.getElementById('analytics-save').click();
-  assert.equal(banner.hidden, true);
-  assert.ok([...pageRegions].every((region) => region.inert === false));
-  assert.equal(
-    JSON.parse(dom.window.localStorage.getItem('flipbase_analytics_consent')).value,
-    'rejected',
+  assert.equal(document.activeElement, document.body);
+  assert.equal(banner.querySelector('[role="tablist"], [aria-modal="true"], input'), null);
+  assert.equal(document.querySelector('[inert]'), null);
+  assert.equal(dom.window.getComputedStyle(banner).position, 'sticky');
+  assert.deepEqual(
+    Array.from(banner.querySelectorAll('a'), (link) => link.getAttribute('href')),
+    ['/impressum/', '/datenschutz/'],
   );
-  assert.equal(document.getElementById('google-analytics-script'), null);
+  assert.equal(details.open, false);
+  assert.match(details.textContent, /Google Ireland Limited/u);
+  assert.match(details.textContent, /180 Tage/u);
+  assert.match(details.textContent, /390 Tage/u);
+  for (const expanded of [false, true]) {
+    details.open = expanded;
+    for (const [id, de, en] of [
+      ['analytics-reject', 'Nur notwendige', 'Necessary only'],
+      ['analytics-accept', 'Alle erlauben', 'Allow all'],
+    ]) {
+      const action = document.getElementById(id);
+      assert.equal(action.disabled, false);
+      assert.equal(action.closest('details, [hidden]'), null);
+      assert.equal(action.querySelector('.lang-de').textContent.trim(), de);
+      assert.equal(action.querySelector('.lang-en').textContent.trim(), en);
+    }
+  }
+  assert.equal(dom.window.dataLayer, undefined);
+  const contractLink = document.querySelector('footer a[href="https://app.flipbase.de/kuendigen"]');
+  contractLink.focus();
+  assert.equal(document.activeElement, contractLink);
+  const tab = new dom.window.KeyboardEvent('keydown', {
+    key: 'Tab',
+    bubbles: true,
+    cancelable: true,
+  });
+  assert.equal(contractLink.dispatchEvent(tab), true);
+  assert.equal(document.activeElement, contractLink);
+  assert.equal(dom.window.localStorage.getItem('flipbase_analytics_consent'), null);
   dom.window.close();
 });
 
-test('keeps keyboard focus inside the consent modal', () => {
-  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://flipbase.de/' });
-  const { document } = dom.window;
-  dom.window.eval(analyticsScript);
-
-  const languageButton = document.getElementById('analytics-language');
-  const privacyLink = document.querySelector('.analytics-consent-privacy a[href="/datenschutz"]');
-  languageButton.focus();
-  document.dispatchEvent(
-    new dom.window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }),
-  );
-  assert.equal(document.activeElement, privacyLink);
-  document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-  assert.equal(document.activeElement, languageButton);
-  document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  assert.equal(document.getElementById('analytics-consent').hidden, true);
-  assert.equal(
-    JSON.parse(dom.window.localStorage.getItem('flipbase_analytics_consent')).value,
-    'rejected',
-  );
-  assert.equal(dom.window.dataLayer, undefined);
-  dom.window.close();
+test('dismisses the cookie choice with Escape or close without granting analytics', () => {
+  for (const escape of [true, false]) {
+    const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://flipbase.de/' });
+    const { document } = dom.window;
+    dom.window.eval(analyticsScript);
+    const close = document.getElementById('analytics-close');
+    close.focus();
+    if (escape) {
+      close.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    } else close.click();
+    assert.equal(document.getElementById('analytics-consent').hidden, true);
+    assert.equal(
+      JSON.parse(dom.window.localStorage.getItem('flipbase_analytics_consent')).value,
+      'rejected',
+    );
+    assert.equal(dom.window.dataLayer, undefined);
+    dom.window.close();
+  }
 });
 
 test('counts app links only with analytics consent and without URL parameters', () => {
@@ -1375,11 +1406,12 @@ test('opens cookie settings directly without tracking the visit and rejects outd
   localStorage.setItem(key, savedChoice('accepted'));
   dom.window.eval(analyticsScript);
   assert.equal(document.getElementById('google-analytics-script'), null);
-  assert.equal(document.getElementById('analytics-panel-details').hidden, false);
-  assert.equal(document.getElementById('analytics-optional').checked, true);
-  assert.equal(document.getElementById('analytics-save').disabled, true);
-  document.getElementById('analytics-optional').click();
-  document.getElementById('analytics-save').click();
+  const banner = document.getElementById('analytics-consent');
+  assert.equal(banner.hidden, false);
+  assert.equal(document.activeElement, banner);
+  assert.equal(document.getElementById('analytics-current-accepted').hidden, false);
+  assert.equal(document.getElementById('analytics-current-rejected').hidden, true);
+  document.getElementById('analytics-reject').click();
   const choice = JSON.parse(localStorage.getItem(key));
   assert.equal(choice.value, 'rejected');
   assert.equal(choice.version, '2026-12-12');
@@ -1397,6 +1429,76 @@ test('opens cookie settings directly without tracking the visit and rejects outd
   assert.equal(old.window.document.getElementById('google-analytics-script'), null);
   assert.equal(old.window.document.getElementById('analytics-consent').hidden, false);
   old.window.close();
+});
+
+test('rechecks consent before tracking after returning from the back-forward cache', () => {
+  const key = 'flipbase_analytics_consent';
+  for (const [choice, expectedBanner] of [
+    [savedChoice('rejected'), false],
+    [savedChoice('accepted', Date.now() - 181 * 24 * 60 * 60 * 1000), true],
+  ]) {
+    const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://flipbase.de/' });
+    const { document, localStorage, PageTransitionEvent } = dom.window;
+    localStorage.setItem(key, savedChoice('accepted'));
+    dom.window.eval(analyticsScript);
+    document.cookie = '_ga=test; Path=/';
+    const before = dom.window.dataLayer.length;
+    localStorage.setItem(key, choice);
+    dom.window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    document.dispatchEvent(new dom.window.Event('flipbase:beta-application-created'));
+    assert.equal(dom.window.dataLayer.length, before);
+    assert.equal(dom.window['ga-disable-G-8ZMSVBRJPK'], true);
+    assert.equal(document.cookie.includes('_ga='), false);
+    assert.equal(document.getElementById('analytics-consent').hidden, !expectedBanner);
+    dom.window.close();
+  }
+});
+
+test('restores cookie settings with the latest choice and no tracking from the back-forward cache', () => {
+  const dom = new JSDOM(html, {
+    runScripts: 'outside-only',
+    url: 'https://flipbase.de/#analyse-einstellungen',
+  });
+  const { document, localStorage, PageTransitionEvent } = dom.window;
+  const key = 'flipbase_analytics_consent';
+  localStorage.setItem(key, savedChoice('accepted'));
+  dom.window.eval(analyticsScript);
+  const banner = document.getElementById('analytics-consent');
+  for (const choice of ['rejected', 'accepted']) {
+    localStorage.setItem(key, savedChoice(choice));
+    banner.querySelector('a').focus();
+    dom.window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    assert.equal(document.activeElement, banner);
+    assert.equal(banner.hidden, false);
+    assert.equal(
+      document.getElementById('analytics-current-accepted').hidden,
+      choice !== 'accepted',
+    );
+    assert.equal(
+      document.getElementById('analytics-current-rejected').hidden,
+      choice !== 'rejected',
+    );
+    assert.equal(document.getElementById('google-analytics-script'), null);
+    assert.equal(dom.window.dataLayer, undefined);
+  }
+  dom.window.close();
+});
+
+test('restores a newly saved decision without duplicating analytics setup', () => {
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://flipbase.de/' });
+  const { document, localStorage, PageTransitionEvent } = dom.window;
+  dom.window.eval(analyticsScript);
+  const banner = document.getElementById('analytics-consent');
+  localStorage.setItem('flipbase_analytics_consent', savedChoice('accepted'));
+  dom.window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+  assert.equal(banner.hidden, false);
+  assert.equal(dom.window.dataLayer, undefined);
+  dom.window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  assert.equal(banner.hidden, true);
+  assert.equal(dom.window.dataLayer.length, 4);
+  dom.window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  assert.equal(dom.window.dataLayer.length, 4);
+  dom.window.close();
 });
 
 test('restores a valid analytics choice and expires it after 180 days', () => {

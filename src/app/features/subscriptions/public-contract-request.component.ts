@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  computed,
   Component,
   ElementRef,
   inject,
@@ -12,7 +13,8 @@ import { DatePipe, NgOptimizedImage } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/services/auth.service';
 import { flipbaseLegalDocuments } from '../../core/models/flipbase-legal-documents';
-import { ActivatedRoute } from '@angular/router';
+import { LegalDocumentComponent } from '../legal/legal-document.component';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ThemeService } from '../../core/services/theme.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
@@ -28,6 +30,8 @@ import {
   selector: 'app-public-contract-request',
   imports: [
     ReactiveFormsModule,
+    LegalDocumentComponent,
+    RouterLink,
     NgOptimizedImage,
     ButtonComponent,
     CardComponent,
@@ -48,9 +52,21 @@ export class PublicContractRequestComponent {
   private lastSubmission?: { contents: string; requestId: string };
 
   readonly documents = flipbaseLegalDocuments;
+  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
+  readonly selected = computed(() =>
+    this.documents.find((item) => item.slug === this.params()?.get('document')),
+  );
+  // Nur aus der geöffneten App zurück in die geschützten Einstellungen verlinken.
+  private readonly fromSettings =
+    inject(Router)
+      .currentNavigation()
+      ?.previousNavigation?.finalUrl?.toString()
+      .split(/[?#]/u, 1)[0] === '/settings/legal';
+  private readonly auth = inject(AuthService);
+  readonly inApp = computed(() => this.fromSettings && this.auth.canAccessApp());
   constructor() {
     inject(ThemeService);
-    const auth = inject(AuthService);
+    const auth = this.auth;
     effect(() => {
       const { email, fullName } = this.form.controls;
       if (this.pending() || this.receipt()) return;

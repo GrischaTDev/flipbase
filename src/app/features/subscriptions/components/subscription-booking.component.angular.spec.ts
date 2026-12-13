@@ -84,7 +84,7 @@ describe('Kontoweite Paketbuchung', () => {
     subscription: signal<AccountSubscription>(account),
     pending: signal(false),
     message: signal(''),
-    state: { error: signal(undefined), reload: vi.fn() },
+    state: { error: signal(undefined), isLoading: signal(false), reload: vi.fn() },
     open: vi.fn().mockResolvedValue(undefined),
     previewChange: vi.fn().mockResolvedValue(quote),
     confirmChange: vi.fn().mockResolvedValue({ status: 'pending_payment' }),
@@ -121,16 +121,27 @@ describe('Kontoweite Paketbuchung', () => {
     expect(component.canCheckout()).toBe(false);
     await component.checkout();
     expect(billing.open).not.toHaveBeenCalled();
-    const [terms, start] = (
-      fixture.nativeElement as HTMLElement
-    ).querySelectorAll<HTMLButtonElement>('[role="checkbox"]');
-    terms.click();
+    const checkboxes = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+      '[role="checkbox"]',
+    );
+    expect(checkboxes).toHaveLength(1);
+    const start = checkboxes[0];
+    start.click();
+    fixture.detectChanges();
+    expect(start.getAttribute('aria-checked')).toBe('true');
+    expect(component.canCheckout()).toBe(true);
+    component.extras.set(1);
+    fixture.detectChanges();
+    expect(start.getAttribute('aria-checked')).toBe('false');
     expect(component.canCheckout()).toBe(false);
+    component.extras.set(2);
+    fixture.detectChanges();
+    expect(start.getAttribute('aria-checked')).toBe('false');
     start.click();
     expect(component.canCheckout()).toBe(true);
     await component.checkout();
     expect(billing.open).toHaveBeenCalledWith('account_checkout', 'pro', 2, {
-      termsAccepted: true,
+      termsNotice: 'subscription-checkout-v1',
       immediateStart: true,
       legalVersion: '2026-12-12',
     });

@@ -10,7 +10,7 @@ import { betaTotal } from '../models/subscription-plans';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class:
-      'inline-grid grid-cols-[auto_minmax(2.5rem,1fr)_auto] items-center w-32 shrink-0 gap-0.5',
+      'inline-grid grid-cols-[auto_minmax(2.5rem,1fr)_auto] items-center w-32 shrink-0 gap-0.5 pointer-coarse:w-34',
   },
 })
 export class CloudSeatCountComponent {

@@ -4,25 +4,11 @@
   var storageKey = 'flipbase_analytics_consent';
   var choiceLifetimeMs = 180 * 24 * 60 * 60 * 1000;
   var banner = document.getElementById('analytics-consent');
-  var consentPanel = document.getElementById('analytics-consent-panel');
-  var settingsButton = document.getElementById('analytics-settings');
   var acceptButton = document.getElementById('analytics-accept');
   var rejectButton = document.getElementById('analytics-reject');
   var closeButton = document.getElementById('analytics-close');
-  var saveButton = document.getElementById('analytics-save');
-  var languageButton = document.getElementById('analytics-language');
-  var languageToggle = document.getElementById('lang-toggle');
-  var analyticsOptional = document.getElementById('analytics-optional');
-  var overviewTab = document.getElementById('analytics-tab-overview');
-  var detailsTab = document.getElementById('analytics-tab-details');
-  var overviewPanel = document.getElementById('analytics-panel-overview');
-  var detailsPanel = document.getElementById('analytics-panel-details');
-  var pageRegions = Array.from(
-    document.querySelectorAll('body > header, body > main, body > footer'),
-  );
   var analyticsEnabled = false;
   var journeyTrackingStarted = false;
-  var returnFocusTo = null;
 
   // Ohne gültigen Web-Datenstream gibt es weder Tracking noch eine Scheinwahl.
   if (!/^G-[A-Z0-9]+$/.test(measurementId)) return;
@@ -206,50 +192,29 @@
     trackEvent('generate_lead');
   });
 
-  function selectTab(details) {
-    overviewTab.setAttribute('aria-selected', String(!details));
-    detailsTab.setAttribute('aria-selected', String(details));
-    overviewTab.tabIndex = details ? -1 : 0;
-    detailsTab.tabIndex = details ? 0 : -1;
-    overviewPanel.hidden = details;
-    detailsPanel.hidden = !details;
-    acceptButton.hidden = details;
-    rejectButton.hidden = details;
-    saveButton.hidden = !details;
-    closeButton.hidden = !details;
+  function updateCurrentChoice() {
+    var choice = readChoice();
+    document.getElementById('analytics-current-accepted').hidden = choice !== 'accepted';
+    document.getElementById('analytics-current-rejected').hidden = choice !== 'rejected';
   }
 
-  function updateSaveButton() {
-    saveButton.disabled = readChoice() === (analyticsOptional.checked ? 'accepted' : 'rejected');
-  }
-  analyticsOptional.addEventListener('change', updateSaveButton);
-  function openConsent(details) {
-    returnFocusTo = document.activeElement;
-    analyticsOptional.checked = readChoice() === 'accepted';
-    updateSaveButton();
-    selectTab(details);
+  function openConsent(fromSettings) {
+    updateCurrentChoice();
     banner.hidden = false;
-    document.body.classList.add('analytics-dialog-open');
-    pageRegions.forEach(function (region) {
-      region.inert = true;
-    });
-    consentPanel.focus({ preventScroll: true });
+    if (fromSettings) {
+      banner.scrollTop = 0;
+      banner.focus({ preventScroll: true });
+    }
   }
 
   function closeConsent() {
+    var returnFocus = banner.contains(document.activeElement);
     banner.hidden = true;
+    document.getElementById('analytics-details').open = false;
     if (location.hash === '#analyse-einstellungen') {
       history.replaceState(null, '', location.pathname + location.search);
     }
-    document.body.classList.remove('analytics-dialog-open');
-    pageRegions.forEach(function (region) {
-      region.inert = false;
-    });
-    var focusTarget =
-      returnFocusTo && returnFocusTo !== document.body
-        ? returnFocusTo
-        : document.querySelector('main h1');
-    focusTarget.focus({ preventScroll: true });
+    if (returnFocus) document.querySelector('main h1').focus({ preventScroll: true });
   }
 
   function stopAnalytics() {
@@ -258,7 +223,7 @@
     removeAnalyticsCookies();
   }
   function choose(value) {
-    var previouslyAccepted = readChoice() === 'accepted';
+    var wasActive = analyticsEnabled;
     saveChoice(value);
     closeConsent();
     if (value === 'accepted') {
@@ -266,47 +231,39 @@
       return;
     }
     stopAnalytics();
-    if (previouslyAccepted && readChoice() === 'rejected') window.location.reload();
+    if (wasActive && readChoice() === 'rejected') window.location.reload();
   }
 
-  settingsButton.hidden = false;
-  var choice = readChoice();
-  if (location.hash === '#analyse-einstellungen') openConsent(true);
-  else if (choice === 'accepted') loadAnalytics();
-  else if (choice !== 'rejected') openConsent(false);
+  function restoreConsent() {
+    var choice = readChoice();
+    var withdrawn = analyticsEnabled && choice !== 'accepted';
+    if (withdrawn) stopAnalytics();
+
+    if (location.hash === '#analyse-einstellungen') openConsent(true);
+    else if (!choice) openConsent(false);
+    else {
+      if (!banner.hidden) closeConsent();
+      if (choice === 'accepted') loadAnalytics();
+    }
+    if (withdrawn) window.location.reload();
+  }
+
+  restoreConsent();
+  // Beim Zurücknavigieren kann der Browser die ursprüngliche Seite samt Skripten fortsetzen.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) restoreConsent();
+  });
+
   window.addEventListener('storage', function (event) {
     if (event.key !== storageKey && event.key !== null) return;
+    if (!banner.hidden) updateCurrentChoice();
     if (readChoice() !== 'accepted' && analyticsEnabled) {
       stopAnalytics();
       window.location.reload();
     }
   });
   window.addEventListener('hashchange', function () {
-    if (location.hash === '#analyse-einstellungen' && banner.hidden) openConsent(true);
-  });
-
-  settingsButton.addEventListener('click', function () {
-    openConsent(true);
-  });
-
-  languageButton.addEventListener('click', function () {
-    languageToggle.checked = !languageToggle.checked;
-  });
-
-  overviewTab.addEventListener('click', function () {
-    selectTab(false);
-  });
-  detailsTab.addEventListener('click', function () {
-    selectTab(true);
-  });
-  [overviewTab, detailsTab].forEach(function (tab) {
-    tab.addEventListener('keydown', function (event) {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      var details = event.key === 'End' || (event.key === 'ArrowRight' && tab === overviewTab);
-      selectTab(details);
-      (details ? detailsTab : overviewTab).focus();
-    });
+    if (location.hash === '#analyse-einstellungen') openConsent(true);
   });
 
   acceptButton.addEventListener('click', function () {
@@ -314,9 +271,6 @@
   });
   rejectButton.addEventListener('click', function () {
     choose('rejected');
-  });
-  saveButton.addEventListener('click', function () {
-    choose(analyticsOptional.checked ? 'accepted' : 'rejected');
   });
 
   function dismissConsent() {
@@ -327,24 +281,10 @@
     }
   }
   closeButton.addEventListener('click', dismissConsent);
-  document.addEventListener('keydown', function (event) {
-    if (banner.hidden) return;
+  banner.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') {
       event.preventDefault();
       dismissConsent();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    var focusable = Array.from(banner.querySelectorAll('button, input, a[href]')).filter(
-      function (element) {
-        return !element.disabled && element.tabIndex >= 0 && !element.closest('[hidden]');
-      },
-    );
-    var currentIndex = focusable.indexOf(document.activeElement);
-    var nextIndex = event.shiftKey ? currentIndex - 1 : currentIndex + 1;
-    if (currentIndex === -1 || nextIndex < 0 || nextIndex >= focusable.length) {
-      event.preventDefault();
-      focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
     }
   });
 })();

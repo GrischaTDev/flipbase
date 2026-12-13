@@ -28,6 +28,8 @@ const sources = {
   '_shared/beta-email-delivery.ts': 'supabase/functions/_shared/beta-email-delivery.ts',
   '_shared/listing-ai-credits.ts': 'supabase/functions/_shared/listing-ai-credits.ts',
   'cloud-billing/stripe-subscription.ts': 'supabase/functions/cloud-billing/stripe-subscription.ts',
+  'cloud-billing/subscription-checkout-notice.ts':
+    'supabase/functions/cloud-billing/subscription-checkout-notice.ts',
   '_shared/limited-request-body.ts': 'supabase/functions/_shared/limited-request-body.ts',
   'push-main/index.ts': 'deploy/push-main/index.ts',
   'ai-connection/index.ts': 'supabase/functions/ai-connection/index.ts',
