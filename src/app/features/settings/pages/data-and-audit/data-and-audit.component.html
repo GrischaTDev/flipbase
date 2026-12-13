@@ -43,7 +43,7 @@
             table-view
             ariaLabel="Datensatzart filtern"
             variant="toolbar"
-            widthClass="min-w-44 max-w-56"
+            widthClass="w-auto"
             [options]="entityOptions"
             formControlName="entityType"
           />
@@ -52,13 +52,12 @@
             table-filters
             ariaLabel="Benutzer filtern"
             variant="toolbar"
-            widthClass="min-w-44 max-w-64"
             [options]="actorOptions()"
             formControlName="actorId"
           />
 
           <app-button
-            table-filters
+            table-actions
             size="slim"
             variant="secondary"
             [icon]="filterIcon"
@@ -70,7 +69,7 @@
           </app-button>
 
           <app-button
-            table-filters
+            table-actions
             size="slim"
             variant="secondary"
             [icon]="refreshIcon"

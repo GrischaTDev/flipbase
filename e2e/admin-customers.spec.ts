@@ -145,7 +145,8 @@ for (const width of [1440, 1024, 390]) {
       await checkTabs('Kundengruppen');
       const view = page.locator('[data-data-table-view]');
       await expect(view).toContainText('Alle Status');
-      await expect(view).toContainText('Alle Tarife');
+      const filters = page.locator('[data-data-table-filters]');
+      await expect(filters).toContainText('Alle Tarife');
       await expect(list.locator('[data-table-pager]')).toContainText('1–10 von 11');
       await button('Nächste Seite').click();
       await expect(button('Luis Berg')).toBeVisible();
@@ -196,7 +197,7 @@ for (const width of [1440, 1024, 390]) {
       await checkTabs('Partnerverwaltung');
       await button('Empfehlungen').click();
       await expect(view).toContainText('Alle Partner');
-      await expect(view).toContainText('Alle Monate');
+      await expect(filters).toContainText('Alle Monate');
       await expect(page.locator('[data-data-table-filters]')).toContainText('CSV exportieren');
       await checkAccessibility(page);
     });

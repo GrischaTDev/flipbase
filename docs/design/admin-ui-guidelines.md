@@ -107,9 +107,18 @@ Vor Abschluss die geänderten Shared Components **und ihre tatsächlichen Verbra
 
 [Gerenderte Werte nach der Umsetzung](apple-form-implementation-measurements.json) dokumentieren die Feld-, Label- und gedrückten Buttonzustände für1440px Maus/834px Touch, jeweils Hell/Dunkel. Der vorherige Zustand bleibt im Formularaudit erhalten. Gemessen unter Windows/Chromium; keine native Gerätemessung.
 
-## Einheitliche Tabellen in der Administration
+## Einheitliche Tabellen in Flipbase
 
-Die gemeinsame `app-data-table` ordnet die Hauptfilter wie bei den Einkäufen an. Links vor der Suche steht die Auswahl für Status oder Ansicht in `table-view`. Zusammengehörige Auswahlen wie Tarif oder Kaufmonat folgen direkt daneben. Aktionen wie Aktualisieren und Export stehen rechts in `table-filters`. Das Spaltenmenü bleibt bei konfigurierbaren Tabellen ganz rechts. Für Sortierung und Seitenwechsel gelten die gemeinsamen Tabellenbausteine. Eine Detailspalte belegt erst nach Auswahl eines Datensatzes Platz. Auf kleinen Bildschirmen öffnen sich Kundendetails im Dialog.
+Die gemeinsame `app-data-table` ordnet die Bedienleiste wie bei den Einkäufen an. Für die Bedienung mit Tastatur, Maus und Touch gilt dieselbe Reihenfolge.
+
+1. Links steht in `table-view` die Hauptauswahl, etwa Status oder Ansicht. Dafür dient `app-custom-select` mit `variant="toolbar"`.
+2. Die gemeinsame Suche füllt den verfügbaren Platz. Ihr zugänglicher Name benennt die durchsuchte Liste.
+3. Weitere Filter wie Verkäufer, Tarif oder Kategorie folgen in `table-filters`. Aktionen wie Aktualisieren oder Exportieren gehören in `table-actions`.
+4. Bei konfigurierbaren Tabellen steht das gemeinsame Spaltenmenü mit Sortierung und Zurücksetzen ganz rechts.
+
+Auf schmalen Flächen bricht die rechte Gruppe gemeinsam um und behält die Reihenfolge bei. Fehlende Funktionen hinterlassen keine leeren Felder. Reine Detail-, Beleg- und Untertabellen ohne eigene Bedienelemente benötigen keine zusätzliche Leiste. Für Sortierung und Seitenwechsel gelten die gemeinsamen Tabellenbausteine.
+
+In der Kundenverwaltung belegt die Detailspalte erst nach Auswahl eines Datensatzes Platz. Auf kleinen Bildschirmen öffnen sich Kundendetails im Dialog.
 
 ## Tabellen und Kennzahlen: Nutzerentscheidung vom 23.10.2026
 

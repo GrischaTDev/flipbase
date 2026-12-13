@@ -22,7 +22,7 @@ export class DataTableComponent<
   readonly ariaLabel = input('Datentabelle');
   readonly embedded = input(false);
   readonly searchValue = input('');
-  readonly searchPlaceholder = input('Suchen und filtern …');
+  readonly searchPlaceholder = input('Suchen …');
   readonly searchAriaLabel = input('Liste durchsuchen');
   readonly searchEnabled = input(true);
   readonly toolbarVisible = input(true);

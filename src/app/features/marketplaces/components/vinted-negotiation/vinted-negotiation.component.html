@@ -460,30 +460,16 @@
         [pageSize]="historyPageSize"
         [(page)]="historyPage"
       >
-        <div table-view class="flex items-center gap-1" role="group" aria-label="Verlauf filtern">
-          <app-button
-            size="slim"
-            variant="segment"
-            [ariaPressed]="historyFilter() === 'all'"
-            (clicked)="setHistoryFilter('all')"
-            >Alle</app-button
-          >
-          <app-button
-            size="slim"
-            variant="segment"
-            [ariaPressed]="historyFilter() === 'sent'"
-            (clicked)="setHistoryFilter('sent')"
-            >Ausgeführt</app-button
-          >
-          <app-button
-            size="slim"
-            variant="segment"
-            [ariaPressed]="historyFilter() === 'failed'"
-            (clicked)="setHistoryFilter('failed')"
-            >Fehler</app-button
-          >
-        </div>
-        <div table-filters class="ml-auto flex items-center gap-2">
+        <app-custom-select
+          table-view
+          variant="toolbar"
+          widthClass="w-auto"
+          ariaLabel="Verlauf filtern"
+          [options]="historyOptions"
+          [value]="historyFilter()"
+          (valueChange)="setHistoryFilter($event ?? 'all')"
+        />
+        <div table-actions class="ml-auto flex items-center gap-2">
           <app-button size="slim" [disabled]="busy() || loading()" (clicked)="reload()"
             >Aktualisieren</app-button
           >

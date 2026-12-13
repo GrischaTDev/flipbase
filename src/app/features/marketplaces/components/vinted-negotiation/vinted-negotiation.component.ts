@@ -125,6 +125,11 @@ export class VintedNegotiationComponent {
   private readonly caret = new MessageTextCaret<FormControl<string>>();
   readonly activeTab = signal<'prices' | 'messages' | 'history'>('prices');
   readonly selectedEvent = signal<NegotiationMessageEvent>('counter');
+  readonly historyOptions = [
+    { value: 'all', label: 'Alle' },
+    { value: 'sent', label: 'Ausgeführt' },
+    { value: 'failed', label: 'Fehler' },
+  ] as const;
   readonly historyFilter = signal<NegotiationHistoryFilter>('all');
   readonly historyPage = signal(1);
   readonly historyPageSize = 10;

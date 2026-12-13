@@ -85,15 +85,14 @@
       />
       <app-custom-select
         ariaLabel="Marke filtern"
-        table-view
+        table-filters
         variant="toolbar"
-        widthClass="w-auto"
         [options]="brandOptions()"
         [value]="selectedBrand()"
         (valueChange)="selectedBrand.set($event)"
         [disabled]="view().busy || !!view().pending"
       /><app-button
-        table-filters
+        table-actions
         size="slim"
         (clicked)="searchLabels()"
         [disabled]="view().busy || !!view().pending"

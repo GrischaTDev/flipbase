@@ -66,7 +66,6 @@
     <app-data-table
       ariaLabel="Verkäufe"
       [searchValue]="searchQuery()"
-      searchPlaceholder="Verkäufe filtern …"
       searchAriaLabel="Verkäufe durchsuchen"
       [columns]="tablePrefs().columns"
       [sortOptions]="salesTableConfig.sortOptions"
@@ -85,7 +84,7 @@
         table-view
         data-sales-platform-filter
         variant="toolbar"
-        widthClass="min-w-52"
+        widthClass="w-auto"
         ariaLabel="Verkäufe nach Plattform oder Retouren filtern"
         [options]="platformFilterOptions()"
         [value]="selectedPlatform()"

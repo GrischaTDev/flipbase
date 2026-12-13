@@ -164,21 +164,27 @@ test.describe('Touch-Dashboard', () => {
   }
 });
 
+const tableRoutes = [
+  '/catalog',
+  '/purchases',
+  '/inventory',
+  '/sales',
+  '/expenses',
+  '/listings',
+  '/sellers',
+  '/master-data/sources',
+];
+
 for (const width of [320, 390, 834, 1024, 1194, 1440]) {
   // Jede Seite bleibt bei jeder bisherigen Breite ein eigener vollständiger Fall.
   for (const route of [
-    '/catalog',
-    '/purchases',
-    '/sales',
-    '/expenses',
-    '/listings',
+    ...tableRoutes,
     '/vinted-bot',
     '/deal-calculator',
     '/deal-calculator/ebay',
     '/image-optimizer',
     '/purchases/new',
     '/catalog/new',
-    '/sellers',
     '/analytics',
     '/marketplaces/ebay/connection',
     '/marketplaces/kleinanzeigen',
@@ -201,6 +207,41 @@ for (const width of [320, 390, 834, 1024, 1194, 1440]) {
           { message: `${route} bei ${width}px` },
         )
         .toBe(0);
+      if (tableRoutes.includes(route)) {
+        const toolbar = page.locator('[data-data-table-toolbar]').first();
+        const primary = toolbar.locator('[data-data-table-view]').getByRole('combobox');
+        await expect(primary).toBeVisible();
+        if (route === '/expenses') await expect(primary).toHaveAccessibleName('Status filtern');
+        if (route === '/purchases') await expect(primary).toHaveAccessibleName('Einkaufsstatus');
+        await expect(toolbar.getByRole('searchbox')).toBeVisible();
+        const settings = toolbar.locator('[data-data-table-settings]');
+        if (route !== '/listings') await expect(settings).toBeVisible();
+        const order = await toolbar.evaluate((bar) => {
+          const controls = Array.from(
+            bar.querySelectorAll<HTMLElement>(
+              '[role="combobox"], [data-data-table-search] input, button:not([role="combobox"])',
+            ),
+          ).filter((el) => el.getBoundingClientRect().width > 0);
+          const rect = bar.getBoundingClientRect();
+          return {
+            firstIsView: !!controls[0]?.closest('[data-data-table-view]'),
+            secondIsSearch: !!controls[1]?.closest('[data-data-table-search]'),
+            lastIsSettings: !!controls.at(-1)?.closest('[data-data-table-settings]'),
+            overflow: bar.scrollWidth - bar.clientWidth,
+            rightGap:
+              rect.right -
+              (bar.querySelector('[data-data-table-settings]')?.getBoundingClientRect().right ??
+                rect.right),
+          };
+        });
+        expect(order.firstIsView).toBe(true);
+        expect(order.secondIsSearch).toBe(true);
+        expect(order.overflow).toBeLessThanOrEqual(1);
+        if (route !== '/listings') {
+          expect(order.lastIsSettings).toBe(true);
+          expect(order.rightGap).toBeLessThanOrEqual(10);
+        }
+      }
       await screenshot(page, `${route.replaceAll('/', '-').slice(1)}-${width}`);
     });
   }
@@ -573,11 +614,13 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
             0,
           );
           await bankSearch.fill('');
-          await page.getByRole('button', { name: 'Bereits gebucht (0)', exact: true }).click();
+          await page.getByRole('combobox', { name: 'Bankstatus filtern' }).click();
+          await page.getByRole('option', { name: 'Bereits gebucht (0)', exact: true }).click();
           await expect(
             page.getByText('Keine passenden Banktransaktionen', { exact: true }),
           ).toBeVisible();
-          await page.getByRole('button', { name: 'Offen / Ungeklärt (2)', exact: true }).click();
+          await page.getByRole('combobox', { name: 'Bankstatus filtern' }).click();
+          await page.getByRole('option', { name: 'Offen / Ungeklärt (2)', exact: true }).click();
           await expect(
             page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
           ).toBeVisible();
