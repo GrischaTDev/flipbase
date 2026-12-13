@@ -67,6 +67,51 @@ Deno.test('Fehlende oder veraltete Erklärungen erlauben keine neue Buchung', ()
 });
 
 Deno.test(
+  'Nur die neue Tarifkasse erlaubt den AGB-Hinweis mit eigener Sofortstart-Erklärung',
+  async () => {
+    const { db, row } = fixture();
+    const order = {
+      action: 'account_checkout',
+      planKey: 'pro',
+      legalVersion,
+      termsNotice: 'subscription-checkout-v1',
+      immediateStart: true,
+    };
+    for (const invalid of [
+      { ...order, action: 'account_change_confirm' },
+      { ...order, action: 'checkout' },
+      { ...order, action: 'credit_checkout' },
+      { ...order, planKey: undefined },
+      { ...order, termsAccepted: true },
+      { ...order, termsAccepted: false },
+      { ...order, termsNotice: 'alt' },
+      { ...order, immediateStart: false },
+      { ...order, legalVersion: 'alt' },
+    ])
+      assert.throws(() => contractRecorder(db, user, invalid, appUrl, true), ContractConsentError);
+    assert.throws(() => contractRecorder(db, user, order, appUrl, false), ContractConsentError);
+    const record = contractRecorder(db, user, order, appUrl, true);
+    await record(reference, 'Tarif Pro');
+    const text = String(row.contract_text);
+    assert.match(text, /Mit deiner Bestellung akzeptierst du die AGB von Flipbase\./u);
+    assert.match(
+      text,
+      /Ich verlange ausdrücklich, dass Flipbase vor Ablauf der Widerrufsfrist beginnt\./u,
+    );
+    assert.doesNotMatch(text, /Ich akzeptiere die Allgemeinen Geschäftsbedingungen/u);
+    assert.equal(await canResumeCheckout(record, 'checkout', 'Tarif Pro'), true);
+    assert.equal(
+      await canResumeCheckout(
+        contractRecorder(db, user, consent, appUrl, true),
+        'checkout',
+        'Tarif Pro',
+      ),
+      false,
+    );
+  },
+);
+
+Deno.test(
   'Offener Checkout erfordert unveränderten Kontoinhaber, Empfangsadresse und Vertragsinhalt',
   async () => {
     const { db, row } = fixture();

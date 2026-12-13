@@ -3,7 +3,8 @@
     <section aria-labelledby="legal-documents">
       <h2 id="legal-documents" class="mb-2 px-2 text-sm font-semibold">Dokumente</h2>
       <ul class="divide-y divide-fb-border">
-        @for (document of documents; track document.url) {
+        @for (document of documents; track document.slug) {
+          @let expanded = selected()?.slug === document.slug;
           <li>
             <app-button
               variant="list-row"
@@ -12,10 +13,24 @@
               [icon]="document.icon"
               [fullWidth]="true"
               [wrapLabel]="true"
-              [href]="document.url"
-              target="_blank"
-              >{{ document.label }}</app-button
+              [ariaExpanded]="expanded"
+              [ariaControls]="'legal-' + document.slug"
+              (clicked)="toggleDocument(document.slug)"
             >
+              <span class="flex items-center justify-between gap-2">
+                {{ document.label }}
+                <svg
+                  [lucideIcon]="expanded ? collapseIcon : expandIcon"
+                  class="size-4 shrink-0 text-fb-text-muted"
+                  aria-hidden="true"
+                ></svg>
+              </span>
+            </app-button>
+            <div [id]="'legal-' + document.slug" [hidden]="!expanded" class="px-3 pb-5 pt-1">
+              @if (expanded) {
+                <app-legal-document [document]="document" />
+              }
+            </div>
           </li>
         }
       </ul>
@@ -32,10 +47,17 @@
             contentAlign="start"
             [icon]="cancelIcon"
             [fullWidth]="true"
+            [wrapLabel]="true"
             link="/kuendigen"
           >
             <span class="flex items-center justify-between gap-2">
-              Verträge hier kündigen
+              <span>
+                Verträge hier kündigen
+                <span class="mt-1 block text-xs font-normal text-fb-text-secondary"
+                  >Dein Abo zum Ende des Abrechnungszeitraums oder aus wichtigem Grund
+                  beenden.</span
+                >
+              </span>
               <span class="text-fb-text-muted" aria-hidden="true">›</span>
             </span>
           </app-button>
@@ -47,10 +69,16 @@
             contentAlign="start"
             [icon]="withdrawIcon"
             [fullWidth]="true"
+            [wrapLabel]="true"
             link="/widerrufen"
           >
             <span class="flex items-center justify-between gap-2">
-              Vertrag widerrufen
+              <span>
+                Vertrag widerrufen
+                <span class="mt-1 block text-xs font-normal text-fb-text-secondary"
+                  >Deine Buchung innerhalb der Widerrufsfrist rückgängig machen.</span
+                >
+              </span>
               <span class="text-fb-text-muted" aria-hidden="true">›</span>
             </span>
           </app-button>

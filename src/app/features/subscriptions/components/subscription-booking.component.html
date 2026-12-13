@@ -1,15 +1,12 @@
 <app-modal-shell
   [title]="changing() ? 'Paketwechsel prüfen' : 'Buchung prüfen'"
-  size="md"
+  [subtitle]="changing() ? identity() : ''"
+  [size]="changing() ? 'md' : 'sm'"
+  presentation="adaptive"
   [closeOnBackdrop]="!billing.pending()"
   (closed)="close()"
 >
-  <div class="space-y-4 text-sm">
-    <div class="flex flex-wrap items-center gap-2">
-      <svg [lucideIcon]="userIcon" class="size-4" aria-hidden="true"></svg>
-      <strong class="break-all">{{ identity() }}</strong>
-      <span class="text-fb-text-secondary">Flipbase-Konto</span>
-    </div>
+  <div class="space-y-3 text-sm">
     <div class="flex items-center justify-between gap-3 border-b border-fb-border pb-3">
       <div>
         <h3 class="font-semibold">{{ plan().name }}</h3>
@@ -141,61 +138,92 @@
           </p>
         </section>
       }
+      @if (quote()) {
+        <app-subscription-terms />
+        <app-booking-consent [agreement]="agreement" [disabled]="billing.pending()" />
+      }
     } @else {
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center justify-between gap-2">
         <div>
-          <label for="booking-extra" class="font-semibold">Zusätzliche Vinted-Cloud-Konten</label>
+          <label for="booking-extra" class="font-medium">Weitere Cloud-Konten</label>
           @if (extraPrice(); as extraPrice) {
-            <p class="text-xs text-fb-text-secondary">
-              {{ money(extraPrice) }} pro Konto und Monat
-            </p>
+            <p class="text-xs text-fb-text-secondary">je {{ money(extraPrice) }} pro Monat</p>
           }
         </div>
         <app-cloud-seat-count
           fieldId="booking-extra"
-          label="Zusätzliche Vinted-Cloud-Konten"
+          label="Weitere Cloud-Konten"
           [minimum]="0"
           [(value)]="extras"
         />
       </div>
-      <dl class="space-y-2 border-y border-fb-border py-3">
-        <div class="flex justify-between gap-2">
-          <dt>Grundpreis {{ plan().name }}</dt>
-          <dd>{{ money(plan().price) }}</dd>
+      <div class="border-y border-fb-border py-3">
+        <div aria-live="polite" aria-atomic="true" class="flex items-center justify-between gap-2">
+          <div>
+            <strong>Heute und monatlich</strong>
+            @if (total() !== null) {
+              <span class="block text-xs text-fb-text-secondary">
+                {{ extras()! + plan().seats }}
+                {{ extras()! + plan().seats === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} insgesamt
+              </span>
+            }
+          </div>
+          <strong class="shrink-0 text-xl tabular-nums">{{
+            total() !== null ? money(total()!) : '–'
+          }}</strong>
         </div>
-        <div class="flex justify-between gap-2">
-          <dt>Weitere Cloud-Konten · {{ extras() ?? '–' }}</dt>
-          <dd>{{ total() !== null ? money(total()! - plan().price) : '–' }}</dd>
-        </div>
-      </dl>
-      <div aria-live="polite" aria-atomic="true" class="flex justify-between gap-3">
-        <div>
-          <strong>Heute und danach monatlich</strong>
-          @if (total() !== null) {
-            <small class="block text-fb-text-secondary"
-              >{{ extras()! + plan().seats }}
-              {{ extras()! + plan().seats === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} insgesamt</small
-            >
-          }
-        </div>
-        <strong class="text-xl">{{ total() !== null ? money(total()!) : '–' }}</strong>
+        <p class="mt-1 text-xs text-fb-text-secondary">
+          Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.
+        </p>
       </div>
-      <p class="text-xs text-fb-text-secondary">
-        Abo-Credits verfallen am Ende des Abrechnungszeitraums. Separat gekaufte Credits bleiben
-        erhalten.
-      </p>
-    }
-    @if (!changing() || quote()) {
-      <app-subscription-terms />
-      <app-booking-consent [agreement]="agreement" [disabled]="billing.pending()" />
+      <section aria-label="Sofort starten" class="space-y-1">
+        <div class="flex flex-wrap items-center justify-between gap-x-2">
+          <h3 class="font-semibold">Sofort starten</h3>
+          <app-button variant="plain" size="slim" [href]="notice.withdrawalUrl" target="_blank"
+            >Widerrufsbelehrung</app-button
+          >
+        </div>
+        <app-custom-checkbox
+          size="lg"
+          [ariaLabel]="notice.start"
+          [(checked)]="startRequested"
+          [disabled]="billing.pending()"
+        >
+          <span class="text-left text-[13px] leading-5 text-fb-text-secondary">{{
+            notice.start
+          }}</span>
+        </app-custom-checkbox>
+      </section>
     }
   </div>
-  <div modal-footer class="flex w-full flex-wrap items-center justify-end gap-3">
-    <span
+  <div modal-footer class="flex w-full flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
+    <div
       role="status"
-      class="max-h-12 min-h-8 w-full overflow-y-auto text-xs text-fb-text-secondary"
-      >{{ availability() }}</span
+      class="h-8 w-full overflow-y-auto wrap-anywhere text-xs leading-4"
+      [class]="
+        availability() && !billing.state.isLoading() ? 'text-fb-critical' : 'text-fb-text-secondary'
+      "
     >
+      @if (availability()) {
+        {{ availability() }}
+      } @else if (!changing()) {
+        <span class="inline-flex items-center gap-1.5">
+          <svg [lucideIcon]="userIcon" aria-hidden="true" class="size-3.5 shrink-0"></svg>
+          {{ identity() }}
+        </span>
+      }
+    </div>
+    @if (!changing()) {
+      <p class="w-full text-xs leading-5 text-fb-text-secondary">
+        {{ notice.terms }}
+        <a
+          class="font-semibold text-fb-text-primary underline underline-offset-2"
+          [href]="notice.termsUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ notice.termsLabel }}</a>.
+      </p>
+    }
     @if (billing.state.error()) {
       <app-button size="slim" (clicked)="billing.state.reload()">Erneut laden</app-button>
     }
@@ -213,10 +241,12 @@
         (clicked)="refreshPreview()"
         >Vorschau aktualisieren</app-button
       >
+      <app-button [disabled]="billing.pending()" (clicked)="close()">Abbrechen</app-button>
     }
-    <app-button [disabled]="billing.pending()" (clicked)="close()">Abbrechen</app-button>
     <app-button
       variant="primary"
+      [size]="changing() ? 'md' : 'touch'"
+      [fullWidth]="!changing()"
       [loading]="billing.pending()"
       [disabled]="!canCheckout()"
       (clicked)="checkout()"

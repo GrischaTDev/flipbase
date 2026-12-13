@@ -1,7 +1,8 @@
 import { finishMailInBackground } from './contract-mail-delivery.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { sendBetaEmail } from '../_shared/beta-email-delivery.ts';
-import { accountPlans, type AccountPlanKey } from './account-subscription-plans.ts';
+import { subscriptionCheckoutNotice as notice } from './subscription-checkout-notice.ts';
+import { accountPlans, isAccountPlan, type AccountPlanKey } from './account-subscription-plans.ts';
 import { legalDocumentsText } from './contract-documents.ts';
 
 export const legalVersion = '2026-12-12';
@@ -65,10 +66,19 @@ export function contractRecorder(
   immediate: boolean,
 ): RecordContract {
   const email = user.email;
+  // Nur die Tarifauswahl führt zur Bestellung mit AGB-Hinweis in der externen Kasse.
+  // Ältere Clients und direkte Buchungen müssen weiterhin die AGB separat bestätigen.
+  const orderNotice =
+    body.termsNotice === notice.version &&
+    body.action === 'account_checkout' &&
+    isAccountPlan(body.planKey) &&
+    immediate &&
+    !Object.hasOwn(body, 'termsAccepted');
+  const termsChecked = body.termsAccepted === true && !Object.hasOwn(body, 'termsNotice');
   if (
     !email ||
     /[\r\n,;]/u.test(email) ||
-    body.termsAccepted !== true ||
+    (!orderNotice && !termsChecked) ||
     body.legalVersion !== legalVersion ||
     (immediate && body.immediateStart !== true)
   ) {
@@ -85,9 +95,14 @@ export function contractRecorder(
       immediate_start: immediate,
       contract_text: [
         terms,
-        'Deine Erklärungen',
-        termsAcceptance,
-        ...(immediate ? [startRequest] : []),
+        ...(orderNotice
+          ? [
+              'Hinweis zur Bestellung (' + notice.version + ')',
+              notice.terms + ' ' + notice.termsLabel + '.',
+              'Sofort starten',
+              notice.start,
+            ]
+          : ['Deine Erklärungen', termsAcceptance, ...(immediate ? [startRequest] : [])]),
         'Vertrag widerrufen: ' + appUrl + '/widerrufen',
         'Verträge hier kündigen: ' + appUrl + '/kuendigen',
         legalDocumentsText,

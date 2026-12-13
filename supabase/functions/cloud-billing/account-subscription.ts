@@ -1,6 +1,7 @@
 import { handleCloudAddonEvent, syncMembershipAddons } from './account-cloud-addons.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
+import { subscriptionCheckoutNotice as notice } from './subscription-checkout-notice.ts';
 import { checkoutLegalText } from './stripe-subscription.ts';
 import {
   legalVersion,
@@ -205,7 +206,11 @@ export async function accountCheckout(
   const terms =
     monthlyTerms(planKey, addonSeats, accountPlans[planKey].cents + seatPrice * addonSeats) +
     ' Start nach Zahlung.';
-  const legalText = checkoutLegalText(appUrl, terms);
+  const legalText = checkoutLegalText(
+    appUrl,
+    terms,
+    notice.terms + ' [' + notice.termsLabel + '](' + notice.termsUrl + ').',
+  );
   if (
     existing?.status === 'open' &&
     row.seats === seats &&

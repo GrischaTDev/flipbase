@@ -1,5 +1,5 @@
 <nav aria-label="Rechtstexte zur Buchung" class="flex flex-wrap gap-x-4">
-  @for (document of documents; track document.url) {
+  @for (document of documents(); track document.url) {
     <app-button
       variant="plain"
       size="slim"
@@ -9,10 +9,12 @@
       >{{ document.label }}</app-button
     >
   }
-  <app-button variant="plain" size="slim" href="/kuendigen" target="_blank"
-    >Verträge hier kündigen</app-button
-  >
-  <app-button variant="plain" size="slim" href="/widerrufen" target="_blank"
-    >Vertrag widerrufen</app-button
-  >
+  @if (context() === 'overview') {
+    <app-button variant="plain" size="slim" href="/kuendigen" target="_blank"
+      >Verträge hier kündigen</app-button
+    >
+    <app-button variant="plain" size="slim" href="/widerrufen" target="_blank"
+      >Vertrag widerrufen</app-button
+    >
+  }
 </nav>

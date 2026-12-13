@@ -8,16 +8,7 @@
     </div>
     <p class="audience">{{ p.audience }}</p>
     <div class="quota">
-      <button
-        type="button"
-        class="cloud"
-        aria-controls="feature-details"
-        (mouseenter)="show('cloud', $event)"
-        (mouseleave)="leave.emit()"
-        (focus)="show('cloud', $event)"
-        (blur)="leave.emit()"
-        (click)="show('cloud', $event, true)"
-      >
+      <button type="button" class="cloud" aria-haspopup="dialog" (click)="show('cloud')">
         Vinted-Cloud-Konten
       </button>
       @if (beta && !paid()) {
@@ -44,12 +35,8 @@
           type="button"
           [class]="key"
           [attr.aria-label]="p.name + ' · ' + features[key].name + ' · Details'"
-          aria-controls="feature-details"
-          (mouseenter)="show(key, $event)"
-          (mouseleave)="leave.emit()"
-          (focus)="show(key, $event)"
-          (blur)="leave.emit()"
-          (click)="show(key, $event, true)"
+          aria-haspopup="dialog"
+          (click)="show(key)"
         >
           {{ features[key].name }}
         </button>
@@ -63,7 +50,6 @@
             type="button"
             class="feature"
             [class.missing]="!available"
-            [class.selected]="selected().key === key && selected().plan.id === p.id"
             [attr.aria-label]="
               f.name +
               ' – ' +
@@ -71,12 +57,8 @@
                 ? 'in ' + p.name + ' enthalten'
                 : 'im Tarif ' + p.name + ' nicht enthalten')
             "
-            aria-controls="feature-details"
-            (mouseenter)="show(key, $event)"
-            (mouseleave)="leave.emit()"
-            (focus)="show(key, $event)"
-            (blur)="leave.emit()"
-            (click)="show(key, $event, true)"
+            aria-haspopup="dialog"
+            (click)="show(key)"
           >
             <span class="label"
               >{{ f.name }}
@@ -97,21 +79,31 @@
     </ul>
     <div class="action">
       @if (paid() && currentPlanKey() === p.id) {
-        <app-button variant="primary" [fullWidth]="true" link="/settings/subscription"
-          >Abo verwalten</app-button
+        <app-button
+          variant="primary"
+          size="touch"
+          [fullWidth]="true"
+          [wrapLabel]="true"
+          link="/settings/subscription"
         >
+          <span class="font-semibold">Abo verwalten</span>
+        </app-button>
       } @else {
         <app-button
-          [variant]="beta ? 'primary' : 'secondary'"
+          variant="primary"
+          size="touch"
           [disabled]="!canSelect() || price() === null"
           [fullWidth]="true"
+          [wrapLabel]="true"
           [icon]="arrow"
           iconPosition="end"
           (clicked)="book.emit()"
-          >{{ paid() ? 'Zu ' + p.name + ' wechseln' : p.name + ' auswählen' }}</app-button
         >
+          <span class="font-semibold">
+            {{ paid() ? 'Zu ' + p.name + ' wechseln' : p.name + ' auswählen' }}
+          </span>
+        </app-button>
       }
-      <p>Monatlich kündbar</p>
     </div>
     @if (beta && !paid()) {
       <span class="validation" role="status">{{

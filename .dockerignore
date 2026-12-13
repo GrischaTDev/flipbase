@@ -88,6 +88,7 @@ supabase/functions/cloud-billing/*
 !supabase/functions/cloud-billing/contract-mail-delivery.ts
 !supabase/functions/cloud-billing/contract-documents.ts
 !supabase/functions/cloud-billing/stripe-subscription.ts
+!supabase/functions/cloud-billing/subscription-checkout-notice.ts
 
 !supabase/functions/push-settings/
 supabase/functions/push-settings/*

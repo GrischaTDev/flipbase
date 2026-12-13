@@ -581,42 +581,14 @@
             <span>{{ 'NAV.SETTINGS' | translate }}</span>
           </a>
 
-          <nav [attr.aria-label]="'AUTH.LEGAL' | translate" class="border-y border-fb-border py-1">
-            <a
-              routerLink="/settings/legal"
-              (click)="isUserDropdownOpen.set(false)"
-              class="block px-3 py-2 text-[13px] text-fb-text-primary hover:bg-fb-surface-hover"
-              >{{ 'AUTH.LEGAL' | translate }}</a
-            >
-            <a
-              routerLink="/kuendigen"
-              (click)="isUserDropdownOpen.set(false)"
-              class="block px-3 py-2 text-[13px] text-fb-text-primary hover:bg-fb-surface-hover"
-              >{{ 'AUTH.CANCEL_CONTRACT' | translate }}</a
-            >
-            <a
-              routerLink="/widerrufen"
-              (click)="isUserDropdownOpen.set(false)"
-              class="block px-3 py-2 text-[13px] text-fb-text-primary hover:bg-fb-surface-hover"
-              >{{ 'AUTH.WITHDRAW_CONTRACT' | translate }}</a
-            >
-            <div class="flex flex-wrap gap-x-3 px-3 text-xs text-fb-text-secondary">
-              <a
-                class="py-2 underline underline-offset-2"
-                href="https://flipbase.de/impressum/"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ 'AUTH.IMPRINT' | translate }}</a
-              >
-              <a
-                class="py-2 underline underline-offset-2"
-                href="https://flipbase.de/datenschutz/"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ 'AUTH.PRIVACY_LINK' | translate }}</a
-              >
-            </div>
-          </nav>
+          <a
+            routerLink="/settings/legal"
+            (click)="isUserDropdownOpen.set(false)"
+            class="px-3 py-2 text-[13px] text-fb-text-secondary hover:text-fb-text-primary hover:bg-fb-surface-hover flex items-center gap-2 cursor-pointer"
+          >
+            <svg [lucideIcon]="ShieldCheckIcon" class="w-3.5 h-3.5 text-fb-text-muted"></svg>
+            <span>{{ 'AUTH.LEGAL' | translate }}</span>
+          </a>
           <button
             type="button"
             (click)="onSignOut()"
