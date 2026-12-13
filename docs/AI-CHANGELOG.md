@@ -1,10 +1,26 @@
 # 🤖 KI-Änderungsprotokoll
 
-## 2026-12-13 - Juna - Kundenverwaltung und Partnerzugriff repariert
+## 2026-12-13 - Juna - Administration gruppiert und Kundentabellen vereinheitlicht
 
-Der öffentliche Einstieg zur Zahlungsfunktion gab für die gemeinsame Kunden- und Partnerabfrage einen 404-Fehler zurück. Die Weiterleitung erlaubt jetzt genau den zusätzlichen Pfad und lässt für erfolgreiche Berichte größere Antworten zu. Die Rollenprüfung bleibt bestehen. Ein Test mit 400 Kunden deckt die bisherige Größenbegrenzung ab. Der Docker-Test prüft den Weg bis zur Anmeldung.
+Die Administration gliedert sich in Kunden und Vertrieb, Anwendung sowie Server und System. Die Kundenliste nutzt bis zur Auswahl die ganze Breite. Details öffnen rechts oder auf kleineren Geräten als Dialog. Die Hauptfilter der betroffenen Tabellen stehen wie bei den Einkäufen links vor der Suche. Geprüft wurden unter anderem Wiederholen nach Ladefehlern, Bedienung per Maus und Touch sowie die Vergabe von KI-Credits über die Weiterleitung mit einem lokalen Testkonto.
 
-Die Administration gruppiert Kunden und Vertrieb, Anwendung sowie Server und System. Die Kundenliste nutzt bis zur Auswahl die ganze Breite. Details öffnen rechts oder auf kleineren Geräten als Dialog. Die Hauptfilter der betroffenen Tabellen stehen wie bei den Einkäufen links vor der Suche. Geprüft wurden unter anderem Wiederholen nach Ladefehlern, Bedienung per Maus und Touch sowie die Vergabe von KI-Credits über die Weiterleitung mit einem lokalen Testkonto.
+Die bereits in PR #880 veröffentlichte Korrektur der Weiterleitung samt zusätzlicher Tests für zu große Anfragen und Antworten bleibt unverändert. Die öffentliche Browser-Voranfrage für die Partnerverwaltung liefert wieder HTTP 200.
+
+## 2026-12-13 - Juna - Weiterleitung für die Partnerverwaltung
+
+Die Browser-Voranfrage an `cloud-billing/partners` scheiterte live und im lokalen Test mit HTTP 404. Die Korrektur aus der parallelen Arbeit zur Kundenverwaltung ist hier auf die Weiterleitung und ihre Tests begrenzt. Nur erfolgreiche Berichtsabfragen mit Anmeldedaten erhalten das höhere Antwortlimit. Die Prüfung der Betreiberrolle bleibt in der Zahlungsfunktion. Die Tests prüfen auch zu große Schreibanfragen und Antworten sowie die Weiterleitung eines Berichts mit 400 Testkunden.
+
+## 2026-12-13 - Juna - Rabatt in der Vertragsbestätigung
+
+Die Bestätigung ergänzt die regulären Tarifkonditionen um den tatsächlichen Rabatt und den Gesamtpreis der ersten Stripe-Rechnung. Soweit verfügbar nennt sie auch Code und Laufzeit. Guthaben bleibt vom Rabatt getrennt. Bei erneutem Mailversand bleibt der ursprüngliche Preisnachweis erhalten.
+
+In der Live-Kasse für Standard hat ein temporärer Stripe-Code den Preis einmalig von 19,99 € auf 9,99 € reduziert. Ab dem zweiten Monat zeigte Stripe 19,99 €. Keine Bestellung oder Zahlung ausgelöst. Den Code aus der Kasse entfernt und in Stripe archiviert, Status inaktiv bei null Einlösungen. Versand lokal mit nachgebildeten Rechnungen geprüft. Die Partnerübersicht meldete beim Laden einen Fehler.
+
+## 2026-12-13 - Juna - KI-Inserate mit klarer Größe und internationalen Suchbegriffen
+
+Der Titel beginnt auch beim erneuten Optimieren mit Marke, Artikelart und abgekürzter Größe („Gr. M“). In den Details bleibt „Größe“ ausgeschrieben. Im Titel folgen Zielgruppe, Farbe, Hauptmaterial und passende internationale Suchbegriffe. Prompt und Textaufbereitung schließen technische Kennzeichnungen aus. Die Tests unterscheiden typische Etikettcodes von EA7, Air Max 97, Größen und Maßen.
+
+Beim Optimieren ergänzt Flipbase systemweit den Versand innerhalb eines Tages und die Zahlung per Überweisung oder PayPal vor den Hashtags. Bereits vorhandene abweichende Detailzeilen bleiben erhalten.
 
 ## 2026-12-13 - Juna - Deutsche Stripe-Kasse mit kürzerer Zusammenfassung
 

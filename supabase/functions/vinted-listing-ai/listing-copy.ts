@@ -1,3 +1,5 @@
+import { listingPayment, listingShipping } from '../_shared/ai-system-prompts.ts';
+
 const attributeFields = ['category', 'brand', 'size', 'color', 'material'] as const;
 const textFields = [
   ...attributeFields,
@@ -41,6 +43,30 @@ const coreDetailLine =
 const iconDetailLine =
   /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s+(.+)$/u;
 
+// Etikettangaben können auch aus alten Detailzeilen und Hashtags zurückkommen.
+// Ohne Bezeichnung nur typische Codeformen entfernen, keine Größen oder Modellnamen.
+const labelledCode =
+  /\b(?:(?:die|der|mit|laut)[ \t]+)?(?:(?:produktions|hersteller|modell|artikel|style|farb|chargen|serien)[ -]?(?:kennzeichnung|nummer|code|nr\.?)|sku|ean|art\.-?nr\.?)[ \t]*(?::|#|ist|lautet)?[ \t]*(?:\d+er[ \t]+\d{4}|(?=[a-z./_-]*\d)[a-z0-9]+(?:[./_-][a-z0-9]+)*)\b/giu;
+const fabricAndColorCode = /\b[a-z]{2}\d{2}[a-z][ \t]+\d{4}\b/giu;
+const labelCode =
+  /(?<![\p{L}\p{N}])#?(?:\d{1,2}[a-z]{2,}\d+[a-z0-9]*|\d[nm]p[a-z]*|8n|[a-z]{2}\d{2,}[a-z]\d*)(?:[-_/][a-z0-9]+)*(?![\p{L}\p{N}])/giu;
+
+function withoutLabelCodes(text: string): string {
+  const cleaned = text
+    .replace(labelledCode, '')
+    .replace(fabricAndColorCode, '')
+    .replace(labelCode, '');
+  if (cleaned === text) return text;
+  return cleaned
+    .replace(/\([ \t]*\)/gu, '')
+    .replace(/^[^\p{L}\p{N}\r\n]*$/gmu, '')
+    .replace(/[ \t]+([.,;])/gu, '$1')
+    .replace(/([.!?])[,.;]+/gu, '$1')
+    .replace(/^[ \t.,;·–-]+|[ \t,;·–-]+$/gmu, '')
+    .replace(/[ \t]{2,}/gu, ' ')
+    .trim();
+}
+
 function readCopy(value: unknown): Copy {
   if (!value || typeof value !== 'object') throw new Error('Ungültiger Inseratsvorschlag.');
   const copy = value as Record<string, unknown>;
@@ -51,7 +77,13 @@ function readCopy(value: unknown): Copy {
     if (!Array.isArray(list) || !list.every((item) => typeof item === 'string'))
       throw new Error('Ungültige Schlagwörter.');
   }
-  return value as Copy;
+  const result = value as Copy;
+  return {
+    ...result,
+    ...Object.fromEntries(textFields.map((field) => [field, withoutLabelCodes(result[field])])),
+    keywords: result.keywords.map(withoutLabelCodes).filter(Boolean),
+    hashtags: result.hashtags.map(withoutLabelCodes).filter(Boolean),
+  };
 }
 
 function normalizeText(value: string): string {
@@ -89,8 +121,7 @@ function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
   const materialStem = mainMaterial.toLowerCase().replace(/e$/u, '');
   const material =
     materialStem && !copy.articleType.toLowerCase().includes(materialStem) ? mainMaterial : '';
-  const size = titleSize(copy, facts);
-  const parts = [brand, copy.articleType, copy.audience, color, material, size];
+  const size = titleSize(copy, facts).replace(/^(?:gr(?:öße|össe|oesse)?\.?|size)\s*:?\s+/iu, '');
   // Belegte Begriffe aus dem alten Titel (z. B. „Golf“ in #NikeGolf) auch dann
   // erhalten, wenn das Modell sie nur für den Hashtagblock geliefert hat.
   const tagKeys = new Set(copy.hashtags.map((tag) => tag.replace(/[#\s-]/gu, '').toLowerCase()));
@@ -108,48 +139,19 @@ function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
   const keywords = [...copy.keywords, ...retained].filter(
     (word) => !/(?:^|\s)(?:x*[ls]|m|gr\.?|größe)(?:\s|$)/iu.test(word),
   );
+  const parts = [
+    brand,
+    copy.articleType,
+    size ? 'Gr. ' + size : '',
+    copy.audience,
+    color,
+    material,
+  ];
   let title = assembleTitle([...parts, ...keywords]);
   const isOptimize = mode === 'optimize' || mode === 'rewrite';
-  if (isOptimize && facts.title.trim() && normalizeText(title) === normalizeText(facts.title)) {
-    const variants: string[][] = [
-      [
-        brand,
-        ...keywords.slice(0, 1),
-        copy.articleType,
-        copy.audience,
-        color,
-        material,
-        size,
-        ...keywords.slice(1),
-      ],
-      [brand, copy.audience, copy.articleType, material, ...keywords, color, size],
-      [
-        brand,
-        copy.articleType,
-        color,
-        material,
-        copy.audience,
-        size ? `Gr. ${size}` : '',
-        ...keywords,
-      ],
-      [
-        ...keywords.slice(0, 1),
-        brand,
-        copy.articleType,
-        copy.audience,
-        color,
-        material,
-        size,
-        ...keywords.slice(1),
-      ],
-    ];
-    for (const variant of variants) {
-      const candidate = assembleTitle(variant);
-      if (candidate && normalizeText(candidate) !== normalizeText(facts.title)) {
-        title = candidate;
-        break;
-      }
-    }
+  if (isOptimize && keywords.length > 1 && normalizeText(title) === normalizeText(facts.title)) {
+    // Beim Relist nur die Suchbegriffe am Ende variieren.
+    title = assembleTitle([...parts, ...keywords.slice(1), keywords[0]]);
   }
   if (!title) throw new Error('Der Inseratstitel fehlt.');
   return title;
@@ -235,13 +237,26 @@ function listingHashtags(copy: Copy, facts: Facts, mode: ListingCopyMode) {
   return tags;
 }
 
-function extractUserDetailLines(description: string) {
+function saleDetail(line: string) {
+  const text = line.replace(/^[^\p{L}\p{N}#]+/u, '');
+  if (/^(?:versand\b|kein versand\b|nur abholung\b)/iu.test(text)) return 'shipping';
+  if (/^(?:(?:be)?zahlung|zahlungs(?:art|weise|möglichkeiten))\b/iu.test(text)) return 'payment';
+  return null;
+}
+
+function extractUserDetailLines(description: string, optimize: boolean) {
   const core = new Map<string, { icon: string; value: string }>();
   const extra: string[] = [];
   const extraSeen = new Set<string>();
+  const terms = new Map<string, string>();
   for (const rawLine of description.split(/\r?\n/u)) {
     const line = rawLine.trim();
     if (!line) continue;
+    const term = optimize && !line.includes('#') && saleDetail(line);
+    if (term) {
+      if (!terms.has(term)) terms.set(term, line);
+      continue;
+    }
     const coreMatch = coreDetailLine.exec(line);
     if (coreMatch) {
       const [, prefix, label, value] = coreMatch;
@@ -260,11 +275,12 @@ function extractUserDetailLines(description: string) {
       }
     }
   }
-  return { core, extra };
+  return { core, extra, terms };
 }
 
-function descriptionDetails(copy: Copy, facts: Facts) {
-  const { core: original, extra } = extractUserDetailLines(facts.description);
+function descriptionDetails(copy: Copy, facts: Facts, mode: ListingCopyMode) {
+  const optimize = mode === 'optimize' || mode === 'rewrite';
+  const { core: original, extra, terms } = extractUserDetailLines(facts.description, optimize);
   const fields = [
     ['📏', 'Größe', facts.size || copy.size],
     ['🎨', 'Farbe', facts.color || copy.color],
@@ -281,8 +297,28 @@ function descriptionDetails(copy: Copy, facts: Facts) {
     }
     if (value) lines.push((saved?.icon || icon) + ' ' + label + ': ' + value);
   }
-  for (const line of extra) lines.push(line);
-  return { text: lines.join('\n'), extra };
+  lines.push(...extra);
+  let intro = stripDuplicateDetailLines(copy.intro, extra);
+  if (optimize) {
+    intro = intro
+      .replace(/(?:^|(?<=[.!?])[ \t]+)(?:📦[ \t]*)?Versand innerhalb eines Tages(?:[.!]|$)/gimu, '')
+      .replace(
+        /(?:^|(?<=[.!?])[ \t]+)(?:💳[ \t]*)?Zahlung per Überweisung oder PayPal(?:[.!]|$)/gimu,
+        '',
+      )
+      .split(/\r?\n/u)
+      .filter((line) => {
+        const term = saleDetail(line);
+        if (!term) return true;
+        if (!terms.has(term)) terms.set(term, line.trim());
+        return false;
+      })
+      .join('\n')
+      .replace(/\n{3,}/gu, '\n\n')
+      .trim();
+    lines.push(terms.get('shipping') ?? listingShipping, terms.get('payment') ?? listingPayment);
+  }
+  return { text: lines.join('\n'), intro };
 }
 
 function stripDuplicateDetailLines(intro: string, extraIconLines: readonly string[]): string {
@@ -302,11 +338,15 @@ function stripDuplicateDetailLines(intro: string, extraIconLines: readonly strin
     .trim();
 }
 
-export function formatListingCopy(value: unknown, facts: Facts, mode: ListingCopyMode) {
+export function formatListingCopy(value: unknown, source: Facts, mode: ListingCopyMode) {
   const copy = readCopy(value);
-  const details = descriptionDetails(copy, facts);
-  const intro = stripDuplicateDetailLines(copy.intro, details.extra);
-  const body = [intro, details.text].filter(Boolean).join('\n\n');
+  const facts = {
+    ...source,
+    title: withoutLabelCodes(source.title),
+    description: withoutLabelCodes(source.description),
+  };
+  const details = descriptionDetails(copy, facts, mode);
+  const body = [details.intro, details.text].filter(Boolean).join('\n\n');
   const tags = listingHashtags(copy, facts, mode);
   while (tags.length > minTags && body.length + 2 + tags.join(' ').length > descriptionLimit)
     tags.pop();

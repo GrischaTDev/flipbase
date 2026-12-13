@@ -123,6 +123,15 @@ test('Kunden- und Partnerverwaltung erreicht nur den vorgesehenen Pfad mit Anmel
       customers,
       body,
     });
+    const post = (body: string) =>
+      fetch(url, { method: 'POST', headers: { Authorization: 'Bearer session' }, body });
+    // Der Testserver liefert auch für Schreibanfragen einen übergroßen Bericht.
+    // Nur der Bericht selbst darf die normale Antwortgrenze überschreiten.
+    assert.equal(
+      (await post(JSON.stringify({ operation: 'grant', action: 'status' }))).status,
+      503,
+    );
+    assert.equal((await post('x'.repeat(65537))).status, 413);
   } finally {
     gateway.closeAllConnections();
     backend.closeAllConnections();
