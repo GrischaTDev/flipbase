@@ -34,6 +34,15 @@ export const routes: Routes = [
         (module) => module.PushEntryComponent,
       ),
   },
+  {
+    path: 'privacy-requests',
+    title: 'Datenschutzanfragen · Flipbase',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/privacy-requests/privacy-requests.component').then(
+        (m) => m.PrivacyRequestsComponent,
+      ),
+  },
   { path: 'support', pathMatch: 'full', redirectTo: 'support/tickets' },
   {
     path: 'support/:area',

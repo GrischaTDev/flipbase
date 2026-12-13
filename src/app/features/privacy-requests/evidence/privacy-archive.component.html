@@ -1,0 +1,73 @@
+<app-privacy-list [state]="list" empty="Keine archivierten Nachweise">
+  @for (record of list.items(); track record.id) {
+    <div class="px-2">
+      <app-button
+        variant="list-row"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        contentAlign="start"
+        ariaHaspopup="dialog"
+        (clicked)="open(record)"
+      >
+        <span class="flex flex-wrap items-center justify-between gap-3 py-2">
+          <span class="grid min-w-0 gap-1">
+            <strong>{{ kinds[record.kind] }}</strong>
+            <span class="text-fb-text-secondary"
+              >Beleg {{ record.id }} · FB-{{ record.ticketId }} · Nachricht
+              {{ record.messageId }}</span
+            >
+          </span>
+          <span class="flex flex-wrap items-center gap-2 text-fb-text-secondary">
+            @if (record.hasImage) {
+              <app-badge tone="info">Anhang</app-badge>
+            }
+            Fristende {{ archiveLastDay(record.expiresAt) }}
+          </span>
+        </span>
+      </app-button>
+    </div>
+  }
+</app-privacy-list>
+@if (selected(); as entry) {
+  <app-modal-shell size="lg" [title]="'Archivbeleg ' + entry.id" (closed)="close()">
+    @if (document(); as record) {
+      <div class="grid min-w-0 gap-4 text-[13px]">
+        <div class="grid min-w-0 gap-1">
+          <h2 class="text-base font-semibold break-words">
+            FB-{{ entry.ticketId }} · {{ record.title }}
+          </h2>
+          <span class="break-all text-fb-text-secondary">{{ record.email }}</span>
+          <span class="text-fb-text-secondary"
+            >{{ record.staff ? 'Support' : 'Kundschaft' }} ·
+            {{ record.createdAt | date: 'dd.MM.yyyy HH:mm' }}</span
+          >
+        </div>
+        <p class="break-words whitespace-pre-wrap">{{ record.body }}</p>
+        @if (record.image; as source) {
+          @if (shown()) {
+            <img
+              class="mx-auto max-h-96 max-w-full object-contain"
+              [src]="source"
+              alt="Archivierter Anhang"
+            />
+          }
+          <div class="flex justify-end">
+            <app-button (clicked)="shown.set(!shown())">{{
+              shown() ? 'Anhang ausblenden' : 'Anhang anzeigen'
+            }}</app-button>
+          </div>
+        }
+      </div>
+    } @else if (error(); as message) {
+      <p role="alert">{{ message }}</p>
+    } @else {
+      <app-loading-indicator />
+    }
+    <div modal-footer class="flex flex-wrap justify-end gap-2">
+      <app-button (clicked)="close()">Schließen</app-button>
+      <app-button link="/admin/privacy/holds" [queryParams]="{ archive: entry.id }"
+        >Löschsperren prüfen</app-button
+      >
+    </div>
+  </app-modal-shell>
+}

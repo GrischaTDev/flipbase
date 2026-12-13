@@ -33,6 +33,7 @@ export class LegalSettingsComponent {
     { ...flipbaseLegalDocuments[3], icon: LucideFileText },
   ];
   readonly cancelIcon = LucideCalendarOff;
+  readonly privacyIcon = LucideShieldCheck;
   readonly withdrawIcon = LucideUndo2;
   readonly expandIcon = LucideChevronRight;
   readonly collapseIcon = LucideChevronDown;

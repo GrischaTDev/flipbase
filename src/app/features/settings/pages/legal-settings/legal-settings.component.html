@@ -37,6 +37,25 @@
     </section>
   </app-card>
   <app-card variant="section" padding="md">
+    <section aria-labelledby="privacy-requests">
+      <h2 id="privacy-requests" class="mb-2 px-2 text-sm font-semibold">Datenschutz</h2>
+      <app-button
+        variant="list-row"
+        size="touch"
+        contentAlign="start"
+        [icon]="privacyIcon"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        link="/privacy-requests"
+      >
+        <span class="flex items-center justify-between gap-2"
+          >Meine Datenschutzanfragen
+          <span class="text-fb-text-muted" aria-hidden="true">›</span>
+        </span>
+      </app-button>
+    </section>
+  </app-card>
+  <app-card variant="section" padding="md">
     <section aria-labelledby="legal-contracts">
       <h2 id="legal-contracts" class="mb-2 px-2 text-sm font-semibold">Verträge</h2>
       <ul class="divide-y divide-fb-border">

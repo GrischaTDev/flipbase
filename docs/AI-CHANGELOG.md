@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Datenschutzanfragen und Löschfristen
+
+Flipbase bearbeitet Datenschutzanfragen unabhängig vom Abo. Die Administration prüft Ticketnachweise, befristete Löschsperren, fällige Moderationsfälle und den täglichen Lauf. Eine bestätigte Community-Löschung lässt Buchungsdaten und Anmeldekonto bestehen. Der Server holt ausgefallene Bereinigungen nach. Der Dialog für private Meldungen benennt die übermittelten Daten.
+
+Die Datenschutzerklärung, das [Löschkonzept](privacy-retention.md) und die [Wiederherstellungsprüfung](privacy-restore.md) unterscheiden reguläre Fristen, einzelne Nachweise und die manuell zu prüfenden Ausnahmen. Datenbankfälle prüfen unter anderem den Ausfall und die Nachholung, Rollen, Fristgrenzen, Abos und das erneute Einspielen eines älteren Stands.
+
+## 2026-12-13 - Juna - Rechtliche Vorprüfung der Speicherfristen
+
+Die veröffentlichten Datenschutztexte auf Website und in der App wurden mit dem Projektstand und amtlichen Rechtsquellen abgeglichen. Der [Prüfbericht](audit/2026-12-13-community-privacy-review.md) trennt die aktuell hinterlegten Fristen von Empfehlungen und offenen Rechtsfragen. Im Mittelpunkt stehen die Aufbewahrung geschäftsrelevanter Ticketinhalte, der nutzungsabhängige Löschlauf, die Kontolöschung und der Schutz privater Nachrichten.
+
+Die Prüfung war rein dokumentarisch. An Kundendaten, Löschregeln und veröffentlichten Texten wurde nichts geändert.
+
 ## 2026-12-13 - Juna - Datenschutz für Community und Support
 
 Die Datenschutzerklärung erläutert, wer Chatnachrichten, Meldungen, öffentliche Beiträge und private Tickets sehen kann. Die Speicherfristen und ihre Auslöser wurden mit der ausgelieferten Datenbankmigration abgeglichen. Der Text unterscheidet den Ablauf der Sichtbarkeit von der anschließenden Bereinigung und nennt die Ausnahmen bei offenen Fällen, Sperren und Kontolöschung.

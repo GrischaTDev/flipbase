@@ -23,6 +23,8 @@ interface Notice {
   timestamp: string;
 }
 const destinations = {
+  privacy: '/privacy-requests',
+  privacy_admin: '/admin/privacy',
   team: '/admin/community/tickets',
   reports: '/admin/community/reports',
   feedback_admin: '/admin/community/feedback',
@@ -32,6 +34,11 @@ const destinations = {
   tickets: '/community/tickets',
 };
 const noticeTitle: Record<string, string> = {
+  privacy_request: 'Neue Datenschutzanfrage',
+  privacy_reply: 'Antwort auf deine Datenschutzanfrage',
+  privacy_overdue: 'Datenschutzanfrage überfällig',
+  ticket_reminder: 'Deine Antwort im Ticket steht aus',
+  ticket_overdue: 'Ticket wartet auf das Support-Team',
   new_ticket: 'Neues Supportticket',
   ticket_reply: 'Neue Antwort im Ticket',
   solve: 'Ticket gelöst',
@@ -48,13 +55,16 @@ const noticeTitle: Record<string, string> = {
 };
 export function communityNotification(row: Notice): AppNotification {
   const ticket = row.target === 'team' || row.target === 'tickets';
-  const detail = ticket
-    ? 'FB-' + row.entity
-    : row.target === 'reports'
-      ? 'M-' + row.entity
-      : row.target.startsWith('feedback')
-        ? 'Bugs & Ideen'
-        : 'Live-Chat';
+  const detail =
+    row.target === 'privacy' || row.target === 'privacy_admin'
+      ? 'DS-' + row.entity
+      : ticket
+        ? 'FB-' + row.entity
+        : row.target === 'reports'
+          ? 'M-' + row.entity
+          : row.target.startsWith('feedback')
+            ? 'Bugs & Ideen'
+            : 'Live-Chat';
   return {
     id: 'community:' + row.id,
     type: 'system',

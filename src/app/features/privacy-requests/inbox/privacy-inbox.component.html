@@ -1,0 +1,63 @@
+<div class="flex">
+  <app-custom-select
+    variant="toolbar"
+    ariaLabel="Anfragen filtern"
+    [options]="filters"
+    [value]="filter()"
+    (valueChange)="filter.set($event || 'open')"
+  />
+</div>
+<app-privacy-list
+  [state]="list"
+  [empty]="filter() === 'open' ? 'Keine offenen Anfragen' : 'Keine abgeschlossenen Anfragen'"
+>
+  @for (row of list.items(); track row.id) {
+    <div class="px-1 sm:px-2">
+      <app-button
+        variant="list-row"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        contentAlign="start"
+        ariaHaspopup="dialog"
+        (clicked)="open(row.id)"
+      >
+        <span class="flex min-w-0 flex-wrap items-center justify-between gap-3 py-2">
+          <span class="grid min-w-0 flex-1 gap-1">
+            <span class="flex flex-wrap items-center gap-2">
+              <strong class="text-sm">{{ rights[row.kind] }}</strong>
+              <app-badge
+                [tone]="
+                  row.status === 'closed'
+                    ? 'success'
+                    : row.status === 'processing'
+                      ? 'info'
+                      : 'neutral'
+                "
+                >{{ statuses[row.status] }}</app-badge
+              >
+            </span>
+            <span class="text-[13px] break-words text-fb-text-secondary"
+              >DS-{{ row.id }} · {{ row.createdAt | date: 'dd.MM.yyyy HH:mm' }}
+              @if (api.admin) {
+                · {{ row.email }}
+              }
+            </span>
+          </span>
+          <span class="text-xs text-fb-text-secondary">
+            @if (row.closedAt) {
+              Beantwortet am {{ row.closedAt | date: 'dd.MM.yyyy' }}
+            } @else {
+              Frist {{ row.dueAt | date: 'dd.MM.yyyy' }}
+            }
+          </span>
+        </span>
+      </app-button>
+    </div>
+  }
+</app-privacy-list>
+@if (creating() && !api.admin) {
+  <app-create-privacy-request (closed)="creating.set(false)" (created)="created($event)" />
+}
+@if (target(); as id) {
+  <app-privacy-case [caseId]="id" (closed)="open(null)" (completed)="completed()" />
+}

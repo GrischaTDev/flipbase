@@ -45,6 +45,8 @@ const routes: Routes = [
       { path: 'system-prompts/:prompt', component: TestPageComponent },
       { path: 'partners', component: TestPageComponent },
       { path: 'community/:area', component: TestPageComponent },
+      { path: 'privacy', component: TestPageComponent },
+      { path: 'privacy/:section', component: TestPageComponent },
       { path: 'users', component: TestPageComponent },
       { path: 'users/:userId', component: TestPageComponent },
     ],
@@ -144,6 +146,7 @@ describe('SidebarComponent', () => {
       'Kundenverwaltung',
       'Partner & Rabatte',
       'Community & Support',
+      'Datenschutz',
       'Vinted-Katalog',
       'Systemprompts',
       'Referenzbibliothek',
@@ -157,7 +160,13 @@ describe('SidebarComponent', () => {
         ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
       ]),
     ).toEqual([
-      ['Kunden & Vertrieb', '/admin/users', '/admin/partners', '/admin/community'],
+      [
+        'Kunden & Vertrieb',
+        '/admin/users',
+        '/admin/partners',
+        '/admin/community',
+        '/admin/privacy',
+      ],
       ['Anwendung', '/admin/vinted-catalog', '/admin/system-prompts', '/tools/brand-labels/admin'],
       ['Server & System', '/admin/system', '/admin/server-storage'],
     ]);
@@ -195,6 +204,7 @@ describe('SidebarComponent', () => {
       null,
       null,
       null,
+      null,
     ]);
     expect(partners.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
@@ -210,6 +220,7 @@ describe('SidebarComponent', () => {
       null,
       null,
       null,
+      null,
     ]);
     expect(userDetails.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     TestBed.resetTestingModule();
@@ -218,6 +229,14 @@ describe('SidebarComponent', () => {
       '[data-admin-navigation] a[aria-current="page"]',
     );
     expect(Array.from(active, (link) => link.getAttribute('href'))).toEqual(['/admin/community']);
+    TestBed.resetTestingModule();
+    const privacy = await renderAt('/admin/privacy/monitor');
+    const highlighted = privacy.element.querySelectorAll(
+      '[data-admin-navigation] a[aria-current="page"]',
+    );
+    expect(Array.from(highlighted, (link) => link.getAttribute('href'))).toEqual([
+      '/admin/privacy',
+    ]);
   });
 
   it('klappt unter Systemprompts je Prompt einen Unterpunkt auf', async () => {
