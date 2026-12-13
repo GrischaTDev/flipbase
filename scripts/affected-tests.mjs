@@ -32,6 +32,7 @@ const featureSpecs = {
     'article-workspace',
     'product-integration',
   ],
+  community: ['community-support'],
   dashboard: [
     'dashboard-interactions',
     'dashboard-layout',

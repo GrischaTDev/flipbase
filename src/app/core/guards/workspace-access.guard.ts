@@ -28,6 +28,8 @@ export const workspaceAccessGuard: CanActivateFn = async (_route, state) => {
     const allowed = rows.filter((row) => row.access_status === 'active');
     const selected = allowed.find((row) => row.workspace_id === current?.id) ?? allowed[0];
     const target = workspace.workspaces().find((item) => item.id === selected?.workspace_id);
+    if (!target && /^\/community(?:\/|$)/.test(state.url))
+      return router.parseUrl(state.url.replace(/^\/community/, '/support'));
     if (!target) return router.createUrlTree(['/beta-ended']);
     workspace.setCurrentWorkspace(target);
     access.select(target.id);

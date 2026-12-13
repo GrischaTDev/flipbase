@@ -1,0 +1,107 @@
+@let entry = message();
+<article
+  (contextmenu)="showActions($event)"
+  class="flex items-start gap-2 px-3 py-2.5 text-[13px] sm:gap-3 sm:px-5 sm:py-3"
+  [class]="
+    flagged()
+      ? 'border-l-[3px] border-fb-critical bg-fb-critical-surface'
+      : readOnly()
+        ? ''
+        : 'hover:bg-fb-subtle'
+  "
+>
+  @if (readOnly()) {
+    <span
+      [class]="color()"
+      class="grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+      aria-hidden="true"
+      >{{ initials(entry.author) }}</span
+    >
+  } @else {
+    <app-button
+      variant="plain"
+      size="slim"
+      class="shrink-0 max-[374px]:hidden"
+      [ariaLabel]="initials(entry.author) + ' · Aktionen für ' + entry.author.name"
+      [ariaHaspopup]="'dialog'"
+      (clicked)="showActions($event)"
+    >
+      <span
+        [class]="color()"
+        class="grid size-8 place-items-center rounded-full text-xs font-semibold"
+        >{{ initials(entry.author) }}</span
+      >
+    </app-button>
+  }
+  <div class="min-w-0 flex-1">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      @if (readOnly()) {
+        <strong class="break-words">{{ entry.author.name }}</strong>
+      } @else {
+        <app-button
+          variant="plain"
+          size="slim"
+          class="min-w-0 max-w-full"
+          [wrapLabel]="true"
+          [ariaHaspopup]="'dialog'"
+          (clicked)="showActions($event)"
+        >
+          <strong class="break-words text-fb-text-primary">{{ entry.author.name }}</strong>
+        </app-button>
+      }
+      @if (mine()) {
+        <app-badge size="sm">Du</app-badge>
+      }
+      <time
+        [attr.datetime]="entry.createdAt"
+        [title]="entry.createdAt | date: 'dd.MM.yyyy HH:mm'"
+        class="text-[11px] text-fb-text-muted"
+        >{{ entry.createdAt | date: 'HH:mm' }}</time
+      >
+      @if (flagged()) {
+        <app-badge size="sm" tone="critical">Gemeldet</app-badge>
+      }
+    </div>
+    @if (entry.reply; as quote) {
+      <blockquote
+        class="my-1 line-clamp-2 border-l-2 border-fb-border pl-2 text-xs text-fb-text-muted [overflow-wrap:anywhere]"
+      >
+        <strong>{{ quote.author.name }}</strong> · {{ quote.body }}
+      </blockquote>
+    }
+    <p class="whitespace-pre-wrap text-fb-text-secondary [overflow-wrap:anywhere] sm:text-sm">
+      @for (part of parts(); track $index) {
+        @if (part.mention) {
+          <strong class="text-fb-text-primary">{{ part.text }}</strong>
+        } @else {
+          <span>{{ part.text }}</span>
+        }
+      }
+    </p>
+  </div>
+  @if (!readOnly()) {
+    <div class="flex shrink-0 items-center gap-0.5">
+      @if (replyAllowed()) {
+        <app-button
+          class="max-sm:hidden"
+          variant="table-action"
+          [icon]="reply"
+          [iconOnly]="true"
+          [ariaLabel]="'Auf ' + entry.author.name + ' antworten'"
+          title="Antworten"
+          (clicked)="action.emit('reply')"
+        />
+      }
+      @if (!mine()) {
+        <app-button
+          variant="table-action"
+          [icon]="admin() ? shield : flag"
+          [iconOnly]="true"
+          [ariaLabel]="admin() ? 'Nachricht prüfen' : 'Nachricht melden'"
+          [title]="admin() ? 'Nachricht prüfen' : 'Nachricht melden'"
+          (clicked)="action.emit(admin() ? 'review' : 'report')"
+        />
+      }
+    </div>
+  }
+</article>

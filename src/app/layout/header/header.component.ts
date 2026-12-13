@@ -40,6 +40,7 @@ import { resolveNotificationVisual, formatNotificationTime } from './header-noti
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
 import { AppDisplayPreferencesService } from '../../core/services/app-display-preferences.service';
+import { CommunityApiService } from '../../features/community/community-api.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { WebhookService } from '../../core/services/webhook.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
@@ -93,6 +94,7 @@ export class HeaderComponent {
   readonly displayPreferences = inject(AppDisplayPreferencesService);
   readonly workspaceService = inject(WorkspaceService);
   readonly webhookService = inject(WebhookService);
+  readonly communityNotifications = inject(CommunityApiService);
   readonly favoriteNotifications = inject(MarketplaceFavoriteNotificationStore);
   readonly feedbackNotifications = inject(MarketplaceFeedbackNotificationStore);
   readonly ebayNotifications = inject(EbaySaleActivityStore);
@@ -129,6 +131,7 @@ export class HeaderComponent {
   readonly isUpdatingNotifications = signal(false);
   readonly notifications = computed(() =>
     [
+      ...this.communityNotifications.notifications(),
       ...this.webhookService.notifications(),
       ...this.favoriteNotifications.notifications(),
       ...this.feedbackNotifications.notifications(),
@@ -150,6 +153,7 @@ export class HeaderComponent {
   );
   readonly unreadCount = computed(
     () =>
+      this.communityNotifications.unreadCount() +
       this.webhookService.unreadCount() +
       this.favoriteNotifications.unreadCount() +
       this.feedbackNotifications.unreadCount() +
@@ -217,6 +221,7 @@ export class HeaderComponent {
   toggleNotificationDropdown(): void {
     this.isNotificationDropdownOpen.update((v) => !v);
     if (this.isNotificationDropdownOpen()) {
+      void this.communityNotifications.reload();
       void this.favoriteNotifications.reload();
       void this.feedbackNotifications.reload();
       void this.messageNotifications.reload();
@@ -253,7 +258,9 @@ export class HeaderComponent {
   async oeffneBenachrichtigung(notif: AppNotification): Promise<void> {
     this.isUpdatingNotifications.set(true);
     try {
-      if (notif.id.startsWith('ebay-sale:')) {
+      if (notif.id.startsWith('community:')) {
+        await this.communityNotifications.markAsRead(notif.id);
+      } else if (notif.id.startsWith('ebay-sale:')) {
         await this.ebayNotifications.markAsRead(notif.id);
       } else if (notif.id.startsWith('marketplace-message:')) {
         await this.messageNotifications.markAsRead(notif.id);
@@ -337,13 +344,15 @@ export class HeaderComponent {
 
   private async updateNotificationStreams(operation: 'markAllAsRead' | 'clearNotifications') {
     // Alle Speicherungen abschließen; ein Teilerfolg ist keine gemeinsame Bestätigung.
-    const [general, favorites, feedback, messages, ebay] = await Promise.allSettled([
+    const [general, favorites, feedback, messages, ebay, community] = await Promise.allSettled([
       this.webhookService[operation](),
       this.favoriteNotifications[operation](),
       this.feedbackNotifications[operation](),
       this.messageNotifications[operation](),
       this.ebayNotifications[operation](),
+      this.communityNotifications[operation](),
     ]);
+    if (community.status === 'rejected') throw community.reason;
     if (ebay.status === 'rejected') throw ebay.reason;
     if (messages.status === 'rejected') throw messages.reason;
     if (feedback.status === 'rejected') throw feedback.reason;

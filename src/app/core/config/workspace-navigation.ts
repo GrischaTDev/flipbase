@@ -169,6 +169,13 @@ export const IDEAS_NAVIGATION: WorkspaceNavigationGroup = {
   ],
 };
 
+export const COMMUNITY_NAVIGATION: WorkspaceNavigationItem = {
+  path: '/community',
+  labelKey: 'NAV.COMMUNITY_SUPPORT',
+  label: 'Community & Support',
+  icon: 'messageCircle',
+};
+
 export const MASTER_DATA_NAVIGATION: WorkspaceNavigationItem = {
   path: '/master-data',
   labelKey: 'NAV.MASTER_DATA',

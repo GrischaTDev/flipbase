@@ -1,0 +1,137 @@
+<app-modal-shell
+  size="md"
+  [title]="reporting() ? 'Beitrag melden' : 'Beitrag'"
+  [hasFooter]="!!post()"
+  (closed)="!busy() && closed.emit()"
+>
+  @if (post(); as entry) {
+    <div class="grid min-w-0 gap-4 text-[13px] text-fb-text-secondary">
+      <div class="flex flex-wrap items-center gap-2">
+        <app-badge [tone]="entry.kind === 'bug' ? 'critical' : 'neutral'">{{
+          kinds[entry.kind]
+        }}</app-badge>
+        <app-badge [tone]="tones[entry.status]">{{ label(entry.status, entry.kind) }}</app-badge>
+        <span class="break-words">{{ entry.author }}</span>
+        <time class="text-xs text-fb-text-muted" [attr.datetime]="entry.createdAt">{{
+          entry.createdAt | date: 'dd.MM.yyyy'
+        }}</time>
+      </div>
+      <div class="flex min-w-0 items-start gap-3">
+        @if (!reporting()) {
+          <app-feedback-vote [post]="entry" [admin]="admin()" (voted)="vote($event)" />
+        }
+        <div class="min-w-0 flex-1 space-y-1">
+          <h3 class="text-base break-words font-semibold text-fb-text-primary">
+            {{ entry.title }}
+          </h3>
+          <p class="break-words whitespace-pre-wrap">{{ entry.body }}</p>
+        </div>
+      </div>
+      @if (admin()) {
+        @if (entry.reports?.length) {
+          <section class="grid gap-1">
+            <h3 class="font-semibold text-fb-text-primary">Meldungen</h3>
+            @for (report of entry.reports; track $index) {
+              <p class="break-words whitespace-pre-wrap">{{ report }}</p>
+            }
+          </section>
+        }
+        <form id="community-feedback-update" [formGroup]="form" (ngSubmit)="submit()">
+          <fieldset class="grid min-w-0 gap-4" [disabled]="busy()">
+            <app-custom-select
+              formControlName="status"
+              label="Status"
+              ariaLabel="Status"
+              [options]="statuses()"
+            />
+            <app-text-field
+              formControlName="answer"
+              [required]="form.controls.status.value === 'declined'"
+              label="Öffentliche Antwort"
+              [multiline]="4"
+              [maxLength]="2000"
+            />
+            <app-custom-checkbox formControlName="hidden" label="Beitrag ausblenden" />
+            @if (entry.reported) {
+              <app-custom-checkbox
+                formControlName="reviewed"
+                label="Meldungen als geprüft schließen"
+              />
+            }
+          </fieldset>
+        </form>
+      } @else if (reporting()) {
+        <fieldset class="min-w-0" [disabled]="busy()">
+          <app-text-field
+            [formControl]="reportBody"
+            label="Warum meldest du diesen Beitrag?"
+            [required]="true"
+            [maxLength]="2000"
+            [multiline]="4"
+          />
+        </fieldset>
+      } @else if (entry.answer) {
+        <section class="space-y-1 border-t border-fb-border-subtle pt-4">
+          <h3 class="font-semibold text-fb-text-primary">Antwort vom Team</h3>
+          <p class="break-words whitespace-pre-wrap">{{ entry.answer }}</p>
+        </section>
+      }
+    </div>
+  } @else if (failed()) {
+    <div class="grid justify-items-center gap-2">
+      <p role="alert">Der Beitrag ist nicht verfügbar.</p>
+      <app-button (clicked)="retry()">Erneut versuchen</app-button>
+    </div>
+  } @else {
+    <app-loading-indicator />
+  }
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    @if (admin()) {
+      <app-button
+        variant="ghost"
+        [icon]="mergeIcon"
+        [disabled]="mergeDisabled"
+        (clicked)="merging.set(true)"
+        >Zusammenführen</app-button
+      >
+      <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+      <div class="w-30">
+        <app-button
+          variant="primary"
+          type="submit"
+          formId="community-feedback-update"
+          [fullWidth]="true"
+          [disabled]="unchanged"
+          [loading]="busy()"
+          >Speichern</app-button
+        >
+      </div>
+    } @else if (reporting()) {
+      <app-button [disabled]="busy()" (clicked)="reporting.set(false)">Abbrechen</app-button>
+      <div class="w-28">
+        <app-button
+          variant="primary"
+          [fullWidth]="true"
+          [disabled]="busy() || reportBody.invalid"
+          [loading]="busy()"
+          (clicked)="submit()"
+          >Melden</app-button
+        >
+      </div>
+    } @else {
+      <app-button
+        variant="ghost"
+        [icon]="flag"
+        [disabled]="!!post()?.reported"
+        (clicked)="reporting.set(true)"
+        >{{ post()?.reported ? 'Bereits gemeldet' : 'Beitrag melden' }}</app-button
+      >
+      <app-button (clicked)="closed.emit()">Schließen</app-button>
+    }
+  </div>
+</app-modal-shell>
+@if (merging()) {
+  @if (post(); as entry) {
+    <app-merge-feedback-dialog [post]="entry" (closed)="merging.set(false)" (merged)="merged()" />
+  }
+}

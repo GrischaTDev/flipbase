@@ -111,6 +111,11 @@ export class WorkspaceAccessService {
       !rows.some((row) => row.workspace_id === this.selectedId && row.access_status === 'active')
     ) {
       this.selectedId = null;
+      if (/^\/support\//.test(this.router.url)) return rows;
+      if (/^\/community\//.test(this.router.url)) {
+        void this.router.navigateByUrl(this.router.url.replace(/^\/community/, '/support'));
+        return rows;
+      }
       void this.router.navigate([
         rows.some((row) => row.access_status === 'active') ? '/dashboard' : '/beta-ended',
       ]);

@@ -4,6 +4,13 @@ import { Routes } from '@angular/router';
 // (core/config/platform-admin-navigation.ts) und ersetzen dort das Hauptmenü.
 export const platformAdminRoutes: Routes = [
   { path: '', redirectTo: 'overview', pathMatch: 'full' },
+  { path: 'community', pathMatch: 'full', redirectTo: 'community/tickets' },
+  {
+    path: 'community/:area',
+    data: { admin: true },
+    loadComponent: () =>
+      import('../community/community.component').then((m) => m.CommunityComponent),
+  },
   {
     path: 'overview',
     loadComponent: () =>
