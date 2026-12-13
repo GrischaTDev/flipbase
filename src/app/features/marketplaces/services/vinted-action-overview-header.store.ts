@@ -47,7 +47,13 @@ export class VintedActionOverviewHeaderStore {
       ? JSON.stringify([userId, workspace.id])
       : null;
   });
-  readonly context = computed(() => (this.enabled() ? this.workspaceContext() : null));
+  /** Auch direkte Aktionen öffnen das Menü, wenn die dauerhafte Übersicht aus ist. */
+  readonly menuState = signal<'hidden' | 'idle' | 'active'>('hidden');
+  readonly context = computed(() => {
+    const workspace = this.workspaceContext();
+    if (!workspace || this.enabled()) return workspace;
+    return this.menuState() === 'hidden' ? null : `listings:${workspace}`;
+  });
   private readonly historyClock = signal(Date.now());
   private readonly clearedHistory = signal<ReadonlyMap<string, number>>(new Map());
   readonly actionHistoryCutoff = computed(() => {
@@ -170,7 +176,10 @@ export class VintedActionOverviewHeaderStore {
         void this.refresh();
       }
     };
-    const timer = setInterval(refreshVisible, 5_000);
+    const timer = setInterval(() => {
+      // Ein reiner Verlauf löst bei ausgeschalteter Übersicht keinen Dauerabruf aus.
+      if (this.enabled() || this.menuState() === 'active' || this.error()) refreshVisible();
+    }, 5_000);
     window.addEventListener('focus', refreshVisible);
     document.addEventListener('visibilitychange', refreshVisible);
     inject(DestroyRef).onDestroy(() => {
@@ -210,13 +219,14 @@ export class VintedActionOverviewHeaderStore {
       const accounts = connections.canManage
         ? connections.connections.filter((account) => account.marketplace === 'vinted')
         : [];
+      const overviewAccounts = this.enabled() ? accounts : [];
       const [results, listingResult] = await Promise.all([
         Promise.allSettled(
-          accounts.map((account) =>
+          overviewAccounts.map((account) =>
             this.api.read({ workspaceId, connectionId: account.connectionId }),
           ),
         ),
-        connections.canManage
+        accounts.length
           ? this.listingApi.list(workspaceId).then(
               (jobs) => ({ jobs, failed: false }),
               () => ({ jobs: [] as readonly VintedListingJob[], failed: true }),
@@ -229,7 +239,7 @@ export class VintedActionOverviewHeaderStore {
       const previousSyncStates =
         this.syncStates?.context === context ? this.syncStates.states : null;
       const syncStates = new Map(previousSyncStates ?? []);
-      const groups = accounts.flatMap((account, index): VintedRunningActionGroup[] => {
+      const groups = overviewAccounts.flatMap((account, index): VintedRunningActionGroup[] => {
         const result = results[index];
         if (result.status === 'rejected') {
           if (result.reason instanceof MarketplaceApiError && result.reason.code === 'forbidden')

@@ -134,6 +134,7 @@ describe('HeaderComponent', () => {
           provide: VintedActionOverviewHeaderStore,
           useValue: {
             enabled: signal(false),
+            menuState: signal('hidden'),
             context: signal(null),
             count: signal(0),
             hasRunning: signal(false),

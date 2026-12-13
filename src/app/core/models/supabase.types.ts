@@ -15330,7 +15330,7 @@ export type Database = {
         Args: {
           p_connection_id: string
           p_conversation_id: string
-          p_observed_at: string
+          p_observed_at?: string
           p_read_version: string
           p_workspace_id: string
         }

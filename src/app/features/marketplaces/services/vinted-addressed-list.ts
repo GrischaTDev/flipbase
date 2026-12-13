@@ -34,7 +34,10 @@ function canRetryListRead(error: unknown): boolean {
   );
 }
 
-export function createVintedAccountList(options: () => ListOptions | null) {
+export function createVintedAccountList(
+  options: () => ListOptions | null,
+  includeSelectedAccount: () => boolean = () => false,
+) {
   const accountView = inject(VintedAccountViewService);
   const accounts = inject(MarketplaceAccountStore);
   const api = inject(MarketplaceApiService);
@@ -44,16 +47,19 @@ export function createVintedAccountList(options: () => ListOptions | null) {
   const labels = computed(() => vintedAccountLabels(accounts.connections()));
   const request = computed(
     () => {
-      if (!accountView.showAllAccounts() || !accounts.canManage()) return null;
+      const allAccounts = accountView.showAllAccounts();
+      if ((!allAccounts && !includeSelectedAccount()) || !accounts.canManage()) return null;
       const userId = auth.currentUser()?.id;
       const workspaceId = workspace.currentWorkspace()?.id;
       const connections = accounts.connections();
       if (!userId || !workspaceId || !connections.length) return null;
       const filters = options();
       if (!filters) return null;
-      const input = { ...filters, workspaceId };
+      const connectionId = allAccounts ? undefined : accounts.selectedConnection()?.connectionId;
+      if (!allAccounts && !connectionId) return null;
+      const input = { ...filters, workspaceId, ...(connectionId ? { connectionId } : {}) };
       const { key, freshness } = vintedAccountListVersion(userId, connections, input);
-      return { key, freshness, input };
+      return { key: connectionId ? JSON.stringify([key, connectionId]) : key, freshness, input };
     },
     { equal: (left, right) => left?.key === right?.key && left?.freshness === right?.freshness },
   );
@@ -76,7 +82,7 @@ export function createVintedAccountList(options: () => ListOptions | null) {
     revision++;
     cancelPendingRetry();
   });
-  const observeImports = computed(() => request() !== null);
+  const observeImports = computed(() => accountView.showAllAccounts() && request() !== null);
   effect((onCleanup) => {
     if (observeImports()) onCleanup(untracked(() => accounts.observeCombinedImports()));
   });
@@ -250,6 +256,7 @@ export function createVintedAccountList(options: () => ListOptions | null) {
   });
   return {
     showAllAccounts: accountView.showAllAccounts,
+    active: computed(() => request() !== null),
     labels,
     page: computed(() => current()?.page ?? null),
     loading: computed(() => !!request() && (current()?.loading ?? true)),

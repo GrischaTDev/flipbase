@@ -294,6 +294,37 @@ describe('Appweite laufende Vinted-Aktionen', () => {
       queued,
     ]);
   });
+  it('liest bei deaktivierter Übersicht nur die Inserataufträge des sichtbaren Menüs', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = TestBed.inject(VintedActionOverviewHeaderStore);
+      await settle();
+      expect(readListingJobs).not.toHaveBeenCalled();
+      store.menuState.set('idle');
+      await settle();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(readListingJobs).toHaveBeenCalledExactlyOnceWith(accounts[0].workspaceId);
+      store.menuState.set('active');
+      await settle();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(readListingJobs).toHaveBeenCalledTimes(2);
+      expect(read).not.toHaveBeenCalled();
+      enabled.set(true);
+      await settle();
+      expect(store.count()).toBe(4);
+      enabled.set(false);
+      expect(store.groups()).toEqual([]);
+      await settle();
+      expect(read).toHaveBeenCalledTimes(2);
+      store.menuState.set('hidden');
+      await settle();
+      readListingJobs.mockClear();
+      await store.refresh();
+      expect(readListingJobs).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('merkt sich das Leeren nur für die aktuelle Person und den aktuellen Workspace', () => {
     const store = TestBed.inject(VintedActionOverviewHeaderStore);
     const workspaceA = workspace();

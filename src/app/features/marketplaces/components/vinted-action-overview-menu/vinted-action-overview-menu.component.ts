@@ -2,6 +2,7 @@ import { DatePipe, NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
   effect,
@@ -92,6 +93,16 @@ export class VintedActionOverviewMenuComponent {
   /** Signierte erste Entwurfsfotos je Speicherpfad. */
   readonly coverUrls = signal<ReadonlyMap<string, string>>(new Map());
 
+  readonly visible = computed(
+    () =>
+      this.store.enabled() ||
+      this.count() > 0 ||
+      this.kleinanzeigen.entries().length > 0 ||
+      this.listingOperations.entries().length > 0 ||
+      this.accountActions.entries().length > 0 ||
+      !!this.accountActions.error(),
+  );
+
   readonly items = computed(() =>
     actionDrawerItems({
       accountActions: this.accountActions.entries(),
@@ -107,17 +118,11 @@ export class VintedActionOverviewMenuComponent {
     this.past().filter((item) => !requiresActionReview(item)),
   );
   readonly tabs = computed<readonly SegmentedTab[]>(() => [
-    { value: 'running', label: 'Laufend', count: this.runningQueue().length },
+    { value: 'running', label: 'Laufend', count: this.count() },
     { value: 'past', label: 'Vergangen', count: this.past().length },
   ]);
 
-  readonly count = computed(
-    () =>
-      this.store.count() +
-      this.accountActions.count() +
-      this.kleinanzeigen.runningCount() +
-      this.listingOperations.runningCount(),
-  );
+  readonly count = computed(() => this.runningQueue().length);
   readonly hasRunning = computed(
     () =>
       this.store.hasRunning() ||
@@ -144,6 +149,11 @@ export class VintedActionOverviewMenuComponent {
   readonly clearIcon = LucideTrash2;
 
   constructor() {
+    effect(() => {
+      const active = this.opened() || this.count() > 0;
+      this.store.menuState.set(!this.visible() ? 'hidden' : active ? 'active' : 'idle');
+    });
+    inject(DestroyRef).onDestroy(() => this.store.menuState.set('hidden'));
     effect(() => {
       this.store.context();
       untracked(() => this.close(false));
