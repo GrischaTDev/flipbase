@@ -148,6 +148,7 @@
                 <div class="min-w-0">
                   @if (isExpandable(entry)) {
                     <button
+                      data-shared-ui-exception="disclosure"
                       data-timeline-event-content
                       type="button"
                       (click)="toggleDetails(entry.id)"

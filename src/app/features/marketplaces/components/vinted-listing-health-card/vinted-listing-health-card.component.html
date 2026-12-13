@@ -1,5 +1,6 @@
 <app-card padding="none">
   <button
+    data-shared-ui-exception="disclosure"
     type="button"
     data-health-toggle
     class="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-fb-subtle/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fb-focus"
@@ -80,6 +81,7 @@
           <li [attr.data-health-severity]="item.severity">
             @if (item.severity !== 'done' && item.field) {
               <button
+                data-shared-ui-exception="list-row"
                 type="button"
                 class="group flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-fb-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
                 (click)="selectField(item)"

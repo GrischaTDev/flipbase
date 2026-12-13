@@ -33,6 +33,7 @@
       [class.border-fb-border]="!isActive() && issue() === null"
     >
       <button
+        data-shared-ui-exception="card-action"
         type="button"
         (click)="selected.emit(platform().id)"
         [disabled]="disabled()"
@@ -105,6 +106,7 @@
       }
 
       <button
+        data-shared-ui-exception="inline-link"
         type="button"
         (click)="enlargeRequested.emit(platform().id)"
         [disabled]="disabled()"

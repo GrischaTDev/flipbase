@@ -33,6 +33,26 @@ const legacyNativeFormControlPaths = new Set();
 
 const legacyCustomModalPaths = new Set();
 
+/**
+ * Freigegebene Arten eigener Knöpfe. Alles andere läuft über `app-button`
+ * oder `app-segmented-choice`; jede Ausnahme nennt ihre Art am Element.
+ */
+const approvedButtonExceptions = new Set([
+  'backdrop', // Klickfläche hinter einer Schublade, schließt sie
+  'card-action', // ganze Karte oder Kachel ist die Aktion
+  'disclosure', // Kopfzeile, die einen Bereich auf- und zuklappt
+  'dropzone', // Ablagefläche für Dateien
+  'filter-chip', // Mehrfachauswahl- oder Statuschip
+  'info-trigger', // öffnet erklärende Details in der Preiskarte
+  'inline-link', // Aktion im Fließtext
+  'list-row', // ganze Listenzeile mit eigenem Inhalt
+  'media-control', // Steuerung auf Bild- oder Browserflächen
+  'media-thumbnail', // anklickbares Vorschaubild
+  'menu-item', // Eintrag in Kopfzeilenmenüs
+  'navigation', // Navigationseintrag in Leiste, Kopfzeile oder unterer Leiste
+  'paper-view', // Werkzeugleiste über einer Druckseite
+]);
+
 const approvedTableExceptions = new Map([
   // Tageswerte als Textalternative zum Diagramm.
   [
@@ -139,6 +159,20 @@ export function findAdminSharedUiViolations(path, source) {
       /\[&[^\]]*\]:|(?:^|\s)!(?:h-|min-h-|rounded-|bg-|text-|border-|p[xytrbl]?-)/u.test(classes)
     ) {
       violations.push({ rule: 'shared-control-override', line: node.sourceSpan.start.line + 1 });
+    }
+  }
+
+  for (const { node } of elements) {
+    // Die Einkaufsmaske verbietet eigene Knöpfe bereits ganz (native-workspace-control).
+    if (node.name !== 'button' || purchaseWorkspacePath.test(normalizedPath)) continue;
+    const exception = attributeValue(node, 'data-shared-ui-exception');
+    if (exception === null) {
+      violations.push({ rule: 'unmarked-native-button', line: node.sourceSpan.start.line + 1 });
+    } else if (!approvedButtonExceptions.has(exception)) {
+      violations.push({
+        rule: 'unapproved-button-exception',
+        line: node.sourceSpan.start.line + 1,
+      });
     }
   }
 
@@ -309,6 +343,11 @@ export async function checkAdminSharedUi(root = process.cwd()) {
   const files = (await collectHtmlFiles(featuresRoot)).filter(
     (path) => !relative(featuresRoot, path).replaceAll('\\', '/').startsWith('store/'),
   );
+  const layoutFiles = await collectHtmlFiles(resolve(root, 'src/app/layout')).catch((error) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  files.push(...layoutFiles.filter((file) => file.endsWith('.html')));
   const sharedRoot = resolve(root, 'src/app/shared/components');
   const sharedFiles = await collectHtmlFiles(sharedRoot).catch((error) => {
     if (error.code === 'ENOENT') return [];

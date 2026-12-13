@@ -37,6 +37,7 @@
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
     <!-- Ready to Pack -->
     <button
+      data-shared-ui-exception="card-action"
       type="button"
       (click)="selectedStatusTab.set('ready_to_pack')"
       [attr.aria-pressed]="selectedStatusTab() === 'ready_to_pack'"
@@ -62,6 +63,7 @@
 
     <!-- In Transit / Shipped -->
     <button
+      data-shared-ui-exception="card-action"
       type="button"
       (click)="selectedStatusTab.set('shipped')"
       [attr.aria-pressed]="selectedStatusTab() === 'shipped'"
@@ -87,6 +89,7 @@
 
     <!-- Delivered -->
     <button
+      data-shared-ui-exception="card-action"
       type="button"
       (click)="selectedStatusTab.set('delivered')"
       [attr.aria-pressed]="selectedStatusTab() === 'delivered'"

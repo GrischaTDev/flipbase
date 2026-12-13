@@ -196,6 +196,7 @@
         >
           @for (item of photoList(); track item.key; let idx = $index) {
             <button
+              data-shared-ui-exception="media-thumbnail"
               type="button"
               [attr.aria-label]="'Foto ' + (idx + 1) + ' auswählen'"
               [attr.aria-pressed]="idx === safeIndex()"

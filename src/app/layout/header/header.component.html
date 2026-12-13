@@ -149,6 +149,7 @@
                 </a>
               } @else {
                 <button
+                  data-shared-ui-exception="menu-item"
                   type="button"
                   (click)="oeffneBenachrichtigung(notif)"
                   class="group block w-full text-left px-4 py-3.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
@@ -307,6 +308,7 @@
     <!-- User Profile Dropdown -->
     <div class="relative" #userContainer>
       <button
+        data-shared-ui-exception="navigation"
         type="button"
         (click)="toggleUserDropdown()"
         [attr.aria-expanded]="isUserDropdownOpen()"
@@ -462,6 +464,7 @@
           </a>
 
           <button
+            data-shared-ui-exception="menu-item"
             type="button"
             (click)="onSignOut()"
             class="w-full text-left px-3 py-2 text-body text-fb-critical hover:bg-fb-critical-surface flex items-center gap-2 cursor-pointer"

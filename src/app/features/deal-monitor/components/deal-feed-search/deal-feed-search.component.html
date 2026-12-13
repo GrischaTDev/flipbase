@@ -121,6 +121,7 @@
             @for (size of sizeChoices(); track size.value) {
               @let selected = liveSizes().includes(size.value);
               <button
+                data-shared-ui-exception="filter-chip"
                 type="button"
                 [attr.aria-pressed]="selected"
                 (click)="toggleLiveSize(size.value)"

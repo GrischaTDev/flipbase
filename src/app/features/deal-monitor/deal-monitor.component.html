@@ -50,6 +50,7 @@
         @for (item of feeds(); track item.id) {
           @let isSelected = isShown(item);
           <button
+            data-shared-ui-exception="filter-chip"
             type="button"
             role="tab"
             [attr.aria-selected]="isSelected"

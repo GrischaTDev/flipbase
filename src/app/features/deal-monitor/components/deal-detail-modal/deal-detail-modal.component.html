@@ -20,6 +20,7 @@
           />
           @if (validImages().length > 1) {
             <button
+              data-shared-ui-exception="media-control"
               type="button"
               (click)="prevImage()"
               class="absolute left-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-fb-scrim/60 text-white shadow-md backdrop-blur-xs transition hover:bg-fb-scrim/80 focus-visible:outline-2 focus-visible:outline-white"
@@ -28,6 +29,7 @@
               <svg [lucideIcon]="icons.prev" class="h-5 w-5" aria-hidden="true"></svg>
             </button>
             <button
+              data-shared-ui-exception="media-control"
               type="button"
               (click)="nextImage()"
               class="absolute right-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-fb-scrim/60 text-white shadow-md backdrop-blur-xs transition hover:bg-fb-scrim/80 focus-visible:outline-2 focus-visible:outline-white"
@@ -53,6 +55,7 @@
         <div class="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Bilderübersicht">
           @for (img of validImages(); track img; let i = $index) {
             <button
+              data-shared-ui-exception="media-thumbnail"
               type="button"
               (click)="selectImage(i)"
               [class]="

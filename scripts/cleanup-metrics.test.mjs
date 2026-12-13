@@ -21,6 +21,11 @@ test('counts UI debt in feature templates but not in shared components or tests'
        <div style="color: #fcc601"></div>`,
     ),
     file('src/app/shared/components/button/button.component.html', '<button></button>'),
+    file('src/app/features/store/store.component.html', '<button></button>'),
+    file(
+      'src/app/layout/header/header.component.html',
+      '<button data-shared-ui-exception="menu-item"></button>',
+    ),
     file('src/app/features/sales/sales.component.spec.ts', "it('a', () => 'bg-gray-100');"),
     file(
       'src/app/features/catalog/catalog.component.html',

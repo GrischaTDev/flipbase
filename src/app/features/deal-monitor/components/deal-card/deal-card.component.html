@@ -3,6 +3,7 @@
     <div class="relative aspect-[3/4] overflow-hidden bg-fb-surface-hover">
       <!-- Die Bildvorschau ist eine eigene Aktion; die Bildbuttons liegen daneben. -->
       <button
+        data-shared-ui-exception="card-action"
         type="button"
         class="absolute inset-0 block h-full w-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
         [attr.aria-label]="item().title + ' in Großansicht öffnen'"

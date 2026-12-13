@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 3: Spezialflächen
+
+Die 53 verbliebenen eigenen Knöpfe außerhalb von `shared/` und Shop sind
+Spezialflächen, die `app-button` nicht sinnvoll abbildet: Bildsteuerung und
+Vorschaubilder, ganze Karten, Ablageflächen, Menü- und Navigationseinträge,
+Auf-/Zuklappzeilen, Mehrfachauswahl-Chips, Textlinks, Druckleiste und die
+Preiskarten-Details. Jeder trägt jetzt `data-shared-ui-exception` mit seiner
+Art. `check-admin-shared-ui` prüft nun auch `layout/` und meldet jeden
+eigenen Knopf ohne oder mit unbekannter Art; die Kennzahl zählt nur noch
+ungeregelte Knöpfe (74 → 0). Der Shop behält sein eigenes Design und bleibt
+ausgenommen. Die Gestaltungsrichtlinie nennt den neuen Umschalter und die
+Ausnahmeregel.
+
+Geprüft: Skripttests der Prüfung und Kennzahlen, Shared-UI-Prüfung,
+Vorabcheck. Keine sichtbare Änderung, daher keine Bildvergleiche.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 2: Umschalter
 
 Neuer gemeinsamer Baustein `app-segmented-choice` für Knopfreihen, in denen

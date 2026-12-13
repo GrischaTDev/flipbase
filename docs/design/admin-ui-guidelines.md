@@ -22,6 +22,8 @@ Im Produkteditor bleiben Eigenschaften auf Desktop in der rechten Spalte. Grundd
 ## Gemeinsame Bausteine sind verbindlich
 
 - Aktionen: `app-button`; Navigation als Link über dessen `link`/`href`, wenn sie wie ein Button dargestellt wird.
+- Einfachauswahl in einer Knopfreihe (Sprache, Filter, Erstattungsart): `app-segmented-choice`; Ansichten mit eigener Inhaltsfläche: `app-segmented-tabs`.
+- Eigene `<button>` außerhalb von `shared/` und Shop nur als freigegebene Spezialfläche mit `data-shared-ui-exception` (Arten in `scripts/check-admin-shared-ui.mjs`, z. B. `media-control`, `card-action`, `menu-item`).
 - Text und längere Beschreibung: `app-text-field`; Zahl/Betrag: `app-number-input`; Suche: `app-custom-search-input`.
 - Einfache Auswahl: `app-custom-select`; Kategoriebaum: `app-category-picker`; Marke: `app-brand-picker`; Vorschläge/Mehrfachwerte: `app-attribute-picker`.
 - Beschriftung, Pflichtangabe, Hinweis und Fehler: `app-form-field`. Die Feldkomponenten verwenden ihn intern. Bei extern zusammengesetzten Feldern denselben Rahmen nutzen, ohne ein zweites Label zu erzeugen.

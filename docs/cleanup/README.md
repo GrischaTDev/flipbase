@@ -56,7 +56,7 @@ Kontonummer; ob sie umbenannt wird, entscheidet sich am Ende.
 geänderten Dateien mit der PR-Basis (lokal: gemeinsamer Vorfahre mit
 `origin/master`) und scheitert, wenn der Stand neue Altlasten hinzufügt:
 
-- eigene `<button>` außerhalb von `shared`
+- eigene `<button>` außerhalb von `shared` und Shop ohne freigegebene Ausnahme
 - Vorlagen mit `<table>` ohne `app-data-table` und ohne freigegebene Ausnahme
   (`data-shared-ui-exception`, geprüft von `check-admin-shared-ui`)
 - Tailwind-Standardfarben, feste Hex-Farben, feste Schriftgrößen, freie Tailwind-Werte

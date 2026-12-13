@@ -20,6 +20,7 @@
           (editor()?.original()?.canUploadPhoto ?? data?.profileDetails?.canUploadPhoto) !== false
         ) {
           <button
+            data-shared-ui-exception="media-control"
             type="button"
             class="absolute inset-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
             aria-label="Profilbild ändern"

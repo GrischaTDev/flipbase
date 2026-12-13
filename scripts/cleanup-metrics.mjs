@@ -30,7 +30,7 @@ const hexColorPattern = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![0-9a-fA-F-])/gu;
 const arbitraryValuePattern = /\b[a-z][a-z0-9-]*-\[[^\]\s]+\]/gu;
 const arbitraryFontSizePattern = /\btext-\[\d+(?:\.\d+)?(?:px|rem)\]/gu;
 const importantPattern = /!important/gu;
-const rawButtonPattern = /<button\b/gu;
+const rawButtonPattern = /<button\b(?![^>]*\bdata-shared-ui-exception=)/gu;
 // Tabellen mit freigegebener Ausnahme (Druck, Diagrammtext, Positionseditor) zählen nicht.
 const unmarkedTablePattern = /<table\b(?![^>]*\bdata-shared-ui-exception=)[^>]*>/u;
 const dataTablePattern = /<app-data-table\b/u;
@@ -56,7 +56,7 @@ export const FILE_DEBT_METRICS = [
 export const DEBT_METRICS = [...FILE_DEBT_METRICS, 'unusedSharedComponents'];
 
 export const METRIC_LABELS = {
-  rawButtons: 'Eigene <button> außerhalb von shared',
+  rawButtons: 'Eigene <button> außerhalb von shared und Shop ohne freigegebene Ausnahme',
   tablesWithoutDataTable: 'Vorlagen mit <table> ohne app-data-table und ohne freigegebene Ausnahme',
   tailwindPaletteColors: 'Tailwind-Standardfarben statt Theme',
   hexColorsInComponents: 'Feste Hex-Farben in Komponenten',
@@ -167,7 +167,11 @@ export function fileDebt(path, source) {
     debt.importantRules = count(source, importantPattern);
   if (!path.startsWith('src/app/') || isSpec(path)) return debt;
   const template = path.endsWith('.html');
-  if (template && !path.startsWith('src/app/shared/components/'))
+  if (
+    template &&
+    !path.startsWith('src/app/shared/components/') &&
+    !path.startsWith('src/app/features/store/')
+  )
     debt.rawButtons = count(source, rawButtonPattern);
   if (
     template &&

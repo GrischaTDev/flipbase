@@ -118,6 +118,16 @@ test('rejects a table exception outside the exact allowlist', () => {
   ]);
 });
 
+test('requires native buttons to name an approved exception kind', () => {
+  const source = `<button type="button">A</button>
+<button type="button" data-shared-ui-exception="media-control">B</button>
+<button type="button" data-shared-ui-exception="fancy">C</button>`;
+  assert.deepEqual(findAdminSharedUiViolations('src/app/layout/example/example.html', source), [
+    { rule: 'unmarked-native-button', line: 1 },
+    { rule: 'unapproved-button-exception', line: 3 },
+  ]);
+});
+
 test('requires a managed table to use the table-content slot', () => {
   const source = '<app-data-table><div><table></table></div></app-data-table>';
   assert.deepEqual(findAdminSharedUiViolations('src/app/features/example/example.html', source), [
@@ -274,7 +284,7 @@ test('rejects legacy styled native actions', () => {
   assert.deepEqual(
     findAdminSharedUiViolations(
       'src/app/features/example/example.html',
-      '<button class="linear-btn-primary">Speichern</button>',
+      '<button data-shared-ui-exception="list-row" class="linear-btn-primary">Speichern</button>',
     ),
     [{ rule: 'native-styled-action', line: 1 }],
   );

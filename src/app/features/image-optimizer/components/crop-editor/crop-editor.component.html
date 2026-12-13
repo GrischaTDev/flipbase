@@ -49,6 +49,7 @@
       class="flex flex-wrap items-center gap-1.5 rounded-xl bg-[var(--fb-image-editor-toolbar)] px-2 py-1.5 shadow-lg"
     >
       <button
+        data-shared-ui-exception="media-control"
         type="button"
         (click)="rotateRequested.emit()"
         [disabled]="disabled()"
@@ -62,6 +63,7 @@
       <div class="mx-0.5 h-5 w-px bg-media-light/15" aria-hidden="true"></div>
 
       <button
+        data-shared-ui-exception="media-control"
         type="button"
         (click)="zoomOut()"
         [disabled]="disabled()"
@@ -75,6 +77,7 @@
         {{ ((transform().scale ?? 1) * 100).toFixed(0) }} %
       </span>
       <button
+        data-shared-ui-exception="media-control"
         type="button"
         (click)="zoomIn()"
         [disabled]="disabled()"
@@ -88,6 +91,7 @@
       <div class="mx-0.5 h-5 w-px bg-media-light/15" aria-hidden="true"></div>
 
       <button
+        data-shared-ui-exception="media-control"
         type="button"
         (click)="center()"
         [disabled]="disabled()"
@@ -98,6 +102,7 @@
         <svg [lucideIcon]="centerIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
       </button>
       <button
+        data-shared-ui-exception="media-control"
         type="button"
         (click)="reset()"
         [disabled]="disabled()"
@@ -114,6 +119,7 @@
         "Farbe" zuerst hierher springen statt ins gerade geoeffnete Panel.
       -->
       <button
+        data-shared-ui-exception="media-control"
         type="button"
         (click)="metadataRequested.emit()"
         class="relative ml-auto inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-caption font-semibold text-media-light/75 hover:bg-media-light/10 hover:text-media-light"
@@ -129,6 +135,7 @@
         }
       </button>
       <button
+        data-shared-ui-exception="media-control"
         #colorToggleButton
         type="button"
         (click)="togglePanel()"

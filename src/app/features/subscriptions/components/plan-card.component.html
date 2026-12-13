@@ -9,6 +9,7 @@
     <p class="audience">{{ p.audience }}</p>
     <div class="quota">
       <button
+        data-shared-ui-exception="info-trigger"
         type="button"
         class="cloud"
         aria-controls="feature-details"
@@ -41,6 +42,7 @@
     <div class="markets">
       @for (key of markets; track key) {
         <button
+          data-shared-ui-exception="info-trigger"
           type="button"
           [class]="key"
           [attr.aria-label]="p.name + ' · ' + features[key].name + ' · Details'"
@@ -60,6 +62,7 @@
         @let f = features[key]; @let available = included(p, key);
         <li>
           <button
+            data-shared-ui-exception="info-trigger"
             type="button"
             class="feature"
             [class.missing]="!available"
