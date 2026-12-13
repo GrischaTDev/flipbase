@@ -296,6 +296,8 @@ export const representativeBrowserFamilies = [
   ),
   ...[
     '/catalog',
+    '/inventory',
+    '/master-data/sources',
     '/purchases',
     '/sales',
     '/expenses',

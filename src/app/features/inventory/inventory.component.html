@@ -60,53 +60,25 @@
     (sortChanged)="onSortChanged($event)"
     (viewResetRequested)="resetView()"
   >
-    <div
+    <app-custom-select
       table-view
-      class="flex items-center gap-1 overflow-x-auto"
-      role="group"
-      aria-label="Bestandsansicht"
-    >
-      @for (view of stockViews; track view.value) {
-        <app-button
-          size="slim"
-          [variant]="stockView() === view.value ? 'secondary' : 'ghost'"
-          [ariaPressed]="stockView() === view.value"
-          (clicked)="setStockView(view.value)"
-        >
-          {{ view.label }}
-        </app-button>
-      }
-    </div>
-
-    <div table-filters class="flex items-center gap-1" role="group" aria-label="Archivansicht">
-      <app-button
-        size="slim"
-        [variant]="archiveView() === 'active' ? 'secondary' : 'ghost'"
-        [ariaPressed]="archiveView() === 'active'"
-        (clicked)="archiveView.set('active')"
-      >
-        Aktiv
-      </app-button>
-      <app-button
-        size="slim"
-        [variant]="archiveView() === 'archive' ? 'secondary' : 'ghost'"
-        [ariaPressed]="archiveView() === 'archive'"
-        (clicked)="archiveView.set('archive')"
-      >
-        Archiv
-      </app-button>
-      <app-button
-        size="slim"
-        [variant]="archiveView() === 'all' ? 'secondary' : 'ghost'"
-        [ariaPressed]="archiveView() === 'all'"
-        (clicked)="archiveView.set('all')"
-      >
-        Alle
-      </app-button>
-    </div>
-
-    <app-button
+      variant="toolbar"
+      widthClass="w-auto"
+      ariaLabel="Bestandsansicht"
+      [options]="stockViews"
+      [value]="stockView()"
+      (valueChange)="setStockView($event ?? 'stock')"
+    />
+    <app-custom-select
       table-filters
+      variant="toolbar"
+      ariaLabel="Archivansicht"
+      [options]="archiveViews"
+      [value]="archiveView()"
+      (valueChange)="archiveView.set($event ?? 'active')"
+    />
+    <app-button
+      table-actions
       variant="secondary"
       size="slim"
       [ariaExpanded]="filtersExpanded()"

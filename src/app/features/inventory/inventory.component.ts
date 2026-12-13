@@ -94,6 +94,11 @@ export class InventoryComponent {
     { value: 'sold', label: 'Verkauft' },
     { value: 'all', label: 'Alle Bestandspositionen' },
   ] as const;
+  readonly archiveViews = [
+    { value: 'active', label: 'Aktiv' },
+    { value: 'archive', label: 'Archiv' },
+    { value: 'all', label: 'Alle' },
+  ] as const;
   get stockView() {
     return this.viewState.current().stockView;
   }

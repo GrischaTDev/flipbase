@@ -128,7 +128,11 @@ describe('DataTableComponent', () => {
     fixture.componentRef.setInput('currentSort', { field: 'title', direction: 'asc' });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('[data-data-table-settings]')).toBeTruthy();
+    const toolbar = fixture.nativeElement.querySelector('[data-data-table-toolbar]') as HTMLElement;
+    expect(toolbar.lastElementChild?.hasAttribute('data-data-table-filters')).toBe(true);
+    expect(
+      toolbar.lastElementChild?.lastElementChild?.hasAttribute('data-data-table-settings'),
+    ).toBe(true);
   });
 
   it('emits changed search values from the shared toolbar search', () => {

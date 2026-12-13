@@ -40,18 +40,16 @@
       (valueChange)="categoryFilter.set($event ?? '')"
     />
     <app-custom-select
-      table-view
+      table-filters
       variant="toolbar"
-      widthClass="w-auto"
       ariaLabel="Zielgruppe"
       [options]="audienceFilters"
       [value]="audienceFilter()"
       (valueChange)="audienceFilter.set($event ?? '')"
     />
     <app-custom-select
-      table-view
+      table-filters
       variant="toolbar"
-      widthClass="w-auto"
       ariaLabel="Marke"
       [options]="readerBrands()"
       [value]="brandFilter()"

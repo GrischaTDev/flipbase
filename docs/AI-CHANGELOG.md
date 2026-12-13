@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Tabellenköpfe in Flipbase vereinheitlicht
+
+Die Bedienleiste folgt in der gesamten Anwendung den Einkäufen. Auf die Hauptauswahl und die Suche folgen zusätzliche Filter, Aktionen und bei konfigurierbaren Tabellen das Spaltenmenü. Die rechte Gruppe bricht auf schmalen Flächen gemeinsam um. Der Bankabgleich behält die Anzahlen je Status. Ausgaben zeigen den Status links und den Zeitraum mit Monatswechsel neben der Kategorie.
+
+Alle 35 Einsatzstellen der gemeinsamen Tabelle wurden durchgesehen. Bestehende Browserprüfungen kontrollieren auch die Reihenfolge, die Position des Spaltenmenüs und Überläufe zwischen 320 und 1440 Pixeln. Weitere Fälle prüfen unter anderem die Filter der Kundenverwaltung, die Bankansicht, die Spaltenauswahl und das Zurücksetzen der Ansicht.
+
 ## 2026-12-13 - Juna - Administration gruppiert und Kundentabellen vereinheitlicht
 
 Die Administration gliedert sich in Kunden und Vertrieb, Anwendung sowie Server und System. Die Kundenliste nutzt bis zur Auswahl die ganze Breite. Details öffnen rechts oder auf kleineren Geräten als Dialog. Die Hauptfilter der betroffenen Tabellen stehen wie bei den Einkäufen links vor der Suche. Geprüft wurden unter anderem Wiederholen nach Ladefehlern, Bedienung per Maus und Touch sowie die Vergabe von KI-Credits über die Weiterleitung mit einem lokalen Testkonto.

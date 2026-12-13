@@ -181,6 +181,11 @@ export class VintedFavoriteMessagesComponent {
   readonly placeholders = favoriteMessagePlaceholders;
   readonly placeholderLabel = placeholderLabel;
   readonly activeTab = signal<'settings' | 'history'>('settings');
+  readonly historyOptions = [
+    { value: 'all', label: 'Alle' },
+    { value: 'sent', label: 'Gesendet' },
+    { value: 'failed', label: 'Fehler' },
+  ] as const;
   readonly historyFilter = signal<FavoriteHistoryFilter>('all');
   readonly historyPage = signal(1);
   readonly historyPageSize = 10;

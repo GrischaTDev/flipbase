@@ -179,18 +179,18 @@
         emptyTitle="Keine Inserate gefunden"
         emptyText="Prüfe deine Auswahl oder aktualisiere die Kontodaten auf der Marktplatzseite."
       >
-        <div table-view class="contents">
+        <ng-container table-view>
           @if (section().account.supportsStatus) {
             <app-custom-select
-              variant="filter"
-              widthClass="w-48"
+              variant="toolbar"
+              widthClass="w-auto"
               [options]="stateOptions()"
               [value]="section().query.state"
               [ariaLabel]="'Inseratstatus für ' + section().account.displayName"
               (valueChange)="changeState($event)"
             />
           }
-        </div>
+        </ng-container>
         <div
           table-filter-panel
           class="flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3"

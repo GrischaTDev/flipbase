@@ -66,18 +66,17 @@
           [(value)]="filter"
           (valueChange)="reset()"
         />
-        <div table-view class="contents">
+        <ng-container table-filters>
           @if (group() === 0) {
             <app-custom-select
               variant="toolbar"
-              widthClass="w-auto"
               ariaLabel="Tarif"
               [options]="tiers"
               [(value)]="tier"
               (valueChange)="reset()"
             />
           }
-        </div>
+        </ng-container>
         <div table-content class="overflow-x-auto">
           <table class="linear-table w-full">
             <caption class="sr-only">

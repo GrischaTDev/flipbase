@@ -5,7 +5,7 @@
   emptyTitle="Noch keine Bestenliste"
   [emptyText]="emptyText()"
 >
-  <div table-filters class="flex flex-wrap items-center gap-1" role="group" aria-label="Sortierung">
+  <div table-view class="flex flex-wrap items-center gap-1" role="group" aria-label="Sortierung">
     <span class="px-2 text-xs text-fb-text-secondary">Sortieren nach</span>
     @for (option of sortOptions; track option.value) {
       <app-button

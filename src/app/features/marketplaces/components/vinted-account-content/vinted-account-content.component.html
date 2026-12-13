@@ -27,7 +27,7 @@
       }
       @if (page(); as entries) {
         @if (entries.items.length) {
-          <app-data-table [hasRows]="true" [searchEnabled]="false" ariaLabel="Vinted-Aktivitäten"
+          <app-data-table [hasRows]="true" [toolbarVisible]="false" ariaLabel="Vinted-Aktivitäten"
             ><div table-content class="overflow-x-auto">
               <table class="w-full text-left text-[13px]">
                 <thead class="bg-fb-well text-fb-text-secondary">

@@ -182,6 +182,19 @@ export class AccountingComponent {
 
   // Bank Reconciliation State
   readonly bankTxFilter = signal<BankTxFilter>('all');
+  readonly bankStatusOptions = computed(() => {
+    const summary = this.bankService.summary();
+    return [
+      { value: 'all', label: 'Alle (' + summary.totalCount + ')' },
+      {
+        value: 'matched',
+        label: 'Bereit zum Buchen (' + summary.matchedCount + ')',
+        icon: this.checkIcon,
+      },
+      { value: 'pending', label: 'Offen / Ungeklärt (' + summary.openCount + ')' },
+      { value: 'booked', label: 'Bereits gebucht (' + summary.bookedCount + ')' },
+    ] as const;
+  });
   readonly bankSearchQuery = signal<string>('');
   readonly isDraggingFile = signal<boolean>(false);
   readonly manualAssignTx = signal<BankTransaction | null>(null);

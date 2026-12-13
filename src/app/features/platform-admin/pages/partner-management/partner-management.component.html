@@ -34,7 +34,6 @@
     [errorMessage]="service.error() || null"
     [searchValue]="query()"
     (searchValueChange)="query.set($event); page.set(1)"
-    searchPlaceholder="Suchen …"
     [hasRows]="count() > 0"
     [totalItems]="count()"
     [(page)]="page"
@@ -46,7 +45,7 @@
       (clicked)="service.reload()"
       >Erneut laden</app-button
     >
-    <div table-view class="contents">
+    <ng-container table-view>
       @if (tab() !== 0) {
         <app-custom-select
           variant="toolbar"
@@ -57,18 +56,19 @@
           (valueChange)="page.set(1)"
         />
       }
+    </ng-container>
+    <ng-container table-filters>
       @if (tab() === 2) {
         <app-custom-select
           variant="toolbar"
-          widthClass="w-auto"
           ariaLabel="Kaufmonat"
           [options]="months()"
           [(value)]="month"
           (valueChange)="page.set(1)"
         />
       }
-    </div>
-    <div table-filters class="flex flex-wrap gap-1">
+    </ng-container>
+    <div table-actions class="flex flex-wrap gap-1">
       @if (tab() === 2) {
         <app-button size="slim" [disabled]="!count()" (clicked)="exportCSV()"
           >CSV exportieren</app-button
