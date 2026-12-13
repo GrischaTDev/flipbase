@@ -12,6 +12,12 @@ Die Administration gliedert sich in Kunden und Vertrieb, Anwendung sowie Server 
 
 Die bereits in PR #880 veröffentlichte Korrektur der Weiterleitung samt zusätzlicher Tests für zu große Anfragen und Antworten bleibt unverändert. Die öffentliche Browser-Voranfrage für die Partnerverwaltung liefert wieder HTTP 200.
 
+## 2026-12-13 - Juna - KI-Inserate aus PR #881 auf dem Funktionsserver aktiviert
+
+Nach dem Web-Release liefen der gemeinsame Standardprompt und der Titelaufbau noch mit den Prüfsummen vor PR #881. Es gab keine abweichenden Inseratprompts in der Administration. Beide Dateien wurden gesichert, aus dem freigegebenen Merge übernommen und nach Neustart im laufenden Funktionscontainer geprüft.
+
+Die öffentlichen Endpunkte für Text und Foto sowie beide Standardtexte in der angemeldeten Administration wurden geprüft. Ein echter Textvorschlag mit nachgestellten EA7-Daten kostete einen Credit. Er enthielt „Gr. M“, Versand und Zahlung und ließ die technischen Codes weg. Der Vorschlag wurde verworfen. Für den dabei beobachteten Klammerzusatz „Blau (Slate Blue)“ verschiebt die Folgeänderung den englischen Farbton im Titel hinter das Material.
+
 ## 2026-12-13 - Juna - Weiterleitung für die Partnerverwaltung
 
 Die Browser-Voranfrage an `cloud-billing/partners` scheiterte live und im lokalen Test mit HTTP 404. Die Korrektur aus der parallelen Arbeit zur Kundenverwaltung ist hier auf die Weiterleitung und ihre Tests begrenzt. Nur erfolgreiche Berichtsabfragen mit Anmeldedaten erhalten das höhere Antwortlimit. Die Prüfung der Betreiberrolle bleibt in der Zahlungsfunktion. Die Tests prüfen auch zu große Schreibanfragen und Antworten sowie die Weiterleitung eines Berichts mit 400 Testkunden.

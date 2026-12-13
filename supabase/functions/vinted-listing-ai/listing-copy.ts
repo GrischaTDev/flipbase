@@ -114,7 +114,11 @@ function assembleTitle(sequence: readonly string[]): string {
 
 function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
   const brand = facts.brand || copy.brand;
-  const color = facts.color || copy.color;
+  const fullColor = (facts.color || copy.color).trim();
+  // Die Details behalten die vollständige Farbe. Im Titel folgt ein Farbzusatz
+  // wie „Slate Blue“ erst nach dem Material bei den weiteren Suchbegriffen.
+  const shade = /^([^()]+?)\s*\(([\p{L}][\p{L} -]*)\)$/u.exec(fullColor);
+  const color = shade?.[1] ?? fullColor;
   // Nur das Hauptmaterial in den Titel; Mischangaben bleiben im Detailblock.
   // „Wolle“ entfällt beim „Wollpullover“, sonst stünde es doppelt im Titel.
   const mainMaterial = (facts.material || copy.material).split(/[,/]/u)[0]?.trim() ?? '';
@@ -136,8 +140,8 @@ function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
       (tagKeys.has(key) || tagKeys.has(brandKey + key))
     );
   });
-  const keywords = [...copy.keywords, ...retained].filter(
-    (word) => !/(?:^|\s)(?:x*[ls]|m|gr\.?|größe)(?:\s|$)/iu.test(word),
+  const keywords = [shade?.[2] ?? '', ...copy.keywords, ...retained].filter(
+    (word) => word && !/(?:^|\s)(?:x*[ls]|m|gr\.?|größe)(?:\s|$)/iu.test(word),
   );
   const parts = [
     brand,
