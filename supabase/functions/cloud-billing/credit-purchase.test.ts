@@ -330,11 +330,15 @@ Deno.test('Stripe-Checkout berechnet genau ein serverseitig bestimmtes Credit-Pa
     );
     const actual = checkout as Stripe.Checkout.SessionCreateParams | null;
     assert(actual?.mode === 'payment', 'Der Kauf ist eine Einmalzahlung');
+    assert(actual.locale === 'de', 'Deutsche Stripe-Kasse für Einmalzahlungen');
     const notice = actual.custom_text?.submit;
     assert(
       notice &&
         notice.message.includes('Einmalzahlung 9,90 €') &&
-        notice.message.includes(app + '/widerrufen'),
+        notice.message.includes(app + '/widerrufen') &&
+        !notice.message.includes('/kuendigen') &&
+        notice.message.includes('[Datenschutz & Impressum]') &&
+        notice.message.match(/\]\(/g)?.length === 3,
       'Einmalpreis und Widerruf in Stripe',
     );
     assert(

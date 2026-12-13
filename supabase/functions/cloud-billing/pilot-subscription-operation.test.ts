@@ -95,6 +95,12 @@ function fixture() {
       sessions: {
         list: async () => ({ data: [] }),
         create: async (params: Stripe.Checkout.SessionCreateParams) => {
+          equal(params.locale, 'de');
+          equal(params.mode, 'subscription');
+          equal(
+            params.custom_text?.submit && params.custom_text.submit.message.includes('/kuendigen'),
+            true,
+          );
           session = params;
           return { id: 'new_session', url: 'https://checkout.stripe.test/session' };
         },
