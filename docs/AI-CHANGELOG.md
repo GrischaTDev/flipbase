@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Datenschutz für Community und Support
+
+Die Datenschutzerklärung erläutert, wer Chatnachrichten, Meldungen, öffentliche Beiträge und private Tickets sehen kann. Die Speicherfristen und ihre Auslöser wurden mit der ausgelieferten Datenbankmigration abgeglichen. Der Text unterscheidet den Ablauf der Sichtbarkeit von der anschließenden Bereinigung und nennt die Ausnahmen bei offenen Fällen, Sperren und Kontolöschung.
+
+Website und App verwenden denselben Text. Die Vertragsunterlagen und die technischen Löschregeln bleiben unverändert.
+
 ## 2026-12-13 - Juna - Unbestätigte Zahlungen nach 30 Minuten abbrechen
 
 Flipbase prüft offene Tarifwechsel und Cloud-Nachbuchungen jede Minute auf dem Server. Ab 30 Minuten nach Erstellung der Stripe-Rechnung wird ein weiterhin unbestätigter Auftrag auch bei geschlossenem Browser abgebrochen. Fortsetzen verlängert die Frist nicht. Laufende und bereits bestätigte Zahlungen bleiben geschützt. Offene Ansichten laden den Zahlungsstand bei Rückkehr und minütlich nach.
