@@ -625,7 +625,7 @@ test('a missing or invalid creation response and a foreign landing never confirm
         200,
         'other',
       ],
-      [{ saveStatus: 422 }, 'save_response', 'rejected', 422, 'other'],
+      [{ saveStatus: 422, noSaveNavigation: true }, 'save_response', 'rejected', 422, 'other'],
       [{ saveContentType: 'text/html' }, 'save_response', 'no_item_id', 200, 'other'],
       [{ saveRedirect: 'foreign_profile' }, 'save_navigation', 'item_id', 200, 'other'],
       [{ saveRedirect: 'other_item' }, 'saved_url', 'item_id', 200, 'item'],
@@ -633,6 +633,16 @@ test('a missing or invalid creation response and a foreign landing never confirm
       const page = await browser.newPage();
       const form = await createVintedListingFormFixture(page, { publishing: true, ...options });
       await page.goto('about:blank');
+      if (status === 422)
+        await page.addInitScript(() => {
+          document.addEventListener('click', (event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.matches('[data-testid="upload-form-save-button"]')
+            )
+              document.querySelector('#color')?.setAttribute('aria-invalid', 'true');
+          });
+        });
       const diagnostics: VintedListingSaveDiagnostic[] = [];
       let begins = 0;
       const result = await submitVintedListing(
@@ -671,13 +681,13 @@ test('a missing or invalid creation response and a foreign landing never confirm
         diagnostics,
         [
           {
-            step: code,
+            step: status === 422 ? 'invalid_color' : code,
             relist: false,
             clicked: true,
             response,
             status,
             destination,
-            invalidFields: 0,
+            invalidFields: status === 422 ? 1 : 0,
           },
         ],
         JSON.stringify(options),
@@ -1329,7 +1339,7 @@ test('preflight failures preserve a fixed step through isolated transport withou
         },
         [5],
       ),
-      (error: unknown) => error instanceof VintedListingReadError && error.step === 'values',
+      (error: unknown) => error instanceof VintedListingReadError && error.step === 'verify_size',
     );
     assert.equal(begins, 0);
     assert.equal(form.uploads(), 0);

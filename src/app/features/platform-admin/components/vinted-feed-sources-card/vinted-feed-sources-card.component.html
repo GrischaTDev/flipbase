@@ -1,7 +1,12 @@
 <app-card variant="section" title="Vinted-Quellen" data-vinted-feed-sources>
   <div class="space-y-5 text-sm text-fb-text-secondary">
     @if (loadError(); as message) {
-      <p role="alert" class="text-fb-critical">{{ message }}</p>
+      <p
+        role="alert"
+        class="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-fb-critical shadow-lg"
+      >
+        {{ message }}
+      </p>
     }
 
     @if (capacity(); as current) {
@@ -36,7 +41,13 @@
       loadingText="Vinted-Quellen werden geladen …"
       emptyTitle="Keine aktiven Quellen"
     >
-      <div table-content class="hidden overflow-x-auto md:block">
+      <div
+        table-content
+        role="region"
+        aria-label="Abrufquellen horizontal scrollen"
+        tabindex="0"
+        class="hidden overflow-x-auto md:block focus-visible:ring-2 focus-visible:ring-fb-primary"
+      >
         <table class="linear-table min-w-[720px]" data-vinted-feed-sources-table>
           <caption class="sr-only">
             Gemeinsame Abrufquellen der persönlichen Feeds
@@ -117,16 +128,21 @@
         [error]="fieldError('categoryPollIntervalSeconds')"
       />
       <app-button
-        class="self-end"
+        class="mt-[26px]"
         type="submit"
         variant="primary"
         [loading]="saving()"
-        [disabled]="saving() || settingsForm.pristine"
+        [disabled]="!canSave()"
       >
         Speichern
       </app-button>
       @if (saveError(); as message) {
-        <p role="alert" class="w-full text-fb-critical">{{ message }}</p>
+        <p
+          role="alert"
+          class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-fb-critical shadow-lg"
+        >
+          {{ message }}
+        </p>
       }
     </form>
 

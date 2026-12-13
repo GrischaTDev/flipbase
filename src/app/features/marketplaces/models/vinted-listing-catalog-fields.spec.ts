@@ -9,7 +9,10 @@ import {
   withVintedListingExtraValues,
   type VintedListingCatalogRows,
 } from './vinted-listing-catalog-fields';
-import { parseVintedListingCategoryFields } from './vinted-listing-category-fields';
+import {
+  parseVintedListingCategoryFields,
+  validateVintedListingSubmission,
+} from './vinted-listing-category-fields';
 import {
   transferVintedListingChoices,
   transferVintedListingExtraValues,
@@ -79,6 +82,27 @@ function rows(categoryId: number): VintedListingCatalogRows {
 }
 
 describe('Lokaler Vinted-Katalog in den Inseratmasken', () => {
+  it.each([true, false, null])(
+    'wertet die Farbpflicht der gewählten Kategorie aus (%s)',
+    (required) => {
+      const data = rows(5555);
+      const schema = vintedListingCatalogCategoryFields(5555, {
+        ...data,
+        fields: data.fields.map((field) =>
+          field.field_code === 'color' ? { ...field, required } : field,
+        ),
+      })!;
+      const editor = flipbaseVintedListingFields(5555, 'Tücher & Schals', undefined, schema);
+      const issues = validateVintedListingSubmission(
+        { ...emptyVintedListingContent(), categoryId: 5555 },
+        [],
+        editor,
+      );
+      expect(issues.filter((issue) => issue.field === 'color')).toEqual(
+        required ? [{ field: 'color', code: 'missing' }] : [],
+      );
+    },
+  );
   const categories = Object.entries(fixture.categories).map(([id, category]) => {
     const categoryId = Number(id);
     const data = rows(categoryId);

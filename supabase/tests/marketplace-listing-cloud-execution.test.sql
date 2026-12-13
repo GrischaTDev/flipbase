@@ -283,6 +283,10 @@ update public.marketplace_listing_jobs set state='queued',error_code=null where 
 update public.marketplace_listing_jobs set stage='values' where id=(select (job->>'id')::bigint from cloud_listing_context);
 update public.marketplace_listing_jobs set state='failed',error_code='provider_unavailable' where id=(select (job->>'id')::bigint from cloud_listing_context);
 select is((select detail->>'stage' from public.platform_error_events where source='marketplace_listing_jobs' and reference_id=(select job->>'id' from cloud_listing_context) order by id desc limit 1),'values','Das Fehlerprotokoll nennt den gescheiterten Schritt');
+select ok((select (detail->'fields') ?& array['title','description','price','brand','condition','size','color','material','package','photos']
+  and jsonb_typeof(detail#>'{fields,title}')='boolean' and jsonb_typeof(detail#>'{fields,description}')='boolean'
+  from public.platform_error_events where source='marketplace_listing_jobs' and reference_id=(select job->>'id' from cloud_listing_context)
+  order by id desc limit 1),'Feldbelegung enthält keine privaten Texte');
 select throws_ok($$update public.marketplace_listing_jobs set stage='Werte!'$$,'23514',null,'Die Spalte nimmt nur gültige Schrittnamen an');
 
 -- Eine neue Veröffentlichung verwendet denselben lesenden Abgleich wie der Relist.

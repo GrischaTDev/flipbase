@@ -95,7 +95,8 @@ const offerFailureLabels: Readonly<Record<string, string>> = {
 const messageFailureLabels: Readonly<Record<string, string>> = {
   discount_unavailable: 'Für den Artikel konnte kein gültiger Rabatt eingesetzt werden.',
   invalid_template: 'Der Text ist nach dem Einsetzen der Platzhalter zu lang.',
-  source_partial: 'Der Artikel oder das Gespräch wurde im Vinted-Konto nicht gefunden.',
+  source_partial:
+    'Die Prüfung des Kleiderschranks oder Postfachs war unvollständig. Es wurde keine Nachricht gesendet.',
   inactive_item: 'Der Artikel ist nicht mehr aktiv.',
   login_required: 'Melde Dich im verknüpften Browserprofil wieder bei Vinted an.',
   rate_limited: 'Vinted verlangt eine Wartezeit.',

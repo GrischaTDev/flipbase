@@ -24,6 +24,7 @@ import { fillVintedListingExtras } from './vinted-browser-listing-extras.ts';
 import {
   VintedListingReadError,
   vintedListingChoiceReadError,
+  listingFieldError,
   type VintedListingReadStep,
 } from './vinted-listing-read-error.ts';
 import {
@@ -300,7 +301,8 @@ export async function prepareVintedListingFields(
   );
   reportPreparationStep('values');
   content = resolveFlipbaseVintedListingContent(content, schema, { deferPackage: true });
-  if (preparationIssues(content, photos, schema).length > 0) throw invalid();
+  const [issue] = preparationIssues(content, photos, schema);
+  if (issue) throw listingFieldError(issue.field, issue.code);
   await check();
   await page.locator(vintedListingFormSelector + ' input[name="title"]').fill(content.title);
   await check();
@@ -327,20 +329,30 @@ export async function prepareVintedListingFields(
     { brand: content, sizeId: content.sizeId, onReadField: reportPreparationStep },
   );
   reportPreparationStep('changed');
+  const [changed] = preparationIssues(content, photos, final);
+  if (changed) throw listingFieldError(changed.field, changed.code);
+  const mismatch = final.fields.find(
+    (field) => !selectedMatches(field, wanted(content, field.field)),
+  );
+  if (mismatch) throw listingFieldError(mismatch.field);
   if (
-    preparationIssues(content, photos, final).length > 0 ||
-    final.fields.some((field) => !selectedMatches(field, wanted(content, field.field))) ||
     (await page.locator(vintedListingFormSelector + ' input[name="title"]').inputValue()) !==
-      content.title ||
+    content.title
+  )
+    throw listingFieldError('title');
+  if (
     (await page
       .locator(vintedListingFormSelector + ' textarea[name="description"]')
-      .inputValue()) !== content.description ||
+      .inputValue()) !== content.description
+  )
+    throw listingFieldError('description');
+  if (
     !priceMatches(
       await page.locator(vintedListingFormSelector + ' input[name="price"]').inputValue(),
       price,
     )
   )
-    throw invalid();
+    throw listingFieldError('price');
   await check();
   return final;
 }
