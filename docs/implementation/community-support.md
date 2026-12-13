@@ -1,6 +1,6 @@
 # Community & Support für Flipbase
 
-**Umsetzung · 13. Dezember 2026 · Lokaler Stand vor Freigabe**
+**Umsetzung · 13. Dezember 2026 · Veröffentlicht mit [v0.528.0](https://github.com/GrischaTDev/flipbase/releases/tag/v0.528.0)**
 
 [Interaktiven Entwurf öffnen](../design/community-support-mockup.html)
 
@@ -113,7 +113,17 @@ Die App ruft ausschließlich die [Community-API](../../supabase/schemas/685_comm
 
 **Missbrauch und Datenschutz.** Text ohne ausführbares HTML, Längen- und Frequenzgrenzen je Konto für Nachrichten, Erwähnungen, Anfragen, Meldungen, Tickets und Uploads. Keine Nachrichteninhalte in Diagnoselogs, Analysewerkzeugen, Arbeitsbereichsexporten oder E-Mails. „Privat“ bezeichnet Zugriffsbeschränkung innerhalb der App. Ende-zu-Ende-Verschlüsselung ist nicht Bestandteil des Vorschlags.
 
-**Hinterlegte Fristen.** Der erste Abruf der Glocke pro UTC-Tag stößt die Bereinigung an. Benachrichtigungen bleiben höchstens bis zur Bereinigung nach 90 Tagen gespeichert. Gemeinsamer Raum 30 Tage, Direktnachrichten 90 Tage ab Versand, Belege 90 Tage nach Fallabschluss, Ticketanhänge 30 Tage und Tickettexte 180 Tage nach Lösung. Öffentliche Beiträge bei Erledigung auf weiteren Nutzen prüfen. Dauerhafte Sperren benötigen einen minimalen aktiven Eintrag mit regelmäßiger Überprüfung. Vor Freigabe Löschläufe einschließlich Speicher, Wiederherstellungen, Kontoauflösung, Auskunft und dokumentierter Ausnahmen festlegen. Die Fristen müssen vor dem Produktivstart bestätigt werden. Rechtsgrundlagen, Moderations- und Beschwerdepflichten, tatsächliche Fristen und [Datenschutzhinweise](../../landing/datenschutz/index.html) vor dem Start prüfen. Maßstab für die Datensparsamkeit ist [Art. 5 DSGVO](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX%3A32016R0679).
+### Abgleich der Speicherfristen am 13. Dezember 2026
+
+Die [Datenschutzerklärung](../../landing/datenschutz/index.html#community-support) beschreibt Zugriffe und Zwecke in Abschnitt 6a und die [Speicherfristen](../../landing/datenschutz/index.html#community-retention) in Abschnitt 12a. Maßgeblich für den Abgleich ist die [ausgelieferte Migration](../../supabase/migrations/20261213154234_community_support.sql).
+
+- **Automatische Bereinigung.** Der erste erfolgreiche [Abruf der Glocke](../../supabase/schemas/685_community_api.sql) eines UTC-Tages stößt die Bereinigung an. Ohne Abruf kann sie sich verzögern. Glockeneinträge verfallen nach 90 Tagen ab Erstellung. Leeren blendet sie aus.
+- **[Chat und Moderation](../../supabase/schemas/681_community_chat.sql).** Beim Abruf gelten ab Versand 30 Tage für den Raum und 90 Tage für Direktnachrichten einschließlich Anfragetexten. Leere, ungesperrte Gespräche verfallen 90 Tage nach der letzten Aktualisierung. Blockierungen bleiben bestehen. Fälle einschließlich Belegkopien verfallen 90 Tage nach Entscheidung oder Aufhebung. Bei einer dauerhaften Sperre bleiben nach 90 Tagen nur die Fall- und Entscheidungsdaten zur Durchsetzung erhalten.
+- **[Tickets](../../supabase/schemas/683_support_tickets.sql).** Bei weiterhin gelösten Tickets zählen 30 Tage für Bilder und 180 Tage für das Ticket ab der letzten Lösung. Offene Fälle haben keine feste Frist. Bilder ohne Nachricht verfallen nach einem Tag.
+- **[Bugs und Ideen](../../supabase/schemas/684_community_feedback.sql).** Beiträge und Teamantworten haben keine automatische Löschfrist. Eine Kontolöschung trennt die Zuordnung zum Beitrag. Inhaltliche Personenbezüge können bleiben. Stimmen und Meldungen des gelöschten Kontos entfallen.
+- **Betrieb.** Die Fristen betreffen die Anwendungsdaten. [Sicherungskopien](../../deploy/BACKUP-OPERATIONS.md) folgen einem eigenen Turnus. Nach einer Wiederherstellung müssen zwischenzeitliche Löschungen berücksichtigt werden.
+
+Offene Prüfpunkte sind die Erforderlichkeit älterer Beiträge, offener Fälle und dauerhafter Sperren, die tatsächliche Rotation der Sicherungen sowie der Umgang mit Auskunfts- und Löschanfragen. Für die rechtliche Prüfung sind insbesondere [Art. 5, 6, 13 und 14 DSGVO](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX%3A32016R0679) relevant.
 
 ### Reihenfolge und Abnahme
 
