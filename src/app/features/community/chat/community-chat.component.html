@@ -1,6 +1,10 @@
 @let data = page();
-<section
-  class="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface shadow-xs"
+<app-card
+  variant="section"
+  padding="none"
+  contentLayout="fill"
+  role="region"
+  class="relative min-h-0 min-w-0"
   aria-label="Live-Chat"
 >
   @if (pending()) {
@@ -35,7 +39,7 @@
       </div>
     } @else {
       <header
-        class="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-fb-border-subtle px-2 py-2 sm:px-5 sm:py-3"
+        class="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-fb-border-subtle px-2 py-2 sm:px-5 sm:py-4"
       >
         <div class="flex min-w-0 flex-1 items-center gap-2">
           @if (peer()) {
@@ -49,8 +53,14 @@
             <h2 class="truncate text-sm font-semibold sm:text-base">{{ data.peer?.name }}</h2>
             <app-badge tone="info" size="sm">Privat</app-badge>
           } @else {
-            <h2 class="pl-1 text-sm font-semibold sm:text-base">Allgemein</h2>
-            <app-badge tone="success" size="sm">Live</app-badge>
+            <span class="hidden size-8 shrink-0 place-items-center rounded-lg bg-fb-well sm:grid">
+              <svg [lucideIcon]="icons.hash" class="size-5" aria-hidden="true"></svg>
+            </span>
+            <h2 class="text-sm font-semibold sm:text-base">Allgemein</h2>
+            <app-badge tone="success" size="sm" class="shrink-0">
+              <span aria-hidden="true" class="size-[7px] shrink-0 rounded-full bg-current"></span
+              >Live
+            </app-badge>
           }
         </div>
         @if (!admin()) {
@@ -60,10 +70,12 @@
             [icon]="icons.chats"
             [iconOnly]="!!peer()"
             (clicked)="modal.set('contacts')"
-            >Chats
-            @if (unread()) {
-              ({{ unread() }})
-            }
+            ><span class="max-[360px]:hidden"
+              >Chats
+              @if (unread()) {
+                ({{ unread() }})
+              }
+            </span>
           </app-button>
         }
         @if (!peer()) {
@@ -219,24 +231,28 @@
       }
     }
   }
-</section>
+</app-card>
 <aside
   aria-label="Unterhaltungen und Ideen"
   class="hidden min-h-0 flex-col gap-4 overflow-y-auto xl:flex"
 >
   @if (data && data.access === 'paid' && !admin()) {
-    <app-chat-contacts
-      class="max-h-[55%] shrink-0 overflow-y-auto rounded-xl border border-fb-border-subtle bg-fb-surface p-3 shadow-xs"
-      [chats]="data.chats"
-      [peer]="peer()"
-      [people]="data.people"
-      [writable]="writable()"
-      (openChat)="switchTo($event)"
-    />
+    <app-card variant="section" padding="sm" contentLayout="fill" class="max-h-[55%] shrink-0">
+      <app-chat-contacts
+        class="min-h-0 overflow-y-auto"
+        [chats]="data.chats"
+        [peer]="peer()"
+        [people]="data.people"
+        [writable]="writable()"
+        (openChat)="switchTo($event)"
+      />
+    </app-card>
   }
-  <section class="rounded-xl border border-fb-border-subtle bg-fb-surface p-3 shadow-xs">
+  <app-card variant="section" padding="sm" class="shrink-0">
     <div class="flex items-center justify-between gap-2 px-2 pb-2">
-      <h3 class="text-sm font-semibold">Beliebte Ideen</h3>
+      <h3 class="flex items-center gap-2 text-sm font-semibold">
+        <svg [lucideIcon]="icons.idea" class="size-4" aria-hidden="true"></svg>Beliebte Ideen
+      </h3>
       <app-button
         variant="ghost"
         [icon]="icons.arrow"
@@ -245,36 +261,37 @@
         (clicked)="openPost.emit(0)"
       />
     </div>
-    @for (post of popular(); track post.id) {
-      <app-button
-        variant="list-row"
-        density="compact"
-        [wrapLabel]="true"
-        contentAlign="start"
-        [icon]="icons.votes"
-        [fullWidth]="true"
-        (clicked)="openPost.emit(post.id)"
-      >
-        <span class="flex min-w-0 items-start gap-3">
-          <span class="shrink-0 rounded-lg bg-fb-well px-1.5 py-1 text-xs font-semibold"
-            >{{ post.votes }}<span class="sr-only"> Stimmen</span></span
-          >
-          <span class="flex min-w-0 flex-col items-start gap-1 text-[13px] [overflow-wrap:anywhere]"
-            >{{ post.title
-            }}<app-badge
-              [tone]="
-                post.status === 'done' ? 'success' : post.status === 'open' ? 'neutral' : 'info'
-              "
-              size="sm"
-              >{{ postStatus[post.status] }}</app-badge
-            ></span
-          >
-        </span>
-      </app-button>
-    } @empty {
-      <p class="px-2 py-1 text-[13px] text-fb-text-muted">Noch keine Ideen</p>
-    }
-  </section>
+    <div class="divide-y divide-fb-border-subtle">
+      @for (post of popular(); track post.id) {
+        <app-button
+          class="block py-1"
+          variant="list-row"
+          density="compact"
+          [wrapLabel]="true"
+          contentAlign="start"
+          [fullWidth]="true"
+          (clicked)="openPost.emit(post.id)"
+        >
+          <span class="flex min-w-0 items-start gap-3">
+            <app-feedback-score [votes]="post.votes" />
+            <span
+              class="flex min-w-0 flex-col items-start gap-1 text-[13px] [overflow-wrap:anywhere]"
+              >{{ post.title
+              }}<app-badge
+                [tone]="
+                  post.status === 'done' ? 'success' : post.status === 'open' ? 'neutral' : 'info'
+                "
+                size="sm"
+                >{{ postStatus[post.status] }}</app-badge
+              ></span
+            >
+          </span>
+        </app-button>
+      } @empty {
+        <p class="px-2 py-1 text-[13px] text-fb-text-muted">Noch keine Ideen</p>
+      }
+    </div>
+  </app-card>
 </aside>
 @if (menu(); as context) {
   <app-chat-actions

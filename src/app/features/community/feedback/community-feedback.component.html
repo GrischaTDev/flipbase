@@ -7,6 +7,7 @@
     (valueChange)="kind.set($event || 'all')"
   />
   <app-custom-search-input
+    size="sm"
     class="min-w-26 flex-1"
     variant="toolbar"
     placeholder="Beiträge suchen"
@@ -35,7 +36,6 @@
         [wrapLabel]="true"
         contentAlign="start"
         ariaHaspopup="dialog"
-        [ariaLabel]="post.title"
         (clicked)="selected.set(post.id)"
       >
         <span class="grid min-w-0 gap-1 py-1 pl-19 sm:py-2 sm:pl-23">

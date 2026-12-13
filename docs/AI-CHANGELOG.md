@@ -18,6 +18,12 @@ Die Datenschutzerklärung erläutert, wer Chatnachrichten, Meldungen, öffentlic
 
 Website und App verwenden denselben Text. Die Vertragsunterlagen und die technischen Löschregeln bleiben unverändert.
 
+## 2026-12-13 - Juna - Eingabe und Karten in Community und Support
+
+Live-Chat, Direktnachrichten und private Ticketantworten haben einen gemeinsamen Eingaberahmen. Emoji, Erwähnung, Anhang und Senden stehen mittig neben dem Text. Der gelbe Fokusrahmen umschließt die ganze Eingabe. Lange Nachrichten lassen sich vor dem Senden im Feld durchscrollen.
+
+Der Live-Status zeigt wieder den grünen Punkt. Die Community verwendet die gemeinsamen Karten und gleich hohe Such- und Auswahlfelder. Die Stimmen bei beliebten Ideen und in der Administration erscheinen einheitlich. Der Browsertest prüft die Ausrichtung, den Fokus und die Bedienung der Emoji-Auswahl per Tastatur und Touch.
+
 ## 2026-12-13 - Juna - Unbestätigte Zahlungen nach 30 Minuten abbrechen
 
 Flipbase prüft offene Tarifwechsel und Cloud-Nachbuchungen jede Minute auf dem Server. Ab 30 Minuten nach Erstellung der Stripe-Rechnung wird ein weiterhin unbestätigter Auftrag auch bei geschlossenem Browser abgebrochen. Fortsetzen verlängert die Frist nicht. Laufende und bereits bestätigte Zahlungen bleiben geschützt. Offene Ansichten laden den Zahlungsstand bei Rückkehr und minütlich nach.

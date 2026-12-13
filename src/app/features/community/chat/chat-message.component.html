@@ -72,7 +72,7 @@
     <p class="whitespace-pre-wrap text-fb-text-secondary [overflow-wrap:anywhere] sm:text-sm">
       @for (part of parts(); track $index) {
         @if (part.mention) {
-          <strong class="text-fb-text-primary">{{ part.text }}</strong>
+          <strong class="text-blue-700 dark:text-blue-300">{{ part.text }}</strong>
         } @else {
           <span>{{ part.text }}</span>
         }

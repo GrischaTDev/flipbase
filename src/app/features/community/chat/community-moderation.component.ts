@@ -40,8 +40,7 @@ import {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class:
-      'flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface text-fb-text-primary shadow-xs',
+    class: 'flex min-h-0 min-w-0 flex-1 text-fb-text-primary',
   },
 })
 export class CommunityModerationComponent {

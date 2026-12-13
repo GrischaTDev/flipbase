@@ -16,49 +16,50 @@
 <app-route-tabs
   [tabs]="tabs()"
   [activeId]="area()"
+  [compact]="compact()"
   appearance="underline"
   label="Community und Support"
 />
 @if (state(); as current) {
-  @switch (area()) {
-    @case ('chat') {
-      @if (!current.paid) {
-        <div
-          class="grid flex-1 place-content-center justify-items-center gap-4 rounded-xl border border-fb-border-subtle bg-fb-surface p-6 text-center"
-        >
-          <h2 class="font-semibold">Der Live-Chat ist mit einem bezahlten Abo verfügbar.</h2>
-          <app-button (clicked)="go('tickets')">Privaten Support öffnen</app-button>
-        </div>
-      } @else if (!current.profile) {
-        <div
-          class="grid flex-1 place-content-center justify-items-center gap-4 rounded-xl border border-fb-border-subtle bg-fb-surface p-6 text-center"
-        >
-          <h2 class="text-xl font-semibold">Wie möchtest du im Chat heißen?</h2>
-          <app-button variant="primary" (clicked)="start()">Community-Profil erstellen</app-button>
-        </div>
-      } @else {
-        <app-community-chat
-          [admin]="admin"
-          [target]="target()"
-          [direct]="direct()"
-          [popular]="current.popular"
-          (openReport)="go('reports', $event)"
-          (openSupport)="go('tickets')"
-          (openPost)="go('feedback', $event)"
-        />
+  @if (area() === 'chat' && current.paid && current.profile) {
+    <app-community-chat
+      [admin]="admin"
+      [target]="target()"
+      [direct]="direct()"
+      [popular]="current.popular"
+      (openReport)="go('reports', $event)"
+      (openSupport)="go('tickets')"
+      (openPost)="go('feedback', $event)"
+    />
+  } @else {
+    <app-card variant="section" padding="none" contentLayout="fill" class="min-h-0 min-w-0 flex-1">
+      @switch (area()) {
+        @case ('chat') {
+          <div class="grid flex-1 place-content-center justify-items-center gap-4 p-6 text-center">
+            @if (!current.paid) {
+              <h2 class="font-semibold">Der Live-Chat ist mit einem bezahlten Abo verfügbar.</h2>
+              <app-button (clicked)="go('tickets')">Privaten Support öffnen</app-button>
+            } @else {
+              <h2 class="text-xl font-semibold">Wie möchtest du im Chat heißen?</h2>
+              <app-button variant="primary" (clicked)="start()"
+                >Community-Profil erstellen</app-button
+              >
+            }
+          </div>
+        }
+        @case ('reports') {
+          @if (admin && current.staff) {
+            <app-community-moderation [admin]="admin" [target]="target()" />
+          }
+        }
+        @case ('tickets') {
+          <app-community-tickets [admin]="admin" [target]="target()" [create]="create()" />
+        }
+        @case ('feedback') {
+          <app-community-feedback [admin]="admin" [target]="target()" [create]="create()" />
+        }
       }
-    }
-    @case ('reports') {
-      @if (admin && current.staff) {
-        <app-community-moderation [admin]="admin" [target]="target()" />
-      }
-    }
-    @case ('tickets') {
-      <app-community-tickets [admin]="admin" [target]="target()" [create]="create()" />
-    }
-    @case ('feedback') {
-      <app-community-feedback [admin]="admin" [target]="target()" [create]="create()" />
-    }
+    </app-card>
   }
 } @else if (failed()) {
   <div role="alert" class="m-auto grid justify-items-center gap-3">

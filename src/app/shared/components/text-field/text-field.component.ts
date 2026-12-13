@@ -49,7 +49,7 @@ export class TextFieldComponent implements ControlValueAccessor {
   readonly placeholder = input<string>('');
   readonly type = input<TextFieldType>('text');
   readonly size = input<'default' | 'comfortable'>('default');
-  readonly appearance = input<'default' | 'message'>('default');
+  readonly appearance = input<'default' | 'message' | 'composer'>('default');
   readonly revealable = input<boolean>(false);
   readonly showPasswordLabel = input<string>('Passwort anzeigen');
   readonly hidePasswordLabel = input<string>('Passwort verbergen');
@@ -94,6 +94,9 @@ export class TextFieldComponent implements ControlValueAccessor {
   readonly effectiveDisabled = computed(() => this.disabled() || this.isAccessorDisabled());
 
   protected readonly isTextarea = computed(() => Boolean(this.multiline()));
+  protected readonly composer = computed(
+    () => this.isTextarea() && this.appearance() === 'composer',
+  );
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private textareaWidth = 0;
   protected readonly textareaRows = computed(() => {
@@ -102,6 +105,12 @@ export class TextFieldComponent implements ControlValueAccessor {
   });
 
   protected readonly inputClasses = computed(() => {
+    if (this.composer()) {
+      return (
+        'min-h-8 max-h-28 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1.5 py-1.5 leading-5 outline-none ' +
+        'placeholder:text-[color:var(--fb-control-placeholder)] disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:py-3'
+      );
+    }
     const base =
       'linear-input min-h-7 pointer-coarse:!min-h-11 w-full px-[var(--fb-field-padding-x)] text-[13px] transition-colors outline-none ' +
       'disabled:cursor-not-allowed disabled:opacity-40';

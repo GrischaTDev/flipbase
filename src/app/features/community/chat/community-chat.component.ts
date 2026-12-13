@@ -21,16 +21,20 @@ import {
   LucideArrowDown,
   LucideBan,
   LucideCheck,
+  LucideDynamicIcon,
+  LucideHash,
   LucideHeadset,
+  LucideLightbulb,
   LucideMessagesSquare,
   LucideShieldCheck,
-  LucideThumbsUp,
 } from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
+import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
+import { FeedbackScoreComponent } from '../feedback/feedback-score.component';
 import { ChatActionsComponent } from './chat-actions.component';
 import { ChatComposerComponent } from './chat-composer.component';
 import { ChatContactsComponent } from './chat-contacts.component';
@@ -58,12 +62,15 @@ type Jump = 'latest' | 'first' | 'target' | 'refresh';
   imports: [
     BadgeComponent,
     ButtonComponent,
+    CardComponent,
     ChatActionsComponent,
     ChatComposerComponent,
     ChatContactsComponent,
     ChatMessageComponent,
     ChatReportComponent,
     DatePipe,
+    FeedbackScoreComponent,
+    LucideDynamicIcon,
     ModalShellComponent,
   ],
   templateUrl: './community-chat.component.html',
@@ -92,7 +99,8 @@ export class CommunityChatComponent {
     support: LucideHeadset,
     chats: LucideMessagesSquare,
     shield: LucideShieldCheck,
-    votes: LucideThumbsUp,
+    hash: LucideHash,
+    idea: LucideLightbulb,
   };
   protected readonly postStatus: Record<string, string> = {
     open: 'Offen',

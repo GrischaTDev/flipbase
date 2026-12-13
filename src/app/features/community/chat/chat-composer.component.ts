@@ -87,7 +87,8 @@ export class ChatComposerComponent {
     });
     this.updateMatch();
   }
-  protected updateMatch(): void {
+  protected updateMatch(event?: Event): void {
+    if (event && !(event.target instanceof HTMLTextAreaElement)) return;
     const field = this.area();
     if (!field || this.peer()) return;
     this.selected.set(0);
@@ -131,7 +132,7 @@ export class ChatComposerComponent {
     this.insert('@' + person.handle + ' ', person, replace);
   }
   protected key(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (!(event.target instanceof HTMLTextAreaElement) || event.isComposing) return;
     if (this.match()) {
       if (event.key === 'Escape') {
         event.preventDefault();
