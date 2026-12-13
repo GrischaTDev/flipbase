@@ -125,13 +125,10 @@ async function followMembership(
   return sub;
 }
 
-export async function reconcileCloudAddon(
-  stripe: Stripe,
-  db: SupabaseClient,
+export function assertCloudAddon(
   row: AccountBooking,
   change: AccountChange,
   child: Stripe.Subscription,
-  knownParent?: Stripe.Subscription,
 ) {
   const { details } = change;
   const item = child.items.data[0];
@@ -152,14 +149,18 @@ export async function reconcileCloudAddon(
     item.quantity !== details.additionalSeats
   )
     throw new Error('Unbekannte Cloud-Buchung');
-  const parent = knownParent ?? (await stripe.subscriptions.retrieve(details.subscriptionId));
-  if (parent.id !== details.subscriptionId || objectId(parent.customer) !== row.customer_id)
-    throw new Error('Hauptabo stimmt nicht überein');
-  const sub = await followMembership(stripe, child, parent);
-  const invoice = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
-  const line = invoice?.lines.data[0];
-  const matches =
-    invoice &&
+}
+
+export function matchesCloudAddonInvoice(
+  row: AccountBooking,
+  change: AccountChange,
+  sub: Stripe.Subscription,
+  invoice: Stripe.Invoice,
+) {
+  const { details } = change;
+  const item = sub.items.data[0];
+  const line = invoice.lines.data[0];
+  return (
     line &&
     objectId(invoice.customer) === row.customer_id &&
     objectId(invoice.parent?.subscription_details?.subscription) === sub.id &&
@@ -168,7 +169,27 @@ export async function reconcileCloudAddon(
     line.parent?.subscription_item_details?.subscription_item === item.id &&
     line.period.start === item.current_period_start &&
     line.period.end === item.current_period_end &&
-    line.period.end > line.period.start;
+    line.period.end > line.period.start
+  );
+}
+
+export async function reconcileCloudAddon(
+  stripe: Stripe,
+  db: SupabaseClient,
+  row: AccountBooking,
+  change: AccountChange,
+  child: Stripe.Subscription,
+  knownParent?: Stripe.Subscription,
+) {
+  assertCloudAddon(row, change, child);
+  const { details } = change;
+  const item = child.items.data[0];
+  const parent = knownParent ?? (await stripe.subscriptions.retrieve(details.subscriptionId));
+  if (parent.id !== details.subscriptionId || objectId(parent.customer) !== row.customer_id)
+    throw new Error('Hauptabo stimmt nicht überein');
+  const sub = await followMembership(stripe, child, parent);
+  const invoice = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
+  const matches = invoice && matchesCloudAddonInvoice(row, change, sub, invoice);
   const paid =
     matches &&
     invoice.status === 'paid' &&

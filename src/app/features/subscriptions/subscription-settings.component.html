@@ -4,9 +4,12 @@
       <h2 id="account-plan-title" class="text-lg font-semibold">Mein Flipbase-Konto</h2>
       <app-button link="/plans" variant="primary">Tarife entdecken</app-button>
     </div>
+    @let pendingPayment =
+      billing.subscription()?.pendingChangeStatus === 'pending_payment' &&
+      billing.resumableChangeId();
     <div class="flex min-h-11 items-center gap-2 text-sm text-fb-text-secondary" role="status">
       {{
-        billing.message() ||
+        (!pendingPayment && billing.message()) ||
           (billing.state.error()
             ? 'Das Abonnement konnte nicht geladen werden.'
             : awaitingPayment()
@@ -94,7 +97,9 @@
             Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.
           </p>
         }
-        @if (billing.resumableChangeId(); as changeId) {
+        @if (pendingPayment) {
+          <app-pending-subscription-payment class="border-t border-fb-border py-3" />
+        } @else if (billing.resumableChangeId(); as changeId) {
           <div
             class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
           >
@@ -106,11 +111,9 @@
               </h3>
               <p class="text-sm text-fb-text-secondary">
                 {{
-                  plan.pendingChangeStatus === 'pending_payment'
-                    ? 'Deine Zahlung ist noch offen.'
-                    : plan.pendingChangeKind === 'addon'
-                      ? 'Deine Buchung ist noch offen.'
-                      : 'Dein Paketwechsel wird noch abgeglichen.'
+                  plan.pendingChangeKind === 'addon'
+                    ? 'Deine Buchung ist noch offen.'
+                    : 'Dein Paketwechsel wird noch abgeglichen.'
                 }}
               </p>
             </div>
@@ -120,11 +123,9 @@
               (clicked)="billing.confirmChange(changeId)"
             >
               {{
-                plan.pendingChangeStatus === 'pending_payment'
-                  ? 'Zahlung fortsetzen'
-                  : plan.pendingChangeKind === 'addon'
-                    ? 'Buchung fortsetzen'
-                    : 'Paketwechsel fortsetzen'
+                plan.pendingChangeKind === 'addon'
+                  ? 'Buchung fortsetzen'
+                  : 'Paketwechsel fortsetzen'
               }}
             </app-button>
           </div>

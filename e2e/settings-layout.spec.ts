@@ -1398,8 +1398,9 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await settingsBackend(page);
   let planKey: 'beta' | 'pro' = 'beta';
   let pendingChange: { planKey: string; effectiveAt: string } | null = null;
-  let pendingChangeId: string | null = null;
-  let pendingChangeStatus: 'pending_payment' | 'scheduled' | null = null;
+  let pendingChangeId: string | null = 'quote-standard';
+  let pendingChangeStatus: 'pending_payment' | 'scheduled' | null = 'pending_payment';
+  let cancellationAttempts = 0;
   const periodEnd = '2027-01-09T12:00:00Z';
   const actions: string[] = [];
   await page.route('**/functions/v1/cloud-billing', (route) => {
@@ -1443,8 +1444,15 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
           availableAddonPlans: ['beta', 'standard', 'pro', 'ultra'],
           additionalSeatPriceCents: 999,
           pendingChange,
+          pendingChangeKind: pendingChange ? 'downgrade' : pendingChangeId ? 'upgrade' : null,
           pendingChangeId,
           pendingChangeStatus,
+          pendingPayment:
+            pendingChangeStatus !== 'pending_payment'
+              ? null
+              : pendingChangeId === 'quote-standard'
+                ? { amountDueCents: 878, targetPlanKey: 'standard' }
+                : { amountDueCents: 2514, targetPlanKey: 'pro' },
         },
       });
     if (body.action === 'account_change_preview') {
@@ -1499,14 +1507,55 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
       pendingChangeStatus = 'scheduled';
       return route.fulfill({ json: { status: 'scheduled', effectiveAt: periodEnd } });
     }
-    expect(body.action).toBe('account_change_cancel');
+    if (body.action === 'account_payment_cancel') {
+      expect(body).toEqual({ action: 'account_payment_cancel', quoteId: 'quote-standard' });
+      expect(pendingChangeId).toBe(body.quoteId);
+      if (++cancellationAttempts === 1)
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: 'subscription_change_unavailable',
+            message: 'Der Zahlungsstatus wird noch geprüft.',
+          },
+        });
+    } else {
+      expect(body).toEqual({ action: 'account_change_cancel' });
+      expect(pendingChangeStatus).toBe('scheduled');
+    }
     pendingChange = null;
     pendingChangeId = null;
     pendingChangeStatus = null;
     return route.fulfill({ json: { status: 'cancelled' } });
   });
   await page.goto('/plans');
-  await page.getByRole('button', { name: 'Zu Pro wechseln', exact: true }).click();
+  const upgrade = page.getByRole('button', { name: 'Zu Pro wechseln', exact: true });
+  const cancel = page.getByRole('button', { name: 'Wechsel abbrechen', exact: true });
+  const confirmation = page.getByRole('dialog', { name: 'Wechsel abbrechen?' });
+  const confirmCancellation = confirmation.getByRole('button', { name: 'Wechsel abbrechen' });
+  await expect(page.getByText(/Wechsel zu Standard · 8,78\s*€/u)).toBeVisible();
+  await expect(upgrade).toBeDisabled();
+  await cancel.click();
+  await expect(confirmation).toContainText(/Wechsel zu Standard · 8,78\s*€/u);
+  await expect(confirmCancellation).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  expect(cancellationAttempts).toBe(0);
+  await cancel.click();
+  await confirmCancellation.click();
+  const failure = page
+    .getByRole('alert')
+    .filter({ hasText: 'Der Zahlungsstatus wird noch geprüft.' });
+  await expect(failure).toBeVisible();
+  await failure.getByRole('button', { name: /Meldung schließen/ }).click();
+  await expect(page.getByRole('button', { name: 'Zahlung fortsetzen' })).toBeEnabled();
+  await expect(upgrade).toBeDisabled();
+  await cancel.click();
+  await confirmCancellation.click();
+  await expect(upgrade).toBeEnabled();
+  await expect(cancel).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Zahlung fortsetzen' })).toHaveCount(0);
+  expect(cancellationAttempts).toBe(2);
+  await upgrade.click();
   const dialog = page.getByRole('dialog', { name: 'Paketwechsel prüfen' });
   await expect(dialog.getByText('−9,65 €', { exact: true })).toBeVisible();
   await expect(dialog.getByText('34,79 €', { exact: true })).toBeVisible();
@@ -1522,11 +1571,16 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await expect(dialog).toHaveCount(0);
   await page.goto('/settings/subscription');
   await expect(page.getByRole('heading', { name: 'Beta · Mein Flipbase-Konto' })).toBeVisible();
+  await expect(page.getByText(/Wechsel zu Pro · 25,14\s*€/u)).toBeVisible();
+  await cancel.click();
+  await confirmation.getByRole('button', { name: 'Zurück' }).click();
+  await expect(confirmation).toHaveCount(0);
   await page.route('https://invoice.stripe.com/i/upgrade-test', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<main>Stripe-Zahlungsbestätigung</main>' }),
   );
   await page.getByRole('button', { name: 'Zahlung fortsetzen' }).click();
   await expect(page).toHaveURL('https://invoice.stripe.com/i/upgrade-test');
+  expect(cancellationAttempts).toBe(2);
   planKey = 'pro';
   pendingChangeId = null;
   pendingChangeStatus = null;
@@ -1544,6 +1598,7 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
   await expect(page.getByText('Cloud-Konten im Tarif · 1 von 3 genutzt · 2 frei')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toBeVisible();
+  await expect(cancel).toHaveCount(0);
   await page.getByRole('button', { name: 'Geplanten Wechsel aufheben' }).click();
   await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
@@ -1564,6 +1619,7 @@ for (const { width, theme, touch } of [
       let active = false;
       let addons = 1;
       let confirmations = 0;
+      let pendingAddonId: string | null = null;
       let blocked = false;
       await page.route('**/functions/v1/cloud-billing', (route) => {
         const body = route.request().postDataJSON();
@@ -1598,6 +1654,12 @@ for (const { width, theme, touch } of [
             },
           });
         }
+        if (body.action === 'account_payment_cancel') {
+          expect(body).toEqual({ action: 'account_payment_cancel', quoteId: 'previous-addon' });
+          expect(pendingAddonId).toBe(body.quoteId);
+          pendingAddonId = null;
+          return route.fulfill({ json: { status: 'cancelled' } });
+        }
         if (body.action === 'account_change_confirm') {
           expect(body.quoteId).toBe('quote-addon');
           if (confirmations === 0)
@@ -1608,8 +1670,11 @@ for (const { width, theme, touch } of [
             });
           else expect(body).not.toHaveProperty('termsAccepted');
           confirmations++;
-          if (touch && confirmations === 1)
+          if (touch && confirmations === 1) {
+            pendingAddonId = body.quoteId;
             return route.fulfill({ json: { status: 'pending_payment' } });
+          }
+          pendingAddonId = null;
           addons += 2;
           return route.fulfill({ json: { status: 'applied' } });
         }
@@ -1630,10 +1695,13 @@ for (const { width, theme, touch } of [
                   ? [{ quantity: 2, paidUntil: '2027-02-07T12:00:00Z', cancelsAt: null }]
                   : [],
               hasCustomer: active,
-              pendingChangeKind: touch && confirmations === 1 ? 'addon' : null,
-              pendingChangeId: touch && confirmations === 1 ? 'quote-addon' : null,
-              pendingChangeStatus: touch && confirmations === 1 ? 'pending_payment' : null,
-              canBuyAdditionalSeats: active && !(touch && confirmations === 1),
+              pendingChangeKind: pendingAddonId ? 'addon' : null,
+              pendingChangeId: pendingAddonId,
+              pendingChangeStatus: pendingAddonId ? 'pending_payment' : null,
+              pendingPayment: pendingAddonId
+                ? { amountDueCents: 1998, targetPlanKey: 'beta', additionalSeats: 2 }
+                : null,
+              canBuyAdditionalSeats: active && !pendingAddonId,
               additionalSeatPriceCents: 999,
               availablePlans: ['beta'],
             },
@@ -1644,6 +1712,7 @@ for (const { width, theme, touch } of [
       await expect(page.getByRole('link', { name: 'Tarif wählen' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Preis prüfen' })).toHaveCount(0);
       active = true;
+      pendingAddonId = 'previous-addon';
       await page.goto('/plans');
       if (theme === 'dark')
         await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
@@ -1656,9 +1725,35 @@ for (const { width, theme, touch } of [
       await expect(area.getByText('1 von 2')).toBeVisible();
       await expect(area).not.toContainText(/Proxy|Stripe|Zusatzplätze|Paketwechsel/);
       await expect(area.getByText('9,99 €', { exact: true })).toBeVisible();
-      await expectSeatControlAlignment(area);
       const count = area.getByRole('spinbutton', { name: 'Weitere Cloud-Konten' });
       const preview = area.getByRole('button', { name: 'Preis prüfen' });
+      const cancel = area.getByRole('button', { name: 'Nachbuchung abbrechen' });
+      await expect(area.getByText(/2 weitere Cloud-Konten · 19,98\s*€/u)).toBeVisible();
+      await expect(preview).toHaveCount(0);
+      await expect(area.getByRole('button', { name: 'Zahlung fortsetzen' })).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.evaluate(axe.source);
+      const accessibilityIssues = () =>
+        page.locator('app-subscription-products').evaluate(async (element) =>
+          (
+            await window.axe.run(element, {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+            })
+          ).violations.map(({ id }) => id),
+        );
+      expect(await accessibilityIssues()).toEqual([]);
+      if (touch) await cancel.tap();
+      else await cancel.click();
+      const confirmation = page.getByRole('dialog', { name: 'Nachbuchung abbrechen?' });
+      await expect(confirmation).toContainText(/2 weitere Cloud-Konten · 19,98\s*€/u);
+      await confirmation.getByRole('button', { name: 'Nachbuchung abbrechen' }).click();
+      await expect(preview).toBeEnabled();
+      await expect(cancel).toHaveCount(0);
+      await expect(area.getByText('1 von 2')).toBeVisible();
+      expect(confirmations).toBe(0);
+      await expectSeatControlAlignment(area);
       const position = await preview.boundingBox();
       await count.fill('4');
       await expect(preview).toBeDisabled();
@@ -1669,15 +1764,7 @@ for (const { width, theme, touch } of [
       await expect(area.getByRole('status')).toContainText('offene Aborechnung');
       expect(await preview.boundingBox()).toEqual(position);
       blocked = false;
-      await page.evaluate(axe.source);
-      const issues = await page.locator('app-subscription-products').evaluate(async (element) =>
-        (
-          await window.axe.run(element, {
-            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-          })
-        ).violations.map(({ id }) => id),
-      );
-      expect(issues).toEqual([]);
+      expect(await accessibilityIssues()).toEqual([]);
       await preview.click();
       const dialog = page.getByRole('dialog', { name: 'Buchung prüfen' });
       await expect(dialog.getByText('19,98 € / Monat', { exact: true })).toBeVisible();

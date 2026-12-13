@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Offene Tarifwechsel und Cloud-Nachbuchungen abbrechen
+
+Die gemeldete Zahlung gehörte zu einem anteiligen Tarifwechsel. Der Abgleich mit Stripe und Flipbase erfolgte ausschließlich lesend. Beim Schließen der Zahlungsseite blieb der Wechsel offen und blockierte weitere Buchungen. Die Tarifauswahl, die Cloud-Konten und das Abonnement zeigen jetzt den Auftrag mit Betrag und bieten neben dem Fortsetzen einen bestätigten Abbruch an.
+
+Der Server prüft die Rechnung und den Zahlungsstand bei Stripe. Die Sperre entfällt erst nach dem Abgleich. Tests mit simulierten Stripe-Antworten prüfen auch parallele Zahlungen, abgelaufene Vorgänge, fremde Aufträge und geschützte Monatsrechnungen. Im Browser wurden Abbrechen, Fortsetzen und erneutes Buchen mit Maus und Touch geprüft.
+
 ## 2026-12-13 - Juna - Finanzen und Tools in der Seitenleiste
 
 Finanzen und Tools lassen sich wie Ideen unabhängig aufklappen. Tools steht direkt über Ideen. Beim Aufruf einer zugehörigen Seite öffnet sich ihre Gruppe. Manuelles Zuklappen bleibt bis zum nächsten passenden Seitenwechsel erhalten. Die Navigation in der Administration und auf Marktplätzen bleibt getrennt.

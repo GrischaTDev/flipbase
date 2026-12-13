@@ -1,4 +1,5 @@
 import { refreshCloudAddons } from './account-cloud-addons.ts';
+import { cancelAccountPayment, pendingPaymentDetails } from './account-payment-cancellation.ts';
 import {
   accountCheckout,
   accountPortalSession,
@@ -117,6 +118,7 @@ Deno.serve(async (request) => {
       let customerId: string | null = null;
       if (
         event.type === 'invoice.paid' ||
+        event.type === 'invoice.voided' ||
         event.type === 'invoice.payment_failed' ||
         event.type === 'invoice.payment_action_required' ||
         event.type === 'invoice.finalized'
@@ -295,6 +297,7 @@ Deno.serve(async (request) => {
         'account_addon_preview',
         'account_change_preview',
         'account_change_confirm',
+        'account_payment_cancel',
         'account_change_cancel',
       ].includes(String(body?.action))
     ) {
@@ -337,9 +340,11 @@ Deno.serve(async (request) => {
         if (!accountSalesEnabled(prices)) return reply({ error: 'unavailable' }, 409);
         return reply(await accountChangePreview(newStripe(), db, user.id, body.planKey, prices));
       }
-      if (body.action === 'account_change_confirm') {
+      if (body.action === 'account_change_confirm' || body.action === 'account_payment_cancel') {
         if (typeof body.quoteId !== 'string' || !workspacePattern.test(body.quoteId))
           return reply({ error: 'quote' }, 400);
+        if (body.action === 'account_payment_cancel')
+          return reply(await cancelAccountPayment(newStripe(), db, user.id, body.quoteId, prices));
         return reply(
           await accountChangeConfirm(newStripe(), db, user.id, body.quoteId, prices, record),
         );
@@ -392,6 +397,10 @@ Deno.serve(async (request) => {
       if (body.action === 'account_status')
         return reply({
           ...state,
+          pendingPayment:
+            state.pendingChangeStatus === 'pending_payment' && state.pendingChangeId
+              ? await pendingPaymentDetails(db, user.id, state.pendingChangeId)
+              : null,
           canBook,
           availablePlans,
           monthlyCredits: isAccountPlan(currentPlan) ? accountPlans[currentPlan].credits : 0,

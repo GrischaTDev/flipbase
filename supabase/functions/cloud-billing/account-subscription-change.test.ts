@@ -1,4 +1,5 @@
 import { refreshCloudAddons } from './account-cloud-addons.ts';
+import { cancelAccountPayment, pendingPaymentDetails } from './account-payment-cancellation.ts';
 import { nextBillingDate } from './stripe-subscription.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -88,6 +89,25 @@ function fixture() {
     starting_balance: startingBalance,
     amount_paid: paid ? Math.max(0, due + startingBalance) : 0,
     amount_remaining: paid ? 0 : Math.max(0, due + startingBalance),
+    payments: {
+      has_more: false,
+      data: [
+        {
+          status: paid ? 'paid' : 'open',
+          amount_requested: due,
+          payment: {
+            payment_intent: {
+              customer: row.customer_id,
+              currency: 'eur',
+              amount: due,
+              amount_received: paid ? due : 0,
+              amount_capturable: 0,
+              status: paid ? 'succeeded' : 'requires_action',
+            },
+          },
+        },
+      ],
+    },
     billing_reason: 'subscription_update',
     parent: { subscription_details: { subscription: row.subscription_id! } },
     customer: row.customer_id,
@@ -186,6 +206,8 @@ function fixture() {
   const creates: Stripe.SubscriptionCreateParams[] = [];
   const childUpdates: Stripe.SubscriptionUpdateParams[] = [];
   const cancellations: string[] = [];
+  const voids: string[] = [];
+  let beforeVoid: (() => void) | undefined;
   const db = {
     from: (table: string) => {
       const filters: [string, unknown][] = [];
@@ -298,6 +320,7 @@ function fixture() {
       if (name === 'account_subscription_change_claim') {
         const change = changes.get(String(args.p_change_id));
         if (!change || change.account_id !== args.p_actor) return { error: 'owner' };
+        if (['expired', 'canceled', 'failed'].includes(change.status)) return { error: 'expired' };
         if (change.status === 'quoted') change.status = 'processing';
         return { data: structuredClone(change) };
       }
@@ -321,13 +344,13 @@ function fixture() {
         equal(args.p_subscription_id, 'sub_extra');
         change.addon_subscription_id = String(args.p_subscription_id);
         change.addon_status = String(args.p_status);
+        if (args.p_invoice_id) change.invoice_id ??= String(args.p_invoice_id);
         if (args.p_paid_until) change.addon_paid_until = String(args.p_paid_until);
-        change.status =
-          change.addon_status === 'canceled'
-            ? 'canceled'
-            : change.addon_paid_until
-              ? 'applied'
-              : 'pending_payment';
+        change.status = ['canceled', 'incomplete_expired'].includes(change.addon_status)
+          ? 'canceled'
+          : change.addon_paid_until
+            ? 'applied'
+            : 'pending_payment';
         return { data: change.status };
       }
       if (name === 'account_subscription_apply') {
@@ -425,7 +448,30 @@ function fixture() {
         }
         return preview;
       },
-      retrieve: async (id: string) => structuredClone(invoices.get(id) ?? sub.latest_invoice),
+      retrieve: async (id: string) =>
+        structuredClone(
+          child?.latest_invoice.id === id
+            ? child.latest_invoice
+            : (invoices.get(id) ?? sub.latest_invoice),
+        ),
+      voidInvoice: async (
+        id: string,
+        _params: Stripe.InvoiceVoidInvoiceParams,
+        options: Stripe.RequestOptions,
+      ) => {
+        equal(options.idempotencyKey, 'flipbase-void-payment-change');
+        const owner = child?.latest_invoice.id === id ? child : sub;
+        equal(owner.latest_invoice.id, id);
+        beforeVoid?.();
+        if (owner.latest_invoice.status !== 'open') throw new Error('Rechnung nicht mehr offen');
+        voids.push(id);
+        owner.latest_invoice.status = 'void';
+        if (owner === sub) sub.pending_update = null;
+        else owner.status = 'incomplete_expired';
+        if (earlyWebhook)
+          await reconcileAccount(stripe, db, structuredClone(row), owner.id, prices);
+        return structuredClone(owner.latest_invoice);
+      },
     },
     subscriptions: {
       retrieve: async (id: string) => structuredClone(id === 'sub_extra' ? child : sub),
@@ -514,7 +560,8 @@ function fixture() {
           sub.items.data[0].price.id = item.price!;
           sub.items.data[0].quantity = item.quantity!;
           Object.assign(sub.metadata, parameters.metadata);
-        } else sub.pending_update = { subscription_items: parameters.items };
+        } else
+          sub.pending_update = { subscription_items: [{ id: item.id, price: { id: item.price } }] };
         if (earlyWebhook) await reconcileAccount(stripe, db, structuredClone(row), sub.id, prices);
         if (loseUpgradeResponse) {
           loseUpgradeResponse = false;
@@ -563,6 +610,12 @@ function fixture() {
     creates,
     childUpdates,
     cancellations,
+    voids,
+    beforeVoid: (action: () => void) => {
+      beforeVoid = action;
+    },
+    cancelPayment: (actor = row.account_id, id = 'change') =>
+      cancelAccountPayment(stripe, db, actor, id, prices),
     child: () => child!,
     sync: (id = sub.id) => reconcileAccount(stripe, db, structuredClone(row), id, prices),
     grants,
@@ -794,6 +847,179 @@ Deno.test(
       await f.preview();
       equal((await f.confirm()).status, 'applied');
       equal(f.grants.size, 1);
+    }),
+);
+
+Deno.test(
+  'Offener Wechsel zu Standard lässt sich nach Ablauf der Vorschau ohne Tarifwechsel abbrechen',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.setDue(878);
+      f.failPayment();
+      await f.preview('standard');
+      await rejects(() => f.cancelPayment());
+      equal(f.updates, []);
+      equal(await pendingPaymentDetails(f.db, 'account', 'change'), null);
+      await f.confirm();
+      equal(await pendingPaymentDetails(f.db, 'account', 'change'), {
+        targetPlanKey: 'standard',
+        amountDueCents: 878,
+      });
+      equal(await pendingPaymentDetails(f.db, 'other', 'change'), null);
+      await rejects(() => f.cancelPayment('other'));
+      await rejects(() => f.cancelPayment('account', 'another-change'));
+      equal(f.voids, []);
+      Date.now = () => (f.start + 16 * 86400) * 1000;
+      f.enableEarlyWebhook();
+      equal(await f.cancelPayment(), { status: 'cancelled' });
+      await rejects(() => f.confirm());
+      equal(f.voids, ['in_upgrade']);
+      equal(f.updates.length, 1);
+      equal(f.cancellations, []);
+      equal(f.changes.get('change')?.status, 'expired');
+      equal(f.row.subscription_status, 'active');
+      equal(f.row.plan_key, 'beta');
+      equal(f.row.period_credit_granted, 250);
+      equal(f.grants.size, 0);
+      equal(f.confirmations, []);
+      equal((await f.addon(1)).quote.kind, 'addon');
+    }),
+);
+
+Deno.test('Nur die unbestätigte Erstrechnung der eigenen Nachbuchung wird abgebrochen', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.failPayment();
+    await f.addon(2);
+    await f.confirm();
+    equal(await pendingPaymentDetails(f.db, 'account', 'change'), {
+      targetPlanKey: 'beta',
+      amountDueCents: 1998,
+      additionalSeats: 2,
+    });
+    const child = f.child();
+    child.metadata.flipbase_addon = 'another-change';
+    await rejects(() => f.cancelPayment());
+    child.metadata.flipbase_addon = 'change';
+    child.latest_invoice.billing_reason = 'subscription_cycle';
+    await rejects(() => f.cancelPayment());
+    child.latest_invoice.billing_reason = 'subscription_create';
+    child.status = 'active';
+    await rejects(() => f.cancelPayment());
+    child.status = 'incomplete';
+    equal(f.voids, []);
+    equal(await f.cancelPayment(), { status: 'cancelled' });
+    equal(f.voids, ['in_extra']);
+    equal(f.cancellations, []);
+    equal(child.status, 'incomplete_expired');
+    equal(f.changes.get('change')?.status, 'canceled');
+    equal(f.row.seats, 1);
+    equal(f.sub.latest_invoice.status, 'paid');
+    equal(f.confirmations, []);
+    equal((await f.preview()).quote.kind, 'upgrade');
+  }),
+);
+
+Deno.test(
+  'Abbruch schützt fremde Rechnungen, Monatsraten, Teilzahlungen und laufende Abbuchungen',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.preview();
+      await f.confirm();
+      const bill = f.sub.latest_invoice;
+      for (const change of [
+        { customer: 'cus_foreign' },
+        { billing_reason: 'subscription_cycle' },
+        { amount_paid: 100, amount_remaining: 1200 },
+        { amount_due: 1200 },
+        { payments: { has_more: true, data: bill.payments.data } },
+        { payments: { has_more: false, data: [] } },
+        { lines: { ...bill.lines, has_more: true } },
+      ]) {
+        const original = structuredClone(bill);
+        Object.assign(bill, change);
+        await rejects(() => f.cancelPayment());
+        Object.assign(bill, original);
+      }
+      const intent = bill.payments.data[0].payment.payment_intent;
+      for (const status of ['processing', 'succeeded', 'requires_capture']) {
+        intent.status = status;
+        await rejects(() => f.cancelPayment());
+      }
+      intent.status = 'requires_action';
+      f.sub.pending_update = null;
+      await rejects(() => f.cancelPayment());
+      equal(f.voids, []);
+      equal(f.changes.get('change')?.status, 'pending_payment');
+    }),
+);
+
+Deno.test('Bei gleichzeitiger Zahlung gilt die bezahlte Rechnung statt einer Abbruchmeldung', () =>
+  fixedTime(async () => {
+    const f = fixture();
+    f.failPayment();
+    await f.preview();
+    await f.confirm();
+    f.beforeVoid(() => {
+      f.sub.latest_invoice.status = 'paid';
+      f.sub.latest_invoice.amount_paid = 1300;
+      f.sub.latest_invoice.amount_remaining = 0;
+      f.sub.items.data[0].price.id = prices.pro;
+      f.sub.pending_update = null;
+    });
+    await rejects(() => f.cancelPayment());
+    equal(f.voids, []);
+    equal(f.changes.get('change')?.status, 'applied');
+    equal(f.row.plan_key, 'pro');
+    equal(f.grants.size, 1);
+  }),
+);
+
+Deno.test(
+  'Fehlgeschlagener Abbruch lässt die Rechnung offen, Ablauf wird ohne zweiten Stripe-Auftrag erkannt',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.preview();
+      await f.confirm();
+      f.beforeVoid(() => {
+        throw new Error('Stripe unavailable');
+      });
+      await rejects(() => f.cancelPayment());
+      equal(f.changes.get('change')?.status, 'pending_payment');
+      f.sub.latest_invoice.status = 'void';
+      f.sub.pending_update = null;
+      f.renew('beta', f.end, f.end + 30 * 86400);
+      Date.now = () => (f.end + 60) * 1000;
+      equal(await f.cancelPayment(), { status: 'cancelled' });
+      equal(f.voids, []);
+      equal(f.sub.latest_invoice.status, 'paid');
+      equal(f.changes.get('change')?.status, 'expired');
+    }),
+);
+
+Deno.test(
+  'Verspätet bezahlter Wechsel nach Monatsende gilt trotz lokalem Ablauf nicht als abgebrochen',
+  () =>
+    fixedTime(async () => {
+      const f = fixture();
+      f.failPayment();
+      await f.preview();
+      await f.confirm();
+      f.sub.latest_invoice.status = 'paid';
+      f.sub.latest_invoice.amount_paid = 1300;
+      f.sub.latest_invoice.amount_remaining = 0;
+      f.sub.pending_update = null;
+      f.renew('pro', f.end, f.end + 30 * 86400);
+      Date.now = () => (f.end + 60) * 1000;
+      await rejects(() => f.cancelPayment());
+      equal(f.voids, []);
+      equal(f.changes.get('change')?.status, 'expired');
+      equal(f.row.plan_key, 'pro');
     }),
 );
 
