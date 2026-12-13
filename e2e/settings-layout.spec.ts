@@ -642,6 +642,26 @@ for (const hasTouch of [false, true]) {
         await expect(filter).toBeVisible();
         expect(await readShell()).toEqual(shell);
         const sidebar = page.locator('app-sidebar nav');
+        const finances = sidebar.getByRole('button', { name: 'Finanzen', exact: true });
+        const tools = sidebar.getByRole('button', { name: 'Tools', exact: true });
+        await expect(finances).toHaveAttribute('aria-expanded', 'false');
+        await expect(tools).toHaveAttribute('aria-expanded', 'false');
+        await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeHidden();
+        if (hasTouch) await finances.tap();
+        else await finances.press('Enter');
+        await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeVisible();
+        if (hasTouch) await tools.tap();
+        else await tools.press('Space');
+        await expect(
+          sidebar.getByRole('link', { name: 'Deal-Rechner', exact: true }),
+        ).toBeVisible();
+        await expect(finances).toHaveAttribute('aria-expanded', 'true');
+        await expect(sidebar.getByRole('button', { name: 'Ideen', exact: true })).toHaveAttribute(
+          'aria-expanded',
+          'false',
+        );
+        await tools.click();
+        await finances.click();
         const purchases = sidebar.locator('a[href="/purchases"]');
         const dashboard = sidebar.locator('a[href="/dashboard"]');
         const iconColor = theme === 'light' ? 'rgb(95, 95, 102)' : 'rgb(170, 170, 178)';
