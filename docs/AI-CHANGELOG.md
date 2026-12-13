@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - KI-Inserate mit klarer Größe und internationalen Suchbegriffen
+
+Der Titel beginnt auch beim erneuten Optimieren mit Marke, Artikelart und gekennzeichneter Größe. Danach folgen Zielgruppe, Farbe, Hauptmaterial und passende internationale Suchbegriffe. Prompt und Textaufbereitung schließen technische Kennzeichnungen aus. Die Tests unterscheiden typische Etikettcodes von EA7, Air Max 97, Größen und Maßen.
+
+Beim Optimieren ergänzt Flipbase systemweit den Versand innerhalb eines Tages und die Zahlung per Überweisung oder PayPal vor den Hashtags. Bereits vorhandene abweichende Detailzeilen bleiben erhalten.
+
 ## 2026-12-13 - Juna - Deutsche Stripe-Kasse mit kürzerer Zusammenfassung
 
 Nach der Zusammenführung mit der Partnerverwaltung kennzeichnet die Kasse den angegebenen Tarifpreis als regulären Monatspreis. Stripe berechnet den fälligen Betrag mit dem eingelösten Rabatt. Beim Wiedereinstieg prüft Flipbase weiterhin auch den Rabattcode.
