@@ -16,14 +16,14 @@
       id="record-history-heading"
       [class]="
         appearance() === 'section'
-          ? 'text-[15px] font-semibold text-fb-text-primary'
+          ? 'text-title font-semibold text-fb-text-primary'
           : 'text-xs font-bold uppercase tracking-wider text-fb-text-primary'
       "
     >
       {{ heading() }}
     </h2>
     @if (latestEvent(); as latest) {
-      <p class="text-[11px] text-fb-text-muted">
+      <p class="text-caption text-fb-text-muted">
         Zuletzt geändert am {{ formatDate(latest.createdAt) }}
       </p>
     }
@@ -54,9 +54,9 @@
           >
             <div class="min-w-0">
               <p class="text-xs font-semibold text-fb-text-primary">{{ event.eventLabel }}</p>
-              <p class="mt-0.5 text-[11px] text-fb-text-muted">{{ actorLabel(event) }}</p>
+              <p class="mt-0.5 text-caption text-fb-text-muted">{{ actorLabel(event) }}</p>
               @if (event.reason) {
-                <p class="mt-1 text-[11px] text-fb-text-secondary">{{ event.reason }}</p>
+                <p class="mt-1 text-caption text-fb-text-secondary">{{ event.reason }}</p>
               }
               @if (detailsFor(event).length > 0) {
                 <app-button
@@ -73,7 +73,7 @@
             </div>
             <time
               data-record-history-time
-              class="whitespace-nowrap text-right text-[11px] text-fb-text-muted"
+              class="whitespace-nowrap text-right text-caption text-fb-text-muted"
               [attr.datetime]="event.createdAt"
             >
               {{ formatDate(event.createdAt) }}

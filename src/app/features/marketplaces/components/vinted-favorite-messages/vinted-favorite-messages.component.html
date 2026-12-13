@@ -2,7 +2,7 @@
   <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
     <div class="min-w-0">
       <h2 class="text-base font-semibold text-fb-text">Favoritennachrichten</h2>
-      <p class="mt-1 text-[13px] text-fb-text-secondary">
+      <p class="mt-1 text-body text-fb-text-secondary">
         Antworte neuen Interessenten automatisch mit Deinen Vorlagen.
       </p>
     </div>
@@ -51,20 +51,20 @@
           formControlName="enabled"
           label="Favoritennachrichten für alle Konten aktivieren"
         />
-        <p class="mt-3 text-[13px] text-fb-text-secondary">
+        <p class="mt-3 text-body text-fb-text-secondary">
           Frühere Favorisierungen und bestehende Gespräche werden ausgelassen.
         </p>
       </app-card>
       <app-card title="Optionales Angebot">
         <app-custom-checkbox formControlName="offerEnabled" label="Angebot mitschicken" />
-        <p class="mt-2 text-[13px] text-fb-text-secondary">
+        <p class="mt-2 text-body text-fb-text-secondary">
           Nach der bestätigten Nachricht wird ein echtes Vinted-Angebot gesendet. Diese Vorgabe gilt
           für alle Text- und Zeitregeln.
         </p>
         @if (form.controls.offerEnabled.value) {
           <div class="mt-3 grid gap-3 sm:grid-cols-2">
             <div>
-              <label class="mb-1 block text-[13px]" for="favorite-offer-type"
+              <label class="mb-1 block text-body" for="favorite-offer-type"
                 >Art des Nachlasses</label
               >
               <app-custom-select
@@ -75,7 +75,7 @@
               />
             </div>
             <div>
-              <label class="mb-1 block text-[13px]" for="favorite-offer-value">Nachlass</label>
+              <label class="mb-1 block text-body" for="favorite-offer-value">Nachlass</label>
               <app-number-input
                 id="favorite-offer-value"
                 formControlName="offerValue"
@@ -91,7 +91,7 @@
           <div
             id="favorite-offer-preview"
             aria-live="polite"
-            class="mt-3 text-[13px] text-fb-text-secondary"
+            class="mt-3 text-body text-fb-text-secondary"
           >
             @if (offerPreviewPriceCents(); as previewPriceCents) {
               <p>
@@ -138,7 +138,7 @@
             (clicked)="addTemplate(form.controls.templates)"
             >Textvariante hinzufügen</app-button
           >
-          <p class="text-[13px] text-fb-text-secondary">
+          <p class="text-body text-fb-text-secondary">
             In Standard- und Regeltexten setzt <code>&#123;article&#125;</code> den Artikeltitel und
             <code>&#123;discountPercent&#125;</code> den Rabatt als Prozentzahl ein, etwa 15 %.
           </p>
@@ -188,7 +188,7 @@
               </div>
               <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <label class="mb-1 block text-[13px]" [for]="'favorite-start-' + index"
+                  <label class="mb-1 block text-body" [for]="'favorite-start-' + index"
                     >Ab Stunde</label
                   ><app-number-input
                     [id]="'favorite-start-' + index"
@@ -199,7 +199,7 @@
                   />
                 </div>
                 <div>
-                  <label class="mb-1 block text-[13px]" [for]="'favorite-end-' + index"
+                  <label class="mb-1 block text-body" [for]="'favorite-end-' + index"
                     >Bis Stunde (ausschließlich)</label
                   ><app-number-input
                     [id]="'favorite-end-' + index"
@@ -210,7 +210,7 @@
                   />
                 </div>
                 <div>
-                  <label class="mb-1 block text-[13px]" [for]="'favorite-min-' + index"
+                  <label class="mb-1 block text-body" [for]="'favorite-min-' + index"
                     >Preis ab</label
                   ><app-number-input
                     [id]="'favorite-min-' + index"
@@ -223,7 +223,7 @@
                   />
                 </div>
                 <div>
-                  <label class="mb-1 block text-[13px]" [for]="'favorite-max-' + index"
+                  <label class="mb-1 block text-body" [for]="'favorite-max-' + index"
                     >Preis bis</label
                   ><app-number-input
                     [id]="'favorite-max-' + index"
@@ -237,7 +237,7 @@
                 </div>
               </div>
               <fieldset>
-                <legend class="mb-2 text-[13px]">
+                <legend class="mb-2 text-body">
                   Wochentage · keine Auswahl bedeutet jeden Tag
                 </legend>
                 <div class="flex flex-wrap gap-4">
@@ -279,14 +279,14 @@
           <app-button [disabled]="form.controls.rules.length >= 20" (clicked)="addRule()"
             >Regel hinzufügen</app-button
           >
-          <p class="text-[13px] text-fb-text-secondary">
+          <p class="text-body text-fb-text-secondary">
             Uhrzeit und Wochentag gelten beim Versand in Europe/Berlin. Ein Fenster von 22 bis 8 Uhr
             gilt über Nacht. Preisregeln verwenden den zuletzt übernommenen Artikelpreis.
           </p>
         </div>
       </app-card>
       <app-card title="Verzögerung vor dem Senden">
-        <label for="favorite-delay" class="mb-1 block text-[13px]"
+        <label for="favorite-delay" class="mb-1 block text-body"
           >Wartezeit nach der Favorisierung</label
         >
         <app-number-input
@@ -297,7 +297,7 @@
           [max]="10080"
           unit="Minuten"
         />
-        <p class="mt-2 text-[13px] text-fb-text-secondary">
+        <p class="mt-2 text-body text-fb-text-secondary">
           0 Minuten bedeutet: beim nächsten Durchlauf. Maximal sieben Tage. Änderungen an Regeln
           oder das Ausschalten verwerfen noch wartende Nachrichten.
         </p>
@@ -305,7 +305,7 @@
     </fieldset>
   </form>
   <app-card title="Letzte Favoritennachrichten">
-    <p class="mb-3 text-[13px] text-fb-text-secondary">
+    <p class="mb-3 text-body text-fb-text-secondary">
       Letzte Prüfung:
       {{
         settings()?.lastCheckedAt
@@ -316,7 +316,7 @@
     @for (event of settings()?.events ?? []; track event.id) {
       <div class="border-t border-fb-border-subtle py-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <strong class="text-[13px]">{{ event.title }}</strong><app-badge
+          <strong class="text-body">{{ event.title }}</strong><app-badge
             [tone]="
               event.state === 'sent'
                 ? 'success'
@@ -343,24 +343,24 @@
           {{ event.accountName }} · {{ event.eventAt | date: 'dd.MM.yyyy, HH:mm' }}
         </p>
         @if (event.errorCode === 'discount_unavailable') {
-          <p class="mt-2 text-[13px] text-fb-text-secondary">
+          <p class="mt-2 text-body text-fb-text-secondary">
             Für den Artikel konnte kein gültiger Rabatt eingesetzt werden.
           </p>
         }
         @if (event.text) {
-          <p class="mt-2 whitespace-pre-wrap text-[13px]">{{ event.text }}</p>
+          <p class="mt-2 whitespace-pre-wrap text-body">{{ event.text }}</p>
         }
         @if (event.offerPriceCents; as priceCents) {
-          <p class="mt-2 text-[13px] text-fb-text-secondary">
+          <p class="mt-2 text-body text-fb-text-secondary">
             Angebotspreis: {{ formatOfferPrice(priceCents) }}
           </p>
         }
         @if (offerFailureReason(event.offerErrorCode); as reason) {
-          <p class="mt-2 text-[13px] text-fb-text-secondary">{{ reason }}</p>
+          <p class="mt-2 text-body text-fb-text-secondary">{{ reason }}</p>
         }
       </div>
     } @empty {
-      <p class="text-[13px] text-fb-text-secondary">Noch keine neuen Favoritennachrichten.</p>
+      <p class="text-body text-fb-text-secondary">Noch keine neuen Favoritennachrichten.</p>
     }
   </app-card>
 </div>

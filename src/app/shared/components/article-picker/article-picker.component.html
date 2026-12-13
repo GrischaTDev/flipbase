@@ -24,7 +24,7 @@
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <div>
         <p data-variant-heading tabindex="-1" class="text-sm font-semibold">{{ group.title }}</p>
-        <p class="text-[13px] text-fb-text-muted">{{ variantHint() }}</p>
+        <p class="text-body text-fb-text-muted">{{ variantHint() }}</p>
       </div>
       @if (allowVariantCreation()) {
         <app-button variant="secondary" [icon]="plusIcon" (clicked)="createVariant()">
@@ -46,7 +46,7 @@
         >
           <span
             aria-hidden="true"
-            class="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold transition"
+            class="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-micro font-bold transition"
             [class.border-fb-primary]="selection().has(entry.id) && isSelectable(entry)"
             [class.bg-fb-primary]="selection().has(entry.id) && isSelectable(entry)"
             [class.text-slate-950]="selection().has(entry.id) && isSelectable(entry)"
@@ -61,7 +61,7 @@
             [src]="imageUrls()[entry.imageKey] || null"
             (imageFailed)="imageFailed.emit(entry.imageKey)"
           />
-          <span class="min-w-0 flex-1 text-[13px]">
+          <span class="min-w-0 flex-1 text-body">
             <span class="block font-medium">
               {{ entry.size ? 'Größe ' + entry.size : 'Ohne Größe' }} ·
               {{ entry.color || 'Ohne Farbe' }}
@@ -134,7 +134,7 @@
       </div>
     }
     @if (initialSearch() && query() === undefined) {
-      <p class="text-[13px] text-fb-text-muted">Suche: {{ initialSearch() }}</p>
+      <p class="text-body text-fb-text-muted">Suche: {{ initialSearch() }}</p>
     }
     <div
       class="max-h-[min(28rem,45dvh)] divide-y divide-fb-line overflow-y-auto overscroll-contain"
@@ -154,7 +154,7 @@
             [src]="imageUrls()[group.imageKey] || null"
             (imageFailed)="imageFailed.emit(group.imageKey)"
           />
-          <span class="min-w-0 flex-1 text-[13px]">
+          <span class="min-w-0 flex-1 text-body">
             <span class="block break-words font-medium">{{ group.title }}</span>
             <span class="block text-fb-text-muted">
               @if (!entry) {
@@ -173,7 +173,7 @@
               }
             </span>
           </span>
-          <span class="text-[13px] text-fb-text-secondary">
+          <span class="text-body text-fb-text-secondary">
             {{ selected ? 'Ausgewählt' : 'Auswählen' }}
           </span>
         </button>

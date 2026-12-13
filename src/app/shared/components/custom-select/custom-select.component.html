@@ -31,7 +31,7 @@
           (input)="onSearchInput($event)"
           (keydown)="onSearchKeydown($event)"
           (blur)="onTriggerBlur()"
-          class="linear-input fb-touch-surface min-h-7 w-full py-1 pl-2.5 pr-9 text-[13px] font-medium outline-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
+          class="linear-input fb-touch-surface min-h-7 w-full py-1 pl-2.5 pr-9 text-body font-medium outline-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
         />
         @if (selectedOption()?.badge; as badge) {
           <span class="sr-only" [id]="resolvedTriggerId() + '-badge'">{{ badge.text }}</span>
@@ -125,7 +125,7 @@
             </p>
             <button
               type="button"
-              class="min-h-11 cursor-pointer rounded-md px-2 text-[15px] font-semibold text-fb-text-primary hover:bg-[var(--fb-control-hover)] focus-visible:outline-2 focus-visible:outline-[color:var(--fb-control-focus)]"
+              class="min-h-11 cursor-pointer rounded-md px-2 text-title font-semibold text-fb-text-primary hover:bg-[var(--fb-control-hover)] focus-visible:outline-2 focus-visible:outline-[color:var(--fb-control-focus)]"
               (click)="closeDropdown()"
             >
               Fertig
@@ -168,7 +168,7 @@
             <button
               type="button"
               data-custom-select-action
-              class="flex w-full min-h-7 items-center gap-2 rounded-md bg-[var(--fb-control-bg)] px-2.5 py-1 text-left text-[13px] font-medium text-[var(--fb-control-text)] hover:bg-[var(--fb-control-hover)] focus-visible:outline-2 focus-visible:outline-[color:var(--fb-control-focus)] pointer-coarse:min-h-11"
+              class="flex w-full min-h-7 items-center gap-2 rounded-md bg-[var(--fb-control-bg)] px-2.5 py-1 text-left text-body font-medium text-[var(--fb-control-text)] hover:bg-[var(--fb-control-hover)] focus-visible:outline-2 focus-visible:outline-[color:var(--fb-control-focus)] pointer-coarse:min-h-11"
               (click)="triggerAction()"
             >
               <svg [lucideIcon]="actionIcon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
@@ -201,7 +201,7 @@
         [attr.aria-selected]="isSelected"
         [attr.aria-disabled]="effectiveDisabled()"
         class="flex min-h-6 w-full cursor-pointer select-none items-center gap-2 rounded-[5px] px-2 py-0 text-left leading-4 font-[510] text-[var(--fb-control-text)] hover:bg-[var(--fb-control-hover)] pointer-coarse:min-h-11 {{
-          sheet ? 'text-[15px]' : 'text-[13px]'
+          sheet ? 'text-title' : 'text-body'
         }}"
         [class.bg-[var(--fb-control-hover)]]="isActive"
       >
@@ -226,7 +226,7 @@
         role="option"
         aria-disabled="true"
         aria-selected="false"
-        class="px-2.5 py-2 text-[13px] text-fb-text-muted"
+        class="px-2.5 py-2 text-body text-fb-text-muted"
       >
         {{ emptyLabel() }}
       </div>

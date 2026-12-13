@@ -91,7 +91,7 @@
             <strong class="text-xs text-fb-text-primary block"
               >Produktfoto auswählen oder hierher ziehen</strong
             >
-            <span class="text-[11px] text-fb-text-muted"
+            <span class="text-caption text-fb-text-muted"
               >Unterstützt JPG, PNG, WEBP (Smartphone-Fotos)</span
             >
           </div>
@@ -168,12 +168,12 @@
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <svg [lucideIcon]="zapIcon" class="w-4 h-4 text-indigo-400"></svg>
-                <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                <span class="text-caption font-bold uppercase tracking-wider text-indigo-300">
                   Erkanntes Produkt ({{ (res.confidenceScore * 100).toFixed(0) }}% Konfidenz)
                 </span>
               </div>
               <span
-                class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
               >
                 Marktwert: ~{{
                   res.estimatedMarketValue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
@@ -208,7 +208,7 @@
 
             @if (res.conditionNotes) {
               <p
-                class="text-[11px] text-fb-text-muted bg-fb-surface p-2.5 rounded-xl border border-fb-border"
+                class="text-caption text-fb-text-muted bg-fb-surface p-2.5 rounded-xl border border-fb-border"
               >
                 {{ res.conditionNotes }}
               </p>
@@ -218,7 +218,7 @@
               <div class="flex flex-wrap gap-1.5 pt-1">
                 @for (lbl of res.detectedLabels; track lbl) {
                   <span
-                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
+                    class="px-2 py-0.5 rounded text-micro font-mono bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
                   >
                     #{{ lbl }}
                   </span>

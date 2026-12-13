@@ -58,11 +58,11 @@
 
   @if (loading()) {
     <div data-data-table-loading class="px-5 py-10 text-center" role="status">
-      <p class="text-[13px] text-fb-text-muted">{{ loadingText() }}</p>
+      <p class="text-body text-fb-text-muted">{{ loadingText() }}</p>
     </div>
   } @else if (errorMessage(); as message) {
     <div data-data-table-error class="px-5 py-10 text-center" role="alert">
-      <p class="text-[13px] text-fb-critical">{{ message }}</p>
+      <p class="text-body text-fb-critical">{{ message }}</p>
       <ng-content select="[table-error-action]" />
     </div>
   } @else if (!hasRows()) {

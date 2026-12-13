@@ -8,7 +8,10 @@ beginnt. Phasen 0 bis 3 sind gebündelt im Zweig `juna/cleanup-baseline`; Detail
 stehen in [Phase 1](phase-1-tests-and-pipeline.md), [Phase 2](phase-2-one-account.md)
 und [Phase 2b](phase-2b-team.md). Phase 3 hat ungenutzten Code, erledigte Pläne
 und die alte Cloud-Pilot-Abrechnung entfernt; die Startwerte sind danach neu
-gesetzt.
+gesetzt. Phase 4 hat das Startpaket von 1,04 MB auf 910 kB verkleinert. In
+Phase 5 kommen alle Schriftgrößen aus einer Skala (siehe
+[UI-Richtlinie](../design/admin-ui-guidelines.md)), und `src/styles.css` bindet
+nur noch die Stildateien unter `src/styles/` in fester Reihenfolge ein.
 
 ## Feste Entscheidungen
 

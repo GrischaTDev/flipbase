@@ -153,7 +153,7 @@
                   } @else {
                     <span
                       aria-hidden="true"
-                      class="flex h-14 w-11 shrink-0 items-center justify-center rounded-md bg-fb-well text-[10px] text-fb-text-secondary"
+                      class="flex h-14 w-11 shrink-0 items-center justify-center rounded-md bg-fb-well text-micro text-fb-text-secondary"
                     >
                       Bild
                     </span>
@@ -162,7 +162,7 @@
                     <span class="block truncate text-xs font-semibold text-fb-text-primary">
                       {{ template.name }}
                     </span>
-                    <span class="mt-0.5 block text-[11px] text-fb-text-secondary">
+                    <span class="mt-0.5 block text-caption text-fb-text-secondary">
                       {{ slotLabel(template.garmentSlot) }}
                     </span>
                   </span>
@@ -209,7 +209,7 @@
           mode() === 'template' ? 'Artikel in Vorlage einsetzen (KI)' : 'Tragebild erstellen (KI)'
         }}</app-button
       >
-      <span class="text-[11px] text-fb-text-secondary">10 Credits pro Tragebild</span>
+      <span class="text-caption text-fb-text-secondary">10 Credits pro Tragebild</span>
     </div>
 
     <div class="relative min-h-5">

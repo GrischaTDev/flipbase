@@ -1,5 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 5: Schriftskala und Stildateien
+
+Alle 829 festen Schriftgrößen wie `text-[13px]` nutzen jetzt eine benannte
+Skala aus `src/styles.css` (`text-badge` bis `text-page-title`, festgehalten in
+der UI-Richtlinie). Die Klassen setzen wie vorher nur die Größe, das gebaute CSS
+ist bis auf die Namen gleich. `src/styles.css` ist in elf Themendateien unter
+`src/styles/` aufgeteilt und bindet sie in der bisherigen Reihenfolge ein; nur
+der Kacheln-Block steht jetzt bei den Karten, ohne sich mit anderen Regeln zu
+überschneiden. Die Kennzahl für globale Stilzeilen zählt jetzt alle diese
+Dateien.
+
+Geprüft: gebautes CSS vor und nach der Umstellung verglichen, betroffene
+Stiltests, Browsertest zum Verkäuferdialog aus Phase 4 auf eigener lokaler
+Supabase (4 Varianten), `npm run preflight`.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 4: schnellerer Start
 
 Der Startteil der App ist von 1,04 MB (243 kB übertragen) auf 910 kB

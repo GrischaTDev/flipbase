@@ -156,11 +156,11 @@
                     </td>
                     <td>
                       <strong class="block text-fb-text-primary">{{ event.eventLabel }}</strong>
-                      <code class="text-[10px] text-fb-text-muted">{{ event.eventType }}</code>
+                      <code class="text-micro text-fb-text-muted">{{ event.eventType }}</code>
                     </td>
                     <td class="text-fb-text-secondary">
                       <span class="block">{{ entityLabel(event.entityType) }}</span>
-                      <code class="text-[10px] text-fb-text-muted">{{ event.entityId }}</code>
+                      <code class="text-micro text-fb-text-muted">{{ event.entityId }}</code>
                     </td>
                     <td class="text-fb-text-secondary">{{ actorLabel(event.actorId) }}</td>
                     <td>
@@ -174,7 +174,7 @@
                           <p class="mb-2 text-fb-text-secondary">Grund: {{ event.reason }}</p>
                         }
                         <pre
-                          class="max-w-lg overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-3 text-[10px] text-fb-text-secondary"
+                          class="max-w-lg overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-3 text-micro text-fb-text-secondary"
                           >{{ formattedChanges(event) }}</pre>
                       </details>
                     </td>

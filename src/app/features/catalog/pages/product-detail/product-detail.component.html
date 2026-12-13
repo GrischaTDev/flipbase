@@ -8,7 +8,7 @@
     @if (product() || creating()) {
       <div header-actions class="flex flex-wrap items-center gap-2">
         @if (hasUnsavedChanges()) {
-          <span class="text-[13px] text-fb-text-muted">Nicht gespeicherte Änderungen</span>
+          <span class="text-body text-fb-text-muted">Nicht gespeicherte Änderungen</span>
         }
         @if (creating()) {
           <app-button
@@ -31,7 +31,7 @@
           <app-button [disabled]="isSaving()" (clicked)="discard()">Verwerfen</app-button>
         }
         @if (savedMessage(); as message) {
-          <span role="status" class="text-[13px] text-fb-text-secondary">{{ message }}</span>
+          <span role="status" class="text-body text-fb-text-secondary">{{ message }}</span>
         }
         <app-button
           variant="primary"
@@ -69,7 +69,7 @@
       <p role="alert" class="text-sm text-rose-700 dark:text-rose-400">{{ error }}</p>
     }
     @if (barcodeMessage(); as message) {
-      <p role="status" class="text-[13px]">{{ message }}</p>
+      <p role="status" class="text-body">{{ message }}</p>
     }
     @if (creating() && platformOperator.operator() && aiSearchOpen()) {
       <app-modal-shell
@@ -78,7 +78,7 @@
         size="xl"
         (closed)="toggleAiSearch()"
       >
-        <div class="space-y-3 text-[13px]">
+        <div class="space-y-3 text-body">
           <div class="rounded-lg border border-dashed border-fb-border bg-fb-subtle p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-fb-text-muted">
@@ -136,7 +136,7 @@
                         />
                       </div>
                     }
-                    <span class="text-center text-[11px] text-fb-text-muted">
+                    <span class="text-center text-caption text-fb-text-muted">
                       {{ formatPhotoSize(photo.file.size) }}
                     </span>
                     <app-button
@@ -285,7 +285,7 @@
     }
     @if (barcodeSuggestion(); as suggestion) {
       <app-card variant="section" rounded="xl">
-        <div class="space-y-2 text-[13px]">
+        <div class="space-y-2 text-body">
           <p class="font-semibold">{{ suggestion.title }}</p>
           <p class="text-fb-text-muted">
             {{ suggestion.brand || 'Marke unbekannt' }} · {{ suggestion.ean }}
@@ -303,7 +303,7 @@
     }
     @if (existingBarcodeProduct(); as existing) {
       <app-card variant="section" rounded="xl">
-        <p class="text-[13px] font-semibold">{{ existing.title }} · {{ existing.ean }}</p>
+        <p class="text-body font-semibold">{{ existing.title }} · {{ existing.ean }}</p>
         <app-button variant="secondary" [link]="'/catalog/' + existing.id"
           >Vorhandenen Artikel öffnen</app-button
         >
@@ -375,7 +375,7 @@
               product()?.variant_group_id !== product()?.id &&
               !images().length
             ) {
-              <p class="text-[13px] text-fb-text-secondary">
+              <p class="text-body text-fb-text-secondary">
                 Diese Variante hat noch keine eigenen Bilder. Bis du welche hinzufügst, werden die
                 Bilder des Hauptartikels angezeigt.
               </p>
@@ -412,7 +412,7 @@
         }
         <app-card variant="section" title="Suchmaschineneintrag" rounded="xl">
           <div class="space-y-4">
-            <p class="text-[13px] text-fb-text-muted">
+            <p class="text-body text-fb-text-muted">
               Vorschau für die spätere öffentliche Shopseite. Die derzeitige Shopvorschau wird nicht
               von Google indexiert.
             </p>
@@ -421,7 +421,7 @@
               <p class="break-words text-lg font-medium text-[var(--fb-color-info-text)]">
                 {{ seoPreviewTitle() }}
               </p>
-              <p class="whitespace-pre-line break-words text-[13px] text-fb-text-secondary">
+              <p class="whitespace-pre-line break-words text-body text-fb-text-secondary">
                 {{
                   seoPreviewDescription() ||
                     'Ergänze eine Beschreibung, damit Besucher mehr über den Artikel erfahren.'
@@ -536,7 +536,7 @@
             <app-custom-checkbox label="Im Shop anzeigen" formControlName="isPublicStore" />
             @if (form.controls.isPublicStore.value) {
               <div>
-                <label for="product-price" class="mb-1.5 block text-[13px] font-medium"
+                <label for="product-price" class="mb-1.5 block text-body font-medium"
                   >Shoppreis</label
                 ><app-number-input
                   id="product-price"
@@ -554,7 +554,7 @@
                 </p>
               }
             }
-            <p class="text-[13px] text-fb-text-muted">
+            <p class="text-body text-fb-text-muted">
               Im Shop sichtbar, sobald ein Shoppreis und verfügbarer Bestand vorhanden sind. Der
               Shop ist derzeit nur mit Anmeldung erreichbar.
             </p>
@@ -587,7 +587,7 @@
       } @else {
         @if (stockSummary(); as summary) {
           <app-card variant="section" title="Bestand" rounded="xl"
-            ><dl class="grid grid-cols-3 gap-4 text-[13px]">
+            ><dl class="grid grid-cols-3 gap-4 text-body">
               <div>
                 <dt class="text-fb-text-muted">Auf Lager</dt>
                 <dd class="mt-1 break-words text-lg font-semibold tabular-nums sm:text-2xl">

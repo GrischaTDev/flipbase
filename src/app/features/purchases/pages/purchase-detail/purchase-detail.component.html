@@ -18,7 +18,7 @@
 
       <div entry-header-actions class="flex flex-wrap items-center justify-end gap-2">
         @if (saveReloadFailed()) {
-          <span role="alert" class="text-[13px]"
+          <span role="alert" class="text-body"
             >Gespeichert. Der aktuelle Stand konnte nicht geladen werden.</span
           >
           <app-button (clicked)="finishEditing()">Erneut laden</app-button>
@@ -124,7 +124,7 @@
                   (clicked)="isSellerDetailsDialogOpen.set(true)"
                 />
               }
-              <dl class="grid grid-cols-1 gap-4 text-[13px] sm:grid-cols-2">
+              <dl class="grid grid-cols-1 gap-4 text-body sm:grid-cols-2">
                 <div>
                   <dt class="text-fb-text-muted">Verkäufer</dt>
                   <dd class="mt-1">{{ purchaseSellerLabel(p) }}</dd>
@@ -172,7 +172,7 @@
                   <div class="p-8 text-center text-xs text-fb-text-muted space-y-2">
                     <svg [lucideIcon]="boxesIcon" class="w-8 h-8 mx-auto text-fb-text-dimmed"></svg>
                     <p class="font-semibold text-fb-text-primary">Noch keine Artikel erfasst</p>
-                    <p class="text-[11px]">
+                    <p class="text-caption">
                       Klicke auf "Artikel erfassen", um die Einzelpositionen dieses Einkaufs
                       anzulegen.
                     </p>
@@ -216,7 +216,7 @@
               }
 
               <div class="space-y-3">
-                <dl class="space-y-2.5 text-[13px]">
+                <dl class="space-y-2.5 text-body">
                   <div>
                     <dt class="text-fb-text-muted">Kaufdatum</dt>
                     <dd class="mt-1">{{ p.purchase_date | date: 'dd.MM.yyyy' }}</dd>
@@ -236,7 +236,7 @@
             <ng-container [ngTemplateOutlet]="trackingCard" />
             @if (selfReceiptMissing()) {
               <app-card title="Eigenbeleg">
-                <div class="space-y-3 text-[13px]">
+                <div class="space-y-3 text-body">
                   <p>Für diesen Abschluss fehlt noch der Eigenbeleg.</p>
                   @if (selfReceiptError()) {
                     <p role="alert">{{ selfReceiptError() }}</p>
@@ -349,11 +349,11 @@
 
           <div class="space-y-3">
             @if (!isEditingTracking() && trackingInfo(); as kurzinfo) {
-              <p class="text-[10px] text-fb-text-muted truncate font-mono">
+              <p class="text-micro text-fb-text-muted truncate font-mono">
                 {{ kurzinfo.carrier_name }} · {{ kurzinfo.tracking_number }}
               </p>
             } @else if (!isEditingTracking()) {
-              <p class="text-[10px] text-fb-text-muted">DHL · DPD · Hermes · UPS · GLS</p>
+              <p class="text-micro text-fb-text-muted">DHL · DPD · Hermes · UPS · GLS</p>
             }
 
             @if (!isEditingTracking()) {
@@ -401,7 +401,7 @@
 
                 @if (trackingCarrierDraft(); as carrier) {
                   <div class="flex items-center gap-1.5">
-                    <span class="text-[10px] text-fb-text-muted">Erkannt als:</span>
+                    <span class="text-micro text-fb-text-muted">Erkannt als:</span>
                     <app-badge>{{ trackingService.carrierMetas[carrier].name }}</app-badge>
                   </div>
                 }
@@ -467,7 +467,7 @@
                   </app-button>
                 </div>
 
-                <p class="text-[10px] text-fb-text-muted leading-relaxed">
+                <p class="text-micro text-fb-text-muted leading-relaxed">
                   Der Status wird manuell gepflegt. Live-Status über den Tracking-Link.
                 </p>
 
@@ -548,7 +548,7 @@
         (clicked)="capturingPackage.set(summary.line)"
         >Inhalt erfassen</app-button
       >
-      <div class="space-y-4 text-[13px]">
+      <div class="space-y-4 text-body">
         <dl class="grid grid-cols-2 gap-4">
           <div>
             <dt class="text-fb-text-muted">Eingekauftes Paket</dt>

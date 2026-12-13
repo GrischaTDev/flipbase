@@ -29,7 +29,7 @@
       <p class="mt-0.5 text-xs font-medium" [class]="headlineClasses()">
         {{ summary().headline }}
       </p>
-      <p class="mt-0.5 text-[11px] text-fb-text-secondary">
+      <p class="mt-0.5 text-caption text-fb-text-secondary">
         {{ summary().doneCount }} von {{ summary().items.length }} Punkten erledigt
       </p>
     </div>
@@ -66,7 +66,7 @@
       <span
         data-health-score
         aria-hidden="true"
-        class="absolute text-[11px] font-semibold tabular-nums text-fb-text-primary"
+        class="absolute text-caption font-semibold tabular-nums text-fb-text-primary"
       >
         {{ summary().score }}%
       </span>
@@ -117,7 +117,7 @@
                   <span class="flex flex-wrap items-center gap-1.5">
                     <span class="text-xs font-medium text-fb-text-primary">{{ item.label }}</span>
                     <span
-                      class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                      class="rounded-full px-1.5 py-0.5 text-micro font-semibold leading-none"
                       [class]="
                         item.severity === 'required'
                           ? 'bg-fb-badge-critical text-fb-badge-on-critical'
@@ -127,7 +127,7 @@
                       {{ item.severity === 'required' ? 'Pflicht' : 'Empfohlen' }}
                     </span>
                   </span>
-                  <span class="mt-0.5 block text-[11px] leading-snug text-fb-text-secondary">
+                  <span class="mt-0.5 block text-caption leading-snug text-fb-text-secondary">
                     {{ item.detail }}
                   </span>
                 </span>
@@ -158,7 +158,7 @@
                   <span class="block text-xs font-medium text-fb-text-primary">
                     {{ item.label }}
                   </span>
-                  <span class="mt-0.5 block text-[11px] leading-snug text-fb-text-secondary">
+                  <span class="mt-0.5 block text-caption leading-snug text-fb-text-secondary">
                     {{ item.detail }}
                   </span>
                 </span>

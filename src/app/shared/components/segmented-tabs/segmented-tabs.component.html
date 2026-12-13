@@ -1,7 +1,7 @@
 <div
   role="tablist"
   [attr.aria-label]="label()"
-  class="text-[13px] font-medium"
+  class="text-body font-medium"
   [class]="
     appearance() === 'underline'
       ? 'flex flex-wrap gap-x-3 border-b border-fb-line sm:gap-x-5'
@@ -33,7 +33,7 @@
       <span>{{ tab.label }}</span>
       @if (tab.count !== undefined) {
         <span
-          class="min-w-5 rounded-full px-1.5 text-[11px] tabular-nums leading-5"
+          class="min-w-5 rounded-full px-1.5 text-caption tabular-nums leading-5"
           [class.bg-fb-primary]="value() === tab.value && tab.count > 0"
           [class.text-fb-on-accent]="value() === tab.value && tab.count > 0"
           [class.bg-fb-surface-hover]="value() !== tab.value || tab.count === 0"

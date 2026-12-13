@@ -8,7 +8,7 @@
     @if (errorMessage()) {
       <p
         role="alert"
-        class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-3 text-[13px] text-fb-critical"
+        class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-3 text-body text-fb-critical"
       >
         {{ errorMessage() }}
       </p>
@@ -29,7 +29,7 @@
       <div>
         <label
           for="correctedPurchasePrice"
-          class="mb-1.5 block text-[13px] font-semibold text-fb-text-primary"
+          class="mb-1.5 block text-body font-semibold text-fb-text-primary"
         >
           Kaufpreis der Mystery Box
         </label>
@@ -60,7 +60,7 @@
             <div>
               <label
                 [for]="'correctionLinePrice-' + index"
-                class="mb-1.5 block text-[13px] font-semibold text-fb-text-primary"
+                class="mb-1.5 block text-body font-semibold text-fb-text-primary"
               >
                 Einkaufspreis pro Stück
               </label>
@@ -76,7 +76,7 @@
             <div>
               <label
                 [for]="'correctionMarketValue-' + index"
-                class="mb-1.5 block text-[13px] font-semibold text-fb-text-primary"
+                class="mb-1.5 block text-body font-semibold text-fb-text-primary"
               >
                 Geschätzter Marktwert
               </label>
@@ -109,7 +109,7 @@
           <div>
             <label
               [for]="'correctionCostAmount-' + index"
-              class="mb-1.5 block text-[13px] font-semibold text-fb-text-primary"
+              class="mb-1.5 block text-body font-semibold text-fb-text-primary"
             >
               Betrag
             </label>
@@ -121,7 +121,7 @@
             />
           </div>
           <div class="sm:col-span-2">
-            <span class="mb-1.5 block text-[13px] font-semibold text-fb-text-primary">
+            <span class="mb-1.5 block text-body font-semibold text-fb-text-primary">
               Wer hat diese Kosten berechnet?
             </span>
             <app-custom-select

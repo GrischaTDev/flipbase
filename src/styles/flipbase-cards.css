@@ -1,0 +1,83 @@
+/* Flächen, Karten und Kennzahlen. */
+.linear-surface {
+  background-color: var(--fb-bg-surface);
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  box-shadow: var(--fb-shadow-md);
+}
+
+.linear-card {
+  background: var(--fb-bg-surface);
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  box-shadow: var(--fb-shadow-md);
+}
+
+.linear-card-interactive {
+  background: var(--fb-bg-surface);
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  box-shadow: var(--fb-shadow-md);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.linear-card-interactive:hover {
+  background: var(--fb-bg-surface-hover);
+  border-color: var(--fb-border-hover);
+  box-shadow: var(--fb-shadow-lg);
+}
+
+.linear-kpi {
+  background: var(--fb-bg-surface);
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  box-shadow: var(--fb-shadow-md);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Feiner Lichtreflex am oberen Rand – im hellen Design unerwuenscht. */
+html.dark .linear-kpi::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.15) 50%,
+    transparent 100%
+  );
+}
+
+/* Kacheln und Kennzahlen.
+   Diese Klassen wurden im Buchhaltungsbereich verwendet, waren aber nie
+   definiert - die betroffenen Elemente hatten dadurch weder Hintergrund
+   noch Textfarbe. */
+.card {
+  background-color: var(--fb-bg-surface);
+  border: 1px solid var(--fb-border);
+  border-radius: 1rem;
+  box-shadow: var(--fb-shadow-md);
+}
+
+.kpi-label {
+  display: block;
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--fb-text-muted);
+}
+
+.kpi-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+  color: var(--fb-text-primary);
+}

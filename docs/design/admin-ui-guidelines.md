@@ -67,6 +67,24 @@ Bei primärer Touchbedienung haben normale primäre und sekundäre Buttons sowie
 
 Apple empfiehlt für Buttons eine Trefferfläche von 44 × 44 pt. Android empfiehlt 48 × 48 dp und beschreibt ausdrücklich kleinere sichtbare Elemente innerhalb dieser Fläche. WCAG 2.2 AA nennt 24 × 24 CSS-Pixel mit definierten Ausnahmen, unter anderem für ausreichende Abstände. [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/buttons) · [Android Accessibility](https://support.google.com/accessibility/android/answer/7101858) · [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum)
 
+## Schriftskala (13.12.2026)
+
+Schriftgrößen der Verwaltung kommen aus der Skala in `src/styles.css` (`@theme`),
+nicht aus freien Werten wie `text-[13px]`. Die Klassen setzen nur die Größe; die
+Zeilenhöhe kommt wie bisher aus der Umgebung oder einem `leading-*`-Wert.
+
+| Klasse                    | Größe | Verwendung                          |
+| ------------------------- | ----- | ----------------------------------- |
+| `text-badge`              | 9px   | Kennzeichen auf Bildern             |
+| `text-micro`              | 10px  | sehr kleine Status- und Zusatzwerte |
+| `text-caption`            | 11px  | Hilfs- und Metatexte                |
+| `text-label`              | 12px  | kleine Beschriftungen               |
+| `text-body`               | 13px  | Standardtext, Felder, Tabellen      |
+| `text-title`              | 15px  | Abschnittsüberschriften             |
+| `text-dialog-title`       | 17px  | Dialogtitel                         |
+| `text-page-title-compact` | 26px  | Seitentitel in kompakter Kopfzeile  |
+| `text-page-title`         | 28px  | Seitentitel und große Kennzahlen    |
+
 ## Formulare und Aktionen
 
 **Dateneditor:** dauerhafte Labels oberhalb der Felder, kurze zusammengehörige Angaben bei genügend Platz nebeneinander, lange Texte über die verfügbare Breite. Die bestehende Anordnung bleibt erhalten; innerhalb dieser Struktur gilt eine verständliche Feldfolge. DOM-, Lese- und Tastaturreihenfolge bleiben auch bei eingeklappter Spaltenansicht sinnvoll. Kein CSS-`order` als Ersatz für eine falsche DOM-Reihenfolge.

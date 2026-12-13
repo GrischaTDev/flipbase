@@ -31,7 +31,7 @@
               {{ documentLabel() }} {{ invoice().invoiceNumber }}
             </h2>
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-fb-subtle text-fb-text-primary border border-fb-border"
+              class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-fb-subtle text-fb-text-primary border border-fb-border"
             >
               {{
                 invoice().taxMode === 'diff_25a'
@@ -121,7 +121,7 @@
             </div>
           </div>
 
-          <div class="text-right text-[11px] text-slate-600 space-y-0.5">
+          <div class="text-right text-caption text-slate-600 space-y-0.5">
             <strong class="text-slate-900 block font-bold">{{ invoice().seller.name }}</strong>
             <div>{{ invoice().seller.street }}</div>
             <div>{{ invoice().seller.postalCode }} {{ invoice().seller.city }}</div>
@@ -142,7 +142,7 @@
         <div class="grid grid-cols-2 gap-8 mb-8">
           <!-- Empfänger -->
           <div>
-            <span class="text-[10px] text-slate-600 block uppercase tracking-wider mb-1 underline">
+            <span class="text-micro text-slate-600 block uppercase tracking-wider mb-1 underline">
               {{ invoice().seller.name }} • {{ invoice().seller.street }} •
               {{ invoice().seller.postalCode }} {{ invoice().seller.city }}
             </span>
@@ -156,7 +156,7 @@
               <div>{{ invoice().buyer.postalCode }} {{ invoice().buyer.city }}</div>
               <div>{{ invoice().buyer.country }}</div>
               @if (invoice().buyer.email) {
-                <div class="text-slate-500 pt-1 text-[11px]">
+                <div class="text-slate-500 pt-1 text-caption">
                   E-Mail: {{ invoice().buyer.email }}
                 </div>
               }
@@ -198,7 +198,7 @@
         <!-- Positionstabelle -->
         <table class="w-full text-xs text-left mb-8 border-collapse">
           <thead>
-            <tr class="border-b-2 border-slate-800 text-[11px] font-bold text-slate-900 uppercase">
+            <tr class="border-b-2 border-slate-800 text-caption font-bold text-slate-900 uppercase">
               <th class="py-2.5 px-2 w-10">Pos.</th>
               <th class="py-2.5 px-2">Bezeichnung / Artikel</th>
               <th class="py-2.5 px-2 w-24">Zustand</th>
@@ -214,7 +214,7 @@
                 <td class="py-3 px-2">
                   <strong class="text-slate-900 block font-semibold">{{ item.title }}</strong>
                   @if (item.sku) {
-                    <span class="text-[10px] text-slate-500 font-mono">SKU: {{ item.sku }}</span>
+                    <span class="text-micro text-slate-500 font-mono">SKU: {{ item.sku }}</span>
                   }
                 </td>
                 <td class="py-3 px-2 text-slate-600">{{ item.condition || 'Gebraucht' }}</td>
@@ -303,7 +303,7 @@
               @if (invoice().seller.bic) {
                 <div class="font-mono">BIC: {{ invoice().seller.bic }}</div>
               }
-              <div class="text-[10px] text-slate-500 mt-1">
+              <div class="text-micro text-slate-500 mt-1">
                 Verwendungszweck: {{ invoice().invoiceNumber }} / {{ invoice().orderNumber }}
               </div>
             </div>
@@ -311,7 +311,7 @@
         </div>
 
         <!-- Footer -->
-        <div class="text-[10px] text-slate-600 text-center border-t border-slate-100 pt-4">
+        <div class="text-micro text-slate-600 text-center border-t border-slate-100 pt-4">
           {{ invoice().seller.company || invoice().seller.name }} • Inhaber:
           {{ invoice().seller.name }} • {{ invoice().seller.street }},
           {{ invoice().seller.postalCode }} {{ invoice().seller.city }}

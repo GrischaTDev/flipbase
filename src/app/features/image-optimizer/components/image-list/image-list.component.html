@@ -1,13 +1,13 @@
 @if (images().length > 0) {
   <div class="mb-3 flex items-center justify-between gap-2 px-1">
-    <p class="text-[10px] text-fb-text-muted" aria-live="polite">
+    <p class="text-micro text-fb-text-muted" aria-live="polite">
       {{ reviewedCount() }} von {{ images().length }} durchgesehen
     </p>
     <button
       type="button"
       (click)="clearAllRequested.emit()"
       [disabled]="disabled()"
-      class="cursor-pointer rounded-lg px-2 py-1 text-[10px] font-semibold text-fb-text-muted hover:bg-fb-critical-surface hover:text-fb-critical disabled:cursor-not-allowed disabled:opacity-40"
+      class="cursor-pointer rounded-lg px-2 py-1 text-micro font-semibold text-fb-text-muted hover:bg-fb-critical-surface hover:text-fb-critical disabled:cursor-not-allowed disabled:opacity-40"
     >
       Alle entfernen
     </button>
@@ -77,14 +77,14 @@
             mit Schwarz sind es 9,82:1.
           -->
           <span
-            class="absolute left-2 top-2 rounded-full bg-fb-primary px-2 py-1 text-[9px] font-semibold text-fb-on-accent shadow"
+            class="absolute left-2 top-2 rounded-full bg-fb-primary px-2 py-1 text-badge font-semibold text-fb-on-accent shadow"
           >
             Aktiv
           </span>
         }
         @if (i === 0) {
           <span
-            class="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-1 text-[9px] font-bold text-white shadow"
+            class="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-1 text-badge font-bold text-white shadow"
           >
             Hauptbild
           </span>
@@ -130,7 +130,7 @@
       </div>
 
       <footer class="flex items-center gap-1.5 border-t border-fb-border px-2 py-1.5">
-        <span class="text-[11px] font-semibold text-fb-text-secondary">{{ i + 1 }}</span>
+        <span class="text-caption font-semibold text-fb-text-secondary">{{ i + 1 }}</span>
         <button
           type="button"
           (click)="reviewToggled.emit(image.id)"
@@ -141,7 +141,7 @@
               ? 'Bild ' + (i + 1) + ' als nicht durchgesehen markieren'
               : 'Bild ' + (i + 1) + ' als durchgesehen markieren'
           "
-          class="ml-auto inline-flex cursor-pointer items-center rounded-full px-1.5 py-0.5 text-[9px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
+          class="ml-auto inline-flex cursor-pointer items-center rounded-full px-1.5 py-0.5 text-badge font-bold disabled:cursor-not-allowed disabled:opacity-40"
           [class.bg-fb-success-surface]="image.reviewed"
           [class.text-fb-success]="image.reviewed"
           [class.bg-fb-surface-hover]="!image.reviewed"

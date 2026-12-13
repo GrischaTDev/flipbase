@@ -9,7 +9,7 @@
           {{ 'NAV.RESEARCH' | translate }} & Konkurrenz-Radar
         </h1>
         <span
-          class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-fb-subtle text-fb-text-secondary border border-fb-border"
+          class="px-2 py-0.5 rounded-md text-micro font-mono font-bold bg-fb-subtle text-fb-text-secondary border border-fb-border"
         >
           eBay Sold • Kleinanzeigen • Vinted
         </span>
@@ -54,7 +54,7 @@
         <span>Konkurrenz-Radar</span>
         @if (priceTrackerService.activeAlertsCount() > 0) {
           <span
-            class="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black bg-rose-600 text-fb-on-accent"
+            class="px-1.5 py-0.2 rounded-full text-micro font-mono font-black bg-rose-600 text-fb-on-accent"
           >
             {{ priceTrackerService.activeAlertsCount() }}
           </span>
@@ -179,43 +179,43 @@
         <!-- KPI Metrics Grid -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
           <div class="linear-kpi p-3.5 rounded-xl">
-            <span class="text-[10px] text-fb-text-muted font-sans block uppercase font-bold"
+            <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
               >Geringster Preis</span
             >
             <span class="text-xl font-bold text-fb-text-primary mt-1 block">{{
               s.minPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
-            <span class="text-[10px] text-fb-text-muted font-sans block">Untergrenze</span>
+            <span class="text-micro text-fb-text-muted font-sans block">Untergrenze</span>
           </div>
 
           <div class="linear-kpi p-3.5 rounded-xl">
-            <span class="text-[10px] text-fb-text-muted font-sans block uppercase font-bold"
+            <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
               >Median-Marktwert</span
             >
             <span class="text-xl font-bold text-emerald-400 mt-1 block">{{
               s.medianPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
-            <span class="text-[10px] text-fb-text-muted font-sans block">Realistischer Wert</span>
+            <span class="text-micro text-fb-text-muted font-sans block">Realistischer Wert</span>
           </div>
 
           <div class="linear-kpi p-3.5 rounded-xl">
-            <span class="text-[10px] text-fb-text-muted font-sans block uppercase font-bold"
+            <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
               >Durchschnitt</span
             >
             <span class="text-xl font-bold text-indigo-300 mt-1 block">{{
               s.avgPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
-            <span class="text-[10px] text-fb-text-muted font-sans block">Mittelwert</span>
+            <span class="text-micro text-fb-text-muted font-sans block">Mittelwert</span>
           </div>
 
           <div class="linear-kpi p-3.5 rounded-xl">
-            <span class="text-[10px] text-fb-text-muted font-sans block uppercase font-bold"
+            <span class="text-micro text-fb-text-muted font-sans block uppercase font-bold"
               >Max. Einkaufspreis</span
             >
             <span class="text-xl font-bold text-amber-400 mt-1 block">{{
               s.maxBuyPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
             }}</span>
-            <span class="text-[10px] text-fb-text-muted font-sans block">Für mind. 30% ROI</span>
+            <span class="text-micro text-fb-text-muted font-sans block">Für mind. 30% ROI</span>
           </div>
         </div>
 
@@ -229,12 +229,12 @@
                 <div class="flex items-center justify-between">
                   <h4 class="text-xs font-bold text-fb-text-primary">{{ strat.label }}</h4>
                   <span
-                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-fb-subtle font-semibold text-fb-text-muted"
+                    class="px-2 py-0.5 rounded text-micro font-mono bg-fb-subtle font-semibold text-fb-text-muted"
                   >
                     {{ strat.turnaroundDays }}
                   </span>
                 </div>
-                <p class="text-[11px] text-fb-text-muted mt-1 leading-snug">
+                <p class="text-caption text-fb-text-muted mt-1 leading-snug">
                   {{ strat.description }}
                 </p>
               </div>
@@ -243,13 +243,13 @@
                 class="pt-2 border-t border-fb-border flex items-baseline justify-between font-mono"
               >
                 <div>
-                  <span class="text-[10px] text-fb-text-muted block font-sans">Empfohlener VK</span>
+                  <span class="text-micro text-fb-text-muted block font-sans">Empfohlener VK</span>
                   <span class="text-lg font-black text-indigo-400">{{
                     strat.recommendedPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</span>
                 </div>
                 <div class="text-right">
-                  <span class="text-[10px] text-fb-text-muted block font-sans"
+                  <span class="text-micro text-fb-text-muted block font-sans"
                     >Geschätzter Gewinn</span
                   >
                   <span class="text-sm font-bold text-emerald-400"
@@ -324,7 +324,7 @@
                   class="w-full h-full object-cover group-hover:scale-105 transition"
                 />
                 <span
-                  class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-black/75 text-fb-text-primary"
+                  class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-micro font-mono font-bold bg-black/75 text-fb-text-primary"
                 >
                   {{
                     item.source === 'ebay_sold'
@@ -338,7 +338,7 @@
 
               <div>
                 <h4
-                  class="text-[11px] font-semibold text-fb-text-primary line-clamp-2 leading-tight"
+                  class="text-caption font-semibold text-fb-text-primary line-clamp-2 leading-tight"
                   [title]="item.title"
                 >
                   {{ item.title }}
@@ -350,7 +350,7 @@
                   <button
                     type="button"
                     (click)="onToggleItem(item)"
-                    class="text-[10px] text-fb-text-muted hover:text-fb-text-primary cursor-pointer"
+                    class="text-micro text-fb-text-muted hover:text-fb-text-primary cursor-pointer"
                   >
                     {{ item.isExcluded ? 'Einschließen' : 'Ausschließen' }}
                   </button>
@@ -430,18 +430,18 @@
       <!-- Radar KPI Counters -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
         <div class="linear-kpi p-3.5 rounded-xl">
-          <span class="text-[10px] text-fb-text-muted font-sans uppercase font-bold block"
+          <span class="text-micro text-fb-text-muted font-sans uppercase font-bold block"
             >Überwacht</span
           >
           <span class="text-xl font-bold text-fb-text-primary mt-1 block">{{
             priceTrackerService.trackedItems().length
           }}</span>
-          <span class="text-[10px] text-fb-text-muted font-sans block">Aktive Artikel</span>
+          <span class="text-micro text-fb-text-muted font-sans block">Aktive Artikel</span>
         </div>
 
         <div class="linear-kpi p-3.5 rounded-xl border-rose-500/30 bg-rose-500/10">
           <span
-            class="text-[10px] text-rose-300 font-sans uppercase font-bold flex items-center gap-1"
+            class="text-micro text-rose-300 font-sans uppercase font-bold flex items-center gap-1"
           >
             <svg [lucideIcon]="alertIcon" class="w-3 h-3 text-rose-400"></svg>
             <span>Unterboten</span>
@@ -449,12 +449,12 @@
           <span class="text-xl font-bold text-rose-400 mt-1 block">{{
             priceTrackerService.undercutCount()
           }}</span>
-          <span class="text-[10px] text-rose-300/80 font-sans block">Konkurrenz günstiger</span>
+          <span class="text-micro text-rose-300/80 font-sans block">Konkurrenz günstiger</span>
         </div>
 
         <div class="linear-kpi p-3.5 rounded-xl border-emerald-500/30 bg-emerald-500/10">
           <span
-            class="text-[10px] text-emerald-300 font-sans uppercase font-bold flex items-center gap-1"
+            class="text-micro text-emerald-300 font-sans uppercase font-bold flex items-center gap-1"
           >
             <svg [lucideIcon]="trendingIcon" class="w-3 h-3 text-emerald-400"></svg>
             <span>Preisanstieg</span>
@@ -462,11 +462,11 @@
           <span class="text-xl font-bold text-emerald-400 mt-1 block">{{
             priceTrackerService.surgeCount()
           }}</span>
-          <span class="text-[10px] text-emerald-300/80 font-sans block">Preiserhöhung möglich</span>
+          <span class="text-micro text-emerald-300/80 font-sans block">Preiserhöhung möglich</span>
         </div>
 
         <div class="linear-kpi p-3.5 rounded-xl">
-          <span class="text-[10px] text-fb-text-muted font-sans uppercase font-bold block"
+          <span class="text-micro text-fb-text-muted font-sans uppercase font-bold block"
             >Scanner-Status</span
           >
           <div class="text-sm font-bold text-indigo-300 mt-2 flex items-center gap-1.5 font-sans">
@@ -484,7 +484,7 @@
               <span class="text-emerald-400">Bereit</span>
             }
           </div>
-          <span class="text-[10px] text-fb-text-muted font-sans block">eBay & Kleinanzeigen</span>
+          <span class="text-micro text-fb-text-muted font-sans block">eBay & Kleinanzeigen</span>
         </div>
       </div>
 
@@ -503,32 +503,32 @@
             <div class="space-y-1.5 flex-1">
               <div class="flex items-center gap-2">
                 <span
-                  class="px-2 py-0.5 rounded text-[10px] font-bold uppercase font-mono bg-fb-subtle text-fb-text-secondary border border-fb-border"
+                  class="px-2 py-0.5 rounded text-micro font-bold uppercase font-mono bg-fb-subtle text-fb-text-secondary border border-fb-border"
                 >
                   {{ item.category }}
                 </span>
 
                 @if (!item.marketDataVerified) {
-                  <span class="px-2 py-0.5 rounded text-[10px] text-fb-text-muted bg-fb-subtle">
+                  <span class="px-2 py-0.5 rounded text-micro text-fb-text-muted bg-fb-subtle">
                     Keine Marktdaten
                   </span>
                 } @else if (item.alertTriggered === 'undercut') {
                   <span
-                    class="px-2 py-0.5 rounded text-[10px] font-bold uppercase font-mono bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse flex items-center gap-1"
+                    class="px-2 py-0.5 rounded text-micro font-bold uppercase font-mono bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse flex items-center gap-1"
                   >
                     <svg [lucideIcon]="alertIcon" class="w-3 h-3 text-rose-400"></svg>
                     <span>UNTERBOTEN ({{ item.priceDifferencePercent }}%)</span>
                   </span>
                 } @else if (item.alertTriggered === 'price_surge') {
                   <span
-                    class="px-2 py-0.5 rounded text-[10px] font-bold uppercase font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1"
+                    class="px-2 py-0.5 rounded text-micro font-bold uppercase font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1"
                   >
                     <svg [lucideIcon]="trendingIcon" class="w-3 h-3 text-emerald-400"></svg>
                     <span>PREISANSTIEG (+{{ item.priceDifferencePercent }}%)</span>
                   </span>
                 } @else {
                   <span
-                    class="px-2 py-0.5 rounded text-[10px] font-mono text-fb-text-muted bg-fb-subtle"
+                    class="px-2 py-0.5 rounded text-micro font-mono text-fb-text-muted bg-fb-subtle"
                   >
                     PREIS STABIL
                   </span>
@@ -538,7 +538,7 @@
               <h3 class="text-sm font-bold text-fb-text-primary">{{ item.title }}</h3>
 
               @if (item.lowestCompetitorTitle) {
-                <div class="text-[11px] text-fb-text-muted flex items-center gap-1.5">
+                <div class="text-caption text-fb-text-muted flex items-center gap-1.5">
                   <span>Günstigster Konkurrent:</span>
                   <a
                     [href]="item.lowestCompetitorUrl"
@@ -559,14 +559,14 @@
                 class="grid grid-cols-3 gap-3 font-mono text-xs text-center shrink-0 border-y md:border-y-0 md:border-x border-fb-border py-2 md:py-0 md:px-4"
               >
                 <div>
-                  <span class="text-[10px] font-sans text-fb-text-muted block">Unser Preis</span>
+                  <span class="text-micro font-sans text-fb-text-muted block">Unser Preis</span>
                   <strong class="text-sm font-black text-fb-text-primary">{{
                     item.currentOurPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</strong>
                 </div>
 
                 <div>
-                  <span class="text-[10px] font-sans text-fb-text-muted block">Günstigster</span>
+                  <span class="text-micro font-sans text-fb-text-muted block">Günstigster</span>
                   <strong
                     class="text-sm font-black"
                     [class.text-rose-400]="item.currentMarketLowest < item.currentOurPrice"
@@ -577,7 +577,7 @@
                 </div>
 
                 <div>
-                  <span class="text-[10px] font-sans text-fb-text-muted block">Ø Markt</span>
+                  <span class="text-micro font-sans text-fb-text-muted block">Ø Markt</span>
                   <strong class="text-sm font-bold text-indigo-300">{{
                     item.currentMarketAverage | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                   }}</strong>

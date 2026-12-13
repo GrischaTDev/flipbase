@@ -1,5 +1,5 @@
 @if (notice(); as message) {
-  <p role="status" class="mb-3 text-[13px] text-fb-text-secondary">{{ message }}</p>
+  <p role="status" class="mb-3 text-body text-fb-text-secondary">{{ message }}</p>
 }
 @if (store.snapshot() || accountList.showAllAccounts()) {
   @if (
@@ -8,7 +8,7 @@
     !local.messagesAllowed()
   ) {
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <p class="text-[13px] text-fb-text-secondary">
+      <p class="text-body text-fb-text-secondary">
         Verbinde Dein Postfach, um Nachrichten zu übernehmen.
       </p>
       @if (!local.hasValidBinding()) {
@@ -38,7 +38,7 @@
           #listHeading
           id="vinted-conversations-title"
           tabindex="-1"
-          class="text-[13px] font-semibold text-fb-text-primary"
+          class="text-body font-semibold text-fb-text-primary"
         >
           Gespräche
         </h2>
@@ -97,7 +97,7 @@
                 <span class="min-w-0 flex-1">
                   <span class="flex items-center justify-between gap-2">
                     <span
-                      class="min-w-0 flex-1 truncate text-[13px] font-semibold text-fb-text-primary"
+                      class="min-w-0 flex-1 truncate text-body font-semibold text-fb-text-primary"
                       >{{ entry.title }}</span
                     >
                     @if (entry.occurredAt) {
@@ -134,11 +134,11 @@
             </app-button>
           } @empty {
             @if (accountList.loading()) {
-              <p role="status" class="px-3 py-4 text-[13px] text-fb-text-secondary">
+              <p role="status" class="px-3 py-4 text-body text-fb-text-secondary">
                 Gespräche werden geladen …
               </p>
             } @else if (!accountList.error()) {
-              <p class="px-3 py-4 text-[13px] text-fb-text-secondary">
+              <p class="px-3 py-4 text-body text-fb-text-secondary">
                 {{
                   !accountList.showAllAccounts() && store.localInboxUnavailable()
                     ? 'Nachrichten noch nicht synchronisiert.'
@@ -200,7 +200,7 @@
                       #conversationHeading
                       data-conversation-heading
                       tabindex="-1"
-                      class="truncate text-[13px] font-semibold text-fb-text-primary"
+                      class="truncate text-body font-semibold text-fb-text-primary"
                     >
                       {{ conversation.title }}
                     </h2>
@@ -293,7 +293,7 @@
                 fit="cover"
               />
               <p
-                class="min-w-0 flex-1 truncate text-[13px] text-fb-text-primary group-hover:underline"
+                class="min-w-0 flex-1 truncate text-body text-fb-text-primary group-hover:underline"
               >
                 {{ conversation.itemTitle ?? 'Artikel noch nicht geladen' }}
               </p>
@@ -302,7 +302,7 @@
                 conversation.itemPrice !== undefined &&
                 conversation.itemCurrency
               ) {
-                <p class="ml-auto shrink-0 text-[13px] font-semibold text-fb-text-primary">
+                <p class="ml-auto shrink-0 text-body font-semibold text-fb-text-primary">
                   {{
                     conversation.itemPrice
                       | currency: conversation.itemCurrency : 'symbol' : '1.2-2' : 'de'
@@ -341,7 +341,7 @@
               }
               @if (store.error(); as error) {
                 <div>
-                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                  <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
                   <app-button class="mt-2" (clicked)="retryFailedRequest()">
                     @switch (retryKind()) {
                       @case ('message') {
@@ -359,7 +359,7 @@
               }
               @if (conversationReadError(); as error) {
                 <div>
-                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                  <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
                   <app-button class="mt-2" (clicked)="retryMessages()"
                     >Nachrichten erneut laden</app-button
                   >
@@ -385,7 +385,7 @@
                     <article
                       [attr.data-message-kind]="kind"
                       [attr.data-message-direction]="entry.direction"
-                      class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-[13px] font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
+                      class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-body font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
                     >
                       @if (systemMessageIcon(entry); as icon) {
                         <span aria-hidden="true">{{ icon }}</span>
@@ -424,7 +424,7 @@
                       />
                     }
                     <article
-                      class="min-w-0 max-w-full rounded-2xl px-3 py-2 text-[13px]"
+                      class="min-w-0 max-w-full rounded-2xl px-3 py-2 text-body"
                       [class.flex-1]="hasOfferActions"
                       [attr.data-message-kind]="kind"
                       [attr.data-message-direction]="entry.direction"
@@ -437,7 +437,7 @@
                     >
                       @if (kind === 'offer') {
                         @let prices = offerPrices(entry);
-                        <div class="flex flex-wrap items-center gap-1 text-[13px] font-semibold">
+                        <div class="flex flex-wrap items-center gap-1 text-body font-semibold">
                           <svg lucideTag class="size-3.5 shrink-0" aria-hidden="true"></svg>
                           <span>{{ offerLabel(entry) }}</span>
                           @if (prices.offered || prices.original) {
@@ -549,7 +549,7 @@
                 }
               } @empty {
                 @if (!store.error() && !store.loadingMessages()) {
-                  <p class="text-[13px] text-fb-text-secondary">
+                  <p class="text-body text-fb-text-secondary">
                     {{
                       conversation.unread
                         ? 'Noch keine Nachrichten für diesen ungelesenen Verlauf gespeichert.'
@@ -652,7 +652,7 @@
             </div>
           } @else {
             <div class="flex flex-1 items-center justify-center p-4">
-              <p class="text-[13px] text-fb-text-secondary">Wähle ein Gespräch aus.</p>
+              <p class="text-body text-fb-text-secondary">Wähle ein Gespräch aus.</p>
             </div>
           }
           <ng-container card-footer>
@@ -670,7 +670,7 @@
                 class="space-y-2"
               >
                 @if (messaging.error() ?? composerError(); as error) {
-                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                  <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
                 }
                 @if (attachmentPreview(); as preview) {
                   <div class="flex items-center gap-3">

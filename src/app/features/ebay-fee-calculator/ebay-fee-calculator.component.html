@@ -7,12 +7,12 @@
             eBay-Gebührenrechner
           </h1>
           <span
-            class="rounded-md border border-fb-border bg-fb-subtle px-2 py-0.5 text-[10px] font-bold text-fb-text-secondary"
+            class="rounded-md border border-fb-border bg-fb-subtle px-2 py-0.5 text-micro font-bold text-fb-text-secondary"
           >
             eBay.de · Stand 01.07.2026
           </span>
         </div>
-        <p class="mt-1 max-w-3xl text-[13px] text-fb-text-muted">
+        <p class="mt-1 max-w-3xl text-body text-fb-text-muted">
           Berechnet aktuelle eBay-Gebühren für private und gewerbliche Verkäufer in Deutschland –
           inklusive Kategorie, Shop, Ausland, Anzeigen und optionaler Umsatzsteuer auf
           eBay-Gebühren.
@@ -34,7 +34,7 @@
           <div>
             <label
               for="sellerTypeSelect"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Verkäufertyp
             </label>
@@ -50,7 +50,7 @@
             <div>
               <label
                 for="shopTypeSelect"
-                class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+                class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
               >
                 eBay Shop
               </label>
@@ -61,7 +61,7 @@
                 formControlName="shopType"
               />
               @if (selectedShopMonthlyFee() > 0) {
-                <p class="mt-1 text-[10px] text-fb-text-muted">
+                <p class="mt-1 text-micro text-fb-text-muted">
                   {{ selectedShopMonthlyFee() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                   netto/Monat – nicht anteilig in diesen Verkauf eingerechnet.
                 </p>
@@ -75,7 +75,7 @@
             <div>
               <label
                 for="categorySelect"
-                class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+                class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
               >
                 eBay-Gebührenkategorie
               </label>
@@ -91,7 +91,7 @@
             <div>
               <label
                 for="conditionSelect"
-                class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+                class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
               >
                 Artikelzustand
               </label>
@@ -124,7 +124,7 @@
               ariaLabel="19 Prozent Umsatzsteuer auf eBay-Gebühren berücksichtigen"
               size="sm"
             />
-            <p class="mt-1 pl-6 text-[10px] leading-relaxed text-fb-text-muted">
+            <p class="mt-1 pl-6 text-micro leading-relaxed text-fb-text-muted">
               eBay weist die gewerblichen Gebührensätze netto aus. Deaktiviere diese Option, wenn
               dein eBay-Konto die Gebühren netto ohne deutsche Umsatzsteuer abrechnet.
             </p>
@@ -151,7 +151,7 @@
           <div>
             <label
               for="salePriceInput"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Verkaufspreis
             </label>
@@ -169,7 +169,7 @@
           <div>
             <label
               for="buyerShippingInput"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Versand, den der Käufer zahlt
             </label>
@@ -189,7 +189,7 @@
           <div>
             <label
               for="destinationSelect"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Lieferland
             </label>
@@ -204,7 +204,7 @@
           <div>
             <label
               for="promotedRateInput"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Anzeigenrate
             </label>
@@ -218,7 +218,7 @@
               [showStepper]="false"
               ariaLabel="Verkaufsabhängige Anzeigenrate"
             />
-            <p class="mt-1 text-[10px] text-fb-text-muted">
+            <p class="mt-1 text-micro text-fb-text-muted">
               Für verkaufsabhängige Anzeigen. CPC-Kosten sind hier nicht enthalten.
             </p>
           </div>
@@ -232,7 +232,7 @@
               ariaLabel="eBay Internationalen Versand nutzen"
               size="sm"
             />
-            <p class="mt-1 pl-6 text-[10px] text-fb-text-muted">
+            <p class="mt-1 pl-6 text-micro text-fb-text-muted">
               Bei berechtigten Angeboten entfällt damit die internationale eBay-Gebühr.
             </p>
           </div>
@@ -250,7 +250,7 @@
           <div>
             <label
               for="purchaseCostInput"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Einkaufspreis
             </label>
@@ -267,7 +267,7 @@
           <div>
             <label
               for="actualShippingInput"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Versandkosten
             </label>
@@ -284,7 +284,7 @@
           <div>
             <label
               for="packagingCostInput"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Verpackung
             </label>
@@ -318,7 +318,7 @@
           <div class="mt-3 max-w-sm">
             <label
               for="listingFormatSelect"
-              class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Angebotsformat
             </label>
@@ -337,7 +337,7 @@
       <section class="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-5">
         <div class="flex items-center justify-between gap-3">
           <div>
-            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+            <span class="text-micro font-bold uppercase tracking-wider text-indigo-300">
               Auszahlung nach eBay
             </span>
             <div class="mt-1 font-mono text-3xl font-black text-fb-text-primary">
@@ -464,7 +464,7 @@
             [lucideIcon]="trendingIcon"
             [class]="result().profit >= 0 ? 'h-4 w-4 text-emerald-400' : 'h-4 w-4 text-rose-400'"
           ></svg>
-          <span class="text-[10px] font-bold uppercase tracking-wider text-fb-text-muted">
+          <span class="text-micro font-bold uppercase tracking-wider text-fb-text-muted">
             Gewinn nach eigenen Kosten
           </span>
         </div>
@@ -477,11 +477,11 @@
         </div>
         <div class="mt-3 grid grid-cols-2 gap-2 text-xs text-fb-text-secondary">
           <div>
-            <span class="block text-[10px] text-fb-text-muted">Marge</span>
+            <span class="block text-micro text-fb-text-muted">Marge</span>
             <strong class="font-mono">{{ result().marginPercent }} %</strong>
           </div>
           <div>
-            <span class="block text-[10px] text-fb-text-muted">ROI auf eigene Kosten</span>
+            <span class="block text-micro text-fb-text-muted">ROI auf eigene Kosten</span>
             <strong class="font-mono">{{ result().roiPercent }} %</strong>
           </div>
         </div>
@@ -490,11 +490,11 @@
       <section class="linear-surface rounded-xl p-4 text-xs">
         <div class="mb-2 font-semibold text-fb-text-primary">Aktive Gebührenregel</div>
         <p class="leading-relaxed text-fb-text-secondary">{{ result().ruleLabel }}</p>
-        <p class="mt-2 text-[10px] leading-relaxed text-fb-text-muted">
+        <p class="mt-2 text-micro leading-relaxed text-fb-text-muted">
           Regelstand {{ rulesValidFrom }}. Berechnungsbasis ist der Gesamtbetrag der Transaktion,
           also Verkaufspreis plus vom Käufer gezahlter Versand.
         </p>
-        <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
+        <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-micro">
           <a
             href="https://www.ebay.de/help/selling/selling-fees/store-fees?id=4809"
             target="_blank"

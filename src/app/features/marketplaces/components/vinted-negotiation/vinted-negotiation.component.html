@@ -2,7 +2,7 @@
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
       <h1 class="text-lg font-semibold">Verhandlung</h1>
-      <p class="mt-1 text-[13px] text-fb-text-secondary">
+      <p class="mt-1 text-body text-fb-text-secondary">
         Lege Preise und Nachrichten für alle Vinted-Konten fest.
       </p>
     </div>
@@ -58,7 +58,7 @@
               label="Kaufnachrichten unabhängig aktivieren"
             />
           </div>
-          <p class="text-[13px] text-fb-text-secondary">
+          <p class="text-body text-fb-text-secondary">
             Beide Schalter sind anfangs aus. Speichern schaltet die andere Automatik nicht ein.
             Änderungen verwerfen wartende automatische Aktionen. Frühere Angebote werden nicht
             automatisch verarbeitet.
@@ -68,7 +68,7 @@
       <app-card title="Erlaubter Nachlass">
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <label class="mb-1 block text-[13px]" for="negotiation-discount-type"
+            <label class="mb-1 block text-body" for="negotiation-discount-type"
               >Art des Nachlasses</label
             ><app-custom-select
               triggerId="negotiation-discount-type"
@@ -78,8 +78,7 @@
             />
           </div>
           <div>
-            <label class="mb-1 block text-[13px]" for="negotiation-discount"
-              >Maximaler Nachlass</label
+            <label class="mb-1 block text-body" for="negotiation-discount">Maximaler Nachlass</label
             ><app-number-input
               id="negotiation-discount"
               formControlName="discountValue"
@@ -89,7 +88,7 @@
             />
           </div>
         </div>
-        <p class="mt-3 text-[13px] text-fb-text-secondary">
+        <p class="mt-3 text-body text-fb-text-secondary">
           Angebote ab Deinem Mindestpreis werden angenommen. Darunter gelten Deine Stufen. Der
           Mindestpreis muss mindestens die Hälfte des Artikelpreises betragen.
         </p>
@@ -102,7 +101,7 @@
           @for (band of form.controls.priceBands.controls; track band; let index = $index) {
             <div class="grid items-end gap-3 sm:grid-cols-4" [formGroup]="band">
               <div>
-                <label class="mb-1 block text-[13px]" [for]="'negotiation-band-' + index"
+                <label class="mb-1 block text-body" [for]="'negotiation-band-' + index"
                   >Artikelpreis bis {{ index + 1 }}</label
                 ><app-number-input
                   [id]="'negotiation-band-' + index"
@@ -114,7 +113,7 @@
                 />
               </div>
               <div>
-                <label class="mb-1 block text-[13px]" [for]="'negotiation-band-type-' + index"
+                <label class="mb-1 block text-body" [for]="'negotiation-band-type-' + index"
                   >Nachlassart {{ index + 1 }}</label
                 ><app-custom-select
                   [triggerId]="'negotiation-band-type-' + index"
@@ -124,7 +123,7 @@
                 />
               </div>
               <div>
-                <label class="mb-1 block text-[13px]" [for]="'negotiation-band-discount-' + index"
+                <label class="mb-1 block text-body" [for]="'negotiation-band-discount-' + index"
                   >Nachlass {{ index + 1 }}</label
                 ><app-number-input
                   [id]="'negotiation-band-discount-' + index"
@@ -145,7 +144,7 @@
           <app-button [disabled]="form.controls.priceBands.length >= 20" (clicked)="addBand()"
             >Preisbereich hinzufügen</app-button
           >
-          <p class="text-[13px] text-fb-text-secondary">
+          <p class="text-body text-fb-text-secondary">
             Obergrenzen müssen aufsteigend sein. Nur der letzte Bereich darf ohne Obergrenze
             bleiben.
           </p>
@@ -159,7 +158,7 @@
           @for (stage of form.controls.stages.controls; track stage; let index = $index) {
             <div class="flex items-end gap-2">
               <div class="min-w-0 flex-1">
-                <label class="mb-1 block text-[13px]" [for]="'negotiation-stage-' + index"
+                <label class="mb-1 block text-body" [for]="'negotiation-stage-' + index"
                   >Stufe {{ index + 1 }}</label
                 ><app-number-input
                   [id]="'negotiation-stage-' + index"
@@ -188,7 +187,7 @@
         title="Vorschau"
         subtitle="Nur eine lokale Berechnung. Es wird kein Angebot und keine Nachricht gesendet."
       >
-        <label class="mb-1 block text-[13px]" for="negotiation-preview-price">Beispielpreis</label
+        <label class="mb-1 block text-body" for="negotiation-preview-price">Beispielpreis</label
         ><app-number-input
           id="negotiation-preview-price"
           [formControl]="previewPrice"
@@ -196,7 +195,7 @@
           [step]="0.01"
           unit="€"
         />
-        <div class="mt-3 text-[13px]" aria-live="polite">
+        <div class="mt-3 text-body" aria-live="polite">
           @if (preview(); as preview) {
             <p>Mindestpreis: {{ formatPrice(preview.minimumPriceCents) }}</p>
             <p>
@@ -215,7 +214,7 @@
       </app-card>
       <app-card title="Verzögerung und Sendereihenfolge">
         <div class="mb-3">
-          <label class="mb-1 block text-[13px]" for="negotiation-delay-preset"
+          <label class="mb-1 block text-body" for="negotiation-delay-preset"
             >Zeitpunkt auswählen</label
           ><app-custom-select
             triggerId="negotiation-delay-preset"
@@ -228,7 +227,7 @@
         </div>
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <label class="mb-1 block text-[13px]" for="negotiation-delay"
+            <label class="mb-1 block text-body" for="negotiation-delay"
               >Wartezeit nach dem Ereignis</label
             ><app-number-input
               id="negotiation-delay"
@@ -239,7 +238,7 @@
               [step]="delayUnit(form.controls.delaySeconds) === 'minutes' ? 1 / 60 : 1"
               [unit]="delayUnit(form.controls.delaySeconds) === 'minutes' ? 'Minuten' : 'Sekunden'"
             />
-            <label class="mb-1 mt-2 block text-[13px]" for="negotiation-delay-unit"
+            <label class="mb-1 mt-2 block text-body" for="negotiation-delay-unit"
               >Zeiteinheit</label
             >
             <app-custom-select
@@ -251,7 +250,7 @@
             />
           </div>
           <div>
-            <label class="mb-1 block text-[13px]" for="negotiation-order">Sendereihenfolge</label
+            <label class="mb-1 block text-body" for="negotiation-order">Sendereihenfolge</label
             ><app-custom-select
               triggerId="negotiation-order"
               ariaLabel="Sendereihenfolge"
@@ -260,7 +259,7 @@
             />
           </div>
         </div>
-        <p class="mt-3 text-[13px] text-fb-text-secondary">
+        <p class="mt-3 text-body text-fb-text-secondary">
           Eigene Annahmetexte folgen immer erst nach der bestätigten Annahme. Folgen starten nach
           bestätigter Ausführung des vorherigen Schritts.
         </p>
@@ -278,7 +277,7 @@
                 [attr.aria-label]="section.title + ': Nachricht ' + (stepIndex + 1)"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-[13px] font-semibold">
+                  <h2 class="text-body font-semibold">
                     {{ stepIndex === 0 ? 'Erste Nachricht' : 'Folgenachricht ' + stepIndex }}
                   </h2>
                   <app-button
@@ -322,11 +321,11 @@
                   (clicked)="addAlternative(step)"
                   >Textalternative hinzufügen</app-button
                 >
-                <p class="text-[13px] text-fb-text-secondary">
+                <p class="text-body text-fb-text-secondary">
                   Aus den Alternativen wird genau ein Text ausgewählt.
                 </p>
                 <label
-                  class="mb-1 block text-[13px]"
+                  class="mb-1 block text-body"
                   [for]="'negotiation-step-delay-' + section.event + '-' + stepIndex"
                   >{{
                     stepIndex === 0
@@ -344,7 +343,7 @@
                   "
                 />
                 <label
-                  class="mb-1 block text-[13px]"
+                  class="mb-1 block text-body"
                   [for]="'negotiation-step-unit-' + section.event + '-' + stepIndex"
                   >Zeiteinheit für diese Nachricht</label
                 >
@@ -357,7 +356,7 @@
                 />
               </section>
             } @empty {
-              <p class="text-[13px] text-fb-text-secondary">
+              <p class="text-body text-fb-text-secondary">
                 Für dieses Ereignis wird keine Nachricht gesendet.
               </p>
             }
@@ -374,13 +373,13 @@
         </app-card>
       }
       <app-card title="Käufer nimmt Dein Gegenangebot an" subtitle="Derzeit nicht verfügbar">
-        <p class="text-[13px] text-fb-text-secondary">
+        <p class="text-body text-fb-text-secondary">
           Vinted liefert derzeit keinen eindeutig belegten Annahmestatus für Dein eigenes
           Gegenangebot. Bestehende Texte bleiben gespeichert und unverändert. Sie werden nicht als
           Kaufnachricht ersatzweise ausgelöst.
         </p>
       </app-card>
-      <p class="text-[13px] text-fb-text-secondary">
+      <p class="text-body text-fb-text-secondary">
         Platzhalter: &#123;article&#125;, &#123;price&#125;, &#123;original_price&#125;. Kauftexte
         mit Preisplatzhaltern werden bei fehlendem belegtem Preis ausgelassen.
       </p>
@@ -389,7 +388,7 @@
   <app-card title="Letzte Ergebnisse">
     @for (event of settings()?.events ?? []; track event.id) {
       <div
-        class="flex flex-wrap items-center justify-between gap-2 border-t border-fb-border-subtle py-3 text-[13px]"
+        class="flex flex-wrap items-center justify-between gap-2 border-t border-fb-border-subtle py-3 text-body"
       >
         <span
           >{{ event.accountName }} · {{ actions[event.action] }} ·
@@ -417,7 +416,7 @@
         }
       </div>
     } @empty {
-      <p class="text-[13px] text-fb-text-secondary">Es liegen noch keine Ergebnisse vor.</p>
+      <p class="text-body text-fb-text-secondary">Es liegen noch keine Ergebnisse vor.</p>
     }
   </app-card>
 </div>

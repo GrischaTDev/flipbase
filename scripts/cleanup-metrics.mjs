@@ -63,7 +63,7 @@ export const METRIC_LABELS = {
   arbitraryValues: 'Freie Tailwind-Werte (-[…])',
   importantRules: '!important in Stildateien',
   unusedSharedComponents: 'Shared Components ohne Verwender',
-  globalStyleLines: 'Zeilen in src/styles.css',
+  globalStyleLines: 'Zeilen in globalen Stildateien (src/styles.css, src/styles/)',
   componentStyleFiles: 'Eigene Stildateien in src/app',
   largeFiles: 'App-Dateien über 800 Zeilen',
   workspaceReferencesApp: 'Treffer „workspace“ in src/app',
@@ -233,7 +233,9 @@ export function collectMetrics(files) {
   const metrics = {
     ...debt,
     unusedSharedComponents: unusedSharedComponents.length,
-    globalStyleLines: lines(files.find(({ path }) => path === 'src/styles.css')?.source ?? ''),
+    globalStyleLines: files
+      .filter(({ path }) => path === 'src/styles.css' || /^src\/styles\/[^/]+\.css$/u.test(path))
+      .reduce((total, { source }) => total + lines(source), 0),
     componentStyleFiles: componentStyles.length,
     largeFiles: largeFiles.length,
     workspaceReferencesApp: sum(appCode, workspacePattern),

@@ -1,10 +1,10 @@
 <div [formGroup]="form" class="space-y-4">
-  <p class="text-[13px] text-fb-text-muted">
+  <p class="text-body text-fb-text-muted">
     Name, Beschreibung, Marke, Kategorie und Material werden vom Artikel übernommen. Der Bestand
     wird für jede Variante getrennt geführt.
   </p>
   @if (error(); as message) {
-    <p role="alert" class="text-[13px] text-fb-critical">{{ message }}</p>
+    <p role="alert" class="text-body text-fb-critical">{{ message }}</p>
   }
   <div class="grid gap-4 sm:grid-cols-2">
     <app-text-field label="Größe" formControlName="size" />
@@ -27,7 +27,7 @@
     <app-text-field label="Eigene Artikelnummer (SKU)" formControlName="sku" />
   </div>
   <div>
-    <label for="variant-price" class="mb-1.5 block text-[13px] font-medium">Shoppreis</label>
+    <label for="variant-price" class="mb-1.5 block text-body font-medium">Shoppreis</label>
     <app-number-input
       id="variant-price"
       ariaLabel="Shoppreis der Variante"
@@ -44,8 +44,8 @@
     }
   </div>
   <div class="space-y-2">
-    <h3 class="text-[13px] font-semibold">Bilder dieser Variante</h3>
-    <p class="text-[13px] text-fb-text-muted">
+    <h3 class="text-body font-semibold">Bilder dieser Variante</h3>
+    <p class="text-body text-fb-text-muted">
       Für eine andere Farbe kannst du eigene Bilder hinzufügen. Ohne eigene Bilder erscheinen die
       Bilder des Hauptartikels.
     </p>

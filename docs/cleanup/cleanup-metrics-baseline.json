@@ -3,13 +3,13 @@
   "tablesWithoutDataTable": 11,
   "tailwindPaletteColors": 1298,
   "hexColorsInComponents": 121,
-  "arbitraryFontSizes": 810,
-  "arbitraryValues": 1239,
+  "arbitraryFontSizes": 0,
+  "arbitraryValues": 429,
   "importantRules": 29,
   "unusedSharedComponents": 0,
-  "globalStyleLines": 1586,
+  "globalStyleLines": 2161,
   "componentStyleFiles": 31,
-  "largeFiles": 28,
+  "largeFiles": 27,
   "workspaceReferencesApp": 6943,
   "workspaceReferencesDatabase": 15250,
   "workspaceReferencesServices": 1078,
@@ -22,6 +22,6 @@
   "browserStyleTestFiles": 41,
   "scriptTestFiles": 77,
   "serviceTestFiles": 185,
-  "testLines": 144570,
-  "appLines": 167589
+  "testLines": 144575,
+  "appLines": 167609
 }

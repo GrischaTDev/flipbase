@@ -214,7 +214,7 @@
                 />
               }
               <span
-                class="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm"
+                class="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-micro font-semibold shadow-sm"
                 [class]="
                   isAi(item)
                     ? 'bg-fb-primary text-fb-on-primary'
@@ -244,7 +244,7 @@
               >
                 {{ item.label }}
               </button>
-              <p class="mt-0.5 text-[11px] text-fb-text-secondary">
+              <p class="mt-0.5 text-caption text-fb-text-secondary">
                 {{ item.createdAt | date: 'dd.MM. HH:mm' }} · {{ formatSize(item.byteSize) }}
               </p>
             </div>

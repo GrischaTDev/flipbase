@@ -168,7 +168,7 @@
               >
                 <table
                   data-shared-ui-exception="static-table"
-                  class="sales-table w-full min-w-[520px] border-separate border-spacing-0 text-[13px]"
+                  class="sales-table w-full min-w-[520px] border-separate border-spacing-0 text-body"
                 >
                   <caption class="sr-only">
                     Detaillierte Aufschlüsselung von Umsatz, Kosten, Ausgaben und Gewinn im
@@ -335,7 +335,7 @@
 
 <ng-template #quickActionsSection>
   <section aria-labelledby="quick-actions-heading" class="grid gap-2.5">
-    <h2 id="quick-actions-heading" class="text-[13px] font-medium text-fb-text-secondary">
+    <h2 id="quick-actions-heading" class="text-body font-medium text-fb-text-secondary">
       Schnellaktionen
     </h2>
     <div class="quick-grid grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -404,7 +404,7 @@
         >
           <table
             data-shared-ui-exception="static-table"
-            class="sales-table w-full min-w-[440px] table-fixed border-separate border-spacing-0 text-[13px]"
+            class="sales-table w-full min-w-[440px] table-fixed border-separate border-spacing-0 text-body"
             [class.h-full]="!widescreen()"
           >
             <caption class="sr-only">
@@ -534,7 +534,7 @@
           class="mt-2 flex flex-wrap items-baseline justify-between gap-4"
           [class]="widescreen() ? 'mb-3' : 'mb-5'"
         >
-          <p class="text-[28px] leading-tight font-semibold tracking-tight tabular-nums">
+          <p class="text-page-title leading-tight font-semibold tracking-tight tabular-nums">
             {{ stock().units }} Stück
           </p>
           @if (widescreen()) {
@@ -547,7 +547,7 @@
           }
         </div>
         <dl
-          class="stock-list grid content-between pb-2 text-[13px]"
+          class="stock-list grid content-between pb-2 text-body"
           [class]="widescreen() ? 'gap-3' : 'min-h-40 flex-1 gap-5'"
           aria-label="Lagerdauer ab Einkaufsdatum, ersatzweise Wareneingang"
         >

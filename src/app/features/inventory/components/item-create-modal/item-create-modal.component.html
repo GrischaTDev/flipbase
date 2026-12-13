@@ -34,10 +34,10 @@
     </div>
   }
   @if (barcodeMessage()) {
-    <p class="text-[13px]" role="status">{{ barcodeMessage() }}</p>
+    <p class="text-body" role="status">{{ barcodeMessage() }}</p>
   }
   @if (barcodeSuggestion(); as suggestion) {
-    <div class="rounded-lg border border-fb-border bg-fb-subtle p-3 text-[13px]">
+    <div class="rounded-lg border border-fb-border bg-fb-subtle p-3 text-body">
       <p class="font-semibold">{{ suggestion.title }}</p>
       <p class="text-fb-text-muted">
         {{ suggestion.brand || 'Marke unbekannt' }} · {{ suggestion.ean }}
@@ -108,7 +108,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-1.5">
           <svg [lucideIcon]="imageIcon" class="w-3.5 h-3.5 text-emerald-400"></svg>
-          <span class="text-[13px] font-medium text-fb-text-primary"> Produktfoto </span>
+          <span class="text-body font-medium text-fb-text-primary"> Produktfoto </span>
         </div>
 
         <app-button
@@ -132,7 +132,7 @@
               class="w-full h-full object-cover"
             />
             <span
-              class="absolute bottom-0 inset-x-0 bg-emerald-600/90 text-[10px] font-mono font-bold text-center text-fb-text-primary py-0.5"
+              class="absolute bottom-0 inset-x-0 bg-emerald-600/90 text-micro font-mono font-bold text-center text-fb-text-primary py-0.5"
             >
               1:1 FIX
             </span>
@@ -142,7 +142,7 @@
             <p class="text-xs font-semibold text-fb-text-primary truncate">
               {{ selectedImageFile()?.name || 'Zugeordnetes Produktfoto' }}
             </p>
-            <p class="text-[10px] text-emerald-400 font-mono mt-0.5">
+            <p class="text-micro text-emerald-400 font-mono mt-0.5">
               Automatisch auf 1:1 optimiert & komprimiert
             </p>
           </div>
@@ -164,7 +164,7 @@
           class="p-3 border border-dashed border-fb-border hover:border-emerald-500/40 rounded-lg text-center bg-fb-surface/50 hover:bg-emerald-500/5 transition cursor-pointer w-full"
         >
           <p
-            class="text-[11px] text-fb-text-secondary font-medium flex items-center justify-center gap-1.5"
+            class="text-caption text-fb-text-secondary font-medium flex items-center justify-center gap-1.5"
           >
             <svg [lucideIcon]="cameraIcon" class="w-3.5 h-3.5 text-emerald-400"></svg>
             <span>Foto hinzufügen und quadratisch zuschneiden</span>
@@ -174,7 +174,7 @@
     </div>
 
     <div>
-      <span class="block text-[13px] font-medium text-fb-text-primary mb-1" aria-hidden="true"
+      <span class="block text-body font-medium text-fb-text-primary mb-1" aria-hidden="true"
         >Kategorie</span
       >
       <app-category-picker
@@ -188,7 +188,7 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       <div>
-        <span class="block text-[13px] font-medium text-fb-text-primary mb-1" aria-hidden="true"
+        <span class="block text-body font-medium text-fb-text-primary mb-1" aria-hidden="true"
           >Marke</span
         >
         <app-brand-picker
@@ -201,7 +201,7 @@
       </div>
 
       <div>
-        <label for="itemModel" class="block text-[13px] font-medium text-fb-text-primary mb-1">
+        <label for="itemModel" class="block text-body font-medium text-fb-text-primary mb-1">
           Modell
         </label>
         <app-text-field
@@ -216,7 +216,7 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
       <div>
-        <span class="block text-[13px] font-medium text-fb-text-primary mb-1"> Zustand </span>
+        <span class="block text-body font-medium text-fb-text-primary mb-1"> Zustand </span>
         <app-custom-select
           ariaLabel="Zustand"
           triggerId="itemCondition"
@@ -226,7 +226,7 @@
       </div>
 
       <div>
-        <span class="block text-[13px] font-medium text-fb-text-primary mb-1"> Status </span>
+        <span class="block text-body font-medium text-fb-text-primary mb-1"> Status </span>
         <app-custom-select
           ariaLabel="Status"
           triggerId="itemStatus"
@@ -236,7 +236,7 @@
       </div>
 
       <div>
-        <label for="itemEan" class="block text-[13px] font-medium text-fb-text-primary mb-1">
+        <label for="itemEan" class="block text-body font-medium text-fb-text-primary mb-1">
           EAN / Barcode
         </label>
         <app-text-field
@@ -255,7 +255,7 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       <div>
-        <label for="itemCost" class="block text-[13px] font-medium text-fb-text-primary mb-1">
+        <label for="itemCost" class="block text-body font-medium text-fb-text-primary mb-1">
           Direkte Anschaffungskosten (€)
         </label>
         <app-number-input
@@ -273,7 +273,7 @@
       <div>
         <label
           for="itemExpectedValue"
-          class="block text-[13px] font-medium text-fb-text-primary mb-1"
+          class="block text-body font-medium text-fb-text-primary mb-1"
         >
           Erwarteter Marktwert (€)
         </label>
@@ -294,7 +294,7 @@
          Artikel, nicht um weitere Stuecke. -->
     @if (!istBearbeitung()) {
       <div>
-        <label for="itemAnzahl" class="block text-[13px] font-medium text-fb-text-primary mb-1">
+        <label for="itemAnzahl" class="block text-body font-medium text-fb-text-primary mb-1">
           Anzahl gleicher Stücke
         </label>
         <app-number-input
@@ -305,7 +305,7 @@
           [step]="1"
           ariaLabel="Anzahl gleicher Stücke"
         />
-        <p class="text-[10px] text-fb-text-muted mt-1 leading-relaxed">
+        <p class="text-micro text-fb-text-muted mt-1 leading-relaxed">
           Jedes Stück wird ein eigener Artikel mit eigener Nummer – nötig, damit jedes seinen
           eigenen Zustand, Preis und Verkauf haben kann. Der angegebene Einkaufswert gilt
           <strong class="text-fb-text-secondary">je Stück</strong>.
@@ -314,10 +314,7 @@
     }
 
     <div>
-      <label
-        for="itemPurchaseSelect"
-        class="block text-[13px] font-medium text-fb-text-primary mb-1"
-      >
+      <label for="itemPurchaseSelect" class="block text-body font-medium text-fb-text-primary mb-1">
         Zugehöriger Einkauf
       </label>
       <app-custom-select

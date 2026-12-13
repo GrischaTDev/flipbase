@@ -49,7 +49,7 @@
 
         <form [formGroup]="profileForm" (ngSubmit)="onSaveProfile()" class="mt-5 space-y-4">
           @if (avatarError()) {
-            <p role="alert" class="text-[13px] text-fb-critical">{{ avatarError() }}</p>
+            <p role="alert" class="text-body text-fb-critical">{{ avatarError() }}</p>
           }
           <app-text-field
             id="profile-name"
@@ -82,7 +82,7 @@
         class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between md:px-5"
       >
         <div class="min-w-0">
-          <p class="text-[13px] font-semibold text-fb-text-primary">Passwort</p>
+          <p class="text-body font-semibold text-fb-text-primary">Passwort</p>
           <p class="mt-0.5 text-xs text-fb-text-muted">
             Ändere dein Passwort nach erneuter Bestätigung deiner Anmeldung.
           </p>
@@ -102,9 +102,7 @@
         class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between md:px-5"
       >
         <div class="min-w-0">
-          <p class="text-[13px] font-semibold text-fb-text-primary">
-            Zwei-Faktor-Authentifizierung
-          </p>
+          <p class="text-body font-semibold text-fb-text-primary">Zwei-Faktor-Authentifizierung</p>
           <p class="mt-0.5 text-xs text-fb-text-muted">
             Ein zusätzlicher Schutz für deine Anmeldung.
           </p>
@@ -123,7 +121,7 @@
     <div class="px-4 py-4 md:px-5">
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <p class="text-[13px] font-semibold text-fb-text-primary">Dieser Browser</p>
+          <p class="text-body font-semibold text-fb-text-primary">Dieser Browser</p>
           <p class="mt-0.5 text-xs text-fb-text-muted">Aktuelle Sitzung</p>
         </div>
         <app-badge tone="success">Aktiv</app-badge>
@@ -163,7 +161,7 @@
     @if (passwordError()) {
       <p
         role="alert"
-        class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-3 text-[13px] text-fb-critical"
+        class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-3 text-body text-fb-critical"
       >
         {{ passwordError() }}
       </p>

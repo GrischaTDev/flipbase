@@ -1,0 +1,230 @@
+/* Eingabefelder, Auswahlfelder und Buttons. */
+.linear-input {
+  min-height: var(--fb-control-height);
+  font-size: var(--fb-control-font-size);
+  line-height: var(--fb-control-line-height);
+  background-color: var(--fb-field-bg);
+  border: 1px solid var(--fb-field-border);
+  border-radius: var(--fb-control-radius);
+  color: var(--fb-control-text);
+  font-family: var(--fb-control-font);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.linear-input::placeholder {
+  color: var(--fb-control-placeholder);
+}
+
+.linear-input:is(button, select) {
+  background-color: var(--fb-control-bg);
+  border-color: transparent;
+}
+.linear-input:is(button, select):hover:not(:disabled) {
+  background-color: var(--fb-control-hover);
+}
+.linear-input:is(:focus, :focus-within) {
+  outline: none;
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--fb-brand-yellow);
+}
+/* Eingabe- und Auswahlfelder tragen beim Bedienen nur den gelben Markenring,
+   ohne zusätzliche dunkle Kante. */
+:where(app-custom-select, app-attribute-picker, app-brand-picker, app-category-picker, select) {
+  --fb-control-focus: var(--fb-brand-yellow);
+  --fb-border-focus: var(--fb-brand-yellow);
+}
+:where(app-custom-select, app-attribute-picker, app-brand-picker, app-category-picker)
+  :is(.linear-input, .fb-select-trigger):is(
+    :focus-within,
+    [aria-expanded='true'],
+    :has(> [aria-expanded='true'])
+  ):not([aria-invalid='true']),
+select:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  box-shadow: 0 0 0 2px var(--fb-brand-yellow);
+
+  /* Der Ring bleibt auch am Rand einer scrollbaren Filterleiste sichtbar. */
+  &.fb-select-chip {
+    box-shadow: inset 0 0 0 2px var(--fb-brand-yellow);
+  }
+}
+.linear-input[aria-invalid='true'] {
+  border-color: var(--fb-field-error);
+}
+.linear-input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 2px var(--fb-field-error);
+}
+@media (pointer: coarse) {
+  .linear-input,
+  .fb-select-trigger {
+    min-height: var(--fb-control-touch-height);
+    font-size: var(--fb-control-touch-font-size);
+    line-height: var(--fb-control-touch-line-height);
+  }
+  /* Filterchips einer Werkzeugleiste sind keine Formularfelder: gleiche Schrift wie die Knöpfe daneben. */
+  .fb-select-trigger.fb-select-chip {
+    font-size: var(--fb-control-font-size);
+    line-height: var(--fb-control-line-height);
+  }
+}
+
+/*
+  Das freigestellte Zeichen der Marke.
+
+  Es besteht aus Gelb und Orange und steht auf der dunklen Leiste frei und
+  kraeftig da (10:1). Auf hellem Grund faellt dasselbe Gelb auf 1.7:1 - es
+  waere kaum zu erkennen. Im hellen Design bekommt es deshalb den dunklen
+  Traeger, den das Zeichen als App-Symbol ohnehin fest eingebaut hat.
+*/
+.fb-logo-mark {
+  border-radius: 0.375rem;
+}
+
+html:not(.dark) .fb-logo-mark {
+  background-color: #1a1a1a;
+  padding: 2px;
+}
+
+/*
+  Vom Browser mitgelieferte Bedienelemente in Eingabefeldern.
+
+  Diese Elemente zeichnet der Browser selbst - in seinen eigenen Farben, die
+  von der Anwendung nichts wissen. In einer dunklen Oberflaeche fallen sie als
+  helle Fremdkoerper auf. Weit anpassen lassen sie sich nicht, aber zwei
+  Eingriffe wirken:
+
+  1. Die Pfeilchen zum Hochzaehlen an Zahlenfeldern verschwinden ganz. An ihre
+     Stelle tritt `app-number-input`, das dieselbe Aufgabe im Design der
+     Anwendung erledigt.
+  2. Das Kalendersymbol an Datumsfeldern wird umgefaerbt. Das Fenster, das
+     sich beim Anklicken oeffnet, gehoert dem Browser und laesst sich von einer
+     Seite aus nicht gestalten - dafuer braeuchte es eine vollstaendig eigene
+     Datumsauswahl.
+*/
+input[type='number'].linear-input::-webkit-outer-spin-button,
+input[type='number'].linear-input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+input[type='number'].linear-input {
+  appearance: textfield;
+}
+
+input[type='date'].linear-input::-webkit-calendar-picker-indicator,
+input[type='time'].linear-input::-webkit-calendar-picker-indicator,
+input[type='datetime-local'].linear-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+  /* Das Symbol ist eine schwarze Grafik des Browsers; invert() macht daraus
+     eine helle, sepia/saturate/hue-rotate faerben sie in den Akzent ein. */
+  filter: invert(64%) sepia(64%) saturate(1200%) hue-rotate(348deg) brightness(101%) contrast(96%);
+  transition: background-color 0.15s ease;
+}
+
+input[type='date'].linear-input::-webkit-calendar-picker-indicator:hover {
+  background-color: var(--fb-primary-subtle);
+}
+
+/* Die Textteile eines Datumsfeldes (Tag, Monat, Jahr) einzeln. */
+input[type='date'].linear-input::-webkit-datetime-edit-text,
+input[type='date'].linear-input::-webkit-datetime-edit-month-field,
+input[type='date'].linear-input::-webkit-datetime-edit-day-field,
+input[type='date'].linear-input::-webkit-datetime-edit-year-field {
+  color: var(--fb-text-primary);
+}
+
+input[type='date'].linear-input::-webkit-datetime-edit-text {
+  color: var(--fb-text-dimmed);
+}
+
+/* Die Liste, die ein natives Auswahlfeld aufklappt, zeichnet das
+   Betriebssystem. Farbe und Schrift lassen sich nur ueber diese beiden
+   Angaben beeinflussen - alles Weitere kann nur eine eigene Komponente,
+   siehe app-custom-select. */
+select.linear-input {
+  color-scheme: dark;
+}
+
+select.linear-input option {
+  background-color: var(--fb-bg-subtle);
+  color: var(--fb-text-primary);
+}
+
+html:not(.dark) select.linear-input {
+  color-scheme: light;
+}
+
+.linear-btn-primary {
+  background-color: var(--fb-primary);
+  color: var(--fb-text-on-accent);
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+.linear-btn-primary:hover {
+  background-color: var(--fb-primary-hover);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.linear-btn-secondary {
+  background-color: var(--fb-control-bg);
+  border: 1px solid transparent;
+  color: var(--fb-control-text);
+  box-shadow: none;
+}
+
+.linear-btn-secondary:hover {
+  background-color: var(--fb-control-hover);
+  border-color: transparent;
+  color: var(--fb-control-text);
+}
+
+/* KI-Aktionen auf dem violetten KI-Band: halbtransparent, damit das Band durchscheint. */
+.fb-button-ai-feature {
+  background-color: var(--fb-ai-button-bg);
+  border: 1px solid var(--fb-ai-button-border);
+  color: var(--fb-ai-button-text);
+  backdrop-filter: blur(6px);
+  transition:
+    transform 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.fb-button-ai-feature:hover:not(:disabled) {
+  background-color: var(--fb-ai-button-hover);
+  box-shadow: 0 4px 14px var(--fb-ai-button-glow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fb-button-ai-feature:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+/* Der transparente Rand gehört zum echten Bedienelement und belegt dessen eigenen Platz. */
+@media (pointer: coarse) {
+  .fb-touch-surface {
+    --fb-touch-surface-inset: 5px;
+    background-clip: padding-box;
+    border-block: var(--fb-touch-surface-inset) solid transparent;
+    /* Die Füllung beginnt seitlich 1px und vertikal 5px innen, ihr Radius beträgt 6px. */
+    border-radius: 7px / calc(6px + var(--fb-touch-surface-inset));
+  }
+
+  input.fb-touch-surface:not([aria-invalid='true']) {
+    background-color: var(--fb-control-bg);
+    border-inline-color: transparent;
+  }
+
+  .fb-touch-square {
+    border-inline: var(--fb-touch-surface-inset) solid transparent;
+    border-radius: calc(6px + var(--fb-touch-surface-inset));
+  }
+}

@@ -2,7 +2,7 @@
   <form id="seller-form" data-seller-form class="space-y-4" [formGroup]="form" (ngSubmit)="save()">
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div>
-        <span class="mb-1.5 block text-[13px] font-semibold">Art</span>
+        <span class="mb-1.5 block text-body font-semibold">Art</span>
         <app-custom-select
           triggerId="seller-type"
           ariaLabel="Verkäuferart"
@@ -30,7 +30,7 @@
       <app-text-field label="Postleitzahl" formControlName="postal_code" />
       <app-text-field label="Ort" formControlName="city" />
       <div>
-        <span class="mb-1.5 block text-[13px] font-semibold">Land/Region</span>
+        <span class="mb-1.5 block text-body font-semibold">Land/Region</span>
         <app-custom-select
           triggerId="seller-country"
           ariaLabel="Land/Region"
@@ -50,7 +50,7 @@
         "
       />
       <div class="sm:col-span-2">
-        <label for="seller-phone" class="mb-1.5 block text-[13px] font-semibold">Telefon</label>
+        <label for="seller-phone" class="mb-1.5 block text-body font-semibold">Telefon</label>
         <intl-tel-input
           data-phone-input
           formControlName="phone"

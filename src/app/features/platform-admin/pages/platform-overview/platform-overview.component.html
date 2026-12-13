@@ -30,7 +30,7 @@
               class="min-w-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60"
               [routerLink]="['/admin/users', entry.userId]"
             >
-              <span class="block truncate text-[13px] font-medium text-fb-text-primary">{{
+              <span class="block truncate text-body font-medium text-fb-text-primary">{{
                 entry.fullName || entry.email
               }}</span>
               @if (entry.fullName) {

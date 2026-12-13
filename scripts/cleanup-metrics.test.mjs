@@ -27,6 +27,7 @@ test('counts UI debt in feature templates but not in shared components or tests'
       '<app-data-table><table></table></app-data-table>',
     ),
     file('src/styles.css', '.a { color: red !important; }\n.b {}'),
+    file('src/styles/flipbase-print.css', '.c {}'),
   ]);
 
   assert.equal(metrics.rawButtons, 1);
@@ -36,7 +37,7 @@ test('counts UI debt in feature templates but not in shared components or tests'
   assert.equal(metrics.arbitraryFontSizes, 1);
   assert.equal(metrics.arbitraryValues, 2);
   assert.equal(metrics.importantRules, 1);
-  assert.equal(metrics.globalStyleLines, 2);
+  assert.equal(metrics.globalStyleLines, 3);
 });
 
 test('reports workspace references and German workspace texts per area', () => {

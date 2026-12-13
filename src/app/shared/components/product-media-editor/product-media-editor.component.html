@@ -7,7 +7,7 @@
 >
   @if (shownErrors().length) {
     <div role="alert">
-      <ul class="space-y-1 text-[13px] text-fb-critical">
+      <ul class="space-y-1 text-body text-fb-critical">
         @for (error of shownErrors(); track $index) {
           <li>{{ error }}</li>
         }
@@ -32,7 +32,7 @@
       <app-button data-add-media [disabled]="disabled()" (clicked)="fileInput.click()"
         >Bilder hinzufügen</app-button
       >
-      <p class="text-[13px] text-fb-text-secondary">oder mehrere Bilder hier ablegen</p>
+      <p class="text-body text-fb-text-secondary">oder mehrere Bilder hier ablegen</p>
       <p class="text-xs text-fb-text-muted">
         {{ fileHelpText() }}
       </p>
@@ -273,7 +273,7 @@
         }
       }
       <div class="space-y-1">
-        <span class="block text-[13px] font-medium text-fb-text-primary"
+        <span class="block text-body font-medium text-fb-text-primary"
           >Position in der Galerie</span
         >
         <app-custom-select

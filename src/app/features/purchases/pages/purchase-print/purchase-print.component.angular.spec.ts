@@ -140,7 +140,7 @@ describe('PurchasePrintComponent', () => {
 });
 
 describe('Einkauf-drucken-Vorlagen', () => {
-  const globalStyles = readFileSync('src/styles.css', 'utf8');
+  const globalStyles = readFileSync('src/styles/flipbase-print.css', 'utf8');
   const detailTemplate = readFileSync(
     'src/app/features/purchases/pages/purchase-detail/purchase-detail.component.html',
     'utf8',

@@ -90,13 +90,13 @@
               <svg [lucideIcon]="bankIcon" class="w-4 h-4 text-slate-700"></svg>
               <span>Überweisungsinformationen</span>
             </div>
-            <p class="text-[11px] text-slate-600">
+            <p class="text-caption text-slate-600">
               Bitte überweise den Gesamtbetrag von
               <strong>{{ ord.total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</strong> auf
               unser Bankkonto:
             </p>
             <div
-              class="font-mono text-[11px] bg-white p-3.5 rounded-xl border border-slate-200 space-y-1.5 shadow-2xs"
+              class="font-mono text-caption bg-white p-3.5 rounded-xl border border-slate-200 space-y-1.5 shadow-2xs"
             >
               <div class="flex justify-between">
                 <span class="text-slate-500">Empfänger:</span>

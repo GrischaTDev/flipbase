@@ -359,7 +359,7 @@
                               tx.counterpartyName
                             }}</strong>
                             @if (tx.counterpartyIban) {
-                              <span class="block tabular-nums text-[10px] text-fb-text-muted">{{
+                              <span class="block tabular-nums text-micro text-fb-text-muted">{{
                                 tx.counterpartyIban
                               }}</span>
                             }
@@ -394,7 +394,7 @@
                                     {{ m.confidence }}% · {{ m.targetReference }}
                                   </span>
                                 </div>
-                                <span class="block line-clamp-1 text-[10px] text-fb-text-muted">{{
+                                <span class="block line-clamp-1 text-micro text-fb-text-muted">{{
                                   m.reason
                                 }}</span>
                               </div>
@@ -521,8 +521,8 @@
         </div>
       </div>
 
-      <div class="text-[13px] text-fb-text-secondary">
-        <div class="space-y-2 text-[13px]" role="status">
+      <div class="text-body text-fb-text-secondary">
+        <div class="space-y-2 text-body" role="status">
           @if (reviewCount() > 0) {
             <p>
               <strong
@@ -622,7 +622,7 @@
             </caption>
             <thead>
               <tr
-                class="border-b border-fb-line bg-fb-surface text-fb-text-secondary font-semibold text-[13px]"
+                class="border-b border-fb-line bg-fb-surface text-fb-text-secondary font-semibold text-body"
               >
                 <th scope="col" class="py-2.5 px-4">Verkaufsdatum</th>
                 <th scope="col" class="py-2.5 px-4">Artikel / SKU</th>
@@ -645,13 +645,13 @@
                     <strong class="text-fb-text-primary block font-medium">{{
                       row.item_title
                     }}</strong>
-                    <span class="tabular-nums text-[10px] text-fb-text-muted">{{
+                    <span class="tabular-nums text-micro text-fb-text-muted">{{
                       row.sale_id
                     }}</span>
                   </td>
                   <td class="py-3 px-4">
                     <span
-                      class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-fb-surface-alt text-fb-text-muted border border-fb-border/60"
+                      class="px-2 py-0.5 rounded-full text-micro font-medium bg-fb-surface-alt text-fb-text-muted border border-fb-border/60"
                     >
                       {{
                         row.tax_mode === 'diff_25a'
@@ -752,7 +752,7 @@
         id="tax-advisor-form"
         [formGroup]="advisorForm"
         (ngSubmit)="onPrepareReportForAdvisor()"
-        class="space-y-4 text-[13px]"
+        class="space-y-4 text-body"
       >
         <app-text-field
           id="accoun-steuerkanzlei-name"

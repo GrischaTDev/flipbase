@@ -9,7 +9,7 @@
           Packtisch & Versandetiketten
         </h1>
         <span
-          class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 uppercase"
+          class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 uppercase"
         >
           Fulfillment Center
         </span>
@@ -57,7 +57,7 @@
       <div class="text-2xl font-black text-amber-400 mt-2 font-mono">
         {{ fulfillmentService.readyToPackCount() }}
       </div>
-      <p class="text-[11px] text-fb-text-muted mt-1">Paketmarke erstellen oder drucken</p>
+      <p class="text-caption text-fb-text-muted mt-1">Paketmarke erstellen oder drucken</p>
     </button>
 
     <!-- In Transit / Shipped -->
@@ -82,7 +82,7 @@
       <div class="text-2xl font-black text-indigo-400 mt-2 font-mono">
         {{ fulfillmentService.shippedCount() }}
       </div>
-      <p class="text-[11px] text-fb-text-muted mt-1">Mit Sendungsverfolgung aktiv</p>
+      <p class="text-caption text-fb-text-muted mt-1">Mit Sendungsverfolgung aktiv</p>
     </button>
 
     <!-- Delivered -->
@@ -107,7 +107,7 @@
       <div class="text-2xl font-black text-emerald-400 mt-2 font-mono">
         {{ fulfillmentService.deliveredCount() }}
       </div>
-      <p class="text-[11px] text-fb-text-muted mt-1">Abgeschlossene Verkäufe</p>
+      <p class="text-caption text-fb-text-muted mt-1">Abgeschlossene Verkäufe</p>
     </button>
   </div>
 
@@ -132,7 +132,7 @@
               Vorschläge)
             </h2>
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+              class="px-2 py-0.5 rounded text-micro font-mono font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
             >
               Kombiversand
             </span>
@@ -152,17 +152,17 @@
                   <strong class="text-xs font-bold text-fb-text-primary">{{
                     candidate.customerName
                   }}</strong>
-                  <span class="text-[10px] text-fb-text-muted">({{ candidate.customerCity }})</span>
+                  <span class="text-micro text-fb-text-muted">({{ candidate.customerCity }})</span>
                 </div>
                 <span
-                  class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                  class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                 >
                   {{ candidate.itemsCount }} Artikel
                 </span>
               </div>
 
               <!-- Order Items List -->
-              <ul class="text-[11px] text-fb-text-muted space-y-1 pl-1 font-mono">
+              <ul class="text-caption text-fb-text-muted space-y-1 pl-1 font-mono">
                 @for (order of candidate.orders; track order.id) {
                   <li class="truncate">• {{ order.item_title }}</li>
                 }
@@ -171,7 +171,7 @@
 
             <div class="pt-2 border-t border-fb-border flex items-center justify-between">
               <div>
-                <span class="text-[10px] text-fb-text-muted uppercase font-bold block"
+                <span class="text-micro text-fb-text-muted uppercase font-bold block"
                   >Portoersparnis</span
                 >
                 <strong class="text-xs font-mono text-emerald-400 font-bold">
@@ -260,24 +260,24 @@
         <div class="flex-1 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-fb-subtle text-fb-text-secondary border border-fb-border"
+              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase bg-fb-subtle text-fb-text-secondary border border-fb-border"
             >
               {{ order.order_number }}
             </span>
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
             >
               {{ order.platform }}
             </span>
             @if (order.is_bundled) {
               <span
-                class="px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase bg-indigo-600 text-fb-on-accent flex items-center gap-1 shadow-sm"
+                class="px-2 py-0.5 rounded text-micro font-mono font-black uppercase bg-indigo-600 text-fb-on-accent flex items-center gap-1 shadow-sm"
               >
                 <svg [lucideIcon]="boxesIcon" class="w-3 h-3"></svg>
                 <span>Sammelpaket ({{ order.bundled_item_titles?.length }} Artikel)</span>
               </span>
             }
-            <span class="text-fb-text-muted text-[11px] font-mono">
+            <span class="text-fb-text-muted text-caption font-mono">
               {{ order.order_date | date: 'dd.MM.yyyy HH:mm' }} Uhr
             </span>
           </div>
@@ -290,7 +290,7 @@
           @if (order.is_bundled && order.bundled_item_titles) {
             <div class="p-2.5 rounded-xl bg-fb-subtle/80 border border-fb-border space-y-1 text-xs">
               <span
-                class="text-[10px] font-bold text-fb-text-muted uppercase tracking-wider block font-sans"
+                class="text-micro font-bold text-fb-text-muted uppercase tracking-wider block font-sans"
               >
                 Enthaltene Artikel im Paket:
               </span>
@@ -330,7 +330,7 @@
             <svg [lucideIcon]="pinIcon" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></svg>
             <div>
               <strong class="text-fb-text-primary">{{ order.customer.name }}</strong>
-              <div class="text-[11px] text-fb-text-muted">
+              <div class="text-caption text-fb-text-muted">
                 {{ order.customer.street }} {{ order.customer.house_number }},
                 {{ order.customer.postal_code }} {{ order.customer.city }}
               </div>
@@ -428,7 +428,7 @@
       <div class="linear-surface rounded-2xl p-16 text-center text-xs text-fb-text-muted space-y-3">
         <svg [lucideIcon]="packageIcon" class="w-10 h-10 mx-auto text-fb-text-dimmed"></svg>
         <h3 class="text-sm font-bold text-fb-text-primary">Keine Sendungen in dieser Ansicht</h3>
-        <p class="text-[11px] max-w-xs mx-auto">
+        <p class="text-caption max-w-xs mx-auto">
           Alle aktuellen Bestellungen wurden bereits abgearbeitet oder erfüllen nicht die
           Filterkriterien.
         </p>
@@ -457,7 +457,7 @@
             <span class="text-xs font-mono font-bold">{{ labelOrder.package_type }}</span>
           </div>
           <div class="text-right">
-            <span class="text-[10px] uppercase font-bold block">Bestellung:</span>
+            <span class="text-micro uppercase font-bold block">Bestellung:</span>
             <span class="text-xs font-mono font-black">{{ labelOrder.order_number }}</span>
           </div>
         </div>
@@ -465,8 +465,8 @@
         <!-- Sender & Recipient Grid -->
         <div class="grid grid-cols-2 gap-4 py-2 border-b-2 border-black">
           <!-- Sender -->
-          <div class="text-[11px] space-y-0.5 border-r border-dashed border-fb-border pr-2">
-            <span class="text-[10px] uppercase font-bold text-fb-text-muted block">Absender:</span>
+          <div class="text-caption space-y-0.5 border-r border-dashed border-fb-border pr-2">
+            <span class="text-micro uppercase font-bold text-fb-text-muted block">Absender:</span>
             @if (fulfillmentService.getSenderAddress(); as sender) {
               <strong class="block text-xs font-bold">{{ sender.name }}</strong>
               @if (sender.company) {
@@ -480,7 +480,7 @@
 
           <!-- Recipient -->
           <div class="text-xs space-y-0.5 pl-2">
-            <span class="text-[10px] uppercase font-bold text-fb-text-muted block">Empfänger:</span>
+            <span class="text-micro uppercase font-bold text-fb-text-muted block">Empfänger:</span>
             <strong class="block text-sm font-black">{{ labelOrder.customer.name }}</strong>
             @if (labelOrder.customer.company) {
               <div>{{ labelOrder.customer.company }}</div>
@@ -491,7 +491,7 @@
             <div class="font-black text-sm">
               {{ labelOrder.customer.postal_code }} {{ labelOrder.customer.city }}
             </div>
-            <div class="text-fb-text-secondary font-bold uppercase text-[10px]">
+            <div class="text-fb-text-secondary font-bold uppercase text-micro">
               {{ labelOrder.customer.country }}
             </div>
           </div>
@@ -505,7 +505,7 @@
             ||| | ||||| || |||||| | |||| ||| ||||||| | ||
           </div>
           <div
-            class="flex items-center justify-between text-[10px] text-fb-text-secondary font-mono"
+            class="flex items-center justify-between text-micro text-fb-text-secondary font-mono"
           >
             <span>Sendungs-Ref: {{ labelOrder.order_number }}</span>
             <span>Premium Priority Tracked</span>
@@ -514,7 +514,7 @@
 
         <!-- Fragile / Safety Badge -->
         <div
-          class="p-2 bg-fb-subtle border border-black text-center text-[10px] font-black uppercase tracking-wider"
+          class="p-2 bg-fb-subtle border border-black text-center text-micro font-black uppercase tracking-wider"
         >
           Vorsicht Zerbrechlich &bull; Elektronik &bull; Vor Nässe Schützen
         </div>
@@ -558,7 +558,7 @@
 
         <!-- Customer info -->
         <div class="text-xs space-y-1">
-          <span class="text-[10px] uppercase font-bold text-fb-text-dimmed block"
+          <span class="text-micro uppercase font-bold text-fb-text-dimmed block"
             >Lieferadresse:</span
           >
           <strong class="text-sm block">{{ slipOrder.customer.name }}</strong>
@@ -571,7 +571,7 @@
           data-shared-ui-exception="static-table"
           class="w-full text-left text-xs border-collapse border border-fb-border"
         >
-          <thead class="bg-fb-subtle uppercase text-[10px] font-bold border-b border-fb-border">
+          <thead class="bg-fb-subtle uppercase text-micro font-bold border-b border-fb-border">
             <tr>
               <th class="p-2.5">Position</th>
               <th class="p-2.5">Artikel</th>
@@ -594,7 +594,7 @@
           class="p-4 bg-fb-subtle border border-fb-border-subtle rounded-xl text-xs text-fb-text-secondary leading-relaxed"
         >
           <p class="font-bold">Vielen Dank für deinen Einkauf!</p>
-          <p class="text-[11px] mt-1 text-fb-text-secondary">
+          <p class="text-caption mt-1 text-fb-text-secondary">
             Wir wünschen dir viel Freude mit deinem Artikel. Bei Fragen oder Anliegen stehen wir dir
             jederzeit gerne zur Verfügung!
           </p>
@@ -623,7 +623,7 @@
         <div>
           <label
             for="carrierSelect"
-            class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
+            class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
           >
             Versanddienstleister
           </label>
@@ -696,7 +696,7 @@
           <!-- Rate Selection List -->
           <div class="space-y-2.5">
             <span
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Wähle Paketklasse & Versandtarif:
             </span>
@@ -722,7 +722,7 @@
                       <div class="flex items-center gap-1.5">
                         <strong class="text-xs text-fb-text-primary block">{{ rate.name }}</strong>
                         <span
-                          class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold uppercase"
+                          class="px-1.5 py-0.2 rounded text-micro font-mono font-bold uppercase"
                           [class.bg-amber-500/20]="rate.carrier === 'dhl'"
                           [class.text-amber-300]="rate.carrier === 'dhl'"
                           [class.bg-blue-500/20]="rate.carrier === 'hermes'"
@@ -731,7 +731,7 @@
                           {{ rate.carrier }}
                         </span>
                       </div>
-                      <p class="text-[10px] text-fb-text-muted mt-0.5">{{ rate.description }}</p>
+                      <p class="text-micro text-fb-text-muted mt-0.5">{{ rate.description }}</p>
                     </div>
                   </div>
 
@@ -739,7 +739,7 @@
                     <strong class="font-mono text-sm font-bold text-emerald-400">
                       {{ rate.price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                     </strong>
-                    <span class="text-[10px] text-fb-text-muted block">inkl. Tracking</span>
+                    <span class="text-micro text-fb-text-muted block">inkl. Tracking</span>
                   </div>
                 </label>
               }

@@ -13,7 +13,7 @@
         <svg [lucideIcon]="pIcon" class="w-4 h-4" aria-hidden="true"></svg>
       </div>
     } @else if (prefix()) {
-      <span class="absolute left-3 text-[13px] text-fb-text-muted font-medium pointer-events-none">
+      <span class="absolute left-3 text-body text-fb-text-muted font-medium pointer-events-none">
         {{ prefix() }}
       </span>
     }
@@ -86,7 +86,7 @@
         <svg [lucideIcon]="clearIcon" class="w-3.5 h-3.5" aria-hidden="true"></svg>
       </button>
     } @else if (suffix()) {
-      <span class="absolute right-3 text-[13px] text-fb-text-muted font-medium pointer-events-none">
+      <span class="absolute right-3 text-body text-fb-text-muted font-medium pointer-events-none">
         {{ suffix() }}
       </span>
     }

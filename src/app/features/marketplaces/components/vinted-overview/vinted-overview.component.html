@@ -91,7 +91,7 @@
                     <div class="min-w-0 flex-1">
                       <span
                         data-preview-title
-                        class="block truncate text-[13px] font-semibold text-fb-text-primary"
+                        class="block truncate text-body font-semibold text-fb-text-primary"
                         [attr.title]="entry.title"
                       >
                         {{ entry.title }}
@@ -140,7 +140,7 @@
                     @if (!isConversation) {
                       <span
                         data-price
-                        class="shrink-0 text-[13px] font-semibold tabular-nums text-fb-text-primary"
+                        class="shrink-0 text-body font-semibold tabular-nums text-fb-text-primary"
                       >
                         {{ entry.price === null ? '—' : (entry.price | currency: entry.currency) }}
                       </span>

@@ -1,0 +1,170 @@
+/* Verbindung der Flipbase-Variablen mit den Tailwind-Klassen (Farben, Schriftskala). */
+/*
+  `inline` ist hier entscheidend und kein Beiwerk.
+
+  Ohne dieses Wort legt Tailwind fuer jeden Eintrag eine eigene Variable an
+  (--color-fb-text-secondary: var(--fb-text-secondary)) und meldet sie dem
+  Browser als typisierte Eigenschaft an. Diese Kette aktualisiert der Browser
+  beim Umschalten des Designs nicht zuverlaessig: Teile der Oberflaeche - etwa
+  der aktive Eintrag in der Seitenleiste - blieben in den Farben des vorherigen
+  Designs stehen, bis die Seite neu geladen wurde.
+
+  Mit `inline` setzt Tailwind den Ausdruck direkt in die Regel
+  (color: var(--fb-text-secondary)). Die Variablen aus :root und html.dark
+  wirken damit sofort - beim Umschalten wie beim Aendern eines Wertes.
+*/
+@theme inline {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Inter ist die einzige Anwendungsschrift - auch für Zahlen und technische Werte. */
+  --font-mono: var(--font-sans);
+
+  /* Schriftskala der Verwaltung: feste Größen ohne eigene Zeilenhöhe,
+     die Zeilenhöhe setzt weiter die Umgebung oder ein leading-Wert. */
+  --text-badge: 9px;
+  --text-micro: 10px;
+  --text-caption: 11px;
+  --text-label: 12px;
+  --text-body: 13px;
+  --text-title: 15px;
+  --text-dialog-title: 17px;
+  --text-page-title-compact: 26px;
+  --text-page-title: 28px;
+
+  /* Eigene Design-Tokens */
+  --color-fb-bg: var(--fb-bg-app);
+  --color-fb-sidebar: var(--fb-bg-sidebar);
+  --color-fb-header: var(--fb-bg-header);
+  --color-fb-surface: var(--fb-bg-surface);
+  --color-fb-surface-hover: var(--fb-bg-surface-hover);
+  --color-fb-surface-alt: var(--fb-bg-surface-alt);
+  --color-fb-subtle: var(--fb-bg-subtle);
+  --color-fb-well: var(--fb-bg-well);
+
+  --color-fb-border: var(--fb-border);
+  --color-fb-border-subtle: var(--fb-border-subtle);
+  --color-fb-border-hover: var(--fb-border-hover);
+  --color-fb-line: var(--fb-line);
+  --color-fb-line-strong: var(--fb-line-strong);
+
+  --color-fb-text-primary: var(--fb-text-primary);
+  --color-fb-text-secondary: var(--fb-text-secondary);
+  --color-fb-text-muted: var(--fb-text-muted);
+  --color-fb-text-dimmed: var(--fb-text-dimmed);
+  --color-fb-on-accent: var(--fb-text-on-accent);
+
+  --color-fb-primary: var(--fb-primary);
+  --color-fb-primary-hover: var(--fb-primary-hover);
+  --color-fb-primary-subtle: var(--fb-primary-subtle);
+  --color-fb-profit: var(--fb-profit);
+  --color-fb-nav-accent: var(--fb-nav-accent);
+  --color-fb-nav-surface: var(--fb-nav-accent-surface);
+  --color-fb-nav-border: var(--fb-nav-accent-border);
+  --color-fb-nav-badge: var(--fb-nav-badge-text);
+
+  /* Zentrale Flipbase-Farbrollen fuer Shared Components und Statusdarstellungen. */
+  --color-fb-brand: var(--fb-color-brand-text);
+  --color-fb-brand-strong: var(--fb-color-brand);
+  --color-fb-brand-surface: var(--fb-color-brand-surface);
+  --color-fb-brand-border: var(--fb-color-brand-border);
+  --color-fb-brand-badge: var(--fb-color-brand-badge-text);
+  --color-fb-brand-badge-surface: var(--fb-color-brand-badge-surface);
+  --color-fb-brand-badge-border: var(--fb-color-brand-badge-border);
+
+  --color-fb-admin: var(--fb-color-admin-text);
+  --color-fb-admin-surface: var(--fb-color-admin-surface);
+  --color-fb-admin-border: var(--fb-color-admin-border);
+
+  --color-fb-finance-positive: var(--fb-color-finance-positive-text);
+  --color-fb-finance-negative: var(--fb-color-finance-negative-text);
+
+  --color-fb-badge-brand: var(--fb-badge-brand);
+  --color-fb-badge-on-brand: var(--fb-badge-on-brand);
+  --color-fb-badge-success: var(--fb-badge-success);
+  --color-fb-badge-on-success: var(--fb-badge-on-success);
+  --color-fb-badge-warning: var(--fb-badge-warning);
+  --color-fb-badge-on-warning: var(--fb-badge-on-warning);
+  --color-fb-badge-critical: var(--fb-badge-critical);
+  --color-fb-badge-on-critical: var(--fb-badge-on-critical);
+  --color-fb-badge-neutral: var(--fb-badge-neutral);
+  --color-fb-badge-on-neutral: var(--fb-badge-on-neutral);
+  --color-fb-badge-info: var(--fb-badge-info);
+  --color-fb-badge-on-info: var(--fb-badge-on-info);
+
+  --color-fb-success: var(--fb-color-success-text);
+  --color-fb-success-strong: var(--fb-color-success);
+  --color-fb-success-surface: var(--fb-color-success-surface);
+  --color-fb-success-border: var(--fb-color-success-border);
+
+  --color-fb-warning: var(--fb-color-warning-text);
+  --color-fb-warning-strong: var(--fb-color-warning);
+  --color-fb-warning-surface: var(--fb-color-warning-surface);
+  --color-fb-warning-border: var(--fb-color-warning-border);
+
+  --color-fb-critical: var(--fb-color-critical-text);
+  --color-fb-critical-strong: var(--fb-color-critical);
+  --color-fb-critical-surface: var(--fb-color-critical-surface);
+  --color-fb-critical-border: var(--fb-color-critical-border);
+
+  --color-fb-info: var(--fb-color-info-text);
+  --color-fb-info-strong: var(--fb-color-info);
+  --color-fb-info-surface: var(--fb-color-info-surface);
+  --color-fb-info-border: var(--fb-color-info-border);
+
+  --color-fb-status-neutral: var(--fb-color-neutral-text);
+  --color-fb-status-neutral-strong: var(--fb-color-neutral);
+  --color-fb-status-neutral-surface: var(--fb-color-neutral-surface);
+  --color-fb-status-neutral-border: var(--fb-color-neutral-border);
+
+  /* Die Akzentfarben von Tailwind werden auf themenabhaengige Variablen
+     umgebogen. Dadurch passen sich rund 480 bereits vorhandene Klassen wie
+     text-emerald-400 automatisch an das Design an, ohne dass die Templates
+     angefasst werden muessen. */
+  --color-emerald-100: var(--fb-c-emerald-100);
+  --color-emerald-300: var(--fb-c-emerald-300);
+  --color-emerald-400: var(--fb-c-emerald-400);
+  --color-indigo-200: var(--fb-c-indigo-200);
+  --color-indigo-300: var(--fb-c-indigo-300);
+  --color-indigo-400: var(--fb-c-indigo-400);
+  --color-amber-200: var(--fb-c-amber-200);
+  --color-amber-300: var(--fb-c-amber-300);
+  --color-amber-400: var(--fb-c-amber-400);
+  --color-rose-300: var(--fb-c-rose-300);
+  --color-rose-400: var(--fb-c-rose-400);
+  --color-purple-300: var(--fb-c-purple-300);
+  --color-purple-400: var(--fb-c-purple-400);
+  --color-blue-300: var(--fb-c-blue-300);
+  --color-blue-400: var(--fb-c-blue-400);
+  --color-cyan-300: var(--fb-c-cyan-300);
+  --color-yellow-400: var(--fb-c-yellow-400);
+  --color-emerald-500: var(--fb-c-emerald-500);
+  --color-emerald-600: var(--fb-c-emerald-600);
+  --color-emerald-700: var(--fb-c-emerald-700);
+  --color-emerald-800: var(--fb-c-emerald-800);
+  --color-indigo-500: var(--fb-c-indigo-500);
+  --color-indigo-600: var(--fb-c-indigo-600);
+  --color-indigo-950: var(--fb-c-indigo-950);
+  --color-rose-500: var(--fb-c-rose-500);
+  --color-rose-600: var(--fb-c-rose-600);
+  --color-amber-500: var(--fb-c-amber-500);
+  --color-amber-600: var(--fb-c-amber-600);
+  --color-amber-700: var(--fb-c-amber-700);
+  --color-blue-500: var(--fb-c-blue-500);
+  --color-blue-600: var(--fb-c-blue-600);
+  --color-purple-500: var(--fb-c-purple-500);
+  --color-purple-600: var(--fb-c-purple-600);
+  --color-cyan-500: var(--fb-c-cyan-500);
+  --color-cyan-600: var(--fb-c-cyan-600);
+
+  /* Diagramm- und Neutralfarben als Klassen: bg-fb-chart-1, text-fb-neutral … */
+  --color-fb-chart-1: var(--fb-chart-1);
+  --color-fb-chart-2: var(--fb-chart-2);
+  --color-fb-chart-3: var(--fb-chart-3);
+  --color-fb-chart-4: var(--fb-chart-4);
+  --color-fb-neutral: var(--fb-neutral-marker);
+
+  /* Einkaufsarten: text-fb-art-single, bg-fb-art-lot … */
+  --color-fb-art-single: var(--fb-art-single);
+  --color-fb-art-mystery: var(--fb-art-mystery);
+  --color-fb-art-lot: var(--fb-art-lot);
+  --color-fb-art-pallet: var(--fb-art-pallet);
+}

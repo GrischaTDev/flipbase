@@ -52,14 +52,14 @@
             }
             @if (isRendering()) {
               <div class="absolute inset-0 grid place-items-center bg-black/35" aria-live="polite">
-                <span class="text-[10px] font-medium text-white/70">Wird aktualisiert …</span>
+                <span class="text-micro font-medium text-white/70">Wird aktualisiert …</span>
               </div>
             } @else if (hasPreviewError()) {
               <div
                 class="absolute inset-0 grid place-items-center bg-black/35 px-2 text-center"
                 role="status"
               >
-                <span class="text-[10px] font-medium text-fb-critical-strong"
+                <span class="text-micro font-medium text-fb-critical-strong"
                   >Vorschau nicht verfügbar</span
                 >
               </div>
@@ -70,9 +70,9 @@
         <div
           class="flex items-center justify-between gap-2 border-t border-fb-border px-2.5 py-1.5"
         >
-          <span class="text-[11px] font-bold text-fb-text-primary">{{ platform().name }}</span>
+          <span class="text-caption font-bold text-fb-text-primary">{{ platform().name }}</span>
           @if (outputSize(); as size) {
-            <span class="text-[10px] tabular-nums text-fb-text-muted">
+            <span class="text-micro tabular-nums text-fb-text-muted">
               {{ size.width }} × {{ size.height }}
             </span>
           }
@@ -93,7 +93,7 @@
           hoefliche statt eine unterbrechende Ansage.
         -->
         <p
-          class="bg-fb-critical-surface px-2.5 py-1.5 text-[10px] leading-snug text-fb-critical"
+          class="bg-fb-critical-surface px-2.5 py-1.5 text-micro leading-snug text-fb-critical"
           role="status"
         >
           Nur {{ tooSmall.width }} × {{ tooSmall.height }} px – {{ platform().name }} verlangt mehr.
@@ -106,7 +106,7 @@
         (click)="enlargeRequested.emit(platform().id)"
         [disabled]="disabled()"
         [attr.aria-label]="platform().name + ' groß ansehen'"
-        class="border-t border-fb-border px-2.5 py-1 text-[10px] font-semibold text-fb-text-muted hover:text-fb-text-primary focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-60"
+        class="border-t border-fb-border px-2.5 py-1 text-micro font-semibold text-fb-text-muted hover:text-fb-text-primary focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-60"
       >
         Groß ansehen
       </button>

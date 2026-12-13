@@ -14,7 +14,7 @@
       @if (multiple()) {
         @for (item of selected(); track item) {
           <span
-            class="inline-flex items-center gap-1 rounded-md border border-transparent bg-[var(--fb-field-chip)] px-1.5 py-0.5 text-[13px] text-fb-text-primary"
+            class="inline-flex items-center gap-1 rounded-md border border-transparent bg-[var(--fb-field-chip)] px-1.5 py-0.5 text-body text-fb-text-primary"
           >
             @if (swatches()[item]) {
               <span
@@ -107,7 +107,7 @@
               [id]="listboxId() + '-0'"
               [attr.aria-selected]="!value()"
               (click)="clear()"
-              class="flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-[13px] text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+              class="flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
               [class.bg-fb-surface-hover]="activeIndex() === 0"
             >
               <span class="flex min-w-0 items-center gap-2"
@@ -129,7 +129,7 @@
               [attr.aria-disabled]="limitReached() && !selected().includes(option) ? 'true' : null"
               [class.opacity-50]="limitReached() && !selected().includes(option)"
               (click)="choose(option)"
-              class="flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-[13px] text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+              class="flex min-h-6 w-full items-center justify-between rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
               [class.bg-fb-surface-hover]="activeIndex() === index + clearOffset()"
             >
               <span class="flex min-w-0 items-center gap-2"
@@ -156,13 +156,13 @@
               [id]="listboxId() + '-' + (matches().length + clearOffset())"
               aria-selected="false"
               (click)="choose(custom)"
-              class="min-h-6 w-full rounded-md bg-[var(--fb-control-bg)] px-2.5 py-0.5 font-medium pointer-coarse:min-h-11 text-left text-[13px] text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
+              class="min-h-6 w-full rounded-md bg-[var(--fb-control-bg)] px-2.5 py-0.5 font-medium pointer-coarse:min-h-11 text-left text-body text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--fb-control-focus)]"
               [class.bg-fb-surface-hover]="activeIndex() === matches().length + clearOffset()"
             >
               „{{ custom }}“ übernehmen
             </button>
           } @else if (matches().length === 0 && !hasClearOption() && !loading()) {
-            <p class="px-2.5 py-2 text-[13px] text-fb-text-muted">Keine Vorschläge gefunden.</p>
+            <p class="px-2.5 py-2 text-body text-fb-text-muted">Keine Vorschläge gefunden.</p>
           }
         </div>
         <ng-content select="[picker-status]" />

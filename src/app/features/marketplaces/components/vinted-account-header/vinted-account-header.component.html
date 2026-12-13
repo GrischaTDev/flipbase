@@ -42,7 +42,7 @@
           {{ displayName() }}
         </h1>
         <div
-          class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-fb-text-secondary"
+          class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fb-text-secondary"
         >
           @if (data?.username; as username) {
             <span class="break-all">&#64;{{ username }}</span>
@@ -61,7 +61,7 @@
         <p
           #bioText
           [class.line-clamp-3]="!bioExpanded()"
-          class="whitespace-pre-line break-words text-[13px] leading-5 text-fb-text-secondary"
+          class="whitespace-pre-line break-words text-body leading-5 text-fb-text-secondary"
         >
           {{ description }}
         </p>

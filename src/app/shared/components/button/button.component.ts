@@ -151,24 +151,24 @@ export class ButtonComponent {
       ? {
           slim:
             this.variant() === 'thumbnail-remove'
-              ? 'h-7 w-7 px-0 text-[13px] rounded-full gap-0'
-              : 'h-7 w-7 px-0 text-[13px] rounded-lg gap-0',
-          md: 'h-7 w-7 px-0 text-[13px] rounded-lg gap-0',
-          lg: 'h-8 w-8 px-0 text-[13px] rounded-lg gap-0',
-          search: 'h-9 w-9 px-0 text-[13px] rounded-lg gap-0',
-          comfortable: 'h-10 w-10 px-0 text-[13px] rounded-lg gap-0',
+              ? 'h-7 w-7 px-0 text-body rounded-full gap-0'
+              : 'h-7 w-7 px-0 text-body rounded-lg gap-0',
+          md: 'h-7 w-7 px-0 text-body rounded-lg gap-0',
+          lg: 'h-8 w-8 px-0 text-body rounded-lg gap-0',
+          search: 'h-9 w-9 px-0 text-body rounded-lg gap-0',
+          comfortable: 'h-10 w-10 px-0 text-body rounded-lg gap-0',
           touch: 'h-11 w-11 px-0 text-sm rounded-lg gap-0',
           inset:
-            'h-6 w-7 px-0 text-[13px] rounded-[5px] gap-0 pointer-coarse:h-[30px] pointer-coarse:w-9',
+            'h-6 w-7 px-0 text-body rounded-[5px] gap-0 pointer-coarse:h-[30px] pointer-coarse:w-9',
         }
       : {
-          slim: 'h-7 text-[13px] rounded-lg gap-1.5',
-          md: 'h-7 text-[13px] rounded-lg gap-1.5',
-          lg: 'h-8 text-[13px] rounded-lg gap-2',
-          search: 'h-9 text-[13px] rounded-lg gap-1.5',
-          comfortable: 'h-10 text-[13px] rounded-lg gap-1.5',
+          slim: 'h-7 text-body rounded-lg gap-1.5',
+          md: 'h-7 text-body rounded-lg gap-1.5',
+          lg: 'h-8 text-body rounded-lg gap-2',
+          search: 'h-9 text-body rounded-lg gap-1.5',
+          comfortable: 'h-10 text-body rounded-lg gap-1.5',
           touch: 'h-11 text-sm rounded-lg gap-2',
-          inset: 'h-6 text-[13px] rounded-[5px] gap-1.5 pointer-coarse:h-[30px]',
+          inset: 'h-6 text-body rounded-[5px] gap-1.5 pointer-coarse:h-[30px]',
         };
     const horizontalPadding = this.iconOnly()
       ? ''
@@ -205,9 +205,9 @@ export class ButtonComponent {
       this.variant() === 'table-action' ? tableActionToneStyles[this.tone()] : '',
       this.variant() === 'list-row'
         ? this.density() === 'menu'
-          ? 'min-h-7 rounded-md py-1 text-[13px] gap-2'
+          ? 'min-h-7 rounded-md py-1 text-body gap-2'
           : this.density() === 'compact'
-            ? 'min-h-11 rounded-lg py-2 text-[13px] gap-2'
+            ? 'min-h-11 rounded-lg py-2 text-body gap-2'
             : 'min-h-18 rounded-lg py-3 text-sm gap-2'
         : this.shape() === 'circle' || this.shape() === 'capsule'
           ? sizeClasses.replace('rounded-lg', 'rounded-full')

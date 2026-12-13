@@ -13,7 +13,7 @@
         <h2
           data-conversation-heading
           tabindex="-1"
-          class="truncate text-[13px] font-semibold text-fb-text-primary"
+          class="truncate text-body font-semibold text-fb-text-primary"
         >
           Neues Gespräch
         </h2>
@@ -47,9 +47,9 @@
       class="flex shrink-0 items-center gap-3 border-b border-fb-line px-3 py-2"
     >
       <app-product-thumbnail [src]="draft.imageUrl" [alt]="draft.title" size="sm" fit="cover" />
-      <p class="min-w-0 flex-1 truncate text-[13px] text-fb-text-primary">{{ draft.title }}</p>
+      <p class="min-w-0 flex-1 truncate text-body text-fb-text-primary">{{ draft.title }}</p>
       @if (draft.priceCents !== null && draft.currency) {
-        <p class="ml-auto shrink-0 text-[13px] font-semibold text-fb-text-primary">
+        <p class="ml-auto shrink-0 text-body font-semibold text-fb-text-primary">
           {{ draft.priceCents / 100 | currency: draft.currency : 'symbol' : '1.2-2' : 'de' }}
         </p>
       }
@@ -76,7 +76,7 @@
       <div class="my-1 flex w-full justify-center">
         <article
           data-message-kind="system"
-          class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-[13px] font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
+          class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-body font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
         >
           <span>Hat deinen Artikel favorisiert</span>
           <span aria-hidden="true" class="opacity-60">•</span>
@@ -124,7 +124,7 @@
     </div>
   } @else if (loadError(); as error) {
     <div class="flex flex-1 flex-col items-center justify-center gap-2 p-4">
-      <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+      <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
       <app-button (clicked)="retry()">Erneut laden</app-button>
     </div>
   }
@@ -132,7 +132,7 @@
     @if (draft()) {
       <form data-message-composer (ngSubmit)="sendMessage()" class="space-y-2">
         @if (!offerDialogOpen() && sendError(); as error) {
-          <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+          <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
         }
         <div class="flex items-end gap-2">
           <app-text-field

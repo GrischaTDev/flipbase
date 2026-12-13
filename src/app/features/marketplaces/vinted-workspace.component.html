@@ -2,7 +2,7 @@
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <nav
       aria-label="Brotkrumennavigation"
-      class="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-fb-text-secondary sm:gap-2"
+      class="flex min-w-0 flex-wrap items-center gap-1 text-body text-fb-text-secondary sm:gap-2"
     >
       <a routerLink="/marketplaces/overview" class="hover:underline">Marktplätze</a
       ><span aria-hidden="true">›</span> Vinted <span aria-hidden="true">›</span>
@@ -88,7 +88,7 @@
         class="pointer-events-auto hidden max-h-[45dvh] overflow-y-auto rounded-lg border border-fb-line bg-fb-surface shadow-md has-[app-notice-banner]:block has-[[role=status]]:block"
       >
         <summary
-          class="cursor-pointer rounded-lg px-3 py-2 text-[13px] font-semibold text-fb-text-primary"
+          class="cursor-pointer rounded-lg px-3 py-2 text-body font-semibold text-fb-text-primary"
         >
           Kontohinweise
         </summary>
@@ -177,7 +177,7 @@
       [class.bottom-20]="showingAccounts()"
       [class.right-4]="showingAccounts()"
       [class.z-50]="showingAccounts()"
-      class="rounded-md bg-fb-surface text-[13px] text-fb-text-secondary"
+      class="rounded-md bg-fb-surface text-body text-fb-text-secondary"
     >
       Vinted-Konten werden geladen …
     </p>
@@ -218,10 +218,7 @@
       </app-notice-banner>
     }
     @if (store.busy()) {
-      <div
-        role="status"
-        class="flex flex-wrap items-center gap-2 text-[13px] text-fb-text-secondary"
-      >
+      <div role="status" class="flex flex-wrap items-center gap-2 text-body text-fb-text-secondary">
         Kontodaten werden übernommen …
         @if (!syncModalOpen()) {
           <app-button variant="plain" (clicked)="syncModalOpen.set(true)"
@@ -235,7 +232,7 @@
     }
     @if (account.executionMode === 'local') {
       @if (local.busy() && !showingMessages()) {
-        <p role="status" class="text-[13px] text-fb-text-secondary">
+        <p role="status" class="text-body text-fb-text-secondary">
           Daten werden über die Erweiterung übernommen. Der Vinted-Arbeitstab öffnet sich
           automatisch.
         </p>
@@ -285,7 +282,7 @@
       </app-notice-banner>
     }
     @if (store.loadingSnapshot()) {
-      <p role="status" class="text-[13px] text-fb-text-secondary">Kontodaten werden geladen …</p>
+      <p role="status" class="text-body text-fb-text-secondary">Kontodaten werden geladen …</p>
     }
   }
 </ng-template>

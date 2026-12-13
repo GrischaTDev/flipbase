@@ -6,7 +6,7 @@
         {{ 'NAV.DEAL_CALCULATOR' | translate }}
       </h1>
       <span
-        class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-fb-subtle text-fb-text-secondary border border-fb-border"
+        class="px-2 py-0.5 rounded-md text-micro font-mono font-bold bg-fb-subtle text-fb-text-secondary border border-fb-border"
       >
         100% Deterministisch
       </span>
@@ -57,7 +57,7 @@
           <div>
             <label
               for="askingPriceInput"
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
+              class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
             >
               Verkaufspreis des Anbieters (EK in €)
             </label>
@@ -75,7 +75,7 @@
           <div>
             <label
               for="marketValueInput"
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
+              class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
             >
               Erwarteter Verkaufspreis (€)
             </label>
@@ -95,7 +95,7 @@
           <div>
             <label
               for="estimatedCostsInput"
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
+              class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
             >
               Nebenkosten (Versand, Fahrt, Teile in €)
             </label>
@@ -113,7 +113,7 @@
           <div>
             <label
               for="conditionSelect"
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
+              class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
             >
               Zustand
             </label>
@@ -150,7 +150,7 @@
             </span>
 
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase"
+              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase"
               [class.bg-emerald-500/20]="evalRes.expectedProfit > 0"
               [class.text-emerald-400]="evalRes.expectedProfit > 0"
               [class.bg-rose-500/20]="evalRes.expectedProfit <= 0"
@@ -161,8 +161,7 @@
           </div>
 
           <div class="space-y-1">
-            <span
-              class="text-[10px] font-semibold text-fb-text-muted uppercase tracking-wider block"
+            <span class="text-micro font-semibold text-fb-text-muted uppercase tracking-wider block"
               >Erwarteter Nettogewinn</span
             >
             <div
@@ -206,7 +205,7 @@
             </h3>
           </div>
 
-          <p class="text-[11px] text-fb-text-muted font-sans leading-relaxed">
+          <p class="text-caption text-fb-text-muted font-sans leading-relaxed">
             Um deine Ziel-Margen und Mindestgewinne sicher einzuhalten, darfst du für diesen Artikel
             maximal zahlen:
           </p>

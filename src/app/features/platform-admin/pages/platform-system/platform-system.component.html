@@ -137,7 +137,7 @@
         @let enabled = isEnabled(area);
         <li class="flex flex-wrap items-end gap-3 py-3" [attr.data-feature]="area.key">
           <div class="flex min-w-36 items-center gap-2 self-center">
-            <span class="text-[13px] font-semibold text-fb-text-primary">{{ area.label }}</span>
+            <span class="text-body font-semibold text-fb-text-primary">{{ area.label }}</span>
             <app-badge [tone]="enabled ? 'success' : 'critical'">{{
               enabled ? 'Offen' : 'Geschlossen'
             }}</app-badge>

@@ -2,7 +2,7 @@
   {{ metricDisplay.announcement() }}
 </p>
 <app-page-header title="Kleiderschrank" [icon]="pageIcon" class="mb-3 block">
-  <p header-meta data-wardrobe-summary class="text-[13px] text-fb-text-muted tabular-nums">
+  <p header-meta data-wardrobe-summary class="text-body text-fb-text-muted tabular-nums">
     @if (page(); as publications) {
       {{ publications.total }} Artikel
     }
@@ -84,7 +84,7 @@
   >
     Gesperrte
     <span
-      class="min-w-[18px] rounded-full bg-fb-surface px-1.5 text-center text-[11px] leading-[18px] text-fb-text-secondary tabular-nums"
+      class="min-w-[18px] rounded-full bg-fb-surface px-1.5 text-center text-caption leading-[18px] text-fb-text-secondary tabular-nums"
       >{{ bannedAccountCount() }}</span
     >
   </app-button>

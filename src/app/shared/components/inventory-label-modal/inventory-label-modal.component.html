@@ -20,7 +20,7 @@
           <svg [lucideIcon]="tagIcon" class="w-5 h-5 text-indigo-400"></svg>
           <h2 class="text-base font-bold text-fb-text-primary">Lager- & Barcode-Etikettendruck</h2>
           <span
-            class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+            class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
           >
             {{ items().length }} {{ items().length === 1 ? 'Artikel' : 'Artikel ausgewählt' }}
           </span>
@@ -51,12 +51,12 @@
     >
       <!-- Format Picker -->
       <div class="flex items-center gap-2">
-        <span class="text-[10px] uppercase font-bold text-fb-text-muted">Format:</span>
+        <span class="text-micro uppercase font-bold text-fb-text-muted">Format:</span>
         <div class="flex items-center gap-1 bg-fb-surface p-1 rounded-xl border border-fb-border">
           <button
             type="button"
             (click)="setFormat('compact')"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer"
+            class="px-2.5 py-1 rounded-lg text-caption font-semibold transition cursor-pointer"
             [class.bg-indigo-600]="selectedFormat() === 'compact'"
             [class.text-white]="selectedFormat() === 'compact'"
             [class.text-fb-text-muted]="selectedFormat() !== 'compact'"
@@ -66,7 +66,7 @@
           <button
             type="button"
             (click)="setFormat('standard')"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer"
+            class="px-2.5 py-1 rounded-lg text-caption font-semibold transition cursor-pointer"
             [class.bg-indigo-600]="selectedFormat() === 'standard'"
             [class.text-white]="selectedFormat() === 'standard'"
             [class.text-fb-text-muted]="selectedFormat() !== 'standard'"
@@ -76,7 +76,7 @@
           <button
             type="button"
             (click)="setFormat('large')"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer"
+            class="px-2.5 py-1 rounded-lg text-caption font-semibold transition cursor-pointer"
             [class.bg-indigo-600]="selectedFormat() === 'large'"
             [class.text-white]="selectedFormat() === 'large'"
             [class.text-fb-text-muted]="selectedFormat() !== 'large'"
@@ -87,7 +87,7 @@
       </div>
 
       <!-- Visibility Checkboxes -->
-      <div class="flex items-center gap-3 text-[11px]">
+      <div class="flex items-center gap-3 text-caption">
         <app-custom-checkbox
           [(checked)]="showBarcode"
           label="Barcode / SKU"
@@ -123,16 +123,16 @@
                 <div class="flex justify-between items-start">
                   <div class="space-y-0.5 max-w-[150px]">
                     <strong
-                      class="text-[11px] font-black line-clamp-1 block leading-tight text-black"
+                      class="text-caption font-black line-clamp-1 block leading-tight text-black"
                       >{{ item.title }}</strong
                     >
-                    <span class="text-[10px] text-gray-700 font-bold block"
+                    <span class="text-micro text-gray-700 font-bold block"
                       >{{ item.brand }} {{ item.model }}</span
                     >
                   </div>
                   @if (showPrice() && item.expected_value) {
                     <span
-                      class="text-[10px] font-mono font-black border border-black px-1 rounded bg-neutral-100 shrink-0"
+                      class="text-micro font-mono font-black border border-black px-1 rounded bg-neutral-100 shrink-0"
                     >
                       {{ item.expected_value | currency: 'EUR' : 'symbol' : '1.0-0' : 'de' }}
                     </span>
@@ -140,7 +140,7 @@
                 </div>
 
                 <div
-                  class="flex items-center justify-between pt-1 border-t border-black text-[10px] font-mono"
+                  class="flex items-center justify-between pt-1 border-t border-black text-micro font-mono"
                 >
                   <span>{{ getConditionLabel(item.condition) }}</span>
                   @if (showDate() && item.created_at) {
@@ -150,7 +150,7 @@
 
                 @if (showBarcode()) {
                   <div class="text-center pt-0.5">
-                    <div class="font-mono text-[10px] font-black tracking-widest">
+                    <div class="font-mono text-micro font-black tracking-widest">
                       {{ item.sku || 'FB-' + item.id.substring(0, 8).toUpperCase() }}
                     </div>
                     <app-barcode
@@ -177,7 +177,7 @@
                     <strong class="text-xs font-black line-clamp-2 leading-tight text-black">{{
                       item.title
                     }}</strong>
-                    <div class="text-[10px] text-gray-800 font-bold">
+                    <div class="text-micro text-gray-800 font-bold">
                       @if (item.brand) {
                         <span>{{ item.brand }}</span>
                       }
@@ -202,13 +202,13 @@
                 </div>
 
                 <div
-                  class="flex items-center justify-between text-[10px] font-mono border-t border-b border-black py-1"
+                  class="flex items-center justify-between text-micro font-mono border-t border-b border-black py-1"
                 >
                   <span
                     >Zustand: <strong>{{ getConditionLabel(item.condition) }}</strong></span
                   >
                   @if (showPrice() && item.expected_value) {
-                    <strong class="text-[11px] font-black"
+                    <strong class="text-caption font-black"
                       >VK:
                       {{
                         item.expected_value | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
@@ -233,7 +233,7 @@
                       <div class="h-full w-[2px] bg-black"></div>
                       <div class="h-full w-[4px] bg-black"></div>
                     </div>
-                    <span class="text-[10px] font-mono font-black tracking-wider block mt-0.5">
+                    <span class="text-micro font-mono font-black tracking-wider block mt-0.5">
                       {{ item.sku || 'FB-' + item.id.substring(0, 8).toUpperCase() }}
                     </span>
                   </div>
@@ -253,7 +253,7 @@
                 <div class="flex justify-between items-start border-b-2 border-black pb-3">
                   <div>
                     <span
-                      class="text-[10px] font-mono font-black uppercase tracking-widest text-gray-700 block"
+                      class="text-micro font-mono font-black uppercase tracking-widest text-gray-700 block"
                       >Flipbase Lagerfach-Etikett</span
                     >
                     <h3 class="text-lg font-black text-black leading-tight mt-0.5">
@@ -263,7 +263,7 @@
 
                   @if (showPrice() && item.expected_value) {
                     <div class="text-right">
-                      <span class="text-[10px] font-mono block text-gray-700">Zielpreis</span>
+                      <span class="text-micro font-mono block text-gray-700">Zielpreis</span>
                       <strong class="text-xl font-mono font-black">{{
                         item.expected_value | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                       }}</strong>
@@ -273,7 +273,7 @@
 
                 <div class="grid grid-cols-2 gap-4 text-xs font-mono">
                   <div class="p-2 border border-black rounded-lg">
-                    <span class="text-[10px] text-gray-700 block uppercase"
+                    <span class="text-micro text-gray-700 block uppercase"
                       >Hersteller & Modell</span
                     >
                     <strong class="text-sm block"
@@ -281,7 +281,7 @@
                     >
                   </div>
                   <div class="p-2 border border-black rounded-lg">
-                    <span class="text-[10px] text-gray-700 block uppercase">Zustand</span>
+                    <span class="text-micro text-gray-700 block uppercase">Zustand</span>
                     <strong class="text-sm block">{{ getConditionLabel(item.condition) }}</strong>
                   </div>
                 </div>

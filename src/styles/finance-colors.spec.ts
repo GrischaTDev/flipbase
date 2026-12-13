@@ -5,7 +5,7 @@ import { createRevenueChartConfiguration } from '../app/shared/components/revenu
 
 const theme = postcss.parse(readFileSync(new URL('./flipbase-theme.css', import.meta.url), 'utf8'));
 const utilityColors = postcss.parse(
-  readFileSync(new URL('../styles.css', import.meta.url), 'utf8'),
+  readFileSync(new URL('./flipbase-tailwind-tokens.css', import.meta.url), 'utf8'),
 );
 
 function declaration(selector: string, property: string): string | undefined {

@@ -64,12 +64,12 @@
                 }
               </div>
 
-              <p class="text-[13px] text-fb-text-secondary">Einzeln nachverfolgter Artikel</p>
+              <p class="text-body text-fb-text-secondary">Einzeln nachverfolgter Artikel</p>
             </div>
           </div>
 
           <div class="flex flex-col sm:items-end gap-1 shrink-0">
-            <span class="text-[13px] font-medium text-fb-text-secondary">Status</span>
+            <span class="text-body font-medium text-fb-text-secondary">Status</span>
             @if (detailPresentation(); as row) {
               @if (row.status.kind === 'editable') {
                 <app-custom-select
@@ -103,21 +103,21 @@
         <!-- Financial Metrics Ribbon -->
         <div class="grid grid-cols-2 gap-x-5 gap-y-4 border-t border-fb-line pt-5 sm:grid-cols-4">
           <div class="min-w-0">
-            <span class="block text-[13px] text-fb-text-secondary">Kostenanteil</span>
+            <span class="block text-body text-fb-text-secondary">Kostenanteil</span>
             <span class="mt-1 block text-xl font-semibold tabular-nums text-fb-text-primary">
               <app-cost-state [state]="purchaseCostShareState()" />
             </span>
           </div>
 
           <div class="min-w-0">
-            <span class="block text-[13px] text-fb-text-secondary">Zusatzkosten</span>
+            <span class="block text-body text-fb-text-secondary">Zusatzkosten</span>
             <span class="mt-1 block text-xl font-semibold tabular-nums text-fb-text-primary">
               <app-cost-state [state]="additionalCostState()" />
             </span>
           </div>
 
           <div class="min-w-0">
-            <span class="block text-[13px] text-fb-text-secondary">Gesamt</span>
+            <span class="block text-body text-fb-text-secondary">Gesamt</span>
             <span class="mt-1 block text-xl font-semibold tabular-nums text-fb-text-primary">
               @if (detailPresentation(); as row) {
                 <app-cost-state [state]="row.costPerUnit" />
@@ -128,7 +128,7 @@
           </div>
 
           <div class="min-w-0">
-            <span class="block text-[13px] text-fb-text-secondary">Bestandswert</span>
+            <span class="block text-body text-fb-text-secondary">Bestandswert</span>
             <span class="mt-1 block text-xl font-semibold tabular-nums text-fb-text-primary">
               @if (detailPresentation(); as row) {
                 <app-cost-state [state]="row.inventoryValue" />
@@ -143,7 +143,7 @@
 
     @if (item.description || item.condition_notes) {
       <app-card variant="section" title="Beschreibung">
-        <div class="space-y-4 text-[13px] leading-relaxed text-fb-text-primary">
+        <div class="space-y-4 text-body leading-relaxed text-fb-text-primary">
           @if (item.description) {
             <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ item.description }}</p>
           }
@@ -208,10 +208,7 @@
         </section>
       } @else if (row.sales.length > 0) {
         <section class="linear-surface rounded-xl p-4" aria-labelledby="item-sales-title">
-          <h2
-            id="item-sales-title"
-            class="text-[15px] font-semibold leading-5 text-fb-text-primary"
-          >
+          <h2 id="item-sales-title" class="text-title font-semibold leading-5 text-fb-text-primary">
             Verkaufsbezug
           </h2>
           <div class="mt-3 space-y-2">
@@ -224,7 +221,7 @@
                   <p class="text-xs font-semibold text-fb-text-primary">
                     {{ sale.stateLabel }} · {{ sale.saleDate | date: 'dd.MM.yyyy' }}
                   </p>
-                  <p class="mt-0.5 text-[11px] text-fb-text-muted">
+                  <p class="mt-0.5 text-caption text-fb-text-muted">
                     {{ sale.revenueLabel }}
                     {{ sale.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                     @if (sale.directResult !== null) {
@@ -262,24 +259,24 @@
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h2 class="text-[15px] font-semibold leading-5 text-fb-text-primary">Shop</h2>
+              <h2 class="text-title font-semibold leading-5 text-fb-text-primary">Shop</h2>
               @if (item.is_public_store !== false && item.status !== 'sold') {
                 <span
-                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-micro font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                 >
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                   <span>Live im Shop</span>
                 </span>
               } @else {
                 <span
-                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-fb-subtle text-fb-text-muted border border-fb-border"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-micro font-semibold bg-fb-subtle text-fb-text-muted border border-fb-border"
                 >
                   <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
                   <span>Nicht gelistet</span>
                 </span>
               }
             </div>
-            <p class="text-[11px] text-fb-text-muted mt-0.5">
+            <p class="text-caption text-fb-text-muted mt-0.5">
               Sichtbarkeit und Verkaufspreis im Shop.
             </p>
           </div>
@@ -312,7 +309,7 @@
       </div>
 
       <dl class="border-t border-fb-line pt-4">
-        <div class="flex items-center justify-between gap-4 text-[13px]">
+        <div class="flex items-center justify-between gap-4 text-body">
           <dt class="text-fb-text-secondary">Shoppreis</dt>
           <dd class="text-base font-semibold tabular-nums text-fb-text-primary">
             {{
@@ -335,10 +332,10 @@
         <div class="flex items-center gap-2">
           <svg [lucideIcon]="imageIcon" class="w-4 h-4 text-emerald-400"></svg>
           <div>
-            <h2 class="text-[15px] font-semibold leading-5 text-fb-text-primary">
+            <h2 class="text-title font-semibold leading-5 text-fb-text-primary">
               Bilder und Belege
             </h2>
-            <span class="text-[11px] text-fb-text-muted"> {{ mediaList().length }} Dateien </span>
+            <span class="text-caption text-fb-text-muted"> {{ mediaList().length }} Dateien </span>
           </div>
         </div>
 
@@ -386,7 +383,7 @@
                 @if (media.mime_type?.includes('pdf')) {
                   <div class="flex flex-col items-center gap-1 text-fb-text-muted p-2 text-center">
                     <svg [lucideIcon]="fileIcon" class="w-8 h-8 text-amber-400"></svg>
-                    <span class="text-[10px] truncate max-w-[100px]">{{
+                    <span class="text-micro truncate max-w-[100px]">{{
                       media.file_name || 'Beleg.pdf'
                     }}</span>
                   </div>
@@ -408,7 +405,7 @@
                 <!-- Primary Badge -->
                 @if (media.is_primary) {
                   <span
-                    class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-700 text-fb-on-accent shadow-xs"
+                    class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-micro font-bold uppercase bg-emerald-700 text-fb-on-accent shadow-xs"
                   >
                     ⭐ Hauptbild
                   </span>
@@ -453,7 +450,7 @@
 
               <!-- Media Info Footer -->
               <div
-                class="p-1.5 text-[10px] font-mono text-fb-text-muted flex items-center justify-between border-t border-fb-border"
+                class="p-1.5 text-micro font-mono text-fb-text-muted flex items-center justify-between border-t border-fb-border"
               >
                 <span class="truncate max-w-[90px]">{{ media.file_name || 'Bild' }}</span>
                 @if (media.file_size) {
@@ -471,7 +468,7 @@
           <p class="text-xs font-semibold text-fb-text-secondary">
             Noch keine Fotos oder Belege hochgeladen
           </p>
-          <p class="text-[11px] text-fb-text-muted mt-0.5">
+          <p class="text-caption text-fb-text-muted mt-0.5">
             Füge Produktfotos oder Einkaufsbelege hinzu.
           </p>
         </div>
@@ -495,7 +492,7 @@
                   >
                     {{ item.purchase.title }}
                   </a>
-                  <p class="text-[11px] text-fb-text-muted mt-0.5 font-mono">
+                  <p class="text-caption text-fb-text-muted mt-0.5 font-mono">
                     Gekauft am {{ item.purchase.purchase_date | date: 'dd.MM.yyyy' }}
                   </p>
                 </div>
@@ -531,7 +528,7 @@
                 aria-hidden="true"
                 class="w-4 h-4 text-amber-400"
               ></svg>
-              <h2 class="text-[15px] font-semibold leading-5 text-fb-text-primary">Zusatzkosten</h2>
+              <h2 class="text-title font-semibold leading-5 text-fb-text-primary">Zusatzkosten</h2>
             </div>
 
             @if (!isMutationLocked(item)) {
@@ -594,7 +591,7 @@
                 @for (c of inventoryService.itemCosts(); track c.id) {
                   <div class="py-2 flex items-center justify-between text-xs">
                     <div class="flex items-center gap-2.5">
-                      <span class="font-bold uppercase text-[10px] text-fb-text-muted">{{
+                      <span class="font-bold uppercase text-micro text-fb-text-muted">{{
                         c.type
                       }}</span>
                       <span class="text-fb-text-secondary font-sans">{{
@@ -639,7 +636,7 @@
               aria-hidden="true"
               class="w-4 h-4 text-indigo-400"
             ></svg>
-            <h2 class="text-[15px] font-semibold leading-5 text-fb-text-primary">Aktivitäten</h2>
+            <h2 class="text-title font-semibold leading-5 text-fb-text-primary">Aktivitäten</h2>
           </div>
 
           <div class="space-y-2.5 pt-3">
@@ -649,12 +646,12 @@
                 <div class="flex-1">
                   <div class="flex items-center justify-between">
                     <strong class="text-fb-text-secondary font-semibold">{{ log.action }}</strong>
-                    <span class="text-[10px] font-mono text-fb-text-muted">{{
+                    <span class="text-micro font-mono text-fb-text-muted">{{
                       log.created_at | date: 'dd.MM.yy HH:mm'
                     }}</span>
                   </div>
                   @if (log.notes) {
-                    <p class="text-fb-text-secondary text-[11px] mt-0.5">{{ log.notes }}</p>
+                    <p class="text-fb-text-secondary text-caption mt-0.5">{{ log.notes }}</p>
                   }
                 </div>
               </div>
@@ -678,7 +675,7 @@
       </p>
     } @else {
       <app-card variant="section" title="Artikel nicht verfügbar" rounded="xl">
-        <p class="text-[13px] leading-5 text-fb-text-secondary">
+        <p class="text-body leading-5 text-fb-text-secondary">
           Dieser Artikel ist im aktuellen Workspace nicht vorhanden oder nicht zugänglich.
         </p>
         <app-button class="mt-4" [link]="backTarget()">Zur Artikelliste</app-button>

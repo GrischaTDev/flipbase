@@ -38,7 +38,7 @@
 <ng-template #cropContent>
   @if (errorMessage(); as error) {
     @if (presentation() === 'modal') {
-      <p role="alert" class="text-[13px] text-rose-400">{{ error }}</p>
+      <p role="alert" class="text-body text-rose-400">{{ error }}</p>
     }
   }
   <!-- Versteckter Dateieingang: sichtbare Bedienung über den Shared-Button. -->
@@ -55,7 +55,7 @@
       role="status"
       aria-live="polite"
       aria-busy="true"
-      class="flex min-h-48 items-center justify-center rounded-xl border border-fb-border bg-fb-subtle p-8 text-center text-[13px] text-fb-text-secondary"
+      class="flex min-h-48 items-center justify-center rounded-xl border border-fb-border bg-fb-subtle p-8 text-center text-body text-fb-text-secondary"
     >
       Bild wird geladen …
     </div>
@@ -82,7 +82,7 @@
         [class]="presentation() === 'inline' ? 'h-[min(50dvh,30rem)]' : ''"
       />
     }
-    <p class="text-[13px] text-fb-text-secondary">
+    <p class="text-body text-fb-text-secondary">
       Ziehe die Ecken für den gewünschten Ausschnitt. Mit den Pfeiltasten kannst du ihn verschieben.
       Umschalt und Pfeiltasten ändern die Größe.
     </p>
@@ -92,7 +92,7 @@
       (dragover)="onDragOver($event)"
       class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-fb-border bg-fb-subtle p-8 text-center"
     >
-      <p class="text-[13px] text-fb-text-secondary">Bild hier ablegen</p>
+      <p class="text-body text-fb-text-secondary">Bild hier ablegen</p>
       <app-button (clicked)="fileInput.click()">Bild auswählen</app-button>
       <p class="text-xs text-fb-text-muted">JPG, PNG, WebP, GIF oder AVIF · höchstens 50 MB</p>
     </div>

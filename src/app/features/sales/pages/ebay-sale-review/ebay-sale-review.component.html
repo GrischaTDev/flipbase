@@ -44,7 +44,7 @@
     }
     @if (store.review(); as review) {
       <app-card padding="sm" rounded="xl" data-ebay-sale-source>
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-medium">
           <app-marketplace-platform-identity platform="ebay" [iconOnly]="true" />
           <span class="break-all">Bestellung {{ review.source.orderId }}</span>
         </div>

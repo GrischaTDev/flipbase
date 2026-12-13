@@ -2,21 +2,21 @@
 <section class="space-y-3" aria-labelledby="purchase-line-editor-title">
   <h2 id="purchase-line-editor-title" class="text-sm font-semibold">Artikel</h2>
   @if (shopActive() && catalogService.isLoading()) {
-    <p class="text-[13px] text-fb-text-muted" role="status">Artikelstamm wird geladen…</p>
+    <p class="text-body text-fb-text-muted" role="status">Artikelstamm wird geladen…</p>
   }
   @if (shopActive() && catalogLoadError(); as error) {
-    <div role="alert" class="space-y-2 text-[13px]">
+    <div role="alert" class="space-y-2 text-body">
       <p>Artikelstamm konnte nicht geladen werden: {{ error }}</p>
       <app-button (clicked)="loadCatalogProducts(true)">Erneut versuchen</app-button>
     </div>
   }
   @if (importError()) {
-    <p class="text-[13px] text-rose-700 dark:text-rose-400" role="alert">{{ importError() }}</p>
+    <p class="text-body text-rose-700 dark:text-rose-400" role="alert">{{ importError() }}</p>
   }
   @if (lineCount() > 0) {
     <table
       data-shared-ui-exception="embedded-table"
-      class="block w-full table-fixed text-[13px] md:table"
+      class="block w-full table-fixed text-body md:table"
     >
       <caption class="sr-only">
         Einkaufspositionen
@@ -177,7 +177,7 @@
       </p>
     }
   } @else {
-    <p class="py-4 text-center text-[13px] text-fb-text-muted">
+    <p class="py-4 text-center text-body text-fb-text-muted">
       Noch keine Einkaufspositionen hinzugefügt.
     </p>
   }
@@ -262,10 +262,10 @@
         <app-button (clicked)="cameraOpen.set(true)">Kamera</app-button>
       </div>
       @if (scannerMessage()) {
-        <p class="text-[13px]" role="status">{{ scannerMessage() }}</p>
+        <p class="text-body" role="status">{{ scannerMessage() }}</p>
       }
       @if (inventoryProduct(); as product) {
-        <div class="rounded-lg border border-fb-border bg-fb-subtle p-3 text-[13px]">
+        <div class="rounded-lg border border-fb-border bg-fb-subtle p-3 text-body">
           <p class="font-semibold">{{ product.title }}</p>
           <p class="text-fb-text-muted">
             {{ product.brand || 'Marke unbekannt' }} · {{ product.ean }}
@@ -277,7 +277,7 @@
           </div>
         </div>
       } @else if (externalProduct(); as product) {
-        <div class="rounded-lg border border-fb-border bg-fb-subtle p-3 text-[13px]">
+        <div class="rounded-lg border border-fb-border bg-fb-subtle p-3 text-body">
           <p class="font-semibold">{{ product.title }}</p>
           <p class="text-fb-text-muted">
             {{ product.brand || 'Marke unbekannt' }} · {{ product.ean }}
@@ -336,7 +336,7 @@
         @if (!row.controls.catalogProductId.value) {
           @if (row.controls.lineKind.value === 'quantity') {
             <div>
-              <label class="mb-1.5 block text-[13px] font-semibold" for="line-product"
+              <label class="mb-1.5 block text-body font-semibold" for="line-product"
                 >Produkt zuordnen</label
               ><app-custom-select
                 triggerId="line-product"
@@ -352,7 +352,7 @@
         @if (detailProduct(); as product) {
           @if (variantsFor(product).length > 1 && !row.controls.structuralLocked.value) {
             <div>
-              <label for="line-variant" class="mb-1.5 block text-[13px] font-semibold">
+              <label for="line-variant" class="mb-1.5 block text-body font-semibold">
                 Variante für diesen Einkauf
               </label>
               <app-custom-select
@@ -374,7 +374,7 @@
               Neue Variante anlegen
             </app-button>
           }
-          <dl class="grid grid-cols-2 gap-2 text-[13px]">
+          <dl class="grid grid-cols-2 gap-2 text-body">
             <dt class="text-fb-text-muted">Größe</dt>
             <dd class="break-words">{{ product.size || 'Nicht angegeben' }}</dd>
             <dt class="text-fb-text-muted">Farbe</dt>
@@ -390,7 +390,7 @@
           </dl>
         }
         @if (row.controls.isPackage.value) {
-          <p class="text-[13px] text-fb-text-muted">
+          <p class="text-body text-fb-text-muted">
             Ein Paket mit einem Gesamtpreis. Den Inhalt erfasst du nach der Ankunft direkt im
             Einkauf. Hinweise zum erwarteten Inhalt kannst du in den Einkaufsnotizen festhalten.
           </p>
@@ -401,8 +401,7 @@
             [error]="row.controls.ean.invalid ? 'Ungültige EAN/GTIN.' : null"
           />
           <div>
-            <label for="line-condition" class="mb-1.5 block text-[13px] font-semibold"
-              >Zustand</label
+            <label for="line-condition" class="mb-1.5 block text-body font-semibold">Zustand</label
             ><app-custom-select
               triggerId="line-condition"
               ariaLabel="Zustand"
@@ -413,7 +412,7 @@
         }
         @if (isMysteryPurchase()) {
           <div>
-            <label for="line-market-value" class="mb-1.5 block text-[13px] font-semibold"
+            <label for="line-market-value" class="mb-1.5 block text-body font-semibold"
               >Geschätzter Marktwert</label
             ><app-number-input
               id="line-market-value"
@@ -442,7 +441,7 @@
         (checkedChange)="setImportMode($event)"
       />
     }
-    <p class="text-[13px] text-fb-text-muted">
+    <p class="text-body text-fb-text-muted">
       Jede CSV-Zeile bleibt eine eigene Position. Prüfe Menge, Preis und Produktzuordnung vor der
       Übernahme.
     </p>
@@ -452,10 +451,10 @@
     <div class="space-y-4">
       @for (row of importPreview(); track row.rowNumber) {
         <div class="space-y-2 border-b border-fb-line pb-3">
-          <p class="text-[13px] font-semibold">
+          <p class="text-body font-semibold">
             Zeile {{ row.rowNumber }}: {{ row.title || 'Ohne Namen' }}
           </p>
-          <p class="text-[13px]">
+          <p class="text-body">
             Menge: {{ row.quantity ?? 'Ungültig' }} · Stückpreis:
             {{
               row.unitPrice === null

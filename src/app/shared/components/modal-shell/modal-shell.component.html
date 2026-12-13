@@ -20,11 +20,13 @@
           </div>
         }
         <div class="min-w-0 py-1">
-          <h2 class="text-[17px] leading-[22px] font-semibold text-fb-text-primary break-words">
+          <h2
+            class="text-dialog-title leading-[22px] font-semibold text-fb-text-primary break-words"
+          >
             {{ title() }}
           </h2>
           @if (subtitle()) {
-            <p class="mt-1 text-[13px] leading-[18px] text-fb-text-secondary">{{ subtitle() }}</p>
+            <p class="mt-1 text-body leading-[18px] text-fb-text-secondary">{{ subtitle() }}</p>
           }
         </div>
       </div>

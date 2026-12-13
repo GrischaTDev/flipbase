@@ -9,7 +9,7 @@
     [attr.aria-label]="effectiveAriaLabel() || null"
     (input)="onInput($event)"
     (blur)="onBlur($event)"
-    class="linear-input min-h-8 w-full rounded-md px-2.5 py-1 pr-9 text-[13px] font-mono transition-colors"
+    class="linear-input min-h-8 w-full rounded-md px-2.5 py-1 pr-9 text-body font-mono transition-colors"
     autocomplete="off"
     inputmode="numeric"
   />
@@ -54,7 +54,7 @@
         <svg [lucideIcon]="prevIcon" aria-hidden="true" class="size-3.5"></svg>
       </button>
 
-      <span class="text-[13px] font-semibold text-fb-text-primary">{{ monthName() }}</span>
+      <span class="text-body font-semibold text-fb-text-primary">{{ monthName() }}</span>
 
       <button
         type="button"
@@ -85,7 +85,7 @@
                 (keydown)="onCalendarKeydown($event, t.date)"
                 [attr.tabindex]="focusedDate() === t.date ? 0 : -1"
                 role="gridcell"
-                class="flex h-8 w-full items-center justify-center rounded-md text-[13px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/50"
+                class="flex h-8 w-full items-center justify-center rounded-md text-body transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/50"
                 [class.text-fb-text-dimmed]="t.isOutside && !t.isSelected"
                 [class.text-fb-text-secondary]="!t.isOutside && !t.isSelected && !t.isToday"
                 [class.font-bold]="t.isToday || t.isSelected"
@@ -107,7 +107,7 @@
       </div>
     </div>
 
-    <div class="mt-2.5 flex items-center justify-between border-t border-fb-line pt-2 text-[13px]">
+    <div class="mt-2.5 flex items-center justify-between border-t border-fb-line pt-2 text-body">
       <button
         type="button"
         (click)="selectToday()"

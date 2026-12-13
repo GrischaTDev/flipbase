@@ -40,7 +40,7 @@
                 placeholder="Name oder Benutzername"
               />
             } @else {
-              <span class="mb-1.5 block text-[13px] font-semibold">
+              <span class="mb-1.5 block text-body font-semibold">
                 Verkäufer <span aria-hidden="true" class="text-fb-primary">*</span>
               </span>
               <app-custom-select
@@ -55,7 +55,7 @@
             }
           </div>
           <div class="min-w-0">
-            <span class="mb-1.5 block text-[13px] font-semibold">Bezugsquelle</span>
+            <span class="mb-1.5 block text-body font-semibold">Bezugsquelle</span>
             <app-custom-select
               formControlName="source_id"
               [options]="quellenOptionen()"
@@ -100,7 +100,7 @@
       <app-card title="Einkaufsdetails" padding="md" rounded="xl">
         <div class="space-y-4">
           <div>
-            <label for="purchase-date" class="mb-1.5 block text-[13px] font-semibold">
+            <label for="purchase-date" class="mb-1.5 block text-body font-semibold">
               Kaufdatum <span aria-hidden="true" class="text-fb-primary">*</span>
             </label>
             <app-date-picker
