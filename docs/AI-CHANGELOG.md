@@ -1,5 +1,19 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block B: Auswahlbausteine
+
+Die Plattformauswahl des Bildoptimierers war eine eigene Kopie der gemeinsamen
+Marktplatzauswahl. `app-marketplace-platform-picker` hat jetzt die Darstellung
+`chips` mit sichtbarer Beschriftung, Zusatzangabe je Plattform (Bildformat) und
+optionalem Hilfeknopf; der Bildoptimierer nutzt sie, `platform-selector` ist
+entfernt. Die Artikelauswahl bleibt getrennt: `purchase-product-picker` ist
+nur ein Einkaufs-Adapter um den gemeinsamen `article-picker` und ergänzt die
+einkaufsspezifische Variantenanlage. Die in der Planung genannte KPI-Karte gibt
+es nicht mehr.
+
+Geprüft: Bildoptimierer vorher/nachher hell und dunkel pixelgleich, neuer
+Komponententest für die Chips, Lint, Typen, Vorabcheck.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block A: wackelnder Angular-Test
 
 Die Vorbereitung großer Marktplatztests (`vinted-workspace` und andere) riss

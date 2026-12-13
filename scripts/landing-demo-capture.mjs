@@ -567,7 +567,10 @@ try {
             mimeType: 'image/png',
             buffer: garment,
           });
-          await page.locator('app-platform-selector button[aria-pressed]').first().click();
+          await page
+            .locator('app-marketplace-platform-picker button[aria-pressed]')
+            .first()
+            .click();
           await expect(page.locator('app-crop-editor')).toBeVisible();
         }
         await page.evaluate(() => document.fonts.ready);

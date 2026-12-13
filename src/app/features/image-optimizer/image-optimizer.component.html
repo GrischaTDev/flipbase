@@ -15,13 +15,18 @@
 
     <div class="border-t border-fb-border px-5 py-3">
       <div class="flex flex-wrap items-center gap-2">
-        <app-platform-selector
-          [platforms]="profiles"
-          [selectedIds]="selectedPlatformIds()"
+        <app-marketplace-platform-picker
+          presentation="chips"
+          groupLabel="Plattformen"
+          ariaLabel="Exportplattformen"
+          [platforms]="profileIds"
+          [selectedPlatforms]="selectedPlatformIds()"
+          [details]="profileRatioLabels"
+          [helpAvailable]="true"
           [disabled]="isBusy()"
-          (toggled)="togglePlatform($event)"
+          (platformSelected)="togglePlatform($event)"
           (helpRequested)="photoGuide.open($event)"
-        ></app-platform-selector>
+        />
         <button
           type="button"
           (click)="photoGuide.open()"

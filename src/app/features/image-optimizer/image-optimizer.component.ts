@@ -15,6 +15,7 @@ import {
   PLATFORM_PROFILES,
   PlatformProfile,
   PlatformId,
+  ratioLabel,
   Rect,
   Size,
 } from './models/platform-profile';
@@ -28,7 +29,7 @@ import { PlatformPreviewComponent } from './components/platform-preview/platform
 import { MetadataModalComponent } from './components/metadata-modal/metadata-modal.component';
 import { ImageListComponent } from './components/image-list/image-list.component';
 import { PhotoGuideComponent } from './components/photo-guide/photo-guide.component';
-import { PlatformSelectorComponent } from './components/platform-selector/platform-selector.component';
+import { MarketplacePlatformPickerComponent } from '../../shared/components/marketplace-platform-picker/marketplace-platform-picker.component';
 import { DropZoneComponent } from './components/drop-zone/drop-zone.component';
 import { OptimizerHeaderComponent } from './components/optimizer-header/optimizer-header.component';
 import { ExportBarComponent, ExportStatus } from './components/export-bar/export-bar.component';
@@ -111,7 +112,7 @@ export function isHeic(file: File): boolean {
     PlatformPreviewComponent,
     ImageListComponent,
     PhotoGuideComponent,
-    PlatformSelectorComponent,
+    MarketplacePlatformPickerComponent,
     DropZoneComponent,
     OptimizerHeaderComponent,
     ExportBarComponent,
@@ -134,6 +135,10 @@ export class ImageOptimizerComponent {
   private destroyed = false;
 
   readonly profiles = PLATFORM_PROFILES;
+  readonly profileIds = PLATFORM_PROFILES.map((profile) => profile.id);
+  readonly profileRatioLabels = Object.fromEntries(
+    PLATFORM_PROFILES.map((profile) => [profile.id, ratioLabel(profile)]),
+  );
 
   readonly bookIcon = BookOpen;
   readonly helpIcon = CircleHelp;

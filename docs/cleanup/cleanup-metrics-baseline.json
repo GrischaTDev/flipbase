@@ -1,5 +1,5 @@
 {
-  "rawButtons": 138,
+  "rawButtons": 136,
   "tablesWithoutDataTable": 11,
   "tailwindPaletteColors": 59,
   "hexColorsInComponents": 77,
@@ -15,13 +15,13 @@
   "workspaceReferencesServices": 1078,
   "workspaceReferencesLanding": 4,
   "workspaceUiTexts": 8,
-  "unitTestFiles": 615,
-  "unitTestCases": 5672,
+  "unitTestFiles": 616,
+  "unitTestCases": 5674,
   "browserTestFiles": 73,
   "browserTestCases": 304,
   "browserStyleTestFiles": 41,
   "scriptTestFiles": 77,
   "serviceTestFiles": 185,
-  "testLines": 144660,
-  "appLines": 167669
+  "testLines": 144741,
+  "appLines": 167657
 }
