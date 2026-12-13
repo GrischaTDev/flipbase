@@ -12,7 +12,7 @@ Alle 35 Einsatzstellen der gemeinsamen Tabelle wurden durchgesehen. Bestehende B
 
 ## 2026-12-13 - Juna - Spaltenlayout für Kunden und Partner
 
-In der Kundenverwaltung und bei Partner & Rabatte hat jede Tabelle ein eigenes Spaltenmenü wie bei den Einkäufen. Sichtbarkeit, Reihenfolge und Sortierung bleiben je Reiter gespeichert. Die Bewerbungen nutzen weiterhin ihr bestehendes Menü.
+In der Kundenverwaltung und bei Partner & Rabatte hat jede Tabelle ein eigenes Spaltenmenü wie bei den Einkäufen. Sichtbarkeit, Reihenfolge und Sortierung bleiben je Reiter gespeichert. Die Bewerbungen nutzen weiterhin ihr bestehendes Menü. Beim Verschieben per Tastatur bleibt der Fokus auf der verschobenen Spalte, sodass Escape das Menü auch am Listenrand schließt.
 
 ## 2026-12-13 - Juna - Administration gruppiert und Kundentabellen vereinheitlicht
 

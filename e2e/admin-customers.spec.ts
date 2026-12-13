@@ -237,8 +237,11 @@ for (const width of [1440, 1024, 390]) {
         await page.screenshot({ path: testInfo.outputPath('columns.png'), animations: 'disabled' });
       }
       await button('Spalte Tarif nach oben verschieben').press('Enter');
-      await page.keyboard.press('Escape');
       await expect(headers.first()).toContainText('Tarif');
+      await expect(button('Spalte Tarif nach unten verschieben')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveAttribute('aria-expanded', 'false');
+      await expect(menu).toBeFocused();
       await expect(cells.first()).toContainText('Standard');
       await hideColumn('Status', 3);
       await page.reload();
