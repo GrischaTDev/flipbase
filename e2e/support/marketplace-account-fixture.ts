@@ -603,6 +603,7 @@ export async function mockMarketplace(
       body['p_filter'] === 'unread'
     )
       json = { items: [], total: 0, nextCursor: null, filterCounts: { unread: 0 } };
+    if (name === 'marketplace_read_listing_jobs') json = { items: [] };
     if (name === 'marketplace_read_listing_metric_changes')
       json = {
         workspaceId,
