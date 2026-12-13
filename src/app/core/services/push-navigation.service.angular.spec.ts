@@ -8,7 +8,7 @@ import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { WorkspaceAccessService } from './workspace-access.service';
-import { WorkspaceContextLockService } from './workspace-context-lock.service';
+import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const workspaceId = '22222222-2222-4222-8222-222222222222';
@@ -47,7 +47,7 @@ function setup(
         useValue: { currentWorkspace, ensureLoaded: vi.fn(async () => undefined) },
       },
       { provide: WorkspaceAccessService, useValue: { refresh } },
-      { provide: WorkspaceContextLockService, useValue: { locked } },
+      { provide: UnsavedEntryLockService, useValue: { locked } },
       { provide: ChildrenOutletContexts, useValue: null },
       { provide: Router, useValue: { navigateByUrl, navigate } },
     ],

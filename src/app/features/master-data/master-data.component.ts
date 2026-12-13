@@ -37,7 +37,7 @@ import {
 import { BrandService } from '../../core/services/brand.service';
 import { SourcesService } from '../../core/services/sources.service';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
-import { WorkspaceContextLockService } from '../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../core/services/unsaved-entry-lock.service';
 import { WorkspaceMemberService } from '../../core/services/workspace-member.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
@@ -96,7 +96,7 @@ export class MasterDataComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly workspace = inject(WorkspaceService);
   private readonly members = inject(WorkspaceMemberService);
-  private readonly context = inject(WorkspaceContextLockService);
+  private readonly context = inject(UnsavedEntryLockService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly preferences = inject(TablePreferencesService);
   private readonly toast = inject(ToastService);

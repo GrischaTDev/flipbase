@@ -22,7 +22,7 @@ import { SourcesService } from '../../../../core/services/sources.service';
 import { SuppliersService } from '../../../../core/services/suppliers.service';
 import { PurchaseCostingService } from '../../../../core/services/purchase-costing.service';
 import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { PurchaseCostDraft } from '../purchase-cost-editor/purchase-cost-editor.component';
 import { PurchaseCostOverviewValue } from '../purchase-cost-editor/purchase-cost-adjustments';
 import { PurchaseEntryFormComponent } from './purchase-entry-form.component';
@@ -671,7 +671,7 @@ function renderPurchaseEntryForm() {
       { provide: InboundTrackingService, useValue: { carrierOptions: [] } },
       { provide: PurchaseCostingService, useValue: {} },
       { provide: PurchaseDocumentService, useValue: {} },
-      { provide: WorkspaceContextLockService, useValue: { acquire: () => () => undefined } },
+      { provide: UnsavedEntryLockService, useValue: { acquire: () => () => undefined } },
       ToastService,
       SyncStatusService,
     ],

@@ -45,7 +45,6 @@ describe('PurchaseDetailComponent', () => {
       'utf8',
     );
 
-    expect(template).not.toContain('<app-table-column-picker');
     expect(template).not.toContain('[visibleColumns]');
   });
 

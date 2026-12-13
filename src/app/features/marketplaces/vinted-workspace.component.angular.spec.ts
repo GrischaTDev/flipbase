@@ -88,7 +88,6 @@ import { TableActionButtonComponent } from '../../shared/components/table-action
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { CustomSearchInputComponent } from '../../shared/components/custom-search-input/custom-search-input.component';
 import { TableColumnMenuComponent } from '../../shared/components/table-column-menu/table-column-menu.component';
-import { TableColumnPickerComponent } from '../../shared/components/table-column-picker/table-column-picker.component';
 import { CustomCheckboxComponent } from '../../shared/components/custom-checkbox/custom-checkbox.component';
 
 const fixtureConnections = createMarketplaceFixtures().connections;
@@ -178,7 +177,6 @@ beforeAll(async () => {
     [ProductThumbnailComponent, 'product-thumbnail/product-thumbnail.component'],
     [CustomSearchInputComponent, 'custom-search-input/custom-search-input.component'],
     [TableColumnMenuComponent, 'table-column-menu/table-column-menu.component'],
-    [TableColumnPickerComponent, 'table-column-picker/table-column-picker.component'],
     [CustomCheckboxComponent, 'custom-checkbox/custom-checkbox.component'],
   ];
   resetBindings = await prepareMarketplaceRendering([

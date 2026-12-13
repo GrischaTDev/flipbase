@@ -25,7 +25,7 @@ import {
 } from '../../../../core/models/expense.models';
 import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
 import { ExpenseRecurringService } from '../../../../core/services/expense-recurring.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import {
   calculateExpenseTax,
   calculateExpenseUnitPrice,
@@ -73,7 +73,7 @@ function positiveInteger(control: AbstractControl): ValidationErrors | null {
 export class RecurringExpenseDialogComponent implements OnInit {
   private readonly recurringService = inject(ExpenseRecurringService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
   readonly categoryService = inject(ExpenseCategoryService);
 

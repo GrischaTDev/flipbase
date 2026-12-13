@@ -12,7 +12,7 @@ const directTableColumnMenuPattern = /<app-table-column-menu\b/giu;
 const legacyTableToolbarPattern = /<app-table-toolbar\b/giu;
 const nativeTableSearchPattern = /<input\b[^>]*\btype\s*=\s*["']search["'][^>]*>/giu;
 const purchaseWorkspacePath =
-  /\/purchases\/(?:components|pages)\/(?:purchase-entry-form|purchase-line-editor|purchase-cost-editor|purchase-cost-summary|purchase-cost-overview-dialog|purchase-create|purchase-detail|purchase-edit)\//u;
+  /\/purchases\/(?:components|pages)\/(?:purchase-entry-form|purchase-line-editor|purchase-cost-editor|purchase-cost-summary|purchase-cost-overview-dialog|purchase-create|purchase-detail)\//u;
 const nativeWorkspaceControlPattern = /<(?:button|input|textarea)\b[^>]*>/giu;
 const strictSharedFormPath = /^src\/app\/features\/(?:expenses|settings)\//u;
 const nativeFormControlPattern = /<(?:input|textarea)\b[^>]*>/giu;
@@ -34,11 +34,7 @@ const legacyNativeFormControlPaths = new Set();
 const legacyCustomModalPaths = new Set();
 
 const approvedTableExceptions = new Map([
-  // Feste KI-Treffer ohne Suche/Spaltenwahl; Tageswerte als Textalternative zum Diagramm.
-  [
-    'src/app/features/catalog/components/product-dialog/product-dialog.component.html',
-    new Set(['static-table']),
-  ],
+  // Tageswerte als Textalternative zum Diagramm.
   [
     'src/app/features/marketplaces/components/ebay-traffic-overview/ebay-traffic-overview.component.html',
     new Set(['static-table']),
@@ -65,10 +61,6 @@ const approvedTableExceptions = new Map([
   ['src/app/features/fulfillment/fulfillment.component.html', new Set(['static-table'])],
   ['src/app/features/dashboard/dashboard.component.html', new Set(['static-table'])],
   ['src/app/features/catalog/catalog.component.html', new Set(['static-table'])],
-  [
-    'src/app/features/inventory/components/stock-position-list/stock-position-list.component.html',
-    new Set(['data-table-content', 'static-table']),
-  ],
   [
     // Textalternative des Diagramms: feste Wertetabelle ohne Suche, Sortierung oder Spaltenwahl.
     'src/app/features/marketplaces/components/vinted-statistics/vinted-reach-chart.component.html',

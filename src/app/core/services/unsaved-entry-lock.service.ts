@@ -4,13 +4,13 @@ import type { ActivatedRouteSnapshot } from '@angular/router';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
-export function routeLocksWorkspaceContext(route: ActivatedRouteSnapshot | null): boolean {
+export function routeHasUnsavedEntry(route: ActivatedRouteSnapshot | null): boolean {
   let current = route;
 
   while (current) {
     if (
-      current.data?.['workspaceContextLocked'] === true ||
-      (current.data?.['workspaceContextLocked'] !== false &&
+      current.data?.['unsavedEntryLocked'] === true ||
+      (current.data?.['unsavedEntryLocked'] !== false &&
         (current.routeConfig?.canDeactivate?.length ?? 0) > 0)
     ) {
       return true;
@@ -22,7 +22,7 @@ export function routeLocksWorkspaceContext(route: ActivatedRouteSnapshot | null)
 }
 
 @Injectable({ providedIn: 'root' })
-export class WorkspaceContextLockService {
+export class UnsavedEntryLockService {
   private readonly router = inject(Router, { optional: true });
   private readonly manualLockCount = signal(0);
   private readonly routeLocked = signal(false);
@@ -55,6 +55,6 @@ export class WorkspaceContextLockService {
 
   private refreshRouteLock(): void {
     const root = this.router?.routerState?.snapshot?.root ?? null;
-    this.routeLocked.set(routeLocksWorkspaceContext(root));
+    this.routeLocked.set(routeHasUnsavedEntry(root));
   }
 }

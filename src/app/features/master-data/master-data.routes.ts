@@ -7,7 +7,7 @@ export const MASTER_DATA_ROUTES: Routes = [
   ...MASTER_DATA_SECTIONS.map((section) => ({
     path: section.id,
     title: `${section.label} – Stammdaten`,
-    data: { masterDataSection: section.id, workspaceContextLocked: false },
+    data: { masterDataSection: section.id, unsavedEntryLocked: false },
     canDeactivate: [unsavedEntryGuard],
     loadComponent: () => import('./master-data.component').then((m) => m.MasterDataComponent),
   })),

@@ -106,6 +106,25 @@ async function listFiles(root, directory) {
   return result;
 }
 
+// Nur Dateien, die Git kennt oder kennen würde: lokale Zwischenstände wie
+// supabase/.temp verfälschen sonst die Zählung.
+async function listProjectFiles(root, areas) {
+  try {
+    const output = await git(root, [
+      'ls-files',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+      '-z',
+      '--',
+      ...areas,
+    ]);
+    return [...new Set(output.split('\0').filter(Boolean))];
+  } catch {
+    return (await Promise.all(areas.map((area) => listFiles(root, area)))).flat();
+  }
+}
+
 async function readAll(root, paths) {
   return Promise.all(
     paths.map(async (path) => ({ path, source: await readFile(join(root, path), 'utf8') })),
@@ -315,8 +334,7 @@ export async function changedFiles(root, base) {
 
 export async function measure(root) {
   const areas = ['src', 'e2e', 'landing', 'supabase', 'services', 'tools', 'scripts'];
-  const paths = (await Promise.all(areas.map((area) => listFiles(root, area))))
-    .flat()
+  const paths = (await listProjectFiles(root, areas))
     .filter((path) => textFile.test(path))
     .filter((path) => !path.startsWith('supabase/migrations/'))
     .filter((path) => path !== 'src/app/core/models/supabase.types.ts');

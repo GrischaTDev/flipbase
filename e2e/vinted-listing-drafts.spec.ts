@@ -970,7 +970,6 @@ for (const width of [1440, 390])
         page.getByRole('navigation', { name: 'Schritte der Inseraterstellung' }),
       ).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'Inserat prüfen' })).toHaveCount(0);
-      await expect(editor.locator('app-vinted-listing-job-panel')).toHaveCount(0);
       await expect(editor.getByRole('button', { name: 'Jetzt veröffentlichen' })).toBeEnabled();
 
       await editor.getByRole('button', { name: 'Veröffentlichung planen' }).click();
@@ -1183,7 +1182,6 @@ test('Sofortauftrag behält bei verlorener Antwort denselben Versuch @marketplac
   await expect(page).toHaveURL(/\/marketplaces\/vinted\/listing-drafts$/);
   const draft = page.getByRole('link', { name: /Meine Jako-Jacke/ });
   await expect(draft.locator('[data-draft-publication]')).toHaveText('Veröffentlichung beauftragt');
-  await expect(page.locator('app-vinted-listing-job-panel')).toHaveCount(0);
 });
 
 test('Inserataufträge erscheinen ausschließlich im zentralen Aktionsmenü @marketplace-preview', async ({
@@ -1194,7 +1192,6 @@ test('Inserataufträge erscheinen ausschließlich im zentralen Aktionsmenü @mar
   await enableActionOverview(page);
   await page.goto('/marketplaces/vinted/listing-drafts/9007199254740999');
   const editor = page.locator('app-vinted-listing-editor');
-  await expect(editor.locator('app-vinted-listing-job-panel')).toHaveCount(0);
   const sidebar = editor.locator('[sidebar]');
   await expect(sidebar.getByRole('heading').first()).toHaveText('Preis und Versand');
   await expect(sidebar.getByRole('heading', { name: 'Vorlagen', exact: true })).toBeVisible();
@@ -1601,7 +1598,6 @@ for (const width of [1440, 390])
       await expect(
         editor.getByRole('button', { name: 'Hauptbild: second.png verschieben', exact: true }),
       ).toBeAttached();
-      await expect(editor.locator('app-vinted-listing-job-panel')).toHaveCount(0);
       expect(state.jobCancels).toEqual([]);
       await page.evaluate(axe.source);
       expect(

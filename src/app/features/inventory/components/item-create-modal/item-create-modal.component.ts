@@ -57,7 +57,7 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
 import { CatalogService } from '../../../../core/services/catalog.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { canonicalGtin, normalizeGtin } from '../../../../shared/utils/gtin';
 
 interface MehrfachAnlageErgebnis {
@@ -125,7 +125,7 @@ export class ItemCreateModalComponent {
   readonly catalogService = inject(CatalogService);
   private readonly workspaceService = inject(WorkspaceService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
   private readonly toast = inject(ToastService);
   private readonly syncStatus = inject(SyncStatusService);

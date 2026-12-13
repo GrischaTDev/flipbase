@@ -31,8 +31,6 @@ import { CustomSelectComponent } from '../../shared/components/custom-select/cus
 import { RevenueChartComponent } from '../../shared/components/revenue-chart/revenue-chart.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
-import { DashboardKpiCardComponent } from './components/dashboard-kpi-card/dashboard-kpi-card.component';
-import { DashboardOpenCostsComponent } from './components/dashboard-open-costs/dashboard-open-costs.component';
 import { BetaDiscordService } from '../beta-discord/services/beta-discord.service';
 import { DashboardComponent } from './dashboard.component';
 import { DashboardPreferences } from './models/dashboard-preferences';
@@ -74,10 +72,6 @@ const componentResources: Readonly<Record<string, string>> = {
     'src/app/shared/components/table-pager/table-pager.component.html',
   './beta-discord-banner.component.html':
     'src/app/features/beta-discord/components/beta-discord-banner/beta-discord-banner.component.html',
-  './dashboard-kpi-card.component.html':
-    'src/app/features/dashboard/components/dashboard-kpi-card/dashboard-kpi-card.component.html',
-  './dashboard-open-costs.component.html':
-    'src/app/features/dashboard/components/dashboard-open-costs/dashboard-open-costs.component.html',
   './revenue-chart.component.html':
     'src/app/shared/components/revenue-chart/revenue-chart.component.html',
 };
@@ -163,14 +157,6 @@ beforeAll(async () => {
     [PageHeaderComponent, ['title', 'subtitle', 'icon', 'appearance']],
     [MarketplacePlatformIdentityComponent, ['platform', 'displayName', 'iconOnly']],
     [ModalShellComponent, ['title', 'subtitle', 'size', 'hasFooter']],
-    [
-      DashboardKpiCardComponent,
-      ['label', 'value', 'icon', 'hint', 'change', 'comparisonLabel', 'size', 'valueTone'],
-    ],
-    [
-      DashboardOpenCostsComponent,
-      ['openCosts', 'salesWithoutPurchase', 'inventoryItemsWithoutCost'],
-    ],
   ] as const) {
     const metadata = (component as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp;
     metadata.inputs = { ...metadata.inputs };

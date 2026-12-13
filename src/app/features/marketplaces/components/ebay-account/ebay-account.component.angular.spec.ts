@@ -32,7 +32,6 @@ import { DataTableComponent } from '../../../../shared/components/data-table/dat
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
 import { TableColumnMenuComponent } from '../../../../shared/components/table-column-menu/table-column-menu.component';
-import { TableColumnPickerComponent } from '../../../../shared/components/table-column-picker/table-column-picker.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { EbayAccountApiService } from '../../services/ebay-account-api.service';
 import { EbayOrderImportApiService } from '../../services/ebay-order-import-api.service';
@@ -141,10 +140,6 @@ describe('Persönliche eBay-Oberfläche', () => {
       {
         type: TableColumnMenuComponent,
         path: 'src/app/shared/components/table-column-menu/table-column-menu.component.ts',
-      },
-      {
-        type: TableColumnPickerComponent,
-        path: 'src/app/shared/components/table-column-picker/table-column-picker.component.ts',
       },
       {
         type: CustomCheckboxComponent,

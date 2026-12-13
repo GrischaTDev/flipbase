@@ -10,7 +10,7 @@ import {
 import { TaxMode } from '../../../../core/models/flipbase.models';
 import { MutationResult } from '../../../../core/models/mutation-result.model';
 import { CompanyProfileService } from '../../../../core/services/company-profile.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { StoreService } from '../../../../core/services/store.service';
 import { CompanyBankAccount } from '../../../../core/models/company-store.models';
@@ -149,7 +149,7 @@ function makeEnvironment(canEdit = true) {
         provide: StoreService,
         useValue: { loadedWorkspaceId: signal('workspace-a'), legacyBankAccount },
       },
-      { provide: WorkspaceContextLockService, useValue: { acquire } },
+      { provide: UnsavedEntryLockService, useValue: { acquire } },
       { provide: ToastService, useValue: { success: toastSuccess, error: toastError } },
     ],
   });

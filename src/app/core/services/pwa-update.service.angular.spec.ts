@@ -8,7 +8,7 @@ import { ChildrenOutletContexts } from '@angular/router';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { PwaUpdateNoticeComponent } from '../../shared/components/pwa-update-notice/pwa-update-notice.component';
 import { PushNavigationService } from './push-navigation.service';
-import { WorkspaceContextLockService } from './workspace-context-lock.service';
+import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
 import { PwaUpdateService } from './pwa-update.service';
 import { PwaService } from './pwa.service';
 import { environment } from '../../../environments/environment';
@@ -52,7 +52,7 @@ beforeEach(async () => {
     providers: [
       { provide: PushNavigationService, useValue: { pending: signal(false) } },
       PwaUpdateService,
-      { provide: WorkspaceContextLockService, useValue: { locked } },
+      { provide: UnsavedEntryLockService, useValue: { locked } },
       {
         provide: ChildrenOutletContexts,
         useValue: {
@@ -83,7 +83,7 @@ function startWithPendingStartup() {
   startup.id = 'app-startup';
   document.body.append(startup);
   TestBed.configureTestingModule({
-    providers: [PwaUpdateService, { provide: WorkspaceContextLockService, useValue: { locked } }],
+    providers: [PwaUpdateService, { provide: UnsavedEntryLockService, useValue: { locked } }],
   });
   service = TestBed.inject(PwaUpdateService);
   service.connect(registration as unknown as ServiceWorkerRegistration);
@@ -197,7 +197,7 @@ it('checks for a new version periodically while the current tab stays visible', 
   vi.useFakeTimers();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [PwaUpdateService, { provide: WorkspaceContextLockService, useValue: { locked } }],
+    providers: [PwaUpdateService, { provide: UnsavedEntryLockService, useValue: { locked } }],
   });
   service = TestBed.inject(PwaUpdateService);
   registration.update.mockClear();
@@ -735,7 +735,7 @@ it('retries a failed initial registration when returning online', async () => {
     providers: [
       PwaUpdateService,
       PwaService,
-      { provide: WorkspaceContextLockService, useValue: { locked } },
+      { provide: UnsavedEntryLockService, useValue: { locked } },
     ],
   });
   try {

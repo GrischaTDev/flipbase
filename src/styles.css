@@ -1219,24 +1219,11 @@ html.dark .linear-kpi::before {
 }
 /* Eingabe- und Auswahlfelder tragen beim Bedienen nur den gelben Markenring,
    ohne zusätzliche dunkle Kante. */
-:where(
-  app-custom-select,
-  app-attribute-picker,
-  app-brand-picker,
-  app-category-picker,
-  app-search-multi-select,
-  select
-) {
+:where(app-custom-select, app-attribute-picker, app-brand-picker, app-category-picker, select) {
   --fb-control-focus: var(--fb-brand-yellow);
   --fb-border-focus: var(--fb-brand-yellow);
 }
-:where(
-    app-custom-select,
-    app-attribute-picker,
-    app-brand-picker,
-    app-category-picker,
-    app-search-multi-select
-  )
+:where(app-custom-select, app-attribute-picker, app-brand-picker, app-category-picker)
   :is(.linear-input, .fb-select-trigger):is(
     :focus-within,
     [aria-expanded='true'],

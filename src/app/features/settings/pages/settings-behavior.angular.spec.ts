@@ -113,8 +113,6 @@ const resourceFiles: Readonly<Record<string, string>> = {
     '../../../shared/components/table-column-menu/table-column-menu.component.html',
   'table-column-menu.component.scss':
     '../../../shared/components/table-column-menu/table-column-menu.component.scss',
-  'table-column-picker.component.html':
-    '../../../shared/components/table-column-picker/table-column-picker.component.html',
   'account-settings.component.html': './account-settings/account-settings.component.html',
 
   'notification-settings.component.html':

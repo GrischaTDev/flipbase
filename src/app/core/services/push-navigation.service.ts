@@ -4,7 +4,7 @@ import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { WorkspaceAccessService } from './workspace-access.service';
-import { WorkspaceContextLockService } from './workspace-context-lock.service';
+import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
 import { PushPayloadV1, PushTarget, parsePushPayload } from '../models/web-push.models';
 import { hasOpenEntry } from '../../shared/guards/unsaved-entry.guard';
 
@@ -14,7 +14,7 @@ export class PushNavigationService {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly access = inject(WorkspaceAccessService);
-  private readonly context = inject(WorkspaceContextLockService);
+  private readonly context = inject(UnsavedEntryLockService);
   private readonly outlets = inject(ChildrenOutletContexts, { optional: true });
   private readonly supabase = inject(SupabaseService);
   private readonly router = inject(Router);

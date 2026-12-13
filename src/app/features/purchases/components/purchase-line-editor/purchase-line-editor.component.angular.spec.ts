@@ -62,11 +62,6 @@ beforeAll(async () => {
           'utf8',
         );
     }
-    if (resourceUrl.includes('product-dialog.component.'))
-      return readFile(
-        'src/app/features/catalog/components/product-dialog/' + resourceUrl.split('/').at(-1),
-        'utf8',
-      );
     if (resourceUrl.includes('purchase-product-picker.component.'))
       return readFile(
         'src/app/features/purchases/components/purchase-product-picker/' +

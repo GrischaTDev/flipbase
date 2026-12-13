@@ -37,7 +37,7 @@ import { Purchase, Source, Supplier } from '../../../../core/models/flipbase.mod
 import { sellerSnapshotFromSupplier } from '../../utils/purchase-seller';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { PurchaseCostingService } from '../../../../core/services/purchase-costing.service';
 import {
   PurchaseLineDraft,
@@ -181,7 +181,7 @@ export class PurchaseEntryFormComponent {
   private readonly documentService = inject(PurchaseDocumentService);
   private readonly selfReceipts = inject(PurchaseSelfReceiptService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
   readonly sourcesService = inject(SourcesService);
   readonly suppliersService = inject(SuppliersService);

@@ -12,7 +12,7 @@ import { SourcesService } from '../../../../core/services/sources.service';
 import { SuppliersService } from '../../../../core/services/suppliers.service';
 import { InboundTrackingService } from '../../../../core/services/inbound-tracking.service';
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { PurchaseCostingService } from '../../../../core/services/purchase-costing.service';
 import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
@@ -38,7 +38,7 @@ describe('purchase confirmation effects', () => {
       providers: [
         { provide: Router, useValue: { url: '/purchases/new', events: new Subject() } },
         { provide: WorkspaceService, useValue: { currentWorkspace: signal({ id: 'workspace' }) } },
-        { provide: WorkspaceContextLockService, useValue: { acquire: () => () => undefined } },
+        { provide: UnsavedEntryLockService, useValue: { acquire: () => () => undefined } },
         { provide: PurchaseBufferService, useValue: { confirmed, observe: () => () => undefined } },
         { provide: SourcesService, useValue: { sources: signal([]) } },
         { provide: SuppliersService, useValue: { suppliers: signal([]) } },

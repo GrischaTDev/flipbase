@@ -7,7 +7,7 @@ import { Expense } from '../../../../core/models/expense.models';
 import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
 import { ExpenseDocumentService } from '../../../../core/services/expense-document.service';
 import { ExpenseService } from '../../../../core/services/expense.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ExpenseDialogComponent } from './expense-dialog.component';
 
@@ -59,7 +59,7 @@ function render(expense: Expense | null = null) {
       { provide: ExpenseService, useValue: { create, update } },
       { provide: ExpenseDocumentService, useValue: { upload } },
       { provide: ToastService, useValue: { warning } },
-      { provide: WorkspaceContextLockService, useValue: { acquire: acquireWorkspaceLock } },
+      { provide: UnsavedEntryLockService, useValue: { acquire: acquireWorkspaceLock } },
       {
         provide: ExpenseCategoryService,
         useValue: {

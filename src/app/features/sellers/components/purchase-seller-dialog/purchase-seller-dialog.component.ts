@@ -14,7 +14,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import IntlTelInput from '@intl-tel-input/angular/with-utils';
 import { de as germanPhoneTranslations } from 'intl-tel-input/locale';
 import { SuppliersService } from '../../../../core/services/suppliers.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { SellerFormValue, Supplier } from '../../../../core/models/flipbase.models';
 import {
   CustomSelectComponent,
@@ -42,7 +42,7 @@ export class PurchaseSellerDialogComponent {
   private readonly suppliers = inject(SuppliersService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
 
   readonly seller = input<Supplier | null>(null);

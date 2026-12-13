@@ -33,7 +33,7 @@ import { CatalogProductEntry, CatalogService } from '../../../../core/services/c
 import { MediaService } from '../../../../core/services/media.service';
 import { StockService } from '../../../../core/services/stock.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { BrandPickerComponent } from '../../../../shared/components/brand-picker/brand-picker.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -108,7 +108,7 @@ export class ProductDetailComponent implements UnsavedEntryPage {
   private readonly router = inject(Router);
   private readonly workspace = inject(WorkspaceService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
   readonly catalog = inject(CatalogService);
   readonly stock = inject(StockService);

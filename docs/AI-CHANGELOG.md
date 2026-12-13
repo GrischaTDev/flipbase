@@ -1,5 +1,18 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 3: ungenutzter Code
+
+Nicht mehr erreichbare Bausteine sind entfernt, darunter die alte Inventarseite,
+die alte Registrierungsseite, Bearbeiten- und Anlegen-Seiten, die über
+Umleitungen ersetzt waren, Produkt- und Markendialoge, zwei Dashboard-Karten
+und die drei ungenutzten Shared Components. Die Suche lief über alle Imports
+in drei Durchgängen, bis nichts mehr übrig war. `WorkspaceContextLockService`
+heißt jetzt `UnsavedEntryLockService`, weil er nur ungespeicherte Eingaben
+schützt. Die Kennzahlen zählen keine lokalen Zwischendateien mehr.
+
+Geprüft: `npm run preflight` bestanden (Format, Lint, Typen, Skripttests 355,
+Node 1301, DOM 228, Angular 3121, Bau).
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 2b: Steuerberater nur lesend
 
 Steuerberater konnten bisher alles ändern, was Mitarbeiter ändern dürfen. Jetzt

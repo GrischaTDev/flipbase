@@ -48,7 +48,7 @@ describe('SETTINGS_ROUTES', () => {
     expect(contentRoutes.every((route) => typeof route.loadComponent === 'function')).toBe(true);
     const companyRoute = contentRoutes.find((route) => route.path === 'company');
     expect(companyRoute?.canDeactivate).toHaveLength(1);
-    expect(companyRoute?.data?.['workspaceContextLocked']).toBe(false);
+    expect(companyRoute?.data?.['unsavedEntryLocked']).toBe(false);
     expect(contentRoutes.find((route) => route.path === 'data/print')).toBeDefined();
   });
 
