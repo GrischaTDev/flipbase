@@ -1,5 +1,8 @@
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
 import { referralCode, rememberReferral } from '../models/referral-link';
+import { subscriptionCheckoutNotice } from '../../../../../supabase/functions/cloud-billing/subscription-checkout-notice';
+import { legalVersion } from '../../../core/models/flipbase-legal-documents';
+import { CustomCheckboxComponent } from '../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { createBookingConsent } from '../models/booking-consent';
 import { DatePipe } from '@angular/common';
 import {
@@ -29,6 +32,7 @@ import { SubscriptionTermsComponent } from './subscription-terms.component';
     ButtonComponent,
     ModalShellComponent,
     CloudSeatCountComponent,
+    CustomCheckboxComponent,
     LucideDynamicIcon,
     DatePipe,
     BookingConsentComponent,
@@ -39,8 +43,10 @@ import { SubscriptionTermsComponent } from './subscription-terms.component';
 })
 export class SubscriptionBookingComponent {
   readonly discount = signal(referralCode());
+  readonly notice = subscriptionCheckoutNotice;
+  readonly userIcon = LucideUser;
   readonly agreement = createBookingConsent(
-    () => this.quote()?.id ?? this.plan().id + ':' + this.extras() + ':' + this.discount(),
+    () => this.quote()?.id ?? this.plan().id + ':' + this.extras(),
     () => this.quote()?.kind !== 'downgrade',
   );
   readonly billing = inject(AccountSubscriptionService);
@@ -64,6 +70,11 @@ export class SubscriptionBookingComponent {
       : null;
   });
   readonly total = computed(() => subscriptionTotal(this.plan(), this.extras(), this.extraPrice()));
+  readonly startRequested = linkedSignal({
+    source: () =>
+      this.changing() ? null : this.plan().id + ':' + this.total() + ':' + this.discount(),
+    computation: () => false,
+  });
   readonly availability = computed(() => {
     const state = this.billing.subscription();
     if (this.billing.message()) return this.billing.message();
@@ -92,13 +103,17 @@ export class SubscriptionBookingComponent {
     return '';
   });
   readonly canCheckout = computed(() => {
-    if (this.billing.pending() || !this.agreement.consent()) return false;
+    if (this.billing.pending()) return false;
     if (this.changing())
       return (
-        !!this.quote()?.canConfirm && !this.quoteRequest.isLoading() && !this.quoteRequest.error()
+        !!this.agreement.consent() &&
+        !!this.quote()?.canConfirm &&
+        !this.quoteRequest.isLoading() &&
+        !this.quoteRequest.error()
       );
     const state = this.billing.subscription();
     return !!(
+      this.startRequested() &&
       state?.canBook &&
       state.availablePlans.includes(this.plan().id) &&
       this.total() !== null &&
@@ -107,7 +122,7 @@ export class SubscriptionBookingComponent {
   });
   readonly actionLabel = computed(() => {
     const quote = this.quote();
-    if (!this.changing()) return 'Zur Kasse';
+    if (!this.changing()) return 'Weiter zur Zahlung';
     if (quote?.kind === 'downgrade' || quote?.amountDueCents === 0)
       return 'Zahlungspflichtig wechseln';
     return quote
@@ -116,7 +131,7 @@ export class SubscriptionBookingComponent {
   });
   readonly money = money;
   readonly formatCredits = new Intl.NumberFormat('de-DE').format;
-  readonly userIcon = LucideUser;
+
   constructor() {
     this.billing.message.set('');
     this.billing.state.reload();
@@ -127,8 +142,7 @@ export class SubscriptionBookingComponent {
     this.billing.state.reload();
   }
   async checkout() {
-    const consent = this.agreement.consent();
-    if (!this.canCheckout() || !consent) return;
+    if (!this.canCheckout()) return;
     if (!this.changing()) {
       const code = this.discount().trim().toUpperCase();
       rememberReferral(code);
@@ -136,13 +150,18 @@ export class SubscriptionBookingComponent {
         'account_checkout',
         this.plan().id,
         this.extras() ?? 0,
-        consent,
+        {
+          legalVersion,
+          termsNotice: this.notice.version,
+          immediateStart: true,
+        },
         ...(code ? [code] : []),
       );
       return;
     }
+    const consent = this.agreement.consent();
     const quote = this.quote();
-    if (!quote) return;
+    if (!quote || !consent) return;
     if (Date.parse(quote.expiresAt) <= Date.now()) {
       this.billing.message.set(
         'Die Vorschau ist abgelaufen. Bitte berechne den Paketwechsel erneut.',

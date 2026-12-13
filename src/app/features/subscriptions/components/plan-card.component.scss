@@ -26,8 +26,7 @@ article {
 }
 .status,
 .quota-note,
-.market-label,
-.action p {
+.market-label {
   font-size: 11px;
   color: var(--fb-text-secondary);
   line-height: 17px;
@@ -164,7 +163,7 @@ li {
   text-align: center;
   border-radius: 6px;
 }
-.feature:is(:hover, :focus-visible, .selected) {
+.feature:is(:hover, :focus-visible) {
   background: var(--wash);
 }
 button {
@@ -182,10 +181,10 @@ button:focus-visible {
 }
 .action {
   margin-top: auto;
-}
-.action p {
-  text-align: center;
-  margin-top: 6px;
+  --fb-primary: var(--accent);
+  --fb-primary-hover: color-mix(in srgb, var(--accent) 84%, white);
+  --fb-text-on-accent: #101321;
+  --fb-control-pressed-overlay: rgb(255 255 255 / 12%);
 }
 .validation {
   position: absolute;

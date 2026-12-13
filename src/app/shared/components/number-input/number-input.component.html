@@ -4,7 +4,7 @@
   [helpText]="helpText()"
   [error]="error()"
 >
-  <div class="relative flex items-center">
+  <div class="relative flex items-center" [class.stepper]="presentation() === 'stepper'">
     <input
       type="text"
       inputmode="decimal"
@@ -30,6 +30,7 @@
       (compositionend)="handleInput($event)"
       (keydown)="handleKeydown($event)"
       class="linear-input min-h-7 w-full rounded-md px-[var(--fb-field-padding-x)] py-1 text-[13px] transition-colors"
+      [class]="presentation() === 'stepper' ? 'pointer-coarse:text-center pointer-coarse:px-1' : ''"
       [class.pr-8]="!!effectiveUnit()"
       [class.font-mono]="effectiveAsCurrency()"
       [class.font-bold]="effectiveAsCurrency()"

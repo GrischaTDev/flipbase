@@ -22,6 +22,12 @@ Der [klickbare Entwurf](design/customer-panel-mockup.html) trennt Abonnenten, ko
 
 Im Browser wurden Suche, Filter, Vergabe, Bestätigung und Navigation bei sechs Breiten mit Maus und Touch geprüft. Die automatisierten Barrierefreiheitsprüfungen deckten helle und dunkle Ansichten ab. Der Entwurf hat keine Verbindung zu Kundenkonten oder Zahlungsdiensten.
 
+## 2026-12-13 - Juna - Cookie-Auswahl und Rechtstexte in Website und App
+
+Die Cookie-Auswahl ist kompakter und über die Datenschutzerklärung erneut erreichbar. Die öffentlichen Rechtstexte verwenden die Farben und den Umschalter der Startseite. Der Footer trennt Dokumente von Kündigung und Widerruf.
+
+Im Profil führt „Rechtliches“ zu aufklappbaren Dokumenten. Auch in den öffentlichen Formularen bleiben Eingaben und Nachweise beim Lesen erhalten. Die unabhängige Gegenprüfung und die Browserfälle decken diese Wege ab. Die Vertragstexte bleiben unverändert. Unter dem Tarifvergleich stehen Hinweise und Links zentriert. Die Leistungsdetails öffnen sich auf Wunsch im Dialog. Die Übersicht zeigt Beispiele für die in Stripe aktivierten Zahlungsarten. Der Vinted-Hinweis bleibt in den AGB und bei der Kontoverbindung. Die Tarifbuttons tragen die Kartenfarbe. Bei Erstbuchungen steht ein verlinkter AGB-Hinweis vor der Zahlung. Beim Sofortstart schließt das Kästchen oben mit dem ersten Großbuchstaben ab. Ein Klick oder Tipp auf den gesamten Zustimmungstext schaltet es um. Die Widerrufsbelehrung ist separat verlinkt. Bei der Auswahl der Cloud-Konten sind Minus, Zahlenfeld und Plus auf Touchgeräten 34 Pixel hoch und behalten je 44 Pixel hohe Tippflächen. Der Server unterscheidet den neuen Hinweis von bisherigen AGB-Bestätigungen.
+
 ## 2026-12-12 - Juna - Favoritennachrichten auch bei großen Konten
 
 Favoritennachrichten scheiterten auf großen Konten mit `source_partial`. Vor dem

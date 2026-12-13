@@ -84,7 +84,7 @@ describe('Kontoweite Paketbuchung', () => {
     subscription: signal<AccountSubscription>(account),
     pending: signal(false),
     message: signal(''),
-    state: { error: signal(undefined), reload: vi.fn() },
+    state: { error: signal(undefined), isLoading: signal(false), reload: vi.fn() },
     open: vi.fn().mockResolvedValue(undefined),
     previewChange: vi.fn().mockResolvedValue(quote),
     confirmChange: vi.fn().mockResolvedValue({ status: 'pending_payment' }),
@@ -121,16 +121,27 @@ describe('Kontoweite Paketbuchung', () => {
     expect(component.canCheckout()).toBe(false);
     await component.checkout();
     expect(billing.open).not.toHaveBeenCalled();
-    const [terms, start] = (
-      fixture.nativeElement as HTMLElement
-    ).querySelectorAll<HTMLButtonElement>('[role="checkbox"]');
-    terms.click();
+    const checkboxes = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+      '[role="checkbox"]',
+    );
+    expect(checkboxes).toHaveLength(1);
+    const start = checkboxes[0];
+    start.click();
+    fixture.detectChanges();
+    expect(start.getAttribute('aria-checked')).toBe('true');
+    expect(component.canCheckout()).toBe(true);
+    component.extras.set(1);
+    fixture.detectChanges();
+    expect(start.getAttribute('aria-checked')).toBe('false');
     expect(component.canCheckout()).toBe(false);
+    component.extras.set(2);
+    fixture.detectChanges();
+    expect(start.getAttribute('aria-checked')).toBe('false');
     start.click();
     expect(component.canCheckout()).toBe(true);
     await component.checkout();
     expect(billing.open).toHaveBeenCalledWith('account_checkout', 'pro', 2, {
-      termsAccepted: true,
+      termsNotice: 'subscription-checkout-v1',
       immediateStart: true,
       legalVersion: '2026-12-12',
     });
@@ -142,6 +153,36 @@ describe('Kontoweite Paketbuchung', () => {
     await component.checkout();
     expect(billing.open).toHaveBeenCalledTimes(1);
     expect(content()).toContain('Weitere Cloud-Konten sind gerade nicht verfügbar.');
+  });
+
+  it('übernimmt den Empfehlungscode und erneuert die Zustimmung nach einer Änderung', async () => {
+    sessionStorage.setItem('flipbase-referral', 'START10');
+    try {
+      const fixture = await create(4);
+      const component = fixture.componentInstance;
+      expect(component.discount()).toBe('START10');
+      component.startRequested.set(true);
+      expect(component.canCheckout()).toBe(true);
+      component.discount.set('sarah20');
+      fixture.detectChanges();
+      expect(component.canCheckout()).toBe(false);
+      expect(fixture.nativeElement.textContent).toContain('Monatspreis vor Rabatt');
+      component.startRequested.set(true);
+      await component.checkout();
+      expect(billing.open).toHaveBeenCalledWith(
+        'account_checkout',
+        'pro',
+        1,
+        {
+          termsNotice: 'subscription-checkout-v1',
+          immediateStart: true,
+          legalVersion: '2026-12-12',
+        },
+        'SARAH20',
+      );
+    } finally {
+      sessionStorage.removeItem('flipbase-referral');
+    }
   });
 
   it('kennzeichnet auch ein Upgrade ohne Sofortzahlung als kostenpflichtig und nennt die Folgerate', async () => {

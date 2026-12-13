@@ -32,13 +32,18 @@ export interface PilotOperation {
 
 export const priceCents = 999;
 
-export function checkoutLegalText(appUrl: string, terms: string) {
+export function checkoutLegalText(
+  appUrl: string,
+  terms: string,
+  termsLink = '[AGB](https://flipbase.de/agb/)',
+) {
   return {
     submit: {
       message:
         terms +
         '\n\n' +
-        '[AGB](https://flipbase.de/agb/) · [Widerrufsbelehrung und Musterformular](https://flipbase.de/widerrufsbelehrung/) · [Datenschutz](https://flipbase.de/datenschutz/) · [Impressum](https://flipbase.de/impressum/)\n\n' +
+        termsLink +
+        ' · [Widerrufsbelehrung und Musterformular](https://flipbase.de/widerrufsbelehrung/) · [Datenschutz](https://flipbase.de/datenschutz/) · [Impressum](https://flipbase.de/impressum/)\n\n' +
         `[Vertrag widerrufen](${appUrl}/widerrufen) · [Verträge hier kündigen](${appUrl}/kuendigen)`,
     },
   };

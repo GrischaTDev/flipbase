@@ -1,4 +1,4 @@
-import type { BookingConsent } from './models/booking-consent';
+import type { BookingConsent, SubscriptionCheckout } from './models/booking-consent';
 import { Injectable, computed, inject, resource, signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { SupabaseService } from '../../core/services/supabase.service';
@@ -176,7 +176,7 @@ export class AccountSubscriptionService {
     action: 'account_checkout' | 'account_portal' | 'account_cancel' | 'legacy_portal',
     planKey?: SubscriptionPlanKey,
     additionalSeats = 0,
-    consent?: BookingConsent,
+    consent?: BookingConsent | SubscriptionCheckout,
     discountCode?: string,
   ) {
     if (this.pending()) return;
