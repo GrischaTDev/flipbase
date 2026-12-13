@@ -1007,7 +1007,7 @@ begin
   if v_role is null then raise insufficient_privilege; end if;
   return jsonb_build_object('id',g.id,'user_id',g.user_id,'session_id',auth.jwt()->>'session_id','workspace_id',g.workspace_id,
     'workspace_name',(select name from public.workspaces where id=g.workspace_id),'role',v_role,
-    'access_mode',case when v_role in ('owner','admin','member','accountant') then g.access_mode else 'read' end,
+    'access_mode',case when v_role in ('owner','admin','member') then g.access_mode else 'read' end,
     'connection_ids',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(connection_id) from public.ai_connection_accounts where ai_connection_id=g.id),'[]'::jsonb) else '[]'::jsonb end,
     'accounts',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'display_name',c.display_name,'status',c.status,'execution_mode',c.execution_mode,'account_banned',c.account_banned))
       from public.ai_connection_accounts a join public.marketplace_connections c on c.id=a.connection_id where a.ai_connection_id=g.id and c.workspace_id=g.workspace_id and c.marketplace='vinted'),'[]'::jsonb) else '[]'::jsonb end);

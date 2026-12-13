@@ -5908,7 +5908,7 @@ create or replace function public.ebay_can_connect(p_workspace_id uuid)
  SET search_path TO ''
 AS $function$
   select (select auth.uid()) is not null
-    and public.can_access_workspace(p_workspace_id)
+    and public.can_edit_workspace(p_workspace_id)
     and exists (select 1 from public.workspaces w where w.id = p_workspace_id and w.archived_at is null);
 $function$
 ;

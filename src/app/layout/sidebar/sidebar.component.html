@@ -164,10 +164,12 @@
       }
     } @else {
       <div data-sidebar-primary class="shrink-0 space-y-0.5">
-        <ng-container
-          [ngTemplateOutlet]="navigationItem"
-          [ngTemplateOutletContext]="{ $implicit: dashboardItem, indented: false }"
-        />
+        @if (!isAccountant()) {
+          <ng-container
+            [ngTemplateOutlet]="navigationItem"
+            [ngTemplateOutletContext]="{ $implicit: dashboardItem, indented: false }"
+          />
+        }
 
         @for (group of navigationGroups(); track group.id) {
           @if (group.items.length > 0) {
@@ -211,75 +213,79 @@
             <span>App installieren</span>
           </button>
         }
-        @let ideasLabel = ideasGroup.labelKey | translate;
-        <button
-          type="button"
-          aria-controls="sidebar-ideas"
-          [attr.aria-expanded]="ideasExpanded()"
-          [class.font-semibold]="ideasActive()"
-          (click)="toggleIdeas()"
-          class="w-full flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-left text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent cursor-pointer"
-        >
-          <svg
-            [lucideIcon]="ideasIcon"
-            class="w-4 h-4 text-fb-text-muted shrink-0"
-            aria-hidden="true"
-          ></svg>
-          <span class="min-w-0 break-words">{{
-            ideasLabel === ideasGroup.labelKey ? ideasGroup.label : ideasLabel
-          }}</span>
-          <svg
-            [lucideIcon]="chevronIcon"
-            [class]="
-              'ml-auto w-4 h-4 shrink-0 transition-transform motion-reduce:transition-none' +
-              (ideasExpanded() ? ' rotate-90' : '')
-            "
-            aria-hidden="true"
-          ></svg>
-        </button>
-        <ul id="sidebar-ideas" [hidden]="!ideasExpanded()" class="space-y-0.5">
-          @for (item of ideasGroup.items; track item.path) {
-            <li>
-              <ng-container
-                [ngTemplateOutlet]="navigationItem"
-                [ngTemplateOutletContext]="{ $implicit: item, indented: true }"
-              />
-            </li>
-          }
-        </ul>
-        <a
-          routerLink="/plans"
-          routerLinkActive="font-bold"
-          ariaCurrentWhenActive="page"
-          [class.motion-paused]="tariffMotionPaused()"
-          (click)="closed.emit()"
-          class="tariff-link relative isolate my-1 flex min-h-11 items-center gap-2 overflow-hidden rounded-[10px] bg-fb-primary py-1.5 pr-4 pl-3 text-[13px] font-semibold text-fb-on-accent shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
-        >
-          <span class="tariff-orbits" aria-hidden="true"></span>
-          <span class="tariff-sparks" aria-hidden="true">
-            @for (spark of tariffSparks; track $index) {
-              <span
-                class="tariff-spark"
-                [class.tariff-spark-diamond]="spark.diamond"
-                [style.left.%]="spark.x"
-                [style.top.%]="spark.y"
-                [style.--phase]="spark.phase + 'ms'"
-              ></span>
-            }
-          </span>
-          <span class="relative min-w-0 flex-1">{{ 'COMMON.EXPLORE_PLANS' | translate }}</span>
-          <span
-            class="tariff-link-icon relative grid size-6 shrink-0 place-items-center rounded-md border border-[#20243140] bg-[#ffdf49]"
-            aria-hidden="true"
+        @if (!isAccountant()) {
+          @let ideasLabel = ideasGroup.labelKey | translate;
+          <button
+            type="button"
+            aria-controls="sidebar-ideas"
+            [attr.aria-expanded]="ideasExpanded()"
+            [class.font-semibold]="ideasActive()"
+            (click)="toggleIdeas()"
+            class="w-full flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-left text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent cursor-pointer"
           >
-            <svg [lucideIcon]="plansIcon" class="size-3.5"></svg>
-          </span>
-        </a>
+            <svg
+              [lucideIcon]="ideasIcon"
+              class="w-4 h-4 text-fb-text-muted shrink-0"
+              aria-hidden="true"
+            ></svg>
+            <span class="min-w-0 break-words">{{
+              ideasLabel === ideasGroup.labelKey ? ideasGroup.label : ideasLabel
+            }}</span>
+            <svg
+              [lucideIcon]="chevronIcon"
+              [class]="
+                'ml-auto w-4 h-4 shrink-0 transition-transform motion-reduce:transition-none' +
+                (ideasExpanded() ? ' rotate-90' : '')
+              "
+              aria-hidden="true"
+            ></svg>
+          </button>
+          <ul id="sidebar-ideas" [hidden]="!ideasExpanded()" class="space-y-0.5">
+            @for (item of ideasGroup.items; track item.path) {
+              <li>
+                <ng-container
+                  [ngTemplateOutlet]="navigationItem"
+                  [ngTemplateOutletContext]="{ $implicit: item, indented: true }"
+                />
+              </li>
+            }
+          </ul>
+          <a
+            routerLink="/plans"
+            routerLinkActive="font-bold"
+            ariaCurrentWhenActive="page"
+            [class.motion-paused]="tariffMotionPaused()"
+            (click)="closed.emit()"
+            class="tariff-link relative isolate my-1 flex min-h-11 items-center gap-2 overflow-hidden rounded-[10px] bg-fb-primary py-1.5 pr-4 pl-3 text-[13px] font-semibold text-fb-on-accent shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
+          >
+            <span class="tariff-orbits" aria-hidden="true"></span>
+            <span class="tariff-sparks" aria-hidden="true">
+              @for (spark of tariffSparks; track $index) {
+                <span
+                  class="tariff-spark"
+                  [class.tariff-spark-diamond]="spark.diamond"
+                  [style.left.%]="spark.x"
+                  [style.top.%]="spark.y"
+                  [style.--phase]="spark.phase + 'ms'"
+                ></span>
+              }
+            </span>
+            <span class="relative min-w-0 flex-1">{{ 'COMMON.EXPLORE_PLANS' | translate }}</span>
+            <span
+              class="tariff-link-icon relative grid size-6 shrink-0 place-items-center rounded-md border border-[#20243140] bg-[#ffdf49]"
+              aria-hidden="true"
+            >
+              <svg [lucideIcon]="plansIcon" class="size-3.5"></svg>
+            </span>
+          </a>
+        }
         <div data-sidebar-divider class="mt-1.5 border-t border-fb-border-subtle pt-1.5 pb-2">
-          <ng-container
-            [ngTemplateOutlet]="navigationItem"
-            [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
-          />
+          @if (!isAccountant()) {
+            <ng-container
+              [ngTemplateOutlet]="navigationItem"
+              [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
+            />
+          }
           <ng-container
             [ngTemplateOutlet]="navigationItem"
             [ngTemplateOutletContext]="{ $implicit: settingsItem, indented: false }"

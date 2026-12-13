@@ -12038,6 +12038,7 @@ export type Database = {
       }
       can_access_workspace: { Args: { ws_id: string }; Returns: boolean }
       can_administer_workspace: { Args: { ws_id: string }; Returns: boolean }
+      can_edit_workspace: { Args: { ws_id: string }; Returns: boolean }
       can_manage_company_logo_path: {
         Args: { p_path: string }
         Returns: boolean
@@ -12302,6 +12303,7 @@ export type Database = {
         Returns: Json
       }
       create_workspace: { Args: { p_name: string }; Returns: string }
+      current_user_is_accountant: { Args: never; Returns: boolean }
       delete_purchase_draft: {
         Args: { p_purchase_id: string; p_workspace_id: string }
         Returns: undefined
@@ -12782,6 +12784,7 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: Json
       }
+      guard_accountant_writes: { Args: never; Returns: undefined }
       has_purchase_recorded_sales: {
         Args: { p_purchase_id: string; p_workspace_id: string }
         Returns: boolean

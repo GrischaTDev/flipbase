@@ -1,5 +1,19 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 2b: Steuerberater nur lesend
+
+Steuerberater konnten bisher alles ändern, was Mitarbeiter ändern dürfen. Jetzt
+prüft PostgREST vor jeder Anfrage zentral (`guard_accountant_writes`): Lesen
+bleibt erlaubt, jede Änderung eines Steuerberaters wird abgelehnt. Datei-Uploads
+sperrt ein Trigger an `storage.objects`, eBay-Verbindungen verlangen
+Schreibrecht, KI-Verbindungen eines Steuerberaters sind immer lesend. In der App
+sieht er nur Steuern & DATEV, Auswertungen und persönliche Einstellungen.
+
+Geprüft: neuer SQL-Test, angepasster KI-Verbindungstest, ganze lokale SQL-Suite,
+echte PostgREST-Anfragen (Version 14 und 16) gegen die lokale Datenbank,
+KI-Edge-Tests, betroffene Angular-Specs. Bearbeitungsknöpfe innerhalb von
+Steuern & DATEV sind noch sichtbar und enden mit einer klaren Meldung.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 2b: echte Team-Einladungen
 
 Team-Einladungen waren bisher nur eine lokale Liste ohne Versand. Jetzt lädt

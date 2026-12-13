@@ -1,0 +1,53 @@
+\set ON_ERROR_STOP on
+begin;
+set local search_path = public, extensions;
+select plan(12);
+\set owner '67000000-0000-4000-8000-000000000001'
+\set member '67000000-0000-4000-8000-000000000002'
+\set accountant '67000000-0000-4000-8000-000000000003'
+\set team '67000000-0000-4000-8000-000000000011'
+
+insert into auth.users(id,aud,role,email) values
+  (:'owner','authenticated','authenticated','ro-owner@example.test'),
+  (:'member','authenticated','authenticated','ro-member@example.test'),
+  (:'accountant','authenticated','authenticated','ro-accountant@example.test');
+insert into public.workspaces(id,name) values (:'team','Lesetest');
+insert into public.workspace_members(workspace_id,user_id,role) values
+  (:'team',:'owner','owner'),(:'team',:'member','member'),(:'team',:'accountant','accountant');
+
+select ok((select rolconfig from pg_roles where rolname='authenticator')
+  @> array['pgrst.db_pre_request=public.guard_accountant_writes'],
+  'PostgREST prüft jede Anfrage vorab');
+select ok(has_function_privilege('anon','public.guard_accountant_writes()','execute')
+  and has_function_privilege('service_role','public.guard_accountant_writes()','execute'),
+  'Die Vorabprüfung läuft auch für Gäste und Serverfunktionen');
+
+set local role authenticated;
+select set_config('request.path','/sales',true);
+
+select set_config('request.jwt.claim.sub',:'accountant',true);
+select throws_ok('select public.guard_accountant_writes()','42501','accountant_read_only',
+  'Schreibende Anfragen des Steuerberaters werden abgelehnt');
+select ok(public.can_access_workspace(:'team') and not public.can_edit_workspace(:'team'),
+  'Der Steuerberater liest, ändert aber nicht');
+select ok(not public.ebay_can_connect(:'team'), 'Der Steuerberater verbindet kein eBay-Konto');
+select throws_ok(format($$insert into storage.objects(bucket_id,name,owner) values ('purchase-documents','purchases/%s/x/beleg.pdf',%L)$$,
+  :'team',:'accountant'),'42501','accountant_read_only','Der Steuerberater lädt keine Belege hoch');
+select set_config('request.path','/profiles',true);
+select lives_ok('select public.guard_accountant_writes()','Das eigene Profil bleibt änderbar');
+select set_config('request.path','/rpc/ai_connection_grant',true);
+select lives_ok('select public.guard_accountant_writes()','Die eigene KI-Verbindung bleibt verwaltbar');
+
+select set_config('request.path','/sales',true);
+select set_config('request.jwt.claim.sub',:'member',true);
+select lives_ok('select public.guard_accountant_writes()','Mitarbeiter schreiben weiter');
+select ok(public.can_edit_workspace(:'team') and public.ebay_can_connect(:'team'),'Mitarbeiter dürfen ändern');
+select set_config('request.jwt.claim.sub',:'owner',true);
+select ok(public.can_edit_workspace(:'team'),'Der Inhaber darf ändern');
+
+reset role;
+select set_config('request.jwt.claim.sub','',true);
+select lives_ok('select public.guard_accountant_writes()','Serverfunktionen ohne Nutzer bleiben unberührt');
+
+select * from finish();
+rollback;

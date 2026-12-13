@@ -89,7 +89,7 @@ begin
   select client_id into v_client_id from auth.oauth_authorizations
     where authorization_id=p_authorization_id and status='pending' and expires_at>clock_timestamp() and (user_id is null or user_id=auth.uid());
   if not found then raise exception 'Die Anmeldung ist abgelaufen.' using errcode='22023'; end if;
-  if p_access_mode='edit' and not exists(select 1 from public.workspace_members where workspace_id=p_workspace_id and user_id=auth.uid() and role in ('owner','admin','member','accountant')) then
+  if p_access_mode='edit' and not exists(select 1 from public.workspace_members where workspace_id=p_workspace_id and user_id=auth.uid() and role in ('owner','admin','member')) then
     raise exception 'Deine Workspace-Rolle erlaubt keine Bearbeitung.' using errcode='42501';
   end if;
   if exists(select 1 from unnest(p_connection_ids) selected(id) where not exists(
@@ -147,7 +147,7 @@ begin
     raise exception 'Die Freigabe wurde inzwischen geändert. Lade die Verbindungen neu.' using errcode='40001';
   end if;
   if p_access_mode='edit' and not exists(select 1 from public.workspace_members
-    where workspace_id=g.workspace_id and user_id=g.user_id and role in ('owner','admin','member','accountant')) then
+    where workspace_id=g.workspace_id and user_id=g.user_id and role in ('owner','admin','member')) then
     raise exception 'Deine Workspace-Rolle erlaubt keine Bearbeitung.' using errcode='42501';
   end if;
   if exists(select 1 from unnest(p_connection_ids) selected(id) where not exists(
@@ -201,7 +201,7 @@ begin
   if v_role is null then raise insufficient_privilege; end if;
   return jsonb_build_object('id',g.id,'user_id',g.user_id,'session_id',auth.jwt()->>'session_id','workspace_id',g.workspace_id,
     'workspace_name',(select name from public.workspaces where id=g.workspace_id),'role',v_role,
-    'access_mode',case when v_role in ('owner','admin','member','accountant') then g.access_mode else 'read' end,
+    'access_mode',case when v_role in ('owner','admin','member') then g.access_mode else 'read' end,
     'connection_ids',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(connection_id) from public.ai_connection_accounts where ai_connection_id=g.id),'[]'::jsonb) else '[]'::jsonb end,
     'accounts',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'display_name',c.display_name,'status',c.status,'execution_mode',c.execution_mode))
       from public.ai_connection_accounts a join public.marketplace_connections c on c.id=a.connection_id where a.ai_connection_id=g.id and c.workspace_id=g.workspace_id and c.marketplace='vinted'),'[]'::jsonb) else '[]'::jsonb end);
@@ -303,7 +303,7 @@ begin
   if p_input is null or jsonb_typeof(p_input)<>'object' or octet_length(p_input::text)>262144 then
     raise exception 'Ungültige Werkzeugdaten.' using errcode='22023';
   end if;
-  if write_action and (ctx->>'access_mode'<>'edit' or ctx->>'role' not in ('owner','admin','member','accountant')) then
+  if write_action and (ctx->>'access_mode'<>'edit' or ctx->>'role' not in ('owner','admin','member')) then
     raise exception 'Diese Verbindung darf nur lesen.' using errcode='42501';
   end if;
   if p_action like '%vinted%' and ctx->>'role' not in ('owner','admin') then raise insufficient_privilege; end if;
@@ -426,7 +426,7 @@ begin
   elsif p_action='export_audit_snapshot' then
     result:=public.export_audit_snapshot(ws,coalesce(p_input->'filter','{}'));
   elsif p_action in ('assign_bank_transaction','book_bank_transaction') then
-    if ctx->>'role' not in ('owner','admin','accountant') then raise insufficient_privilege; end if;
+    if ctx->>'role' not in ('owner','admin') then raise insufficient_privilege; end if;
     select * into bank from public.bank_transactions where workspace_id=ws and id=(p_input->>'transaction_id')::uuid for update;
     if not found then raise no_data_found; end if;
     if bank.currency<>'EUR' or bank.currency is distinct from p_input->>'expected_currency'

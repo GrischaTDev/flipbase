@@ -1,9 +1,9 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { SyncStatusService } from './sync-status.service';
 import { WorkspaceAccessService } from './workspace-access.service';
-import { TaxMode, Workspace } from '../models/flipbase.models';
+import { TaxMode, Workspace, WorkspaceRole } from '../models/flipbase.models';
 
 const ACTIVE_WORKSPACE_KEY = 'flipbase_active_workspace_id';
 
@@ -55,6 +55,12 @@ export class WorkspaceService {
   readonly isLoading = signal<boolean>(false);
   private readonly workspaceLoadError = signal<Error | null>(null);
   readonly loadError = this.workspaceLoadError.asReadonly();
+  private readonly memberRoles = signal<ReadonlyMap<string, WorkspaceRole>>(new Map());
+  /** Rolle des angemeldeten Nutzers im aktuellen Konto; steuert nur die Oberfläche. */
+  readonly currentRole = computed<WorkspaceRole | null>(() => {
+    const id = this.currentWorkspace()?.id;
+    return id ? (this.memberRoles().get(id) ?? null) : null;
+  });
   private workspaceLoadPromise: Promise<void> | null = null;
   private workspacesLoaded = false;
   private workspaceUserId: string | null = null;
@@ -156,6 +162,9 @@ export class WorkspaceService {
         this.workspacesLoaded = false;
       } else if (data && data.length > 0) {
         const loadedWorkspaces = data as Workspace[];
+        const roles = await this.fetchMemberRoles(userId);
+        if (!this.isCurrentWorkspaceLoad(generation, userId)) return;
+        this.memberRoles.set(roles);
         this.workspaces.set(loadedWorkspaces);
 
         let storedId: string | null = null;
@@ -207,9 +216,30 @@ export class WorkspaceService {
     );
   }
 
+  /** Ohne Rolle zeigt die Oberfläche alles; die Datenbank prüft Rechte trotzdem selbst. */
+  private async fetchMemberRoles(userId: string | null): Promise<Map<string, WorkspaceRole>> {
+    if (!userId || !this.supabase) return new Map();
+    try {
+      const { data, error } = await this.supabase.client
+        .from('workspace_members')
+        .select('workspace_id, role')
+        .eq('user_id', userId);
+      if (error || !Array.isArray(data)) return new Map();
+      return new Map(
+        (data as { workspace_id: string; role: WorkspaceRole }[]).map((row) => [
+          row.workspace_id,
+          row.role,
+        ]),
+      );
+    } catch {
+      return new Map();
+    }
+  }
+
   private resetWorkspaceState(): void {
     this.workspaceLoadGeneration += 1;
     this.workspaceUserId = null;
+    this.memberRoles.set(new Map());
     this.workspaces.set([]);
     this.currentWorkspace.set(null);
     this.workspaceLoadError.set(null);

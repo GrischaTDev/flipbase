@@ -91,6 +91,8 @@ import {
   isKleinanzeigenNavigationActive,
   isKleinanzeigenWorkspaceRoute,
 } from '../../core/config/kleinanzeigen-workspace-navigation';
+import { WorkspaceService } from '../../core/services/workspace.service';
+import { isAccountantPage } from '../../core/config/accountant-pages';
 
 const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   dashboard: House,
@@ -146,6 +148,7 @@ export class SidebarComponent {
   );
   private readonly operatorService = inject(PlatformOperatorService);
   private readonly marketplaceSettingsService = inject(MarketplaceSettingsService);
+  private readonly workspace = inject(WorkspaceService);
 
   readonly isOpen = input<boolean>(false);
   readonly closed = output<void>();
@@ -184,8 +187,14 @@ export class SidebarComponent {
   readonly isOperator = this.operatorService.operator;
   readonly dashboardItem = DASHBOARD_NAVIGATION;
   readonly shop = inject(WorkspaceShopService);
+  readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');
   readonly navigationGroups = computed(() => {
     const settings = this.marketplaceSettingsService.settings();
+    if (this.isAccountant())
+      return WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => isAccountantPage(item.path)),
+      })).filter((group) => group.items.length > 0);
 
     return WORKSPACE_NAVIGATION_GROUPS.map((group) => {
       if (group.id === 'merchandise' && !this.shop.active())

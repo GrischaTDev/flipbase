@@ -4,6 +4,7 @@ import { Router, Routes, type Route } from '@angular/router';
 import { unsavedEntryGuard } from './shared/guards/unsaved-entry.guard';
 import { authGuard, guestGuard } from './core/guards/auth.guard';
 import { workspaceAccessGuard } from './core/guards/workspace-access.guard';
+import { accountantPagesGuard } from './core/guards/accountant-pages.guard';
 import { operatorGuard } from './core/guards/operator.guard';
 
 export const routes: Routes = [
@@ -153,7 +154,7 @@ export const routes: Routes = [
     path: '',
     loadComponent: () => import('./layout/shell/shell.component').then((m) => m.ShellComponent),
     canActivate: [authGuard, workspaceAccessGuard],
-    canActivateChild: [workspaceAccessGuard],
+    canActivateChild: [workspaceAccessGuard, accountantPagesGuard],
     children: [
       {
         path: 'dashboard',

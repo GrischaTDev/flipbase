@@ -33,6 +33,8 @@ import {
   CustomSelectComponent,
   SelectOption,
 } from '../../../shared/components/custom-select/custom-select.component';
+import { WorkspaceService } from '../../../core/services/workspace.service';
+import { ACCOUNTANT_SETTINGS_SECTIONS } from '../../../core/config/accountant-pages';
 
 export interface SettingsNavigationItem {
   readonly path: string;
@@ -125,7 +127,12 @@ export class SettingsShellComponent {
   private readonly layout = inject(PageLayoutService);
   private readonly content = viewChild<ElementRef<HTMLElement>>('settingsContent');
 
-  readonly navigation = computed(() => SETTINGS_NAVIGATION);
+  private readonly workspace = inject(WorkspaceService);
+  readonly navigation = computed(() =>
+    this.workspace.currentRole() === 'accountant'
+      ? SETTINGS_NAVIGATION.filter((item) => ACCOUNTANT_SETTINGS_SECTIONS.includes(item.path))
+      : SETTINGS_NAVIGATION,
+  );
   readonly version = VERSION;
   readonly mobileOptions = computed<readonly SelectOption<string>[]>(() =>
     this.navigation().map((item) => ({

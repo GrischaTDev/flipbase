@@ -12,6 +12,8 @@ import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace
 import { PwaService } from '../../core/services/pwa.service';
 import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
 import { SidebarComponent } from './sidebar.component';
+import { WorkspaceService } from '../../core/services/workspace.service';
+import type { WorkspaceRole } from '../../core/models/flipbase.models';
 
 class TestPageComponent {}
 Component({ selector: 'app-test-page', template: '' })(TestPageComponent);
@@ -66,7 +68,7 @@ describe('SidebarComponent', () => {
 
   const vintedInboxUnread = signal(0);
 
-  async function renderAt(url: string, operator = true) {
+  async function renderAt(url: string, operator = true, role: WorkspaceRole | null = null) {
     await TestBed.configureTestingModule({
       imports: [SidebarComponent],
       providers: [
@@ -114,6 +116,10 @@ describe('SidebarComponent', () => {
             promptInstall: vi.fn(),
           },
         },
+        {
+          provide: WorkspaceService,
+          useFactory: () => Object.assign(new WorkspaceService(), { currentRole: signal(role) }),
+        },
       ],
     }).compileComponents();
 
@@ -131,6 +137,14 @@ describe('SidebarComponent', () => {
       subLinks: Array.from(element.querySelectorAll<HTMLAnchorElement>('[data-sub-navigation] a')),
     };
   }
+
+  it('zeigt dem Steuerberater nur Steuer, Auswertung und Einstellungen', async () => {
+    const { element } = await renderAt('/dashboard', false, 'accountant');
+    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('a[href]')).map((link) =>
+      link.getAttribute('href'),
+    );
+    expect(links).toEqual(['/dashboard', '/accounting', '/analytics', '/settings']);
+  });
 
   it('ersetzt im Admin-Bereich die Hauptnavigation durch das Admin-Menü', async () => {
     const { element, fixture } = await renderAt('/admin/applications');
