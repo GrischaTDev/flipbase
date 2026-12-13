@@ -588,7 +588,7 @@ language sql stable security invoker set search_path = '' as $$
   select c.id,(c.details->>'additionalSeats')::integer,c.addon_paid_until,least(c.addon_cancels_at,p_booking.cancels_at)
     from public.account_subscription_changes c
     where c.booking_id = p_booking.id and c.details->>'subscriptionId' = p_booking.subscription_id
-      and c.status = 'applied' and c.addon_status in ('active','past_due')
+      and c.status = 'applied' and c.addon_status in ('active','past_due','gift')
       and c.addon_paid_until > now() and (c.addon_cancels_at is null or c.addon_cancels_at > now())
       and public.account_beta_has_access(p_booking);
 $$;
@@ -904,7 +904,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
   from (values(1)) x(n) left join public.cloud_beta_subscriptions booking on booking.account_id = p_actor
   cross join lateral public.account_subscription_slot_counts(booking.id) counts
   cross join lateral (select coalesce(sum(a.quantity),0)::integer as seats,
-    coalesce(jsonb_agg(jsonb_build_object('quantity',a.quantity,'paidUntil',a.paid_until,'cancelsAt',a.cancels_at)
+    coalesce(jsonb_agg(jsonb_build_object('quantity',a.quantity,'paidUntil',nullif(a.paid_until,'infinity'),'cancelsAt',a.cancels_at,'gift',exists(select 1 from public.customer_extras g where g.request_id=a.change_id))
       order by a.paid_until,a.change_id),'[]'::jsonb) as bookings from public.account_cloud_addons(booking) a) extras
   left join lateral (select c.id,c.status,c.details->>'kind' as kind from public.account_subscription_changes c where c.booking_id = booking.id
     and c.status in ('processing','pending_payment','scheduled') order by c.created_at desc limit 1) pending on true;
@@ -1049,6 +1049,7 @@ begin
         where a.id = c.addon_change_id and (
           a.details->>'subscriptionId' is distinct from parent.subscription_id
           or a.addon_status in ('canceled','unpaid','incomplete_expired')
+          or (a.addon_status='gift' and a.addon_paid_until<=now())
           or (a.addon_paid_until <= now() and a.addon_reconciled_at >= a.addon_paid_until
             and a.addon_status in ('past_due','paused'))))
       or exists(select 1 from public.cloud_beta_subscriptions s where s.id = c.cloud_subscription_id

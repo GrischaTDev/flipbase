@@ -168,9 +168,19 @@
           <dd>{{ total() !== null ? money(total()! - plan().price) : '–' }}</dd>
         </div>
       </dl>
+      <app-text-field
+        label="Rabattcode"
+        placeholder="Optional"
+        [maxLength]="40"
+        [disabled]="billing.pending()"
+        [value]="discount()"
+        (valueChange)="discount.set($event); billing.message.set('')"
+      />
       <div aria-live="polite" aria-atomic="true" class="flex justify-between gap-3">
         <div>
-          <strong>Heute und danach monatlich</strong>
+          <strong>{{
+            discount().trim() ? 'Monatspreis vor Rabatt' : 'Heute und danach monatlich'
+          }}</strong>
           @if (total() !== null) {
             <small class="block text-fb-text-secondary"
               >{{ extras()! + plan().seats }}

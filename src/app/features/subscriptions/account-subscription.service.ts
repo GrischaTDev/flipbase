@@ -24,7 +24,12 @@ export interface AccountSubscription {
   includedSeats: number;
   includedUsed: number;
   includedFree: number;
-  cloudAccountBookings?: { quantity: number; paidUntil: string; cancelsAt: string | null }[];
+  cloudAccountBookings?: {
+    gift?: boolean;
+    quantity: number;
+    paidUntil: string | null;
+    cancelsAt: string | null;
+  }[];
   addonSeats: number;
   addonUsed: number;
   availablePlans: SubscriptionPlanKey[];
@@ -98,9 +103,12 @@ async function changeErrorMessage(error: unknown, fallback: string): Promise<str
       body &&
       typeof body === 'object' &&
       'error' in body &&
-      ['subscription_change_unavailable', 'existing_pilot', 'subscription_exists'].includes(
-        String(body.error),
-      ) &&
+      [
+        'invalid_promotion',
+        'subscription_change_unavailable',
+        'existing_pilot',
+        'subscription_exists',
+      ].includes(String(body.error)) &&
       'message' in body &&
       typeof body.message === 'string'
     )
@@ -169,6 +177,7 @@ export class AccountSubscriptionService {
     planKey?: SubscriptionPlanKey,
     additionalSeats = 0,
     consent?: BookingConsent,
+    discountCode?: string,
   ) {
     if (this.pending()) return;
     const owner = this.auth.currentUser()?.id;
@@ -183,6 +192,7 @@ export class AccountSubscriptionService {
         body: {
           action: action === 'legacy_portal' ? 'portal' : action,
           ...consent,
+          ...(action === 'account_checkout' && discountCode ? { discountCode } : {}),
           ...(workspaceId ? { workspaceId } : {}),
           ...(planKey === undefined ? {} : { planKey, additionalSeats }),
         },

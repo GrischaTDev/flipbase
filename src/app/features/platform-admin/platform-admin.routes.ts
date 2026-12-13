@@ -48,17 +48,33 @@ export const platformAdminRoutes: Routes = [
       ),
   },
   {
-    path: 'applications',
+    path: 'partners',
     loadComponent: () =>
-      import('./pages/beta-applications/beta-applications.component').then(
-        (m) => m.BetaApplicationsComponent,
+      import('./pages/partner-management/partner-management.component').then(
+        (m) => m.PartnerManagementComponent,
+      ),
+  },
+  { path: 'applications', redirectTo: 'users/applications', pathMatch: 'full' },
+  {
+    path: 'users/applications',
+    data: { applications: true },
+    loadComponent: () =>
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
+      ),
+  },
+  {
+    path: 'users/profile/:account',
+    loadComponent: () =>
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
       ),
   },
   {
     path: 'users',
     loadComponent: () =>
-      import('./pages/platform-users/platform-users.component').then(
-        (m) => m.PlatformUsersComponent,
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
       ),
   },
   {

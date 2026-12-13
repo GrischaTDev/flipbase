@@ -1,3 +1,5 @@
+import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
+import { referralCode, rememberReferral } from '../models/referral-link';
 import { createBookingConsent } from '../models/booking-consent';
 import { DatePipe } from '@angular/common';
 import {
@@ -7,6 +9,7 @@ import {
   input,
   inject,
   linkedSignal,
+  signal,
   output,
   resource,
 } from '@angular/core';
@@ -22,6 +25,7 @@ import { SubscriptionTermsComponent } from './subscription-terms.component';
 @Component({
   selector: 'app-subscription-booking',
   imports: [
+    TextFieldComponent,
     ButtonComponent,
     ModalShellComponent,
     CloudSeatCountComponent,
@@ -34,8 +38,9 @@ import { SubscriptionTermsComponent } from './subscription-terms.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SubscriptionBookingComponent {
+  readonly discount = signal(referralCode());
   readonly agreement = createBookingConsent(
-    () => this.quote()?.id ?? this.plan().id + ':' + this.extras(),
+    () => this.quote()?.id ?? this.plan().id + ':' + this.extras() + ':' + this.discount(),
     () => this.quote()?.kind !== 'downgrade',
   );
   readonly billing = inject(AccountSubscriptionService);
@@ -125,7 +130,15 @@ export class SubscriptionBookingComponent {
     const consent = this.agreement.consent();
     if (!this.canCheckout() || !consent) return;
     if (!this.changing()) {
-      await this.billing.open('account_checkout', this.plan().id, this.extras() ?? 0, consent);
+      const code = this.discount().trim().toUpperCase();
+      rememberReferral(code);
+      await this.billing.open(
+        'account_checkout',
+        this.plan().id,
+        this.extras() ?? 0,
+        consent,
+        ...(code ? [code] : []),
+      );
       return;
     }
     const quote = this.quote();
