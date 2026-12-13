@@ -156,8 +156,8 @@ function purchaseCostsEqual(
     PurchaseLineEditorComponent,
     PurchaseCostOverviewDialogComponent,
     PurchaseCostSummaryComponent,
-    PurchaseSellerDialogComponent,
     PurchaseSourceDialogComponent,
+    PurchaseSellerDialogComponent,
     CardComponent,
     TextFieldComponent,
     TwoColumnLayoutComponent,
@@ -187,7 +187,7 @@ export class PurchaseEntryFormComponent {
   readonly suppliersService = inject(SuppliersService);
   readonly trackingService = inject(InboundTrackingService);
   readonly lineEditor = viewChild(PurchaseLineEditorComponent);
-  readonly sellerDialog = viewChild(PurchaseSellerDialogComponent);
+  readonly sellerDialog = viewChild<PurchaseSellerDialogComponent>('sellerDialog');
   readonly sourceDialog = viewChild(PurchaseSourceDialogComponent);
   readonly costOverviewDialog = viewChild(PurchaseCostOverviewDialogComponent);
 

@@ -2,7 +2,7 @@ import { MarketplaceSettingsContextService } from './core/services/marketplace-s
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { TRANSLATIONS_DE, TRANSLATIONS_EN } from './core/i18n/translations';
+import { TRANSLATIONS_DE } from './core/i18n/translations';
 import { ToastContainerComponent } from './shared/components/toast/toast-container.component';
 import { ToastSyncBridgeService } from './shared/components/toast/toast-sync-bridge.service';
 import { AppStartupService } from './core/services/app-startup.service';
@@ -40,7 +40,6 @@ export class App {
   constructor() {
     inject(MarketplaceSettingsContextService);
     this.translate.setTranslation('de', TRANSLATIONS_DE, true);
-    this.translate.setTranslation('en', TRANSLATIONS_EN, true);
     this.translate.use('de');
   }
 }

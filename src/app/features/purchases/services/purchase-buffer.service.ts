@@ -1,10 +1,10 @@
-import { DestroyRef, Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { WorkspaceAccessService } from '../../../core/services/workspace-access.service';
 import type { Purchase } from '../../../core/models/flipbase.models';
 import { OfflinePurchaseDraftStore } from './offline-purchase-draft.store';
-import { OfflinePurchaseTransferService } from './offline-purchase-transfer.service';
+import type { OfflinePurchaseTransferService } from './offline-purchase-transfer.service';
 import type { OfflinePurchaseDraft } from '../models/offline-purchase-draft.models';
 import type { OfflinePurchaseReview } from '../models/offline-purchase-draft.models';
 
@@ -14,7 +14,8 @@ export class PurchaseBufferService {
   private readonly workspace = inject(WorkspaceService);
   private readonly access = inject(WorkspaceAccessService);
   private readonly store = inject(OfflinePurchaseDraftStore);
-  private readonly transfer = inject(OfflinePurchaseTransferService);
+  private readonly injector = inject(Injector);
+  private transferService: OfflinePurchaseTransferService | null = null;
   private readonly destroyRef = inject(DestroyRef);
   private running = false;
   private readonly observedConfirmations = new Set<string>();
@@ -102,6 +103,15 @@ export class PurchaseBufferService {
       throw new Error('Die Anmeldung oder das Konto hat sich geändert.');
     return this.store.create({ draftName: '', purchaseDate, sellerNote: '', notes: '', lines: [] });
   }
+  // Die Übertragung samt Einkaufslogik wird erst geladen, wenn wirklich ein Entwurf wartet.
+  private async transfer(): Promise<OfflinePurchaseTransferService> {
+    if (!this.transferService) {
+      const { OfflinePurchaseTransferService } =
+        await import('./offline-purchase-transfer.service');
+      this.transferService = this.injector.get(OfflinePurchaseTransferService);
+    }
+    return this.transferService;
+  }
   async flush(): Promise<void> {
     if (this.running || navigator.onLine === false || this.auth.isLoading()) return;
     const userId = this.auth.currentUser()?.id;
@@ -131,7 +141,8 @@ export class PurchaseBufferService {
         if (attempt.state === 'confirmed' && this.observedConfirmations.has(confirmationKey))
           continue;
         try {
-          const result = await this.transfer.reconcile(draft);
+          const transfer = await this.transfer();
+          const result = await transfer.reconcile(draft);
           if (
             result.data &&
             this.auth.currentUser()?.id === userId &&
@@ -142,7 +153,7 @@ export class PurchaseBufferService {
             this.confirmed.set({
               draftId: draft.draftId,
               purchase: result.data,
-              completion: this.transfer.lastCompletion() ?? 'newer_revision',
+              completion: transfer.lastCompletion() ?? 'newer_revision',
               review: attempt.review ?? null,
               finalizeAfterSave: attempt.finalizeAfterSave ?? false,
               uploadedDocumentIds: completedAttempt?.uploadedDocumentIds ?? [],

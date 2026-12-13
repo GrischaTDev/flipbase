@@ -1,5 +1,22 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Aufräumaktion Phase 4: schnellerer Start
+
+Der Startteil der App ist von 1,04 MB (243 kB übertragen) auf 910 kB
+(211 kB übertragen) geschrumpft. Die Übertragung von Offline-Einkäufen,
+die Push-Anmeldung und die englischen Texte laden erst, wenn sie gebraucht
+werden. Der Kopfbereich zog
+über die Kleinanzeigen-Erweiterung die komplette Kategorietabelle (255 kB) auf
+jede Seite; sie lädt jetzt erst beim Neueinstellen. Der Verkäuferdialog bringt
+die Telefonnummern-Bibliothek (379 kB) mit und lädt erst beim Öffnen.
+Geprüft und belassen: Diagramme, Barcode-Scanner und PDF laden schon bei
+Bedarf; das Iconpaket enthält nur die rund 170 genutzten Icons. Die
+Offline-Einkaufsablage bleibt im Start, weil die Abmeldung sie sofort sperren
+muss. Das Budget von 900 kB ist damit noch um 10 kB überschritten.
+
+Geprüft: betroffene Tests (19 Dateien, 200 Tests), Bau mit Größenauswertung,
+`npm run preflight`.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 3: Cloud-Pilot entfernt
 
 Die alte Cloud-Pilot-Abrechnung je Arbeitsplatz ist entfernt: die Pilotanzeige

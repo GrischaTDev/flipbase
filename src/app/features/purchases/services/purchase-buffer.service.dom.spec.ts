@@ -139,7 +139,7 @@ function setup() {
     workspace: { currentWorkspace: workspace },
     access,
     store,
-    transfer,
+    transferService: transfer,
     running: false,
     confirmed: signal(null),
     observedConfirmations: new Set(),

@@ -128,10 +128,14 @@
 </form>
 
 @if (sellerDialogOpen()) {
-  <app-purchase-seller-dialog
-    (closed)="sellerDialogOpen.set(false)"
-    (created)="onSellerCreated($event)"
-  />
+  <!-- Der Dialog bringt die große Telefonnummern-Bibliothek mit und lädt erst beim Öffnen. -->
+  @defer (on immediate) {
+    <app-purchase-seller-dialog
+      #sellerDialog
+      (closed)="sellerDialogOpen.set(false)"
+      (created)="onSellerCreated($event)"
+    />
+  }
 }
 
 @if (sourceDialogOpen()) {
