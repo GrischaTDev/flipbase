@@ -139,25 +139,19 @@ function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
   const keywords = [...copy.keywords, ...retained].filter(
     (word) => !/(?:^|\s)(?:x*[ls]|m|gr\.?|größe)(?:\s|$)/iu.test(word),
   );
-  const buildTitle = (sizeLabel: string, searchTerms: string[]) =>
-    assembleTitle([
-      brand,
-      copy.articleType,
-      size ? sizeLabel + ' ' + size : '',
-      copy.audience,
-      color,
-      material,
-      ...searchTerms,
-    ]);
-  let title = buildTitle('Größe', keywords);
+  const parts = [
+    brand,
+    copy.articleType,
+    size ? 'Gr. ' + size : '',
+    copy.audience,
+    color,
+    material,
+  ];
+  let title = assembleTitle([...parts, ...keywords]);
   const isOptimize = mode === 'optimize' || mode === 'rewrite';
-  if (isOptimize && facts.title.trim() && normalizeText(title) === normalizeText(facts.title)) {
-    // Auch beim Relist bleiben die wichtigsten Suchbegriffe am Anfang.
-    if (size) {
-      title = buildTitle('Gr.', keywords);
-    } else if (keywords.length > 1) {
-      title = buildTitle('Größe', [...keywords.slice(1), keywords[0]]);
-    }
+  if (isOptimize && keywords.length > 1 && normalizeText(title) === normalizeText(facts.title)) {
+    // Beim Relist nur die Suchbegriffe am Ende variieren.
+    title = assembleTitle([...parts, ...keywords.slice(1), keywords[0]]);
   }
   if (!title) throw new Error('Der Inseratstitel fehlt.');
   return title;

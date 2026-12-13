@@ -80,7 +80,7 @@ Deno.test(
   () => {
     const input = readSuggestionInput({ action: 'rewrite', facts: golfFacts, photos: [] });
     const suggestion = parseSuggestionResult(providerResult(golfCopy), input);
-    assertEquals(suggestion.title, 'Nike Wollpullover Größe S Herren Beige Golf Vintage');
+    assertEquals(suggestion.title, 'Nike Wollpullover Gr. S Herren Beige Golf Vintage');
     const [intro, details, footer] = suggestion.description.split('\n\n');
     assertEquals(intro, golfCopy.intro);
     assertEquals(
@@ -100,7 +100,7 @@ Deno.test(
   () => {
     const input = readSuggestionInput({ action: 'rewrite', facts: golfFacts, photos: [] });
     const suggestion = parseSuggestionResult(providerResult({ ...golfCopy, keywords: [] }), input);
-    assertEquals(suggestion.title, 'Nike Wollpullover Größe S Herren Beige Golf Vintage');
+    assertEquals(suggestion.title, 'Nike Wollpullover Gr. S Herren Beige Golf Vintage');
   },
 );
 
@@ -180,7 +180,7 @@ Deno.test(
       ],
     };
     const suggestion = parseSuggestionResult(providerResult(copy), input);
-    assertEquals(suggestion.title, 'Nike Sneaker Größe 44 Beige Air Max 97');
+    assertEquals(suggestion.title, 'Nike Sneaker Gr. 44 Beige Air Max 97');
     assertEquals(suggestion.size, '44');
     assertEquals(suggestion.brand, 'Nike');
     assertEquals(suggestion.description.includes('Zustand:'), false);
@@ -210,7 +210,7 @@ Deno.test('Das belegte Hauptmaterial steht direkt hinter der Farbe im Titel', ()
   const suggestion = parseSuggestionResult(providerResult(copy), input);
   assertEquals(
     suggestion.title,
-    'Ralph Lauren Strickjacke Größe M Damen Navy Baumwolle Cable Knit Old Money',
+    'Ralph Lauren Strickjacke Gr. M Damen Navy Baumwolle Cable Knit Old Money',
   );
   assertEquals(suggestion.description.split('\n\n').at(-1)?.split(' ').length, 5);
 });
@@ -256,6 +256,7 @@ Deno.test('Optimierung trennt EA7 und internationale Suchbegriffe von Etikettcod
     request.instructions,
     /brand, articleType, size, audience, color, material, keywords/,
   );
+  assertMatch(request.instructions, /Trainingsanzug Gr\. M Herren/);
   assertMatch(request.instructions, /Produktionscodes/);
   assertMatch(request.instructions, /Versand innerhalb eines Tages.*Überweisung oder PayPal/);
   const copy = {
@@ -274,7 +275,7 @@ Deno.test('Optimierung trennt EA7 und internationale Suchbegriffe von Etikettcod
   const suggestion = parseSuggestionResult(providerResult(copy), input);
   assertEquals(
     suggestion.title,
-    'EA7 Emporio Armani Trainingsanzug Größe M Herren Blau Baumwolle Slate Blue Full Zip Tracksuit',
+    'EA7 Emporio Armani Trainingsanzug Gr. M Herren Blau Baumwolle Slate Blue Full Zip Tracksuit',
   );
   const [intro, details, tags] = suggestion.description.split('\n\n');
   assertEquals(intro, 'EA7 Trainingsanzug mit Reißverschluss. Kleiner Fleck am Saum.');
@@ -304,7 +305,7 @@ Deno.test(
         'EA7 Hoodie aus 70 % Baumwolle. Länge 1m. SKU: AB-12345. Kleine Naht offen. Versand innerhalb eines Tages. Zahlung per Überweisung oder PayPal.',
     };
     const result = parseSuggestionResult(providerResult(copy), input);
-    assertEquals(result.title, 'EA7 Hoodie Größe 3XL Herren Beige Baumwolle Y2K');
+    assertEquals(result.title, 'EA7 Hoodie Gr. 3XL Herren Beige Baumwolle Y2K');
     assertEquals(
       result.description.split('\n\n')[0],
       'EA7 Hoodie aus 70 % Baumwolle. Länge 1m. Kleine Naht offen.',
@@ -472,7 +473,7 @@ Deno.test(
       action: 'optimize',
       facts: {
         ...golfFacts,
-        title: 'Nike Wollpullover Größe S Herren Beige Golf Vintage',
+        title: 'Nike Wollpullover Gr. S Herren Beige Golf Vintage',
         description: sourceDescription,
       },
       photos: [],
@@ -488,7 +489,7 @@ Deno.test(
       input,
     );
     // Identischer Titel wird gezielt variiert, behält aber Marke, Artikelart und Größe.
-    assertEquals(suggestion.title, 'Nike Wollpullover Gr. S Herren Beige Golf Vintage');
+    assertEquals(suggestion.title, 'Nike Wollpullover Gr. S Herren Beige Vintage Golf');
     assertEquals(suggestion.title.length <= 100, true);
     // Zusätzliche Nutzer-Icon-Zeilen bleiben im Detailblock erhalten und werden im Intro nicht dupliziert.
     const [intro, details, footer] = suggestion.description.split('\n\n');
