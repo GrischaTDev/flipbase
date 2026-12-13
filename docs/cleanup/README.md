@@ -4,9 +4,11 @@ Stand: 11. Dezember 2026. Ziel ist eine schnelle, übersichtliche Anwendung ohne
 Altlasten: einheitliche Shared Components, Theme-Variablen statt fester Farben,
 kurze GitHub-Prüfungen und klug ausgewählte Tests. Die Arbeit läuft in Phasen.
 Nach jeder Phase gibt es einen Zwischenstand und eine Freigabe, bevor die nächste
-beginnt. Phasen 0 bis 2b sind gebündelt im Zweig `juna/cleanup-baseline`; Details
+beginnt. Phasen 0 bis 3 sind gebündelt im Zweig `juna/cleanup-baseline`; Details
 stehen in [Phase 1](phase-1-tests-and-pipeline.md), [Phase 2](phase-2-one-account.md)
-und [Phase 2b](phase-2b-team.md).
+und [Phase 2b](phase-2b-team.md). Phase 3 hat ungenutzten Code, erledigte Pläne
+und die alte Cloud-Pilot-Abrechnung entfernt; die Startwerte sind danach neu
+gesetzt.
 
 ## Feste Entscheidungen
 
