@@ -103,6 +103,9 @@ function identifier(input: unknown): string | null {
     typeof input === 'number' && Number.isSafeInteger(input) ? String(input) : input;
   return typeof candidate === 'string' && /^[1-9][0-9]{0,31}$/.test(candidate) ? candidate : null;
 }
+// Große Konten haben über 1000 Inserate und Gespräche. Die Grenze verhindert nur eine
+// endlose Abfrage; erst danach gilt die Quelle als unvollständig (`source_partial`).
+const scanPageLimit = 150;
 class FavoriteRequestError extends Error {
   readonly code: string;
   readonly rejected: boolean;
@@ -207,7 +210,7 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
       throw new FavoriteRequestError('identity_changed');
   }
   async function item(itemId: string) {
-    for (let number = 1; number <= 25; number++) {
+    for (let number = 1; number <= scanPageLimit; number++) {
       const response = await request(
         `/api/v2/wardrobe/${accountId}/items?page=${number}&per_page=20`,
       );
@@ -227,10 +230,13 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
     throw new FavoriteRequestError('source_partial');
   }
   async function hasConversation(recipientId: string) {
-    for (let number = 1; number <= 25; number++) {
+    for (let number = 1; number <= scanPageLimit; number++) {
       const response = await request(`/api/v2/inbox?page=${number}&per_page=20`);
       const conversations = response['conversations'];
       const totalPages = record(response['pagination'])['total_pages'];
+      // Vinteds Postfach kündigt bei vollen Seiten stets eine weitere Seite an, auch nach
+      // dem Listenende. Erst eine gültige leere Seite schließt die Liste sicher ab.
+      if (Array.isArray(conversations) && conversations.length === 0) return false;
       if (
         !Array.isArray(conversations) ||
         conversations.length > 20 ||

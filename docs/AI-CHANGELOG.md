@@ -15,6 +15,21 @@ Die lokale Offline-Vorschau mit der gemeinsamen Flipbase-Tabelle wurde bei acht 
 Der [klickbare Entwurf](design/customer-panel-mockup.html) trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Er zeigt Zahlungen und Kontingente nach Herkunft. Gratis-Cloud-Konten und einmalige KI-Credits lassen sich mit Beispieldaten vergeben. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben den Schutz bezahlter Leistungen und das Vergabeprotokoll.
 
 Im Browser wurden Suche, Filter, Vergabe, Bestätigung und Navigation bei sechs Breiten mit Maus und Touch geprüft. Die automatisierten Barrierefreiheitsprüfungen deckten helle und dunkle Ansichten ab. Der Entwurf hat keine Verbindung zu Kundenkonten oder Zahlungsdiensten.
+## 2026-12-12 - Juna - Favoritennachrichten auch bei großen Konten
+
+Favoritennachrichten scheiterten auf großen Konten mit `source_partial`. Vor dem
+Senden sucht der Worker das Inserat im Kleiderschrank und prüft im Postfach, ob mit
+dem Käufer schon ein Gespräch besteht. Beide Suchen brachen nach 25 Seiten
+(500 Einträgen) ab; die Konten haben 750 bis 1200 Einträge. Die Suche läuft jetzt
+bis zum bestätigten Listenende, höchstens 150 Seiten (3000 Einträge) als Schutz vor
+einer endlosen Abfrage. Vinteds Postfach kündigt bei vollen Seiten immer eine
+weitere Seite an; eine leere Seite gilt deshalb wie beim Kontoabgleich als Ende.
+Die Prüfregeln (kein Senden in bestehende Gespräche, nur aktive Inserate) bleiben
+unverändert. Bei sehr großen Konten kostet eine Nachricht dadurch mehr Abrufe
+(bei 1200 Gesprächen rund 60 Postfachseiten).
+
+Geprüft: Worker-Tests der Favoritenaktionen (21/21), darunter ein neuer Fall mit
+60 Kleiderschrank- und 60 Postfachseiten sowie der Abbruch nach 150 Seiten.
 
 ## 2026-12-12 - Juna - Rechtstexte und Vertragswege für Flipbase
 

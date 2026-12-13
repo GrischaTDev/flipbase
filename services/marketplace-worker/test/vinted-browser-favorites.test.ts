@@ -85,6 +85,9 @@ test('rejects malformed favorite events and revoked read access', async () => {
     }),
   );
 });
+function otherEntries<T>(page: number, entry: (id: number) => T): T[] {
+  return Array.from({ length: 20 }, (_, index) => entry(10_000 + page * 20 + index));
+}
 function browser(
   options: {
     existing?: boolean;
@@ -96,7 +99,8 @@ function browser(
     price?: string;
     sentMessage?: boolean;
     inboxPages?: number;
-    existingOnSecondPage?: boolean;
+    existingOnPage?: number;
+    wardrobePages?: number;
     notifications?: unknown[];
     notificationStatus?: number;
     conversationMessages?: unknown;
@@ -127,27 +131,39 @@ function browser(
               notifications: options.notifications ?? [],
               pagination: { total_pages: 1 },
             };
-          else if (path.includes('/wardrobe/'))
+          else if (path.includes('/wardrobe/')) {
+            // Das gesuchte Inserat liegt auf der letzten Kleiderschrankseite.
+            const number = Number(new URL(path, 'https://www.vinted.de').searchParams.get('page'));
+            const total = options.wardrobePages ?? 1;
             payload = {
-              items: [
-                {
-                  id: 789,
-                  is_closed: false,
-                  is_reserved: false,
-                  price: { amount: options.price ?? '20.00', currency_code: 'EUR' },
-                },
-              ],
-              pagination: { total_pages: 1 },
+              items:
+                number < total
+                  ? otherEntries(number, (id) => ({ id, is_closed: false, is_reserved: false }))
+                  : [
+                      {
+                        id: 789,
+                        is_closed: false,
+                        is_reserved: false,
+                        price: { amount: options.price ?? '20.00', currency_code: 'EUR' },
+                      },
+                    ],
+              pagination: { total_pages: total },
             };
-          else if (path.includes('/inbox?'))
+          } else if (path.includes('/inbox?')) {
+            // Wie bei Vinted: Volle Seiten kündigen immer eine weitere Seite an.
+            const number = Number(new URL(path, 'https://www.vinted.de').searchParams.get('page'));
+            const total = options.inboxPages ?? 1;
+            const conversations =
+              number > total
+                ? []
+                : otherEntries(number, (id) => ({ id, opposite_user: { id: id + 100_000 } }));
+            if (options.existing || options.existingOnPage === number)
+              conversations[0] = { id: 10, opposite_user: { id: 456 } };
             payload = {
-              conversations:
-                options.existing || (options.existingOnSecondPage && path.includes('page=2&'))
-                  ? [{ id: 10, opposite_user: { id: 456 } }]
-                  : [],
-              pagination: { total_pages: options.inboxPages ?? 1 },
+              conversations: total === 1 && !options.existing ? [] : conversations,
+              pagination: { total_pages: number + 1 },
             };
-          else if (path === '/api/v2/conversations') {
+          } else if (path === '/api/v2/conversations') {
             if (options.loseCreation) throw new Error('private provider response');
             payload = { conversation: { id: 777 } };
           } else if (path === '/api/v2/conversations/777')
@@ -220,24 +236,34 @@ test('never repeats a lost conversation creation or sends to an unconfirmed reci
   }
 });
 test('does not create a conversation when older pages already contain the recipient', async () => {
-  const { page, requests } = browser({ inboxPages: 2, existingOnSecondPage: true });
+  const { page, requests } = browser({ inboxPages: 40, existingOnPage: 40 });
   assert.equal(
     (await sendVintedFavoriteMessage(page, '123', command, async () => undefined)).outcome,
     'skipped',
   );
-  assert.equal(requests.filter((request) => request.path.includes('/inbox?')).length, 2);
+  assert.equal(requests.filter((request) => request.path.includes('/inbox?')).length, 40);
   assert.equal(
     requests.some((request) => request.method === 'POST'),
     false,
   );
 });
+test('scans large wardrobes and inboxes to their confirmed end', async () => {
+  const { page, requests } = browser({ wardrobePages: 60, inboxPages: 60 });
+  assert.equal(
+    (await sendVintedFavoriteMessage(page, '123', command, async () => undefined)).outcome,
+    'sent',
+  );
+  assert.equal(requests.filter((request) => request.path.includes('/wardrobe/')).length, 60);
+  // 60 volle Seiten und die leere Folgeseite als bestätigtes Listenende.
+  assert.equal(requests.filter((request) => request.path.includes('/inbox?')).length, 61);
+});
 test('a truncated inbox cannot authorize a new automatic conversation', async () => {
-  const { page, requests } = browser({ inboxPages: 26 });
+  const { page, requests } = browser({ inboxPages: 151 });
   assert.deepEqual(await sendVintedFavoriteMessage(page, '123', command, async () => undefined), {
     outcome: 'failed',
     errorCode: 'source_partial',
   });
-  assert.equal(requests.filter((request) => request.path.includes('/inbox?')).length, 25);
+  assert.equal(requests.filter((request) => request.path.includes('/inbox?')).length, 150);
   assert.equal(
     requests.some((request) => request.method === 'POST'),
     false,
