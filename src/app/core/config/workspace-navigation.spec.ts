@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import {
-  PLATFORM_ADMIN_SIDEBAR_NAVIGATION,
+  ADMIN_NAVIGATION_GROUPS,
+  ADMIN_OVERVIEW,
   isPlatformAdminRoute,
 } from './platform-admin-navigation';
 import {
@@ -211,9 +212,10 @@ describe('Aktive Navigationspfade', () => {
   });
 
   it('markiert den administrativen Nutzereintrag auf der Detailseite', () => {
-    const active = PLATFORM_ADMIN_SIDEBAR_NAVIGATION.filter((child) =>
-      isNavigationChildActive(child, '/admin/users/example#status'),
-    );
+    const active = [
+      ADMIN_OVERVIEW,
+      ...ADMIN_NAVIGATION_GROUPS.flatMap((group) => group.items),
+    ].filter((child) => isNavigationChildActive(child, '/admin/users/example#status'));
     assert.deepEqual(
       active.map((child) => child.path),
       ['/admin/users'],

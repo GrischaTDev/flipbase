@@ -49,7 +49,8 @@ import {
 import type { LucideIconInput } from '@lucide/angular';
 import type { SubNavigationItem } from '../../core/config/platform-admin-navigation';
 import {
-  PLATFORM_ADMIN_SIDEBAR_NAVIGATION,
+  ADMIN_NAVIGATION_GROUPS,
+  ADMIN_OVERVIEW,
   isPlatformAdminRoute,
 } from '../../core/config/platform-admin-navigation';
 import {
@@ -167,7 +168,8 @@ export class SidebarComponent {
   readonly replacedNavigationContext = computed(
     () => this.marketplaceContext() || this.adminContext(),
   );
-  readonly adminNavigation = PLATFORM_ADMIN_SIDEBAR_NAVIGATION;
+  readonly adminOverview = ADMIN_OVERVIEW;
+  readonly adminNavigationGroups = ADMIN_NAVIGATION_GROUPS;
   readonly kleinanzeigenNavigation = KLEINANZEIGEN_WORKSPACE_NAVIGATION;
   readonly ebayNavigation = EBAY_WORKSPACE_NAVIGATION;
   readonly vintedMainLinks = VINTED_WORKSPACE_MAIN_LINKS;

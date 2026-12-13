@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-13 - Juna - Kundenverwaltung und Partnerzugriff repariert
+
+Der öffentliche Einstieg zur Zahlungsfunktion gab für die gemeinsame Kunden- und Partnerabfrage einen 404-Fehler zurück. Die Weiterleitung erlaubt jetzt genau den zusätzlichen Pfad und lässt für erfolgreiche Berichte größere Antworten zu. Die Rollenprüfung bleibt bestehen. Ein Test mit 400 Kunden deckt die bisherige Größenbegrenzung ab. Der Docker-Test prüft den Weg bis zur Anmeldung.
+
+Die Administration gruppiert Kunden und Vertrieb, Anwendung sowie Server und System. Die Kundenliste nutzt bis zur Auswahl die ganze Breite. Details öffnen rechts oder auf kleineren Geräten als Dialog. Die Hauptfilter der betroffenen Tabellen stehen wie bei den Einkäufen links vor der Suche. Geprüft wurden unter anderem Wiederholen nach Ladefehlern, Bedienung per Maus und Touch sowie die Vergabe von KI-Credits über die Weiterleitung mit einem lokalen Testkonto.
+
 ## 2026-12-13 - Juna - Deutsche Stripe-Kasse mit kürzerer Zusammenfassung
 
 Nach der Zusammenführung mit der Partnerverwaltung kennzeichnet die Kasse den angegebenen Tarifpreis als regulären Monatspreis. Stripe berechnet den fälligen Betrag mit dem eingelösten Rabatt. Beim Wiedereinstieg prüft Flipbase weiterhin auch den Rabattcode.

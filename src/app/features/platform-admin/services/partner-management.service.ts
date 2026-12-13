@@ -15,12 +15,24 @@ export class PartnerManagementService {
       body,
     });
     if (error || !data) {
+      if (error?.context instanceof Response) {
+        switch (error.context.status) {
+          case 401:
+            throw new Error('Deine Anmeldung ist abgelaufen. Melde dich erneut an.');
+          case 403:
+            throw new Error('Dir fehlt der Zugriff auf die Kundenverwaltung.');
+          case 429:
+            throw new Error('Zu viele Anfragen. Versuche es in einer Minute erneut.');
+        }
+      }
       if (error?.context instanceof Response && error.context.status === 409) {
         const result = await error.context.json().catch(() => null);
         if (typeof result?.message === 'string') throw new Error(result.message);
       }
       throw new Error(
-        'Die Anfrage konnte nicht abgeschlossen werden. Bitte aktualisiere die Übersicht.',
+        body['operation'] === 'report'
+          ? 'Kunden- und Partnerdaten sind derzeit nicht erreichbar.'
+          : 'Die Änderung konnte nicht gespeichert werden.',
       );
     }
     return data;
@@ -31,8 +43,12 @@ export class PartnerManagementService {
     try {
       this.report.set(await this.request<PartnerReport>({ operation: 'report' }));
       this.error.set('');
-    } catch {
-      this.error.set('Übersicht konnte nicht geladen werden.');
+    } catch (error) {
+      this.error.set(
+        error instanceof Error
+          ? error.message
+          : 'Kunden- und Partnerdaten sind derzeit nicht erreichbar.',
+      );
       this.report.set(null);
     } finally {
       this.busy.set(false);

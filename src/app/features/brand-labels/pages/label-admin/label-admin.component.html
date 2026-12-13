@@ -73,25 +73,33 @@
       emptyTitle="Keine Labelreferenzen gefunden"
       emptyText="Lege ein Label an oder ändere Deine Suche."
     >
-      <div table-filters class="flex flex-wrap gap-2">
-        <app-custom-select
-          ariaLabel="Marke filtern"
-          variant="filter"
-          [options]="brandOptions()"
-          [value]="selectedBrand()"
-          (valueChange)="selectedBrand.set($event)"
-          [disabled]="view().busy || !!view().pending"
-        /><app-custom-select
-          ariaLabel="Status filtern"
-          variant="filter"
-          [options]="stateOptions"
-          [value]="selectedState()"
-          (valueChange)="changeState($event)"
-          [disabled]="view().busy || !!view().pending"
-        /><app-button (clicked)="searchLabels()" [disabled]="view().busy || !!view().pending"
-          >Suchen</app-button
-        >
-      </div>
+      <app-custom-select
+        ariaLabel="Status filtern"
+        table-view
+        variant="toolbar"
+        widthClass="w-auto"
+        [options]="stateOptions"
+        [value]="selectedState()"
+        (valueChange)="changeState($event)"
+        [disabled]="view().busy || !!view().pending"
+      />
+      <app-custom-select
+        ariaLabel="Marke filtern"
+        table-view
+        variant="toolbar"
+        widthClass="w-auto"
+        [options]="brandOptions()"
+        [value]="selectedBrand()"
+        (valueChange)="selectedBrand.set($event)"
+        [disabled]="view().busy || !!view().pending"
+      /><app-button
+        table-filters
+        size="slim"
+        (clicked)="searchLabels()"
+        [disabled]="view().busy || !!view().pending"
+        >Suchen</app-button
+      >
+
       <div table-content class="overflow-x-auto">
         <table class="w-full text-left text-[13px]">
           <thead class="border-b border-fb-line bg-fb-well text-fb-text-muted">

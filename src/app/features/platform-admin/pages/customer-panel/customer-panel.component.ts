@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { TableSortHeaderComponent } from '../../../../shared/components/table-sort-header/table-sort-header.component';
+import type { TableSortState } from '../../../../core/models/table-preferences.models';
+import { tablePageRows } from '../../../../shared/components/table-pager/table-page';
+import {
+  DestroyRef,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { PartnerManagementService } from '../../services/partner-management.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -15,7 +25,7 @@ import { money, plans } from '../../../subscriptions/models/subscription-plans';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { LucideUsers, LucideGift, LucideTag, LucideClipboardList } from '@lucide/angular';
+import { LucideX, LucideUsers, LucideGift, LucideTag, LucideClipboardList } from '@lucide/angular';
 import { BetaApplicationsComponent } from '../beta-applications/beta-applications.component';
 import { BetaDurationDialogComponent } from '../../components/beta-duration-dialog/beta-duration-dialog.component';
 import { BetaApplicationService } from '../../services/beta-application.service';
@@ -39,6 +49,7 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
     FormFieldComponent,
     CustomSelectComponent,
     DataTableComponent,
+    TableSortHeaderComponent,
     PageHeaderComponent,
     BadgeComponent,
     DecimalPipe,
@@ -69,14 +80,21 @@ export class CustomerPanelComponent {
   readonly tier = signal<string | null>('');
   readonly page = signal(1);
   readonly focus = signal('');
-  readonly mobile = signal(false);
+  readonly closeIcon = LucideX;
+  private readonly compactViewport = matchMedia(
+    '(max-width: 1100px), (pointer:coarse) and (max-width:1280px)',
+  );
+  readonly compact = signal(this.compactViewport.matches);
+  readonly directoryLoading = signal(false);
+  readonly directoryError = signal('');
+  readonly pageSize = 10;
   readonly tab = signal(0);
   readonly dialog = signal<'grant' | 'note' | 'log' | 'beta' | null>(null);
   readonly quantity = signal<number | null>(1);
   readonly kind = signal<'cloud' | 'credits' | 'note'>('cloud');
   readonly note = signal('');
   readonly end = signal<string | null>(null);
-  readonly sort = signal<string | null>('');
+  readonly sort = signal<TableSortState>({ field: '', direction: 'asc' });
 
   readonly tiers = [
     { value: '', label: 'Alle Tarife' },
@@ -104,16 +122,18 @@ export class CustomerPanelComponent {
         (!this.tier() || p.member?.plan === this.tier()) &&
         (!this.filter() || p.status === this.filter()),
     );
-    return this.sort()
-      ? rows.sort(
-          (a, b) =>
-            a.user.fullName.localeCompare(b.user.fullName, 'de') * (this.sort() === 'az' ? 1 : -1),
-        )
-      : rows;
+    const { field, direction } = this.sort();
+    if (!field) return rows;
+    const value = (p: Customer) => (field === 'status' ? p.status : p.user.fullName);
+    return rows.sort(
+      (a, b) => value(a).localeCompare(value(b), 'de') * (direction === 'asc' ? 1 : -1),
+    );
   });
-  readonly visible = computed(() => this.filtered().slice((this.page() - 1) * 7, this.page() * 7));
-  readonly selected = computed<Customer | undefined>(
-    () => this.visible().find((p) => p.id === this.focus()) ?? this.visible()[0],
+  readonly visible = computed(() => tablePageRows(this.filtered(), this.page(), this.pageSize));
+  readonly selected = computed<Customer | undefined>(() =>
+    this.focus() && !this.directoryError()
+      ? this.visible().find((p) => p.id === this.focus())
+      : undefined,
   );
   readonly canGrant = computed(() => {
     const p = this.selected(),
@@ -133,18 +153,28 @@ export class CustomerPanelComponent {
     );
   });
   constructor() {
-    void this.load(true);
+    const updateViewport = () => this.compact.set(this.compactViewport.matches);
+    this.compactViewport.addEventListener('change', updateViewport);
+    inject(DestroyRef).onDestroy(() =>
+      this.compactViewport.removeEventListener('change', updateViewport),
+    );
+    void this.load();
   }
-  async load(initial = false) {
+  async load() {
+    if (this.directoryLoading() || this.service.busy()) return;
+    this.directoryLoading.set(true);
+    this.directoryError.set('');
     try {
-      const [users] = await Promise.all([this.directory.list(), this.service.reload()]);
-      this.users.set(users);
-      if (initial) {
-        const id = this.route.snapshot.paramMap.get('account');
-        if (id) this.jump(id);
+      const [directory] = await Promise.allSettled([this.directory.list(), this.service.reload()]);
+      if (directory.status === 'rejected') {
+        this.directoryError.set('Die Kundenliste konnte nicht geladen werden.');
+        return;
       }
-    } catch {
-      this.service.error.set('Die Kundenliste konnte nicht geladen werden.');
+      this.users.set(directory.value);
+      const account = this.route.snapshot.paramMap.get('account');
+      if (account && this.service.report()) this.jump(account);
+    } finally {
+      this.directoryLoading.set(false);
     }
   }
   choose(i: number) {
@@ -152,8 +182,12 @@ export class CustomerPanelComponent {
     this.query.set('');
     this.filter.set('');
     this.tier.set('');
-    this.sort.set('');
+    this.sort.set({ field: '', direction: 'asc' });
     this.reset();
+  }
+  ariaSort(field: string) {
+    if (this.sort().field !== field) return null;
+    return this.sort().direction === 'asc' ? 'ascending' : 'descending';
   }
   reset() {
     this.page.set(1);
@@ -163,16 +197,13 @@ export class CustomerPanelComponent {
   show(id: string) {
     this.focus.set(id);
     this.tab.set(0);
-    this.mobile.set(
-      matchMedia('(max-width: 1100px), (pointer:coarse) and (max-width:1280px)').matches,
-    );
   }
   jump(id: string) {
     const p = this.all().find((c) => c.id === id);
     if (!p) return;
     this.dialog.set(null);
     this.choose(p.group);
-    this.page.set(1 + Math.floor(this.filtered().indexOf(p) / 7));
+    this.page.set(1 + Math.floor(this.filtered().indexOf(p) / this.pageSize));
     this.show(id);
   }
   customerName(id: string) {
@@ -253,7 +284,6 @@ export class CustomerPanelComponent {
       else if (action === 'withdraw') await this.beta.withdraw(id);
       else await this.beta.changeDuration(id, action, days);
       this.dialog.set(null);
-      this.mobile.set(false);
       this.users.set(await this.directory.list());
       this.reset();
       this.toast.success('Beta-Zugang aktualisiert');

@@ -1474,6 +1474,20 @@ test('freie Einkäufe und Shop-Einstellungen wählen ihren gemeinsamen Bedienabl
   }
 });
 
+test('Kundenverwaltung prüft Wiederholen und Tabellenansichten mit lokalen Antworten', () => {
+  const panel = 'src/app/features/platform-admin/pages/customer-panel/customer-panel.component';
+  const browser = 'e2e/admin-customers.spec.ts';
+  const files = {
+    [panel + '.ts']: 'export class CustomerPanelComponent {}',
+    [panel + '.html']: '<app-data-table />',
+    [browser]: 'test.use({ storageState: { cookies: [], origins: [] } });',
+  };
+  const selection = selectAffectedTests([panel + '.ts'], files);
+  assert.ok(selection.uiBrowserFiles.includes(browser));
+  assert.ok(!selection.browserFiles.includes(browser));
+  assert.deepEqual(selectAffectedTests([browser], files).changedUiBrowserFiles, [browser]);
+});
+
 test('Systemzustand wählt die datenbankfreie Vinted-Zugriffsprüfung aus', () => {
   const card =
     'src/app/features/platform-admin/components/vinted-feed-sources-card/vinted-feed-sources-card.component';
