@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Bilanz der Aufräumaktion
+
+Drei isolierte Produktionsbauten und eine gemeinsame Quellcodezählung vergleichen den Startstand, den aktuellen Master und Phase 8. Die [Bilanz](cleanup/result-2026-12-14.md) trennt die kleinere Startmenge vom Gesamtumfang und benennt die verbliebenen Servertexte, Kontofunktionen und CSS-Warnungen. Eine zusätzliche Kontrollprobe zeigt eine Lücke der Shared-UI-Prüfung bei Angular-`@switch`. Die erweiterte Prüfung im Speicher fand in den 354 Projektdateien keine Verstöße. Anwendung und Prüfskripte blieben unverändert.
+
 ## 2026-12-14 - Juna - Phase 8 der Aufräumaktion
 
 18 Fachdienste und ihre Tests liegen bei den zugehörigen Funktionen. Die 27 großen Programm- und Vorlagendateien sind fachlich aufgeteilt. Die Testauswahl folgt den neuen Pfaden und berücksichtigt die getrennten Marktplatzfunktionen. Der Kleinanzeigen-Katalog bleibt über seine Prüfsumme abgesichert.
