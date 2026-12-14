@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Testkonto für die Fotosuche im Artikelbereich
+
+Im Tablet-Test zur KI-Fotosuche lieferte die simulierte Betreiberabfrage Adminrechte, während der Posteingang die Rechte des regulären Testkontos meldete. Der Test simuliert nun beide Antworten für dieselbe Seite konsistent und prüft vor dem Öffnen ausdrücklich, dass die Fotosuche aktiv ist. Das gemeinsame Testkonto und die Berechtigungen der Anwendung bleiben unverändert.
+
 ## 2026-12-14 - Juna - Teamverwaltung und Rollen im Community-Chat
 
 Unter „Team & Rechte“ können Plattform-Admins bestätigte Konten per Glocke einladen, Zuständigkeiten verwalten und Änderungen nachvollziehen. Nur der geschützte Super-Admin darf weitere Admins ernennen, abberufen und eigene Fachrollen definieren. Bei uneindeutiger Ausgangslage sind Änderungen gesperrt.
