@@ -1,5 +1,68 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Login-Abbrüche und Diagnose mit PR 905 zusammenführen
+
+Die vorbereiteten Abbrüche bei 2FA, Cookiefehlern und während der einmaligen
+Sitzungswiederherstellung ergänzen den bereits gemergten PR 905. Dessen Phasenmeldungen,
+Sperrerkennung und Pause wiederholter Kontoprüfungen bleiben erhalten. HTTP-API,
+Browser-Adapter und isolierter Browserprozess verwenden dieselbe kurzlebige
+Vorgangskennung. Relative Zeiten werden ohne prozessfremde Zeitstempel übergeben.
+
+Der Beginn der Formularübermittlung wird vor dem Klick festgehalten und zusammen
+mit den folgenden Phasen durch den vorhandenen Browserkanal zurückgemeldet. Dadurch
+bleibt der Übermittlungsstand auch bei unmittelbar anschließender Challenge oder
+Codeeingabe erhalten. Diagnosefelder werden eng geprüft; fehlerhafte Ausgaben
+verändern weder Anmeldung noch Freigaben. Der öffentliche Statusvertrag und die
+separate Bestätigung der Kontoidentität bleiben bestehen.
+
+130 gezielte Workerfälle bestehen am zusammengeführten Stand, darunter der echte
+JSON-Rundweg der Diagnose durch den isolierten Browserkanal. Worker-Typprüfung und
+Worker-Bau sind erfolgreich. Die vier ergänzten Browserfälle werden in CI geprüft;
+der reguläre Download des lokal fehlenden Chromium-Builds wurde mit HTTP 403
+abgewiesen. Keine echten Vinted-Anmeldungen oder Anbieteranfragen.
+
+## 2026-12-14 - Juna - Login-Korrektur mit PR 905 abgleichen
+
+Der bereits gemergte PR 905 ergänzt Phasendiagnose, direkte Sperrerkennung und die
+Pause wiederholter Kontoprüfungen. Die hier vorbereiteten Abbrüche bei 2FA,
+Cookiefehlern und während der Wiederherstellung sind darin noch nicht enthalten.
+Eine isolierte Gegenprobe am Merge `d2c1b44f` besteht dessen sieben Login-Unitfälle;
+von unseren 15 Loginfällen bestehen dort sechs und scheitern neun. Auf unserem
+Korrekturstand bestehen dieselben 15 Fälle. Alle Gegenproben verwenden synthetische
+Seitenobjekte ohne Anbieteranfragen.
+
+Die neue Diagnose erzeugt in HTTP-Schicht und Browser-Helper getrennte
+Vorgangskennungen. Bei einer direkt nach dem Absenden erkannten Prüfung bleibt der
+HTTP-Übermittlungszähler außerdem auf null. Bei der späteren Zusammenführung müssen
+die Diagnoseexporte erhalten und die Kennung sowie der tatsächliche
+Übermittlungsstand durchgängig verbunden werden. Eine Zusammenführungsprobe meldet
+Konflikte in Login-Helper, dessen Unittests und diesem Protokoll. Reine Analyse;
+keine Änderung am Anmeldecode und keine Veröffentlichung.
+
+## 2026-12-14 - Juna - Vinted-Anmeldung bei Prüfungen sofort anhalten
+
+Die Anmeldung stoppt bei einem Wechsel zur Codeeingabe auch dann, wenn das vorherige
+Formular noch sichtbar ist. Ein bereits erkannter Prüfzustand bleibt bei einer
+anschließend fehlgeschlagenen Seitendiagnose erhalten. Beim optionalen Cookiebanner
+wird nur das Ausbleiben des Banners toleriert; Fehler beim Schließen beenden den Ablauf.
+Ein Fehler im spät ausgelösten Cookiehandler bricht die wartende Playwright-Aktion
+über ein Signal ab. Der ursprüngliche Grund bleibt ausschließlich im Speicher und
+gelangt weder als Ereignisfehler noch als Abbruchnachricht nach außen.
+
+Vor der einmaligen Wiederherstellung auf der Erneuerungsseite werden Berechtigung,
+sichtbare Sicherheitsprüfung und aktuelle Route erneut geprüft. Die beiden
+Anmeldecookies werden gemeinsam mit einem engen Namens- und Domainfilter entfernt.
+`submitted` bestätigt weiterhin nur die Formularaktion; die separate Kontoprüfung
+und der Schutz vor wiederholtem Absenden bleiben erhalten.
+
+Sieben neue Unitfälle reproduzierten die Fehler am unveränderten Stand. Nach der
+Korrektur bestehen alle 15 Login-Unitfälle einschließlich zweier zusätzlicher
+Handlerfälle. Insgesamt bestehen 118 gezielte Worker-Tests sowie Typprüfung und
+Worker-Bau. Vier ergänzte Browserfälle prüfen
+sichtbare alte Formulare und Zustandswechsel während der Wiederherstellung. Ihre
+Ausführung steht aus: Der passende Chromium-Build ist lokal nicht vorhanden und
+sein regulärer Download wurde mit HTTP 403 abgewiesen. Keine echten Vinted-Anmeldungen.
+
 ## 2026-12-14 - Juna - Phasen-Diagnose, Polling-Pause und Offline-Tests für Vinted-Anmeldungen
 
 Der Worker protokolliert für reguläre Vinted-Anmeldungen nun datensparsame Phasenmeldungen mit kurzlebiger Vorgangskennung, relativer Zeit, Phase, Anzahl der Übermittlungsversuche, Ergebnis (`unknown` bei unklarem Ausgang) und Abbruchart, ohne URLs, IPs, Seiteninhalte, Cookies oder Zugangsdaten. Die Sichtbarkeitsprüfung erkennt neben Prüffenstern auch direkte Sperrhinweise („Deine Sitzung wurde blockiert“) vor dem Formular. Im Anmeldedialog pausiert die Hintergrundprüfung nach einer unveränderten Sperr- oder Prüfseite ohne Nutzereingabe und läuft nach einer Eingabe in der Vorschau wieder an. Neue Offline-Tests prüfen manuellen und automatischen Einstieg, Sperren vor und nach dem Absenden, lösbare Prüfungen sowie Verbindungs- und Benutzerabbrüche.

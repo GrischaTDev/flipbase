@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { parseVintedTransferSource } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
 import { isVintedWalletBalance } from './vinted-wallet-balance.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
@@ -20,6 +21,16 @@ import {
   isVintedNegotiationEvent,
 } from './vinted-negotiation-contracts.ts';
 import type { BrowserInfo, BrowserDragPoint } from './gologin-cloud-browser.ts';
+import {
+  writeVintedLoginDiagnostic,
+  type VintedLoginDiagnosticContext,
+  type VintedLoginDiagnosticSink,
+} from './vinted-browser-login.ts';
+import {
+  parseVintedLoginDiagnostic,
+  parseVintedLoginDiagnosticContext,
+  vintedLoginDiagnosticLimit,
+} from './vinted-login-diagnostics.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 import { parseVintedListingCatalogRead } from './vinted-listing-catalog.ts';
 import {
@@ -240,6 +251,7 @@ export async function executeBrowserAction(
     onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
   },
   beforeWrite?: () => Promise<void>,
+  onLoginDiagnostic?: VintedLoginDiagnosticSink,
 ): Promise<unknown> {
   if (beforeWrite) Object.assign(authorize, { beforeWrite });
   const action = commandRecord(input);
@@ -260,7 +272,7 @@ export async function executeBrowserAction(
     press: [1],
     identify: [0],
     importAccount: [2, 3, 4],
-    login: [1],
+    login: [1, 2],
     register: [1],
     verify: [1],
     registrationStep: [2],
@@ -569,9 +581,18 @@ export async function executeBrowserAction(
       const credentials = commandRecord(argumentsList[0]);
       if (Object.keys(credentials).some((key) => !['username', 'password'].includes(key)))
         throw new Error('Ungültige Anmeldung');
+      const diagnosticContext = parseVintedLoginDiagnosticContext(argumentsList[1]);
       return required(browser.login)(
         { username: text(credentials.username, 1024), password: text(credentials.password, 1024) },
         authorize,
+        diagnosticContext,
+        diagnosticContext && onLoginDiagnostic
+          ? (event) => {
+              const diagnostic = parseVintedLoginDiagnostic(event);
+              if (diagnostic?.attemptId === diagnosticContext.attemptId)
+                writeVintedLoginDiagnostic(diagnostic, onLoginDiagnostic);
+            }
+          : undefined,
       );
     }
     case 'register': {
@@ -973,6 +994,10 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       photoChunk: (imageId: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
       onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
     },
+    login?: {
+      context: VintedLoginDiagnosticContext;
+      onDiagnostic?: VintedLoginDiagnosticSink;
+    },
   ): Promise<unknown> {
     await authorize();
     const started = commandRecord(
@@ -993,6 +1018,19 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
             ...(payload === undefined ? {} : { payload }),
           }),
         );
+        // Auch vor einer entzogenen Freigabe den bereits begonnenen Versuch übernehmen.
+        if (
+          name === 'login' &&
+          login &&
+          Array.isArray(event.loginDiagnostics) &&
+          event.loginDiagnostics.length <= vintedLoginDiagnosticLimit
+        ) {
+          for (const input of event.loginDiagnostics) {
+            const diagnostic = parseVintedLoginDiagnostic(input);
+            if (diagnostic?.attemptId === login.context.attemptId)
+              writeVintedLoginDiagnostic(diagnostic, login.onDiagnostic);
+          }
+        }
         payload = undefined;
         if (event.kind === 'wait') {
           await authorize();
@@ -1222,10 +1260,20 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
         authorize,
         onStage,
       )) as VintedAccountImport,
-    login: async (credentials, authorize) =>
-      (await run('login', [credentials], authorize)) as Awaited<
-        ReturnType<NonNullable<BrowserInfo['login']>>
-      >,
+    login: async (credentials, authorize, diagnosticContext, onDiagnostic) => {
+      const context =
+        parseVintedLoginDiagnosticContext(diagnosticContext) ??
+        (onDiagnostic ? { attemptId: randomUUID(), elapsedMs: 0 } : undefined);
+      return (await run(
+        'login',
+        context ? [credentials, context] : [credentials],
+        authorize,
+        undefined,
+        undefined,
+        undefined,
+        context ? { context, onDiagnostic } : undefined,
+      )) as Awaited<ReturnType<NonNullable<BrowserInfo['login']>>>;
+    },
     register: async (details, authorize) =>
       (await run('register', [details], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['register']>>

@@ -35,6 +35,125 @@ test('dismisses an initially visible cookie banner exactly once before filling t
   }
 });
 
+test('stops at verification after dismissing cookies even while the old login form remains visible', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    let submissions = 0;
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== 'https://www.vinted.de') return route.abort();
+      if (url.pathname === '/fixture/login') {
+        submissions++;
+        return route.fulfill({ contentType: 'application/json', body: '{}' });
+      }
+      if (url.pathname !== '/member/login/email') return route.abort();
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><meta charset="utf-8">
+          <form onsubmit="event.preventDefault();fetch('/fixture/login',{method:'POST'})">
+            <input name="username"><input name="password" type="password">
+            <button type="submit">Continue</button>
+          </form>
+          <section style="position:fixed;inset:0;background:white;z-index:999">
+            <button id="onetrust-reject-all-handler" onclick="
+              history.pushState(null, '', '/member/login/2fa');
+              this.parentElement.remove();
+            ">Notwendige auswählen</button>
+          </section>`,
+      });
+    });
+    const result = await submitVintedLogin(page, {
+      username: 'synthetic',
+      password: 'synthetic',
+    });
+    assert.equal(result, 'verification_required');
+    assert.equal(new URL(page.url()).pathname, '/member/login/2fa');
+    assert.equal(await page.locator('input[name="username"]').inputValue(), '');
+    assert.equal(await page.locator('input[name="password"]').inputValue(), '');
+    assert.equal(submissions, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('aborts a pending password fill when a late cookie handler reaches verification without leaking errors', async () => {
+  const browser = await chromium.launch({ headless: true });
+  const fixture = await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8');
+  const asynchronousErrors: unknown[] = [];
+  const recordError = (error: unknown) => asynchronousErrors.push(error);
+  process.on('uncaughtExceptionMonitor', recordError);
+  process.on('unhandledRejection', recordError);
+  try {
+    const page = await browser.newPage();
+    let submissions = 0;
+    let handlerCalls = 0;
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== 'https://www.vinted.de') return route.abort();
+      if (url.pathname === '/member/login/email')
+        return route.fulfill({ contentType: 'text/html', body: fixture });
+      if (url.pathname === '/synthetic-session') {
+        submissions++;
+        return route.fulfill({ contentType: 'text/html', body: '<h1>Testbestätigung</h1>' });
+      }
+      return route.abort();
+    });
+    const addLocatorHandler = page.addLocatorHandler.bind(page);
+    page.addLocatorHandler = async (locator, handler, options) => {
+      await addLocatorHandler(
+        locator,
+        async (observedLocator) => {
+          handlerCalls++;
+          await handler(observedLocator);
+        },
+        options,
+      );
+      // Das Banner entsteht erst beim Benutzernamen, nach den Bereitschaftsprüfungen.
+      // Der echte Handler muss die anschließende Passworteingabe unterbrechen.
+      await page.evaluate(() => {
+        const username = document.querySelector('input[name="username"]');
+        if (!username) throw new Error('Testformular fehlt');
+        username.addEventListener(
+          'input',
+          () => {
+            const banner = document.createElement('section');
+            banner.style.cssText = 'position:fixed;inset:0;background:white;z-index:999';
+            const button = document.createElement('button');
+            button.id = 'onetrust-reject-all-handler';
+            button.textContent = 'Notwendige auswählen';
+            button.addEventListener('click', () => {
+              history.pushState(null, '', '/member/login/2fa');
+              banner.remove();
+            });
+            banner.append(button);
+            document.body.append(banner);
+          },
+          { once: true },
+        );
+      });
+    };
+    const result = await submitVintedLogin(page, {
+      username: 'synthetic',
+      password: 'synthetic',
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(result, 'verification_required');
+    assert.equal(handlerCalls, 1);
+    assert.equal(new URL(page.url()).pathname, '/member/login/2fa');
+    assert.equal(await page.locator('input[name="username"]').inputValue(), 'synthetic');
+    assert.equal(await page.locator('input[name="password"]').inputValue(), '');
+    assert.equal(submissions, 0);
+    assert.deepEqual(asynchronousErrors, []);
+  } finally {
+    process.off('uncaughtExceptionMonitor', recordError);
+    process.off('unhandledRejection', recordError);
+    await browser.close();
+  }
+});
+
 test('submits the login form once on an English Vinted page', async () => {
   const browser = await chromium.launch({ headless: true });
   const fixture = (

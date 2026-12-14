@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from 'playwright';
+import { errors, type Page } from 'playwright';
 import { hasVisibleVintedChallenge } from './vinted-browser-challenge.ts';
-import { VintedInteractionRequiredError } from './vinted-browser-reader.ts';
+import {
+  VintedInteractionRequiredError,
+  VintedVerificationRequiredError,
+} from './vinted-browser-reader.ts';
 
 export interface VintedLoginCredentials {
   username: string;
@@ -9,11 +12,26 @@ export interface VintedLoginCredentials {
 }
 
 export type VintedLoginResult =
+  // Nur die Formularaktion ist bestätigt; die Kontoidentität wird separat geprüft.
   | 'submitted'
   | 'interaction_required'
   | 'form_unavailable'
   | 'submission_unconfirmed'
   | 'verification_required';
+
+const vintedOrigin = 'https://www.vinted.de';
+const loginPath = '/member/login/email';
+const verificationPath = '/member/login/2fa';
+const refreshPath = '/session-refresh';
+
+function isVintedPage(page: Page, pathname: string): boolean {
+  try {
+    const url = new URL(page.url());
+    return url.origin === vintedOrigin && url.pathname === pathname;
+  } catch {
+    return false;
+  }
+}
 
 export type VintedLoginDiagnosticPhase =
   | 'precheck'
@@ -65,6 +83,12 @@ export interface VintedLoginDiagnosticEvent {
 
 export type VintedLoginDiagnosticSink = (event: VintedLoginDiagnosticEvent) => void;
 
+/** Die relative Startzeit bleibt auch über die Prozessgrenze erhalten. */
+export interface VintedLoginDiagnosticContext {
+  attemptId: string;
+  elapsedMs: number;
+}
+
 export function writeVintedLoginDiagnostic(
   event: VintedLoginDiagnosticEvent,
   sink?: VintedLoginDiagnosticSink,
@@ -77,8 +101,7 @@ export function writeVintedLoginDiagnostic(
   }
 }
 
-interface LoginDiagnosticContext {
-  attemptId: string;
+interface LoginDiagnosticContext extends VintedLoginDiagnosticContext {
   startedAt: number;
   sink?: VintedLoginDiagnosticSink;
 }
@@ -94,64 +117,79 @@ export async function submitVintedLogin(
   credentials: VintedLoginCredentials,
   authorize: () => Promise<void> = async () => undefined,
   onDiagnostic?: VintedLoginDiagnosticSink,
+  context?: VintedLoginDiagnosticContext,
 ): Promise<VintedLoginResult> {
   const diagnostic: LoginDiagnosticContext = {
-    attemptId: randomUUID(),
+    attemptId: context?.attemptId ?? randomUUID(),
+    elapsedMs: context?.elapsedMs ?? 0,
     startedAt: performance.now(),
     sink: onDiagnostic,
   };
   const first = await submitVintedLoginOnce(page, credentials, authorize, diagnostic);
   if (first !== 'form_unavailable') return first;
+  const emitRecoveryDiagnostic = (
+    outcome: VintedLoginDiagnosticOutcome,
+    abortKind: VintedLoginAbortKind = 'none',
+  ) => {
+    writeVintedLoginDiagnostic(
+      {
+        event: 'marketplace_login_diagnostic',
+        attemptId: diagnostic.attemptId,
+        elapsedMs: Math.max(
+          0,
+          Math.round(diagnostic.elapsedMs + performance.now() - diagnostic.startedAt),
+        ),
+        phase: 'session_refresh_retry',
+        submissionAttempts: 0,
+        submissionStarted: false,
+        responseConfirmed:
+          outcome === 'interaction_required' || outcome === 'verification_required',
+        challengeDetected: outcome === 'interaction_required',
+        outcome,
+        abortKind,
+      },
+      diagnostic.sink,
+    );
+  };
   try {
     // Vinted leitet teils erst nach dem Laden weiter; kurz auf die Erneuerungsseite warten.
     await page
-      .waitForURL((url) => url.pathname === '/session-refresh', { timeout: 3_000 })
+      .waitForURL((url) => url.origin === vintedOrigin && url.pathname === refreshPath, {
+        timeout: 3_000,
+      })
       .catch(() => undefined);
-    const url = new URL(page.url());
-    if (url.origin !== 'https://www.vinted.de' || url.pathname !== '/session-refresh') return first;
     await authorize();
-    for (const name of ['access_token_web', 'refresh_token_web'])
-      await page.context().clearCookies({ name, domain: /(^|\.)vinted\.de$/ });
+    // Während des Wartens oder der Freigabe kann bereits eine Prüfung erschienen sein.
+    if (await hasVisibleVintedChallenge(page)) {
+      emitRecoveryDiagnostic('interaction_required', 'interaction_required');
+      return 'interaction_required';
+    }
+    if (isVintedPage(page, verificationPath)) {
+      emitRecoveryDiagnostic('verification_required');
+      return 'verification_required';
+    }
+    if (!isVintedPage(page, refreshPath)) return first;
+    await page.context().clearCookies({
+      name: /^(?:access_token_web|refresh_token_web)$/,
+      domain: /(^|\.)vinted\.de$/,
+    });
   } catch {
     return first;
   }
-  writeVintedLoginDiagnostic(
-    {
-      event: 'marketplace_login_diagnostic',
-      attemptId: diagnostic.attemptId,
-      elapsedMs: Math.max(0, Math.round(performance.now() - diagnostic.startedAt)),
-      phase: 'session_refresh_retry',
-      submissionAttempts: 0,
-      submissionStarted: false,
-      responseConfirmed: false,
-      challengeDetected: false,
-      outcome: 'form_unavailable',
-      abortKind: 'none',
-    },
-    diagnostic.sink,
-  );
+  emitRecoveryDiagnostic('form_unavailable');
   return submitVintedLoginOnce(page, credentials, authorize, diagnostic);
 }
 
 async function submitVintedLoginOnce(
   page: Page,
   credentials: VintedLoginCredentials,
-  authorize: () => Promise<void> = async () => undefined,
-  diagnostic: LoginDiagnosticContext = { attemptId: randomUUID(), startedAt: performance.now() },
+  authorize: () => Promise<void>,
+  diagnostic: LoginDiagnosticContext,
 ): Promise<VintedLoginResult> {
-  const isLoginPage = () => {
-    const url = new URL(page.url());
-    return url.origin === 'https://www.vinted.de' && url.pathname === '/member/login/email';
-  };
-  const is2FaPage = () => {
-    try {
-      const url = new URL(page.url());
-      return url.origin === 'https://www.vinted.de' && url.pathname === '/member/login/2fa';
-    } catch {
-      return false;
-    }
-  };
   const cookieButton = page.locator('#onetrust-reject-all-handler');
+  const actionAbort = new AbortController();
+  const { signal } = actionAbort;
+  let cookieHandlerFailure: { error: unknown } | undefined;
   let handlerAdded = false;
   let submissionStarted = false;
   let submissionAttempts = 0;
@@ -169,7 +207,10 @@ async function submitVintedLoginOnce(
       {
         event: 'marketplace_login_diagnostic',
         attemptId: diagnostic.attemptId,
-        elapsedMs: Math.max(0, Math.round(performance.now() - diagnostic.startedAt)),
+        elapsedMs: Math.max(
+          0,
+          Math.round(diagnostic.elapsedMs + performance.now() - diagnostic.startedAt),
+        ),
         phase: options.phase ?? currentStep,
         submissionAttempts,
         submissionStarted,
@@ -182,22 +223,25 @@ async function submitVintedLoginOnce(
     );
   };
   const authorizeLoginPage = async () => {
+    signal.throwIfAborted();
     await authorize();
     if (await hasVisibleVintedChallenge(page)) throw new VintedInteractionRequiredError();
-    if (is2FaPage()) return;
-    if (!isLoginPage()) throw new Error('Unerwartete Anmeldeseite');
+    if (isVintedPage(page, verificationPath)) throw new VintedVerificationRequiredError();
+    if (!isVintedPage(page, loginPath)) throw new Error('Unerwartete Anmeldeseite');
   };
   const dismissCookies = async () => {
     await authorizeLoginPage();
     // Öffentlich am 28.09.2026 geprüft: „Notwendige auswählen“.
-    await cookieButton.click({ timeout: 5_000 });
-    await cookieButton.waitFor({ state: 'hidden', timeout: 5_000 });
+    await cookieButton.click({ timeout: 5_000, signal });
+    await cookieButton.waitFor({ state: 'hidden', timeout: 5_000, signal });
+    // Ein spätes Banner kann die Seite wechseln, während eine Formularaktion wartet.
+    await authorizeLoginPage();
   };
   try {
     currentStep = 'authorize_init';
     await authorize();
     currentStep = 'goto_login';
-    await page.goto('https://www.vinted.de/member/login/email', {
+    await page.goto(`${vintedOrigin}${loginPath}`, {
       waitUntil: 'domcontentloaded',
       timeout: 20_000,
     });
@@ -210,7 +254,7 @@ async function submitVintedLoginOnce(
       });
       return 'interaction_required';
     }
-    if (is2FaPage()) {
+    if (isVintedPage(page, verificationPath)) {
       emitDiagnostic('verification_required', {
         responseConfirmed: true,
         challengeDetected: false,
@@ -221,38 +265,53 @@ async function submitVintedLoginOnce(
     currentStep = 'authorize_page';
     await authorizeLoginPage();
     currentStep = 'dismiss_cookies';
-    try {
-      if (await cookieButton.isVisible()) {
-        await dismissCookies();
-      } else {
+    let cookieBannerVisible = await cookieButton.isVisible();
+    if (!cookieBannerVisible) {
+      try {
         await cookieButton.waitFor({ state: 'visible', timeout: 2_000 });
-        await dismissCookies();
+        cookieBannerVisible = true;
+      } catch (error) {
+        // Nur das Ausbleiben des optionalen Banners ist unproblematisch.
+        if (!(error instanceof errors.TimeoutError)) throw error;
       }
-    } catch {
-      // Kein Cookie-Banner erschienen
     }
-    await page.addLocatorHandler(cookieButton, dismissCookies);
+    if (cookieBannerVisible) await dismissCookies();
+    await page.addLocatorHandler(cookieButton, async () => {
+      try {
+        await dismissCookies();
+      } catch (error) {
+        // Handlerfehler laufen über Playwright-Ereignisse. Die wartende Aktion
+        // ausdrücklich abbrechen und den Grund nur hier im Speicher behalten.
+        cookieHandlerFailure = { error };
+        actionAbort.abort();
+      }
+    });
     handlerAdded = true;
     currentStep = 'wait_controls';
     const username = page.locator('input[name="username"]');
     const password = page.locator('input[name="password"][type="password"]');
     // Der Cloud-Browser zeigt Vinted je nach Profil auf Deutsch oder Englisch.
     const submit = page.locator('form:has(input[name="username"]) button[type="submit"]');
-    // Paralleles Warten kann den Cookie-Handler mehrfach gleichzeitig auslösen.
+    // Die Bereitschaft vor den unmittelbar anschließenden Freigabeprüfungen feststellen.
     for (const control of [username, password, submit]) {
-      await control.waitFor({ state: 'visible', timeout: 10_000 });
+      await control.waitFor({ state: 'visible', timeout: 10_000, signal });
     }
     currentStep = 'fill_username';
     await authorizeLoginPage();
-    await username.fill(credentials.username, { timeout: 5_000 });
+    await username.fill(credentials.username, { timeout: 5_000, signal });
     currentStep = 'fill_password';
     await authorizeLoginPage();
-    await password.fill(credentials.password, { timeout: 5_000 });
+    await password.fill(credentials.password, { timeout: 5_000, signal });
     currentStep = 'submit_started';
     await authorizeLoginPage();
     submissionStarted = true;
     submissionAttempts = 1;
-    await submit.click({ timeout: 5_000 });
+    emitDiagnostic('unknown', {
+      responseConfirmed: false,
+      challengeDetected: false,
+      abortKind: 'none',
+    });
+    await submit.click({ timeout: 5_000, signal });
     currentStep = 'post_submit';
     if (await hasVisibleVintedChallenge(page)) {
       emitDiagnostic('interaction_required', {
@@ -262,6 +321,14 @@ async function submitVintedLoginOnce(
       });
       return 'interaction_required';
     }
+    if (isVintedPage(page, verificationPath)) {
+      emitDiagnostic('verification_required', {
+        responseConfirmed: true,
+        challengeDetected: false,
+        abortKind: 'none',
+      });
+      return 'verification_required';
+    }
     emitDiagnostic('submitted', {
       responseConfirmed: false,
       challengeDetected: false,
@@ -269,21 +336,26 @@ async function submitVintedLoginOnce(
     });
     return 'submitted';
   } catch (error) {
-    let challengeDetected = error instanceof VintedInteractionRequiredError;
+    const failure = cookieHandlerFailure ? cookieHandlerFailure.error : error;
+    let challengeDetected = failure instanceof VintedInteractionRequiredError;
     try {
       challengeDetected ||= await hasVisibleVintedChallenge(page);
-      if (!challengeDetected && is2FaPage()) {
-        emitDiagnostic('verification_required', {
-          responseConfirmed: true,
-          challengeDetected: false,
-          abortKind: 'none',
-        });
-        return 'verification_required';
-      }
     } catch {
       // Fehler bei der Diagnoseabfrage nicht weiterwerfen
     }
-    const unexpectedPage = error instanceof Error && error.message === 'Unerwartete Anmeldeseite';
+    if (
+      !challengeDetected &&
+      (failure instanceof VintedVerificationRequiredError || isVintedPage(page, verificationPath))
+    ) {
+      emitDiagnostic('verification_required', {
+        responseConfirmed: true,
+        challengeDetected: false,
+        abortKind: 'none',
+      });
+      return 'verification_required';
+    }
+    const unexpectedPage =
+      failure instanceof Error && failure.message === 'Unerwartete Anmeldeseite';
     const outcome: VintedLoginDiagnosticOutcome = challengeDetected
       ? 'interaction_required'
       : submissionStarted
@@ -301,6 +373,7 @@ async function submitVintedLoginOnce(
     if (challengeDetected) return 'interaction_required';
     return submissionStarted ? 'submission_unconfirmed' : 'form_unavailable';
   } finally {
+    actionAbort.abort();
     if (handlerAdded) await page.removeLocatorHandler(cookieButton).catch(() => undefined);
   }
 }

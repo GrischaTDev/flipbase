@@ -15,6 +15,257 @@ import {
 } from '../src/vinted-account-import.ts';
 import { VintedInteractionRequiredError } from '../src/vinted-browser-reader.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
+import type { VintedLoginDiagnosticEvent } from '../src/vinted-browser-login.ts';
+import {
+  parseVintedLoginDiagnostic,
+  parseVintedLoginDiagnosticContext,
+  vintedLoginDiagnosticLimit,
+} from '../src/vinted-login-diagnostics.ts';
+
+const loginContext = { attemptId: '00000000-0000-0000-0000-000000000001', elapsedMs: 125 };
+const loginCredentials = { username: 'test-member', password: 'test-password' };
+const submittedLoginDiagnostic: VintedLoginDiagnosticEvent = {
+  event: 'marketplace_login_diagnostic',
+  attemptId: loginContext.attemptId,
+  elapsedMs: 130,
+  phase: 'submit_started',
+  submissionAttempts: 1,
+  submissionStarted: true,
+  responseConfirmed: false,
+  challengeDetected: false,
+  outcome: 'unknown',
+  abortKind: 'none',
+};
+
+test(
+  'isolated login relays submission before completion and keeps the attempt for challenge and 2FA',
+  { timeout: 5000 },
+  async () => {
+    for (const outcome of ['interaction_required', 'verification_required'] as const) {
+      let release!: () => void;
+      const submissionObserved = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const diagnostics: VintedLoginDiagnosticEvent[] = [];
+      const runtime = new BrowserSessionCommands({
+        version: () => 'fixture',
+        login: async (credentials, authorize, context, onDiagnostic) => {
+          assert.deepEqual(credentials, loginCredentials);
+          assert.deepEqual(context, loginContext);
+          await authorize();
+          onDiagnostic?.(submittedLoginDiagnostic);
+          await submissionObserved;
+          onDiagnostic?.({
+            ...submittedLoginDiagnostic,
+            elapsedMs: 140,
+            phase: 'post_submit',
+            responseConfirmed: true,
+            challengeDetected: outcome === 'interaction_required',
+            outcome,
+            abortKind: outcome === 'interaction_required' ? 'interaction_required' : 'none',
+          });
+          return outcome;
+        },
+      });
+      const browser = isolatedBrowserActions({
+        request: async (input) =>
+          JSON.parse(JSON.stringify(await runtime.request(JSON.parse(JSON.stringify(input))))),
+      });
+      try {
+        assert.equal(
+          await browser.login!(
+            loginCredentials,
+            async () => undefined,
+            loginContext,
+            (event) => {
+              diagnostics.push(event);
+              if (event.phase === 'submit_started') release();
+            },
+          ),
+          outcome,
+        );
+      } finally {
+        release();
+      }
+      assert.deepEqual(
+        diagnostics.map((event) => event.phase),
+        ['submit_started', 'post_submit'],
+      );
+      assert.ok(
+        diagnostics.every(
+          (event) =>
+            event.attemptId === loginContext.attemptId &&
+            event.submissionStarted &&
+            event.submissionAttempts === 1,
+        ),
+      );
+    }
+  },
+);
+
+test('isolated login relays submission before revoked authority or a command error', async () => {
+  for (const failure of ['authority', 'command'] as const) {
+    let authorizations = 0;
+    const diagnostics: VintedLoginDiagnosticEvent[] = [];
+    const browser = isolatedBrowserActions({
+      request: async (input) =>
+        input.action === 'start'
+          ? { id: '00000000-0000-0000-0000-000000000002' }
+          : input.action === 'poll'
+            ? {
+                ...(failure === 'authority'
+                  ? { kind: 'result', value: 'interaction_required' }
+                  : { kind: 'error', code: 'failed' }),
+                loginDiagnostics: [submittedLoginDiagnostic],
+              }
+            : {},
+    });
+    await assert.rejects(
+      browser.login!(
+        loginCredentials,
+        async () => {
+          authorizations++;
+          if (failure === 'authority' && authorizations > 1) throw new Error('revoked');
+        },
+        loginContext,
+        (event) => {
+          diagnostics.push(event);
+        },
+      ),
+    );
+    assert.deepEqual(diagnostics, [submittedLoginDiagnostic]);
+  }
+});
+
+test('login diagnostics reject private, malformed and mismatched fields without changing the result', async () => {
+  const invalid = [
+    { event: 'password' },
+    { attemptId: 'private-member-name' },
+    { elapsedMs: -1 },
+    { elapsedMs: Number.NaN },
+    { elapsedMs: Number.MAX_SAFE_INTEGER + 1 },
+    { phase: 'private-password' },
+    { submissionAttempts: 2 },
+    { submissionStarted: false },
+    { responseConfirmed: 'true' },
+    { challengeDetected: 'false' },
+    { outcome: 'private-password' },
+    { abortKind: 'private-password' },
+    { password: 'private-password' },
+  ].map((fields) => ({ ...submittedLoginDiagnostic, ...fields }));
+  for (const event of invalid) assert.equal(parseVintedLoginDiagnostic(event), undefined);
+  for (const context of [
+    null,
+    [],
+    { ...loginContext, elapsedMs: -1 },
+    { ...loginContext, attemptId: 'member' },
+    { ...loginContext, password: 'private' },
+  ])
+    assert.equal(parseVintedLoginDiagnosticContext(context), undefined);
+  const diagnostics: VintedLoginDiagnosticEvent[] = [];
+  const browser = isolatedBrowserActions({
+    request: async (input) =>
+      input.action === 'start'
+        ? { id: '00000000-0000-0000-0000-000000000002' }
+        : input.action === 'poll'
+          ? {
+              kind: 'result',
+              value: 'verification_required',
+              loginDiagnostics: [
+                ...invalid,
+                { ...submittedLoginDiagnostic, attemptId: '00000000-0000-0000-0000-000000000003' },
+                submittedLoginDiagnostic,
+              ],
+            }
+          : {},
+  });
+  assert.equal(
+    await browser.login!(
+      loginCredentials,
+      async () => undefined,
+      loginContext,
+      (event) => {
+        diagnostics.push(event);
+      },
+    ),
+    'verification_required',
+  );
+  assert.deepEqual(diagnostics, [submittedLoginDiagnostic]);
+});
+
+test('login diagnostic buffers stay bounded and throwing sinks preserve the result', async () => {
+  const runtime = new BrowserSessionCommands({
+    version: () => 'fixture',
+    login: async (_credentials, _authorize, _context, onDiagnostic) => {
+      for (let elapsedMs = 0; elapsedMs < vintedLoginDiagnosticLimit + 1; elapsedMs++)
+        onDiagnostic?.({ ...submittedLoginDiagnostic, elapsedMs });
+      return 'submitted';
+    },
+  });
+  const browser = isolatedBrowserActions(runtime);
+  const diagnostics: VintedLoginDiagnosticEvent[] = [];
+  assert.equal(
+    await browser.login!(
+      loginCredentials,
+      async () => undefined,
+      loginContext,
+      (event) => {
+        diagnostics.push(event);
+      },
+    ),
+    'submitted',
+  );
+  assert.equal(diagnostics.length, vintedLoginDiagnosticLimit);
+  assert.equal(diagnostics[0]?.elapsedMs, 1);
+  assert.equal(
+    await browser.login!(
+      loginCredentials,
+      async () => undefined,
+      loginContext,
+      () => {
+        throw new Error('log sink failed');
+      },
+    ),
+    'submitted',
+  );
+  assert.equal(
+    await executeBrowserAction(
+      {
+        version: () => 'fixture',
+        login: async (_credentials, _authorize, _context, onDiagnostic) => {
+          onDiagnostic?.(submittedLoginDiagnostic);
+          return 'submitted';
+        },
+      },
+      { name: 'login', arguments: [loginCredentials, loginContext] },
+      async () => undefined,
+      async () => undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => {
+        throw new Error('runtime log sink failed');
+      },
+    ),
+    'submitted',
+  );
+});
+
+test('isolated login preserves the original one-argument command', async () => {
+  const runtime = new BrowserSessionCommands({
+    version: () => 'fixture',
+    login: async (credentials, _authorize, context, onDiagnostic) => {
+      assert.deepEqual(credentials, loginCredentials);
+      assert.equal(context, undefined);
+      assert.equal(onDiagnostic, undefined);
+      return 'form_unavailable';
+    },
+  });
+  assert.equal(
+    await isolatedBrowserActions(runtime).login!(loginCredentials, async () => undefined),
+    'form_unavailable',
+  );
+});
 
 test('isolated seller offers reach the browser only without unrelated buyer offer evidence', async () => {
   const command = {

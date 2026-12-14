@@ -124,3 +124,43 @@ test('does not discard tokens when authority was revoked', async () => {
     await browser.close();
   }
 });
+
+for (const state of ['challenge', 'verification'] as const) {
+  test(`preserves the pending ${state} when it appears during session recovery authorization`, async () => {
+    const browser = await chromium.launch();
+    try {
+      const context = await browser.newContext();
+      const f = await fixture(context);
+      const page = f.page;
+      const initialCookies = await context.cookies();
+      let refreshAuthorizations = 0;
+      const result = await submitVintedLogin(page, credentials, async () => {
+        if (new URL(page.url()).pathname !== '/session-refresh') return;
+        // Die ersten beiden Prüfungen gehören zum Öffnen der Loginseite. Der
+        // nächste Aufruf ist die Freigabe zur Cookiebereinigung und kann dauern.
+        if (++refreshAuthorizations !== 3) return;
+        await page.evaluate((nextState) => {
+          if (nextState === 'challenge') {
+            document.body.innerHTML = '<h1>Are you human?</h1>';
+          } else {
+            history.replaceState(null, '', '/member/login/2fa');
+            document.body.innerHTML = '<input name="code" autocomplete="one-time-code">';
+          }
+        }, state);
+      });
+      assert.equal(
+        result,
+        state === 'challenge' ? 'interaction_required' : 'verification_required',
+      );
+      assert.equal(f.loginRequests(), 1);
+      assert.equal(f.submissions(), 0);
+      assert.deepEqual(await context.cookies(), initialCookies);
+      assert.equal(
+        new URL(page.url()).pathname,
+        state === 'challenge' ? '/session-refresh' : '/member/login/2fa',
+      );
+    } finally {
+      await browser.close();
+    }
+  });
+}
