@@ -7,14 +7,14 @@ import {
   CdkDropList,
 } from '@angular/cdk/drag-drop';
 import {
-  LucideDynamicIcon,
   LucideX as X,
   LucideArrowUp as ArrowUp,
   LucideArrowDown as ArrowDown,
 } from '@lucide/angular';
+import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { OptimizerImage } from '../../models/optimizer-image';
 
-import { ButtonComponent } from '../../../../shared/components/button/button.component';
 /**
  * Die Bilderliste als Raster. Das erste Bild ist das Hauptbild - bei eBay das
  * Bild im Suchergebnis, bei Vinted das im Raster. Umsortiert wird per Ziehen;
@@ -37,8 +37,8 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 @Component({
   selector: 'app-image-list',
   imports: [
+    BadgeComponent,
     ButtonComponent,
-    LucideDynamicIcon,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,

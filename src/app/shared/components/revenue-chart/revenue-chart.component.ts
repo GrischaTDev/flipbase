@@ -18,11 +18,11 @@ import { LoggerService } from '../../../core/services/logger.service';
 import { PageLayoutService } from '../../../core/services/page-layout.service';
 import { ThemeService } from '../../../core/services/theme.service';
 import { ButtonComponent } from '../button/button.component';
+import { readChartPalette } from './chart-palette';
 import {
   REVENUE_CHART_SERIES,
   createRevenueChartConfiguration,
   formatChartAmount,
-  revenueChartPalette,
 } from './revenue-chart.config';
 import {
   RevenueChartRenderer,
@@ -78,6 +78,7 @@ export class RevenueChartComponent {
   private readonly requestedKeyboardPointIndex = signal(0);
   private readonly hiddenSeries = signal<readonly string[]>([]);
   private readonly themeService = inject(ThemeService);
+  private readonly palette = computed(() => readChartPalette(this.themeService.currentTheme()));
   private readonly logger = inject(LoggerService);
   private readonly load = inject(REVENUE_CHART_LOADER);
   private readonly destroyRef = inject(DestroyRef);
@@ -90,7 +91,7 @@ export class RevenueChartComponent {
     const height = this.widescreen() ? Math.max(240, this.containerHeight() ?? 340) : 280;
     const configuration = createRevenueChartConfiguration(
       this.points(),
-      this.themeService.currentTheme(),
+      this.palette(),
       this.prefersReducedMotion(),
       height,
     );
@@ -103,10 +104,10 @@ export class RevenueChartComponent {
     };
   });
   readonly legendSeries = computed(() => {
-    const palette = revenueChartPalette(this.themeService.currentTheme());
+    const palette = this.palette();
     return REVENUE_CHART_SERIES.map((series) => ({
       ...series,
-      color: palette[series.key],
+      color: palette[series.tone],
       visible: !this.hiddenSeries().includes(series.label),
     }));
   });
@@ -234,7 +235,7 @@ export class RevenueChartComponent {
       lines: REVENUE_CHART_SERIES.map((series) => ({
         label: series.label,
         value: formatChartAmount(point[series.key]),
-        color: revenueChartPalette(this.themeService.currentTheme())[series.key],
+        color: this.palette()[series.tone],
       })),
       left: Math.max(8, Math.min(left, chartWidth - width - 8)),
       top: Math.max(8, Math.min(top, chartHeight - 150, viewportHeight - 190)),

@@ -30,13 +30,8 @@
     </dl>
 
     <div>
-      <label
-        for="beta-granted-days"
-        class="mb-1.5 block text-body font-medium text-fb-text-primary"
-      >
-        Beta-Laufzeit
-      </label>
       <app-number-input
+        label="Beta-Laufzeit"
         id="beta-granted-days"
         formControlName="grantedDays"
         [min]="1"

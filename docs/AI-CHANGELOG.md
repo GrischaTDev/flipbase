@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Gemeinsame Bedienelemente in den Fachseiten
+
+24 der 53 markierten Einzelbuttons verwenden jetzt gemeinsame Bausteine, unter anderem beim Druck, in der Bildbearbeitung und am Packtisch. Die übrigen 29 haben eigene Aufgaben wie Bildauswahl, Navigation oder Aufklappen. Beschriftungen sind mit den zugehörigen Feldern verbunden. Bei Retouren gehört der Grund jetzt zur richtigen Auswahl. 16 Bestätigungen verwenden den Flipbase-Dialog.
+
+Die Fachbereiche stellen der Marken- und Kategorieauswahl die Datenzugriffe bereit. Diagramme und Artikelplatzhalter verwenden die Farben des aktiven Designs. In der Bildliste bleibt der Status auch bei abgedunkelter Vorschau lesbar.
+
 ## 2026-12-14 - Juna - Einzelkonto und Schutz bestehender Zugriffe
 
 Die Verwaltung zusätzlicher Konten und die alten Tarifgrenzen dafür entfallen. Entfällt die Mitgliedschaft zwischen Zugangsprüfung und Rollenabfrage, bleibt das Konto geschlossen. Das gilt auch bei fehlender oder unbekannter Rolle. Kontonummern, Teamrechte, Archive und Belegschutz bleiben erhalten. Die Umstellung stoppt bei mehreren aktiven Konten desselben Inhabers. Die Browsertests verwenden je Fall ein eigenes lokales Konto.

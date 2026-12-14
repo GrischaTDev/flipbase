@@ -47,6 +47,19 @@
   --fb-platform-other: #bdc5d0;
   --fb-dashboard-warning-text: #303030;
 
+  /* SVG-Diagramme verwenden zusätzlich Markenfarbe, Text und Trennlinien des Themes. */
+  --fb-chart-advertising: var(--fb-c-blue-600);
+  --fb-chart-expenses: #9ca3af;
+  --fb-chart-profit: #006b73;
+  --fb-chart-stripe: #ffffff;
+
+  /* Ruhige Hintergrundfarben für Artikel ohne Foto. */
+  --fb-product-placeholder-ice: #d9e3eb;
+  --fb-product-placeholder-silver: #d2d9dc;
+  --fb-product-placeholder-sage: #b7c2b0;
+  --fb-product-placeholder-blue: #b3c3d6;
+  --fb-product-placeholder-lilac: #d6cfe2;
+
   /* Brand */
   --fb-color-brand: #fcc601;
   --fb-color-brand-text: #303030;
@@ -67,7 +80,7 @@
 
   /* Status-Badges nutzen ruhige Flaechen mit klarer Schriftfarbe. */
   --fb-badge-brand: #fff0a8;
-  --fb-badge-on-brand: #614900;
+  --fb-badge-on-brand: var(--fb-color-brand-text);
   --fb-badge-success: #d8f2e8;
   --fb-badge-on-success: #08674d;
   --fb-badge-warning: #fff1a8;
@@ -175,6 +188,17 @@ html.dark {
 
   --fb-dashboard-warning-text: #fcc601;
 
+  /* Mindestens 3:1 gegenüber der dunklen Karte und der benachbarten gelben Säule. */
+  --fb-chart-advertising: #256aeb;
+  --fb-chart-expenses: #a8b0bb;
+  --fb-chart-profit: #288b78;
+
+  --fb-product-placeholder-ice: #31424f;
+  --fb-product-placeholder-silver: #393e44;
+  --fb-product-placeholder-sage: #35463d;
+  --fb-product-placeholder-blue: #304360;
+  --fb-product-placeholder-lilac: #443e56;
+
   --fb-color-brand: #fcc601;
   --fb-color-brand-text: #fcc601;
   --fb-color-brand-surface: rgb(252 198 1 / 13%);
@@ -190,7 +214,7 @@ html.dark {
   --fb-color-finance-positive-text: #4ade80;
   --fb-color-finance-negative-text: #f87171;
 
-  --fb-badge-brand: #51440e;
+  --fb-badge-brand: var(--fb-badge-warning);
   --fb-badge-on-brand: #ffe56a;
   --fb-badge-success: #204837;
   --fb-badge-on-success: #86dfbb;

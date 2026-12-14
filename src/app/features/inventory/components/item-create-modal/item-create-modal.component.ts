@@ -38,6 +38,8 @@ import {
   CroppedImageResult,
 } from '../../../../shared/components/image-cropper-modal/image-cropper-modal.component';
 import { CategoryPickerComponent } from '../../../../shared/components/category-picker/category-picker.component';
+import { BrandService } from '../../../../core/services/brand.service';
+import { ProductCategoryService } from '../../../../core/services/product-category.service';
 import { BrandPickerComponent } from '../../../../shared/components/brand-picker/brand-picker.component';
 import { InventoryItem, ItemCondition, ItemStatus } from '../../../../core/models/flipbase.models';
 
@@ -119,6 +121,8 @@ export class ItemCreateModalComponent {
   readonly barcodeMessage = signal<string | null>(null);
   readonly barcodeLoading = signal(false);
   private barcodeRequestId = 0;
+  protected readonly brandSource = inject(BrandService);
+  protected readonly categorySource = inject(ProductCategoryService);
   readonly catalogService = inject(CatalogService);
   private readonly workspaceService = inject(WorkspaceService);
   private readonly destroyRef = inject(DestroyRef);

@@ -1,3 +1,5 @@
+import { BadgeComponent } from '../../shared/components/badge/badge.component';
+import { LoadingIndicatorComponent } from '../../shared/components/loading-indicator/loading-indicator.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -57,6 +59,8 @@ import { SegmentedChoiceComponent } from '../../shared/components/segmented-choi
   selector: 'app-research',
   imports: [
     SegmentedChoiceComponent,
+    BadgeComponent,
+    LoadingIndicatorComponent,
     ButtonComponent,
     ModalShellComponent,
     NumberInputComponent,

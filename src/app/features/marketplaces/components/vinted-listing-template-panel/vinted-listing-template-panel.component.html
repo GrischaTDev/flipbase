@@ -10,12 +10,8 @@
       <p role="status" class="text-xs text-fb-text-secondary">Vorlagen werden geladen …</p>
     } @else if (templates().length) {
       <div class="space-y-1.5">
-        <label
-          for="vinted-draft-template"
-          class="block text-body font-semibold text-fb-text-primary"
-          >Vorlage auswählen</label
-        >
         <app-custom-select
+          label="Vorlage auswählen"
           triggerId="vinted-draft-template"
           ariaLabel="Inseratvorlage auswählen"
           [options]="options()"

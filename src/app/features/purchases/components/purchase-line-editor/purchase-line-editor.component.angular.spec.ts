@@ -112,6 +112,7 @@ beforeAll(async () => {
     [
       NumberInputComponent,
       [
+        'label',
         'value',
         'placeholder',
         'step',
@@ -151,6 +152,7 @@ beforeAll(async () => {
   };
   metadata.inputs = {
     ...metadata.inputs,
+    label: ['label', 1, null],
     options: ['options', 1, null],
     value: ['value', 1, null],
     placeholder: ['placeholder', 1, null],
@@ -164,6 +166,7 @@ beforeAll(async () => {
   };
   metadata.declaredInputs = {
     ...metadata.declaredInputs,
+    label: 'label',
     options: 'options',
     value: 'value',
     placeholder: 'placeholder',

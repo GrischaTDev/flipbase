@@ -1,5 +1,6 @@
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -52,6 +53,7 @@ export class NumberingSettingsComponent {
   ];
   private readonly workspace = inject(WorkspaceService);
   private readonly numbering = inject(NumberingService);
+  private readonly dialog = inject(ConfirmDialogService);
   private readonly destroyRef = inject(DestroyRef);
   private requestVersion = 0;
   private loadedWorkspaceId: string | null = null;
@@ -138,9 +140,30 @@ export class NumberingSettingsComponent {
     }
   }
 
-  selectEntity(entity: NumberedEntity): void {
+  async selectEntity(entity: NumberedEntity): Promise<void> {
     if (this.isSaving() || entity === this.entity()) return;
-    if (this.dirty() && !globalThis.confirm('Ungespeicherte Änderungen verwerfen?')) return;
+    if (this.dirty()) {
+      const current = this.form.value;
+      const question = {
+        titel: 'Ungespeicherte Änderungen verwerfen?',
+        text: '',
+        keepEditingPrimary: true,
+        gefahr: true,
+      };
+      const unregister = this.destroyRef.onDestroy(() => {
+        if (this.dialog.anfrage() === question) this.dialog.antworte(false);
+      });
+      const accepted = await this.dialog.frage(question);
+      unregister();
+      if (
+        !accepted ||
+        this.destroyRef.destroyed ||
+        this.isSaving() ||
+        this.form.value !== current ||
+        this.workspace.currentWorkspace()?.id !== this.loadedWorkspaceId
+      )
+        return;
+    }
     this.entity.set(entity);
     this.resetForm(this.savedTimezone);
     this.error.set('');

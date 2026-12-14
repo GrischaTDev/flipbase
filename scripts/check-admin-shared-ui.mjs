@@ -41,16 +41,13 @@ const approvedButtonExceptions = new Set([
   'backdrop', // Klickfläche hinter einer Schublade, schließt sie
   'card-action', // ganze Karte oder Kachel ist die Aktion
   'disclosure', // Kopfzeile, die einen Bereich auf- und zuklappt
-  'dropzone', // Ablagefläche für Dateien
   'filter-chip', // Mehrfachauswahl- oder Statuschip
   'info-trigger', // öffnet erklärende Details in der Preiskarte
   'inline-link', // Aktion im Fließtext
-  'list-row', // ganze Listenzeile mit eigenem Inhalt
   'media-control', // Steuerung auf Bild- oder Browserflächen
   'media-thumbnail', // anklickbares Vorschaubild
   'menu-item', // Eintrag in Kopfzeilenmenüs
   'navigation', // Navigationseintrag in Leiste, Kopfzeile oder unterer Leiste
-  'paper-view', // Werkzeugleiste über einer Druckseite
 ]);
 
 const approvedTableExceptions = new Map([

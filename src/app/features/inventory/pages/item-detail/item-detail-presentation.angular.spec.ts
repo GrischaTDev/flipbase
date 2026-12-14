@@ -225,9 +225,9 @@ describe('ItemDetailComponent – Inventardarstellung', () => {
         amount: 12,
       });
     }
-    expect(host.querySelector('[data-item-status-badge]')?.classList.contains('min-h-7')).toBe(
-      true,
-    );
+    const status = host.querySelector('app-badge[data-item-status-badge] > span');
+    expect(status?.classList).toContain('h-8');
+    expect(status?.classList).toContain('bg-fb-badge-info');
     expect(host.querySelector('app-custom-select')).toBeNull();
     const saleLinks = host.querySelectorAll<HTMLAnchorElement>('[data-item-sale-link] a');
     expect(saleLinks).toHaveLength(3);

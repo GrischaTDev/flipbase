@@ -1,3 +1,4 @@
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -42,6 +43,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
+  it('schließt eine offene Leserfreigabe bei Rollenentzug ohne Schreibzugriff', async () => {
+    const { component, service, operator } = setup();
+    await settle();
+    const dialog = TestBed.inject(ConfirmDialogService);
+    const opening = component.setReader(true);
+    expect(dialog.anfrage()).not.toBeNull();
+    operator.set(false);
+    await settle();
+    expect(dialog.anfrage()).toBeNull();
+    await opening;
+    expect(service.setReader).not.toHaveBeenCalled();
+  });
   it('zeigt den gespeicherten geschlossenen Stand und öffnet beim Laden niemals automatisch', async () => {
     const { component, service } = setup();
     await settle();
@@ -51,15 +64,20 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
   it('öffnet erst nach bestätigter Antwort und prüft die ausdrückliche Bestätigung', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
-    await component.setReader(true);
+    const dialog = TestBed.inject(ConfirmDialogService);
+    const cancelled = component.setReader(true);
+    expect(dialog.anfrage()?.bestaetigenText).toBe('Für Leser öffnen');
+    dialog.antworte(false);
+    await cancelled;
     expect(service.setReader).not.toHaveBeenCalled();
-    vi.mocked(globalThis.confirm).mockReturnValue(true);
     let complete: (value: boolean) => void = () => {
       throw new Error('Missing resolver');
     };
     service.setReader.mockReturnValueOnce(new Promise<boolean>((resolve) => (complete = resolve)));
     const opening = component.setReader(true);
+    dialog.antworte(true);
+    await settle();
+    expect(service.setReader).toHaveBeenCalledTimes(1);
     expect(component.view().readerEnabled).toBe(false);
     complete(true);
     await opening;
@@ -69,7 +87,7 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
   it('bewahrt den alten Schalterstand und wiederholt nur den unveränderten Auftrag', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
     service.setReader.mockRejectedValueOnce(new LabelRpcError('network'));
     await component.setReader(true);
     const command = service.setReader.mock.calls[0][0];
@@ -86,7 +104,7 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
   it('erläutert eine fehlende Veröffentlichung ohne Öffnung vorzutäuschen', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
     service.setReader.mockRejectedValueOnce(new LabelRpcError('validation'));
     await component.setReader(true);
     expect(component.view().readerEnabled).toBe(false);
@@ -96,12 +114,14 @@ describe('Labelredaktion: ausdrückliche Leserfreigabe', () => {
   it('verwirft eine späte Freigabeantwort nach Rollenentzug', async () => {
     const { component, service, operator } = setup();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
     let complete: (value: boolean) => void = () => {
       throw new Error('Missing resolver');
     };
     service.setReader.mockReturnValueOnce(new Promise<boolean>((resolve) => (complete = resolve)));
     const opening = component.setReader(true);
+    await settle();
+    expect(service.setReader).toHaveBeenCalledTimes(1);
     operator.set(false);
     expect(component.view().readerEnabled).toBeNull();
     await settle();

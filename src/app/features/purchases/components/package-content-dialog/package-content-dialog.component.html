@@ -28,19 +28,13 @@
                 : null
             "
           />
-          <div>
-            <label
-              [for]="'package-content-condition-' + index"
-              class="mb-1.5 block text-body font-semibold"
-              >Zustand</label
-            >
-            <app-custom-select
-              [triggerId]="'package-content-condition-' + index"
-              [ariaLabel]="'Zustand für Artikel ' + (index + 1)"
-              [options]="conditionOptions"
-              formControlName="condition"
-            />
-          </div>
+          <app-custom-select
+            label="Zustand"
+            [triggerId]="'package-content-condition-' + index"
+            [ariaLabel]="'Zustand für Artikel ' + (index + 1)"
+            [options]="conditionOptions"
+            formControlName="condition"
+          />
           <app-text-field
             label="Beschreibung"
             formControlName="description"

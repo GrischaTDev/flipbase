@@ -138,7 +138,14 @@ describe('PurchaseCostEditorComponent', () => {
     expect(host.querySelector('[formarrayname="costRows"]')?.classList.contains('divide-y')).toBe(
       false,
     );
-    expect(host.querySelector('[aria-label="Zusatzausgabe 1"]')).not.toBeNull();
+    for (const name of ['Zusatzausgabe', 'Betrag']) {
+      const field = host.querySelector(`[aria-label="${name} 1"]`);
+      expect(field).not.toBeNull();
+      const labels = host.querySelectorAll<HTMLLabelElement>(`label[for="${field!.id}"]`);
+      expect(labels).toHaveLength(1);
+      expect(labels[0].textContent?.trim()).toBe(name);
+      expect(labels[0].control).toBe(field);
+    }
     expect(findButton(host, 'Zusatzausgabe hinzufügen').disabled).toBe(true);
   });
 

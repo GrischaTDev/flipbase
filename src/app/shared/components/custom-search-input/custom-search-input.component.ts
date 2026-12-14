@@ -25,6 +25,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
   ],
   host: {
     class: 'block w-full',
+    '[attr.id]': 'null',
   },
 })
 export class CustomSearchInputComponent implements ControlValueAccessor {

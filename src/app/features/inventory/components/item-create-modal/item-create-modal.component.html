@@ -162,147 +162,104 @@
           />
         </div>
       } @else {
-        <button
-          data-shared-ui-exception="dropzone"
-          type="button"
-          (click)="isCropperOpen.set(true)"
-          class="p-3 border border-dashed border-fb-border hover:border-fb-success-strong/40 rounded-lg text-center bg-fb-surface/50 hover:bg-fb-success-strong/5 transition cursor-pointer w-full"
+        <app-button
+          variant="upload"
+          [fullWidth]="true"
+          [wrapLabel]="true"
+          density="compact"
+          [icon]="cameraIcon"
+          (clicked)="isCropperOpen.set(true)"
+          >Foto hinzufügen und quadratisch zuschneiden</app-button
         >
-          <p
-            class="text-caption text-fb-text-secondary font-medium flex items-center justify-center gap-1.5"
-          >
-            <svg [lucideIcon]="cameraIcon" class="w-3.5 h-3.5 text-fb-success"></svg>
-            <span>Foto hinzufügen und quadratisch zuschneiden</span>
-          </p>
-        </button>
       }
     </div>
 
-    <div>
-      <span class="block text-body font-medium text-fb-text-primary mb-1" aria-hidden="true"
-        >Kategorie</span
-      >
-      <app-category-picker
-        id="itemCategory"
-        label="Kategorie"
-        [labelHidden]="true"
-        formControlName="category_id"
-        [suggestion]="categorySuggestion()"
+    <app-category-picker
+      [source]="categorySource"
+      id="itemCategory"
+      label="Kategorie"
+      formControlName="category_id"
+      [suggestion]="categorySuggestion()"
+    />
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <app-brand-picker
+        [source]="brandSource"
+        id="itemBrand"
+        label="Marke"
+        formControlName="brand_id"
+        [suggestion]="brandSuggestion()"
+      />
+
+      <app-text-field
+        id="itemModel"
+        formControlName="model"
+        placeholder="z.B. GSR 18V-55"
+        label="Modell"
+      />
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <app-custom-select
+        label="Zustand"
+        ariaLabel="Zustand"
+        triggerId="itemCondition"
+        formControlName="condition"
+        [options]="conditionOptions"
+      ></app-custom-select>
+
+      <app-custom-select
+        label="Status"
+        ariaLabel="Status"
+        triggerId="itemStatus"
+        formControlName="status"
+        [options]="statusOptions"
+      ></app-custom-select>
+
+      <app-text-field
+        id="itemEan"
+        formControlName="ean"
+        [monospaced]="true"
+        placeholder="z.B. 4005317316719"
+        label="EAN / Barcode"
+        [error]="
+          form.controls.ean.invalid && form.controls.ean.touched ? 'Ungültige EAN/GTIN.' : null
+        "
       />
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-      <div>
-        <span class="block text-body font-medium text-fb-text-primary mb-1" aria-hidden="true"
-          >Marke</span
-        >
-        <app-brand-picker
-          id="itemBrand"
-          label="Marke"
-          [labelHidden]="true"
-          formControlName="brand_id"
-          [suggestion]="brandSuggestion()"
-        />
-      </div>
+      <app-number-input
+        label="Direkte Anschaffungskosten (€)"
+        id="itemCost"
+        formControlName="allocated_purchase_cost"
+        [asCurrency]="true"
+        [showStepper]="false"
+        [min]="0"
+        [step]="0.01"
+        [placeholder]="istBearbeitung() ? 'Offen' : '0.00'"
+        ariaLabel="Direkte Anschaffungskosten"
+      />
 
-      <div>
-        <label for="itemModel" class="block text-body font-medium text-fb-text-primary mb-1">
-          Modell
-        </label>
-        <app-text-field
-          id="itemModel"
-          formControlName="model"
-          placeholder="z.B. GSR 18V-55"
-          [labelHidden]="true"
-          label="Modell"
-        />
-      </div>
-    </div>
-
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-      <div>
-        <span class="block text-body font-medium text-fb-text-primary mb-1"> Zustand </span>
-        <app-custom-select
-          ariaLabel="Zustand"
-          triggerId="itemCondition"
-          formControlName="condition"
-          [options]="conditionOptions"
-        ></app-custom-select>
-      </div>
-
-      <div>
-        <span class="block text-body font-medium text-fb-text-primary mb-1"> Status </span>
-        <app-custom-select
-          ariaLabel="Status"
-          triggerId="itemStatus"
-          formControlName="status"
-          [options]="statusOptions"
-        ></app-custom-select>
-      </div>
-
-      <div>
-        <label for="itemEan" class="block text-body font-medium text-fb-text-primary mb-1">
-          EAN / Barcode
-        </label>
-        <app-text-field
-          id="itemEan"
-          formControlName="ean"
-          [monospaced]="true"
-          placeholder="z.B. 4005317316719"
-          [labelHidden]="true"
-          label="EAN / Barcode"
-          [error]="
-            form.controls.ean.invalid && form.controls.ean.touched ? 'Ungültige EAN/GTIN.' : null
-          "
-        />
-      </div>
-    </div>
-
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-      <div>
-        <label for="itemCost" class="block text-body font-medium text-fb-text-primary mb-1">
-          Direkte Anschaffungskosten (€)
-        </label>
-        <app-number-input
-          id="itemCost"
-          formControlName="allocated_purchase_cost"
-          [asCurrency]="true"
-          [showStepper]="false"
-          [min]="0"
-          [step]="0.01"
-          [placeholder]="istBearbeitung() ? 'Offen' : '0.00'"
-          ariaLabel="Direkte Anschaffungskosten"
-        />
-      </div>
-
-      <div>
-        <label
-          for="itemExpectedValue"
-          class="block text-body font-medium text-fb-text-primary mb-1"
-        >
-          Erwarteter Marktwert (€)
-        </label>
-        <app-number-input
-          id="itemExpectedValue"
-          formControlName="expected_value"
-          [asCurrency]="true"
-          [showStepper]="false"
-          [min]="0"
-          [step]="0.01"
-          placeholder="0.00"
-          ariaLabel="Erwarteter Marktwert"
-        />
-      </div>
+      <app-number-input
+        label="Erwarteter Marktwert (€)"
+        id="itemExpectedValue"
+        formControlName="expected_value"
+        [asCurrency]="true"
+        [showStepper]="false"
+        [min]="0"
+        [step]="0.01"
+        placeholder="0.00"
+        ariaLabel="Erwarteter Marktwert"
+      />
     </div>
 
     <!-- Anzahl nur beim Anlegen: Beim Bearbeiten geht es um diesen einen
          Artikel, nicht um weitere Stuecke. -->
     @if (!istBearbeitung()) {
       <div>
-        <label for="itemAnzahl" class="block text-body font-medium text-fb-text-primary mb-1">
-          Anzahl gleicher Stücke
-        </label>
         <app-number-input
+          label="Anzahl gleicher Stücke"
           id="itemAnzahl"
           formControlName="anzahl"
           [min]="1"
@@ -319,10 +276,8 @@
     }
 
     <div>
-      <label for="itemPurchaseSelect" class="block text-body font-medium text-fb-text-primary mb-1">
-        Zugehöriger Einkauf
-      </label>
       <app-custom-select
+        label="Zugehöriger Einkauf"
         ariaLabel="Zugehöriger Einkauf"
         triggerId="itemPurchaseSelect"
         [options]="einkaufsOptionen()"

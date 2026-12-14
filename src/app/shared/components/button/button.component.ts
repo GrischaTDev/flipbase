@@ -14,6 +14,8 @@ export type ButtonVariant =
   | 'brand-hover'
   | 'favorite'
   | 'image-overlay'
+  | 'image-tool'
+  | 'upload'
   | 'destructive'
   | 'ghost'
   | 'list-row'
@@ -76,14 +78,19 @@ export class ButtonComponent {
 
   protected readonly buttonClasses = computed(() => {
     const focusColor =
-      this.variant() === 'table-action'
-        ? 'focus-visible:outline-fb-text-primary'
-        : 'focus-visible:outline-[color:var(--fb-control-focus)]';
+      this.variant() === 'image-tool'
+        ? 'focus-visible:outline-media-light'
+        : this.variant() === 'table-action'
+          ? 'focus-visible:outline-fb-text-primary'
+          : 'focus-visible:outline-[color:var(--fb-control-focus)]';
+    const compactImageAction =
+      this.variant() === 'thumbnail-remove' ||
+      (this.variant() === 'image-tool' && this.density() === 'compact');
     const base =
       'fb-button inline-flex items-center font-medium ' +
       (this.wrapLabel() ? 'leading-normal ' : 'leading-4 ') +
       'select-none cursor-pointer ' +
-      (this.variant() === 'thumbnail-remove'
+      (compactImageAction
         ? 'pointer-coarse:min-h-7 pointer-coarse:min-w-7 '
         : this.size() === 'inset'
           ? ''
@@ -115,6 +122,15 @@ export class ButtonComponent {
       favorite: this.ariaPressed()
         ? 'bg-fb-critical-surface text-fb-critical border border-fb-critical-border shadow-sm hover:bg-fb-critical-border'
         : 'bg-fb-surface text-fb-critical border border-fb-border shadow-sm hover:bg-fb-critical-surface hover:border-fb-critical-border',
+      // Dunkle Bildwerkzeuge liegen auf der vorhandenen Leiste, auch im hellen Theme.
+      'image-tool':
+        'relative text-media-light/80 ' +
+        (this.ariaExpanded() ? 'bg-media-light/15 ' : '') +
+        (this.tone() === 'critical'
+          ? 'hover:bg-fb-critical-surface hover:text-fb-critical'
+          : 'hover:bg-media-light/10 hover:text-media-light'),
+      upload:
+        'border border-dashed border-fb-border bg-fb-subtle text-fb-text-secondary hover:border-fb-primary hover:bg-fb-surface-hover',
       'image-overlay':
         'max-sm:min-h-11 max-sm:min-w-11 ' +
         ((this.density() === 'compact'
@@ -193,16 +209,26 @@ export class ButtonComponent {
             inset: 'px-2',
           }[this.size()];
     const sizeClasses =
-      this.wrapLabel() && !this.iconOnly()
-        ? sizeStyles[this.size()].replace(/\bh-/, 'min-h-')
-        : sizeStyles[this.size()];
+      this.variant() === 'upload'
+        ? 'min-h-11 rounded-lg text-body gap-1.5'
+        : this.variant() === 'image-tool' && !this.iconOnly()
+          ? 'h-8 rounded-lg gap-1.5 text-caption font-semibold'
+          : this.wrapLabel() && !this.iconOnly()
+            ? sizeStyles[this.size()].replace(/\bh-/, 'min-h-')
+            : sizeStyles[this.size()];
 
     return [
       base,
       focusColor,
       alignment,
       width,
-      this.wrapLabel() ? 'max-w-full min-w-0 py-2' : '',
+      this.variant() === 'upload'
+        ? this.density() === 'compact'
+          ? 'py-3'
+          : 'py-5'
+        : this.wrapLabel()
+          ? 'max-w-full min-w-0 py-2'
+          : '',
       variantStyles[this.variant()],
       (this.variant() === 'primary' ||
         this.variant() === 'premium' ||
@@ -234,6 +260,7 @@ export class ButtonComponent {
   });
 
   protected readonly iconClasses = computed(() => {
+    if (this.variant() === 'image-tool') return 'h-3.5 w-3.5 shrink-0';
     const tint = this.variant() === 'ai-feature' ? ' text-[color:var(--fb-ai-button-icon)]' : '';
     const filled =
       (this.variant() === 'favorite' || this.variant() === 'image-overlay') && this.ariaPressed()

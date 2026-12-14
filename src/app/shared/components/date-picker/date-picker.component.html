@@ -1,35 +1,37 @@
-<div class="relative flex items-center">
-  <input
-    type="text"
-    [id]="resolvedInputId()"
-    [value]="displayValue()"
-    [placeholder]="effectivePlaceholder()"
-    [disabled]="effectiveDisabled()"
-    [required]="required()"
-    [attr.aria-label]="effectiveAriaLabel() || null"
-    (input)="onInput($event)"
-    (blur)="onBlur($event)"
-    class="linear-input min-h-8 w-full rounded-md px-2.5 py-1 pr-9 text-body font-mono transition-colors"
-    autocomplete="off"
-    inputmode="numeric"
-  />
+<app-form-field [controlId]="resolvedInputId()" [label]="label()" [required]="required()">
+  <div class="relative flex items-center">
+    <input
+      type="text"
+      [id]="resolvedInputId()"
+      [value]="displayValue()"
+      [placeholder]="effectivePlaceholder()"
+      [disabled]="effectiveDisabled()"
+      [required]="required()"
+      [attr.aria-label]="effectiveAriaLabel() || null"
+      (input)="onInput($event)"
+      (blur)="onBlur($event)"
+      class="linear-input min-h-8 w-full rounded-md px-2.5 py-1 pr-9 text-body font-mono transition-colors"
+      autocomplete="off"
+      inputmode="numeric"
+    />
 
-  <button
-    #calendarTrigger
-    type="button"
-    [disabled]="effectiveDisabled()"
-    (click)="toggle($event)"
-    (keydown)="onTriggerKeydown($event)"
-    [attr.aria-expanded]="isOpen()"
-    [attr.aria-controls]="calendarId()"
-    aria-haspopup="dialog"
-    class="absolute right-1.5 flex size-7 items-center justify-center rounded-md text-fb-text-muted transition-colors hover:bg-fb-primary/10 hover:text-fb-primary disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/50 cursor-pointer"
-    [class.text-fb-primary]="isOpen()"
-    aria-label="Kalender öffnen"
-  >
-    <svg [lucideIcon]="calendarIcon" aria-hidden="true" class="size-3.5"></svg>
-  </button>
-</div>
+    <button
+      #calendarTrigger
+      type="button"
+      [disabled]="effectiveDisabled()"
+      (click)="toggle($event)"
+      (keydown)="onTriggerKeydown($event)"
+      [attr.aria-expanded]="isOpen()"
+      [attr.aria-controls]="calendarId()"
+      aria-haspopup="dialog"
+      class="absolute right-1.5 flex size-7 items-center justify-center rounded-md text-fb-text-muted transition-colors hover:bg-fb-primary/10 hover:text-fb-primary disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/50 cursor-pointer"
+      [class.text-fb-primary]="isOpen()"
+      aria-label="Kalender öffnen"
+    >
+      <svg [lucideIcon]="calendarIcon" aria-hidden="true" class="size-3.5"></svg>
+    </button>
+  </div>
+</app-form-field>
 
 @if (isOpen()) {
   <div

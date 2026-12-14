@@ -22,12 +22,12 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import {
   EMPTY_VINTED_MEDIA_USAGE,
   formatMediaStorageSize,
   isAiMediaSource,
-  mediaSourceBadgeLabel,
   mediaUsagePercent,
   type VintedMediaAsset,
   type VintedMediaFilter,
@@ -35,13 +35,14 @@ import {
 } from '../../models/vinted-media-library';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
+import { VintedMediaPreviewComponent } from './vinted-media-preview.component';
 
-import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 const MAX_LISTING_PHOTOS = 20;
 
 @Component({
   selector: 'app-vinted-media-library',
   imports: [
+    VintedMediaPreviewComponent,
     SegmentedChoiceComponent,
     ButtonComponent,
     CardComponent,
@@ -165,14 +166,6 @@ export class VintedMediaLibraryComponent {
 
   protected clearSelection(): void {
     this.selectedIds.set(new Set());
-  }
-
-  protected badgeLabel(item: VintedMediaAsset): string {
-    return mediaSourceBadgeLabel(item.source);
-  }
-
-  protected isAi(item: VintedMediaAsset): boolean {
-    return isAiMediaSource(item.source);
   }
 
   protected formatSize(bytes: number): string {

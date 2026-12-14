@@ -1,3 +1,4 @@
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import axe from 'axe-core';
 import { TestBed } from '@angular/core/testing';
 import { signal, ɵresolveComponentResources } from '@angular/core';
@@ -193,6 +194,27 @@ describe('NumberingSettingsComponent', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('wechselt den Nummernkreis mit Änderungen nur nach ausdrücklicher Zustimmung', async () => {
+    const fixture = TestBed.createComponent(NumberingSettingsComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    const dialog = TestBed.inject(ConfirmDialogService);
+    component.form.markAsDirty();
+    component.form.controls.prefix.setValue('BEST');
+    const cancel = component.selectEntity('sale');
+    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
+    dialog.antworte(false);
+    await cancel;
+    expect(component.entity()).toBe('purchase');
+    expect(component.form.controls.prefix.value).toBe('BEST');
+    const change = component.selectEntity('sale');
+    dialog.antworte(true);
+    await change;
+    expect(component.entity()).toBe('sale');
+    expect(component.dirty()).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+  });
   it('speichert gültige Änderungen und setzt den Verlassensschutz zurück', async () => {
     const fixture = TestBed.createComponent(NumberingSettingsComponent);
     fixture.detectChanges();

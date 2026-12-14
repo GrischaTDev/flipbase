@@ -292,6 +292,14 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     fixture.detectChanges();
     expect(component.returnForm.controls.refundAmount.value).toBe(25);
     const modal = host.querySelector('app-sale-return-modal')!;
+    const reason = modal.querySelector('[aria-label="Grund der Rückabwicklung"]');
+    expect(reason).not.toBeNull();
+    expect(modal.querySelector<HTMLLabelElement>('label[for="sales-return-reason"]')?.control).toBe(
+      reason,
+    );
+    expect(modal.querySelector('#sales-refund-amount')?.getAttribute('aria-label')).toBe(
+      'Erstattungsbetrag in Euro',
+    );
     expect(modal.querySelectorAll('input[type="radio"]')).toHaveLength(4);
     modal.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await fixture.whenStable();

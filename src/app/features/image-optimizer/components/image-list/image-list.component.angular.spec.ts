@@ -60,8 +60,11 @@ it('zeigt an den Kacheln kein GPS-Abzeichen', () => {
 
   const element = render([withGps]);
 
-  expect(element.querySelector('app-badge')).toBeNull();
+  const badges = [...element.querySelectorAll('app-badge')];
+  expect(badges.map((badge) => badge.textContent?.trim())).toEqual(['Offen']);
+  expect(badges[0].closest('footer button[aria-pressed="false"]')).not.toBeNull();
   expect(element.textContent).not.toContain('GPS');
+  expect(element.querySelector('[aria-label*="GPS" i], [title*="GPS" i]')).toBeNull();
 });
 
 /**

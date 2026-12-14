@@ -26,20 +26,13 @@
       (purchase().pricing_mode ?? (purchase().type === 'mystery_pack' ? 'total' : 'individual')) ===
       'total'
     ) {
-      <div>
-        <label
-          for="correctedPurchasePrice"
-          class="mb-1.5 block text-body font-semibold text-fb-text-primary"
-        >
-          Kaufpreis der Mystery Box
-        </label>
-        <app-number-input
-          id="correctedPurchasePrice"
-          formControlName="purchasePrice"
-          [min]="0"
-          [asCurrency]="true"
-        />
-      </div>
+      <app-number-input
+        label="Kaufpreis der Mystery Box"
+        id="correctedPurchasePrice"
+        formControlName="purchasePrice"
+        [min]="0"
+        [asCurrency]="true"
+      />
     }
 
     <section formArrayName="lines" aria-labelledby="correctionLinesTitle" class="space-y-3">
@@ -57,36 +50,22 @@
             label="Artikel"
           />
           @if (row.controls.priceMode.value === 'priced') {
-            <div>
-              <label
-                [for]="'correctionLinePrice-' + index"
-                class="mb-1.5 block text-body font-semibold text-fb-text-primary"
-              >
-                Einkaufspreis pro Stück
-              </label>
-              <app-number-input
-                [id]="'correctionLinePrice-' + index"
-                formControlName="unitPrice"
-                [min]="0"
-                [asCurrency]="true"
-                (input)="recalculateLine(index)"
-              />
-            </div>
+            <app-number-input
+              label="Einkaufspreis pro Stück"
+              [id]="'correctionLinePrice-' + index"
+              formControlName="unitPrice"
+              [min]="0"
+              [asCurrency]="true"
+              (input)="recalculateLine(index)"
+            />
           } @else {
-            <div>
-              <label
-                [for]="'correctionMarketValue-' + index"
-                class="mb-1.5 block text-body font-semibold text-fb-text-primary"
-              >
-                Geschätzter Marktwert
-              </label>
-              <app-number-input
-                [id]="'correctionMarketValue-' + index"
-                formControlName="marketValue"
-                [min]="0"
-                [asCurrency]="true"
-              />
-            </div>
+            <app-number-input
+              label="Geschätzter Marktwert"
+              [id]="'correctionMarketValue-' + index"
+              formControlName="marketValue"
+              [min]="0"
+              [asCurrency]="true"
+            />
           }
         </div>
       }
@@ -106,25 +85,16 @@
             formControlName="description"
             label="Beschreibung"
           />
-          <div>
-            <label
-              [for]="'correctionCostAmount-' + index"
-              class="mb-1.5 block text-body font-semibold text-fb-text-primary"
-            >
-              Betrag
-            </label>
-            <app-number-input
-              [id]="'correctionCostAmount-' + index"
-              formControlName="amount"
-              [min]="0"
-              [asCurrency]="true"
-            />
-          </div>
+          <app-number-input
+            label="Betrag"
+            [id]="'correctionCostAmount-' + index"
+            formControlName="amount"
+            [min]="0"
+            [asCurrency]="true"
+          />
           <div class="sm:col-span-2">
-            <span class="mb-1.5 block text-body font-semibold text-fb-text-primary">
-              Wer hat diese Kosten berechnet?
-            </span>
             <app-custom-select
+              label="Wer hat diese Kosten berechnet?"
               [ariaLabel]="'Kostenherkunft ' + (index + 1)"
               [options]="taxTreatmentOptions"
               formControlName="taxTreatment"

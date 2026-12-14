@@ -908,6 +908,7 @@ describe('SaleCreateModalComponent', () => {
         (CustomSelectComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
         [
           'options',
+          'label',
           'placeholder',
           'size',
           'ariaLabel',
@@ -918,6 +919,10 @@ describe('SaleCreateModalComponent', () => {
         ],
       );
       bridgeInputMetadata((DatePickerComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp, [
+        'id',
+        'label',
+        'ariaLabel',
+        'required',
         'feldId',
       ]);
       bridgeInputMetadata(
@@ -955,6 +960,7 @@ describe('SaleCreateModalComponent', () => {
         (NumberInputComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
         [
           'value',
+          'label',
           'placeholder',
           'step',
           'min',
@@ -1128,6 +1134,12 @@ describe('SaleCreateModalComponent', () => {
       const host = fixture.nativeElement as HTMLElement;
       expect(component.form.controls.platform.value).toBe('');
       expect(host.querySelector('#sale-platform')?.textContent).toContain('Plattform auswählen');
+      for (const id of ['sale-platform', 'sale-date']) {
+        const labels = host.querySelectorAll<HTMLLabelElement>(`label[for="${id}"]`);
+        expect(labels).toHaveLength(1);
+        expect(labels[0].control).toBe(host.querySelector('#' + id));
+        expect(labels[0].querySelectorAll('[data-required-indicator]')).toHaveLength(1);
+      }
       expect(host.querySelector('#platform-fee')).toBeNull();
       expect(host.querySelector('#shipping-cost')).toBeNull();
 

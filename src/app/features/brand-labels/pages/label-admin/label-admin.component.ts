@@ -14,6 +14,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+import { injectLabelConfirmation } from '../../services/label-confirmation';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
@@ -123,6 +124,7 @@ export class LabelAdminComponent {
       .map((brand) => ({ value: brand.id, label: brand.name })),
   );
   private generation = 0;
+  private readonly confirmAction = injectLabelConfirmation(this.scope, () => [this.view()]);
   constructor() {
     effect(() => {
       const scope = this.scope();
@@ -170,11 +172,13 @@ export class LabelAdminComponent {
     )
       return;
     if (
-      !globalThis.confirm(
-        enabled
+      !(await this.confirmAction({
+        titel: enabled
           ? 'Veröffentlichte Labels jetzt für Leser mit gültigem Kontozugang öffnen?'
-          : 'Bibliothek für Leser schließen? Die Veröffentlichungen bleiben gespeichert.',
-      )
+          : 'Bibliothek für Leser schließen?',
+        text: enabled ? '' : 'Die Veröffentlichungen bleiben gespeichert.',
+        bestaetigenText: enabled ? 'Für Leser öffnen' : 'Für Leser schließen',
+      }))
     )
       return;
     await this.execute(prepareReaderCommand(enabled, crypto.randomUUID()));
@@ -247,9 +251,11 @@ export class LabelAdminComponent {
     if (this.view().busy) return;
     if (
       this.view().pending &&
-      !globalThis.confirm(
-        'Serverstand laden? Der unbestätigte Auftrag kann bereits gespeichert worden sein.',
-      )
+      !(await this.confirmAction({
+        titel: 'Serverstand laden?',
+        text: 'Der unbestätigte Auftrag kann bereits gespeichert worden sein.',
+        bestaetigenText: 'Serverstand laden',
+      }))
     )
       return;
     this.state.update((state) => ({ ...state, pending: null }));

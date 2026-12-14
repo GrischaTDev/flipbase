@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chartPaletteForTest } from '../../../../test-support/theme-colors.fixture';
 import type { DashboardTimePoint } from '../../../core/models/flipbase.models';
 import {
   buildRevenueSeries,
@@ -38,10 +39,9 @@ describe('Revenue-Chart-Konfiguration', () => {
       { name: 'Ausgaben gesamt', data: [25.95, null] },
       { name: 'Gewinn', data: [-16.02, null] },
     ]);
-    expect(createRevenueChartConfiguration(points, 'light', false).xaxis.categories).toEqual([
-      '27.08.',
-      '28.08.',
-    ]);
+    expect(
+      createRevenueChartConfiguration(points, chartPaletteForTest('light'), false).xaxis.categories,
+    ).toEqual(['27.08.', '28.08.']);
   });
   it('verändert die Eingabeliste nicht und behält ihre Reihenfolge', () => {
     const immutable = Object.freeze(
@@ -52,7 +52,7 @@ describe('Revenue-Chart-Konfiguration', () => {
     expect(immutable).toEqual(before);
   });
   it('zeigt keine Zahlen an den Säulen und erhält negative sowie unbekannte Werte', () => {
-    const options = createRevenueChartConfiguration(points, 'light', false);
+    const options = createRevenueChartConfiguration(points, chartPaletteForTest('light'), false);
     expect(options.chart.type).toBe('bar');
     expect(options.plotOptions.bar).toMatchObject({
       borderRadius: 3,
@@ -71,10 +71,12 @@ describe('Revenue-Chart-Konfiguration', () => {
   it.each(['light', 'dark'] as const)(
     'verwendet im %s-Theme die Referenzfarben mit dunklem Gewinn und weiter Schraffur',
     (theme) => {
-      const options = createRevenueChartConfiguration(points, theme, false);
+      const options = createRevenueChartConfiguration(points, chartPaletteForTest(theme), false);
       expect(options.colors).toEqual(
         theme === 'light' ? ['#fcc601', '#9ca3af', '#006b73'] : ['#fcc601', '#a8b0bb', '#288b78'],
       );
+      expect(options.chart.foreColor).toBe(theme === 'light' ? '#596273' : '#a8a8a8');
+      expect(options.grid.borderColor).toBe(theme === 'light' ? '#e2e6ec' : '#373737');
       expect(options.fill.type).toBe('image');
       expect(options.fill.image).toMatchObject({ width: 12, height: 12 });
       const tiles = options.fill.image?.src as string[];
@@ -82,6 +84,8 @@ describe('Revenue-Chart-Konfiguration', () => {
       tiles.forEach((tile, index) => {
         const svg = decodeURIComponent(tile.slice('data:image/svg+xml,'.length));
         expect(svg).toContain(`fill="${options.colors[index]}"`);
+        expect(svg).toContain('stroke="#ffffff"');
+        expect(svg).not.toContain('var(');
         expect(svg).toContain('stroke-opacity="0.16"');
         expect(svg).toContain('viewBox="0 0 12 12"');
         expect(tile).toMatch(/^data:image\/svg\+xml,/);
@@ -90,13 +94,14 @@ describe('Revenue-Chart-Konfiguration', () => {
     },
   );
   it('deaktiviert Animationen bei reduzierter Bewegung und passt das Theme an', () => {
-    const options = createRevenueChartConfiguration(points, 'dark', true);
+    const options = createRevenueChartConfiguration(points, chartPaletteForTest('dark'), true);
     expect(options.chart.animations?.enabled).toBe(false);
     expect(options.theme.mode).toBe('dark');
     expect(options.stroke.width).toBe(0);
-    expect(createRevenueChartConfiguration(points, 'light', false).chart.animations?.enabled).toBe(
-      true,
-    );
+    expect(
+      createRevenueChartConfiguration(points, chartPaletteForTest('light'), false).chart.animations
+        ?.enabled,
+    ).toBe(true);
   });
 
   it('begrenzt Datumsbeschriftungen auf schmalen Flächen ohne Punkte zu verwerfen', () => {
@@ -104,7 +109,7 @@ describe('Revenue-Chart-Konfiguration', () => {
       ...points[0],
       label: `${index + 1}.08.`,
     }));
-    const options = createRevenueChartConfiguration(many, 'light', true);
+    const options = createRevenueChartConfiguration(many, chartPaletteForTest('light'), true);
     expect(options.xaxis.tickAmount).toBe(30);
     expect(
       many.map((point) => options.xaxis.labels?.formatter?.(point.label)).filter(Boolean),
@@ -133,7 +138,7 @@ describe('Revenue-Chart-Konfiguration', () => {
       'Dez',
     ];
     const months = labels.map((label) => ({ ...points[0], label }));
-    const options = createRevenueChartConfiguration(months, 'light', true);
+    const options = createRevenueChartConfiguration(months, chartPaletteForTest('light'), true);
     expect(months.map((point) => options.xaxis.labels?.formatter?.(point.label))).toEqual(labels);
     expect(
       months
@@ -144,7 +149,7 @@ describe('Revenue-Chart-Konfiguration', () => {
   it.each([{ values: [] }, { values: [points[0]] }])(
     'verarbeitet leere oder einzelne Datenpunkte',
     ({ values }) => {
-      const options = createRevenueChartConfiguration(values, 'light', true);
+      const options = createRevenueChartConfiguration(values, chartPaletteForTest('light'), true);
       expect(options.series[0].data).toEqual(values.length ? [19.98] : []);
       expect(options.markers.size).toBe(values.length === 1 ? 4 : 0);
     },

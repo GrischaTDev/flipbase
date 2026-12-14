@@ -46,10 +46,9 @@
           </p>
         } @else {
           <div class="block text-sm font-medium text-fb-text-primary">
-            <span>Bestandsartikel oder Produkt</span>
             <app-custom-select
+              label="Bestandsartikel oder Produkt"
               formControlName="inventoryItemId"
-              class="mt-1"
               ariaLabel="Bestandsartikel oder Produkt"
               [options]="itemOptions()"
               [searchable]="true"
@@ -81,34 +80,30 @@
             }
           }
         }
-        <div class="flex items-center justify-between">
-          <label for="listing-title" class="text-sm font-medium text-fb-text-primary">Titel</label>
-          <span class="text-xs text-fb-text-muted">{{ form.controls.title.value.length }}/65</span>
-        </div>
         <app-text-field
+          label="Titel"
           id="listing-title"
           formControlName="title"
           [maxLength]="65"
           ariaLabel="Titel"
-        />
+          ><span fieldActions class="text-xs text-fb-text-muted"
+            >{{ form.controls.title.value.length }}/65</span
+          ></app-text-field
+        >
         @if (form.controls.title.touched && form.controls.title.invalid) {
           <p class="text-xs text-fb-critical">Der Titel muss 1 bis 65 Zeichen enthalten.</p>
         }
-        <div class="flex items-center justify-between">
-          <label for="listing-description" class="text-sm font-medium text-fb-text-primary">
-            Beschreibung
-          </label>
-          <span class="text-xs text-fb-text-muted">
-            {{ form.controls.description.value.length }}/4000
-          </span>
-        </div>
         <app-text-field
+          label="Beschreibung"
           id="listing-description"
           formControlName="description"
           [maxLength]="4000"
           [multiline]="14"
           ariaLabel="Beschreibung"
-        />
+          ><span fieldActions class="text-xs text-fb-text-muted">
+            {{ form.controls.description.value.length }}/4000
+          </span></app-text-field
+        >
         <div class="flex flex-wrap gap-2">
           <app-button variant="secondary" (clicked)="generate()"
             >Vorlage aus Artikeldaten übernehmen</app-button
@@ -151,15 +146,12 @@
         <app-text-field formControlName="size" label="Größe" [maxLength]="80" />
         <app-text-field formControlName="color" label="Farbe" [maxLength]="80" />
         <app-text-field formControlName="material" label="Material" [maxLength]="120" />
-        <div class="block text-sm font-medium text-fb-text-primary">
-          <span>Zustand</span>
-          <app-custom-select
-            formControlName="condition"
-            class="mt-1"
-            ariaLabel="Zustand"
-            [options]="conditionOptions"
-          />
-        </div>
+        <app-custom-select
+          label="Zustand"
+          formControlName="condition"
+          ariaLabel="Zustand"
+          [options]="conditionOptions"
+        />
         <app-text-field
           formControlName="conditionNotes"
           label="Zustandsdetails"
@@ -169,10 +161,8 @@
           <h2 class="text-sm font-semibold text-fb-text-primary">Angebot</h2>
         </div>
         <div>
-          <label for="listing-price" class="block text-sm font-medium text-fb-text-primary">
-            Preis
-          </label>
           <app-number-input
+            label="Preis"
             id="listing-price"
             formControlName="price"
             [min]="0"
@@ -201,29 +191,22 @@
             </p>
           }
         </div>
+        <app-custom-select
+          label="Preisart"
+          formControlName="priceType"
+          ariaLabel="Preisart"
+          [options]="priceTypeOptions"
+        />
+        <app-custom-select
+          label="Versand"
+          formControlName="shippingType"
+          ariaLabel="Versandart"
+          [options]="shippingTypeOptions"
+        />
         <div class="block text-sm font-medium text-fb-text-primary">
-          <span>Preisart</span>
           <app-custom-select
-            formControlName="priceType"
-            class="mt-1"
-            ariaLabel="Preisart"
-            [options]="priceTypeOptions"
-          />
-        </div>
-        <div class="block text-sm font-medium text-fb-text-primary">
-          <span>Versand</span>
-          <app-custom-select
-            formControlName="shippingType"
-            class="mt-1"
-            ariaLabel="Versandart"
-            [options]="shippingTypeOptions"
-          />
-        </div>
-        <div class="block text-sm font-medium text-fb-text-primary">
-          <span>Textvorlage</span>
-          <app-custom-select
+            label="Textvorlage"
             formControlName="styleTone"
-            class="mt-1"
             ariaLabel="Textvorlage"
             [options]="styleToneOptions"
           />
@@ -241,13 +224,8 @@
         />
         @if (form.controls.shippingType.value !== 'pickup') {
           <div>
-            <label
-              for="listing-shipping-price"
-              class="block text-sm font-medium text-fb-text-primary"
-            >
-              Versandkosten
-            </label>
             <app-number-input
+              label="Versandkosten"
               id="listing-shipping-price"
               formControlName="shippingPrice"
               [min]="0"

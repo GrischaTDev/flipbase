@@ -62,15 +62,15 @@
             ariaLabel="Präfix"
             [maxLength]="30"
           />
-          <span class="text-sm text-fb-text-primary">Trennzeichen</span>
           <app-custom-select
+            label="Trennzeichen"
             formControlName="separator"
             ariaLabel="Trennzeichen"
             [options]="separatorOptions"
           />
           <div class="text-sm text-fb-text-primary">
-            <span class="mb-1.5 block text-body font-semibold">Mindestanzahl Ziffern</span>
             <app-number-input
+              label="Mindestanzahl Ziffern"
               formControlName="minimum_digits"
               ariaLabel="Mindestanzahl Ziffern"
               [min]="1"
@@ -79,8 +79,8 @@
             />
           </div>
           <div class="text-sm text-fb-text-primary">
-            <span class="mb-1.5 block text-body font-semibold">Anfangswert</span>
             <app-number-input
+              label="Anfangswert"
               formControlName="start_value"
               ariaLabel="Anfangswert"
               ariaDescribedby="start-value-hint"

@@ -80,20 +80,19 @@
                   (valueChange)="onChangeStatus($event)"
                 ></app-custom-select>
               } @else {
-                <span
+                <app-badge
                   data-item-status-badge
                   [attr.data-integrity-conflict]="row.status.kind === 'conflict' ? '' : null"
-                  class="inline-flex min-h-7 items-center rounded-full border px-3 py-1 text-xs font-bold"
-                  [class.border-fb-info-strong/40]="row.status.kind === 'sold'"
-                  [class.bg-fb-info-strong/15]="row.status.kind === 'sold'"
-                  [class.text-fb-info]="row.status.kind === 'sold'"
-                  [class.border-fb-brand-strong/40]="row.status.kind === 'review'"
-                  [class.bg-fb-brand-strong/15]="row.status.kind === 'review'"
-                  [class.text-fb-warning]="row.status.kind === 'review'"
-                  [class.border-fb-critical-strong/40]="row.status.kind === 'conflict'"
-                  [class.bg-fb-critical-strong/15]="row.status.kind === 'conflict'"
-                  [class.text-fb-critical]="row.status.kind === 'conflict'"
-                  >{{ row.status.label }}</span
+                  shape="pill"
+                  size="comfortable"
+                  [tone]="
+                    row.status.kind === 'sold'
+                      ? 'info'
+                      : row.status.kind === 'review'
+                        ? 'caution'
+                        : 'critical'
+                  "
+                  >{{ row.status.label }}</app-badge
                 >
               }
             }

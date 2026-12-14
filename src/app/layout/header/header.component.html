@@ -478,15 +478,16 @@
             <svg [lucideIcon]="ShieldCheckIcon" class="w-3.5 h-3.5 text-fb-text-muted"></svg>
             <span>{{ 'AUTH.LEGAL' | translate }}</span>
           </a>
-          <button
-            data-shared-ui-exception="menu-item"
-            type="button"
-            (click)="onSignOut()"
-            class="w-full text-left px-3 py-2 text-body text-fb-critical hover:bg-fb-critical-surface flex items-center gap-2 cursor-pointer"
+          <app-button
+            variant="list-row"
+            tone="critical"
+            density="menu"
+            contentAlign="start"
+            [fullWidth]="true"
+            [icon]="LogOutIcon"
+            (clicked)="onSignOut()"
+            >{{ 'AUTH.LOGOUT' | translate }}</app-button
           >
-            <svg [lucideIcon]="LogOutIcon" class="w-3.5 h-3.5 text-fb-critical"></svg>
-            <span>{{ 'AUTH.LOGOUT' | translate }}</span>
-          </button>
         </div>
       }
     </div>

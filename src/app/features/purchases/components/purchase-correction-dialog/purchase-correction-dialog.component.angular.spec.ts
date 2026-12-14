@@ -79,11 +79,12 @@ beforeAll(async () => {
   );
   bridgeBindings(
     CustomSelectComponent,
-    ['id', 'ariaLabel', 'options', 'placeholder', 'size'],
+    ['id', 'label', 'ariaLabel', 'options', 'placeholder', 'size'],
     ['valueChange'],
   );
   bridgeBindings(NumberInputComponent, [
     'id',
+    'label',
     'placeholder',
     'ariaLabel',
     'step',
@@ -181,9 +182,13 @@ describe('PurchaseCorrectionDialogComponent', () => {
     fixture.detectChanges();
     const component = fixture.componentInstance;
     expect(component.costRows.at(0).controls.taxTreatment.value).toBeNull();
-    const trigger = (fixture.nativeElement as HTMLElement).querySelector(
-      '[aria-label="Kostenherkunft 1"]',
-    );
+    const host = fixture.nativeElement as HTMLElement;
+    const trigger = host.querySelector('[aria-label="Kostenherkunft 1"]');
+    const costLabels = host.querySelectorAll<HTMLLabelElement>('app-custom-select label');
+    expect(costLabels).toHaveLength(2);
+    expect(costLabels[0].textContent?.trim()).toBe('Wer hat diese Kosten berechnet?');
+    expect(costLabels[0].control).toBe(trigger);
+    expect(costLabels[1].control).toBe(host.querySelector('[aria-label="Kostenherkunft 2"]'));
     expect(trigger?.textContent?.trim()).toBe('Noch prüfen');
     expect(component.costRows.at(1).controls.taxTreatment.value).toBe('expense');
     component.form.controls.reason.setValue('Beleg geprüft');

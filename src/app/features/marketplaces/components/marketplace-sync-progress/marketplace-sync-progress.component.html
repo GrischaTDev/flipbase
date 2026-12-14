@@ -77,11 +77,12 @@
             @if (step.status === 'complete') {
               <span role="img" aria-label="Abgeschlossen">✓</span>
             } @else if (step.status === 'active') {
-              <span
-                class="size-4 animate-spin rounded-full border-2 border-fb-primary border-t-transparent motion-reduce:animate-none"
-                aria-label="Läuft"
+              <app-loading-indicator
+                size="md"
+                class="text-fb-primary"
                 role="img"
-              ></span>
+                aria-label="Läuft"
+              />
             } @else if (step.status === 'failed' || step.status === 'incomplete') {
               <span aria-hidden="true">!</span>
             } @else if (step.status === 'partial' || step.status === 'open') {

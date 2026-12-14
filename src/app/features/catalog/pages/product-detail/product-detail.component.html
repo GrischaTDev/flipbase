@@ -364,6 +364,7 @@
             />
             <app-text-field label="Beschreibung" [multiline]="5" formControlName="description" />
             <app-category-picker
+              [source]="categorySource"
               label="Kategorie"
               id="product-category"
               formControlName="categoryId"
@@ -488,6 +489,7 @@
         <app-card variant="section" title="Eigenschaften" rounded="xl">
           <div class="grid min-w-0 grid-cols-2 gap-4">
             <app-brand-picker
+              [source]="brandSource"
               class="col-span-2"
               label="Marke"
               id="product-brand"
@@ -550,9 +552,8 @@
             <app-custom-checkbox label="Im Shop anzeigen" formControlName="isPublicStore" />
             @if (form.controls.isPublicStore.value) {
               <div>
-                <label for="product-price" class="mb-1.5 block text-body font-medium"
-                  >Shoppreis</label
-                ><app-number-input
+                <app-number-input
+                  label="Shoppreis"
                   id="product-price"
                   ariaLabel="Shoppreis"
                   formControlName="listingPrice"

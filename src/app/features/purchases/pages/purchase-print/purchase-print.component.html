@@ -1,31 +1,11 @@
 <article
   class="mx-auto max-w-5xl rounded-2xl bg-paper-sheet p-5 text-paper-ink-deep shadow-xl sm:p-8 print:max-w-none print:rounded-none print:p-0 print:shadow-none"
 >
-  <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
-    <button
-      data-shared-ui-exception="paper-view"
-      type="button"
-      (click)="back()"
-      class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-paper-line-strong px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-fb-brand-strong"
-    >
-      <svg [lucideIcon]="backIcon" class="h-4 w-4" aria-hidden="true"></svg>
-      Zurück
-    </button>
-    <button
-      data-shared-ui-exception="paper-view"
-      type="button"
-      data-purchase-print-button
-      (click)="print()"
-      [disabled]="!model()"
-      class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-fb-primary px-5 text-sm font-bold text-fb-on-accent focus-visible:ring-2 focus-visible:ring-fb-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      <svg [lucideIcon]="printIcon" class="h-4 w-4" aria-hidden="true"></svg>
-      Drucken / als PDF speichern
-    </button>
+  <app-print-actions [printDisabled]="!model()" (backRequested)="back()" (printRequested)="print()">
     <p class="text-xs text-paper-muted sm:max-w-md">
       Falls dein Browser URL und Datum ergänzt, deaktiviere im Druckdialog Kopf- und Fußzeilen.
     </p>
-  </div>
+  </app-print-actions>
 
   @if (error()) {
     <p

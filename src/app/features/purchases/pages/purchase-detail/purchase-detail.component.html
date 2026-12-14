@@ -273,17 +273,15 @@
                       {{ line.received_quantity }}
                     </p>
                   </div>
-                  <label [attr.for]="'receive-' + line.id" class="text-xs font-medium">
-                    Jetzt eingegangen
-                    <app-number-input
-                      [id]="'receive-' + line.id"
-                      [min]="0"
-                      [max]="line.ordered_quantity - line.received_quantity"
-                      [value]="delivery.receivingQuantities()[line.id]"
-                      [ariaLabel]="'Wareneingang für ' + line.title_snapshot"
-                      (valueChange)="delivery.updateReceivingQuantity(line.id, $event ?? 0)"
-                    />
-                  </label>
+                  <app-number-input
+                    label="Jetzt eingegangen"
+                    [id]="'receive-' + line.id"
+                    [min]="0"
+                    [max]="line.ordered_quantity - line.received_quantity"
+                    [value]="delivery.receivingQuantities()[line.id]"
+                    [ariaLabel]="'Wareneingang für ' + line.title_snapshot"
+                    (valueChange)="delivery.updateReceivingQuantity(line.id, $event ?? 0)"
+                  />
                 </div>
               }
             }

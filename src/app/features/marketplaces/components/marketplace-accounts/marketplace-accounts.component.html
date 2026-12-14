@@ -148,8 +148,12 @@
           }
           @if (!embedded()) {
             <div class="mb-4">
-              <p class="mb-2 text-sm font-medium">Plattform</p>
-              <app-custom-select ariaLabel="Plattform" [options]="platforms" value="vinted" />
+              <app-custom-select
+                label="Plattform"
+                ariaLabel="Plattform"
+                [options]="platforms"
+                value="vinted"
+              />
             </div>
           }
         }
@@ -172,8 +176,8 @@
           </p>
         } @else if (currentDialog.mode === 'create') {
           <div class="mt-4">
-            <p class="mb-2 text-sm font-medium">Verbindung</p>
             <app-custom-select
+              label="Verbindung"
               ariaLabel="Verbindung"
               [options]="connectionMethods()"
               [formControl]="connectionMethod"

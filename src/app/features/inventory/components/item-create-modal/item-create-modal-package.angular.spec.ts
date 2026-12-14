@@ -133,6 +133,7 @@ beforeAll(async () => {
 
   registerSignalInputs(CustomSelectComponent, ['options', 'ariaLabel', 'triggerId', 'size']);
   registerSignalInputs(CategoryPickerComponent, [
+    'source',
     'label',
     'labelHidden',
     'placeholder',
@@ -141,6 +142,7 @@ beforeAll(async () => {
     'id',
   ]);
   registerSignalInputs(BrandPickerComponent, [
+    'source',
     'label',
     'labelHidden',
     'placeholder',
@@ -210,7 +212,8 @@ describe('Gemeinsame Artikelbearbeitung für Paketinhalt', () => {
             reload: vi.fn(async () => undefined),
             search: () => [],
             findByName: () => null,
-            findById: () => null,
+            findById: (id: string) =>
+              id === 'brand-1' ? { id, workspaceId: 'ws', name: 'Adidas' } : null,
             create: vi.fn(),
           },
         },
@@ -223,6 +226,8 @@ describe('Gemeinsame Artikelbearbeitung für Paketinhalt', () => {
     Object.assign(fixture.componentInstance, { item: signal(item), presentation: signal('page') });
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector<HTMLInputElement>('#itemBrand')?.value).toBe('Adidas');
+    expect(TestBed.inject(ProductCategoryService).getById).toHaveBeenCalledWith('el-6-6');
     const description = host.querySelector<HTMLTextAreaElement>('#itemDescription');
     const conditionNotes = host.querySelector<HTMLTextAreaElement>('#itemConditionNotes');
     expect(description?.value).toBe('Vorhandene Beschreibung');

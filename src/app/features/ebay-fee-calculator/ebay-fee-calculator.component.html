@@ -32,13 +32,8 @@
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label
-              for="sellerTypeSelect"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Verkäufertyp
-            </label>
             <app-custom-select
+              label="Verkäufertyp"
               triggerId="sellerTypeSelect"
               ariaLabel="Verkäufertyp"
               [options]="sellerTypeOptions"
@@ -48,13 +43,8 @@
 
           @if (sellerType() === 'business') {
             <div>
-              <label
-                for="shopTypeSelect"
-                class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-              >
-                eBay Shop
-              </label>
               <app-custom-select
+                label="eBay Shop"
                 triggerId="shopTypeSelect"
                 ariaLabel="eBay Shop"
                 [options]="shopOptions"
@@ -73,13 +63,8 @@
         @if (sellerType() === 'business') {
           <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label
-                for="categorySelect"
-                class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-              >
-                eBay-Gebührenkategorie
-              </label>
               <app-custom-select
+                label="eBay-Gebührenkategorie"
                 triggerId="categorySelect"
                 ariaLabel="eBay Kategorie"
                 [options]="categoryOptions"
@@ -89,13 +74,8 @@
             </div>
 
             <div>
-              <label
-                for="conditionSelect"
-                class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-              >
-                Artikelzustand
-              </label>
               <app-custom-select
+                label="Artikelzustand"
                 triggerId="conditionSelect"
                 ariaLabel="Artikelzustand"
                 [options]="conditionOptions"
@@ -149,13 +129,8 @@
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label
-              for="salePriceInput"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Verkaufspreis
-            </label>
             <app-number-input
+              label="Verkaufspreis"
               id="salePriceInput"
               formControlName="salePrice"
               unit="€"
@@ -167,13 +142,8 @@
           </div>
 
           <div>
-            <label
-              for="buyerShippingInput"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Versand, den der Käufer zahlt
-            </label>
             <app-number-input
+              label="Versand, den der Käufer zahlt"
               id="buyerShippingInput"
               formControlName="buyerShipping"
               unit="€"
@@ -187,13 +157,8 @@
 
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label
-              for="destinationSelect"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Lieferland
-            </label>
             <app-custom-select
+              label="Lieferland"
               triggerId="destinationSelect"
               ariaLabel="Lieferland"
               [options]="destinationOptions"
@@ -202,13 +167,8 @@
           </div>
 
           <div>
-            <label
-              for="promotedRateInput"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Anzeigenrate
-            </label>
             <app-number-input
+              label="Anzeigenrate"
               id="promotedRateInput"
               formControlName="promotedRatePercent"
               unit="%"
@@ -248,13 +208,8 @@
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <label
-              for="purchaseCostInput"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Einkaufspreis
-            </label>
             <app-number-input
+              label="Einkaufspreis"
               id="purchaseCostInput"
               formControlName="purchaseCost"
               unit="€"
@@ -265,13 +220,8 @@
           </div>
 
           <div>
-            <label
-              for="actualShippingInput"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Versandkosten
-            </label>
             <app-number-input
+              label="Versandkosten"
               id="actualShippingInput"
               formControlName="actualShippingCost"
               unit="€"
@@ -282,13 +232,8 @@
           </div>
 
           <div>
-            <label
-              for="packagingCostInput"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Verpackung
-            </label>
             <app-number-input
+              label="Verpackung"
               id="packagingCostInput"
               formControlName="packagingCost"
               unit="€"
@@ -316,13 +261,8 @@
 
         @if (listingOutsideFreeQuota()) {
           <div class="mt-3 max-w-sm">
-            <label
-              for="listingFormatSelect"
-              class="mb-1 block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
-            >
-              Angebotsformat
-            </label>
             <app-custom-select
+              label="Angebotsformat"
               triggerId="listingFormatSelect"
               ariaLabel="Angebotsformat"
               [options]="listingFormatOptions"

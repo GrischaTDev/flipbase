@@ -66,25 +66,7 @@
                 : 'border-fb-border-subtle hover:border-fb-border'
             "
           >
-            <div class="relative aspect-[3/4] bg-fb-subtle">
-              @if (item.previewUrl) {
-                <img
-                  [src]="item.previewUrl"
-                  [alt]="item.label"
-                  loading="lazy"
-                  class="h-full w-full object-cover"
-                />
-              }
-              <span
-                class="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-micro font-semibold shadow-sm"
-                [class]="
-                  isAi(item)
-                    ? 'bg-fb-primary text-fb-on-primary'
-                    : 'bg-fb-surface/95 text-fb-text-primary'
-                "
-              >
-                {{ badgeLabel(item) }}
-              </span>
+            <app-vinted-media-preview [item]="item">
               @if (order) {
                 <span
                   aria-hidden="true"
@@ -93,7 +75,7 @@
                   {{ order }}
                 </span>
               }
-            </div>
+            </app-vinted-media-preview>
             <div class="bg-fb-surface px-2.5 py-2">
               <button
                 data-shared-ui-exception="media-thumbnail"

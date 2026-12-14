@@ -156,7 +156,7 @@ describe('PurchaseDocumentsCardComponent', () => {
 
     const card = fixture.nativeElement as HTMLElement;
     const documentType = card.querySelector<HTMLElement>('[data-document-type]');
-    const dropZone = card.querySelector<HTMLButtonElement>('[data-document-drop-zone]');
+    const dropZone = card.querySelector<HTMLButtonElement>('[data-document-drop-zone] button');
     const documentRow = card.querySelector<HTMLElement>('[data-document-row]');
     const previewButton = card.querySelector<HTMLButtonElement>('[aria-label="Beleg ansehen"]');
     const removeButton = card.querySelector<HTMLButtonElement>('[aria-label="Beleg entfernen"]');
@@ -190,7 +190,7 @@ describe('PurchaseDocumentsCardComponent', () => {
       '[data-document-input]',
     );
     const dropZone = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '[data-document-drop-zone]',
+      '[data-document-drop-zone] button',
     );
     if (!fileInput || !dropZone) throw new Error('Dateifeld oder Ablagefläche fehlt.');
     const inputClick = vi.spyOn(fileInput, 'click');

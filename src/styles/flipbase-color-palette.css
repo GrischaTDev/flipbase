@@ -121,7 +121,7 @@
      im Analytics-Dienst und in der Kostenverteilung. */
   --fb-chart-1: #4f46e5;
   --fb-chart-2: #047857;
-  --fb-chart-3: #b45309;
+  --fb-chart-3: var(--fb-c-cyan-300);
   --fb-chart-4: #be123c;
 
   /* Neutrale Statusfarbe fuer Zustaende ohne eigene Bedeutung

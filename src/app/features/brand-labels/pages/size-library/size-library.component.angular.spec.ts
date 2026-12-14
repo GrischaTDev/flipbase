@@ -1,3 +1,4 @@
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
@@ -47,6 +48,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('Größenredaktion', () => {
+  it('behält beim Abbrechen den Größenentwurf und verwirft ihn nur bei Zustimmung', async () => {
+    const { component, service } = setup();
+    await settle();
+    fill(component);
+    const dialog = TestBed.inject(ConfirmDialogService);
+    const cancel = component.close();
+    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
+    dialog.antworte(false);
+    await cancel;
+    expect(component.editing()).toBe(true);
+    expect(component.form.getRawValue()['title']).toBe('Hose');
+    const closing = component.close();
+    dialog.antworte(true);
+    await closing;
+    expect(component.editing()).toBe(false);
+    expect(component.form.dirty).toBe(false);
+    expect(service.execute).not.toHaveBeenCalled();
+  });
   it('gibt bestätigte Validierungsfehler zur Korrektur frei und erhält alle Eingaben', async () => {
     const { component, service } = setup();
     await settle();

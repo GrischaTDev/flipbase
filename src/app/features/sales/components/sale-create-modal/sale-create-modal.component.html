@@ -346,17 +346,13 @@
             </p>
           } @else {
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label for="sale-shipping-mode" class="mb-1.5 block text-body font-semibold"
-                  >Versandabwicklung</label
-                >
-                <app-custom-select
-                  triggerId="sale-shipping-mode"
-                  ariaLabel="Versandabwicklung"
-                  [options]="versandAuswahl()"
-                  formControlName="shippingMode"
-                />
-              </div>
+              <app-custom-select
+                label="Versandabwicklung"
+                triggerId="sale-shipping-mode"
+                ariaLabel="Versandabwicklung"
+                [options]="versandAuswahl()"
+                formControlName="shippingMode"
+              />
               @if (showPlatformFee() && !externalDraft()) {
                 <app-number-input
                   id="platform-fee"
@@ -383,10 +379,8 @@
               }
               @if (showShippingAmounts()) {
                 <div>
-                  <label for="shipping-revenue" class="mb-1.5 block text-body font-semibold"
-                    >Versand vom Käufer erhalten</label
-                  >
                   <app-number-input
+                    label="Versand vom Käufer erhalten"
                     id="shipping-revenue"
                     [min]="0"
                     [step]="0.01"
@@ -422,10 +416,8 @@
                 </div>
                 @if (!externalDraft()) {
                   <div>
-                    <label for="shipping-cost" class="mb-1.5 block text-body font-semibold"
-                      >Tatsächliche Versandkosten</label
-                    >
                     <app-number-input
+                      label="Tatsächliche Versandkosten"
                       id="shipping-cost"
                       [min]="0"
                       [step]="0.01"
@@ -510,19 +502,14 @@
               class="space-y-3 border-b border-fb-line pb-4 last:border-0 last:pb-0"
             >
               <div class="flex items-start gap-3">
-                <div class="min-w-0 flex-1">
-                  <label
-                    [for]="'cost-category-' + index"
-                    class="mb-1.5 block text-body font-semibold"
-                    >Kategorie</label
-                  >
-                  <app-custom-select
-                    [triggerId]="'cost-category-' + index"
-                    [ariaLabel]="'Kategorie für zusätzliche Kosten ' + (index + 1)"
-                    [options]="kostenKategorieOptionen"
-                    formControlName="category"
-                  />
-                </div>
+                <app-custom-select
+                  class="min-w-0 flex-1"
+                  label="Kategorie"
+                  [triggerId]="'cost-category-' + index"
+                  [ariaLabel]="'Kategorie für zusätzliche Kosten ' + (index + 1)"
+                  [options]="kostenKategorieOptionen"
+                  formControlName="category"
+                />
                 <app-button
                   class="mt-6"
                   variant="destructive"
@@ -578,10 +565,8 @@
                   }
                 </div>
                 <div>
-                  <label [for]="'cost-amount-' + index" class="mb-1.5 block text-body font-semibold"
-                    >Betrag</label
-                  >
                   <app-number-input
+                    label="Betrag"
                     [id]="'cost-amount-' + index"
                     [min]="0"
                     [step]="0.01"
@@ -710,10 +695,8 @@
       <app-card title="Verkaufsdetails" padding="md" rounded="xl" [overflowVisible]="true">
         <div class="space-y-4">
           <div>
-            <label for="sale-platform" class="mb-1.5 block text-body font-semibold"
-              >Plattform</label
-            >
             <app-custom-select
+              label="Plattform"
               triggerId="sale-platform"
               ariaLabel="Verkaufsplattform"
               placeholder="Plattform auswählen"
@@ -735,17 +718,13 @@
               </div>
             }
           </div>
-          <div>
-            <label for="sale-date" class="mb-1.5 block text-body font-semibold"
-              >Verkaufsdatum <span aria-hidden="true" class="text-fb-primary">*</span></label
-            >
-            <app-date-picker
-              id="sale-date"
-              ariaLabel="Verkaufsdatum"
-              formControlName="saleDate"
-              [required]="true"
-            />
-          </div>
+          <app-date-picker
+            label="Verkaufsdatum"
+            id="sale-date"
+            ariaLabel="Verkaufsdatum"
+            formControlName="saleDate"
+            [required]="true"
+          />
           <app-text-field formControlName="externalOrderId" label="Referenznummer" />
           @if (!externalDraft()) {
             <app-text-field

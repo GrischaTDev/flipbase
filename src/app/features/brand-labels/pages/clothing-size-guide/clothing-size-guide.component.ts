@@ -5,6 +5,7 @@ import { CardComponent } from '../../../../shared/components/card/card.component
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
+import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
@@ -31,6 +32,7 @@ import { PublishedSizeReferencesComponent } from './published-size-references.co
     BadgeComponent,
     DataTableComponent,
     CustomSearchInputComponent,
+    FormFieldComponent,
     CustomSelectComponent,
     NumberInputComponent,
     PublishedSizeReferencesComponent,

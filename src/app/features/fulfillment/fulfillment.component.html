@@ -35,83 +35,36 @@
 
   <!-- KPI Overview Cards -->
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-    <!-- Ready to Pack -->
-    <button
-      data-shared-ui-exception="card-action"
-      type="button"
-      (click)="selectedStatusTab.set('ready_to_pack')"
-      [attr.aria-pressed]="selectedStatusTab() === 'ready_to_pack'"
-      class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-fb-brand-strong/50]="selectedStatusTab() === 'ready_to_pack'"
-      [class.bg-fb-brand-strong/10]="selectedStatusTab() === 'ready_to_pack'"
-    >
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
-          >Zu verpacken & versenden</span
+    @for (metric of shippingMetrics(); track metric.status) {
+      <app-card variant="kpi" padding="none" rounded="xl" contentLayout="fill">
+        <app-button
+          variant="list-row"
+          [fullWidth]="true"
+          contentAlign="start"
+          [ariaPressed]="selectedStatusTab() === metric.status"
+          (clicked)="selectedStatusTab.set(metric.status)"
         >
-        <div
-          class="w-8 h-8 rounded-xl bg-fb-brand-strong/15 border border-fb-brand-strong/30 text-fb-warning flex items-center justify-center"
-        >
-          <svg [lucideIcon]="packageIcon" class="w-4 h-4"></svg>
-        </div>
-      </div>
-      <div class="text-2xl font-black text-fb-warning mt-2 font-mono">
-        {{ fulfillmentService.readyToPackCount() }}
-      </div>
-      <p class="text-caption text-fb-text-muted mt-1">Paketmarke erstellen oder drucken</p>
-    </button>
-
-    <!-- In Transit / Shipped -->
-    <button
-      data-shared-ui-exception="card-action"
-      type="button"
-      (click)="selectedStatusTab.set('shipped')"
-      [attr.aria-pressed]="selectedStatusTab() === 'shipped'"
-      class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-fb-brand-strong/50]="selectedStatusTab() === 'shipped'"
-      [class.bg-fb-brand-strong/10]="selectedStatusTab() === 'shipped'"
-    >
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
-          >Unterwegs (In Transit)</span
-        >
-        <div
-          class="w-8 h-8 rounded-xl bg-fb-brand-strong/15 border border-fb-brand-strong/30 text-fb-brand flex items-center justify-center"
-        >
-          <svg [lucideIcon]="truckIcon" class="w-4 h-4"></svg>
-        </div>
-      </div>
-      <div class="text-2xl font-black text-fb-brand mt-2 font-mono">
-        {{ fulfillmentService.shippedCount() }}
-      </div>
-      <p class="text-caption text-fb-text-muted mt-1">Mit Sendungsverfolgung aktiv</p>
-    </button>
-
-    <!-- Delivered -->
-    <button
-      data-shared-ui-exception="card-action"
-      type="button"
-      (click)="selectedStatusTab.set('delivered')"
-      [attr.aria-pressed]="selectedStatusTab() === 'delivered'"
-      class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-fb-success-strong/50]="selectedStatusTab() === 'delivered'"
-      [class.bg-fb-success-strong/10]="selectedStatusTab() === 'delivered'"
-    >
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
-          >Erfolgreich zugestellt</span
-        >
-        <div
-          class="w-8 h-8 rounded-xl bg-fb-success-strong/15 border border-fb-success-strong/30 text-fb-success flex items-center justify-center"
-        >
-          <svg [lucideIcon]="checkIcon" class="w-4 h-4"></svg>
-        </div>
-      </div>
-      <div class="text-2xl font-black text-fb-success mt-2 font-mono">
-        {{ fulfillmentService.deliveredCount() }}
-      </div>
-      <p class="text-caption text-fb-text-muted mt-1">Abgeschlossene Verkäufe</p>
-    </button>
+          <span class="block px-2 py-2">
+            <span class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted">{{
+                metric.label
+              }}</span>
+              <span
+                class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-fb-well text-fb-text-secondary"
+              >
+                <svg [lucideIcon]="metric.icon" class="size-4" aria-hidden="true"></svg>
+              </span>
+            </span>
+            <span class="mt-2 block text-2xl font-bold tabular-nums text-fb-text-primary">{{
+              metric.value
+            }}</span>
+            <span class="mt-1 block text-caption font-normal text-fb-text-muted">{{
+              metric.description
+            }}</span>
+          </span>
+        </app-button>
+      </app-card>
+    }
   </div>
 
   @if (fulfillmentService.bundleCandidates().length > 0) {
@@ -596,13 +549,9 @@
     >
       <form [formGroup]="trackingForm" (ngSubmit)="onSaveTracking()" class="space-y-4">
         <div>
-          <label
-            for="carrierSelect"
-            class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
-          >
-            Versanddienstleister
-          </label>
           <app-custom-select
+            label="Versanddienstleister"
+            triggerId="carrierSelect"
             ariaLabel="Versanddienstleister"
             [options]="versanddienstOptionen"
             formControlName="carrier"

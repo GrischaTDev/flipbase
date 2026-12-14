@@ -15,10 +15,14 @@
           class="grid grid-cols-[minmax(0,1fr)_2.25rem] gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,1fr)_2.25rem] sm:items-center"
         >
           <div class="min-w-0">
-            <span class="mb-1 block text-label font-semibold text-fb-text-secondary sm:hidden">
+            <label
+              [for]="costType.resolvedTriggerId()"
+              class="mb-1 block text-label font-semibold text-fb-text-secondary sm:hidden"
+            >
               Zusatzausgabe
-            </span>
+            </label>
             <app-custom-select
+              #costType
               [ariaLabel]="'Zusatzausgabe ' + (index + 1)"
               [options]="adjustmentOptions"
               formControlName="adjustment"
@@ -37,10 +41,14 @@
           </div>
 
           <div class="min-w-0 max-sm:col-start-1">
-            <span class="mb-1 block text-label font-semibold text-fb-text-secondary sm:hidden">
+            <label
+              [for]="costAmount.effectiveId()"
+              class="mb-1 block text-label font-semibold text-fb-text-secondary sm:hidden"
+            >
               Betrag
-            </span>
+            </label>
             <app-number-input
+              #costAmount
               formControlName="amount"
               placeholder="0,00"
               [ariaLabel]="'Betrag ' + (index + 1)"

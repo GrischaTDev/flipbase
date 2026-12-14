@@ -37,6 +37,8 @@ import {
 } from '../../../../core/utils/product-seo';
 import { AttributePickerComponent } from '../../../../shared/components/attribute-picker/attribute-picker.component';
 import { BarcodeScannerComponent } from '../../../../shared/components/barcode-scanner/barcode-scanner.component';
+import { BrandService } from '../../../../core/services/brand.service';
+import { ProductCategoryService } from '../../../../core/services/product-category.service';
 import { BrandPickerComponent } from '../../../../shared/components/brand-picker/brand-picker.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -98,6 +100,8 @@ export class ProductDetailComponent implements UnsavedEntryPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
+  protected readonly brandSource = inject(BrandService);
+  protected readonly categorySource = inject(ProductCategoryService);
   readonly catalog = inject(CatalogService);
   readonly stock = inject(StockService);
   readonly media = inject(MediaService);

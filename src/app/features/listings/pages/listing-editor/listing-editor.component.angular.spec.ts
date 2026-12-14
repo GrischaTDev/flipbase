@@ -85,6 +85,7 @@ beforeAll(async () => {
     'ariaHaspopup',
   ]);
   registerSignalInputs(CustomSelectComponent, [
+    'label',
     'options',
     'searchable',
     'required',
@@ -131,6 +132,7 @@ beforeAll(async () => {
     'value',
   ]);
   registerSignalInputs(NumberInputComponent, [
+    'label',
     'value',
     'placeholder',
     'step',
@@ -800,7 +802,11 @@ describe('ListingEditorComponent', () => {
     });
 
     try {
-      expect(host.textContent).toContain('Textvorlage');
+      const templateLabel = [...host.querySelectorAll('label')].find(
+        (label) => label.textContent?.trim() === 'Textvorlage',
+      );
+      expect(templateLabel?.control?.getAttribute('aria-label')).toBe('Textvorlage');
+      expect(host.querySelectorAll('label[for="listing-title"]')).toHaveLength(1);
       expect(host.textContent).toContain('Vorlage aus Artikeldaten übernehmen');
       expect(host.textContent).toContain(
         'Verwendet feste Formulierungen mit den Artikeldaten. Es wird keine KI eingesetzt.',

@@ -47,6 +47,7 @@ import {
   CustomSelectComponent,
   SelectOption,
 } from '../../../../shared/components/custom-select/custom-select.component';
+import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
@@ -101,6 +102,7 @@ export function validatePurchaseReturnTo(value: string | null | undefined): stri
     TwoColumnLayoutComponent,
     CardComponent,
     ProductThumbnailComponent,
+    BadgeComponent,
     ButtonComponent,
     TextFieldComponent,
     NumberInputComponent,

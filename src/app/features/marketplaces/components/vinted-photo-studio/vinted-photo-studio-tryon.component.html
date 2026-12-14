@@ -138,36 +138,41 @@
                     : 'border-fb-border-subtle bg-fb-surface'
                 "
               >
-                <button
-                  data-shared-ui-exception="list-row"
-                  type="button"
+                <app-button
+                  variant="list-row"
+                  size="slim"
+                  contentAlign="start"
+                  density="menu"
+                  [fullWidth]="true"
                   data-tryon-template-select
-                  class="flex w-full items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-focus"
-                  (click)="selectTemplate(template)"
+                  [ariaPressed]="selectedTemplateId() === template.id"
+                  (clicked)="selectTemplate(template)"
                 >
-                  @if (template.previewUrl; as url) {
-                    <img
-                      [src]="url"
-                      [alt]="template.name"
-                      class="h-14 w-11 shrink-0 rounded-md object-cover"
-                    />
-                  } @else {
-                    <span
-                      aria-hidden="true"
-                      class="flex h-14 w-11 shrink-0 items-center justify-center rounded-md bg-fb-well text-micro text-fb-text-secondary"
-                    >
-                      Bild
+                  <span class="group flex w-full items-center gap-2.5 text-left">
+                    @if (template.previewUrl; as url) {
+                      <img
+                        [src]="url"
+                        [alt]="template.name"
+                        class="h-14 w-11 shrink-0 rounded-md object-cover"
+                      />
+                    } @else {
+                      <span
+                        aria-hidden="true"
+                        class="flex h-14 w-11 shrink-0 items-center justify-center rounded-md bg-fb-well text-micro text-fb-text-secondary"
+                      >
+                        Bild
+                      </span>
+                    }
+                    <span class="min-w-0 flex-1 pr-6">
+                      <span class="block truncate text-xs font-semibold text-fb-text-primary">
+                        {{ template.name }}
+                      </span>
+                      <span class="mt-0.5 block text-caption text-fb-text-secondary">
+                        {{ slotLabel(template.garmentSlot) }}
+                      </span>
                     </span>
-                  }
-                  <span class="min-w-0 flex-1 pr-6">
-                    <span class="block truncate text-xs font-semibold text-fb-text-primary">
-                      {{ template.name }}
-                    </span>
-                    <span class="mt-0.5 block text-caption text-fb-text-secondary">
-                      {{ slotLabel(template.garmentSlot) }}
-                    </span>
-                  </span>
-                </button>
+                  </span></app-button
+                >
                 <app-button
                   class="absolute top-1.5 right-1.5"
                   variant="table-action"

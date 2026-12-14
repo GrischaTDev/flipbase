@@ -57,7 +57,7 @@
         [style.top.px]="supportsPopover ? panelPosition().top : null"
         [style.width.px]="supportsPopover ? panelPosition().width : null"
       >
-        @if (brandService.loadError()) {
+        @if (source().loadError()) {
           <div class="space-y-2 px-2 py-2" role="alert">
             <p class="text-body text-fb-text-primary">Marken konnten nicht geladen werden.</p>
             <button
@@ -68,7 +68,7 @@
               Erneut versuchen
             </button>
           </div>
-        } @else if (brandService.loading() && optionCount() === 0) {
+        } @else if (source().loading() && optionCount() === 0) {
           <p class="px-2 py-2 text-body text-fb-text-muted" role="status">
             Marken werden geladen …
           </p>

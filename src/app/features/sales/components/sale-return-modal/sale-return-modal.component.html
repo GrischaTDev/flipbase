@@ -15,20 +15,13 @@
   <!-- Form -->
   <form [formGroup]="returnForm" (ngSubmit)="submitted.emit()" class="space-y-4 text-xs">
     <!-- 1. Reason -->
-    <div>
-      <label
-        for="sales-grund-der-ruckabwicklung"
-        class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
-      >
-        Grund der Rückabwicklung
-      </label>
-      <app-custom-select
-        ariaLabel="Grund der Rückabwicklung"
-        triggerId="sales-return-reason"
-        [options]="reasonOptions"
-        formControlName="reason"
-      />
-    </div>
+    <app-custom-select
+      label="Grund der Rückabwicklung"
+      ariaLabel="Grund der Rückabwicklung"
+      triggerId="sales-return-reason"
+      [options]="reasonOptions"
+      formControlName="reason"
+    />
 
     <!-- 2. Refund Amount (Full vs Partial) -->
     <div class="space-y-2">
@@ -53,17 +46,14 @@
         />
       </div>
 
-      <div class="relative">
-        <label for="sales-refund-amount" class="sr-only">Erstattungsbetrag in Euro</label>
-        <app-number-input
-          id="sales-refund-amount"
-          [step]="0.5"
-          [min]="0"
-          formControlName="refundAmount"
-          unit="EUR"
-          ariaLabel="Erstattungsbetrag in Euro"
-        />
-      </div>
+      <app-number-input
+        id="sales-refund-amount"
+        [step]="0.5"
+        [min]="0"
+        formControlName="refundAmount"
+        unit="EUR"
+        ariaLabel="Erstattungsbetrag in Euro"
+      />
     </div>
 
     @if (!isFreeSale(selected)) {

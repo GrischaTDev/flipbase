@@ -284,7 +284,7 @@ test('rejects legacy styled native actions', () => {
   assert.deepEqual(
     findAdminSharedUiViolations(
       'src/app/features/example/example.html',
-      '<button data-shared-ui-exception="list-row" class="linear-btn-primary">Speichern</button>',
+      '<button data-shared-ui-exception="card-action" class="linear-btn-primary">Speichern</button>',
     ),
     [{ rule: 'native-styled-action', line: 1 }],
   );

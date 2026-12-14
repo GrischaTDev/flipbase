@@ -431,7 +431,7 @@
               <span class="w-2 h-2 rounded-full bg-fb-text-muted"></span>
               <span class="text-fb-text-muted">Nicht verbunden</span>
             } @else if (priceTrackerService.isScanning()) {
-              <svg [lucideIcon]="refreshIcon" class="w-3.5 h-3.5 animate-spin text-fb-brand"></svg>
+              <app-loading-indicator class="text-fb-brand" />
               <span>Scan läuft...</span>
             } @else {
               <span class="w-2 h-2 rounded-full bg-fb-success animate-pulse"></span>
@@ -456,36 +456,28 @@
             <!-- Left: Title, Category & Competitor Link -->
             <div class="space-y-1.5 flex-1">
               <div class="flex items-center gap-2">
-                <span
-                  class="px-2 py-0.5 rounded text-micro font-bold uppercase font-mono bg-fb-subtle text-fb-text-secondary border border-fb-border"
-                >
-                  {{ item.category }}
-                </span>
-
+                <app-badge size="compact" [mono]="true" class="uppercase">{{
+                  item.category
+                }}</app-badge>
                 @if (!item.marketDataVerified) {
-                  <span class="px-2 py-0.5 rounded text-micro text-fb-text-muted bg-fb-subtle">
-                    Keine Marktdaten
-                  </span>
+                  <app-badge size="compact">Keine Marktdaten</app-badge>
                 } @else if (item.alertTriggered === 'undercut') {
-                  <span
-                    class="px-2 py-0.5 rounded text-micro font-bold uppercase font-mono bg-fb-critical-strong/20 text-fb-critical border border-fb-critical-strong/40 animate-pulse flex items-center gap-1"
+                  <app-badge
+                    size="compact"
+                    [mono]="true"
+                    tone="critical"
+                    class="motion-safe:animate-pulse"
                   >
-                    <svg [lucideIcon]="alertIcon" class="w-3 h-3 text-fb-critical"></svg>
+                    <svg [lucideIcon]="alertIcon" class="w-3 h-3" aria-hidden="true"></svg>
                     <span>UNTERBOTEN ({{ item.priceDifferencePercent }}%)</span>
-                  </span>
+                  </app-badge>
                 } @else if (item.alertTriggered === 'price_surge') {
-                  <span
-                    class="px-2 py-0.5 rounded text-micro font-bold uppercase font-mono bg-fb-success-strong/20 text-fb-success border border-fb-success-strong/40 flex items-center gap-1"
-                  >
-                    <svg [lucideIcon]="trendingIcon" class="w-3 h-3 text-fb-success"></svg>
+                  <app-badge size="compact" [mono]="true" tone="success">
+                    <svg [lucideIcon]="trendingIcon" class="w-3 h-3" aria-hidden="true"></svg>
                     <span>PREISANSTIEG (+{{ item.priceDifferencePercent }}%)</span>
-                  </span>
+                  </app-badge>
                 } @else {
-                  <span
-                    class="px-2 py-0.5 rounded text-micro font-mono text-fb-text-muted bg-fb-subtle"
-                  >
-                    PREIS STABIL
-                  </span>
+                  <app-badge size="compact" [mono]="true">PREIS STABIL</app-badge>
                 }
               </div>
 

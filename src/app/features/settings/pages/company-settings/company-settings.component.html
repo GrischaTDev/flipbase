@@ -50,10 +50,8 @@
             [maxLength]="200"
           />
           <div>
-            <span class="mb-1.5 block text-body font-semibold text-fb-text-secondary">
-              Rechtsform
-            </span>
             <app-custom-select
+              label="Rechtsform"
               formControlName="legalForm"
               ariaLabel="Rechtsform"
               [options]="legalFormOptions"
@@ -199,10 +197,8 @@
     >
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="sm:col-span-2">
-          <span class="mb-1.5 block text-body font-semibold text-fb-text-secondary">
-            Besteuerung
-          </span>
           <app-custom-select
+            label="Besteuerung"
             formControlName="taxMode"
             ariaLabel="Besteuerung"
             [options]="taxModeOptions"
