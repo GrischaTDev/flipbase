@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { LucideDynamicIcon, LucideIconInput, LucideX } from '@lucide/angular';
 import { ModalDialogDirective } from '../../directives/modal-dialog.directive';
 
@@ -34,7 +42,20 @@ export class ModalShellComponent {
 
   readonly closed = output<void>();
 
+  private readonly destroyRef = inject(DestroyRef);
+  private closeState: 'open' | 'closing' | 'closed' = 'open';
+  private closingAnimations: Animation[] = [];
+  private stopMotionListener: (() => void) | undefined;
+
   protected readonly closeIcon = LucideX;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.stopMotionListener?.();
+      this.stopMotionListener = undefined;
+      for (const animation of this.closingAnimations) animation.cancel();
+    });
+  }
 
   protected readonly cardClasses = computed(() => {
     if (this.presentation() === 'sheet')
@@ -62,7 +83,7 @@ export class ModalShellComponent {
     this.presentation() === 'sheet'
       ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-end justify-center overflow-hidden animate-fade-in'
       : this.presentation() === 'drawer'
-        ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-stretch justify-end overflow-hidden animate-fade-in'
+        ? `fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-stretch justify-end ${this.drawerStyle() === 'flush-right' ? 'overflow-clip' : 'overflow-hidden'} animate-fade-in`
         : this.presentation() === 'adaptive'
           ? 'fb-dialog-overlay fb-safe-drawer fixed inset-0 z-50 flex h-dvh items-end justify-center overflow-hidden animate-fade-in sm:items-center sm:p-6'
           : 'fb-dialog-overlay fb-safe-modal fixed inset-0 z-50 flex h-dvh items-center justify-center overflow-hidden p-3 sm:p-6 animate-fade-in',
@@ -80,4 +101,56 @@ export class ModalShellComponent {
     };
     return tones[this.iconTone()];
   });
+
+  protected requestClose(surface: HTMLElement, overlay: HTMLElement): void {
+    if (this.presentation() !== 'drawer' || this.drawerStyle() !== 'flush-right') {
+      this.closed.emit();
+      return;
+    }
+    if (this.closeState !== 'open') return;
+    this.closeState = 'closing';
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (
+      reducedMotion.matches ||
+      typeof surface.animate !== 'function' ||
+      typeof overlay.animate !== 'function'
+    ) {
+      this.finishClose();
+      return;
+    }
+
+    // Beim frühen Schließen ohne Sprung an der gerade sichtbaren Position umkehren.
+    const transform = getComputedStyle(surface).transform;
+    const opacity = getComputedStyle(overlay).opacity;
+    const options: KeyframeAnimationOptions = {
+      duration: 200,
+      easing: 'cubic-bezier(0.4, 0, 1, 1)',
+      fill: 'forwards',
+    };
+    this.closingAnimations = [
+      surface.animate([{ transform }, { transform: 'translateX(100%)' }], options),
+      overlay.animate([{ opacity }, { opacity: 0 }], options),
+    ];
+    const finishForReducedMotion = () => {
+      if (reducedMotion.matches) for (const animation of this.closingAnimations) animation.finish();
+    };
+    reducedMotion.addEventListener('change', finishForReducedMotion);
+    this.stopMotionListener = () =>
+      reducedMotion.removeEventListener('change', finishForReducedMotion);
+
+    void Promise.all(this.closingAnimations.map((animation) => animation.finished)).then(
+      () => this.finishClose(),
+      () => this.finishClose(),
+    );
+  }
+
+  private finishClose(): void {
+    if (this.destroyRef.destroyed || this.closeState !== 'closing') return;
+    this.closeState = 'closed';
+    this.stopMotionListener?.();
+    this.stopMotionListener = undefined;
+    // Endzustand bis zum DOM-Abbau halten; dabei bleiben Fokusfalle und Seitensperre aktiv.
+    this.closed.emit();
+  }
 }
