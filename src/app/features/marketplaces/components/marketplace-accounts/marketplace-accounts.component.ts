@@ -240,8 +240,19 @@ export class MarketplaceAccountsComponent {
       this.closeDialog();
   }
   closeDialog(): void {
-    this.dialogRevision++;
     void this.cloud.cancel();
+    this.resetDialog();
+  }
+
+  finishCloudDialog(setupId: string): void {
+    const dialog = this.dialog();
+    if (dialog?.mode !== 'login' || !dialog.newAccount || dialog.cloudSetupId !== setupId) return;
+    this.cloud.releaseCompletedSetup(setupId);
+    this.resetDialog();
+  }
+
+  private resetDialog(): void {
+    this.dialogRevision++;
     this.checkingContext.set(null);
     this.loginPreviewActive.set(false);
     this.dialogState.set(null);
