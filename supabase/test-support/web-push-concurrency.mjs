@@ -97,8 +97,9 @@ try {
     sql(`select attempts from public.web_push_deliveries where id='${deliveryId}'`),
     '2',
   );
+  // Die Favoriteneinstellung braucht Adminrechte. Die Inhaberrolle ist unveränderlich.
   sql(
-    `update public.workspace_members set role='owner' where workspace_id='${workspaceId}' and user_id='${userId}';insert into public.platform_operators(user_id) values('${userId}');`,
+    `update public.workspace_members set role='admin' where workspace_id='${workspaceId}' and user_id='${userId}';insert into public.platform_operators(user_id) values('${userId}');`,
   );
   const preferences = (apiVersion, categories) =>
     `select public.web_push_settings('${userId}','${sessionId}','${JSON.stringify({ action: 'preferences', apiVersion, deviceId, workspaceId, categories })}'::jsonb);`;

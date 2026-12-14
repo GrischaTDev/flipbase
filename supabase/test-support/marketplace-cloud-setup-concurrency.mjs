@@ -104,7 +104,15 @@ try {
     if (client.child.exitCode === null) client.child.stdin.end('rollback;\n');
   }
   await Promise.allSettled(clients.map((client) => client.done));
+  // Beim Löschen des Testkontos entfernt die Fremdschlüssel-Kaskade auch den Inhaber.
   query(
-    `begin; delete from public.marketplace_cloud_setups where workspace_id='${workspace}'; delete from public.marketplace_connections where workspace_id='${workspace}'; delete from public.marketplace_cloud_ips where network_id='${network}'; delete from public.workspace_members where workspace_id='${workspace}'; delete from public.workspaces where id='${workspace}'; delete from public.platform_operators where user_id='${user}'; delete from auth.users where id='${user}'; commit;`,
+    `begin;
+     delete from public.marketplace_cloud_setups where workspace_id='${workspace}';
+     delete from public.marketplace_connections where workspace_id='${workspace}';
+     delete from public.marketplace_cloud_ips where network_id='${network}';
+     delete from public.workspaces where id='${workspace}';
+     delete from public.platform_operators where user_id='${user}';
+     delete from auth.users where id='${user}';
+     commit;`,
   );
 }

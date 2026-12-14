@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Paralleltests mit geschützter Inhaberrolle
+
+Die Cloud- und Galerietests entfernen beim Aufräumen das Testkonto mitsamt seiner Mitgliedschaft. Die Galerie verwendet ein Testkonto mit aktiver Bestandsführung. Der Push-Test verwendet für die Favoriteneinstellung die zulässige Adminrolle. Inhaberschutz und Produktivdaten bleiben unverändert.
+
+Der erste GitHub-Lauf bestand alle 7.104 SQL-Fälle und scheiterte anschließend beim Aufräumen der Cloud-Reservierung. Der Fehler und der unzulässige Rollenwechsel im Push-Test waren lokal reproduzierbar. Nach der Korrektur bestanden alle neun nachgelagerten Datenbankprüfungen und der gesonderte Galerietest in einer isolierten Datenbank.
+
 ## 2026-12-14 - Juna - Testumfang und GitHub-Prüfungen
 
 Die [Nachprüfung von Phase 1](cleanup/phase-1-tests-and-pipeline.md#abschluss-am-14-dezember-2026) bündelt wiederholte Prüfungen für Farben und Bediengrößen. Alle neun Einstellungsseiten prüfen auch die Telefonbreite. Nach einem Designwechsel misst AXE die endgültigen Farben. 28 doppelte Einkaufsfälle und acht reine Erzeugungstests entfallen. Die reguläre Browserliste sinkt von 564 auf 494 Fälle.
