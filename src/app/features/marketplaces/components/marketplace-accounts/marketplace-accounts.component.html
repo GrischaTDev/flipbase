@@ -100,6 +100,7 @@
         "
         (previewActive)="loginPreviewActive.set($event)"
         (connectionCreated)="connectionCreated($event)"
+        (newCloudAccountSynced)="finishCloudDialog($event)"
       />
     } @else if (currentDialog.mode === 'delete') {
       <p class="text-sm text-fb-text-secondary">

@@ -6,6 +6,10 @@ Signierte Bildadressen für Vinted-Entwürfe, Originalfotos, Mediathek und Trage
 
 Ein neuer Sitzungs-Cache für Vinted-Ansichten (`VintedWorkspaceCacheService`) bewahrt Kontoliste, Konto-Snapshots, Gesprächsverläufe, Cloud-Kapazität, Cloud-Einrichtungsstatus, Kontovorschauen sowie Entwurfs- und Mediathek-Listen über Seiten- und Kontowechsel hinweg auf und leert sich bei Abmeldung oder Nutzerwechsel vollständig. Der Vorababruf im Vinted-Bereich berücksichtigt nun auch ausgeblendete gesperrte Konten und das Postfach, gespeicherte Erstseiten werden sofort angezeigt und still im Hintergrund abgeglichen, und sichtbare Vorschaubilder oberhalb der Falte laden priorisiert.
 
+## 2026-12-14 - Juna - Dialog nach erfolgreicher Cloud-Einrichtung schließen
+
+Wer nach dem ersten erfolgreichen Datenabruf den Fortschrittsdialog schließt, kehrt direkt zur Kontenliste zurück. Flipbase gibt die abgeschlossene Einrichtung ohne Abbruch frei. Bei laufendem oder fehlgeschlagenem Abruf bleibt der Anmeldedialog erhalten.
+
 ## 2026-12-14 - Juna - Eingaben im Cloud-Browser begrenzen
 
 Eine Ziehbewegung wird verworfen, sobald sie das Browserbild verlässt oder sich die Vorschau während der Eingabe verschiebt. Der Anmeldedialog unterscheidet einen erkannten Verbindungsabbruch von einem allgemeinen Sitzungsende. Der Hinweis berücksichtigt, dass Vinted im Prüffenster auch eine blockierte Sitzung anzeigen kann. Der Auslöser einer externen Sicherheitsprüfung lässt sich aus den Sitzungsdaten allein nicht bestimmen.

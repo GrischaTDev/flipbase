@@ -29,6 +29,8 @@ const error = signal<string | null>(null);
 const mutationError = signal<string | null>(null);
 const cloudVerified = signal(false);
 const synchronizationOpen = signal(false);
+const cloudCompleted = signal(false);
+const syncState = signal<'succeeded' | 'running' | 'failed'>('succeeded');
 const accountPage = signal<'wallet_payout' | 'username_change' | null>(null);
 const startAccountPage = vi.fn().mockResolvedValue(undefined);
 const finishAccountPage = vi.fn().mockResolvedValue(true);
@@ -42,6 +44,8 @@ afterEach(() => {
 beforeEach(async () => {
   mutationError.set(null);
   synchronizationOpen.set(false);
+  cloudCompleted.set(false);
+  syncState.set('succeeded');
   cloudVerified.set(false);
   accountPage.set(null);
   startAccountPage.mockClear();
@@ -76,7 +80,8 @@ beforeEach(async () => {
     progress: signal(null),
     synchronizationOpen,
     cloudCancelled: signal(false),
-    cloudCompleted: signal(false),
+    cloudCompleted,
+    closeSynchronization: () => synchronizationOpen.set(false),
     cloudVerified,
     cloudSetup: signal(null),
     checkAvailability: vi.fn(),
@@ -91,9 +96,9 @@ beforeEach(async () => {
         useValue: {
           canManage: signal(true),
           mutationError,
-          syncProgress: signal({
+          syncProgress: () => ({
             id: 'fixture-sync',
-            state: 'succeeded',
+            state: syncState(),
             stage: 'cleanup',
             errorCode: null,
           }),
@@ -329,6 +334,24 @@ it('zeigt nach Anmeldung den bestehenden Fortschrittsdialog mit dem tatsächlich
   expect(progress?.textContent).toContain('Kontodaten aktualisieren');
   expect(progress?.textContent).toContain('Die Kontodaten wurden aktualisiert.');
 });
+
+it.each(['running', 'failed'] as const)(
+  'behält den Einrichtungsdialog beim Schließen des Abrufs mit Status %s',
+  (state) => {
+    synchronizationOpen.set(true);
+    cloudCompleted.set(true);
+    syncState.set(state);
+    error.set(null);
+    const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+    fixture.componentRef.setInput('newCloudAccount', true);
+    fixture.componentRef.setInput('cloudSetupId', 'setup-a');
+    const finished = vi.fn();
+    fixture.componentInstance.newCloudAccountSynced.subscribe(finished);
+    fixture.componentInstance.closeSynchronization();
+    expect(synchronizationOpen()).toBe(false);
+    expect(finished).not.toHaveBeenCalled();
+  },
+);
 
 it('zeigt im Auszahlmodus nur die Live-Ansicht mit Fertig statt der Anmeldung', async () => {
   accountPage.set('wallet_payout');
