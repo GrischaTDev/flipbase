@@ -17,6 +17,7 @@ import {
   LucideTrash2,
   LucideUpload,
 } from '@lucide/angular';
+import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -35,6 +36,7 @@ import {
 } from '../../models/vinted-media-library';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
+import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
 import { VintedMediaPreviewComponent } from './vinted-media-preview.component';
 
 const MAX_LISTING_PHOTOS = 20;
@@ -54,9 +56,11 @@ const MAX_LISTING_PHOTOS = 20;
   host: { class: 'block min-w-0 space-y-4' },
 })
 export class VintedMediaLibraryComponent {
+  private readonly auth = inject(AuthService, { optional: true });
   private readonly workspace = inject(WorkspaceService);
   private readonly store = inject(MarketplaceAccountStore);
   private readonly api = inject(VintedMediaLibraryService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
@@ -126,10 +130,19 @@ export class VintedMediaLibraryComponent {
       this.selectedIds.set(new Set());
       return;
     }
-    this.loading.set(true);
+    const userId = this.auth?.currentUser?.()?.id ?? '__anonymous__';
+    const cached = this.workspaceCache.getMediaLibrary(userId, workspaceId);
+    if (cached) {
+      this.items.set(cached.items);
+      this.usage.set(cached.usage);
+      this.loading.set(false);
+    } else {
+      this.loading.set(true);
+    }
     try {
       const snapshot = await this.api.load(workspaceId);
       if (generation !== this.loadGeneration) return;
+      this.workspaceCache.setMediaLibrary(userId, workspaceId, snapshot);
       this.items.set(snapshot.items);
       this.usage.set(snapshot.usage);
       const existingIds = new Set(snapshot.items.map((item) => item.id));
@@ -137,7 +150,7 @@ export class VintedMediaLibraryComponent {
         (current) => new Set([...current].filter((id) => existingIds.has(id))),
       );
     } catch (error) {
-      if (generation === this.loadGeneration) {
+      if (generation === this.loadGeneration && !cached) {
         this.error.set(
           error instanceof Error ? error.message : 'Die Mediathek konnte nicht geladen werden.',
         );

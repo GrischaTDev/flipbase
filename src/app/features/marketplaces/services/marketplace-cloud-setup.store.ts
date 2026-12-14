@@ -3,6 +3,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { CloudSetupRequest, CloudSetupView } from '../models/marketplace-cloud-setup';
 import { MarketplaceAccountStore } from './marketplace-account.store';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import {
   CLOUD_CAPACITY_MESSAGE,
   CLOUD_CHECK_MESSAGE,
@@ -21,6 +22,7 @@ export class MarketplaceCloudSetupStore {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly accounts = inject(MarketplaceAccountStore);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private readonly context = computed(() =>
     JSON.stringify([this.auth.currentUser()?.id, this.workspace.currentWorkspace()?.id]),
   );
@@ -59,9 +61,13 @@ export class MarketplaceCloudSetupStore {
       const context = this.context();
       const workspace = this.workspace.currentWorkspace();
       const token = this.auth.session()?.access_token;
-      if (workspace && !workspace.archived_at && token && this.accounts.canManage())
+      if (workspace && !workspace.archived_at && token && this.accounts.canManage()) {
+        const cached = this.workspaceCache.getCloudSetupAvailability(context);
+        if (cached !== null && this.availability()?.context !== context) {
+          this.availability.set({ context, allowed: cached });
+        }
         void this.checkAvailability(context, workspace.id, token);
-      else this.availability.set(null);
+      } else this.availability.set(null);
       const active = this.active();
       if (
         active &&
@@ -180,11 +186,15 @@ export class MarketplaceCloudSetupStore {
   ): Promise<void> {
     try {
       const allowed = await this.api.available(workspaceId, token);
-      if (!this.destroyed && context === this.context())
+      if (!this.destroyed && context === this.context()) {
+        this.workspaceCache.setCloudSetupAvailability(context, allowed);
         this.availability.set({ context, allowed });
+      }
     } catch {
-      if (!this.destroyed && context === this.context())
+      if (!this.destroyed && context === this.context()) {
+        this.workspaceCache.deleteCloudSetupAvailability(context);
         this.availability.set({ context, allowed: false });
+      }
     }
   }
   private isCurrent(context: string, revision: number): boolean {

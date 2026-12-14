@@ -87,7 +87,7 @@
               : 'min-w-0 space-y-2'
           "
         >
-          @for (draft of drafts(); track draft.id) {
+          @for (draft of drafts(); track draft.id; let index = $index) {
             @let title = draft.content.title || 'Unbenannter Entwurf';
             @let details = (draft.content.brandLabel + ' ' + draft.content.sizeLabel).trim();
             @let status = publicationStatus(draft);
@@ -123,6 +123,7 @@
                           [src]="thumbnails().get(draft.id) ?? null"
                           alt=""
                           size="listing"
+                          [priority]="index < 8"
                           [flush]="true"
                         />
                         @if (status?.busy) {
@@ -189,6 +190,7 @@
                         alt=""
                         size="md"
                         fit="cover"
+                        [priority]="index < 8"
                       />
                       <div class="min-w-0 flex-1">
                         <div

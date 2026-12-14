@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Bilder und Vinted-Ansichten zwischenspeichern
+
+Signierte Bildadressen für Vinted-Entwürfe, Originalfotos, Mediathek und Tragebild-Vorlagen laufen nun über einen gemeinsamen Sitzungs-Cache (`MarketplaceSignedUrlCacheService`), sodass der Browser-Cache Fotos über Seitenwechsel hinweg wiederverwendet statt jedes Mal neue Tokens anzufordern. Der allgemeine `MediaService` trennt seinen Zwischenspeicher jetzt über die Nutzer-ID statt das kurzlebige Zugriffstoken, damit stille Token-Erneuerungen den Bildcache nicht leeren.
+
+Ein neuer Sitzungs-Cache für Vinted-Ansichten (`VintedWorkspaceCacheService`) bewahrt Kontoliste, Konto-Snapshots, Gesprächsverläufe, Cloud-Kapazität, Cloud-Einrichtungsstatus, Kontovorschauen sowie Entwurfs- und Mediathek-Listen über Seiten- und Kontowechsel hinweg auf und leert sich bei Abmeldung oder Nutzerwechsel vollständig. Der Vorababruf im Vinted-Bereich berücksichtigt nun auch ausgeblendete gesperrte Konten und das Postfach, frische Erstseiten verzichten auf redundante Datenbankabfragen, und sichtbare Vorschaubilder oberhalb der Falte laden priorisiert.
+
 ## 2026-12-14 - Juna - Cloud-Konten in der Kundenverwaltung
 
 Die Kundenverwaltung zeigt in der sortierbaren Spalte „Aktive Konten“ ohne Abo nur die Zahl aktiver Cloud-Konten. Bei Abos erscheint zusätzlich die Gesamtzahl der Plätze einschließlich Zusatzplätzen und Geschenken. Erst beim Öffnen der Details liefert der Worker nach Betreiberprüfung verifizierte Adressen und die zugeordneten Konten. Es entsteht keine zusätzliche Kopie der IP-Adressen in der Datenbank.

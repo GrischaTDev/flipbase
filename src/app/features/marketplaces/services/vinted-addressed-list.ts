@@ -130,6 +130,10 @@ export function createVintedAccountList(
         ? accounts.vintedListFirstPages
         : null;
     const previousPage = previous?.page ?? firstPages?.get(target) ?? null;
+    if (!append && firstPages && previousPage && firstPages.isFresh(target)) {
+      state.set({ key: target.key, page: previousPage, loading: false, error: null });
+      return;
+    }
     state.set({ key: target.key, page: previousPage, loading: true, error: null });
     for (let attempt = 0; ; attempt++) {
       try {

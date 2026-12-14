@@ -73,7 +73,7 @@
               <app-button (clicked)="accountList.refresh()">Erneut versuchen</app-button>
             </app-notice-banner>
           }
-          @for (entry of visibleConversations(); track entryKey(entry)) {
+          @for (entry of visibleConversations(); track entryKey(entry); let index = $index) {
             <app-button
               variant="list-row"
               density="compact"
@@ -93,6 +93,7 @@
                   [alt]="''"
                   size="sm"
                   fit="cover"
+                  [priority]="index < 12"
                 />
                 <span class="min-w-0 flex-1">
                   <span class="flex items-center justify-between gap-2">
@@ -197,7 +198,12 @@
                     ariaLabel="Zur Gesprächsliste"
                     (clicked)="backToList()"
                   />
-                  <app-product-thumbnail [src]="conversation.imageUrl" alt="" size="avatar" />
+                  <app-product-thumbnail
+                    [src]="conversation.imageUrl"
+                    alt=""
+                    size="avatar"
+                    [priority]="true"
+                  />
                   <div class="min-w-0 flex-1">
                     <h2
                       #conversationHeading
@@ -295,6 +301,7 @@
                 [alt]="conversation.itemTitle ?? 'Artikel'"
                 size="sm"
                 fit="cover"
+                [priority]="true"
               />
               <p
                 class="min-w-0 flex-1 truncate text-body text-fb-text-primary group-hover:underline"
