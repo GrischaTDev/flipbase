@@ -271,16 +271,16 @@
               @if (bannedCloud) {
                 <app-button
                   class="row-control relative z-10 @[45rem]:ml-4 cloud-hint"
-                  ariaLabel="Cloud-IP läuft weiter"
+                  ariaLabel="Cloud-Platz belegt"
                   variant="plain"
                   density="compact"
                   size="slim"
                   [icon]="infoIcon"
                   iconPosition="end"
                   (clicked)="showCloudHintFor.set(account.connectionId)"
-                  ><span class="full-hint">Cloud-IP läuft weiter</span
+                  ><span class="full-hint">Cloud-Platz belegt</span
                   ><span class="short-hint"
-                    ><span class="hint-prefix">Cloud-</span>IP aktiv</span
+                    ><span class="hint-prefix">Cloud-</span>Platz belegt</span
                   ></app-button
                 >
               } @else if (
@@ -381,11 +381,10 @@
   }
 }
 @if (cloudHintAccount(); as account) {
-  <app-modal-shell title="Cloud-IP läuft weiter" size="sm" (closed)="showCloudHintFor.set(null)">
+  <app-modal-shell title="Cloud-Platz belegt" size="sm" (closed)="showCloudHintFor.set(null)">
     <p>
-      Die Cloud-IP für {{ account.displayName }} verursacht während der Sperre weiter Kosten. Bei
-      einer dauerhaften Sperre kannst du das Konto in den Einstellungen auf Lokal umstellen oder
-      entfernen. Die IP läuft dann zum Ende der bezahlten Laufzeit aus.
+      {{ account.displayName }} belegt weiterhin einen Cloud-Platz. Du kannst das Konto in den
+      Einstellungen auf Lokal umstellen oder entfernen.
     </p>
     <div modal-footer class="flex justify-end">
       <app-button (clicked)="showCloudHintFor.set(null); openSettings(account)"
@@ -451,15 +450,11 @@
     </p>
     @if (account.accountBanned) {
       <p class="mt-3 text-sm text-fb-text-secondary">
-        Die Cloud-IP dieses gesperrten Kontos wird danach nicht mehr verlängert, nicht an andere
-        Konten vergeben und läuft zum Ende der bezahlten Zeit aus. Chatverlauf, Geldbeutel und
-        Sperrstatus kannst Du weiter lokal abrufen.
+        Chatverlauf, Geldbeutel und Sperrstatus kannst Du weiter lokal abrufen.
       </p>
     } @else {
       <p class="mt-3 text-sm text-fb-text-secondary">
-        Die Cloud-IP dieses Kontos wird dann nicht mehr verlängert und läuft zum Ende der bezahlten
-        Zeit aus. Eine freie IP kann während der Restlaufzeit in deinem Flipbase-Konto
-        wiederverwendet werden. Dein Abo läuft weiter.
+        Dein Cloud-Platz wird frei. Dein Abo läuft weiter.
       </p>
     }
     <div modal-footer class="flex justify-end gap-2">
@@ -501,9 +496,8 @@
           }
           @if (cloud.canSetup() && !account.accountBanned) {
             <p class="text-body text-fb-text-secondary">
-              Beim Cloud-Wechsel stellt Flipbase eine IP im gebuchten Platz bereit und speichert das
-              Browserprofil. Vinted kann die Nutzung externer Tools einschränken oder dein Konto
-              sperren.
+              Beim Cloud-Wechsel speichert Flipbase das Browserprofil. Vinted kann die Nutzung
+              externer Tools einschränken oder dein Konto sperren.
               <a
                 class="underline underline-offset-2"
                 href="https://flipbase.de/agb/"
@@ -554,7 +548,7 @@
                   account.accountBanned
                     ? 'Gesperrte Konten können nicht in die Cloud wechseln'
                     : cloud.canSetup()
-                      ? 'Prüft freie Cloud-IPs und startet die Einrichtung'
+                      ? 'Cloud-Konto einrichten'
                       : 'Cloud-Einrichtung derzeit nicht verfügbar'
                 "
                 (clicked)="upgradeToCloud(account)"
@@ -595,10 +589,8 @@
           deaktiviert; Chatverlauf und Geldbeutel werden weiter abgerufen. Nach einer Entsperrung
           wird das Konto beim nächsten Abruf automatisch wieder freigegeben.
           @if (account.executionMode === 'cloud') {
-            Die eigene Cloud-IP läuft im Cloud-Modus weiter und verursacht weiter Kosten. Bleibt die
-            Sperre dauerhaft, stelle das Konto auf eine lokale Verbindung um (Chatverlauf,
-            Geldbeutel und Sperrstatus bleiben lokal abrufbar) oder entferne es – die Cloud-IP wird
-            dann nicht mehr verlängert, nicht neu vergeben und läuft aus.
+            Das Konto belegt weiterhin einen Cloud-Platz. Du kannst es auf Lokal umstellen oder
+            entfernen.
           }
         </app-notice-banner>
       }

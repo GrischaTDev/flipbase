@@ -187,6 +187,55 @@ export class SupabaseMarketplaceCloudSetupStore {
       ipExpiresAt: result['ipExpiresAt'] as string,
     };
   }
+  async reconcileCloudMove(
+    apply: (move: {
+      workspaceId: string;
+      connectionId: string;
+      profileId: string;
+      fromNetwork: string;
+      toNetwork: string;
+      rollback: boolean;
+    }) => Promise<string>,
+  ): Promise<void> {
+    const runtime = {
+      p_worker_id: this.options.runtime.workerId,
+      p_worker_epoch: this.options.runtime.workerEpoch,
+    };
+    const move = await this.rpc('marketplace_cloud_move', {
+      ...runtime,
+      p_setup_id: null,
+      p_profile_id: null,
+      p_network_id: null,
+    });
+    if (move === null) return;
+    if (
+      !record(move) ||
+      typeof move['setupId'] !== 'string' ||
+      typeof move['profileId'] !== 'string' ||
+      !chromiumAccountProfileIdPattern.test(move['profileId']) ||
+      typeof move['connectionId'] !== 'string' ||
+      typeof move['workspaceId'] !== 'string' ||
+      typeof move['fromNetwork'] !== 'string' ||
+      typeof move['toNetwork'] !== 'string' ||
+      typeof move['rollback'] !== 'boolean'
+    )
+      throw invalid();
+    const networkId = await apply({
+      profileId: move['profileId'],
+      workspaceId: move['workspaceId'],
+      connectionId: move['connectionId'],
+      fromNetwork: move['fromNetwork'],
+      toNetwork: move['toNetwork'],
+      rollback: move['rollback'],
+    });
+    await this.rpc('marketplace_cloud_move', {
+      ...runtime,
+      p_setup_id: move['setupId'],
+      p_profile_id: move['profileId'],
+      p_network_id: networkId,
+    });
+  }
+
   async assertNetwork(
     scope: BrowserSessionScope,
   ): Promise<{ profileId: string; networkId: string } | null> {
@@ -204,7 +253,7 @@ export class SupabaseMarketplaceCloudSetupStore {
     }
     const rows = await this.rows('marketplace_cloud_setups', {
       select:
-        'provider_profile_id,state,marketplace_cloud_ips(network_id,enabled,country_code,is_dedicated_isp,verified_at,expires_at)',
+        'provider_profile_id,state,move_target_id,marketplace_cloud_ips(network_id,enabled,country_code,is_dedicated_isp,verified_at,expires_at)',
       workspace_id: `eq.${scope.workspaceId}`,
       connection_id: `eq.${scope.connectionId}`,
       state: 'neq.cancelled',
@@ -222,6 +271,7 @@ export class SupabaseMarketplaceCloudSetupStore {
       rows.length !== 1 ||
       !record(row) ||
       row['state'] !== 'completed' ||
+      row['move_target_id'] != null ||
       typeof row['provider_profile_id'] !== 'string' ||
       !chromiumAccountProfileIdPattern.test(row['provider_profile_id'])
     )

@@ -5149,12 +5149,31 @@ export type Database = {
           },
         ]
       }
+      marketplace_cloud_pool_members: {
+        Row: {
+          capacity: number
+          id: number
+          user_id: string
+        }
+        Insert: {
+          capacity: number
+          id?: never
+          user_id: string
+        }
+        Update: {
+          capacity?: number
+          id?: never
+          user_id?: string
+        }
+        Relationships: []
+      }
       marketplace_cloud_setups: {
         Row: {
           addon_change_id: string | null
           browser_dialog_id: string | null
           browser_presence_expires_at: string | null
           cloud_ip_id: number
+          cloud_ip_slot: number | null
           cloud_subscription_id: number | null
           connection_id: string
           created_at: string
@@ -5164,6 +5183,7 @@ export type Database = {
           expires_at: string
           id: number
           is_new_connection: boolean
+          move_target_id: number | null
           previous_provider_profile_id: string | null
           provider_profile_id: string | null
           public_id: string
@@ -5184,6 +5204,7 @@ export type Database = {
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id: number
+          cloud_ip_slot?: number | null
           cloud_subscription_id?: number | null
           connection_id: string
           created_at?: string
@@ -5193,6 +5214,7 @@ export type Database = {
           expires_at?: string
           id?: never
           is_new_connection: boolean
+          move_target_id?: number | null
           previous_provider_profile_id?: string | null
           provider_profile_id?: string | null
           public_id?: string
@@ -5213,6 +5235,7 @@ export type Database = {
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id?: number
+          cloud_ip_slot?: number | null
           cloud_subscription_id?: number | null
           connection_id?: string
           created_at?: string
@@ -5222,6 +5245,7 @@ export type Database = {
           expires_at?: string
           id?: never
           is_new_connection?: boolean
+          move_target_id?: number | null
           previous_provider_profile_id?: string | null
           provider_profile_id?: string | null
           public_id?: string
@@ -15304,9 +15328,17 @@ export type Database = {
         Args: { p_connection_id: string; p_workspace_id: string }
         Returns: boolean
       }
+      marketplace_cloud_ip_capacity: {
+        Args: { p_owner: string }
+        Returns: number
+      }
       marketplace_cloud_ip_limit_reached: {
         Args: { p_workspace_id: string }
         Returns: boolean
+      }
+      marketplace_cloud_ip_load: {
+        Args: { p_ip_id: number; p_owner: string }
+        Returns: number
       }
       marketplace_cloud_ip_purchase: {
         Args: {
@@ -15419,6 +15451,16 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: boolean
+      }
+      marketplace_cloud_move: {
+        Args: {
+          p_network_id: string
+          p_profile_id: string
+          p_setup_id: string
+          p_worker_epoch: number
+          p_worker_id: string
+        }
+        Returns: Json
       }
       marketplace_cloud_negotiation_begin: {
         Args: {

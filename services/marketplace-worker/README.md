@@ -64,6 +64,16 @@ Chromiumworker bei fehlender Kapazität genau eine deutsche Dedicated-ISP-IP fü
 einschließlich dort gelieferter PayPal-Zahlungsarten. Es gibt keinen Rückfall
 auf Guthaben. Das Gesamtpreisangebot einschließlich Steuern darf höchstens
 8 USD betragen; `IPROYAL_MAX_PRICE_USD` kann diese Grenze weiter senken.
+
+Für einen Zahlungswechsel beim Release kann der Betreiber im privaten
+`MARKETPLACE_BROWSER_PROFILE_ROOT` eine `iproyal-payment-change.json` hinterlegen.
+Sie enthält die numerischen Felder `previous` und `next`, gehört root und der
+Workergruppe und hat Modus 0440. Nur die beiden zugehörigen Konfigurationen
+werden akzeptiert. Der Worker verwendet beim Start `next` für Kauf und
+Reaktivierung. Die Abschaltung sendet keine Zahlungsangaben. Fehlt die Datei,
+gilt die Umgebungsvariable. Nach Umstellung der Basiskonfiguration auf `next`
+kann die Datei entfernt werden. Die Datei enthält vertrauliche Betriebsdaten.
+
 Gekaufte IPs verlängern sich automatisch. Mit `IPROYAL_RENEWAL_MANAGED=1` schaltet
 der Worker die Verlängerung freigegebener IPs beim Anbieter aus und bei erneuter
 Nutzung wieder ein. Dauerhafte

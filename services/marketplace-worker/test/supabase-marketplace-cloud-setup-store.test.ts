@@ -39,6 +39,42 @@ const options = {
   runtime: { workerId: '37100000-0000-4000-8000-000000000041', workerEpoch: 1 },
 };
 
+test('erst die bestätigte Profilbindung beendet die Reservierung für den Wechsel', async () => {
+  const profileId = 'chromium_37100000-0000-4000-8000-000000000051';
+  const { workspaceId, connectionId } = scope;
+  const move = {
+    profileId,
+    workspaceId,
+    connectionId,
+    fromNetwork: 'a',
+    toNetwork: 'b',
+    rollback: false,
+  };
+  const calls: unknown[] = [];
+  const store = new SupabaseMarketplaceCloudSetupStore({
+    ...options,
+    fetch: async (url, request) => {
+      assert.match(String(url), /\/rpc\/marketplace_cloud_move$/);
+      const body = JSON.parse(String(request?.body));
+      calls.push(body.p_network_id);
+      if (!body.p_setup_id) return Response.json({ ...move, setupId });
+      assert.equal(body.p_profile_id, profileId);
+      assert.equal(body.p_setup_id, setupId);
+      return Response.json(null);
+    },
+  });
+  await assert.rejects(
+    store.reconcileCloudMove(async () => {
+      throw new Error('Profil belegt');
+    }),
+  );
+  await store.reconcileCloudMove(async (value) => {
+    assert.deepEqual(value, move);
+    return value.toNetwork;
+  });
+  assert.deepEqual(calls, [null, null, 'b']);
+});
+
 test('cloud availability uses the separate server permission for operators', async () => {
   const store = new SupabaseMarketplaceCloudSetupStore({
     ...options,

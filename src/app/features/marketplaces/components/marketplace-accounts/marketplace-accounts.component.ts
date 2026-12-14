@@ -87,7 +87,7 @@ export class MarketplaceAccountsComponent {
     mode: 'create' | 'rename' | 'login' | 'local_login' | 'delete';
     newAccount: boolean;
     cloudSetupId?: string;
-    /** Neues Vinted-Konto über die eigene Cloud-IP registrieren statt anmelden. */
+    /** Neues Vinted-Konto in der Cloud registrieren. */
     registration?: boolean;
   } | null>(null);
   readonly dialog = computed(() =>
@@ -162,7 +162,7 @@ export class MarketplaceAccountsComponent {
       newAccount: !connection,
     });
   }
-  /** Registrierung eines neuen Vinted-Kontos; läuft immer über eine eigene Cloud-IP. */
+  /** Die Registrierung eines neuen Vinted-Kontos erfolgt in der Cloud. */
   openRegistration(): void {
     if (this.controlsDisabled() || !this.cloud.canSetup()) return;
     this.openDialog(undefined, 'cloud');
@@ -329,7 +329,7 @@ export class MarketplaceAccountsComponent {
         if (this.cloudToastId !== null) this.toast.dismiss(this.cloudToastId);
         this.cloudToastId = this.toast.error(
           message === CLOUD_PURCHASE_PENDING_MESSAGE
-            ? 'Cloud-IP wird noch bereitgestellt'
+            ? 'Cloud-Konto wird noch eingerichtet'
             : 'Wechsel zur Cloud nicht möglich',
           message,
         );

@@ -840,7 +840,7 @@ function changeTerms(details: AccountChangeDetails) {
         (details.additionalSeats === 1
           ? ' zusätzlicher Cloud-Platz'
           : ' zusätzliche Cloud-Plätze') +
-        ' mit je eigener Proxy-IP.',
+        '.',
       'Jetzt zu bezahlen: ' + euros(details.amountDueCents) + '.',
       'Danach ' +
         euros(details.nextAmountCents) +

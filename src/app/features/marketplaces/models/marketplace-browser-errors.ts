@@ -82,7 +82,7 @@ export class BrowserTestSessionBusyError extends Error {
 export class CloudNetworkUnavailableError extends Error {
   constructor() {
     super(
-      'Die Cloud-Verbindung dieses Kontos ist nicht verfügbar. Prüfe die Cloud-IP und ihre Laufzeit.',
+      'Die Cloud-Verbindung dieses Kontos ist nicht verfügbar. Bitte wende dich an den Support.',
     );
   }
 }

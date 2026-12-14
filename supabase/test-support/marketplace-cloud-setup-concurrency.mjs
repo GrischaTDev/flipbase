@@ -67,6 +67,7 @@ try {
   query(`begin;
     insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) values('${user}','authenticated','authenticated','${user}@example.test','{}','{}');
     insert into public.platform_operators(user_id) values('${user}');
+    insert into public.marketplace_cloud_pool_members(user_id,capacity) values('${user}',2);
     insert into public.workspaces(id,name) values('${workspace}','Cloud Paralleltest');
     insert into public.workspace_members(workspace_id,user_id,role) values('${workspace}','${user}','owner');
     insert into public.marketplace_connections(id,workspace_id,display_name,execution_mode) values ${connections.map((id) => `('${id}','${workspace}','Test','local')`).join(',')};
@@ -90,15 +91,15 @@ try {
   );
   assert.deepEqual(
     responses.map((response) => response.status),
-    ['ready', 'no_capacity'],
+    ['ready', 'ready'],
   );
   assert.equal(
     query(
-      `select count(*) from public.marketplace_cloud_setups where workspace_id='${workspace}' and state<>'cancelled';`,
+      `select count(distinct cloud_ip_slot) from public.marketplace_cloud_setups where workspace_id='${workspace}' and state<>'cancelled';`,
     ),
-    '1',
+    '2',
   );
-  console.log('Zwei echte parallele Sitzungen: eine IP-Reservierung, eine Kapazitätsmeldung.');
+  console.log('Zwei echte parallele Sitzungen reservieren getrennte Plätze auf derselben IP.');
 } finally {
   for (const client of clients) {
     if (client.child.exitCode === null) client.child.stdin.end('rollback;\n');

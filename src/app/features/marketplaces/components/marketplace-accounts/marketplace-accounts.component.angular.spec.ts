@@ -576,7 +576,7 @@ it('zeigt bei fehlender IP den Hinweis und lässt lokale Einrichtung ohne Browse
   await fixture.componentInstance.save();
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain(
-    'Aktuell sind keine freien Cloud-IPs vorhanden.',
+    'Aktuell ist keine weitere Cloud-Verbindung verfügbar.',
   );
   expect(fixture.nativeElement.querySelector('app-marketplace-browser-test')).toBeNull();
   expect(createConnection).not.toHaveBeenCalled();

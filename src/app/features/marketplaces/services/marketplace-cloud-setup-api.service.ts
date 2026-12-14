@@ -7,21 +7,20 @@ import {
   type CloudSetupResult,
 } from '../models/marketplace-cloud-setup';
 
-export const CLOUD_CAPACITY_MESSAGE = 'Aktuell sind keine freien Cloud-IPs vorhanden.';
+export const CLOUD_CAPACITY_MESSAGE = 'Aktuell ist keine weitere Cloud-Verbindung verfügbar.';
 export const CLOUD_CHECK_MESSAGE =
-  'Die Cloud-IP-Verfügbarkeit konnte nicht geprüft werden. Bitte versuche es erneut.';
+  'Die Cloud-Verfügbarkeit konnte nicht geprüft werden. Bitte versuche es erneut.';
 export const CLOUD_SWITCH_BLOCKED_MESSAGE =
   'Für dieses Konto läuft noch eine Aktion. Warte kurz oder beende sie und versuche den Wechsel erneut.';
 export const CLOUD_SUBSCRIPTION_CHANGE_MESSAGE =
   'Der geplante Paketwechsel erlaubt keine weiteren Cloud-Konten. Hebe den Wechsel in den Aboeinstellungen auf, um die freien Plätze Deines aktuellen Pakets zu nutzen.';
 export const CLOUD_PURCHASE_PENDING_MESSAGE =
-  'Deine Cloud-IP wird noch bereitgestellt oder die Bestellung muss geprüft werden. Bitte versuche es in Kürze erneut.';
+  'Dein Cloud-Konto wird noch eingerichtet. Bitte versuche es in Kürze erneut.';
 export const CLOUD_PURCHASE_FAILED_MESSAGE =
-  'Die Cloud-IP konnte nicht nachgebucht werden. Bitte wende Dich an den Support.';
-export const CLOUD_IP_LIMIT_MESSAGE =
-  'Die Anzahl der Cloud-IPs für Deinen Arbeitsplatz ist ausgeschöpft.';
+  'Die Cloud-Verbindung konnte nicht eingerichtet werden. Bitte wende Dich an den Support.';
+export const CLOUD_IP_LIMIT_MESSAGE = 'Alle verfügbaren Cloud-Plätze sind belegt.';
 export const CLOUD_PRICE_LIMIT_MESSAGE =
-  'Der aktuelle Anbieterpreis liegt über der freigegebenen Preisgrenze. Es wurde keine neue Cloud-IP bestellt.';
+  'Die Einrichtung ist derzeit nicht möglich. Bitte wende dich an den Support.';
 
 @Injectable({ providedIn: 'root' })
 export class MarketplaceCloudSetupApiService {

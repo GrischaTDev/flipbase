@@ -169,7 +169,7 @@ export class MarketplaceCloudSetupStore {
         this.errorState.set({
           context: active.context,
           message:
-            'Die Cloud-Einrichtung wird noch beendet. Die IP bleibt bis zum bestätigten Abschluss reserviert.',
+            'Die Cloud-Einrichtung wird noch beendet. Der Platz bleibt bis zum Abschluss reserviert.',
         });
     }
   }

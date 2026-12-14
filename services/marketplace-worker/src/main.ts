@@ -549,6 +549,10 @@ async function main(): Promise<void> {
   const renewal =
     config.ipRoyalRenewalManaged && config.ipRoyalApiToken && config.ipRoyalPaymentMethodId
       ? new IpRoyalCloudIpRenewal({
+          reportFailure: (failure) =>
+            process.stderr.write(
+              `${JSON.stringify({ event: 'cloud_ip_renewal_failed', ...failure })}\n`,
+            ),
           token: config.ipRoyalApiToken,
           paymentMethodId: config.ipRoyalPaymentMethodId,
           url: config.supabaseUrl,
@@ -566,6 +570,18 @@ async function main(): Promise<void> {
     reconciling = true;
     void broker
       .reconcile()
+      .then(async () => {
+        const bindings = registry;
+        const inventoryNetworks = networks;
+        if (!bindings || !inventoryNetworks || !cloudSetupStore) return;
+        await cloudSetupStore.reconcileCloudMove(async (move) => {
+          if (!move.rollback && inventoryNetworks.resolve(move.toNetwork).kind !== 'proxy')
+            throw new Error('Zielnetz fehlt');
+          await browser.stop(move.profileId);
+          return bindings.moveCloudProfile(move);
+        });
+      })
+      .catch(() => process.stderr.write('Cloud-Zuordnung bleibt zur Prüfung vorgemerkt.\n'))
       .then(() => cloudSetups?.recover())
       .catch(() => process.stderr.write('Browserbereinigung bleibt ausstehend!\n'))
       .then(() => cloudIpMaintenance.reconcile())

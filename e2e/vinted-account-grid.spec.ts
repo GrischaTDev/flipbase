@@ -503,10 +503,10 @@ for (const width of [1440, 390]) {
       } else {
         await page.locator('app-vinted-account-grid').screenshot({ path: imagePath });
       }
-      await list.getByRole('button', { name: 'Cloud-IP läuft weiter' }).first().click();
-      const dialog = page.getByRole('dialog', { name: 'Cloud-IP läuft weiter' });
+      await list.getByRole('button', { name: 'Cloud-Platz belegt' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Cloud-Platz belegt' });
       await expect(dialog).toContainText('Fundstück');
-      await expect(dialog).toContainText('Kosten');
+      await expect(dialog).toContainText('einen Cloud-Platz');
       await dialog.press('Escape');
       await expect(dialog).not.toBeVisible();
     });

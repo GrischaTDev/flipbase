@@ -122,6 +122,45 @@ export class ChromiumAccountProfileRegistry {
     return this.readProfile(profileId);
   }
 
+  /** Die Datenbank hält Quelle und Ziel reserviert, bis diese Bindung bestätigt ist. */
+  async moveCloudProfile(move: {
+    profileId: string;
+    workspaceId: string;
+    connectionId: string;
+    fromNetwork: string;
+    toNetwork: string;
+    rollback: boolean;
+  }): Promise<string> {
+    const profile = await this.resolve(move.profileId);
+    if (
+      profile.workspaceId !== move.workspaceId ||
+      profile.connectionId !== move.connectionId ||
+      profile.hostId !== this.hostId ||
+      ![move.fromNetwork, move.toNetwork].includes(profile.networkId) ||
+      ![move.fromNetwork, move.toNetwork].every((id) => bindingPattern.test(id) && id !== 'direct')
+    )
+      throw error();
+    await this.assertUnlocked(profile.profileId);
+    const networkId = move.rollback ? move.fromNetwork : move.toNetwork;
+    if (profile.networkId === networkId) return networkId;
+    const destination = join(this.root, 'registry', profile.profileId + '.json');
+    const temporary = join(this.root, 'registry', randomUUID() + '.tmp');
+    const handle = await open(temporary, 'wx', 0o600);
+    try {
+      try {
+        await handle.writeFile(JSON.stringify({ ...profile, networkId }));
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename(temporary, destination);
+    } finally {
+      await rm(temporary, { force: true });
+    }
+    if ((await this.resolve(move.profileId)).networkId !== networkId) throw error();
+    return networkId;
+  }
+
   private async readProfile(profileId: string, archived = false): Promise<ChromiumAccountProfile> {
     if (!chromiumAccountProfileIdPattern.test(profileId)) throw error();
     const path = join(this.root, archived ? 'archive' : 'registry', `${profileId}.json`);

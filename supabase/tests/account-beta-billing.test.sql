@@ -11,6 +11,8 @@ select no_plan();
 insert into auth.users(id,aud,role,email) values
  (:'payer','authenticated','authenticated','account-billing@example.test'),
  (:'other','authenticated','authenticated','account-billing-other@example.test');
+insert into public.marketplace_cloud_pool_members(user_id,capacity) values(:'payer',3);
+select is(public.marketplace_cloud_ip_capacity(:'other'),1,'Freigabe gilt nicht für einen anderen Inhaber');
 insert into public.workspaces(id,name) values (:'winter','Winter'),(:'summer','Sommer'),(:'foreign_space','Fremdes Konto');
 insert into public.workspace_members(workspace_id,user_id,role) values
  (:'winter',:'payer','owner'),(:'summer',:'payer','owner'),(:'foreign_space',:'other','owner');
@@ -48,6 +50,7 @@ begin
   perform set_config('request.jwt.claim.sub',p_actor::text,true);
   steps:=array[public.marketplace_cloud_setup_begin(p_space,null,request_id,name)->>'status'];
   reset role;
+  if steps[1]='ready' then return steps; end if;
   set local role service_role;
   perform set_config('request.jwt.claim.sub','',true);
   steps:=array_append(steps,public.marketplace_cloud_ip_purchase('claim',p_space,request_id,null,name,p_actor,attempt_id,460,null)->>'status');
@@ -72,12 +75,12 @@ $$;
 \set expected '{no_capacity,submit,purchase_pending,no_capacity,ready,ready,completed}'
 select is(pg_temp.add_cloud_account(:'payer',:'winter','61001'),:'expected'::text[],'Erste Einrichtung bestellt genau einmal und bindet die eigene IP');
 select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),1::bigint,'Zwei ungenutzte Plätze kosten keine weiteren IPs');
-select is(pg_temp.add_cloud_account(:'payer',:'winter','61002'),:'expected'::text[],'Zweites Cloud-Konto erhält seine eigene IP');
+select is(pg_temp.add_cloud_account(:'payer',:'winter','61002'),array['ready'],'Zweites Cloud-Konto nutzt den Bestand');
 set local role authenticated;
 select set_config('request.jwt.claim.sub',:'payer',true);
 select results_eq(format('select * from public.vinted_cloud_account_capacity(%L)',:'summer'),$$values (2,1)$$,'Dritter Platz bleibt im zweiten Bereich verfügbar');
 reset role;
-select is(pg_temp.add_cloud_account(:'payer',:'summer','61003'),:'expected'::text[],'Drittes Cloud-Konto bestellt im anderen Bereich');
+select is(pg_temp.add_cloud_account(:'payer',:'summer','61003'),array['ready'],'Drittes Cloud-Konto nutzt denselben Bestand');
 set local role authenticated;
 select set_config('request.jwt.claim.sub',:'payer',true);
 select results_eq(format('select * from public.vinted_cloud_account_capacity(%L)',:'winter'),$$values (3,0)$$,'Alle drei Plätze sind kontoweit belegt');
@@ -88,7 +91,7 @@ select set_config('request.jwt.claim.sub','',true);
 select is(public.marketplace_cloud_ip_purchase('claim',:'winter',gen_random_uuid(),null,'Viertes Konto',:'payer',gen_random_uuid(),460,null)->>'status',
   'limit_reached','Auch der Zahlungsworker kann für ein viertes Konto keine IP kaufen');
 reset role;
-select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),3::bigint,'Genau drei Bestellungen für drei tatsächlich eingerichtete Konten');
+select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),1::bigint,'Eine Bestellung für drei tatsächlich eingerichtete Konten');
 
 savepoint extra_account;
 update public.cloud_beta_subscriptions set subscription_id='sub_monthly' where account_id=:'payer';
@@ -108,6 +111,43 @@ select is((select count(*) from public.marketplace_cloud_setups where addon_chan
   'Die neue Einrichtung gehört zur Nachbuchung');
 select is(public.marketplace_cloud_ip_purchase('inspect',:'winter',gen_random_uuid(),null,'Fünftes Konto',:'payer',null,null,null)->>'status',
   'limit_reached','Ein weiterer Kauf bleibt ohne bezahlten Platz gesperrt');
+select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),2::bigint,'Erst der vierte Zugang benötigt Bestellung zwei');
+update public.marketplace_cloud_setups set state='completed',provider_profile_id='chromium_'||public_id
+  where requested_by=:'payer';
+insert into public.marketplace_browser_profiles(workspace_id,connection_id,provider_profile_id)
+  select workspace_id,connection_id,provider_profile_id from public.marketplace_cloud_setups where requested_by=:'payer';
+update public.marketplace_connections set execution_mode='cloud' where id in
+  (select connection_id from public.marketplace_cloud_setups where requested_by=:'payer');
+update public.marketplace_cloud_setups set state='cancelled' where requested_name='Cloud 61001';
+select ok(not has_function_privilege('authenticated','public.marketplace_cloud_move(uuid,bigint,uuid,text,text)','execute'),'Kein Umzug durch App-Nutzer');
+delete from public.marketplace_cloud_pool_members where user_id=:'payer';
+set local role service_role;
+select public.marketplace_worker_claim('62300000-0000-4000-8000-000000000041');
+select worker_id,worker_epoch from public.marketplace_worker_runtime where id=1 \gset
+select ok(public.marketplace_cloud_move(:'worker_id',:worker_epoch,null,null,null) is null,'Kein Wechsel ohne Freigabe');
+reset role;
+insert into public.marketplace_cloud_pool_members(user_id,capacity) values(:'payer',3);
+set local role service_role;
+select public.marketplace_cloud_move(:'worker_id',:worker_epoch,null,null,null) as move \gset
+select is(:'move'::jsonb->>'fromNetwork','demand-61004','Nur Konto vier wechselt');
+select is(:'move'::jsonb->>'toNetwork','demand-61001','Der erste freie Platz wird aufgefüllt');
+select is(public.marketplace_cloud_move(:'worker_id',:worker_epoch,null,null,null),:'move'::jsonb,'Neustart setzt denselben Wechsel fort');
+savepoint revoked;
+reset role;
+delete from public.marketplace_cloud_pool_members where user_id=:'payer';
+set local role service_role;
+select is(public.marketplace_cloud_move(:'worker_id',:worker_epoch,null,null,null)->>'rollback','true','Entzug vor Bestätigung erzwingt die Rückkehr');
+select public.marketplace_cloud_move(:'worker_id',:worker_epoch,(:'move'::jsonb->>'setupId')::uuid,:'move'::jsonb->>'profileId',:'move'::jsonb->>'fromNetwork');
+select ok(public.marketplace_cloud_move(:'worker_id',:worker_epoch,null,null,null) is null,'Kein neuer Wechsel nach der Rückkehr');
+rollback to revoked;
+select ok(not public.marketplace_cloud_network_valid(:'winter',(:'move'::jsonb->>'connectionId')::uuid),'Keine Sitzung während der Umstellung');
+select public.marketplace_cloud_move(:'worker_id',:worker_epoch,(:'move'::jsonb->>'setupId')::uuid,:'move'::jsonb->>'profileId',:'move'::jsonb->>'toNetwork');
+reset role;
+select is((select count(distinct cloud_ip_id) from public.marketplace_cloud_setups where state='completed'),1::bigint,'Eine gemeinsame IP nach Abschluss');
+select is((select provider_profile_id from public.marketplace_cloud_setups where addon_change_id=:'extra_id'),:'move'::jsonb->>'profileId','Profil und Zusatzbuchung bleiben unverändert');
+update public.account_subscription_changes set addon_status='canceled' where id=:'extra_id';
+select public.cloud_beta_release_expired();
+select is((select subscription_slot_type from public.marketplace_cloud_setups where public_id=(:'move'::jsonb->>'setupId')::uuid and state='completed'),'included','Erst nach Ende des Zusatzpakets übernimmt der freie Inklusivplatz');
 rollback to extra_account;
 
 -- Platz zwei wird nach bestätigter Profilbereinigung mehrfach neu belegt.
@@ -117,7 +157,7 @@ returns void language plpgsql as $$
 declare old_connection uuid;
 begin
   update public.marketplace_cloud_setups set state='cancelled'
-    where cloud_ip_id=(select id from public.marketplace_cloud_ips where order_reference='61002')
+    where cloud_ip_id=(select id from public.marketplace_cloud_ips where order_reference='61001') and cloud_ip_slot=2
       and state='reserved' returning connection_id into strict old_connection;
   delete from public.marketplace_connections where id=old_connection;
 end;
@@ -151,21 +191,21 @@ begin
     perform public.marketplace_cloud_setup_begin(p_space,null,request_id_new,'Ersatz '||i);
     reset role;
     if not exists(select 1 from public.marketplace_cloud_setups s join public.marketplace_cloud_ips ip on ip.id=s.cloud_ip_id
-      where s.request_id=request_id_new and ip.order_reference='61002' and ip.slot_owner_id=p_actor) then return i-1; end if;
+      where s.request_id=request_id_new and ip.order_reference='61001' and ip.slot_owner_id=p_actor) then return i-1; end if;
   end loop;
   return 30;
 end;
 $$;
 select is(pg_temp.reuse_slot(:'payer',:'winter'),30,'30 Wechsel nutzen dieselbe IP vor länger gültigem Fremdbestand');
-select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),3::bigint,'Keine vierte Bestellung nach 30 Wechseln');
+select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),1::bigint,'Keine weitere Bestellung nach 30 Wechseln');
 select pg_temp.release_second_slot();
 delete from public.marketplace_cloud_ips where network_id='spare-slot-test';
-update public.marketplace_cloud_ips set retired_after_ban_at=now(),enabled=false where order_reference='61002';
+update public.marketplace_cloud_ips set retired_after_ban_at=now(),enabled=false where order_reference='61001';
 set local role service_role;
 select is(public.marketplace_cloud_ip_purchase('claim',:'winter',gen_random_uuid(),null,'Ersatz',:'payer',gen_random_uuid(),460,null)->>'status',
   'limit_reached','Keine automatische zusätzliche Zahlung nach einer Sperre');
 reset role;
-update public.marketplace_cloud_ips set expires_at=now()-interval '1 second' where order_reference='61002';
+update public.marketplace_cloud_ips set expires_at=now()-interval '1 second' where order_reference='61001';
 select is(pg_temp.add_cloud_account(:'payer',:'winter','61004'),:'expected'::text[],'Nach Mietende ist die nächste reguläre Bestellung möglich');
 
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','250','Bezahlter Beta-Monat enthält 250 Credits');
