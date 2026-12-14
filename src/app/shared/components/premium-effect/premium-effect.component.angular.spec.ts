@@ -3,7 +3,6 @@ import { inputBinding, signal, ɵresolveComponentResources } from '@angular/core
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PremiumEffectMotionService } from '../../../core/services/premium-effect-motion.service';
 import {
   PremiumEffectComponent,
   type PremiumEffectSize,
@@ -18,37 +17,29 @@ describe('PremiumEffectComponent', () => {
   let fixture: ComponentFixture<PremiumEffectComponent>;
   const tone = signal<PremiumEffectTone>('purple');
   const size = signal<PremiumEffectSize>('regular');
-  const paused = signal(false);
   const intensity = signal<'normal' | 'subtle'>('normal');
   const sparkleSwitch = signal(true);
   const rings = signal(true);
-  const loop = signal(true);
 
   beforeEach(() => {
-    localStorage.removeItem('flipbase.tariff-motion');
     tone.set('purple');
     size.set('regular');
-    paused.set(false);
     intensity.set('normal');
     sparkleSwitch.set(true);
     rings.set(true);
-    loop.set(true);
     fixture = TestBed.createComponent(PremiumEffectComponent, {
       bindings: [
         inputBinding('tone', tone),
         inputBinding('size', size),
-        inputBinding('paused', paused),
         inputBinding('intensity', intensity),
         inputBinding('sparkles', sparkleSwitch),
         inputBinding('rings', rings),
-        inputBinding('loop', loop),
       ],
     });
   });
 
   afterEach(() => {
     fixture.destroy();
-    localStorage.removeItem('flipbase.tariff-motion');
   });
 
   const sparkles = () => fixture.nativeElement.querySelectorAll('.premium-sparkle').length;
@@ -115,20 +106,10 @@ describe('PremiumEffectComponent', () => {
     expect(fixture.nativeElement.querySelectorAll('.radar-sweep, .radar-ping')).toHaveLength(3);
   });
 
-  it('folgt der gemeinsamen Pause und läuft ohne Wiederholung nur einmal', () => {
-    loop.set(false);
+  it('setzt weder Einmal- noch Pausenklassen für durchgehende Animationen', () => {
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
-    expect(host.classList).toContain('once');
+    expect(host.classList).not.toContain('once');
     expect(host.classList).not.toContain('paused');
-
-    paused.set(true);
-    fixture.detectChanges();
-    expect(host.classList).toContain('paused');
-
-    TestBed.inject(PremiumEffectMotionService).toggle();
-    paused.set(false);
-    fixture.detectChanges();
-    expect(host.classList).toContain('paused');
   });
 });

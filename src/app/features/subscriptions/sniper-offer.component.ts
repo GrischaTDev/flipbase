@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import {
   LucideBot,
   LucideCheck,
@@ -6,16 +6,14 @@ import {
   LucideExternalLink,
   LucideHeart,
   LucidePanelsTopLeft,
-  LucidePause,
-  LucidePlay,
   LucideSlidersHorizontal,
 } from '@lucide/angular';
-import { PremiumEffectMotionService } from '../../core/services/premium-effect-motion.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { OfferHeaderComponent } from './components/offer-header.component';
+import { SubscriptionOfferFooterComponent } from './components/subscription-offer-footer.component';
 
 @Component({
   selector: 'app-sniper-offer',
@@ -26,20 +24,18 @@ import { OfferHeaderComponent } from './components/offer-header.component';
     LucideDynamicIcon,
     OfferHeaderComponent,
     ProductThumbnailComponent,
+    SubscriptionOfferFooterComponent,
   ],
   templateUrl: './sniper-offer.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
 })
 export class SniperOfferComponent {
-  protected readonly motion = inject(PremiumEffectMotionService);
   protected readonly icons = {
     bot: LucideBot,
     check: LucideCheck,
     external: LucideExternalLink,
     heart: LucideHeart,
-    pause: LucidePause,
-    play: LucidePlay,
   };
 
   protected readonly features = [
