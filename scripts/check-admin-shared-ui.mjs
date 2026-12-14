@@ -1,4 +1,9 @@
-import { parseTemplate } from '@angular/compiler';
+import {
+  parseTemplate,
+  TmplAstRecursiveVisitor,
+  TmplAstSwitchBlock,
+  tmplAstVisitAll,
+} from '@angular/compiler';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,24 +111,56 @@ function attributeValue(node, name) {
   return attribute?.value ?? null;
 }
 
+// Angular kennt die Verzweigungen der Vorlage, auch gemeinsam genutzte @case-Blöcke.
+// Für die Tabellenprüfung zählt nur die tatsächliche Verschachtelung der Elemente.
+class TemplateElementVisitor extends TmplAstRecursiveVisitor {
+  elements = [];
+  ancestors = [];
+
+  visitElement(node) {
+    this.elements.push({ node, ancestors: [...this.ancestors] });
+    this.ancestors.push(node);
+    super.visitElement(node);
+    this.ancestors.pop();
+  }
+}
+
 function templateElements(source, path) {
   const parsed = parseTemplate(source, path, { preserveWhitespaces: false });
   if (parsed.errors?.length) {
     throw new Error(parsed.errors.map((error) => error.toString()).join('\n'));
   }
-  const elements = [];
-  const walk = (nodes, ancestors) => {
-    for (const node of nodes ?? []) {
-      const nextAncestors = typeof node.name === 'string' ? [...ancestors, node] : ancestors;
-      if (typeof node.name === 'string') elements.push({ node, ancestors });
-      for (const key of ['children', 'branches', 'cases']) walk(node[key], nextAncestors);
-      for (const key of ['empty', 'placeholder', 'loading', 'error']) {
-        if (node[key]) walk([node[key]], nextAncestors);
+  const visitor = new TemplateElementVisitor();
+  tmplAstVisitAll(visitor, parsed.nodes);
+  return visitor.elements;
+}
+
+// Ein @switch im Textslot kann je nach Fall ein anderes Icon oder eine andere Aktion zeigen.
+function buttonContent(children) {
+  let text = '';
+  let projectedIcon = false;
+  let destructiveLabel = false;
+  for (const child of children) {
+    if (child instanceof TmplAstSwitchBlock) {
+      for (const group of child.groups) {
+        const branch = buttonContent(group.children);
+        projectedIcon ||= branch.projectedIcon;
+        destructiveLabel ||= branch.destructiveLabel;
       }
+    } else if (
+      String(child.name).endsWith(':svg') &&
+      child.inputs?.some((input) => input.name === 'lucideIcon')
+    ) {
+      projectedIcon = true;
+    } else if (typeof child.value === 'string') {
+      text += child.value;
     }
+  }
+  const label = text.trim();
+  return {
+    projectedIcon,
+    destructiveLabel: label ? /^(?:Entfernen|Löschen)$/u.test(label) : destructiveLabel,
   };
-  walk(parsed.nodes, []);
-  return elements;
 }
 
 export function findAdminSharedUiViolations(path, source) {
@@ -175,22 +212,12 @@ export function findAdminSharedUiViolations(path, source) {
 
   for (const { node } of elements) {
     if (node.name !== 'app-button') continue;
-    if (
-      (node.children ?? []).some(
-        (child) =>
-          String(child.name).endsWith(':svg') &&
-          child.inputs?.some((binding) => binding.name === 'lucideIcon'),
-      )
-    ) {
+    const { projectedIcon, destructiveLabel } = buttonContent(node.children);
+    if (projectedIcon) {
       violations.push({ rule: 'projected-button-icon', line: node.sourceSpan.start.line + 1 });
     }
-    const text = (node.children ?? [])
-      .filter((child) => typeof child.value === 'string')
-      .map((child) => child.value)
-      .join('')
-      .trim();
     const hasIcon = (node.inputs ?? []).some((input) => input.name === 'icon');
-    if (/^(?:Entfernen|Löschen)$/u.test(text) && !hasIcon) {
+    if (destructiveLabel && !hasIcon) {
       violations.push({
         rule: 'text-only-destructive-action',
         line: node.sourceSpan.start.line + 1,

@@ -181,6 +181,13 @@ test('requires zero findings in admin feature templates', async () => {
     );
     await assert.doesNotReject(checkAdminSharedUi(root));
 
+    await writeFile(
+      join(root, path),
+      '@switch (view) {\n  @case (1) { <button>Neu</button> }\n}',
+      'utf8',
+    );
+    await assert.rejects(checkAdminSharedUi(root), /example\.html:2 unmarked-native-button/u);
+
     await writeFile(join(root, path), '<select></select>', 'utf8');
     await assert.rejects(checkAdminSharedUi(root), /example\.html:1 native-select/u);
 
@@ -280,6 +287,75 @@ test('checks shared controls inside Angular control flow', () => {
     [{ rule: 'shared-control-override', line: 1 }],
   );
 });
+test('checks every @switch branch once, including shared cases and nested defaults', () => {
+  const source = `
+    @switch (mode) {
+      @case ('add') { <button>Neu</button> }
+      @case ('edit')
+      @case ('copy') { <app-text-field class="[&_input]:rounded-full" /> }
+      @default {
+        @switch (view) {
+          @case ('list') { <table></table> }
+          @default { <button data-shared-ui-exception="unknown">Weiter</button> }
+        }
+      }
+    }
+  `;
+
+  assert.deepEqual(findAdminSharedUiViolations('src/app/features/example/example.html', source), [
+    { rule: 'unmarked-native-button', line: 3 },
+    { rule: 'shared-control-override', line: 5 },
+    { rule: 'managed-table-without-data-table', line: 8 },
+    { rule: 'unapproved-button-exception', line: 9 },
+  ]);
+});
+
+test('keeps table slots and button exceptions scoped to their @switch branch', () => {
+  const source = `
+    <app-data-table>
+      @switch (view) {
+        @case ('summary') {
+          <div table-content>
+            @if (ready) { <table></table> }
+            <button data-shared-ui-exception="disclosure">Details</button>
+          </div>
+        }
+        @default {
+          @for (row of rows; track row.id) {
+            <app-button>Ansehen</app-button>
+          } @empty {
+            <table></table>
+          }
+        }
+      }
+    </app-data-table>
+  `;
+
+  assert.deepEqual(findAdminSharedUiViolations('src/app/features/example/example.html', source), [
+    { rule: 'table-outside-content-slot', line: 14 },
+  ]);
+});
+
+test('checks @switch content inside shared buttons without joining alternative labels', () => {
+  const source = `
+    <app-button>
+      @switch (mode) {
+        @case ('add') { <svg [lucideIcon]="plusIcon"></svg>Neu }
+        @case ('delete') { Löschen }
+        @default { Entfernen }
+      }
+    </app-button>
+    <app-button [icon]="icon">@switch (mode) { @default { Löschen } }</app-button>
+    <app-button>@switch (mode) { @case ('add') { Neu } @default { Weiter } }</app-button>
+    <app-button>Markierung @switch (mode) { @default { Entfernen } }</app-button>
+  `;
+
+  assert.deepEqual(findAdminSharedUiViolations('src/app/features/example/example.html', source), [
+    { rule: 'projected-button-icon', line: 2 },
+    { rule: 'text-only-destructive-action', line: 2 },
+  ]);
+});
+
 test('rejects legacy styled native actions', () => {
   assert.deepEqual(
     findAdminSharedUiViolations(

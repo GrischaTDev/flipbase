@@ -5,6 +5,12 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const sharedUiCheck = {
+  name: 'Check shared UI components',
+  command: 'node',
+  args: ['scripts/check-admin-shared-ui.mjs'],
+};
+
 const checks = {
   orchestrator: [
     { name: 'Testorchestrierung', command: 'npm', args: ['run', 'test:orchestrator'] },
@@ -37,6 +43,7 @@ const checks = {
       args: ['run', 'test:audit'],
     },
     { name: 'Check cleanup metrics', command: 'npm', args: ['run', 'cleanup:check'] },
+    sharedUiCheck,
   ],
   'quality-light': [
     { name: 'Check package lock reproducibility', command: 'npm', args: ['run', 'lockfile:check'] },
@@ -45,6 +52,7 @@ const checks = {
     { name: 'Check types', command: 'npm', args: ['run', 'typecheck'] },
     { name: 'Audit test suite classification', command: 'npm', args: ['run', 'test:audit'] },
     { name: 'Check cleanup metrics', command: 'npm', args: ['run', 'cleanup:check'] },
+    sharedUiCheck,
   ],
   workflow: [{ name: 'Test workflow contracts', command: 'npm', args: ['run', 'test:workflow'] }],
   marketplace: [

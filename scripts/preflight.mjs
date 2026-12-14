@@ -259,7 +259,7 @@ export function preflightChecks(plan, { profile = 'local', native = false } = {}
       : []),
     {
       id: 'quality-light',
-      title: 'Format, Lint, Typen und Suite-Audit',
+      title: 'Format, Lint, Typen, Suite-Audit und Shared-UI-Prüfung',
       tools: [],
     },
   ];

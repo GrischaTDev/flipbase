@@ -363,6 +363,17 @@ test('lokale Ausführung übergibt dem Unitrunner tatsächlich nur lokale Dateie
   const { repository, write, base } = await fixture(t);
   await write('npm-fixture.mjs', 'process.exit(0);');
   await write(
+    'src/app/features/demo/demo.html',
+    '@switch (mode) { @case (1) { <app-button>Neu</app-button> } }',
+  );
+  const sharedUi = new URL('./check-admin-shared-ui.mjs', import.meta.url);
+  await write(
+    'scripts/check-admin-shared-ui.mjs',
+    `import { checkAdminSharedUi } from ${JSON.stringify(sharedUi.href)};
+     import { writeFileSync } from 'node:fs';
+     writeFileSync('executed-shared-ui.json', JSON.stringify(await checkAdminSharedUi()));`,
+  );
+  await write(
     'scripts/run-affected-tests.mjs',
     'import {writeFileSync} from "node:fs"; writeFileSync("executed-unit-plan.json", process.env.AFFECTED_TEST_PLAN);',
   );
@@ -379,6 +390,13 @@ test('lokale Ausführung übergibt dem Unitrunner tatsächlich nur lokale Dateie
     {
       repository,
       environment: { ...process.env, npm_execpath: join(repository, 'npm-fixture.mjs') },
+    },
+  );
+  assert.deepEqual(
+    JSON.parse(await readFile(join(repository, 'executed-shared-ui.json'), 'utf8')),
+    {
+      files: 1,
+      findings: 0,
     },
   );
   const executed = JSON.parse(await readFile(join(repository, 'executed-unit-plan.json'), 'utf8'));

@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Shared-UI-Prüfung für Angular-`@switch`
+
+Die Prüfung verwendet den Vorlagendurchlauf von Angular. Sie erfasst gruppierte und verschachtelte Fälle sowie `@default` und prüft wechselnde Beschriftungen und Icons in gemeinsamen Buttons. Beide Qualitätsläufe prüfen auch die echten Projektvorlagen. Die Tests sichern Zeilennummern, Tabellenbereiche, erlaubte Ausnahmen und die einmalige Meldung je Verstoß ab.
+
+Die Kontrollbeispiele haben die Lücke vor der Änderung bestätigt. Der anschließende Lauf über 356 Projektdateien mit 45 `@switch`-Blöcken fand keine Verstöße.
+
 ## 2026-12-14 - Juna - Gemeinsame Bedienelemente in den Fachseiten
 
 24 der 53 markierten Einzelbuttons verwenden jetzt gemeinsame Bausteine, unter anderem beim Druck, in der Bildbearbeitung und am Packtisch. Die übrigen 29 haben eigene Aufgaben wie Bildauswahl, Navigation oder Aufklappen. Beschriftungen sind mit den zugehörigen Feldern verbunden. Bei Retouren gehört der Grund jetzt zur richtigen Auswahl. 16 Bestätigungen verwenden den Flipbase-Dialog.
