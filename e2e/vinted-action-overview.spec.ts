@@ -136,9 +136,18 @@ test('Aktions-Drawer bleibt bei reduzierter Bewegung ohne Verzögerung bedienbar
   expect(opening.every((frame) => frame.scrollLeft === 0 && Math.abs(frame.right - 1440) < 1)).toBe(
     true,
   );
-  await page.keyboard.press('Escape');
-  // Kein automatisches Warten auf eine eventuell doch gestartete Ausblendung.
-  expect(await actionDrawer(page).count()).toBe(0);
+  const closingAnimations = await surface.evaluate((node) => {
+    const overlay = node.parentElement;
+    if (!overlay) throw new Error('Drawer-Hintergrund fehlt bei der Bewegungsprüfung.');
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    // Im selben Browserdurchlauf darf keine Ausfahranimation gestartet werden.
+    return { surface: node.getAnimations().length, overlay: overlay.getAnimations().length };
+  });
+  expect(closingAnimations).toEqual({ surface: 0, overlay: 0 });
+  // Angular entfernt den Dialog beim nächsten Renderabschluss.
+  await expect(actionDrawer(page)).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
 // Eine Telefon- und eine Desktopvariante mit unterschiedlichem Farbschema.

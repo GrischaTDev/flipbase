@@ -239,7 +239,8 @@ Messung nochmals ausgeführt. Sie verlangen nun echte Zwischenpositionen, stabil
 Breite und Höhe sowie Escape und Shift+Tab im selben Browserdurchlauf. Der
 Tastaturtest belegt sowohl das Abfangen des Tabs als auch den tatsächlichen
 Fokuswechsel innerhalb des noch ausfahrenden Drawers. Der Reduced-Motion-Fall
-prüft die unmittelbare Entfernung ohne automatisches Warten auf eine Animation.
+prüft im selben Browserdurchlauf, dass keine Ausfahranimation startet, und wartet
+anschließend auf Angulars DOM-Abbau und den Rückfokus.
 Die zehn unveränderten repräsentativen Fachfälle bestanden in einem getrennten
 Lauf. Es wurde nicht die vollständige Geräte-/Farbmatrix wiederholt.
 
@@ -283,3 +284,34 @@ Lint, Typen, Suite-Audit, Lockfiles und Shared-UI-Prüfung sind ebenfalls erfolg
 Nach diesem Lauf wurde ausschließlich diese Ergebnisdokumentation ergänzt und
 erneut formatiert; der geprüfte Anwendungscode bleibt unverändert. Die
 ausgewählten GitHub-Pflichtprüfungen folgen vor dem freigegebenen Merge.
+
+## Korrektur der Reduced-Motion-Messung in PR #908
+
+Im ersten CI-Lauf `49419617625` bestand der Fall für reduzierte Bewegung nicht:
+Die unmittelbare `count()`-Abfrage direkt nach Escape lieferte noch einen Dialog.
+Der Trace zeigt die Abfrage nur 3,7 Millisekunden nach Abschluss der Tastatureingabe;
+der folgende Bildnachweis zeigt bereits den geschlossenen Drawer mit Rückfokus.
+Die gezielte lokale Wiederholung reproduzierte denselben Fehler. Der synchrone
+`closed`-Ausgang der Komponente entfernt den DOM erst in Angulars anschließendem
+Renderdurchlauf; die Abfrage hatte diese beiden Schritte gleichgesetzt.
+
+Die Browserprüfung löst Escape und die Abfrage von `getAnimations()` auf Drawer
+und direktem Hintergrund jetzt im selben Browserdurchlauf aus. Beide müssen exakt
+null Animationen melden. Erst danach wartet `toHaveCount(0)` auf den DOM-Abbau und
+prüft den Rückfokus. Die vorhandene Komponentenprüfung sichert weiterhin ab, dass
+`closed` synchron ausgegeben wird. Es wurden weder Zeitgrenzen erhöht noch
+Anwendungsabläufe verändert.
+
+- Ursprünglicher Fall, gezielt mit Abbruch beim ersten Fehler: Exitcode 1,
+  erwartete Anzahl 0, tatsächlich 1.
+- Korrigierter Fall, `--grep='bleibt bei reduzierter Bewegung' --repeat-each=5`:
+  fünf erfolgreiche Wiederholungen, Exitcode 0.
+- Gezielte Negativprobe mit vorübergehend entferntem Reduced-Motion-Zweig:
+  Exitcode 1 direkt an der Animationsprüfung; Fläche und Hintergrund melden
+  jeweils eine statt null Animationen. Der Produktcode wurde anschließend
+  bytegleich wiederhergestellt.
+
+Die drei normalen Bewegungsfälle sowie die Browsergruppe `ui-layout` bestanden
+bereits im ersten CI-Lauf. Nach der Messkorrektur wird der vorgeschriebene lokale
+Vorabcheck erneut ausgeführt und der PR aktualisiert. Der endgültige
+CI-Freigabenachweis gehört zum neuen PR-Stand.

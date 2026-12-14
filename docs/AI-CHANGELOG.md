@@ -4,6 +4,8 @@
 
 Nach der ausdrücklichen PR- und Merge-Freigabe wird der geprüfte Drawer-Fix mit dem aktuellen Hauptzweig einschließlich der Anmelde- und Artikelstatuskorrekturen zusammengeführt. Der lokale Vorabcheck wird am integrierten Stand ausgeführt; die ausgewählten GitHub-Prüfungen folgen vor dem Merge. Der gesonderte Entwurf zur Kontoeinrichtung gehört nicht zu diesem PR.
 
+Im ersten Lauf von PR #908 las der Reduced-Motion-Browserfall den DOM vor Angulars Renderabschluss. Die lokal reproduzierte Messlücke ist behoben: Direkt beim Schließen dürfen weder Fläche noch Hintergrund eine Ausfahranimation starten; erst anschließend wartet der Test auf DOM-Abbau und Rückfokus. Fünf Wiederholungen bestehen. Eine absichtlich wieder aktivierte Ausfahrt wird zuverlässig erkannt. Der Anwendungscode bleibt unverändert.
+
 ## 2026-12-14 - Juna - Aktionen-Drawer ruhig öffnen und schließen
 
 Nach Freigabe der Diagnose verhindert die äußere Fläche des rechtsbündigen Drawers den durch den Startfokus ausgelösten Scrollsprung. Beim Schließen fährt die Leiste von ihrer aktuellen Position aus und hält Fokusfalle und Hintergrundsperre bis zum Abschluss. Mehrfache Schließbefehle, schnelles Wiederöffnen und reduzierte Bewegung werden berücksichtigt. Die anderen Modalvarianten behalten ihr bisheriges Verhalten. Komponentenprüfungen und echte Zwischenframes im Browser sichern die Korrektur ab; der [Nachweis](development/actions-drawer-motion-analysis-2026-12-14.md) trennt lokale Prüfungen von der noch ausstehenden CI und Veröffentlichung.
