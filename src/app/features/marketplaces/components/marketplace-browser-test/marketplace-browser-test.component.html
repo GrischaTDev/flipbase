@@ -58,8 +58,8 @@
       }
       @if (store.interactionRequired() && !accountPage()) {
         <app-notice-banner class="mt-4" announcement="status">
-          Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung in der Browseransicht und klicke
-          anschließend auf "Anmeldung prüfen &amp; verbinden". Deine Sitzung bleibt geöffnet.
+          Prüfe die Meldung von Vinted in der Browseransicht. Wenn Deine Sitzung blockiert ist,
+          beende die Anmeldung.
         </app-notice-banner>
       }
     }
@@ -512,8 +512,9 @@
               </app-notice-banner>
             } @else if (store.interactionRequired() && !store.accountPage()) {
               <app-notice-banner announcement="status">
-                Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung hier im Browser und klicke
-                anschließend auf "Anmeldung prüfen &amp; verbinden".
+                Prüfe die Meldung von Vinted. Wenn Deine Sitzung blockiert ist, beende die
+                Anmeldung. Falls Vinted eine Prüfung anzeigt, schließe sie ab und klicke auf
+                „Anmeldung prüfen &amp; verbinden“.
               </app-notice-banner>
             }
             @if (store.progress(); as progress) {
@@ -585,8 +586,8 @@
               }
             }
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p class="text-xs text-fb-text-secondary">
+              <div class="grid text-xs text-fb-text-secondary">
+                <p class="col-start-1 row-start-1" [class.invisible]="!!pointerMessage()">
                   @if (store.dragSupported()) {
                     Klicke ins Bild oder halte und ziehe mit Maus oder Finger. Nach dem Loslassen
                     wird Deine Bewegung übertragen und das Bild aktualisiert.
@@ -595,6 +596,7 @@
                     verfügbar.
                   }
                 </p>
+                <p class="col-start-1 row-start-1" role="status">{{ pointerMessage() }}</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <app-button size="slim" [disabled]="!store.canAct()" (clicked)="store.refresh()">
@@ -654,9 +656,6 @@
                 }
               </button>
             </div>
-            @if (pointerMessage(); as message) {
-              <p role="status" class="text-sm text-fb-text-secondary">{{ message }}</p>
-            }
             <p class="text-xs text-fb-text-secondary">
               Für Texte klicke zuerst das gewünschte Feld im Browserbild an. Füge dann
               {{ pageLabels()?.input ?? 'E-Mail, Passwort oder Code' }} unten ein und klicke auf
