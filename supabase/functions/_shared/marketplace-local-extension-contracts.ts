@@ -342,7 +342,7 @@ function validBody(body: Record<string, unknown>, kind: LocalExtensionEntry['kin
     if (field === 'publicationState') {
       if (
         typeof input !== 'string' ||
-        !['active', 'reserved', 'draft', 'hidden', 'ended', 'unknown'].includes(input)
+        !['active', 'reserved', 'draft', 'hidden', 'processing', 'ended', 'unknown'].includes(input)
       )
         return false;
       continue;

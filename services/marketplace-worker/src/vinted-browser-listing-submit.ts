@@ -405,6 +405,7 @@ export async function submitVintedListing(
         await saveObserver.close();
       }
       let verificationPage = page;
+      let delayedPublication = false;
       try {
         const contentMatches = await verifyVintedListingSavedContent(
           page,
@@ -417,6 +418,9 @@ export async function submitVintedListing(
           (step) => {
             if (createdExternalId) confirmationStep = 'saved_' + step;
           },
+          () => {
+            delayedPublication = true;
+          },
         );
         if (!contentMatches) return await unconfirmed();
         createdExternalId = externalId;
@@ -427,6 +431,16 @@ export async function submitVintedListing(
         if (!['saved_navigation', 'saved_form'].includes(confirmationStep)) throw error;
         await authorize();
         verificationPage = await page.context().newPage();
+      }
+      if (delayedPublication) {
+        return {
+          outcome: 'confirmed',
+          action: 'publish',
+          externalId,
+          externalAccountId: accountId,
+          providerState: 'processing',
+          verifiedAt: new Date().toISOString(),
+        };
       }
       try {
         if (

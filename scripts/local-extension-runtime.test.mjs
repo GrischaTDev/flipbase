@@ -88,7 +88,18 @@ test('local and cloud wardrobe states require explicit provider evidence and pre
         is_closed: false,
         is_processing: true,
       },
-      'unknown',
+      'processing',
+    ],
+    [
+      {
+        is_draft: false,
+        is_hidden: true,
+        is_reserved: false,
+        is_closed: false,
+        is_processing: false,
+        item_alert_type: 'delayed_publication',
+      },
+      'processing',
     ],
     [
       {

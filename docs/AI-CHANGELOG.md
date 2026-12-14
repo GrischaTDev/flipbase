@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Vinted-Prüfstatus im Kleiderschrank mit Spinner darstellen
+
+Eine lesende Stichprobe auf einer temporären Profilkopie für `#5 Nina Vintage` (Artikel `11218345806`) zeigte, dass Vinted geprüfte Inserate im Standard-Kleiderschrank mit `is_hidden: true`, `is_processing: false` und `item_alert_type: "delayed_publication"` sowie in der Bearbeitungsabfrage mit `item_alert.item_alert_type: "delayed_publication"` ausliefert. Der Kontoabruf von Worker und lokaler Erweiterung ordnet diesen Zustand jetzt vor `hidden` als `processing` ein und holt das Veröffentlichungsalter nach, sobald der Artikel auf `active` wechselt. Beim direkten Veröffentlichen bestätigt der Worker übereinstimmende `delayed_publication`-Inserate als `processing`.
+
+Die neue Migration `20261214221500_vinted_processing_publication_state.sql` ergänzt die zugehörigen Datenbankfunktionen und Trigger, damit `processing` erhalten bleibt und unbestätigte Speicherversuche mit Fotobeleg oder Abgleich auch während der Prüfung abgeschlossen werden. Im Kleiderschrank werden geprüfte Artikel in Kachel- und Listenansicht ausgegraut, zeigen einen Spinner mit „Vorgang wird geprüft“ ohne doppeltes „Versteckt“-Badge und sperren Bearbeitungs-, Preis-, Rabatt-, Relist- und Löschaktionen bis zur Freigabe.
+
 ## 2026-12-14 - Juna - Dialog nach erfolgreicher Cloud-Einrichtung schließen
 
 Wer nach dem ersten erfolgreichen Datenabruf den Fortschrittsdialog schließt, kehrt direkt zur Kontenliste zurück. Flipbase gibt die abgeschlossene Einrichtung ohne Abbruch frei. Bei laufendem oder fehlgeschlagenem Abruf bleibt der Anmeldedialog erhalten.

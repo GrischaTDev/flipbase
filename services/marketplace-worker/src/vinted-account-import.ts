@@ -347,8 +347,10 @@ function itemCreationTime(item: Record<string, unknown>, observedAt: string): st
 
 function publicationState(item: Record<string, unknown>): VintedPublicationState {
   if (item['is_draft'] === true) return 'draft';
-  if (item['is_hidden'] === true) return 'hidden';
   if (item['is_closed'] === true) return 'ended';
+  if (item['item_alert_type'] === 'delayed_publication' || item['is_processing'] === true)
+    return 'processing';
+  if (item['is_hidden'] === true) return 'hidden';
   if (
     ['is_draft', 'is_hidden', 'is_closed', 'is_reserved', 'is_visible', 'is_processing'].some(
       (field) => item[field] != null && typeof item[field] !== 'boolean',
@@ -1420,7 +1422,7 @@ export async function readVintedAccountImport(
       if (state === 'ended') return [];
       const previous = previousPublications.get(id);
       const wasDraft = previous?.publicationState === 'draft';
-      const unpublished = state === 'draft' || state === 'hidden';
+      const unpublished = state === 'draft' || state === 'hidden' || state === 'processing';
       const publicationAge =
         unpublished || wasDraft ? null : parseVintedPublicationAge(previous?.publicationAge);
       const createdAt =

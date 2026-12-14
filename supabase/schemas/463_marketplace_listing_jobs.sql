@@ -594,7 +594,7 @@ begin
       where entry.workspace_id=p_job.workspace_id and entry.connection_id=p_job.connection_id
         and entry.kind='publication' and entry.external_id=p_job.external_id
         and entry.observed_at>=p_job.started_at
-        and entry.body->>'publicationState' in ('active','reserved','hidden','ended')) then return; end if;
+        and entry.body->>'publicationState' in ('active','reserved','hidden','processing','ended')) then return; end if;
   if exists(select 1 from public.marketplace_operations where workspace_id=p_job.workspace_id and connection_id=p_job.connection_id
     and created_at>=p_job.finished_at and (state in ('queued','running') or finished_at>clock_timestamp()-interval '1 minute')) then return; end if;
   insert into public.marketplace_operations(workspace_id,connection_id,requested_by,authorization_kind,authorization_version,created_at)

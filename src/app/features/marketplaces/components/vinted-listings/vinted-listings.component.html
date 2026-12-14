@@ -203,9 +203,11 @@
               @if (!row.accountBanned) {
                 <span class="sr-only"> öffnen</span>
               }
-              @if (
-                row.accountLabel || row.accountBanned || publicationBadge(entry.publicationState)
-              ) {
+              @let stateBadge =
+                row.accountBanned || (entry.publicationState === 'processing' && row.running)
+                  ? null
+                  : publicationBadge(entry.publicationState);
+              @if (row.accountLabel || row.accountBanned || stateBadge) {
                 <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                   @if (row.accountLabel) {
                     <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
@@ -218,7 +220,7 @@
                       tone="critical"
                       >Konto gesperrt</app-badge
                     >
-                  } @else if (publicationBadge(entry.publicationState); as badge) {
+                  } @else if (stateBadge; as badge) {
                     <app-badge
                       [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
                       [tone]="badge.tone"
