@@ -219,15 +219,7 @@ export class SupabaseMarketplaceOperationStore {
       const pausedReason =
         errorCode === 'cleanup'
           ? 'cleanup'
-          : requestFailure
-            ? pauseReason(requestFailure)
-            : errorCode === 'access'
-              ? 'access_revoked'
-              : errorCode === 'identity'
-                ? 'needs_login'
-                : errorCode === 'interrupted'
-                  ? 'interrupted'
-                  : 'network';
+          : (pauseReason(requestFailure) ?? failedStageReason(errorCode));
       if (
         (await this.readRpc(scope, id, runnerId, 'marketplace_sync_finish', {
           p_outcome: {
@@ -356,6 +348,24 @@ export class SupabaseMarketplaceOperationStore {
   }
 }
 
+function failedStageReason(stage: MarketplaceSyncError): string {
+  switch (stage) {
+    case 'access':
+      return 'access_revoked';
+    case 'identity':
+      return 'needs_login';
+    case 'interrupted':
+      return 'interrupted';
+    case 'browser':
+      return 'browser_context';
+    case 'conversations':
+    case 'messages':
+      return 'inbox_read_failed';
+    default:
+      return 'read_failed';
+  }
+}
+
 function pauseReason(failure?: VintedRequestFailure): string | null {
   switch (failure) {
     case 'unauthorized':
@@ -365,12 +375,12 @@ function pauseReason(failure?: VintedRequestFailure): string | null {
     case 'rate_limited':
       return 'rate_limited';
     case 'provider_unavailable':
-    case 'invalid_response':
       return 'server';
+    case 'invalid_response':
     case 'timeout':
     case 'network':
     case 'browser_context':
-      return 'network';
+      return failure;
     default:
       return null;
   }

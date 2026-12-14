@@ -23,6 +23,20 @@ describe('Automatische Vinted-Aktualisierung: Antwortvertrag', () => {
   it('liest den ausgeschalteten, kontogebundenen Ausgangsstand', () => {
     expect(parseMarketplaceSyncSchedule(schedule, scope)).toEqual(schedule);
   });
+  it('unterscheidet Postfach, Browser, Antwort und Zeitlimit vom Netzwerk', () => {
+    for (const pausedReason of [
+      'inbox_read_failed',
+      'read_failed',
+      'browser_context',
+      'invalid_response',
+      'timeout',
+    ]) {
+      expect(
+        parseMarketplaceSyncSchedule({ ...schedule, enabled: true, pausedReason }, scope)
+          .pausedReason,
+      ).toBe(pausedReason);
+    }
+  });
   it('verweigert einen fremden Kontostand und unbestätigte Felder', () => {
     for (const invalid of [
       { ...schedule, connectionId: 'foreign' },

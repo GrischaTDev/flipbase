@@ -139,11 +139,15 @@ function fixture(options = {}) {
             },
           };
         if (message.type === 'KLEINANZEIGEN_ADVANCE_PAGE') {
+          if (options.closedDuringAdvance) throw Error('closed');
           pageNumber++;
           return { success: true, result: { moving: true } };
         }
         if (message.type === 'KLEINANZEIGEN_READ_PAGE') {
           pageReads++;
+          if (options.pageError === 'unreachable') throw Error('Kein Empfänger');
+          if (options.pageError && pageReads <= (options.failedReads ?? Infinity))
+            return { success: false, errorCode: options.pageError };
           if (options.noPageRead) assert.fail('no provider page reread after lost finish');
           return {
             success: true,
@@ -174,13 +178,24 @@ function fixture(options = {}) {
       },
     },
   };
+  let elapsed = 0;
   const context = vm.createContext({
+    Date: class extends Date {
+      static now() {
+        return Date.now() + elapsed;
+      }
+    },
     chrome,
     URL,
     crypto,
     TextEncoder,
     AbortSignal,
-    setTimeout,
+    setTimeout: options.pageError
+      ? (callback, ms) => {
+          elapsed += ms;
+          queueMicrotask(callback);
+        }
+      : setTimeout,
     clearTimeout,
     fetch: async (_url, init) => {
       const body = JSON.parse(init.body);
@@ -392,6 +407,35 @@ test('another account or generation cannot use this browser installation', async
     assert.equal(f.calls.length, 0);
     assert.equal(f.tabs.size, 0);
   }
+});
+test('unterscheidet Ladezeit, Anmeldung, Arbeitstab und Format vor der ersten Seite', async () => {
+  for (const [pageError, expected] of [
+    ['not_ready', 'page_timeout'],
+    ['needs_login', 'needs_login'],
+    ['unreachable', 'extension_unreachable'],
+    ['schema_changed', 'schema_changed'],
+  ]) {
+    const f = fixture({ pageError });
+    const result = await f.send(sync);
+    assert.equal(result.success, false);
+    assert.equal(f.calls.at(-1).action, 'sync_fail');
+    assert.equal(f.calls.at(-1).errorCode, expected);
+    assert.ok(!f.calls.some((c) => c.action === 'sync_page' || c.action === 'sync_finish'));
+    assert.ok(f.pageReads > 1);
+  }
+});
+test('wartet bei kurz fehlender Identität auf die fertige Anzeigenliste', async () => {
+  const f = fixture({ pageError: 'needs_login', failedReads: 2 });
+  assert.equal((await f.send(sync)).success, true);
+  assert.equal(f.pageReads, 3);
+  assert.equal(f.calls.at(-1).action, 'sync_finish');
+});
+test('meldet einen geschlossenen Arbeitstab beim Seitenwechsel und übernimmt keine Teilliste', async () => {
+  const f = fixture({ multi: true, closedDuringAdvance: true });
+  assert.equal((await f.send(sync)).success, false);
+  assert.equal(f.calls.at(-1).action, 'sync_fail');
+  assert.equal(f.calls.at(-1).errorCode, 'extension_unreachable');
+  assert.ok(!f.calls.some((c) => c.action === 'sync_finish'));
 });
 test('a duplicate page entry fails the run without confirming any partial snapshot', async () => {
   const f = fixture({ multi: true, duplicate: true });

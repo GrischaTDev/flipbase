@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Favoritennachrichten und automatische Abrufe korrigiert
+
+Flipbase entfernt Leerzeichen und Zeilenumbrüche am Rand neuer automatischer Favoritennachrichten vor dem Versand. Nachricht und Folgeangebot verwenden denselben Text. Die Bestätigung durch Vinted bleibt erforderlich. Frühere Aufträge werden nicht erneut versendet.
+
+Vinted-Abrufe unterscheiden Lesefehler im Postfach, Zeitüberschreitungen, Browserprobleme und Netzwerkfehler. Ein einzelner Lesefehler ohne Verbindungsbefund sperrt den manuellen Versand nicht mehr. Die Erweiterung 1.14.12 unterscheidet bei Kleinanzeigen eine ausstehende Anmeldung, eine zu spät geladene Liste, ein unbekanntes Format und einen nicht erreichbaren Arbeitstab.
+
+## 2026-12-14 - Juna - Kleinanzeigen-Abgleich und Vinted-Automatik untersucht
+
+Die Produktionsprüfung erfolgte rein lesend. Bei Kleinanzeigen scheiterten die betroffenen Abrufe vor der ersten übernommenen Seite. Im lokalen Test melden sowohl eine noch nicht lesbare Seite als auch eine ausstehende Anmeldung nach Ablauf der Wartezeit `schema_changed`. Die konkrete Ursache im damaligen Browser lässt sich nicht mehr unterscheiden.
+
+Bei Vinted kann auch ein Abbruch während der Postfachprüfung ohne genaueren Fehlercode eine Netzwerkpause auslösen. Während der Pause wartet der Versand. Bei einer Favoritenvorlage mit abschließendem Zeilenumbruch blieb die Nachricht unbestätigt und der Angebotsschritt aus. Der lokale Test mit einer um diesen Umbruch gekürzten Antwort reproduziert das Verhalten. Der gespeicherte Chatverlauf entfernt Randzeichen beim Import und belegt daher die ursprüngliche Antwort nicht vollständig. Es wurden keine Nachrichten oder Angebote erneut ausgelöst.
+
 ## 2026-12-14 - Juna - Testkonto für die Fotosuche im Artikelbereich
 
 Im Tablet-Test zur KI-Fotosuche lieferte die simulierte Betreiberabfrage Adminrechte, während der Posteingang die Rechte des regulären Testkontos meldete. Der Test simuliert nun beide Antworten für dieselbe Seite konsistent und prüft vor dem Öffnen ausdrücklich, dass die Fotosuche aktiv ist. Das gemeinsame Testkonto und die Berechtigungen der Anwendung bleiben unverändert.

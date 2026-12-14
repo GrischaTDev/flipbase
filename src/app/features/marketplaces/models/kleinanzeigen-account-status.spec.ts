@@ -37,6 +37,15 @@ describe('Kleinanzeigen-Verknüpfungsstatus', () => {
       completedAt: '2026-10-19T00:00:01Z',
     };
     expect(kleinanzeigenSyncIssue({ sync })).toContain('erneut an');
+    expect(kleinanzeigenSyncIssue({ sync: { ...sync, errorCode: 'page_timeout' } })).toContain(
+      'rechtzeitig',
+    );
+    expect(
+      kleinanzeigenSyncIssue({ sync: { ...sync, errorCode: 'extension_unreachable' } }),
+    ).toContain('Erweiterung');
+    expect(kleinanzeigenSyncIssue({ sync: { ...sync, errorCode: 'schema_changed' } })).toContain(
+      'Format',
+    );
     expect(kleinanzeigenSyncIssue({ sync: { ...sync, errorCode: 'account_changed' } })).toContain(
       'anderes Kleinanzeigen-Konto',
     );
