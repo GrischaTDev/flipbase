@@ -121,4 +121,12 @@ describe('Vinted-Kontovorschauen', () => {
     await settle();
     expect(readAccountPreview).toHaveBeenCalledTimes(2);
   });
+  it('zeigt gecachte Kontovorschauen bei erneutem Öffnen sofort ohne erneuten Abruf', async () => {
+    await settle();
+    expect(readAccountPreview).toHaveBeenCalledTimes(2);
+    const reopened = TestBed.runInInjectionContext(() => new VintedAccountPreviewsStore());
+    await settle();
+    expect(reopened.tiles().every((tile) => !tile.loading && tile.preview !== null)).toBe(true);
+    expect(readAccountPreview).toHaveBeenCalledTimes(2);
+  });
 });

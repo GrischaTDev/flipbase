@@ -56,6 +56,7 @@ export interface VintedDraftPublicationStatus {
 const publicationRefreshMs = 5000;
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
+import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
 
 @Component({
   selector: 'app-vinted-listing-drafts',
@@ -88,6 +89,7 @@ export class VintedListingDraftsComponent {
   private readonly api = inject(VintedListingDraftService);
   private readonly images = inject(VintedListingImageService);
   private readonly jobs = inject(VintedListingJobService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   readonly assigningId = signal<string | null>(null);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly destroyRef = inject(DestroyRef);
@@ -262,6 +264,7 @@ export class VintedListingDraftsComponent {
       this.deletedIds.add(draft.id);
       this.rows.update((rows) => rows.filter((row) => row.id !== draft.id));
       this.thumbnails.update((urls) => new Map([...urls].filter(([id]) => id !== draft.id)));
+      this.saveCache(context);
       this.announcement.set('Veröffentlichung bestätigt.');
       if (!this.rows().length && this.nextCursor()) await this.loadMore();
       afterNextRender(
@@ -316,6 +319,7 @@ export class VintedListingDraftsComponent {
             : row,
         ),
       );
+      this.saveCache(context);
       this.announcement.set('Entwurf zum Inserieren freigegeben.');
       afterNextRender(
         () => {
@@ -388,6 +392,7 @@ export class VintedListingDraftsComponent {
         remaining.delete(draft.id);
         return remaining;
       });
+      this.saveCache(context);
       this.announcement.set('Entwurf gelöscht.');
       if (!this.rows().length && this.nextCursor()) await this.loadMore();
       afterNextRender(
@@ -444,6 +449,7 @@ export class VintedListingDraftsComponent {
         ).values(),
       ]);
       this.cursor.set(page.nextCursor);
+      this.saveCache(context);
       void this.loadThumbnails(page.items, generation, context);
     } catch (error) {
       if (this.current(generation, context))
@@ -525,16 +531,23 @@ export class VintedListingDraftsComponent {
       this.thumbnails.update(
         (current) => new Map([...current, ...urls].filter(([id]) => visibleIds.has(id))),
       );
+      this.saveCache(context);
     } catch {
       // Ohne Vorschaubild bleibt der gemeinsame Kleidungsplatzhalter sichtbar.
     }
+  }
+  private saveCache(context: string): void {
+    this.workspaceCache.setListingDrafts(context, {
+      rows: this.rows(),
+      cursor: this.cursor(),
+      thumbnails: this.thumbnails(),
+    });
   }
   private async load(context: string | null): Promise<void> {
     const generation = ++this.generation;
     const scope = this.scope();
     this.loaded.set(context);
-    this.rows.set([]);
-    this.thumbnails.set(new Map());
+    const cached = context ? this.workspaceCache.getListingDrafts(context) : null;
     if (this.loadedScope !== scope) {
       this.loadedScope = scope;
       this.deletedIds.clear();
@@ -543,16 +556,26 @@ export class VintedListingDraftsComponent {
     }
     this.actionError.set(null);
     this.announcement.set('');
-    this.cursor.set(null);
     this.failure.set(null);
     this.moreError.set(null);
     this.loadingMore.set(false);
+    if (cached) {
+      const visibleRows = cached.rows.filter((row) => !this.deletedIds.has(row.id));
+      const visibleIds = new Set(visibleRows.map((row) => row.id));
+      this.rows.set(visibleRows);
+      this.cursor.set(cached.cursor);
+      this.thumbnails.set(new Map([...cached.thumbnails].filter(([id]) => visibleIds.has(id))));
+    } else {
+      this.rows.set([]);
+      this.cursor.set(null);
+      this.thumbnails.set(new Map());
+    }
     const workspace = this.workspace.currentWorkspace();
     if (!context || !workspace) {
       this.fetching.set(false);
       return;
     }
-    this.fetching.set(true);
+    this.fetching.set(!cached);
     try {
       const page = await this.api.list(
         workspace.id,
@@ -561,12 +584,18 @@ export class VintedListingDraftsComponent {
         this.draftConnectionId(),
       );
       if (this.current(generation, context)) {
-        this.rows.set(page.items.filter((row) => !this.deletedIds.has(row.id)));
+        const nextRows = page.items.filter((row) => !this.deletedIds.has(row.id));
+        const visibleIds = new Set(nextRows.map((row) => row.id));
+        this.rows.set(nextRows);
         this.cursor.set(page.nextCursor);
-        void this.loadThumbnails(page.items, generation, context);
+        this.thumbnails.update(
+          (current) => new Map([...current].filter(([id]) => visibleIds.has(id))),
+        );
+        this.saveCache(context);
+        void this.loadThumbnails(nextRows, generation, context);
       }
     } catch (error) {
-      if (this.current(generation, context))
+      if (this.current(generation, context) && !cached)
         this.failure.set(
           error instanceof Error ? error.message : 'Die Entwürfe konnten nicht geladen werden.',
         );

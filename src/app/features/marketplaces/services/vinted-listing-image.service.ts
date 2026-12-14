@@ -8,6 +8,7 @@ import {
   parseVintedListingDraft,
   type VintedListingDraft,
 } from '../models/vinted-listing-draft';
+import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 
 const MAX_BACKGROUND_REPLACEMENT_BYTES = 15 * 1024 * 1024;
 
@@ -21,6 +22,7 @@ export function vintedDraftImageError(file: File): string | null {
 @Injectable({ providedIn: 'root' })
 export class VintedListingImageService {
   private readonly client = inject(SupabaseService).client;
+  private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
   private readonly bucket = 'marketplace-listing-media';
   private readonly backgroundBucket = 'marketplace-listing-backgrounds';
 
@@ -59,15 +61,10 @@ export class VintedListingImageService {
       draft.images[0] ? [{ id: draft.id, path: draft.images[0].storagePath }] : [],
     );
     if (!covers.length) return new Map();
-    const { data, error } = await this.client.storage.from(this.bucket).createSignedUrls(
+    const urls = await this.signedUrlCache.signPaths(
+      this.bucket,
       covers.map((cover) => cover.path),
-      3600,
-    );
-    if (error) throw new Error('Die Vorschaubilder konnten nicht geladen werden.');
-    const urls = new Map(
-      (data ?? [])
-        .filter((image) => !image.error && image.signedUrl)
-        .map((image) => [image.path, image.signedUrl]),
+      { errorMessage: 'Die Vorschaubilder konnten nicht geladen werden.' },
     );
     return new Map(
       covers.flatMap((cover) => {
@@ -78,19 +75,7 @@ export class VintedListingImageService {
   }
   /** Signiert erste Entwurfsfotos für Vorschaubilder; fehlende Fotos bleiben ohne Eintrag. */
   async coverUrls(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
-    const unique = [...new Set(paths)];
-    if (!unique.length) return new Map();
-    const { data, error } = await this.client.storage
-      .from(this.bucket)
-      .createSignedUrls(unique, 3600);
-    if (error) return new Map();
-    return new Map(
-      (data ?? []).flatMap((image) =>
-        !image.error && image.path && image.signedUrl
-          ? [[image.path, image.signedUrl] as const]
-          : [],
-      ),
-    );
+    return this.signedUrlCache.signPaths(this.bucket, paths, { ignoreErrors: true });
   }
   async renamedFile(draft: VintedListingDraft, imageId: string, name: string): Promise<File> {
     const image = draft.images.find((entry) => entry.id === imageId);
@@ -103,13 +88,10 @@ export class VintedListingImageService {
   }
   async previews(draft: VintedListingDraft): Promise<readonly ListingImageDraft[]> {
     if (!draft.images.length) return [];
-    const { data, error } = await this.client.storage.from(this.bucket).createSignedUrls(
+    const urls = await this.signedUrlCache.signPaths(
+      this.bucket,
       draft.images.map((image) => image.storagePath),
-      3600,
-    );
-    if (error) throw new Error('Die Fotos konnten nicht geladen werden. Versuche es erneut.');
-    const urls = new Map(
-      (data ?? []).filter((image) => !image.error).map((image) => [image.path, image.signedUrl]),
+      { errorMessage: 'Die Fotos konnten nicht geladen werden. Versuche es erneut.' },
     );
     if (draft.images.some((image) => !urls.get(image.storagePath)))
       throw new Error('Ein gespeichertes Foto konnte nicht geladen werden. Lade die Fotos erneut.');

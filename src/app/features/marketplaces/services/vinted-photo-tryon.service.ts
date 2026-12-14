@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 import type {
   VintedPhotoTryonGenerateRequest,
   VintedPhotoTryonTemplate,
@@ -67,6 +68,7 @@ function formatTryonError(code: string | undefined): string {
 @Injectable({ providedIn: 'root' })
 export class VintedPhotoTryonService {
   private readonly client = inject(SupabaseService).client;
+  private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
 
   async listTemplates(workspaceId: string): Promise<readonly VintedPhotoTryonTemplate[]> {
     const { data, error } = await this.client
@@ -78,14 +80,10 @@ export class VintedPhotoTryonService {
     const rows = data ?? [];
     if (!rows.length) return [];
 
-    const { data: signed } = await this.client.storage.from(TRYON_TEMPLATE_BUCKET).createSignedUrls(
+    const urls = await this.signedUrlCache.signPaths(
+      TRYON_TEMPLATE_BUCKET,
       rows.map((row) => row.storage_path),
-      3600,
-    );
-    const urls = new Map(
-      (signed ?? [])
-        .filter((entry) => !entry.error && entry.path && entry.signedUrl)
-        .map((entry) => [entry.path!, entry.signedUrl]),
+      { ignoreErrors: true },
     );
 
     return rows.map((row) => ({
@@ -158,6 +156,8 @@ export class VintedPhotoTryonService {
     const { data: signed } = await this.client.storage
       .from(TRYON_TEMPLATE_BUCKET)
       .createSignedUrl(storagePath, 3600);
+    if (signed?.signedUrl)
+      this.signedUrlCache.remember(TRYON_TEMPLATE_BUCKET, storagePath, signed.signedUrl);
 
     return {
       id: data.id,
@@ -183,6 +183,7 @@ export class VintedPhotoTryonService {
       .eq('id', template.id)
       .eq('workspace_id', template.workspaceId);
     if (error) throw new Error('Die Tragebild-Vorlage konnte nicht gelöscht werden.');
+    this.signedUrlCache.invalidate(TRYON_TEMPLATE_BUCKET, [template.storagePath]);
     await this.client.storage
       .from(TRYON_TEMPLATE_BUCKET)
       .remove([template.storagePath])

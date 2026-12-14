@@ -56,6 +56,7 @@ import { VintedLocalRuntimeStore } from '../../services/vinted-local-runtime.sto
 import { presentVintedLocalReadiness } from '../../models/vinted-local-readiness';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedAccountPreviewsStore } from '../../services/vinted-account-previews.store';
+import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
@@ -192,6 +193,7 @@ export class VintedAccountGridComponent {
   readonly settingsIcon = LucideEllipsis;
   readonly infoIcon = LucideInfo;
   private readonly api = inject(MarketplaceApiService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   // Die Kontoliste wird bei jedem Abruf neu gesetzt. Nur Änderungen, die die
   // Cloud-Belegung betreffen können, sollen die Belegung neu laden.
   private readonly cloudCapacityRequest = computed(
@@ -222,25 +224,39 @@ export class VintedAccountGridComponent {
     params: () => this.cloudCapacityRequest(),
     loader: ({ params }) => this.api.readCloudAccountCapacity(params.workspaceId),
   });
-  // Beim Neuladen bleibt die letzte Belegung desselben Arbeitsplatzes stehen,
-  // statt kurz auf „–“ zu springen.
+  // Beim Seitenwechsel und Neuladen bleibt die letzte bekannte Belegung desselben
+  // Arbeitsplatzes stehen, statt kurz auf „–“ und „Wird geladen …“ zu springen.
   readonly visibleCloudCapacity = linkedSignal<
     {
       workspaceId: string | null;
       capacity: { used: number; free: number } | null;
+      cached: { used: number; free: number } | null;
       loading: boolean;
     },
     { used: number; free: number } | null
   >({
-    source: () => ({
-      workspaceId: this.cloudCapacityRequest()?.workspaceId ?? null,
-      capacity: this.cloudCapacity.hasValue() ? this.cloudCapacity.value() : null,
-      loading: this.cloudCapacity.isLoading(),
-    }),
+    source: () => {
+      const workspaceId = this.cloudCapacityRequest()?.workspaceId ?? null;
+      const userId = this.auth.currentUser()?.id ?? null;
+      return {
+        workspaceId,
+        capacity: this.cloudCapacity.hasValue() ? this.cloudCapacity.value() : null,
+        cached:
+          userId && workspaceId ? this.workspaceCache.getCloudCapacity(userId, workspaceId) : null,
+        loading: this.cloudCapacity.isLoading(),
+      };
+    },
     computation: (current, previous) => {
       if (current.capacity) return current.capacity;
-      if (current.loading && previous?.source.workspaceId === current.workspaceId) {
+      if (
+        current.loading &&
+        previous?.source.workspaceId === current.workspaceId &&
+        previous.value
+      ) {
         return previous.value;
+      }
+      if (current.loading && current.cached) {
+        return current.cached;
       }
       return null;
     },
@@ -279,6 +295,14 @@ export class VintedAccountGridComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearSyncCloseTimer());
+    effect(() => {
+      const workspaceId = this.cloudCapacityRequest()?.workspaceId;
+      const userId = this.auth.currentUser()?.id;
+      const capacity = this.cloudCapacity.hasValue() ? this.cloudCapacity.value() : null;
+      if (userId && workspaceId && capacity) {
+        this.workspaceCache.setCloudCapacity(userId, workspaceId, capacity);
+      }
+    });
     effect(() => {
       const key = JSON.stringify([this.context(), this.managedConnectionId(), this.addAccount()]);
       const management = this.management();

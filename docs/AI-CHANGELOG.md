@@ -4,6 +4,12 @@
 
 Der Worker protokolliert für reguläre Vinted-Anmeldungen nun datensparsame Phasenmeldungen mit kurzlebiger Vorgangskennung, relativer Zeit, Phase, Anzahl der Übermittlungsversuche, Ergebnis (`unknown` bei unklarem Ausgang) und Abbruchart, ohne URLs, IPs, Seiteninhalte, Cookies oder Zugangsdaten. Die Sichtbarkeitsprüfung erkennt neben Prüffenstern auch direkte Sperrhinweise („Deine Sitzung wurde blockiert“) vor dem Formular. Im Anmeldedialog pausiert die Hintergrundprüfung nach einer unveränderten Sperr- oder Prüfseite ohne Nutzereingabe und läuft nach einer Eingabe in der Vorschau wieder an. Neue Offline-Tests prüfen manuellen und automatischen Einstieg, Sperren vor und nach dem Absenden, lösbare Prüfungen sowie Verbindungs- und Benutzerabbrüche.
 
+## 2026-12-14 - Juna - Bilder und Vinted-Ansichten zwischenspeichern
+
+Signierte Bildadressen für Vinted-Entwürfe, Originalfotos, Mediathek und Tragebild-Vorlagen laufen nun über einen gemeinsamen Sitzungs-Cache (`MarketplaceSignedUrlCacheService`), sodass der Browser-Cache Fotos über Seitenwechsel hinweg wiederverwendet statt jedes Mal neue Tokens anzufordern. Der allgemeine `MediaService` trennt seinen Zwischenspeicher jetzt über die Nutzer-ID statt das kurzlebige Zugriffstoken, damit stille Token-Erneuerungen den Bildcache nicht leeren.
+
+Ein neuer Sitzungs-Cache für Vinted-Ansichten (`VintedWorkspaceCacheService`) bewahrt Kontoliste, Konto-Snapshots, Gesprächsverläufe, Cloud-Kapazität, Cloud-Einrichtungsstatus, Kontovorschauen sowie Entwurfs- und Mediathek-Listen über Seiten- und Kontowechsel hinweg auf und leert sich bei Abmeldung oder Nutzerwechsel vollständig. Der Vorababruf im Vinted-Bereich berücksichtigt nun auch ausgeblendete gesperrte Konten und das Postfach, gespeicherte Erstseiten werden sofort angezeigt und still im Hintergrund abgeglichen, und sichtbare Vorschaubilder oberhalb der Falte laden priorisiert.
+
 ## 2026-12-14 - Juna - Dialog nach erfolgreicher Cloud-Einrichtung schließen
 
 Wer nach dem ersten erfolgreichen Datenabruf den Fortschrittsdialog schließt, kehrt direkt zur Kontenliste zurück. Flipbase gibt die abgeschlossene Einrichtung ohne Abbruch frei. Bei laufendem oder fehlgeschlagenem Abruf bleibt der Anmeldedialog erhalten.

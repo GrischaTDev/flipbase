@@ -30,6 +30,7 @@
       [class.max-h-[320px]]="adaptive()"
       [class.sm:max-h-[560px]]="adaptive()"
       [attr.loading]="priority() ? 'eager' : 'lazy'"
+      [attr.fetchpriority]="priority() ? 'high' : null"
       decoding="async"
       (error)="failed.set(true); imageFailed.emit()"
     />
