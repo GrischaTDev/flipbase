@@ -1382,7 +1382,7 @@ export async function readVintedAccountImport(
   });
   const accountBan = parseVintedAccountBan(profile);
   const isAccountBanned = accountBan?.banned === true;
-  const observedAt = new Date().toISOString();
+  let observedAt = new Date().toISOString();
   if (!requestedConversation && !isAccountBanned) await onStage?.('publications');
   // Beim Öffnen eines Gesprächs oder bei einer Vinted-Kontosperre bleiben gespeicherte
   // Inserate und Bewertungen als Teilstand erhalten, während Postfach und Geldbeutel weiterlaufen.
@@ -1691,6 +1691,7 @@ export async function readVintedAccountImport(
       areas.sales = sourceFailure('transaction', error, true);
       continue;
     }
+    const detailObservedAt = new Date().toISOString();
     const relation = record(record(conversation)?.['conversation']);
     if (!requestedConversation && wasUnread) {
       await atImportStage('messages', authorize);
@@ -1738,7 +1739,11 @@ export async function readVintedAccountImport(
         );
       }
     }
-    eventBatches.push(parseVintedInboxEvents(conversation, identity.id, observedAt));
+    // Während des Abrufs eingegangene Meldungen zählen bereits vor dem Zwischenspeichern
+    // des Gesprächs. Die spätere Ungelesen-Prüfung verschiebt die Zeitgrenze nicht.
+    const batch = parseVintedInboxEvents(conversation, identity.id, detailObservedAt);
+    eventBatches.push(batch);
+    if (batch.events.some((event) => event.occurredAt > observedAt)) observedAt = detailObservedAt;
     const previousSale =
       previous?.saleTransactionId && previous.saleSellerId
         ? { transactionId: previous.saleTransactionId, sellerId: previous.saleSellerId }
