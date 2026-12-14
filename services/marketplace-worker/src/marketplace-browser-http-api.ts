@@ -163,6 +163,7 @@ interface BrowserApiOptions {
     Partial<Pick<SupabaseVintedProfileCache, 'saveDetails'>>;
   readOnly?: boolean;
   listingPublishingEnabled?: boolean;
+  customerCloudAccounts?: (accountId?: string) => Promise<Record<string, unknown>>;
   cloudSetups?: Pick<
     MarketplaceCloudSetup,
     | 'availability'
@@ -372,6 +373,7 @@ export class MarketplaceBrowserHttpApi {
   private readonly readOnly: boolean;
   private readonly listingPublishingEnabled?: boolean;
   private readonly cloudSetups?: BrowserApiOptions['cloudSetups'];
+  private readonly customerCloudAccounts?: BrowserApiOptions['customerCloudAccounts'];
   private readonly scheduledSync?: BrowserApiOptions['scheduledSync'];
   private readonly inFlight = new Set<string>();
   private readonly accountActions?: SupabaseMarketplaceAccountActionStore;
@@ -402,6 +404,7 @@ export class MarketplaceBrowserHttpApi {
     this.readOnly = options.readOnly ?? false;
     this.listingPublishingEnabled = options.listingPublishingEnabled;
     this.cloudSetups = options.cloudSetups;
+    this.customerCloudAccounts = options.customerCloudAccounts;
   }
 
   createServer(): Server {
@@ -501,6 +504,23 @@ export class MarketplaceBrowserHttpApi {
             ? 384 * 1024
             : bodyLimit,
       );
+      if (path === '/marketplace-browser/admin/cloud-accounts') {
+        if (!(await this.users.isOperator?.(token))) throw new RequestError(403);
+        const accountId = body['accountId'];
+        if (
+          Object.keys(body).some((key) => key !== 'accountId') ||
+          (accountId !== undefined &&
+            (typeof accountId !== 'string' || !uuidPattern.test(accountId)))
+        )
+          throw new RequestError(400);
+        if (!this.customerCloudAccounts) throw new RequestError(503);
+        try {
+          json(response, 200, await this.customerCloudAccounts(accountId));
+        } catch {
+          throw new RequestError(503);
+        }
+        return;
+      }
       if (
         path === '/marketplace-browser/cloud-setups/availability' ||
         path === '/marketplace-browser/cloud-setups/begin'

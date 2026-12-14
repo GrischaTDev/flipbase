@@ -43,6 +43,11 @@ export const ADMIN_TABLE_CONFIGS = {
     { id: 'name', label: 'Name', kind: 'text', locked: true },
     { id: 'status', label: 'Status', kind: 'text' },
   ]),
+  admin_cloud_accounts: adminTable({ field: 'name', direction: 'asc' }, [
+    { id: 'name', label: 'Name', kind: 'text', locked: true },
+    { id: 'activeAccounts', label: 'Aktive Konten', kind: 'number' },
+    { id: 'status', label: 'Status', kind: 'text' },
+  ]),
   admin_partners: adminTable({ field: 'name', direction: 'asc' }, [
     { id: 'name', label: 'Partner', kind: 'text', locked: true },
     { id: 'count', label: 'Neukunden', kind: 'number' },

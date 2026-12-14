@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Cloud-Konten in der Kundenverwaltung
+
+Die Kundenverwaltung zeigt in der sortierbaren Spalte „Aktive Konten“ ohne Abo nur die Zahl aktiver Cloud-Konten. Bei Abos erscheint zusätzlich die Gesamtzahl der Plätze einschließlich Zusatzplätzen und Geschenken. Erst beim Öffnen der Details liefert der Worker nach Betreiberprüfung verifizierte Adressen und die zugeordneten Konten. Es entsteht keine zusätzliche Kopie der IP-Adressen in der Datenbank.
+
 ## 2026-12-14 - Juna - Begrenzte Einführung der Cloud-Zuordnung
 
 Die Migration stellt keine bestehenden Konten automatisch um. Eine private Freigabe je Inhaber steuert die Kapazität, den Nachkauf und die Zusammenlegung. Ohne Freigabe bleibt die bisherige Einzelzuordnung bestehen. Bei einem Entzug vor Abschluss kehrt ein laufender Wechsel zur bisherigen Zuordnung zurück.

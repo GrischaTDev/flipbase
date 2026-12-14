@@ -6,6 +6,58 @@ test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' }
 
 async function mockAdministration(page: Page) {
   await mockMarketplace(page);
+  let firstCloudDetails = true;
+  await page.route('**/marketplace-browser/admin/cloud-accounts', (route) => {
+    const { accountId } = route.request().postDataJSON();
+    if (accountId === 'u3' && firstCloudDetails) {
+      firstCloudDetails = false;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    const active = { accounts: 2, activeIps: 1, totalIps: 2 };
+    if (!accountId)
+      return route.fulfill({
+        json: {
+          customers: [
+            { id: 'u3', accounts: 2 },
+            { id: 'subscriber0', accounts: 1 },
+          ],
+        },
+      });
+    return route.fulfill({
+      json:
+        accountId === 'u3'
+          ? {
+              ...active,
+              addresses: [
+                {
+                  ip: '192.0.2.21',
+                  status: 'active',
+                  accounts: [
+                    { name: 'Store A', status: 'connected' },
+                    { name: 'Store B', status: 'connected' },
+                  ],
+                },
+                {
+                  ip: '192.0.2.22',
+                  status: 'retired',
+                  accounts: [{ name: 'Store C', status: 'banned' }],
+                },
+              ],
+            }
+          : {
+              accounts: 1,
+              activeIps: 1,
+              totalIps: 1,
+              addresses: [
+                {
+                  ip: '192.0.2.23',
+                  status: 'active',
+                  accounts: [{ name: 'Store D', status: 'connected' }],
+                },
+              ],
+            },
+    });
+  });
   const user = {
     user_id: 'u1',
     full_name: 'Lena Hoffmann',
@@ -41,7 +93,7 @@ async function mockAdministration(page: Page) {
           application_status: 'accepted',
           license_status: 'active',
         },
-        { ...user, user_id: 'u3', full_name: 'Ella König' },
+        { ...user, user_id: 'u3', full_name: 'Ella König', email: 'ella@example.test' },
       ],
     }),
   );
@@ -65,7 +117,13 @@ async function mockAdministration(page: Page) {
               status: 'active',
               seats: 3,
               used: 1,
-              bookings: [],
+              bookings:
+                index === 0
+                  ? [
+                      { quantity: 1, gift: false },
+                      { quantity: 1, gift: true },
+                    ]
+                  : [],
               credit: { credits: 1500, planUsed: 10 },
               balance: 0,
             },
@@ -174,8 +232,9 @@ for (const width of [1440, 1024, 390]) {
         const rows = await tabs.evaluateAll((elements) =>
           elements.map((el) => Math.round(el.getBoundingClientRect().top)),
         );
-        expect(rows).toHaveLength(4);
-        expect(new Set(rows).size).toBe(width === 390 ? 2 : 1);
+        const customers = name === 'Kundengruppen';
+        expect(rows).toHaveLength(customers ? 5 : 4);
+        expect(new Set(rows).size).toBe(width === 390 ? (customers ? 3 : 2) : 1);
       };
       await page.goto('/admin/users');
       const list = page.getByRole('region', { name: 'Kundenliste' });
@@ -230,6 +289,8 @@ for (const width of [1440, 1024, 390]) {
         name: 'Kundendetails',
       });
       await expect(details.getByText('lena@example.test')).toBeVisible();
+      await expect(details.getByText('192.0.2.23')).toBeVisible();
+      await expect(details.getByText('Dazugebucht', { exact: false })).toBeVisible();
       if (process.env['RESPONSIVE_SCREENSHOT_DIR'])
         await page.screenshot({ path: testInfo.outputPath('details.png'), animations: 'disabled' });
       if (width === 1440) await button('Kundendetails schließen').click();
@@ -271,6 +332,47 @@ for (const width of [1440, 1024, 390]) {
         }
       }
 
+      await button('Cloud-Konten').click();
+      await expect(table.locator('tbody tr')).toHaveCount(2);
+      await expect(headers).toHaveText(['Name', 'Aktive Konten', 'Status']);
+      await expect(table).not.toContainText('aktive IP');
+      await expect(
+        table.locator('tbody tr').filter({ hasText: 'Ella König' }).getByRole('cell').nth(1),
+      ).toHaveText('2');
+      await button('Nach Aktive Konten sortieren').click();
+      await expect(cells.first()).toContainText('Lena Hoffmann');
+      await expect(cells.nth(1)).toHaveText('1 von 5');
+      await button('Nach Aktive Konten sortieren').click();
+      await expect(cells.first()).toContainText('Ella König');
+      await expect(button('Lena Hoffmann')).toBeVisible();
+      if (width <= 1024) await button('Ella König').tap();
+      else await button('Ella König').press('Enter');
+      await expect(details.getByText('Ohne Abo', { exact: true })).toBeVisible();
+      const addresses = details.getByRole('region', { name: 'Proxy-IPs' });
+      await expect(addresses.getByRole('alert')).toHaveText('Ladefehler');
+      await expect(details.getByText('192.0.2.23')).toHaveCount(0);
+      await addresses.getByRole('button', { name: 'Erneut laden' }).click();
+      await expect(addresses).toContainText('1 von 2 aktiv');
+      const shared = addresses.getByRole('listitem').filter({ hasText: '192.0.2.21' });
+      await expect(shared).toContainText('Store A');
+      await expect(shared).toContainText('Store B');
+      await expect(addresses.getByText('Ausgemustert')).toBeVisible();
+      await expect(addresses.getByText('Gesperrt')).toBeVisible();
+      await expect(details.getByText('192.0.2.23')).toHaveCount(0);
+      // Während der Einblendung misst AXE noch die gemischten Farben des Dialogs.
+      await details.evaluate(async (element) => {
+        await Promise.allSettled(
+          element
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+            .map((animation) => animation.finished),
+        );
+      });
+      await checkAccessibility(page);
+      if (process.env['RESPONSIVE_SCREENSHOT_DIR'])
+        await page.screenshot({ path: testInfo.outputPath('cloud.png'), animations: 'disabled' });
+      if (width === 1440) await button('Kundendetails schließen').click();
+      else await page.keyboard.press('Escape');
       await button('Abonnenten').click();
       await expect(headers).toHaveCount(2);
       await button('Ansicht zurücksetzen').click();

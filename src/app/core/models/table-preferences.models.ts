@@ -10,6 +10,7 @@ export type TableId =
   | 'admin_subscribers'
   | 'admin_beta'
   | 'admin_without_plan'
+  | 'admin_cloud_accounts'
   | 'admin_partners'
   | 'admin_codes'
   | 'admin_referrals'

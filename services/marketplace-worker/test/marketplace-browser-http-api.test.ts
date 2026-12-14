@@ -255,6 +255,8 @@ async function setup(
   };
   const api = new MarketplaceBrowserHttpApi({
     broker,
+    customerCloudAccounts: async (accountId) =>
+      accountId ? { addresses: [{ ip: '192.0.2.1' }] } : { customers: [] },
     profiles:
       prepare || remove ? { prepare: prepare ?? (async () => undefined), remove } : undefined,
     accounts: confirm ? { confirm: async (scope, id) => confirm(scope, id) } : undefined,
@@ -302,6 +304,27 @@ async function setup(
     opens: () => opens,
   };
 }
+
+test('nur Betreiber dürfen Cloud-Zuordnungen und Adressen lesen', async () => {
+  const api = await setup();
+  const path = '/marketplace-browser/admin/cloud-accounts';
+  try {
+    assert.equal((await api.request(path, {}, 'invalid')).status, 401);
+    for (const body of [{}, { accountId: accountA }]) {
+      const forbidden = await api.request(path, body, 'token-member');
+      assert.equal(forbidden.status, 403);
+      assert.doesNotMatch(await forbidden.text(), /192\.0\.2/);
+    }
+    assert.equal((await api.request(path, { accountId: 'invalid' })).status, 400);
+    assert.equal((await api.request(path, { accountId: accountA, all: true })).status, 400);
+    assert.deepEqual(await (await api.request(path, {})).json(), { customers: [] });
+    const response = await api.request(path, { accountId: accountA });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { addresses: [{ ip: '192.0.2.1' }] });
+  } finally {
+    await api.close();
+  }
+});
 
 test('gleicht nur die gebundene Sitzung ab und stoppt den Browser nach dem Speichern', async () => {
   const imports: VintedAccountImport = {
