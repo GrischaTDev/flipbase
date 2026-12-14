@@ -35,6 +35,10 @@ Nach dem zwischenzeitlichen Merge von PR 906 wurde dessen Stand übernommen. Der
 einzige Konflikt betraf die neuen Einträge am Anfang dieses Protokolls; beide Seiten
 bleiben vollständig erhalten. Am Anmeldecode war keine Konfliktauflösung erforderlich.
 
+Der bestehende Browserfall zur Sperre nach dem Absenden erwartet jetzt beide
+Diagnosephasen (`submit_started`, `post_submit`) mit derselben Vorgangskennung.
+Die Prüfung auf genau eine tatsächliche Formularübermittlung bleibt erhalten.
+
 ## 2026-12-14 - Juna - Login-Korrektur mit PR 905 abgleichen
 
 Der bereits gemergte PR 905 ergänzt Phasendiagnose, direkte Sperrerkennung und die
