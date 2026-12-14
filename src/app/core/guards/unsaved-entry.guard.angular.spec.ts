@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConfirmDialogService } from '../components/confirm-dialog/confirm-dialog.service';
+import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
 import { unsavedEntryGuard, type UnsavedEntryPage } from './unsaved-entry.guard';
 
 let confirm: ReturnType<typeof vi.fn>;

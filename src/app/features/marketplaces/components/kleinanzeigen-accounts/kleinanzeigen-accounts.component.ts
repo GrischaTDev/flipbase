@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import {
   kleinanzeigenAccountStatus,
   kleinanzeigenSyncIssue,

@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Gemeinsame Dialoge und Fachbausteine in Block F
+
+Rechnung, Etikettendruck und Fotoscanner verwenden den gemeinsamen Dialog und seine Bedienelemente. Beim Drucken bleiben die App und die Dialogaktionen ausgeblendet. Standard- und Boxetiketten enthalten jetzt die Artikelnummer als Barcode und QR-Code. Die fachbezogenen Komponenten und Hilfsfunktionen liegen bei ihren Einsatzstellen, der Schutz vor ungespeicherten Änderungen bei den zentralen Guards.
+
+36 bestehende Browserfälle bestanden mit lokalen Testdaten. Die drei Dialoge wurden zusätzlich auf Desktop und Mobilgeräten in Hell und Dunkel mit Tastatur, Touch und automatischer Barrierefreiheitsprüfung geprüft. Im PDF waren alle 200 Codes lesbar und die mehrseitige Rechnung vollständig. Der Fotoscanner wurde separat geprüft, weil die Artikelmaske ihn bislang nicht öffnet.
+
 ## 2026-12-14 - Juna - Team beim Tarifwechsel auswählen und nach Beta-Ende buchen
 
 Reichen die Plätze des kleineren Tarifs für das Team und offene Einladungen aus, bleibt der Wechsel unverändert. Sonst wählt der Inhaber ausdrücklich, welche Mitgliedschaften und Einladungen enden sollen. Sein eigener Platz bleibt belegt, die Steuerberatung zählt nicht mit. Vorschau und Bestätigung prüfen die Auswahl. Die Vormerkung sperrt ausgewählte Einladungen und reserviert die künftige Grenze. Ein Abbruch hebt beides auf.

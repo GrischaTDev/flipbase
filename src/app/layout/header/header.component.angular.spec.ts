@@ -3,8 +3,8 @@ import { EbaySaleActivityStore } from '../../features/sales/services/ebay-sale-a
 import '@angular/compiler';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
 import { signal, ɵresolveComponentResources } from '@angular/core';
-import { ActionStatusIndicatorComponent } from '../../shared/components/action-status-indicator/action-status-indicator.component';
-import { ActionStatusThumbnailComponent } from '../../shared/components/action-status-thumbnail/action-status-thumbnail.component';
+import { ActionStatusIndicatorComponent } from '../../features/marketplaces/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusThumbnailComponent } from '../../features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { SegmentedTabsComponent } from '../../shared/components/segmented-tabs/segmented-tabs.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
@@ -84,9 +84,9 @@ describe('HeaderComponent', () => {
       './loading-indicator.component.html':
         'src/app/shared/components/loading-indicator/loading-indicator.component.html',
       './action-status-indicator.component.html':
-        'src/app/shared/components/action-status-indicator/action-status-indicator.component.html',
+        'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.html',
       './action-status-thumbnail.component.html':
-        'src/app/shared/components/action-status-thumbnail/action-status-thumbnail.component.html',
+        'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.html',
       './product-thumbnail.component.html':
         'src/app/shared/components/product-thumbnail/product-thumbnail.component.html',
       './segmented-tabs.component.html':
@@ -324,11 +324,11 @@ describe('HeaderComponent', () => {
     restoreBindings = await prepareMarketplaceRendering([
       {
         type: ActionStatusIndicatorComponent,
-        path: 'src/app/shared/components/action-status-indicator/action-status-indicator.component.ts',
+        path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
       },
       {
         type: ActionStatusThumbnailComponent,
-        path: 'src/app/shared/components/action-status-thumbnail/action-status-thumbnail.component.ts',
+        path: 'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.ts',
       },
       {
         type: SegmentedTabsComponent,
@@ -376,11 +376,11 @@ describe('HeaderComponent', () => {
     restoreBindings = await prepareMarketplaceRendering([
       {
         type: ActionStatusIndicatorComponent,
-        path: 'src/app/shared/components/action-status-indicator/action-status-indicator.component.ts',
+        path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
       },
       {
         type: ActionStatusThumbnailComponent,
-        path: 'src/app/shared/components/action-status-thumbnail/action-status-thumbnail.component.ts',
+        path: 'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.ts',
       },
       {
         type: SegmentedTabsComponent,

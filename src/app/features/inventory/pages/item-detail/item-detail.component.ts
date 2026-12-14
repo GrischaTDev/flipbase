@@ -38,7 +38,7 @@ import {
 } from '@lucide/angular';
 import { InventoryService } from '../../../../core/services/inventory.service';
 import { MediaService } from '../../../../core/services/media.service';
-import { InventoryLabelModalComponent } from '../../../../shared/components/inventory-label-modal/inventory-label-modal.component';
+import { InventoryLabelModalComponent } from '../../components/inventory-label-modal/inventory-label-modal.component';
 import { InventoryItem, ItemMedia, ItemStatus } from '../../../../core/models/flipbase.models';
 import { isInventoryItemMutationLocked } from '../../../../core/models/inventory-sellability';
 import { SaleTargetRouteState } from '../../../../core/models/sale-target.models';

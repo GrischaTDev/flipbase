@@ -30,6 +30,8 @@
     >
       @if (tab.logo) {
         <img [ngSrc]="tab.logo" width="20" height="20" alt="" />
+      } @else if (tab.icon; as icon) {
+        <svg [lucideIcon]="icon" class="size-4 shrink-0" aria-hidden="true"></svg>
       }
       <span>{{ tab.label }}</span>
       @if (tab.count !== undefined) {

@@ -61,7 +61,7 @@ import { findResolutionIssue, checkOutput } from './services/platform-validation
 import { togglePlatformIn } from './services/platform-selection';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
-import { SplitPaneComponent } from '../../shared/components/split-pane/split-pane.component';
+import { SplitPaneComponent } from './components/split-pane/split-pane.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { createLocalClientId } from '../../core/utils/client-identity';
 

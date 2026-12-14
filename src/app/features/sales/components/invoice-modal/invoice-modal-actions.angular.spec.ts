@@ -1,31 +1,31 @@
 import '@angular/compiler';
-import { signal, ɵresolveComponentResources } from '@angular/core';
+import { signal } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { TestBed } from '@angular/core/testing';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Invoice } from '../../../core/models/invoice.models';
-import { InvoiceService } from '../../../core/services/invoice.service';
-import { SyncStatusService } from '../../../core/services/sync-status.service';
-import { ToastService } from '../toast/toast.service';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
+import { Invoice } from '../../../../core/models/invoice.models';
+import { InvoiceService } from '../../../../core/services/invoice.service';
+import { SyncStatusService } from '../../../../core/services/sync-status.service';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { InvoiceModalComponent } from './invoice-modal.component';
 
+let restore: () => void;
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  const dateien: Record<string, string> = {
-    './invoice-modal.component.html':
-      'src/app/shared/components/invoice-modal/invoice-modal.component.html',
-    './invoice-modal.component.scss':
-      'src/app/shared/components/invoice-modal/invoice-modal.component.scss',
-  };
-  await ɵresolveComponentResources(async (url) => {
-    const datei = dateien[url];
-    if (!datei) throw new Error(`Unbekannte Test-Ressource: ${url}`);
-    return readFile(resolve(datei), { encoding: 'utf8' });
-  });
+  restore = await prepareMarketplaceRendering([
+    {
+      type: InvoiceModalComponent,
+      path: 'src/app/features/sales/components/invoice-modal/invoice-modal.component.ts',
+    },
+  ]);
 });
+afterEach(() => {
+  TestBed.resetTestingModule();
+  vi.restoreAllMocks();
+});
+afterAll(() => restore?.());
 
 const rechnung: Invoice = {
   id: 'invoice-1',
@@ -48,7 +48,7 @@ const rechnung: Invoice = {
     country: 'DE',
     email: 'max@example.test',
   },
-  items: [],
+  items: [{ title: 'Jacke', condition: 'used', quantity: 1, unitPrice: 50, totalPrice: 50 }],
   subtotal: 50,
   shippingCost: 0,
   total: 50,
@@ -185,15 +185,50 @@ describe('InvoiceModalComponent – Aktionsmeldungen', () => {
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(InvoiceModalComponent);
-    Object.assign(fixture.componentInstance, { invoice: signal(rechnung) });
+    fixture.componentRef.setInput('invoice', rechnung);
     fixture.detectChanges();
 
-    await fixture.componentInstance.sendEmail();
+    expect((fixture.nativeElement as HTMLElement).querySelector('tbody')?.textContent).toContain(
+      'Gebraucht',
+    );
+    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+      'footer button',
+    );
+    expect(buttons[0].textContent).toContain('E-Mail vorbereiten');
+    buttons[0].click();
+    fixture.detectChanges();
+    expect(buttons[0].disabled).toBe(true);
+    await fixture.whenStable();
     fixture.detectChanges();
 
+    expect(buttons[0].disabled).toBe(false);
+    expect(invoiceService.prepareConfirmationEmail).toHaveBeenCalledWith(rechnung);
     expect(TestBed.inject(ToastService).toasts()[0]?.type).toBe('info');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(
       'Bestätigung wurde versendet.',
     );
+  });
+
+  it('druckt auch Gutschriften und bietet dort keine E-Mail-Aktion an', () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    TestBed.configureTestingModule({
+      imports: [InvoiceModalComponent],
+      providers: [{ provide: InvoiceService, useValue: {} }, ToastService, SyncStatusService],
+    });
+    const fixture = TestBed.createComponent(InvoiceModalComponent);
+    fixture.componentRef.setInput('invoice', { ...rechnung, total: -50 });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(
+      host.querySelector('app-modal-shell[data-printable] .din-a4-sheet')?.textContent,
+    ).toContain('Gutschrift');
+    const actions = host.querySelectorAll<HTMLButtonElement>('footer button');
+    expect(actions).toHaveLength(1);
+    actions[0].click();
+    expect(print).toHaveBeenCalledOnce();
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+    host.querySelector<HTMLButtonElement>('button[aria-label="Beleg schließen"]')?.click();
+    expect(closed).toHaveBeenCalledOnce();
   });
 });

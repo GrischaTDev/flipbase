@@ -8,7 +8,7 @@ import type {
 } from '../../../core/models/flipbase.models';
 import { purchaseSellerLabel } from './purchase-seller';
 import type { CostState } from '../../../shared/components/cost-state/cost-state.component';
-import { PurchaseTypeLabelPipe } from '../../../shared/pipes/purchase-type-label.pipe';
+import { PurchaseTypeLabelPipe } from '../pipes/purchase-type-label.pipe';
 import type {
   PurchaseDetailRow,
   PurchaseListRow,

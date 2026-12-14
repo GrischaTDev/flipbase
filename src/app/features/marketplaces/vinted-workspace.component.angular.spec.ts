@@ -1,7 +1,7 @@
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
 import { vintedProfileEditorRendering } from '../../../../e2e/support/vinted-profile-editor-rendering';
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
-import { ActionStatusIndicatorComponent } from '../../shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusIndicatorComponent } from './components/action-status-indicator/action-status-indicator.component';
 import { listingTransferRendering } from '../../../../e2e/support/listing-transfer-rendering';
 import { VintedFavoriteSettingsComponent } from './components/vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedMessageSettingsComponent } from './components/vinted-message-settings/vinted-message-settings.component';
@@ -160,7 +160,6 @@ let localApi: {
 
 beforeAll(async () => {
   const shared: [unknown, string][] = [
-    [ActionStatusIndicatorComponent, 'action-status-indicator/action-status-indicator.component'],
     [ButtonComponent, 'button/button.component'],
     [LoadingIndicatorComponent, 'loading-indicator/loading-indicator.component'],
     [CardComponent, 'card/card.component'],
@@ -180,6 +179,10 @@ beforeAll(async () => {
     [CustomCheckboxComponent, 'custom-checkbox/custom-checkbox.component'],
   ];
   resetBindings = await prepareMarketplaceRendering([
+    {
+      type: ActionStatusIndicatorComponent,
+      path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
+    },
     {
       type: VintedActionOverviewComponent,
       path: 'src/app/features/marketplaces/components/vinted-action-overview/vinted-action-overview.component.ts',

@@ -22,7 +22,7 @@ import {
   LucideMonitor,
   LucideRefreshCw,
 } from '@lucide/angular';
-import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';

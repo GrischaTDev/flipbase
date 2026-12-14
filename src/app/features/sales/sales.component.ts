@@ -50,7 +50,7 @@ import { MediaService } from '../../core/services/media.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { InvoiceService } from '../../core/services/invoice.service';
 import { ReturnService } from '../../core/services/return.service';
-import { InvoiceModalComponent } from '../../shared/components/invoice-modal/invoice-modal.component';
+import { InvoiceModalComponent } from './components/invoice-modal/invoice-modal.component';
 import { CatalogProductSaleMedia, Sale, SaleLine } from '../../core/models/flipbase.models';
 import { Invoice } from '../../core/models/invoice.models';
 import { CompanyDocumentError } from '../../core/models/company-document.models';

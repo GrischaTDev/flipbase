@@ -11,7 +11,7 @@ import { RecordHistoryContainer } from './record-history.container';
 import { AuthService } from '../../../../core/services/auth.service';
 import { BusinessEventService } from '../../../../core/services/business-event.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { RecordHistoryComponent } from '../../../../shared/components/record-history/record-history.component';
+import { RecordHistoryComponent } from './record-history.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { RecordTimelineComponent } from '../record-timeline/record-timeline.component';

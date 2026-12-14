@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { LucideX } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
-import { ActionStatusThumbnailComponent } from '../../../../shared/components/action-status-thumbnail/action-status-thumbnail.component';
+import { ActionStatusThumbnailComponent } from '../action-status-thumbnail/action-status-thumbnail.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import type { VintedListingDraft } from '../../models/vinted-listing-draft';
 import { vintedListingJobIndicator } from '../../models/vinted-action-drawer';

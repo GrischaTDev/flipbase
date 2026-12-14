@@ -3,7 +3,7 @@ import { rememberReferral } from './features/subscriptions/models/referral-link'
 import { inject } from '@angular/core';
 import { workspaceShopGuard } from './core/guards/workspace-shop.guard';
 import { Router, Routes, type Route } from '@angular/router';
-import { unsavedEntryGuard } from './shared/guards/unsaved-entry.guard';
+import { unsavedEntryGuard } from './core/guards/unsaved-entry.guard';
 import { authGuard, guestGuard } from './core/guards/auth.guard';
 import { workspaceAccessGuard } from './core/guards/workspace-access.guard';
 import { accountantPagesGuard } from './core/guards/accountant-pages.guard';

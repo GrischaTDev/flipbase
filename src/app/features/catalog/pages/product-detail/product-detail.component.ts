@@ -65,7 +65,7 @@ import {
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { BarcodeScannerComponent } from '../../../../shared/components/barcode-scanner/barcode-scanner.component';
 import { LucideExternalLink, LucideScanBarcode, LucideX } from '@lucide/angular';
-import { UnsavedEntryPage } from '../../../../shared/guards/unsaved-entry.guard';
+import { UnsavedEntryPage } from '../../../../core/guards/unsaved-entry.guard';
 import { summarizeProductStock } from './product-detail-stock';
 import { PurchaseProductReturnService } from '../../../purchases/services/purchase-product-return.service';
 import { ProductSearchPhotoService } from '../../services/product-search-photo.service';

@@ -1,4 +1,3 @@
-import { ButtonComponent } from '../button/button.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,25 +8,18 @@ import {
   signal,
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import {
-  LucideDynamicIcon,
-  LucidePrinter as Printer,
-  LucideX as X,
-  LucideMail as Mail,
-  LucideFileText as FileText,
-  LucideBuilding as Building,
-  LucideUser as User,
-  LucideSend as Send,
-} from '@lucide/angular';
-import { Invoice } from '../../../core/models/invoice.models';
-import { InvoiceService } from '../../../core/services/invoice.service';
-import { ModalDialogDirective } from '../../../shared/directives/modal-dialog.directive';
-import { ToastService } from '../toast/toast.service';
-import { SyncStatusService } from '../../../core/services/sync-status.service';
+import { LucideFileText, LucidePrinter, LucideSend } from '@lucide/angular';
+import { Invoice } from '../../../../core/models/invoice.models';
+import { InvoiceService } from '../../../../core/services/invoice.service';
+import { SyncStatusService } from '../../../../core/services/sync-status.service';
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
+import { ItemConditionLabelPipe } from '../../../../shared/pipes/item-condition-label.pipe';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
 
 @Component({
   selector: 'app-invoice-modal',
-  imports: [ButtonComponent, ModalDialogDirective, CurrencyPipe, DatePipe, LucideDynamicIcon],
+  imports: [ButtonComponent, ModalShellComponent, CurrencyPipe, DatePipe, ItemConditionLabelPipe],
   templateUrl: './invoice-modal.component.html',
   styleUrl: './invoice-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,13 +32,9 @@ export class InvoiceModalComponent {
   readonly invoice = input.required<Invoice>();
   readonly closed = output<void>();
 
-  readonly printerIcon = Printer;
-  readonly closeIcon = X;
-  readonly mailIcon = Mail;
-  readonly fileIcon = FileText;
-  readonly buildingIcon = Building;
-  readonly userIcon = User;
-  readonly sendIcon = Send;
+  readonly printerIcon = LucidePrinter;
+  readonly fileIcon = LucideFileText;
+  readonly sendIcon = LucideSend;
 
   readonly isSendingEmail = signal<boolean>(false);
   readonly documentLogoUrl = signal<string | null>(null);

@@ -20,7 +20,7 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
 import { CostStateComponent } from '../../../../shared/components/cost-state/cost-state.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { RecordHistoryContainer } from '../../../audit/components/record-history/record-history.container';
-import { RecordHistoryComponent } from '../../../../shared/components/record-history/record-history.component';
+import { RecordHistoryComponent } from '../../../audit/components/record-history/record-history.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { TwoColumnLayoutComponent } from '../../../../shared/components/two-column-layout/two-column-layout.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';

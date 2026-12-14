@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { RecordChange } from '../../../../shared/utils/record-changes';
+import { RecordChange } from '../../models/record-changes';
 import { timelineChanges, timelineSentence } from '../../models/timeline-sentence';
 import {
   canSubmitComment,

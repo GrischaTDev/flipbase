@@ -93,7 +93,7 @@ const approvedTableExceptions = new Map([
   ],
   // Positionstabelle des Rechnungsbelegs (DIN-A4-Papieransicht).
   [
-    'src/app/shared/components/invoice-modal/invoice-modal.component.html',
+    'src/app/features/sales/components/invoice-modal/invoice-modal.component.html',
     new Set(['static-table']),
   ],
 ]);

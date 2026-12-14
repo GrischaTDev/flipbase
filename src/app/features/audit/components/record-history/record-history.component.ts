@@ -1,7 +1,7 @@
-import { ButtonComponent } from '../button/button.component';
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { BusinessEvent } from '../../../core/models/business-event.models';
-import { mapRecordChanges } from '../../utils/record-changes';
+import { BusinessEvent } from '../../../../core/models/business-event.models';
+import { mapRecordChanges } from '../../models/record-changes';
 
 interface RecordHistoryDetail {
   readonly label: string;

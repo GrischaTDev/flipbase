@@ -1,7 +1,7 @@
 import { SupabaseService } from '../../../../core/services/supabase.service';
 import { PlatformFeatureSwitchService } from '../../../../core/services/platform-feature-switch.service';
 import { MediaService } from '../../../../core/services/media.service';
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import { EbayArticleMappingComponent } from '../ebay-article-mapping/ebay-article-mapping.component';
 import { ArticlePickerComponent } from '../../../../shared/components/article-picker/article-picker.component';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
@@ -78,7 +78,7 @@ describe('Persönliche eBay-Oberfläche', () => {
     const restoreBindings = await prepareMarketplaceRendering([
       {
         type: MarketplaceAccountHeaderComponent,
-        path: 'src/app/shared/components/marketplace-account-header/marketplace-account-header.component.ts',
+        path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
       },
       { type: ModalDialogDirective, path: 'src/app/shared/directives/modal-dialog.directive.ts' },
       {

@@ -5,7 +5,7 @@ import { CatalogService } from '../../../../core/services/catalog.service';
 import { MediaService } from '../../../../core/services/media.service';
 import type { EbayOrder } from '../../../../../../supabase/functions/_shared/ebay-contracts';
 import type { EbaySaleTarget } from '../../../../../../supabase/functions/_shared/ebay-order-import-contracts';
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import {
   ChangeDetectionStrategy,
   Component,

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { NgOptimizedImage } from '@angular/common';
-import { marketplacePlatformAppearance } from '../../models/marketplace-platform';
+import { marketplacePlatformAppearance } from '../../../../shared/models/marketplace-platform';
 @Component({
   selector: 'app-marketplace-account-header',
   imports: [NgOptimizedImage],

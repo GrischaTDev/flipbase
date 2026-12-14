@@ -6,7 +6,7 @@ import { WorkspaceService } from './workspace.service';
 import { WorkspaceAccessService } from './workspace-access.service';
 import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
 import { PushPayloadV1, PushTarget, parsePushPayload } from '../models/web-push.models';
-import { hasOpenEntry } from '../../shared/guards/unsaved-entry.guard';
+import { hasOpenEntry } from '../guards/unsaved-entry.guard';
 
 const pendingKey = 'flipbase_pending_push';
 @Injectable({ providedIn: 'root' })

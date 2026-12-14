@@ -1,0 +1,16 @@
+@if (format() === 'code128') {
+  <svg #bars class="block h-full w-full" aria-hidden="true" preserveAspectRatio="none"></svg>
+} @else if (qr(); as code) {
+  <svg
+    class="block h-full w-full"
+    [attr.viewBox]="code.viewBox"
+    [attr.width]="height()"
+    [attr.height]="height()"
+    shape-rendering="crispEdges"
+    role="img"
+    [attr.aria-label]="'QR-Code ' + value()"
+  >
+    <rect width="100%" height="100%" fill="white" />
+    <path [attr.d]="code.path" fill="black" />
+  </svg>
+}

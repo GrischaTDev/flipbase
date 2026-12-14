@@ -35,7 +35,7 @@ import {
   BarcodeProductInfo,
 } from '../../../../core/services/barcode-lookup.service';
 import { BarcodeScannerComponent } from '../../../../shared/components/barcode-scanner/barcode-scanner.component';
-import { AiPhotoScannerModalComponent } from '../../../../shared/components/ai-photo-scanner-modal/ai-photo-scanner-modal.component';
+import { AiPhotoScannerModalComponent } from '../ai-photo-scanner-modal/ai-photo-scanner-modal.component';
 import {
   ImageCropperModalComponent,
   CroppedImageResult,

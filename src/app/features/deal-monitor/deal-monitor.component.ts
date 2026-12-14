@@ -32,7 +32,7 @@ import { TableActionMenuComponent } from '../../shared/components/table-action-m
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { NoticeBannerComponent } from '../../shared/components/notice-banner/notice-banner.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
-import { UnsavedEntryPage } from '../../shared/guards/unsaved-entry.guard';
+import { UnsavedEntryPage } from '../../core/guards/unsaved-entry.guard';
 import {
   DealFeedSearchComponent,
   liveFilterStorageKey,

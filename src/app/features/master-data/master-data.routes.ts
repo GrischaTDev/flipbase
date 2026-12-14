@@ -1,5 +1,5 @@
 import type { Routes } from '@angular/router';
-import { unsavedEntryGuard } from '../../shared/guards/unsaved-entry.guard';
+import { unsavedEntryGuard } from '../../core/guards/unsaved-entry.guard';
 import { MASTER_DATA_SECTIONS } from './master-data-view';
 
 export const MASTER_DATA_ROUTES: Routes = [

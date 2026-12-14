@@ -1,5 +1,5 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import type { PurchaseType } from '../../core/models/flipbase.models';
+import type { PurchaseType } from '../../../core/models/flipbase.models';
 
 const PURCHASE_TYPE_LABELS: Record<PurchaseType, string> = {
   single: 'Normaler Einkauf',

@@ -3,7 +3,7 @@ import { ɵresolveComponentResources, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { readFile } from 'node:fs/promises';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { BusinessEvent } from '../../../core/models/business-event.models';
+import { BusinessEvent } from '../../../../core/models/business-event.models';
 import { mapRecordHistoryDetails, RecordHistoryComponent } from './record-history.component';
 
 const event: BusinessEvent = {

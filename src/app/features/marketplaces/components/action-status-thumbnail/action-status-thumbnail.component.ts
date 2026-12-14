@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, linkedSignal } from '@angular/core';
 import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
-import { ProductThumbnailComponent } from '../product-thumbnail/product-thumbnail.component';
+import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 
 /**
  * Status einer Aktion vor dem Bild des betroffenen Artikels: Das Bild ist abgedunkelt, damit

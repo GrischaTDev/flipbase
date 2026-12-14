@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { DatePipe } from '@angular/common';
 import { LucideX } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { ActionStatusThumbnailComponent } from '../../../../shared/components/action-status-thumbnail/action-status-thumbnail.component';
+import { ActionStatusThumbnailComponent } from '../action-status-thumbnail/action-status-thumbnail.component';
 import { describeVintedAction, type VintedAction } from '../../models/vinted-action-overview';
 import {
   VintedActionOverviewHeaderStore,

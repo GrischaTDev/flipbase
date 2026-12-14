@@ -17,8 +17,8 @@ import {
   LucideX,
   type LucideIconData,
 } from '@lucide/angular';
-import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
-import { ActionStatusThumbnailComponent } from '../../../../shared/components/action-status-thumbnail/action-status-thumbnail.component';
+import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
+import { ActionStatusThumbnailComponent } from '../action-status-thumbnail/action-status-thumbnail.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';

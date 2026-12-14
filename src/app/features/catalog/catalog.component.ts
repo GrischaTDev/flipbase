@@ -41,7 +41,7 @@ import { ProductThumbnailComponent } from '../../shared/components/product-thumb
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { TableActionMenuComponent } from '../../shared/components/table-action-menu/table-action-menu.component';
-import { TableRowLinkDirective } from '../../shared/directives/table-row-link.directive';
+import { TableRowLinkDirective } from './directives/table-row-link.directive';
 import { NgTemplateOutlet } from '@angular/common';
 import { parseCsv } from '../../shared/utils/csv';
 import { normalizeGtin } from '../../shared/utils/gtin';

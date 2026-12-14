@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { unsavedEntryGuard } from '../../shared/guards/unsaved-entry.guard';
+import { unsavedEntryGuard } from '../../core/guards/unsaved-entry.guard';
 
 export const SETTINGS_ROUTES: Routes = [
   {

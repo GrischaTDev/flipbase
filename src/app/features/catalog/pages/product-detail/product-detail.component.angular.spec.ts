@@ -12,7 +12,7 @@ import { MediaService } from '../../../../core/services/media.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { StockService } from '../../../../core/services/stock.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { canLeaveUnsavedEntry } from '../../../../shared/guards/unsaved-entry.guard';
+import { canLeaveUnsavedEntry } from '../../../../core/guards/unsaved-entry.guard';
 import { ProductDetailComponent } from './product-detail.component';
 import { ProductSearchPhotoService } from '../../services/product-search-photo.service';
 

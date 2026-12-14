@@ -1,7 +1,7 @@
 import { DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { ChildrenOutletContexts } from '@angular/router';
 import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
-import { hasOpenEntry } from '../../shared/guards/unsaved-entry.guard';
+import { hasOpenEntry } from '../guards/unsaved-entry.guard';
 
 type UpdateResult = 'applied' | 'blocked' | 'failed';
 

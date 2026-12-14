@@ -1,0 +1,26 @@
+.scan-laser {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--fb-color-brand), transparent);
+  box-shadow:
+    0 0 15px var(--fb-color-brand),
+    0 0 25px var(--fb-color-brand);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scan-laser {
+    animation: laserScan 2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes laserScan {
+  0% {
+    top: 5%;
+  }
+  100% {
+    top: 95%;
+  }
+}

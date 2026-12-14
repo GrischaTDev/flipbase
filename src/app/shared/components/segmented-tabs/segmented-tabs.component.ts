@@ -7,12 +7,14 @@ import {
   input,
   model,
 } from '@angular/core';
+import { LucideDynamicIcon, type LucideIconInput } from '@lucide/angular';
 
 export interface SegmentedTab {
   readonly value: string;
   readonly label: string;
   readonly count?: number;
   readonly logo?: string;
+  readonly icon?: LucideIconInput;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface SegmentedTab {
  */
 @Component({
   selector: 'app-segmented-tabs',
-  imports: [NgOptimizedImage],
+  imports: [NgOptimizedImage, LucideDynamicIcon],
   templateUrl: './segmented-tabs.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },

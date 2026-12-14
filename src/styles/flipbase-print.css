@@ -1,5 +1,21 @@
 /* Druckansichten. */
 @media print {
+  :is(html, body):has(app-modal-shell[data-printable]) {
+    height: auto;
+    background: white;
+  }
+
+  /* Nur der aktive Druckdialog belegt Papier. Auch verschachtelte Ansichten
+     dürfen den Beleg weder abschneiden noch auf eine Folgeseite schieben. */
+  body :has(app-modal-shell[data-printable]) {
+    display: contents;
+  }
+
+  :is(body, body *):has(app-modal-shell[data-printable])
+    > :not(app-modal-shell[data-printable], :has(app-modal-shell[data-printable])) {
+    display: none;
+  }
+
   body:has(app-purchase-print) [data-shell-sidebar],
   body:has(app-purchase-print) [data-shell-header],
   body:has(app-purchase-print) [data-shell-bottom-nav],

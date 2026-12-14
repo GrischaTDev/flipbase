@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanDeactivateFn, ChildrenOutletContexts } from '@angular/router';
-import { ConfirmDialogService } from '../components/confirm-dialog/confirm-dialog.service';
+import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
 
 export interface UnsavedEntryPage {
   hasUnsavedChanges(): boolean;

@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import '@angular/compiler';
 import { Component, computed, forwardRef, signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -131,7 +131,7 @@ beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
     {
       type: MarketplaceAccountHeaderComponent,
-      path: 'src/app/shared/components/marketplace-account-header/marketplace-account-header.component.ts',
+      path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
     },
     {
       type: VintedAccountGridComponent,
