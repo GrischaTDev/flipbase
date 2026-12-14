@@ -220,10 +220,7 @@ export function subscriptionCheckoutSummary(plan: AccountPlanKey, addons: number
   const { includedSeats, credits, cents } = accountPlans[plan];
   const seats = includedSeats + addons;
   const name = plan[0].toUpperCase() + plan.slice(1);
-  const accounts =
-    seats === 1
-      ? '1 Cloud-Konto mit eigener Proxy-IP'
-      : `${seats} Cloud-Konten mit je eigener Proxy-IP`;
+  const accounts = seats === 1 ? '1 Cloud-Konto' : `${seats} Cloud-Konten`;
   return [
     `Flipbase ${name} · regulär ${euros(cents + seatPrice * addons)} pro Monat für ${accounts} und ${credits} KI-Credits (ohne Übertrag).`,
     'Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.',

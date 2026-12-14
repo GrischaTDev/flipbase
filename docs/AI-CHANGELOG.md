@@ -1,5 +1,31 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Begrenzte Einführung der Cloud-Zuordnung
+
+Die Migration stellt keine bestehenden Konten automatisch um. Eine private Freigabe je Inhaber steuert die Kapazität, den Nachkauf und die Zusammenlegung. Ohne Freigabe bleibt die bisherige Einzelzuordnung bestehen. Bei einem Entzug vor Abschluss kehrt ein laufender Wechsel zur bisherigen Zuordnung zurück.
+
+## 2026-12-14 - Juna - Bestandsprüfung und Zahlungswechsel
+
+Die Bestandsprüfung vergleicht Cloud-Zuordnungen, Profile und Mietstatus vor der Umstellung. Der neue Worker kann eine ausschließlich vom Betreiber hinterlegte Zahlungsänderung beim Start übernehmen. Der bisherige Dienst bleibt bis zur Veröffentlichung unverändert.
+
+## 2026-12-14 - Juna - Cloud-Plätze und Laufzeiten
+
+Die Cloud-Einrichtung nutzt den Bestand des jeweiligen Inhabers. Die Datenbank schützt die Platzvergabe bei parallelen Anfragen. Ein Wechsel hält die bisherige Verbindung bis zur bestätigten Profilzuordnung fest. Nach Ende eines Zusatzplatzes kann ein freier Tarifplatz das Konto übernehmen.
+
+Der Verlängerungsdienst prüft den Anbieterstand nach Änderungen. Ausgemusterte Verbindungen werden nicht reaktiviert. Paketbeschreibungen, Bestellbestätigungen und Kontodialoge nennen den gebuchten Leistungsumfang. Bestehende Vertragsdokumente bleiben unverändert.
+
+## 2026-12-14 - Juna - Detailanalyse der Cloud-Anbindung
+
+Für Phase 1 des internen Umsetzungsplans sind die Kontoeinrichtung, Verlängerung, Profilbereinigung und Paketbeschreibungen geprüft. Ein lesender Bestandsvergleich und ein Probelauf mit abgefangenen Änderungen ergänzen die Codeanalyse. Der vertrauliche Bericht bleibt außerhalb des Repositorys.
+
+Keine Änderung an Anwendung, Produktionsdaten, Profilen oder Bestellungen. Die Umsetzung wartet auf Freigabe.
+
+## 2026-12-14 - Juna - Phasenplan nach dem Umbau
+
+Der interne Umsetzungsplan ordnet acht Themen nach dem Abschluss von PR #898. Die erste Phase prüft Cloud-Konten, Schnittstellen und bestehende Leistungszusagen. Die Analyse trennt Codebefunde von offenen Fehlerursachen. Vor der Umsetzung jeder Phase steht die Freigabe ihres Detailplans.
+
+Grundlage sind Quellcode, Datenbankschema und vorhandene Dokumentation. Keine Änderungen an Anwendung, Verträgen oder Produktivdaten. Keine Live- oder Anwendungstests.
+
 ## 2026-12-14 - Juna - Paralleltests mit geschützter Inhaberrolle
 
 Die Cloud- und Galerietests entfernen beim Aufräumen das Testkonto mitsamt seiner Mitgliedschaft. Die Galerie verwendet ein Testkonto mit aktiver Bestandsführung. Der Push-Test verwendet für die Favoriteneinstellung die zulässige Adminrolle. Inhaberschutz und Produktivdaten bleiben unverändert.

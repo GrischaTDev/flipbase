@@ -411,6 +411,7 @@ grant execute on function public.account_cloud_addon_apply(uuid,uuid,text,text,t
 create or replace function public.vinted_cloud_account_capacity(p_workspace_id uuid)
 returns table(used_slots integer,free_slots integer) language plpgsql stable security definer set search_path='' as $$
  declare b public.cloud_beta_subscriptions;
+         capacity integer:=public.marketplace_cloud_ip_capacity((select auth.uid()));
  begin
    if not public.marketplace_can_manage(p_workspace_id) then raise insufficient_privilege; end if;
    select * into b from public.cloud_beta_subscriptions s where s.account_id=(select auth.uid()) and public.account_beta_has_access(s)
@@ -421,7 +422,13 @@ returns table(used_slots integer,free_slots integer) language plpgsql stable sec
      free_slots:=0;
      if public.marketplace_can_manage_cloud(p_workspace_id) then free_slots:=greatest(0,least(10-used_slots,
        (select a.ip_limit from public.marketplace_cloud_ip_allowances a where a.workspace_id=p_workspace_id)-used_slots,
-       case when public.cloud_beta_is_paid(p_workspace_id) then 1-used_slots else public.account_beta_free_inventory() end)); end if;
+       case when public.cloud_beta_is_paid(p_workspace_id) then 1-used_slots else
+         capacity*public.account_beta_free_inventory() + (select coalesce(sum(greatest(0,capacity-public.marketplace_cloud_ip_load(ip.id,ip.slot_owner_id))),0)::integer
+           from public.marketplace_cloud_ips ip where ip.slot_owner_id=(select auth.uid())
+             and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE'
+             and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>now()
+             and not exists(select from public.marketplace_cloud_ip_purchases p where p.state='ordered' and p.provider_order_id=ip.order_reference))
+       end)); end if;
    end if;
    return next;
  end;
@@ -834,6 +841,23 @@ begin
           or (s.account_id is not null and not public.account_beta_owns_workspace(s.account_id,c.workspace_id))))
     ) for update of c skip locked
   loop
+    -- Erst beim Ende der Nachbuchung einen tatsächlich freien Tarifplatz verwenden.
+    -- Die Zuordnung zum bezahlten Zusatz bleibt bis dahin unverändert.
+    if setup.addon_change_id is not null and exists (
+      select from public.cloud_beta_subscriptions parent
+        join public.account_subscription_changes a on a.booking_id=parent.id and a.id=setup.addon_change_id
+        where parent.id=setup.cloud_subscription_id and parent.account_id=setup.requested_by
+          and a.details->>'subscriptionId'=parent.subscription_id
+          and public.account_beta_has_access(parent)
+          and public.account_beta_owns_workspace(parent.account_id,setup.workspace_id)
+          and public.workspace_access_is_valid(setup.workspace_id)
+          and (select included_used from public.account_subscription_slot_counts(parent.id))
+              < public.account_subscription_new_included_limit(parent)
+    ) then
+      update public.marketplace_cloud_setups set subscription_slot_type='included',
+        addon_change_id=null,updated_at=clock_timestamp() where id=setup.id;
+      continue;
+    end if;
     update public.marketplace_browser_sessions set state = 'stopping',stop_reason = 'requested'
       where workspace_id = setup.workspace_id and connection_id = setup.connection_id and state = 'active';
     update public.marketplace_cloud_setups set state = 'cleanup_pending',updated_at = clock_timestamp() where id = setup.id;

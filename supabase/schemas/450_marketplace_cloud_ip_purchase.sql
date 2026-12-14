@@ -118,7 +118,7 @@ begin
   if exists(select 1 from public.marketplace_cloud_ip_purchases where state in ('submitting','ordered')) then return jsonb_build_object('status','purchase_pending'); end if;
   if exists(select 1 from public.marketplace_cloud_ips ip where (ip.slot_owner_id is null or ip.slot_owner_id=p_user_id)
     and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
-    and not exists(select 1 from public.marketplace_cloud_setups setup where setup.cloud_ip_id=ip.id and setup.state<>'cancelled')) then return jsonb_build_object('status','available'); end if;
+    and public.marketplace_cloud_ip_load(ip.id,p_user_id)<public.marketplace_cloud_ip_capacity(p_user_id)) then return jsonb_build_object('status','available'); end if;
   -- Auch gesperrte und deaktivierte IPs kosten bis zum Mietende Geld.
   -- Auf dem bestehenden Kauf-Lock prüfen, bevor eine neue Zahlung erlaubt wird.
   if exists(
@@ -127,7 +127,11 @@ begin
             and public.account_beta_owns_workspace(p_user_id,p_workspace_id))
       or (b.account_id is null and b.workspace_id=p_workspace_id and public.cloud_beta_is_paid(p_workspace_id)))
       and (select count(*) from public.marketplace_cloud_ips ip
-           where ip.slot_owner_id=p_user_id and ip.expires_at>clock_timestamp()) >= b.seats + public.account_cloud_addon_seats(b)
+           where ip.slot_owner_id=p_user_id and ip.expires_at>clock_timestamp()) >=
+          (select legacy.count + (greatest(0,b.seats+public.account_cloud_addon_seats(b)-legacy.count)
+              +public.marketplace_cloud_ip_capacity(p_user_id)-1)/public.marketplace_cloud_ip_capacity(p_user_id)
+             from (select count(*) from public.marketplace_cloud_setups s
+               where s.cloud_subscription_id=b.id and s.cloud_ip_slot is null and s.state<>'cancelled') legacy)
   ) then return jsonb_build_object('status','limit_reached'); end if;
   if p_action='inspect' then return jsonb_build_object('status','missing'); end if;
   if p_attempt_id is null or p_price_cents is null or p_price_cents<0 then raise exception 'Ungültige Kaufabsicht' using errcode='22023'; end if;

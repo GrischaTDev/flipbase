@@ -187,7 +187,7 @@ for (const width of [1440, 390]) {
       .getByRole('button', { name: 'Auf Cloud wechseln', exact: true })
       .click();
     await expect(
-      page.getByText('Aktuell sind keine freien Cloud-IPs vorhanden.', { exact: true }),
+      page.getByText('Aktuell ist keine weitere Cloud-Verbindung verfügbar.', { exact: true }),
     ).toBeVisible();
     await expect(existingAccount.getByText('Lokal', { exact: true })).toBeVisible();
     await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
@@ -198,7 +198,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('textbox', { name: 'Interner Name in Flipbase' }).fill('Cloudtest');
     await chooseCloudConnection(page);
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('Aktuell sind keine freien Cloud-IPs vorhanden.');
+    await expect(dialog).toContainText('Aktuell ist keine weitere Cloud-Verbindung verfügbar.');
     await expect(page.locator('app-marketplace-browser-test')).toHaveCount(0);
     expect(calls.filter((call) => call.name === 'marketplace_create_connection')).toHaveLength(0);
     // Den fertigen Dialog prüfen, nachdem seine Einblendung abgeschlossen ist.
@@ -1618,7 +1618,7 @@ for (const width of [1440, 390]) {
       'Neues Testkonto',
     );
     await expect(page.getByRole('dialog')).toContainText(
-      'Aktuell sind keine freien Cloud-IPs vorhanden.',
+      'Aktuell ist keine weitere Cloud-Verbindung verfügbar.',
     );
     await page.getByRole('button', { name: 'Dialog schließen' }).click();
     await expect(accounts.getByText('Neues Testkonto')).toHaveCount(0);

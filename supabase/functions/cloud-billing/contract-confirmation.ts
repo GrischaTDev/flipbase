@@ -43,7 +43,7 @@ export function monthlyTerms(plan: AccountPlanKey, addons: number, total: number
       ' · ' +
       includedSeats +
       (includedSeats === 1 ? ' Cloud-Konto' : ' Cloud-Konten') +
-      ' mit je eigener Proxy-IP und ' +
+      ' und ' +
       credits +
       ' KI-Credits pro Monat für ' +
       euros(cents) +

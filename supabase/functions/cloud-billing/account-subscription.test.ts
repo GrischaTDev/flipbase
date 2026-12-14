@@ -308,15 +308,10 @@ Deno.test(
   () => {
     equal(
       subscriptionCheckoutSummary('standard', 0),
-      'Flipbase Standard · regulär 19,99 € pro Monat für 1 Cloud-Konto mit eigener Proxy-IP und 500 KI-Credits (ohne Übertrag). Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.',
+      'Flipbase Standard · regulär 19,99 € pro Monat für 1 Cloud-Konto und 500 KI-Credits (ohne Übertrag). Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.',
     );
     const pro = subscriptionCheckoutSummary('pro', 2);
-    equal(
-      pro.includes(
-        '55,97 € pro Monat für 5 Cloud-Konten mit je eigener Proxy-IP und 1500 KI-Credits',
-      ),
-      true,
-    );
+    equal(pro.includes('55,97 € pro Monat für 5 Cloud-Konten und 1500 KI-Credits'), true);
     equal(pro.match(/€/g)?.length, 1);
   },
 );

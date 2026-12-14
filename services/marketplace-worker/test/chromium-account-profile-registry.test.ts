@@ -16,6 +16,21 @@ test('explicit account network survives a registry restart', async () => {
     });
     const restarted = new ChromiumAccountProfileRegistry({ root, hostId: 'host-a' });
     assert.equal((await restarted.resolve(profile.profileId)).networkId, 'iproyal-test-a');
+    const move = {
+      ...profile,
+      fromNetwork: profile.networkId,
+      toNetwork: 'iproyal-test-b',
+      rollback: false,
+    };
+    await assert.rejects(registry.moveCloudProfile({ ...move, connectionId: 'foreign' }));
+    await assert.rejects(registry.moveCloudProfile({ ...move, toNetwork: 'direct' }));
+    assert.equal(await registry.moveCloudProfile(move), move.toNetwork);
+    assert.equal(await restarted.moveCloudProfile(move), move.toNetwork);
+    assert.deepEqual(await restarted.resolve(profile.profileId), {
+      ...profile,
+      networkId: move.toNetwork,
+    });
+    assert.equal(await restarted.moveCloudProfile({ ...move, rollback: true }), move.fromNetwork);
     await assert.rejects(
       registry.create({
         workspaceId: 'workspace-a',

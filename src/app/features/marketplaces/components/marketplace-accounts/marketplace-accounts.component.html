@@ -17,7 +17,7 @@
     <div class="flex items-center gap-3" role="status" aria-live="polite">
       <app-loading-indicator size="md" />
       <p class="text-sm text-fb-text-secondary">
-        Deine Cloud-IP wird geprüft und bei Bedarf bereitgestellt. Danach geht es zur Anmeldung.
+        Dein Cloud-Konto wird eingerichtet. Danach geht es zur Anmeldung.
       </p>
     </div>
   </app-modal-shell>
@@ -171,8 +171,7 @@
         />
         @if (currentDialog.mode === 'create' && currentDialog.registration) {
           <p class="mt-3 text-sm text-fb-text-secondary">
-            Zur Registrierung stellt Flipbase für deinen Cloud-Platz eine eigene IP bereit. Erstelle
-            nur ein Konto, das nach den Vinted-Regeln zulässig ist.
+            Erstelle nur ein Konto, das nach den Vinted-Regeln zulässig ist.
           </p>
         } @else if (currentDialog.mode === 'create') {
           <div class="mt-4">
@@ -239,9 +238,7 @@
         @if (currentDialog.mode === 'create') {
           <p class="mt-3 text-sm text-fb-text-secondary">
             @if (currentDialog.registration || connectionMethod.value === 'cloud') {
-              Flipbase nutzt eine noch gültige IP deines Kontos oder beschafft eine neue. Für die IP
-              zahlst du innerhalb deiner gebuchten Plätze nichts extra. Entfernst du dein
-              Cloud-Konto, läuft dein Abo weiter.
+              Entfernst du dein Cloud-Konto, läuft dein Abo weiter.
             }
             Vinted kann externe Tools einschränken und dein Konto sperren.
             <a

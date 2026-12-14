@@ -1,6 +1,11 @@
 interface RenewalOptions {
   token: string;
   paymentMethodId: number;
+  reportFailure?: (event: {
+    inventoryId: number | null;
+    action: 'read' | 'enable' | 'disable' | 'verify';
+    status?: number;
+  }) => void;
   url: string;
   serviceRoleKey: string;
   fetch?: typeof fetch;
@@ -77,7 +82,7 @@ export class IpRoyalCloudIpRenewal {
 
   private async synchronize(): Promise<CloudIpRenewalResult> {
     const inventory = await this.database(
-      'marketplace_cloud_ips?select=order_reference,expires_at,marketplace_cloud_setups(state,cloud_subscription_id,cloud_beta_subscriptions(paid_until,cancels_at,subscription_status))&provider=eq.iproyal&limit=129',
+      'marketplace_cloud_ips?select=id,order_reference,retired_after_ban_at,expires_at,marketplace_cloud_setups(state,cloud_subscription_id,cloud_beta_subscriptions(paid_until,cancels_at,subscription_status))&provider=eq.iproyal&limit=129',
     );
     // Eine bezahlte IP, die noch auf ihre Kontoeinrichtung wartet, gilt als genutzt.
     const waiting = new Set(
@@ -97,59 +102,83 @@ export class IpRoyalCloudIpRenewal {
         throw unavailable();
       const reference = row['order_reference'];
       // Von Hand eingetragene Bestellungen ohne Anbieterkennung bleiben unberührt.
-      if (!orderPattern.test(reference)) continue;
+      if (!orderPattern.test(reference) || !Number.isSafeInteger(Number(reference))) continue;
       const used =
-        waiting.has(reference) ||
-        row['marketplace_cloud_setups'].some((setup: unknown) => {
-          if (
-            !record(setup) ||
-            setup['state'] === 'cancelled' ||
-            setup['state'] === 'cleanup_pending'
-          )
-            return false;
-          if (setup['cloud_subscription_id'] == null) return true;
-          const booking = setup['cloud_beta_subscriptions'];
-          if (
-            !record(booking) ||
-            !['active', 'past_due'].includes(String(booking['subscription_status']))
-          )
-            return false;
-          const paidUntil = Date.parse(String(booking['paid_until']));
-          const providerEnd = Date.parse(String(row['expires_at']));
-          const cancelAt = booking['cancels_at']
-            ? Date.parse(String(booking['cancels_at']))
-            : Infinity;
-          return Math.min(paidUntil, cancelAt) > Math.max(Date.now(), providerEnd);
+        row['retired_after_ban_at'] === null &&
+        (waiting.has(reference) ||
+          row['marketplace_cloud_setups'].some((setup: unknown) => {
+            if (
+              !record(setup) ||
+              setup['state'] === 'cancelled' ||
+              setup['state'] === 'cleanup_pending'
+            )
+              return false;
+            if (setup['cloud_subscription_id'] == null) return true;
+            const booking = setup['cloud_beta_subscriptions'];
+            if (
+              !record(booking) ||
+              !['active', 'past_due'].includes(String(booking['subscription_status']))
+            )
+              return false;
+            const paidUntil = Date.parse(String(booking['paid_until']));
+            const providerEnd = Date.parse(String(row['expires_at']));
+            const cancelAt = booking['cancels_at']
+              ? Date.parse(String(booking['cancels_at']))
+              : Infinity;
+            return Math.min(paidUntil, cancelAt) > Math.max(Date.now(), providerEnd);
+          }));
+      if (row['retired_after_ban_at'] !== null && typeof row['retired_after_ban_at'] !== 'string')
+        throw unavailable();
+      let action: 'read' | 'enable' | 'disable' | 'verify' = 'read';
+      const fail = (status?: number) => {
+        result.failed++;
+        this.options.reportFailure?.({
+          inventoryId: typeof row['id'] === 'number' ? row['id'] : null,
+          action,
+          status,
         });
+      };
       try {
-        const response = await this.provider(`orders/${reference}`);
-        const order: unknown = response.ok ? await response.json() : undefined;
-        const settings = record(order) ? order['auto_extend_settings'] : undefined;
-        if (
-          !record(order) ||
-          String(order['id']) !== reference ||
-          order['status'] !== 'confirmed' ||
-          order['is_test'] !== false ||
-          order['product_name'] !== 'ISP Dedicated' ||
-          order['quantity'] !== 1 ||
-          !record(settings) ||
-          typeof settings['is_enabled'] !== 'boolean'
-        ) {
-          result.failed++;
-          continue;
-        }
-        if (settings['is_enabled'] === used) continue;
+        const read = async () => {
+          const response = await this.provider(`orders/${reference}`);
+          const order: unknown = response.ok ? await response.json() : undefined;
+          const settings = record(order) ? order['auto_extend_settings'] : undefined;
+          if (
+            !record(order) ||
+            String(order['id']) !== reference ||
+            order['status'] !== 'confirmed' ||
+            order['is_test'] !== false ||
+            order['product_name'] !== 'ISP Dedicated' ||
+            order['quantity'] !== 1 ||
+            !record(settings) ||
+            typeof settings['is_enabled'] !== 'boolean'
+          ) {
+            fail(response.status);
+            return undefined;
+          }
+          return settings['is_enabled'];
+        };
+        const current = await read();
+        if (current === undefined || current === used) continue;
+        action = used ? 'enable' : 'disable';
         const changed = await this.provider('orders/toggle-auto-extend', {
           order_id: Number(reference),
           is_enabled: used,
-          payment_type: 'card',
-          card_id: this.options.paymentMethodId,
+          // Auch beim Abschalten lehnt der Anbieter eine mitgesendete alte Zahlungsart ab.
+          ...(used ? { payment_type: 'card', card_id: this.options.paymentMethodId } : {}),
         });
-        if (!changed.ok) result.failed++;
+        if (!changed.ok) {
+          fail(changed.status);
+          continue;
+        }
+        action = 'verify';
+        const confirmed = await read();
+        if (confirmed === undefined) continue;
+        if (confirmed !== used) fail();
         else if (used) result.enabled++;
         else result.disabled++;
       } catch {
-        result.failed++;
+        fail();
       }
     }
     return result;

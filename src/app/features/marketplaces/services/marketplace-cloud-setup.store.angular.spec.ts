@@ -77,7 +77,7 @@ it('behält die Reservierung während des vorübergehend fehlenden Verwaltungsre
 it('legt bei fehlender Kapazität kein Konto an und lädt keine Kontoliste', async () => {
   api.begin.mockResolvedValue({ status: 'no_capacity' });
   expect(await store.begin({ displayName: 'Cloudtest' })).toBeNull();
-  expect(store.error()).toBe('Aktuell sind keine freien Cloud-IPs vorhanden.');
+  expect(store.error()).toBe('Aktuell ist keine weitere Cloud-Verbindung verfügbar.');
   expect(reloadConnections).not.toHaveBeenCalled();
   expect(store.setup()).toBeNull();
 });
@@ -124,7 +124,7 @@ it('verwendet nach verlorener Antwort dieselbe Request-ID', async () => {
 it('behält während einer Nachbuchung dieselbe Anfrage und zeigt einen verständlichen Hinweis', async () => {
   api.begin.mockResolvedValue({ status: 'purchase_pending' });
   await store.begin({ displayName: 'Cloudtest' });
-  expect(store.error()).toContain('Cloud-IP wird noch bereitgestellt');
+  expect(store.error()).toContain('Cloud-Konto wird noch eingerichtet');
   await store.begin({ displayName: 'Cloudtest' });
   expect(api.begin.mock.calls[0][0]).toEqual(api.begin.mock.calls[1][0]);
   expect(reloadConnections).not.toHaveBeenCalled();
@@ -132,10 +132,10 @@ it('behält während einer Nachbuchung dieselbe Anfrage und zeigt einen verstän
 it('zeigt Paketgrenze und fehlgeschlagene Nachbuchung getrennt vom freien Bestand', async () => {
   api.begin.mockResolvedValueOnce({ status: 'limit_reached' });
   await store.begin({ displayName: 'Cloudtest' });
-  expect(store.error()).toContain('ausgeschöpft');
+  expect(store.error()).toContain('Cloud-Plätze sind belegt');
   api.begin.mockResolvedValueOnce({ status: 'purchase_failed' });
   await store.begin({ displayName: 'Cloudtest' });
-  expect(store.error()).toContain('nicht nachgebucht');
+  expect(store.error()).toContain('nicht eingerichtet');
 });
 it('beginnt bei Doppelklick nur eine Einrichtung', async () => {
   let resolve: (result: unknown) => void = () => undefined;
@@ -154,7 +154,7 @@ it('beginnt bei Doppelklick nur eine Einrichtung', async () => {
 it('zeigt eine Preisüberschreitung ohne Zahlungsversuch verständlich an', async () => {
   api.begin.mockResolvedValueOnce({ status: 'price_limit_exceeded' });
   await store.begin({ displayName: 'Cloudtest' });
-  expect(store.error()).toContain('Preisgrenze');
+  expect(store.error()).toContain('Einrichtung ist derzeit nicht möglich');
   expect(reloadConnections).not.toHaveBeenCalled();
 });
 it('lädt nach abgebrochenem Upgrade den bestehenden lokalen Zustand', async () => {

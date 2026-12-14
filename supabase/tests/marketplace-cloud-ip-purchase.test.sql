@@ -13,6 +13,7 @@ insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) v
  ('45100000-0000-4000-8000-000000000001','authenticated','authenticated','ip-owner@example.test','{}','{}'),
  ('45100000-0000-4000-8000-000000000002','authenticated','authenticated','ip-other@example.test','{}','{}');
 insert into public.platform_operators(user_id) values('45100000-0000-4000-8000-000000000001');
+insert into public.marketplace_cloud_pool_members(user_id,capacity) values('45100000-0000-4000-8000-000000000001',2);
 insert into public.workspaces(id,name) values('45100000-0000-4000-8000-000000000011','IP A'),('45100000-0000-4000-8000-000000000012','IP B');
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('45100000-0000-4000-8000-000000000011','45100000-0000-4000-8000-000000000001','owner'),
@@ -57,6 +58,10 @@ select is(pg_temp.purchase('claim','45100000-0000-4000-8000-000000000032','45100
 reset role;
 delete from public.marketplace_cloud_ip_allowances;
 update public.marketplace_cloud_ips set enabled=false where network_id='iproyal-spare-test';
+set local role service_role;
+select is(pg_temp.purchase('claim','45100000-0000-4000-8000-000000000032','45100000-0000-4000-8000-000000000042')->>'status','available','Keine Bestellung bei freien Plätzen auf eigener IP');
+set local role authenticated;
+select is(public.marketplace_cloud_setup_begin('45100000-0000-4000-8000-000000000011',null,'45100000-0000-4000-8000-000000000035','Second')->>'status','ready','Zweiter Platz');
 set local role service_role;
 select is(pg_temp.purchase('claim','45100000-0000-4000-8000-000000000032','45100000-0000-4000-8000-000000000042')->>'status','submit','Neue berechtigte Anfrage darf nächste IP bestellen');
 select is(pg_temp.purchase('inspect','45100000-0000-4000-8000-000000000032')->>'status','purchase_pending','Unklare Zahlungsantwort bleibt dauerhaft gesperrt');

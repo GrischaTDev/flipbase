@@ -428,7 +428,7 @@ describe('Kompakte Vinted-Konten', () => {
     fixture.detectChanges();
     expect(navigate).not.toHaveBeenCalled();
     const confirmation = element.querySelector('[role="dialog"]');
-    expect(confirmation?.textContent).toContain('nicht mehr verlängert');
+    expect(confirmation?.textContent).toContain('Dein Cloud-Platz wird frei');
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
     dialogButton('Weiter zur lokalen Verbindung')?.click();
@@ -587,7 +587,7 @@ describe('Kompakte Vinted-Konten', () => {
     syncButton(element)?.click();
     expect(local.sync).not.toHaveBeenCalled();
   });
-  it('weist bei einem gesperrten Cloudkonto auf laufende IP-Kosten sowie die nicht wiederverwendbare IP hin und sperrt den Cloudwechsel bei lokal gesperrten Konten', async () => {
+  it('zeigt den belegten Cloud-Platz und sperrt den Cloudwechsel bei lokal gesperrten Konten', async () => {
     const bannedCloud = {
       ...account,
       executionMode: 'cloud' as const,
@@ -596,10 +596,10 @@ describe('Kompakte Vinted-Konten', () => {
     };
     accountList.set([bannedCloud]);
     const { element, fixture } = await render();
-    expect(element.textContent).toContain('Cloud-IP läuft weiter');
+    expect(element.textContent).toContain('Cloud-Platz belegt');
     repairAction(element)?.click();
     fixture.detectChanges();
-    expect(element.querySelector('[role="dialog"]')?.textContent).toContain('weiter Kosten');
+    expect(element.querySelector('[role="dialog"]')?.textContent).toContain('einen Cloud-Platz');
     fixture.componentInstance.showCloudHintFor.set(null);
     fixture.detectChanges();
 
@@ -608,8 +608,8 @@ describe('Kompakte Vinted-Konten', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const settingsDialog = element.querySelector('[role="dialog"]');
-    expect(settingsDialog?.textContent).toContain('verursacht weiter Kosten');
-    expect(settingsDialog?.textContent).toContain('nicht neu vergeben');
+    expect(settingsDialog?.textContent).toContain('belegt weiterhin einen Cloud-Platz');
+    expect(settingsDialog?.textContent).not.toContain('Cloud-IP');
 
     [...element.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
       .find((button) => button.textContent?.includes('Auf lokale Verbindung umstellen'))
@@ -618,7 +618,7 @@ describe('Kompakte Vinted-Konten', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const switchDialog = element.querySelector('[role="dialog"]');
-    expect(switchDialog?.textContent).toContain('nicht an andere Konten vergeben');
+    expect(switchDialog?.textContent).toContain('Sperrstatus kannst Du weiter lokal abrufen');
     expect(switchDialog?.textContent).not.toContain('dieselbe IP weiterverwendet');
 
     fixture.destroy();

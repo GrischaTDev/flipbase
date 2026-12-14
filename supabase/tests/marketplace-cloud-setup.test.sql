@@ -34,15 +34,35 @@ select ok(not has_function_privilege('authenticated','public.marketplace_cloud_s
 select ok(not has_function_privilege('anon','public.marketplace_cloud_setup_begin(uuid,uuid,uuid,text)','execute'),'Anonymous caller cannot reserve an IP');
 select ok(not has_function_privilege('authenticated','public.marketplace_cloud_network_valid(uuid,uuid)','execute'),'App cannot inspect a private binding');
 select ok(not has_sequence_privilege('authenticated','public.marketplace_cloud_ips_id_seq','usage'),'App cannot use private inventory sequence');
+select ok(not has_table_privilege('authenticated','public.marketplace_cloud_pool_members','select,insert,update,delete')
+  and not has_table_privilege('anon','public.marketplace_cloud_pool_members','select,insert,update,delete')
+  and not has_table_privilege('service_role','public.marketplace_cloud_pool_members','insert,update,delete'),'Nur der Betreiber kann Inhaber freigeben');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"37100000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 select results_eq($$ select * from public.vinted_cloud_account_capacity('37100000-0000-4000-8000-000000000011') $$,
-  $$ values (0,1) $$,'Nur die freie deutsche IP mit gültiger Laufzeit zählt als verfügbar');
+  $$ values (0,1) $$,'Ohne Freigabe gilt die bisherige Kapazität');
+reset role;
+insert into public.marketplace_cloud_pool_members(user_id,capacity) values('37100000-0000-4000-8000-000000000001',3);
+set local role authenticated;
+select results_eq($$ select * from public.vinted_cloud_account_capacity('37100000-0000-4000-8000-000000000011') $$,
+  $$ values (0,3) $$,'Nur die drei Plätze der freien deutschen IP mit gültiger Laufzeit zählen als verfügbar');
 select public.marketplace_approve_local_extension('37100000-0000-4000-8000-000000000011','37100000-0000-4000-8000-000000000021',repeat('a',64),'123');
 select is(pg_temp.begin_setup()->>'status','ready','First account reserves the eligible IP');
+select results_eq($$ select * from public.vinted_cloud_account_capacity('37100000-0000-4000-8000-000000000011') $$,
+  $$ values (1,2) $$,'Zwei weitere Plätze auf der eigenen IP sind verfügbar');
 select is(pg_temp.begin_setup()->'setup'->>'state','reserved','Repeated request returns the original reservation');
-select is(pg_temp.begin_setup('37100000-0000-4000-8000-000000000022','37100000-0000-4000-8000-000000000032')->>'status','no_capacity','Second account cannot share the only free IP');
-select is(pg_temp.begin_setup(null,'37100000-0000-4000-8000-000000000033','New Cloud')->>'status','no_capacity','No new connection is created without capacity');
+savepoint shared_slots;
+reset role;
+delete from public.marketplace_cloud_pool_members;
+set local role authenticated;
+select is(pg_temp.begin_setup(null,gen_random_uuid(),'No Sharing')->>'status','no_capacity','Ohne Freigabe keine zweite Belegung');
+rollback to shared_slots;
+select is(pg_temp.begin_setup('37100000-0000-4000-8000-000000000022','37100000-0000-4000-8000-000000000032')->>'status','ready','Zweites Konto belegt dieselbe IP');
+select is(pg_temp.begin_setup(null,'37100000-0000-4000-8000-000000000033','New Cloud')->>'status','ready','Drittes Konto belegt den letzten Platz');
+select is(pg_temp.begin_setup(null,'37100000-0000-4000-8000-000000000034','Fourth Cloud')->>'status','no_capacity','Viertes Konto benötigt eine weitere IP');
+reset role;
+select results_eq($$select count(distinct cloud_ip_id)::int,count(distinct cloud_ip_slot)::int from public.marketplace_cloud_setups$$,$$values (1,3)$$,'Eine Adresse mit drei getrennten Reservierungen');
+rollback to shared_slots;
 select throws_ok($$select pg_temp.begin_setup('37100000-0000-4000-8000-000000000022')$$,'23505',null,'Request ID cannot switch accounts');
 select ok(not (pg_temp.begin_setup()->'setup' ? 'networkId'),'Public result contains no private network reference');
 select is((select execution_mode from public.marketplace_connections where id='37100000-0000-4000-8000-000000000021'),'local','Reservation preserves local execution');
@@ -82,7 +102,9 @@ insert into public.marketplace_account_entries(id,workspace_id,connection_id,kin
  ('37100000-0000-4000-8000-000000000071','37100000-0000-4000-8000-000000000011','37100000-0000-4000-8000-000000000022','conversation','778','{"title":"Buyer"}',clock_timestamp());
 insert into public.marketplace_local_message_outbox(workspace_id,connection_id,conversation_id,external_conversation_id,external_account_id,grant_generation,requested_by,request_id,payload_hash,message_text,state,error_code,claim_token) values
  ('37100000-0000-4000-8000-000000000011','37100000-0000-4000-8000-000000000022','37100000-0000-4000-8000-000000000071','778','124',1,'37100000-0000-4000-8000-000000000001','37100000-0000-4000-8000-000000000072',repeat('e',64),'Old','outcome_unknown','login_required','37100000-0000-4000-8000-000000000073');
-select is(pg_temp.begin_setup('37100000-0000-4000-8000-000000000022','37100000-0000-4000-8000-000000000034')->>'status','no_capacity','Unresolved old message does not block starting the cloud switch');
+savepoint old_message;
+select is(pg_temp.begin_setup('37100000-0000-4000-8000-000000000022','37100000-0000-4000-8000-000000000034')->>'status','ready','Unresolved old message does not block starting the cloud switch');
+rollback to old_message;
 set local role service_role;
 select is(pg_temp.step('verify','123')->'setup'->>'state','verified','Observed identity is staged without switching');
 select throws_ok($$select pg_temp.step('finalize')$$,'55P03',null,'Sending message blocks the cloud transition');
@@ -187,7 +209,8 @@ select is((select external_account_id from public.marketplace_connections where 
 select ok((select not enabled from public.marketplace_sync_schedules where connection_id='37100000-0000-4000-8000-000000000023'),'Completion does not automatically resume the schedule');
 set local role authenticated;
 select is(pg_temp.begin_setup('37100000-0000-4000-8000-000000000023','37100000-0000-4000-8000-000000000035')->'setup'->>'state','completed','A configured cloud account reuses its completed setup');
-select is(pg_temp.begin_setup('37100000-0000-4000-8000-000000000022','37100000-0000-4000-8000-000000000036')->>'status','no_capacity','A bound legacy account does not share its proxy');
+select is(pg_temp.begin_setup('37100000-0000-4000-8000-000000000022','37100000-0000-4000-8000-000000000036')->>'status','ready','Ein weiteres Konto belegt Platz zwei');
+select is(pg_temp.begin_setup(null,gen_random_uuid(),'Third')->>'status','ready','Dritte Reservierung füllt den Bestand');
 reset role;
 insert into public.marketplace_connections(id,workspace_id,display_name,external_account_id,execution_mode,status) values
  ('37100000-0000-4000-8000-000000000024','37100000-0000-4000-8000-000000000011','Legacy Cancel','778','cloud','connected');

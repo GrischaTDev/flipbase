@@ -55,8 +55,7 @@ const STEP_STATUS_LABELS: Record<StepStatus, string> = {
 const ERROR_EXPLANATIONS: Record<string, { summary: string; detail: string }> = {
   identity: {
     summary: 'Sitzung nicht mehr aktiv (HTTP 401)',
-    detail:
-      'Vinted hat das gespeicherte Anmelde-Cookie abgewiesen. Dies tritt typischerweise auf, wenn der Proxy die IP gewechselt hat oder DataDome eine erneute Authentifizierung verlangt.',
+    detail: 'Vinted hat die gespeicherte Anmeldung abgewiesen. Melde dich erneut bei Vinted an.',
   },
   browser: {
     summary: 'Browser-Start fehlgeschlagen',

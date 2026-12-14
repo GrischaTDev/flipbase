@@ -1799,12 +1799,23 @@ test('pricing shows the four current packages and separates expiring subscriptio
     cards.map((card) => card.querySelector('.pricing-amount').textContent),
     ['9,99 €', '19,99 €', '35,99 €', '59,99 €'],
   );
-  assert.match(cards[0].textContent, /1 Cloud-Konto/u);
+  for (const [index, count] of [1, 1, 3, 6].entries()) {
+    const text = cards[index].textContent;
+    assert.ok(
+      text.includes(
+        count === 1 ? '1 Vinted-Cloud-Konto inklusive' : `${count} Vinted-Cloud-Konten inklusive`,
+      ),
+    );
+    assert.ok(
+      text.includes(
+        count === 1 ? '1 Vinted cloud account included' : `${count} Vinted cloud accounts included`,
+      ),
+    );
+    assert.doesNotMatch(text, /proxy|\bIPs?\b/iu);
+  }
   assert.match(cards[0].textContent, /250 KI-Credits/u);
   assert.match(cards[1].textContent, /500 KI-Credits/u);
-  assert.match(cards[2].textContent, /3 Cloud-Konten/u);
   assert.match(cards[2].textContent, /1\.500 KI-Credits/u);
-  assert.match(cards[3].textContent, /6 Cloud-Konten/u);
   assert.match(cards[3].textContent, /3\.000 KI-Credits/u);
   assert.equal(pricing.querySelectorAll('s').length, 0, 'Prices must not suggest a discount');
   for (const card of cards) {
