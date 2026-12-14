@@ -19,7 +19,6 @@ export class OfferHeaderComponent {
   readonly title = input.required<string>();
   readonly icon = input.required<LucideIconInput>();
   readonly tone = input.required<OfferHeaderTone>();
-  readonly paused = input(false);
   readonly headingLevel = input<2 | 3>(2);
   readonly headingId = input('');
 }

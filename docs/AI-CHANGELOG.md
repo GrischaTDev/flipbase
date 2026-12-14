@@ -6,6 +6,20 @@ Signierte Bildadressen für Vinted-Entwürfe, Originalfotos, Mediathek und Trage
 
 Ein neuer Sitzungs-Cache für Vinted-Ansichten (`VintedWorkspaceCacheService`) bewahrt Kontoliste, Konto-Snapshots, Gesprächsverläufe, Cloud-Kapazität, Cloud-Einrichtungsstatus, Kontovorschauen sowie Entwurfs- und Mediathek-Listen über Seiten- und Kontowechsel hinweg auf und leert sich bei Abmeldung oder Nutzerwechsel vollständig. Der Vorababruf im Vinted-Bereich berücksichtigt nun auch ausgeblendete gesperrte Konten und das Postfach, frische Erstseiten verzichten auf redundante Datenbankabfragen, und sichtbare Vorschaubilder oberhalb der Falte laden priorisiert.
 
+## 2026-12-14 - Juna - Eingaben im Cloud-Browser begrenzen
+
+Eine Ziehbewegung wird verworfen, sobald sie das Browserbild verlässt oder sich die Vorschau während der Eingabe verschiebt. Der Anmeldedialog unterscheidet einen erkannten Verbindungsabbruch von einem allgemeinen Sitzungsende. Der Hinweis berücksichtigt, dass Vinted im Prüffenster auch eine blockierte Sitzung anzeigen kann. Der Auslöser einer externen Sicherheitsprüfung lässt sich aus den Sitzungsdaten allein nicht bestimmen.
+
+## 2026-12-14 - Juna - Abbruch einer Cloud-Anmeldung untersucht
+
+Die Analyse trennt die externe Sicherheitsmeldung, den gemeldeten Seitenwechsel und das Ende des Anmeldedialogs. Ein isolierter Test der Eingabeübertragung bestätigt, dass Ziehbewegungen über den oberen Vorschaurand am oberen Rand des Serverbildschirms enden. Ob das den Seitenwechsel ausgelöst hat, ist offen. Keine Änderung an der Anmeldung oder an Konten.
+
+## 2026-12-14 - Juna - Durchgehende Tarifanimationen, gemeinsamer Footer und Cloud-Konten-Ansicht
+
+Die Partikel im „Tarife entdecken“-Link der Seitenleiste und in allen Tarifköpfen laufen ohne Einmalstopp durchgehend über die volle Höhe und achten weiterhin auf „Bewegung reduzieren“. Der Hinweistext „Wähle eine Leistung für mehr Details.“ und sämtliche Pause-Schaltflächen unter FlipBase-Tarife, KI-Credits und Vinted Sniper sowie der zugehörige Pausenzustand entfallen.
+
+Alle vier Tarifbereiche zeigen darunter denselben Hinweisblock mit Zahlungsarten, Stripe-Hinweis und Rechtstexten. Der Bereich „Cloud-Konten“ nutzt ein zweispaltiges Layout mit Funktions- und Tarifübersicht neben der Buchungskarte statt einer einzelnen Box.
+
 ## 2026-12-14 - Juna - Cloud-Konten in der Kundenverwaltung
 
 Die Kundenverwaltung zeigt in der sortierbaren Spalte „Aktive Konten“ ohne Abo nur die Zahl aktiver Cloud-Konten. Bei Abos erscheint zusätzlich die Gesamtzahl der Plätze einschließlich Zusatzplätzen und Geschenken. Erst beim Öffnen der Details liefert der Worker nach Betreiberprüfung verifizierte Adressen und die zugeordneten Konten. Es entsteht keine zusätzliche Kopie der IP-Adressen in der Datenbank.

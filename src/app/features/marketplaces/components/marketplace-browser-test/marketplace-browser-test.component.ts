@@ -358,7 +358,8 @@ export class MarketplaceBrowserTestComponent {
     )
       return;
     const rectangle = target.getBoundingClientRect();
-    if (rectangle.width <= 0 || rectangle.height <= 0) return;
+    const start = this.pointerCoordinates(event, rectangle);
+    if (!start) return;
     event.preventDefault();
     target.focus({ preventScroll: true });
     target.setPointerCapture(event.pointerId);
@@ -372,10 +373,10 @@ export class MarketplaceBrowserTestComponent {
       startY: event.clientY,
       hasMoved: false,
       sampleIntervalMs: 32,
-      points: [{ ...this.pointerCoordinates(event, rectangle), elapsedMs: 0 }],
+      points: [{ ...start, elapsedMs: 0 }],
     };
     this.pointerMessage.set(null);
-    this.pointerPosition.set(this.pointerCoordinates(event, rectangle));
+    this.pointerPosition.set(start);
   }
 
   movePointer(event: PointerEvent): void {
@@ -414,6 +415,23 @@ export class MarketplaceBrowserTestComponent {
       this.resetPointer();
       return null;
     }
+    // Pointer Capture liefert auch Bewegungen außerhalb des Bildes. Sie dürfen
+    // selbst zwischen zwei Messpunkten nie als Eingabe am Bildschirmrand ankommen.
+    const current = gesture.target.getBoundingClientRect();
+    const original = gesture.rectangle;
+    const coordinates = this.pointerCoordinates(event, current);
+    if (
+      !coordinates ||
+      current.left !== original.left ||
+      current.top !== original.top ||
+      current.width !== original.width ||
+      current.height !== original.height ||
+      event.getCoalescedEvents?.().some((point) => !this.pointerCoordinates(point, current))
+    ) {
+      this.resetPointer();
+      this.pointerMessage.set('Bewegung abgebrochen. Ziehe bitte innerhalb des Browserbilds.');
+      return null;
+    }
     const elapsedMs = Math.floor(event.timeStamp - gesture.startedAt);
     if (elapsedMs > 15_000 || elapsedMs < 0) {
       this.resetPointer();
@@ -424,7 +442,6 @@ export class MarketplaceBrowserTestComponent {
     }
     gesture.hasMoved ||=
       Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) >= 3;
-    const coordinates = this.pointerCoordinates(event, gesture.rectangle);
     this.pointerPosition.set(coordinates);
     const previous = gesture.points.at(-1);
     if (isFinal && previous && elapsedMs === previous.elapsedMs && gesture.points.length > 1)
@@ -444,13 +461,13 @@ export class MarketplaceBrowserTestComponent {
     return gesture;
   }
 
-  private pointerCoordinates(event: PointerEvent, rectangle: DOMRect): { x: number; y: number } {
+  private pointerCoordinates(event: PointerEvent, rectangle: DOMRect) {
+    const x = (event.clientX - rectangle.left) / rectangle.width;
+    const y = (event.clientY - rectangle.top) / rectangle.height;
+    if (!(x >= 0 && x < 1 && y >= 0 && y < 1)) return null;
     const normalize = (coordinate: number) =>
-      Math.max(0, Math.min(0.999999, Math.round(coordinate * 1_000_000) / 1_000_000));
-    return {
-      x: normalize((event.clientX - rectangle.left) / rectangle.width),
-      y: normalize((event.clientY - rectangle.top) / rectangle.height),
-    };
+      Math.min(0.999999, Math.round(coordinate * 1_000_000) / 1_000_000);
+    return { x: normalize(x), y: normalize(y) };
   }
 
   private resetPointer(): void {

@@ -10,7 +10,17 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
-import { LucideCloud } from '@lucide/angular';
+import {
+  LucideCloud,
+  LucideDynamicIcon,
+  LucideLayers,
+  LucideMessageCircle,
+  LucidePackage,
+  LucideRefreshCw,
+  LucideRepeat,
+  LucideStore,
+} from '@lucide/angular';
+import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
@@ -26,20 +36,22 @@ import { PendingSubscriptionPaymentComponent } from './pending-subscription-paym
 import { createBookingConsent, type BookingConsent } from '../models/booking-consent';
 import { BookingConsentComponent } from './booking-consent.component';
 import { SubscriptionTermsComponent } from './subscription-terms.component';
-import { BookingLegalLinksComponent } from './booking-legal-links.component';
+import { SubscriptionOfferFooterComponent } from './subscription-offer-footer.component';
 
 @Component({
   selector: 'app-cloud-account-addons',
   templateUrl: './cloud-account-addons.component.html',
   imports: [
+    BadgeComponent,
     ButtonComponent,
     CardComponent,
+    LucideDynamicIcon,
     ModalShellComponent,
     CloudSeatCountComponent,
     OfferHeaderComponent,
     PendingSubscriptionPaymentComponent,
     BookingConsentComponent,
-    BookingLegalLinksComponent,
+    SubscriptionOfferFooterComponent,
     SubscriptionTermsComponent,
     DatePipe,
   ],
@@ -52,6 +64,53 @@ export class CloudAccountAddonsComponent {
   readonly state = this.billing.subscription;
   readonly plan = computed(() => subscriptionPlan(this.state()?.planKey));
   readonly cloudIcon = LucideCloud;
+  protected readonly capabilities = [
+    {
+      icon: LucideStore,
+      title: 'Kleiderschrank & Inserate',
+      description: 'Bearbeite aktive Artikel und veröffentliche neue Listings direkt je Konto.',
+    },
+    {
+      icon: LucideMessageCircle,
+      title: 'Postfach & Favoriten',
+      description:
+        'Beantworte Nachrichten zentral und nutze automatische Favoritennachrichten und Preisangebote.',
+    },
+    {
+      icon: LucidePackage,
+      title: 'Verkäufe & Versandscheine',
+      description: 'Ordne Bestellungen deinem Bestand zu und lade Versandscheine direkt herunter.',
+    },
+    {
+      icon: LucideRepeat,
+      title: 'Geplante Relistings',
+      description: 'Bereite Relistings vor und veröffentliche sie zum gewünschten Termin.',
+    },
+  ] as const;
+  protected readonly includedTiers = [
+    { name: 'Beta', seats: 'ab 1 Konto' },
+    { name: 'Standard', seats: '1 Konto' },
+    { name: 'Pro', seats: '3 Konten' },
+    { name: 'Ultra', seats: '6 Konten' },
+  ] as const;
+  protected readonly highlights = [
+    {
+      icon: LucideLayers,
+      title: 'Flexibel erweiterbar',
+      description: 'Buche jederzeit weitere Cloud-Konten zu deinem aktiven Abo hinzu.',
+    },
+    {
+      icon: LucideRefreshCw,
+      title: 'Monatlich kündbar',
+      description: 'Jede Nachbuchung läuft im eigenen Abrechnungsmonat und endet flexibel.',
+    },
+    {
+      icon: LucideCloud,
+      title: 'Ein zentrales Konto',
+      description:
+        'Alle verbundenen Vinted-Konten nutzen denselben Bestand und dieselbe Buchhaltung.',
+    },
+  ] as const;
   readonly money = money;
   readonly count = signal<number | null>(1);
   readonly quote = linkedSignal({

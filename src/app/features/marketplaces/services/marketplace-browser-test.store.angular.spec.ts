@@ -953,6 +953,27 @@ describe('Kontogebundener Browser-Testbereich', () => {
     expect(store.error()).toContain('nicht bestätigt');
   });
 
+  it('zeigt den Verbindungsabbruch des Cloud-Dialogs auch nach einer Eingabe und einem späteren Sitzungsende', async () => {
+    let disconnect!: () => void;
+    api.listenCloudSetup.mockImplementationOnce((_scope, _dialogId, _token, changed) => {
+      changed({ state: 'reserved', startState: 'idle', version: 1 });
+      return new Promise<void>((_, reject) => {
+        disconnect = () => reject(new Error('stream disconnected'));
+      });
+    });
+    store.configureCloudSetup(id, true);
+    await store.startManualLogin();
+    await store.input({ kind: 'click', x: 0.5, y: 0.5 });
+    disconnect();
+    await Promise.resolve();
+    expect(store.error()).toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
+    api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+    await store.refresh();
+    expect(store.session()).toBeNull();
+    expect(store.error()).toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
+    expect(api.openCloud).toHaveBeenCalledOnce();
+  });
+
   it('gibt einen bestätigten Ablauf für einen neuen Start frei', async () => {
     await store.start();
     api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());

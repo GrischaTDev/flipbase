@@ -13,8 +13,8 @@
   --grid-step: 6px;
   --rise-from: 50px;
   --rise-to: -10px;
-  --fall-from: -24px;
-  --fall-to: 30px;
+  --fall-from: -10px;
+  --fall-to: 50px;
 }
 
 i,
@@ -253,9 +253,6 @@ span,
   .glints .star {
     animation-name: glint;
   }
-  :host(.once) .premium-sparkle {
-    animation-iteration-count: 1;
-  }
   .radar-sweep {
     animation: sweep 12s linear infinite;
   }
@@ -264,8 +261,5 @@ span,
   }
   .far {
     animation-delay: -3s;
-  }
-  :host(.paused) i {
-    animation-play-state: paused;
   }
 }

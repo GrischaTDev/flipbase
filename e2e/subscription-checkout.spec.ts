@@ -73,6 +73,16 @@ for (const width of [320, 1024, 1440]) {
         });
       });
       await page.goto('/settings/subscription');
+      if (width === 1440) {
+        const inactiveTariffSpark = page
+          .locator('app-sidebar')
+          .getByRole('link', { name: 'Tarife entdecken' })
+          .locator('.premium-sparkle')
+          .first();
+        await expect(inactiveTariffSpark).not.toHaveCSS('animation-name', 'none');
+        await expect(inactiveTariffSpark).toHaveCSS('animation-iteration-count', 'infinite');
+        await expect(inactiveTariffSpark).toHaveCSS('animation-play-state', 'running');
+      }
       await page
         .getByRole('region', { name: 'Mein Flipbase-Konto' })
         .getByRole('link', { name: 'Tarife entdecken' })
@@ -80,13 +90,14 @@ for (const width of [320, 1024, 1440]) {
       const grid = page.getByRole('region', { name: 'Tarife im Vergleich' });
       const cards = grid.getByRole('article');
       await expect(cards).toHaveCount(4);
-      const motionButton = page.getByRole('button', { name: 'Tarifanimationen pausieren' });
-      await expect(page.getByText('Tarifverfügbarkeit wird geprüft …')).toBeVisible();
+      await expect(page.getByRole('button', { name: /Tarifanimationen/ })).toHaveCount(0);
+      await expect(page.getByText('Wähle eine Leistung für mehr Details.')).toHaveCount(0);
+      await expect(page.getByText('Tarifverfügbarkeit wird geprüft …')).toHaveCount(1);
       await page.evaluate(() => document.fonts.ready);
-      const loadingPosition = await motionButton.boundingBox();
+      const loadingPosition = await grid.boundingBox();
       releasePlanStatus();
-      await expect(page.getByText('Wähle eine Leistung für mehr Details.')).toBeVisible();
-      expect(await motionButton.boundingBox()).toEqual(loadingPosition);
+      await expect(page.getByText('Tarifverfügbarkeit wird geprüft …')).toHaveCount(0);
+      expect(await grid.boundingBox()).toEqual(loadingPosition);
       for (const name of ['Beta', 'Standard', 'Pro', 'Ultra'])
         await expect(
           grid.getByRole('button', { name: `${name} auswählen`, exact: true }),
@@ -143,16 +154,14 @@ for (const width of [320, 1024, 1440]) {
             }),
           )
           .toBe(true);
-        await page.getByRole('button', { name: 'Tarifanimationen pausieren' }).click();
+        await expect(beta.locator('.premium-sparkle').first()).toHaveCSS(
+          'animation-iteration-count',
+          'infinite',
+        );
         await expect(beta.locator('.premium-sparkle').first()).toHaveCSS(
           'animation-play-state',
-          'paused',
+          'running',
         );
-        await expect(spark).toHaveCSS('animation-play-state', 'paused');
-        await page.reload();
-        await expect(
-          page.getByRole('button', { name: 'Tarifanimationen abspielen' }),
-        ).toBeVisible();
         const header = await beta.boundingBox();
         await studio.hover();
         await expect(page.locator('#feature-details, .bubble')).toHaveCount(0);
@@ -1124,6 +1133,13 @@ for (const { width, theme, touch } of [
       await expect(area.getByText('1 von 2')).toBeVisible();
       await expect(area).not.toContainText(/Proxy|Stripe|Zusatzplätze|Paketwechsel/);
       await expect(area.getByText('9,99 €', { exact: true })).toBeVisible();
+      const cloudSparkle = area.locator('app-offer-header .premium-sparkle').first();
+      await expect(cloudSparkle).toHaveCSS('animation-iteration-count', 'infinite');
+      await expect(cloudSparkle).toHaveCSS('animation-play-state', 'running');
+      const cloudFooter = page.locator('footer[aria-label="Hinweise zu Cloud-Konten"]');
+      await expect(cloudFooter).toContainText('Zahlung über Stripe');
+      await expect(cloudFooter).toContainText('Monatlich kündbar');
+      await expect(cloudFooter.getByRole('link', { name: 'Impressum' })).toHaveCount(0);
       const count = area.getByRole('spinbutton', { name: 'Weitere Cloud-Konten' });
       const preview = area.getByRole('button', { name: 'Preis prüfen' });
       const cancel = area.getByRole('button', { name: 'Nachbuchung abbrechen' });
@@ -1410,27 +1426,16 @@ for (const { width, theme, touch } of [
         await expect(header.locator('app-premium-effect')).toBeVisible();
       }
       const creditParticle = creditHeaders.first().locator('.premium-sparkle').first();
-      // Die Bewegung selbst prüft bereits der Tarifkopf. Hier zählt die gemeinsame Steuerung.
+      await expect(offers.getByRole('button', { name: /Creditanimationen/ })).toHaveCount(0);
+      await expect(creditParticle).toHaveCSS('animation-iteration-count', 'infinite');
       await expect(creditParticle).toHaveCSS('animation-play-state', 'running');
-      await offers.getByRole('button', { name: 'Creditanimationen pausieren' }).click();
-      for (const header of await creditHeaders.all())
-        await expect(header.locator('.premium-sparkle').first()).toHaveCSS(
-          'animation-play-state',
-          'paused',
-        );
-      await offers.getByRole('button', { name: 'Creditanimationen abspielen' }).click();
-      for (const header of await creditHeaders.all())
-        await expect(header.locator('.premium-sparkle').first()).toHaveCSS(
-          'animation-play-state',
-          'running',
-        );
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await expect(creditParticle).toHaveCSS('animation-name', 'none');
-      await expect(
-        offers.getByRole('button', { name: 'Creditanimationen pausieren' }),
-      ).toBeHidden();
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await expect(creditParticle).toHaveCSS('animation-play-state', 'running');
+      const creditFooter = page.locator('footer[aria-label="Hinweise zu KI-Credits"]');
+      await expect(creditFooter).toContainText('Zahlung über Stripe');
+      await expect(creditFooter).toContainText('Einmalige Zahlung');
       await page.evaluate(axe.source);
       const creditIssues = await offers.evaluate(async (element) =>
         (
@@ -1509,20 +1514,15 @@ for (const { width, theme, touch } of [
           }),
         )
         .toBe(true);
-      await teaser.getByRole('button', { name: 'Sniperanimationen pausieren' }).click();
-      for (const effect of await radarEffects.all())
-        await expect(effect).toHaveCSS('animation-play-state', 'paused');
-      await teaser.getByRole('button', { name: 'Sniperanimationen abspielen' }).click();
-      for (const effect of await radarEffects.all())
-        await expect(effect).toHaveCSS('animation-play-state', 'running');
+      await expect(teaser.getByRole('button', { name: /Sniperanimationen/ })).toHaveCount(0);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       for (const effect of await radarEffects.all())
         await expect(effect).toHaveCSS('animation-name', 'none');
-      await expect(
-        teaser.getByRole('button', { name: 'Sniperanimationen pausieren' }),
-      ).toBeHidden();
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await expect(radar).toHaveCSS('animation-play-state', 'running');
+      const sniperFooter = page.locator('footer[aria-label="Hinweise zum Vinted Sniper"]');
+      await expect(sniperFooter).toContainText('Zahlung über Stripe');
+      await expect(sniperFooter).toContainText('Monatlich kündbar');
       await expect(teaser).toContainText(/9,99\s*€/);
       await expect(teaser.getByRole('button', { name: 'Bald einzeln buchbar' })).toBeDisabled();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

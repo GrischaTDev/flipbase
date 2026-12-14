@@ -13,9 +13,8 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
-import { LucidePause, LucidePlay, LucideSparkles } from '@lucide/angular';
+import { LucideSparkles } from '@lucide/angular';
 import { AuthService } from '../../../core/services/auth.service';
-import { PremiumEffectMotionService } from '../../../core/services/premium-effect-motion.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
@@ -25,6 +24,7 @@ import { money } from '../models/subscription-plans';
 import { OfferHeaderComponent, type OfferHeaderTone } from './offer-header.component';
 
 import { BookingConsentComponent } from './booking-consent.component';
+import { SubscriptionOfferFooterComponent } from './subscription-offer-footer.component';
 
 @Component({
   selector: 'app-account-credit-purchases',
@@ -35,6 +35,7 @@ import { BookingConsentComponent } from './booking-consent.component';
     DatePipe,
     OfferHeaderComponent,
     BookingConsentComponent,
+    SubscriptionOfferFooterComponent,
   ],
   templateUrl: './account-credit-purchases.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,7 +49,6 @@ export class AccountCreditPurchasesComponent {
   private readonly auth = inject(AuthService);
   private readonly purchases = inject(AccountCreditPurchaseService);
   protected readonly billing = inject(AccountSubscriptionService);
-  protected readonly motion = inject(PremiumEffectMotionService);
   private readonly route = inject(ActivatedRoute);
   private readonly returnParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -69,8 +69,6 @@ export class AccountCreditPurchasesComponent {
   private attempt = '';
   private polls = 0;
   protected readonly creditsIcon = LucideSparkles;
-  protected readonly pauseIcon = LucidePause;
-  protected readonly playIcon = LucidePlay;
   protected readonly packHeaderTones: Readonly<Partial<Record<number, OfferHeaderTone>>> = {
     500: 'blue',
     1200: 'green',
