@@ -9,6 +9,8 @@
   const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   const errorCodes = [
     'schema_changed',
+    'page_timeout',
+    'extension_unreachable',
     'needs_login',
     'interrupted',
     'account_changed',

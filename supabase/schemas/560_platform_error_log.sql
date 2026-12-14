@@ -134,7 +134,7 @@ create trigger platform_error_log after update of stop_reason on public.marketpl
   for each row execute function public.platform_error_log_state_change('vinted_sync','stop_reason','interrupted','expired','stop_reason');
 create trigger platform_error_log after update of paused_reason on public.marketplace_sync_schedules
   for each row execute function public.platform_error_log_state_change('vinted_sync','paused_reason',
-    'retry_limit,needs_login,forbidden,challenge,access_revoked','network,server,interrupted,rate_limited,cleanup','paused_reason');
+    'retry_limit,needs_login,forbidden,challenge,access_revoked','network,timeout,browser_context,read_failed,inbox_read_failed,invalid_response,server,interrupted,rate_limited,cleanup','paused_reason');
 
 -- Vinted: Aktionen in der Cloud oder über die Erweiterung.
 create trigger platform_error_log after update of state on public.marketplace_local_message_outbox

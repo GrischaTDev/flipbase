@@ -73,13 +73,17 @@ select set_config('request.jwt.claim.sub','38200000-0000-4000-8000-000000000001'
 set local role authenticated;
 select is(pg_temp.read_discount(null),'{"enabled":false,"defaultOffer":null,"discountPercent":null}'::jsonb,'Account with no configuration starts disabled');
 select throws_ok($$select pg_temp.save_discount(10)$$,'42501',null,'Disabled favorite messages cannot set a listing discount');
-select lives_ok($$select pg_temp.save(true)$$,'Offer settings require explicit activation');
+select lives_ok($$select pg_temp.save(true, p_templates=>jsonb_build_array(E' \tDanke!\n{article}\r\n'))$$,'Offer settings require explicit activation');
 reset role;
 update public.marketplace_favorite_message_settings set activated_at=clock_timestamp()-interval '1 minute';
 set local role service_role;
 select lives_ok($$select pg_temp.ingest('701')$$,'Offer favorite imported');
 select is(public.marketplace_local_favorite_claim('38200000-0000-4000-8000-000000000011','38200000-0000-4000-8000-000000000021',repeat('a',64))->>'command',null,'Old client cannot claim an offer setting');
 select is(pg_temp.claim()->'command'->>'stage','message','New client receives the message stage first');
+select is((select message_text from public.marketplace_favorite_message_events where actor_id='701'),E'Danke!\nBoots','Leerraum am Rand wird vor dem Versand entfernt, innere Zeilen bleiben erhalten');
+select is((select p.error_code from public.marketplace_favorite_message_events e
+  cross join lateral public.marketplace_prepare_favorite_message(e,pg_temp.config()||jsonb_build_object('templates',jsonb_build_array(E'\n\t ')),'{}',now()) p
+  where e.actor_id='701'),'invalid_template','Eine leere Altvorlage löst keinen Versand aus');
 select throws_ok($$select pg_temp.offer_start('701')$$,'42501',null,'Offer cannot precede confirmed message');
 select throws_ok($$select pg_temp.message_sent('701')$$,'42501',null,'Message receipt requires started write');
 select lives_ok($$select pg_temp.message_start('701')$$,'Message starts normally');

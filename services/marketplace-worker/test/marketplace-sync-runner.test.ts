@@ -107,7 +107,7 @@ for (const failure of [
     const accessRevoked = failure === 'revoked_session' || failure === 'pre_persist_access';
     assert.equal(outcome?.['state'], 'failed');
     assert.equal(outcome?.['errorCode'], accessRevoked ? 'access' : 'parse');
-    assert.equal(outcome?.['pausedReason'], accessRevoked ? 'access_revoked' : 'network');
+    assert.equal(outcome?.['pausedReason'], accessRevoked ? 'access_revoked' : 'read_failed');
     assert.equal(writes, 0);
     assert.equal(closes, 1);
     assert.equal(events.at(-1)?.errorCode, accessRevoked ? 'access' : 'parse');
@@ -541,8 +541,17 @@ test('abgelaufener Zugriff beendet den Auftrag ohne Datenübernahme', async () =
   assert.equal(writes, 0);
 });
 
-for (const requestFailure of ['unauthorized', 'browser_context'] as const) {
-  test(`a failed profile read preserves its diagnosis without importing data: ${requestFailure}`, async () => {
+for (const requestFailure of [
+  'unauthorized',
+  'browser_context',
+  'rate_limited',
+  'timeout',
+] as const) {
+  test(`Erhält die Fehlerursache bei Profil- und Postfachabrufen: ${requestFailure}`, async () => {
+    const direct = requestFailure === 'rate_limited' || requestFailure === 'timeout';
+    const retryAfter =
+      requestFailure === 'rate_limited' ? new Date(Date.now() + 900_000).toISOString() : undefined;
+    let failureDetails: unknown[] = [];
     let failedCode: string | null = null;
     let writes = 0;
     let closes = 0;
@@ -556,8 +565,15 @@ for (const requestFailure of ['unauthorized', 'browser_context'] as const) {
       claim: async () => true,
       stage: async () => undefined,
       succeed: async () => assert.fail('Eine ungültige Anmeldung darf nicht bestätigt werden'),
-      fail: async (_scope: typeof scope, _id: string, _runnerId: string, code: string) => {
+      fail: async (
+        _scope: typeof scope,
+        _id: string,
+        _runnerId: string,
+        code: string,
+        ...args: unknown[]
+      ) => {
         failedCode = code;
+        failureDetails = args;
         done();
       },
     } as unknown as SupabaseMarketplaceOperationStore;
@@ -572,6 +588,10 @@ for (const requestFailure of ['unauthorized', 'browser_context'] as const) {
           operation({
             version: () => 'test',
             importAccount: async (_authorize, onStage) => {
+              if (direct) {
+                await onStage?.('conversations');
+                throw new VintedImportRequestError(requestFailure, retryAfter);
+              }
               await onStage?.('profile');
               throw new VintedImportReadError(
                 'profile',
@@ -598,7 +618,11 @@ for (const requestFailure of ['unauthorized', 'browser_context'] as const) {
     );
     await runner.start(scope);
     await completed;
-    assert.equal(failedCode, requestFailure === 'unauthorized' ? 'identity' : 'profile');
+    assert.equal(
+      failedCode,
+      direct ? 'conversations' : requestFailure === 'unauthorized' ? 'identity' : 'profile',
+    );
+    assert.deepEqual(failureDetails, [requestFailure, retryAfter]);
     assert.equal(writes, 0);
     assert.equal(closes, 1);
     assert.equal(events.at(-1)?.requestFailure, requestFailure);

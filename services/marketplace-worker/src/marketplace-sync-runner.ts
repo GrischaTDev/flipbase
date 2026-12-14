@@ -174,14 +174,16 @@ export class MarketplaceSyncRunner {
               error.cause instanceof MarketplaceBrowserSessionEndedError
                 ? 'access'
                 : this.importErrorCode(error.stage);
-            if (error.cause instanceof VintedImportRequestError) {
-              requestFailure = error.cause.reason;
-              retryAfter = error.cause.retryAfter;
-              browserReadFailures = error.cause.browserReadFailure
-                ? [error.cause.browserReadFailure]
-                : undefined;
-              if (requestFailure === 'unauthorized') failedStage = 'identity';
-            }
+          }
+          // Die Nachprüfung ungelesener Gespräche kann den Abruffehler direkt liefern.
+          const request = error instanceof VintedImportReadError ? error.cause : error;
+          if (request instanceof VintedImportRequestError) {
+            requestFailure = request.reason;
+            retryAfter = request.retryAfter;
+            browserReadFailures = request.browserReadFailure
+              ? [request.browserReadFailure]
+              : undefined;
+            if (requestFailure === 'unauthorized') failedStage = 'identity';
           }
           return null;
         }

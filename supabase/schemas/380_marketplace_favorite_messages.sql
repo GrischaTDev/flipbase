@@ -467,8 +467,10 @@ begin
     -- Bei einem Euro-Rabatt bleibt der versprochene Prozentsatz nur beim gleichen Artikelpreis gültig.
     if offer_config->>'type' = 'amount' then message_offer_base_price_cents := v_price_cents; end if;
   end if;
-  message_text := replace(message_text, '{article}', p_event.title);
-  if char_length(message_text) > 2000 then error_code := 'invalid_template'; end if;
+  -- Vor dem Speichern des Versandauftrags bereinigen. Nachricht und Folgeangebot
+  -- prüfen denselben Text. Umbrüche innerhalb der Vorlage bleiben unverändert.
+  message_text := btrim(replace(message_text, '{article}', p_event.title), E' \t\n\r' || chr(160) || chr(8239));
+  if char_length(message_text) not between 1 and 2000 then error_code := 'invalid_template'; end if;
   return next;
 end;
 $$;
