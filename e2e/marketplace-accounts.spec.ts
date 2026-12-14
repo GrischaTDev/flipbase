@@ -776,7 +776,9 @@ for (const challengeStage of ['login', 'identify', 'verify'] as const) {
     await expect(preview).toBeVisible();
     await expect(preview).toBeFocused();
     await expect(
-      page.getByText('Vinted braucht Deine Bestätigung.', { exact: false }),
+      preview.getByText('Wenn Deine Sitzung blockiert ist, beende die Anmeldung.', {
+        exact: false,
+      }),
     ).toBeVisible();
     await expect(page.locator('app-marketplace-browser-test .animate-spin')).toHaveCount(0);
     await expect(
@@ -888,6 +890,7 @@ test('überträgt manuelles Ziehen im Browserbild mit Maus und Touch genau einma
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   for (const touch of [false, true]) {
+    await page.emulateMedia({ colorScheme: touch ? 'dark' : 'light' });
     if (touch) await page.setViewportSize({ width: 390, height: 1000 });
     await preview.scrollIntoViewIfNeeded();
     const rectangle = await preview.boundingBox();
@@ -898,6 +901,24 @@ test('überträgt manuelles Ziehen im Browserbild mit Maus und Touch genau einma
     };
     const end = { x: rectangle.x + rectangle.width * 0.8, y: rectangle.y + rectangle.height * 0.3 };
     const count = inputs.length;
+    const outside = { x: start.x, y: rectangle.y - 6 };
+    if (touch) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [outside] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach();
+    } else {
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(outside.x, outside.y, { steps: 4 });
+      await page.mouse.up();
+    }
+    await expect(
+      page.getByText('Bewegung abgebrochen. Ziehe bitte innerhalb des Browserbilds.'),
+    ).toBeVisible();
+    expect(inputs).toHaveLength(count);
+    expect((await preview.boundingBox())?.y).toBe(rectangle.y);
     if (touch) {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });

@@ -22,6 +22,12 @@ import {
 /** Nachladezeitpunkte des Browserbilds nach einer bestätigten Eingabe. */
 export const frameReloadDelaysAfterInputMs = [700, 2000] as const;
 
+class CloudDialogDisconnectedError extends Error {
+  constructor() {
+    super('Die Verbindung zur Cloud-Einrichtung wurde unterbrochen. Öffne die Einrichtung erneut.');
+  }
+}
+
 export interface BrowserTestSession {
   key: string;
   userId: string;
@@ -346,14 +352,19 @@ export class MarketplaceBrowserSession {
         });
     };
     void this.api.listenCloudSetup(scope, dialogId, token, changed, presence.signal).catch(() => {
-      const failure = new Error(
-        'Die Verbindung zur Cloud-Einrichtung wurde unterbrochen. Öffne die Einrichtung erneut.',
-      );
+      if (presence.signal.aborted || this.cloudPresence !== presence) return;
+      const failure = new CloudDialogDisconnectedError();
       readyReject(failure);
       sessionReject(failure);
-      if (!presence.signal.aborted && this.isCurrent(key, revision))
+      // Nach einer Eingabe hat sich die Aktionsnummer geändert, der Dialog bleibt derselbe.
+      if (
+        !this.destroyed &&
+        this.contextKey() === key &&
+        !this.cloudVerified() &&
+        !this.cloudCompleted()
+      )
         this.errorState.set({ key, message: failure.message });
-      presence.abort();
+      presence.abort(failure);
     });
     try {
       await ready;
@@ -511,13 +522,17 @@ export class MarketplaceBrowserSession {
 
   handleConfirmedEnd(error: unknown, key: string): boolean {
     if (!(error instanceof BrowserTestSessionEndedError)) return false;
+    const reason = this.cloudPresenceKey === key ? this.cloudPresence?.signal.reason : undefined;
     const active = this.session();
     if (active) this.releaseFrame(active.frameUrl);
     this.state.set(null);
     this.onConfirmedEnd();
     this.errorState.set({
       key,
-      message: 'Die Browsersitzung wurde beendet. Du kannst die Anmeldung erneut öffnen.',
+      message:
+        reason instanceof CloudDialogDisconnectedError
+          ? reason.message
+          : 'Die Browsersitzung wurde beendet. Du kannst die Anmeldung erneut öffnen.',
     });
     return true;
   }
