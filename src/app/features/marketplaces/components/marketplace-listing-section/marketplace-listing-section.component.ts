@@ -140,6 +140,7 @@ export class MarketplaceListingSectionComponent {
       : [{ value: 'reserved', label: 'Reserviert' }]),
     ...(this.section().account.platform === 'vinted'
       ? [
+          { value: 'processing', label: 'Vorgang wird geprüft' },
           { value: 'hidden', label: 'Versteckt' },
           { value: 'unknown', label: 'Status unbekannt' },
         ]
@@ -258,7 +259,8 @@ export class MarketplaceListingSectionComponent {
       draft: 'Entwurf',
       hidden: 'Versteckt',
       ended: 'Beendet',
-      processing: 'Wird verarbeitet',
+      processing:
+        this.section().account.platform === 'vinted' ? 'Vorgang wird geprüft' : 'Wird verarbeitet',
       unknown: 'Status unbekannt',
     }[state];
   }
@@ -269,7 +271,7 @@ export class MarketplaceListingSectionComponent {
       value === 'reserved' ||
       value === 'ended' ||
       (this.section().account.platform === 'vinted' &&
-        (value === 'draft' || value === 'hidden' || value === 'unknown'))
+        (value === 'draft' || value === 'hidden' || value === 'processing' || value === 'unknown'))
         ? value
         : 'all';
     this.queryChanged.emit({ ...this.section().query, state, cursor: undefined });

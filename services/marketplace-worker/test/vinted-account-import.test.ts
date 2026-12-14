@@ -182,6 +182,113 @@ test('hidden and unknown states do not inherit a confirmed publication timestamp
   }
 });
 
+test('delayed_publication is imported as processing before hidden and reads age once published', async () => {
+  const paths: string[] = [];
+  const underReview = await readVintedAccountImport(
+    importPage((path) => {
+      paths.push(path);
+      if (path.startsWith('/api/v2/wardrobe/')) {
+        return {
+          items: [
+            {
+              id: 51,
+              user_id: 123,
+              is_draft: false,
+              is_closed: false,
+              is_reserved: false,
+              is_hidden: true,
+              is_processing: false,
+              item_alert_type: 'delayed_publication',
+              title: 'Kurzarmbluse',
+            },
+            {
+              id: 52,
+              user_id: 123,
+              is_draft: false,
+              is_closed: true,
+              is_hidden: true,
+              item_alert_type: 'delayed_publication',
+              title: 'Beendetes Inserat',
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  const reviewEntry = underReview.entries.find(
+    (entry) => entry.kind === 'publication' && entry.externalId === '51',
+  )!;
+  assert.equal(reviewEntry.body['publicationState'], 'processing');
+  assert.equal(reviewEntry.body['occurredAt'], null);
+  assert.equal(reviewEntry.body['publicationAge'], null);
+  assert.equal(
+    underReview.entries.some((entry) => entry.kind === 'publication' && entry.externalId === '52'),
+    false,
+  );
+  assert.deepEqual(
+    paths.filter((path) => path.startsWith('/items/')),
+    [],
+  );
+
+  const publishedPaths: string[] = [];
+  const published = await readVintedAccountImport(
+    importPage((path) => {
+      publishedPaths.push(path);
+      if (path.startsWith('/api/v2/wardrobe/')) {
+        return {
+          items: [
+            {
+              id: 51,
+              user_id: 123,
+              is_draft: false,
+              is_closed: false,
+              is_reserved: false,
+              is_hidden: false,
+              is_processing: false,
+              item_alert_type: null,
+              title: 'Kurzarmbluse',
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path === '/items/51') return { publicationAgeLabel: 'vor 5 Minuten' };
+      return undefined;
+    }),
+    async () => undefined,
+    undefined,
+    [],
+    undefined,
+    {
+      previousPublications: [
+        {
+          externalId: '51',
+          publicationState: 'processing',
+          occurredAt: null,
+          publicationAge: null,
+          checkedAt: null,
+        },
+      ],
+    },
+  );
+  const activeEntry = published.entries.find(
+    (entry) => entry.kind === 'publication' && entry.externalId === '51',
+  )!;
+  assert.equal(activeEntry.body['publicationState'], 'active');
+  assert.deepEqual(activeEntry.body['publicationAge'], {
+    value: 5,
+    unit: 'minute',
+    observedAt: published.observedAt,
+  });
+  assert.deepEqual(
+    publishedPaths.filter((path) => path.startsWith('/items/')),
+    ['/items/51'],
+  );
+});
+
 test('cached relative ages keep their original sort anchor across repeated wardrobe imports', async () => {
   const cached = { value: 2, unit: 'day' as const, observedAt: '2026-10-01T10:00:00Z' };
   for (let attempt = 0; attempt < 2; attempt++) {

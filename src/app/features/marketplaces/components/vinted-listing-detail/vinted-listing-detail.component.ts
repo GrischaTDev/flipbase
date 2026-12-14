@@ -136,7 +136,8 @@ export class VintedListingDetailComponent {
     return (
       connection?.status === 'connected' &&
       !connection.accountBanned &&
-      connection.executionMode !== 'local'
+      connection.executionMode !== 'local' &&
+      this.entry()?.publicationState !== 'processing'
     );
   });
   /** Nach Abbrechen oder Speichern wird die Seite verlassen; die Maske öffnet nicht erneut. */

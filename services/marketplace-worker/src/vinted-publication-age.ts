@@ -21,11 +21,11 @@ export interface VintedPublicationVersion {
 }
 
 export type VintedPublicationState =
-  'active' | 'reserved' | 'draft' | 'hidden' | 'ended' | 'unknown';
+  'active' | 'reserved' | 'draft' | 'hidden' | 'processing' | 'ended' | 'unknown';
 
 export function parseVintedPublicationState(value: unknown): VintedPublicationState {
   return typeof value === 'string' &&
-    ['active', 'reserved', 'draft', 'hidden', 'ended', 'unknown'].includes(value)
+    ['active', 'reserved', 'draft', 'hidden', 'processing', 'ended', 'unknown'].includes(value)
     ? (value as VintedPublicationState)
     : 'unknown';
 }

@@ -226,7 +226,11 @@ export class VintedListingsComponent {
     );
   }
   priceActionVisible(entry: MarketplaceEntry): boolean {
-    return this.canManageEntry(entry) && entry.publicationState !== 'draft';
+    return (
+      this.canManageEntry(entry) &&
+      entry.publicationState !== 'draft' &&
+      entry.publicationState !== 'processing'
+    );
   }
   favoriteDiscountActionVisible(entry: MarketplaceEntry): boolean {
     const settings = this.favoriteDiscountSettings();
@@ -245,11 +249,13 @@ export class VintedListingsComponent {
         ? settings.legacyEnabledConnectionIds.includes(entry.connectionId)
         : settings.enabled) &&
       !!entry.externalId &&
-      entry.publicationState !== 'draft'
+      entry.publicationState !== 'draft' &&
+      entry.publicationState !== 'processing'
     );
   }
   actionsBlocked(entry: MarketplaceEntry): boolean {
     return (
+      entry.publicationState === 'processing' ||
       this.operations.isRunning(entry) ||
       this.operations
         .acceptedRelistings()
@@ -379,23 +385,33 @@ export class VintedListingsComponent {
   });
 
   private listingRow(entry: MarketplaceEntry, plan?: VintedRelistingPlan): VintedWardrobeTableRow {
-    const running =
+    const accountBanned = this.isAccountBanned(entry.connectionId);
+    const operationRunning =
       this.operations.isRunning(entry) ||
       plan?.job.state === 'claimed' ||
       plan?.job.state === 'writing' ||
       (!!plan && isVintedListingConfirmationPending(plan.job));
+    const reviewing =
+      !accountBanned && !operationRunning && !plan && entry.publicationState === 'processing';
+    const running = operationRunning || reviewing;
     return {
       entry,
       plan,
       accountLabel: this.accountList.showAllAccounts()
         ? this.accountList.labels().get(entry.connectionId)
         : undefined,
-      accountBanned: this.isAccountBanned(entry.connectionId),
+      accountBanned,
       change: this.statistics.change(entry),
       comparisonLabel: this.statistics.comparisonLabel(entry),
       highlighted: this.metricDisplay.highlighted().has(entry.id),
       running,
-      runningLabel: plan?.label ?? (running ? this.operations.runningLabel(entry) : undefined),
+      runningLabel:
+        plan?.label ??
+        (operationRunning
+          ? this.operations.runningLabel(entry)
+          : reviewing
+            ? 'Vorgang wird geprüft'
+            : undefined),
       pendingPrice: this.operations.pendingPrice(entry),
     };
   }

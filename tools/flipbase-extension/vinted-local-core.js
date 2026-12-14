@@ -249,8 +249,10 @@
 
   function publicationState(item) {
     if (item.is_draft === true) return 'draft';
-    if (item.is_hidden === true) return 'hidden';
     if (item.is_closed === true) return 'ended';
+    if (item.item_alert_type === 'delayed_publication' || item.is_processing === true)
+      return 'processing';
+    if (item.is_hidden === true) return 'hidden';
     if (
       ['is_draft', 'is_hidden', 'is_closed', 'is_reserved', 'is_visible', 'is_processing'].some(
         (field) => item[field] != null && typeof item[field] !== 'boolean',

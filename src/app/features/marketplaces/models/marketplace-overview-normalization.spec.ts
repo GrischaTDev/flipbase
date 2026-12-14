@@ -65,7 +65,7 @@ describe('Gemeinsame Inseratdarstellung', () => {
       normalizeVintedPublication({ ...vinted, isClosed: false, isReserved: false }).state,
     ).toBe('unknown');
   });
-  it.each(['active', 'reserved', 'draft', 'hidden', 'ended', 'unknown'] as const)(
+  it.each(['active', 'reserved', 'draft', 'hidden', 'processing', 'ended', 'unknown'] as const)(
     'übernimmt den bestätigten Vinted-Veröffentlichungsstatus %s',
     (publicationState) => {
       const item = normalizeVintedPublication({

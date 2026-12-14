@@ -107,7 +107,7 @@ export class MarketplaceOverviewService {
         'active',
         'reserved',
         'ended',
-        ...(account.platform === 'vinted' ? ['draft', 'hidden', 'unknown'] : []),
+        ...(account.platform === 'vinted' ? ['draft', 'hidden', 'processing', 'unknown'] : []),
       ].includes(query.state)
     )
       throw new Error('Ungültige Inseratauswahl.');

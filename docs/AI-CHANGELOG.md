@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Changelog-Konflikt in PR #906 auflösen
+
+Den aktuellen Hauptzweig einschließlich der Anmeldekorrekturen aus PR #905 in den Prüfstatus-Zweig übernommen. Der einzige Konflikt betraf zwei neue Einträge am Anfang dieses Protokolls; beide Einträge bleiben vollständig erhalten. Die Code-, Test- und SQL-Änderungen ließen sich ohne Konflikt zusammenführen.
+
+## 2026-12-14 - Juna - Vinted-Prüfstatus im Kleiderschrank mit Spinner darstellen
+
+Eine lesende Stichprobe auf einer temporären Profilkopie für `#5 Nina Vintage` (Artikel `11218345806`) zeigte, dass Vinted geprüfte Inserate im Standard-Kleiderschrank mit `is_hidden: true`, `is_processing: false` und `item_alert_type: "delayed_publication"` sowie in der Bearbeitungsabfrage mit `item_alert.item_alert_type: "delayed_publication"` ausliefert. Der Kontoabruf von Worker und lokaler Erweiterung ordnet diesen Zustand jetzt vor `hidden` als `processing` ein und holt das Veröffentlichungsalter nach, sobald der Artikel auf `active` wechselt. Beim direkten Veröffentlichen bestätigt der Worker übereinstimmende `delayed_publication`-Inserate als `processing`.
+
+Die neue Migration `20261214221500_vinted_processing_publication_state.sql` ergänzt die zugehörigen Datenbankfunktionen und Trigger, damit `processing` erhalten bleibt und unbestätigte Speicherversuche mit Fotobeleg oder Abgleich auch während der Prüfung abgeschlossen werden. Im Kleiderschrank werden geprüfte Artikel in Kachel- und Listenansicht ausgegraut, zeigen einen Spinner mit „Vorgang wird geprüft“ ohne doppeltes „Versteckt“-Badge und sperren Bearbeitungs-, Preis-, Rabatt-, Relist- und Löschaktionen bis zur Freigabe.
+
 ## 2026-12-14 - Juna - Login-Abbrüche und Diagnose mit PR 905 zusammenführen
 
 Die vorbereiteten Abbrüche bei 2FA, Cookiefehlern und während der einmaligen
@@ -20,6 +30,10 @@ JSON-Rundweg der Diagnose durch den isolierten Browserkanal. Worker-Typprüfung 
 Worker-Bau sind erfolgreich. Die vier ergänzten Browserfälle werden in CI geprüft;
 der reguläre Download des lokal fehlenden Chromium-Builds wurde mit HTTP 403
 abgewiesen. Keine echten Vinted-Anmeldungen oder Anbieteranfragen.
+
+Nach dem zwischenzeitlichen Merge von PR 906 wurde dessen Stand übernommen. Der
+einzige Konflikt betraf die neuen Einträge am Anfang dieses Protokolls; beide Seiten
+bleiben vollständig erhalten. Am Anmeldecode war keine Konfliktauflösung erforderlich.
 
 ## 2026-12-14 - Juna - Login-Korrektur mit PR 905 abgleichen
 

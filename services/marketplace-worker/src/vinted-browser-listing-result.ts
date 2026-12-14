@@ -38,6 +38,7 @@ export async function verifyVintedListingSavedContent(
   categoryPath: readonly number[],
   authorize: () => Promise<void>,
   onStep: (step: SavedReadStep) => void = () => undefined,
+  onDelayedPublication?: () => void,
 ): Promise<boolean> {
   if (
     typeof accountId !== 'string' ||
@@ -102,15 +103,21 @@ export async function verifyVintedListingSavedContent(
         return false;
       onStep('photos_match');
       const uploadUrls = uploaded.map((photo) => photo.previewUrl);
-      return (
+      const matched =
         uploaded.length === snapshot.images.length &&
         uploaded.every((photo, index) => photo.sourceImageId === snapshot.images[index]?.id) &&
         mapVintedListingPhotoIds(
           uploadUrls,
           item.photos,
           snapshot.relistStage === 'publish' ? uploadUrls : undefined,
-        ) !== null
-      );
+        ) !== null;
+      if (
+        matched &&
+        saved.delayedPublication &&
+        (saved.ownerId === null || saved.ownerId === accountId)
+      )
+        onDelayedPublication?.();
+      return matched;
     }
   }
   onStep(hasTextExtras ? 'measurements' : 'navigation');

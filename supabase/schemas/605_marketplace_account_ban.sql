@@ -484,7 +484,7 @@ begin
     if v_entry->>'kind'='publication' then
       if (v_entry->'body' ? 'publicationState' and (
           jsonb_typeof(v_entry->'body'->'publicationState') is distinct from 'string'
-          or v_entry->'body'->>'publicationState' not in ('active','reserved','draft','hidden','ended','unknown')))
+          or v_entry->'body'->>'publicationState' not in ('active','reserved','draft','hidden','processing','ended','unknown')))
         or (coalesce(v_entry->'body'->'createdAt','null'::jsonb)<>'null'::jsonb and (
           jsonb_typeof(v_entry->'body'->'createdAt') is distinct from 'string'
           or not public.marketplace_publication_time_valid(v_entry->'body'->>'createdAt',v_observed)))
