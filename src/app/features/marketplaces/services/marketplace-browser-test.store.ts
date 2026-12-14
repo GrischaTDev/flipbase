@@ -8,6 +8,7 @@ import {
   VintedVerificationRequiredError,
   VintedInteractionRequiredError,
   MarketplaceBrowserTestApiService,
+  type BrowserTestInput,
   type VintedLoginCredentials,
   type VintedRegistrationDetails,
   type VintedRegistrationStep,
@@ -26,6 +27,7 @@ export class MarketplaceBrowserTestStore {
     this.loginPagePendingKey.set(null);
     this.verificationKey.set(null);
     this.interactionRequiredKey.set(null);
+    this.interactionPollPausedKey.set(null);
   });
 
   readonly cloudCancelled = this.browser.cloudCancelled;
@@ -51,7 +53,11 @@ export class MarketplaceBrowserTestStore {
   readonly startManualLogin = this.browser.startManualLogin.bind(this.browser);
   readonly startAccountPage = this.browser.startAccountPage.bind(this.browser);
   readonly refresh = this.browser.refresh.bind(this.browser);
-  readonly input = this.browser.input.bind(this.browser);
+
+  async input(input: BrowserTestInput): Promise<void> {
+    this.interactionPollPausedKey.set(null);
+    await this.browser.input(input);
+  }
 
   private readonly syncContext = signal<string | null>(null);
   readonly synchronizationOpen = computed(
@@ -62,6 +68,8 @@ export class MarketplaceBrowserTestStore {
   private readonly loginPagePendingKey = signal<string | null>(null);
   private readonly verificationKey = signal<string | null>(null);
   private readonly interactionRequiredKey = signal<string | null>(null);
+  /** Pausiert Hintergrundabfragen nach unveränderter Sperr-/Prüfseite bis zur nächsten Nutzereingabe. */
+  private readonly interactionPollPausedKey = signal<string | null>(null);
   private readonly registrationKey = signal<string | null>(null);
   private loginDeadline = 0;
   private readonly registrationStepState = signal<{ key: string; message: string } | null>(null);
@@ -150,6 +158,7 @@ export class MarketplaceBrowserTestStore {
     this.loginPagePendingKey.set(null);
     this.verificationKey.set(null);
     this.interactionRequiredKey.set(null);
+    this.interactionPollPausedKey.set(null);
     this.registrationKey.set(null);
     this.browser.progressState.set({
       key,
@@ -300,6 +309,8 @@ export class MarketplaceBrowserTestStore {
 
   async checkLogin(): Promise<void> {
     if (!this.manualLogin() && this.interactionRequired() && !this.busy() && !this.error()) {
+      if (!this.registration() && this.interactionPollPausedKey() === this.browser.contextKey())
+        return;
       await this.confirmAccount(true);
       return;
     }
@@ -473,7 +484,10 @@ export class MarketplaceBrowserTestStore {
         this.browser.isCurrent(active.key, revision) &&
         error instanceof VintedInteractionRequiredError
       ) {
-        if (allowPending && this.interactionRequired()) return;
+        if (allowPending && this.interactionRequired()) {
+          if (!this.registration()) this.interactionPollPausedKey.set(active.key);
+          return;
+        }
         await this.pauseForInteraction(active, revision);
         return;
       }
@@ -517,6 +531,7 @@ export class MarketplaceBrowserTestStore {
         }
         if (this.verificationKey() !== active.key) this.loginDeadline = Date.now() + 120_000;
         this.interactionRequiredKey.set(null);
+        this.interactionPollPausedKey.set(null);
         this.loginKey.set(active.key);
         this.verificationKey.set(active.key);
         this.browser.progressState.set(null);
@@ -559,6 +574,7 @@ export class MarketplaceBrowserTestStore {
     this.loginPagePendingKey.set(null);
     this.verificationKey.set(null);
     this.interactionRequiredKey.set(null);
+    this.interactionPollPausedKey.set(null);
     this.browser.progressState.set(null);
     const revision = this.browser.beginAction(active.key);
     try {
@@ -617,6 +633,7 @@ export class MarketplaceBrowserTestStore {
     this.loginPagePendingKey.set(null);
     this.verificationKey.set(null);
     this.interactionRequiredKey.set(null);
+    this.interactionPollPausedKey.set(null);
     this.browser.progressState.set(null);
     try {
       await this.accounts.reloadConnections(active.scope.connectionId);
@@ -674,6 +691,7 @@ export class MarketplaceBrowserTestStore {
     this.verificationKey.set(null);
     this.browser.progressState.set(null);
     this.interactionRequiredKey.set(active.key);
+    this.interactionPollPausedKey.set(null);
     try {
       await this.browser.loadFrame(
         active.key,

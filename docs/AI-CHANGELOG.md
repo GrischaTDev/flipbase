@@ -1,10 +1,18 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Changelog-Konflikt in PR #906 auflösen
+
+Den aktuellen Hauptzweig einschließlich der Anmeldekorrekturen aus PR #905 in den Prüfstatus-Zweig übernommen. Der einzige Konflikt betraf zwei neue Einträge am Anfang dieses Protokolls; beide Einträge bleiben vollständig erhalten. Die Code-, Test- und SQL-Änderungen ließen sich ohne Konflikt zusammenführen.
+
 ## 2026-12-14 - Juna - Vinted-Prüfstatus im Kleiderschrank mit Spinner darstellen
 
 Eine lesende Stichprobe auf einer temporären Profilkopie für `#5 Nina Vintage` (Artikel `11218345806`) zeigte, dass Vinted geprüfte Inserate im Standard-Kleiderschrank mit `is_hidden: true`, `is_processing: false` und `item_alert_type: "delayed_publication"` sowie in der Bearbeitungsabfrage mit `item_alert.item_alert_type: "delayed_publication"` ausliefert. Der Kontoabruf von Worker und lokaler Erweiterung ordnet diesen Zustand jetzt vor `hidden` als `processing` ein und holt das Veröffentlichungsalter nach, sobald der Artikel auf `active` wechselt. Beim direkten Veröffentlichen bestätigt der Worker übereinstimmende `delayed_publication`-Inserate als `processing`.
 
 Die neue Migration `20261214221500_vinted_processing_publication_state.sql` ergänzt die zugehörigen Datenbankfunktionen und Trigger, damit `processing` erhalten bleibt und unbestätigte Speicherversuche mit Fotobeleg oder Abgleich auch während der Prüfung abgeschlossen werden. Im Kleiderschrank werden geprüfte Artikel in Kachel- und Listenansicht ausgegraut, zeigen einen Spinner mit „Vorgang wird geprüft“ ohne doppeltes „Versteckt“-Badge und sperren Bearbeitungs-, Preis-, Rabatt-, Relist- und Löschaktionen bis zur Freigabe.
+
+## 2026-12-14 - Juna - Phasen-Diagnose, Polling-Pause und Offline-Tests für Vinted-Anmeldungen
+
+Der Worker protokolliert für reguläre Vinted-Anmeldungen nun datensparsame Phasenmeldungen mit kurzlebiger Vorgangskennung, relativer Zeit, Phase, Anzahl der Übermittlungsversuche, Ergebnis (`unknown` bei unklarem Ausgang) und Abbruchart, ohne URLs, IPs, Seiteninhalte, Cookies oder Zugangsdaten. Die Sichtbarkeitsprüfung erkennt neben Prüffenstern auch direkte Sperrhinweise („Deine Sitzung wurde blockiert“) vor dem Formular. Im Anmeldedialog pausiert die Hintergrundprüfung nach einer unveränderten Sperr- oder Prüfseite ohne Nutzereingabe und läuft nach einer Eingabe in der Vorschau wieder an. Neue Offline-Tests prüfen manuellen und automatischen Einstieg, Sperren vor und nach dem Absenden, lösbare Prüfungen sowie Verbindungs- und Benutzerabbrüche.
 
 ## 2026-12-14 - Juna - Bilder und Vinted-Ansichten zwischenspeichern
 
