@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Page } from 'playwright';
-import { submitVintedLogin } from '../src/vinted-browser-login.ts';
+import { submitVintedLogin, type VintedLoginDiagnosticEvent } from '../src/vinted-browser-login.ts';
 
 const submitSelector = 'form:has(input[name="username"]) button[type="submit"]';
 
@@ -109,4 +109,75 @@ test('rechecks permission after navigation before sending credentials', async ()
   );
   assert.equal(result, 'form_unavailable');
   assert.equal(actions.length, 1);
+});
+
+test('emits privacy-preserving phase diagnostics distinguishing pre-submit block, submitted, and unknown outcomes', async () => {
+  const events: VintedLoginDiagnosticEvent[] = [];
+  const secretCredentials = { username: 'secret-user-name', password: 'secret-password-value' };
+
+  const preSubmit = pageFixture();
+  preSubmit.page.evaluate = (async () => true) as unknown as Page['evaluate'];
+  assert.equal(
+    await submitVintedLogin(preSubmit.page, secretCredentials, undefined, (event) =>
+      events.push(event),
+    ),
+    'interaction_required',
+  );
+
+  const submitted = pageFixture();
+  assert.equal(
+    await submitVintedLogin(submitted.page, secretCredentials, undefined, (event) =>
+      events.push(event),
+    ),
+    'submitted',
+  );
+
+  const unconfirmed = pageFixture();
+  const locate = unconfirmed.page.locator.bind(unconfirmed.page);
+  unconfirmed.page.locator = ((selector: string) =>
+    selector === submitSelector
+      ? {
+          count: async () => 1,
+          isVisible: async () => true,
+          waitFor: async () => undefined,
+          click: async () => {
+            throw new Error('ambiguous-network-reset');
+          },
+        }
+      : locate(selector)) as unknown as Page['locator'];
+  assert.equal(
+    await submitVintedLogin(unconfirmed.page, secretCredentials, undefined, (event) =>
+      events.push(event),
+    ),
+    'submission_unconfirmed',
+  );
+
+  assert.equal(events.length, 3);
+  assert.equal(events[0]?.phase, 'goto_login');
+  assert.equal(events[0]?.submissionAttempts, 0);
+  assert.equal(events[0]?.submissionStarted, false);
+  assert.equal(events[0]?.responseConfirmed, true);
+  assert.equal(events[0]?.outcome, 'interaction_required');
+  assert.equal(events[0]?.abortKind, 'interaction_required');
+
+  assert.equal(events[1]?.phase, 'post_submit');
+  assert.equal(events[1]?.submissionAttempts, 1);
+  assert.equal(events[1]?.submissionStarted, true);
+  assert.equal(events[1]?.responseConfirmed, false);
+  assert.equal(events[1]?.outcome, 'submitted');
+  assert.equal(events[1]?.abortKind, 'none');
+
+  assert.equal(events[2]?.phase, 'submit_started');
+  assert.equal(events[2]?.submissionAttempts, 1);
+  assert.equal(events[2]?.submissionStarted, true);
+  assert.equal(events[2]?.responseConfirmed, false);
+  assert.equal(events[2]?.outcome, 'unknown');
+  assert.equal(events[2]?.abortKind, 'error');
+
+  assert.equal(new Set(events.map((event) => event.attemptId)).size, 3);
+  const serialized = JSON.stringify(events);
+  assert.equal(serialized.includes('secret-user-name'), false);
+  assert.equal(serialized.includes('secret-password-value'), false);
+  assert.equal(serialized.includes('vinted.de'), false);
+  assert.equal(serialized.includes('http'), false);
 });

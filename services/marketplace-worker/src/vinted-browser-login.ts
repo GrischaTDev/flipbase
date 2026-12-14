@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Page } from 'playwright';
 import { hasVisibleVintedChallenge } from './vinted-browser-challenge.ts';
 import { VintedInteractionRequiredError } from './vinted-browser-reader.ts';
@@ -14,6 +15,74 @@ export type VintedLoginResult =
   | 'submission_unconfirmed'
   | 'verification_required';
 
+export type VintedLoginDiagnosticPhase =
+  | 'precheck'
+  | 'authorize_init'
+  | 'goto_login'
+  | 'authorize_page'
+  | 'dismiss_cookies'
+  | 'wait_controls'
+  | 'fill_username'
+  | 'fill_password'
+  | 'submit_started'
+  | 'post_submit'
+  | 'session_refresh_retry'
+  | 'form_login'
+  | 'post_submit_identify'
+  | 'session_close';
+
+export type VintedLoginDiagnosticOutcome =
+  | 'already_authenticated'
+  | 'submitted'
+  | 'verification_required'
+  | 'interaction_required'
+  | 'form_unavailable'
+  | 'login_pending'
+  | 'login_rejected'
+  | 'authenticated'
+  | 'unknown';
+
+export type VintedLoginAbortKind =
+  'none' | 'interaction_required' | 'user_close' | 'session_ended' | 'unexpected_page' | 'error';
+
+/**
+ * Datensparsame Phasenmeldung für reguläre Anmeldevorgänge: enthält nur kurzlebige
+ * Vorgangskennung, relative Zeit, feste Phase, Zähler und Ergebnis ohne URLs, IPs,
+ * Seiteninhalte, Cookies oder Eingabewerte.
+ */
+export interface VintedLoginDiagnosticEvent {
+  event: 'marketplace_login_diagnostic';
+  attemptId: string;
+  elapsedMs: number;
+  phase: VintedLoginDiagnosticPhase;
+  submissionAttempts: number;
+  submissionStarted: boolean;
+  responseConfirmed: boolean;
+  challengeDetected: boolean;
+  outcome: VintedLoginDiagnosticOutcome;
+  abortKind: VintedLoginAbortKind;
+}
+
+export type VintedLoginDiagnosticSink = (event: VintedLoginDiagnosticEvent) => void;
+
+export function writeVintedLoginDiagnostic(
+  event: VintedLoginDiagnosticEvent,
+  sink?: VintedLoginDiagnosticSink,
+): void {
+  try {
+    if (sink) sink(event);
+    else process.stderr.write(`${JSON.stringify(event)}\n`);
+  } catch {
+    // Eine defekte Logausgabe verändert keinen Anmeldestatus.
+  }
+}
+
+interface LoginDiagnosticContext {
+  attemptId: string;
+  startedAt: number;
+  sink?: VintedLoginDiagnosticSink;
+}
+
 /**
  * Eine ausdrückliche Anmeldung, ohne Speicherung der Zugangsdaten. Hängt Vinted mit einer
  * abgelehnten früheren Anmeldung auf seiner Erneuerungsseite fest, werden genau einmal nur
@@ -24,8 +93,14 @@ export async function submitVintedLogin(
   page: Page,
   credentials: VintedLoginCredentials,
   authorize: () => Promise<void> = async () => undefined,
+  onDiagnostic?: VintedLoginDiagnosticSink,
 ): Promise<VintedLoginResult> {
-  const first = await submitVintedLoginOnce(page, credentials, authorize);
+  const diagnostic: LoginDiagnosticContext = {
+    attemptId: randomUUID(),
+    startedAt: performance.now(),
+    sink: onDiagnostic,
+  };
+  const first = await submitVintedLoginOnce(page, credentials, authorize, diagnostic);
   if (first !== 'form_unavailable') return first;
   try {
     // Vinted leitet teils erst nach dem Laden weiter; kurz auf die Erneuerungsseite warten.
@@ -40,13 +115,29 @@ export async function submitVintedLogin(
   } catch {
     return first;
   }
-  return submitVintedLoginOnce(page, credentials, authorize);
+  writeVintedLoginDiagnostic(
+    {
+      event: 'marketplace_login_diagnostic',
+      attemptId: diagnostic.attemptId,
+      elapsedMs: Math.max(0, Math.round(performance.now() - diagnostic.startedAt)),
+      phase: 'session_refresh_retry',
+      submissionAttempts: 0,
+      submissionStarted: false,
+      responseConfirmed: false,
+      challengeDetected: false,
+      outcome: 'form_unavailable',
+      abortKind: 'none',
+    },
+    diagnostic.sink,
+  );
+  return submitVintedLoginOnce(page, credentials, authorize, diagnostic);
 }
 
 async function submitVintedLoginOnce(
   page: Page,
   credentials: VintedLoginCredentials,
   authorize: () => Promise<void> = async () => undefined,
+  diagnostic: LoginDiagnosticContext = { attemptId: randomUUID(), startedAt: performance.now() },
 ): Promise<VintedLoginResult> {
   const isLoginPage = () => {
     const url = new URL(page.url());
@@ -63,7 +154,33 @@ async function submitVintedLoginOnce(
   const cookieButton = page.locator('#onetrust-reject-all-handler');
   let handlerAdded = false;
   let submissionStarted = false;
-  let currentStep = 'init';
+  let submissionAttempts = 0;
+  let currentStep: VintedLoginDiagnosticPhase = 'authorize_init';
+  const emitDiagnostic = (
+    outcome: VintedLoginDiagnosticOutcome,
+    options: {
+      phase?: VintedLoginDiagnosticPhase;
+      responseConfirmed: boolean;
+      challengeDetected: boolean;
+      abortKind: VintedLoginAbortKind;
+    },
+  ) => {
+    writeVintedLoginDiagnostic(
+      {
+        event: 'marketplace_login_diagnostic',
+        attemptId: diagnostic.attemptId,
+        elapsedMs: Math.max(0, Math.round(performance.now() - diagnostic.startedAt)),
+        phase: options.phase ?? currentStep,
+        submissionAttempts,
+        submissionStarted,
+        responseConfirmed: options.responseConfirmed,
+        challengeDetected: options.challengeDetected,
+        outcome,
+        abortKind: options.abortKind,
+      },
+      diagnostic.sink,
+    );
+  };
   const authorizeLoginPage = async () => {
     await authorize();
     if (await hasVisibleVintedChallenge(page)) throw new VintedInteractionRequiredError();
@@ -85,8 +202,22 @@ async function submitVintedLoginOnce(
       timeout: 20_000,
     });
     await authorize();
-    if (await hasVisibleVintedChallenge(page)) return 'interaction_required';
-    if (is2FaPage()) return 'verification_required';
+    if (await hasVisibleVintedChallenge(page)) {
+      emitDiagnostic('interaction_required', {
+        responseConfirmed: true,
+        challengeDetected: true,
+        abortKind: 'interaction_required',
+      });
+      return 'interaction_required';
+    }
+    if (is2FaPage()) {
+      emitDiagnostic('verification_required', {
+        responseConfirmed: true,
+        challengeDetected: false,
+        abortKind: 'none',
+      });
+      return 'verification_required';
+    }
     currentStep = 'authorize_page';
     await authorizeLoginPage();
     currentStep = 'dismiss_cookies';
@@ -117,32 +248,56 @@ async function submitVintedLoginOnce(
     currentStep = 'fill_password';
     await authorizeLoginPage();
     await password.fill(credentials.password, { timeout: 5_000 });
-    currentStep = 'submit_click';
+    currentStep = 'submit_started';
     await authorizeLoginPage();
     submissionStarted = true;
+    submissionAttempts = 1;
     await submit.click({ timeout: 5_000 });
-    if (await hasVisibleVintedChallenge(page)) return 'interaction_required';
+    currentStep = 'post_submit';
+    if (await hasVisibleVintedChallenge(page)) {
+      emitDiagnostic('interaction_required', {
+        responseConfirmed: true,
+        challengeDetected: true,
+        abortKind: 'interaction_required',
+      });
+      return 'interaction_required';
+    }
+    emitDiagnostic('submitted', {
+      responseConfirmed: false,
+      challengeDetected: false,
+      abortKind: 'none',
+    });
     return 'submitted';
   } catch (error) {
     let challengeDetected = error instanceof VintedInteractionRequiredError;
     try {
       challengeDetected ||= await hasVisibleVintedChallenge(page);
-      if (!challengeDetected && is2FaPage()) return 'verification_required';
+      if (!challengeDetected && is2FaPage()) {
+        emitDiagnostic('verification_required', {
+          responseConfirmed: true,
+          challengeDetected: false,
+          abortKind: 'none',
+        });
+        return 'verification_required';
+      }
     } catch {
       // Fehler bei der Diagnoseabfrage nicht weiterwerfen
     }
-    try {
-      process.stderr.write(
-        `${JSON.stringify({
-          event: 'marketplace_login_diagnostic',
-          step: currentStep,
-          challengeDetected,
-          submissionStarted,
-        })}\n`,
-      );
-    } catch {
-      // Eine defekte Logausgabe verändert keinen Anmeldestatus.
-    }
+    const unexpectedPage = error instanceof Error && error.message === 'Unerwartete Anmeldeseite';
+    const outcome: VintedLoginDiagnosticOutcome = challengeDetected
+      ? 'interaction_required'
+      : submissionStarted
+        ? 'unknown'
+        : 'form_unavailable';
+    emitDiagnostic(outcome, {
+      responseConfirmed: challengeDetected,
+      challengeDetected,
+      abortKind: challengeDetected
+        ? 'interaction_required'
+        : unexpectedPage
+          ? 'unexpected_page'
+          : 'error',
+    });
     if (challengeDetected) return 'interaction_required';
     return submissionStarted ? 'submission_unconfirmed' : 'form_unavailable';
   } finally {
