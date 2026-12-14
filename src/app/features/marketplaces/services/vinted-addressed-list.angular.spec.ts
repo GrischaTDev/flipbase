@@ -352,30 +352,27 @@ describe('Wiederaufnahme der gemeinsamen Vinted-Gesprächsliste', () => {
     expect(list.error()).toBeNull();
   });
 
-  it('nutzt eine frische gespeicherte Erstseite sofort ohne erneute Datenbankabfrage und lädt nach refresh oder neuem Abgleich frisch', async () => {
+  it('zeigt eine gespeicherte Erstseite beim Wiedereinstieg sofort und gleicht sie im Hintergrund ab', async () => {
     await settle();
     expect(read).toHaveBeenCalledTimes(1);
     const cache = TestBed.inject(MarketplaceAccountStore).vintedListFirstPages;
 
     TestBed.resetTestingModule();
+    let finishRead!: (page: VintedAccountListPage) => void;
+    read.mockImplementationOnce(
+      () => new Promise<VintedAccountListPage>((resolve) => (finishRead = resolve)),
+    );
     list = createListWithCache(cache);
     await settle();
 
     expect(list.page()?.items.map((entry) => entry.title)).toEqual(['Gespräch A']);
-    expect(list.loading()).toBe(false);
-    expect(read).toHaveBeenCalledTimes(1);
-
-    read.mockResolvedValueOnce(conversationPage('Manuell aktualisiert'));
-    await list.refresh();
+    expect(list.loading()).toBe(true);
     expect(read).toHaveBeenCalledTimes(2);
-    expect(list.page()?.items.map((entry) => entry.title)).toEqual(['Manuell aktualisiert']);
 
-    read.mockResolvedValueOnce(conversationPage('Nach Synchronisierung'));
-    connections.update((accounts) =>
-      accounts.map((account) => ({ ...account, lastSyncedAt: '2026-12-14T12:00:00Z' })),
-    );
+    finishRead(conversationPage('Hintergrundabgleich'));
     await settle();
-    expect(read).toHaveBeenCalledTimes(3);
-    expect(list.page()?.items.map((entry) => entry.title)).toEqual(['Nach Synchronisierung']);
+    expect(list.page()?.items.map((entry) => entry.title)).toEqual(['Hintergrundabgleich']);
+    expect(list.loading()).toBe(false);
+    expect(list.error()).toBeNull();
   });
 });
