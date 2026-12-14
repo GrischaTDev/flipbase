@@ -1,6 +1,6 @@
 # Phase 2b: Team je Konto
 
-Stand: 13. Dezember 2026. Ein Nutzer hat genau ein Konto. Weitere Personen
+Stand: 14. Dezember 2026. Ein Nutzer hat genau ein Konto. Weitere Personen
 arbeiten im selben Konto mit, wenn der Tarif das erlaubt.
 
 ## Entscheidungen
@@ -24,9 +24,21 @@ arbeiten im selben Konto mit, wenn der Tarif das erlaubt.
    belegen einen Platz. Scheitert der Versand, wird die Einladung verworfen.
 2. Die E-Mail enthält einen Link auf `/auth/set-password#team_token=…`, sieben
    Tage gültig. Gespeichert wird nur der Hash.
-3. Beim Annehmen legt die Funktion das Auth-Konto ohne eigenes Konto an (Trigger
-   `handle_new_user` erkennt `team_invitation`), prüft die Grenze erneut und
-   verbindet die Person mit dem Konto (`accept_team_invitation`).
+3. Beim Annehmen prüft die Datenbank die Einladung und das Platzlimit erneut.
+   Der Trigger `finish_team_registration` verbindet die Person im selben Vorgang
+   mit dem Team. Bei einer Ablehnung bleibt auch das bisherige Passwort erhalten.
+
+## Wechsel in einen kleineren Tarif
+
+Reicht der Platz, entfällt die Auswahl. Andernfalls bestimmt der Inhaber,
+welche Mitgliedschaften und offenen Einladungen enden. Bei einem Platz bleibt
+nur der Inhaber. Vorschau und Bestätigung prüfen die Auswahl unabhängig voneinander.
+
+Die Vormerkung begrenzt neue Einladungen und sperrt die ausgewählten Links.
+Beim Aufheben gelten wieder die bisherigen Regeln. Erst die bestätigte Zahlung
+für den vereinbarten Zeitraum beendet die gewählten Zugänge. Ein externer
+Wechsel ohne Auswahl entfernt niemanden. Solange das Team die Grenze
+überschreitet, kann kein weiterer kostenpflichtiger Platz belegt werden.
 
 ## Schutz in der Datenbank
 

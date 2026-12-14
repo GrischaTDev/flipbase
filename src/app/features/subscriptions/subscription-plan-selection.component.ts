@@ -1,6 +1,6 @@
 import { AccountSubscriptionService } from './account-subscription.service';
 import { NgOptimizedImage } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import {
   LucideDynamicIcon,
   LucideLock,
@@ -37,6 +37,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SubscriptionPlanSelectionComponent {
+  readonly accountOnly = input(false);
   readonly billing = inject(AccountSubscriptionService);
   readonly plans = plans;
   readonly auth = inject(AuthService);

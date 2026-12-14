@@ -22,7 +22,12 @@ import {
   type AccountPlanKey,
   type AccountPrices,
 } from './account-subscription-plans.ts';
-import { paidAccountChange, releaseAppliedAccountSchedule } from './account-subscription-change.ts';
+import {
+  AccountChangeError,
+  changeDatabaseReason,
+  paidAccountChange,
+  releaseAppliedAccountSchedule,
+} from './account-subscription-change.ts';
 
 export type { AccountPrices } from './account-subscription-plans.ts';
 
@@ -74,6 +79,72 @@ export function accountSalesEnabled(prices: AccountPrices) {
     Deno.env.get('STRIPE_CLOUD_PORTAL_CONFIGURATION'),
   );
 }
+
+interface AccountPurchaseState {
+  eligible: boolean;
+  betaEligible: boolean;
+  status: string | null;
+  paid: boolean;
+  cancelsAt: string | null;
+  pendingChangeId: string | null;
+  scheduledPlanKey: string | null;
+  capacityBlocked: boolean;
+  seats: number;
+  capacity: number;
+}
+
+// Auch nach Ende der Testzeit können berechtigte Inhaber regulär buchen.
+// Die Kaufberechtigung sagt nichts über den Zugang zu Geschäftsdaten aus.
+export function accountPurchaseOptions(state: AccountPurchaseState, prices: AccountPrices) {
+  const enabled = state.eligible === true && accountSalesEnabled(prices);
+  const availablePlans = enabled
+    ? configuredAccountPlans(prices).filter((key) => key !== 'beta' || state.betaEligible === true)
+    : [];
+  return {
+    availablePlans,
+    canBook:
+      availablePlans.length > 0 &&
+      [null, 'checkout_pending', 'available', 'canceled', 'incomplete_expired'].includes(
+        state.status,
+      ),
+    canBuyAdditionalSeats: Boolean(
+      enabled &&
+      prices.proxy &&
+      state.paid &&
+      state.status === 'active' &&
+      !state.cancelsAt &&
+      !state.pendingChangeId &&
+      !state.scheduledPlanKey &&
+      !state.capacityBlocked &&
+      state.seats < state.capacity,
+    ),
+  };
+}
+
+interface AccountTeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'admin' | 'member' | 'accountant';
+  invitation: boolean;
+}
+
+export async function accountSubscriptionTeam(db: SupabaseClient, actor: string) {
+  const { data, error } = await db.rpc('account_subscription_team', { p_actor: actor });
+  if (error || !Array.isArray(data?.members))
+    throw new Error('Das Team konnte nicht geladen werden.');
+  const members: AccountTeamMember[] = data.members;
+  return {
+    members: members.map(({ id, name, email, role, invitation }) => ({
+      id,
+      name,
+      email,
+      role,
+      invitation,
+    })),
+  };
+}
+
 export const validSeats = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 99999;
 
@@ -90,14 +161,6 @@ async function update(
     .select('*')
     .single();
   if (error || !data) throw new Error('Buchungsstand erneut abrufen');
-  return data as AccountBooking;
-}
-async function claim(db: SupabaseClient, actor: string, seats: number) {
-  const { data, error } = await db.rpc('account_beta_checkout_claim', {
-    p_actor: actor,
-    p_seats: seats,
-  });
-  if (error || !data) throw new Error('Buchung nicht verfügbar');
   return data as AccountBooking;
 }
 export async function readAccountBooking(db: SupabaseClient, actor: string) {
@@ -210,12 +273,15 @@ export async function accountCheckout(
     bundledBeta && addonSeats > 0,
   );
   const claimSelected = async () => {
-    if (legacy) return claim(db, actor, seats);
-    const { data, error } = await db.rpc('account_subscription_checkout_claim', {
-      p_actor: actor,
-      p_plan_key: planKey,
-      p_addon_seats: addonSeats,
-    });
+    const { data, error } = legacy
+      ? await db.rpc('account_beta_checkout_claim', { p_actor: actor, p_seats: seats })
+      : await db.rpc('account_subscription_checkout_claim', {
+          p_actor: actor,
+          p_plan_key: planKey,
+          p_addon_seats: addonSeats,
+        });
+    const reason = changeDatabaseReason(error);
+    if (reason) throw new AccountChangeError(reason);
     if (error || !data) throw new Error('Buchung nicht verfügbar');
     return data as AccountBooking;
   };

@@ -353,10 +353,14 @@ begin
   end if;
   total := (plan->>'includedSeats')::integer + p_addon_seats;
   select * into booking from public.cloud_beta_subscriptions where account_id = p_actor for update;
-  if booking.subscription_status = 'checkout_pending' then return booking; end if;
+  if booking.subscription_status = 'checkout_pending' then
+    perform public.validate_subscription_team(p_actor,booking.plan_key,'[]',false);
+    return booking;
+  end if;
   if booking.id is not null and booking.subscription_status not in ('available','canceled','incomplete_expired') then
     raise exception 'Abo vorhanden' using errcode = '55000';
   end if;
+  perform public.validate_subscription_team(p_actor,p_plan_key,'[]',false);
   if booking.id is not null and public.account_beta_used(booking.id) > 0 then
     raise exception 'Freigabe vorheriger Plätze ausstehend' using errcode = '55000';
   end if;
@@ -523,12 +527,20 @@ returns table(used_slots integer,free_slots integer) language plpgsql stable sec
 $$;
 
 create function public.account_subscription_validate_quote(p_booking public.cloud_beta_subscriptions,p_details jsonb)
-returns void language plpgsql stable security invoker set search_path = '' as $$
+returns void language plpgsql volatile security invoker set search_path = '' as $$
 declare additional integer; existing integer;
 begin
   if p_details->>'kind' is distinct from 'addon' then
     perform public.account_subscription_validate_change(p_booking,p_details->>'targetPlanKey');
+    perform public.validate_subscription_team(p_booking.account_id,p_details->>'targetPlanKey',
+      coalesce(p_details->'teamRemovalIds','[]'),
+      (public.account_subscription_plan(p_details->>'targetPlanKey')->>'rank')::integer
+        < (public.account_subscription_plan(p_booking.plan_key)->>'rank')::integer);
     return;
+  end if;
+  if p_details ? 'teamRemovalIds' then raise exception 'team_selection_invalid' using errcode='P0001'; end if;
+  if not public.account_subscription_checkout_eligible(p_booking.account_id,'standard') then
+    raise exception 'Kein buchbarer Zugang' using errcode='42501';
   end if;
   if not public.account_beta_has_access(p_booking) or p_booking.subscription_status <> 'active'
     or p_booking.cancels_at is not null or p_booking.scheduled_plan_key is not null

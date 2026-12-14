@@ -89,6 +89,19 @@ describe('Workspace-Zugangsgrenze', () => {
     expect(test.select).not.toHaveBeenCalled();
   });
 
+  it.each([
+    '/dashboard',
+    '/purchases',
+    '/plans/credits',
+    '/plans/cloud-accounts',
+    '/settings/account',
+    '/settings/subscription?checkout=success',
+  ])('öffnet bei Ablauf keine Geschäftsseite über %s', async (url) => {
+    const test = setup([{ workspace_id: 'expired', access_status: 'expired' }]);
+    expect(await test.run(url)).toEqual(['/beta-ended']);
+    expect(test.select).not.toHaveBeenCalled();
+  });
+
   it('zeigt ohne aktiven Workspace die Dankesseite', async () => {
     expect(await setup([{ workspace_id: 'expired', access_status: 'ended' }]).run()).toEqual([
       '/beta-ended',

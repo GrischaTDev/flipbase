@@ -1,3 +1,4 @@
+import type { SubscriptionTeamMember } from '../account-subscription.service';
 import { LucideBox, LucideLayers, LucideStar, LucideZap } from '@lucide/angular';
 import { features, type FeatureKey } from './subscription-features';
 
@@ -49,6 +50,16 @@ export const isSubscriptionPlanKey = (value: unknown): value is SubscriptionPlan
   plans.some((plan) => plan.id === value);
 export const subscriptionPlan = (key: string | null | undefined) =>
   plans.find((plan) => plan.id === key);
+export function requiredTeamRemovals(
+  members: readonly SubscriptionTeamMember[],
+  plan: SubscriptionPlan,
+): number {
+  return Math.max(
+    0,
+    members.filter((member) => member.role !== 'accountant').length - plan.teamMembers,
+  );
+}
+
 export interface FeatureSelection {
   plan: SubscriptionPlan;
   key: FeatureKey;

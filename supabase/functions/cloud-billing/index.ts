@@ -8,7 +8,9 @@ import {
   accountCheckout,
   accountPortalSession,
   accountPrices,
+  accountPurchaseOptions,
   accountSalesEnabled,
+  accountSubscriptionTeam,
   reconcileAccount,
   refreshAccount,
   validSeats,
@@ -20,6 +22,7 @@ import {
   accountChangeConfirm,
   AccountChangeError,
   accountChangePreview,
+  scheduledTeamSelection,
 } from './account-subscription-change.ts';
 import {
   accountPlans,
@@ -255,6 +258,8 @@ Deno.serve(async (request) => {
       ].includes(String(body?.action))
     ) {
       const prices = accountPrices();
+      if (body.action !== 'account_change_preview' && body.teamRemovalIds !== undefined)
+        return reply({ error: 'team_selection' }, 400);
       if (body.action === 'account_addon_preview') {
         if (!validSeats(body.additionalSeats)) return reply({ error: 'quantity' }, 400);
         if (!accountSalesEnabled(prices) || !prices.proxy)
@@ -272,7 +277,16 @@ Deno.serve(async (request) => {
       if (body.action === 'account_change_preview') {
         if (!isAccountPlan(body.planKey)) return reply({ error: 'plan' }, 400);
         if (!accountSalesEnabled(prices)) return reply({ error: 'unavailable' }, 409);
-        return reply(await accountChangePreview(newStripe(), db, user.id, body.planKey, prices));
+        return reply(
+          await accountChangePreview(
+            newStripe(),
+            db,
+            user.id,
+            body.planKey,
+            prices,
+            body.teamRemovalIds,
+          ),
+        );
       }
       if (body.action === 'account_change_confirm' || body.action === 'account_payment_cancel') {
         if (typeof body.quoteId !== 'string' || !uuidPattern.test(body.quoteId))
@@ -314,22 +328,16 @@ Deno.serve(async (request) => {
       }
       const { data: state, error } = await db.rpc('account_beta_status', { p_actor: user.id });
       if (error || !state) throw new Error('Abostatus fehlt');
-      const enabled = accountSalesEnabled(prices);
-      const canBook =
-        enabled &&
-        state.eligible &&
-        [null, 'checkout_pending', 'available', 'canceled', 'incomplete_expired'].includes(
-          state.status,
-        );
-      const availablePlans = enabled
-        ? configuredAccountPlans(prices).filter(
-            (key) => key !== 'beta' || state.betaEligible !== false,
-          )
-        : [];
+      const { canBook, availablePlans, canBuyAdditionalSeats } = accountPurchaseOptions(
+        state,
+        prices,
+      );
       const currentPlan: unknown = state.planKey;
       if (body.action === 'account_status')
         return reply({
           ...state,
+          team:
+            state.eligible === true ? await accountSubscriptionTeam(db, user.id) : { members: [] },
           pendingPayment:
             state.pendingChangeStatus === 'pending_payment' && state.pendingChangeId
               ? await pendingPaymentDetails(db, user.id, state.pendingChangeId)
@@ -340,22 +348,18 @@ Deno.serve(async (request) => {
           includedFree: Math.max(0, (state.includedSeats ?? 0) - (state.includedUsed ?? 0)),
           addonFree: Math.max(0, (state.addonSeats ?? 0) - (state.addonUsed ?? 0)),
           additionalSeatPriceCents: prices.proxy || prices.base ? seatPrice : null,
-          canBuyAdditionalSeats: Boolean(
-            enabled &&
-            prices.proxy &&
-            state.paid &&
-            state.status === 'active' &&
-            !state.cancelsAt &&
-            !state.pendingChangeId &&
-            !state.scheduledPlanKey &&
-            !state.capacityBlocked &&
-            state.seats < state.capacity,
-          ),
+          canBuyAdditionalSeats,
           availableAddonPlans: prices.proxy
             ? availablePlans
             : availablePlans.filter((key) => key === 'beta'),
           pendingChange: state.scheduledPlanKey
-            ? { planKey: state.scheduledPlanKey, effectiveAt: state.paidUntil }
+            ? {
+                planKey: state.scheduledPlanKey,
+                effectiveAt: state.paidUntil,
+                ...(state.eligible === true && state.pendingChangeId
+                  ? await scheduledTeamSelection(db, user.id, state.pendingChangeId)
+                  : {}),
+              }
             : null,
         });
       const legacy = body.planKey === undefined;

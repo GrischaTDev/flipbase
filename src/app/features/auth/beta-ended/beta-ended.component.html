@@ -1,4 +1,4 @@
-<main class="flex min-h-screen items-center justify-center bg-fb-canvas p-6">
+<main class="flex min-h-screen items-center justify-center bg-fb-well p-6">
   <section
     aria-labelledby="beta-ended-title"
     class="w-full max-w-lg rounded-xl border border-fb-line bg-fb-surface p-8 text-center text-fb-text-primary"
@@ -32,7 +32,9 @@
       </p>
     }
     <div class="mt-4 h-10 overflow-y-auto text-sm text-fb-text-secondary" role="status">
-      @if (message(); as text) {
+      @if (renewal.error()) {
+        {{ 'BETA.CHECK_FAILED' | translate }}
+      } @else if (message(); as text) {
         {{ text | translate }}
       }
     </div>
@@ -40,11 +42,16 @@
       <app-button variant="primary" [loading]="loading()" (clicked)="retry()">{{
         'BETA.RETRY' | translate
       }}</app-button>
-      <app-button
-        variant="secondary"
-        href="https://api.flipbase.de/functions/v1/cloud-billing/portal"
-        >{{ 'BETA.MANAGE_SUBSCRIPTION' | translate }}</app-button
-      >
+      @if (offer()?.canBook) {
+        <app-button variant="primary" link="/plans">{{
+          'BETA.CHOOSE_PLAN' | translate
+        }}</app-button>
+      }
+      @if (offer()?.hasCustomer) {
+        <app-button variant="secondary" link="/settings/subscription">{{
+          'BETA.MANAGE_SUBSCRIPTION' | translate
+        }}</app-button>
+      }
       @if (teamAccess()) {
         <app-button variant="secondary" link="/team">{{
           'BETA.PLATFORM_TEAM' | translate

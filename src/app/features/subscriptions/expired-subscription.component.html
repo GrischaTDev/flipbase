@@ -1,0 +1,22 @@
+<main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+  <header class="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-2">
+    <h1 class="text-2xl font-bold tracking-tight">{{ plans ? 'Tarife' : 'Abonnement' }}</h1>
+    @if (confirmed()) {
+      <app-button variant="primary" link="/dashboard">Zur Übersicht</app-button>
+    } @else {
+      <app-button link="/beta-ended">Zurück</app-button>
+    }
+  </header>
+  @if (billing.subscription()?.eligible === true) {
+    @if (plans) {
+      <app-subscription-plan-selection [accountOnly]="true" />
+    } @else {
+      <app-subscription-settings [accountOnly]="true" />
+    }
+  } @else if (billing.state.error()) {
+    <div role="alert" class="flex flex-wrap items-center gap-2 text-sm text-fb-critical">
+      Das Abonnement konnte nicht geladen werden.
+      <app-button size="slim" (clicked)="billing.state.reload()">Erneut laden</app-button>
+    </div>
+  }
+</main>

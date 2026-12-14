@@ -124,7 +124,9 @@
       <app-button
         variant="plain"
         size="slim"
-        link="/settings/legal"
+        [link]="accountOnly() ? null : '/settings/legal'"
+        [href]="accountOnly() ? 'https://flipbase.de/' + link.slug + '/' : null"
+        [target]="accountOnly() ? '_blank' : '_self'"
         [queryParams]="{ document: link.slug }"
         >{{ link.label }}</app-button
       >

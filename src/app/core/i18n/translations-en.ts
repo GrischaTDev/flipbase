@@ -12,6 +12,7 @@ export const TRANSLATIONS_EN = {
     PENDING_TEXT:
       'Please use the registration link in your email. If it has expired, the Flipbase team can send you a new invitation.',
     RETRY: 'Check access again',
+    CHOOSE_PLAN: 'View plans',
     MANAGE_SUBSCRIPTION: 'Manage subscription',
     PLATFORM_TEAM: 'Flipbase team',
     COMMUNITY_SUPPORT: 'Community & support',

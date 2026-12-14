@@ -131,6 +131,14 @@
                 Ab {{ change.effectiveAt | date: 'dd.MM.yyyy, HH:mm' }} · Bis dahin gilt
                 {{ planName(plan.planKey) }}.
               </p>
+              @if (billing.plannedTeamRemovals().length) {
+                <p class="text-sm wrap-anywhere">
+                  Beim Wechsel
+                  {{ billing.plannedTeamRemovals().length === 1 ? 'entfällt' : 'entfallen' }}
+                  {{ billing.plannedTeamRemovals().join(', ') }}. Hebst du die Vormerkung auf,
+                  bleibt das Team unverändert.
+                </p>
+              }
             </div>
             <app-button
               size="slim"
@@ -146,5 +154,7 @@
   </section></app-card
 >
 
-<app-account-credit-purchases class="mt-4 block" />
+@if (!accountOnly()) {
+  <app-account-credit-purchases class="mt-4 block" />
+}
 <app-booking-legal-links class="mt-4 block" />

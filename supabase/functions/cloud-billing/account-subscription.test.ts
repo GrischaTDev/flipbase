@@ -2,11 +2,14 @@ import {
   accountCheckout,
   accountPaidPeriod,
   accountPortalSession,
+  accountPurchaseOptions,
   accountSalesEnabled,
+  accountSubscriptionTeam,
   reconcileAccount,
   subscriptionCheckoutSummary,
   type AccountBooking,
 } from './account-subscription.ts';
+import { AccountChangeError } from './account-subscription-change.ts';
 import { nextBillingDate } from './stripe-client.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import { ContractConsentError } from './contract-confirmation.ts';
@@ -60,7 +63,7 @@ Deno.test('Stripe öffnet den Kündigungsdialog nur für das verknüpfte Abo', a
     else Deno.env.set(setting, previous);
   }
 });
-Deno.test('Kontoweiter Checkout braucht die gemeinsame Stripe-Konfiguration', () => {
+function withSalesEnabled(run: (keys: string[]) => void) {
   const keys = [
     'STRIPE_SECRET_KEY',
     'STRIPE_CLOUD_WEBHOOK_SECRET',
@@ -68,9 +71,20 @@ Deno.test('Kontoweiter Checkout braucht die gemeinsame Stripe-Konfiguration', ()
     'STRIPE_CLOUD_PORTAL_CONFIGURATION',
   ];
   const previous = keys.map((key) => [key, Deno.env.get(key)] as const);
-  const prices = { base: 'price_test', legacyExtra: '' };
   try {
     for (const key of keys) Deno.env.set(key, 'test');
+    run(keys);
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+  }
+}
+
+Deno.test('Kontoweiter Checkout braucht die gemeinsame Stripe-Konfiguration', () => {
+  const prices = { base: 'price_test', legacyExtra: '' };
+  withSalesEnabled((keys) => {
     equal(accountSalesEnabled(prices), true);
     equal(accountSalesEnabled({ ...prices, base: '' }), false);
     for (const key of keys) {
@@ -78,13 +92,72 @@ Deno.test('Kontoweiter Checkout braucht die gemeinsame Stripe-Konfiguration', ()
       equal(accountSalesEnabled(prices), false);
       Deno.env.set(key, 'test');
     }
-  } finally {
-    for (const [key, value] of previous) {
-      if (value === undefined) Deno.env.delete(key);
-      else Deno.env.set(key, value);
-    }
-  }
+  });
 });
+
+Deno.test('Nach Beta-Ende sind reguläre Preise nur für berechtigte Inhaber buchbar', () => {
+  withSalesEnabled(() => {
+    const prices = {
+      base: 'beta',
+      legacyExtra: '',
+      standard: 'std',
+      pro: 'pro',
+      ultra: 'ultra',
+      proxy: 'proxy',
+    };
+    const state = {
+      eligible: true,
+      betaEligible: false,
+      status: null,
+      paid: false,
+      cancelsAt: null,
+      scheduledPlanKey: null,
+      pendingChangeId: null,
+      capacityBlocked: false,
+      seats: 0,
+      capacity: 10,
+    };
+    const offered = accountPurchaseOptions(state, prices);
+    equal(offered.canBook, true);
+    equal(offered.availablePlans.join(), 'standard,pro,ultra');
+    equal(offered.canBuyAdditionalSeats, false);
+    equal(accountPurchaseOptions(state, { base: 'beta', legacyExtra: '' }).canBook, false);
+    const paid = { ...state, status: 'active', paid: true, seats: 1 };
+    equal(accountPurchaseOptions(paid, prices).canBook, false);
+    equal(accountPurchaseOptions(paid, prices).canBuyAdditionalSeats, true);
+    for (const blocked of [state, paid]) {
+      const options = accountPurchaseOptions(
+        { ...blocked, eligible: false, betaEligible: true },
+        prices,
+      );
+      equal(options.canBook, false);
+      equal(options.availablePlans.length, 0);
+      equal(options.canBuyAdditionalSeats, false);
+    }
+  });
+});
+
+Deno.test(
+  'Teamdaten stammen allein vom angemeldeten Inhaber und enthalten keine internen Felder',
+  async () => {
+    const member = {
+      id: 'invitation:1',
+      name: '',
+      email: 'admin@example.invalid',
+      role: 'admin',
+      invitation: true,
+    };
+    const db = {
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        equal(name, 'account_subscription_team');
+        equal(args.p_actor, 'owner');
+        return { data: { members: [{ ...member, token_hash: 'unrelated-field' }] } };
+      },
+    } as unknown as SupabaseClient;
+    const result = await accountSubscriptionTeam(db, 'owner');
+    equal(JSON.stringify(result.members), JSON.stringify([member]));
+  },
+);
 Deno.test(
   'Monatsende folgt nach einem kurzen Februar wieder dem ursprünglichen Buchungstag',
   () => {
@@ -284,8 +357,18 @@ Deno.test(
       let created = 0;
       let expired = 0;
       let verified = 0;
+      let blocked = false;
       const db = {
-        rpc: async (name: string, args: { p_actor: string; p_seats: number }) => {
+        rpc: async (
+          name: string,
+          args: { p_actor: string; p_seats: number; p_plan_key: string },
+        ) => {
+          if (blocked) {
+            equal(name, 'account_subscription_checkout_claim');
+            equal(args.p_actor, row.account_id);
+            equal(args.p_plan_key, 'standard');
+            return { error: { code: 'P0001', message: 'team_limit_reached' } };
+          }
           equal(name, 'account_beta_checkout_claim');
           equal(args.p_actor, row.account_id);
           equal(args.p_seats, 3);
@@ -310,7 +393,7 @@ Deno.test(
             id,
             active: true,
             currency: 'eur',
-            unit_amount: id === 'base' ? 999 : null,
+            unit_amount: id === 'base' ? 999 : id === 'standard' ? 1999 : null,
             recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
             billing_scheme: 'per_unit',
             tax_behavior: 'inclusive',
@@ -420,6 +503,22 @@ Deno.test(
       equal(created, 3);
       equal(expired, 3);
       equal(verified, 2);
+      // Ein Erstkauf darf keine Teammitglieder entfernen und keinen anderen Checkout verwerfen.
+      blocked = true;
+      const failure = await accountCheckout(
+        stripe,
+        db,
+        row.account_id,
+        'standard',
+        { base: 'base', legacyExtra: '', standard: 'standard' },
+        'https://app.example.test',
+        async () => {
+          throw new Error('Unzulässige Vertragsanlage');
+        },
+      ).catch((error: unknown) => error);
+      equal(failure instanceof AccountChangeError && failure.message.includes('Teamplätze'), true);
+      equal(created, 3);
+      equal(expired, 3);
     } finally {
       if (previous === undefined) Deno.env.delete(setting);
       else Deno.env.set(setting, previous);

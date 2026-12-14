@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { SupabaseService } from './supabase.service';
@@ -21,6 +21,22 @@ export class WorkspaceAccessService {
   readonly error = signal<string | null>(null);
   readonly verifiedUserId = signal<string | null>(null);
   readonly serverOffset = signal(0);
+  // Ein abgelaufener Zugang kann nur den Weg zur Buchung öffnen, nie die Geschäftsdaten.
+  readonly expired = computed(() => {
+    const rows = this.access();
+    return (
+      !this.error() &&
+      this.verifiedUserId() === this.auth.currentUser()?.id &&
+      rows.length > 0 &&
+      rows.every((row) => row.access_status === 'expired' || row.access_status === 'ended')
+    );
+  });
+  readonly hasActiveAccess = computed(
+    () =>
+      !this.error() &&
+      this.verifiedUserId() === this.auth.currentUser()?.id &&
+      this.access().some((row) => row.access_status === 'active'),
+  );
   private channels: RealtimeChannel[] = [];
   private timeout: ReturnType<typeof setTimeout> | null = null;
   private userId: string | null = null;

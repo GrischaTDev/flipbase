@@ -3,7 +3,7 @@ import { AccountSubscriptionService } from './account-subscription.service';
 import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { LucideExternalLink } from '@lucide/angular';
-import { ChangeDetectionStrategy, Component, effect, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, computed, inject, input } from '@angular/core';
 import { CardComponent } from '../../shared/components/card/card.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { AccountCreditPurchasesComponent } from './components/account-credit-purchases.component';
@@ -24,6 +24,7 @@ import { subscriptionPlan } from './models/subscription-plans';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SubscriptionSettingsComponent {
+  readonly accountOnly = input(false);
   readonly billing = inject(AccountSubscriptionService);
   readonly externalLinkIcon = LucideExternalLink;
   readonly formatCredits = new Intl.NumberFormat('de-DE').format;

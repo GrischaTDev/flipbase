@@ -24,7 +24,6 @@ insert into public.workspaces(id,name) values
   (:'pro_workspace','Pro'),(:'legacy_workspace','Bisheriger Bereich');
 insert into public.workspace_members(workspace_id,user_id,role) values
   (:'beta_workspace',:'beta','owner'),(:'standard_workspace',:'standard','owner'),
-  (:'standard_workspace',:'pro','admin'),(:'standard_workspace',:'operator','member'),
   (:'pro_workspace',:'pro','owner'),(:'legacy_workspace',:'beta','owner');
 insert into public.platform_operators(user_id) values(:'operator');
 insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at)
@@ -44,6 +43,11 @@ end;
 $$;
 select pg_temp.pay(:'standard','standard','in_feed_standard');
 select pg_temp.pay(:'pro','pro','in_feed_pro');
+
+-- Historische Fremdrollen bleiben für die Rechteprüfung erhalten. Eine neue
+-- Standard-Buchung wäre mit diesen beiden zusätzlichen Mitgliedern unzulässig.
+insert into public.workspace_members(workspace_id,user_id,role) values
+  (:'standard_workspace',:'pro','admin'),(:'standard_workspace',:'operator','member');
 
 insert into public.sniper_watchlists(id,workspace_id,user_id,title,brand,brand_id,is_active,started_at) values
   ('65100000-0000-4000-8000-000000000021',:'beta_workspace',:'beta','Beta-Marke','Feed Beta',651001,true,now()),

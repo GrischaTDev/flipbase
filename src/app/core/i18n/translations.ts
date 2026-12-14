@@ -13,6 +13,7 @@ export const TRANSLATIONS_DE = {
     PENDING_TEXT:
       'Bitte nutze den Registrierungslink aus Deiner E-Mail. Ist er abgelaufen, kann das Flipbase-Team Dir eine neue Einladung senden.',
     RETRY: 'Zugang erneut prüfen',
+    CHOOSE_PLAN: 'Tarife ansehen',
     MANAGE_SUBSCRIPTION: 'Abonnement verwalten',
     PLATFORM_TEAM: 'Flipbase-Team',
     COMMUNITY_SUPPORT: 'Community & Support',

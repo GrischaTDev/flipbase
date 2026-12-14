@@ -50,6 +50,23 @@ describe('WorkspaceAccessService', () => {
     vi.useRealTimers();
   });
 
+  it.each(['pending', 'revoked', 'suspended', 'expired', 'ended', 'active'])(
+    'unterscheidet %s beim Ablauf von einer Geschäftsfreigabe',
+    async (status) => {
+      const { service, rpc, currentUser } = setupService();
+      rpc.mockResolvedValueOnce({
+        data: [{ ...activeAccess, access_status: status }],
+        error: null,
+      });
+      await service.refresh();
+      expect(service.expired()).toBe(status === 'ended' || status === 'expired');
+      expect(service.hasActiveAccess()).toBe(status === 'active');
+      currentUser.set({ id: 'other' });
+      expect(service.expired()).toBe(false);
+      expect(service.hasActiveAccess()).toBe(false);
+    },
+  );
+
   it('behält beim Tabwechsel nach einem Prüfungsfehler den bestätigten Zugang ohne Beta-Umleitung', async () => {
     const { service, rpc, navigate } = setupService();
     await service.refresh();

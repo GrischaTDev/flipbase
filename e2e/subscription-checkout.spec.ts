@@ -1,6 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test';
 import axe from 'axe-core';
+import { workspaceId } from './support/marketplace-account-fixture';
 import { settingsBackend } from './support/settings-backend-fixture';
+
+// Die Tests laden axe vor der Prüfung im Browser über page.evaluate(axe.source).
+declare const window: typeof globalThis.window & { axe: typeof axe };
 
 // Schutzliste: Abo, Credits und Bezahlung (Stripe). Stripe selbst ist simuliert;
 // geprüft werden Buchung, Rückkehr, Verwaltung, Paketwechsel, Credits sowie Kündigung und Widerruf.
@@ -328,6 +332,97 @@ for (const width of [320, 390, 1024, 1440]) {
     });
   });
 }
+
+test('bucht nach Beta-Ende und öffnet die App erst nach bestätigtem Zugang @pwa-layout', async ({
+  page,
+}) => {
+  await settingsBackend(page);
+  let status = 'expired';
+  let paid = false;
+  let accessChecks = 0;
+  let eligible = true;
+  await page.route('**/rest/v1/rpc/list_my_workspace_access', (route) => {
+    accessChecks++;
+    return route.fulfill({
+      json: [
+        {
+          workspace_id: workspaceId,
+          access_status: status,
+          ends_at: null,
+          server_time: new Date().toISOString(),
+        },
+      ],
+    });
+  });
+  await page.route('**/functions/v1/cloud-billing', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'account_status')
+      return route.fulfill({
+        json: {
+          eligible,
+          canBook: eligible && !paid,
+          capacity: 3,
+          paid,
+          hasCustomer: paid,
+          seats: paid ? 1 : 0,
+          status: paid ? 'active' : null,
+          planKey: paid ? 'standard' : null,
+          availablePlans: ['standard', 'pro', 'ultra'],
+          availableAddonPlans: [],
+          additionalSeatPriceCents: null,
+          includedSeats: paid ? 1 : 0,
+        },
+      });
+    if (body.action === 'account_checkout') {
+      expect(body).toMatchObject({ planKey: 'standard', additionalSeats: 0, immediateStart: true });
+      return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/renewal-test' } });
+    }
+    return route.fallback();
+  });
+  await page.route('https://checkout.stripe.com/c/renewal-test', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<main>Stripe-Testseite</main>' }),
+  );
+  await page.goto('/dashboard?checkout=success');
+  await expect(page).toHaveURL(/\/beta-ended$/u);
+  const plans = page.getByRole('link', { name: 'Tarife ansehen' });
+  await expect(plans).toHaveAttribute('href', '/plans');
+  await plans.click();
+  const renewal = page.locator('app-expired-subscription');
+  await expect(renewal).toBeVisible();
+  await expect(page.locator('app-shell')).toHaveCount(0);
+  await expect(renewal.getByRole('button', { name: 'Beta auswählen' })).toBeDisabled();
+  await renewal.getByRole('button', { name: 'Standard auswählen' }).click();
+  const booking = page.getByRole('dialog', { name: 'Buchung prüfen' });
+  await booking.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
+  await booking.getByRole('button', { name: 'Weiter zur Zahlung' }).click();
+  await expect(page).toHaveURL('https://checkout.stripe.com/c/renewal-test');
+  status = 'ended';
+  await page.goto('/settings/subscription?checkout=success');
+  await expect(renewal.getByText('Zahlungsbestätigung steht aus.', { exact: false })).toBeVisible();
+  await expect(page.locator('app-shell, app-account-credit-purchases')).toHaveCount(0);
+  const dashboard = renewal.getByRole('link', { name: 'Zur Übersicht' });
+  await expect(dashboard).toHaveCount(0);
+  const before = accessChecks;
+  paid = true;
+  status = 'active';
+  await renewal.getByRole('button', { name: 'Status aktualisieren' }).click();
+  await expect(dashboard).toHaveAttribute('href', '/dashboard');
+  expect(accessChecks).toBeGreaterThan(before);
+  await page.goto('/plans');
+  await expect(page.locator('app-shell app-subscription-plan-selection')).toBeVisible();
+  await expect(renewal).toHaveCount(0);
+
+  status = 'expired';
+  eligible = false;
+  await page.goto('/plans');
+  await expect(page).toHaveURL(/\/beta-ended$/u);
+  await expect(plans).toHaveCount(0);
+  status = 'revoked';
+  eligible = true;
+  await page.goto('/settings/subscription?checkout=success');
+  await expect(page).toHaveURL(/\/beta-ended$/u);
+  await expect(renewal).toHaveCount(0);
+});
 
 test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vertrag @pwa-layout', async ({
   page,
@@ -709,6 +804,7 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await expect(page.getByText('Dazugebucht · 1 von 2 genutzt')).toBeVisible();
   await page.goto('/plans');
   await page.getByRole('button', { name: 'Zu Beta wechseln', exact: true }).click();
+  await expect(dialog.getByRole('region', { name: 'Team nach dem Wechsel' })).toHaveCount(0);
   await expect(dialog.getByText('Wechsel zum nächsten Abrechnungszeitraum')).toBeVisible();
   await expect(dialog.getByText('0,00 €', { exact: true })).toBeVisible();
   await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
@@ -729,6 +825,196 @@ for (const { width, theme, touch } of [
   { width: 1280, theme: 'light', touch: false },
   { width: 390, theme: 'dark', touch: true },
 ] as const) {
+  test.describe(`Teamwechsel ${width}px ${theme}`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch });
+    test('bestätigt die Teamauswahl erst für den geplanten Tarifwechsel und verwirft sie beim Aufheben @pwa-layout', async ({
+      page,
+    }, testInfo) => {
+      await settingsBackend(page);
+      const members = [
+        {
+          id: 'member:25000000-0000-4000-8000-000000000001',
+          name: 'Mara',
+          email: 'mara@example.test',
+          role: 'owner',
+          invitation: false,
+        },
+        {
+          id: 'member:25000000-0000-4000-8000-000000000002',
+          name: 'Tom',
+          email: 'tom@example.test',
+          role: 'admin',
+          invitation: false,
+        },
+        {
+          id: 'member:25000000-0000-4000-8000-000000000003',
+          name: 'Ana',
+          email: 'ana@example.test',
+          role: 'member',
+          invitation: false,
+        },
+        {
+          id: 'member:25000000-0000-4000-8000-000000000004',
+          name: 'Kim',
+          email: 'kim@example.test',
+          role: 'accountant',
+          invitation: false,
+        },
+        {
+          id: 'invitation:17',
+          name: '',
+          email: 'mia@example.test',
+          role: 'member',
+          invitation: true,
+        },
+      ];
+      const periodEnd = '2027-01-09T12:00:00Z';
+      let planned = false;
+      const previews: string[][] = [];
+      await page.route('**/functions/v1/cloud-billing', (route) => {
+        const body = route.request().postDataJSON();
+        if (body.action === 'credit_status') return route.fulfill({ json: { packs: [] } });
+        if (body.action === 'account_status')
+          return route.fulfill({
+            json: {
+              eligible: true,
+              canBook: false,
+              paid: true,
+              hasCustomer: true,
+              planKey: 'ultra',
+              seats: 6,
+              capacity: 10,
+              status: 'active',
+              paidUntil: periodEnd,
+              includedSeats: 6,
+              includedUsed: 1,
+              team: { members },
+              availablePlans: ['standard', 'pro', 'ultra'],
+              availableAddonPlans: [],
+              pendingChangeId: planned ? 'quote-pro' : null,
+              pendingChangeKind: planned ? 'downgrade' : null,
+              pendingChangeStatus: planned ? 'scheduled' : null,
+              pendingChange: planned
+                ? { planKey: 'pro', effectiveAt: periodEnd, teamRemovalIds: ['invitation:17'] }
+                : null,
+            },
+          });
+        if (body.action === 'account_change_preview') {
+          previews.push(body.teamRemovalIds);
+          const pro = body.planKey === 'pro';
+          return route.fulfill({
+            json: {
+              quote: {
+                id: pro ? 'quote-pro' : 'quote-standard',
+                kind: 'downgrade',
+                fromPlanKey: 'ultra',
+                toPlanKey: body.planKey,
+                teamRemovalIds: body.teamRemovalIds,
+                periodEnd,
+                expiresAt: new Date(Date.now() + 300000).toISOString(),
+                effectiveAt: periodEnd,
+                amountDueCents: 0,
+                nextAmountCents: pro ? 3599 : 1999,
+                creditsAvailableAfter: pro ? 1500 : 500,
+                includedSeats: pro ? 3 : 1,
+                includedUsed: 1,
+                includedFree: pro ? 2 : 0,
+                addonSeats: 0,
+                addonUsed: 0,
+                lines: [],
+                canConfirm: true,
+              },
+            },
+          });
+        }
+        if (body.action === 'account_change_confirm') {
+          expect(body).toMatchObject({
+            quoteId: 'quote-pro',
+            termsAccepted: true,
+            immediateStart: false,
+          });
+          expect(body).not.toHaveProperty('teamRemovalIds');
+          planned = true;
+          return route.fulfill({ json: { status: 'scheduled', effectiveAt: periodEnd } });
+        }
+        if (body.action === 'account_change_cancel') {
+          planned = false;
+          return route.fulfill({ json: { status: 'cancelled' } });
+        }
+        return route.fallback();
+      });
+      await page.goto('/plans');
+      if (theme === 'dark')
+        await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+      await expect(page.locator('html')).toHaveClass(
+        theme === 'dark' ? /\bdark\b/ : /^((?!dark).)*$/,
+      );
+      await page.evaluate(axe.source);
+      const dialog = page.getByRole('dialog', { name: 'Paketwechsel prüfen' });
+      const team = dialog.getByRole('region', { name: 'Team nach dem Wechsel' });
+      const confirm = dialog.getByRole('button', { name: 'Zahlungspflichtig wechseln' });
+      await page.getByRole('button', { name: 'Zu Standard wechseln' }).click();
+      const checkTeam = async (target: string) => {
+        await team.scrollIntoViewIfNeeded();
+        await expect
+          .poll(() => team.evaluate((element) => element.scrollWidth <= element.clientWidth))
+          .toBe(true);
+        await testInfo.attach('Teamauswahl ' + target, {
+          contentType: 'image/png',
+          body: await team.screenshot({ animations: 'disabled' }),
+        });
+        const violations = await team.evaluate(async (element) =>
+          (
+            await window.axe.run(element, {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+            })
+          ).violations.map(({ id, nodes }) => [id, nodes[0].target, nodes[0].failureSummary]),
+        );
+        expect(violations).toEqual([]);
+      };
+      const all = team.getByRole('checkbox', { name: 'Alle beim Wechsel entfernen' });
+      await expect(all).not.toBeChecked();
+      await expect(team).not.toContainText('kim@example.test');
+      await expect(team).not.toContainText('mara@example.test');
+      await expect(dialog.getByRole('button', { name: 'Paketwechsel bestätigen' })).toBeDisabled();
+      expect(previews).toEqual([]);
+      await checkTeam('Standard');
+      if (touch) await all.tap();
+      else await all.click();
+      await expect(confirm).toBeDisabled();
+      expect(previews.at(-1)?.slice().sort()).toEqual(
+        [members[1].id, members[2].id, members[4].id].sort(),
+      );
+      await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+
+      await page.getByRole('button', { name: 'Zu Pro wechseln' }).click();
+      await expect(team.getByRole('checkbox')).toHaveCount(3);
+      const invitation = team.getByRole('checkbox', {
+        name: 'Einladung an mia@example.test zurückziehen',
+      });
+      await expect(invitation).not.toBeChecked();
+      if (touch) await invitation.tap();
+      else await invitation.click();
+      await expect(invitation).toBeChecked();
+      const terms = dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ });
+      await expect(terms).toBeVisible();
+      await expect(team.getByText('Bleibt', { exact: true })).toHaveCount(2);
+      await checkTeam('Pro');
+      await terms.click();
+      expect(previews.at(-1)).toEqual(['invitation:17']);
+      await expect(confirm).toBeEnabled();
+      await confirm.click();
+      await expect(dialog).toHaveCount(0);
+      await page.goto('/settings/subscription');
+      const scheduled = page.getByText(/Beim Wechsel entfällt.*mia@example\.test/);
+      await expect(scheduled).toBeVisible();
+      await page.getByRole('button', { name: 'Geplanten Wechsel aufheben' }).click();
+      await expect(scheduled).toHaveCount(0);
+      await page.goto('/plans');
+      await page.getByRole('button', { name: 'Zu Pro wechseln' }).click();
+      await expect(invitation).not.toBeChecked();
+    });
+  });
   test.describe(`Credit-Pakete ${width}px ${theme}`, () => {
     test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch });
     test('Cloud-Konten am aktiven Abo nachbuchen und Preis bestätigen @pwa-layout', async ({

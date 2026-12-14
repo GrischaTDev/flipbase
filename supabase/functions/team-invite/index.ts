@@ -16,10 +16,7 @@ import { readLimitedJsonBody, RequestBodyTooLargeError } from '../_shared/limite
 export type TeamRole = 'admin' | 'member' | 'accountant';
 
 const legalVersion = '2026-12-12';
-interface AcceptedTerms {
-  beta_terms_version: string;
-  beta_terms_accepted_at: string;
-}
+type TeamRegistrationAttributes = ReturnType<typeof teamRegistrationAttributes>;
 
 export interface CreatedTeamInvitation {
   id: number;
@@ -30,6 +27,8 @@ export interface CreatedTeamInvitation {
 }
 
 export interface InspectedTeamInvitation {
+  atomic_acceptance: boolean;
+  workspace_id: string;
   email: string;
   role: TeamRole;
   expires_at: string;
@@ -50,10 +49,11 @@ export interface TeamInviteDependencies {
   }): Promise<CreatedTeamInvitation>;
   discardInvitation(invitationId: number): Promise<void>;
   inspect(tokenHash: string): Promise<InspectedTeamInvitation>;
-  createUser(email: string, password: string, terms: AcceptedTerms): Promise<string>;
-  setPassword(userId: string, password: string, terms: AcceptedTerms): Promise<void>;
-  accept(tokenHash: string, userId: string): Promise<void>;
+  createUser(email: string, attributes: TeamRegistrationAttributes): Promise<string>;
+  setPassword(userId: string, attributes: TeamRegistrationAttributes): Promise<void>;
+  isMember(workspaceId: string, userId: string, role: TeamRole): Promise<boolean>;
   session(
+    userId: string,
     email: string,
     password: string,
   ): Promise<{ access_token: string; refresh_token: string }>;
@@ -236,16 +236,23 @@ export function createTeamInviteHandler(deps: TeamInviteDependencies) {
       return respond({ error: 'invalid_registration' }, 400);
     try {
       const invitation = await deps.inspect(tokenHash);
-      const terms = {
-        beta_terms_version: legalVersion,
-        beta_terms_accepted_at: new Date(deps.now()).toISOString(),
-      };
-      const userId = invitation.existing_user_id
-        ? (await deps.setPassword(invitation.existing_user_id, body.password, terms),
-          invitation.existing_user_id)
-        : await deps.createUser(invitation.email, body.password, terms);
-      await deps.accept(tokenHash, userId);
-      return respond({ session: await deps.session(invitation.email, body.password) });
+      // Auf älteren Datenbanken könnte die Passwortänderung ohne Beitritt bestehen bleiben.
+      if (invitation.atomic_acceptance !== true || !uuidPattern.test(invitation.workspace_id))
+        return respond({ error: 'unavailable' }, 503);
+      const attributes = teamRegistrationAttributes(body.password, tokenHash, deps.now());
+      let userId = invitation.existing_user_id;
+      try {
+        // Der Datenbanktrigger nimmt die Einladung in derselben Auth-Transaktion an.
+        if (userId) await deps.setPassword(userId, attributes);
+        else userId = await deps.createUser(invitation.email, attributes);
+      } catch (error) {
+        // Auth verdeckt den fachlichen Fehler des Triggers. Nur erneut lesen, nie neu schreiben.
+        await deps.inspect(tokenHash);
+        throw error;
+      }
+      if (!(await deps.isMember(invitation.workspace_id, userId, invitation.role)))
+        return respond({ error: 'team_invitation_invalid' }, 400);
+      return respond({ session: await deps.session(userId, invitation.email, body.password) });
     } catch (error) {
       return fail(error);
     }
@@ -257,6 +264,20 @@ function databaseError(error: { message: string; details?: string | null }): Err
   if (!code) return new Error(error.message);
   const limit = Number.parseInt(error.details ?? '', 10);
   return new TeamInvitationError(code, Number.isFinite(limit) ? limit : null);
+}
+
+function teamRegistrationAttributes(password: string, tokenHash: string, acceptedAt: number) {
+  return {
+    password,
+    email_confirm: true,
+    user_metadata: { team_invitation: 'true', beta_registration_completed: true },
+    // Nur die Admin-API darf die Annahme auslösen. Der Trigger entfernt den Hash vor dem Commit.
+    app_metadata: {
+      beta_terms_version: legalVersion,
+      beta_terms_accepted_at: new Date(acceptedAt).toISOString(),
+      team_invitation_hash: tokenHash,
+    },
+  };
 }
 
 function productionDependencies(): TeamInviteDependencies {
@@ -312,33 +333,32 @@ function productionDependencies(): TeamInviteDependencies {
       (await rpc('inspect_team_invitation', {
         p_token_hash: tokenHash,
       })) as InspectedTeamInvitation,
-    async createUser(email, password, terms) {
-      const { data, error } = await admin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: { team_invitation: 'true', beta_registration_completed: true },
-        app_metadata: terms,
-      });
+    async createUser(email, attributes) {
+      const { data, error } = await admin.auth.admin.createUser({ email, ...attributes });
       if (error || !data.user) throw new Error(error?.message ?? 'Konto nicht angelegt');
       return data.user.id;
     },
-    async setPassword(userId, password, terms) {
-      const { error } = await admin.auth.admin.updateUserById(userId, {
-        password,
-        email_confirm: true,
-        user_metadata: { team_invitation: 'true', beta_registration_completed: true },
-        app_metadata: terms,
-      });
+    async setPassword(userId, attributes) {
+      const { data, error } = await admin.auth.admin.updateUserById(userId, attributes);
+      if (error || data.user?.id !== userId)
+        throw new Error(error?.message ?? 'Passwort nicht geändert');
+    },
+    async isMember(workspaceId, userId, role) {
+      const { data, error } = await admin
+        .from('workspace_members')
+        .select('user_id')
+        .eq('workspace_id', workspaceId)
+        .eq('user_id', userId)
+        .eq('role', role)
+        .maybeSingle();
       if (error) throw new Error(error.message);
+      return data?.user_id === userId;
     },
-    accept: async (tokenHash, userId) => {
-      await rpc('accept_team_invitation', { p_token_hash: tokenHash, p_user_id: userId });
-    },
-    async session(email, password) {
+    async session(userId, email, password) {
       const client = createClient(url, anonKey, options);
       const { data, error } = await client.auth.signInWithPassword({ email, password });
-      if (error || !data.session) throw new Error('Anmeldung fehlgeschlagen');
+      if (error || !data.session || data.session.user.id !== userId)
+        throw new Error('Anmeldung fehlgeschlagen');
       return {
         access_token: data.session.access_token,
         refresh_token: data.session.refresh_token,

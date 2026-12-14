@@ -1,6 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  resource,
+  signal,
+} from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
+import { SupabaseService } from '../../../core/services/supabase.service';
+import { accountSubscriptionStatus } from '../../subscriptions/account-subscription-status';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceAccessService } from '../../../core/services/workspace-access.service';
 import { CommunityApiService } from '../../community/community-api.service';
@@ -30,6 +39,15 @@ export class BetaEndedComponent {
   readonly ended = computed(() =>
     this.access.access().some((row) => row.access_status === 'ended'),
   );
+  private readonly client = inject(SupabaseService).client;
+  readonly renewal = resource({
+    params: () => (this.access.expired() ? this.auth.currentUser()?.id : undefined),
+    loader: () => accountSubscriptionStatus(this.client),
+  });
+  readonly offer = computed(() => {
+    const status = this.renewal.hasValue() ? this.renewal.value() : null;
+    return status?.eligible === true ? status : null;
+  });
   readonly loading = signal(false);
   readonly message = signal<string | null>(null);
 
@@ -46,7 +64,10 @@ export class BetaEndedComponent {
       const rows = await this.access.refresh();
       if (rows.some((row) => row.access_status === 'active'))
         await this.router.navigate(['/dashboard']);
-      else this.message.set('BETA.NO_ACCESS');
+      else {
+        this.renewal.reload();
+        this.message.set('BETA.NO_ACCESS');
+      }
     } catch {
       this.message.set('BETA.CHECK_FAILED');
     } finally {

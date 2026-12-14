@@ -20,6 +20,15 @@
       </div>
     </div>
     @if (changing()) {
+      @if (requiredRemovals() > 0) {
+        <app-subscription-team-selection
+          [plan]="plan()"
+          [members]="teamMembers()"
+          [disabled]="billing.pending()"
+          [removalIds]="teamRemovalIds()"
+          (removalIdsChange)="selectTeamRemovals($event)"
+        />
+      }
       @if (quote(); as change) {
         <dl class="space-y-2">
           @if (change.kind === 'upgrade') {
@@ -245,7 +254,7 @@
     }
     @if (changing()) {
       <app-button
-        [disabled]="billing.pending() || quoteRequest.isLoading()"
+        [disabled]="billing.pending() || quoteRequest.isLoading() || !selectionComplete()"
         (clicked)="refreshPreview()"
         >Vorschau aktualisieren</app-button
       >

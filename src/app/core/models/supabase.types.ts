@@ -12994,6 +12994,7 @@ export type Database = {
           included_used: number
         }[]
       }
+      account_subscription_team: { Args: { p_actor: string }; Returns: Json }
       account_subscription_validate_change: {
         Args: {
           p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
@@ -13306,6 +13307,12 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      check_team_invitation_capacity: {
+        Args: {
+          p_invitation: Database["public"]["Tables"]["team_invitations"]["Row"]
+        }
+        Returns: undefined
       }
       claim_beta_lifecycle_operation: {
         Args: {
@@ -18480,6 +18487,15 @@ export type Database = {
       validate_size_reference: {
         Args: { p_content: Json; p_publish: boolean }
         Returns: Json
+      }
+      validate_subscription_team: {
+        Args: {
+          p_actor: string
+          p_downgrade: boolean
+          p_plan_key: string
+          p_removals: Json
+        }
+        Returns: undefined
       }
       vinted_cloud_account_capacity: {
         Args: { p_workspace_id: string }

@@ -11,6 +11,8 @@ import {
   accountChangeCancel,
   accountChangeConfirm,
   accountChangePreview,
+  AccountChangeError,
+  scheduledTeamSelection,
 } from './account-subscription-change.ts';
 import {
   accountChangedItems,
@@ -206,6 +208,7 @@ function fixture() {
   let releases = 0;
   let betaEndsAt: string | null = null;
   let betaEligible = true;
+  let eligible = true;
   let changeFailure: { code: string; message: string } | null = null;
   let child: typeof sub | null = null;
   const creates: Stripe.SubscriptionCreateParams[] = [];
@@ -298,11 +301,17 @@ function fixture() {
       return query;
     },
     rpc: async (name: string, args: Record<string, unknown>) => {
+      if (name === 'account_subscription_checkout_eligible') {
+        equal(args.p_actor, row.account_id);
+        equal(args.p_plan_key, 'standard');
+        return { data: eligible };
+      }
       if (name === 'account_beta_license')
         return { data: { access: betaEligible, eligible: betaEligible, endsAt: betaEndsAt } };
       if (name === 'account_beta_status')
         return {
           data: {
+            eligible,
             paid: true,
             capacity: 10,
             seats: row.seats,
@@ -337,6 +346,7 @@ function fixture() {
         return { data: structuredClone(change) };
       }
       if (name === 'account_subscription_change_claim') {
+        if (changeFailure) return { error: changeFailure };
         const change = changes.get(String(args.p_change_id));
         if (!change || change.account_id !== args.p_actor) return { error: 'owner' };
         if (['expired', 'canceled', 'failed'].includes(change.status)) return { error: 'expired' };
@@ -645,8 +655,8 @@ function fixture() {
     end,
     scheduleUpdates,
     schedule,
-    preview: (target: AccountPlanKey = 'pro') =>
-      accountChangePreview(stripe, db, row.account_id, target, prices),
+    preview: (target: AccountPlanKey = 'pro', teamRemovalIds?: unknown) =>
+      accountChangePreview(stripe, db, row.account_id, target, prices, teamRemovalIds),
     addon: (additionalSeats: number) =>
       accountChangePreview(stripe, db, row.account_id, { additionalSeats }, prices),
     contracts,
@@ -696,6 +706,9 @@ function fixture() {
     releases: () => releases,
     revokeBeta: () => {
       betaEligible = false;
+    },
+    blockPurchases: () => {
+      eligible = false;
     },
     setBetaEnd: (value: string) => {
       betaEndsAt = value;
@@ -1532,27 +1545,145 @@ Deno.test(
     }),
 );
 
+function proSubscription() {
+  const f = fixture();
+  f.row.plan_key = 'pro';
+  f.row.seats = 3;
+  f.sub.items.data[0].price.id = prices.pro;
+  return f;
+}
+
+async function changeError(action: () => Promise<unknown>) {
+  try {
+    await action();
+  } catch (error) {
+    if (error instanceof AccountChangeError) return error.message;
+    throw error;
+  }
+  throw new Error('Die Buchung hätte abgewiesen werden müssen.');
+}
+
 Deno.test('Ein Beta-Downgrade verlangt eine Freigabe, aber keinen weiteren kostenlosen Monat', () =>
   fixedTime(async () => {
-    const pro = () => {
-      const f = fixture();
-      f.row.plan_key = 'pro';
-      f.row.seats = 3;
-      f.sub.items.data[0].price.id = prices.pro;
-      return f;
-    };
-    const f = pro();
+    const f = proSubscription();
     f.setBetaEnd(new Date((f.end - 86400) * 1000).toISOString());
     equal((await f.preview('beta')).quote.canConfirm, true);
     equal((await f.confirm()).status, 'scheduled');
     equal(f.scheduleUpdates[0].end_behavior, 'release');
-    const changed = pro();
+    const changed = proSubscription();
     await changed.preview('beta');
     changed.revokeBeta();
     await rejects(changed.confirm);
     equal(changed.scheduleUpdates.length, 0);
     equal((await changed.preview('beta')).quote.canConfirm, false);
   }),
+);
+
+Deno.test('Zu viele Teamplätze ergeben ohne Auswahl nur eine gesperrte Vorschau', () =>
+  fixedTime(async () => {
+    const f = proSubscription();
+    f.setChangeFailure({ code: 'P0001', message: 'team_limit_reached' });
+    const { quote } = await f.preview('standard');
+    equal(quote.canConfirm, false);
+    equal(quote.id, '');
+    equal(quote.reason?.includes('Einladungen'), true);
+    equal(f.changes.size, 0);
+    equal(f.scheduleUpdates, []);
+  }),
+);
+
+Deno.test(
+  'Vormerkung erhält nur die in der eigenen Vorschau gewählten Mitgliedschaften und Einladungen',
+  () =>
+    fixedTime(async () => {
+      const f = proSubscription();
+      const selected = ['member:11111111-2222-4333-8444-555555555555', 'invitation:342'];
+      const { quote } = await f.preview('standard', [...selected]);
+      equal(quote.teamRemovalIds, selected);
+      equal(quote.canConfirm, true);
+      equal(f.changes.get(quote.id)?.details.teamRemovalIds, selected);
+      equal(await scheduledTeamSelection(f.db, f.row.account_id, quote.id), {});
+      quote.teamRemovalIds?.reverse();
+      equal((await f.confirm(quote.id)).status, 'scheduled');
+      equal(f.contracts[0].terms.includes('erst mit dem bezahlten Tarifwechsel'), true);
+      equal(await scheduledTeamSelection(f.db, f.row.account_id, quote.id), {
+        teamRemovalIds: selected,
+      });
+      equal(await scheduledTeamSelection(f.db, 'other', quote.id), {});
+      equal(f.row.plan_key, 'pro');
+      equal((await f.cancelChange()).status, 'cancelled');
+      equal(await scheduledTeamSelection(f.db, f.row.account_id, quote.id), {});
+    }),
+);
+
+Deno.test(
+  'Ungültige, doppelte und bei Upgrades nicht benötigte Team-IDs erzeugen keine Vorschau',
+  () =>
+    fixedTime(async () => {
+      const f = proSubscription();
+      for (const value of [
+        null,
+        'invitation:3',
+        [10],
+        ['invitation:0'],
+        ['invitation:01'],
+        ['invitation:9223372036854775808'],
+        ['member:10'],
+        ['invitation:2', 'invitation:2'],
+        [1, 2, 3, 4, 5].map((id) => 'invitation:' + id),
+      ]) {
+        equal(
+          (await changeError(() => f.preview('standard', value))).includes('Teamauswahl'),
+          true,
+        );
+      }
+      equal(
+        (await changeError(() => f.preview('ultra', ['invitation:1']))).includes('Teamauswahl'),
+        true,
+      );
+      equal(f.changes.size, 0);
+      equal((await f.preview('standard', [])).quote.teamRemovalIds, undefined);
+    }),
+);
+
+Deno.test(
+  'Fremde oder zwischen Vorschau und Bestätigung geänderte Auswahl erreicht Stripe nicht',
+  () =>
+    fixedTime(async () => {
+      const f = proSubscription();
+      const { quote } = await f.preview('standard', ['invitation:5']);
+      f.setChangeFailure({ code: 'P0001', message: 'team_selection_invalid' });
+      equal((await changeError(() => f.confirm(quote.id))).includes('Teamauswahl'), true);
+      equal(
+        (await changeError(() => f.preview('standard', ['invitation:6']))).includes('Teamauswahl'),
+        true,
+      );
+      equal(f.scheduleUpdates, []);
+      equal(f.updates, []);
+      equal(f.changes.get(quote.id)?.status, 'quoted');
+    }),
+);
+
+Deno.test(
+  'Eine Kontosperre verhindert neue Wechsel und Nachbuchungen, aber keinen Zahlungsabgleich',
+  () =>
+    fixedTime(async () => {
+      for (const addon of [false, true]) {
+        const f = fixture();
+        const preview = () => (addon ? f.addon(1) : f.preview('pro'));
+        await preview();
+        f.blockPurchases();
+        equal((await changeError(preview)).includes('keine Buchung'), true);
+        equal((await changeError(f.confirm)).includes('keine Buchung'), true);
+        equal(f.contracts, []);
+        equal(f.creates, []);
+        equal(f.updates, []);
+        const nextEnd = f.end + 30 * 86400;
+        f.renew('beta', f.end, nextEnd);
+        await f.sync();
+        equal(f.row.paid_until, new Date(nextEnd * 1000).toISOString());
+      }
+    }),
 );
 
 Deno.test(

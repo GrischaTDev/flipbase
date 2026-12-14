@@ -1,3 +1,4 @@
+import { expiredSubscriptionGuard } from './features/subscriptions/expired-subscription.guard';
 import { rememberReferral } from './features/subscriptions/models/referral-link';
 import { inject } from '@angular/core';
 import { workspaceShopGuard } from './core/guards/workspace-shop.guard';
@@ -67,6 +68,17 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/community/community.component').then((m) => m.CommunityComponent),
   },
+  // Ausschließlich die Tarifwahl und Aborückkehr sind nach Ablauf ohne App-Rahmen erreichbar.
+  ...['plans', 'settings/subscription'].map((path): Route => ({
+    path,
+    pathMatch: 'full',
+    canMatch: [expiredSubscriptionGuard],
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/subscriptions/expired-subscription.component').then(
+        (m) => m.ExpiredSubscriptionComponent,
+      ),
+  })),
   {
     path: 'beta-ended',
     canActivate: [authGuard],

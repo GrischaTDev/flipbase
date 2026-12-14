@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Team beim Tarifwechsel auswählen und nach Beta-Ende buchen
+
+Reichen die Plätze des kleineren Tarifs für das Team und offene Einladungen aus, bleibt der Wechsel unverändert. Sonst wählt der Inhaber ausdrücklich, welche Mitgliedschaften und Einladungen enden sollen. Sein eigener Platz bleibt belegt, die Steuerberatung zählt nicht mit. Vorschau und Bestätigung prüfen die Auswahl. Die Vormerkung sperrt ausgewählte Einladungen und reserviert die künftige Grenze. Ein Abbruch hebt beides auf.
+
+Erst die passende bezahlte Folgeperiode beendet die ausgewählten Zugänge. Konten und Geschäftsdaten bleiben erhalten. Ein externer Wechsel ohne Auswahl beendet keine bestehenden Mitgliedschaften. Bei einem Teambeitritt laufen Anmeldung und Annahme der Einladung in derselben Datenbanktransaktion. Scheitert die Annahme, bleiben auch bestehende Anmeldedaten unverändert.
+
+Berechtigte Inhaber können nach Beta-Ende Tarife und die Zahlungsrückkehr öffnen. Für Geschäftsdaten ist weiterhin ein bestätigter aktiver Zugang erforderlich. Die neuen Tests prüfen die Tarifwahl, die Rückkehr, geänderte Teams und die Rücknahme einer Vormerkung.
+
 ## 2026-12-14 - Juna - Aktuellen Hauptzweig in die Aufräumaktion übernommen
 
 Community, Support, Plattformrollen und das neue Admin-Dashboard sind mit der Kontoverwaltung der Aufräumaktion zusammengeführt. Bei einer Teameinladung bleiben die Vertragsbestätigung und der direkte Kontozugang erhalten. Technische Kontonamen verschwinden aus der Nutzerübersicht und dem Fehlerprotokoll. Die Kontogrenzen für Daten und Berechtigungen bleiben bestehen.
