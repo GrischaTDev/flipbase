@@ -7,7 +7,12 @@ import {
   type VintedConversationReadTarget,
 } from './vinted-account-import.ts';
 import { type VintedAccountIdentity } from './vinted-browser-reader.ts';
-import { type VintedLoginCredentials, type VintedLoginResult } from './vinted-browser-login.ts';
+import type {
+  VintedLoginCredentials,
+  VintedLoginDiagnosticContext,
+  VintedLoginDiagnosticSink,
+  VintedLoginResult,
+} from './vinted-browser-login.ts';
 import type {
   VintedRegistrationDetails,
   VintedRegistrationResult,
@@ -129,6 +134,8 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   login?(
     credentials: VintedLoginCredentials,
     authorize: () => Promise<void>,
+    diagnosticContext?: VintedLoginDiagnosticContext,
+    onDiagnostic?: VintedLoginDiagnosticSink,
   ): Promise<VintedLoginResult>;
   /** Neues, eigenes Vinted-Konto im Cloud-Profil registrieren; Angaben werden nie gespeichert. */
   register?(

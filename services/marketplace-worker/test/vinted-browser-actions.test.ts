@@ -4,6 +4,47 @@ import type { Page } from 'playwright';
 import { replayBrowserDrag, vintedBrowserActions } from '../src/vinted-browser-actions.ts';
 import { listingClaimFixture } from './fixtures/marketplace-listing-claim.ts';
 import { VintedListingReadError } from '../src/vinted-listing-read-error.ts';
+import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
+import { isolatedBrowserActions } from '../src/isolated-browser-actions.ts';
+import type { VintedLoginDiagnosticEvent } from '../src/vinted-browser-login.ts';
+
+test('direct and isolated login actions preserve the helper attempt and relative elapsed time', async () => {
+  for (const isolated of [false, true]) {
+    const page = {
+      url: () => 'https://www.vinted.de/member/login/2fa',
+      goto: async () => undefined,
+      locator: () => ({}),
+      evaluate: async () => false,
+    };
+    const actions = vintedBrowserActions({
+      version: () => 'fixture',
+      close: async () => undefined,
+      contexts: () => [{ pages: () => [page] }],
+    } as unknown as import('../src/gologin-cloud-browser.ts').BrowserConnection);
+    const browser = isolated
+      ? isolatedBrowserActions(new BrowserSessionCommands(actions))
+      : actions;
+    const context = { attemptId: '00000000-0000-0000-0000-000000000001', elapsedMs: 250 };
+    const diagnostics: VintedLoginDiagnosticEvent[] = [];
+    assert.equal(
+      await browser.login!(
+        { username: 'private-member', password: 'private-password' },
+        async () => undefined,
+        context,
+        (event) => {
+          diagnostics.push(event);
+        },
+      ),
+      'verification_required',
+    );
+    assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics[0]?.attemptId, context.attemptId);
+    assert.ok((diagnostics[0]?.elapsedMs ?? 0) >= context.elapsedMs);
+    assert.equal(diagnostics[0]?.submissionStarted, false);
+    assert.equal(diagnostics[0]?.submissionAttempts, 0);
+    assert.doesNotMatch(JSON.stringify(diagnostics), /private-member|private-password/);
+  }
+});
 
 test('reading new category choices requires one context and authority before reserving a page', async () => {
   let pages = 0;

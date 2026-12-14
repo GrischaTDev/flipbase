@@ -249,11 +249,20 @@ test('distinguishes blocked sessions before vs after login submission with exact
       ),
       'submitted',
     );
-    assert.equal(diagnostics.length, 1);
-    assert.equal(diagnostics[0]?.phase, 'post_submit');
-    assert.equal(diagnostics[0]?.submissionAttempts, 1);
-    assert.equal(diagnostics[0]?.submissionStarted, true);
-    assert.equal(diagnostics[0]?.responseConfirmed, false);
+    assert.deepEqual(
+      diagnostics.map((event) => event.phase),
+      ['submit_started', 'post_submit'],
+    );
+    assert.equal(diagnostics[0]?.attemptId, diagnostics[1]?.attemptId);
+    assert.deepEqual(
+      diagnostics.map((event) => event.outcome),
+      ['unknown', 'submitted'],
+    );
+    for (const diagnostic of diagnostics) {
+      assert.equal(diagnostic.submissionAttempts, 1);
+      assert.equal(diagnostic.submissionStarted, true);
+      assert.equal(diagnostic.responseConfirmed, false);
+    }
     await page.getByRole('heading', { name: 'Deine Sitzung wurde blockiert' }).waitFor();
     assert.equal(await page.evaluate(() => Reflect.get(window, 'submissions') as number), 1);
     await assert.rejects(readVintedAccountIdentity(page), {

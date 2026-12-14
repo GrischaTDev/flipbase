@@ -29,7 +29,10 @@ import {
   MarketplaceBrowserSessionEndedError,
   type BrowserSessionScope,
 } from '../src/marketplace-browser-session-broker.ts';
-import type { VintedLoginDiagnosticEvent } from '../src/vinted-browser-login.ts';
+import type {
+  VintedLoginDiagnosticEvent,
+  VintedLoginDiagnosticSink,
+} from '../src/vinted-browser-login.ts';
 
 const workspaceA = '25600000-0000-4000-8000-000000000011';
 const workspaceB = '25600000-0000-4000-8000-000000000012';
@@ -2287,13 +2290,19 @@ test('shipping label requests reject invalid and foreign sales before starting t
 
 test('compares manual and automatic login entry points and records datensparsame phase diagnostics', async () => {
   const diagnostics: VintedLoginDiagnosticEvent[] = [];
+  const allDiagnostics: VintedLoginDiagnosticEvent[] = [];
   let identifyCalls = 0;
   let loginCalls = 0;
   let confirmations = 0;
+  let loginSubmissionStarted = true;
+  let failDiagnosticSink = false;
+  let browserDiagnostic: VintedLoginDiagnosticSink | undefined;
   let nextIdentify: () => Promise<{ id: string; username: string } | null> = async () => {
     throw new VintedLoginPendingError();
   };
-  let nextLogin: () => Promise<'submitted' | 'interaction_required'> = async () => 'submitted';
+  let nextLogin: () => Promise<
+    'submitted' | 'interaction_required' | 'verification_required'
+  > = async () => 'submitted';
   let runFailure: Error | null = null;
   let activeOwner: BrowserSessionScope | undefined;
 
@@ -2309,7 +2318,11 @@ test('compares manual and automatic login entry points and records datensparsame
         confirmations++;
       },
     },
-    onLoginDiagnostic: (event) => diagnostics.push(event),
+    onLoginDiagnostic: (event) => {
+      diagnostics.push(event);
+      allDiagnostics.push(event);
+      if (failDiagnosticSink) throw new Error('synthetic diagnostic failure');
+    },
     broker: {
       open: async (scope) => {
         activeOwner = scope;
@@ -2328,10 +2341,35 @@ test('compares manual and automatic login entry points and records datensparsame
             identifyCalls++;
             return nextIdentify();
           },
-          login: async (_credentials, authorize) => {
+          login: async (_credentials, authorize, diagnosticContext, onDiagnostic) => {
             await authorize();
             loginCalls++;
-            return nextLogin();
+            assert.ok(diagnosticContext);
+            assert.ok(onDiagnostic);
+            browserDiagnostic = onDiagnostic;
+            const progress: VintedLoginDiagnosticEvent = {
+              event: 'marketplace_login_diagnostic',
+              attemptId: diagnosticContext.attemptId,
+              elapsedMs: diagnosticContext.elapsedMs,
+              phase: 'submit_started',
+              submissionAttempts: loginSubmissionStarted ? 1 : 0,
+              submissionStarted: loginSubmissionStarted,
+              responseConfirmed: false,
+              challengeDetected: false,
+              outcome: 'unknown',
+              abortKind: 'none',
+            };
+            if (loginSubmissionStarted) onDiagnostic(progress);
+            const status = await nextLogin();
+            onDiagnostic({
+              ...progress,
+              phase: loginSubmissionStarted ? 'post_submit' : 'goto_login',
+              responseConfirmed: status !== 'submitted',
+              challengeDetected: status === 'interaction_required',
+              outcome: status,
+              abortKind: status === 'interaction_required' ? 'interaction_required' : 'none',
+            });
+            return status;
           },
         });
       },
@@ -2402,6 +2440,116 @@ test('compares manual and automatic login entry points and records datensparsame
     assert.equal(diagnostics.at(-1)?.abortKind, 'user_close');
     assert.equal(diagnostics.at(-1)?.outcome, 'unknown');
 
+    // Derselbe Prüfstatus kann vor oder nach dem Klick auftreten; die Diagnose folgt dem Browser.
+    for (const status of ['interaction_required', 'verification_required'] as const) {
+      for (const submitted of [false, true]) {
+        diagnostics.length = 0;
+        assert.equal((await post('/marketplace-browser/sessions', scope)).status, 201);
+        nextIdentify = async () => {
+          throw new VintedLoginPendingError();
+        };
+        nextLogin = async () => status;
+        loginSubmissionStarted = submitted;
+        // Auch eine defekte Diagnosesenke darf weder Ergebnis noch Übermittlungsstand ändern.
+        failDiagnosticSink = status === 'verification_required' && submitted;
+        const callsBefore: number = loginCalls;
+        const response = await post(`/marketplace-browser/sessions/${sessionId}/login`, {
+          ...scope,
+          credentials: secretCredentials,
+        });
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { status });
+        assert.equal(loginCalls, callsBefore + 1);
+        assert.deepEqual(
+          diagnostics.map((event) => event.phase),
+          submitted
+            ? ['submit_started', 'post_submit', 'form_login']
+            : ['goto_login', 'form_login'],
+        );
+        const formDiagnostic = diagnostics[0]!;
+        const formAttemptId = formDiagnostic.attemptId;
+        const countBeforeForeignEvent = diagnostics.length;
+        browserDiagnostic?.({
+          ...formDiagnostic,
+          attemptId: workspaceB,
+          submissionAttempts: 1,
+          submissionStarted: true,
+        });
+        assert.equal(diagnostics.length, countBeforeForeignEvent);
+        if (status === 'interaction_required' && submitted) {
+          // Eine verspätete Meldung setzt den bereits belegten Beginn nicht zurück.
+          browserDiagnostic?.({
+            ...formDiagnostic,
+            elapsedMs: 0,
+            submissionAttempts: 0,
+            submissionStarted: false,
+          });
+          assert.equal(diagnostics.at(-1)?.submissionStarted, true);
+          assert.equal(diagnostics.at(-1)?.submissionAttempts, 1);
+        }
+        nextIdentify = async () => {
+          throw status === 'interaction_required'
+            ? new VintedInteractionRequiredError()
+            : new VintedVerificationRequiredError();
+        };
+        assert.equal(
+          (await post(`/marketplace-browser/sessions/${sessionId}/identify`, scope)).status,
+          422,
+        );
+        assert.equal(diagnostics.at(-1)?.phase, 'post_submit_identify');
+        assert.equal(diagnostics.at(-1)?.outcome, status);
+        assert.equal(
+          (await post(`/marketplace-browser/sessions/${sessionId}/close`, scope)).status,
+          204,
+        );
+        assert.equal(diagnostics.at(-1)?.phase, 'session_close');
+        const countAfterClose = diagnostics.length;
+        browserDiagnostic?.(formDiagnostic);
+        assert.equal(diagnostics.length, countAfterClose);
+        for (const event of diagnostics) {
+          assert.equal(event.attemptId, formAttemptId);
+          assert.equal(event.submissionAttempts, submitted ? 1 : 0);
+          assert.equal(event.submissionStarted, submitted);
+        }
+        assert.equal(confirmations, 0);
+      }
+    }
+    failDiagnosticSink = false;
+
+    // Ein Fehler nach begonnenem Klick erhält den tatsächlichen Stand auch ohne Endstatus.
+    diagnostics.length = 0;
+    assert.equal((await post('/marketplace-browser/sessions', scope)).status, 201);
+    nextIdentify = async () => {
+      throw new VintedLoginPendingError();
+    };
+    nextLogin = async () => {
+      throw new MarketplaceBrowserSessionEndedError('interrupted');
+    };
+    loginSubmissionStarted = true;
+    assert.equal(
+      (
+        await post(`/marketplace-browser/sessions/${sessionId}/login`, {
+          ...scope,
+          credentials: secretCredentials,
+        })
+      ).status,
+      410,
+    );
+    assert.deepEqual(
+      diagnostics.map((event) => event.phase),
+      ['submit_started', 'form_login'],
+    );
+    assert.equal(diagnostics[0]?.attemptId, diagnostics[1]?.attemptId);
+    assert.equal(diagnostics.at(-1)?.submissionAttempts, 1);
+    assert.equal(diagnostics.at(-1)?.submissionStarted, true);
+    assert.equal(diagnostics.at(-1)?.outcome, 'unknown');
+    assert.equal(diagnostics.at(-1)?.abortKind, 'session_ended');
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/close`, scope)).status,
+      204,
+    );
+    assert.equal(diagnostics.length, 2);
+
     // 3. Automatisch · Sperrmeldung nach dem Absenden: genau 1 Übermittlung, kein doppeltes Log-Spam.
     diagnostics.length = 0;
     identifyCalls = 0;
@@ -2411,6 +2559,7 @@ test('compares manual and automatic login entry points and records datensparsame
       throw new VintedLoginPendingError();
     };
     nextLogin = async () => 'submitted';
+    loginSubmissionStarted = true;
     const submitted = await post(`/marketplace-browser/sessions/${sessionId}/login`, {
       ...scope,
       credentials: secretCredentials,
@@ -2418,9 +2567,12 @@ test('compares manual and automatic login entry points and records datensparsame
     assert.equal(submitted.status, 200);
     assert.deepEqual(await submitted.json(), { status: 'submitted' });
     assert.equal(loginCalls, 1);
-    assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics.length, 3);
     const attemptId = diagnostics[0]!.attemptId;
-    assert.equal(diagnostics[0]?.phase, 'form_login');
+    assert.deepEqual(
+      diagnostics.map((event) => event.phase),
+      ['submit_started', 'post_submit', 'form_login'],
+    );
     assert.equal(diagnostics[0]?.submissionAttempts, 1);
     assert.equal(diagnostics[0]?.submissionStarted, true);
     assert.equal(diagnostics[0]?.responseConfirmed, false);
@@ -2438,11 +2590,11 @@ test('compares manual and automatic login entry points and records datensparsame
     assert.equal(loginCalls, 1);
     assert.equal(identifyCalls, 3);
     // Wiederholte identische interaction_required-Abfrage wird dedupliziert.
-    assert.equal(diagnostics.length, 2);
-    assert.equal(diagnostics[1]?.attemptId, attemptId);
-    assert.equal(diagnostics[1]?.phase, 'post_submit_identify');
-    assert.equal(diagnostics[1]?.outcome, 'interaction_required');
-    assert.equal(diagnostics[1]?.responseConfirmed, true);
+    assert.equal(diagnostics.length, 4);
+    assert.equal(diagnostics.at(-1)?.attemptId, attemptId);
+    assert.equal(diagnostics.at(-1)?.phase, 'post_submit_identify');
+    assert.equal(diagnostics.at(-1)?.outcome, 'interaction_required');
+    assert.equal(diagnostics.at(-1)?.responseConfirmed, true);
 
     // 4. Lösbare Prüfung geht in 2FA und danach in Bestätigung über; Vorgang endet sauber.
     nextIdentify = async () => {
@@ -2493,7 +2645,17 @@ test('compares manual and automatic login entry points and records datensparsame
     assert.equal(diagnostics.at(-1)?.abortKind, 'session_ended');
     assert.equal(confirmations, 1);
 
-    const serialized = JSON.stringify(diagnostics);
+    const lastByAttempt = new Map<string, VintedLoginDiagnosticEvent>();
+    for (const event of allDiagnostics) {
+      const previous = lastByAttempt.get(event.attemptId);
+      if (previous) {
+        assert.ok(event.elapsedMs >= previous.elapsedMs);
+        assert.ok(event.submissionAttempts >= previous.submissionAttempts);
+        if (previous.submissionStarted) assert.equal(event.submissionStarted, true);
+      }
+      lastByAttempt.set(event.attemptId, event);
+    }
+    const serialized = JSON.stringify(allDiagnostics);
     for (const forbidden of [
       'secret-member-login',
       'secret-member-pass',

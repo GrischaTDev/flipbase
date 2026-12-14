@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
 import type { ListingPhotoAsset } from './vinted-listing-photo-transfer.ts';
 import type { VintedListingSaveDiagnostic } from './vinted-browser-listing-save.ts';
+import type { VintedLoginDiagnosticEvent } from './vinted-browser-login.ts';
+import {
+  parseVintedLoginDiagnostic,
+  vintedLoginDiagnosticLimit,
+} from './vinted-login-diagnostics.ts';
 import {
   browserActionError,
   browserCommandLimit,
@@ -15,6 +20,7 @@ interface PendingAction {
   sequence: number;
   event?: BrowserActionEvent;
   saveDiagnostic?: VintedListingSaveDiagnostic;
+  loginDiagnostics?: VintedLoginDiagnosticEvent[];
   acknowledge?: (payload?: unknown) => void;
   reject?: (error: Error) => void;
   changed?: () => void;
@@ -58,6 +64,14 @@ export class BrowserSessionCommands {
           },
         },
         () => this.pause(pending, 'before_write'),
+        (event) => {
+          const diagnostic = parseVintedLoginDiagnostic(event);
+          if (!diagnostic || pending.cancelled || this.pending !== pending) return;
+          const diagnostics = (pending.loginDiagnostics ??= []);
+          if (diagnostics.length === vintedLoginDiagnosticLimit) diagnostics.shift();
+          diagnostics.push(diagnostic);
+          pending.changed?.();
+        },
       )
         .then((value) => {
           if (Buffer.byteLength(JSON.stringify(value) ?? '') > browserCommandLimit)
@@ -104,7 +118,7 @@ export class BrowserSessionCommands {
       acknowledge(request.payload);
     } else if (request.sequence !== pending.sequence - (pending.acknowledge ? 1 : 0))
       throw new Error('Ungültige Browserfreigabe');
-    if (!pending.event)
+    if (!pending.event && !pending.loginDiagnostics?.length)
       await new Promise<void>((resolve) => {
         const timeout = setTimeout(() => {
           pending.changed = undefined;
@@ -116,7 +130,10 @@ export class BrowserSessionCommands {
           resolve();
         };
       });
-    return pending.event ?? { kind: 'wait' };
+    const event = pending.event ?? { kind: 'wait' };
+    return pending.loginDiagnostics?.length
+      ? { ...event, loginDiagnostics: pending.loginDiagnostics.splice(0) }
+      : event;
   }
 
   private publish(pending: PendingAction, event: BrowserActionEvent): void {

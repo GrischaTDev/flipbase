@@ -35,6 +35,7 @@ import {
   type VintedLoginDiagnosticPhase,
   type VintedLoginDiagnosticSink,
 } from './vinted-browser-login.ts';
+import { parseVintedLoginDiagnostic } from './vinted-login-diagnostics.ts';
 import {
   VintedImportReadError,
   type VintedAccountImport,
@@ -196,6 +197,7 @@ interface BrowserApiOptions {
 interface ActiveLoginAttempt {
   attemptId: string;
   startedAt: number;
+  lastElapsedMs: number;
   submissionAttempts: number;
   submissionStarted: boolean;
   lastIdentifyOutcome?: VintedLoginDiagnosticOutcome;
@@ -442,16 +444,22 @@ export class MarketplaceBrowserHttpApi {
     phase: VintedLoginDiagnosticPhase,
     outcome: VintedLoginDiagnosticOutcome,
     options: {
+      elapsedMs?: number;
       responseConfirmed: boolean;
       challengeDetected: boolean;
       abortKind: VintedLoginAbortKind;
     },
   ): void {
+    attempt.lastElapsedMs = Math.max(
+      attempt.lastElapsedMs,
+      Math.round(performance.now() - attempt.startedAt),
+      options.elapsedMs ?? 0,
+    );
     writeVintedLoginDiagnostic(
       {
         event: 'marketplace_login_diagnostic',
         attemptId: attempt.attemptId,
-        elapsedMs: Math.max(0, Math.round(performance.now() - attempt.startedAt)),
+        elapsedMs: attempt.lastElapsedMs,
         phase,
         submissionAttempts: attempt.submissionAttempts,
         submissionStarted: attempt.submissionStarted,
@@ -1778,6 +1786,7 @@ export class MarketplaceBrowserHttpApi {
               const attempt: ActiveLoginAttempt = {
                 attemptId: randomUUID(),
                 startedAt: performance.now(),
+                lastElapsedMs: 0,
                 submissionAttempts: 0,
                 submissionStarted: false,
               };
@@ -1812,8 +1821,34 @@ export class MarketplaceBrowserHttpApi {
               }
               failedPhase = 'form_login';
               if (!browser.login) throw new Error('Anmeldung nicht verfügbar');
-              const status = await browser.login(login, () =>
-                this.broker.run(scope, sessionId, async () => undefined),
+              const status = await browser.login(
+                login,
+                () => this.broker.run(scope, sessionId, async () => undefined),
+                {
+                  attemptId: attempt.attemptId,
+                  elapsedMs: Math.max(0, Math.round(performance.now() - attempt.startedAt)),
+                },
+                (input) => {
+                  const diagnostic = parseVintedLoginDiagnostic(input);
+                  if (
+                    !diagnostic ||
+                    diagnostic.attemptId !== attempt.attemptId ||
+                    this.loginAttempts.get(sessionId) !== attempt
+                  )
+                    return;
+                  // Der Browser meldet den Übermittlungsbeginn unabhängig vom späteren Prüfstatus.
+                  attempt.submissionStarted ||= diagnostic.submissionStarted;
+                  attempt.submissionAttempts = Math.max(
+                    attempt.submissionAttempts,
+                    diagnostic.submissionAttempts,
+                  );
+                  this.emitLoginDiagnostic(
+                    attempt,
+                    diagnostic.phase,
+                    diagnostic.outcome,
+                    diagnostic,
+                  );
+                },
               );
               return { phase: 'form_login' as const, status };
             });
@@ -1822,13 +1857,6 @@ export class MarketplaceBrowserHttpApi {
             if (result.status === 'already_authenticated' && accounts)
               await accounts.confirm(scope, sessionId, result.identity);
             if (activeAttempt && this.loginAttempts.get(sessionId) === activeAttempt) {
-              if (
-                result.phase === 'form_login' &&
-                (result.status === 'submitted' || result.status === 'submission_unconfirmed')
-              ) {
-                activeAttempt.submissionStarted = true;
-                activeAttempt.submissionAttempts = 1;
-              }
               const diagnosticOutcome: VintedLoginDiagnosticOutcome =
                 result.status === 'submission_unconfirmed' ? 'unknown' : result.status;
               this.emitLoginDiagnostic(activeAttempt, result.phase, diagnosticOutcome, {
