@@ -258,11 +258,13 @@ test('Aktionsübersicht bleibt datenbankfrei und erhält Tabletwechsel und Speic
   assert.deepEqual(buildBrowserMatrix(plan), [
     { project: 'changed-ui', shard: '1/1', database: false },
   ]);
-  assert.equal(complete.selected.length, 18);
-  assert.equal(selected.length, 12);
+  assert.equal(complete.selected.length, 20);
+  assert.equal(selected.length, 14);
   for (const title of [
-    'Aktionsleiste schließt bündig ab und respektiert Bewegung: no-preference',
-    'Aktionsleiste schließt bündig ab und respektiert Bewegung: reduce',
+    'Aktions-Drawer gleitet ohne Sprung bei 1440px mit vorhandenen Aktionen',
+    'Aktions-Drawer gleitet ohne Sprung bei 390px mit nachgeladenen Aktionen',
+    'Aktions-Drawer schließt während des Öffnens und öffnet sofort erneut',
+    'Aktions-Drawer bleibt bei reduzierter Bewegung ohne Verzögerung bedienbar',
     'Aktionsübersicht 390px > zeigt wartende und laufende Aktionen am Header-Icon in dark',
     'Aktionsübersicht 1280px > zeigt wartende und laufende Aktionen am Header-Icon in light',
     'behält den Entwurf bei Speicherfehler und speichert auf erneuten Klick',
@@ -711,7 +713,7 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
   // Kachelabstände und der abgeschnittene Fokusring behalten ihre eigenen Darstellungsfälle.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 84);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 86);
   for (const useCase of [
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
     'KI-Hintergrundvorlagen speichern Stil, Muster und Beschreibung für das nächste Öffnen',
@@ -724,12 +726,16 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
       useCase,
     );
   }
-  for (const motion of ['no-preference', 'reduce'])
+  for (const motion of [
+    'gleitet ohne Sprung bei 1440px mit vorhandenen Aktionen',
+    'gleitet ohne Sprung bei 390px mit nachgeladenen Aktionen',
+    'schließt während des Öffnens und öffnet sofort erneut',
+    'bleibt bei reduzierter Bewegung ohne Verzögerung bedienbar',
+  ])
     assert.equal(
       complete.selected.filter(
         ([file, title]) =>
-          file === 'vinted-action-overview.spec.ts' &&
-          title.includes(`Aktionsleiste schließt bündig ab und respektiert Bewegung: ${motion}`),
+          file === 'vinted-action-overview.spec.ts' && title.includes(`Aktions-Drawer ${motion}`),
       ).length,
       1,
     );

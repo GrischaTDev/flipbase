@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Drawer-Fix für PR und Veröffentlichung vorbereiten
+
+Nach der ausdrücklichen PR- und Merge-Freigabe wird der geprüfte Drawer-Fix mit dem aktuellen Hauptzweig einschließlich der Anmelde- und Artikelstatuskorrekturen zusammengeführt. Der lokale Vorabcheck wird am integrierten Stand ausgeführt; die ausgewählten GitHub-Prüfungen folgen vor dem Merge. Der gesonderte Entwurf zur Kontoeinrichtung gehört nicht zu diesem PR.
+
+Im ersten Lauf von PR #908 las der Reduced-Motion-Browserfall den DOM vor Angulars Renderabschluss. Die lokal reproduzierte Messlücke ist behoben: Direkt beim Schließen dürfen weder Fläche noch Hintergrund eine Ausfahranimation starten; erst anschließend wartet der Test auf DOM-Abbau und Rückfokus. Fünf Wiederholungen bestehen. Eine absichtlich wieder aktivierte Ausfahrt wird zuverlässig erkannt. Der Anwendungscode bleibt unverändert.
+
+## 2026-12-14 - Juna - Aktionen-Drawer ruhig öffnen und schließen
+
+Nach Freigabe der Diagnose verhindert die äußere Fläche des rechtsbündigen Drawers den durch den Startfokus ausgelösten Scrollsprung. Beim Schließen fährt die Leiste von ihrer aktuellen Position aus und hält Fokusfalle und Hintergrundsperre bis zum Abschluss. Mehrfache Schließbefehle, schnelles Wiederöffnen und reduzierte Bewegung werden berücksichtigt. Die anderen Modalvarianten behalten ihr bisheriges Verhalten. Komponentenprüfungen und echte Zwischenframes im Browser sichern die Korrektur ab; der [Nachweis](development/actions-drawer-motion-analysis-2026-12-14.md) trennt lokale Prüfungen von der noch ausstehenden CI und Veröffentlichung.
+
 ## 2026-12-14 - Juna - Changelog-Konflikt in PR #906 auflösen
 
 Den aktuellen Hauptzweig einschließlich der Anmeldekorrekturen aus PR #905 in den Prüfstatus-Zweig übernommen. Der einzige Konflikt betraf zwei neue Einträge am Anfang dieses Protokolls; beide Einträge bleiben vollständig erhalten. Die Code-, Test- und SQL-Änderungen ließen sich ohne Konflikt zusammenführen.
@@ -90,6 +100,10 @@ Der Worker protokolliert für reguläre Vinted-Anmeldungen nun datensparsame Pha
 Signierte Bildadressen für Vinted-Entwürfe, Originalfotos, Mediathek und Tragebild-Vorlagen laufen nun über einen gemeinsamen Sitzungs-Cache (`MarketplaceSignedUrlCacheService`), sodass der Browser-Cache Fotos über Seitenwechsel hinweg wiederverwendet statt jedes Mal neue Tokens anzufordern. Der allgemeine `MediaService` trennt seinen Zwischenspeicher jetzt über die Nutzer-ID statt das kurzlebige Zugriffstoken, damit stille Token-Erneuerungen den Bildcache nicht leeren.
 
 Ein neuer Sitzungs-Cache für Vinted-Ansichten (`VintedWorkspaceCacheService`) bewahrt Kontoliste, Konto-Snapshots, Gesprächsverläufe, Cloud-Kapazität, Cloud-Einrichtungsstatus, Kontovorschauen sowie Entwurfs- und Mediathek-Listen über Seiten- und Kontowechsel hinweg auf und leert sich bei Abmeldung oder Nutzerwechsel vollständig. Der Vorababruf im Vinted-Bereich berücksichtigt nun auch ausgeblendete gesperrte Konten und das Postfach, gespeicherte Erstseiten werden sofort angezeigt und still im Hintergrund abgeglichen, und sichtbare Vorschaubilder oberhalb der Falte laden priorisiert.
+
+## 2026-12-14 - Juna - Aufspringen des Aktionen-Drawers untersucht
+
+Der Startfokus scrollt die äußere Drawer-Fläche während ihrer Einfahranimation. Eine isolierte Chromium-Gegenprobe bestätigt den Sprung bei sofortigen und nachladenden Inhalten sowie beim Wiederöffnen. Sieben gezielte Szenarien in der echten Angular-Ansicht belegen zusätzlich die Ursache und eine auf den Aktionen-Drawer begrenzte Gegenprobe mit `overflow: clip`; Escape und Rückfokus bleiben dabei intakt. Die bisherigen Bewegungstests betrachten nur den Start-Keyframe und die Endposition. Der [Umsetzungsvorschlag](development/actions-drawer-motion-analysis-2026-12-14.md) berücksichtigt auch das bisher sofortige Schließen. Die Anwendungsdateien bleiben bis zur Freigabe der Umsetzung unverändert.
 
 ## 2026-12-14 - Juna - Dialog nach erfolgreicher Cloud-Einrichtung schließen
 

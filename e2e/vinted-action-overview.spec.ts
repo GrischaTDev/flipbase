@@ -6,47 +6,150 @@ import { accountIds, workspaceId } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
-for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test(`Aktionsleiste schließt bündig ab und respektiert Bewegung: ${reducedMotion} @marketplace-preview`, async ({
+for (const [width, delayed] of [
+  [1440, false],
+  [390, true],
+] as const) {
+  test(`Aktions-Drawer gleitet ohne Sprung bei ${width}px mit ${delayed ? 'nachgeladenen' : 'vorhandenen'} Aktionen @marketplace-preview`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await mockActionOverview(page);
-    await page.goto('/settings/app');
-    await page.evaluate(() => {
-      document.addEventListener('animationstart', ({ target }) => {
-        if (!(target instanceof HTMLElement) || !target.matches('[data-modal-surface]')) return;
-        const effect = target.getAnimations()[0]?.effect;
-        const transform =
-          effect instanceof KeyframeEffect ? effect.getKeyframes()[0]?.['transform'] : null;
-        if (typeof transform === 'string') target.dataset['enterTransform'] = transform;
-      });
+    let releaseActions: (() => void) | undefined;
+    const pendingActions = new Promise<void>((resolve) => {
+      releaseActions = resolve;
     });
-    await page.getByRole('button', { name: /Laufende Aktionen \(/ }).click();
+    if (delayed) {
+      await page.route('**/rest/v1/rpc/marketplace_read_action_overview', async (route) => {
+        await pendingActions;
+        await route.fallback();
+      });
+    }
+    await page.goto('/settings/app');
+    const trigger = page.getByRole('button', { name: /Laufende Aktionen \(/ });
+    await expect(trigger).toBeVisible();
+    if (!delayed) await expect(trigger).toHaveAccessibleName('Laufende Aktionen (2)');
+    await recordDrawerMotion(page);
+    await trigger.click();
+    releaseActions?.();
     const surface = actionDrawer(page).locator('[data-modal-surface]');
     await expect(surface).toHaveCSS('border-top-right-radius', '0px');
     await expect(surface).toHaveCSS('border-bottom-right-radius', '0px');
     expect(
       parseFloat(await surface.evaluate((node) => getComputedStyle(node).borderTopLeftRadius)),
     ).toBeGreaterThan(0);
-    if (reducedMotion === 'reduce') {
-      await expect(surface).toHaveCSS('animation-name', 'none');
-    } else {
-      // Chromium serialisiert denselben horizontalen Start je nach Version als translateX oder translate.
-      await expect(surface).toHaveAttribute(
-        'data-enter-transform',
-        /^translate(?:X)?\(100%(?:,\s*0(?:px|%)?)?\)$/,
-      );
-    }
-    await expect
-      .poll(() =>
-        surface.evaluate((node) => Math.abs(node.getBoundingClientRect().right - innerWidth)),
-      )
-      .toBeLessThan(1);
     await expect(surface).toHaveCSS('transform', 'none');
+    await expect(surface.locator('[data-action-state]')).toHaveCount(2);
+    const opening = (await drawerMotion(page)).frames.filter((frame) => frame.phase === 'opening');
+    expectDrawerTravel(opening, 'left');
+    expect(Math.abs(opening[0].x - width)).toBeLessThan(1);
+    expect(Math.abs(opening.at(-1)!.right - width)).toBeLessThan(1);
+    expect(opening.some((frame) => frame.loading)).toBe(delayed);
+    expect(opening.some((frame) => frame.rows === 2)).toBe(true);
+
+    // Auch beim Ausgleiten muss Shift+Tab noch im Dialog umlaufen.
+    await surface.getByRole('button', { name: 'Dialog schließen', exact: true }).focus();
+    const closingFocus = await surface.evaluate((node) => {
+      const previous = document.activeElement;
+      previous?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      const tab = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.activeElement?.dispatchEvent(tab);
+      return {
+        trapped: tab.defaultPrevented,
+        moved: document.activeElement !== previous,
+        inside: node.contains(document.activeElement),
+      };
+    });
+    expect(closingFocus).toEqual({ trapped: true, moved: true, inside: true });
+    await expect(actionDrawer(page)).toHaveCount(0);
+    const motion = await drawerMotion(page);
+    const closing = motion.frames.filter((frame) => frame.phase === 'closing');
+    expectDrawerTravel(closing, 'right');
+    expect(closing.at(-1)!.x - closing[0].x).toBeGreaterThan(closing[0].width * 0.7);
+    expect(motion.removals).toEqual([
+      { bodyLocked: false, backgroundInert: false, focusRestored: true },
+    ]);
+    await expect(trigger).toBeFocused();
   });
 }
+
+test('Aktions-Drawer schließt während des Öffnens und öffnet sofort erneut @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await mockActionOverview(page);
+  await page.goto('/settings/app');
+  const trigger = page.getByRole('button', { name: 'Laufende Aktionen (2)', exact: true });
+  await expect(trigger).toBeVisible();
+  await recordDrawerMotion(page, true);
+  await trigger.click();
+  await page.waitForFunction(() => (Reflect.get(window, 'drawerMotion') as DrawerMotion).reopened);
+  const surface = actionDrawer(page).locator('[data-modal-surface]');
+  await expect(surface).toHaveCSS('transform', 'none');
+  const motion = await drawerMotion(page);
+  expect(motion.closeX).toBeGreaterThan(1440 - motion.frames[0].width + 1);
+  expect(motion.closeX).toBeLessThan(1440 - 1);
+  expectDrawerTravel(
+    motion.frames.filter((frame) => frame.phase === 'closing'),
+    'right',
+  );
+  expectDrawerTravel(
+    motion.frames.filter((frame) => frame.phase === 'reopening'),
+    'left',
+  );
+  expect(motion.removals).toEqual([
+    { bodyLocked: false, backgroundInert: false, focusRestored: true },
+  ]);
+  await expect(actionDrawer(page)).toHaveCount(1);
+  expect(await actionDrawer(page).evaluate((node) => node.contains(document.activeElement))).toBe(
+    true,
+  );
+  await page.keyboard.press('Escape');
+  await expect(actionDrawer(page)).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('Aktions-Drawer bleibt bei reduzierter Bewegung ohne Verzögerung bedienbar @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockActionOverview(page);
+  await page.goto('/settings/app');
+  const trigger = page.getByRole('button', { name: 'Laufende Aktionen (2)', exact: true });
+  await expect(trigger).toBeVisible();
+  await recordDrawerMotion(page);
+  await trigger.click();
+  const surface = actionDrawer(page).locator('[data-modal-surface]');
+  await expect(surface).toHaveCSS('animation-name', 'none');
+  const opening = (await drawerMotion(page)).frames;
+  expect(opening.length).toBeGreaterThan(0);
+  expect(opening.every((frame) => frame.scrollLeft === 0 && Math.abs(frame.right - 1440) < 1)).toBe(
+    true,
+  );
+  const closingAnimations = await surface.evaluate((node) => {
+    const overlay = node.parentElement;
+    if (!overlay) throw new Error('Drawer-Hintergrund fehlt bei der Bewegungsprüfung.');
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    // Im selben Browserdurchlauf darf keine Ausfahranimation gestartet werden.
+    return { surface: node.getAnimations().length, overlay: overlay.getAnimations().length };
+  });
+  expect(closingAnimations).toEqual({ surface: 0, overlay: 0 });
+  // Angular entfernt den Dialog beim nächsten Renderabschluss.
+  await expect(actionDrawer(page)).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
 // Eine Telefon- und eine Desktopvariante mit unterschiedlichem Farbschema.
 for (const [width, theme] of [
   [390, 'light'],
@@ -335,6 +438,152 @@ for (const [width, theme] of [
     },
   );
 }
+interface DrawerFrame {
+  phase: 'opening' | 'closing' | 'reopening';
+  x: number;
+  right: number;
+  width: number;
+  height: number;
+  scrollLeft: number;
+  bodyLocked: boolean;
+  backgroundInert: boolean;
+  focusInside: boolean;
+  loading: boolean;
+  rows: number;
+}
+interface DrawerMotion {
+  phase: DrawerFrame['phase'];
+  frames: DrawerFrame[];
+  removals: { bodyLocked: boolean; backgroundInert: boolean; focusRestored: boolean }[];
+  closeX: number | null;
+  reopened: boolean;
+}
+
+async function recordDrawerMotion(page: Page, reopen = false): Promise<void> {
+  await page.evaluate((reopen) => {
+    const motion: DrawerMotion = {
+      phase: 'opening',
+      frames: [],
+      removals: [],
+      closeX: null,
+      reopened: false,
+    };
+    Reflect.set(window, 'drawerMotion', motion);
+    const trigger = document.querySelector<HTMLElement>('[data-action-overview-trigger] button');
+    if (!trigger) throw new Error('Aktionsauslöser fehlt für die Bewegungsmessung.');
+    const surface = () =>
+      document.querySelector<HTMLElement>('[data-action-overview-panel] [data-modal-surface]');
+    const capture = (): DrawerFrame | null => {
+      const card = surface();
+      const overlay = card?.parentElement;
+      if (!card || !overlay) return null;
+      const bounds = card.getBoundingClientRect();
+      const frame: DrawerFrame = {
+        phase: motion.phase,
+        x: bounds.x,
+        right: bounds.right,
+        width: bounds.width,
+        height: bounds.height,
+        scrollLeft: overlay.scrollLeft,
+        bodyLocked: document.body.style.overflow === 'hidden',
+        backgroundInert: !!trigger?.closest('[inert]'),
+        focusInside: overlay.contains(document.activeElement),
+        loading: card.textContent?.includes('Aktionen werden geladen') ?? false,
+        rows: card.querySelectorAll('[data-action-state]').length,
+      };
+      motion.frames.push(frame);
+      return frame;
+    };
+    // Der echte Startfokus löste den Scrollsprung bereits vor dem ersten Frame aus.
+    document.addEventListener('focusin', (event) => {
+      if (event.target instanceof Node && surface()?.contains(event.target)) capture();
+    });
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Escape' || !surface() || motion.phase === 'closing') return;
+        motion.phase = 'closing';
+        capture();
+      },
+      { capture: true },
+    );
+    let active: HTMLElement | null = null;
+    let animationFrame = 0;
+    const nextFrame = () => {
+      const frame = capture();
+      if (!frame) return;
+      if (
+        reopen &&
+        motion.closeX === null &&
+        frame.x < innerWidth - 1 &&
+        frame.x > innerWidth - frame.width + 1
+      ) {
+        // Im ersten echten Zwischenframe schließen: keine zeitabhängige CI-Wartezeit.
+        motion.closeX = frame.x;
+        for (let index = 0; index < 3; index++) {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        }
+      }
+      animationFrame = requestAnimationFrame(nextFrame);
+    };
+    new MutationObserver(() => {
+      if (active && !active.isConnected) {
+        cancelAnimationFrame(animationFrame);
+        active = null;
+        motion.removals.push({
+          bodyLocked: document.body.style.overflow === 'hidden',
+          backgroundInert: !!trigger?.closest('[inert]'),
+          focusRestored: document.activeElement === trigger,
+        });
+        if (reopen && !motion.reopened) {
+          motion.reopened = true;
+          motion.phase = 'reopening';
+          queueMicrotask(() => trigger?.click());
+        }
+      }
+      const current = surface();
+      if (current && !active) {
+        active = current;
+        capture();
+        animationFrame = requestAnimationFrame(nextFrame);
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }, reopen);
+}
+
+async function drawerMotion(page: Page): Promise<DrawerMotion> {
+  return page.evaluate(
+    () =>
+      new Promise<DrawerMotion>((resolve) => {
+        requestAnimationFrame(() => resolve(Reflect.get(window, 'drawerMotion') as DrawerMotion));
+      }),
+  );
+}
+
+function expectDrawerTravel(frames: DrawerFrame[], direction: 'left' | 'right'): void {
+  expect(frames.length).toBeGreaterThan(2);
+  expect(Math.max(...frames.map((frame) => Math.abs(frame.scrollLeft)))).toBe(0);
+  expect(
+    frames.every((frame) => frame.bodyLocked && frame.backgroundInert && frame.focusInside),
+  ).toBe(true);
+  expect(
+    Math.max(...frames.map((frame) => frame.width)) -
+      Math.min(...frames.map((frame) => frame.width)),
+  ).toBeLessThan(1);
+  expect(
+    Math.max(...frames.map((frame) => frame.height)) -
+      Math.min(...frames.map((frame) => frame.height)),
+  ).toBeLessThan(1);
+  const changes = frames.slice(1).map((frame, index) => frame.x - frames[index].x);
+  expect(
+    Math.max(...changes.map((change) => (direction === 'left' ? change : -change))),
+  ).toBeLessThan(1);
+  expect(Math.abs(frames.at(-1)!.x - frames[0].x)).toBeGreaterThan(1);
+  const start = Math.min(frames[0].x, frames.at(-1)!.x);
+  const end = Math.max(frames[0].x, frames.at(-1)!.x);
+  expect(frames.some((frame) => frame.x > start + 1 && frame.x < end - 1)).toBe(true);
+}
+
 async function checkAccessibility(page: Page, selector: string) {
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(
