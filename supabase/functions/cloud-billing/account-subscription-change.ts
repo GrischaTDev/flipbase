@@ -51,12 +51,6 @@ export function changeDatabaseReason(error: { code?: string; message?: string } 
     return teamSelectionInvalid;
   if (error?.code === '42501' && error.message === 'Kein buchbarer Zugang')
     return purchaseUnavailable;
-  // Bei älteren Konten kann der Bestand den Tarifwechsel noch blockieren.
-  if (
-    error?.code === 'P0002' &&
-    error.message?.startsWith('Archiviere zuerst Deine weiteren Bereiche.')
-  )
-    return 'Bitte wende Dich an den Support, damit wir Dein Konto vor dem Tarifwechsel prüfen können.';
   if (error?.code === '55000') {
     if (error.message?.startsWith('Zu wenige freie Cloud-Plätze'))
       return 'Bitte wähle weniger Cloud-Konten.';

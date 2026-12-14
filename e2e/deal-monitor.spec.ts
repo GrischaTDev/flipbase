@@ -146,6 +146,7 @@ async function fixture(
         ends_at: null,
         server_time: new Date().toISOString(),
       }));
+    if (name === 'workspace_members') json = [{ workspace_id: workspace, role: 'owner' }];
     if (name === 'workspaces')
       json = [
         {

@@ -335,7 +335,9 @@ beforeAll(async () => {
 });
 afterAll(() => resetBindings?.());
 afterEach(() => TestBed.resetTestingModule());
+const currentWorkspace = signal({ id: fixtureConnections[0].workspaceId });
 beforeEach(() => {
+  currentWorkspace.set({ id: fixtureConnections[0].workspaceId });
   cloudApi.available.mockResolvedValue(true);
   cloudApi.begin.mockReset();
   cloudApi.action.mockResolvedValue({ state: 'cancelled' });
@@ -489,7 +491,7 @@ beforeEach(() => {
       },
       {
         provide: WorkspaceService,
-        useValue: { currentWorkspace: signal({ id: fixtureConnections[0].workspaceId }) },
+        useValue: { currentWorkspace },
       },
       {
         provide: AuthService,
@@ -610,9 +612,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       connectionId: '35000000-0000-4000-8000-000000000002',
       externalAccountId: '12345',
     };
-    TestBed.inject(WorkspaceService).currentWorkspace.set({ id: account.workspaceId } as ReturnType<
-      WorkspaceService['currentWorkspace']
-    >);
+    currentWorkspace.set({ id: account.workspaceId });
     api.listConnections.mockResolvedValue({ canManage: true, connections: [account] });
     const { element, harness } = await render('/marketplaces/vinted/overview');
     const parent = harness.fixture.debugElement.query(By.directive(VintedWorkspaceComponent))

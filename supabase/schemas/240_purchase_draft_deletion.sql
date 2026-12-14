@@ -17,7 +17,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_purchase_id is null then

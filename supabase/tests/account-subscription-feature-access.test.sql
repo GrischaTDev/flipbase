@@ -79,7 +79,7 @@ select is((select count(*) from public.sniper_watchlists),0::bigint,'RLS gibt de
 select ok(not public.sniper_can_access_feed_topic('workspace:'||:'standard_workspace'||':sniper_feed'),
   'Standard kann auch dem privaten Feedkanal nicht beitreten');
 select throws_ok(format('select public.set_sniper_watchlist_active(%L,%L,true)',:'standard_workspace',:'standard_feed'),
-  '42501','Kein Zugriff auf diesen Arbeitsbereich.','Standard kann gespeicherte Feeds nicht starten');
+  '42501','Kein Zugriff auf dieses Konto.','Standard kann gespeicherte Feeds nicht starten');
 select is(public.sniper_feed_access_status(:'pro_workspace'),'workspace_denied',
   'Fremder Arbeitsbereich wird nicht als bloß fehlender Tarif dargestellt');
 reset role;

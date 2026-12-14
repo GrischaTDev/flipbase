@@ -1,6 +1,6 @@
-# Phase 2: ein Konto je Nutzer (Stufe A)
+# Phase 2 – ein Konto je Nutzer
 
-Stand: 12. Dezember 2026. In der Produktion hat jeder der sieben Nutzer genau ein
+Stand der Stufe A am 12. Dezember 2026. In der Produktion hat jeder der sieben Nutzer genau ein
 aktives Konto, niemand ist in mehreren Konten Mitglied. Die Oberfläche für
 mehrere Arbeitsbereiche fällt deshalb ohne Datenumzug weg.
 
@@ -25,18 +25,15 @@ mehrere Arbeitsbereiche fällt deshalb ohne Datenumzug weg.
 - **WorkspaceService:** Wechseln, Anlegen, Archivieren, Löschen und die
   Holding-Zusammenfassung sind entfernt. Er lädt nur noch das eine Konto.
 
-## Bewusst geblieben (Stufe B, spätere Phasen)
+## Stufe B – Einzelkonto und bestehende Zugriffe am 14. Dezember 2026
 
-- `workspace_id` bleibt die technische Kontonummer in Datenbank und Code.
-- Die RPC `create_workspace` bleibt vorerst unbeschränkt: Die Browsertests legen
-  damit je Test ein frisches Konto für saubere Daten an. Eine Sperre für normale
-  Nutzer braucht vorher einen anderen Weg für diese Testtrennung.
-- `setup_completed_at` wird nicht mehr gelesen; die Spalte entfällt mit der
-  nächsten Schemaänderung.
-- Die Pilotabrechnung unter „Abo“ durchläuft noch die Kontoliste.
-- `WorkspaceContextLockService` schützt weiterhin ungespeicherte Eingaben vor
-  PWA-Updates. Nur Name und Wechsel-Bezug sind veraltet (Phase 3).
-- Fünf Konten ohne Mitglieder und ein archiviertes Konto in der Produktion
-  (Phase 3, Datenbereinigung mit Freigabe).
-- Einladungen im Team sind bisher nur lokal sichtbar und verschicken nichts.
-  Das wird mit Phase 2b (Team-Merkmal) echt umgesetzt.
+- Die Registrierung legt das Konto an. Zusätzliche Konten lassen sich weder anlegen noch archivieren oder wiederherstellen. Sechs alte Datenbankfunktionen entfallen. Angemeldete Nutzer können die Kontotabelle auch als Inhaber oder Administrator nicht direkt befüllen, leeren oder ganze Konten löschen. Die geregelte Kontolöschung mit Belegschutz bleibt erhalten.
+- Der Tarif prüft weiterhin Teamplätze und verbundene Marktplatzkonten. Eine gebundene Lizenz gilt nur für die zugehörige Buchung. Eine vorgemerkte Teamauswahl greift nur bei eindeutiger Inhaberschaft.
+- Die Anwendung lädt Konto und Rolle erst nach bestätigtem Zugang. Bei einer einzelnen aktiven Zuordnung spielt die frühere Browserauswahl keine Rolle mehr. Bei mehreren gültigen Teamzuordnungen kann eine alte Auswahl nur zwischen den vom Server erlaubten Konten unterscheiden. Die Anwendung speichert keine neue Auswahl.
+- Die technische Konto-ID `workspace_id` bleibt für Daten, Mitgliedschaften und Zugriffsrechte erhalten. Die Beta-Rücknahme prüft weiterhin `setup_completed_at`. Bestehende Konten ohne Mitglieder und Archive werden weder umgebucht noch gelöscht. Historische Migrationen bleiben unverändert.
+
+### Schutz bei der Umstellung
+
+Die [Migration](../../supabase/migrations/20261214110716_retire_workspace_management.sql) sperrt Änderungen an Konten und Mitgliedschaften für die Dauer der Transaktion. Besitzt eine Person mehrere nicht archivierte Konten, bricht die Migration vor der ersten Änderung ab. Das gilt auch bei abgelaufenem Tarif. Dann müssen die betroffenen Zuordnungen einzeln geklärt werden. Weitere Teammitgliedschaften oder archivierte Konten lösen keinen Abbruch aus.
+
+Zwei lokale Probeläufe mit künstlichen Daten prüften den Abbruch und den regulären Umstieg. Im regulären Fall blieben die verglichenen Datensätze und die sichtbaren Daten für Inhaber, Administrator, Mitglied, Steuerberatung und Außenstehende gleich. Alle 7.104 Datenbanktests bestanden. Die Browsertests melden pro Fall ein eigenes lokales Testkonto an. Dafür erlaubt die lokale Supabase-Konfiguration 300 statt 30 Anmeldungen pro fünf Minuten und IP. Die Produktion wurde weder abgefragt noch verändert.

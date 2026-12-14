@@ -41,7 +41,7 @@ export class DealCriteriaCardComponent {
     if (!account || this.form.invalid || !this.editable()) return;
     this.isSaving.set(true);
     const value = this.form.getRawValue();
-    const { error } = await this.workspaceService.updateWorkspaceSettings(account.id, {
+    const { error } = await this.workspaceService.saveDealCriteria(account.id, {
       min_roi_percent: value.minRoiPercent,
       min_profit_amount: value.minProfitAmount,
     });

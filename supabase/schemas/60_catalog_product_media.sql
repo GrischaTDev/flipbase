@@ -166,7 +166,7 @@ language plpgsql volatile security invoker set search_path = '' as $$
 declare v_current uuid[];
 begin
   if (select auth.uid()) is null or not public.is_workspace_member(p_workspace_id) then
-    raise exception using errcode = '42501', message = 'Workspace ist nicht zugänglich.';
+    raise exception using errcode = '42501', message = 'Konto ist nicht zugänglich.';
   end if;
   perform 1 from public.catalog_products where id = p_product_id and workspace_id = p_workspace_id for update;
   if not found then

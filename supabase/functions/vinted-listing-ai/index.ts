@@ -82,7 +82,7 @@ Deno.serve(async (request) => {
       const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
         auth: { persistSession: false },
       });
-      // Ein eigener Arbeitsbereich reicht als Nachweis für das gemeinsame Abo-Kontingent.
+      // Das Guthaben gehört zum Abo des angemeldeten Nutzers. Die Konto-ID stammt nur aus seiner Inhaberrolle.
       const owner = await admin
         .from('workspace_members')
         .select('workspace_id')

@@ -112,7 +112,6 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
   const items = signal(initialItems);
   const workspaceService = Object.create(WorkspaceService.prototype) as WorkspaceService;
   Object.assign(workspaceService, {
-    workspaces: signal([workspace]),
     currentWorkspace: signal(workspace),
   });
   TestBed.configureTestingModule({

@@ -20,7 +20,6 @@ test('renders shared desktop actions at the measured compact admin size', async 
 
 test('retains generous shared-button targets on touch devices', async ({
   browser,
-  workspace,
   storageState,
 }) => {
   const context = await browser.newContext({
@@ -30,9 +29,6 @@ test('retains generous shared-button targets on touch devices', async ({
     storageState,
   });
   const page = await context.newPage();
-  await page.addInitScript((id) => {
-    localStorage.setItem('flipbase_active_workspace_id', id);
-  }, workspace.id);
   try {
     await openDashboard(page);
     await page.goto('/purchases/new');

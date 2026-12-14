@@ -339,7 +339,7 @@ begin
   values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', 'Reseller'));
 
   insert into public.workspaces (name, min_roi_percent, min_profit_amount)
-  values ('Mein Workspace', 30.0, 15.0)
+  values ('Mein Konto', 30.0, 15.0)
   returning id into new_ws_id;
 
   insert into public.workspace_members (workspace_id, user_id, role)

@@ -316,7 +316,7 @@ declare
   v_event_id uuid;
 begin
   if v_actor_id is null or not public.can_access_workspace(p_workspace_id) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_purchase_id is null
@@ -371,7 +371,7 @@ begin
     where source.workspace_id = p_workspace_id
       and source.id = (v_after_details ->> 'source_id')::uuid
   ) then
-    raise exception using errcode = '22023', message = 'Die Quelle gehört nicht zu diesem Workspace.';
+    raise exception using errcode = '22023', message = 'Die Quelle gehört nicht zu diesem Konto.';
   end if;
 
   if (v_after_details ->> 'supplier_id') is not null and not exists (
@@ -380,7 +380,7 @@ begin
     where supplier.workspace_id = p_workspace_id
       and supplier.id = (v_after_details ->> 'supplier_id')::uuid
   ) then
-    raise exception using errcode = '22023', message = 'Der Verkäufer gehört nicht zu diesem Workspace.';
+    raise exception using errcode = '22023', message = 'Der Verkäufer gehört nicht zu diesem Konto.';
   end if;
 
   if v_after_details = v_before_details then
@@ -449,7 +449,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if jsonb_typeof(p_transactions) <> 'array' then
@@ -576,7 +576,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_order_id is null
@@ -803,7 +803,7 @@ begin
     or p_workspace_id is null
     or p_purchase_id is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if not exists (
@@ -891,7 +891,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if (p_sale_id is null) = (p_store_order_id is null) then
@@ -1042,7 +1042,7 @@ begin
   perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -1303,7 +1303,7 @@ begin
   perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   v_booking_key := nullif(p_sale ->> 'booking_key', '')::uuid;
@@ -1416,7 +1416,7 @@ begin
   where id = p_workspace_id;
 
   if not found then
-    raise exception using errcode = 'P0002', message = 'Der Workspace wurde nicht gefunden.';
+    raise exception using errcode = 'P0002', message = 'Das Konto wurde nicht gefunden.';
   end if;
 
   -- Validate every line before taking locks or writing the sale header.
@@ -2180,7 +2180,7 @@ begin
   perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -2276,7 +2276,7 @@ begin
     ) then
     raise exception using
       errcode = '22023',
-      message = 'Die Einkaufsquelle gehört nicht zu diesem Workspace.';
+      message = 'Die Einkaufsquelle gehört nicht zu diesem Konto.';
   end if;
   v_source_id := nullif(pg_catalog.btrim(p_purchase ->> 'source_id'), '')::uuid;
   if v_source_id is not null and not exists (
@@ -2287,7 +2287,7 @@ begin
   ) then
     raise exception using
       errcode = '22023',
-      message = 'Die Einkaufsquelle gehört nicht zu diesem Workspace.';
+      message = 'Die Einkaufsquelle gehört nicht zu diesem Konto.';
   end if;
 
   if coalesce(pg_catalog.jsonb_typeof(p_purchase -> 'supplier_id'), 'null') not in ('null', 'string')
@@ -2297,7 +2297,7 @@ begin
     ) then
     raise exception using
       errcode = '22023',
-      message = 'Der Lieferant gehört nicht zu diesem Workspace.';
+      message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
   v_supplier_id := nullif(pg_catalog.btrim(p_purchase ->> 'supplier_id'), '')::uuid;
   if v_supplier_id is not null and not exists (
@@ -2308,7 +2308,7 @@ begin
   ) then
     raise exception using
       errcode = '22023',
-      message = 'Der Lieferant gehört nicht zu diesem Workspace.';
+      message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
 
   -- Validate the purchase-type contract before the purchase header is written.
@@ -2640,7 +2640,7 @@ begin
   perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_purchase_id is null
     or jsonb_typeof(p_lines) <> 'array'
@@ -2876,7 +2876,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -3320,7 +3320,7 @@ declare
 begin
   if v_actor_id is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if nullif(trim(p_reason), '') is null then
@@ -3512,7 +3512,7 @@ create or replace function public.get_number_settings(p_workspace_id uuid)
 AS $function$
 begin
   if (select auth.uid()) is null or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode='42501',message='Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode='42501',message='Kein Zugriff auf dieses Konto.';
   end if;
   return jsonb_build_object('can_edit',(select public.can_administer_workspace(p_workspace_id)),
     'timezone',(select numbering_timezone from public.workspaces where id=p_workspace_id),
@@ -3556,7 +3556,7 @@ begin
   perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -3647,7 +3647,7 @@ begin
     ) then
     raise exception using
       errcode = '22023',
-      message = 'Die Einkaufsquelle gehört nicht zu diesem Workspace.';
+      message = 'Die Einkaufsquelle gehört nicht zu diesem Konto.';
   end if;
   v_source_id := nullif(pg_catalog.btrim(p_purchase ->> 'source_id'), '')::uuid;
   if v_source_id is not null and not exists (
@@ -3658,7 +3658,7 @@ begin
   ) then
     raise exception using
       errcode = '22023',
-      message = 'Die Einkaufsquelle gehört nicht zu diesem Workspace.';
+      message = 'Die Einkaufsquelle gehört nicht zu diesem Konto.';
   end if;
 
   if coalesce(pg_catalog.jsonb_typeof(p_purchase -> 'supplier_id'), 'null') not in ('null', 'string')
@@ -3668,7 +3668,7 @@ begin
     ) then
     raise exception using
       errcode = '22023',
-      message = 'Der Lieferant gehört nicht zu diesem Workspace.';
+      message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
   v_supplier_id := nullif(pg_catalog.btrim(p_purchase ->> 'supplier_id'), '')::uuid;
   if v_supplier_id is not null and not exists (
@@ -3679,7 +3679,7 @@ begin
   ) then
     raise exception using
       errcode = '22023',
-      message = 'Der Lieferant gehört nicht zu diesem Workspace.';
+      message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
 
   if coalesce(
@@ -4199,7 +4199,7 @@ begin
   perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -4315,7 +4315,7 @@ create or replace function public.delete_sniper_watchlist(p_workspace_id uuid, p
 AS $function$
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     delete from public.sniper_watchlists where id = p_id and workspace_id = p_workspace_id;
     if not found then raise exception 'Merkzettel nicht gefunden.' using errcode = '42501'; end if;
@@ -4339,7 +4339,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if coalesce(cardinality(p_order_ids), 0) < 2
@@ -4481,7 +4481,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   select * into v_transaction
@@ -4531,7 +4531,7 @@ declare
 begin
   if v_actor_id is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_action <> 'restore_stock'
@@ -4601,7 +4601,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   select bundled_orders_snapshot, bundled_order_ids
@@ -4672,10 +4672,10 @@ declare
   v_number text;
 begin
   if (select auth.uid()) is null or not (select public.can_administer_workspace(p_workspace_id)) then
-    raise exception using errcode='42501',message='Nur Workspace-Administratoren dürfen Nummernkreise ändern.';
+    raise exception using errcode='42501',message='Nur Administratoren dürfen Nummernkreise ändern.';
   end if;
   perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for update;
-  if not found then raise exception using errcode='42501',message='Der Workspace ist archiviert.'; end if;
+  if not found then raise exception using errcode='42501',message='Das Konto ist archiviert.'; end if;
   if not exists(select 1 from pg_catalog.pg_timezone_names where name=v_timezone) then
     raise exception using errcode='22023',message='Die Zeitzone ist ungültig.';
   end if;
@@ -4725,7 +4725,7 @@ begin
   perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_request_id is null then
     raise exception using errcode = '22023', message = 'Eine Request-ID ist für den Wareneingang erforderlich.';
@@ -4748,7 +4748,7 @@ begin
   select archived_at into v_archived_at from public.workspaces
     where id = p_workspace_id for share;
   if v_archived_at is not null then
-    raise exception using errcode = '55000', message = 'Der Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Das Konto ist archiviert.';
   end if;
 
   -- Der vorhandene Kern hält Einkaufs-/Positionslocks, Mengenprüfung und Ereignisse atomar.
@@ -4968,9 +4968,9 @@ declare
   v_inventory_item_id uuid;
   v_catalog_product_id uuid;
 begin
-  if not (select public.can_access_workspace(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Workspace.'; end if;
+  if not (select public.can_access_workspace(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.'; end if;
   select archived_at into v_archived_at from public.workspaces where id = p_workspace_id for share;
-  if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.'; end if;
+  if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.'; end if;
   select inventory_item_id, catalog_product_id into v_inventory_item_id, v_catalog_product_id
     from public.listings where id = p_listing_id and workspace_id = p_workspace_id;
   if v_inventory_item_id is null and v_catalog_product_id is null then
@@ -5007,7 +5007,7 @@ declare
     v_id uuid;
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     if p_catalog_id is not null and not exists (
         select 1 from public.vinted_categories where id = p_catalog_id and is_leaf
@@ -5044,7 +5044,7 @@ AS $function$
 declare v_current uuid[];
 begin
   if (select auth.uid()) is null or not public.can_access_workspace(p_workspace_id) then
-    raise exception using errcode = '42501', message = 'Workspace ist nicht zugänglich.';
+    raise exception using errcode = '42501', message = 'Konto ist nicht zugänglich.';
   end if;
   perform 1 from public.catalog_products where id = p_product_id and workspace_id = p_workspace_id for update;
   if not found then
@@ -5098,7 +5098,7 @@ declare
 begin
   perform public.lock_workspace_shop(p_workspace_id);
   if v_actor_id is null or p_workspace_id is null or not public.can_access_workspace(p_workspace_id) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_purchase_line_id is null or p_request_id is null
     or pg_catalog.jsonb_typeof(p_items) is distinct from 'array' then
@@ -5119,7 +5119,7 @@ begin
   end if;
   select archived_at into v_archived_at from public.workspaces where id = p_workspace_id for share;
   if v_archived_at is not null then
-    raise exception using errcode = '55000', message = 'Der Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Das Konto ist archiviert.';
   end if;
   select purchase_id into v_purchase_id from public.purchase_lines
     where workspace_id = p_workspace_id and id = p_purchase_line_id;
@@ -5202,7 +5202,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_brand_id is null or p_replacement_brand_id = p_brand_id then
     raise exception using errcode = '22023', message = 'Die Markenänderung ist ungültig.';
@@ -5262,11 +5262,11 @@ declare
   v_available_qty integer;
 begin
   if not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Workspace.';
+    raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.';
   end if;
   select * into v_workspace from public.workspaces where id = p_workspace_id for share;
   if v_workspace.id is null or v_workspace.archived_at is not null then
-    raise exception using errcode = '42501', message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.';
+    raise exception using errcode = '42501', message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.';
   end if;
   if (p_inventory_item_id is null and p_catalog_product_id is null)
      or (p_inventory_item_id is not null and p_catalog_product_id is not null) then
@@ -5277,7 +5277,7 @@ begin
   if p_inventory_item_id is not null then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_inventory_item_id::text || ':kleinanzeigen', 0));
     select * into v_item from public.inventory_items where id = p_inventory_item_id and workspace_id = p_workspace_id for update;
-    if v_item.id is null then raise exception using errcode = '22023', message = 'Der Artikel gehört nicht zu diesem Workspace.'; end if;
+    if v_item.id is null then raise exception using errcode = '22023', message = 'Der Artikel gehört nicht zu diesem Konto.'; end if;
     if v_item.archived_at is not null or v_item.status in ('reserved', 'sold', 'defective', 'archived') then
       raise exception using errcode = '22023', message = 'Dieser Artikel kann nicht inseriert werden.';
     end if;
@@ -5306,7 +5306,7 @@ begin
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_catalog_product_id::text || ':kleinanzeigen', 0));
     select * into v_product from public.catalog_products where id = p_catalog_product_id and workspace_id = p_workspace_id for update;
-    if v_product.id is null then raise exception using errcode = '22023', message = 'Das Produkt gehört nicht zu diesem Workspace.'; end if;
+    if v_product.id is null then raise exception using errcode = '22023', message = 'Das Produkt gehört nicht zu diesem Konto.'; end if;
     if v_product.archived_at is not null then
       raise exception using errcode = '22023', message = 'Dieses Produkt ist archiviert.';
     end if;
@@ -5362,9 +5362,9 @@ declare
   v_source_package_line_id uuid;
   v_available_qty integer;
 begin
-  if not (select public.can_access_workspace(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Workspace.'; end if;
+  if not (select public.can_access_workspace(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.'; end if;
   select archived_at into v_archived_at from public.workspaces where id = p_workspace_id for share;
-  if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.'; end if;
+  if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.'; end if;
   select inventory_item_id, catalog_product_id into v_inventory_item_id, v_catalog_product_id
     from public.listings where id = p_listing_id and workspace_id = p_workspace_id;
   if v_inventory_item_id is null and v_catalog_product_id is null then
@@ -5414,7 +5414,7 @@ begin
   perform public.lock_workspace_shop(p_workspace_id);
   if (select auth.uid()) is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_purchase_id is null then
@@ -5521,7 +5521,7 @@ begin
   if (select auth.uid()) is null
     or p_workspace_id is null
     or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   select * into v_profile
@@ -5628,12 +5628,12 @@ begin
   for update;
 
   if not found then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if v_archived_at is not null then
     raise exception using
       errcode = '55000',
-      message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.';
+      message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.';
   end if;
 
   select * into v_before
@@ -5820,12 +5820,12 @@ begin
   for update;
 
   if not found then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if v_archived_at is not null then
     raise exception using
       errcode = '55000',
-      message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.';
+      message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.';
   end if;
 
   if v_normalized_path is not null
@@ -5883,7 +5883,7 @@ create or replace function public.sniper_supported_brands(p_workspace_id uuid)
 AS $function$
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
 
     return query
@@ -5921,7 +5921,7 @@ begin
     if tg_nargs=0 then v_workspace_id:=(v_row->>'workspace_id')::uuid;
     else execute format('select workspace_id from public.%I where id=$1',tg_argv[0]) into v_workspace_id using (v_row->>tg_argv[1])::uuid; end if;
     if v_workspace_id is not null and not public.workspace_access_is_valid(v_workspace_id) then
-      raise exception 'Dein Zugang zu diesem Workspace ist abgelaufen oder gesperrt' using errcode='42501'; end if;
+      raise exception 'Dein Zugang zu diesem Konto ist abgelaufen oder gesperrt' using errcode='42501'; end if;
   end loop;
   if tg_op='DELETE' then return old; end if; return new;
 end;
@@ -5956,44 +5956,6 @@ create trigger "01_protect_workspace_access" before insert or update or delete o
 create trigger "01_protect_workspace_access" before insert or update or delete on public.item_media for each row execute function public.protect_expired_workspace_business('inventory_items','inventory_item_id');
 create trigger "01_protect_workspace_access" before insert or update or delete on public.store_order_items for each row execute function public.protect_expired_workspace_business('store_orders','store_order_id');
 create trigger "01_protect_workspace_access" before insert or update or delete on public.research_comparables for each row execute function public.protect_expired_workspace_business('market_research','research_id');
-
-create or replace function public.create_workspace(p_name text)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  new_ws_id uuid;
-  caller_id uuid := (select auth.uid());
-begin
-  if caller_id is null then
-    raise exception 'Nicht angemeldet';
-  end if;
-
-  if exists(select 1 from public.beta_applications where auth_user_id=caller_id and status='accepted')
-    and not exists(select 1 from public.workspace_members where user_id=caller_id and public.workspace_access_is_valid(workspace_id)) then
-    raise exception 'Dein Beta-Zugang ist abgelaufen oder noch nicht registriert' using errcode='42501'; end if;
-  if not public.is_platform_operator()
-    and exists(select 1 from public.beta_applications where auth_user_id=caller_id and status='accepted')
-    and not exists(select 1 from public.workspace_members as member
-      left join public.workspace_licenses as license on license.workspace_id=member.workspace_id
-      where member.user_id=caller_id and public.workspace_access_is_valid(member.workspace_id)
-      and (license.workspace_id is null or license.access_source<>'beta')) then
-    raise exception 'Während der Beta kannst Du keinen weiteren Workspace erstellen' using errcode='42501'; end if;
-  insert into public.workspaces (name, setup_completed_at)
-  values (coalesce(nullif(trim(p_name), ''), 'Mein Workspace'), now())
-  returning id into new_ws_id;
-
-  insert into public.workspace_members (workspace_id, user_id, role)
-  values (new_ws_id, caller_id, 'owner');
-
-  insert into public.workspace_company_profiles(workspace_id)
-  values (new_ws_id);
-
-  return new_ws_id;
-end;
-$$;
 
 
 -- Auch Importe mit Dienstrechten prüfen vor dem Lesen externer Kontodaten.
@@ -6381,7 +6343,7 @@ begin
     ) then
     raise exception using
       errcode = '42501',
-      message = 'Kein Zugriff auf diesen Workspace.';
+      message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if nullif(pg_catalog.btrim(p_reason), '') is null then
@@ -7712,7 +7674,7 @@ begin
   end if;
   perform 1 from public.workspaces where id = p_workspace_id and archived_at is null for share;
   if not found then
-    raise exception using errcode = '55000', message = 'Dieser Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Dieses Konto ist archiviert.';
   end if;
 
   if p_article_kind = 'catalog' then
@@ -7944,7 +7906,7 @@ begin
     ) then
     raise exception using
       errcode = '42501',
-      message = 'Kein Zugriff auf diesen Workspace.';
+      message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
@@ -9640,7 +9602,7 @@ begin
     ) then
     raise exception using
       errcode = '42501',
-      message = 'Kein Zugriff auf diesen Workspace.';
+      message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
@@ -9967,7 +9929,7 @@ begin
   select archived_at into v_workspace_archived_at from public.workspaces
     where id = p_workspace_id for share;
   if v_workspace_archived_at is not null then
-    raise exception using errcode = '55000', message = 'Dieser Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Dieses Konto ist archiviert.';
   end if;
   select * into v_product from public.catalog_products
     where workspace_id = p_workspace_id and id = p_product_id for update;
@@ -10050,7 +10012,7 @@ begin
   end if;
   select archived_at into v_workspace_archived_at from public.workspaces where id = p_workspace_id for share;
   if v_workspace_archived_at is not null then
-    raise exception using errcode = '55000', message = 'Dieser Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Dieses Konto ist archiviert.';
   end if;
   select * into v_item from public.inventory_items where workspace_id = p_workspace_id and id = p_item_id for update;
   if not found then
@@ -10109,7 +10071,7 @@ begin
       select 1 from public.workspace_members as member
       where member.workspace_id = p_workspace_id and member.user_id = v_actor
     ) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   for v_line in select value from pg_catalog.jsonb_array_elements(p_lines) loop
     if pg_catalog.jsonb_typeof(v_line -> 'id') <> 'string'

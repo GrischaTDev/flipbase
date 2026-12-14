@@ -201,7 +201,6 @@ describe('HeaderComponent', () => {
           provide: WorkspaceService,
           useValue: {
             currentWorkspace: signal({ id: 'workspace-1', name: 'Flipbase' }),
-            workspaces: signal([]),
           },
         },
         {

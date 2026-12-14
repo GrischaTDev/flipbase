@@ -765,7 +765,7 @@ async function renderAccount(
 async function renderDealCriteria(options: { readonly updateError?: Error | null } = {}) {
   const workspaceService = {
     currentWorkspace: signal<Workspace | null>(workspace('workspace-a', 'Konto A')),
-    updateWorkspaceSettings: vi.fn(async () => ({ error: options.updateError ?? null })),
+    saveDealCriteria: vi.fn(async () => ({ error: options.updateError ?? null })),
   };
   await TestBed.configureTestingModule({
     imports: [DealCriteriaCardComponent],
@@ -935,7 +935,7 @@ describe('Deal-Kriterien – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Deal-Kriterien speichern').click();
     await flushAsyncAction(fixture);
 
-    expect(workspaceService.updateWorkspaceSettings).toHaveBeenCalledWith('workspace-a', {
+    expect(workspaceService.saveDealCriteria).toHaveBeenCalledWith('workspace-a', {
       min_roi_percent: 27,
       min_profit_amount: 18,
     });
@@ -953,7 +953,7 @@ describe('Deal-Kriterien – echte Angular-Fixture', () => {
     saveButton.click();
     await flushAsyncAction(fixture);
 
-    expect(workspaceService.updateWorkspaceSettings).not.toHaveBeenCalled();
+    expect(workspaceService.saveDealCriteria).not.toHaveBeenCalled();
     expect(toast.toasts()).toEqual([]);
   });
 
@@ -968,7 +968,7 @@ describe('Deal-Kriterien – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Deal-Kriterien speichern').click();
     await flushAsyncAction(fixture);
 
-    expect(workspaceService.updateWorkspaceSettings).toHaveBeenCalledOnce();
+    expect(workspaceService.saveDealCriteria).toHaveBeenCalledOnce();
     expect(fixture.componentInstance.isSaving()).toBe(false);
     expect(fixture.componentInstance.form.dirty).toBe(true);
     expect(toast.toasts()).toEqual([]);

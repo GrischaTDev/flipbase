@@ -55,11 +55,23 @@ function setup(overrides: Partial<CleanupDependencies> = {}) {
   return { handler: createArticleMediaCleanupHandler(dependencies), removed, completed, failed };
 }
 
-Deno.test('verweigert fremde Workspaces vor jedem Storage-Zugriff', async () => {
-  const { handler, removed } = setup({ isMember: async () => false });
-  assertEquals((await handler(request())).status, 403);
-  assertEquals(removed, []);
-});
+Deno.test(
+  'verweigert den Zugriff auf fremde Flipbase-Konten vor jedem Storage-Zugriff',
+  async () => {
+    const { handler, removed } = setup({ isMember: async () => false });
+    const invalid = await handler(request('invalid'));
+    assertEquals(invalid.status, 400);
+    assertEquals(await invalid.json(), {
+      error: 'Die Konto-ID oder die Angabe zum erneuten Versuch ist ungültig.',
+    });
+    const denied = await handler(request());
+    assertEquals(denied.status, 403);
+    assertEquals(await denied.json(), {
+      error: 'Du hast keinen Zugriff auf dieses Flipbase-Konto.',
+    });
+    assertEquals(removed, []);
+  },
+);
 
 Deno.test('weist fremde und manipulierte Bildpfade zurück', async () => {
   assertEquals(isCanonicalArticlePath(job), true);

@@ -17,7 +17,10 @@ export class WorkspaceAccessService {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-  readonly access = signal<readonly WorkspaceAccess[]>([]);
+  private readonly rows = signal<readonly WorkspaceAccess[]>([]);
+  readonly access = computed(() =>
+    this.verifiedUserId() === this.auth.currentUser()?.id ? this.rows() : [],
+  );
   readonly error = signal<string | null>(null);
   readonly verifiedUserId = signal<string | null>(null);
   readonly serverOffset = signal(0);
@@ -31,6 +34,12 @@ export class WorkspaceAccessService {
       rows.every((row) => row.access_status === 'expired' || row.access_status === 'ended')
     );
   });
+  readonly pending = computed(
+    () =>
+      !this.error() &&
+      !this.hasActiveAccess() &&
+      this.access().some((row) => row.access_status === 'pending'),
+  );
   readonly hasActiveAccess = computed(
     () =>
       !this.error() &&
@@ -40,7 +49,8 @@ export class WorkspaceAccessService {
   private channels: RealtimeChannel[] = [];
   private timeout: ReturnType<typeof setTimeout> | null = null;
   private userId: string | null = null;
-  private selectedId: string | null = null;
+  private accountId: string | null = null;
+  private latestRefresh: Promise<readonly WorkspaceAccess[]> | null = null;
   private generation = 0;
 
   constructor() {
@@ -65,8 +75,14 @@ export class WorkspaceAccessService {
     });
   }
 
-  select(workspaceId: string | null): void {
-    this.selectedId = workspaceId;
+  /** Bei einem bestätigten Entzug muss die offene Geschäftsseite geschlossen werden. */
+  trackAccount(workspaceId: string): void {
+    if (
+      this.access().some(
+        (row) => row.workspace_id === workspaceId && row.access_status === 'active',
+      )
+    )
+      this.accountId = workspaceId;
   }
 
   async refresh(): Promise<readonly WorkspaceAccess[]> {
@@ -76,14 +92,24 @@ export class WorkspaceAccessService {
       this.generation++;
       this.clear();
     }
-    const generation = this.generation;
+    if (!userId) return [];
+    const request = this.checkAccess(userId, ++this.generation);
+    this.latestRefresh = request;
+    return request;
+  }
+
+  private async checkAccess(
+    userId: string,
+    generation: number,
+  ): Promise<readonly WorkspaceAccess[]> {
     let rows: readonly WorkspaceAccess[];
     try {
       const { data, error } = await this.supabase.client.rpc('list_my_workspace_access');
       if (error) throw error;
       rows = data ?? [];
     } catch {
-      if (generation !== this.generation) return [];
+      if (this.userId !== userId || this.auth.currentUser()?.id !== userId) return [];
+      if (generation !== this.generation) return this.latestRefresh ?? [];
       const message = 'Der Zugang konnte nicht geprüft werden. Bitte versuche es erneut.';
       this.error.set(message);
       if (this.timeout) clearTimeout(this.timeout);
@@ -92,11 +118,12 @@ export class WorkspaceAccessService {
       // Ein Prüfungsfehler bestätigt kein Beta-Ende. Guards bleiben über die Ausnahme gesperrt.
       throw new Error(message);
     }
-    if (generation !== this.generation || this.auth.currentUser()?.id !== userId) return [];
+    if (this.userId !== userId || this.auth.currentUser()?.id !== userId) return [];
+    if (generation !== this.generation) return this.latestRefresh ?? [];
     this.error.set(null);
     this.verifiedUserId.set(userId);
     if (rows[0]) this.serverOffset.set(Date.parse(rows[0].server_time) - Date.now());
-    this.access.set(rows);
+    this.rows.set(rows);
     if (this.timeout) clearTimeout(this.timeout);
     // Serverzeit als Bezug verwenden; regelmäßige Prüfung fängt verlorene Broadcasts ab.
     const delays = rows
@@ -123,10 +150,10 @@ export class WorkspaceAccessService {
       );
     }
     if (
-      this.selectedId &&
-      !rows.some((row) => row.workspace_id === this.selectedId && row.access_status === 'active')
+      this.accountId &&
+      !rows.some((row) => row.workspace_id === this.accountId && row.access_status === 'active')
     ) {
-      this.selectedId = null;
+      this.accountId = null;
       if (/^\/(?:support|team)(?:\/|\?|$)/.test(this.router.url)) return rows;
       if (/^\/community\//.test(this.router.url)) {
         void this.router.navigateByUrl(this.router.url.replace(/^\/community/, '/support'));
@@ -140,10 +167,12 @@ export class WorkspaceAccessService {
   }
 
   private clear(): void {
+    this.latestRefresh = null;
+    this.serverOffset.set(0);
     this.verifiedUserId.set(null);
-    this.access.set([]);
+    this.rows.set([]);
     this.error.set(null);
-    this.selectedId = null;
+    this.accountId = null;
     if (this.timeout) clearTimeout(this.timeout);
     this.timeout = null;
     for (const channel of this.channels) void this.supabase.client.removeChannel(channel);

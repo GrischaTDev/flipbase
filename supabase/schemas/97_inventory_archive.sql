@@ -42,7 +42,7 @@ begin
   end if;
   select archived_at into v_workspace_archived_at from public.workspaces where id = p_workspace_id for share;
   if v_workspace_archived_at is not null then
-    raise exception using errcode = '55000', message = 'Dieser Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Dieses Konto ist archiviert.';
   end if;
   select * into v_item from public.inventory_items where workspace_id = p_workspace_id and id = p_item_id for update;
   if not found then

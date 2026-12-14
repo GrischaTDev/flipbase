@@ -16,7 +16,7 @@
         {{ 'BETA.CHECK_FAILED' | translate }}
       </h1>
       <p class="mt-4 text-fb-text-secondary">{{ 'BETA.RETRY_HINT' | translate }}</p>
-    } @else if (access.access().length && access.access()[0].access_status === 'pending') {
+    } @else if (access.pending()) {
       <h1 id="beta-ended-title" class="text-2xl font-semibold">
         {{ 'BETA.PENDING_TITLE' | translate }}
       </h1>

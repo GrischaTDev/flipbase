@@ -90,7 +90,7 @@ begin
     where authorization_id=p_authorization_id and status='pending' and expires_at>clock_timestamp() and (user_id is null or user_id=auth.uid());
   if not found then raise exception 'Die Anmeldung ist abgelaufen.' using errcode='22023'; end if;
   if p_access_mode='edit' and not exists(select 1 from public.workspace_members where workspace_id=p_workspace_id and user_id=auth.uid() and role in ('owner','admin','member')) then
-    raise exception 'Deine Workspace-Rolle erlaubt keine Bearbeitung.' using errcode='42501';
+    raise exception 'Deine Rolle erlaubt keine Bearbeitung.' using errcode='42501';
   end if;
   if exists(select 1 from unnest(p_connection_ids) selected(id) where not exists(
     select 1 from public.marketplace_connections c where c.id=selected.id and c.workspace_id=p_workspace_id
@@ -148,7 +148,7 @@ begin
   end if;
   if p_access_mode='edit' and not exists(select 1 from public.workspace_members
     where workspace_id=g.workspace_id and user_id=g.user_id and role in ('owner','admin','member')) then
-    raise exception 'Deine Workspace-Rolle erlaubt keine Bearbeitung.' using errcode='42501';
+    raise exception 'Deine Rolle erlaubt keine Bearbeitung.' using errcode='42501';
   end if;
   if exists(select 1 from unnest(p_connection_ids) selected(id) where not exists(
     select 1 from public.marketplace_connections c where c.id=selected.id and c.workspace_id=g.workspace_id

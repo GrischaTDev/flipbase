@@ -64,7 +64,7 @@ begin
       where m.workspace_id = p_workspace_id and m.user_id = p_user_id
         and m.role in ('owner', 'admin') and w.archived_at is null
     ) then
-    raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+    raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
   end if;
   if p_input_hash is null or p_input_hash !~ '^[a-f0-9]{64}$'
     or p_provider is distinct from 'openai'

@@ -64,7 +64,9 @@ select set_config('request.jwt.claim.sub','96000000-0000-4000-8000-000000000003'
 select is((select count(*)::int from public.record_comments),0,'Fremdes Mitglied liest keine Kommentare');
 select throws_ok($$select pg_temp.add_comment('Fremder',p_author=>'96000000-0000-4000-8000-000000000003')$$,'42501',null,'Fremdes Mitglied kann nicht schreiben');
 select set_config('request.jwt.claim.sub','96000000-0000-4000-8000-000000000001',true);
-select public.archive_workspace('96000000-0000-4000-8000-000000000010');
+reset role;
+update public.workspaces set archived_at=now() where id='96000000-0000-4000-8000-000000000010';
+set local role authenticated;
 select throws_ok($$select pg_temp.add_comment('Archiv',p_author=>'96000000-0000-4000-8000-000000000001')$$,'55000',null,'Archiv sperrt Schreiben');
 select lives_ok($$select public.list_record_timeline('96000000-0000-4000-8000-000000000010','purchase','96000000-0000-4000-8000-000000000020')$$,'Archiv bleibt lesbar');
 set local role anon;

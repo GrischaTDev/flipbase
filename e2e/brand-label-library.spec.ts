@@ -186,11 +186,11 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
       const login = await createAnonClient().auth.signInWithPassword({ email, password });
       expect(login.error).toBeNull();
       if (!login.data.session) throw new Error('Local session missing');
-      return { session: login.data.session, workspaceId: String(membership.data.workspace_id) };
+      return login.data.session;
     };
     const operator = await createAccount('operator');
     const reader = await createAccount('reader');
-    const operatorClient = createUserClient(operator.session.access_token);
+    const operatorClient = createUserClient(operator.access_token);
     const closed = await operatorClient.rpc('set_label_library_enabled', {
       p_enabled: false,
       p_request_id: randomUUID(),
@@ -198,11 +198,8 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
     expect(closed.error).toBeNull();
     await forwardPage(page);
     await page.addInitScript(
-      ({ key, session, workspaceId }) => {
-        localStorage.setItem(key, JSON.stringify(session));
-        localStorage.setItem('flipbase_active_workspace_id', workspaceId);
-      },
-      { key: AUTH_STORAGE_KEY, ...operator },
+      ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
+      { key: AUTH_STORAGE_KEY, session: operator },
     );
     page.on('dialog', (dialog) => void dialog.accept());
     await test.step('Marke und Linie über die echte Redaktion anlegen', async () => {
@@ -375,11 +372,8 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
     readerPage.on('pageerror', (error) => pageErrors.push(error.message));
     await forwardPage(readerPage);
     await readerPage.addInitScript(
-      ({ key, session, workspaceId }) => {
-        localStorage.setItem(key, JSON.stringify(session));
-        localStorage.setItem('flipbase_active_workspace_id', workspaceId);
-      },
-      { key: AUTH_STORAGE_KEY, ...reader },
+      ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
+      { key: AUTH_STORAGE_KEY, session: reader },
     );
     await test.step('Leserbereich bleibt bis zur ausdrücklichen Öffnung geschlossen', async () => {
       await readerPage.goto('/tools/brand-labels');

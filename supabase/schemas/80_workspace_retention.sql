@@ -1,4 +1,4 @@
--- Workspace-Lebenszyklus: lesbare Archive, gesperrte Geschäftsdaten.
+-- Historische Konten bleiben lesbar, ihre Geschäftsdaten schreibgeschützt.
 -- Die explizite Triggerliste unten ist das verbindliche Tabelleninventar.
 
 create or replace function public.protect_workspace_archive_state()
@@ -8,13 +8,13 @@ security invoker
 set search_path = ''
 as $$
 begin
-  -- Kein Sitzungsflag: nur die privilegierte, autorisierte RPC darf ändern.
+  -- Der Archivstatus historischer Konten ist für Clients unveränderlich.
   if current_user <> 'postgres' and (
     (tg_op = 'INSERT' and new.archived_at is not null)
     or (tg_op = 'UPDATE' and new.archived_at is distinct from old.archived_at)
   ) then
     raise exception using errcode = '42501',
-      message = 'Archivstatus darf nur über die Workspace-Aktionen geändert werden.';
+      message = 'Der Archivstatus kann nicht geändert werden.';
   end if;
   return new;
 end;
@@ -23,66 +23,6 @@ $$;
 create trigger protect_workspace_archive_state
 before insert or update on public.workspaces
 for each row execute function public.protect_workspace_archive_state();
-
-create or replace function public.set_workspace_archive_state(p_workspace_id uuid, p_archived boolean)
-returns public.workspaces
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_workspace public.workspaces;
-  v_before timestamptz;
-begin
-  -- Mitgliedschaft sperren: parallel entzogene Inhaberrechte dürfen nicht
-  -- zwischen Berechtigungsprüfung und Änderung wirksam werden.
-  perform 1 from public.workspace_members
-    where workspace_id = p_workspace_id and user_id = (select auth.uid()) and role = 'owner'
-    for share;
-  if not found then
-    raise exception using errcode = '42501',
-      message = 'Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.';
-  end if;
-  -- FOR SHARE der operativen Trigger kollidiert hiermit bis Transaktionsende.
-  select * into strict v_workspace from public.workspaces
-    where id = p_workspace_id for update;
-  if (v_workspace.archived_at is not null) = p_archived then
-    return v_workspace;
-  end if;
-  v_before := v_workspace.archived_at;
-  update public.workspaces
-    set archived_at = case when p_archived then clock_timestamp() else null end,
-        updated_at = clock_timestamp()
-    where id = p_workspace_id returning * into v_workspace;
-  insert into public.business_events(workspace_id,entity_type,entity_id,event_type,actor_id,changes)
-    values(p_workspace_id,'workspace',p_workspace_id,
-      case when p_archived then 'workspace_archived' else 'workspace_restored' end,
-      (select auth.uid()),
-      jsonb_build_object('archived_at',jsonb_build_object('before',v_before,'after',v_workspace.archived_at)));
-  return v_workspace;
-end;
-$$;
-
-create or replace function public.archive_workspace(p_workspace_id uuid)
-returns public.workspaces
-language sql
-security definer
-set search_path = ''
-as $$ select public.set_workspace_archive_state(p_workspace_id, true); $$;
-
-create or replace function public.restore_workspace(p_workspace_id uuid)
-returns public.workspaces
-language sql
-security definer
-set search_path = ''
-as $$ select public.set_workspace_archive_state(p_workspace_id, false); $$;
-
-revoke execute on function public.set_workspace_archive_state(uuid,boolean) from public,anon,authenticated,service_role;
-revoke execute on function public.protect_workspace_archive_state() from public,anon,authenticated,service_role;
-revoke execute on function public.archive_workspace(uuid) from public,anon,service_role;
-revoke execute on function public.restore_workspace(uuid) from public,anon,service_role;
-grant execute on function public.archive_workspace(uuid) to authenticated;
-grant execute on function public.restore_workspace(uuid) to authenticated;
 
 create or replace function public.protect_archived_workspace_data()
 returns trigger
@@ -113,7 +53,7 @@ begin
         where id = v_workspace_id for share;
       if v_archived_at is not null then
         raise exception using errcode = '55000',
-          message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.';
+          message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.';
       end if;
     end if;
   end loop;
@@ -248,7 +188,7 @@ begin
     loop
       if v_workspace.archived_at is not null then
         raise exception using errcode = '55000',
-          message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.';
+          message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.';
       end if;
     end loop;
   end loop;
@@ -294,7 +234,7 @@ begin
     or exists (select 1 from public.expense_documents where workspace_id = old.id)
     or exists (select 1 from public.ebay_order_bookings where workspace_id = old.id) then
     raise exception using errcode = 'P0001',
-      message = 'Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.';
+      message = 'Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.';
   end if;
   return old;
 end;

@@ -171,7 +171,7 @@ declare
   v_archived_at timestamptz;
 begin
   if v_actor_id is null or p_workspace_id is null or not public.is_workspace_member(p_workspace_id) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_purchase_line_id is null or p_request_id is null
     or pg_catalog.jsonb_typeof(p_items) is distinct from 'array' then
@@ -192,7 +192,7 @@ begin
   end if;
   select archived_at into v_archived_at from public.workspaces where id = p_workspace_id for share;
   if v_archived_at is not null then
-    raise exception using errcode = '55000', message = 'Der Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Das Konto ist archiviert.';
   end if;
   select purchase_id into v_purchase_id from public.purchase_lines
     where workspace_id = p_workspace_id and id = p_purchase_line_id;

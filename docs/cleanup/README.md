@@ -50,9 +50,7 @@ JSON-Datensatz vor. Ein Test prüft Inhalt und Reihenfolge anhand der Prüfsumme
 | 7     | Shared Components: Tabellen, Buttons, Karten, Picker, Ordnung in `shared/`                                           |
 | 8     | Code-Struktur: Fach-Services in Features, große Dateien aufteilen                                                    |
 
-Arbeitsbereich-Reste (Stufe B) und der Testleitfaden sind Prüfpunkte in jeder
-Phase ab Phase 2. Die Spalte `workspace_id` bleibt vorerst als technische
-Kontonummer; ob sie umbenannt wird, entscheidet sich am Ende.
+[Stufe B](phase-2-one-account.md) entfernt die Verwaltung zusätzlicher Konten. Die technische Konto-ID `workspace_id` bleibt für die Datenzuordnung und Rechteprüfung erhalten. Der Testleitfaden gilt weiter für jede Phase.
 
 ## Kennzahlen
 

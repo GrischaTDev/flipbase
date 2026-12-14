@@ -196,12 +196,12 @@ declare
   v_quantity bigint;
 begin
   if (select auth.uid()) is null or not public.can_access_workspace(p_workspace_id) then
-    raise exception 'Kein Zugriff auf diesen Workspace.' using errcode='42501';
+    raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501';
   end if;
   perform public.lock_workspace_shop(p_workspace_id);
   perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for share;
   if not found then
-    raise exception 'Kein Zugriff auf diesen Workspace.' using errcode='42501';
+    raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501';
   end if;
   select * into v_source from public.vinted_sale_draft_sources
   where workspace_id=p_workspace_id and id=p_draft_id for update;

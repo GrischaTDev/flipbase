@@ -2,7 +2,7 @@
 
 begin;
 
-select plan(81);
+select plan(83);
 
 \set user_id '83000000-0000-4000-8000-000000000001'
 \set business_workspace_id '83000000-0000-4000-8000-000000000002'
@@ -506,23 +506,23 @@ select throws_ok(
 );
 select throws_ok(
   $$insert into public.store_order_items (id, store_order_id, inventory_item_id, item_title, price, quantity) values ('83000000-0000-4000-8000-000000000105', '83000000-0000-4000-8000-000000000092', '83000000-0000-4000-8000-000000000024', 'Cross inventory', 1, 1)$$,
-  '23503', 'Workspace der Store-Bestellposition ist inkonsistent.', 'Store-Position kann keinen Einzelartikel eines anderen Workspace referenzieren'
+  '23503', 'Die Bestellposition gehört nicht zu diesem Konto.', 'Store-Position kann keinen Einzelartikel eines anderen Workspace referenzieren'
 );
 select throws_ok(
   $$insert into public.store_order_items (id, store_order_id, catalog_product_id, item_title, price, quantity) values ('83000000-0000-4000-8000-000000000106', '83000000-0000-4000-8000-000000000092', '83000000-0000-4000-8000-000000000104', 'Cross catalog', 1, 1)$$,
-  '23503', 'Workspace der Store-Bestellposition ist inkonsistent.', 'Store-Position kann keinen Artikelstamm eines anderen Workspace referenzieren'
+  '23503', 'Die Bestellposition gehört nicht zu diesem Konto.', 'Store-Position kann keinen Artikelstamm eines anderen Workspace referenzieren'
 );
 select throws_ok(
   $$update public.store_orders set workspace_id = '83000000-0000-4000-8000-000000000005' where id = '83000000-0000-4000-8000-000000000092'$$,
-  '23503', 'Workspace der Store-Bestellposition ist inkonsistent.', 'Store-Bestellung kann nicht nachträglich von ihren Positionen getrennt werden'
+  '23503', 'Die Bestellposition gehört nicht zu diesem Konto.', 'Store-Bestellung kann nicht nachträglich von ihren Positionen getrennt werden'
 );
 select throws_ok(
   $$update public.inventory_items set workspace_id = '83000000-0000-4000-8000-000000000005' where id = '83000000-0000-4000-8000-000000000025'$$,
-  '23503', 'Workspace der Store-Bestellposition ist inkonsistent.', 'Einzelartikel kann nicht nachträglich von seiner Store-Position getrennt werden'
+  '23503', 'Die Bestellposition gehört nicht zu diesem Konto.', 'Einzelartikel kann nicht nachträglich von seiner Store-Position getrennt werden'
 );
 select throws_ok(
   $$update public.catalog_products set workspace_id = '83000000-0000-4000-8000-000000000005' where id = '83000000-0000-4000-8000-000000000103'$$,
-  '23503', 'Workspace der Store-Bestellposition ist inkonsistent.', 'Artikelstamm kann nicht nachträglich von seiner Store-Position getrennt werden'
+  '23503', 'Die Bestellposition gehört nicht zu diesem Konto.', 'Artikelstamm kann nicht nachträglich von seiner Store-Position getrennt werden'
 );
 
 set local role authenticated;
@@ -797,40 +797,49 @@ select ok(
   'Rollback stellt Bestandsmenge und Bewegungsjournal vollständig wieder her'
 );
 
+-- Der Client darf kein Konto löschen, selbst wenn es noch leer ist.
+select throws_ok(
+  format('delete from public.workspaces where id = %L', :'empty_workspace_id'),
+  '42501', null, 'Kein direktes Löschen durch den Administrator'
+);
+select is((select count(*) from public.workspaces where id = :'empty_workspace_id'::uuid),
+  1::bigint,'Auch ein leeres Konto bleibt erhalten');
+
+-- Der bestehende Löschschutz gilt zusätzlich für privilegierte Systemabläufe.
+reset role;
 select throws_ok(
   format('delete from public.workspaces where id = %L', :'purchase_workspace_id'),
   'P0001',
-  'Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.',
-  'Workspace mit Einkauf bleibt erhalten'
+  'Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.',
+  'Konto mit Einkauf bleibt erhalten'
 );
 select throws_ok(
   format('delete from public.workspaces where id = %L', :'sale_workspace_id'),
   'P0001',
-  'Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.',
-  'Workspace mit Verkauf bleibt erhalten'
+  'Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.',
+  'Konto mit Verkauf bleibt erhalten'
 );
 select throws_ok(
   format('delete from public.workspaces where id = %L', :'invoice_workspace_id'),
   'P0001',
-  'Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.',
-  'Workspace mit Rechnung bleibt erhalten'
+  'Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.',
+  'Konto mit Rechnung bleibt erhalten'
 );
 select throws_ok(
   format('delete from public.workspaces where id = %L', :'event_workspace_id'),
   'P0001',
-  'Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.',
-  'Workspace mit fachlichem Ereignis bleibt erhalten'
+  'Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.',
+  'Konto mit fachlichem Ereignis bleibt erhalten'
 );
 select lives_ok(
   format('delete from public.workspaces where id = %L', :'empty_workspace_id'),
-  'Admin kann einen leeren zweiten Workspace löschen'
+  'Ein privilegierter Rückzug kann ein leeres Konto entfernen'
 );
 select is(
   (select count(*) from public.workspaces where id = :'empty_workspace_id'::uuid),
   0::bigint,
-  'der leere Workspace wurde tatsächlich entfernt'
+  'Nur das leere Konto wurde entfernt'
 );
 
-reset role;
 select * from finish();
 rollback;

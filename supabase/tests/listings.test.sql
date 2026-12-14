@@ -344,7 +344,7 @@ select throws_ok(
     '{"title":"Unbefugt","description":"","price":"1","priceType":"FIXED","shippingType":"pickup","shippingPrice":null,"postalCode":null}'
   )$$,
   '42501',
-  'Du bist kein Mitglied dieses Workspace.',
+  'Du bist kein Mitglied dieses Kontos.',
   'non-members cannot prepare listings'
 );
 
@@ -356,7 +356,7 @@ select throws_ok(
     '{"title":"Archiv","description":"","price":"1","priceType":"FIXED","shippingType":"pickup","shippingPrice":null,"postalCode":null}'
   )$$,
   '42501',
-  'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.',
+  'Dieses Konto ist archiviert. Änderungen sind gesperrt.',
   'archived workspaces cannot prepare listings'
 );
 select throws_ok(

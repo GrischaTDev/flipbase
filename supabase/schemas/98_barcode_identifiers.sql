@@ -68,7 +68,7 @@ begin
       select 1 from public.workspace_members as member
       where member.workspace_id = p_workspace_id and member.user_id = v_actor
     ) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   for v_line in select value from pg_catalog.jsonb_array_elements(p_lines) loop
     if pg_catalog.jsonb_typeof(v_line -> 'id') <> 'string'

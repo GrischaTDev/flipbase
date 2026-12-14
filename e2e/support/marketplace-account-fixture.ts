@@ -560,6 +560,7 @@ export async function mockMarketplace(
           server_time: new Date().toISOString(),
         },
       ];
+    if (name === 'workspace_members') json = [{ workspace_id: workspaceId, role: 'owner' }];
     if (name === 'workspaces')
       json = [
         {

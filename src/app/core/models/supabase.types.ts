@@ -12769,10 +12769,6 @@ export type Database = {
           quantity: number
         }[]
       }
-      account_subscription_active_workspaces: {
-        Args: { p_actor: string }
-        Returns: number
-      }
       account_subscription_apply: {
         Args: {
           p_actor: string
@@ -12981,12 +12977,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      account_subscription_single_workspace: {
-        Args: {
-          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
-        }
-        Returns: boolean
-      }
       account_subscription_slot_counts: {
         Args: { p_booking_id: number }
         Returns: {
@@ -13135,31 +13125,6 @@ export type Database = {
           p_request_id: string
         }
         Returns: Json
-      }
-      archive_workspace: {
-        Args: { p_workspace_id: string }
-        Returns: {
-          archived_at: string | null
-          created_at: string
-          currency: string
-          id: string
-          min_profit_amount: number
-          min_roi_percent: number
-          name: string
-          numbering_timezone: string
-          setup_completed_at: string | null
-          shop_enabled: boolean
-          shop_entitled: boolean
-          shop_version: number
-          tax_mode: string
-          updated_at: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "workspaces"
-          isOneToOne: true
-          isSetofReturn: false
-        }
       }
       assert_workspace_shop: {
         Args: { p_workspace_id: string }
@@ -13645,7 +13610,6 @@ export type Database = {
         }
         Returns: Json
       }
-      create_workspace: { Args: { p_name: string }; Returns: string }
       current_user_is_accountant: { Args: never; Returns: boolean }
       delete_purchase_draft: {
         Args: { p_purchase_id: string; p_workspace_id: string }
@@ -17683,31 +17647,6 @@ export type Database = {
         }
         Returns: Json
       }
-      restore_workspace: {
-        Args: { p_workspace_id: string }
-        Returns: {
-          archived_at: string | null
-          created_at: string
-          currency: string
-          id: string
-          min_profit_amount: number
-          min_roi_percent: number
-          name: string
-          numbering_timezone: string
-          setup_completed_at: string | null
-          shop_enabled: boolean
-          shop_entitled: boolean
-          shop_version: number
-          tax_mode: string
-          updated_at: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "workspaces"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       reverse_catalog_stock_removal: {
         Args: {
           p_reason: string
@@ -18085,31 +18024,6 @@ export type Database = {
       set_sniper_watchlist_active: {
         Args: { p_active: boolean; p_id: string; p_workspace_id: string }
         Returns: undefined
-      }
-      set_workspace_archive_state: {
-        Args: { p_archived: boolean; p_workspace_id: string }
-        Returns: {
-          archived_at: string | null
-          created_at: string
-          currency: string
-          id: string
-          min_profit_amount: number
-          min_roi_percent: number
-          name: string
-          numbering_timezone: string
-          setup_completed_at: string | null
-          shop_enabled: boolean
-          shop_entitled: boolean
-          shop_version: number
-          tax_mode: string
-          updated_at: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "workspaces"
-          isOneToOne: true
-          isSetofReturn: false
-        }
       }
       set_workspace_company_logo: {
         Args: { p_logo_path: string; p_workspace_id: string }

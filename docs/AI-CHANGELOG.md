@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Einzelkonto und Schutz bestehender Zugriffe
+
+Die Verwaltung zusätzlicher Konten und die alten Tarifgrenzen dafür entfallen. Entfällt die Mitgliedschaft zwischen Zugangsprüfung und Rollenabfrage, bleibt das Konto geschlossen. Das gilt auch bei fehlender oder unbekannter Rolle. Kontonummern, Teamrechte, Archive und Belegschutz bleiben erhalten. Die Umstellung stoppt bei mehreren aktiven Konten desselben Inhabers. Die Browsertests verwenden je Fall ein eigenes lokales Konto.
+
+Zwei isolierte Probeläufe bestätigten den Abbruch im Konfliktfall und unveränderte Daten und Zugriffe für fünf Testnutzer beim regulären Umstieg. Alle 7.104 Datenbanktests bestanden. Eine Browserprobe mit fremder gespeicherter Konto-ID bestätigte nach Anmeldung und Neuladen die eigene Kontozuordnung. [Details zur Umstellung](cleanup/phase-2-one-account.md)
+
 ## 2026-12-14 - Juna - Bilanz der Aufräumaktion
 
 Drei isolierte Produktionsbauten und eine gemeinsame Quellcodezählung vergleichen den Startstand, den aktuellen Master und Phase 8. Die [Bilanz](cleanup/result-2026-12-14.md) trennt die kleinere Startmenge vom Gesamtumfang und benennt die verbliebenen Servertexte, Kontofunktionen und CSS-Warnungen. Eine zusätzliche Kontrollprobe zeigt eine Lücke der Shared-UI-Prüfung bei Angular-`@switch`. Die erweiterte Prüfung im Speicher fand in den 354 Projektdateien keine Verstöße. Anwendung und Prüfskripte blieben unverändert.

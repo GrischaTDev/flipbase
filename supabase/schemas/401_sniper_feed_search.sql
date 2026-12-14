@@ -11,7 +11,7 @@ declare
     v_id uuid;
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     if p_catalog_id is not null and not exists (
         select 1 from public.vinted_categories where id = p_catalog_id
@@ -84,7 +84,7 @@ declare
     v_audience_sources uuid[];
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     if p_limit is null or p_limit not between 1 and 100
         or (p_before_time is null) <> (p_before_id is null)
@@ -273,7 +273,7 @@ declare
     v_configured_names bigint;
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     select min(btrim(brand.name)), count(distinct lower(btrim(brand.name)))
     into v_name, v_configured_names

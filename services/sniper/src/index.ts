@@ -223,7 +223,7 @@ while (!controller.signal.aborted) {
       report.failed === 0 &&
       report.skippedForBudget === 0;
     // Unsichtbare Einleseläufe lösen keinen Hinweis aus; benachrichtigt werden nur die
-    // Arbeitsbereiche, deren Feeds an einer Quelle mit neuen Treffern hängen.
+    // Flipbase-Konten, deren Feeds an einer Quelle mit neuen Treffern hängen.
     for (const queryId of new Set(report.updatedQueryIds ?? [])) {
       try {
         await listings.notifyFeedUpdates(queryId);

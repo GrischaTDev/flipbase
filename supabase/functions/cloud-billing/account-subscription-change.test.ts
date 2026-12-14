@@ -1686,30 +1686,17 @@ Deno.test(
     }),
 );
 
-Deno.test(
-  'Ein älteres Konto mit mehreren Bereichen wird beim Tarifwechsel an den Support verwiesen',
-  () =>
-    fixedTime(async () => {
-      const f = fixture();
-      f.row.plan_key = 'pro';
-      f.row.seats = 3;
-      f.sub.items.data[0].price.id = prices.pro;
-      const message =
-        'Archiviere zuerst Deine weiteren Bereiche. Dieses Paket erlaubt einen aktiven Bereich.';
-      f.setChangeFailure({ code: 'P0002', message });
-      let received = '';
-      try {
-        await f.preview('standard');
-      } catch (error) {
-        received = (error as Error).message;
-      }
-      equal(
-        received,
-        'Bitte wende Dich an den Support, damit wir Dein Konto vor dem Tarifwechsel prüfen können.',
-      );
-      equal(f.updates.length, 0);
-      equal(f.scheduleUpdates.length, 0);
-    }),
+Deno.test('Eine Cloud-Platzgrenze wird erklärt, unbekannte Buchungsfehler bleiben intern', () =>
+  fixedTime(async () => {
+    const f = proSubscription();
+    const message = 'Reduziere zuerst Deine im Paket enthaltenen Cloud-Konten auf 1.';
+    f.setChangeFailure({ code: 'P0002', message });
+    equal(await changeError(() => f.preview('standard')), message);
+    f.setChangeFailure({ code: 'P0002', message: 'Interne Fehlermeldung' });
+    equal(await changeError(() => f.preview('standard')), 'Bitte lade dein Abo neu.');
+    equal(f.updates.length, 0);
+    equal(f.scheduleUpdates.length, 0);
+  }),
 );
 
 Deno.test(

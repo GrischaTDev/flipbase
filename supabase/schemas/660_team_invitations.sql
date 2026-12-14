@@ -161,9 +161,14 @@ begin
       and (public.account_subscription_plan(g.plan_key)->>'rank')::integer
         < (public.account_subscription_plan(new.details->>'sourcePlanKey')->>'rank')::integer
   ) then return new; end if;
+  -- Ein mehrdeutiger Altbestand darf nie zur Entfernung im falschen Team führen.
   select w.id into v_workspace from public.workspaces w join public.workspace_members m on m.workspace_id=w.id
     where m.user_id=new.account_id and m.role='owner' and w.archived_at is null
-    and public.account_subscription_active_workspaces(new.account_id)=1 for update of w;
+      and not exists(select 1 from public.workspace_members other
+        join public.workspaces account on account.id=other.workspace_id
+        where other.user_id=new.account_id and other.role='owner'
+          and account.archived_at is null and account.id<>w.id)
+    for update of w;
   if not found then return new; end if;
 
   -- Nur den Kontozugang entfernen. Auth-Konto, persönliche Daten, Belege und

@@ -154,21 +154,6 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     'endsAt',max(ends_at) filter(where first_payment is null)) from eligible;
 $$;
 
-create function public.account_subscription_active_workspaces(p_actor uuid)
-returns integer language sql stable security invoker set search_path = '' as $$
-  select count(*)::integer from public.workspace_members member
-  join public.workspaces workspace on workspace.id = member.workspace_id
-  where member.user_id = p_actor and member.role = 'owner' and workspace.archived_at is null;
-$$;
-
-create function public.account_subscription_single_workspace(p_booking public.cloud_beta_subscriptions)
-returns boolean language sql stable security invoker set search_path = '' as $$
-  select coalesce(p_booking.plan_key in ('beta','standard'),false) or coalesce(p_booking.scheduled_plan_key in ('beta','standard'),false)
-    or exists(select 1 from public.account_subscription_changes change where change.booking_id = p_booking.id
-      and change.status in ('processing','pending_payment','scheduled')
-      and change.details->>'targetPlanKey' in ('beta','standard'));
-$$;
-
 create function public.account_subscription_workspace_paid_until(p_workspace_id uuid)
 returns timestamptz language sql stable security definer set search_path = '' as $$
   -- Die kostenlose Beta begrenzt weder das Kontopaket noch einen bezahlten Pilotvertrag.
@@ -179,8 +164,7 @@ returns timestamptz language sql stable security definer set search_path = '' as
     left join public.workspace_licenses license on license.workspace_id = p_workspace_id
     where public.account_beta_has_access(booking)
       and (license.account_subscription_id is null
-        or (license.account_subscription_id = booking.id
-          and (booking.plan_key in ('pro','ultra') or public.account_subscription_active_workspaces(booking.account_id) <= 1)))
+        or license.account_subscription_id = booking.id)
     union all
     select least(pilot.paid_until,pilot.cancels_at)
     from public.cloud_beta_subscriptions pilot
@@ -231,86 +215,6 @@ language sql stable security definer set search_path = '' as $$
   left join public.beta_applications application on application.id = license.beta_application_id
   cross join lateral (select public.account_subscription_workspace_paid_until(member.workspace_id) as until) paid
   where member.user_id = (select auth.uid());
-$$;
-
-create or replace function public.create_workspace(p_name text)
-returns uuid language plpgsql security definer set search_path = '' as $$
-declare new_ws_id uuid; caller_id uuid := (select auth.uid()); booking public.cloud_beta_subscriptions;
-  paid boolean; operator boolean;
-begin
-  if caller_id is null then raise exception 'Nicht angemeldet'; end if;
-  perform pg_catalog.pg_advisory_xact_lock(91731,1);
-  operator := public.is_platform_operator();
-  select * into booking from public.cloud_beta_subscriptions where account_id = caller_id for share;
-  paid := public.account_beta_has_access(booking);
-  if not operator and booking.id is not null and (booking.first_paid_at is not null or booking.paid_from is not null)
-    and not paid then
-    raise exception 'Dein bezahlter Zugang ist abgelaufen. Verlängere zuerst Dein Abo.' using errcode = '42501';
-  end if;
-  if not operator and paid and public.account_subscription_single_workspace(booking)
-    and public.account_subscription_active_workspaces(caller_id) >= 1 then
-    raise exception 'Dein Paket oder geplanter Paketwechsel erlaubt nur einen aktiven Bereich.' using errcode = 'P0002';
-  end if;
-  if exists(select 1 from public.beta_applications where auth_user_id = caller_id and status = 'accepted')
-    and not exists(select 1 from public.workspace_members member join public.workspaces workspace on workspace.id = member.workspace_id
-      where member.user_id = caller_id and member.role = 'owner' and workspace.archived_at is null
-        and public.workspace_access_is_valid(member.workspace_id)) then
-    raise exception 'Dein Beta-Zugang ist abgelaufen oder noch nicht registriert' using errcode = '42501';
-  end if;
-  if not operator and not (paid and booking.plan_key in ('pro','ultra'))
-    and exists(select 1 from public.beta_applications where auth_user_id = caller_id and status = 'accepted')
-    and not exists(select 1 from public.workspace_members member join public.workspaces workspace on workspace.id = member.workspace_id
-      left join public.workspace_licenses license on license.workspace_id = member.workspace_id
-      where member.user_id = caller_id and member.role = 'owner' and workspace.archived_at is null
-        and public.workspace_access_is_valid(member.workspace_id)
-        and (license.workspace_id is null or license.access_source <> 'beta')) then
-    raise exception 'Während der Beta kannst Du keinen weiteren Workspace erstellen' using errcode = '42501';
-  end if;
-  if not operator and paid and not exists(select 1 from public.workspace_members member join public.workspaces workspace on workspace.id = member.workspace_id
-    where member.user_id = caller_id and member.role = 'owner' and workspace.archived_at is null
-      and public.workspace_access_is_valid(member.workspace_id)) then
-    raise exception 'Kein gültiger Zugang für einen weiteren Bereich' using errcode = '42501';
-  end if;
-  insert into public.workspaces(name,setup_completed_at)
-    values(coalesce(nullif(trim(p_name),''),'Mein Workspace'),now()) returning id into new_ws_id;
-  insert into public.workspace_members(workspace_id,user_id,role) values(new_ws_id,caller_id,'owner');
-  insert into public.workspace_company_profiles(workspace_id) values(new_ws_id);
-  if paid and not operator then
-    insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at,account_subscription_id)
-      values(new_ws_id,'subscription','active',least(3650,greatest(1,ceil(extract(epoch from (booking.paid_until-now()))/86400)::integer)),
-        now(),booking.paid_until,booking.id);
-  end if;
-  return new_ws_id;
-end;
-$$;
-
-create or replace function public.set_workspace_archive_state(p_workspace_id uuid,p_archived boolean)
-returns public.workspaces language plpgsql security definer set search_path = '' as $$
-declare v_workspace public.workspaces; v_before timestamptz;
-begin
-  perform pg_catalog.pg_advisory_xact_lock(91731,1);
-  perform 1 from public.workspace_members
-    where workspace_id = p_workspace_id and user_id = (select auth.uid()) and role = 'owner' for share;
-  if not found then
-    raise exception 'Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.' using errcode = '42501';
-  end if;
-  select * into strict v_workspace from public.workspaces where id = p_workspace_id for update;
-  if (v_workspace.archived_at is not null) = p_archived then return v_workspace; end if;
-  if not p_archived and not public.is_platform_operator() and exists(
-    select 1 from public.workspace_members member join public.cloud_beta_subscriptions booking on booking.account_id = member.user_id
-    where member.workspace_id = p_workspace_id and member.role = 'owner' and public.account_beta_has_access(booking)
-      and public.account_subscription_single_workspace(booking)
-      and public.account_subscription_active_workspaces(booking.account_id) >= 1) then
-    raise exception 'Dein Paket oder geplanter Paketwechsel erlaubt nur einen aktiven Bereich.' using errcode = 'P0002';
-  end if;
-  v_before := v_workspace.archived_at;
-  update public.workspaces set archived_at = case when p_archived then clock_timestamp() else null end,
-    updated_at = clock_timestamp() where id = p_workspace_id returning * into v_workspace;
-  insert into public.business_events(workspace_id,entity_type,entity_id,event_type,actor_id,changes)
-    values(p_workspace_id,'workspace',p_workspace_id,case when p_archived then 'workspace_archived' else 'workspace_restored' end,
-      (select auth.uid()),jsonb_build_object('archived_at',jsonb_build_object('before',v_before,'after',v_workspace.archived_at)));
-  return v_workspace;
-end;
 $$;
 
 create function public.account_subscription_checkout_eligible(p_actor uuid,p_plan_key text)
@@ -400,9 +304,6 @@ begin
     raise exception 'Kein buchbarer Beta-Zugang' using errcode = '42501';
   end if;
   if (target->>'rank')::integer < (public.account_subscription_plan(p_booking.plan_key)->>'rank')::integer then
-    if p_target_plan in ('beta','standard') and public.account_subscription_active_workspaces(p_booking.account_id) > 1 then
-      raise exception 'Archiviere zuerst Deine weiteren Bereiche. Dieses Paket erlaubt einen aktiven Bereich.' using errcode = 'P0002';
-    end if;
     select * into counts from public.account_subscription_slot_counts(p_booking.id);
     if counts.included_used > (target->>'includedSeats')::integer then
       raise exception 'Reduziere zuerst Deine im Paket enthaltenen Cloud-Konten auf %.',target->>'includedSeats' using errcode = 'P0002';
@@ -768,8 +669,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     'includedUsed',counts.included_used,'addonUsed',counts.addon_used,
     'scheduledPlanKey',booking.scheduled_plan_key,
     'capacityBlocked',coalesce(counts.included_used > (public.account_subscription_plan(booking.plan_key)->>'includedSeats')::integer
-      or counts.addon_used > coalesce(booking.addon_seats,greatest(0,booking.seats-1))+extras.seats
-      or (booking.plan_key in ('beta','standard') and public.account_subscription_active_workspaces(p_actor) > 1),false),
+      or counts.addon_used > coalesce(booking.addon_seats,greatest(0,booking.seats-1))+extras.seats,false),
     'pendingChangeKind',pending.kind,'pendingChangeId',pending.id,'pendingChangeStatus',pending.status)
   from (values(1)) x(n) left join public.cloud_beta_subscriptions booking on booking.account_id = p_actor
   cross join lateral public.account_subscription_slot_counts(booking.id) counts
@@ -905,8 +805,6 @@ begin
 end;
 $$;
 
--- Eine extern erzwungene kleinere Bereichsgrenze sperrt die Nutzung, wählt aber
--- keine IP zur Löschung aus. Echte Vertragsenden und ausdrückliche Sperren bleiben wirksam.
 create or replace function public.cloud_beta_release_expired()
 returns void language plpgsql volatile security invoker set search_path = '' as $$
 declare setup public.marketplace_cloud_setups;
@@ -933,13 +831,7 @@ begin
             left join public.beta_applications application on application.id = blocked.beta_application_id
             where blocked.workspace_id = c.workspace_id
               and (blocked.status in ('pending','suspended') or application.revoked_at is not null))
-          or (s.account_id is not null and not public.account_beta_owns_workspace(s.account_id,c.workspace_id)))
-        and not (public.account_beta_has_access(s) and public.account_beta_owns_workspace(s.account_id,c.workspace_id)
-          and s.plan_key in ('beta','standard') and public.account_subscription_active_workspaces(s.account_id) > 1
-          and exists(select 1 from public.workspace_licenses license
-            left join public.beta_applications application on application.id = license.beta_application_id
-            where license.workspace_id = c.workspace_id and license.account_subscription_id = s.id
-              and license.status not in ('pending','suspended') and application.revoked_at is null)))
+          or (s.account_id is not null and not public.account_beta_owns_workspace(s.account_id,c.workspace_id))))
     ) for update of c skip locked
   loop
     update public.marketplace_browser_sessions set state = 'stopping',stop_reason = 'requested'
@@ -957,10 +849,6 @@ revoke all on function public.account_subscription_slot_counts(bigint) from publ
 grant execute on function public.account_subscription_slot_counts(bigint) to service_role;
 revoke all on function public.account_subscription_new_included_limit(public.cloud_beta_subscriptions) from public,anon,authenticated;
 grant execute on function public.account_subscription_new_included_limit(public.cloud_beta_subscriptions) to service_role;
-revoke all on function public.account_subscription_active_workspaces(uuid) from public,anon,authenticated;
-grant execute on function public.account_subscription_active_workspaces(uuid) to service_role;
-revoke all on function public.account_subscription_single_workspace(public.cloud_beta_subscriptions) from public,anon,authenticated;
-grant execute on function public.account_subscription_single_workspace(public.cloud_beta_subscriptions) to service_role;
 revoke all on function public.account_subscription_workspace_paid_until(uuid) from public,anon,authenticated;
 grant execute on function public.account_subscription_workspace_paid_until(uuid) to service_role;
 revoke all on function public.account_subscription_checkout_eligible(uuid,text) from public,anon,authenticated;
