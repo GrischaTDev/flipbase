@@ -1,13 +1,14 @@
 import type { BadgeTone } from '../../../shared/components/badge/badge.component';
 
 export type VintedPublicationState =
-  'active' | 'reserved' | 'draft' | 'hidden' | 'ended' | 'unknown';
+  'active' | 'reserved' | 'draft' | 'hidden' | 'processing' | 'ended' | 'unknown';
 
 export function parseVintedPublicationState(value: unknown): VintedPublicationState {
   return value === 'active' ||
     value === 'reserved' ||
     value === 'draft' ||
     value === 'hidden' ||
+    value === 'processing' ||
     value === 'ended'
     ? value
     : 'unknown';
@@ -24,6 +25,7 @@ const badges: Record<
   reserved: { label: 'Reserviert', tone: 'caution' },
   draft: { label: 'Entwurf', tone: 'neutral' },
   hidden: { label: 'Versteckt', tone: 'neutral' },
+  processing: { label: 'Vorgang wird geprüft', tone: 'neutral' },
   ended: { label: 'Beendet', tone: 'neutral' },
   unknown: { label: 'Status unbekannt', tone: 'neutral' },
 };

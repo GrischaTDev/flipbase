@@ -4,6 +4,7 @@ import type { Page } from 'playwright';
 import {
   isVintedListingContentUnchanged,
   mapVintedListingPhotoIds,
+  parseVintedListingItemRecord,
   readVintedListingItem,
 } from '../src/vinted-browser-listing-item.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
@@ -227,5 +228,21 @@ test('verifies whether stored listing content still matches the item query on th
       '123',
     ),
     false,
+  );
+});
+
+test('recognizes delayed_publication review alerts on item upload records', () => {
+  assert.equal(parseVintedListingItemRecord(item, '98765')?.delayedPublication, false);
+  assert.equal(
+    parseVintedListingItemRecord(
+      { ...item, item_alert: { item_alert_type: 'delayed_publication' } },
+      '98765',
+    )?.delayedPublication,
+    true,
+  );
+  assert.equal(
+    parseVintedListingItemRecord({ ...item, item_alert_type: 'delayed_publication' }, '98765')
+      ?.delayedPublication,
+    true,
   );
 });

@@ -536,5 +536,41 @@ select lives_ok($$select pg_temp.relist_import(jsonb_build_array(
   jsonb_build_object('kind','publication','externalId','46999','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Cloudmonster Schuh','price',98.9,'publicationState','active')),
   jsonb_build_object('kind','publication','externalId','46998','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Ungeklärtes Timeout','price',35,'publicationState','active'))))$$,'Aktiv-Import mit allgemeinem provider_unconfirmed bleibt unschädlich');
 select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'outcome_unknown','Allgemeiner unklarer Fehlercode wird ohne Nachprüfcode nicht automatisch bestätigt');
+
+-- Vinted-Prüfstatus (delayed_publication -> processing): Fotobeleg bestätigt die Neuanlage direkt als processing,
+-- und ein späterer Aktiv-Import überführt den Artikel ohne Fehler in active.
+set local role authenticated;
+update relist_context set draft=public.marketplace_create_listing_draft('46900000-0000-4000-8000-000000000011','46900000-0000-4000-8000-000000000021',
+  '{"title":"Bluse in Prüfung","description":"Cremefarbene Bluse","priceCents":3000,"currency":"EUR","categoryId":1043,"conditionId":2,"packageSizeId":1,"brandId":11425,"brandLabel":"C&A","sizeId":1738,"sizeLabel":"S"}',null,'46900000-0000-4000-8000-000000000098');
+reset role;
+insert into public.marketplace_listing_images(workspace_id,draft_id,storage_path,file_name,mime_type,byte_size,state,created_by)
+select '46900000-0000-4000-8000-000000000011',(draft->>'id')::bigint,'46900000-0000-4000-8000-000000000011/'||(draft->>'id')||'/46900000-0000-4000-8000-000000000099.jpg','bluse.jpg','image/jpeg',123,'ready','46900000-0000-4000-8000-000000000001' from relist_context;
+update public.marketplace_listing_drafts set image_ids=array(select id from public.marketplace_listing_images where draft_id=(select (draft->>'id')::bigint from relist_context)) where id=(select (draft->>'id')::bigint from relist_context);
+insert into storage.objects(bucket_id,name,metadata) select 'marketplace-listing-media',storage_path,'{"size":123,"mimetype":"image/jpeg"}' from public.marketplace_listing_images where draft_id=(select (draft->>'id')::bigint from relist_context);
+set local role authenticated;
+update relist_context set job=public.marketplace_enqueue_listing(draft->>'id',1,'publish','46900000-0000-4000-8000-00000000009a',false);
+reset role;
+update public.marketplace_listing_jobs set state='writing',started_at=clock_timestamp()-interval '1 second' where id=(select (job->>'id')::bigint from relist_context);
+set local role service_role;
+update relist_context set job=public.marketplace_listing_finish_job((select listing_job from public.marketplace_listing_jobs listing_job where listing_job.id=(relist_context.job->>'id')::bigint),
+  jsonb_build_object('outcome','outcome_unknown','errorCode','provider_unconfirmed_save_response','externalAccountId','46901','uploadedPhotoFolders',jsonb_build_array(repeat('p',33))));
+select lives_ok($$select pg_temp.relist_import(jsonb_build_array(
+  jsonb_build_object('kind','publication','externalId','46912','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Späterer Anbieterstand','publicationState','active')),
+  jsonb_build_object('kind','publication','externalId','46997','sortAt',clock_timestamp(),'body',jsonb_build_object(
+    'title','Bluse in Prüfung','text','Cremefarbene Bluse','textState','loaded','price',30,'currency','EUR','brand','C&A','size','S / 36 / 8',
+    'listingContent',jsonb_build_object('sizeId',1738),
+    'imageUrls',jsonb_build_array('https://images1.vinted.net/t/'||repeat('p',33)||'/f800/a1b2c3d4.jpeg'),
+    'publicationState','processing'))))$$,'Import im Prüfstatus processing bestätigt die Neuanlage über den Fotobeleg');
+select is((select body->>'publicationState' from public.marketplace_account_entries where connection_id='46900000-0000-4000-8000-000000000021' and kind='publication' and external_id='46997'),'processing','Normalisierungstrigger erhält den Zustand processing');
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'confirmed','Fotobeleg-Import bestätigt den Auftrag auch während der Vinted-Prüfung');
+select is((select provider_state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'processing','Bestätigter Auftrag speichert den Anbieterzustand processing');
+select is((select external_id from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'46997','Bestätigter Auftrag übernimmt die neue Vinted-ID');
+select lives_ok($$select pg_temp.relist_import(jsonb_build_array(
+  jsonb_build_object('kind','publication','externalId','46912','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Späterer Anbieterstand','publicationState','active')),
+  jsonb_build_object('kind','publication','externalId','46997','sortAt',clock_timestamp(),'body',jsonb_build_object(
+    'title','Bluse in Prüfung','text','Cremefarbene Bluse','textState','loaded','price',30,'currency','EUR','brand','C&A','size','S / 36 / 8',
+    'imageUrls',jsonb_build_array('https://images1.vinted.net/t/'||repeat('p',33)||'/f800/a1b2c3d4.jpeg'),
+    'publicationState','active'))))$$,'Späterer Aktiv-Import überführt das geprüfte Inserat nach active');
+select is((select body->>'publicationState' from public.marketplace_account_entries where connection_id='46900000-0000-4000-8000-000000000021' and kind='publication' and external_id='46997'),'active','Freigegebenes Inserat wechselt sauber von processing auf active');
 select * from finish();
 rollback;

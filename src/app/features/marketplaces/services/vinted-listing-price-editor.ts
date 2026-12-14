@@ -34,6 +34,7 @@ export function createVintedListingPriceEditor(options: {
       entry.price !== null &&
       entry.currency === 'EUR' &&
       entry.publicationState !== 'draft' &&
+      entry.publicationState !== 'processing' &&
       options.store.canManage() &&
       connection?.connectionId === entry.connectionId &&
       connection.workspaceId === entry.workspaceId &&

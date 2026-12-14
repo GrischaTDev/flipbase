@@ -55,7 +55,8 @@ export interface MarketplaceOverviewListing {
   readonly editLink: readonly string[] | null;
 }
 export interface MarketplaceListingQuery {
-  readonly state: 'all' | 'active' | 'reserved' | 'draft' | 'hidden' | 'ended' | 'unknown';
+  readonly state:
+    'all' | 'active' | 'reserved' | 'draft' | 'hidden' | 'processing' | 'ended' | 'unknown';
   readonly search: string;
   readonly cursor?: string;
   readonly limit: number;

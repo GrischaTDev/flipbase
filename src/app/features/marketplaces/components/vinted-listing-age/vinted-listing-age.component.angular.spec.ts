@@ -109,6 +109,16 @@ it('zeigt bei einem unveroeffentlichten Vinted-Entwurf keine Altersangabe', () =
   expect(fixture.nativeElement.textContent.trim()).toBe('');
 });
 
+it('zeigt bei einem von Vinted geprüften Artikel keine Altersangabe', () => {
+  const fixture = TestBed.createComponent(VintedListingAgeComponent);
+  fixture.componentRef.setInput('publicationState', 'processing');
+  fixture.componentRef.setInput('createdAt', '2026-10-20T10:00:00Z');
+  fixture.componentRef.setInput('publishedAt', '2026-10-01T10:00:00Z');
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('app-badge')).toBeNull();
+  expect(fixture.nativeElement.textContent.trim()).toBe('');
+});
+
 it('unterscheidet bei einem aktiven Artikel Erstellung und spätere Veröffentlichung', () => {
   const fixture = TestBed.createComponent(VintedListingAgeComponent);
   TestBed.inject(VintedListingClockService).now.set(Date.parse('2026-10-22T10:00:00Z'));

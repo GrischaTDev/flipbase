@@ -147,9 +147,9 @@ begin
         and e.kind='publication' and e.external_id=new.external_id;
     v_previous:=coalesce(v_previous,'{}'::jsonb);
   end if;
-  v_state:=case when new.body->>'publicationState' in ('active','reserved','draft','hidden','ended','unknown')
+  v_state:=case when new.body->>'publicationState' in ('active','reserved','draft','hidden','processing','ended','unknown')
     then new.body->>'publicationState'
-    when v_previous->>'publicationState' in ('active','reserved','draft','hidden','ended','unknown')
+    when v_previous->>'publicationState' in ('active','reserved','draft','hidden','processing','ended','unknown')
     then v_previous->>'publicationState' else 'unknown' end;
   -- Nur die Datenbank schreibt diesen Quellenanker. Er bleibt auch nach draft → active erhalten,
   -- damit ein späterer Folgeimport keine Veröffentlichung vor dem letzten Entwurf wiederbelebt.
@@ -188,11 +188,11 @@ begin
   end loop;
 
   v_age:=case when jsonb_typeof(new.body->'publicationAge')='object' then new.body->'publicationAge' end;
-  if v_age is null and coalesce(v_previous->>'publicationState','unknown') not in ('draft','hidden')
+  if v_age is null and coalesce(v_previous->>'publicationState','unknown') not in ('draft','hidden','processing')
     and jsonb_typeof(v_previous->'publicationAge')='object' then v_age:=v_previous->'publicationAge'; end if;
   -- Aktuelle Quellenzustände gewinnen immer vor einem historischen Veröffentlichungsauftrag.
   if v_state not in ('active','reserved') then v_published_at:=null; end if;
-  if v_state in ('draft','hidden') or v_published_at is not null then v_age:=null; end if;
+  if v_state in ('draft','hidden','processing') or v_published_at is not null then v_age:=null; end if;
   new.body:=(new.body-'publicationDraftObservedAt')||jsonb_build_object(
     'publicationState',v_state,'createdAt',v_created_at,
     'occurredAt',case when v_published_at is not null then to_char(v_published_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,

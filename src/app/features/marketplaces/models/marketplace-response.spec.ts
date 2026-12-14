@@ -58,7 +58,7 @@ describe('Marktplatz-Antworten', () => {
       expect(result[1].occurredAt).toBe(updatedAt);
     }
   });
-  it.each(['draft', 'hidden', 'unknown', 'ended', 'not-a-state', undefined])(
+  it.each(['draft', 'hidden', 'processing', 'unknown', 'ended', 'not-a-state', undefined])(
     'zeigt bei Status %s keine alten Veröffentlichungsdaten als Online-Alter',
     (publicationState) => {
       const result = parseMarketplacePage(

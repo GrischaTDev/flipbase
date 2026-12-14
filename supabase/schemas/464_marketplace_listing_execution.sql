@@ -130,7 +130,7 @@ begin
     'title',p_job.snapshot->'content'->>'title','text',p_job.snapshot->'content'->>'description','textState','loaded',
     'price',(p_job.snapshot->'content'->>'priceCents')::numeric/100,'currency',p_job.snapshot->'content'->>'currency',
     'brand',p_job.snapshot->'content'->>'brandLabel','size',p_job.snapshot->'content'->>'sizeLabel',
-    'publicationState',case when p_job.provider_state='active' then 'active' else 'unknown' end,'status',p_job.provider_state,
+    'publicationState',case when p_job.provider_state in ('active','processing') then p_job.provider_state else 'unknown' end,'status',p_job.provider_state,
     'createdAt',null,'occurredAt',null,'publicationAge',null,
     'imageUrl',v_source.body->'imageUrl','imageUrls',coalesce(v_source.body->'imageUrls','[]'::jsonb),
     'metrics',jsonb_build_object('views',null,'favorites',null,'observedAt',p_job.finished_at)));
@@ -141,7 +141,7 @@ begin
     v_body:=v_body||jsonb_build_object('title',p_job.snapshot->'content'->>'title','text',p_job.snapshot->'content'->>'description','textState','loaded',
       'price',(p_job.snapshot->'content'->>'priceCents')::numeric/100,'currency',p_job.snapshot->'content'->>'currency',
       'brand',p_job.snapshot->'content'->>'brandLabel','size',p_job.snapshot->'content'->>'sizeLabel',
-      'publicationState',case when p_job.provider_state='active' then 'active' else 'unknown' end,
+      'publicationState',case when p_job.provider_state in ('active','processing') then p_job.provider_state else 'unknown' end,
       'status',p_job.provider_state,'publicationAge',null,'occurredAt',null);
   end if;
   if v_body->>'textState' is distinct from 'loaded' then
@@ -239,17 +239,17 @@ begin
           and draft.relist_deleted_at is not null and draft.relist_deleted_account_id=v_job.external_account_id)) then continue; end if;
       -- Die neue Kennung stammt aus der echten Erstellungsantwort, der Aktivbeleg aus dem eigenen Konto.
       -- Inhalts- oder Fotowidersprüche bleiben ungeklärt; sie erzeugen trotzdem keine zweite Karte.
-      if v_entry.body->>'publicationState'='active' and v_job.error_code in (
+      if v_entry.body->>'publicationState' in ('active','processing') and v_job.error_code in (
         'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
         'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence') then
         perform public.marketplace_listing_finish_job(v_job,jsonb_build_object('outcome','confirmed','action','publish','externalId',p_external_id,
-          'externalAccountId',v_job.external_account_id,'providerState','active','verifiedAt',to_char(p_observed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
+          'externalAccountId',v_job.external_account_id,'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(p_observed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
         select * into v_job from public.marketplace_listing_jobs where id=v_job.id;
       end if;
     end if;
     if v_job.snapshot ? 'relistExternalId' then
       v_entry_id:=public.marketplace_relink_relisting_entry(v_job);
-      if v_entry_id is not null and (v_job.state='confirmed' or v_entry.body->>'publicationState'='active') then
+      if v_entry_id is not null and (v_job.state='confirmed' or v_entry.body->>'publicationState' in ('active','processing')) then
         update public.marketplace_listing_jobs set relist_imported_at=p_observed_at where id=v_job.id;
       end if;
     end if;
@@ -404,7 +404,7 @@ begin
     end if;
     if v_candidates is null then continue; end if;
     select * into strict v_entry from public.marketplace_account_entries where id=v_candidates[1] for update;
-    if v_entry.body->>'publicationState' is distinct from 'active'
+    if coalesce(v_entry.body->>'publicationState','') not in ('active','processing')
       or not exists(select 1 from public.marketplace_listing_statistic_items item where item.workspace_id=v_job.workspace_id
         and item.connection_id=v_job.connection_id and item.external_id=v_entry.external_id and item.first_seen_at>=v_job.started_at)
       or v_entry.body->>'title' is distinct from v_job.snapshot#>>'{content,title}'
@@ -423,7 +423,7 @@ begin
           or other.provider_result->'uploadedPhotoFolders'=v_job.provider_result->'uploadedPhotoFolders'))
       or exists(select 1 from public.marketplace_account_entries child where child.parent_id=v_entry.id) then continue; end if;
     perform public.marketplace_listing_finish_job(v_job,jsonb_build_object('outcome','confirmed','action','publish','externalId',v_entry.external_id,
-      'externalAccountId',v_job.external_account_id,'providerState','active','verifiedAt',to_char(new.observed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
+      'externalAccountId',v_job.external_account_id,'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(new.observed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
     if v_job.snapshot ? 'relistExternalId' then
       update public.marketplace_listing_jobs set relist_imported_at=new.observed_at where id=v_job.id;
     end if;
@@ -478,7 +478,7 @@ begin
       and item.connection_id=entry.connection_id and item.external_id=entry.external_id
     where entry.workspace_id=p_workspace_id and entry.connection_id=v_job.connection_id
       and entry.kind='publication' and entry.external_id ~ '^[1-9][0-9]{0,31}$'
-      and entry.body->>'publicationState'='active'
+      and entry.body->>'publicationState' in ('active','processing')
       and entry.observed_at between greatest(v_job.finished_at,clock_timestamp()-interval '1 day') and clock_timestamp()+interval '5 minutes'
       and item.first_seen_at between v_job.started_at and v_job.finished_at+interval '30 minutes'
       and entry.body->>'title'=v_content->>'title' and entry.body->>'textState'='loaded'
@@ -508,7 +508,7 @@ begin
   v_observed:=v_entry.observed_at;
   return jsonb_build_object('status','confirmed','job', public.marketplace_listing_finish_job(v_job,jsonb_build_object(
     'outcome','confirmed','action','publish','externalId',v_entry.external_id,'externalAccountId',v_job.external_account_id,
-    'providerState','active','verifiedAt',to_char(v_observed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))));
+    'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(v_observed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))));
 end;
 $$;
 revoke all on function public.marketplace_reconcile_existing_publication(uuid,text,bigint,text) from public,anon,authenticated;
