@@ -3,6 +3,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceAccessService } from '../../../core/services/workspace-access.service';
+import { CommunityApiService } from '../../community/community-api.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 
 import {
@@ -16,6 +17,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BetaEndedComponent {
+  readonly teamAccess = inject(CommunityApiService).teamAccess;
   readonly access = inject(WorkspaceAccessService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);

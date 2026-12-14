@@ -303,13 +303,21 @@ describe('Gerenderter Verhandlungsverlauf', () => {
     const fixture = TestBed.createComponent(VintedNegotiationComponent);
     fixture.detectChanges();
     await settle();
+    fixture.componentInstance.selectTab('history');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
+    const tab = element.querySelector<HTMLElement>('#negotiation-tab-history');
+    expect(tab?.textContent).toContain('1');
+    element.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
+    expect(element.querySelector('#negotiation-event-job')?.getAttribute('id')).toBe(
+      'negotiation-event-job',
+    );
     return element.textContent?.replace(/\s+/g, ' ');
   }
   it('bewahrt bei unbekanntem Ausgang mit Fehlercode die Unsicherheit statt Nichtausführung zu behaupten', async () => {
     const text = await renderResult('outcome_unknown');
-    expect(text).toContain('Ausgang unklar');
+    expect(text).toContain('Unklar');
     expect(text).toContain('Die Ausführung konnte nicht bestätigt werden.');
     expect(text).toContain('wiederhole die Aktion nicht ungeprüft');
     expect(text).not.toContain('Diese Aktion konnte nicht ausgeführt werden.');
@@ -317,7 +325,7 @@ describe('Gerenderter Verhandlungsverlauf', () => {
   });
   it('zeigt beim endgültigen Scheitern mit Fehlercode den sicheren Fehlerhinweis', async () => {
     const text = await renderResult('failed');
-    expect(text).toContain('Fehlgeschlagen');
+    expect(text).toContain('Fehler');
     expect(text).toContain('Diese Aktion konnte nicht ausgeführt werden.');
     expect(text).not.toContain('Die Ausführung konnte nicht bestätigt werden.');
     expect(api.save).not.toHaveBeenCalled();

@@ -26,7 +26,6 @@
     ariaLabel="Verkäuferliste"
     [searchValue]="search()"
     (searchValueChange)="search.set($event)"
-    searchPlaceholder="Verkäufer durchsuchen …"
     searchAriaLabel="Verkäufer durchsuchen"
     [columns]="tableState().columns"
     [sortOptions]="sellerTableConfig.sortOptions"
@@ -61,7 +60,7 @@
       (valueChange)="typeFilter.set($event ?? 'all')"
     />
     <app-button
-      table-filters
+      table-actions
       variant="ghost"
       size="slim"
       [ariaPressed]="suppliersService.zeigeArchivierte()"

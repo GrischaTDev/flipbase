@@ -252,11 +252,17 @@ test('speichert die Grenze für Kategoriequellen über die Systemseite', async (
   await expect(card).toContainText('Kommt nicht hinterher');
 
   const limit = card.getByLabel('Grenze für Kategorien', { exact: true });
+  const save = card.getByRole('button', { name: 'Speichern', exact: true });
+  await expect(save).toBeDisabled();
   await limit.fill('600');
-  await card.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(save).toBeDisabled();
   await expect(card.getByText('Bitte gib eine ganze Zahl von 0 bis 500 ein.')).toBeVisible();
   expect(calls.some(({ name }) => name === 'set_sniper_feed_settings')).toBe(false);
 
+  await limit.fill('40');
+  await expect(save).toBeEnabled();
+  await limit.fill('12');
+  await expect(save).toBeDisabled();
   await limit.fill('40');
   await card.getByLabel('Takt der Kategorien (Sekunden)', { exact: true }).fill('90');
   await card.getByRole('button', { name: 'Speichern', exact: true }).click();
@@ -267,4 +273,116 @@ test('speichert die Grenze für Kategoriequellen über die Systemseite', async (
     .toEqual([{ p_max_category_sources: 40, p_category_poll_interval_seconds: 90 }]);
   await expect(card.getByText('Bitte gib eine ganze Zahl von 0 bis 500 ein.')).toHaveCount(0);
   await checkAxe(page, '[data-vinted-feed-sources]');
+});
+
+test('öffnet die Diagnose einer Meldung direkt aus der Administration', async ({ page }) => {
+  await mockSystemPage(page);
+  const items = [
+    {
+      area: 'vinted_actions',
+      source: 'marketplace_listing_jobs',
+      code: 'provider_unavailable',
+      detail: {
+        stage: 'verify_color',
+        category_id: 1440,
+        state: 'failed',
+        execution_mode: 'cloud',
+        fields: {
+          color: true,
+          material: false,
+          photos: 2,
+          description: true,
+          price: true,
+          title: true,
+          condition: true,
+          brand: true,
+          package: true,
+        },
+      },
+      accountLabel: 'Studio Nord',
+    },
+    {
+      area: 'kleinanzeigen',
+      source: 'kleinanzeigen_sync_runs',
+      code: 'schema_changed',
+      accountLabel: 'Second Season',
+    },
+    {
+      area: 'vinted_sync',
+      source: 'marketplace_sync_schedules',
+      code: 'network',
+      severity: 'warning',
+      detail: { retry_after: '2026-12-13T15:00:00Z' },
+      accountLabel: 'Studio Nord',
+    },
+    {
+      area: 'vinted_actions',
+      source: 'marketplace_listing_jobs',
+      code: 'provider_unconfirmed_save_response',
+      severity: 'warning',
+      detail: { current_state: 'confirmed' },
+      accountLabel: 'Modearchiv',
+    },
+    {
+      area: 'vinted_sync',
+      source: 'marketplace_operations',
+      code: 'conversations',
+      accountLabel: 'Modearchiv',
+    },
+    {
+      area: 'vinted_actions',
+      source: 'marketplace_favorite_message_events',
+      code: 'source_partial',
+      detail: { state: 'failed', execution_mode: 'cloud' },
+      accountLabel: 'Second Season',
+    },
+  ].map((item, i) => ({
+    severity: 'error',
+    id: 100 - i,
+    referenceId: String(482 - i),
+    occurredAt: new Date(Date.UTC(2026, 11, 13, 14, 32 - i * 12)).toISOString(),
+    ...item,
+  }));
+  await page.route('**/rpc/platform_error_events_summary', (route) =>
+    route.fulfill({
+      json: {
+        openTickets: 3,
+        openApplications: 7,
+        vinted_actions: { lastDay: 3, errorsLastDay: 2 },
+        vinted_sync: { lastDay: 2, errorsLastDay: 1 },
+        kleinanzeigen: { lastDay: 1, errorsLastDay: 1 },
+      },
+    }),
+  );
+  await page.route('**/rpc/platform_error_events_list', (route) => {
+    const area = route.request().postDataJSON().p_area;
+    return route.fulfill({ json: items.filter((item) => area === 'all' || item.area === area) });
+  });
+  const now = new Date().toISOString();
+  await page.route('**/rpc/platform_system_health', (route) =>
+    route.fulfill({
+      json: {
+        checkedAt: now,
+        marketplaceWorker: { heartbeatAt: now },
+        feedBot: { reportedAt: now },
+        pushWorker: { reportedAt: now, enabled: true },
+        storage: { reportedAt: now, totalBytes: 100, usedBytes: 42 },
+        operationsLastHour: { succeeded: 56, failed: 1 },
+        cloudIps: { enabled: 5 },
+      },
+    }),
+  );
+  await page.goto('/admin/overview');
+  await expect(page.locator('[data-metric="errors"] .metric-value')).toHaveText('4');
+  await expect(page.locator('[data-metric="tickets"] .metric-value')).toHaveText('3');
+  await expect(page.getByText('Inzwischen bestätigt', { exact: false })).toBeVisible();
+  await checkAxe(page, 'app-platform-overview');
+  await page.getByText('Abweichung im Vinted-Formular bei „Farben“').click();
+  const table = page.locator('app-platform-error-log app-data-table');
+  await expect(table.locator('[data-event-diagnosis]:visible')).toContainText('Belegt');
+  await expect(table.locator('[data-event-diagnosis]:visible')).toContainText('1440');
+  await checkAxe(page, 'app-platform-error-log');
+  await page.getByLabel('Meldungen durchsuchen').fill('Modearchiv');
+  await expect(table.getByRole('button', { name: 'Diagnose' })).toHaveCount(1);
+  await expect(table).toContainText('Inzwischen bestätigt');
 });

@@ -1,0 +1,249 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+  LucideHeadset,
+  LucideFlag,
+  LucideLightbulb,
+  LucideLockKeyhole,
+  LucideMessagesSquare,
+  LucidePlus,
+} from '@lucide/angular';
+import { AuthService } from '../../core/services/auth.service';
+import { PageLayoutService } from '../../core/services/page-layout.service';
+import { ButtonComponent } from '../../shared/components/button/button.component';
+import { CardComponent } from '../../shared/components/card/card.component';
+import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import {
+  RouteTabsComponent,
+  type RouteTab,
+} from '../../shared/components/route-tabs/route-tabs.component';
+import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
+import { ToastService } from '../../shared/components/toast/toast.service';
+import { CommunityChatComponent } from './chat/community-chat.component';
+import { CommunityModerationComponent } from './chat/community-moderation.component';
+import { CommunityApiService, type CommunityOverview } from './community-api.service';
+import { validateCommunityName } from './community-profile';
+import { CommunityFeedbackComponent } from './feedback/community-feedback.component';
+import { CommunityTicketsComponent } from './tickets/community-tickets.component';
+
+@Component({
+  selector: 'app-community',
+  imports: [
+    CommunityChatComponent,
+    CommunityModerationComponent,
+    CommunityFeedbackComponent,
+    CommunityTicketsComponent,
+    ButtonComponent,
+    CardComponent,
+    ModalShellComponent,
+    PageHeaderComponent,
+    RouteTabsComponent,
+    TextFieldComponent,
+    ReactiveFormsModule,
+  ],
+  templateUrl: './community.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    class: 'flex min-h-0 min-w-0 flex-1 flex-col gap-3 text-fb-text-primary',
+    '[class.h-dvh]': 'accountOnly',
+    '[class.p-4]': 'accountOnly',
+    '[class.bg-fb-bg]': 'accountOnly',
+  },
+})
+export class CommunityComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  private readonly api = inject(CommunityApiService);
+  private readonly toast = inject(ToastService);
+  private readonly destroy = inject(DestroyRef);
+  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
+  private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
+  private sequence = 0;
+  protected readonly admin = this.route.snapshot.data['admin'] === true;
+  protected readonly accountOnly = this.route.snapshot.data['accountOnly'] === true;
+  private readonly base = this.admin
+    ? this.accountOnly
+      ? '/team/community'
+      : '/admin/community'
+    : this.accountOnly
+      ? '/support'
+      : '/community';
+  protected readonly plus = LucidePlus;
+  private readonly narrow =
+    typeof matchMedia === 'function' ? matchMedia('(max-width: 550px)') : null;
+  protected readonly compact = signal(this.narrow?.matches ?? false);
+  protected readonly state = signal<CommunityOverview | null>(null);
+  protected readonly failed = signal(false);
+  protected readonly target = computed(() =>
+    this.admin && this.params().get('area') !== this.area()
+      ? ''
+      : (this.query().get('target') ?? ''),
+  );
+  protected readonly direct = computed(() => this.query().get('direct') === '1');
+  protected readonly tabs = computed<readonly RouteTab[]>(() => {
+    const chat = {
+      id: 'chat',
+      label: 'Live-Chat',
+      path: this.base + '/chat',
+      icon: LucideMessagesSquare,
+    };
+    const feedback = {
+      id: 'feedback',
+      label: 'Bugs & Ideen',
+      path: this.base + '/feedback',
+      icon: LucideLightbulb,
+    };
+    const tickets = {
+      id: 'tickets',
+      label: this.admin ? 'Tickets' : 'Privater Support',
+      path: this.base + '/tickets',
+      icon: this.admin ? LucideHeadset : LucideLockKeyhole,
+      count: this.state()?.tickets || undefined,
+    };
+    const reports = {
+      id: 'reports',
+      label: 'Meldungen',
+      path: this.base + '/reports',
+      icon: LucideFlag,
+      count: this.state()?.reports || undefined,
+    };
+    const permissions = this.state()?.permissions;
+    const tabs = this.admin
+      ? [
+          ...(!permissions || permissions.includes('tickets') ? [tickets] : []),
+          ...(!permissions ||
+          permissions.includes('moderate') ||
+          permissions.includes('private_reports')
+            ? [reports]
+            : []),
+          ...(!permissions || permissions.includes('feedback') ? [feedback] : []),
+          ...(!permissions || permissions.includes('moderate') ? [chat] : []),
+        ]
+      : [chat, feedback, tickets];
+    if (!this.compact()) return tabs;
+    return tabs.map((tab) => ({ ...tab, icon: undefined }));
+  });
+  protected readonly area = computed(() => {
+    const id = this.params().get('area');
+    return (
+      this.tabs().find((tab) => tab.id === id)?.id ??
+      (this.admin ? this.tabs()[0]?.id : !this.state()?.paid ? 'tickets' : 'chat')
+    );
+  });
+  protected readonly create = linkedSignal({ source: this.area, computation: () => 0 });
+  protected readonly editing = linkedSignal({ source: this.area, computation: () => false });
+  protected readonly busy = signal(false);
+  protected readonly form = inject(FormBuilder).nonNullable.group({
+    name: ['', validateCommunityName],
+  });
+
+  constructor() {
+    const resize = () => this.compact.set(this.narrow?.matches ?? false);
+    this.narrow?.addEventListener('change', resize);
+    this.destroy.onDestroy(() => this.narrow?.removeEventListener('change', resize));
+    const layout = inject(PageLayoutService);
+    layout.setViewportLocked(true);
+    this.destroy.onDestroy(() => layout.setViewportLocked(false));
+    const account = computed(() => this.auth.currentUser()?.id);
+    effect(() => {
+      const id = account();
+      this.state.set(null);
+      this.form.reset();
+      this.editing.set(false);
+      if (!id) this.sequence++;
+    });
+    effect(() => {
+      this.api.revision();
+      if (account()) untracked(() => void this.reload());
+    });
+    const chatActive = computed(
+      () => this.area() === 'chat' && !!this.state()?.paid && !!this.state()?.profile,
+    );
+    effect((cleanup) => {
+      if (chatActive()) cleanup(this.api.watch('community:chat:general'));
+    });
+    effect((cleanup) => {
+      if (this.area() === 'feedback' || this.area() === 'chat')
+        cleanup(this.api.watch('community:feedback:board'));
+    });
+    const timer = setInterval(() => {
+      if (!document.hidden) void this.reload();
+    }, 60000);
+    this.destroy.onDestroy(() => clearInterval(timer));
+  }
+
+  protected async reload() {
+    const seq = ++this.sequence;
+    try {
+      const next = await this.api.request<CommunityOverview>('overview', { admin: this.admin });
+      if (this.destroy.destroyed || seq !== this.sequence) return;
+      if (this.admin && !next.staff) {
+        this.state.set(null);
+        void this.router.navigateByUrl('/team');
+        return;
+      }
+      if (
+        this.admin &&
+        this.state() &&
+        this.state()?.permissions?.join() !== next.permissions?.join()
+      ) {
+        this.state.set(null);
+        void this.router.navigateByUrl('/team');
+        return;
+      }
+      this.api.profile.set(next.profile);
+      this.state.set(next);
+      this.failed.set(false);
+    } catch {
+      if (seq === this.sequence && !this.destroy.destroyed) {
+        if (this.admin) this.state.set(null);
+        this.failed.set(true);
+      }
+    }
+  }
+  protected go(area: string, target?: number) {
+    if (this.admin && !this.tabs().some((tab) => tab.id === area)) {
+      void this.router.navigate(['/support', area], { queryParams: { target } });
+      return;
+    }
+    void this.router.navigate([this.base, area], { queryParams: { target } });
+  }
+  protected start() {
+    if (this.area() === 'chat' || (this.area() === 'feedback' && !this.state()?.profile)) {
+      this.editing.set(true);
+    } else this.create.update((v) => v + 1);
+  }
+  protected async register() {
+    if (this.form.invalid || this.busy()) return;
+    this.busy.set(true);
+    try {
+      const profile = await this.api.createProfile(this.form.controls.name.value);
+      if (this.destroy.destroyed) return;
+      this.sequence++;
+      this.api.profile.set(profile);
+      this.state.update((previous) => (previous ? { ...previous, profile } : null));
+      if (this.editing() && this.area() === 'feedback') this.create.update((v) => v + 1);
+      this.editing.set(false);
+    } catch (error) {
+      this.toast.error(
+        error instanceof Error ? error.message : 'Das Profil konnte nicht gespeichert werden.',
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

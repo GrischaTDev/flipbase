@@ -12,7 +12,7 @@ create table public.kleinanzeigen_sync_runs (
  next_cursor text default 'page:1',
  accepted_pages jsonb not null default '{}'::jsonb check (jsonb_typeof(accepted_pages)='object'),
  completed_at timestamptz,
- error_code text check (error_code in ('schema_changed','needs_login','interrupted','account_changed','unsupported','access_revoked')),
+ error_code text check (error_code in ('schema_changed','page_timeout','extension_unreachable','needs_login','interrupted','account_changed','unsupported','access_revoked')),
  unique(workspace_id,connection_id,id),
  foreign key(workspace_id,connection_id) references public.kleinanzeigen_connections(workspace_id,id) on delete cascade
 );
@@ -234,7 +234,7 @@ declare v_run public.kleinanzeigen_sync_runs;
 begin
  v_run:=public.kleinanzeigen_locked_sync(p_workspace_id,p_connection_id,p_token_hash,p_generation,p_run_id,p_claim_token,p_external_account_id);
  if v_run.state<>'reading' then raise exception 'Bestätigten Abgleich nicht nachträglich ändern.' using errcode='55000'; end if;
- if p_error_code is null or p_error_code not in ('schema_changed','needs_login','interrupted','account_changed','unsupported','access_revoked') then raise exception 'Ungültiger Abbruchgrund.' using errcode='22023'; end if;
+ if p_error_code is null or p_error_code not in ('schema_changed','page_timeout','extension_unreachable','needs_login','interrupted','account_changed','unsupported','access_revoked') then raise exception 'Ungültiger Abbruchgrund.' using errcode='22023'; end if;
  update public.kleinanzeigen_sync_runs set state='failed',error_code=p_error_code,completed_at=clock_timestamp() where id=v_run.id;
  return jsonb_build_object('workspaceId',p_workspace_id,'connectionId',p_connection_id::text,'runId',v_run.id::text,'generation',p_generation,'state','failed','errorCode',p_error_code);
 end;

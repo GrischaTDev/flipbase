@@ -1,0 +1,103 @@
+<app-modal-shell
+  size="lg"
+  [title]="'Datenschutzanfrage DS-' + caseId()"
+  (closed)="!busy() && !erasing() && closed.emit()"
+>
+  @if (data(); as row) {
+    <div class="grid min-w-0 gap-5 text-body">
+      <section class="grid min-w-0 gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-base font-semibold">{{ rights[row.kind] }}</h2>
+          <app-badge [tone]="row.status === 'closed' ? 'success' : 'info'">{{
+            statuses[row.status]
+          }}</app-badge>
+        </div>
+        @if (api.admin) {
+          <div class="grid min-w-0 break-all text-fb-text-secondary">
+            {{ row.email }}<span class="text-xs">{{ row.subjectId }}</span>
+          </div>
+        }
+        <div class="text-xs text-fb-text-secondary">
+          Eingang am {{ row.createdAt | date: 'dd.MM.yyyy HH:mm' }}
+          @if (!row.closedAt) {
+            · Frist {{ row.dueAt | date: 'dd.MM.yyyy' }}
+          }
+        </div>
+        <p class="break-words whitespace-pre-wrap">{{ row.body }}</p>
+      </section>
+      @if (row.erasedAt) {
+        <p>
+          Community-Löschlauf für diesen Antrag am
+          {{ row.erasedAt | date: 'dd.MM.yyyy HH:mm' }} ausgeführt.
+        </p>
+      }
+      @if (row.answer) {
+        <section class="grid min-w-0 gap-2 border-t border-fb-border-subtle pt-4">
+          <h2 class="font-semibold">
+            Antwort vom Team · {{ row.closedAt | date: 'dd.MM.yyyy HH:mm' }}
+          </h2>
+          <p class="break-words whitespace-pre-wrap">{{ row.answer }}</p>
+        </section>
+      }
+      @if (api.admin && row.status === 'processing') {
+        <div
+          class="flex flex-wrap items-center justify-end gap-2 border-t border-fb-border-subtle pt-4"
+        >
+          <app-button link="/admin/privacy/evidence" [queryParams]="{ request: row.id }"
+            >Ticketbelege prüfen</app-button
+          >
+          <app-button link="/admin/privacy/holds" [queryParams]="{ request: row.id }"
+            >Löschsperren prüfen</app-button
+          >
+          @if (api.canErase(row)) {
+            <app-button
+              variant="destructive"
+              (clicked)="erasing.set(true)"
+              [disabled]="busy()"
+              ariaHaspopup="dialog"
+              >Community-Daten löschen …</app-button
+            >
+          }
+        </div>
+        <fieldset class="min-w-0" [disabled]="busy()">
+          <app-text-field
+            [formControl]="answer"
+            label="Antwort und weitere Maßnahmen für die anfragende Person"
+            [required]="true"
+            [multiline]="5"
+            [maxLength]="2000"
+            helpText="10 bis 2.000 Zeichen"
+          />
+        </fieldset>
+      }
+    </div>
+  } @else if (error(); as message) {
+    <div class="grid justify-items-center gap-3">
+      <p role="alert">{{ message }}</p>
+      <app-button (clicked)="reload()">Erneut versuchen</app-button>
+    </div>
+  } @else {
+    <app-loading-indicator />
+  }
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button (clicked)="closed.emit()" [disabled]="busy()">Schließen</app-button>
+    @if (api.admin && data(); as row) {
+      @if (row.status !== 'closed') {
+        <div class="w-55 max-w-full">
+          <app-button
+            variant="primary"
+            [fullWidth]="true"
+            [loading]="busy()"
+            [disabled]="busy() || (row.status === 'processing' && !valid(answer.value))"
+            (clicked)="submit()"
+          >
+            {{ row.status === 'open' ? 'Bearbeitung starten' : 'Antworten und abschließen' }}
+          </app-button>
+        </div>
+      }
+    }
+  </div>
+</app-modal-shell>
+@if (erasing() && data(); as entry) {
+  <app-erase-community [request]="entry" (closed)="erasing.set(false)" (erased)="erased()" />
+}

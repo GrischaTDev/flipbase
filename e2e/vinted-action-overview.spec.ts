@@ -47,7 +47,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(surface).toHaveCSS('transform', 'none');
   });
 }
-// Eine Telefon- und eine Desktopvariante; das Farbschema wechselt zwischen beiden.
+// Eine Telefon- und eine Desktopvariante mit unterschiedlichem Farbschema.
 for (const [width, theme] of [
   [390, 'light'],
   [1440, 'dark'],
@@ -63,7 +63,22 @@ for (const [width, theme] of [
       await page.setViewportSize({ width, height: 1000 });
       await page.emulateMedia({ colorScheme: theme });
       await page.clock.setFixedTime(new Date('2026-11-15T17:00:00Z'));
-      await mockActionOverview(page, false);
+      const fixture = await mockActionOverview(page, false);
+      fixture.setListingJobs([
+        {
+          ...listingJob(),
+          state: 'outcome_unknown',
+          confirmationPending: true,
+          externalId: '456',
+        },
+        {
+          ...listingJob(),
+          id: '100',
+          draftId: '901',
+          state: 'claimed',
+          relistExternalId: '789',
+        },
+      ]);
       await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
       const queued: VintedAccountAction = {
         id: '60000000-0000-4000-8000-000000000001',
@@ -157,8 +172,14 @@ for (const [width, theme] of [
       });
       await page.goto('/settings/app');
       const trigger = page.getByRole('button', { name: /Laufende Aktionen \(/ });
+      await expect(trigger).toHaveAccessibleName('Laufende Aktionen (3)');
       await trigger.click();
       const overview = actionDrawer(page);
+      await expect(overview.locator('[data-queue-position]')).toHaveCount(3);
+      await expect(overview.getByText('Veröffentlichung wird geprüft …')).toBeVisible();
+      await expect(
+        overview.getByText('Relisten · Wird vorbereitet', { exact: true }),
+      ).toBeVisible();
       // Wartende Aktion läuft noch, die unklare gehört bereits in den Verlauf.
       await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
       await showTab(overview, 'Vergangen');
@@ -184,7 +205,9 @@ for (const [width, theme] of [
           fullPage: false,
           animations: 'disabled',
         });
+      fixture.setListingJobs([]);
       await page.reload();
+      await expect(trigger).toHaveAccessibleName('Laufende Aktionen (1)');
       await trigger.click();
       const waiting = page.locator('[data-account-action-id="' + queued.id + '"]');
       await expect(waiting).toContainText('Wartende Hose');
@@ -442,14 +465,11 @@ for (const width of [1920, 1280, 390, 320]) {
   });
 }
 
-test('zeigt bestätigte Vinted-Veröffentlichungen im Verlauf und bricht wartende Aufträge ab @marketplace-preview', async ({
-  page,
-}) => {
-  const fixture = await mockActionOverview(page);
-  const job = {
+function listingJob() {
+  return {
     id: '99',
-    workspaceId: '25000000-0000-4000-8000-000000000011',
-    connectionId: '25000000-0000-4000-8000-000000000021',
+    workspaceId,
+    connectionId: accountIds[0],
     draftId: '9007199254740999',
     draftRevision: 1,
     executionMode: 'cloud',
@@ -468,6 +488,13 @@ test('zeigt bestätigte Vinted-Veröffentlichungen im Verlauf und bricht wartend
     updatedAt: '2026-10-27T20:00:00Z',
     replacesJobId: null,
   };
+}
+
+test('zeigt bestätigte Vinted-Veröffentlichungen im Verlauf und bricht wartende Aufträge ab @marketplace-preview', async ({
+  page,
+}) => {
+  const fixture = await mockActionOverview(page);
+  const job = listingJob();
   fixture.setListingJobs([job]);
   await page.goto(actionOverviewMessagesUrl);
   const trigger = page.getByRole('button', { name: 'Laufende Aktionen (3)' });

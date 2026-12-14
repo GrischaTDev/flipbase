@@ -64,6 +64,126 @@ test('MCP discovery and native token forms use the isolated runtime with authent
   }
 });
 
+test('Kunden- und Partnerverwaltung erreicht nur den vorgesehenen Pfad mit Anmeldung und Browserfreigabe', async () => {
+  const customers = Array.from({ length: 400 }, (_, id) => ({
+    id,
+    plan: 'standard',
+    status: 'active',
+  }));
+  const backend = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    response
+      .writeHead(request.method === 'OPTIONS' ? 204 : request.headers.authorization ? 200 : 401, {
+        'Access-Control-Allow-Origin': request.headers.origin ?? '',
+        'Content-Type': 'application/json',
+      })
+      .end(
+        JSON.stringify({
+          path: request.url,
+          authorization: request.headers.authorization,
+          signature: request.headers['stripe-signature'],
+          customers: request.headers.authorization ? customers : undefined,
+          body,
+        }),
+      );
+  });
+  await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const upstream = backend.address();
+  assert.ok(upstream && typeof upstream !== 'string');
+  const gateway = createPushGateway({
+    commit: 'a'.repeat(40),
+    upstream: `http://127.0.0.1:${upstream.port}`,
+  });
+  await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+  const address = gateway.address();
+  assert.ok(address && typeof address !== 'string');
+  const url = `http://127.0.0.1:${address.port}/functions/v1/cloud-billing/partners`;
+  const origin = 'https://app.flipbase.de';
+  try {
+    const preflight = await fetch(url, {
+      method: 'OPTIONS',
+      headers: { origin, 'Access-Control-Request-Method': 'POST' },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+    assert.equal((await fetch(url)).status, 405);
+    assert.equal((await fetch(url + '/other', { method: 'POST' })).status, 404);
+    assert.equal((await fetch(url, { method: 'POST' })).status, 401);
+    const body = JSON.stringify({ operation: 'report' });
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { origin, Authorization: 'Bearer session', 'Stripe-Signature': 'ignored' },
+      body,
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      path: '/cloud-billing/partners',
+      authorization: 'Bearer session',
+      customers,
+      body,
+    });
+    const post = (body: string) =>
+      fetch(url, { method: 'POST', headers: { Authorization: 'Bearer session' }, body });
+    // Der Testserver liefert auch für Schreibanfragen einen übergroßen Bericht.
+    // Nur der Bericht selbst darf die normale Antwortgrenze überschreiten.
+    assert.equal(
+      (await post(JSON.stringify({ operation: 'grant', action: 'status' }))).status,
+      503,
+    );
+    assert.equal((await post('x'.repeat(65537))).status, 413);
+  } finally {
+    gateway.closeAllConnections();
+    backend.closeAllConnections();
+    await Promise.all([
+      new Promise((resolve) => gateway.close(resolve)),
+      new Promise((resolve) => backend.close(resolve)),
+    ]);
+  }
+});
+
+test('Öffentlicher Vertragswiderruf wird begrenzt und ohne Stripe-Signatur weitergeleitet', async () => {
+  const backend = createServer((request, response) => {
+    response
+      .writeHead(202, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify({ path: request.url, signature: request.headers['stripe-signature'] }));
+  });
+  await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const backendAddress = backend.address();
+  assert.ok(backendAddress && typeof backendAddress !== 'string');
+  const gateway = createPushGateway({
+    commit: 'a'.repeat(40),
+    upstream: `http://127.0.0.1:${backendAddress.port}`,
+  });
+  await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+  const address = gateway.address();
+  assert.ok(address && typeof address !== 'string');
+  const root = `http://127.0.0.1:${address.port}/functions/v1/cloud-billing/withdraw`;
+  const submit = (body: string) =>
+    fetch(root, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Stripe-Signature': 'ignored' },
+      body,
+    });
+  try {
+    assert.equal((await fetch(root)).status, 405);
+    assert.equal((await submit('x'.repeat(4097))).status, 413);
+    for (let count = 0; count < 5; count++) {
+      const response = await submit('{}');
+      assert.equal(response.status, 202);
+      assert.deepEqual(await response.json(), { path: '/cloud-billing/withdraw' });
+    }
+    assert.equal((await submit('{}')).status, 429);
+  } finally {
+    gateway.closeAllConnections();
+    backend.closeAllConnections();
+    await Promise.all([
+      new Promise((resolve) => gateway.close(resolve)),
+      new Promise((resolve) => backend.close(resolve)),
+    ]);
+  }
+});
+
 test('Gateway begrenzt unbekannte Widerrufe pro IP und global; nur feste Routen', async () => {
   let forwarded = 0;
   const backend = createServer((_request, response) => {

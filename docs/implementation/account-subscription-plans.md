@@ -109,9 +109,39 @@ ursprüngliche Creditperiode bleibt dabei erhalten, auch wenn Stripe beim
 
 Der Zugriff und das zusätzliche Guthaben werden erst nach einer bezahlten,
 zugehörigen Rechnung und einem tatsächlich angewandten Stripe-Wechsel
-aktiviert. Bei notwendiger Zahlungsbestätigung bleibt derselbe Wechsel als
-offene Zahlung fortsetzbar. Wiederholte Anfragen, Webhooks und verspätete
-Antworten erzeugen weder weitere Rechnungen noch zusätzliche Creditbuchungen.
+aktiviert. Die Preisvorschau erzeugt keine Rechnung. Erst die Bestätigung des
+Wechsels löst die anteilige Rechnung aus. Benötigt Stripe eine zusätzliche
+Freigabe, bleibt der Wechsel auch nach dem Schließen des Zahlungsfensters
+offen. Wiederholte Anfragen, Webhooks und verspätete Antworten erzeugen weder
+weitere Rechnungen noch zusätzliche Creditbuchungen.
+
+## Offene Zahlung fortsetzen oder abbrechen
+
+Tarifauswahl, Cloud-Konten und Abonnement zeigen den offenen Wechsel oder die
+Nachbuchung mit Betrag. Neben dem Fortsetzen lässt sich genau dieser Auftrag
+nach einer Rückfrage abbrechen. Flipbase prüft Konto, Abo, Rechnungspositionen
+und Zahlungsstand erneut. Eine laufende, autorisierte oder bereits teilweise
+bezahlte Zahlung sowie reguläre Monatsrechnungen sind vom Abbruch ausgeschlossen.
+
+Fehlt die Zahlungsbestätigung nach 30 Minuten, bricht Flipbase den Wechsel
+oder die Nachbuchung beim nächsten minütlichen Serverabgleich automatisch ab.
+Die Frist beginnt mit der Erstellung der Stripe-Rechnung. Die Vorschau zählt
+nicht mit und „Zahlung fortsetzen“ verlängert die Frist nicht. Auch beim
+Fortsetzen prüft Flipbase den Ablauf. Das Schließen des Tabs hat keinen
+Einfluss. Ein sichtbarer Tab aktualisiert den Status jede Minute und bei der
+Rückkehr. Für den erstmaligen Abschluss eines Hauptabos gilt diese Regel nicht.
+
+Der automatische Abbruch setzt eine eindeutig zugeordnete, vollständig
+unbezahlte Rechnung voraus, bei der Stripe noch auf eine Kundenaktion wartet.
+Bei unklarem Zahlungsstand oder einem Fehler bleibt die Buchung gesperrt,
+bis ein späterer Abgleich den Stand klärt.
+
+Für einen [ausstehenden Wechsel](https://docs.stripe.com/billing/subscriptions/pending-updates)
+verwirft Stripe die Änderung mit der zugehörigen Rechnung. Bei einer
+[unbezahlten Erstrechnung](https://docs.stripe.com/billing/invoices/subscription)
+endet nur die unvollständige Nachbuchung. Flipbase hebt die Sperre erst nach
+erneutem Abgleich mit Stripe auf. Auch ein automatischer Ablauf wird über die
+Aboereignisse, `invoice.voided` oder den regelmäßigen Abgleich verarbeitet.
 
 ## Downgrade zum nächsten Termin
 
@@ -146,6 +176,33 @@ Ein Kunde mit einem erstmals bezahlten kontoweiten Abo bekommt nicht zusätzlich
 das persönliche Beta-Testbudget. Dieses Testbudget lebt auch nach einer
 Kündigung nicht wieder auf. Die bestehende Ausnahme für Betreiber bleibt
 erhalten.
+
+## Zusätzliche Cloud-Konten nachbuchen
+
+Unter „Tarife → Cloud-Konten“ können zahlende Abonnenten weitere Plätze für
+9,99 € pro Monat und Platz buchen. Der gemeinsame Erstkauf bleibt möglich.
+Beim Erstkauf haben alle Positionen den Termin des Hauptabos. Jede spätere
+Nachbuchung wird bei Stripe als eigener Monatsvertrag für die gemeinsam
+bestellte Anzahl angelegt. Der volle Preis wird sofort und dann monatlich
+ab Buchung fällig. Eine Buchung am 7. Januar verlängert sich am 7. Februar,
+auch wenn das Hauptabo am 8. Januar verlängert wird. Die anteilige Berechnung
+beim Tarifwechsel betrifft ausschließlich den Tarif.
+
+Der Server prüft das aktive, bezahlte Hauptabo, die verfügbare Kapazität
+und die Rechnung. Während einer Kündigung, einer offenen Zahlung oder eines
+vorgemerkten Tarifwechsels ist keine weitere Buchung möglich. Erst die
+passende, bezahlte Rechnung gibt die Plätze frei. Die Zuordnung in
+`account_subscription_changes` verbindet jede Nachbuchung mit dem Hauptabo,
+der bezahlten Laufzeit und den belegten Plätzen. Bei separater Kündigung
+werden nur die zugehörigen Cloud-Einrichtungen freigegeben.
+
+Ein Tarifwechsel behält das Hauptabo und die Extras bei. Bei vorgemerkter
+Kündigung verhindert Flipbase eine Verlängerung der Extras ab dem Stichtag.
+Bei Rücknahme hebt Flipbase nur die eigene Sperre auf. Eine unabhängige
+Kündigung des Extras bleibt bestehen. Mit dem tatsächlichen Vertragsende
+endet der Zugriff auch bei längerer bezahlter Laufzeit des Extras. Flipbase
+beendet die zugehörigen Monatsverträge ohne weitere Rechnung über den
+Stripe-Webhook. Der regelmäßige Abgleich holt ausgebliebene Ereignisse nach.
 
 ## Bestehende IPs und Zusatzplätze
 
@@ -214,7 +271,7 @@ wird nicht auf dieses eigene Bereichslimit angerechnet.
 | `STRIPE_ACCOUNT_STANDARD_PRICE_ID` |                      1.999 Cent | Standard                              |
 | `STRIPE_ACCOUNT_PRO_PRICE_ID`      |                      3.599 Cent | Pro                                   |
 | `STRIPE_ACCOUNT_ULTRA_PRICE_ID`    |                      5.999 Cent | Ultra                                 |
-| `STRIPE_ACCOUNT_PROXY_PRICE_ID`    |                        999 Cent | Optionaler separater Zusatzplatzpreis |
+| `STRIPE_ACCOUNT_PROXY_PRICE_ID`    |                        999 Cent | Erforderlich für Nachbuchungen        |
 | `STRIPE_ACCOUNT_EXTRA_PRICE_ID`    |                      1.000 Cent | Bestehende historische Zusatzplätze   |
 
 Die neuen Paketpreise haben die Menge eins, monatliche nutzungsunabhängige

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { TeamInvitationRole } from '../../../core/models/flipbase.models';
+import { legalVersion } from '../../../core/models/flipbase-legal-documents';
 
 export interface TeamInvitationPreview {
   inviterName: string | null;
@@ -32,7 +33,13 @@ export class TeamInvitationService {
   }
 
   async accept(token: string, password: string): Promise<void> {
-    const data = await this.invoke({ action: 'accept', token, password, acceptedTerms: true });
+    const data = await this.invoke({
+      action: 'accept',
+      token,
+      password,
+      acceptedTerms: true,
+      legalVersion,
+    });
     const session = data['session'] as { access_token: string; refresh_token: string } | undefined;
     if (!session?.access_token || !session.refresh_token)
       throw new Error('Bitte melde dich mit deinem neuen Passwort an.');

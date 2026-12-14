@@ -16,7 +16,7 @@ const row = (id: number, extra: Record<string, unknown> = {}) => ({
   source: 'marketplace_operations',
   code: 'cleanup',
   accountLabel: 'Wiehen Store',
-  workspaceName: 'Flipbase',
+  workspaceName: 'Interner Kontoname',
   detail: { authorization_kind: 'scheduled_read' },
   ...extra,
 });
@@ -53,7 +53,7 @@ describe('PlatformErrorLogComponent', () => {
 
   it('zeigt jeden Abbruch mit Zeit, Konto, Quelle, Fehler und Details', async () => {
     const list = vi.fn(async () => parsePlatformErrorEvents([row(1)]));
-    const { element } = await render('vinted-sync', list);
+    const { element, fixture } = await render('vinted-sync', list);
     expect(list).toHaveBeenCalledWith('vinted_sync');
     expect(element.querySelector('h1')?.textContent).toContain('Vinted-Abrufe');
     const cells = Array.from(
@@ -62,14 +62,20 @@ describe('PlatformErrorLogComponent', () => {
     );
     expect(cells[0]).toMatch(/06\.11\.2026, \d{2}:26:12/);
     expect(cells[1]).toBe('Fehler');
-    expect(
-      Array.from(
-        element.querySelectorAll('[data-platform-error-table] tbody td:nth-child(3) span'),
-        (span) => span.textContent?.trim(),
-      ),
-    ).toEqual(['Wiehen Store', 'Flipbase']);
+    expect(cells[2]).toBe('Wiehen Store');
+    fixture.componentInstance.query.set('Interner Kontoname');
+    expect(fixture.componentInstance.filtered()).toHaveLength(0);
+    fixture.componentInstance.query.set('Wiehen Store');
+    expect(fixture.componentInstance.filtered()).toHaveLength(1);
+    fixture.componentInstance.query.set('');
     expect(cells[3]).toBe('Kontoabruf');
     expect(cells[4]).toContain('Browsersitzung noch nicht beendet');
+    (
+      element.querySelector(
+        '[data-platform-error-table] button[aria-expanded]',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
     expect(element.querySelector('[data-platform-error-table] code')?.textContent).toBe('cleanup');
     expect(element.querySelector('[data-platform-error-table] dt')?.textContent).toBe('Auslöser');
     expect(element.querySelector('[data-platform-error-table] dd')?.textContent).toBe('Automatik');
@@ -91,7 +97,11 @@ describe('PlatformErrorLogComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(list).toHaveBeenLastCalledWith('vinted_sync', 101);
-    expect(element.querySelectorAll('[data-platform-error-table] tbody tr')).toHaveLength(101);
+    expect(element.querySelectorAll('[data-platform-error-table] tbody tr')).toHaveLength(15);
+    expect(fixture.componentInstance.filtered()).toHaveLength(101);
+    fixture.componentInstance.page.set(7);
+    fixture.detectChanges();
+    expect(element.querySelectorAll('[data-platform-error-table] tbody tr')).toHaveLength(11);
     expect(element.textContent).not.toContain('Ältere laden');
   });
 

@@ -1,0 +1,33 @@
+// Der transparente Rand bleibt Teil der Eingabe. Rahmen und Fokus folgen der sichtbaren Fläche.
+@media (pointer: coarse) {
+  .stepper {
+    --stepper-inset: 5px;
+  }
+
+  .stepper input {
+    border-block-width: var(--stepper-inset);
+    border-color: transparent;
+    border-radius: 7px / calc(6px + var(--stepper-inset));
+    background-clip: padding-box;
+    box-shadow: none;
+  }
+
+  .stepper::after {
+    content: '';
+    position: absolute;
+    inset: var(--stepper-inset) 0;
+    pointer-events: none;
+    border: 1px solid var(--fb-field-border);
+    border-radius: 6px;
+  }
+
+  .stepper:focus-within::after {
+    border-color: transparent;
+    box-shadow: 0 0 0 2px var(--stepper-focus, var(--fb-brand-yellow));
+  }
+
+  .stepper:has([aria-invalid='true']) {
+    --fb-field-border: var(--fb-field-error);
+    --stepper-focus: var(--fb-field-error);
+  }
+}

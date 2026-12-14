@@ -15,6 +15,12 @@ import { readLimitedJsonBody, RequestBodyTooLargeError } from '../_shared/limite
 
 export type TeamRole = 'admin' | 'member' | 'accountant';
 
+const legalVersion = '2026-12-12';
+interface AcceptedTerms {
+  beta_terms_version: string;
+  beta_terms_accepted_at: string;
+}
+
 export interface CreatedTeamInvitation {
   id: number;
   email: string;
@@ -44,8 +50,8 @@ export interface TeamInviteDependencies {
   }): Promise<CreatedTeamInvitation>;
   discardInvitation(invitationId: number): Promise<void>;
   inspect(tokenHash: string): Promise<InspectedTeamInvitation>;
-  createUser(email: string, password: string): Promise<string>;
-  setPassword(userId: string, password: string): Promise<void>;
+  createUser(email: string, password: string, terms: AcceptedTerms): Promise<string>;
+  setPassword(userId: string, password: string, terms: AcceptedTerms): Promise<void>;
   accept(tokenHash: string, userId: string): Promise<void>;
   session(
     email: string,
@@ -224,15 +230,20 @@ export function createTeamInviteHandler(deps: TeamInviteDependencies) {
       typeof body.password !== 'string' ||
       body.password.length < 8 ||
       new TextEncoder().encode(body.password).length > 72 ||
-      body.acceptedTerms !== true
+      body.acceptedTerms !== true ||
+      body.legalVersion !== legalVersion
     )
       return respond({ error: 'invalid_registration' }, 400);
     try {
       const invitation = await deps.inspect(tokenHash);
+      const terms = {
+        beta_terms_version: legalVersion,
+        beta_terms_accepted_at: new Date(deps.now()).toISOString(),
+      };
       const userId = invitation.existing_user_id
-        ? (await deps.setPassword(invitation.existing_user_id, body.password),
+        ? (await deps.setPassword(invitation.existing_user_id, body.password, terms),
           invitation.existing_user_id)
-        : await deps.createUser(invitation.email, body.password);
+        : await deps.createUser(invitation.email, body.password, terms);
       await deps.accept(tokenHash, userId);
       return respond({ session: await deps.session(invitation.email, body.password) });
     } catch (error) {
@@ -301,21 +312,23 @@ function productionDependencies(): TeamInviteDependencies {
       (await rpc('inspect_team_invitation', {
         p_token_hash: tokenHash,
       })) as InspectedTeamInvitation,
-    async createUser(email, password) {
+    async createUser(email, password, terms) {
       const { data, error } = await admin.auth.admin.createUser({
         email,
         password,
         email_confirm: true,
         user_metadata: { team_invitation: 'true', beta_registration_completed: true },
+        app_metadata: terms,
       });
       if (error || !data.user) throw new Error(error?.message ?? 'Konto nicht angelegt');
       return data.user.id;
     },
-    async setPassword(userId, password) {
+    async setPassword(userId, password, terms) {
       const { error } = await admin.auth.admin.updateUserById(userId, {
         password,
         email_confirm: true,
-        user_metadata: { beta_registration_completed: true },
+        user_metadata: { team_invitation: 'true', beta_registration_completed: true },
+        app_metadata: terms,
       });
       if (error) throw new Error(error.message);
     },

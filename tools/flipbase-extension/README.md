@@ -1,6 +1,12 @@
 # Flipbase Listing-Assistent
 
-## Aktuell: Version 1.14.11
+## Aktuelle Version 1.14.12
+
+Der Kleinanzeigen-Abgleich unterscheidet eine zu spät geladene Anzeigenliste,
+eine fehlende Anmeldung, einen nicht erreichbaren Arbeitstab und ungültige
+Daten. Aktualisiere die Erweiterung und lade Flipbase neu.
+
+## Version 1.14.11
 
 Im bestehenden Vinted-Chat kann Flipbase ein Verkäuferangebot ohne zusätzliche
 Nachricht senden. Die Erweiterung bestätigt ihre Unterstützung an Flipbase und

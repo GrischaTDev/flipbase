@@ -37,6 +37,11 @@ export type Database = {
       account_subscription_changes: {
         Row: {
           account_id: string
+          addon_cancels_at: string | null
+          addon_paid_until: string | null
+          addon_reconciled_at: string | null
+          addon_status: string | null
+          addon_subscription_id: string | null
           booking_id: number
           created_at: string
           details: Json
@@ -50,6 +55,11 @@ export type Database = {
         }
         Insert: {
           account_id: string
+          addon_cancels_at?: string | null
+          addon_paid_until?: string | null
+          addon_reconciled_at?: string | null
+          addon_status?: string | null
+          addon_subscription_id?: string | null
           booking_id: number
           created_at?: string
           details: Json
@@ -63,6 +73,11 @@ export type Database = {
         }
         Update: {
           account_id?: string
+          addon_cancels_at?: string | null
+          addon_paid_until?: string | null
+          addon_reconciled_at?: string | null
+          addon_status?: string | null
+          addon_subscription_id?: string | null
           booking_id?: number
           created_at?: string
           details?: Json
@@ -708,6 +723,110 @@ export type Database = {
           },
         ]
       }
+      billing_contract_confirmations: {
+        Row: {
+          accepted_at: string
+          account_id: string
+          confirmed_at: string | null
+          contract_text: string
+          email: string
+          id: number
+          immediate_start: boolean
+          legal_version: string
+          next_mail_attempt_at: string
+          reference: string
+          sent_at: string | null
+        }
+        Insert: {
+          accepted_at?: string
+          account_id: string
+          confirmed_at?: string | null
+          contract_text: string
+          email: string
+          id?: never
+          immediate_start: boolean
+          legal_version: string
+          next_mail_attempt_at?: string
+          reference: string
+          sent_at?: string | null
+        }
+        Update: {
+          accepted_at?: string
+          account_id?: string
+          confirmed_at?: string | null
+          contract_text?: string
+          email?: string
+          id?: never
+          immediate_start?: boolean
+          legal_version?: string
+          next_mail_attempt_at?: string
+          reference?: string
+          sent_at?: string | null
+        }
+        Relationships: []
+      }
+      billing_promotions: {
+        Row: {
+          active: boolean
+          cents_off: number | null
+          code: string
+          created_at: string
+          created_by: string
+          duration_months: number
+          expires_at: string | null
+          id: number
+          new_only: boolean
+          partner_id: number | null
+          percent_off: number | null
+          plan_keys: string[]
+          redemption_limit: number | null
+          request_id: string
+          stripe_code_id: string | null
+        }
+        Insert: {
+          active?: boolean
+          cents_off?: number | null
+          code: string
+          created_at?: string
+          created_by: string
+          duration_months: number
+          expires_at?: string | null
+          id?: never
+          new_only: boolean
+          partner_id?: number | null
+          percent_off?: number | null
+          plan_keys: string[]
+          redemption_limit?: number | null
+          request_id: string
+          stripe_code_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          cents_off?: number | null
+          code?: string
+          created_at?: string
+          created_by?: string
+          duration_months?: number
+          expires_at?: string | null
+          id?: never
+          new_only?: boolean
+          partner_id?: number | null
+          percent_off?: number | null
+          plan_keys?: string[]
+          redemption_limit?: number | null
+          request_id?: string
+          stripe_code_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_promotions_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brands: {
         Row: {
           created_at: string
@@ -1205,6 +1324,400 @@ export type Database = {
           event_id?: string
           id?: never
           received_at?: string
+        }
+        Relationships: []
+      }
+      community_chat_actions: {
+        Row: {
+          case_id: number
+          created_at: string
+          ends_at: string | null
+          id: number
+          kind: string
+          operator_id: string | null
+          reason: string
+          revoked_at: string | null
+        }
+        Insert: {
+          case_id: number
+          created_at?: string
+          ends_at?: string | null
+          id?: never
+          kind: string
+          operator_id?: string | null
+          reason: string
+          revoked_at?: string | null
+        }
+        Update: {
+          case_id?: number
+          created_at?: string
+          ends_at?: string | null
+          id?: never
+          kind?: string
+          operator_id?: string | null
+          reason?: string
+          revoked_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_chat_actions_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "community_chat_cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_chat_cases: {
+        Row: {
+          author_id: string
+          check_basis: string | null
+          checked_at: string | null
+          checked_by: string | null
+          created_at: string
+          decided_at: string | null
+          decision: string | null
+          id: number
+          is_direct: boolean
+          message_id: number
+          notified_at: string | null
+          original_body: string | null
+          sent_at: string
+        }
+        Insert: {
+          author_id: string
+          check_basis?: string | null
+          checked_at?: string | null
+          checked_by?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decision?: string | null
+          id?: never
+          is_direct: boolean
+          message_id: number
+          notified_at?: string | null
+          original_body?: string | null
+          sent_at: string
+        }
+        Update: {
+          author_id?: string
+          check_basis?: string | null
+          checked_at?: string | null
+          checked_by?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decision?: string | null
+          id?: never
+          is_direct?: boolean
+          message_id?: number
+          notified_at?: string | null
+          original_body?: string | null
+          sent_at?: string
+        }
+        Relationships: []
+      }
+      community_chat_mentions: {
+        Row: {
+          id: number
+          message_id: number
+          user_id: string
+        }
+        Insert: {
+          id?: never
+          message_id: number
+          user_id: string
+        }
+        Update: {
+          id?: never
+          message_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_chat_mentions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "community_chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_chat_messages: {
+        Row: {
+          author_id: string
+          body: string
+          client_id: string
+          created_at: string
+          hidden_at: string | null
+          id: number
+          reply_id: number | null
+        }
+        Insert: {
+          author_id: string
+          body: string
+          client_id: string
+          created_at?: string
+          hidden_at?: string | null
+          id?: never
+          reply_id?: number | null
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          client_id?: string
+          created_at?: string
+          hidden_at?: string | null
+          id?: never
+          reply_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_chat_messages_reply_id_fkey"
+            columns: ["reply_id"]
+            isOneToOne: false
+            referencedRelation: "community_chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_chat_reports: {
+        Row: {
+          body: string
+          case_id: number
+          created_at: string
+          id: number
+          reason: string
+          reporter_id: string | null
+        }
+        Insert: {
+          body: string
+          case_id: number
+          created_at?: string
+          id?: never
+          reason: string
+          reporter_id?: string | null
+        }
+        Update: {
+          body?: string
+          case_id?: number
+          created_at?: string
+          id?: never
+          reason?: string
+          reporter_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_chat_reports_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "community_chat_cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_cleanup_runs: {
+        Row: {
+          id: number
+          run_day: string
+          started_at: string
+        }
+        Insert: {
+          id?: never
+          run_day: string
+          started_at?: string
+        }
+        Update: {
+          id?: never
+          run_day?: string
+          started_at?: string
+        }
+        Relationships: []
+      }
+      community_direct_chats: {
+        Row: {
+          first_blocked: boolean
+          first_id: string
+          first_read: number
+          id: number
+          requester_id: string | null
+          second_blocked: boolean
+          second_id: string
+          second_read: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          first_blocked?: boolean
+          first_id: string
+          first_read?: number
+          id?: never
+          requester_id?: string | null
+          second_blocked?: boolean
+          second_id: string
+          second_read?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          first_blocked?: boolean
+          first_id?: string
+          first_read?: number
+          id?: never
+          requester_id?: string | null
+          second_blocked?: boolean
+          second_id?: string
+          second_read?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      community_direct_messages: {
+        Row: {
+          author_id: string
+          body: string
+          chat_id: number
+          client_id: string
+          created_at: string
+          id: number
+        }
+        Insert: {
+          author_id: string
+          body: string
+          chat_id: number
+          client_id: string
+          created_at?: string
+          id?: never
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          chat_id?: number
+          client_id?: string
+          created_at?: string
+          id?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_direct_messages_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "community_direct_chats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_limits: {
+        Row: {
+          actions: number
+          id: number
+          scope: string
+          started_at: string
+          user_id: string
+          window_seconds: number
+        }
+        Insert: {
+          actions?: number
+          id?: never
+          scope: string
+          started_at?: string
+          user_id: string
+          window_seconds?: number
+        }
+        Update: {
+          actions?: number
+          id?: never
+          scope?: string
+          started_at?: string
+          user_id?: string
+          window_seconds?: number
+        }
+        Relationships: []
+      }
+      community_notifications: {
+        Row: {
+          created_at: string
+          entity: string
+          hidden: boolean
+          id: number
+          kind: string
+          read_at: string | null
+          recipient_id: string
+          target: string
+        }
+        Insert: {
+          created_at?: string
+          entity: string
+          hidden?: boolean
+          id?: never
+          kind: string
+          read_at?: string | null
+          recipient_id: string
+          target: string
+        }
+        Update: {
+          created_at?: string
+          entity?: string
+          hidden?: boolean
+          id?: never
+          kind?: string
+          read_at?: string | null
+          recipient_id?: string
+          target?: string
+        }
+        Relationships: []
+      }
+      community_profiles: {
+        Row: {
+          display_name: string
+          handle: string
+          user_id: string
+        }
+        Insert: {
+          display_name: string
+          handle: string
+          user_id: string
+        }
+        Update: {
+          display_name?: string
+          handle?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      customer_extras: {
+        Row: {
+          account_id: string
+          created_at: string
+          created_by: string
+          expires_at: string | null
+          id: number
+          kind: string
+          note: string
+          quantity: number
+          request_id: string
+        }
+        Insert: {
+          account_id: string
+          created_at?: string
+          created_by: string
+          expires_at?: string | null
+          id?: never
+          kind: string
+          note: string
+          quantity: number
+          request_id: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string | null
+          id?: never
+          kind?: string
+          note?: string
+          quantity?: number
+          request_id?: string
         }
         Relationships: []
       }
@@ -2295,6 +2808,114 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "expense_recurring_rules"
             referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      feedback_posts: {
+        Row: {
+          answer: string | null
+          answered_by: string | null
+          body: string
+          created_at: string
+          hidden: boolean
+          id: number
+          kind: string
+          merged_into: number | null
+          retired_at: string | null
+          status: string
+          title: string
+          user_id: string | null
+        }
+        Insert: {
+          answer?: string | null
+          answered_by?: string | null
+          body: string
+          created_at?: string
+          hidden?: boolean
+          id?: never
+          kind: string
+          merged_into?: number | null
+          retired_at?: string | null
+          status?: string
+          title: string
+          user_id?: string | null
+        }
+        Update: {
+          answer?: string | null
+          answered_by?: string | null
+          body?: string
+          created_at?: string
+          hidden?: boolean
+          id?: never
+          kind?: string
+          merged_into?: number | null
+          retired_at?: string | null
+          status?: string
+          title?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_posts_merged_into_fkey"
+            columns: ["merged_into"]
+            isOneToOne: false
+            referencedRelation: "feedback_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_reports: {
+        Row: {
+          body: string
+          id: number
+          post_id: number
+          user_id: string
+        }
+        Insert: {
+          body: string
+          id?: never
+          post_id: number
+          user_id: string
+        }
+        Update: {
+          body?: string
+          id?: never
+          post_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_reports_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_votes: {
+        Row: {
+          id: number
+          post_id: number
+          user_id: string
+        }
+        Insert: {
+          id?: never
+          post_id: number
+          user_id: string
+        }
+        Update: {
+          id?: never
+          post_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_votes_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_posts"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -4530,6 +5151,7 @@ export type Database = {
       }
       marketplace_cloud_setups: {
         Row: {
+          addon_change_id: string | null
           browser_dialog_id: string | null
           browser_presence_expires_at: string | null
           cloud_ip_id: number
@@ -4558,6 +5180,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          addon_change_id?: string | null
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id: number
@@ -4586,6 +5209,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          addon_change_id?: string | null
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id?: number
@@ -4614,6 +5238,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "marketplace_cloud_setups_addon_change_id_fkey"
+            columns: ["addon_change_id"]
+            isOneToOne: false
+            referencedRelation: "account_subscription_changes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "marketplace_cloud_setups_cloud_ip_id_fkey"
             columns: ["cloud_ip_id"]
@@ -6868,6 +7499,90 @@ export type Database = {
         }
         Relationships: []
       }
+      membership_receipts: {
+        Row: {
+          account_id: string
+          discount_cents: number
+          first_order: boolean
+          hold_days: number | null
+          id: number
+          invoice_id: string
+          paid_at: string
+          paid_cents: number
+          partner_id: number | null
+          payment_intents: string[]
+          recurring: boolean | null
+          reward_cents: number | null
+          stripe_code_id: string | null
+          subscription_id: string
+        }
+        Insert: {
+          account_id: string
+          discount_cents: number
+          first_order: boolean
+          hold_days?: number | null
+          id?: never
+          invoice_id: string
+          paid_at: string
+          paid_cents: number
+          partner_id?: number | null
+          payment_intents: string[]
+          recurring?: boolean | null
+          reward_cents?: number | null
+          stripe_code_id?: string | null
+          subscription_id: string
+        }
+        Update: {
+          account_id?: string
+          discount_cents?: number
+          first_order?: boolean
+          hold_days?: number | null
+          id?: never
+          invoice_id?: string
+          paid_at?: string
+          paid_cents?: number
+          partner_id?: number | null
+          payment_intents?: string[]
+          recurring?: boolean | null
+          reward_cents?: number | null
+          stripe_code_id?: string | null
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_receipts_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "account_subscription_credit_grants"
+            referencedColumns: ["stripe_invoice_id"]
+          },
+          {
+            foreignKeyName: "membership_receipts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      membership_refunds: {
+        Row: {
+          id: number
+          payment_intent: string
+          recorded_at: string
+        }
+        Insert: {
+          id?: never
+          payment_intent: string
+          recorded_at?: string
+        }
+        Update: {
+          id?: never
+          payment_intent?: string
+          recorded_at?: string
+        }
+        Relationships: []
+      }
       number_assignments: {
         Row: {
           assigned_at: string
@@ -7102,6 +7817,47 @@ export type Database = {
           },
         ]
       }
+      partner_payouts: {
+        Row: {
+          correction_ids: number[]
+          created_by: string
+          id: number
+          paid_at: string
+          paid_cents: number
+          partner_id: number
+          receipt_ids: number[]
+          request_id: string
+        }
+        Insert: {
+          correction_ids: number[]
+          created_by: string
+          id?: never
+          paid_at?: string
+          paid_cents: number
+          partner_id: number
+          receipt_ids: number[]
+          request_id: string
+        }
+        Update: {
+          correction_ids?: number[]
+          created_by?: string
+          id?: never
+          paid_at?: string
+          paid_cents?: number
+          partner_id?: number
+          receipt_ids?: number[]
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_payouts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       platform_error_events: {
         Row: {
           account_label: string | null
@@ -7171,6 +7927,44 @@ export type Database = {
         }
         Relationships: []
       }
+      platform_memberships: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          expires_at: string
+          id: number
+          invited_by: string | null
+          role_id: number
+          user_id: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: never
+          invited_by?: string | null
+          role_id: number
+          user_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: never
+          invited_by?: string | null
+          role_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_memberships_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "platform_roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       platform_operators: {
         Row: {
           created_at: string
@@ -7186,6 +7980,83 @@ export type Database = {
           created_at?: string
           note?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      platform_owners: {
+        Row: {
+          id: number
+          singleton: boolean
+          user_id: string
+        }
+        Insert: {
+          id?: never
+          singleton?: boolean
+          user_id: string
+        }
+        Update: {
+          id?: never
+          singleton?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_owners_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "platform_operators"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      platform_roles: {
+        Row: {
+          code: string | null
+          id: number
+          name: string
+          permissions: string[]
+        }
+        Insert: {
+          code?: string | null
+          id?: never
+          name: string
+          permissions: string[]
+        }
+        Update: {
+          code?: string | null
+          id?: never
+          name?: string
+          permissions?: string[]
+        }
+        Relationships: []
+      }
+      platform_team_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          after_role: string | null
+          before_role: string | null
+          created_at: string
+          id: number
+          subject_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          after_role?: string | null
+          before_role?: string | null
+          created_at?: string
+          id?: never
+          subject_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          after_role?: string | null
+          before_role?: string | null
+          created_at?: string
+          id?: never
+          subject_id?: string | null
         }
         Relationships: []
       }
@@ -7276,6 +8147,209 @@ export type Database = {
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      privacy_archives: {
+        Row: {
+          archived_at: string
+          archived_by: string
+          body: string
+          created_at: string
+          document_year: number
+          email: string
+          expires_at: string
+          id: number
+          image: string | null
+          kind: string
+          message_id: number
+          staff: boolean
+          ticket_id: number
+          title: string
+        }
+        Insert: {
+          archived_at?: string
+          archived_by: string
+          body: string
+          created_at: string
+          document_year: number
+          email: string
+          expires_at: string
+          id?: never
+          image?: string | null
+          kind: string
+          message_id: number
+          staff: boolean
+          ticket_id: number
+          title: string
+        }
+        Update: {
+          archived_at?: string
+          archived_by?: string
+          body?: string
+          created_at?: string
+          document_year?: number
+          email?: string
+          expires_at?: string
+          id?: never
+          image?: string | null
+          kind?: string
+          message_id?: number
+          staff?: boolean
+          ticket_id?: number
+          title?: string
+        }
+        Relationships: []
+      }
+      privacy_events: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          operator_id: string
+          reference_id: number
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: never
+          operator_id: string
+          reference_id: number
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: never
+          operator_id?: string
+          reference_id?: number
+        }
+        Relationships: []
+      }
+      privacy_holds: {
+        Row: {
+          created_at: string
+          created_by: string
+          entity: string
+          id: number
+          kind: string
+          reason: string
+          released_at: string | null
+          until_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          entity: string
+          id?: never
+          kind: string
+          reason: string
+          released_at?: string | null
+          until_at: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          entity?: string
+          id?: never
+          kind?: string
+          reason?: string
+          released_at?: string | null
+          until_at?: string
+        }
+        Relationships: []
+      }
+      privacy_requests: {
+        Row: {
+          answer: string | null
+          body: string
+          closed_at: string | null
+          created_at: string
+          due_at: string
+          email: string
+          erased_at: string | null
+          id: number
+          kind: string
+          reminded_at: string | null
+          status: string
+          subject_id: string
+        }
+        Insert: {
+          answer?: string | null
+          body: string
+          closed_at?: string | null
+          created_at?: string
+          due_at: string
+          email: string
+          erased_at?: string | null
+          id?: never
+          kind: string
+          reminded_at?: string | null
+          status?: string
+          subject_id: string
+        }
+        Update: {
+          answer?: string | null
+          body?: string
+          closed_at?: string | null
+          created_at?: string
+          due_at?: string
+          email?: string
+          erased_at?: string | null
+          id?: never
+          kind?: string
+          reminded_at?: string | null
+          status?: string
+          subject_id?: string
+        }
+        Relationships: []
+      }
+      privacy_schedule: {
+        Row: {
+          failed_at: string | null
+          id: number
+          introduced_at: string
+          last_success: string | null
+        }
+        Insert: {
+          failed_at?: string | null
+          id?: never
+          introduced_at?: string
+          last_success?: string | null
+        }
+        Update: {
+          failed_at?: string | null
+          id?: never
+          introduced_at?: string
+          last_success?: string | null
+        }
+        Relationships: []
+      }
+      privacy_ticket_reviews: {
+        Row: {
+          id: number
+          reviewed_at: string
+          reviewed_by: string
+          ticket_id: number
+        }
+        Insert: {
+          id?: never
+          reviewed_at?: string
+          reviewed_by: string
+          ticket_id: number
+        }
+        Update: {
+          id?: never
+          reviewed_at?: string
+          reviewed_by?: string
+          ticket_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "privacy_ticket_reviews_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: true
+            referencedRelation: "support_tickets"
             referencedColumns: ["id"]
           },
         ]
@@ -7917,6 +8991,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      referral_partners: {
+        Row: {
+          created_at: string
+          created_by: string
+          handle: string
+          hold_days: number
+          id: number
+          name: string
+          recurring: boolean
+          reward_cents: number
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          handle: string
+          hold_days?: number
+          id?: never
+          name: string
+          recurring: boolean
+          reward_cents: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          handle?: string
+          hold_days?: number
+          id?: never
+          name?: string
+          recurring?: boolean
+          reward_cents?: number
+        }
+        Relationships: []
       }
       research_comparables: {
         Row: {
@@ -9805,6 +10912,7 @@ export type Database = {
         Row: {
           contract_details: string
           email: string
+          full_name: string | null
           id: number
           kind: string
           next_mail_attempt_at: string
@@ -9818,6 +10926,7 @@ export type Database = {
         Insert: {
           contract_details?: string
           email: string
+          full_name?: string | null
           id?: never
           kind: string
           next_mail_attempt_at?: string
@@ -9831,6 +10940,7 @@ export type Database = {
         Update: {
           contract_details?: string
           email?: string
+          full_name?: string | null
           id?: never
           kind?: string
           next_mail_attempt_at?: string
@@ -9840,6 +10950,42 @@ export type Database = {
           received_at?: string
           request_id?: string
           requested_end?: string | null
+        }
+        Relationships: []
+      }
+      subscription_withdrawals: {
+        Row: {
+          contract_details: string
+          email: string
+          full_name: string
+          id: number
+          next_mail_attempt_at: string
+          operator_notified_at: string | null
+          receipt_sent_at: string | null
+          received_at: string
+          request_id: string
+        }
+        Insert: {
+          contract_details?: string
+          email: string
+          full_name: string
+          id?: never
+          next_mail_attempt_at?: string
+          operator_notified_at?: string | null
+          receipt_sent_at?: string | null
+          received_at?: string
+          request_id: string
+        }
+        Update: {
+          contract_details?: string
+          email?: string
+          full_name?: string
+          id?: never
+          next_mail_attempt_at?: string
+          operator_notified_at?: string | null
+          receipt_sent_at?: string | null
+          received_at?: string
+          request_id?: string
         }
         Relationships: []
       }
@@ -9916,6 +11062,114 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      support_images: {
+        Row: {
+          content: string
+          created_at: string
+          expired_at: string | null
+          id: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          expired_at?: string | null
+          id?: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          expired_at?: string | null
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      support_messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: number
+          image_id: string | null
+          request_id: string
+          sender_id: string | null
+          staff: boolean
+          ticket_id: number
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: never
+          image_id?: string | null
+          request_id: string
+          sender_id?: string | null
+          staff: boolean
+          ticket_id: number
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: never
+          image_id?: string | null
+          request_id?: string
+          sender_id?: string | null
+          staff?: boolean
+          ticket_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_messages_image_id_fkey"
+            columns: ["image_id"]
+            isOneToOne: true
+            referencedRelation: "support_images"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_tickets: {
+        Row: {
+          assigned_id: string | null
+          category: string
+          id: number
+          reminded_at: string | null
+          status: string
+          title: string
+          updated_at: string
+          user_id: string
+          waiting_since: string | null
+        }
+        Insert: {
+          assigned_id?: string | null
+          category: string
+          id?: never
+          reminded_at?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+          user_id: string
+          waiting_since?: string | null
+        }
+        Update: {
+          assigned_id?: string | null
+          category?: string
+          id?: never
+          reminded_at?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+          waiting_since?: string | null
+        }
+        Relationships: []
       }
       tax_advisor_configs: {
         Row: {
@@ -11294,6 +12548,38 @@ export type Database = {
           },
         ]
       }
+      partner_commissions: {
+        Row: {
+          account_id: string | null
+          available_at: string | null
+          first_order: boolean | null
+          id: number | null
+          invoice_id: string | null
+          paid_at: string | null
+          paid_cents: number | null
+          partner_id: number | null
+          recurring: boolean | null
+          reward_cents: number | null
+          state: string | null
+          stripe_code_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_receipts_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "account_subscription_credit_grants"
+            referencedColumns: ["stripe_invoice_id"]
+          },
+          {
+            foreignKeyName: "membership_receipts_partner_id_fkey"
+            columns: ["partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sniper_active_feed_sources: {
         Row: {
           brand_id: number | null
@@ -11452,6 +12738,37 @@ export type Database = {
       }
       account_beta_status: { Args: { p_actor: string }; Returns: Json }
       account_beta_used: { Args: { p_booking: number }; Returns: number }
+      account_cloud_addon_apply: {
+        Args: {
+          p_actor: string
+          p_cancels_at: string
+          p_change_id: string
+          p_expected_update: string
+          p_invoice_id: string
+          p_paid_until: string
+          p_parent_id: string
+          p_status: string
+          p_subscription_id: string
+        }
+        Returns: string
+      }
+      account_cloud_addon_seats: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+        }
+        Returns: number
+      }
+      account_cloud_addons: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+        }
+        Returns: {
+          cancels_at: string
+          change_id: string
+          paid_until: string
+          quantity: number
+        }[]
+      }
       account_subscription_active_workspaces: {
         Args: { p_actor: string }
         Returns: number
@@ -11504,6 +12821,11 @@ export type Database = {
         Args: { p_actor: string; p_change_id: string }
         Returns: {
           account_id: string
+          addon_cancels_at: string | null
+          addon_paid_until: string | null
+          addon_reconciled_at: string | null
+          addon_status: string | null
+          addon_subscription_id: string | null
           booking_id: number
           created_at: string
           details: Json
@@ -11531,6 +12853,11 @@ export type Database = {
         }
         Returns: {
           account_id: string
+          addon_cancels_at: string | null
+          addon_paid_until: string | null
+          addon_reconciled_at: string | null
+          addon_status: string | null
+          addon_subscription_id: string | null
           booking_id: number
           created_at: string
           details: Json
@@ -11558,6 +12885,11 @@ export type Database = {
         }
         Returns: {
           account_id: string
+          addon_cancels_at: string | null
+          addon_paid_until: string | null
+          addon_reconciled_at: string | null
+          addon_status: string | null
+          addon_subscription_id: string | null
           booking_id: number
           created_at: string
           details: Json
@@ -11666,6 +12998,13 @@ export type Database = {
         Args: {
           p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
           p_target_plan: string
+        }
+        Returns: undefined
+      }
+      account_subscription_validate_quote: {
+        Args: {
+          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
+          p_details: Json
         }
         Returns: undefined
       }
@@ -12002,6 +13341,147 @@ export type Database = {
       }
       cloud_beta_is_paid: { Args: { p_workspace_id: string }; Returns: boolean }
       cloud_beta_release_expired: { Args: never; Returns: undefined }
+      community_admin_signal: { Args: never; Returns: undefined }
+      community_can_listen: { Args: never; Returns: boolean }
+      community_case_held: {
+        Args: {
+          p_case: Database["public"]["Tables"]["community_chat_cases"]["Row"]
+        }
+        Returns: boolean
+      }
+      community_chat_case_summary: {
+        Args: {
+          p_case: Database["public"]["Tables"]["community_chat_cases"]["Row"]
+        }
+        Returns: Json
+      }
+      community_chat_cleanup: { Args: never; Returns: undefined }
+      community_chat_contact: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_decide: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_open_reports: { Args: never; Returns: number }
+      community_chat_page: {
+        Args: { p_direct_id: number; p_payload: Json }
+        Returns: Json
+      }
+      community_chat_people: {
+        Args: { p_query: string; p_user: string }
+        Returns: Json
+      }
+      community_chat_read: {
+        Args: { p_payload: Json; p_restriction: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_report: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_reports_page: { Args: { p_payload: Json }; Returns: Json }
+      community_chat_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      community_chat_restriction: {
+        Args: { p_case?: number; p_user: string }
+        Returns: Json
+      }
+      community_chat_review: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_chat_send: {
+        Args: { p_payload: Json; p_user: string }
+        Returns: Json
+      }
+      community_cleanup: { Args: never; Returns: undefined }
+      community_direct_summary: {
+        Args: {
+          p_chat: Database["public"]["Tables"]["community_direct_chats"]["Row"]
+          p_peer: string
+        }
+        Returns: Json
+      }
+      community_feedback_cleanup: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      community_feedback_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      community_jpeg_dimensions: {
+        Args: { p_bytes: string }
+        Returns: number[]
+      }
+      community_limit: {
+        Args: { p_count: number; p_scope: string; p_seconds: number }
+        Returns: undefined
+      }
+      community_minimize_cases: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      community_moderation_checked: {
+        Args: { p_basis: string; p_case_id: number; p_operator_id: string }
+        Returns: undefined
+      }
+      community_moderation_due: {
+        Args: never
+        Returns: {
+          case_id: number
+          due_at: string
+          review_kind: string
+        }[]
+      }
+      community_notice_allowed: {
+        Args: { p_entity: string; p_target: string; p_user: string }
+        Returns: boolean
+      }
+      community_notification_cleanup: { Args: never; Returns: undefined }
+      community_notify: {
+        Args: {
+          p_entity: string
+          p_kind: string
+          p_recipient: string
+          p_target: string
+        }
+        Returns: undefined
+      }
+      community_paid: { Args: { p_user_id: string }; Returns: boolean }
+      community_person: { Args: { p_user_id: string }; Returns: Json }
+      community_post: {
+        Args: {
+          p_admin: boolean
+          p_post: Database["public"]["Tables"]["feedback_posts"]["Row"]
+        }
+        Returns: Json
+      }
+      community_post_held: {
+        Args: { p_post: Database["public"]["Tables"]["feedback_posts"]["Row"] }
+        Returns: boolean
+      }
+      community_request: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
+      community_signal: { Args: { p_user_id: string }; Returns: undefined }
+      community_ticket_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      community_ticket_summary: {
+        Args: {
+          p_admin: boolean
+          p_ticket: Database["public"]["Tables"]["support_tickets"]["Row"]
+        }
+        Returns: Json
+      }
+      community_upload: { Args: { p_bytes: string }; Returns: string }
       company_document_party: {
         Args: { p_workspace_id: string }
         Returns: Json
@@ -12045,6 +13525,16 @@ export type Database = {
           p_revision: number
         }
         Returns: Json
+      }
+      confirm_partner_payout: {
+        Args: {
+          p_actor: string
+          p_expected: number
+          p_items: number[]
+          p_partner: number
+          p_request: string
+        }
+        Returns: undefined
       }
       correct_purchase_costing: {
         Args: {
@@ -12571,6 +14061,10 @@ export type Database = {
         Args: { p_keys: string[] }
         Returns: undefined
       }
+      erase_community_content: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
       expense_audit_values: {
         Args: { p_expense: Database["public"]["Tables"]["expenses"]["Row"] }
         Returns: Json
@@ -12629,6 +14123,18 @@ export type Database = {
       get_workspace_shop_state: {
         Args: { p_workspace_id: string }
         Returns: Json
+      }
+      grant_customer_extra: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_expires: string
+          p_kind: string
+          p_note: string
+          p_quantity: number
+          p_request: string
+        }
+        Returns: undefined
       }
       guard_accountant_writes: { Args: never; Returns: undefined }
       has_purchase_recorded_sales: {
@@ -14785,7 +16291,7 @@ export type Database = {
         Args: {
           p_connection_id: string
           p_conversation_id: string
-          p_observed_at: string
+          p_observed_at?: string
           p_read_version: string
           p_workspace_id: string
         }
@@ -15628,6 +17134,7 @@ export type Database = {
         Returns: Json
       }
       normalize_sniper_keyword: { Args: { p_value: string }; Returns: string }
+      partner_report: { Args: { p_actor: string }; Returns: Json }
       place_store_order: {
         Args: {
           p_buyer_notes: string
@@ -15666,6 +17173,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      platform_chat_badge: { Args: { p_user: string }; Returns: string }
       platform_error_events_list: {
         Args: { p_area: string; p_before_id?: number; p_limit?: number }
         Returns: Json
@@ -15675,6 +17183,7 @@ export type Database = {
         Args: { p_feature_key: string }
         Returns: boolean
       }
+      platform_permissions: { Args: { p_user: string }; Returns: string[] }
       platform_record_error: {
         Args: {
           p_account_label: string
@@ -15700,6 +17209,12 @@ export type Database = {
         Returns: boolean
       }
       platform_system_health: { Args: never; Returns: Json }
+      platform_team_directory: { Args: never; Returns: Json }
+      platform_team_refresh: { Args: { p_user: string }; Returns: undefined }
+      platform_team_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
       prepare_beta_invitation: {
         Args: {
           p_application_id: string
@@ -15771,6 +17286,53 @@ export type Database = {
           purchase_id: string
           reason: string
         }[]
+      }
+      privacy_beta_cleanup: { Args: never; Returns: undefined }
+      privacy_case_summary: {
+        Args: {
+          p_request: Database["public"]["Tables"]["privacy_requests"]["Row"]
+        }
+        Returns: Json
+      }
+      privacy_check_removal: { Args: { p_user_id: string }; Returns: undefined }
+      privacy_cutover: { Args: never; Returns: string }
+      privacy_erase_community: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      privacy_hold_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      privacy_image: { Args: { p_bytes: string }; Returns: string }
+      privacy_is_held: {
+        Args: { p_id: string; p_kind: string }
+        Returns: boolean
+      }
+      privacy_monitor: { Args: never; Returns: Json }
+      privacy_page: { Args: { p_rows: Json }; Returns: Json }
+      privacy_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      privacy_support_cleanup: { Args: never; Returns: undefined }
+      privacy_support_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
+      privacy_ticket_held: {
+        Args: {
+          p_ticket: Database["public"]["Tables"]["support_tickets"]["Row"]
+        }
+        Returns: boolean
+      }
+      privacy_ticket_version: { Args: { p_ticket_id: number }; Returns: string }
+      privacy_ticket_visible: {
+        Args: {
+          p_image: boolean
+          p_ticket: Database["public"]["Tables"]["support_tickets"]["Row"]
+        }
+        Returns: boolean
       }
       publish_label_draft: {
         Args: {
@@ -16151,6 +17713,7 @@ export type Database = {
         Args: { p_invitation_id: number }
         Returns: undefined
       }
+      run_privacy_cleanup: { Args: never; Returns: Json }
       sale_platform_list_valid: {
         Args: { p_platforms: Json }
         Returns: boolean
@@ -17055,12 +18618,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -17082,12 +18645,13 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -17106,12 +18670,13 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -17130,12 +18695,13 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -17148,11 +18714,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never) = never,
+    : never = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

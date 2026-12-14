@@ -4,15 +4,18 @@
       <h2 id="account-plan-title" class="text-lg font-semibold">Mein Flipbase-Konto</h2>
       <app-button link="/plans" variant="primary">Tarife entdecken</app-button>
     </div>
+    @let pendingPayment =
+      billing.subscription()?.pendingChangeStatus === 'pending_payment' &&
+      billing.resumableChangeId();
     <div class="flex min-h-11 items-center gap-2 text-sm text-fb-text-secondary" role="status">
       {{
-        billing.message() ||
+        (!pendingPayment && billing.message()) ||
           (billing.state.error()
             ? 'Das Abonnement konnte nicht geladen werden.'
             : awaitingPayment()
               ? 'Zahlungsbestätigung steht aus.'
               : awaitingCancellation()
-                ? 'Kündigungsstatus wird bei Stripe abgeglichen.'
+                ? 'Deine Kündigung wird geprüft.'
                 : cancellationConfirmed()
                   ? 'Kündigung bestätigt.'
                   : status())
@@ -36,12 +39,11 @@
             }
             @if (plan.paid) {
               <p class="text-sm">
-                {{ plan.includedUsed }} von {{ plan.includedSeats }} Inklusivplätzen belegt ·
-                {{ plan.includedFree }} frei
+                Cloud-Konten im Tarif · {{ plan.includedUsed }} von {{ plan.includedSeats }} genutzt
+                · {{ plan.includedFree }} frei
               </p>
               <p class="text-sm">
-                {{ plan.addonUsed }} von {{ plan.addonSeats }} separat gebuchten Cloud-Plätzen
-                belegt
+                Dazugebucht · {{ plan.addonUsed }} von {{ plan.addonSeats }} genutzt
               </p>
               <p class="text-sm">{{ formatCredits(plan.monthlyCredits) }} KI-Credits pro Monat</p>
               <p class="text-sm text-fb-text-secondary">
@@ -68,7 +70,7 @@
               [icon]="externalLinkIcon"
               [disabled]="billing.pending()"
               (clicked)="billing.open('account_portal')"
-              title="Abonnement, Rechnungen und Zahlungsarten bei Stripe verwalten"
+              title="Abo, Rechnungen und Zahlungsarten verwalten"
               >Abonnement verwalten</app-button
             >
             @if (canCancel()) {
@@ -81,16 +83,27 @@
             }
           </div>
         </div>
-        @if (billing.resumableChangeId(); as changeId) {
+        @if (canCancel() || (plan.paid && plan.cancelsAt)) {
+          <p class="pb-3 text-sm text-fb-text-secondary">
+            Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.
+          </p>
+        }
+        @if (pendingPayment) {
+          <app-pending-subscription-payment class="border-t border-fb-border py-3" />
+        } @else if (billing.resumableChangeId(); as changeId) {
           <div
             class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
           >
             <div>
-              <h3 class="font-semibold">Paketwechsel noch offen</h3>
+              <h3 class="font-semibold">
+                {{
+                  plan.pendingChangeKind === 'addon' ? 'Cloud-Konten' : 'Paketwechsel noch offen'
+                }}
+              </h3>
               <p class="text-sm text-fb-text-secondary">
                 {{
-                  plan.pendingChangeStatus === 'pending_payment'
-                    ? 'Die Zahlungsbestätigung steht noch aus.'
+                  plan.pendingChangeKind === 'addon'
+                    ? 'Deine Buchung ist noch offen.'
                     : 'Dein Paketwechsel wird noch abgeglichen.'
                 }}
               </p>
@@ -101,8 +114,8 @@
               (clicked)="billing.confirmChange(changeId)"
             >
               {{
-                plan.pendingChangeStatus === 'pending_payment'
-                  ? 'Zahlung fortsetzen'
+                plan.pendingChangeKind === 'addon'
+                  ? 'Buchung fortsetzen'
                   : 'Paketwechsel fortsetzen'
               }}
             </app-button>
@@ -134,3 +147,4 @@
 >
 
 <app-account-credit-purchases class="mt-4 block" />
+<app-booking-legal-links class="mt-4 block" />

@@ -1,5 +1,17 @@
+import { checkoutPromotion } from './checkout-promotion.ts';
+import { handleCloudAddonEvent, syncMembershipAddons } from './account-cloud-addons.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
+import { subscriptionCheckoutNotice as notice } from './subscription-checkout-notice.ts';
+import { checkoutSettings } from './stripe-client.ts';
+import {
+  legalVersion,
+  canResumeCheckout,
+  confirmContract,
+  euros,
+  monthlyTerms,
+  type RecordContract,
+} from './contract-confirmation.ts';
 import {
   accountPlanPrice,
   accountPlans,
@@ -14,7 +26,7 @@ import { paidAccountChange, releaseAppliedAccountSchedule } from './account-subs
 
 export type { AccountPrices } from './account-subscription-plans.ts';
 
-const seatPrice = 999;
+export const seatPrice = 999;
 
 export interface AccountBooking {
   id: number;
@@ -140,6 +152,21 @@ export async function accountPortalSession(
   return session.url;
 }
 
+// Stripe zeigt die Einzelpositionen. Der Vertragsnachweis behält die vollständige Aufschlüsselung.
+export function subscriptionCheckoutSummary(plan: AccountPlanKey, addons: number) {
+  const { includedSeats, credits, cents } = accountPlans[plan];
+  const seats = includedSeats + addons;
+  const name = plan[0].toUpperCase() + plan.slice(1);
+  const accounts =
+    seats === 1
+      ? '1 Cloud-Konto mit eigener Proxy-IP'
+      : `${seats} Cloud-Konten mit je eigener Proxy-IP`;
+  return [
+    `Flipbase ${name} · regulär ${euros(cents + seatPrice * addons)} pro Monat für ${accounts} und ${credits} KI-Credits (ohne Übertrag).`,
+    'Start nach Zahlung. Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.',
+  ].join(' ');
+}
+
 export async function accountCheckout(
   stripe: Stripe,
   db: SupabaseClient,
@@ -147,7 +174,9 @@ export async function accountCheckout(
   selected: number | AccountPlanKey,
   prices: AccountPrices,
   appUrl: string,
+  record: RecordContract,
   additionalSeats = 0,
+  discountCode = '',
 ) {
   const legacy = typeof selected === 'number';
   const planKey: AccountPlanKey = legacy ? 'beta' : selected;
@@ -171,6 +200,15 @@ export async function accountCheckout(
     (proxy && !validAccountPrice(proxy, seatPrice))
   )
     throw new Error('Falscher Tarifpreis');
+  const promotion = await checkoutPromotion(
+    db,
+    stripe,
+    discountCode,
+    planKey,
+    price.product,
+    proxy,
+    bundledBeta && addonSeats > 0,
+  );
   const claimSelected = async () => {
     if (legacy) return claim(db, actor, seats);
     const { data, error } = await db.rpc('account_subscription_checkout_claim', {
@@ -183,14 +221,29 @@ export async function accountCheckout(
   };
   let row = await claimSelected();
   let existing = await findSession(stripe, row);
+  const terms =
+    monthlyTerms(planKey, addonSeats, accountPlans[planKey].cents + seatPrice * addonSeats) +
+    ' Start nach Zahlung.';
+  const settings = checkoutSettings(
+    appUrl,
+    'subscription',
+    subscriptionCheckoutSummary(planKey, addonSeats),
+    notice.terms + ' [' + notice.termsLabel + '](' + notice.termsUrl + ').',
+  );
   if (
     existing?.status === 'open' &&
     row.seats === seats &&
     (row.plan_key ?? 'beta') === planKey &&
     existing.url &&
-    (existing.metadata?.plan_key === planKey ||
-      (planKey === 'beta' &&
-        (seats === 1 || existing.metadata?.seat_unit_amount === String(seatPrice))))
+    existing.locale === settings.locale &&
+    existing.custom_text?.submit?.message === settings.custom_text.submit.message &&
+    (existing.metadata?.promotion ?? '') === (promotion ?? '') &&
+    existing.metadata?.legal_version === legalVersion &&
+    existing.metadata?.plan_key === planKey &&
+    existing.metadata?.addon_seats === String(addonSeats) &&
+    existing.metadata?.attempt === row.checkout_attempt &&
+    existing.metadata?.flipbase_account === actor &&
+    (await canResumeCheckout(record, row.checkout_attempt, terms))
   )
     return existing.url;
   if (existing?.status === 'complete') throw new Error('Zahlung wird verarbeitet');
@@ -211,11 +264,22 @@ export async function accountCheckout(
     );
     row = await update(db, row, { customer_id: customer.id });
   }
-  const metadata = { flipbase_account: actor, attempt: row.checkout_attempt, plan_key: planKey };
+  await record('subscription:' + row.checkout_attempt, terms);
+  const metadata = {
+    flipbase_account: actor,
+    attempt: row.checkout_attempt,
+    plan_key: planKey,
+    legal_version: legalVersion,
+  };
   const session = await stripe.checkout.sessions.create(
     {
       customer: row.customer_id!,
-      mode: 'subscription',
+      ...settings,
+      ...(promotion
+        ? { discounts: [{ promotion_code: promotion }] }
+        : addonSeats === 0
+          ? { allow_promotion_codes: true }
+          : {}),
       line_items: [
         { price: priceId, quantity: bundledBeta ? seats : 1 },
         ...(proxy ? [{ price: proxy.id, quantity: addonSeats }] : []),
@@ -227,6 +291,7 @@ export async function accountCheckout(
       client_reference_id: actor,
       metadata: {
         ...metadata,
+        ...(promotion ? { promotion } : {}),
         seat_unit_amount: String(seatPrice),
         addon_seats: String(addonSeats),
       },
@@ -295,6 +360,35 @@ export function accountPaidPeriod(
   };
 }
 
+export async function firstSubscriptionInvoice(
+  stripe: Stripe,
+  subscription: string,
+  latest: Stripe.Invoice,
+) {
+  let first = latest;
+  // Nach verspäteter Zustellung kann bereits die nächste Monatsrechnung vorliegen.
+  if (latest.billing_reason === 'subscription_cycle') {
+    const history = stripe.invoices.list({ subscription, status: 'paid', limit: 100 });
+    for await (const invoice of history) {
+      if (invoice.billing_reason === 'subscription_create' && invoice.currency === 'eur') {
+        first = invoice;
+        break;
+      }
+    }
+  }
+  if (first.billing_reason !== 'subscription_create') return undefined;
+  if (!first.total_discount_amounts?.some((item) => item.amount > 0)) return first;
+  try {
+    return await stripe.invoices.retrieve(first.id, {
+      expand: ['discounts.promotion_code', 'discounts.source.coupon'],
+    });
+  } catch {
+    // Code und Laufzeit sind Zusatzangaben. Die geprüften Beträge liegen schon vor.
+    console.error('Rabattdetails nicht verfügbar. Bestätigung enthält nur die Rechnungsbeträge.');
+    return first;
+  }
+}
+
 export async function reconcileAccount(
   stripe: Stripe,
   db: SupabaseClient,
@@ -303,6 +397,7 @@ export async function reconcileAccount(
   prices: AccountPrices,
 ) {
   const sub = await stripe.subscriptions.retrieve(id, { expand: ['latest_invoice'] });
+  if (sub.metadata.flipbase_addon) return handleCloudAddonEvent(stripe, db, row, sub);
   if (!accountSubscriptionOwned(sub, { ...row, subscription_id: row.subscription_id ?? id }))
     return;
   const period = accountPaidPeriod(sub, row, prices);
@@ -310,12 +405,16 @@ export async function reconcileAccount(
     period && (!row.paid_until || Date.parse(period.paid_until) > Date.parse(row.paid_until)),
   );
   const change = await paidAccountChange(stripe, db, row, sub, prices);
+  const invoice = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
+  if (renewed && !row.paid_until && sub.metadata.legal_version && invoice)
+    await confirmContract(db, 'subscription:' + row.checkout_attempt, {
+      invoice: await firstSubscriptionInvoice(stripe, id, invoice),
+    });
   const parsed = accountSubscriptionItems(sub, prices);
   // Die Beta-Freigabe betrifft die Buchung. Über das Vertragsende entscheidet Stripe.
   const status = sub.status;
   const cancelAt =
     sub.cancel_at ?? (sub.cancel_at_period_end ? parsed?.base.current_period_end : null);
-  const invoice = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
   const cancelsAt = cancelAt ? new Date(cancelAt * 1000).toISOString() : null;
   // Alte Test-/Pilotdatensätze ohne Tarifspalten bleiben bis zur Migration lesbar.
   if (row.plan_key === undefined) {
@@ -344,6 +443,8 @@ export async function reconcileAccount(
     p_addon_seats: parsed?.addonSeats ?? row.addon_seats ?? 0,
   });
   if (applyError) throw applyError;
+  if (cancelsAt || row.cancels_at || ['canceled', 'incomplete_expired'].includes(status))
+    await syncMembershipAddons(stripe, db, row, sub);
   await releaseAppliedAccountSchedule(stripe, db, row, sub, prices);
 }
 export async function refreshAccount(

@@ -1,3 +1,4 @@
+import { tablePageRows } from '../../../../shared/components/table-pager/table-page';
 import { BetaLifecycleClockService } from '../../services/beta-lifecycle-clock.service';
 import { BetaDurationDialogComponent } from '../../components/beta-duration-dialog/beta-duration-dialog.component';
 import { DatePipe } from '@angular/common';
@@ -5,6 +6,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   OnInit,
+  linkedSignal,
   computed,
   inject,
   signal,
@@ -21,13 +23,12 @@ import {
 } from '../../../../core/models/table-preferences.models';
 import { TablePreferencesService } from '../../../../core/services/table-preferences.service';
 import { TableSortHeaderComponent } from '../../../../shared/components/table-sort-header/table-sort-header.component';
-import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TableActionButtonComponent } from '../../../../shared/components/table-action-button/table-action-button.component';
 import { BadgeComponent, BadgeTone } from '../../../../shared/components/badge/badge.component';
 import {
-  LucideShieldCheck as ShieldCheck,
   LucideRefreshCw as RefreshCw,
   LucideCheck as Check,
   LucideX as X,
@@ -42,7 +43,7 @@ import { ConfirmDialogService } from '../../../../shared/components/confirm-dial
   imports: [
     DatePipe,
     TableSortHeaderComponent,
-    PageHeaderComponent,
+    CustomSelectComponent,
     DataTableComponent,
     ButtonComponent,
     TableActionButtonComponent,
@@ -64,14 +65,13 @@ export class BetaApplicationsComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly searchQuery = signal('');
   readonly statusFilter = signal<'all' | BetaApplication['status']>('all');
-  readonly adminIcon = ShieldCheck;
   readonly resendIcon = RefreshCw;
   readonly approveIcon = Check;
   readonly rejectIcon = X;
   readonly deleteIcon = Trash2;
   readonly durationIcon = Clock;
   readonly betaStatusFilters = [
-    { value: 'all' as const, label: 'Alle' },
+    { value: 'all' as const, label: 'Alle Status' },
     { value: 'open' as const, label: 'Offen' },
     { value: 'accepted' as const, label: 'Angenommen' },
     { value: 'rejected' as const, label: 'Abgelehnt' },
@@ -133,6 +133,15 @@ export class BetaApplicationsComponent implements OnInit {
       return sort.direction === 'asc' ? comparison : -comparison;
     });
   });
+
+  readonly pageSize = 10;
+  readonly page = linkedSignal({
+    source: () => [this.searchQuery(), this.statusFilter(), this.tablePrefs().sort],
+    computation: () => 1,
+  });
+  readonly visibleApplications = computed(() =>
+    tablePageRows(this.filteredApplications(), this.page(), this.pageSize),
+  );
 
   /**
    * Kennung der Bewerbung, ueber die gerade entschieden wird.

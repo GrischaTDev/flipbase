@@ -3,6 +3,7 @@ import { vintedListingFormExtrasMatch } from './vinted-browser-listing-extras.ts
 import { deleteVintedListing } from './vinted-browser-listing-delete.ts';
 import { resolveVintedScarfCategory } from './vinted-browser-listing-category.ts';
 import {
+  invalidListingFields,
   observeVintedListingCreation,
   vintedListingSaveDestination,
   type VintedListingSaveDiagnostic,
@@ -32,6 +33,7 @@ import {
 import {
   VintedListingReadError,
   vintedListingReadSteps,
+  listingFieldError,
   type VintedListingReadStep,
 } from './vinted-listing-read-error.ts';
 import {
@@ -40,7 +42,7 @@ import {
   collectVintedListingFormMetadata,
   collectVintedListingPhotoState,
   parseVintedListingSnapshot,
-  vintedListingFormMatches,
+  vintedListingFormMismatch,
   vintedListingPhotosMatch,
   vintedListingPhotoAssetKey,
   validateVintedListingSubmission,
@@ -211,11 +213,9 @@ export async function submitVintedListing(
         content: resolveFlipbaseVintedListingContent(providerContent, schema),
       };
       const parcel = schema.fields.find((field) => field.field === 'package');
-      if (
-        !parcel ||
-        validateVintedListingSubmission(snapshot.content, snapshot.images, schema).length
-      )
-        throw new VintedListingReadError('package');
+      if (!parcel) throw new VintedListingReadError('package');
+      const [issue] = validateVintedListingSubmission(snapshot.content, snapshot.images, schema);
+      if (issue) throw listingFieldError(issue.field, issue.code);
       step = 'package';
       await selectVintedListingField(page, parcel, [snapshot.content.packageSizeId], check);
       schema = await readVintedListingCategoryFields(
@@ -227,23 +227,27 @@ export async function submitVintedListing(
       );
       await check();
     }
-    step = 'form_verify';
+    step = 'verify_attributes';
+    if (!(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, check)))
+      throw new VintedListingReadError(step);
+    step = 'verify_controls';
+    const mismatch = vintedListingFormMismatch(
+      snapshot.content,
+      snapshot.images,
+      schema,
+      await page.evaluate(collectVintedListingFormValues, { allowMissingAiPhoto: true }),
+      snapshot.aiPhoto,
+    );
+    if (mismatch) throw listingFieldError(mismatch);
+    step = 'verify_photos';
     if (
-      !(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, check)) ||
-      !vintedListingFormMatches(
-        snapshot.content,
-        snapshot.images,
-        schema,
-        await page.evaluate(collectVintedListingFormValues, { allowMissingAiPhoto: true }),
-        snapshot.aiPhoto,
-      ) ||
       !vintedListingPhotosMatch(
         uploaded,
         await page.evaluate(collectVintedListingPhotoState),
         snapshot.images.map((image) => image.id),
       )
     )
-      throw new VintedListingReadError('form_verify');
+      throw new VintedListingReadError(step);
     step = 'publish_button';
     const button = page.locator(
       vintedListingFormSelector + ' [data-testid="upload-form-save-button"]',
@@ -308,7 +312,7 @@ export async function submitVintedListing(
       };
       if (!options.onSaveUnconfirmed) return result;
       // Nur feste Kategorien und Zahlen protokollieren, keine Adresse, Texte oder Kennungen.
-      const step = confirmationStep;
+      let step: string = confirmationStep;
       const response = observer?.response ?? 'none';
       const status = observer?.responseStatus ?? null;
       let destination: VintedListingSaveDiagnostic['destination'] = 'other';
@@ -320,11 +324,14 @@ export async function submitVintedListing(
       }
       let invalidFields: number | null = null;
       try {
-        if (!page.isClosed())
-          invalidFields = Math.min(
-            100,
-            await page.locator(vintedListingFormSelector + ' [aria-invalid="true"]').count(),
-          );
+        if (!page.isClosed()) {
+          const invalid = await page
+            .locator(vintedListingFormSelector + ' [aria-invalid="true"]')
+            .evaluateAll(invalidListingFields);
+          invalidFields = invalid.count;
+          if (invalid.field && confirmationStep === 'save_response' && destination === 'other')
+            step = 'invalid_' + invalid.field;
+        }
       } catch {
         // Ein bereits gewechseltes Dokument liefert keine Formularfehler.
       }

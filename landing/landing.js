@@ -52,13 +52,20 @@
       visibleTheme() === 'light' ? '#f4f5f7' : '#16181d';
   }
 
-  var savedTheme = readPreference(THEME_KEY);
-  if (savedTheme === 'light' || savedTheme === 'dark') {
-    themeToggle.checked = (savedTheme === 'light') !== systemUsesLight();
-  } else {
-    savedTheme = null;
+  var savedTheme;
+  function restoreTheme() {
+    var preference = readPreference(THEME_KEY);
+    savedTheme = preference === 'light' || preference === 'dark' ? preference : null;
+    themeToggle.checked = savedTheme !== null && (savedTheme === 'light') !== systemUsesLight();
+    updateThemeColor();
   }
-  updateThemeColor();
+  restoreTheme();
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) restoreTheme();
+  });
+  window.addEventListener('storage', function (event) {
+    if (event.key === THEME_KEY || event.key === null) restoreTheme();
+  });
 
   themeToggle.addEventListener('change', function () {
     savedTheme = visibleTheme();
@@ -72,6 +79,9 @@
       updateThemeColor();
     });
   }
+
+  // Die Rechtsseiten teilen den Designschalter, aber keine Startseiten-Navigation.
+  if (!languageToggle) return;
 
   languageToggle.checked = readPreference(LANGUAGE_KEY) === 'en';
   updatePageLanguage(languageToggle.checked ? 'en' : 'de');

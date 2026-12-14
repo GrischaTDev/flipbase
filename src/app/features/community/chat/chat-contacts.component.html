@@ -1,0 +1,125 @@
+<div
+  class="border-l-3"
+  [class]="peer() ? 'border-transparent' : 'border-fb-primary bg-fb-surface-hover'"
+  [attr.aria-current]="!peer() ? 'true' : null"
+>
+  <app-button
+    [fullWidth]="true"
+    variant="list-row"
+    density="compact"
+    contentAlign="start"
+    [icon]="icons.hash"
+    (clicked)="choose(null)"
+  >
+    Allgemein
+    @if (!peer()) {
+      <span class="sr-only"> (aktueller Chat)</span>
+    }
+  </app-button>
+</div>
+<div class="mb-1 mt-2 flex items-center justify-between gap-2 pl-2">
+  <h3 class="text-sm font-semibold">Direktnachrichten</h3>
+  @if (writable()) {
+    <app-button
+      variant="ghost"
+      [icon]="icons.plus"
+      [iconOnly]="true"
+      ariaLabel="Person für einen privaten Chat suchen"
+      title="Person für einen privaten Chat suchen"
+      [ariaExpanded]="finding()"
+      (clicked)="finding.set(!finding())"
+    />
+  }
+</div>
+@if (finding() && writable()) {
+  <div class="space-y-2 px-1 pb-2">
+    <app-custom-search-input
+      placeholder="Name oder Kürzel"
+      ariaLabel="Person suchen"
+      [maxLength]="60"
+      [(value)]="query"
+    />
+    <div class="max-h-56 overflow-y-auto">
+      @for (person of search.people(); track person.id) {
+        <app-button
+          variant="list-row"
+          contentAlign="start"
+          density="compact"
+          [fullWidth]="true"
+          (clicked)="choose(person.id)"
+        >
+          <span class="flex min-w-0 flex-col"
+            ><span class="truncate">{{ person.name }}</span
+            ><small class="truncate text-xs text-fb-text-muted"
+              >&#64;{{ person.handle }}</small
+            ></span
+          >
+        </app-button>
+      } @empty {
+        <p class="px-2 py-1 text-body text-fb-text-muted">
+          {{ search.error() || (search.pending() ? 'Suche …' : 'Keine passenden Personen') }}
+        </p>
+      }
+    </div>
+  </div>
+}
+@for (contact of conversations(); track contact.peer.id) {
+  <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: contact }" />
+} @empty {
+  <p class="px-2 py-1 text-body text-fb-text-muted">Noch keine Gespräche</p>
+}
+@if (requests().length) {
+  <h3 class="px-2 pb-1 pt-3 text-xs font-semibold text-fb-text-muted">Anfragen</h3>
+  @for (contact of requests(); track contact.peer.id) {
+    <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: contact }" />
+  }
+}
+<ng-template #row let-contact>
+  <div
+    class="border-l-3"
+    [class]="
+      peer() === contact.peer.id ? 'border-fb-primary bg-fb-surface-hover' : 'border-transparent'
+    "
+    [attr.aria-current]="peer() === contact.peer.id ? 'true' : null"
+  >
+    <app-button
+      variant="list-row"
+      density="compact"
+      contentAlign="start"
+      [fullWidth]="true"
+      (clicked)="choose(contact.peer.id)"
+    >
+      <span class="flex min-w-0 items-center gap-2">
+        <span
+          aria-hidden="true"
+          [class]="avatarColor(contact.peer)"
+          class="grid size-7 shrink-0 place-items-center rounded-full text-caption font-semibold"
+          >{{ initials(contact.peer) }}</span
+        >
+        <span class="min-w-0 flex-1 truncate">{{ contact.peer.name }}</span>
+        @if (peer() === contact.peer.id) {
+          <span class="sr-only"> (aktueller Chat)</span>
+        }
+        @if (contact.blocked) {
+          <app-badge size="sm">Blockiert</app-badge>
+        } @else if (contact.status === 'incoming') {
+          <app-badge tone="info" size="sm">Anfrage</app-badge>
+        } @else if (contact.status === 'outgoing') {
+          <app-badge size="sm">Gesendet</app-badge>
+        } @else {
+          <time
+            class="text-xs text-fb-text-muted"
+            [attr.datetime]="contact.updatedAt"
+            [title]="contact.updatedAt | date: 'dd.MM.yyyy HH:mm'"
+            >{{ contact.updatedAt | date: 'HH:mm' }}</time
+          >
+        }
+        @if (contact.unread) {
+          <span class="size-2 shrink-0 rounded-full bg-fb-badge-on-info"
+            ><span class="sr-only">Ungelesen</span></span
+          >
+        }
+      </span>
+    </app-button>
+  </div>
+</ng-template>

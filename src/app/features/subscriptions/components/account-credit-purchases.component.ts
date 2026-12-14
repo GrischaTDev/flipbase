@@ -1,3 +1,4 @@
+import { createBookingConsent } from '../models/booking-consent';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,13 +24,26 @@ import { AccountSubscriptionService } from '../account-subscription.service';
 import { money } from '../models/subscription-plans';
 import { OfferHeaderComponent, type OfferHeaderTone } from './offer-header.component';
 
+import { BookingConsentComponent } from './booking-consent.component';
+
 @Component({
   selector: 'app-account-credit-purchases',
-  imports: [ButtonComponent, CardComponent, ModalShellComponent, DatePipe, OfferHeaderComponent],
+  imports: [
+    ButtonComponent,
+    CardComponent,
+    ModalShellComponent,
+    DatePipe,
+    OfferHeaderComponent,
+    BookingConsentComponent,
+  ],
   templateUrl: './account-credit-purchases.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountCreditPurchasesComponent {
+  protected readonly agreement = createBookingConsent(
+    () => this.selectedCredits(),
+    () => false,
+  );
   readonly showOffers = input(false);
   private readonly auth = inject(AuthService);
   private readonly purchases = inject(AccountCreditPurchaseService);
@@ -90,7 +104,12 @@ export class AccountCreditPurchasesComponent {
   });
   protected readonly canCheckout = computed(() => {
     const pack = this.balance()?.packs.find((item) => item.credits === this.selectedCredits());
-    return !!pack && this.canPurchase(pack) && this.dialogOwner === this.owner();
+    return (
+      !!this.agreement.consent() &&
+      !!pack &&
+      this.canPurchase(pack) &&
+      this.dialogOwner === this.owner()
+    );
   });
   protected readonly receiptPending = computed(
     () => !!this.owner() && !!this.sessionId() && this.balance()?.receiptCredits == null,
@@ -151,6 +170,7 @@ export class AccountCreditPurchasesComponent {
     if (!this.canPurchase(pack) || !this.owner()) return;
     this.dialogOwner = this.owner();
     this.attempt = crypto.randomUUID();
+    this.agreement.termsAccepted.set(false);
     this.selectedCredits.set(pack.credits);
     this.checkoutError.set('');
     this.dialogOpen.set(true);
@@ -164,11 +184,12 @@ export class AccountCreditPurchasesComponent {
     const owner = this.owner();
     const credits = this.selectedCredits();
     const attempt = this.attempt;
-    if (!owner || !credits || !this.canCheckout() || this.pending()) return;
+    const consent = this.agreement.consent();
+    if (!consent || !owner || !credits || !this.canCheckout() || this.pending()) return;
     this.pending.set(true);
     this.checkoutError.set('');
     try {
-      const url = await this.purchases.checkout(credits, attempt);
+      const url = await this.purchases.checkout(credits, attempt, consent);
       if (this.owner() === owner && this.attempt === attempt) window.location.assign(url);
     } catch {
       if (this.owner() === owner && this.attempt === attempt)

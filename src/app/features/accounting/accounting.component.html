@@ -213,7 +213,6 @@
         <app-data-table
           ariaLabel="Banktransaktionen"
           [searchValue]="bankSearchQuery()"
-          searchPlaceholder="Suchen …"
           searchAriaLabel="Banktransaktionen durchsuchen"
           [columns]="tablePrefs().columns"
           [sortOptions]="accountingTableConfig.sortOptions"
@@ -228,50 +227,18 @@
           (sortChanged)="onSortChanged($event)"
           (viewResetRequested)="resetView()"
         >
-          <div
+          <app-custom-select
             table-view
-            class="flex items-center gap-1 overflow-x-auto"
-            role="group"
-            aria-label="Bankstatus filtern"
-          >
-            <app-button
-              size="slim"
-              variant="segment"
-              [ariaPressed]="bankTxFilter() === 'all'"
-              (clicked)="bankTxFilter.set('all')"
-            >
-              Alle ({{ sum.totalCount }})
-            </app-button>
-            <app-button
-              size="slim"
-              variant="segment"
-              [ariaPressed]="bankTxFilter() === 'matched'"
-              [icon]="checkIcon"
-              (clicked)="bankTxFilter.set('matched')"
-            >
-              Bereit zum Buchen ({{ sum.matchedCount }})
-            </app-button>
-            <app-button
-              size="slim"
-              variant="segment"
-              [ariaPressed]="bankTxFilter() === 'pending'"
-              (clicked)="bankTxFilter.set('pending')"
-            >
-              Offen / Ungeklärt ({{ sum.openCount }})
-            </app-button>
-            <app-button
-              size="slim"
-              variant="segment"
-              [ariaPressed]="bankTxFilter() === 'booked'"
-              (clicked)="bankTxFilter.set('booked')"
-            >
-              Bereits gebucht ({{ sum.bookedCount }})
-            </app-button>
-          </div>
-
+            variant="toolbar"
+            widthClass="w-auto"
+            ariaLabel="Bankstatus filtern"
+            [options]="bankStatusOptions()"
+            [value]="bankTxFilter()"
+            (valueChange)="bankTxFilter.set($event ?? 'all')"
+          />
           @if (sum.matchedCount > 0 && canEdit()) {
             <app-button
-              table-filters
+              table-actions
               variant="primary"
               size="slim"
               [icon]="checkCheckIcon"

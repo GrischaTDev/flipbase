@@ -13,11 +13,6 @@ import {
   type SubscriptionPlanKey,
 } from '../models/subscription-plans';
 
-export interface FeatureInteraction extends FeatureSelection {
-  trigger: HTMLElement;
-  keyboard: boolean;
-}
-
 const planHeaderTones: Record<SubscriptionPlanKey, OfferHeaderTone> = {
   beta: 'yellow',
   standard: 'blue',
@@ -39,11 +34,8 @@ export class PlanCardComponent {
   readonly currentPlanKey = input<SubscriptionPlanKey | null>(null);
   readonly canSelect = input(false);
   readonly additionalSeatPrice = input<number | null>(null);
-  readonly selected = input.required<FeatureSelection>();
   readonly seats = model<number | null>(1);
-  readonly preview = output<FeatureInteraction>();
-  readonly inspect = output<FeatureInteraction>();
-  readonly leave = output<void>();
+  readonly inspect = output<FeatureSelection>();
   readonly book = output<void>();
   readonly markets = ['vinted', 'ebay', 'kleinanzeigen'] as const;
   readonly features = features;
@@ -62,14 +54,7 @@ export class PlanCardComponent {
       : this.plan().price,
   );
   readonly money = money;
-  show(key: FeatureKey, event: Event, open = false) {
-    const trigger = event.currentTarget;
-    if (trigger instanceof HTMLElement)
-      (open ? this.inspect : this.preview).emit({
-        key,
-        plan: this.plan(),
-        trigger,
-        keyboard: event instanceof MouseEvent && event.detail === 0,
-      });
+  show(key: FeatureKey) {
+    this.inspect.emit({ key, plan: this.plan() });
   }
 }

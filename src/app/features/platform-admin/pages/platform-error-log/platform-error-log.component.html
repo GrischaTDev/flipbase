@@ -8,30 +8,69 @@
 
     <app-data-table
       [ariaLabel]="'Fehlerprotokoll ' + current.label"
-      [toolbarVisible]="false"
+      [searchValue]="query()"
+      (searchValueChange)="query.set($event); page.set(1)"
+      searchPlaceholder="Konto, Auftrag oder Fehler suchen …"
+      searchAriaLabel="Meldungen durchsuchen"
+      [totalItems]="filtered().length"
+      [pageSize]="pageSize"
+      [(page)]="page"
       [loading]="loading() && events().length === 0"
       [errorMessage]="events().length === 0 ? error() : null"
-      [hasRows]="events().length > 0"
+      [hasRows]="filtered().length > 0"
       loadingText="Fehlerprotokoll wird geladen …"
-      emptyTitle="Keine Fehler in den letzten 30 Tagen"
+      [emptyTitle]="
+        events().length ? 'Keine passenden Meldungen' : 'Keine Fehler in den letzten 30 Tagen'
+      "
     >
+      <app-custom-select
+        table-view
+        variant="toolbar"
+        widthClass="w-auto"
+        ariaLabel="Art der Meldung"
+        [options]="levels"
+        [value]="level()"
+        (valueChange)="level.set($event ?? 'all'); page.set(1)"
+      />
+      <app-custom-select
+        table-filters
+        variant="toolbar"
+        ariaLabel="Quelle filtern"
+        [options]="sources()"
+        [value]="source()"
+        (valueChange)="source.set($event ?? 'all'); page.set(1)"
+      />
       <div table-content class="hidden overflow-x-auto md:block">
-        <table data-platform-error-table class="linear-table min-w-[960px]">
+        <table data-platform-error-table class="linear-table min-w-[850px]">
           <caption class="sr-only">
-            Protokollierte Fehler und Abbrüche, neueste zuerst
+            Protokollierte Fehler und Abbrüche, nach Zeit oder Meldung
           </caption>
           <thead>
             <tr>
-              <th scope="col" class="w-40">Zeit</th>
+              <th scope="col" class="w-40">
+                <app-table-sort-header
+                  label="Zeit"
+                  sortField="occurredAt"
+                  [currentSort]="sort()"
+                  (sortChanged)="changeSort($event)"
+                />
+              </th>
               <th scope="col" class="w-24">Art</th>
-              <th scope="col" class="min-w-40">Konto</th>
-              <th scope="col" class="min-w-36">Quelle</th>
-              <th scope="col" class="min-w-56">Fehler</th>
-              <th scope="col" class="min-w-64">Details</th>
+              <th scope="col" class="min-w-28">Konto</th>
+              <th scope="col" class="min-w-28">Quelle</th>
+              <th scope="col" class="min-w-56">
+                <app-table-sort-header
+                  label="Meldung"
+                  sortField="diagnosis"
+                  [currentSort]="sort()"
+                  (sortChanged)="changeSort($event)"
+                />
+              </th>
+              <th scope="col" class="min-w-32">Details</th>
             </tr>
           </thead>
           <tbody>
-            @for (event of events(); track event.id) {
+            @for (event of visible(); track event.id) {
               @let state = severity(event);
               <tr>
                 <td class="tabular-nums whitespace-nowrap text-fb-text-secondary">
@@ -46,40 +85,56 @@
                   <span class="block font-medium text-fb-text-primary">{{
                     event.accountLabel ?? event.userEmail ?? '—'
                   }}</span>
-                  @if (event.workspaceName) {
-                    <span class="block text-xs text-fb-text-muted">{{ event.workspaceName }}</span>
+                </td>
+                <td class="text-fb-text-secondary">
+                  {{ sourceLabel(event.source) }}
+                  @if (current.area === 'all') {
+                    <span class="block text-xs">{{ event.areaLabel }}</span>
+                  }
+                  @if (event.referenceId) {
+                    <span class="block max-w-36 break-all text-xs"
+                      >Nr. {{ event.referenceId }}</span
+                    >
                   }
                 </td>
-                <td class="text-fb-text-secondary">{{ sourceLabel(event.source) }}</td>
                 <td>
-                  <span class="block text-fb-text-primary">{{ codeLabel(event.code) }}</span>
-                  @if (codeLabel(event.code) !== event.code) {
-                    <code class="block text-xs text-fb-text-muted">{{ event.code }}</code>
+                  <span class="block max-w-96 text-fb-text-primary whitespace-normal">{{
+                    event.diagnosis
+                  }}</span>
+                  @if (event.resolution) {
+                    <app-badge
+                      [tone]="event.resolution === 'Inzwischen bestätigt' ? 'success' : 'neutral'"
+                      >{{ event.resolution }}</app-badge
+                    >
                   }
                 </td>
                 <td class="text-xs text-fb-text-secondary">
-                  @if (event.message) {
-                    <p class="text-sm text-fb-text-primary break-words">{{ event.message }}</p>
-                  }
-                  @if (event.detail.length > 0) {
-                    <dl class="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
-                      @for (entry of event.detail; track entry.label) {
-                        <div class="flex gap-1">
-                          <dt class="text-fb-text-muted">{{ entry.label }}</dt>
-                          <dd class="break-all">{{ entry.value }}</dd>
-                        </div>
-                      }
-                    </dl>
-                  }
+                  <app-button
+                    size="slim"
+                    variant="ghost"
+                    [ariaExpanded]="expanded() === event.id"
+                    (clicked)="toggle(event.id)"
+                    >Diagnose</app-button
+                  >
                 </td>
               </tr>
+              @if (expanded() === event.id) {
+                <tr>
+                  <td colspan="6" class="bg-fb-subtle">
+                    <ng-container
+                      [ngTemplateOutlet]="details"
+                      [ngTemplateOutletContext]="{ $implicit: event }"
+                    />
+                  </td>
+                </tr>
+              }
             }
           </tbody>
         </table>
       </div>
 
       <ul table-mobile class="divide-y divide-fb-line md:hidden" data-platform-error-list>
-        @for (event of events(); track event.id) {
+        @for (event of visible(); track event.id) {
           @let state = severity(event);
           <li class="space-y-1 px-4 py-3 text-sm">
             <div class="flex items-center justify-between gap-2">
@@ -90,23 +145,76 @@
               >
               <app-badge [tone]="state.tone" size="sm">{{ state.label }}</app-badge>
             </div>
-            <p class="font-medium text-fb-text-primary">{{ codeLabel(event.code) }}</p>
+            <p class="font-medium text-fb-text-primary">{{ event.diagnosis }}</p>
             <p class="text-xs text-fb-text-secondary">
               {{ sourceLabel(event.source) }} · {{ event.accountLabel ?? event.userEmail ?? '—' }}
             </p>
-            @if (event.message) {
-              <p class="break-words text-xs text-fb-text-primary">{{ event.message }}</p>
+            @if (event.resolution) {
+              <p class="text-xs">{{ event.resolution }}</p>
             }
-            @for (entry of event.detail; track entry.label) {
-              <p class="text-xs text-fb-text-muted">{{ entry.label }}: {{ entry.value }}</p>
+            @if (event.referenceId) {
+              <p class="break-all text-xs">Nr. {{ event.referenceId }}</p>
+            }
+            <app-button
+              size="slim"
+              variant="ghost"
+              [ariaExpanded]="expanded() === event.id"
+              (clicked)="toggle(event.id)"
+              >Diagnose</app-button
+            >
+            @if (expanded() === event.id) {
+              <ng-container
+                [ngTemplateOutlet]="details"
+                [ngTemplateOutletContext]="{ $implicit: event }"
+              />
             }
           </li>
         }
       </ul>
     </app-data-table>
 
+    <ng-template #details let-event>
+      <div
+        data-event-diagnosis
+        class="grid gap-5 py-3 text-body whitespace-normal md:grid-cols-[1fr_2fr]"
+      >
+        <div>
+          <p class="mb-2 font-semibold text-fb-text-primary">Protokoll · Nr. {{ event.id }}</p>
+          @if (event.message) {
+            <p class="my-1 break-words">{{ event.message }}</p>
+          }
+          <dl class="space-y-1">
+            @for (entry of event.detail; track entry.label) {
+              <div class="grid grid-cols-[7rem_1fr] gap-2">
+                <dt class="text-fb-text-secondary">{{ entry.label }}</dt>
+                <dd class="break-words font-medium">{{ entry.value }}</dd>
+              </div>
+            }
+          </dl>
+          <code class="mt-2 block break-all text-xs text-fb-text-secondary">{{ event.code }}</code>
+        </div>
+        @if (event.fields.length) {
+          <div>
+            <p class="mb-2 font-semibold text-fb-text-primary">Inserat beim Versuch</p>
+            <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+              @for (entry of event.fields; track entry.label) {
+                <div class="flex justify-between gap-2 border-b border-fb-line py-1">
+                  <dt class="break-words text-fb-text-secondary">{{ entry.label }}</dt>
+                  <dd class="font-medium">{{ entry.value }}</dd>
+                </div>
+              }
+            </dl>
+          </div>
+        }
+      </div>
+    </ng-template>
     @if (events().length > 0 && error(); as message) {
-      <p role="alert" class="text-sm text-fb-critical">{{ message }}</p>
+      <p
+        role="alert"
+        class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
+      >
+        {{ message }}
+      </p>
     }
     @if (hasMore()) {
       <div class="flex justify-center">
@@ -117,6 +225,11 @@
     }
   } @else {
     <app-page-header title="Systemzustand" [icon]="systemIcon" />
-    <p role="alert" class="text-sm text-fb-critical">Diesen Bereich gibt es nicht.</p>
+    <p
+      role="alert"
+      class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
+    >
+      Diesen Bereich gibt es nicht.
+    </p>
   }
 </section>

@@ -102,6 +102,7 @@ describe('Favoritenmeldungen an der Servergrenze', () => {
   });
   it('gibt verständliche Konflikt-, Rechte- und Rolloutfehler ohne Serverdetails zurück', async () => {
     for (const [code, text] of [
+      ['57014', 'zu lange'],
       ['40001', 'geändert'],
       ['42501', 'keinen Zugriff'],
       ['PGRST202', 'noch nicht verfügbar'],

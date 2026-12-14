@@ -1,37 +1,16 @@
-<div class="space-y-4">
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="min-w-0">
-      <h2 class="text-base font-semibold text-fb-text">Favoritennachrichten</h2>
-      <p class="mt-1 text-body text-fb-text-secondary">
-        Antworte neuen Interessenten automatisch mit Deinen Vorlagen.
-      </p>
-    </div>
-    <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <div class="w-28 shrink-0 text-right">
-        <app-badge
-          [tone]="settings()?.active ? 'success' : settings()?.enabled ? 'caution' : 'neutral'"
-          >{{
-            settings()?.active ? 'Aktiv' : settings()?.enabled ? 'Freigabe prüfen' : 'Ausgeschaltet'
-          }}</app-badge
-        >
-      </div>
-      <app-button [disabled]="busy() || loading()" (clicked)="reload()"
-        >Verlauf aktualisieren</app-button
-      >
-      <div class="grid">
-        <app-button
-          type="submit"
-          variant="primary"
-          [formId]="formId"
-          [class.invisible]="!canSave() && !busy()"
-          [loading]="busy()"
-          [disabled]="!canSave() || loading() || busy()"
-          >Für alle Konten speichern</app-button
-        >
-      </div>
-      <p class="min-h-5 w-full text-right text-xs text-fb-text-secondary" role="status">
+<div class="min-w-0 space-y-4" data-favorite-messages>
+  <div class="flex flex-wrap items-center gap-3">
+    <h2 class="text-xl font-semibold text-fb-text-primary">Favoritennachrichten</h2>
+    <app-badge
+      [tone]="settings()?.active ? 'success' : settings()?.enabled ? 'caution' : 'neutral'"
+      >{{
+        settings()?.active ? 'Aktiv' : settings()?.enabled ? 'Freigabe prüfen' : 'Ausgeschaltet'
+      }}</app-badge
+    >
+    <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+      <span class="text-xs text-fb-text-secondary" role="status">
         @if (loading()) {
-          Einstellungen werden geladen …
+          Wird geladen …
         } @else if (busy()) {
           Speichert …
         } @else if (hasChanges()) {
@@ -41,326 +20,472 @@
         } @else if (saved()) {
           Einstellungen gespeichert
         }
-      </p>
+      </span>
+      @if (hasChanges() && !busy()) {
+        <app-button variant="ghost" [disabled]="loading()" (clicked)="discard()"
+          >Verwerfen</app-button
+        >
+      }
+      <app-button
+        type="submit"
+        variant="primary"
+        [formId]="formId"
+        [loading]="busy()"
+        [disabled]="!canSave() || loading() || busy()"
+        >Speichern</app-button
+      >
     </div>
   </div>
-  <form class="min-w-0" [id]="formId" [formGroup]="form" (ngSubmit)="save()">
-    <fieldset class="min-w-0 space-y-4" [disabled]="busy() || loading() || !settings()">
-      <app-card title="Automatische Nachrichten">
-        <app-custom-checkbox
-          formControlName="enabled"
-          label="Favoritennachrichten für alle Konten aktivieren"
-        />
-        <p class="mt-3 text-body text-fb-text-secondary">
-          Frühere Favorisierungen und bestehende Gespräche werden ausgelassen.
-        </p>
-      </app-card>
-      <app-card title="Optionales Angebot">
-        <app-custom-checkbox formControlName="offerEnabled" label="Angebot mitschicken" />
-        <p class="mt-2 text-body text-fb-text-secondary">
-          Nach der bestätigten Nachricht wird ein echtes Vinted-Angebot gesendet. Diese Vorgabe gilt
-          für alle Text- und Zeitregeln.
-        </p>
-        @if (form.controls.offerEnabled.value) {
-          <div class="mt-3 grid gap-3 sm:grid-cols-2">
-            <div>
-              <label class="mb-1 block text-body" for="favorite-offer-type"
-                >Art des Nachlasses</label
-              >
-              <app-custom-select
-                triggerId="favorite-offer-type"
-                ariaLabel="Art des Nachlasses"
-                [options]="offerTypeOptions"
-                formControlName="offerType"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-body" for="favorite-offer-value">Nachlass</label>
-              <app-number-input
-                id="favorite-offer-value"
-                formControlName="offerValue"
-                [min]="form.controls.offerType.value === 'percentage' ? 1 : 0.01"
-                [max]="form.controls.offerType.value === 'percentage' ? 50 : 1000000"
-                [step]="0.01"
-                [unit]="form.controls.offerType.value === 'percentage' ? '%' : '€'"
-                ariaDescribedby="favorite-offer-preview"
-                [ariaInvalid]="offerInvalid()"
-              />
-            </div>
-          </div>
-          <div
-            id="favorite-offer-preview"
-            aria-live="polite"
-            class="mt-3 text-body text-fb-text-secondary"
-          >
-            @if (offerPreviewPriceCents(); as previewPriceCents) {
-              <p>
-                Beispiel: Artikelpreis 40,00 € → Angebot {{ formatOfferPrice(previewPriceCents) }}.
-              </p>
-            }
-            @if (offerValidationMessage(); as validationMessage) {
-              <p>{{ validationMessage }}</p>
-            }
-            <p class="mt-1">
-              Beim Versand werden der aktuelle Artikelpreis und unsere Preisgrenzen erneut geprüft.
-              Ungültige Angebote werden ausgelassen; der Nachlass wird nicht automatisch angepasst.
-            </p>
-          </div>
-        }
-      </app-card>
-      <app-card
-        title="Standardnachricht"
-        subtitle="Ohne passende Regel wird eine Deiner Textvarianten ausgewählt."
+
+  <app-segmented-tabs
+    class="w-fit"
+    label="Bereich"
+    idPrefix="favorite-messages"
+    [tabs]="tabs()"
+    [value]="activeTab()"
+    (valueChange)="selectTab($event)"
+  />
+
+  <div
+    role="tabpanel"
+    id="favorite-messages-panel-settings"
+    aria-labelledby="favorite-messages-tab-settings"
+    [hidden]="activeTab() !== 'settings'"
+  >
+    <form class="min-w-0" [id]="formId" [formGroup]="form" (ngSubmit)="save()">
+      <fieldset
+        class="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]"
+        [disabled]="busy() || loading() || !settings()"
       >
-        <div class="space-y-3">
-          @for (template of form.controls.templates.controls; track template; let index = $index) {
-            <div class="flex items-start gap-2">
-              <app-text-field
-                class="min-w-0 flex-1"
-                [label]="'Textvariante ' + (index + 1)"
-                [multiline]="3"
-                [maxLength]="2000"
-                [formControl]="template"
-              />
-              <app-button
-                class="mt-6"
-                variant="plain"
-                [icon]="deleteIcon"
-                [iconOnly]="true"
-                [ariaLabel]="'Textvariante ' + (index + 1) + ' entfernen'"
-                [disabled]="form.controls.templates.length === 1"
-                (clicked)="removeTemplate(form.controls.templates, index)"
-              />
-            </div>
-          }
-          <app-button
-            [disabled]="form.controls.templates.length >= 10"
-            (clicked)="addTemplate(form.controls.templates)"
-            >Textvariante hinzufügen</app-button
-          >
-          <p class="text-body text-fb-text-secondary">
-            In Standard- und Regeltexten setzt <code>&#123;article&#125;</code> den Artikeltitel und
-            <code>&#123;discountPercent&#125;</code> den Rabatt als Prozentzahl ein, etwa 15 %.
-          </p>
-        </div>
-      </app-card>
-      <app-card
-        title="Bedingte Nachrichten"
-        subtitle="Die erste passende Regel gilt. Die Reihenfolge kannst Du ändern."
-      >
-        <div class="space-y-4">
-          @for (rule of form.controls.rules.controls; track rule; let index = $index) {
-            <section
-              class="space-y-3 rounded-lg border border-fb-border-subtle p-3"
-              [formGroup]="rule"
-              [attr.aria-label]="'Regel ' + (index + 1)"
-            >
-              <div class="flex items-end gap-2">
-                <app-text-field
-                  class="min-w-0 flex-1"
-                  label="Regelname"
-                  formControlName="name"
-                  [maxLength]="80"
-                />
-                <app-button
-                  variant="plain"
-                  [icon]="upIcon"
-                  [iconOnly]="true"
-                  ariaLabel="Regel nach oben"
-                  [disabled]="index === 0"
-                  (clicked)="moveRule(index, -1)"
-                />
-                <app-button
-                  variant="plain"
-                  [icon]="downIcon"
-                  [iconOnly]="true"
-                  ariaLabel="Regel nach unten"
-                  [disabled]="index === form.controls.rules.length - 1"
-                  (clicked)="moveRule(index, 1)"
-                />
-                <app-button
-                  variant="plain"
-                  [icon]="deleteIcon"
-                  [iconOnly]="true"
-                  ariaLabel="Regel entfernen"
-                  (clicked)="removeRule(index)"
-                />
-              </div>
-              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <label class="mb-1 block text-body" [for]="'favorite-start-' + index"
-                    >Ab Stunde</label
-                  ><app-number-input
-                    [id]="'favorite-start-' + index"
-                    formControlName="startHour"
-                    [min]="0"
-                    [max]="23"
-                    placeholder="Jederzeit"
-                  />
-                </div>
-                <div>
-                  <label class="mb-1 block text-body" [for]="'favorite-end-' + index"
-                    >Bis Stunde (ausschließlich)</label
-                  ><app-number-input
-                    [id]="'favorite-end-' + index"
-                    formControlName="endHour"
-                    [min]="0"
-                    [max]="23"
-                    placeholder="Jederzeit"
-                  />
-                </div>
-                <div>
-                  <label class="mb-1 block text-body" [for]="'favorite-min-' + index"
-                    >Preis ab</label
-                  ><app-number-input
-                    [id]="'favorite-min-' + index"
-                    formControlName="minPrice"
-                    [min]="0"
-                    [max]="1000000"
-                    [step]="0.01"
-                    unit="€"
-                    placeholder="Ohne Grenze"
-                  />
-                </div>
-                <div>
-                  <label class="mb-1 block text-body" [for]="'favorite-max-' + index"
-                    >Preis bis</label
-                  ><app-number-input
-                    [id]="'favorite-max-' + index"
-                    formControlName="maxPrice"
-                    [min]="0"
-                    [max]="1000000"
-                    [step]="0.01"
-                    unit="€"
-                    placeholder="Ohne Grenze"
-                  />
-                </div>
-              </div>
-              <fieldset>
-                <legend class="mb-2 text-body">
-                  Wochentage · keine Auswahl bedeutet jeden Tag
-                </legend>
-                <div class="flex flex-wrap gap-4">
-                  @for (day of rule.controls.days.controls; track day; let dayIndex = $index) {
-                    <app-custom-checkbox [formControl]="day" [label]="days[dayIndex]" />
-                  }
-                </div>
-              </fieldset>
+        <div class="min-w-0 space-y-5">
+          <app-card title="Standardnachricht">
+            <div class="space-y-2">
               @for (
-                template of rule.controls.templates.controls;
+                template of form.controls.templates.controls;
                 track template;
-                let textIndex = $index
+                let index = $index
               ) {
-                <div class="flex items-start gap-2">
+                <div
+                  class="grid grid-cols-[1.375rem_minmax(0,1fr)_auto] items-start gap-2"
+                  (focusout)="rememberCaret(template, $event)"
+                >
+                  <span
+                    class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
+                    aria-hidden="true"
+                    >{{ index + 1 }}</span
+                  >
                   <app-text-field
-                    class="min-w-0 flex-1"
-                    [label]="'Regeltext ' + (textIndex + 1)"
+                    [label]="'Text ' + (index + 1)"
+                    [labelHidden]="true"
                     [multiline]="3"
+                    [autoGrow]="true"
                     [maxLength]="2000"
                     [formControl]="template"
-                  /><app-button
-                    class="mt-6"
-                    variant="plain"
-                    [icon]="deleteIcon"
+                  />
+                  <app-button
+                    variant="table-action"
+                    [icon]="removeIcon"
                     [iconOnly]="true"
-                    ariaLabel="Regeltext entfernen"
-                    [disabled]="rule.controls.templates.length === 1"
-                    (clicked)="removeTemplate(rule.controls.templates, textIndex)"
+                    [ariaLabel]="'Text ' + (index + 1) + ' entfernen'"
+                    [disabled]="form.controls.templates.length === 1"
+                    (clicked)="removeTemplate(form.controls.templates, index)"
                   />
                 </div>
               }
+            </div>
+            <div class="mt-3 flex flex-wrap items-center gap-1.5">
               <app-button
-                [disabled]="rule.controls.templates.length >= 10"
-                (clicked)="addTemplate(rule.controls.templates)"
-                >Regeltext hinzufügen</app-button
+                size="slim"
+                [disabled]="form.controls.templates.length >= 10"
+                (clicked)="addTemplate(form.controls.templates)"
+                >Weiterer Text</app-button
               >
-            </section>
-          }
-          <app-button [disabled]="form.controls.rules.length >= 20" (clicked)="addRule()"
-            >Regel hinzufügen</app-button
-          >
-          <p class="text-body text-fb-text-secondary">
-            Uhrzeit und Wochentag gelten beim Versand in Europe/Berlin. Ein Fenster von 22 bis 8 Uhr
-            gilt über Nacht. Preisregeln verwenden den zuletzt übernommenen Artikelpreis.
-          </p>
+              <span class="ml-auto text-xs text-fb-text-secondary">Einfügen:</span>
+              @for (placeholder of placeholders; track placeholder.token) {
+                <app-button
+                  size="slim"
+                  variant="ghost"
+                  [ariaLabel]="'Platzhalter ' + placeholder.label + ' einfügen'"
+                  (clicked)="insertPlaceholder(placeholder, form.controls.templates.at(0))"
+                  >{{ placeholderLabel(placeholder) }}</app-button
+                >
+              }
+            </div>
+          </app-card>
+
+          <app-card title="Regeln" subtitle="Andere Nachricht zu bestimmten Zeiten oder Preisen">
+            <div class="space-y-2">
+              @for (rule of form.controls.rules.controls; track rule; let index = $index) {
+                <section
+                  class="rounded-lg border border-fb-line"
+                  [formGroup]="rule"
+                  [attr.aria-label]="'Regel ' + rule.controls.name.value"
+                >
+                  <div class="flex flex-wrap items-center gap-2 px-2 py-1.5">
+                    <app-button
+                      variant="table-action"
+                      [icon]="isRuleOpen(rule) ? openIcon : closedIcon"
+                      [iconOnly]="true"
+                      [ariaExpanded]="isRuleOpen(rule)"
+                      [ariaControls]="'favorite-rule-' + index"
+                      [ariaLabel]="'Regel ' + rule.controls.name.value + ' bearbeiten'"
+                      (clicked)="toggleRule(rule)"
+                    />
+                    <strong
+                      class="min-w-0 flex-1 truncate text-body font-semibold text-fb-text-primary sm:min-w-24 sm:flex-none"
+                      >{{ rule.controls.name.value }}</strong
+                    >
+                    <span
+                      class="order-last flex w-full flex-wrap gap-1.5 pb-1 pl-9 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:pb-0 sm:pl-0"
+                    >
+                      @for (part of ruleSummary(rule); track $index) {
+                        <span
+                          class="rounded-md bg-fb-subtle px-1.5 text-xs leading-5 whitespace-nowrap text-fb-text-secondary"
+                          >{{ part }}</span
+                        >
+                      }
+                    </span>
+                    <app-button
+                      variant="table-action"
+                      [icon]="upIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Regel nach oben"
+                      [disabled]="index === 0"
+                      (clicked)="moveRule(index, -1)"
+                    />
+                    <app-button
+                      variant="table-action"
+                      [icon]="downIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Regel nach unten"
+                      [disabled]="index === form.controls.rules.length - 1"
+                      (clicked)="moveRule(index, 1)"
+                    />
+                    <app-button
+                      variant="table-action"
+                      tone="critical"
+                      [icon]="removeIcon"
+                      [iconOnly]="true"
+                      ariaLabel="Regel entfernen"
+                      (clicked)="removeRule(index)"
+                    />
+                  </div>
+                  @if (isRuleOpen(rule)) {
+                    <div
+                      class="space-y-3 border-t border-fb-line px-3 py-3"
+                      [id]="'favorite-rule-' + index"
+                    >
+                      <div class="flex flex-wrap items-center gap-3">
+                        <div class="w-40">
+                          <app-text-field
+                            label="Name der Regel"
+                            [labelHidden]="true"
+                            formControlName="name"
+                            [maxLength]="80"
+                          />
+                        </div>
+                        <div class="flex gap-1" role="group" aria-label="Wochentage">
+                          @for (
+                            day of rule.controls.days.controls;
+                            track day;
+                            let dayIndex = $index
+                          ) {
+                            <app-button
+                              size="slim"
+                              variant="toggle"
+                              [ariaPressed]="day.value"
+                              (clicked)="toggleDay(rule, dayIndex)"
+                              >{{ days[dayIndex] }}</app-button
+                            >
+                          }
+                        </div>
+                      </div>
+                      <div
+                        class="flex flex-wrap items-center gap-2 text-body text-fb-text-secondary"
+                      >
+                        <span>von</span>
+                        <app-number-input
+                          class="w-16"
+                          ariaLabel="Ab Stunde"
+                          formControlName="startHour"
+                          [min]="0"
+                          [max]="23"
+                        />
+                        <span>bis</span>
+                        <app-number-input
+                          class="w-16"
+                          ariaLabel="Bis Stunde"
+                          formControlName="endHour"
+                          [min]="0"
+                          [max]="23"
+                        />
+                        <span>Uhr</span>
+                        <span class="ml-2">Preis</span>
+                        <app-number-input
+                          class="w-24"
+                          ariaLabel="Preis ab"
+                          formControlName="minPrice"
+                          [min]="0"
+                          [max]="1000000"
+                          [step]="0.01"
+                          unit="€"
+                          placeholder="ab"
+                        />
+                        <span>–</span>
+                        <app-number-input
+                          class="w-24"
+                          ariaLabel="Preis bis"
+                          formControlName="maxPrice"
+                          [min]="0"
+                          [max]="1000000"
+                          [step]="0.01"
+                          unit="€"
+                          placeholder="bis"
+                        />
+                      </div>
+                      <div class="space-y-2">
+                        @for (
+                          template of rule.controls.templates.controls;
+                          track template;
+                          let textIndex = $index
+                        ) {
+                          <div
+                            class="grid grid-cols-[1.375rem_minmax(0,1fr)_auto] items-start gap-2"
+                            (focusout)="rememberCaret(template, $event)"
+                          >
+                            <span
+                              class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
+                              aria-hidden="true"
+                              >{{ textIndex + 1 }}</span
+                            >
+                            <app-text-field
+                              [label]="'Regeltext ' + (textIndex + 1)"
+                              [labelHidden]="true"
+                              [multiline]="3"
+                              [autoGrow]="true"
+                              [maxLength]="2000"
+                              [formControl]="template"
+                            />
+                            <app-button
+                              variant="table-action"
+                              [icon]="removeIcon"
+                              [iconOnly]="true"
+                              [ariaLabel]="'Regeltext ' + (textIndex + 1) + ' entfernen'"
+                              [disabled]="rule.controls.templates.length === 1"
+                              (clicked)="removeTemplate(rule.controls.templates, textIndex)"
+                            />
+                          </div>
+                        }
+                      </div>
+                      <app-button
+                        size="slim"
+                        [disabled]="rule.controls.templates.length >= 10"
+                        (clicked)="addTemplate(rule.controls.templates)"
+                        >Weiterer Text</app-button
+                      >
+                    </div>
+                  }
+                </section>
+              }
+            </div>
+            <div class="mt-3">
+              <app-button [disabled]="form.controls.rules.length >= 20" (clicked)="addRule()"
+                >Regel hinzufügen</app-button
+              >
+            </div>
+          </app-card>
         </div>
-      </app-card>
-      <app-card title="Verzögerung vor dem Senden">
-        <label for="favorite-delay" class="mb-1 block text-body"
-          >Wartezeit nach der Favorisierung</label
-        >
-        <app-number-input
-          class="max-w-xs"
-          id="favorite-delay"
-          formControlName="delayMinutes"
-          [min]="0"
-          [max]="10080"
-          unit="Minuten"
+
+        <app-card class="lg:sticky lg:top-4" title="Einstellungen">
+          <div class="divide-y divide-fb-line">
+            <div class="pb-1">
+              <app-custom-checkbox
+                presentation="switch"
+                formControlName="enabled"
+                label="Automatisch antworten"
+              />
+            </div>
+            <div class="flex items-center gap-3 py-2">
+              <label class="flex-1 text-body font-medium" for="favorite-delay">Wartezeit</label>
+              <app-number-input
+                class="w-32"
+                id="favorite-delay"
+                formControlName="delayMinutes"
+                [min]="0"
+                [max]="10080"
+                unit="Minuten"
+              />
+            </div>
+            <div class="pt-1">
+              <app-custom-checkbox
+                presentation="switch"
+                formControlName="offerEnabled"
+                label="Angebot mitschicken"
+              />
+              @if (form.controls.offerEnabled.value) {
+                <div class="flex items-center gap-2 pb-2">
+                  <label class="flex-1 text-body text-fb-text-secondary" for="favorite-offer-value"
+                    >Nachlass</label
+                  >
+                  <app-number-input
+                    class="w-20"
+                    id="favorite-offer-value"
+                    formControlName="offerValue"
+                    [min]="form.controls.offerType.value === 'percentage' ? 1 : 0.01"
+                    [max]="form.controls.offerType.value === 'percentage' ? 50 : 1000000"
+                    [step]="0.01"
+                    ariaDescribedby="favorite-offer-preview"
+                    [ariaInvalid]="offerInvalid()"
+                  />
+                  <app-custom-select
+                    class="w-20"
+                    triggerId="favorite-offer-type"
+                    ariaLabel="Art des Nachlasses"
+                    [options]="offerTypeOptions"
+                    formControlName="offerType"
+                  />
+                </div>
+                <div id="favorite-offer-preview" aria-live="polite" class="text-xs">
+                  @if (offerValidationMessage(); as validationMessage) {
+                    <p class="text-fb-critical">{{ validationMessage }}</p>
+                  } @else if (offerPreviewPriceCents(); as previewPriceCents) {
+                    <p class="flex justify-between rounded-md bg-fb-subtle px-2.5 py-2">
+                      <span class="text-fb-text-secondary">Bei 40,00 €</span>
+                      <strong class="font-semibold text-fb-text-primary"
+                        >Angebot {{ formatOfferPrice(previewPriceCents) }}</strong
+                      >
+                    </p>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        </app-card>
+      </fieldset>
+    </form>
+  </div>
+
+  @if (activeTab() === 'history') {
+    <div
+      role="tabpanel"
+      id="favorite-messages-panel-history"
+      aria-labelledby="favorite-messages-tab-history"
+    >
+      <app-data-table
+        ariaLabel="Verlauf der Favoritennachrichten"
+        [searchEnabled]="false"
+        [loading]="loading() && !settings()"
+        [hasRows]="filteredEvents().length > 0"
+        emptyTitle="Keine Favoritennachrichten"
+        [totalItems]="filteredEvents().length"
+        [pageSize]="historyPageSize"
+        [(page)]="historyPage"
+      >
+        <app-custom-select
+          table-view
+          variant="toolbar"
+          widthClass="w-auto"
+          ariaLabel="Verlauf filtern"
+          [options]="historyOptions"
+          [value]="historyFilter()"
+          (valueChange)="setHistoryFilter($event ?? 'all')"
         />
-        <p class="mt-2 text-body text-fb-text-secondary">
-          0 Minuten bedeutet: beim nächsten Durchlauf. Maximal sieben Tage. Änderungen an Regeln
-          oder das Ausschalten verwerfen noch wartende Nachrichten.
-        </p>
-      </app-card>
-    </fieldset>
-  </form>
-  <app-card title="Letzte Favoritennachrichten">
-    <p class="mb-3 text-body text-fb-text-secondary">
-      Letzte Prüfung:
-      {{
-        settings()?.lastCheckedAt
-          ? (settings()?.lastCheckedAt | date: 'dd.MM.yyyy, HH:mm')
-          : 'Noch nicht geprüft'
-      }}
-    </p>
-    @for (event of settings()?.events ?? []; track event.id) {
-      <div class="border-t border-fb-border-subtle py-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <strong class="text-body">{{ event.title }}</strong><app-badge
-            [tone]="
-              event.state === 'sent'
-                ? 'success'
-                : event.state === 'failed' || event.state === 'outcome_unknown'
-                  ? 'caution'
-                  : 'neutral'
-            "
-            >Nachricht: {{ stateLabels[event.state] }}</app-badge
-          >
-          @if (event.offerState && event.offerState !== 'not_requested') {
-            <app-badge
-              [tone]="
-                event.offerState === 'sent'
-                  ? 'success'
-                  : event.offerState === 'failed' || event.offerState === 'outcome_unknown'
-                    ? 'caution'
-                    : 'neutral'
-              "
-              >{{ offerStateLabels[event.offerState] }}</app-badge
+        <div table-actions class="ml-auto flex items-center gap-2">
+          @if (settings()?.lastCheckedAt; as lastCheckedAt) {
+            <span class="hidden text-xs text-fb-text-secondary sm:inline"
+              >Zuletzt geprüft {{ lastCheckedAt | date: 'dd.MM.yyyy, HH:mm' }}</span
             >
           }
+          <app-button size="slim" [disabled]="busy() || loading()" (clicked)="reload()"
+            >Aktualisieren</app-button
+          >
         </div>
-        <p class="mt-1 text-xs text-fb-text-secondary">
-          {{ event.accountName }} · {{ event.eventAt | date: 'dd.MM.yyyy, HH:mm' }}
-        </p>
-        @if (event.errorCode === 'discount_unavailable') {
-          <p class="mt-2 text-body text-fb-text-secondary">
-            Für den Artikel konnte kein gültiger Rabatt eingesetzt werden.
-          </p>
-        }
-        @if (event.text) {
-          <p class="mt-2 whitespace-pre-wrap text-body">{{ event.text }}</p>
-        }
-        @if (event.offerPriceCents; as priceCents) {
-          <p class="mt-2 text-body text-fb-text-secondary">
-            Angebotspreis: {{ formatOfferPrice(priceCents) }}
-          </p>
-        }
-        @if (offerFailureReason(event.offerErrorCode); as reason) {
-          <p class="mt-2 text-body text-fb-text-secondary">{{ reason }}</p>
-        }
-      </div>
-    } @empty {
-      <p class="text-body text-fb-text-secondary">Noch keine neuen Favoritennachrichten.</p>
-    }
-  </app-card>
+        <div table-content class="overflow-x-auto">
+          <table class="w-full table-fixed text-left text-body">
+            <thead class="border-b border-fb-line bg-fb-well text-fb-text-muted">
+              <tr>
+                <th scope="col" class="w-[38%] px-4 py-2.5 font-medium">Artikel</th>
+                <th scope="col" class="hidden px-4 py-2.5 font-medium sm:table-cell">Nachricht</th>
+                <th scope="col" class="hidden w-36 px-4 py-2.5 font-medium sm:table-cell">
+                  Zeitpunkt
+                </th>
+                <th scope="col" class="w-28 px-4 py-2.5 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-fb-line">
+              @for (event of visibleEvents(); track event.id) {
+                <tr
+                  class="cursor-pointer hover:bg-fb-surface-hover"
+                  (click)="toggleEvent(event.id)"
+                >
+                  <td class="px-4 py-2">
+                    <app-button
+                      variant="plain"
+                      contentAlign="start"
+                      [fullWidth]="true"
+                      [ariaExpanded]="expandedEventId() === event.id"
+                      [ariaControls]="'favorite-event-' + event.id"
+                      ><span class="block min-w-0 text-left">
+                        <span class="block truncate font-medium text-fb-text-primary">{{
+                          event.title
+                        }}</span>
+                        <span class="block truncate text-xs text-fb-text-secondary">{{
+                          event.accountName
+                        }}</span>
+                      </span></app-button
+                    >
+                  </td>
+                  <td class="hidden px-4 py-2 sm:table-cell">
+                    <span class="block truncate text-fb-text-secondary">{{
+                      messageFailureReason(event) ?? event.text ?? '–'
+                    }}</span>
+                  </td>
+                  <td
+                    class="hidden px-4 py-2 whitespace-nowrap text-fb-text-secondary sm:table-cell"
+                  >
+                    {{ event.eventAt | date: 'dd.MM.yyyy, HH:mm' }}
+                  </td>
+                  <td class="px-4 py-2">
+                    <app-badge [tone]="historyState(event).tone">{{
+                      historyState(event).label
+                    }}</app-badge>
+                  </td>
+                </tr>
+                @if (expandedEventId() === event.id) {
+                  <tr [id]="'favorite-event-' + event.id" class="bg-fb-well">
+                    <td colspan="4" class="space-y-1.5 px-4 py-3">
+                      <p class="text-xs text-fb-text-secondary sm:hidden">
+                        {{ event.eventAt | date: 'dd.MM.yyyy, HH:mm' }}
+                      </p>
+                      @if (messageFailureReason(event); as reason) {
+                        <p class="text-fb-text-primary">{{ reason }}</p>
+                      }
+                      @if (event.text) {
+                        <p
+                          class="rounded-lg border border-fb-line bg-fb-surface px-3 py-2 whitespace-pre-wrap"
+                        >
+                          {{ event.text }}
+                        </p>
+                      }
+                      @if (event.offerState && event.offerState !== 'not_requested') {
+                        <p class="text-xs text-fb-text-secondary">
+                          {{ offerStateLabels[event.offerState] }}
+                          @if (event.offerPriceCents; as priceCents) {
+                            · Angebotspreis {{ formatOfferPrice(priceCents) }}
+                          }
+                        </p>
+                      }
+                      @if (offerFailureReason(event.offerErrorCode); as reason) {
+                        <p class="text-xs text-fb-text-secondary">{{ reason }}</p>
+                      }
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </app-data-table>
+    </div>
+  }
 </div>

@@ -1,38 +1,17 @@
 <div class="min-w-0 space-y-4" data-negotiation-settings>
-  <div class="flex flex-wrap items-start justify-between gap-3">
-    <div>
-      <h1 class="text-lg font-semibold">Verhandlung</h1>
-      <p class="mt-1 text-body text-fb-text-secondary">
-        Lege Preise und Nachrichten für alle Vinted-Konten fest.
-      </p>
-    </div>
-    <div class="flex flex-wrap items-center justify-end gap-2">
-      <div class="w-28 shrink-0 text-right">
-        <app-badge [tone]="settings()?.active ? 'success' : 'neutral'">{{
-          settings()?.active
-            ? 'Aktiv'
-            : settings()?.enabled || settings()?.config?.purchaseEnabled
-              ? 'Freigabe prüfen'
-              : 'Ausgeschaltet'
-        }}</app-badge>
-      </div>
-      <app-button [disabled]="busy() || loading()" (clicked)="reload()"
-        >Verlauf aktualisieren</app-button
-      >
-      <div class="grid">
-        <app-button
-          type="submit"
-          variant="primary"
-          formId="negotiation-settings"
-          [class.invisible]="!canSave() && !busy()"
-          [loading]="busy()"
-          [disabled]="!canSave() || loading() || busy()"
-          >Für alle Konten speichern</app-button
-        >
-      </div>
-      <p class="min-h-5 w-full text-right text-xs text-fb-text-secondary" role="status">
+  <div class="flex flex-wrap items-center gap-3">
+    <h1 class="text-xl font-semibold text-fb-text-primary">Verhandlung</h1>
+    <app-badge [tone]="settings()?.active ? 'success' : 'neutral'">{{
+      settings()?.active
+        ? 'Aktiv'
+        : settings()?.enabled || settings()?.config?.purchaseEnabled
+          ? 'Freigabe prüfen'
+          : 'Ausgeschaltet'
+    }}</app-badge>
+    <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+      <span class="text-xs text-fb-text-secondary" role="status">
         @if (loading()) {
-          Einstellungen werden geladen …
+          Wird geladen …
         } @else if (busy()) {
           Speichert …
         } @else if (hasChanges()) {
@@ -42,381 +21,524 @@
         } @else if (saved()) {
           Einstellungen gespeichert
         }
-      </p>
+      </span>
+      @if (hasChanges() && !busy()) {
+        <app-button variant="ghost" [disabled]="loading()" (clicked)="discard()"
+          >Verwerfen</app-button
+        >
+      }
+      <app-button
+        type="submit"
+        variant="primary"
+        formId="negotiation-settings"
+        [loading]="busy()"
+        [disabled]="!canSave() || loading() || busy()"
+        >Speichern</app-button
+      >
     </div>
   </div>
-  <form id="negotiation-settings" [formGroup]="form" (ngSubmit)="save()">
-    <fieldset class="min-w-0 space-y-4" [disabled]="busy() || loading() || !settings()">
-      <app-card title="Automatik">
-        <div class="space-y-3">
-          <div class="flex flex-wrap gap-x-6 gap-y-3">
-            <app-custom-checkbox
-              formControlName="enabled"
-              label="Verhandlung für alle Konten aktivieren"
-            /><app-custom-checkbox
-              formControlName="purchaseEnabled"
-              label="Kaufnachrichten unabhängig aktivieren"
-            />
-          </div>
-          <p class="text-body text-fb-text-secondary">
-            Beide Schalter sind anfangs aus. Speichern schaltet die andere Automatik nicht ein.
-            Änderungen verwerfen wartende automatische Aktionen. Frühere Angebote werden nicht
-            automatisch verarbeitet.
-          </p>
-        </div>
-      </app-card>
-      <app-card title="Erlaubter Nachlass">
-        <div class="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label class="mb-1 block text-body" for="negotiation-discount-type"
-              >Art des Nachlasses</label
-            ><app-custom-select
-              triggerId="negotiation-discount-type"
-              ariaLabel="Art des Nachlasses"
-              [options]="discountOptions"
-              formControlName="discountType"
-            />
-          </div>
-          <div>
-            <label class="mb-1 block text-body" for="negotiation-discount">Maximaler Nachlass</label
-            ><app-number-input
-              id="negotiation-discount"
-              formControlName="discountValue"
-              [min]="0.01"
-              [step]="0.01"
-              [unit]="form.controls.discountType.value === 'amount' ? '€' : '%'"
-            />
-          </div>
-        </div>
-        <p class="mt-3 text-body text-fb-text-secondary">
-          Angebote ab Deinem Mindestpreis werden angenommen. Darunter gelten Deine Stufen. Der
-          Mindestpreis muss mindestens die Hälfte des Artikelpreises betragen.
-        </p>
-      </app-card>
-      <app-card
-        title="Preisbereiche"
-        subtitle="Die erste passende Obergrenze gilt. Ohne passenden Bereich gilt der allgemeine Nachlass."
+
+  <app-segmented-tabs
+    class="w-fit"
+    label="Bereich"
+    idPrefix="negotiation"
+    [tabs]="tabs()"
+    [value]="activeTab()"
+    (valueChange)="selectTab($event)"
+  />
+
+  <form id="negotiation-settings" class="min-w-0" [formGroup]="form" (ngSubmit)="save()">
+    <fieldset class="min-w-0" [disabled]="busy() || loading() || !settings()">
+      <div
+        role="tabpanel"
+        id="negotiation-panel-prices"
+        aria-labelledby="negotiation-tab-prices"
+        class="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]"
+        [hidden]="activeTab() !== 'prices'"
       >
-        <div class="space-y-3">
-          @for (band of form.controls.priceBands.controls; track band; let index = $index) {
-            <div class="grid items-end gap-3 sm:grid-cols-4" [formGroup]="band">
-              <div>
-                <label class="mb-1 block text-body" [for]="'negotiation-band-' + index"
-                  >Artikelpreis bis {{ index + 1 }}</label
-                ><app-number-input
-                  [id]="'negotiation-band-' + index"
-                  formControlName="upTo"
-                  [min]="0.01"
-                  [step]="0.01"
-                  unit="€"
-                  placeholder="Ohne Obergrenze"
-                />
-              </div>
-              <div>
-                <label class="mb-1 block text-body" [for]="'negotiation-band-type-' + index"
-                  >Nachlassart {{ index + 1 }}</label
-                ><app-custom-select
-                  [triggerId]="'negotiation-band-type-' + index"
-                  [ariaLabel]="'Nachlassart ' + (index + 1)"
-                  [options]="discountOptions"
-                  formControlName="discountType"
-                />
-              </div>
-              <div>
-                <label class="mb-1 block text-body" [for]="'negotiation-band-discount-' + index"
-                  >Nachlass {{ index + 1 }}</label
-                ><app-number-input
-                  [id]="'negotiation-band-discount-' + index"
-                  formControlName="discountValue"
-                  [min]="0.01"
-                  [step]="0.01"
-                />
-              </div>
-              <app-button
-                variant="destructive"
-                [icon]="deleteIcon"
-                [iconOnly]="true"
-                [ariaLabel]="'Preisbereich ' + (index + 1) + ' entfernen'"
-                (clicked)="removeBand(index)"
-              />
-            </div>
-          }
-          <app-button [disabled]="form.controls.priceBands.length >= 20" (clicked)="addBand()"
-            >Preisbereich hinzufügen</app-button
-          >
-          <p class="text-body text-fb-text-secondary">
-            Obergrenzen müssen aufsteigend sein. Nur der letzte Bereich darf ohne Obergrenze
-            bleiben.
-          </p>
-        </div>
-      </app-card>
-      <app-card
-        title="Verhandlungsstufen"
-        subtitle="Jede Stufe ist ein Anteil am erlaubten Nachlass, nicht am Artikelpreis. Die letzte Stufe muss 100 sein."
-      >
-        <div class="space-y-3">
-          @for (stage of form.controls.stages.controls; track stage; let index = $index) {
-            <div class="flex items-end gap-2">
-              <div class="min-w-0 flex-1">
-                <label class="mb-1 block text-body" [for]="'negotiation-stage-' + index"
-                  >Stufe {{ index + 1 }}</label
-                ><app-number-input
-                  [id]="'negotiation-stage-' + index"
-                  [formControl]="stage"
-                  [min]="1"
-                  [max]="100"
-                  unit="%"
-                />
-              </div>
-              <app-button
-                variant="destructive"
-                [icon]="deleteIcon"
-                [iconOnly]="true"
-                [ariaLabel]="'Stufe ' + (index + 1) + ' entfernen'"
-                [disabled]="form.controls.stages.length === 1"
-                (clicked)="removeStage(index)"
-              />
-            </div>
-          }
-          <app-button [disabled]="form.controls.stages.length >= 10" (clicked)="addStage()"
-            >Stufe hinzufügen</app-button
-          >
-        </div>
-      </app-card>
-      <app-card
-        title="Vorschau"
-        subtitle="Nur eine lokale Berechnung. Es wird kein Angebot und keine Nachricht gesendet."
-      >
-        <label class="mb-1 block text-body" for="negotiation-preview-price">Beispielpreis</label
-        ><app-number-input
-          id="negotiation-preview-price"
-          [formControl]="previewPrice"
-          [min]="0.01"
-          [step]="0.01"
-          unit="€"
-        />
-        <div class="mt-3 text-body" aria-live="polite">
-          @if (preview(); as preview) {
-            <p>Mindestpreis: {{ formatPrice(preview.minimumPriceCents) }}</p>
-            <p>
-              Gegenangebote:
-              @for (price of preview.stagePriceCents; track $index; let last = $last) {
-                {{ formatPrice(price) }}{{ last ? '' : ' → ' }}
+        <div class="min-w-0 space-y-5">
+          <app-card title="Verhandlungsschritte" subtitle="Anteil am erlaubten Nachlass">
+            <div class="flex flex-wrap items-center gap-2">
+              @for (stage of form.controls.stages.controls; track stage; let index = $index) {
+                @if (index) {
+                  <span class="text-fb-text-secondary" aria-hidden="true">→</span>
+                }
+                <div class="flex items-center gap-0.5">
+                  <app-number-input
+                    class="w-24"
+                    [ariaLabel]="'Schritt ' + (index + 1)"
+                    [formControl]="stage"
+                    [min]="1"
+                    [max]="100"
+                    unit="%"
+                  />
+                  @if (form.controls.stages.length > 1) {
+                    <app-button
+                      variant="table-action"
+                      [icon]="removeIcon"
+                      [iconOnly]="true"
+                      [ariaLabel]="'Schritt ' + (index + 1) + ' entfernen'"
+                      (clicked)="removeStage(index)"
+                    />
+                  }
+                </div>
               }
-            </p>
-          } @else {
-            <p>
-              Prüfe die Preise, Bereiche und Stufen. Der Nachlass ist für dieses Beispiel nicht
-              zulässig.
-            </p>
-          }
-        </div>
-      </app-card>
-      <app-card title="Verzögerung und Sendereihenfolge">
-        <div class="mb-3">
-          <label class="mb-1 block text-body" for="negotiation-delay-preset"
-            >Zeitpunkt auswählen</label
-          ><app-custom-select
-            triggerId="negotiation-delay-preset"
-            ariaLabel="Zeitpunkt auswählen"
-            [options]="delayOptions"
-            [value]="selectedDelay()"
-            [disabled]="busy() || loading() || !settings()"
-            (valueChange)="chooseDelay($event)"
-          />
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label class="mb-1 block text-body" for="negotiation-delay"
-              >Wartezeit nach dem Ereignis</label
-            ><app-number-input
-              id="negotiation-delay"
-              [value]="delayAmount(form.controls.delaySeconds)"
-              (valueChange)="changeDelay(form.controls.delaySeconds, $event)"
-              [min]="0"
-              [max]="delayUnit(form.controls.delaySeconds) === 'minutes' ? 10080 : 604800"
-              [step]="delayUnit(form.controls.delaySeconds) === 'minutes' ? 1 / 60 : 1"
-              [unit]="delayUnit(form.controls.delaySeconds) === 'minutes' ? 'Minuten' : 'Sekunden'"
-            />
-            <label class="mb-1 mt-2 block text-body" for="negotiation-delay-unit"
-              >Zeiteinheit</label
+              <app-button
+                size="slim"
+                [disabled]="form.controls.stages.length >= 10"
+                (clicked)="addStage()"
+                >Schritt hinzufügen</app-button
+              >
+            </div>
+            <div
+              class="mt-3 flex h-1.5 overflow-hidden rounded-full bg-fb-subtle"
+              aria-hidden="true"
             >
-            <app-custom-select
-              triggerId="negotiation-delay-unit"
-              ariaLabel="Zeiteinheit"
-              [options]="delayUnitOptions"
-              [value]="delayUnit(form.controls.delaySeconds)"
-              (valueChange)="chooseDelayUnit(form.controls.delaySeconds, $event)"
-            />
-          </div>
-          <div>
-            <label class="mb-1 block text-body" for="negotiation-order">Sendereihenfolge</label
-            ><app-custom-select
-              triggerId="negotiation-order"
-              ariaLabel="Sendereihenfolge"
-              formControlName="sendOrder"
-              [options]="orderOptions"
-            />
-          </div>
+              @for (width of stageWidths(); track $index) {
+                <span
+                  class="h-full border-r-2 border-fb-surface bg-fb-primary"
+                  [style.width.%]="width"
+                ></span>
+              }
+            </div>
+            <div
+              class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-fb-subtle px-3 py-2 text-xs text-fb-text-secondary"
+              aria-live="polite"
+            >
+              <span>Beispiel bei</span>
+              <app-number-input
+                class="w-24"
+                ariaLabel="Beispielpreis"
+                [formControl]="previewPrice"
+                [min]="0.01"
+                [step]="0.01"
+                unit="€"
+              />
+              @if (preview(); as preview) {
+                @for (price of preview.stagePriceCents; track $index) {
+                  <span aria-hidden="true">→</span>
+                  <strong class="text-body font-semibold text-fb-text-primary">{{
+                    formatPrice(price)
+                  }}</strong>
+                }
+                <span>letzter Preis</span>
+              } @else {
+                <span class="text-fb-critical"
+                  >Der Nachlass ist für diesen Preis nicht zulässig.</span
+                >
+              }
+            </div>
+          </app-card>
+
+          <app-card title="Grenzen nach Artikelpreis" subtitle="Die erste passende Grenze gilt">
+            @if (form.controls.priceBands.length) {
+              <div
+                class="mb-1.5 grid grid-cols-[8rem_10rem_auto] gap-2 text-xs text-fb-text-secondary"
+                aria-hidden="true"
+              >
+                <span>Artikelpreis bis</span><span>Höchstens nachlassen</span>
+              </div>
+            }
+            <div class="space-y-2">
+              @for (band of form.controls.priceBands.controls; track band; let index = $index) {
+                <div class="grid grid-cols-[8rem_10rem_auto] items-center gap-2" [formGroup]="band">
+                  <app-number-input
+                    [ariaLabel]="'Artikelpreis bis, Grenze ' + (index + 1)"
+                    formControlName="upTo"
+                    [min]="0.01"
+                    [step]="0.01"
+                    unit="€"
+                    placeholder="ohne"
+                  />
+                  <div class="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5">
+                    <app-number-input
+                      [ariaLabel]="'Höchstens nachlassen, Grenze ' + (index + 1)"
+                      formControlName="discountValue"
+                      [min]="0.01"
+                      [step]="0.01"
+                    />
+                    <app-custom-select
+                      [triggerId]="'negotiation-band-type-' + index"
+                      [ariaLabel]="'Art des Nachlasses, Grenze ' + (index + 1)"
+                      [options]="discountUnitOptions"
+                      formControlName="discountType"
+                    />
+                  </div>
+                  <app-button
+                    variant="table-action"
+                    tone="critical"
+                    [icon]="removeIcon"
+                    [iconOnly]="true"
+                    [ariaLabel]="'Grenze ' + (index + 1) + ' entfernen'"
+                    (clicked)="removeBand(index)"
+                  />
+                </div>
+              }
+            </div>
+            <div class="mt-3">
+              <app-button [disabled]="form.controls.priceBands.length >= 20" (clicked)="addBand()"
+                >Grenze hinzufügen</app-button
+              >
+            </div>
+          </app-card>
         </div>
-        <p class="mt-3 text-body text-fb-text-secondary">
-          Eigene Annahmetexte folgen immer erst nach der bestätigten Annahme. Folgen starten nach
-          bestätigter Ausführung des vorherigen Schritts.
-        </p>
-      </app-card>
-      @for (section of messageSections; track section.event) {
-        <app-card [title]="section.title" [subtitle]="section.description">
-          <div class="space-y-4">
+
+        <app-card class="lg:sticky lg:top-4" title="Einstellungen">
+          <div class="divide-y divide-fb-line">
+            <div class="pb-1">
+              <app-custom-checkbox
+                presentation="switch"
+                formControlName="enabled"
+                label="Automatisch verhandeln"
+              />
+            </div>
+            <div class="py-1">
+              <app-custom-checkbox
+                presentation="switch"
+                formControlName="purchaseEnabled"
+                label="Nachricht nach Kauf"
+              />
+            </div>
+            <div class="flex items-center gap-2 py-2">
+              <label class="flex-1 text-body font-medium" for="negotiation-discount"
+                >Höchstens nachlassen</label
+              >
+              <app-number-input
+                class="w-16"
+                id="negotiation-discount"
+                formControlName="discountValue"
+                [min]="0.01"
+                [step]="0.01"
+              />
+              <app-custom-select
+                class="w-18"
+                triggerId="negotiation-discount-type"
+                ariaLabel="Art des Nachlasses"
+                [options]="discountUnitOptions"
+                formControlName="discountType"
+              />
+            </div>
+            <div class="py-2">
+              <div class="flex items-center gap-2">
+                <label class="flex-1 text-body font-medium" for="negotiation-delay-preset"
+                  >Wartezeit</label
+                >
+                <app-custom-select
+                  class="w-40"
+                  triggerId="negotiation-delay-preset"
+                  ariaLabel="Wartezeit"
+                  [options]="delayOptions"
+                  [value]="selectedDelay()"
+                  [disabled]="busy() || loading() || !settings()"
+                  (valueChange)="chooseDelay($event)"
+                />
+              </div>
+              @if (selectedDelay() === 'custom') {
+                <div class="mt-2 flex items-center justify-end gap-1.5">
+                  <app-number-input
+                    class="w-20"
+                    id="negotiation-delay"
+                    ariaLabel="Eigene Wartezeit"
+                    [value]="delayAmount(form.controls.delaySeconds)"
+                    (valueChange)="changeDelay(form.controls.delaySeconds, $event)"
+                    [min]="0"
+                    [max]="delayUnit(form.controls.delaySeconds) === 'minutes' ? 10080 : 604800"
+                    [step]="delayUnit(form.controls.delaySeconds) === 'minutes' ? 1 / 60 : 1"
+                  />
+                  <app-custom-select
+                    class="w-28"
+                    triggerId="negotiation-delay-unit"
+                    ariaLabel="Zeiteinheit der Wartezeit"
+                    [options]="delayUnitOptions"
+                    [value]="delayUnit(form.controls.delaySeconds)"
+                    (valueChange)="chooseDelayUnit(form.controls.delaySeconds, $event)"
+                  />
+                </div>
+              }
+            </div>
+            <div class="flex items-center gap-2 pt-2">
+              <label class="flex-1 text-body font-medium" for="negotiation-order"
+                >Reihenfolge</label
+              >
+              <app-custom-select
+                class="w-40"
+                triggerId="negotiation-order"
+                ariaLabel="Reihenfolge"
+                formControlName="sendOrder"
+                [options]="orderOptions"
+              />
+            </div>
+          </div>
+        </app-card>
+      </div>
+
+      <div
+        role="tabpanel"
+        id="negotiation-panel-messages"
+        aria-labelledby="negotiation-tab-messages"
+        class="grid min-w-0 items-start gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]"
+        [hidden]="activeTab() !== 'messages'"
+      >
+        <app-card class="lg:sticky lg:top-4" padding="sm">
+          <div class="grid gap-0.5" role="group" aria-label="Ereignis">
+            @for (section of messageSections; track section.event) {
+              <app-button
+                variant="list-row"
+                density="compact"
+                contentAlign="start"
+                [fullWidth]="true"
+                [ariaPressed]="selectedEvent() === section.event"
+                (clicked)="selectedEvent.set(section.event)"
+                ><span class="flex w-full items-center gap-2">
+                  <span class="min-w-0 flex-1 truncate text-left">{{ section.title }}</span>
+                  <span class="text-xs text-fb-text-secondary tabular-nums">{{
+                    stepCount(section.event) || '–'
+                  }}</span>
+                </span></app-button
+              >
+            }
+          </div>
+        </app-card>
+
+        @if (selectedSection(); as section) {
+          <app-card [title]="section.title">
             @for (
               step of messageForms[section.event].controls;
               track step;
               let stepIndex = $index
             ) {
+              @if (stepIndex) {
+                <div
+                  class="my-1.5 ml-5 flex items-center gap-2 border-l border-fb-line py-1.5 pl-3 text-xs text-fb-text-secondary"
+                >
+                  <span>danach nach</span>
+                  <app-number-input
+                    class="w-20"
+                    [ariaLabel]="'Wartezeit vor Nachricht ' + (stepIndex + 1)"
+                    [value]="delayAmount(step.controls.delaySeconds)"
+                    (valueChange)="changeDelay(step.controls.delaySeconds, $event)"
+                    [min]="0"
+                    [max]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 10080 : 604800"
+                    [step]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 1 / 60 : 1"
+                  />
+                  <app-custom-select
+                    class="w-32"
+                    [triggerId]="'negotiation-step-unit-' + section.event + '-' + stepIndex"
+                    [ariaLabel]="'Zeiteinheit vor Nachricht ' + (stepIndex + 1)"
+                    [options]="delayUnitOptions"
+                    [value]="delayUnit(step.controls.delaySeconds)"
+                    (valueChange)="chooseDelayUnit(step.controls.delaySeconds, $event)"
+                  />
+                </div>
+              }
               <section
-                class="space-y-3"
+                class="rounded-lg border border-fb-line p-3"
                 [attr.aria-label]="section.title + ': Nachricht ' + (stepIndex + 1)"
               >
-                <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-body font-semibold">
-                    {{ stepIndex === 0 ? 'Erste Nachricht' : 'Folgenachricht ' + stepIndex }}
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                  <h2 class="text-body font-semibold text-fb-text-primary">
+                    Nachricht {{ stepIndex + 1 }}
                   </h2>
+                  @if (!stepIndex) {
+                    <span class="text-xs text-fb-text-secondary">nach</span>
+                    <app-number-input
+                      class="w-20"
+                      ariaLabel="Wartezeit vor Nachricht 1"
+                      [value]="delayAmount(step.controls.delaySeconds)"
+                      (valueChange)="changeDelay(step.controls.delaySeconds, $event)"
+                      [min]="0"
+                      [max]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 10080 : 604800"
+                      [step]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 1 / 60 : 1"
+                    />
+                    <app-custom-select
+                      class="w-32"
+                      [triggerId]="'negotiation-step-unit-' + section.event + '-' + stepIndex"
+                      ariaLabel="Zeiteinheit vor Nachricht 1"
+                      [options]="delayUnitOptions"
+                      [value]="delayUnit(step.controls.delaySeconds)"
+                      (valueChange)="chooseDelayUnit(step.controls.delaySeconds, $event)"
+                    />
+                  }
                   <app-button
-                    variant="destructive"
-                    [icon]="deleteIcon"
+                    class="ml-auto"
+                    variant="table-action"
+                    tone="critical"
+                    [icon]="removeIcon"
                     [iconOnly]="true"
                     [ariaLabel]="section.title + ': Nachricht ' + (stepIndex + 1) + ' entfernen'"
                     (clicked)="removeStep(section.event, stepIndex)"
                   />
                 </div>
-                @for (
-                  template of step.controls.templates.controls;
-                  track template;
-                  let textIndex = $index
-                ) {
-                  <div class="flex items-end gap-2">
-                    <app-text-field
-                      class="min-w-0 flex-1"
-                      [label]="
-                        section.title +
-                        ': Alternative ' +
-                        (textIndex + 1) +
-                        ' für Nachricht ' +
-                        (stepIndex + 1)
-                      "
-                      [multiline]="3"
-                      [maxLength]="2000"
-                      [formControl]="template"
-                    /><app-button
-                      variant="destructive"
-                      [icon]="deleteIcon"
-                      [iconOnly]="true"
-                      ariaLabel="Textalternative entfernen"
-                      [disabled]="step.controls.templates.length === 1"
-                      (clicked)="removeAlternative(step, textIndex)"
-                    />
-                  </div>
-                }
-                <app-button
-                  [disabled]="step.controls.templates.length >= 10"
-                  (clicked)="addAlternative(step)"
-                  >Textalternative hinzufügen</app-button
-                >
-                <p class="text-body text-fb-text-secondary">
-                  Aus den Alternativen wird genau ein Text ausgewählt.
-                </p>
-                <label
-                  class="mb-1 block text-body"
-                  [for]="'negotiation-step-delay-' + section.event + '-' + stepIndex"
-                  >{{
-                    stepIndex === 0
-                      ? 'Wartezeit für die erste Nachricht'
-                      : 'Wartezeit für diese Folgenachricht'
-                  }}</label><app-number-input
-                  [id]="'negotiation-step-delay-' + section.event + '-' + stepIndex"
-                  [value]="delayAmount(step.controls.delaySeconds)"
-                  (valueChange)="changeDelay(step.controls.delaySeconds, $event)"
-                  [min]="0"
-                  [max]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 10080 : 604800"
-                  [step]="delayUnit(step.controls.delaySeconds) === 'minutes' ? 1 / 60 : 1"
-                  [unit]="
-                    delayUnit(step.controls.delaySeconds) === 'minutes' ? 'Minuten' : 'Sekunden'
-                  "
-                />
-                <label
-                  class="mb-1 block text-body"
-                  [for]="'negotiation-step-unit-' + section.event + '-' + stepIndex"
-                  >Zeiteinheit für diese Nachricht</label
-                >
-                <app-custom-select
-                  [triggerId]="'negotiation-step-unit-' + section.event + '-' + stepIndex"
-                  [ariaLabel]="section.title + ': Zeiteinheit für Nachricht ' + (stepIndex + 1)"
-                  [options]="delayUnitOptions"
-                  [value]="delayUnit(step.controls.delaySeconds)"
-                  (valueChange)="chooseDelayUnit(step.controls.delaySeconds, $event)"
-                />
+                <div class="space-y-2">
+                  @for (
+                    template of step.controls.templates.controls;
+                    track template;
+                    let textIndex = $index
+                  ) {
+                    <div
+                      class="grid grid-cols-[1.375rem_minmax(0,1fr)_auto] items-start gap-2"
+                      (focusout)="rememberCaret(template, $event)"
+                    >
+                      <span
+                        class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
+                        aria-hidden="true"
+                        >{{ textIndex + 1 }}</span
+                      >
+                      <app-text-field
+                        [label]="
+                          section.title +
+                          ': Text ' +
+                          (textIndex + 1) +
+                          ' für Nachricht ' +
+                          (stepIndex + 1)
+                        "
+                        [labelHidden]="true"
+                        [multiline]="3"
+                        [autoGrow]="true"
+                        [maxLength]="2000"
+                        [formControl]="template"
+                      />
+                      <app-button
+                        variant="table-action"
+                        [icon]="removeIcon"
+                        [iconOnly]="true"
+                        [ariaLabel]="'Text ' + (textIndex + 1) + ' entfernen'"
+                        [disabled]="step.controls.templates.length === 1"
+                        (clicked)="removeAlternative(step, textIndex)"
+                      />
+                    </div>
+                  }
+                </div>
+                <div class="mt-2">
+                  <app-button
+                    size="slim"
+                    [disabled]="step.controls.templates.length >= 10"
+                    (clicked)="addAlternative(step)"
+                    >Weiterer Text</app-button
+                  >
+                </div>
               </section>
             } @empty {
-              <p class="text-body text-fb-text-secondary">
-                Für dieses Ereignis wird keine Nachricht gesendet.
-              </p>
+              <p class="text-body text-fb-text-secondary">Keine Nachricht.</p>
             }
-            <app-button
-              [disabled]="messageForms[section.event].length >= 5"
-              (clicked)="addStep(section.event)"
-              >{{
-                messageForms[section.event].length
-                  ? 'Folgenachricht hinzufügen'
-                  : 'Erste Nachricht hinzufügen'
-              }}</app-button
-            >
-          </div>
-        </app-card>
-      }
-      <app-card title="Käufer nimmt Dein Gegenangebot an" subtitle="Derzeit nicht verfügbar">
-        <p class="text-body text-fb-text-secondary">
-          Vinted liefert derzeit keinen eindeutig belegten Annahmestatus für Dein eigenes
-          Gegenangebot. Bestehende Texte bleiben gespeichert und unverändert. Sie werden nicht als
-          Kaufnachricht ersatzweise ausgelöst.
-        </p>
-      </app-card>
-      <p class="text-body text-fb-text-secondary">
-        Platzhalter: &#123;article&#125;, &#123;price&#125;, &#123;original_price&#125;. Kauftexte
-        mit Preisplatzhaltern werden bei fehlendem belegtem Preis ausgelassen.
-      </p>
-    </fieldset>
-  </form>
-  <app-card title="Letzte Ergebnisse">
-    @for (event of settings()?.events ?? []; track event.id) {
-      <div
-        class="flex flex-wrap items-center justify-between gap-2 border-t border-fb-border-subtle py-3 text-body"
-      >
-        <span
-          >{{ event.accountName }} · {{ actions[event.action] }} ·
-          {{ event.createdAt | date: 'dd.MM.yyyy, HH:mm' }}</span
-        ><app-badge
-          [tone]="
-            event.state === 'sent'
-              ? 'success'
-              : event.state === 'failed' || event.state === 'outcome_unknown'
-                ? 'caution'
-                : 'neutral'
-          "
-          >{{ states[event.state] }}</app-badge
-        >
-        @if (event.state === 'outcome_unknown') {
-          <p class="w-full text-fb-text-secondary">
-            Die Ausführung konnte nicht bestätigt werden. Prüfe zuerst das Gespräch auf Vinted und
-            wiederhole die Aktion nicht ungeprüft.
-          </p>
-        } @else if (event.state === 'failed' && event.errorCode) {
-          <p class="w-full text-fb-text-secondary">
-            Diese Aktion konnte nicht ausgeführt werden. Prüfe das Gespräch auf Vinted und die
-            Kontofreigabe.
-          </p>
+            <div class="mt-3 flex flex-wrap items-center gap-1.5">
+              <app-button
+                [disabled]="messageForms[section.event].length >= 5"
+                (clicked)="addStep(section.event)"
+                >{{
+                  messageForms[section.event].length ? 'Weitere Nachricht' : 'Nachricht hinzufügen'
+                }}</app-button
+              >
+              @if (messageForms[section.event].length) {
+                <span class="ml-auto text-xs text-fb-text-secondary">Einfügen:</span>
+                @for (placeholder of placeholders; track placeholder.token) {
+                  <app-button
+                    size="slim"
+                    variant="ghost"
+                    [ariaLabel]="'Platzhalter ' + placeholder.label + ' einfügen'"
+                    (clicked)="insertPlaceholder(placeholder)"
+                    >{{ placeholderLabel(placeholder) }}</app-button
+                  >
+                }
+              }
+            </div>
+          </app-card>
         }
       </div>
-    } @empty {
-      <p class="text-body text-fb-text-secondary">Es liegen noch keine Ergebnisse vor.</p>
-    }
-  </app-card>
+    </fieldset>
+  </form>
+
+  @if (activeTab() === 'history') {
+    <div role="tabpanel" id="negotiation-panel-history" aria-labelledby="negotiation-tab-history">
+      <app-data-table
+        ariaLabel="Verlauf der Verhandlung"
+        [searchEnabled]="false"
+        [loading]="loading() && !settings()"
+        [hasRows]="filteredEvents().length > 0"
+        emptyTitle="Keine Ergebnisse"
+        [totalItems]="filteredEvents().length"
+        [pageSize]="historyPageSize"
+        [(page)]="historyPage"
+      >
+        <app-custom-select
+          table-view
+          variant="toolbar"
+          widthClass="w-auto"
+          ariaLabel="Verlauf filtern"
+          [options]="historyOptions"
+          [value]="historyFilter()"
+          (valueChange)="setHistoryFilter($event ?? 'all')"
+        />
+        <div table-actions class="ml-auto flex items-center gap-2">
+          <app-button size="slim" [disabled]="busy() || loading()" (clicked)="reload()"
+            >Aktualisieren</app-button
+          >
+        </div>
+        <div table-content class="overflow-x-auto">
+          <table class="w-full table-fixed text-left text-body">
+            <thead class="border-b border-fb-line bg-fb-well text-fb-text-muted">
+              <tr>
+                <th scope="col" class="px-4 py-2.5 font-medium">Aktion</th>
+                <th scope="col" class="hidden px-4 py-2.5 font-medium sm:table-cell">Konto</th>
+                <th scope="col" class="hidden w-36 px-4 py-2.5 font-medium sm:table-cell">
+                  Zeitpunkt
+                </th>
+                <th scope="col" class="w-28 px-4 py-2.5 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-fb-line">
+              @for (event of visibleEvents(); track event.id) {
+                <tr
+                  class="hover:bg-fb-surface-hover"
+                  [class.cursor-pointer]="!!historyReason(event)"
+                  (click)="historyReason(event) && toggleEvent(event.id)"
+                >
+                  <td class="px-4 py-2">
+                    @if (historyReason(event)) {
+                      <app-button
+                        variant="plain"
+                        contentAlign="start"
+                        [ariaExpanded]="expandedEventId() === event.id"
+                        [ariaControls]="'negotiation-event-' + event.id"
+                        ><span class="font-medium text-fb-text-primary">{{
+                          actions[event.action]
+                        }}</span></app-button
+                      >
+                    } @else {
+                      <span class="font-medium text-fb-text-primary">{{
+                        actions[event.action]
+                      }}</span>
+                    }
+                    <span class="block truncate text-xs text-fb-text-secondary sm:hidden">{{
+                      event.accountName
+                    }}</span>
+                  </td>
+                  <td class="hidden truncate px-4 py-2 text-fb-text-secondary sm:table-cell">
+                    {{ event.accountName }}
+                  </td>
+                  <td
+                    class="hidden px-4 py-2 whitespace-nowrap text-fb-text-secondary sm:table-cell"
+                  >
+                    {{ event.createdAt | date: 'dd.MM.yyyy, HH:mm' }}
+                  </td>
+                  <td class="px-4 py-2">
+                    <app-badge [tone]="historyState(event).tone">{{
+                      historyState(event).label
+                    }}</app-badge>
+                  </td>
+                </tr>
+                @if (expandedEventId() === event.id) {
+                  <tr [id]="'negotiation-event-' + event.id" class="bg-fb-well">
+                    <td colspan="4" class="px-4 py-3 text-fb-text-primary">
+                      {{ historyReason(event) }}
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </app-data-table>
+    </div>
+  }
 </div>

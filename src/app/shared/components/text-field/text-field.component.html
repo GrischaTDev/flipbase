@@ -7,7 +7,15 @@
   [error]="error()"
 >
   <ng-content select="[fieldActions]" ngProjectAs="[fieldActions]" />
-  <div class="relative flex items-center">
+  <div
+    class="relative flex items-center"
+    [class]="composer() ? 'linear-input gap-0.5 p-1 sm:gap-1.5 sm:p-2' : ''"
+  >
+    @if (composer()) {
+      <div class="flex shrink-0 items-center gap-0.5 leading-[0] sm:gap-1.5">
+        <ng-content select="[composer-start]" />
+      </div>
+    }
     @if (prefixIcon(); as pIcon) {
       <div class="absolute left-3 flex items-center pointer-events-none text-fb-text-muted">
         <svg [lucideIcon]="pIcon" class="w-4 h-4" aria-hidden="true"></svg>
@@ -89,6 +97,11 @@
       <span class="absolute right-3 text-body text-fb-text-muted font-medium pointer-events-none">
         {{ suffix() }}
       </span>
+    }
+    @if (composer()) {
+      <div class="flex shrink-0 items-center leading-[0]">
+        <ng-content select="[composer-end]" />
+      </div>
     }
   </div>
 </app-form-field>

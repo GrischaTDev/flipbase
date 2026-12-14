@@ -7,6 +7,10 @@ const attempt = '62400000-0000-4000-8000-000000000002';
 const checkoutId = 'cs_test_creditpurchase';
 const priceId = 'price_demo500';
 const paymentIntent = 'pi_demopurchase';
+async function recordCredits(reference: string, terms: string) {
+  assert(reference === `credit:${account}:${attempt}:500`, 'Eindeutiger Vertragsbezug');
+  assert(terms.includes('Einmalzahlung 9,90 €'), 'Gespeicherter Einmalpreis');
+}
 
 function assert(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -126,6 +130,7 @@ Deno.test(
             500,
             attempt,
             'https://app.flipbase.test',
+            recordCredits,
           )) === null,
           'Auch ein direkter Checkout darf die Adminsperre nicht umgehen',
         );
@@ -159,6 +164,7 @@ Deno.test('Betreiber können konfigurierte Credit-Pakete im Stripe-Testmodus buc
           500,
           attempt,
           'https://app.flipbase.test',
+          recordCredits,
         ),
         'Testcheckout muss erreichbar sein',
       );
@@ -203,6 +209,7 @@ Deno.test(
             500,
             attempt,
             'https://app.flipbase.test',
+            recordCredits,
           )) === null,
           'Ohne Zahlungskonfiguration darf keine Stripe-Sitzung entstehen',
         );
@@ -248,6 +255,7 @@ Deno.test(
             1200,
             attempt,
             'https://app.flipbase.test',
+            recordCredits,
           )) === null,
           'Eine ungültige Preis-ID darf nicht abgerechnet werden',
         );
@@ -260,6 +268,7 @@ Deno.test(
             500,
             attempt,
             'https://app.flipbase.test',
+            recordCredits,
           ),
           'Das gültige Paket bleibt kaufbar',
         );
@@ -311,15 +320,31 @@ Deno.test('Stripe-Checkout berechnet genau ein serverseitig bestimmtes Credit-Pa
     } as unknown as SupabaseClient;
     const app = 'https://app.flipbase.test';
     assert(
-      (await creditCheckout(stripe, db, account, undefined, 999, attempt, app)) === null,
+      (await creditCheckout(stripe, db, account, undefined, 999, attempt, app, recordCredits)) ===
+        null,
       'Unbekanntes Paket',
     );
     assert(
-      await creditCheckout(stripe, db, account, undefined, 500, attempt, app),
+      await creditCheckout(stripe, db, account, undefined, 500, attempt, app, recordCredits),
       'Checkout-URL erwartet',
     );
     const actual = checkout as Stripe.Checkout.SessionCreateParams | null;
     assert(actual?.mode === 'payment', 'Der Kauf ist eine Einmalzahlung');
+    assert(actual.locale === 'de', 'Deutsche Stripe-Kasse für Einmalzahlungen');
+    const notice = actual.custom_text?.submit;
+    assert(
+      notice &&
+        notice.message.includes('Einmalzahlung 9,90 €') &&
+        notice.message.includes(app + '/widerrufen') &&
+        !notice.message.includes('/kuendigen') &&
+        notice.message.includes('[Datenschutz & Impressum]') &&
+        notice.message.match(/\]\(/g)?.length === 3,
+      'Einmalpreis und Widerruf in Stripe',
+    );
+    assert(
+      actual.metadata?.legal_version === '2026-12-12' && actual.metadata?.attempt === attempt,
+      'Nachweis der Vertragsfassung',
+    );
     assert(
       actual.line_items?.[0]?.quantity === 1 && actual.line_items[0].price === priceId,
       'Genau ein Paket',

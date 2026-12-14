@@ -7,6 +7,11 @@ import {
 } from './index.ts';
 
 const token = 'b'.repeat(43);
+const terms = { acceptedTerms: true, legalVersion: '2026-12-12' };
+const expectedTerms = {
+  beta_terms_version: terms.legalVersion,
+  beta_terms_accepted_at: '2026-12-13T10:00:00.000Z',
+};
 const workspaceId = 'a6600000-0000-4000-8000-000000000001';
 function request(body: Record<string, unknown>, authorization?: string) {
   return new Request('https://api.flipbase.de/functions/v1/team-invite', {
@@ -47,11 +52,13 @@ function dependencies(overrides: Partial<TeamInviteDependencies> = {}) {
         inviter_name: 'Alex',
         existing_user_id: null,
       }),
-    createUser: (email) => {
+    createUser: (email, _password, acceptedTerms) => {
+      assertEquals(acceptedTerms, expectedTerms);
       steps.push(`user:${email}`);
       return Promise.resolve('new-user');
     },
-    setPassword: (userId) => {
+    setPassword: (userId, _password, acceptedTerms) => {
+      assertEquals(acceptedTerms, expectedTerms);
       steps.push(`password:${userId}`);
       return Promise.resolve();
     },
@@ -145,7 +152,7 @@ Deno.test('Eine nicht zugestellte Einladung belegt keinen Platz', async () => {
 Deno.test('Die Annahme legt ein Konto ohne eigenen Bereich an und meldet an', async () => {
   const deps = dependencies();
   const response = await createTeamInviteHandler(deps.value)(
-    request({ action: 'accept', token, password: 'Long-password1!', acceptedTerms: true }),
+    request({ action: 'accept', token, password: 'Long-password1!', ...terms }),
   );
   assertEquals(response.status, 200);
   assertEquals((await response.json()).session.access_token, 'access');
@@ -166,7 +173,7 @@ Deno.test(
         }),
     });
     const response = await createTeamInviteHandler(deps.value)(
-      request({ action: 'accept', token, password: 'Long-password1!', acceptedTerms: true }),
+      request({ action: 'accept', token, password: 'Long-password1!', ...terms }),
     );
     assertEquals(response.status, 200);
     assertEquals(deps.steps, ['password:old-user', 'accept:old-user', 'session']);
@@ -176,13 +183,25 @@ Deno.test(
 Deno.test('Ohne Zustimmung und gültiges Passwort wird nichts angelegt', async () => {
   const deps = dependencies();
   const response = await createTeamInviteHandler(deps.value)(
-    request({ action: 'accept', token, password: 'kurz', acceptedTerms: true }),
+    request({ action: 'accept', token, password: 'kurz', ...terms }),
   );
   assertEquals(response.status, 400);
   const withoutTerms = await createTeamInviteHandler(deps.value)(
-    request({ action: 'accept', token, password: 'Long-password1!', acceptedTerms: false }),
+    request({
+      action: 'accept',
+      token,
+      password: 'Long-password1!',
+      ...terms,
+      acceptedTerms: false,
+    }),
   );
   assertEquals(withoutTerms.status, 400);
+  for (const legalVersion of [undefined, '2025-01-01']) {
+    const invalidVersion = await createTeamInviteHandler(deps.value)(
+      request({ action: 'accept', token, password: 'Long-password1!', ...terms, legalVersion }),
+    );
+    assertEquals(invalidVersion.status, 400);
+  }
   assertEquals(deps.steps, []);
 });
 

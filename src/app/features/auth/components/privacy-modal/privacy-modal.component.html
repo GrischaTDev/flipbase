@@ -4,20 +4,25 @@
   [closeOnBackdrop]="true"
   (closed)="closed.emit()"
 >
-  <div
-    class="space-y-3 text-xs text-fb-text-secondary leading-relaxed max-h-[60vh] overflow-y-auto pr-1"
-  >
-    <p class="font-medium text-fb-text-primary">{{ 'AUTH.PRIVACY_HEADING' | translate }}</p>
-    <p>
-      {{ 'AUTH.PRIVACY_PLACEHOLDER' | translate }}
-    </p>
-    <div
-      class="p-3.5 rounded-xl bg-fb-brand-strong/10 border border-fb-brand-strong/30 text-fb-warning text-xs"
-    >
-      {{ 'AUTH.PRIVACY_NOTE' | translate }}
+  <div class="space-y-3 text-sm text-fb-text-secondary leading-relaxed">
+    <p>{{ 'AUTH.PRIVACY_SUMMARY' | translate }}</p>
+    <div class="flex flex-col items-start gap-3">
+      <a
+        href="https://flipbase.de/datenschutz/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="font-semibold underline underline-offset-4 text-fb-text-primary"
+        >{{ 'AUTH.PRIVACY_OPEN' | translate }}</a
+      >
+      <a
+        href="https://flipbase.de/#analyse-einstellungen"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="underline underline-offset-4 text-fb-text-primary"
+        >{{ 'AUTH.COOKIES' | translate }}</a
+      >
     </div>
   </div>
-
   <div modal-footer class="flex justify-end">
     <app-button type="button" variant="secondary" size="md" (clicked)="closed.emit()">
       {{ 'COMMON.CLOSE' | translate }}

@@ -1,12 +1,38 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import axe from 'axe-core';
 import { settingsBackend } from './support/settings-backend-fixture';
 
 // Schutzliste: Abo, Credits und Bezahlung (Stripe). Stripe selbst ist simuliert;
-// geprüft werden Buchung, Rückkehr, Verwaltung, Paketwechsel, Credits und Kündigung.
+// geprüft werden Buchung, Rückkehr, Verwaltung, Paketwechsel, Credits sowie Kündigung und Widerruf.
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
-for (const width of [390, 1440]) {
+async function expectSeatControlAlignment(container: Locator) {
+  const group = container.locator('app-cloud-seat-count');
+  await expect(group).toBeVisible();
+  const touch = await group.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const bounds = await group.evaluate((element) =>
+    Array.from(element.querySelectorAll<HTMLElement>('button, input'), (control) => {
+      const style = getComputedStyle(control);
+      const inset = style.backgroundClip === 'padding-box';
+      const top = inset ? parseFloat(style.borderTopWidth) : 0;
+      const bottom = inset ? parseFloat(style.borderBottomWidth) : 0;
+      const rect = control.getBoundingClientRect();
+      return {
+        target: control.offsetHeight,
+        visible: control.offsetHeight - top - bottom,
+        center: rect.top + rect.height / 2,
+      };
+    }),
+  );
+  expect(bounds).toHaveLength(3);
+  const [minus, field, plus] = bounds;
+  expect(field.target).toBe(touch ? 44 : 28);
+  expect(field.visible).toBe(touch ? 34 : 28);
+  expect(minus).toEqual(field);
+  expect(plus).toEqual(field);
+}
+
+for (const width of [320, 390, 1024, 1440]) {
   test.describe(`Tarifauswahl ${width}px`, () => {
     test.use({
       viewport: { width, height: 950 },
@@ -18,8 +44,15 @@ for (const width of [390, 1440]) {
     }, testInfo) => {
       await settingsBackend(page);
       const actions: string[] = [];
-      await page.route('**/functions/v1/cloud-billing', (route) => {
-        actions.push(route.request().postDataJSON().action);
+      let releasePlanStatus!: () => void;
+      const planStatus = new Promise<void>((resolve) => {
+        releasePlanStatus = resolve;
+      });
+      await page.route('**/functions/v1/cloud-billing', async (route) => {
+        const action = route.request().postDataJSON().action;
+        actions.push(action);
+        if (action === 'account_status' && new URL(page.url()).pathname === '/plans')
+          await planStatus;
         return route.fulfill({
           json: {
             canBook: true,
@@ -41,6 +74,13 @@ for (const width of [390, 1440]) {
       const grid = page.getByRole('region', { name: 'Tarife im Vergleich' });
       const cards = grid.getByRole('article');
       await expect(cards).toHaveCount(4);
+      const motionButton = page.getByRole('button', { name: 'Tarifanimationen pausieren' });
+      await expect(page.getByText('Tarifverfügbarkeit wird geprüft …')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const loadingPosition = await motionButton.boundingBox();
+      releasePlanStatus();
+      await expect(page.getByText('Wähle eine Leistung für mehr Details.')).toBeVisible();
+      expect(await motionButton.boundingBox()).toEqual(loadingPosition);
       for (const name of ['Beta', 'Standard', 'Pro', 'Ultra'])
         await expect(
           grid.getByRole('button', { name: `${name} auswählen`, exact: true }),
@@ -51,9 +91,20 @@ for (const width of [390, 1440]) {
           height: el.getBoundingClientRect().height,
         })),
       );
-      expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(width <= 390 ? 4 : 1);
+      expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(
+        width <= 390 ? 4 : width === 1024 ? 2 : 1,
+      );
       if (width === 1440) expect(new Set(rects.map((r) => Math.round(r.height))).size).toBe(1);
       const beta = cards.first();
+      const colors = await grid.getByRole('button', { name: /auswählen$/ }).evaluateAll((buttons) =>
+        buttons.map((item) => ({
+          height: item.getBoundingClientRect().height,
+          background: getComputedStyle(item).backgroundColor,
+        })),
+      );
+      expect(colors).toHaveLength(4);
+      expect(colors.every((item) => item.height >= 44)).toBe(true);
+      expect(new Set(colors.map((item) => item.background)).size).toBe(4);
       for (const card of await cards.all()) {
         await expect(card).toContainText(/je weiteres\s*9,99\s*€\s*pro Monat/);
         await expect(card).not.toContainText(/9,99\s*€\s*separat/);
@@ -98,37 +149,81 @@ for (const width of [390, 1440]) {
         ).toBeVisible();
         const header = await beta.boundingBox();
         await studio.hover();
-        await expect(page.locator('#feature-details h2')).toHaveText(
-          'Aus deinem Artikelfoto ein Modelbild erstellen',
-        );
+        await expect(page.locator('#feature-details, .bubble')).toHaveCount(0);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
         expect((await beta.boundingBox())?.height).toBe(header?.height);
-        await page.keyboard.press('Escape');
-        await expect(page.locator('.bubble')).toHaveCount(0);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await expect(beta.locator('.premium-sparkle').first()).toHaveCSS('animation-name', 'none');
         await expect(spark).toHaveCSS('animation-name', 'none');
       }
       await studio.scrollIntoViewIfNeeded();
-      const panelVisible = await page.locator('#feature-details').evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
-      });
-      await studio.click();
+      await expect(studio).toHaveAttribute('aria-haspopup', 'dialog');
+      if (width <= 390) await studio.tap();
+      else await studio.click();
       const detail = page.getByRole('dialog', {
         name: 'Aus deinem Artikelfoto ein Modelbild erstellen',
       });
-      if (!panelVisible) {
-        await expect(detail).toBeVisible();
-        await expect(
-          detail.getByText('Das Original bleibt erhalten.', { exact: false }),
-        ).toBeVisible();
-        await page.keyboard.press('Escape');
-      } else {
-        await expect(page.locator('#feature-details h2')).toHaveText(
-          'Aus deinem Artikelfoto ein Modelbild erstellen',
+      await expect(detail).toBeVisible();
+      await expect(
+        detail.getByText('Das Original bleibt erhalten.', { exact: false }),
+      ).toBeVisible();
+      await expect(detail).toContainText('Beta · inklusive');
+      await page.evaluate(axe.source);
+      expect(
+        await detail.evaluate(async (el) =>
+          (
+            await window.axe.run(el, {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+            })
+          ).violations.map((v) => v.id),
+        ),
+      ).toEqual([]);
+      await page.screenshot({
+        path: testInfo.outputPath('tariff-detail.png'),
+        animations: 'disabled',
+      });
+      await page.keyboard.press('Escape');
+      await expect(detail).toHaveCount(0);
+      if (width > 390) {
+        await expect(studio).toBeFocused();
+        const feed = cards
+          .nth(1)
+          .getByRole('button', { name: 'Vinted-Live-Feed – im Tarif Standard nicht enthalten' });
+        await feed.press('Enter');
+        await expect(page.getByRole('dialog')).toContainText('In Beta, Pro und Ultra');
+        await page.getByRole('button', { name: 'Dialog schließen' }).click();
+        await expect(feed).toBeFocused();
+      }
+      const notes = page.locator('footer[aria-label="Hinweise zu den Tarifen"]');
+      await expect(notes).toHaveCSS('text-align', 'center');
+      await expect(notes).not.toContainText('Vinted');
+      const methods = notes.getByRole('list', { name: 'Mögliche Zahlungsarten' });
+      await methods.scrollIntoViewIfNeeded();
+      for (const name of ['Apple Pay', 'PayPal', 'Visa', 'Mastercard', 'Amazon Pay', 'Klarna']) {
+        const logo = methods.getByRole('img', { name, exact: true });
+        await expect(logo).toBeVisible();
+        await expect
+          .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+          .toBeGreaterThan(0);
+      }
+      await expect(notes).toContainText('Zahlung über Stripe');
+      await expect(notes).toContainText('Ende jedes Abrechnungsmonats');
+      await expect(
+        notes.getByRole('link', { name: width <= 390 ? 'Abo verwalten' : 'Abonnement verwalten' }),
+      ).toHaveAttribute('href', '/settings/subscription');
+      for (const [name, slug] of [
+        ['AGB', 'agb'],
+        ['Datenschutz', 'datenschutz'],
+        ['Widerrufsbelehrung', 'widerrufsbelehrung'],
+      ]) {
+        await expect(notes.getByRole('link', { name })).toHaveAttribute(
+          'href',
+          '/settings/legal?document=' + slug,
         );
       }
+      await expect(notes.getByRole('link', { name: /Credits kaufen|Impressum/ })).toHaveCount(0);
       const qty = beta.getByRole('spinbutton', { name: 'Cloud-Konten insgesamt' });
+      await expectSeatControlAlignment(beta);
       await qty.fill('0');
       await expect(beta.getByRole('button', { name: 'Beta auswählen' })).toBeDisabled();
       await qty.fill('3');
@@ -156,7 +251,13 @@ for (const width of [390, 1440]) {
           await expect(tariffLink).toHaveCSS('color', 'rgb(26, 26, 26)');
         }
         await page.evaluate(axe.source);
-        const issues = await grid.evaluate(async (el) =>
+        await notes.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: testInfo.outputPath('plan-notes-' + theme + '.jpg'),
+          quality: 85,
+          animations: 'disabled',
+        });
+        const issues = await page.locator('app-subscription-plan-selection').evaluate(async (el) =>
           (
             await window.axe.run(el, {
               runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
@@ -175,9 +276,11 @@ for (const width of [390, 1440]) {
       await beta.getByRole('button', { name: 'Beta auswählen' }).click();
       const booking = page.getByRole('dialog', { name: 'Buchung prüfen' });
       await expect(booking.getByRole('spinbutton')).toHaveValue('2');
-      await booking
-        .getByRole('button', { name: 'Zusätzliche Vinted-Cloud-Konten erhöhen' })
-        .click();
+      await expectSeatControlAlignment(booking);
+      await page.screenshot({ path: testInfo.outputPath('buchung.png'), animations: 'disabled' });
+      const increase = booking.getByRole('button', { name: 'Weitere Cloud-Konten erhöhen' });
+      if (width <= 390) await increase.tap();
+      else await increase.click();
       await expect(booking).toContainText(/39,96\s*€/);
       await page.evaluate(axe.source);
       const dialogViolations = await booking.evaluate(async (el) =>
@@ -188,10 +291,39 @@ for (const width of [390, 1440]) {
         ).violations.map((v) => v.id),
       );
       expect(dialogViolations).toEqual([]);
-      await expect(booking.getByRole('button', { name: 'Zur Kasse' })).toBeDisabled();
-      await page.screenshot({ path: testInfo.outputPath('buchung.png'), animations: 'disabled' });
+      await expect(booking.getByRole('button', { name: 'Weiter zur Zahlung' })).toBeDisabled();
+      await booking
+        .getByRole('region', { name: 'Sofort starten' })
+        .getByRole('checkbox')
+        .scrollIntoViewIfNeeded();
+      await expect(booking).not.toContainText('Vinted beschränkt');
+      await expect(booking.getByRole('checkbox')).toHaveCount(1);
+      await booking.getByRole('spinbutton').fill('2');
+      await expect(booking.getByRole('status')).not.toContainText('Verfügbare Cloud-Konten');
+      const consent = booking.getByRole('checkbox');
+      const text = consent.getByText(/Ich verlange ausdrücklich/);
+      const box = consent.locator(':scope > [aria-hidden="true"]');
+      await text.scrollIntoViewIfNeeded();
+      await expect(text).toHaveCSS('text-box-trim', 'trim-start');
+      await expect(text).toHaveCSS('text-box-edge', 'cap alphabetic');
+      expect(Math.abs((await box.boundingBox())!.y - (await text.boundingBox())!.y)).toBeLessThan(
+        1,
+      );
+      if (width <= 390) await text.tap();
+      else await text.click();
+      await expect(consent).toBeChecked();
+      await expect(booking.getByRole('button', { name: 'Weiter zur Zahlung' })).toBeEnabled();
+      await booking.getByRole('spinbutton').fill('1');
+      await expect(booking.getByRole('checkbox')).not.toBeChecked();
+      await expect(booking.getByRole('button', { name: 'Weiter zur Zahlung' })).toBeDisabled();
       await page.keyboard.press('Escape');
       await expect(beta.getByRole('button', { name: 'Beta auswählen' })).toBeFocused();
+      if (width === 1440) {
+        await notes.getByRole('link', { name: 'Widerrufsbelehrung' }).click();
+        await expect(page.getByRole('heading', { name: 'Dein Widerrufsrecht' })).toBeVisible();
+        await page.goBack();
+        await expect(grid).toBeVisible();
+      }
       expect(actions).not.toContain('checkout');
     });
   });
@@ -207,6 +339,8 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await page.route('**/functions/v1/cloud-billing', (route) => {
     const body = route.request().postDataJSON();
     if (body.action === 'credit_status') return route.fulfill({ json: { packs: [] } });
+    if (body.action === 'status')
+      return route.fulfill({ json: { owner: true, hasCustomer: false, canBook: false } });
     expect(body.workspaceId).toBeUndefined();
     if (body.action === 'account_status')
       return route.fulfill({
@@ -236,6 +370,12 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
       });
     if (body.action === 'account_checkout') {
       expect(body.planKey).toBe('beta');
+      expect(body).not.toHaveProperty('termsAccepted');
+      expect(body).toMatchObject({
+        termsNotice: 'subscription-checkout-v1',
+        immediateStart: true,
+        legalVersion: '2026-12-12',
+      });
       expect(body.additionalSeats).toBe(2);
       if (++attempts === 1) return route.fulfill({ status: 409, json: { error: 'unavailable' } });
       return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/account-test' } });
@@ -262,21 +402,60 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
   await beta.getByRole('spinbutton').fill('4');
   await beta.getByRole('button', { name: 'Beta auswählen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Buchung prüfen' });
-  await expect(dialog.getByRole('button', { name: 'Zur Kasse' })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(1);
+  await expect(dialog.getByRole('link')).toHaveCount(2);
+  for (const [label, url] of [
+    ['AGB von Flipbase', 'agb'],
+    ['Widerrufsbelehrung', 'widerrufsbelehrung'],
+  ]) {
+    await expect(dialog.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href',
+      `https://flipbase.de/${url}/`,
+    );
+  }
+  await expect(dialog.getByRole('button', { name: 'Weiter zur Zahlung' })).toBeDisabled();
   await dialog.getByRole('spinbutton').fill('2');
   await expect(dialog).toContainText(/29,97\s*€/);
-  await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
+  await expect(
+    dialog.getByRole('link', { name: /Verträge hier kündigen|Vertrag widerrufen/ }),
+  ).toHaveCount(0);
+  const start = dialog.getByRole('region', { name: 'Sofort starten' });
+  const request = start.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ });
+  const proceed = dialog.getByRole('button', { name: 'Weiter zur Zahlung' });
+  await expect(start.getByRole('link', { name: 'Widerrufsbelehrung' })).toBeVisible();
+  await expect(request).not.toBeChecked();
+  await expect(proceed).toBeDisabled();
+  await page
+    .context()
+    .route('https://flipbase.de/widerrufsbelehrung/', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<h1>Widerrufsbelehrung</h1>' }),
+    );
+  const opened = page.waitForEvent('popup');
+  await start.getByRole('link', { name: 'Widerrufsbelehrung' }).click();
+  await (await opened).close();
+  await expect(request).not.toBeChecked();
+  await request.click({ position: { x: 10, y: 10 } });
+  await expect(proceed).toBeEnabled();
+  await request.getByText(/Ich verlange ausdrücklich/).click();
+  await expect(proceed).toBeDisabled();
+  await request.press('Space');
+  await page.setViewportSize({ width: 390, height: 600 });
+  await request.scrollIntoViewIfNeeded();
+  await dialog.getByRole('button', { name: 'Weiter zur Zahlung' }).click();
   await expect(dialog.getByRole('status')).toContainText(
     'Die Buchung konnte nicht gestartet werden.',
   );
-  await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
+  await expect(dialog.getByRole('status')).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole('button', { name: 'Weiter zur Zahlung' }).click();
   await expect(page).toHaveURL('https://checkout.stripe.com/c/account-test');
+  await page.setViewportSize({ width: 1280, height: 950 });
   await page.goto('/settings/subscription?checkout=success');
   await expect(page.getByText('Zahlungsbestätigung steht aus.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Kein Abonnement', { exact: true })).toBeVisible();
   paid = true;
   await page.getByRole('button', { name: 'Status aktualisieren' }).click();
-  await expect(page.getByText('1 von 1 Inklusivplätzen belegt · 0 frei')).toBeVisible();
-  await expect(page.getByText('1 von 2 separat gebuchten Cloud-Plätzen belegt')).toBeVisible();
+  await expect(page.getByText('Cloud-Konten im Tarif · 1 von 1 genutzt · 0 frei')).toBeVisible();
+  await expect(page.getByText('Dazugebucht · 1 von 2 genutzt')).toBeVisible();
   await expect(page.getByText('250 KI-Credits pro Monat')).toBeVisible();
   await page.getByRole('button', { name: 'Abonnement verwalten' }).click();
   await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
@@ -287,31 +466,47 @@ test('Tarifauswahl bucht drei kontoweite Plätze und zeigt den bestätigten Vert
     }),
   );
   await page.goto('/settings/subscription');
+  await expect(
+    page.getByText(
+      'Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.',
+    ),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Abo kündigen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Stripe-Testkündigung' })).toBeVisible();
   await page.goto('/settings/subscription?cancellation=returned');
-  await expect(page.getByText('Kündigungsstatus wird bei Stripe abgeglichen.')).toBeVisible();
+  await expect(page.getByText('Deine Kündigung wird geprüft.')).toBeVisible();
   cancelsAt = '2027-01-08T12:00:00Z';
   await expect(page.getByText('Kündigung bestätigt.', { exact: true })).toBeVisible();
   await expect(page.getByText('Läuft aus')).toBeVisible();
   await expect(page.getByText(/Nutzbar bis 08\.01\.2027/u)).toBeVisible();
   await page.goto('/plans');
   await expect(beta.getByRole('link', { name: 'Abo verwalten' })).toBeVisible();
+  await page.getByRole('button', { name: 'Kündigung zurücknehmen' }).click();
+  await expect(page).toHaveURL('https://billing.stripe.com/p/session/account-test');
+  cancelsAt = null;
+  await page.goto('/settings/subscription');
+  await expect(page.getByText('Dazugebucht · 1 von 2 genutzt')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Abo kündigen', exact: true })).toBeVisible();
 });
 
 test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst zum Periodenende vor @pwa-layout', async ({
   page,
 }) => {
+  await page.clock.install();
   await settingsBackend(page);
+  let upgradeId = 'expired-upgrade';
   let planKey: 'beta' | 'pro' = 'beta';
   let pendingChange: { planKey: string; effectiveAt: string } | null = null;
-  let pendingChangeId: string | null = null;
-  let pendingChangeStatus: 'pending_payment' | 'scheduled' | null = null;
+  let pendingChangeId: string | null = 'quote-standard';
+  let pendingChangeStatus: 'pending_payment' | 'scheduled' | null = 'pending_payment';
+  let cancellationAttempts = 0;
   const periodEnd = '2027-01-09T12:00:00Z';
   const actions: string[] = [];
   await page.route('**/functions/v1/cloud-billing', (route) => {
     const body = route.request().postDataJSON();
     actions.push(body.action);
+    if (body.action === 'status')
+      return route.fulfill({ json: { owner: true, hasCustomer: false, canBook: false } });
     if (body.action === 'credit_status')
       return route.fulfill({
         json: {
@@ -348,8 +543,15 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
           availableAddonPlans: ['beta', 'standard', 'pro', 'ultra'],
           additionalSeatPriceCents: 999,
           pendingChange,
+          pendingChangeKind: pendingChange ? 'downgrade' : pendingChangeId ? 'upgrade' : null,
           pendingChangeId,
           pendingChangeStatus,
+          pendingPayment:
+            pendingChangeStatus !== 'pending_payment'
+              ? null
+              : pendingChangeId === 'quote-standard'
+                ? { amountDueCents: 878, targetPlanKey: 'standard' }
+                : { amountDueCents: 2514, targetPlanKey: 'pro' },
         },
       });
     if (body.action === 'account_change_preview') {
@@ -357,7 +559,7 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
       return route.fulfill({
         json: {
           quote: {
-            id: upgrade ? 'quote-upgrade' : 'quote-downgrade',
+            id: upgrade ? upgradeId : 'quote-downgrade',
             kind: upgrade ? 'upgrade' : 'downgrade',
             fromPlanKey: planKey,
             toPlanKey: body.planKey,
@@ -386,7 +588,7 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
       });
     }
     if (body.action === 'account_change_confirm') {
-      if (body.quoteId === 'quote-upgrade') {
+      if (body.quoteId === upgradeId) {
         const resume = pendingChangeId === body.quoteId;
         pendingChangeId = body.quoteId;
         pendingChangeStatus = 'pending_payment';
@@ -404,14 +606,55 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
       pendingChangeStatus = 'scheduled';
       return route.fulfill({ json: { status: 'scheduled', effectiveAt: periodEnd } });
     }
-    expect(body.action).toBe('account_change_cancel');
+    if (body.action === 'account_payment_cancel') {
+      expect(body).toEqual({ action: 'account_payment_cancel', quoteId: 'quote-standard' });
+      expect(pendingChangeId).toBe(body.quoteId);
+      if (++cancellationAttempts === 1)
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: 'subscription_change_unavailable',
+            message: 'Der Zahlungsstatus wird noch geprüft.',
+          },
+        });
+    } else {
+      expect(body).toEqual({ action: 'account_change_cancel' });
+      expect(pendingChangeStatus).toBe('scheduled');
+    }
     pendingChange = null;
     pendingChangeId = null;
     pendingChangeStatus = null;
     return route.fulfill({ json: { status: 'cancelled' } });
   });
   await page.goto('/plans');
-  await page.getByRole('button', { name: 'Zu Pro wechseln', exact: true }).click();
+  const upgrade = page.getByRole('button', { name: 'Zu Pro wechseln', exact: true });
+  const cancel = page.getByRole('button', { name: 'Wechsel abbrechen', exact: true });
+  const confirmation = page.getByRole('dialog', { name: 'Wechsel abbrechen?' });
+  const confirmCancellation = confirmation.getByRole('button', { name: 'Wechsel abbrechen' });
+  await expect(page.getByText(/Wechsel zu Standard · 8,78\s*€/u)).toBeVisible();
+  await expect(upgrade).toBeDisabled();
+  await cancel.click();
+  await expect(confirmation).toContainText(/Wechsel zu Standard · 8,78\s*€/u);
+  await expect(confirmCancellation).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  expect(cancellationAttempts).toBe(0);
+  await cancel.click();
+  await confirmCancellation.click();
+  const failure = page
+    .getByRole('alert')
+    .filter({ hasText: 'Der Zahlungsstatus wird noch geprüft.' });
+  await expect(failure).toBeVisible();
+  await failure.getByRole('button', { name: /Meldung schließen/ }).click();
+  await expect(page.getByRole('button', { name: 'Zahlung fortsetzen' })).toBeEnabled();
+  await expect(upgrade).toBeDisabled();
+  await cancel.click();
+  await confirmCancellation.click();
+  await expect(upgrade).toBeEnabled();
+  await expect(cancel).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Zahlung fortsetzen' })).toHaveCount(0);
+  expect(cancellationAttempts).toBe(2);
+  await upgrade.click();
   const dialog = page.getByRole('dialog', { name: 'Paketwechsel prüfen' });
   await expect(dialog.getByText('−9,65 €', { exact: true })).toBeVisible();
   await expect(dialog.getByText('34,79 €', { exact: true })).toBeVisible();
@@ -421,35 +664,64 @@ test('Paketwechsel zeigt die Stripe-Verrechnung und merkt einen Downgrade erst z
   await expect(dialog.getByText('1 von 2 belegt', { exact: true })).toBeVisible();
   await expect(dialog.getByText('+1.209', { exact: true })).toBeVisible();
   await expect(dialog.getByText('1.399', { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: '25,14 € bezahlen und wechseln' }).click();
-  await expect(dialog).toHaveCount(0);
+  const submitUpgrade = async () => {
+    await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+    await dialog.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
+    await dialog.getByRole('button', { name: '25,14 € bezahlen und wechseln' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await submitUpgrade();
+  await cancel.click();
+  await expect(confirmation).toBeVisible();
+  // Der Server hat die Zahlung inzwischen abgebrochen. Der Tab liest nur den Status.
+  pendingChangeId = null;
+  pendingChangeStatus = null;
+  await page.clock.fastForward(60_000);
+  await expect(confirmation).toHaveCount(0);
+  await expect(upgrade).toBeEnabled();
+  await expect(cancel).toHaveCount(0);
+  await expect(
+    page.getByText(/Zahlungsbestätigung für den Paketwechsel|Deine Zahlung ist noch offen/),
+  ).toHaveCount(0);
+  expect(cancellationAttempts).toBe(2);
+  upgradeId = 'quote-upgrade';
+  await upgrade.click();
+  await submitUpgrade();
+  await expect(cancel).toBeEnabled();
   await page.goto('/settings/subscription');
   await expect(page.getByRole('heading', { name: 'Beta · Mein Flipbase-Konto' })).toBeVisible();
+  await expect(page.getByText(/Wechsel zu Pro · 25,14\s*€/u)).toBeVisible();
+  await cancel.click();
+  await confirmation.getByRole('button', { name: 'Zurück' }).click();
+  await expect(confirmation).toHaveCount(0);
   await page.route('https://invoice.stripe.com/i/upgrade-test', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<main>Stripe-Zahlungsbestätigung</main>' }),
   );
   await page.getByRole('button', { name: 'Zahlung fortsetzen' }).click();
   await expect(page).toHaveURL('https://invoice.stripe.com/i/upgrade-test');
+  expect(cancellationAttempts).toBe(2);
   planKey = 'pro';
   pendingChangeId = null;
   pendingChangeStatus = null;
   await page.goto('/settings/subscription');
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
-  await expect(page.getByText('1 von 3 Inklusivplätzen belegt · 2 frei')).toBeVisible();
-  await expect(page.getByText('1 von 2 separat gebuchten Cloud-Plätzen belegt')).toBeVisible();
+  await expect(page.getByText('Cloud-Konten im Tarif · 1 von 3 genutzt · 2 frei')).toBeVisible();
+  await expect(page.getByText('Dazugebucht · 1 von 2 genutzt')).toBeVisible();
   await page.goto('/plans');
   await page.getByRole('button', { name: 'Zu Beta wechseln', exact: true }).click();
   await expect(dialog.getByText('Wechsel zum nächsten Abrechnungszeitraum')).toBeVisible();
   await expect(dialog.getByText('0,00 €', { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Wechsel vormerken' }).click();
+  await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+  await dialog.getByRole('button', { name: 'Zahlungspflichtig wechseln' }).click();
   await page.goto('/settings/subscription');
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
-  await expect(page.getByText('1 von 3 Inklusivplätzen belegt · 2 frei')).toBeVisible();
+  await expect(page.getByText('Cloud-Konten im Tarif · 1 von 3 genutzt · 2 frei')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toBeVisible();
+  await expect(cancel).toHaveCount(0);
   await page.getByRole('button', { name: 'Geplanten Wechsel aufheben' }).click();
   await expect(page.getByRole('heading', { name: 'Wechsel zu Beta vorgemerkt' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Pro · Mein Flipbase-Konto' })).toBeVisible();
-  expect(actions.filter((action) => action === 'account_change_confirm')).toHaveLength(3);
+  expect(actions.filter((action) => action === 'account_change_confirm')).toHaveLength(4);
   expect(actions).not.toContain('account_checkout');
 });
 
@@ -459,6 +731,223 @@ for (const { width, theme, touch } of [
 ] as const) {
   test.describe(`Credit-Pakete ${width}px ${theme}`, () => {
     test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch });
+    test('Cloud-Konten am aktiven Abo nachbuchen und Preis bestätigen @pwa-layout', async ({
+      page,
+    }, testInfo) => {
+      await settingsBackend(page);
+      let active = false;
+      let addons = 1;
+      let confirmations = 0;
+      let pendingAddonId: string | null = null;
+      let blocked = false;
+      await page.route('**/functions/v1/cloud-billing', (route) => {
+        const body = route.request().postDataJSON();
+        if (body.action === 'account_addon_preview') {
+          expect(body).toEqual({ action: 'account_addon_preview', additionalSeats: 2 });
+          if (blocked)
+            return route.fulfill({
+              status: 409,
+              json: {
+                error: 'subscription_change_unavailable',
+                message: 'Bitte bezahle zuerst die offene Aborechnung.',
+              },
+            });
+          return route.fulfill({
+            json: {
+              quote: {
+                id: 'quote-addon',
+                kind: 'addon',
+                fromPlanKey: 'beta',
+                toPlanKey: 'beta',
+                additionalSeats: 2,
+                addonSeats: 3,
+                includedSeats: 1,
+                currency: 'eur',
+                canConfirm: true,
+                amountDueCents: 1998,
+                nextAmountCents: 1998,
+                nextBillingAt: '2027-02-07T12:00:00Z',
+                periodEnd: '2027-01-08T12:00:00Z',
+                expiresAt: new Date(Date.now() + 600000).toISOString(),
+              },
+            },
+          });
+        }
+        if (body.action === 'account_payment_cancel') {
+          expect(body).toEqual({ action: 'account_payment_cancel', quoteId: 'previous-addon' });
+          expect(pendingAddonId).toBe(body.quoteId);
+          pendingAddonId = null;
+          return route.fulfill({ json: { status: 'cancelled' } });
+        }
+        if (body.action === 'account_change_confirm') {
+          expect(body.quoteId).toBe('quote-addon');
+          if (confirmations === 0)
+            expect(body).toMatchObject({
+              termsAccepted: true,
+              immediateStart: true,
+              legalVersion: '2026-12-12',
+            });
+          else expect(body).not.toHaveProperty('termsAccepted');
+          confirmations++;
+          if (touch && confirmations === 1) {
+            pendingAddonId = body.quoteId;
+            return route.fulfill({ json: { status: 'pending_payment' } });
+          }
+          pendingAddonId = null;
+          addons += 2;
+          return route.fulfill({ json: { status: 'applied' } });
+        }
+        if (body.action === 'account_status')
+          return route.fulfill({
+            json: {
+              paid: active,
+              canBook: !active,
+              status: active ? 'active' : null,
+              capacity: 5,
+              planKey: active ? 'beta' : null,
+              seats: active ? 1 + addons : 0,
+              used: 1,
+              includedSeats: 1,
+              addonSeats: addons,
+              cloudAccountBookings:
+                addons === 3
+                  ? [{ quantity: 2, paidUntil: '2027-02-07T12:00:00Z', cancelsAt: null }]
+                  : [],
+              hasCustomer: active,
+              pendingChangeKind: pendingAddonId ? 'addon' : null,
+              pendingChangeId: pendingAddonId,
+              pendingChangeStatus: pendingAddonId ? 'pending_payment' : null,
+              pendingPayment: pendingAddonId
+                ? { amountDueCents: 1998, targetPlanKey: 'beta', additionalSeats: 2 }
+                : null,
+              canBuyAdditionalSeats: active && !pendingAddonId,
+              additionalSeatPriceCents: 999,
+              availablePlans: ['beta'],
+            },
+          });
+        return route.fulfill({ json: { packs: [], owner: true } });
+      });
+      await page.goto('/plans/cloud-accounts');
+      await expect(page.getByRole('link', { name: 'Tarif wählen' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Preis prüfen' })).toHaveCount(0);
+      active = true;
+      pendingAddonId = 'previous-addon';
+      await page.goto('/plans');
+      if (theme === 'dark')
+        await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+      const tab = page
+        .getByRole('navigation', { name: 'Tarifangebote' })
+        .getByRole('link', { name: 'Cloud-Konten' });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-current', 'page');
+      const area = page.getByRole('region', { name: 'Vinted-Cloud-Konten' });
+      await expect(area.getByText('1 von 2')).toBeVisible();
+      await expect(area).not.toContainText(/Proxy|Stripe|Zusatzplätze|Paketwechsel/);
+      await expect(area.getByText('9,99 €', { exact: true })).toBeVisible();
+      const count = area.getByRole('spinbutton', { name: 'Weitere Cloud-Konten' });
+      const preview = area.getByRole('button', { name: 'Preis prüfen' });
+      const cancel = area.getByRole('button', { name: 'Nachbuchung abbrechen' });
+      await expect(area.getByText(/2 weitere Cloud-Konten · 19,98\s*€/u)).toBeVisible();
+      await expect(preview).toHaveCount(0);
+      await expect(area.getByRole('button', { name: 'Zahlung fortsetzen' })).toBeEnabled();
+      const refresh = page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/functions/v1/cloud-billing') &&
+          response.request().method() === 'POST' &&
+          response.request().postDataJSON()?.action === 'account_status',
+      );
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await refresh;
+      await expect(cancel).toBeEnabled();
+      await expect(preview).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.evaluate(axe.source);
+      const accessibilityIssues = () =>
+        page.locator('app-subscription-products').evaluate(async (element) =>
+          (
+            await window.axe.run(element, {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+            })
+          ).violations.map(({ id }) => id),
+        );
+      expect(await accessibilityIssues()).toEqual([]);
+      if (touch) await cancel.tap();
+      else await cancel.click();
+      const confirmation = page.getByRole('dialog', { name: 'Nachbuchung abbrechen?' });
+      await expect(confirmation).toContainText(/2 weitere Cloud-Konten · 19,98\s*€/u);
+      await confirmation.getByRole('button', { name: 'Nachbuchung abbrechen' }).click();
+      await expect(preview).toBeEnabled();
+      await expect(cancel).toHaveCount(0);
+      await expect(area.getByText('1 von 2')).toBeVisible();
+      expect(confirmations).toBe(0);
+      await expectSeatControlAlignment(area);
+      const position = await preview.boundingBox();
+      await count.fill('4');
+      await expect(preview).toBeDisabled();
+      await count.fill('1');
+      await area.getByRole('button', { name: 'Weitere Cloud-Konten erhöhen' }).click();
+      blocked = true;
+      await preview.click();
+      await expect(area.getByRole('status')).toContainText('offene Aborechnung');
+      expect(await preview.boundingBox()).toEqual(position);
+      blocked = false;
+      expect(await accessibilityIssues()).toEqual([]);
+      await preview.click();
+      const dialog = page.getByRole('dialog', { name: 'Buchung prüfen' });
+      await expect(dialog.getByText('19,98 € / Monat', { exact: true })).toBeVisible();
+      await expect(dialog.locator('dl')).not.toContainText(
+        /Proxy|Stripe|Zusatzplätze|Paketwechsel|anteilig|08.01.2027/,
+      );
+      await expect(dialog.getByText('Heute fällig')).toBeVisible();
+      await expect(dialog).toContainText(
+        'jederzeit zum Ende ihres laufenden Abrechnungsmonats kündigen',
+      );
+      await expect(dialog.locator('footer')).toContainText('hinterlegte Zahlungsmittel');
+      await expect(dialog.locator('footer')).toContainText(/07\.02\.2027 monatlich 19,98\s*€/u);
+      await expect(
+        dialog.getByText('Voraussichtlich ab 07.02.2027', { exact: true }),
+      ).toBeVisible();
+      await expect(dialog.getByText('19,98 €', { exact: true })).toBeVisible();
+      expect(confirmations).toBe(0);
+      await page.screenshot({
+        path: testInfo.outputPath('addon-dialog.png'),
+        animations: 'disabled',
+      });
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(preview).toBeFocused();
+      await preview.press('Enter');
+      const buy = dialog.getByRole('button', { name: 'Zahlungspflichtig buchen' });
+      await expect(buy).toBeDisabled();
+      await expect(dialog).toContainText('dauerhaft sperrt');
+      await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
+      await expect(buy).toBeDisabled();
+      await dialog.getByRole('checkbox', { name: /Ich verlange ausdrücklich/ }).click();
+      await buy.click();
+      if (touch) {
+        const resume = area.getByRole('button', { name: 'Zahlung fortsetzen' });
+        await expect(resume).toBeVisible();
+        await expect(area.getByRole('status')).toContainText('Deine Zahlung ist noch offen.');
+        await expect(area.getByText('1 von 2')).toBeVisible();
+        await expect(preview).toHaveCount(0);
+        await resume.click();
+      }
+      await expect(area.getByText('1 von 4')).toBeVisible();
+      await expect(area.getByText('Nächste Zahlung am 07.02.2027')).toBeVisible();
+      await expect(count).toHaveValue('1');
+      await expect(
+        area.getByRole('button', { name: 'Weitere Cloud-Konten erhöhen' }),
+      ).toBeDisabled();
+      await expect(preview).toBeEnabled();
+      expect(confirmations).toBe(touch ? 2 : 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.screenshot({ path: testInfo.outputPath('addon.png'), animations: 'disabled' });
+    });
+
     test('Credit-Pakete zeigen den Einmalpreis und warten auf die tatsächliche Gutschrift @pwa-layout', async ({
       page,
     }) => {
@@ -467,6 +956,11 @@ for (const { width, theme, touch } of [
       await page.route('**/functions/v1/cloud-billing', (route) => {
         const body = route.request().postDataJSON();
         if (body.action === 'credit_checkout') {
+          expect(body).toMatchObject({
+            termsAccepted: true,
+            immediateStart: false,
+            legalVersion: '2026-12-12',
+          });
           expect(body.credits).toBe(500);
           expect(body.attempt).toMatch(/^[a-f0-9-]{36}$/);
           return route.fulfill({ json: { url: 'https://checkout.stripe.com/c/credits-test' } });
@@ -535,6 +1029,7 @@ for (const { width, theme, touch } of [
         ).violations.map(({ id }) => id),
       );
       expect(issues).toEqual([]);
+      await dialog.getByRole('checkbox', { name: /Ich akzeptiere die Allgemeinen/ }).click();
       await dialog.getByRole('button', { name: 'Zur Kasse' }).click();
       await expect(page).toHaveURL('https://checkout.stripe.com/c/credits-test');
       await page.goto('/plans/credits?credit_checkout=cs_test_creditpurchase');
@@ -596,7 +1091,7 @@ for (const { width, theme, touch } of [
         theme === 'dark' ? /\bdark\b/ : /^((?!dark).)*$/,
       );
       const navigation = page.getByRole('navigation', { name: 'Tarifangebote' });
-      await expect(navigation.getByRole('link')).toHaveCount(3);
+      await expect(navigation.getByRole('link')).toHaveCount(4);
       await expect(navigation.getByRole('link', { name: 'KI-Credits' })).toHaveAttribute(
         'aria-current',
         'page',
@@ -826,13 +1321,25 @@ test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis 
         });
   });
   await page.goto('/kuendigen');
-  await expect(page.getByRole('heading', { name: 'Abo kündigen' })).toBeVisible();
-  const submit = page.getByRole('button', { name: 'Jetzt kündigen' });
+  await expect(page.getByRole('heading', { name: 'Vertrag kündigen' })).toBeVisible();
+  await expect(
+    page.getByText(
+      'Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.',
+    ),
+  ).toBeVisible();
+  const submit = page.getByRole('button', { name: 'jetzt kündigen' });
+  await expect(submit).toBeDisabled();
+  await page
+    .getByRole('textbox', { name: 'E-Mail-Adresse deines Flipbase-Kontos' })
+    .fill('kunde@test');
   await expect(submit).toBeDisabled();
   await page
     .getByRole('textbox', { name: 'E-Mail-Adresse deines Flipbase-Kontos' })
     .fill('kunde@example.test');
   await expect(submit).toBeEnabled();
+  await submit.evaluate((button) =>
+    button.scrollIntoView({ block: 'center', behavior: 'instant' }),
+  );
   const before = await submit.boundingBox();
   await submit.click();
   await expect(
@@ -848,11 +1355,19 @@ test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis 
   expect(submitted[0]).toMatchObject({
     email: 'kunde@example.test',
     kind: 'ordinary',
+    fullName: '',
     contractDetails: '',
     reason: '',
     requestedEnd: '',
   });
   expect(await submit.boundingBox()).toEqual(before);
+  const imprint = page
+    .getByRole('navigation', { name: 'Rechtstexte' })
+    .getByRole('link', { name: 'Impressum' });
+  await imprint.click();
+  await expect(page.getByRole('heading', { name: 'Anbieter gemäß § 5 DDG' })).toBeVisible();
+  await imprint.click();
+  await expect(page).toHaveURL(/\/kuendigen$/u);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Bestätigung speichern' }).click();
   expect((await download).suggestedFilename()).toBe('flipbase-kuendigung.txt');
@@ -865,4 +1380,36 @@ test('Öffentliche Kündigung funktioniert mit E-Mail und bietet einen Nachweis 
     ).axe.run(),
   );
   expect(result.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test('Öffentlicher Widerruf benötigt nur Name und E-Mail und bietet einen Nachweis @pwa-layout', async ({
+  page,
+}) => {
+  await page.route('**/functions/v1/cloud-billing/withdraw', (route) => {
+    expect(route.request().headers()['authorization']).toBeUndefined();
+    expect(route.request().postDataJSON()).toEqual({
+      fullName: 'Anna Beispiel',
+      email: 'kunde@example.test',
+      contractDetails: '',
+      requestId: expect.any(String),
+    });
+    return route.fulfill({ status: 202, json: { receipt: 'Widerruf von Anna Beispiel' } });
+  });
+  await page.goto('/widerrufen');
+  const submit = page.getByRole('button', { name: 'Widerruf bestätigen' });
+  await expect(submit).toBeDisabled();
+  await page.getByRole('textbox', { name: 'E-Mail-Adresse' }).fill('kunde@example.test');
+  await expect(submit).toBeDisabled();
+  await page.getByRole('textbox', { name: 'Vor- und Nachname' }).fill('Anna Beispiel');
+  await expect(submit).toBeEnabled();
+  await submit.evaluate((button) =>
+    button.scrollIntoView({ block: 'center', behavior: 'instant' }),
+  );
+  const before = await submit.boundingBox();
+  await submit.click();
+  await expect(page.getByRole('status')).toContainText('Widerruf eingegangen.');
+  expect(await submit.boundingBox()).toEqual(before);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Bestätigung speichern' }).click();
+  expect((await download).suggestedFilename()).toBe('flipbase-widerruf.txt');
 });

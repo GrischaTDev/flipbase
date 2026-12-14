@@ -4,6 +4,28 @@ import { Routes } from '@angular/router';
 // (core/config/platform-admin-navigation.ts) und ersetzen dort das Hauptmenü.
 export const platformAdminRoutes: Routes = [
   { path: '', redirectTo: 'overview', pathMatch: 'full' },
+  ...['privacy', 'privacy/:section'].map((path) => ({
+    path,
+    title: 'Datenschutz · Flipbase',
+    data: { admin: true },
+    loadComponent: () =>
+      import('../privacy-requests/privacy-requests.component').then(
+        (m) => m.PrivacyRequestsComponent,
+      ),
+  })),
+  { path: 'team', pathMatch: 'full', redirectTo: 'team/members' },
+  {
+    path: 'team/:section',
+    loadComponent: () =>
+      import('./team/platform-team.component').then((m) => m.PlatformTeamComponent),
+  },
+  { path: 'community', pathMatch: 'full', redirectTo: 'community/tickets' },
+  {
+    path: 'community/:area',
+    data: { admin: true },
+    loadComponent: () =>
+      import('../community/community.component').then((m) => m.CommunityComponent),
+  },
   {
     path: 'overview',
     loadComponent: () =>
@@ -48,17 +70,33 @@ export const platformAdminRoutes: Routes = [
       ),
   },
   {
-    path: 'applications',
+    path: 'partners',
     loadComponent: () =>
-      import('./pages/beta-applications/beta-applications.component').then(
-        (m) => m.BetaApplicationsComponent,
+      import('./pages/partner-management/partner-management.component').then(
+        (m) => m.PartnerManagementComponent,
+      ),
+  },
+  { path: 'applications', redirectTo: 'users/applications', pathMatch: 'full' },
+  {
+    path: 'users/applications',
+    data: { applications: true },
+    loadComponent: () =>
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
+      ),
+  },
+  {
+    path: 'users/profile/:account',
+    loadComponent: () =>
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
       ),
   },
   {
     path: 'users',
     loadComponent: () =>
-      import('./pages/platform-users/platform-users.component').then(
-        (m) => m.PlatformUsersComponent,
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
       ),
   },
   {

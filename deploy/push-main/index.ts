@@ -19,6 +19,8 @@ Deno.serve(async (request: Request) => {
     '/cloud-billing/reconcile',
     '/cloud-billing/portal',
     '/cloud-billing/cancel',
+    '/cloud-billing/withdraw',
+    '/cloud-billing/partners',
   ].includes(path);
   const functionName = billing
     ? 'cloud-billing'
@@ -52,7 +54,9 @@ Deno.serve(async (request: Request) => {
           ? 150000
           : functionName === 'ebay-order-observer'
             ? 85000
-            : 15000,
+            : path === '/cloud-billing/reconcile'
+              ? 40000
+              : 15000,
       noModuleCache: false,
       envVars: Object.entries(Deno.env.toObject()).filter(
         ([name]) =>

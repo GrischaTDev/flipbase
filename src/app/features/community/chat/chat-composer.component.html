@@ -1,0 +1,82 @@
+<div class="relative p-2 sm:p-4">
+  @if (draft().reply; as reply) {
+    <div class="mb-2 flex min-w-0 items-center justify-between gap-2">
+      <blockquote class="truncate border-l-2 border-fb-border pl-2 text-xs text-fb-text-muted">
+        <strong>{{ reply.author.name }}</strong> · {{ reply.body }}
+      </blockquote>
+      <app-button
+        variant="ghost"
+        [icon]="icons.close"
+        [iconOnly]="true"
+        ariaLabel="Antwort abbrechen"
+        [disabled]="busy()"
+        (clicked)="setReply(null)"
+      />
+    </div>
+  }
+  @if (match() && !peer()) {
+    <div
+      class="absolute bottom-full left-2 z-20 max-h-[35dvh] w-72 max-w-[94%] overflow-y-auto rounded-xl border border-fb-border bg-fb-surface p-1 shadow-xl sm:left-4"
+    >
+      @for (person of suggestions(); track person.id; let i = $index) {
+        <app-button
+          variant="list-row"
+          density="menu"
+          contentAlign="start"
+          data-mention
+          [fullWidth]="true"
+          [ariaPressed]="selected() === i"
+          (clicked)="mention(person, true)"
+        >
+          <span class="flex min-w-0 items-center gap-2"
+            ><strong class="truncate">{{ person.name }}</strong
+            ><span class="truncate text-xs text-fb-text-muted">&#64;{{ person.handle }}</span></span
+          >
+        </app-button>
+      } @empty {
+        <p class="p-2 text-body text-fb-text-secondary">{{ announcement() }}</p>
+      }
+    </div>
+  }
+  <span class="sr-only" aria-live="polite">{{ announcement() }}</span>
+  <app-text-field
+    [multiline]="1"
+    [autoGrow]="true"
+    appearance="composer"
+    [maxLength]="2000"
+    [ariaLabel]="placeholder()"
+    [placeholder]="placeholder()"
+    [value]="draft().body"
+    [disabled]="busy()"
+    (valueChange)="edit($event)"
+    (keydown)="key($event)"
+    (keyup.arrowleft)="updateMatch($event)"
+    (keyup.arrowright)="updateMatch($event)"
+    (pointerup)="updateMatch($event)"
+  >
+    <ng-container composer-start>
+      <app-emoji-picker [disabled]="busy()" (picked)="insert($event)" />
+      @if (!peer()) {
+        <app-button
+          variant="ghost"
+          [icon]="icons.at"
+          [iconOnly]="true"
+          ariaLabel="Person erwähnen"
+          title="Person erwähnen"
+          [disabled]="busy()"
+          (clicked)="insert('@')"
+        />
+      }
+    </ng-container>
+    <app-button
+      composer-end
+      variant="primary"
+      [icon]="icons.send"
+      [iconOnly]="true"
+      ariaLabel="Senden"
+      [disabled]="!draft().body.trim()"
+      [loading]="busy()"
+      (clicked)="send()"
+    />
+  </app-text-field>
+</div>

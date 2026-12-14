@@ -18,6 +18,9 @@ describe('Kontoweite Tarifauswahl', () => {
       { id: 'ultra', price: 5999, seats: 6, credits: 3000 },
     ]);
   });
+  it('trennt Teamgrenzen von der Anzahl der Cloud-Konten', () => {
+    expect(plans.map((plan) => plan.teamMembers)).toEqual([1, 1, 3, 5]);
+  });
   it('berechnet Zusatzplätze nur mit bestätigtem Preis und verändert das Inklusivkontingent nicht', () => {
     expect(subscriptionTotal(plans[2], 2, 999)).toBe(5597);
     expect(subscriptionTotal(plans[2], 0, null)).toBe(3599);

@@ -21,6 +21,7 @@ export class RouteTabsComponent {
   readonly tabs = input.required<readonly RouteTab[]>();
   readonly activeId = input.required<string>();
   readonly label = input('Bereiche');
+  readonly compact = input(false);
 
   navigateWithKeys(event: KeyboardEvent, index: number, nav: HTMLElement): void {
     if (this.appearance() !== 'underline') return;

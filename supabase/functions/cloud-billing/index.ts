@@ -1,12 +1,18 @@
+import { refreshCloudAddons } from './account-cloud-addons.ts';
+import {
+  cancelAccountPayment,
+  expirePendingAccountPayments,
+  pendingPaymentDetails,
+} from './account-payment-cancellation.ts';
 import {
   accountCheckout,
   accountPortalSession,
   accountPrices,
   accountSalesEnabled,
-  readAccountBooking,
   reconcileAccount,
   refreshAccount,
   validSeats,
+  seatPrice,
   type AccountBooking,
 } from './account-subscription.ts';
 import {
@@ -22,13 +28,26 @@ import {
 } from './account-subscription-plans.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import Stripe from 'npm:stripe@23.2.0';
+import { managePartners, PromotionError } from './partner-management.ts';
+import { recordReceipt, recordRefund } from './partner-receipts.ts';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import { creditCheckout, creditStatus, reconcileCreditPayment } from './credit-purchase.ts';
-import { receiveCancellation, retryCancellationEmails } from './public-cancellation.ts';
+import { receiveContractRequest, retryContractRequestEmails } from './public-contract-requests.ts';
+import {
+  contractRecorder,
+  ContractConsentError,
+  retryContractConfirmations,
+} from './contract-confirmation.ts';
 import { newStripe } from './stripe-client.ts';
 
 const appUrl = Deno.env.get('CLOUD_BILLING_APP_URL') ?? 'https://app.flipbase.de';
 const origins = new Set([appUrl, 'https://flipbase.de']);
+if (
+  /^http:\/\/(?:kong|127\.0\.0\.1|localhost)(?::\d+)?\/?$/.test(Deno.env.get('SUPABASE_URL') ?? '')
+) {
+  origins.add('http://127.0.0.1:4200');
+  origins.add('http://localhost:4200');
+}
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const database = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -62,8 +81,9 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return reply({ error: 'method' }, 405);
   try {
     const db = database();
-    if (new URL(request.url).pathname.endsWith('/cancel')) {
-      const result = await receiveCancellation(request, db);
+    const requestRoute = new URL(request.url).pathname.split('/').at(-1);
+    if (requestRoute === 'cancel' || requestRoute === 'withdraw') {
+      const result = await receiveContractRequest(request, db, requestRoute);
       return reply(result.body, result.status);
     }
     const signature = request.headers.get('stripe-signature');
@@ -84,10 +104,15 @@ Deno.serve(async (request) => {
         return reply({ error: 'signature' }, 400);
       }
       if (await reconcileCreditPayment(stripe, db, event)) return reply({ received: true });
+      if (event.type === 'charge.refunded') {
+        await recordRefund(db, event.data.object);
+        return reply({ received: true });
+      }
       let subId: string | null = null;
       let customerId: string | null = null;
       if (
         event.type === 'invoice.paid' ||
+        event.type === 'invoice.voided' ||
         event.type === 'invoice.payment_failed' ||
         event.type === 'invoice.payment_action_required' ||
         event.type === 'invoice.finalized'
@@ -129,6 +154,8 @@ Deno.serve(async (request) => {
             const prices = accountPrices();
             if (!configuredAccountPlans(prices).length) throw new Error('Tarifkonfiguration fehlt');
             await reconcileAccount(stripe, db, data as AccountBooking, subId, prices);
+            if (event.type === 'invoice.paid')
+              await recordReceipt(stripe, db, data as AccountBooking, subId, event.data.object.id);
             const { error: recordError } = await db
               .from('cloud_beta_webhook_receipts')
               .upsert({ event_id: event.id }, { onConflict: 'event_id', ignoreDuplicates: true });
@@ -145,14 +172,26 @@ Deno.serve(async (request) => {
       if (token !== Deno.env.get('CLOUD_BILLING_RECONCILE_TOKEN'))
         return reply({ error: 'auth' }, 403);
 
-      await retryCancellationEmails(db).catch(() => {
-        console.error('Offene Kündigungs-E-Mails konnten nicht erneut versendet werden.');
+      await retryContractRequestEmails(db).catch(() => {
+        console.error(
+          'Offene E-Mails zu Vertragserklärungen konnten nicht erneut versendet werden.',
+        );
+      });
+      await retryContractConfirmations(db).catch(() => {
+        console.error('Offene Vertragsbestätigungen konnten nicht erneut versendet werden.');
       });
       const { error: cleanupError } = await db.rpc('cloud_beta_release_expired');
       if (cleanupError) throw cleanupError;
       const prices = accountPrices();
       let processed = 0;
       if (configuredAccountPlans(prices).length) {
+        const accountStripe = newStripe();
+        await expirePendingAccountPayments(accountStripe, db, prices).catch(() => {
+          console.error('Offene Zahlungen konnten nicht auf Ablauf geprüft werden.');
+        });
+        await refreshCloudAddons(accountStripe, db).catch(() => {
+          console.error('Nachbuchungen konnten nicht abgerufen werden.');
+        });
         const { data: accounts, error: accountError } = await db
           .from('cloud_beta_subscriptions')
           .select('*')
@@ -166,7 +205,7 @@ Deno.serve(async (request) => {
           .limit(5);
         if (accountError) throw accountError;
         for (const row of accounts ?? []) {
-          await refreshAccount(newStripe(), db, row, prices);
+          await refreshAccount(accountStripe, db, row, prices);
           processed++;
         }
       }
@@ -177,7 +216,15 @@ Deno.serve(async (request) => {
       error: authError,
     } = await db.auth.getUser(token);
     if (authError || !user || user.is_anonymous) return reply({ error: 'auth' }, 401);
-    const body = (await readLimitedJsonBody(request, 2048)) as Record<string, unknown>;
+    const body = (await readLimitedJsonBody(
+      request,
+      requestRoute === 'partners' ? 65536 : 2048,
+    )) as Record<string, unknown>;
+    if (requestRoute === 'partners') {
+      const result = await managePartners(db, newStripe, user.id, body, accountPrices());
+      return result ? reply(result) : reply({ error: 'auth' }, 403);
+    }
+    const record = (immediate: boolean) => contractRecorder(db, user, body, appUrl, immediate);
     if (body?.action === 'credit_status')
       return reply(await creditStatus(db, user.id, body.sessionId));
     if (body?.action === 'credit_checkout') {
@@ -190,6 +237,7 @@ Deno.serve(async (request) => {
         body.credits,
         body.attempt,
         appUrl,
+        record(false),
       );
       return url ? reply({ url }) : reply({ error: 'unavailable' }, 409);
     }
@@ -199,21 +247,41 @@ Deno.serve(async (request) => {
         'account_checkout',
         'account_portal',
         'account_cancel',
+        'account_addon_preview',
         'account_change_preview',
         'account_change_confirm',
+        'account_payment_cancel',
         'account_change_cancel',
       ].includes(String(body?.action))
     ) {
       const prices = accountPrices();
+      if (body.action === 'account_addon_preview') {
+        if (!validSeats(body.additionalSeats)) return reply({ error: 'quantity' }, 400);
+        if (!accountSalesEnabled(prices) || !prices.proxy)
+          return reply({ error: 'unavailable' }, 409);
+        return reply(
+          await accountChangePreview(
+            newStripe(),
+            db,
+            user.id,
+            { additionalSeats: body.additionalSeats },
+            prices,
+          ),
+        );
+      }
       if (body.action === 'account_change_preview') {
         if (!isAccountPlan(body.planKey)) return reply({ error: 'plan' }, 400);
         if (!accountSalesEnabled(prices)) return reply({ error: 'unavailable' }, 409);
         return reply(await accountChangePreview(newStripe(), db, user.id, body.planKey, prices));
       }
-      if (body.action === 'account_change_confirm') {
+      if (body.action === 'account_change_confirm' || body.action === 'account_payment_cancel') {
         if (typeof body.quoteId !== 'string' || !uuidPattern.test(body.quoteId))
           return reply({ error: 'quote' }, 400);
-        return reply(await accountChangeConfirm(newStripe(), db, user.id, body.quoteId, prices));
+        if (body.action === 'account_payment_cancel')
+          return reply(await cancelAccountPayment(newStripe(), db, user.id, body.quoteId, prices));
+        return reply(
+          await accountChangeConfirm(newStripe(), db, user.id, body.quoteId, prices, record),
+        );
       }
       if (body.action === 'account_change_cancel')
         return reply(await accountChangeCancel(newStripe(), db, user.id));
@@ -262,13 +330,27 @@ Deno.serve(async (request) => {
       if (body.action === 'account_status')
         return reply({
           ...state,
+          pendingPayment:
+            state.pendingChangeStatus === 'pending_payment' && state.pendingChangeId
+              ? await pendingPaymentDetails(db, user.id, state.pendingChangeId)
+              : null,
           canBook,
           availablePlans,
           monthlyCredits: isAccountPlan(currentPlan) ? accountPlans[currentPlan].credits : 0,
           includedFree: Math.max(0, (state.includedSeats ?? 0) - (state.includedUsed ?? 0)),
           addonFree: Math.max(0, (state.addonSeats ?? 0) - (state.addonUsed ?? 0)),
-          additionalSeatPriceCents: prices.proxy || prices.base ? 999 : null,
-          canBuyAdditionalSeats: Boolean(enabled && (prices.proxy || prices.base)),
+          additionalSeatPriceCents: prices.proxy || prices.base ? seatPrice : null,
+          canBuyAdditionalSeats: Boolean(
+            enabled &&
+            prices.proxy &&
+            state.paid &&
+            state.status === 'active' &&
+            !state.cancelsAt &&
+            !state.pendingChangeId &&
+            !state.scheduledPlanKey &&
+            !state.capacityBlocked &&
+            state.seats < state.capacity,
+          ),
           availableAddonPlans: prices.proxy
             ? availablePlans
             : availablePlans.filter((key) => key === 'beta'),
@@ -302,12 +384,29 @@ Deno.serve(async (request) => {
           legacy ? seats : planKey,
           prices,
           appUrl,
+          record(true),
           legacy ? 0 : additionalSeats,
+          typeof body.discountCode === 'string' ? body.discountCode.trim().toUpperCase() : '',
         ),
       });
     }
     return reply({ error: 'action' }, 400);
   } catch (error) {
+    if (error instanceof PromotionError)
+      return reply({ error: 'invalid_promotion', message: error.message }, 409);
+    if (
+      error instanceof Stripe.errors.StripeInvalidRequestError &&
+      error.param?.startsWith('discounts')
+    )
+      return reply(
+        {
+          error: 'invalid_promotion',
+          message: 'Der Rabattcode ist für diese Buchung nicht gültig.',
+        },
+        409,
+      );
+    if (error instanceof ContractConsentError)
+      return reply({ error: 'contract_confirmation_required', message: error.message }, 409);
     if (error instanceof AccountChangeError)
       return reply({ error: 'subscription_change_unavailable', message: error.message }, 409);
     return reply({ error: 'billing_unavailable' }, 503);

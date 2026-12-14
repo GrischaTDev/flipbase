@@ -46,6 +46,7 @@ import type {
 import type { AccountScope } from '../../models/marketplace.models';
 import { vintedAccountEntryKey } from '../../models/vinted-account-list';
 import { createVintedAccountList } from '../../services/vinted-addressed-list';
+import { VintedInboxUnreadCountStore } from '../../services/vinted-inbox-unread-count.store';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import {
@@ -194,18 +195,21 @@ export class VintedMessagesComponent {
   readonly conversationFilter = signal<ConversationFilter | null>('all');
   readonly conversationSort = signal<'latest' | 'oldest' | null>('latest');
   private readonly accountSearch = signal('');
-  readonly accountList = createVintedAccountList(() => ({
-    kind: 'conversation',
-    query: this.accountSearch(),
-    filter: this.conversationFilter() ?? 'all',
-    oldestFirst: this.conversationSort() === 'oldest',
-  }));
+  private readonly inbox = inject(VintedInboxUnreadCountStore);
+  private readonly pagedInbox = computed(() => !!this.store.snapshot()?.conversations.nextCursor);
+  readonly accountList = createVintedAccountList(
+    () => ({
+      kind: 'conversation',
+      query: this.accountSearch(),
+      filter: this.conversationFilter() ?? 'all',
+      oldestFirst: this.conversationSort() === 'oldest',
+    }),
+    () => this.pagedInbox() && this.conversationFilter() === 'unread',
+  );
   readonly entryKey = vintedAccountEntryKey;
   private readonly pinnedConversation = signal<MarketplaceEntry | null>(null);
   readonly conversationPage = computed(() =>
-    this.accountList.showAllAccounts()
-      ? this.accountList.page()
-      : this.store.snapshot()?.conversations,
+    this.accountList.active() ? this.accountList.page() : this.store.snapshot()?.conversations,
   );
   readonly filterOptions = computed<readonly SelectOption<ConversationFilter>[]>(() =>
     conversationFilters.map((option) => ({
@@ -213,13 +217,7 @@ export class VintedMessagesComponent {
       label:
         option.value === 'all'
           ? option.label
-          : `${option.label} (${
-              this.accountList.showAllAccounts()
-                ? (this.accountList.page()?.filterCounts[option.value] ?? 0)
-                : (this.store.snapshot()?.conversations.items ?? []).filter((entry) =>
-                    this.matchesFilter(entry, option.value),
-                  ).length
-            })`,
+          : `${option.label} (${this.filterCount(option.value)})`,
     })),
   );
   readonly sortOptions: readonly SelectOption<'latest' | 'oldest'>[] = [
@@ -227,18 +225,24 @@ export class VintedMessagesComponent {
     { value: 'oldest', label: 'Älteste zuerst' },
   ];
   readonly visibleConversations = computed(() => {
-    if (this.accountList.showAllAccounts()) {
+    if (this.accountList.active()) {
       const items = this.accountList.page()?.items ?? [];
       const focused = this.pinnedConversation();
-      return focused &&
+      const entries =
+        this.accountList.showAllAccounts() &&
+        focused &&
         this.accountList.labels().has(focused.connectionId) &&
         items.every((entry) => this.entryKey(entry) !== this.entryKey(focused))
-        ? [focused, ...items]
-        : items;
+          ? [focused, ...items]
+          : items;
+      return entries
+        .map((entry) => this.store.withConversationReadState(entry))
+        .filter((entry) => this.conversationFilter() !== 'unread' || entry.unread);
     }
     const search = this.search().trim().toLocaleLowerCase('de');
     const filter = this.conversationFilter();
-    return [...(this.store.snapshot()?.conversations.items ?? [])]
+    return (this.store.snapshot()?.conversations.items ?? [])
+      .map((entry) => this.store.withConversationReadState(entry))
       .filter(
         (entry) =>
           (!search ||
@@ -404,12 +408,9 @@ export class VintedMessagesComponent {
     if (!this.conversationKey()) return null;
     const current = this.store.selectedConversationEntry();
     const saved = this.savedConversation();
-    if (current)
-      return preserveConversationMetadata(
-        current,
-        saved?.key === this.conversationKey() ? saved.entry : null,
-      );
-    return saved?.key === this.conversationKey() ? saved.entry : null;
+    const previous = saved?.key === this.conversationKey() ? saved.entry : null;
+    const entry = current ? preserveConversationMetadata(current, previous) : previous;
+    return entry ? this.store.withConversationReadState(entry) : null;
   });
   private readonly knownConversationItem = computed<VintedConversationItemTarget | null>(() => {
     const conversation = this.conversation();
@@ -566,9 +567,10 @@ export class VintedMessagesComponent {
   private revealListRow: string | null = null;
 
   constructor() {
+    this.inbox.onRefresh(() => void this.accountList.refresh());
     effect((onCleanup) => {
       const query = this.search().trim().slice(0, 160);
-      if (!this.accountList.showAllAccounts()) return;
+      if (!this.accountList.active()) return;
       this.conversationFilter();
       this.conversationSort();
       this.pinnedConversation.set(null);
@@ -841,7 +843,7 @@ export class VintedMessagesComponent {
       revision === this.openRevision &&
       this.store.selectedConversationId() === entry.id;
     try {
-      await this.store.openConversation(entry.id);
+      await this.store.openConversation(entry.id, readProvider ? isCurrent : undefined);
       if (readProvider && !this.store.error() && isCurrent()) {
         // Je Ansicht läuft nur ein Abruf gleichzeitig. Veraltete
         // Auswahlen warten dessen Ende ab und starten anschließend keinen Abruf.
@@ -880,6 +882,19 @@ export class VintedMessagesComponent {
     } finally {
       if (revision === this.openRevision) this.openingConversation.set(null);
     }
+  }
+
+  private filterCount(filter: ConversationFilter): number {
+    if (
+      filter === 'unread' &&
+      (this.pagedInbox() || this.accountList.showAllAccounts()) &&
+      !this.search().trim()
+    )
+      return this.inbox.count();
+    if (this.accountList.active()) return this.accountList.page()?.filterCounts[filter] ?? 0;
+    return (this.store.snapshot()?.conversations.items ?? []).filter((entry) =>
+      this.matchesFilter(this.store.withConversationReadState(entry), filter),
+    ).length;
   }
 
   private matchesFilter(entry: MarketplaceEntry, filter: ConversationFilter | null): boolean {
@@ -1184,7 +1199,7 @@ export class VintedMessagesComponent {
   }
 
   async loadMoreConversations(): Promise<void> {
-    if (this.accountList.showAllAccounts()) return this.accountList.loadMore();
+    if (this.accountList.active()) return this.accountList.loadMore();
     const key = this.conversationKey();
     const context = this.context();
     this.failedRequest.set(null);

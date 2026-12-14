@@ -176,7 +176,17 @@
     if (identity.externalAccountId !== message.expectedExternalAccountId)
       return stop('account_changed');
     const page = reader.readPublicationPage(document);
-    if (!page || page.pageCursor !== message.expectedCursor) return stop('not_ready');
+    if (!page) {
+      // Bei sichtbaren Anzeigen und Seitennavigation fehlen dem Leser erwartete
+      // Felder. Eine noch leere Ladeansicht belegt keine Formatänderung.
+      const list = document.querySelector('#my-manageitems-adlist');
+      return stop(
+        list?.childElementCount && document.querySelector('nav [aria-current="page"]')
+          ? 'schema_changed'
+          : 'not_ready',
+      );
+    }
+    if (page.pageCursor !== message.expectedCursor) return stop('not_ready');
     if (message.type === 'KLEINANZEIGEN_READ_PAGE') {
       if (message.includeDetails === true) {
         enrichPublicationDays(page)

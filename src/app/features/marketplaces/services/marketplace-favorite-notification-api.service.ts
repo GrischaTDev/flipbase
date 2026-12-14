@@ -12,7 +12,9 @@ import type {
 import type { VintedNotificationScope } from '../models/marketplace-favorite-notifications';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 export class FavoriteNotificationApiError extends Error {
-  constructor(readonly code: 'forbidden' | 'unavailable' | 'conflict' | 'request_failed') {
+  constructor(
+    readonly code: 'forbidden' | 'unavailable' | 'conflict' | 'timeout' | 'request_failed',
+  ) {
     super(
       code === 'forbidden'
         ? 'Du hast keinen Zugriff auf diese Favoritenmeldungen.'
@@ -20,7 +22,9 @@ export class FavoriteNotificationApiError extends Error {
           ? 'Favoritenmeldungen sind auf diesem Server noch nicht verfügbar.'
           : code === 'conflict'
             ? 'Diese Einstellung wurde inzwischen geändert. Lade sie erneut.'
-            : 'Favoritenmeldungen konnten nicht aktualisiert werden. Versuche es erneut.',
+            : code === 'timeout'
+              ? 'Das Laden der Favoritenmeldungen hat zu lange gedauert. Versuche es erneut.'
+              : 'Favoritenmeldungen konnten nicht aktualisiert werden. Versuche es erneut.',
     );
   }
 }
@@ -33,7 +37,9 @@ function response(result: { data: unknown; error: { code?: string } | null }): u
           ? 'unavailable'
           : result.error.code === '40001'
             ? 'conflict'
-            : 'request_failed',
+            : result.error.code === '57014'
+              ? 'timeout'
+              : 'request_failed',
     );
   return result.data;
 }
@@ -41,14 +47,24 @@ function response(result: { data: unknown; error: { code?: string } | null }): u
 export class MarketplaceFavoriteNotificationApiService {
   private readonly client = inject(SupabaseService).client;
   async read(workspaceId: string): Promise<FavoriteNotificationFeed> {
-    const feed = parseFavoriteNotificationFeed(
-      response(
-        await this.client.rpc('marketplace_read_favorite_notifications', {
-          p_workspace_id: workspaceId,
+    const result = await this.client.rpc('marketplace_read_favorite_notifications', {
+      p_workspace_id: workspaceId,
+    });
+    if (result.error && result.error.code !== '42501' && result.error.code !== 'PGRST301') {
+      const timeout = result.error.code === '57014';
+      // Nur feste Fehlerklassen. Die zentrale Protokollfunktion drosselt Wiederholungen.
+      void Promise.resolve(
+        this.client.rpc('platform_report_app_error', {
+          p_code: timeout ? 'favorite_feed_timeout' : 'favorite_feed_failed',
+          p_message: timeout
+            ? 'Zeitlimit beim Laden der Favoritenmeldungen erreicht.'
+            : 'Abruf der Favoritenmeldungen fehlgeschlagen.',
+          p_page: 'notifications',
+          p_device: 'unknown',
         }),
-      ),
-      workspaceId,
-    );
+      ).catch(() => undefined);
+    }
+    const feed = parseFavoriteNotificationFeed(response(result), workspaceId);
     return this.addListingThumbnails(feed);
   }
   private async addListingThumbnails(

@@ -1,3 +1,4 @@
+import { BookingLegalLinksComponent } from './components/booking-legal-links.component';
 import { AccountSubscriptionService } from './account-subscription.service';
 import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
@@ -6,11 +7,19 @@ import { ChangeDetectionStrategy, Component, effect, computed, inject } from '@a
 import { CardComponent } from '../../shared/components/card/card.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { AccountCreditPurchasesComponent } from './components/account-credit-purchases.component';
+import { PendingSubscriptionPaymentComponent } from './components/pending-subscription-payment.component';
 import { subscriptionPlan } from './models/subscription-plans';
 
 @Component({
   selector: 'app-subscription-settings',
-  imports: [CardComponent, ButtonComponent, DatePipe, AccountCreditPurchasesComponent],
+  imports: [
+    BookingLegalLinksComponent,
+    CardComponent,
+    ButtonComponent,
+    DatePipe,
+    AccountCreditPurchasesComponent,
+    PendingSubscriptionPaymentComponent,
+  ],
   templateUrl: './subscription-settings.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

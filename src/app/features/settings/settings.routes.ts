@@ -16,6 +16,13 @@ export const SETTINGS_ROUTES: Routes = [
           ),
       },
       {
+        path: 'legal',
+        loadComponent: () =>
+          import('./pages/legal-settings/legal-settings.component').then(
+            (m) => m.LegalSettingsComponent,
+          ),
+      },
+      {
         path: 'ai-connections',
         loadComponent: () =>
           import('./pages/ai-connections/ai-connections.component').then(

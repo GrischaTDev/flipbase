@@ -88,6 +88,26 @@ select is(public.marketplace_cloud_ip_purchase('claim',:'winter',gen_random_uuid
 reset role;
 select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),3::bigint,'Genau drei Bestellungen für drei tatsächlich eingerichtete Konten');
 
+savepoint extra_account;
+update public.cloud_beta_subscriptions set subscription_id='sub_monthly' where account_id=:'payer';
+insert into public.account_subscription_changes(account_id,booking_id,expected_revision,details,expires_at,status)
+  select account_id,id,revision,jsonb_build_object('kind','addon','subscriptionId',subscription_id,'additionalSeats',1),
+    now()+interval '10 minutes','processing'
+  from public.cloud_beta_subscriptions where account_id=:'payer' returning id as extra_id \gset
+select public.account_cloud_addon_apply(:'payer',:'extra_id','sub_monthly','sub_extra','active','in_extra',now()+interval '1 month',null,null);
+set local role authenticated;
+select set_config('request.jwt.claim.sub',:'payer',true);
+select results_eq(format('select * from public.vinted_cloud_account_capacity(%L)',:'winter'),$$values (3,1)$$,
+  'Die bezahlte Nachbuchung erweitert das verfügbare Kontingent');
+reset role;
+select is(pg_temp.add_cloud_account(:'payer',:'winter','61004'),:'expected'::text[],
+  'Auch bei ausgeschöpftem Hauptabo erhält der nachgebuchte Platz eine eigene IP');
+select is((select count(*) from public.marketplace_cloud_setups where addon_change_id=:'extra_id'),1::bigint,
+  'Die neue Einrichtung gehört zur Nachbuchung');
+select is(public.marketplace_cloud_ip_purchase('inspect',:'winter',gen_random_uuid(),null,'Fünftes Konto',:'payer',null,null,null)->>'status',
+  'limit_reached','Ein weiterer Kauf bleibt ohne bezahlten Platz gesperrt');
+rollback to extra_account;
+
 -- Platz zwei wird nach bestätigter Profilbereinigung mehrfach neu belegt.
 -- Das Löschen der Verbindung entfernt auch das Setup, darf aber nie die IP freigeben.
 create function pg_temp.release_second_slot()

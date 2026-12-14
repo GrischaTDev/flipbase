@@ -12,6 +12,7 @@ export const ACCOUNTANT_SETTINGS_SECTIONS: readonly string[] = [
   'account',
   'ai-connections',
   'notifications',
+  'legal',
   'app',
   'data',
 ];

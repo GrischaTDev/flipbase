@@ -40,6 +40,7 @@ import { ButtonComponent } from '../../../shared/components/button/button.compon
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
 import { NgOptimizedImage } from '@angular/common';
 import { environment } from '../../../../environments/environment';
+import { legalVersion } from '../../../core/models/flipbase-legal-documents';
 import { TermsModalComponent } from '../components/terms-modal/terms-modal.component';
 import { PrivacyModalComponent } from '../components/privacy-modal/privacy-modal.component';
 import { BetaRegistrationProgressComponent } from '../../onboarding/components/beta-registration-progress/beta-registration-progress.component';
@@ -157,6 +158,12 @@ export class SetPasswordComponent implements OnInit {
   readonly isPasswordReset = signal(false);
   /** Einladung in ein bestehendes Team statt eigener Beta-Registrierung. */
   readonly teamInvitation = signal<{ inviter: string; role: string } | null>(null);
+  readonly isStandalonePasswordUpdate = computed(
+    () => this.isPasswordReset() || (this.isPasswordChange() && !this.isReview()),
+  );
+  readonly requiresTerms = computed(
+    () => !this.isPasswordChange() && !this.isPasswordReset() && !this.isReview(),
+  );
 
   readonly greetingName = computed<string>(() => {
     const user = this.authService.currentUser();
@@ -198,7 +205,7 @@ export class SetPasswordComponent implements OnInit {
     }
 
     let score = 0;
-    if (val.length >= 8) score++;
+    if (val.length >= (this.isPasswordChange() ? 10 : 8)) score++;
     if (/[a-z]/.test(val) && /[A-Z]/.test(val)) score++;
     if (/\d/.test(val) || /[^A-Za-z0-9]/.test(val)) score++;
 
@@ -206,7 +213,7 @@ export class SetPasswordComponent implements OnInit {
       return {
         score: 1,
         labelKey: 'AUTH.PASSWORD_STRENGTH_WEAK',
-        colorClass: 'bg-fb-critical-strong',
+        colorClass: 'bg-fb-critical',
         widthClass: 'w-1/3',
       };
     }
@@ -214,14 +221,14 @@ export class SetPasswordComponent implements OnInit {
       return {
         score: 2,
         labelKey: 'AUTH.PASSWORD_STRENGTH_MEDIUM',
-        colorClass: 'bg-fb-brand-strong',
+        colorClass: 'bg-fb-info',
         widthClass: 'w-2/3',
       };
     }
     return {
       score: 3,
       labelKey: 'AUTH.PASSWORD_STRENGTH_STRONG',
-      colorClass: 'bg-fb-success-strong',
+      colorClass: 'bg-fb-success',
       widthClass: 'w-full',
     };
   });
@@ -233,10 +240,16 @@ export class SetPasswordComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    const reviewingTeam = this.route.snapshot.queryParamMap.get('review') === '1';
-    const teamToken =
-      new URLSearchParams(window.location.hash.slice(1)).get('team_token') ??
-      (reviewingTeam ? null : readStoredToken(TEAM_TOKEN_STORAGE_KEY));
+    const reviewing = this.route.snapshot.queryParamMap.get('review') === '1';
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const hashToken = hash.get('beta_token');
+    const teamLink = hash.get('team_token');
+    // Ein neuer Link ersetzt den im selben Tab zwischengespeicherten Ablauf.
+    if (hashToken || teamLink || hash.has('access_token') || hash.has('error')) {
+      storeToken(TEAM_TOKEN_STORAGE_KEY, null);
+      storeBetaToken(null);
+    }
+    const teamToken = teamLink ?? (reviewing ? null : readStoredToken(TEAM_TOKEN_STORAGE_KEY));
     if (teamToken) {
       this.teamToken = teamToken;
       storeToken(TEAM_TOKEN_STORAGE_KEY, teamToken);
@@ -253,10 +266,8 @@ export class SetPasswordComponent implements OnInit {
       }
       return;
     }
-    const hashToken = new URLSearchParams(window.location.hash.slice(1)).get('beta_token');
     // Der Link-Token verschwindet nach dem ersten Laden aus der Adresse. Ohne diese Sicherung
     // hielte ein Neuladen eine bestehende Sitzung für eine Passwortänderung.
-    const reviewing = this.route.snapshot.queryParamMap.get('review') === '1';
     const token = hashToken ?? (reviewing ? null : readStoredBetaToken());
     if (token) {
       this.managedToken = token;
@@ -290,6 +301,7 @@ export class SetPasswordComponent implements OnInit {
     // Diese Anzeige ersetzt nicht die serverseitige Prüfung des bisherigen Passworts.
     if (this.authService.canAccessApp() && !isVerifiedPasswordSetup) {
       this.isPasswordChange.set(true);
+      this.form.controls.acceptTerms.disable();
       this.form.controls.currentPassword.addValidators(Validators.required);
       this.form.controls.password.addValidators(Validators.minLength(10));
       this.form.controls.currentPassword.updateValueAndValidity();
@@ -298,7 +310,7 @@ export class SetPasswordComponent implements OnInit {
     const reviewingPassword = this.route.snapshot.queryParamMap.get('review') === '1';
     if (reviewingPassword && this.authService.canAccessApp()) {
       this.isReview.set(true);
-      this.form.controls.acceptTerms.setValue(true);
+      this.form.controls.acceptTerms.disable();
       return;
     }
 
@@ -309,12 +321,11 @@ export class SetPasswordComponent implements OnInit {
       this.authService.currentUser()?.user_metadata?.['beta_registration_completed'] === true
     ) {
       this.isPasswordReset.set(true);
-      this.form.controls.acceptTerms.setValue(true);
+      this.form.controls.acceptTerms.disable();
     }
 
     // Pruefe ob ein Fehler in der URL-Hash steht (z.B. token expired)
-    const hash = typeof window !== 'undefined' ? window.location.hash : '';
-    if (hash.includes('error=')) {
+    if (hash.has('error')) {
       this.isTokenInvalid.set(true);
       return;
     }
@@ -346,16 +357,20 @@ export class SetPasswordComponent implements OnInit {
     return (
       !this.form.hasError('passwordMismatch') &&
       this.form.controls.confirmPassword.value.length > 0 &&
-      this.form.controls.password.value.length >= 8
+      this.form.controls.password.valid
+    );
+  }
+
+  get canSkipPasswordReview(): boolean {
+    return (
+      this.isReview() &&
+      !this.form.controls.password.value &&
+      !this.form.controls.confirmPassword.value
     );
   }
 
   async onSubmit(): Promise<void> {
-    if (
-      this.isReview() &&
-      !this.form.controls.password.value &&
-      !this.form.controls.confirmPassword.value
-    ) {
+    if (this.canSkipPasswordReview) {
       await this.router.navigate(['/onboarding/discord']);
       return;
     }
@@ -389,7 +404,15 @@ export class SetPasswordComponent implements OnInit {
         ? await this.authService.changePassword(this.form.controls.currentPassword.value, password)
         : await this.supabase.client.auth.updateUser({
             password,
-            data: { beta_registration_completed: true },
+            ...(this.requiresTerms()
+              ? {
+                  data: {
+                    beta_registration_completed: true,
+                    beta_terms_version: legalVersion,
+                    beta_terms_accepted_at: new Date().toISOString(),
+                  },
+                }
+              : {}),
           });
 
       if (error) {
@@ -411,12 +434,12 @@ export class SetPasswordComponent implements OnInit {
         if (loginError) throw loginError;
       }
 
-      if (!this.isReview() && !this.isPasswordReset()) {
+      if (this.requiresTerms()) {
         await this.authService.activatePendingBetaAccess();
       }
 
       this.successMessage.set(this.translate.instant('AUTH.SET_PASSWORD_SUCCESS'));
-      if (this.isPasswordReset()) {
+      if (this.isStandalonePasswordUpdate()) {
         await this.router.navigate(['/dashboard']);
         return;
       }

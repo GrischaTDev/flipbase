@@ -10,6 +10,7 @@ import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import {
   validateVintedListingSubmission,
   vintedListingFormMatches,
+  vintedListingFormMismatch,
 } from '../../src/vinted-listing-contracts.ts';
 
 async function accessoryForm(page: Page) {
@@ -380,6 +381,78 @@ test('prepares a selling-only scarf category with its original department withou
       false,
     );
     assert.equal(fixture.writes(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('prüft die Farbpflicht im sichtbaren Schalformular vor dem Upload', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const required of [false, true]) {
+      const page = await browser.newPage();
+      const fixture = await accessoryForm(page);
+      if (required)
+        await page.locator('#color').evaluate((node) => node.setAttribute('aria-required', 'true'));
+      const draft = { ...content, colorIds: [], colorLabels: [] };
+      const prepare = prepareVintedListingFields(
+        page,
+        '123',
+        draft,
+        listingClaimFixture.snapshot.images,
+        [],
+        fixture.authorize,
+      );
+      if (required)
+        await assert.rejects(
+          prepare,
+          (error: unknown) =>
+            error instanceof VintedListingReadError && error.step === 'required_color',
+        );
+      else {
+        const schema = await prepare;
+        const values = {
+          title: draft.title,
+          description: draft.description,
+          price: String(Number(draft.priceCents) / 100),
+          ai_photo: false,
+          bump: false,
+        };
+        const actual = { ...schema, aiPhoto: false, bump: false };
+        assert.equal(
+          vintedListingFormMismatch(
+            draft,
+            listingClaimFixture.snapshot.images,
+            actual,
+            values,
+            false,
+          ),
+          null,
+        );
+        assert.equal(
+          vintedListingFormMismatch(
+            content,
+            listingClaimFixture.snapshot.images,
+            actual,
+            values,
+            false,
+          ),
+          'color',
+        );
+        assert.equal(
+          vintedListingFormMismatch(
+            draft,
+            listingClaimFixture.snapshot.images,
+            actual,
+            { ...values, title: 'Anderer Titel' },
+            false,
+          ),
+          'title',
+        );
+      }
+      assert.equal(fixture.writes(), 0);
+      await page.close();
+    }
   } finally {
     await browser.close();
   }

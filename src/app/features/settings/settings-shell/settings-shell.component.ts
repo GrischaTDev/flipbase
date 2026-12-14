@@ -20,6 +20,7 @@ import {
   LucideDynamicIcon,
   LucideIconInput,
   LucidePackage,
+  LucideScale,
   LucideStore,
   LucideUser,
   LucideUsers,
@@ -55,6 +56,12 @@ export const SETTINGS_NAVIGATION: readonly SettingsNavigationItem[] = [
     label: 'Abonnement',
     description: 'Tarife und Rechnungen',
     icon: LucideCreditCard,
+  },
+  {
+    path: 'legal',
+    label: 'Rechtliches',
+    description: 'Dokumente und Verträge',
+    icon: LucideScale,
   },
   {
     path: 'ai-connections',

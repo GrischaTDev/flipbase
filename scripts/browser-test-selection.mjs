@@ -63,6 +63,8 @@ export const uiBrowserFiles = [
   'vinted-negotiation',
   'vinted-listing-drafts',
   'vinted-listing-edge-cases',
+  'admin-customers',
+  'community-support',
   'platform-system-vinted-access',
 ].map((name) => `e2e/${name}.spec.ts`);
 

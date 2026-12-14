@@ -24,7 +24,7 @@ import { PageHeaderComponent } from '../../../../shared/components/page-header/p
 import { TableActionButtonComponent } from '../../../../shared/components/table-action-button/table-action-button.component';
 import { PlatformUser } from '../../models/platform-user.model';
 import { PlatformUserService } from '../../services/platform-user.service';
-import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import {
   PLATFORM_USER_FILTERS,
   PlatformUserFilter,
@@ -42,7 +42,7 @@ interface StatusDisplay {
     DatePipe,
     BetaDurationDialogComponent,
     BadgeComponent,
-    ButtonComponent,
+    CustomSelectComponent,
     DataTableComponent,
     PageHeaderComponent,
     TableActionButtonComponent,
@@ -76,7 +76,7 @@ export class PlatformUsersComponent implements OnInit {
     const users = this.users().filter((user) => matchesPlatformUserFilter(user, filter, now));
     if (!query) return users;
     return users.filter((user) =>
-      [user.fullName, user.email, user.workspaceName ?? '', this.accessStatus(user).label]
+      [user.fullName, user.email, this.accessStatus(user).label]
         .join(' ')
         .toLocaleLowerCase('de')
         .includes(query),

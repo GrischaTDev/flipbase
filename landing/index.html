@@ -22,228 +22,8 @@
     <meta name="theme-color" content="#16181d" />
     <link rel="icon" href="favicon.ico" />
     <link rel="stylesheet" href="fonts/fonts.css" />
+    <link rel="stylesheet" href="site.css" />
     <style>
-      :root {
-        --canvas: #16181d;
-        --canvas-deep: #111317;
-        --surface: #20242c;
-        --surface-alt: #262b35;
-        --surface-hover: #2c323f;
-        --line: #2e3440;
-        --line-strong: #3f4756;
-        --ink: #ffffff;
-        --ink-soft: #e2e8f0;
-        --ink-muted: #94a3b8;
-        --ink-dim: #94a3b8;
-
-        --brand: #fcc601;
-        --brand-hover: #e5b201;
-        --brand-text: #fcc601;
-        --on-brand: #1a1a1a;
-        --brand-glow: rgba(252, 198, 1, 0.2);
-        --brand-border: rgba(252, 198, 1, 0.3);
-        --brand-bg: rgba(252, 198, 1, 0.13);
-
-        --profit: #57c776;
-        --profit-bg: rgba(87, 199, 118, 0.14);
-        --profit-border: rgba(87, 199, 118, 0.35);
-
-        --loss: #f58c8c;
-        --loss-bg: rgba(245, 140, 140, 0.14);
-        --loss-border: rgba(245, 140, 140, 0.35);
-        /* Produktansichten im Look der App-Verwaltung (dunkel) */
-        --panel: #262b35;
-        --photo: #414650;
-        --accent: #fcc601;
-        --brand-soft: #3c351c;
-        --success: #88d79b;
-        --success-soft: #253b31;
-        --replica-app: #1c1c1e;
-        --replica-sidebar: #242426;
-        --replica-surface: #28282b;
-        --replica-subtle: #333336;
-        --replica-border: #39393d;
-        --replica-line: #39393d;
-        --replica-text: #f2f2f7;
-        --replica-muted: #aaaab2;
-        --replica-positive: #4ade80;
-        --replica-success-text: #a9dda0;
-        --replica-success-surface: rgba(143, 203, 120, 0.13);
-        --replica-critical-text: #f7aaaa;
-        --replica-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.04);
-        --toast-surface: #f5f5f5;
-        --toast-text: #1a1a1a;
-
-        --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
-        --mono: var(--sans);
-        --rand: clamp(1.25rem, 5vw, 6rem);
-      }
-
-      @media (prefers-color-scheme: light) {
-        :root {
-          --canvas: #f4f5f7;
-          --canvas-deep: #eaedf2;
-          --surface: #ffffff;
-          --surface-alt: #fbfcfd;
-          --surface-hover: #eef0f4;
-          --line: #d9dde5;
-          --line-strong: #c7cdd8;
-          --ink: #111827;
-          --ink-soft: #374151;
-          --ink-muted: #596273;
-          --ink-dim: #596273;
-
-          --brand: #fcc601;
-          --brand-hover: #e5b201;
-          --brand-text: #303030;
-          --on-brand: #1a1a1a;
-          --brand-glow: rgba(252, 198, 1, 0.2);
-          --brand-border: rgba(229, 178, 1, 0.7);
-          --brand-bg: rgba(252, 198, 1, 0.22);
-
-          --profit: #047857;
-          --profit-bg: rgba(4, 120, 87, 0.1);
-          --profit-border: rgba(4, 120, 87, 0.3);
-
-          --loss: #be123c;
-          --loss-bg: rgba(190, 18, 60, 0.1);
-          --loss-border: rgba(190, 18, 60, 0.3);
-          /* Produktansichten im Look der App-Verwaltung (hell) */
-          --panel: #eaedf2;
-          --photo: #e8ebed;
-          --accent: #766000;
-          --brand-soft: #fff4c7;
-          --success: #38623e;
-          --success-soft: #eaf2e9;
-          --replica-app: #f5f5f7;
-          --replica-sidebar: #f5f5f7;
-          --replica-surface: #ffffff;
-          --replica-subtle: #f0f0f3;
-          --replica-border: #e5e5ea;
-          --replica-line: #e5e5ea;
-          --replica-text: #1d1d1f;
-          --replica-muted: #5f5f66;
-          --replica-positive: #15803d;
-          --replica-success-text: #3f6f49;
-          --replica-success-surface: rgba(134, 201, 140, 0.14);
-          --replica-critical-text: #a84b4b;
-          --replica-shadow:
-            0 5px 5px -2.5px rgba(0, 0, 0, 0.03), 0 2px 2px -1px rgba(0, 0, 0, 0.02),
-            0 1px 1px -0.5px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.06);
-          --toast-surface: #303030;
-          --toast-text: #ffffff;
-        }
-      }
-
-      /* Manueller Theme-Umschalter via CSS :has() */
-      body:has(#theme-toggle:checked) {
-        --canvas: #f4f5f7;
-        --canvas-deep: #eaedf2;
-        --surface: #ffffff;
-        --surface-alt: #fbfcfd;
-        --surface-hover: #eef0f4;
-        --line: #d9dde5;
-        --line-strong: #c7cdd8;
-        --ink: #111827;
-        --ink-soft: #374151;
-        --ink-muted: #596273;
-        --ink-dim: #596273;
-
-        --brand: #fcc601;
-        --brand-hover: #e5b201;
-        --brand-text: #303030;
-        --on-brand: #1a1a1a;
-        --brand-glow: rgba(252, 198, 1, 0.2);
-        --brand-border: rgba(229, 178, 1, 0.7);
-        --brand-bg: rgba(252, 198, 1, 0.22);
-
-        --profit: #047857;
-        --profit-bg: rgba(4, 120, 87, 0.1);
-        --profit-border: rgba(4, 120, 87, 0.3);
-
-        --loss: #be123c;
-        --loss-bg: rgba(190, 18, 60, 0.1);
-        --loss-border: rgba(190, 18, 60, 0.3);
-        /* Produktansichten im Look der App-Verwaltung (hell) */
-        --panel: #eaedf2;
-        --photo: #e8ebed;
-        --accent: #766000;
-        --brand-soft: #fff4c7;
-        --success: #38623e;
-        --success-soft: #eaf2e9;
-        --replica-app: #f5f5f7;
-        --replica-sidebar: #f5f5f7;
-        --replica-surface: #ffffff;
-        --replica-subtle: #f0f0f3;
-        --replica-border: #e5e5ea;
-        --replica-line: #e5e5ea;
-        --replica-text: #1d1d1f;
-        --replica-muted: #5f5f66;
-        --replica-positive: #15803d;
-        --replica-success-text: #3f6f49;
-        --replica-success-surface: rgba(134, 201, 140, 0.14);
-        --replica-critical-text: #a84b4b;
-        --replica-shadow:
-          0 5px 5px -2.5px rgba(0, 0, 0, 0.03), 0 2px 2px -1px rgba(0, 0, 0, 0.02),
-          0 1px 1px -0.5px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.06);
-        --toast-surface: #303030;
-        --toast-text: #ffffff;
-      }
-
-      @media (prefers-color-scheme: light) {
-        body:has(#theme-toggle:checked) {
-          --canvas: #16181d;
-          --canvas-deep: #111317;
-          --surface: #20242c;
-          --surface-alt: #262b35;
-          --surface-hover: #2c323f;
-          --line: #2e3440;
-          --line-strong: #3f4756;
-          --ink: #ffffff;
-          --ink-soft: #e2e8f0;
-          --ink-muted: #94a3b8;
-          --ink-dim: #94a3b8;
-
-          --brand: #fcc601;
-          --brand-hover: #e5b201;
-          --brand-text: #fcc601;
-          --on-brand: #1a1a1a;
-          --brand-glow: rgba(252, 198, 1, 0.2);
-          --brand-border: rgba(252, 198, 1, 0.3);
-          --brand-bg: rgba(252, 198, 1, 0.13);
-
-          --profit: #57c776;
-          --profit-bg: rgba(87, 199, 118, 0.14);
-          --profit-border: rgba(87, 199, 118, 0.35);
-
-          --loss: #f58c8c;
-          --loss-bg: rgba(245, 140, 140, 0.14);
-          --loss-border: rgba(245, 140, 140, 0.35);
-          /* Produktansichten im Look der App-Verwaltung (dunkel) */
-          --panel: #262b35;
-          --photo: #414650;
-          --accent: #fcc601;
-          --brand-soft: #3c351c;
-          --success: #88d79b;
-          --success-soft: #253b31;
-          --replica-app: #1c1c1e;
-          --replica-sidebar: #242426;
-          --replica-surface: #28282b;
-          --replica-subtle: #333336;
-          --replica-border: #39393d;
-          --replica-line: #39393d;
-          --replica-text: #f2f2f7;
-          --replica-muted: #aaaab2;
-          --replica-positive: #4ade80;
-          --replica-success-text: #a9dda0;
-          --replica-success-surface: rgba(143, 203, 120, 0.13);
-          --replica-critical-text: #f7aaaa;
-          --replica-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.04);
-          --toast-surface: #f5f5f5;
-          --toast-text: #1a1a1a;
-        }
-      }
-
       /* CSS-gesteuerte Mehrsprachigkeit */
       .lang-en {
         display: none !important;
@@ -341,18 +121,6 @@
         text-decoration: none;
       }
 
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border-width: 0;
-      }
-
       /* ---------- Kopfbereich (Header) ---------- */
 
       .site-header {
@@ -377,45 +145,6 @@
         max-width: 1360px;
         margin: 0 auto;
         padding: 0 var(--rand);
-      }
-
-      .marke {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.7rem;
-        color: var(--ink);
-        font-size: 1.15rem;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        white-space: nowrap;
-      }
-
-      .marke-logo {
-        display: block;
-        width: 32px;
-        height: 32px;
-        border-radius: 8px;
-        transition: background 0.2s ease;
-      }
-
-      /* Im hellen Modus erhält das Logo-Zeichen den dunklen Träger */
-      @media (prefers-color-scheme: light) {
-        .marke-logo {
-          background-color: #1a1a1a;
-          padding: 2px;
-        }
-      }
-
-      body:has(#theme-toggle:checked) .marke-logo {
-        background-color: #1a1a1a;
-        padding: 2px;
-      }
-
-      @media (prefers-color-scheme: light) {
-        body:has(#theme-toggle:checked) .marke-logo {
-          background-color: transparent;
-          padding: 0;
-        }
       }
 
       .kopf-nav {
@@ -469,74 +198,6 @@
 
       .schalter-gruppe--mobile {
         display: none;
-      }
-
-      .schalter-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 32px;
-        padding: 0.3rem 0.5rem;
-        border-radius: 7px;
-        color: var(--ink-muted);
-        font-family: var(--mono);
-        font-size: 0.72rem;
-        font-weight: 600;
-        cursor: pointer;
-        user-select: none;
-        transition:
-          background 0.15s ease,
-          color 0.15s ease;
-      }
-
-      .schalter-btn:hover {
-        background: var(--surface-hover);
-        color: var(--ink);
-      }
-
-      /* Sonne/Mond Icon Anzeige */
-      .icon-sun,
-      .icon-moon {
-        display: block;
-        width: 15px;
-        height: 15px;
-        fill: currentColor;
-      }
-
-      .icon-sun {
-        display: none;
-      }
-
-      .icon-moon {
-        display: block;
-      }
-
-      @media (prefers-color-scheme: light) {
-        .icon-sun {
-          display: block;
-        }
-
-        .icon-moon {
-          display: none;
-        }
-      }
-
-      body:has(#theme-toggle:checked) .icon-sun {
-        display: block;
-      }
-
-      body:has(#theme-toggle:checked) .icon-moon {
-        display: none;
-      }
-
-      @media (prefers-color-scheme: light) {
-        body:has(#theme-toggle:checked) .icon-sun {
-          display: none;
-        }
-
-        body:has(#theme-toggle:checked) .icon-moon {
-          display: block;
-        }
       }
 
       /* Sprachstatus DE / EN im Schalter */
@@ -1797,9 +1458,14 @@
         max-width: 850px;
         margin: 1.5rem auto 0;
         color: var(--ink-muted);
-        font-size: 0.78rem;
+        font-size: 0.9rem;
         line-height: 1.65;
         text-align: center;
+      }
+      .pricing-footnote a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
       }
 
       @media (max-width: 960px) {
@@ -1964,358 +1630,164 @@
         }
       }
 
-      /* ---------- Footer ---------- */
-
       footer {
-        border-top: 1px solid var(--line);
         margin-top: 3rem;
-        background: var(--canvas-deep);
-      }
-
-      .footer-content {
-        max-width: 1360px;
-        margin: 0 auto;
-        padding: 1.5rem var(--rand);
-        display: grid;
-        grid-template-columns: 1fr auto auto;
-        align-items: center;
-        gap: 1rem 2.5rem;
-      }
-
-      .footer-links {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.75rem 1.5rem;
-      }
-
-      .footer-links a,
-      .footer-links button {
-        font-size: 0.85rem;
-        color: var(--ink-muted);
-      }
-
-      .footer-links a:hover,
-      .footer-links button:hover {
-        color: var(--brand-text);
-      }
-
-      .footer-copyright {
-        font-size: 0.8rem;
-        color: var(--ink-dim);
-        white-space: nowrap;
-      }
-
-      @media (max-width: 850px) {
-        .footer-content {
-          grid-template-columns: 1fr 1fr;
-        }
-
-        .footer-links {
-          grid-column: 1 / -1;
-          grid-row: 2;
-        }
-
-        .footer-copyright {
-          text-align: right;
-        }
-      }
-
-      @media (max-width: 480px) {
-        .footer-content {
-          padding: 1.25rem var(--rand);
-          gap: 1rem;
-        }
-      }
-
-      .analytics-settings {
-        border: 0;
-        padding: 0;
-        background: none;
-        font: inherit;
-        cursor: pointer;
-      }
-
-      .analytics-consent[hidden],
-      .analytics-consent [hidden],
-      .analytics-settings[hidden] {
-        display: none !important;
-      }
-
-      body.analytics-dialog-open {
-        overflow: hidden;
       }
 
       .analytics-consent {
-        position: fixed;
-        inset: 0;
-        z-index: 1000;
-        display: flex;
-        align-items: flex-end;
-        justify-content: center;
-        padding: 1rem;
-        padding-bottom: max(1rem, env(safe-area-inset-bottom));
-        background: rgba(17, 19, 23, 0.48);
-        backdrop-filter: blur(3px);
-      }
-
-      .analytics-consent-panel {
-        width: min(100%, 580px);
-        max-height: calc(100dvh - 2rem);
-        overflow-y: auto;
-        padding: clamp(1rem, 3vw, 1.5rem);
+        --edge: clamp(0.75rem, 2vw, 1.5rem);
+        position: sticky;
+        bottom: max(var(--edge), env(safe-area-inset-bottom));
+        z-index: 20;
+        width: min(27rem, 100% - 2 * var(--edge));
+        max-height: 65dvh;
+        overflow: auto;
+        margin: var(--edge) var(--edge) max(var(--edge), env(safe-area-inset-bottom)) auto;
+        padding: 1.125rem 1.25rem 0.5rem;
         border: 1px solid var(--line-strong);
-        border-radius: 20px;
+        border-radius: 18px;
         background: var(--surface);
-        color: var(--ink);
-        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
-      }
-
-      .analytics-consent-panel h2 {
-        margin: 0;
-        font-size: clamp(1.25rem, 3vw, 1.5rem);
-      }
-
-      .analytics-consent-heading {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 1rem;
-      }
-
-      .analytics-consent-language {
-        flex: none;
-        display: grid;
-        place-items: center;
-        width: 44px;
-        height: 44px;
-        padding: 0;
-        border: 1px solid var(--line-strong);
-        border-radius: 8px;
-        background: var(--surface-alt);
-        color: var(--ink);
-        font: inherit;
-        cursor: pointer;
-      }
-
-      .analytics-consent-language img {
-        width: 28px;
-        height: 18px;
-        border-radius: 2px;
-        box-shadow: 0 0 0 1px var(--line-strong);
-      }
-
-      .analytics-language-german {
-        display: none;
-      }
-
-      body:has(#lang-toggle:checked) .analytics-language-german {
-        display: inline;
-      }
-
-      .analytics-consent-panel p {
-        margin: 0;
+        box-shadow:
+          0 4px 12px rgba(0, 0, 0, 0.06),
+          0 16px 42px rgba(0, 0, 0, 0.14);
         color: var(--ink-soft);
-        line-height: 1.55;
+        font-size: 0.875rem;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
       }
 
-      .analytics-consent-panel a {
+      .analytics-consent h2 {
+        margin: 0 2.25rem 0.375rem 0;
         color: var(--ink);
-        text-decoration: underline;
-        text-underline-offset: 0.2em;
+        font-size: 1.125rem;
+        letter-spacing: -0.02em;
+        line-height: 1.35;
       }
 
-      .analytics-consent-panel .analytics-consent-privacy {
-        margin-top: 1rem;
-        font-size: 0.85rem;
+      .analytics-consent p {
+        margin: 0;
       }
 
-      .analytics-consent-tabs {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        margin: 0.9rem 0;
-        border: 1px solid var(--line-strong);
-        border-radius: 8px;
-      }
-
-      .analytics-consent-tabs button {
+      .analytics-consent button {
         min-height: 44px;
-        padding: 0.5rem 0.8rem;
-        border: 0;
-        background: var(--surface-alt);
-        color: var(--ink);
         font: inherit;
-        font-weight: 700;
         cursor: pointer;
       }
 
-      .analytics-consent-tabs button:first-child {
-        border-radius: 7px 0 0 7px;
-      }
-
-      .analytics-consent-tabs button:last-child {
-        border-radius: 0 7px 7px 0;
-      }
-
-      .analytics-consent-tabs button + button {
-        border-left: 1px solid var(--line-strong);
-      }
-
-      .analytics-consent-tabs button[aria-selected='true'] {
-        background: var(--brand);
-        color: var(--on-brand);
-      }
-
-      .analytics-consent-tabs button:focus-visible {
-        outline-offset: -3px;
-      }
-
-      .analytics-consent-details {
-        display: grid;
-        gap: 0.75rem;
-      }
-
-      .analytics-consent-purpose {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 1rem;
-        padding: 0.85rem;
-        border: 1px solid var(--line-strong);
-        border-radius: 12px;
-        background: var(--surface-alt);
-      }
-
-      .analytics-consent-purpose strong {
-        display: block;
-        margin-bottom: 0.3rem;
-      }
-
-      .analytics-consent-purpose p {
-        font-size: 0.88rem;
-      }
-
-      .analytics-consent-switch {
-        appearance: none;
-        width: 2.75rem;
-        height: 1.5rem;
-        margin: 0;
-        flex: none;
-        position: relative;
-        border: 1px solid var(--line-strong);
-        border-radius: 999px;
-        background: var(--line-strong);
-        cursor: pointer;
-      }
-
-      .analytics-consent-switch::before {
-        content: '';
+      #analytics-close {
         position: absolute;
-        top: 0.19rem;
-        left: 0.2rem;
-        width: 1rem;
-        height: 1rem;
+        top: 0.5rem;
+        right: 0.5rem;
+        width: 44px;
+        padding: 0;
+        border: 0;
         border-radius: 50%;
-        background: var(--surface);
-        transition: transform 0.2s ease;
+        background: none;
+        color: var(--ink-muted);
+        font-size: 1.375rem;
+        line-height: 1;
       }
 
-      .analytics-consent-switch:checked,
-      .analytics-consent-switch-on {
-        border-color: var(--brand);
-        background: var(--brand);
-      }
-
-      .analytics-consent-switch-on {
-        cursor: default;
-      }
-
-      .analytics-consent-switch:checked::before,
-      .analytics-consent-switch-on::before {
-        transform: translateX(1.2rem);
-        background: var(--on-brand);
-      }
-
-      .analytics-consent-purpose-state {
-        display: grid;
-        justify-items: end;
-        gap: 0.25rem;
-        flex: none;
-      }
-
-      .analytics-consent-purpose-status {
-        flex: none;
-        color: var(--ink-soft);
-        font-size: 0.75rem;
+      .analytics-consent .analytics-current {
+        margin-top: 0.5rem;
         font-weight: 600;
       }
 
       .analytics-consent-actions {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.5rem;
-        margin-top: 1.25rem;
+        gap: 0.625rem;
+        margin-top: 1rem;
       }
 
       .analytics-consent-actions button {
-        width: 100%;
-        min-height: 44px;
-        padding: 0.55rem 0.9rem;
-        border: 1px solid var(--brand);
-        border-radius: 8px;
+        padding: 0.5rem 0.375rem;
+        border: 1px solid var(--line-strong);
+        border-radius: 11px;
+        background: var(--canvas);
+        color: var(--ink);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      #analytics-close:hover,
+      #analytics-reject:hover {
+        background: var(--surface-hover);
+      }
+
+      #analytics-accept {
+        border-color: transparent;
         background: var(--brand);
         color: var(--on-brand);
-        font: inherit;
-        font-size: 0.9rem;
-        font-weight: 650;
+      }
+
+      #analytics-accept:hover {
+        background: var(--brand-hover);
+      }
+
+      .analytics-consent-info {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0 0.625rem;
+        margin-top: 0.25rem;
+        color: var(--ink-muted);
+        font-size: 0.8125rem;
+      }
+
+      .analytics-consent-info details[open] {
+        width: 100%;
+      }
+
+      .analytics-consent-info details p {
+        margin-bottom: 0.375rem;
+        color: var(--ink-soft);
+      }
+
+      .analytics-consent-info summary {
+        padding-block: 0.8125rem;
+        line-height: 1.125rem;
+        font-weight: 600;
         cursor: pointer;
       }
 
-      .analytics-consent-actions button:hover {
-        background: var(--brand-hover);
-        border-color: var(--brand-hover);
+      .analytics-consent-info a {
+        display: inline-flex;
+        min-height: 44px;
+        align-items: center;
+        text-decoration: underline;
+        text-underline-offset: 0.18em;
       }
 
-      #analytics-reject {
-        border-color: var(--line-strong);
-        background: var(--surface-hover);
+      .analytics-consent-info :is(summary, a):hover {
         color: var(--ink);
-        font-weight: 500;
       }
 
-      #analytics-reject:hover {
-        border-color: var(--line-strong);
-        background: var(--line-strong);
+      .analytics-consent:focus-visible {
+        outline-offset: -4px;
       }
 
-      #analytics-save {
-        grid-column: 1 / -1;
+      /* Beim Navigieren per Tastatur bleibt der Fokus auf der Seite sichtbar. */
+      body:has(:is(header, main, footer) :focus-visible) .analytics-consent {
+        bottom: auto;
       }
 
-      .analytics-consent-panel :focus-visible {
-        outline: 3px solid var(--brand);
-        outline-offset: 3px;
+      body.beta-dialog-open .analytics-consent {
+        visibility: hidden;
       }
 
-      .analytics-consent-panel:focus-visible {
-        outline: none;
-        border-radius: 20px;
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .analytics-consent,
-        .analytics-consent-panel {
+      @media (max-width: 380px) {
+        .analytics-consent {
+          padding-inline: 0.875rem;
         }
-
-        .analytics-consent-switch::before {
-          transition: none;
+        .analytics-consent-actions {
+          gap: 0.5rem;
+          font-size: 0.8125rem;
         }
-      }
-
-      @media (max-width: 420px) {
-        .analytics-consent-actions button {
-          padding-inline: 0.35rem;
-          font-size: 0.82rem;
+        .analytics-consent-info {
+          gap: 0 0.375rem;
+          font-size: 0.75rem;
         }
       }
 
@@ -4864,6 +4336,22 @@
             ><span class="lang-en" lang="en">Already testing? View plans</span></a
           >
         </div>
+        <p class="pricing-footnote">
+          <span class="lang-de"
+            >Flipbase ist unabhängig von Vinted.
+            <a href="https://www.vinted.de/terms-and-conditions"
+              >Vinted beschränkt externe Software</a
+            >. Cloud-Zugriffe, Proxys oder automatisierte Aktionen können zu Prüfungen,
+            Einschränkungen oder einer dauerhaften Kontosperre führen.</span
+          >
+          <span class="lang-en" lang="en"
+            >Flipbase is independent of Vinted.
+            <a href="https://www.vinted.de/terms-and-conditions"
+              >Vinted restricts third-party software</a
+            >. Cloud access, proxies or automated actions may result in checks, restrictions or
+            permanent account suspension.</span
+          >
+        </p>
         <div class="pricing-grid">
           <article
             class="pricing-card"
@@ -5151,13 +4639,35 @@
         </div>
         <p class="pricing-footnote">
           <span class="lang-de"
-            >Nicht verbrauchte Abo-Credits verfallen am Ende des Abrechnungszeitraums. Separat
-            gekaufte Credits verfallen nicht. Verfügbarkeit und Zusatzplätze findest du in der
-            App.</span
+            >Monatliche Endpreise einschließlich ggf. anfallender Umsatzsteuer. Nach dem ersten
+            Monat läuft dein Abo unbefristet weiter. Du kannst jederzeit zum Ende des laufenden
+            Abrechnungsmonats kündigen.
+            <br />
+            Nicht verbrauchte Abo-Credits verfallen am Ende des Abrechnungszeitraums. Separat
+            gekaufte Credits verfallen nicht. Nachträglich gebuchte Cloud-Plätze kosten 9,99 € pro
+            Platz und Monat mit eigenem Abrechnungszeitraum. Sie enden mit deinem Hauptabo. Die
+            Verfügbarkeit siehst du in der App.</span
           ><span class="lang-en" lang="en"
-            >Unused subscription credits expire at the end of the billing period. Separately
-            purchased credits do not expire. Check the app for availability and additional cloud
-            accounts.</span
+            >Monthly totals include any applicable VAT. After the first month your subscription
+            continues indefinitely. You can cancel at any time effective at the end of the current
+            billing month. Unused subscription credits expire at the end of the billing period.
+            Separately purchased credits do not expire. Additional cloud accounts booked later cost
+            €9.99 each per month on a separate billing cycle. They end with your main subscription.
+            Check the app for availability.</span
+          >
+          <br />
+          <a href="/agb/"
+            ><span class="lang-de">AGB</span><span class="lang-en" lang="en">Terms</span></a
+          >
+          ·
+          <a href="/widerrufsbelehrung/"
+            ><span class="lang-de">Widerrufsbelehrung</span
+            ><span class="lang-en" lang="en">Withdrawal policy</span></a
+          >
+          ·
+          <a href="/datenschutz/"
+            ><span class="lang-de">Datenschutz</span
+            ><span class="lang-en" lang="en">Privacy</span></a
           >
         </p>
       </section>
@@ -5675,31 +5185,39 @@
     <!-- Footer -->
     <footer>
       <div class="footer-content">
-        <div class="marke">
-          <img src="images/logo-mark.png" alt="" class="marke-logo" width="32" height="32" />
-          <span>Flipbase</span>
+        <div class="footer-brand">
+          <img src="images/logo-mark.png" alt="" class="marke-logo" width="24" height="24" />
+          <span>© 2026 Flipbase</span>
         </div>
-
-        <div class="footer-links">
-          <a href="https://app.flipbase.de/kuendigen">
-            <span class="lang-de">Verträge hier kündigen</span>
-            <span class="lang-en" lang="en">Cancel subscription</span>
-          </a>
-          <a href="/impressum">
-            <span class="lang-de">Impressum</span>
-            <span class="lang-en" lang="en">Imprint</span>
-          </a>
-          <a href="/datenschutz">
-            <span class="lang-de">Datenschutz</span>
-            <span class="lang-en" lang="en">Privacy Policy</span>
-          </a>
-          <button id="analytics-settings" class="analytics-settings" type="button" hidden>
-            <span class="lang-de">Cookie-Einstellungen</span>
-            <span class="lang-en" lang="en">Cookie settings</span>
-          </button>
-        </div>
-
-        <div class="footer-copyright">© 2026 Flipbase</div>
+        <nav class="footer-links" aria-label="Flipbase">
+          <div class="footer-documents">
+            <a href="/impressum/"
+              ><span class="lang-de">Impressum</span
+              ><span class="lang-en" lang="en">Imprint</span></a
+            >
+            <a href="/datenschutz/"
+              ><span class="lang-de">Datenschutz</span
+              ><span class="lang-en" lang="en">Privacy</span></a
+            >
+            <a href="/agb/"
+              ><span class="lang-de">AGB</span><span class="lang-en" lang="en">Terms</span></a
+            >
+            <a href="/widerrufsbelehrung/"
+              ><span class="lang-de">Widerrufsbelehrung</span
+              ><span class="lang-en" lang="en">Withdrawal policy</span></a
+            >
+          </div>
+          <div class="footer-contracts">
+            <a href="https://app.flipbase.de/kuendigen"
+              ><span class="lang-de">Verträge hier kündigen</span
+              ><span class="lang-en" lang="en">Cancel subscription</span></a
+            >
+            <a href="https://app.flipbase.de/widerrufen"
+              ><span class="lang-de">Vertrag widerrufen</span
+              ><span class="lang-en" lang="en">Withdraw from contract</span></a
+            >
+          </div>
+        </nav>
       </div>
     </footer>
 
@@ -5754,169 +5272,89 @@
       </div>
     </div>
 
-    <div id="analytics-consent" class="analytics-consent" hidden>
-      <section
-        id="analytics-consent-panel"
-        class="analytics-consent-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="analytics-consent-title"
-        tabindex="-1"
-      >
-        <div class="analytics-consent-heading">
-          <h2 id="analytics-consent-title">
-            <span class="lang-de">Du hast die Wahl</span>
-            <span class="lang-en" lang="en">You have a choice</span>
-          </h2>
-          <button id="analytics-language" class="analytics-consent-language" type="button">
-            <img class="lang-de" src="images/flag-gb.svg" alt="" width="28" height="18" />
-            <img
-              class="analytics-language-german"
-              src="images/flag-de.svg"
-              alt=""
-              width="28"
-              height="18"
-            />
-            <span class="sr-only lang-de" lang="en">Switch to English</span>
-            <span class="sr-only analytics-language-german" lang="de">Zu Deutsch wechseln</span>
-          </button>
-        </div>
-        <div class="analytics-consent-tabs" role="tablist" aria-label="Analytics">
-          <button
-            id="analytics-tab-overview"
-            type="button"
-            role="tab"
-            aria-controls="analytics-panel-overview"
-            aria-selected="true"
-            tabindex="0"
-          >
-            <span class="lang-de">Zustimmung</span>
-            <span class="lang-en" lang="en">Consent</span>
-          </button>
-          <button
-            id="analytics-tab-details"
-            type="button"
-            role="tab"
-            aria-controls="analytics-panel-details"
-            aria-selected="false"
-            tabindex="-1"
-          >
+    <section
+      id="analytics-consent"
+      class="analytics-consent"
+      aria-labelledby="analytics-consent-title"
+      aria-describedby="analytics-description"
+      tabindex="-1"
+      hidden
+    >
+      <h2 id="analytics-consent-title">
+        <span class="lang-de">Cookies und Analyse</span>
+        <span class="lang-en" lang="en">Cookies and analytics</span>
+      </h2>
+      <button id="analytics-close" type="button">
+        <span aria-hidden="true">×</span>
+        <span class="sr-only lang-de">Cookie-Auswahl schließen</span>
+        <span class="sr-only lang-en" lang="en">Close cookie settings</span>
+      </button>
+      <p id="analytics-description">
+        <span class="lang-de"
+          >Mit deiner Zustimmung messen wir Besuche und Klicks mit Google Analytics. Dabei können
+          Daten in die USA gelangen. Du kannst deine Einwilligung jederzeit über die
+          Datenschutzerklärung widerrufen.</span
+        >
+        <span class="lang-en" lang="en"
+          >With your consent, we use Google Analytics to measure visits and clicks. Data may be
+          processed in the US. You can withdraw consent at any time via our privacy policy.</span
+        >
+      </p>
+      <p class="analytics-current" id="analytics-current-accepted" hidden>
+        <span class="lang-de">Aktuell sind alle Cookies erlaubt.</span>
+        <span class="lang-en" lang="en">All cookies are currently allowed.</span>
+      </p>
+      <p class="analytics-current" id="analytics-current-rejected" hidden>
+        <span class="lang-de">Aktuell sind nur notwendige Cookies erlaubt.</span>
+        <span class="lang-en" lang="en">Only necessary cookies are currently allowed.</span>
+      </p>
+      <div class="analytics-consent-actions">
+        <button id="analytics-reject" type="button">
+          <span class="lang-de">Nur notwendige</span>
+          <span class="lang-en" lang="en">Necessary only</span>
+        </button>
+        <button id="analytics-accept" type="button">
+          <span class="lang-de">Alle erlauben</span>
+          <span class="lang-en" lang="en">Allow all</span>
+        </button>
+      </div>
+      <div class="analytics-consent-info">
+        <details id="analytics-details">
+          <summary>
             <span class="lang-de">Details</span>
             <span class="lang-en" lang="en">Details</span>
-          </button>
-        </div>
-        <div id="analytics-panel-overview" role="tabpanel" aria-labelledby="analytics-tab-overview">
+          </summary>
           <p>
             <span class="lang-de"
-              >Unsere Website verwendet Cookies und ähnliche Technologien für notwendige Funktionen.
-              Mit deiner Einwilligung nutzen wir zusätzlich Google Analytics (Google Ireland
-              Limited), um Besuche und Interaktionen auszuwerten. Dabei ist eine Verarbeitung in den
-              USA möglich. Deine Einwilligung kannst du jederzeit über die Cookie-Einstellungen im
-              Footer verwalten oder widerrufen.</span
+              ><strong>Notwendig</strong> – Dein Browser speichert deine Auswahl lokal für 180 Tage.
+              Dafür sind keine Analyse-Cookies nötig.</span
             >
             <span class="lang-en" lang="en"
-              >Our website uses cookies and similar technologies for necessary functions. With your
-              consent, we also use Google Analytics (Google Ireland Limited) to measure visits and
-              interactions. Processing in the USA is possible. You can manage or withdraw your
-              consent at any time through the Cookie settings in the footer.</span
+              ><strong>Necessary</strong> – Your browser stores your choice locally for 180 days
+              without analytics cookies.</span
             >
           </p>
-        </div>
-        <div
-          id="analytics-panel-details"
-          class="analytics-consent-details"
-          role="tabpanel"
-          aria-labelledby="analytics-tab-details"
-          hidden
-        >
-          <div class="analytics-consent-purpose">
-            <div>
-              <strong>
-                <span class="lang-de">Notwendig</span>
-                <span class="lang-en" lang="en">Necessary</span>
-              </strong>
-              <p>
-                <span class="lang-de"
-                  >Speichert deine Auswahl für 180 Tage lokal im Browser. Diese Funktion setzt keine
-                  Analyse-Cookies.</span
-                >
-                <span class="lang-en" lang="en"
-                  >Stores your choice locally in your browser for 180 days. This function does not
-                  set analytics cookies.</span
-                >
-              </p>
-            </div>
-            <span class="analytics-consent-purpose-state">
-              <span
-                class="analytics-consent-switch analytics-consent-switch-on"
-                aria-hidden="true"
-              ></span>
-              <span class="analytics-consent-purpose-status">
-                <span class="lang-de">Immer aktiv</span>
-                <span class="lang-en" lang="en">Always on</span>
-              </span>
-            </span>
-          </div>
-          <label class="analytics-consent-purpose" for="analytics-optional">
-            <span>
-              <strong id="analytics-optional-name">
-                <span class="lang-de">Analyse – Google Analytics 4</span>
-                <span class="lang-en" lang="en">Analytics – Google Analytics 4</span>
-              </strong>
-              <p>
-                <span class="lang-de"
-                  >Google Ireland Limited misst Seitenaufrufe und Interaktionen auf dieser Website.
-                  Analyse-Cookies werden bis zu 13 Monate gespeichert; Daten können auch in den USA
-                  verarbeitet werden.</span
-                >
-                <span class="lang-en" lang="en"
-                  >Google Ireland Limited measures page views and interactions on this website.
-                  Analytics cookies are stored for up to 13 months; data may also be processed in
-                  the USA.</span
-                >
-              </p>
-            </span>
-            <input
-              id="analytics-optional"
-              class="analytics-consent-switch"
-              type="checkbox"
-              role="switch"
-              aria-labelledby="analytics-optional-name"
-            />
-          </label>
-        </div>
-        <div class="analytics-consent-actions">
-          <button id="analytics-reject" type="button">
-            <span class="lang-de">Nur Notwendige</span>
-            <span class="lang-en" lang="en">Necessary only</span>
-          </button>
-          <button id="analytics-accept" type="button">
-            <span class="lang-de">Alle akzeptieren</span>
-            <span class="lang-en" lang="en">Accept all</span>
-          </button>
-          <button id="analytics-save" type="button" hidden>
-            <span class="lang-de">Auswahl speichern</span>
-            <span class="lang-en" lang="en">Save selection</span>
-          </button>
-        </div>
-        <p class="analytics-consent-privacy">
-          <span class="lang-de">Weitere Informationen findest du in unserem </span>
-          <span class="lang-en" lang="en">More information is available in our </span>
-          <a href="/impressum">
-            <span class="lang-de">Impressum</span>
-            <span class="lang-en" lang="en">legal notice</span>
-          </a>
-          <span class="lang-de"> und in unserer </span>
-          <span class="lang-en" lang="en"> and our </span>
-          <a href="/datenschutz">
-            <span class="lang-de">Datenschutzerklärung</span>
-            <span class="lang-en" lang="en">privacy policy</span>
-          </a>
-          <span class="lang-de">.</span>
-          <span class="lang-en" lang="en">.</span>
-        </p>
-      </section>
-    </div>
+          <p>
+            <span class="lang-de"
+              ><strong>Optional</strong> – Google Analytics 4 von Google Ireland Limited setzt die
+              Cookies <code>_ga</code> und <code>_ga_…</code> für bis zu 390 Tage.</span
+            >
+            <span class="lang-en" lang="en"
+              ><strong>Optional</strong> – Google Analytics 4 by Google Ireland Limited sets the
+              <code>_ga</code> and <code>_ga_…</code> cookies for up to 390 days.</span
+            >
+          </p>
+        </details>
+        <a href="/impressum/">
+          <span class="lang-de">Impressum</span>
+          <span class="lang-en" lang="en">Legal notice</span>
+        </a>
+        <a href="/datenschutz/">
+          <span class="lang-de">Datenschutzerklärung</span>
+          <span class="lang-en" lang="en">Privacy policy</span>
+        </a>
+      </div>
+    </section>
 
     <script src="landing.js" defer></script>
     <script src="product-demo.js" defer></script>

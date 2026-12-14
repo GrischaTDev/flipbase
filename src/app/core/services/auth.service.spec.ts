@@ -77,6 +77,13 @@ function baueUmgebung(
 
   const supabase = {
     client: {
+      from: () => ({
+        select: () => ({
+          eq: (_field: string, id: string) => ({
+            single: async () => ({ data: { id, full_name: 'Profil ' + id }, error: null }),
+          }),
+        }),
+      }),
       auth: {
         getSession: async () => ({ data: { session: null } }),
         getUser: async () => ({ data: { user: null }, error: getUserFehler }),
@@ -162,6 +169,31 @@ function baueUmgebung(
 }
 
 describe('AuthService: Beta-Aktivierung', () => {
+  it('übernimmt beim Teambeitritt das neue Profil und startet keine eigene Beta', async () => {
+    const { dienst, melde, betaAktivierungen } = baueUmgebung();
+    await dienst.sessionReady;
+    melde('SIGNED_IN', sitzung());
+    await Promise.resolve();
+    expect(dienst.userName()).toBe('Profil nutzer-1');
+    const teamSession = sitzung(true);
+    teamSession.user.id = 'team-member';
+    teamSession.user.user_metadata['team_invitation'] = 'true';
+    melde('SIGNED_IN', teamSession);
+    expect(dienst.profile()).toBeNull();
+    await Promise.resolve();
+    expect(dienst.userName()).toBe('Profil team-member');
+    expect(betaAktivierungen).toEqual([]);
+  });
+
+  it('verwirft eine verspätete Profilantwort nach der Abmeldung', async () => {
+    const { dienst, melde } = baueUmgebung();
+    await dienst.sessionReady;
+    melde('SIGNED_IN', sitzung());
+    melde('SIGNED_OUT', null);
+    await Promise.resolve();
+    expect(dienst.profile()).toBeNull();
+  });
+
   it('startet einen ausstehenden Beta-Zugang ueber die Datenbankfunktion', async () => {
     const umgebung = baueUmgebung();
 

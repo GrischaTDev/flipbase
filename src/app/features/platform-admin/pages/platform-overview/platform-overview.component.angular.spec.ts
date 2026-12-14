@@ -4,21 +4,19 @@ import { provideRouter } from '@angular/router';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
-import { BetaApplicationService } from '../../services/beta-application.service';
-import { PlatformUserService } from '../../services/platform-user.service';
+import { PlatformErrorLogService } from '../../services/platform-error-log.service';
+import { PlatformSystemService } from '../../services/platform-system.service';
 import { PlatformOverviewComponent } from './platform-overview.component';
 
-const recent = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-
-async function render(users: () => Promise<unknown>) {
+async function render(summary: () => Promise<unknown>) {
   await TestBed.configureTestingModule({
     imports: [PlatformOverviewComponent],
     providers: [
       provideRouter([]),
-      { provide: PlatformUserService, useValue: { list: vi.fn(users) } },
+      { provide: PlatformSystemService, useValue: { health: vi.fn(async () => null) } },
       {
-        provide: BetaApplicationService,
-        useValue: { list: vi.fn(async () => [{ status: 'open' }, { status: 'accepted' }]) },
+        provide: PlatformErrorLogService,
+        useValue: { summary: vi.fn(summary), list: vi.fn(async () => []) },
       },
     ],
   }).compileComponents();
@@ -44,30 +42,23 @@ describe('PlatformOverviewComponent', () => {
   afterAll(() => restoreBindings?.());
   afterEach(() => TestBed.resetTestingModule());
 
-  it('zeigt Kennzahlen und die zuletzt aktiven Nutzer mit Link zur Nutzung', async () => {
-    const element = await render(async () => [
-      {
-        userId: 'user-1',
-        fullName: 'Anna Beispiel',
-        email: 'anna@example.test',
-        registeredAt: recent,
-        licenseStatus: 'active',
-        lastSignInAt: recent,
-        lastActionAt: null,
-      },
-    ]);
-
+  it('zeigt Fehler und offene Aufgaben direkt mit Links', async () => {
+    const element = await render(async () => ({
+      applications: 1,
+      tickets: 2,
+      errors: 3,
+      warnings: 4,
+      areas: [],
+    }));
     const value = (key: string) =>
       element.querySelector(`[data-metric="${key}"] .metric-value`)?.textContent?.trim();
-    expect(value('users')).toBe('1');
-    expect(value('active')).toBe('1');
-    expect(value('inactive')).toBe('0');
-    expect(value('access')).toBe('1');
     expect(value('applications')).toBe('1');
-
-    const link = element.querySelector('[data-platform-recent-activity] a');
-    expect(link?.getAttribute('href')).toBe('/admin/users/user-1');
-    expect(link?.textContent).toContain('Anna Beispiel');
+    expect(value('tickets')).toBe('2');
+    expect(value('errors')).toBe('3');
+    expect(value('warnings')).toBe('4');
+    expect(element.querySelector('a[href="/admin/community/tickets"]')).toBeTruthy();
+    expect(element.querySelector('a[href="/admin/users/applications"]')).toBeTruthy();
+    expect(element.querySelector('[data-platform-recent-activity]')).toBeNull();
 
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
@@ -79,7 +70,7 @@ describe('PlatformOverviewComponent', () => {
     });
 
     expect(element.querySelector('[role="alert"]')?.textContent).toContain(
-      'Die Übersicht konnte nicht geladen werden.',
+      'Die Übersicht konnte nicht vollständig geladen werden.',
     );
   });
 });

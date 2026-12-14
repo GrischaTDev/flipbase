@@ -2,7 +2,11 @@
   #nav
   [attr.aria-label]="label()"
   class="flex min-w-0 overflow-x-auto"
-  [class]="appearance() === 'underline' ? 'gap-5 border-b border-fb-line' : 'gap-1 pb-1'"
+  [class]="
+    appearance() === 'underline'
+      ? (compact() ? 'justify-between' : 'gap-5') + ' border-b border-fb-line'
+      : 'gap-1 pb-1'
+  "
 >
   @for (tab of tabs(); track tab.id; let i = $index) {
     <a
@@ -11,7 +15,8 @@
       [attr.aria-current]="activeId() === tab.id ? 'page' : null"
       [class]="
         appearance() === 'underline'
-          ? 'gap-2 border-b-[3px] px-1 ' +
+          ? 'border-b-[3px] ' +
+            (compact() ? 'gap-0.5 px-0.5 max-[360px]:px-0 max-[360px]:text-xs ' : 'gap-2 px-1 ') +
             (activeId() === tab.id
               ? 'border-fb-primary text-fb-text-primary'
               : 'border-transparent text-fb-text-secondary hover:text-fb-text-primary')
@@ -27,9 +32,11 @@
       }
       {{ tab.label }}
       @if (tab.count !== undefined) {
-        <span class="rounded-md bg-fb-well px-1.5 text-xs tabular-nums text-fb-text-secondary">{{
-          tab.count
-        }}</span>
+        <span
+          class="rounded-md bg-fb-well text-xs tabular-nums text-fb-text-secondary"
+          [class]="compact() ? 'px-0.5' : 'px-1.5'"
+          >{{ tab.count }}</span
+        >
       }
     </a>
   }

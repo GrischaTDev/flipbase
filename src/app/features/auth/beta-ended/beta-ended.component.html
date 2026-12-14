@@ -31,9 +31,11 @@
         {{ 'BETA.THANKS' | translate }}
       </p>
     }
-    @if (message(); as text) {
-      <p class="mt-4 text-sm text-fb-text-secondary" role="status">{{ text | translate }}</p>
-    }
+    <div class="mt-4 h-10 overflow-y-auto text-sm text-fb-text-secondary" role="status">
+      @if (message(); as text) {
+        {{ text | translate }}
+      }
+    </div>
     <div class="mt-6 flex flex-wrap justify-center gap-3">
       <app-button variant="primary" [loading]="loading()" (clicked)="retry()">{{
         'BETA.RETRY' | translate
@@ -41,9 +43,28 @@
       <app-button
         variant="secondary"
         href="https://api.flipbase.de/functions/v1/cloud-billing/portal"
-        >Cloud-Abo verwalten</app-button
+        >{{ 'BETA.MANAGE_SUBSCRIPTION' | translate }}</app-button
       >
-      <app-button variant="secondary" link="/kuendigen">Verträge hier kündigen</app-button>
+      @if (teamAccess()) {
+        <app-button variant="secondary" link="/team">{{
+          'BETA.PLATFORM_TEAM' | translate
+        }}</app-button>
+      }
+      <app-button variant="secondary" link="/support/tickets">{{
+        'BETA.COMMUNITY_SUPPORT' | translate
+      }}</app-button>
+      <app-button
+        variant="secondary"
+        link="/privacy-requests"
+        [queryParams]="{ from: 'expired' }"
+        >{{ 'BETA.PRIVACY_REQUESTS' | translate }}</app-button
+      >
+      <app-button variant="secondary" link="/kuendigen">{{
+        'AUTH.CANCEL_CONTRACT' | translate
+      }}</app-button>
+      <app-button variant="secondary" link="/widerrufen">{{
+        'AUTH.WITHDRAW_CONTRACT' | translate
+      }}</app-button>
       <app-button variant="secondary" (clicked)="logout()">{{
         'AUTH.LOGOUT' | translate
       }}</app-button>

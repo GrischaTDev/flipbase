@@ -619,17 +619,31 @@ async function pushRenewalStore(mode, operation) {
   }
 }
 
+async function pushEndpointHash(endpoint) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 async function renewBrowserPush(previous, replacement) {
   if (self.Notification.permission !== 'granted') return;
   const manager = self.registration.pushManager;
+  // Während des Wechsels kann getSubscription() noch das alte Abo liefern.
+  // Bei einer späteren Hintergrundsynchronisierung zählt das dann aktuelle Abo.
   const subscription =
-    (await manager.getSubscription()) ??
     replacement ??
+    (await manager.getSubscription()) ??
     (await manager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: previous.applicationServerKey,
     }));
   const { endpoint, keys } = subscription.toJSON();
+  // Eine Bestätigung der alten Adresse würde den noch offenen Wechsel verwerfen.
+  if (
+    !replacement &&
+    previous.endpointChanged &&
+    (await pushEndpointHash(endpoint)) === previous.oldEndpointHash
+  )
+    throw new Error('Das neue Push-Abo ist noch nicht verfügbar.');
   const response = await fetch(PUSH_SETTINGS_URL, {
     method: 'POST',
     credentials: 'omit',
@@ -661,20 +675,27 @@ self.addEventListener('pushsubscriptionchange', (event) => {
   if (!old || self.Notification.permission !== 'granted') return;
   event.waitUntil(
     self.navigator.locks.request('flipbase-push-device', async () => {
-      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(old.endpoint));
       const previous = {
-        oldEndpointHash: Array.from(new Uint8Array(hash), (byte) =>
-          byte.toString(16).padStart(2, '0'),
-        ).join(''),
+        oldEndpointHash: await pushEndpointHash(old.endpoint),
+        endpointChanged: !!event.newSubscription && event.newSubscription.endpoint !== old.endpoint,
         oldAuth: old.toJSON().keys.auth,
         applicationServerKey: old.options.applicationServerKey,
       };
       await pushRenewalStore('readwrite', (store) => store.put(previous));
       try {
         await flushPushRenewals(event.newSubscription);
-      } catch (error) {
-        if (!self.registration.sync) throw error;
-        await self.registration.sync.register(PUSH_RENEWAL_SYNC);
+      } catch {
+        try {
+          if (self.registration.sync) {
+            await self.registration.sync.register(PUSH_RENEWAL_SYNC);
+            return;
+          }
+        } catch {
+          // Auch bei vorhandener API kann der Browser die Registrierung verweigern.
+        }
+        // Kurze Netzunterbrechung noch innerhalb desselben Ereignisses überbrücken.
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await flushPushRenewals(event.newSubscription);
       }
     }),
   );

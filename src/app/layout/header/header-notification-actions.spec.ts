@@ -48,7 +48,13 @@ function erstelleKomponente() {
     markAllAsRead: vi.fn(async () => undefined),
     clearNotifications: vi.fn(async () => undefined),
   };
+  const communityNotifications = {
+    markAsRead: vi.fn(),
+    markAllAsRead: vi.fn(),
+    clearNotifications: vi.fn(),
+  };
   Object.assign(component, {
+    communityNotifications,
     ebayNotifications,
     webhookService,
     favoriteNotifications,
@@ -61,6 +67,7 @@ function erstelleKomponente() {
     isUpdatingNotifications: signal(false),
   });
   return {
+    communityNotifications,
     component,
     ebayNotifications,
     toast,
@@ -72,6 +79,20 @@ function erstelleKomponente() {
 }
 
 describe('HeaderComponent – Inbox-Aktionen', () => {
+  it('trennt persönlichen Support von Workspace-Meldungen', async () => {
+    const { component, communityNotifications, webhookService } = erstelleKomponente();
+    await component.oeffneBenachrichtigung({
+      ...notification,
+      id: 'community:22',
+      link: '/community/tickets?target=6',
+    });
+    expect(communityNotifications.markAsRead).toHaveBeenCalledWith('community:22');
+    expect(webhookService.markAsRead).not.toHaveBeenCalled();
+    await component.onMarkAllNotificationsRead();
+    await component.onClearNotifications();
+    expect(communityNotifications.markAllAsRead).toHaveBeenCalledOnce();
+    expect(communityNotifications.clearNotifications).toHaveBeenCalledOnce();
+  });
   it('markiert eBay nur im persönlichen eBay-Strom und bezieht ihn in Sammelaktionen ein', async () => {
     const { component, ebayNotifications, webhookService } = erstelleKomponente();
     await component.oeffneBenachrichtigung({ ...notification, id: 'ebay-sale:7' });

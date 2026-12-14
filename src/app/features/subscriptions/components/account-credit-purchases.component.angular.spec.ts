@@ -197,6 +197,9 @@ describe('KI-Guthaben und Credit-Angebote', () => {
     expect(choices[0].disabled).toBe(true);
     expect(choices[1].checked).toBe(true);
     expect(choices[2].disabled).toBe(true);
+    expect(dialog.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
+    dialog.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click();
+    fixture.detectChanges();
     Array.from(dialog.querySelectorAll('button'))
       .find((button) => button.textContent?.trim() === 'Zur Kasse')!
       .click();
@@ -206,6 +209,7 @@ describe('KI-Guthaben und Credit-Angebote', () => {
     expect(purchases.checkout).toHaveBeenCalledExactlyOnceWith(
       1200,
       expect.stringMatching(/^[a-f0-9-]{36}$/),
+      { termsAccepted: true, immediateStart: false, legalVersion: '2026-12-12' },
     );
     expect(dialog.textContent).toContain('Die Kasse ist gerade nicht erreichbar.');
   });

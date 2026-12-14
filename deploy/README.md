@@ -738,6 +738,15 @@ entschlüsselt, geprüft – 32 Tabellen, 127 Policies, 16 Rollen vollständig.
 
 ### KI-Kontingent für Vinted-Inserate
 
+Bei Änderungen an Inseratprompts oder Titelaufbau die Prüfsummen von
+`_shared/ai-system-prompts.ts` und `vinted-listing-ai/listing-copy.ts` im laufenden
+Funktionscontainer mit den Git-Dateien des freigegebenen Commits abgleichen.
+Die öffentlichen Erreichbarkeitsprüfungen bestehen auch mit veraltetem Code.
+In der Administration die aktiven Texte unter „Inserat-Grundregeln“ und „Inserat
+optimieren“ kontrollieren. Eigene Fassungen haben Vorrang. Mit einem freigegebenen
+Testfall die Vorschau auf Titelreihenfolge, technische Codes und Detailzeilen prüfen
+und ohne Übernahme schließen.
+
 Die Edge Functions `vinted-listing-ai` und `vinted-photo-background-mask` verwenden dieselbe Datenbank und denselben serverseitigen `OPENAI_API_KEY`. Die Migration muss zuerst verfügbar sein. `LISTING_AI_MONTHLY_CREDITS` legt für beide Funktionen das gemeinsame Beta-Limit je angemeldetem Nutzer und UTC-Kalendermonat fest. Standard sind 1.000 Credits. Der Wert 0 sperrt neue kostenpflichtige Aufrufe.
 
 Beide Funktionen und ihre gemeinsamen Importe benötigen zusätzlich zum Web-Release den manuellen Rollout unter [Beta-Bewerbungsformular](#beta-bewerbungsformular). Vor der Freigabe beide öffentlichen Endpunkte unter `https://api.flipbase.de/functions/v1/` prüfen. Ein `OPTIONS` mit `Origin: https://app.flipbase.de` muss HTTP 200 und diese Herkunft im CORS-Header liefern, ein `POST` mit öffentlichem API-Schlüssel ohne Nutzeranmeldung HTTP 401 mit `unauthorized`. Anschließend im angemeldeten Relist „KI-Verbrauch“ öffnen. Diese Prüfungen verbrauchen keine KI-Credits.

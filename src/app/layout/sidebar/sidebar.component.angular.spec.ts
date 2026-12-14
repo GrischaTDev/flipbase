@@ -45,7 +45,10 @@ const routes: Routes = [
       { path: 'system', component: TestPageComponent },
       { path: 'system/:area', component: TestPageComponent },
       { path: 'system-prompts/:prompt', component: TestPageComponent },
-      { path: 'applications', component: TestPageComponent },
+      { path: 'partners', component: TestPageComponent },
+      { path: 'community/:area', component: TestPageComponent },
+      { path: 'privacy', component: TestPageComponent },
+      { path: 'privacy/:section', component: TestPageComponent },
       { path: 'users', component: TestPageComponent },
       { path: 'users/:userId', component: TestPageComponent },
     ],
@@ -147,7 +150,7 @@ describe('SidebarComponent', () => {
   });
 
   it('ersetzt im Admin-Bereich die Hauptnavigation durch das Admin-Menü', async () => {
-    const { element, fixture } = await renderAt('/admin/applications');
+    const { element, fixture } = await renderAt('/admin/partners');
     const links = Array.from(
       element.querySelectorAll<HTMLAnchorElement>('[data-admin-navigation] a'),
     );
@@ -155,23 +158,37 @@ describe('SidebarComponent', () => {
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Übersicht',
       'Systemzustand',
-      'Bewerbungen',
-      'Nutzer',
-      'Vinted-Katalog',
       'Server-Speicher',
+      'Kundenverwaltung',
+      'Partner & Rabatte',
+      'Community & Support',
+      'Datenschutz',
+      'Mitglieder',
+      'Rollen',
+      'Protokoll',
+      'Vinted-Katalog',
       'Systemprompts',
       'Referenzbibliothek',
     ]);
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/admin/overview',
-      '/admin/system',
-      '/admin/applications',
-      '/admin/users',
-      '/admin/vinted-catalog',
-      '/admin/server-storage',
-      '/admin/system-prompts',
-      '/tools/brand-labels/admin',
+    const groups = element.querySelectorAll('[data-admin-navigation] [role="group"]');
+    expect(
+      Array.from(groups, (group) => [
+        group.querySelector('h2')?.textContent?.trim(),
+        ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
+      ]),
+    ).toEqual([
+      ['Server & System', '/admin/system', '/admin/server-storage'],
+      [
+        'Kunden & Vertrieb',
+        '/admin/users',
+        '/admin/partners',
+        '/admin/community',
+        '/admin/privacy',
+      ],
+      ['Team & Rechte', '/admin/team/members', '/admin/team/roles', '/admin/team/log'],
+      ['Anwendung', '/admin/vinted-catalog', '/admin/system-prompts', '/tools/brand-labels/admin'],
     ]);
+    expect(links[0].getAttribute('href')).toBe('/admin/overview');
     expect(element.querySelector('a[href="/dashboard"]')?.textContent).toContain(
       'Zurück zu Flipbase',
     );
@@ -191,35 +208,32 @@ describe('SidebarComponent', () => {
   // fest auf einem Punkt stuende.
   it('zeichnet nur den aktiven Admin-Punkt als aktuelle Seite aus', async () => {
     const current = (element: HTMLElement) =>
-      Array.from(element.querySelectorAll('[data-admin-navigation] a')).map((link) =>
-        link.getAttribute('aria-current'),
+      Array.from(
+        element.querySelectorAll('[data-admin-navigation] a[aria-current="page"]'),
+        (link) => link.getAttribute('href'),
       );
-    const applications = await renderAt('/admin/applications');
-    expect(current(applications.element)).toEqual([
-      null,
-      null,
-      'page',
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
-    expect(applications.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    const partners = await renderAt('/admin/partners');
+    expect(current(partners.element)).toEqual(['/admin/partners']);
+    expect(partners.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
     TestBed.resetTestingModule();
     const userDetails = await renderAt('/admin/users/example');
-    expect(current(userDetails.element)).toEqual([
-      null,
-      null,
-      null,
-      'page',
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(current(userDetails.element)).toEqual(['/admin/users']);
     expect(userDetails.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    TestBed.resetTestingModule();
+    const support = await renderAt('/admin/community/reports');
+    const active = support.element.querySelectorAll(
+      '[data-admin-navigation] a[aria-current="page"]',
+    );
+    expect(Array.from(active, (link) => link.getAttribute('href'))).toEqual(['/admin/community']);
+    TestBed.resetTestingModule();
+    const privacy = await renderAt('/admin/privacy/monitor');
+    const highlighted = privacy.element.querySelectorAll(
+      '[data-admin-navigation] a[aria-current="page"]',
+    );
+    expect(Array.from(highlighted, (link) => link.getAttribute('href'))).toEqual([
+      '/admin/privacy',
+    ]);
   });
 
   it('klappt unter Systemprompts je Prompt einen Unterpunkt auf', async () => {
@@ -258,6 +272,7 @@ describe('SidebarComponent', () => {
     );
     expect(children.map((link) => link.textContent?.trim())).toEqual([
       'Übersicht',
+      'Alle Meldungen',
       'Vinted-Abrufe',
       'Vinted-Aktionen',
       'Kleinanzeigen',
@@ -265,9 +280,9 @@ describe('SidebarComponent', () => {
       'Feed-Bot',
       'App',
     ]);
-    expect(children.map((link) => link.getAttribute('href'))[4]).toBe('/admin/system/push');
+    expect(children.map((link) => link.getAttribute('href'))[5]).toBe('/admin/system/push');
     expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-    expect(children[4].getAttribute('aria-current')).toBe('page');
+    expect(children[5].getAttribute('aria-current')).toBe('page');
     expect(
       element
         .querySelector('[data-admin-navigation] a[href="/admin/system"]')
@@ -406,7 +421,7 @@ describe('SidebarComponent', () => {
   });
 
   it('zeigt Nicht-Betreibern weder Administration noch Admin-Menü', async () => {
-    const { element, adminLink, subLinks } = await renderAt('/admin/applications', false);
+    const { element, adminLink, subLinks } = await renderAt('/admin/partners', false);
 
     expect(adminLink).toBeNull();
     expect(subLinks).toEqual([]);
@@ -496,7 +511,7 @@ describe('SidebarComponent', () => {
   });
 
   it('hat keine automatisch erkennbaren schwerwiegenden Barrieren', async () => {
-    const { element } = await renderAt('/admin/applications');
+    const { element } = await renderAt('/admin/partners');
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
 
     expect(
@@ -516,7 +531,7 @@ describe('SidebarComponent', () => {
         [...(lower?.querySelectorAll('a[href="/plans"], [data-sidebar-divider] a') ?? [])].map(
           (link) => link.getAttribute('href'),
         ),
-      ).toEqual(['/plans', '/master-data', '/settings']);
+      ).toEqual(['/plans', '/community', '/master-data', '/settings']);
       expect(lower?.querySelector('a[href="/admin"]')).toBeNull();
     },
   );

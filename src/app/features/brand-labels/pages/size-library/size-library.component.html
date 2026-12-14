@@ -30,26 +30,31 @@
     emptyTitle="Noch keine Größenreferenzen"
     emptyText="Hier erscheinen redaktionell freigegebene Größentabellen."
   >
-    <div table-filters class="flex flex-wrap gap-2">
-      <app-custom-select
-        ariaLabel="Kategorie"
-        [options]="categoryFilters"
-        [value]="categoryFilter()"
-        (valueChange)="categoryFilter.set($event ?? '')"
-      />
-      <app-custom-select
-        ariaLabel="Zielgruppe"
-        [options]="audienceFilters"
-        [value]="audienceFilter()"
-        (valueChange)="audienceFilter.set($event ?? '')"
-      />
-      <app-custom-select
-        ariaLabel="Marke"
-        [options]="readerBrands()"
-        [value]="brandFilter()"
-        (valueChange)="brandFilter.set($event ?? '')"
-      />
-    </div>
+    <app-custom-select
+      table-view
+      variant="toolbar"
+      widthClass="w-auto"
+      ariaLabel="Kategorie"
+      [options]="categoryFilters"
+      [value]="categoryFilter()"
+      (valueChange)="categoryFilter.set($event ?? '')"
+    />
+    <app-custom-select
+      table-filters
+      variant="toolbar"
+      ariaLabel="Zielgruppe"
+      [options]="audienceFilters"
+      [value]="audienceFilter()"
+      (valueChange)="audienceFilter.set($event ?? '')"
+    />
+    <app-custom-select
+      table-filters
+      variant="toolbar"
+      ariaLabel="Marke"
+      [options]="readerBrands()"
+      [value]="brandFilter()"
+      (valueChange)="brandFilter.set($event ?? '')"
+    />
     <div table-error-action><app-button (clicked)="reload()">Erneut laden</app-button></div>
     <div table-content class="space-y-4 p-4">
       @for (reference of visibleItems(); track reference.id) {

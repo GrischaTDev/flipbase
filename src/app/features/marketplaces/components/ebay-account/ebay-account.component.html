@@ -71,7 +71,7 @@
         <p role="status" class="text-sm text-fb-text-secondary">Verbindungsstatus wird geprüft …</p>
       } @else if (!workspace.currentWorkspace() || workspace.currentWorkspace()?.archived_at) {
         <p class="text-sm text-fb-text-secondary">
-          Wähle einen aktiven Workspace, um Dein eBay-Konto zu verbinden.
+          Für die eBay-Verbindung brauchst Du ein aktives Flipbase-Konto.
         </p>
       } @else if (!store.isConfigured() && !store.error()) {
         <p role="status" class="text-sm text-fb-text-secondary">
@@ -584,7 +584,7 @@
       <p role="status" class="text-sm text-fb-text-secondary">Verbindungsstatus wird geprüft …</p>
     } @else if (!workspace.currentWorkspace() || workspace.currentWorkspace()?.archived_at) {
       <p class="text-sm text-fb-text-secondary">
-        Wähle einen aktiven Workspace, um Dein eBay-Konto zu verbinden.
+        Für die eBay-Verbindung brauchst Du ein aktives Flipbase-Konto.
       </p>
     } @else if (!store.isConfigured() && !store.error()) {
       <p role="status" class="text-sm text-fb-text-secondary">

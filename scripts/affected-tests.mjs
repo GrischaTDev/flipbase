@@ -33,6 +33,7 @@ const featureSpecs = {
     'article-workspace',
     'product-integration',
   ],
+  community: ['community-support'],
   dashboard: [
     'dashboard-interactions',
     'dashboard-layout',
@@ -49,7 +50,12 @@ const featureSpecs = {
   listings: ['listing-studio', 'vinted-listing-drafts', 'vinted-listing-edge-cases'],
   'master-data': ['brand-label-library', 'clothing-size-guide', 'sale-platforms'],
   onboarding: ['beta-registration', 'company-settings'],
-  'platform-admin': ['beta-registration', 'beta-access-lifecycle', 'platform-system-vinted-access'],
+  'platform-admin': [
+    'admin-customers',
+    'beta-registration',
+    'beta-access-lifecycle',
+    'platform-system-vinted-access',
+  ],
   purchases: [
     'optional-shop',
     'purchase-profitability',

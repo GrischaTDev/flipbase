@@ -83,6 +83,13 @@ try {
     401,
     'Abrechnung startet und prueft Auth',
   );
+  const partners = await post('cloud-billing/partners', '192.0.2.3');
+  assert.equal(
+    partners.status,
+    401,
+    'Kunden- und Partnerverwaltung prüft die Anmeldung über den Gateway',
+  );
+  assert.equal(partners.headers.get('access-control-allow-origin'), 'https://app.flipbase.de');
   docker(
     'exec',
     gateway,

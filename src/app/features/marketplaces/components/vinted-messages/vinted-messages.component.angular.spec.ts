@@ -15,6 +15,7 @@ import { ProductThumbnailComponent } from '../../../../shared/components/product
 import { MarketplaceApiError, MarketplaceApiService } from '../../services/marketplace-api.service';
 import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import { VintedInboxUnreadCountStore } from '../../services/vinted-inbox-unread-count.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { parseMarketplacePage, parseMarketplaceSnapshot } from '../../models/marketplace-response';
 import type { AccountScope } from '../../models/marketplace.models';
@@ -1235,6 +1236,71 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     expect(imageOnly.textContent).not.toContain('Message');
     expect(fixture.nativeElement.textContent).toContain('Hier das Bild');
   });
+  it('findet ungelesene Gespräche jenseits der ersten Seite im ausgewählten Konto', async () => {
+    api.readSnapshot.mockImplementation(async (scope: AccountScope) => ({
+      ...snapshot(scope),
+      conversations: {
+        items: [{ ...snapshot(scope).conversations.items[0], unread: false }],
+        total: 51,
+        nextCursor: 'page-2',
+      },
+    }));
+    const unread = { ...snapshot(accounts[0]).conversations.items[0], id: 'later' };
+    api.readVintedList.mockResolvedValue({
+      items: [unread],
+      total: 1,
+      nextCursor: null,
+      filterCounts: { unread: 1 },
+    });
+    const fixture = await render();
+    TestBed.inject(VintedInboxUnreadCountStore).publish(1);
+    const component = fixture.componentInstance;
+    expect(component.filterOptions().find((option) => option.value === 'unread')?.label).toBe(
+      'Ungelesen (1)',
+    );
+    component.conversationFilter.set('unread');
+    await settle(fixture);
+    expect(api.readVintedList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connectionId: accounts[0].connectionId,
+        kind: 'conversation',
+        filter: 'unread',
+      }),
+    );
+    expect(component.visibleConversations()).toEqual([unread]);
+    component.conversationFilter.set('all');
+    await settle(fixture);
+    expect(component.conversationPage()?.nextCursor).toBe('page-2');
+  });
+
+  it('zeigt die gespeicherte Version sofort als gelesen und nimmt eine abgelehnte Markierung zurück', async () => {
+    const entry = { ...snapshot(accounts[0]).conversations.items[0], readVersion: 'a'.repeat(32) };
+    api.readSnapshot.mockResolvedValue({
+      ...snapshot(accounts[0]),
+      conversations: { ...emptyPage, total: 1, items: [entry] },
+    });
+    let finish!: (marked: boolean) => void;
+    api.markConversationRead.mockReturnValue(new Promise<boolean>((resolve) => (finish = resolve)));
+    const fixture = await render();
+    const component = fixture.componentInstance;
+    const opening = component.openConversation(entry);
+    expect(component.conversation()?.unread).toBe(false);
+    expect(api.markConversationRead).not.toHaveBeenCalled();
+    await settle(fixture);
+    expect(api.markConversationRead).toHaveBeenCalledWith(
+      { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
+      entry.id,
+      entry.readVersion,
+      undefined,
+    );
+    expect(component.visibleConversations()[0].unread).toBe(false);
+    expect(component.conversation()?.unread).toBe(false);
+    finish(false);
+    await opening;
+    expect(component.visibleConversations()[0].unread).toBe(true);
+    expect(component.conversation()?.unread).toBe(true);
+  });
+
   it('sucht in echten Gesprächsdaten und filtert ungelesene Gespräche', async () => {
     const fixture = await render();
     fixture.componentInstance.search.set('Schal');

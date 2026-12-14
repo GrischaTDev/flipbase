@@ -71,7 +71,7 @@
     <app-data-table
       ariaLabel="Ausgaben"
       [searchValue]="search()"
-      searchPlaceholder="Ausgaben oder Anbieter durchsuchen"
+      searchPlaceholder="Ausgabe, Anbieter …"
       searchAriaLabel="Ausgaben oder Anbieter durchsuchen"
       [columns]="tablePrefs().columns"
       [sortOptions]="expensesTableConfig.sortOptions"
@@ -89,9 +89,19 @@
       (sortChanged)="onSortChanged($event)"
       (viewResetRequested)="resetView()"
     >
-      <div
+      <app-custom-select
         table-view
-        class="flex max-w-full items-center gap-1"
+        ariaLabel="Status filtern"
+        triggerId="expense-status-filter"
+        variant="toolbar"
+        widthClass="w-auto"
+        [options]="statusOptions"
+        [value]="statusFilter()"
+        (valueChange)="setStatus($event)"
+      />
+      <div
+        table-filters
+        class="flex max-w-full items-center gap-1 @max-sm:w-full"
         role="group"
         aria-label="Monat wählen"
       >
@@ -99,7 +109,7 @@
           ariaLabel="Ausgabenzeitraum"
           triggerId="expense-period-filter"
           variant="toolbar"
-          widthClass="w-56"
+          class="min-w-0 w-56 grow"
           [options]="expensePeriodOptions()"
           [value]="expensePeriod() ?? 'all'"
           (valueChange)="setExpensePeriod($event)"
@@ -121,28 +131,15 @@
           (clicked)="moveExpensePeriod(1)"
         />
       </div>
-      <div table-filters class="contents">
-        <app-custom-select
-          ariaLabel="Status filtern"
-          triggerId="expense-status-filter"
-          variant="toolbar"
-          widthClass="w-44"
-          [options]="statusOptions"
-          [value]="statusFilter()"
-          (valueChange)="setStatus($event)"
-        />
-
-        <app-custom-select
-          ariaLabel="Kategorie filtern"
-          triggerId="expense-category-filter"
-          variant="toolbar"
-          widthClass="min-w-52 max-w-64"
-          [options]="categoryOptions()"
-          [value]="categoryFilter()"
-          (valueChange)="setCategory($event)"
-        />
-      </div>
-
+      <app-custom-select
+        table-filters
+        ariaLabel="Kategorie filtern"
+        triggerId="expense-category-filter"
+        variant="toolbar"
+        [options]="categoryOptions()"
+        [value]="categoryFilter()"
+        (valueChange)="setCategory($event)"
+      />
       <div
         table-content
         class="overflow-x-auto"

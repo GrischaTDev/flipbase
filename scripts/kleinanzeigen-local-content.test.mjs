@@ -100,6 +100,30 @@ test('a login page cannot prove a connected empty account', () => {
   assert.equal(result.errorCode, 'needs_login');
 });
 
+test('unterscheidet eine unvollständige Ladeansicht von ungültigen Anzeigen', () => {
+  const f = fixture({ publications: true });
+  const read = () => {
+    let code;
+    f.listener(
+      {
+        type: 'KLEINANZEIGEN_READ_PAGE',
+        minimumDocumentTime: f.now - 100,
+        expectedExternalAccountId: '123',
+        expectedCursor: 'page:1',
+      },
+      { id: extensionId },
+      (result) => {
+        code = result.errorCode;
+      },
+    );
+    return code;
+  };
+  f.document.querySelector('[data-adid]').removeAttribute('data-adid');
+  assert.equal(read(), 'schema_changed');
+  f.document.querySelector('#my-manageitems-adlist').replaceChildren();
+  assert.equal(read(), 'not_ready');
+});
+
 test('publication reads require the requested page and bound account', () => {
   const f = fixture({ publications: true });
   let reply;

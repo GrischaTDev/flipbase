@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 set local search_path = public, extensions;
-select plan(12);
+select plan(17);
 \set owner '67000000-0000-4000-8000-000000000001'
 \set member '67000000-0000-4000-8000-000000000002'
 \set accountant '67000000-0000-4000-8000-000000000003'
@@ -37,6 +37,15 @@ select set_config('request.path','/profiles',true);
 select lives_ok('select public.guard_accountant_writes()','Das eigene Profil bleibt änderbar');
 select set_config('request.path','/rpc/ai_connection_grant',true);
 select lives_ok('select public.guard_accountant_writes()','Die eigene KI-Verbindung bleibt verwaltbar');
+
+select set_config('request.path','/rpc/community_request',true);
+select lives_ok('select public.guard_accountant_writes()','Eigener Support und persönliche Nachrichten bleiben erreichbar');
+select lives_ok($$select public.community_request('inbox')$$,'Der Steuerberater kann sein Postfach öffnen');
+select set_config('request.path','/rpc/privacy_request',true);
+select lives_ok('select public.guard_accountant_writes()','Eigene Datenschutzanfragen bleiben möglich');
+select lives_ok($$select public.privacy_request('list','{}')$$,'Der Steuerberater kann eigene Anfragen einsehen');
+select throws_ok($$select public.privacy_request('list','{"admin":true}')$$,'P0001','Keine Datenschutzberechtigung.',
+  'Die persönliche Freigabe erteilt keine Administrationsrechte');
 
 select set_config('request.path','/sales',true);
 select set_config('request.jwt.claim.sub',:'member',true);

@@ -30,6 +30,21 @@ test('zeigt auf dem Tablet vollständige Suchfotos und ein kleines Löschsymbol'
   await page.route('**/rpc/is_platform_operator', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: 'true' }),
   );
+  // Die Glocke aktualisiert die Betreiberrechte auch nach dem Seitenwechsel.
+  // Nur diese Seite simuliert einen Admin, das gemeinsame Testkonto bleibt unverändert.
+  await page.route('**/rpc/community_request', async (route) => {
+    if (route.request().postDataJSON().p_action !== 'inbox') return route.fallback();
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    const inbox = await response.json();
+    return route.fulfill({
+      response,
+      json: {
+        ...inbox,
+        permissions: ['admin', 'moderate', 'private_reports', 'tickets', 'feedback'],
+      },
+    });
+  });
   await openDashboard(page);
   await page.goto('/catalog/new');
 
@@ -37,7 +52,9 @@ test('zeigt auf dem Tablet vollständige Suchfotos und ein kleines Löschsymbol'
   await expect(editor.getByRole('button', { name: 'EAN online suchen' })).toHaveCount(0);
   await expect(editor.getByText('Zustand', { exact: true })).toBeVisible();
   await expect(editor.getByRole('combobox', { name: 'Zustand des Artikels' })).toBeVisible();
-  await editor.getByRole('button', { name: 'KI-Produktsuche mit Foto' }).click();
+  const photoSearch = editor.getByRole('button', { name: 'KI-Produktsuche mit Foto' });
+  await expect(photoSearch).toBeEnabled();
+  await photoSearch.click();
 
   const photo = await page.evaluate(() => {
     const canvas = document.createElement('canvas');

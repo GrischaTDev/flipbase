@@ -78,7 +78,7 @@ test('genehmigt eine Bewerbung und startet nach der Passwortvergabe 60 Beta-Tage
   await expect(page).toHaveURL(/\/auth\/set-password/u);
   await page.locator('#set-password-input').fill(applicantPassword);
   await page.locator('#set-password-confirm-input').fill(applicantPassword);
-  await page.getByRole('checkbox', { name: /AGB und Datenschutzerklärung/u }).click();
+  await page.getByRole('checkbox', { name: /AGB akzeptieren/u }).click();
   await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/onboarding\/discord$/u, { timeout: 15_000 });
   await expect(page.getByText('Einrichtung', { exact: true })).toHaveCount(0);
@@ -126,6 +126,7 @@ test('genehmigt eine Bewerbung und startet nach der Passwortvergabe 60 Beta-Tage
   await expect(activeApplicationRow.getByText('Beta aktiv')).toBeVisible();
 
   await page.goto('/admin/users');
+  await page.getByRole('button', { name: 'Kostenlose Beta', exact: true }).click();
   const userRow = page.getByRole('row').filter({ hasText: applicantEmail });
   await expect(userRow.getByText('Registriert')).toBeVisible();
   await expect(userRow.getByText('Beta aktiv')).toBeVisible();

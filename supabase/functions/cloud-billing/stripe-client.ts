@@ -1,5 +1,29 @@
 import Stripe from 'npm:stripe@23.2.0';
 
+export function checkoutSettings(
+  appUrl: string,
+  mode: 'subscription' | 'payment',
+  summary: string,
+  termsLink = '[AGB](https://flipbase.de/agb/)',
+) {
+  // Die Belehrung mit Musterformular ist bereits vor der Weiterleitung verlinkt.
+  const actions = [`[Vertrag widerrufen](${appUrl}/widerrufen)`];
+  if (mode === 'subscription') actions.push(`[Verträge hier kündigen](${appUrl}/kuendigen)`);
+  return {
+    mode,
+    locale: 'de' as const,
+    custom_text: {
+      submit: {
+        message: [
+          summary,
+          termsLink + ' · [Datenschutz & Impressum](https://flipbase.de/datenschutz/)',
+          actions.join(' · '),
+        ].join('\n\n'),
+      },
+    },
+  };
+}
+
 // Monatsabrechnung bleibt am ursprünglichen Buchungstag, auch nach kurzen Monaten.
 export function nextBillingDate(start: number, anchor: number): number {
   const result = new Date(start * 1000);

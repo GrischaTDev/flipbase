@@ -1,9 +1,14 @@
 import { createServer } from 'node:http';
 
-function isBillingStatusRequest(body: Buffer): boolean {
+function isBillingStatusRequest(body: Buffer, partnerManagement: boolean): boolean {
   if (body.length > 2048) return false;
   try {
-    const action = (JSON.parse(body.toString('utf8')) as { action?: unknown } | null)?.action;
+    const payload = JSON.parse(body.toString('utf8')) as {
+      action?: unknown;
+      operation?: unknown;
+    } | null;
+    if (partnerManagement) return payload?.operation === 'report';
+    const action = payload?.action;
     return action === 'account_status' || action === 'credit_status' || action === 'status';
   } catch {
     return false;
@@ -27,7 +32,7 @@ export function createPushGateway(options: {
     count: 0,
     until: 0,
   };
-  const cancellations = {
+  const contractRequests = {
     windows: new Map<string, { count: number; until: number }>(),
     count: 0,
     until: 0,
@@ -81,14 +86,16 @@ export function createPushGateway(options: {
       path === '/functions/v1/ai-connection/oauth/token' ||
       path === '/functions/v1/ai-connection' ||
       path === '/functions/v1/ai-connection/.well-known/oauth-protected-resource';
-    const cancellation = path === '/functions/v1/cloud-billing/cancel';
+    const contractRequest =
+      path === '/functions/v1/cloud-billing/cancel' ||
+      path === '/functions/v1/cloud-billing/withdraw';
+    const partnerManagement = path === '/functions/v1/cloud-billing/partners';
     const billing =
-      cancellation ||
+      contractRequest ||
       path === '/functions/v1/cloud-billing' ||
       path === '/functions/v1/cloud-billing/portal';
-    const name = billing
-      ? path.slice('/functions/v1/'.length)
-      : aiConnection
+    const name =
+      billing || partnerManagement || aiConnection
         ? path.slice('/functions/v1/'.length)
         : path === '/functions/v1/push-settings'
           ? 'push-settings'
@@ -108,8 +115,9 @@ export function createPushGateway(options: {
       response.writeHead(405).end();
       return;
     }
-    const limit =
-      billing && !cancellation
+    const limit = partnerManagement
+      ? 65536
+      : billing && !contractRequest
         ? 262144
         : aiConnection
           ? 300000
@@ -137,11 +145,11 @@ export function createPushGateway(options: {
       const body = Buffer.concat(chunks, bytes);
       // Die Abo-Seite lädt mehrere Statusabfragen vor und nach dem Checkout.
       const billingStatus =
-        name === 'cloud-billing' &&
+        (name === 'cloud-billing' || partnerManagement) &&
         request.method === 'POST' &&
         /^Bearer \S+$/i.test(request.headers.authorization ?? '') &&
-        request.headers['stripe-signature'] === undefined &&
-        isBillingStatusRequest(body);
+        (partnerManagement || request.headers['stripe-signature'] === undefined) &&
+        isBillingStatusRequest(body, partnerManagement);
       // Caddy setzt diesen Header neu. Der Socket ist nur im privaten Supabasenetz erreichbar.
       const forwarded = request.headers['x-forwarded-for'];
       const client =
@@ -152,9 +160,9 @@ export function createPushGateway(options: {
         request.method !== 'OPTIONS' &&
         !admit(
           client,
-          cancellation ? cancellations : billingStatus ? billingStatusRequests : general,
-          cancellation ? 5 : (options.perIp ?? (aiConnection ? 60 : billingStatus ? 30 : 10)),
-          cancellation ? 30 : (options.global ?? 120),
+          contractRequest ? contractRequests : billingStatus ? billingStatusRequests : general,
+          contractRequest ? 5 : (options.perIp ?? (aiConnection ? 60 : billingStatus ? 30 : 10)),
+          contractRequest ? 30 : (options.global ?? 120),
         )
       ) {
         const origin = request.headers.origin;
@@ -180,7 +188,7 @@ export function createPushGateway(options: {
             : 'application/json',
       };
       for (const header of [
-        ...(billing && !cancellation ? ['stripe-signature'] : []),
+        ...(billing && !contractRequest ? ['stripe-signature'] : []),
         'authorization',
         'accept',
         'mcp-protocol-version',
@@ -213,7 +221,9 @@ export function createPushGateway(options: {
         const value = result.headers.get(header);
         if (value) resultHeaders[header] = value;
       }
-      const responseLimit = aiConnection ? 16 * 1024 * 1024 : 16384;
+      // Der Betreiberbericht enthält die Kontingente und Zahlungen aller Kunden.
+      const partnerReport = partnerManagement && billingStatus && result.ok;
+      const responseLimit = aiConnection || partnerReport ? 16 * 1024 * 1024 : 16384;
       const responseReader = result.body?.getReader();
       const responseChunks: Uint8Array[] = [];
       let responseBytes = 0;

@@ -1,0 +1,43 @@
+<app-card class="w-full max-w-md" variant="section" padding="lg">
+  <div class="grid gap-5">
+    <h1 class="text-xl font-semibold">Flipbase-Team</h1>
+    @if (failed()) {
+      <app-button (clicked)="reload()">Erneut versuchen</app-button>
+    } @else if (invitation(); as invite) {
+      <div>
+        <h2 class="font-semibold">Einladung · {{ invite.role }}</h2>
+        <p class="text-xs text-fb-text-muted">
+          Gültig bis {{ invite.expiresAt | date: 'dd.MM.yyyy · HH:mm' }}
+        </p>
+      </div>
+      <ul class="grid gap-2 text-sm">
+        @if (invite.admin) {
+          <li class="font-semibold">Vollzugriff auf die Administration</li>
+        }
+        @for (key of invite.permissions; track key) {
+          <li>{{ labels[key] }}</li>
+        }
+      </ul>
+      <div class="flex flex-wrap justify-end gap-2">
+        <app-button [disabled]="busy()" (clicked)="answer(false)">Ablehnen</app-button>
+        <app-button variant="primary" [disabled]="busy()" (clicked)="answer(true)"
+          >Annehmen</app-button
+        >
+      </div>
+    } @else if (overview(); as state) {
+      @if (state.staff) {
+        <app-button variant="primary" link="/team/community/home"
+          >Community & Support öffnen</app-button
+        >
+        @if (state.permissions?.includes('admin')) {
+          <app-button link="/admin/team/members">Team verwalten</app-button>
+        }
+      } @else {
+        <p role="status" class="text-sm">Du hast keine offene Einladung und keinen Teamzugang.</p>
+      }
+    } @else {
+      <div role="status">Wird geladen …</div>
+    }
+    <app-button variant="plain" link="/dashboard">Zurück zu Flipbase</app-button>
+  </div>
+</app-card>

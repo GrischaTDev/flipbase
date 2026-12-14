@@ -1,3 +1,8 @@
+import {
+  listingFieldLabels,
+  listingVerificationLabel,
+} from '../../../core/config/listing-field-labels';
+import { PLATFORM_ERROR_AREAS } from '../../../core/config/platform-error-areas';
 import type { BadgeTone } from '../../../shared/components/badge/badge.component';
 
 export {
@@ -13,6 +18,12 @@ export interface PlatformErrorEvent {
   readonly severity: 'error' | 'warning';
   readonly source: string;
   readonly code: string;
+  readonly areaLabel: string;
+  readonly areaSlug: string;
+  readonly diagnosis: string;
+  readonly resolution: string | null;
+  readonly fields: readonly { label: string; value: string }[];
+
   readonly message: string | null;
   readonly accountLabel: string | null;
   readonly workspaceName: string | null;
@@ -37,6 +48,33 @@ const SOURCE_LABELS: Readonly<Record<string, string>> = {
 };
 
 const CODE_LABELS: Readonly<Record<string, string>> = {
+  favorite_feed_timeout: 'Favoritenmeldungen haben das Zeitlimit überschritten',
+  favorite_feed_failed: 'Favoritenmeldungen konnten nicht abgerufen werden',
+  visible_error: 'Fehlermeldung in der App',
+  exception: 'Unerwarteter Anwendungsfehler',
+  provider_unconfirmed_active_evidence:
+    'Aktive Veröffentlichung auf Vinted noch nicht nachgewiesen',
+  provider_unconfirmed_saved_form_match: 'Gespeichertes Vinted-Inserat weicht vom Auftrag ab',
+  provider_unavailable: 'Die Verbindung zum Anbieter oder die Verarbeitung ist fehlgeschlagen',
+  provider_unconfirmed_save_response: 'Vinted hat das Speichern nicht sofort bestätigt',
+  source_partial: 'Kleiderschrank oder Postfach konnte nicht vollständig geprüft werden',
+  reply_unconfirmed: 'Versand der Antwort ist unbestätigt',
+  conversations: 'Gesprächsliste konnte nicht abgerufen werden',
+  messages: 'Chatnachrichten konnten nicht abgerufen werden',
+  publications: 'Inserate konnten nicht abgerufen werden',
+  profile: 'Profil konnte nicht abgerufen werden',
+  schema_changed: 'Kleinanzeigen liefert ein unerwartetes Format',
+  page_timeout: 'Die Kleinanzeigen-Liste war nicht rechtzeitig lesbar',
+  extension_unreachable: 'Die Erweiterung konnte den Kleinanzeigen-Tab nicht erreichen',
+  account_changed: 'Im Browser ist ein anderes Konto angemeldet',
+  invalid_template: 'Die Favoritenvorlage ergibt keinen gültigen Nachrichtentext',
+  browser_context: 'Vinted-Abruf im Browser abgebrochen',
+  read_failed: 'Vinted-Abruf konnte nicht abgeschlossen werden',
+  inbox_read_failed: 'Vinted-Postfach konnte nicht vollständig gelesen werden',
+  invalid_response: 'Die Antwort des Anbieters konnte nicht gelesen werden',
+  provider_rejected: 'Der Anbieter hat die Aktion abgelehnt',
+  challenge_required: 'Anbieter verlangt eine Sicherheitsprüfung',
+  login_required: 'Anmeldung beim Anbieter erforderlich',
   access: 'Keine Berechtigung',
   access_revoked: 'Freigabe entzogen',
   browser: 'Browser nicht verfügbar',
@@ -60,6 +98,7 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
 };
 
 const DETAIL_LABELS: Readonly<Record<string, string>> = {
+  category_id: 'Kategorie-Nr.',
   action: 'Aktion',
   attempts: 'Versuche',
   authorization_kind: 'Auslöser',
@@ -81,6 +120,26 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = {
 const VALUE_LABELS: Readonly<Record<string, string>> = {
   scheduled_read: 'Automatik',
   manual_read: 'Manuell',
+  notifications: 'Benachrichtigungen',
+  unknown: 'Unbekannt',
+  failed: 'Fehlgeschlagen',
+  outcome_unknown: 'Ausgang unklar',
+  needs_user_action: 'Eingriff nötig',
+  publish: 'Veröffentlichen',
+  vinted_draft: 'Entwurf bei Vinted',
+  message: 'Nachricht',
+  offer: 'Angebot',
+  sync: 'Abgleich',
+  values: 'Inseratangaben eintragen',
+  brand_options: 'Markenliste lesen',
+  category: 'Kategorie prüfen',
+  metadata: 'Zusatzoptionen prüfen',
+  active_evidence: 'Aktives Inserat prüfen',
+  accept: 'Annehmen',
+  manual: 'Manuell',
+  cleanup: 'Sitzung abschließen',
+  form_verify: 'Formular vor dem Absenden prüfen',
+  save_response: 'Speicherbestätigung',
   cloud: 'Cloud',
   local: 'Erweiterung',
 };
@@ -117,16 +176,50 @@ function detailValue(entry: string | number | boolean): string {
     const parsed = Date.parse(entry);
     if (Number.isFinite(parsed)) return TIMESTAMP_FORMAT.format(parsed);
   }
+  if (listingVerificationLabel(raw)) return 'Formularprüfung';
   return VALUE_LABELS[raw] ?? raw;
 }
 
 function detailEntries(value: unknown): PlatformErrorEvent['detail'] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
   return Object.entries(value as Record<string, unknown>)
+    .filter(([key]) => key !== 'current_state')
     .filter((pair): pair is [string, string | number | boolean] =>
       ['string', 'number', 'boolean'].includes(typeof pair[1]),
     )
     .map(([key, entry]) => ({ label: DETAIL_LABELS[key] ?? key, value: detailValue(entry) }));
+}
+
+function diagnose(code: string, detail: Record<string, unknown>) {
+  const stage = text(detail['stage']);
+  if (stage === 'form_verify')
+    return 'Abgleich mit dem Vinted-Formular vor dem Absenden fehlgeschlagen';
+  const verification = stage && listingVerificationLabel(stage);
+  if (verification) return verification;
+  if (code === 'provider_unavailable' && stage) {
+    const field = Object.keys(listingFieldLabels).find(
+      (key) => stage === key || stage.startsWith(key + '_'),
+    );
+    if (field)
+      return 'Vinted konnte „' + listingFieldLabels[field] + '“ nicht übernehmen oder prüfen';
+  }
+  if (code === 'network' && detail['retry_after'])
+    return 'Automatischer Abruf nach Verbindungsfehler pausiert';
+  if (code.startsWith('provider_unconfirmed_'))
+    return CODE_LABELS[code] ?? 'Vinted-Aktion noch nicht bestätigt';
+  return CODE_LABELS[code] ?? 'Unbekannter Fehler beim Ausführen der Aktion';
+}
+
+function fieldEntries(input: unknown): PlatformErrorEvent['fields'] {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return [];
+  return Object.entries(input).flatMap(([key, value]) => {
+    const label = Object.hasOwn(listingFieldLabels, key) ? listingFieldLabels[key] : key;
+    if (key === 'photos' && typeof value === 'number') return [{ label, value: String(value) }];
+    if (typeof value !== 'boolean') return [];
+    return [
+      { label, value: key === 'ai_photo' ? (value ? 'Ja' : 'Nein') : value ? 'Belegt' : 'Leer' },
+    ];
+  });
 }
 
 /** Übersetzt die Antwort von platform_error_events_list; unbrauchbare Zeilen entfallen. */
@@ -138,8 +231,20 @@ export function parsePlatformErrorEvents(value: unknown): PlatformErrorEvent[] {
     const occurredAt = text(item['occurredAt']);
     const code = text(item['code']);
     if (typeof item['id'] !== 'number' || !occurredAt || !code) return [];
+    const area = PLATFORM_ERROR_AREAS.find((entry) => entry.area === item['area']);
+    const detail = (item['detail'] ?? {}) as Record<string, unknown>;
     return [
       {
+        areaLabel: area?.label ?? 'System',
+        areaSlug: area?.slug ?? 'errors',
+        diagnosis: diagnose(code, detail),
+        fields: fieldEntries(detail['fields']),
+        resolution:
+          detail['current_state'] === 'confirmed'
+            ? 'Inzwischen bestätigt'
+            : detail['current_state'] === 'cancelled'
+              ? 'Auftrag beendet'
+              : null,
         id: item['id'],
         occurredAt,
         severity: item['severity'] === 'warning' ? 'warning' : 'error',

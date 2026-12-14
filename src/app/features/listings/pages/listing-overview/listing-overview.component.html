@@ -12,7 +12,6 @@
   class="mt-4"
   ariaLabel="Gespeicherte Inserate"
   [searchValue]="search()"
-  searchPlaceholder="Inserate durchsuchen"
   [loading]="listingService.loading()"
   [errorMessage]="listingService.error()"
   [hasRows]="filteredRows().length > 0"
@@ -24,15 +23,15 @@
   "
   (searchValueChange)="search.set($event)"
 >
-  <div table-view class="w-32">
-    <app-custom-select
-      variant="toolbar"
-      ariaLabel="Inseratsansicht"
-      [options]="filterOptions"
-      [value]="filter()"
-      (valueChange)="filter.set($event ?? 'all')"
-    />
-  </div>
+  <app-custom-select
+    table-view
+    widthClass="w-auto"
+    variant="toolbar"
+    ariaLabel="Inseratsansicht"
+    [options]="filterOptions"
+    [value]="filter()"
+    (valueChange)="filter.set($event ?? 'all')"
+  />
   <app-button table-error-action class="mt-3" variant="secondary" (clicked)="retry()"
     >Erneut versuchen</app-button
   >

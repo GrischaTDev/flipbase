@@ -62,6 +62,8 @@ select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-00000000
 select is((select e->>'userEmail' from jsonb_array_elements(public.platform_error_events_list('app')) e limit 1),'log-member@example.test','Betreiber sehen, wem die Meldung gehört');
 select is((select e->>'workspaceName' from jsonb_array_elements(public.platform_error_events_list('vinted_sync')) e where e->>'source'='marketplace_operations'),'Protokolltest','Liste nennt den Workspace');
 select ok((public.platform_error_events_summary()->'vinted_sync'->>'errorsLastDay')::int>=2,'Übersicht zählt Fehler je Bereich');
+select ok(public.platform_error_events_summary() ?& array['openTickets','openApplications'],'Übersicht enthält die offenen Aufgaben');
+select ok(public.platform_error_events_list('all',null,1)->0 ? 'area','Gesamtprotokoll nennt den Bereich');
 select throws_ok($$select public.platform_error_events_list('unknown')$$,'22023',null,'Unbekannter Bereich wird abgelehnt');
 reset role;
 

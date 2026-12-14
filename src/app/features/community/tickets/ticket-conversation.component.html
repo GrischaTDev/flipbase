@@ -1,0 +1,128 @@
+@if (detail(); as thread) {
+  @let ticket = thread.ticket;
+  @let solved = ticket.status === 'solved';
+  <header class="grid shrink-0 gap-2 border-b border-fb-border-subtle p-3 sm:px-5 sm:py-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        @if (compact()) {
+          <app-button
+            variant="ghost"
+            [icon]="backIcon"
+            [iconOnly]="true"
+            ariaLabel="Zur Ticketliste"
+            (clicked)="back.emit()"
+          />
+        }
+        <strong>FB-{{ ticket.id }}</strong>
+        <app-badge tone="info">Privat</app-badge>
+        <app-badge [tone]="tones[ticket.status]">{{ label(ticket.status, admin()) }}</app-badge>
+      </div>
+      <div class="ml-auto w-46">
+        <app-button
+          [fullWidth]="true"
+          [disabled]="!!busy()"
+          [loading]="busy() === 'solve' || busy() === 'reopen'"
+          [icon]="solved ? reopenIcon : solveIcon"
+          (clicked)="update(solved ? 'reopen' : 'solve')"
+          >{{ solved ? 'Wieder öffnen' : 'Als gelöst markieren' }}</app-button
+        >
+      </div>
+    </div>
+    <h2 class="min-w-0 text-dialog-title font-semibold break-words">{{ ticket.title }}</h2>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span class="text-xs break-words text-fb-text-muted">
+        @if (admin()) {
+          {{ ticket.author }} ·
+        }
+        {{ ticket.category }}</span
+      >
+      @if (admin()) {
+        @if (ticket.assigned) {
+          <app-badge>{{ ticket.assigned }}</app-badge>
+        } @else if (!solved) {
+          <app-button
+            [icon]="takeIcon"
+            [disabled]="!!busy()"
+            [loading]="busy() === 'take'"
+            (clicked)="update('take')"
+            >Übernehmen</app-button
+          >
+        }
+      } @else {
+        <app-badge>Du & Support</app-badge>
+      }
+    </div>
+  </header>
+  <div
+    #history
+    role="log"
+    tabindex="0"
+    aria-label="Privater Ticketverlauf"
+    class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary sm:p-5"
+  >
+    @if (thread.more) {
+      <div class="text-center">
+        <app-button [disabled]="older()" [loading]="older()" (clicked)="more()"
+          >Ältere Nachrichten laden</app-button
+        >
+      </div>
+    }
+    @for (message of thread.messages; track message.id) {
+      @let outgoing = message.staff === admin();
+      <article>
+        <app-message-bubble [outgoing]="outgoing">
+          <ng-container messageAuthor>
+            <span
+              aria-hidden="true"
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-fb-surface-hover font-semibold uppercase"
+              >{{ message.author.slice(0, 1) }}</span
+            >
+
+            <strong>{{ message.author }}</strong>
+            @if (message.staff) {
+              <app-badge tone="success">Support</app-badge>
+            }
+            <time class="text-xs text-fb-text-muted" [attr.datetime]="message.createdAt">{{
+              message.createdAt | date: 'dd.MM.yyyy HH:mm'
+            }}</time>
+          </ng-container>
+          <p class="whitespace-pre-wrap">
+            {{ message.body }}
+          </p>
+          @if (message.path; as path) {
+            <app-button
+              messageAttachment
+              variant="ghost"
+              [icon]="imageIcon"
+              [disabled]="downloading()"
+              (clicked)="showPreview(path)"
+              >Screenshot öffnen</app-button
+            >
+          }
+        </app-message-bubble>
+      </article>
+    }
+  </div>
+  @if (!solved) {
+    <app-ticket-reply [ticketId]="ticket.id" [admin]="admin()" (sent)="refresh()" />
+  }
+} @else if (failed()) {
+  <div class="m-auto grid justify-items-center gap-2 p-5 text-center">
+    <p role="alert">Das Ticket ist nicht verfügbar.</p>
+    <app-button (clicked)="retry()">Erneut versuchen</app-button>
+    @if (compact()) {
+      <app-button [icon]="backIcon" (clicked)="back.emit()">Zur Ticketliste</app-button>
+    }
+  </div>
+} @else {
+  <div class="m-auto"><app-loading-indicator /></div>
+}
+@if (preview(); as url) {
+  <app-modal-shell title="Screenshot" size="xl" [hasFooter]="false" (closed)="closePreview()">
+    <img
+      class="mx-auto max-h-[72dvh] max-w-full object-contain"
+      [src]="url"
+      alt="Screenshot zum Ticket"
+    />
+  </app-modal-shell>
+}

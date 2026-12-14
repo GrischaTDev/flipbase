@@ -4,6 +4,7 @@ import { mockMarketplace, workspaceId } from './marketplace-account-fixture';
 
 /** Gemeinsamer Mock für Einstellungs- und Tarifseiten ohne lokale Datenbank. */
 export async function settingsBackend(page: Page) {
+  const userId = '25000000-0000-4000-8000-000000000001';
   await mockMarketplace(
     page,
     undefined,
@@ -16,8 +17,22 @@ export async function settingsBackend(page: Page) {
     undefined,
     {
       origin: process.env['PWA_TEST_BACKEND_ORIGIN'] ?? 'http://127.0.0.1:54351',
-      userId: '25000000-0000-4000-8000-000000000001',
+      userId,
     },
+  );
+  await page.route('**/rest/v1/workspace_members**', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: '25000000-0000-4000-8000-000000000051',
+          workspace_id: workspaceId,
+          user_id: userId,
+          role: 'owner',
+          created_at: '2026-10-01T12:00:00Z',
+          profile: { email: 'marketplace@example.test', full_name: 'Marktplatz-Test' },
+        },
+      ],
+    }),
   );
   await page.route('**/rest/v1/rpc/get_workspace_company_settings', (route) =>
     route.fulfill({

@@ -234,20 +234,6 @@ test('Prüfprotokoll bleibt nach dem Wechsel aus den Einstellungen vollständig 
   page,
 }) => {
   await settingsBackend(page);
-  await page.route('**/rest/v1/workspace_members**', (route) =>
-    route.fulfill({
-      json: [
-        {
-          id: '25000000-0000-4000-8000-000000000051',
-          workspace_id: workspaceId,
-          user_id: '25000000-0000-4000-8000-000000000001',
-          role: 'owner',
-          created_at: '2026-10-01T12:00:00Z',
-          profile: { email: 'marketplace@example.test', full_name: 'Marktplatz-Test' },
-        },
-      ],
-    }),
-  );
   const events = Array.from({ length: 16 }, (_, index) => ({
     id: `25000000-0000-4000-8000-${String(100 + index).padStart(12, '0')}`,
     workspace_id: workspaceId,
@@ -584,6 +570,26 @@ for (const hasTouch of [false, true]) {
         await expect(filter).toBeVisible();
         expect(await readShell()).toEqual(shell);
         const sidebar = page.locator('app-sidebar nav');
+        const finances = sidebar.getByRole('button', { name: 'Finanzen', exact: true });
+        const tools = sidebar.getByRole('button', { name: 'Tools', exact: true });
+        await expect(finances).toHaveAttribute('aria-expanded', 'false');
+        await expect(tools).toHaveAttribute('aria-expanded', 'false');
+        await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeHidden();
+        if (hasTouch) await finances.tap();
+        else await finances.press('Enter');
+        await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeVisible();
+        if (hasTouch) await tools.tap();
+        else await tools.press('Space');
+        await expect(
+          sidebar.getByRole('link', { name: 'Deal-Rechner', exact: true }),
+        ).toBeVisible();
+        await expect(finances).toHaveAttribute('aria-expanded', 'true');
+        await expect(sidebar.getByRole('button', { name: 'Ideen', exact: true })).toHaveAttribute(
+          'aria-expanded',
+          'false',
+        );
+        await tools.click();
+        await finances.click();
         const purchases = sidebar.locator('a[href="/purchases"]');
         const dashboard = sidebar.locator('a[href="/dashboard"]');
         const iconColor = theme === 'light' ? 'rgb(95, 95, 102)' : 'rgb(170, 170, 178)';
@@ -752,6 +758,9 @@ for (const hasTouch of [false, true]) {
           'border-radius',
           '16px',
         );
+        await expect(
+          publicDialog.getByRole('link', { name: 'Vollständige AGB öffnen' }),
+        ).toHaveAttribute('href', 'https://flipbase.de/agb/');
         const publicClose = publicDialog.getByRole('button', { name: 'Dialog schließen' });
         await expect
           .poll(async () => (await publicClose.boundingBox())?.height)
@@ -766,3 +775,110 @@ for (const hasTouch of [false, true]) {
     });
   }
 }
+
+test('Rechtliches öffnet Dokumente und Vertragsaktionen in der App @pwa-layout', async ({
+  page,
+}, testInfo) => {
+  await settingsBackend(page);
+  await page.goto('/settings/account');
+  await page.getByRole('button', { name: /Benutzermenü öffnen/u }).click();
+  const menu = page.locator('#header-user-menu');
+  await expect(
+    menu.locator('a[href="/kuendigen"], a[href="/widerrufen"], a[href^="https://flipbase.de/"]'),
+  ).toHaveCount(0);
+  await menu.getByRole('link', { name: 'Rechtliches' }).click();
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Rechtliches' })).toBeVisible();
+  const documents = page.getByRole('region', { name: 'Dokumente' });
+  await expect(documents.getByRole('button')).toHaveCount(4);
+  await page.screenshot({
+    path: testInfo.outputPath('legal-settings.png'),
+    animations: 'disabled',
+  });
+  await expect(documents.getByRole('link')).toHaveCount(0);
+  const imprint = documents.getByRole('button', { name: 'Impressum' });
+  await imprint.click();
+  await expect(documents.getByRole('heading', { name: 'Anbieter gemäß § 5 DDG' })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('imprint-expanded.png'),
+    animations: 'disabled',
+  });
+  await imprint.click();
+  await expect(imprint).toHaveAttribute('aria-expanded', 'false');
+  await documents.getByRole('button', { name: 'AGB' }).click();
+  await documents.getByRole('link', { name: 'Datenschutzerklärung' }).click();
+  await expect(documents.getByRole('button', { name: 'Datenschutzerklärung' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  const cookieLinks = documents.getByRole('link', { name: 'Cookie-Einstellungen' });
+  await expect(cookieLinks).toHaveCount(2);
+  await documents.getByRole('link', { name: 'Impressum', exact: true }).click();
+  await expect(imprint).toHaveAttribute('aria-expanded', 'true');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/legal\?document=datenschutz$/u);
+  await expect(cookieLinks.first()).toHaveAttribute(
+    'href',
+    'https://flipbase.de/#analyse-einstellungen',
+  );
+  await documents.getByRole('link', { name: 'Daten von Käufern und Interessenten' }).click();
+  await expect(documents.locator('#marketplace-data')).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/legal\?document=datenschutz$/u);
+  await page.goBack();
+  await expect(
+    documents.getByRole('heading', { name: 'Allgemeine Geschäftsbedingungen' }),
+  ).toBeVisible();
+  await documents.getByRole('link', { name: /Widerrufsbelehrung/u }).click();
+  const download = documents.getByRole('link', { name: /Musterformular herunterladen/u });
+  await expect(
+    documents.getByRole('link', { name: 'Vertrag widerrufen', exact: true }),
+  ).toHaveAttribute('href', '/widerrufen');
+  await expect(download).toHaveAttribute('href', '/legal/widerrufsbelehrung/musterformular.txt');
+  await expect(download).toHaveAttribute('download', '');
+  const contracts = page.getByRole('region', { name: 'Verträge' });
+  await expect(contracts.getByRole('link', { name: 'Verträge hier kündigen' })).toHaveAttribute(
+    'href',
+    '/kuendigen',
+  );
+  await page.addScriptTag({ content: axe.source });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, colorScheme] of [
+    [1440, 'light'],
+    [390, 'dark'],
+  ] as const) {
+    if (colorScheme === 'dark') {
+      await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+      await expect(page.locator('html')).toHaveClass(/\bdark\b/u);
+    }
+    await page.setViewportSize({ width, height: 900 });
+    const violations = await page.locator('app-legal-settings').evaluate(async (element) =>
+      (await window.axe.run(element)).violations.map(({ id, nodes }) => ({
+        id,
+        elements: nodes.map((node) => ({ target: node.target, reason: node.failureSummary })),
+      })),
+    );
+    expect(violations, colorScheme).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+  await contracts.getByRole('link', { name: 'Vertrag widerrufen' }).click();
+  await expect(page).toHaveURL(/\/widerrufen$/u);
+  await expect(page.getByRole('heading', { name: 'Vertrag widerrufen' })).toBeVisible();
+  await page.getByRole('link', { name: /Zurück zu „Rechtliches“/u }).click();
+  await expect(page).toHaveURL(/\/settings\/legal$/u);
+  await contracts.getByRole('link', { name: 'Verträge hier kündigen' }).click();
+  const contract = page.getByRole('textbox', { name: 'Vertrag', exact: true });
+  await contract.fill('Mein Zusatzplatz');
+  await page
+    .getByRole('navigation', { name: 'Rechtstexte' })
+    .getByRole('link', { name: 'AGB' })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Allgemeine Geschäftsbedingungen' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/kuendigen\?document=agb$/u);
+  await page.goBack();
+  await expect(contract).toHaveValue('Mein Zusatzplatz');
+});

@@ -1,10 +1,4 @@
-@if (
-  store.enabled() ||
-  kleinanzeigen.entries().length ||
-  listingOperations.entries().length ||
-  accountActions.entries().length ||
-  accountActions.error()
-) {
+@if (visible()) {
   <span class="relative inline-flex">
     <app-button
       data-action-overview-trigger

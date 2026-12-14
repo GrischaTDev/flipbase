@@ -46,8 +46,8 @@
   @if (workspaceChanged()) {
     <app-card variant="section" rounded="xl"
       ><p role="alert" class="text-sm text-fb-text-primary">
-        Das Konto wurde gewechselt. Deine Eingaben bleiben erhalten. Wechsle zum ursprünglichen
-        Workspace zurück oder verwirf die Änderungen.
+        Das Konto wurde gewechselt. Deine Eingaben bleiben erhalten. Melde Dich wieder mit dem
+        ursprünglichen Konto an oder verwirf die Änderungen.
       </p></app-card
     >
   } @else if (loadError(); as error) {
@@ -60,7 +60,7 @@
   } @else if (!product() && !creating()) {
     <app-card variant="section" title="Artikel nicht gefunden" rounded="xl"
       ><p class="text-sm text-fb-text-muted">
-        Dieser Artikel ist im aktuellen Workspace nicht vorhanden oder nicht zugänglich.
+        Dieser Artikel ist in Deinem Konto nicht vorhanden oder nicht zugänglich.
       </p></app-card
     >
   }

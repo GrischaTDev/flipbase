@@ -1,54 +1,135 @@
 <section class="space-y-4">
   <app-page-header title="Übersicht" [icon]="overviewIcon">
-    <app-button header-actions [icon]="refreshIcon" [loading]="loading()" (clicked)="load()">
-      Aktualisieren
-    </app-button>
+    <app-button header-actions [icon]="refreshIcon" [loading]="loading()" (clicked)="load()"
+      >Aktualisieren</app-button
+    >
   </app-page-header>
-
   @if (error(); as message) {
-    <p role="alert" class="text-sm text-fb-critical">{{ message }}</p>
+    <p
+      role="alert"
+      class="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
+    >
+      {{ message }}
+    </p>
   }
-
-  <div class="grid grid-cols-2 gap-3 lg:grid-cols-5" data-platform-overview-metrics>
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-platform-overview-metrics>
     @for (metric of metrics(); track metric.key) {
-      <app-card padding="none" rounded="xl" [attr.data-metric]="metric.key">
-        <app-summary-metric
-          [label]="metric.label"
-          [value]="loading() && users().length === 0 ? '–' : metric.value.toString()"
-          [icon]="metric.icon"
-        />
-      </app-card>
+      <a
+        [routerLink]="metric.path"
+        [queryParams]="metric.filter ? { severity: metric.filter } : null"
+        class="grid rounded-xl transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-fb-primary"
+      >
+        <app-card padding="none" rounded="xl" [attr.data-metric]="metric.key">
+          <app-summary-metric
+            [label]="metric.label"
+            [value]="metric.value?.toString() ?? '–'"
+            [icon]="metric.icon"
+            [negative]="metric.key === 'errors' && !!metric.value"
+          />
+        </app-card>
+      </a>
     }
   </div>
-
-  <app-card variant="section" title="Zuletzt aktiv">
-    @if (recentActivity().length > 0) {
-      <ul class="divide-y divide-fb-border-subtle" data-platform-recent-activity>
-        @for (entry of recentActivity(); track entry.userId) {
-          <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+  <div class="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(310px,1fr)]">
+    <app-card variant="section" title="Letzte Meldungen">
+      <app-button card-header-actions variant="ghost" size="slim" link="/admin/system/errors"
+        >Alle anzeigen</app-button
+      >
+      <ul class="divide-y divide-fb-border-subtle">
+        @for (event of events(); track event.id) {
+          <li>
             <a
-              class="min-w-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60"
-              [routerLink]="['/admin/users', entry.userId]"
+              [routerLink]="['/admin/system', event.areaSlug]"
+              [queryParams]="{ id: event.id }"
+              class="grid items-start gap-1 rounded-md py-3 hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary sm:grid-cols-[5.25rem_1fr_auto] sm:gap-3"
             >
-              <span class="block truncate text-body font-medium text-fb-text-primary">{{
-                entry.fullName || entry.email
-              }}</span>
-              @if (entry.fullName) {
-                <span class="block truncate text-xs text-fb-text-muted">{{ entry.email }}</span>
-              }
+              <div class="flex items-center justify-between">
+                <app-badge [tone]="severity(event).tone">{{ severity(event).label }}</app-badge>
+                <time
+                  class="text-xs tabular-nums text-fb-text-secondary sm:hidden"
+                  [attr.datetime]="event.occurredAt"
+                  >{{ event.occurredAt | date: 'dd.MM. HH:mm' }}</time
+                >
+              </div>
+              <div class="min-w-0">
+                <p class="text-body leading-5 font-semibold text-fb-text-primary">
+                  {{ event.diagnosis }}
+                </p>
+                <p class="mt-1 break-words text-xs text-fb-text-secondary">
+                  {{ event.areaLabel }} · {{ sourceLabel(event.source) }}
+                  @if (event.accountLabel) {
+                    · {{ event.accountLabel }}
+                  }
+                  @if (event.resolution) {
+                    · {{ event.resolution }}
+                  }
+                </p>
+              </div>
+              <time
+                class="hidden text-xs leading-5 tabular-nums text-fb-text-secondary sm:block"
+                [attr.datetime]="event.occurredAt"
+                >{{ event.occurredAt | date: 'dd.MM. HH:mm' }}</time
+              >
             </a>
-            @if (entry.lastSeenAt; as seen) {
-              <time class="text-xs tabular-nums text-fb-text-secondary" [attr.datetime]="seen">{{
-                seen | date: 'dd.MM.yyyy, HH:mm'
-              }}</time>
-            } @else {
-              <span class="text-xs text-fb-text-muted">Noch nicht aktiv</span>
-            }
+          </li>
+        } @empty {
+          <li class="py-4 text-sm text-fb-text-secondary">
+            {{ events() ? 'Keine Meldungen in den letzten 30 Tagen' : '–' }}
           </li>
         }
       </ul>
-    } @else if (!loading()) {
-      <p class="text-sm text-fb-text-secondary">Noch keine Nutzer.</p>
-    }
+    </app-card>
+    <app-card variant="section" title="Server & System">
+      <app-button card-header-actions variant="ghost" size="slim" link="/admin/system"
+        >Details</app-button
+      >
+      <ul class="divide-y divide-fb-border-subtle">
+        @for (service of services(); track service.name) {
+          <li>
+            <a
+              class="flex items-center justify-between gap-2 rounded-md py-4 text-body hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
+              [routerLink]="service.link ?? '/admin/system'"
+            >
+              <span class="font-medium"
+                >{{ service.name }}
+                @if (service.value) {
+                  <span class="block text-xs font-normal text-fb-text-secondary">{{
+                    service.value
+                  }}</span>
+                }
+              </span>
+              <app-badge [tone]="service.state.tone">{{ service.state.label }}</app-badge>
+            </a>
+          </li>
+        } @empty {
+          <li class="py-4">–</li>
+        }
+      </ul>
+    </app-card>
+  </div>
+  <app-card variant="section" title="Meldungen nach Bereich · 24 Std.">
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      @for (area of summary()?.areas; track area.area) {
+        <a
+          class="grid gap-2 rounded-lg bg-fb-subtle p-3 text-body font-medium hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
+          [routerLink]="['/admin/system', area.slug]"
+        >
+          <span>{{ area.label }}</span>
+          <span class="flex min-h-5 flex-wrap items-center gap-1">
+            @if (area.errors) {
+              <app-badge tone="critical">{{ area.errors }} Fehler</app-badge>
+            }
+            @if (area.warnings) {
+              <app-badge tone="caution"
+                >{{ area.warnings }} {{ area.warnings === 1 ? 'Hinweis' : 'Hinweise' }}</app-badge
+              >
+            }
+            @if (!area.errors && !area.warnings) {
+              <span class="text-xs font-normal text-fb-text-secondary">Keine Meldungen</span>
+            }
+          </span>
+        </a>
+      }
+    </div>
   </app-card>
 </section>

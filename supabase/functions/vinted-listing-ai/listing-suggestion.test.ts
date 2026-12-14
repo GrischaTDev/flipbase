@@ -80,12 +80,12 @@ Deno.test(
   () => {
     const input = readSuggestionInput({ action: 'rewrite', facts: golfFacts, photos: [] });
     const suggestion = parseSuggestionResult(providerResult(golfCopy), input);
-    assertEquals(suggestion.title, 'Nike Wollpullover Herren Beige S Golf Vintage');
+    assertEquals(suggestion.title, 'Nike Wollpullover Gr. S Herren Beige Golf Vintage');
     const [intro, details, footer] = suggestion.description.split('\n\n');
     assertEquals(intro, golfCopy.intro);
     assertEquals(
       details,
-      '📏 Größe: S · Etikett XL, fällt wie S aus\n🎨 Farbe: Beige\n🧵 Material: Wolle\n✨ Zustand: Gut',
+      '📏 Größe: S · Etikett XL, fällt wie S aus\n🎨 Farbe: Beige\n🧵 Material: Wolle\n✨ Zustand: Gut\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
     );
     const tags = footer.split(' ');
     assertEquals(tags.length, 10);
@@ -100,7 +100,7 @@ Deno.test(
   () => {
     const input = readSuggestionInput({ action: 'rewrite', facts: golfFacts, photos: [] });
     const suggestion = parseSuggestionResult(providerResult({ ...golfCopy, keywords: [] }), input);
-    assertEquals(suggestion.title, 'Nike Wollpullover Herren Beige S Golf Vintage');
+    assertEquals(suggestion.title, 'Nike Wollpullover Gr. S Herren Beige Golf Vintage');
   },
 );
 
@@ -130,7 +130,10 @@ Deno.test(
       photos: [],
     });
     const suggestion = parseSuggestionResult(providerResult({ ...golfCopy, sizeNote: '' }), input);
-    assertEquals(suggestion.description.split('\n\n')[1], details);
+    assertEquals(
+      suggestion.description.split('\n\n')[1],
+      details + '\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
+    );
   },
 );
 
@@ -177,7 +180,7 @@ Deno.test(
       ],
     };
     const suggestion = parseSuggestionResult(providerResult(copy), input);
-    assertEquals(suggestion.title, 'Nike Sneaker Beige 44 Air Max 97');
+    assertEquals(suggestion.title, 'Nike Sneaker Gr. 44 Beige Air Max 97');
     assertEquals(suggestion.size, '44');
     assertEquals(suggestion.brand, 'Nike');
     assertEquals(suggestion.description.includes('Zustand:'), false);
@@ -207,7 +210,7 @@ Deno.test('Das belegte Hauptmaterial steht direkt hinter der Farbe im Titel', ()
   const suggestion = parseSuggestionResult(providerResult(copy), input);
   assertEquals(
     suggestion.title,
-    'Ralph Lauren Strickjacke Damen Navy Baumwolle M Cable Knit Old Money',
+    'Ralph Lauren Strickjacke Gr. M Damen Navy Baumwolle Cable Knit Old Money',
   );
   assertEquals(suggestion.description.split('\n\n').at(-1)?.split(' ').length, 5);
 });
@@ -236,6 +239,124 @@ Deno.test(
     assertEquals(count >= 5 && count <= 10, true);
   },
 );
+Deno.test('Optimierung trennt EA7 und internationale Suchbegriffe von Etikettcodes', () => {
+  const input = readSuggestionInput({
+    action: 'optimize',
+    facts: {
+      ...facts,
+      brand: 'EA7 Emporio Armani',
+      title: 'EA7 Emporio Armani Trainingsanzug Herren Blau Baumwolle M 8MPV51',
+      size: 'M',
+      description: '🏷️ Produktionskennzeichnung: 8er 2000\n📐 Länge: 68 cm\n#8MPV51 #EA7',
+    },
+    photos: [photo],
+  });
+  const request = listingSuggestionRequest(input);
+  assertMatch(
+    request.instructions,
+    /brand, articleType, size, audience, color, material, keywords/,
+  );
+  assertMatch(request.instructions, /Trainingsanzug Gr\. M Herren/);
+  assertMatch(request.instructions, /Produktionscodes/);
+  assertMatch(request.instructions, /Versand innerhalb eines Tages.*Überweisung oder PayPal/);
+  const copy = {
+    ...golfCopy,
+    brand: 'EA7 Emporio Armani',
+    articleType: 'Trainingsanzug 8NPV51',
+    color: 'Blau',
+    material: 'Baumwolle',
+    size: 'M',
+    sizeNote: '',
+    intro:
+      'EA7 Trainingsanzug (8NPV51 PJ05Z 1554) mit Reißverschluss. Produktionskennzeichnung 8er 2000. Kleiner Fleck am Saum.',
+    keywords: ['8MPV', '8N', '8NPV51-PJ05Z-1554', 'Slate Blue', 'Full Zip Tracksuit'],
+    hashtags: ['EA7', 'EmporioArmani', 'Trainingsanzug', '8NPV51', 'Tracksuit', 'FullZip'],
+  };
+  const suggestion = parseSuggestionResult(providerResult(copy), input);
+  assertEquals(
+    suggestion.title,
+    'EA7 Emporio Armani Trainingsanzug Gr. M Herren Blau Baumwolle Slate Blue Full Zip Tracksuit',
+  );
+  const [intro, details, tags] = suggestion.description.split('\n\n');
+  assertEquals(intro, 'EA7 Trainingsanzug mit Reißverschluss. Kleiner Fleck am Saum.');
+  assertEquals(
+    details,
+    '📏 Größe: M\n🎨 Farbe: Blau\n🧵 Material: Baumwolle\n✨ Zustand: Gut\n📐 Länge: 68 cm\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
+  );
+  assertEquals(tags, '#EA7 #EmporioArmani #Trainingsanzug #Tracksuit #FullZip');
+
+  // Live lieferte das Modell die englische Farbe als Klammerzusatz direkt in color.
+  for (const keywords of [['Full Zip Tracksuit'], ['Slate Blue', 'Full Zip Tracksuit']]) {
+    const result = parseSuggestionResult(
+      providerResult({ ...copy, color: 'Blau (Slate Blue)', keywords }),
+      input,
+    );
+    assertEquals(result.title, suggestion.title);
+    assertMatch(result.description, /🎨 Farbe: Blau \(Slate Blue\)/u);
+  }
+});
+
+Deno.test(
+  'Größen, Maße und Modellnamen bleiben trotz technischer Codes und langer Suchbegriffe erhalten',
+  () => {
+    const input = readSuggestionInput({
+      action: 'optimize',
+      facts: { ...facts, brand: 'EA7', size: '3XL' },
+      photos: [],
+    });
+    const copy = {
+      ...golfCopy,
+      articleType: 'Hoodie',
+      sizeNote: '',
+      size: '3XL',
+      material: 'Baumwolle',
+      keywords: ['Artikelnummer: AB-12345', 'X'.repeat(100), 'Y2K'],
+      intro:
+        'EA7 Hoodie aus 70 % Baumwolle. Länge 1m. SKU: AB-12345. Kleine Naht offen. Versand innerhalb eines Tages. Zahlung per Überweisung oder PayPal.',
+    };
+    const result = parseSuggestionResult(providerResult(copy), input);
+    assertEquals(result.title, 'EA7 Hoodie Gr. 3XL Herren Beige Baumwolle Y2K');
+    assertEquals(
+      result.description.split('\n\n')[0],
+      'EA7 Hoodie aus 70 % Baumwolle. Länge 1m. Kleine Naht offen.',
+    );
+  },
+);
+
+Deno.test(
+  'Versand und Zahlung stehen beim erneuten Optimieren genau einmal am Ende der Details',
+  () => {
+    const terms = '📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal';
+    const input = readSuggestionInput({
+      action: 'optimize',
+      facts: { ...golfFacts, description: terms + '\n📐 Länge: 68 cm' },
+      photos: [],
+    });
+    const copy = { ...golfCopy, intro: golfCopy.intro + '\n' + terms };
+    const { description } = parseSuggestionResult(providerResult(copy), input);
+    assertEquals(description.split('Versand').length, 2);
+    assertEquals(description.split('PayPal').length, 2);
+    assertEquals(description.split('\n\n')[1].endsWith('📐 Länge: 68 cm\n' + terms), true);
+  },
+);
+
+Deno.test('Keine widersprüchlichen Zusagen bei abweichenden Angaben oder neuer Vorlage', () => {
+  const terms = '📦 Nur Abholung\n💳 Zahlung: nur bar';
+  const input = readSuggestionInput({
+    action: 'optimize',
+    facts: { ...golfFacts, description: terms },
+    photos: [],
+  });
+  const { description } = parseSuggestionResult(providerResult(golfCopy), input);
+  assertEquals(description.split('\n\n')[1].endsWith(terms), true);
+  assertEquals(/Versand|PayPal/u.test(description), false);
+  const complete = readSuggestionInput({ action: 'complete', facts: golfFacts, photos: [] });
+  assertEquals(
+    /Versand|PayPal/u.test(parseSuggestionResult(providerResult(golfCopy), complete).description),
+    false,
+  );
+});
+
 Deno.test('Gespeicherte Systemprompts ersetzen nur ihren eigenen Baustein', () => {
   const updatedAt = '2026-12-08T10:00:00Z';
   const prompts = mergeAiSystemPrompts([
@@ -362,7 +483,7 @@ Deno.test(
       action: 'optimize',
       facts: {
         ...golfFacts,
-        title: 'Nike Wollpullover Herren Beige S Golf Vintage',
+        title: 'Nike Wollpullover Gr. S Herren Beige Golf Vintage',
         description: sourceDescription,
       },
       photos: [],
@@ -378,12 +499,7 @@ Deno.test(
       input,
     );
     // Identischer Titel wird gezielt variiert, behält aber Marke, Artikelart und Größe.
-    assertEquals(
-      suggestion.title.toLowerCase() !== 'nike wollpullover herren beige s golf vintage',
-      true,
-    );
-    assertEquals(suggestion.title.includes('Nike'), true);
-    assertEquals(suggestion.title.includes('Wollpullover'), true);
+    assertEquals(suggestion.title, 'Nike Wollpullover Gr. S Herren Beige Vintage Golf');
     assertEquals(suggestion.title.length <= 100, true);
     // Zusätzliche Nutzer-Icon-Zeilen bleiben im Detailblock erhalten und werden im Intro nicht dupliziert.
     const [intro, details, footer] = suggestion.description.split('\n\n');

@@ -1,3 +1,4 @@
+import { ADMIN_TABLE_CONFIGS } from '../config/admin-tables.config';
 import { migrateLegacySalesColumns } from '../models/sales-table-preferences';
 import { Injectable, effect, inject, signal, Signal, WritableSignal } from '@angular/core';
 import {
@@ -65,6 +66,7 @@ export class TablePreferencesService {
     catalog: CATALOG_TABLE_CONFIG,
     expenses: EXPENSES_TABLE_CONFIG,
     beta_applications: BETA_APPLICATIONS_TABLE_CONFIG,
+    ...ADMIN_TABLE_CONFIGS,
     ...MASTER_DATA_TABLE_CONFIGS,
     master_sellers: SELLER_MASTER_DATA_TABLE_CONFIG,
   };

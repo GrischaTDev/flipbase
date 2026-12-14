@@ -57,10 +57,10 @@ const runnerId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 for (const [failure, pausedReason] of [
   ['network', 'network'],
-  ['timeout', 'network'],
-  ['browser_context', 'network'],
+  ['timeout', 'timeout'],
+  ['browser_context', 'browser_context'],
   ['provider_unavailable', 'server'],
-  ['invalid_response', 'server'],
+  ['invalid_response', 'invalid_response'],
   ['unauthorized', 'needs_login'],
   ['forbidden', 'forbidden'],
   ['rate_limited', 'rate_limited'],
@@ -111,6 +111,12 @@ for (const [failure, pausedReason] of [
       outcome['pausedReason'],
       ['needs_login', 'forbidden', 'rate_limited'].includes(pausedReason) ? pausedReason : null,
     );
+    if (failure === 'network') {
+      await store.fail(dispatched, operationId, runnerId, 'conversations');
+      assert.equal(outcome['pausedReason'], 'inbox_read_failed');
+      await store.fail(dispatched, operationId, runnerId, 'browser');
+      assert.equal(outcome['pausedReason'], 'browser_context');
+    }
     await store.fail(dispatched, operationId, runnerId, 'messages', failure);
     assert.equal(outcome['state'], 'failed');
     assert.equal(outcome['pausedReason'], pausedReason);

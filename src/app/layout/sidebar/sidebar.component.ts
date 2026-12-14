@@ -40,6 +40,8 @@ import {
   LucideUsers as Users,
   LucideBot as Bot,
   LucideLightbulb as Lightbulb,
+  LucideWallet,
+  LucideWrench,
   LucideChevronRight as ChevronRight,
   LucideArrowLeft as ArrowLeft,
   LucideUserPlus as UserPlus,
@@ -49,21 +51,24 @@ import {
 import type { LucideIconInput } from '@lucide/angular';
 import type { SubNavigationItem } from '../../core/config/platform-admin-navigation';
 import {
-  PLATFORM_ADMIN_SIDEBAR_NAVIGATION,
+  ADMIN_NAVIGATION_GROUPS,
+  ADMIN_OVERVIEW,
   isPlatformAdminRoute,
 } from '../../core/config/platform-admin-navigation';
 import {
+  COMMUNITY_NAVIGATION,
   DASHBOARD_NAVIGATION,
   IDEAS_NAVIGATION,
   OPERATOR_NAVIGATION,
   SETTINGS_NAVIGATION,
   MASTER_DATA_NAVIGATION,
   WORKSPACE_NAVIGATION_GROUPS,
-  isIdeasRoute,
+  isNavigationGroupActive,
   isNavigationChildActive,
   isNavigationItemActive,
 } from '../../core/config/workspace-navigation';
 import type {
+  WorkspaceNavigationGroup,
   WorkspaceNavigationIcon,
   WorkspaceNavigationItem,
 } from '../../core/config/workspace-navigation';
@@ -158,6 +163,8 @@ export class SidebarComponent {
   readonly closeIcon = X;
   readonly smartphoneIcon = Smartphone;
   readonly ideasIcon = Lightbulb;
+  readonly financesIcon = LucideWallet;
+  readonly toolsIcon = LucideWrench;
   readonly chevronIcon = ChevronRight;
   readonly backIcon = ArrowLeft;
   readonly vintedContext = computed(() => isVintedWorkspaceRoute(this.currentUrl()));
@@ -173,7 +180,8 @@ export class SidebarComponent {
   readonly replacedNavigationContext = computed(
     () => this.marketplaceContext() || this.adminContext(),
   );
-  readonly adminNavigation = PLATFORM_ADMIN_SIDEBAR_NAVIGATION;
+  readonly adminOverview = ADMIN_OVERVIEW;
+  readonly adminNavigationGroups = ADMIN_NAVIGATION_GROUPS;
   readonly kleinanzeigenNavigation = KLEINANZEIGEN_WORKSPACE_NAVIGATION;
   readonly ebayNavigation = EBAY_WORKSPACE_NAVIGATION;
   readonly vintedMainLinks = VINTED_WORKSPACE_MAIN_LINKS;
@@ -188,6 +196,7 @@ export class SidebarComponent {
 
   // Der Punkt bleibt verborgen, solange die bestehende Operator-Prüfung kein Ja liefert.
   readonly isOperator = this.operatorService.operator;
+  readonly communityItem = COMMUNITY_NAVIGATION;
   readonly dashboardItem = DASHBOARD_NAVIGATION;
   readonly shop = inject(WorkspaceShopService);
   readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');
@@ -199,51 +208,63 @@ export class SidebarComponent {
         items: group.items.filter((item) => isAccountantPage(item.path)),
       })).filter((group) => group.items.length > 0);
 
-    return WORKSPACE_NAVIGATION_GROUPS.map((group) => {
-      if (group.id === 'merchandise' && !this.shop.active())
-        return { ...group, items: group.items.filter((item) => item.path !== '/catalog') };
-      if (group.id !== 'marketplaces') {
-        return group;
-      }
+    return WORKSPACE_NAVIGATION_GROUPS.filter(
+      (group) => group.id !== 'tools' && group.id !== 'finances',
+    )
+      .map((group) => {
+        if (group.id === 'merchandise' && !this.shop.active())
+          return { ...group, items: group.items.filter((item) => item.path !== '/catalog') };
+        if (group.id !== 'marketplaces') {
+          return group;
+        }
 
-      const activeItems = group.items.filter((item) => {
-        if (item.path === '/marketplaces/vinted') {
-          return settings.vinted;
-        }
-        if (item.path === '/marketplaces/ebay') {
-          return settings.ebay;
-        }
-        if (item.path === '/marketplaces/kleinanzeigen') {
-          return settings.kleinanzeigen;
-        }
-        return true;
-      });
+        const activeItems = group.items.filter((item) => {
+          if (item.path === '/marketplaces/vinted') {
+            return settings.vinted;
+          }
+          if (item.path === '/marketplaces/ebay') {
+            return settings.ebay;
+          }
+          if (item.path === '/marketplaces/kleinanzeigen') {
+            return settings.kleinanzeigen;
+          }
+          return true;
+        });
 
-      return {
-        ...group,
-        items: activeItems,
-      };
-    }).filter((group) => group.items.length > 0);
+        return {
+          ...group,
+          items: activeItems,
+        };
+      })
+      .filter((group) => group.items.length > 0);
   });
+  readonly financesGroup = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'finances');
+  readonly toolsGroup = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'tools');
   readonly ideasGroup = IDEAS_NAVIGATION;
   readonly masterDataItem = MASTER_DATA_NAVIGATION;
   readonly plansIcon = LucideArrowUpRight;
   readonly settingsItem = SETTINGS_NAVIGATION;
   readonly operatorItem = OPERATOR_NAVIGATION;
-  readonly ideasExpanded = signal(isIdeasRoute(this.router.url));
-  readonly ideasActive = computed(() => isIdeasRoute(this.currentUrl()));
+  readonly expandedGroups = signal<Record<string, boolean>>({});
 
   constructor() {
     void this.operatorService.isOperator();
     effect(() => {
-      // Nur URL-Wechsel öffnen automatisch. Ein manuelles Zuklappen auf einer
-      // Ideen-Seite darf sich nicht durch die nächste Darstellung zurücksetzen.
-      if (isIdeasRoute(this.currentUrl())) this.ideasExpanded.set(true);
+      // Nur ein Seitenwechsel öffnet den aktiven Bereich wieder.
+      const url = this.currentUrl();
+      const active = [this.financesGroup, this.toolsGroup, this.ideasGroup].find(
+        (group) => group && isNavigationGroupActive(group, url),
+      );
+      if (active) this.expandedGroups.update((groups) => ({ ...groups, [active.id]: true }));
     });
   }
 
-  toggleIdeas(): void {
-    this.ideasExpanded.update((expanded) => !expanded);
+  toggleGroup(id: string): void {
+    this.expandedGroups.update((groups) => ({ ...groups, [id]: !groups[id] }));
+  }
+
+  isGroupActive(group: WorkspaceNavigationGroup): boolean {
+    return isNavigationGroupActive(group, this.currentUrl());
   }
 
   isItemActive(item: WorkspaceNavigationItem): boolean {

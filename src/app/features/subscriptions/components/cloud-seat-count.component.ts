@@ -10,12 +10,13 @@ import { betaTotal } from '../models/subscription-plans';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class:
-      'inline-grid grid-cols-[auto_minmax(2.5rem,1fr)_auto] items-center w-32 shrink-0 gap-0.5',
+      'inline-grid grid-cols-[auto_minmax(2.5rem,1fr)_auto] items-center w-32 shrink-0 gap-0.5 pointer-coarse:w-34',
   },
 })
 export class CloudSeatCountComponent {
   readonly value = model<number | null>(1);
   readonly minimum = input.required<0 | 1>();
+  readonly maximum = input(Number.MAX_SAFE_INTEGER);
   readonly label = input.required<string>();
   readonly fieldId = input.required<string>();
   readonly minus = LucideMinus;
@@ -27,6 +28,7 @@ export class CloudSeatCountComponent {
   step(delta: number) {
     const n = this.value() ?? this.minimum();
     const next = n + delta;
-    if (betaTotal(next + 1 - this.minimum()) !== null) this.value.set(next);
+    if (next <= this.maximum() && betaTotal(next + 1 - this.minimum()) !== null)
+      this.value.set(next);
   }
 }

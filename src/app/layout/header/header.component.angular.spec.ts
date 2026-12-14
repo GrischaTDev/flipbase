@@ -1,3 +1,4 @@
+import { CommunityApiService } from '../../features/community/community-api.service';
 import { EbaySaleActivityStore } from '../../features/sales/services/ebay-sale-activity.store';
 import '@angular/compiler';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
@@ -127,9 +128,21 @@ describe('HeaderComponent', () => {
       imports: [HeaderComponent],
       providers: [
         {
+          provide: CommunityApiService,
+          useValue: {
+            teamAccess: signal(false),
+            notifications: signal([]),
+            unreadCount: signal(0),
+            reload: vi.fn(),
+            markAllAsRead: vi.fn(),
+            clearNotifications: vi.fn(),
+          },
+        },
+        {
           provide: VintedActionOverviewHeaderStore,
           useValue: {
             enabled: signal(false),
+            menuState: signal('hidden'),
             context: signal(null),
             count: signal(0),
             hasRunning: signal(false),

@@ -18,10 +18,11 @@ create function public.guard_accountant_writes()
 returns void language plpgsql stable security definer set search_path = '' as $$
 begin
   if current_setting('transaction_read_only', true) = 'on' then return; end if;
-  -- Eigenes Profil und die eigene KI-Verbindung bleiben verwaltbar; die
-  -- KI-Funktionen begrenzen Steuerberater selbst auf Lesezugriff.
+  -- Profil, Support und Datenschutz betreffen die eigene Person. Die RPCs prüfen
+  -- Plattformrechte selbst. Die KI beschränkt Geschäftsdaten auf Lesezugriff.
   if current_setting('request.path', true) in ('/profiles','/rpc/ai_connection_grant',
-    '/rpc/ai_connection_update','/rpc/ai_connection_revoke','/rpc/platform_report_app_error') then
+    '/rpc/ai_connection_update','/rpc/ai_connection_revoke','/rpc/platform_report_app_error',
+    '/rpc/community_request','/rpc/privacy_request') then
     return;
   end if;
   if public.current_user_is_accountant() then

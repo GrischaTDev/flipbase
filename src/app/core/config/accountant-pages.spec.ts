@@ -9,6 +9,7 @@ describe('Seiten für Steuerberater', () => {
       '/analytics',
       '/settings',
       '/settings/account',
+      '/settings/legal',
       '/settings/data/print',
       '/settings/ai-connections',
     ])

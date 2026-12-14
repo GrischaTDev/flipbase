@@ -3,7 +3,7 @@
  * weil das Admin-Seitenmenü daraus seine Unterpunkte unter „Systemzustand“ bildet.
  */
 export type PlatformErrorArea =
-  'vinted_sync' | 'vinted_actions' | 'kleinanzeigen' | 'push' | 'feed_bot' | 'app';
+  'all' | 'vinted_sync' | 'vinted_actions' | 'kleinanzeigen' | 'push' | 'feed_bot' | 'app';
 
 export interface PlatformErrorAreaDefinition {
   readonly area: PlatformErrorArea;
@@ -14,6 +14,7 @@ export interface PlatformErrorAreaDefinition {
 
 /** Reihenfolge entspricht dem Seitenmenü unter „Systemzustand“. */
 export const PLATFORM_ERROR_AREAS: readonly PlatformErrorAreaDefinition[] = [
+  { area: 'all', slug: 'errors', label: 'Alle Meldungen' },
   { area: 'vinted_sync', slug: 'vinted-sync', label: 'Vinted-Abrufe' },
   { area: 'vinted_actions', slug: 'vinted-actions', label: 'Vinted-Aktionen' },
   { area: 'kleinanzeigen', slug: 'kleinanzeigen', label: 'Kleinanzeigen' },

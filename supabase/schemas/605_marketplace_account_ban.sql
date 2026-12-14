@@ -106,6 +106,14 @@ set search_path = ''
 as $$
 begin
   perform pg_advisory_xact_lock(91731, 1);
+  update public.marketplace_cloud_ips ip
+    set retired_after_ban_at = coalesce(ip.retired_after_ban_at, clock_timestamp())
+    from public.marketplace_cloud_setups setup
+    where setup.cloud_ip_id = ip.id
+      and setup.workspace_id = new.workspace_id
+      and setup.connection_id = new.id
+      and setup.state <> 'cancelled'
+      and ip.retired_after_ban_at is null;
   update public.marketplace_account_actions
     set state = case
         when state = 'queued' then 'cancelled'

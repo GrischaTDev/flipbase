@@ -1,0 +1,45 @@
+<app-modal-shell size="md" [title]="titles[mode()]" (closed)="!busy() && closed.emit()">
+  <div class="flex flex-wrap items-center gap-2 text-sm">
+    <strong class="wrap-anywhere">{{ report().author.name }}</strong><span
+      class="text-fb-text-muted"
+      >M-{{ report().id }}</span
+    ><app-badge tone="info">Nur Chat</app-badge>
+  </div>
+  @if (mode() === 'decide') {
+    <app-custom-select
+      label="Maßnahme"
+      ariaLabel="Maßnahme"
+      [options]="measures"
+      [disabled]="busy()"
+      [(value)]="measure"
+    />
+  }
+  <app-text-field
+    [label]="mode() === 'dismiss' ? 'Interne Begründung' : 'Begründung für ' + report().author.name"
+    [multiline]="4"
+    [maxLength]="2000"
+    [required]="true"
+    [disabled]="busy()"
+    [(value)]="reason"
+  />
+  @if (mode() === 'decide' && !report().private) {
+    <app-custom-checkbox
+      label="Nachricht ausblenden"
+      ariaLabel="Nachricht ausblenden"
+      [disabled]="busy()"
+      [(checked)]="hide"
+    />
+  }
+  <p role="alert" class="h-10 overflow-y-auto break-words text-body text-fb-critical">
+    {{ error() }}
+  </p>
+  <app-button modal-footer [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+  <app-button
+    modal-footer
+    [variant]="mode() === 'decide' ? 'destructive' : 'primary'"
+    [disabled]="!valid()"
+    [loading]="busy()"
+    (clicked)="confirm()"
+    >{{ actions[mode()] }}</app-button
+  >
+</app-modal-shell>

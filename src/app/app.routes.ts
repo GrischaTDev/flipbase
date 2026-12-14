@@ -1,3 +1,4 @@
+import { rememberReferral } from './features/subscriptions/models/referral-link';
 import { inject } from '@angular/core';
 import { workspaceShopGuard } from './core/guards/workspace-shop.guard';
 import { Router, Routes, type Route } from '@angular/router';
@@ -8,6 +9,14 @@ import { accountantPagesGuard } from './core/guards/accountant-pages.guard';
 import { operatorGuard } from './core/guards/operator.guard';
 
 export const routes: Routes = [
+  {
+    path: 'r/:code',
+    pathMatch: 'full',
+    redirectTo: ({ params }) => {
+      rememberReferral(params['code']);
+      return '/plans';
+    },
+  },
   {
     path: 'offline',
     pathMatch: 'full',
@@ -26,6 +35,39 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'privacy-requests',
+    title: 'Datenschutzanfragen · Flipbase',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/privacy-requests/privacy-requests.component').then(
+        (m) => m.PrivacyRequestsComponent,
+      ),
+  },
+  {
+    path: 'team',
+    canActivate: [authGuard],
+    pathMatch: 'full',
+    loadComponent: () =>
+      import('./features/platform-admin/team/team-access.component').then(
+        (m) => m.TeamAccessComponent,
+      ),
+  },
+  {
+    path: 'team/community/:area',
+    canActivate: [authGuard],
+    data: { admin: true, accountOnly: true },
+    loadComponent: () =>
+      import('./features/community/community.component').then((m) => m.CommunityComponent),
+  },
+  { path: 'support', pathMatch: 'full', redirectTo: 'support/tickets' },
+  {
+    path: 'support/:area',
+    canActivate: [authGuard],
+    data: { accountOnly: true },
+    loadComponent: () =>
+      import('./features/community/community.component').then((m) => m.CommunityComponent),
+  },
+  {
     path: 'beta-ended',
     canActivate: [authGuard],
     loadComponent: () =>
@@ -33,10 +75,19 @@ export const routes: Routes = [
   },
   {
     path: 'kuendigen',
-    title: 'Abo kündigen · Flipbase',
+    title: 'Vertrag kündigen · Flipbase',
     loadComponent: () =>
-      import('./features/subscriptions/public-cancellation.component').then(
-        (m) => m.PublicCancellationComponent,
+      import('./features/subscriptions/public-contract-request.component').then(
+        (m) => m.PublicContractRequestComponent,
+      ),
+  },
+  {
+    path: 'widerrufen',
+    title: 'Vertrag widerrufen · Flipbase',
+    data: { action: 'withdraw' },
+    loadComponent: () =>
+      import('./features/subscriptions/public-contract-request.component').then(
+        (m) => m.PublicContractRequestComponent,
       ),
   },
   // Kundenansicht des Shops.
@@ -156,6 +207,12 @@ export const routes: Routes = [
     canActivate: [authGuard, workspaceAccessGuard],
     canActivateChild: [workspaceAccessGuard, accountantPagesGuard],
     children: [
+      { path: 'community', pathMatch: 'full', redirectTo: 'community/home' },
+      {
+        path: 'community/:area',
+        loadComponent: () =>
+          import('./features/community/community.component').then((m) => m.CommunityComponent),
+      },
       {
         path: 'dashboard',
         loadComponent: () =>

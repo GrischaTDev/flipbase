@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { BetaApplicationsComponent } from './beta-applications.component';
 import { BetaApplicationService } from '../../services/beta-application.service';
 import { TableSortHeaderComponent } from '../../../../shared/components/table-sort-header/table-sort-header.component';
-import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TableActionButtonComponent } from '../../../../shared/components/table-action-button/table-action-button.component';
@@ -45,7 +45,13 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 // Komponententest in diesem Projekt (siehe cost-state.component.angular.spec.ts).
 beforeAll(async () => {
   await ɵresolveComponentResources(readTestComponentResource);
-  registerSignalInputs(PageHeaderComponent, ['icon']);
+  registerSignalInputs(CustomSelectComponent, [
+    'ariaLabel',
+    'value',
+    'options',
+    'variant',
+    'widthClass',
+  ]);
   registerSignalInputs(DataTableComponent, [
     'ariaLabel',
     'searchValue',
@@ -61,6 +67,9 @@ beforeAll(async () => {
     'errorMessage',
     'hasRows',
     'loadingText',
+    'totalItems',
+    'pageSize',
+    'page',
     'emptyTitle',
     'emptyText',
   ]);
@@ -168,7 +177,7 @@ describe('BetaApplicationsComponent', () => {
         BetaApplicationsComponent,
         DataTableComponent,
         TableSortHeaderComponent,
-        PageHeaderComponent,
+        CustomSelectComponent,
       ],
       providers: [
         {

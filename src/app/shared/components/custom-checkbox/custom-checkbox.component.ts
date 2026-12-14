@@ -36,6 +36,7 @@ export class CustomCheckboxComponent implements ControlValueAccessor {
   readonly indeterminate = input<boolean>(false);
   readonly label = input<string>('');
   readonly disabled = input<boolean>(false);
+  readonly boxAlignment = input<'center' | 'cap'>('center');
   readonly size = input<'sm' | 'md' | 'lg'>('md');
   readonly presentation = input<'default' | 'row' | 'switch'>('default');
   readonly color = input<'emerald' | 'indigo' | 'brand'>('brand');

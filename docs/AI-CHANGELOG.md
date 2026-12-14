@@ -1,5 +1,321 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Aktuellen Hauptzweig in die Aufräumaktion übernommen
+
+Community, Support, Plattformrollen und das neue Admin-Dashboard sind mit der Kontoverwaltung der Aufräumaktion zusammengeführt. Bei einer Teameinladung bleiben die Vertragsbestätigung und der direkte Kontozugang erhalten. Technische Kontonamen verschwinden aus der Nutzerübersicht und dem Fehlerprotokoll. Die Kontogrenzen für Daten und Berechtigungen bleiben bestehen.
+
+Die Datenschutzlisten und die Teamverwaltung verwenden die gemeinsame Tabelle. Neue Filter, Bezahlabläufe und responsive Ansichten bleiben erhalten. Beim Tarifwechsel verweist die Meldung für ältere Konten an den Support. Die Datenschutzhinweise verwenden die Bezeichnungen der Anwendung.
+
+Die Schreibsperre für die Steuerberatung lässt persönliche Anfragen an Support und Datenschutz zu. Beide Dienste prüfen die Plattformrechte selbst. Zwei neue Tests reproduzierten die vorherige Sperre. Nach der neuen Migration bestanden auf einer getrennten, leeren lokalen Datenbank 7.035 SQL-Prüfungen, die Anwendungstypen wurden neu erzeugt. Auch die 622 Tests der Edge Functions bestanden.
+
+Der Schemaaufbau legt die Ausführungsspalten vor ihrer Verwendung an und verknüpft Tarifrechnungen erst nach Anlage der Gutschriften. Die deklarative Kontosperre enthält wieder den bereits migrierten Schutz vor Wiedervergabe der IP. Der Gesamtabgleich läuft dadurch wieder durch. Weitere bestehende Unterschiede aus der technischen Vergleichsdatei wurden nicht eingespielt.
+
+## 2026-12-14 - Juna - Favoritennachrichten und automatische Abrufe korrigiert
+
+Flipbase entfernt Leerzeichen und Zeilenumbrüche am Rand neuer automatischer Favoritennachrichten vor dem Versand. Nachricht und Folgeangebot verwenden denselben Text. Die Bestätigung durch Vinted bleibt erforderlich. Frühere Aufträge werden nicht erneut versendet.
+
+Vinted-Abrufe unterscheiden Lesefehler im Postfach, Zeitüberschreitungen, Browserprobleme und Netzwerkfehler. Ein einzelner Lesefehler ohne Verbindungsbefund sperrt den manuellen Versand nicht mehr. Die Erweiterung 1.14.12 unterscheidet bei Kleinanzeigen eine ausstehende Anmeldung, eine zu spät geladene Liste, ein unbekanntes Format und einen nicht erreichbaren Arbeitstab.
+
+## 2026-12-14 - Juna - Kleinanzeigen-Abgleich und Vinted-Automatik untersucht
+
+Die Produktionsprüfung erfolgte rein lesend. Bei Kleinanzeigen scheiterten die betroffenen Abrufe vor der ersten übernommenen Seite. Im lokalen Test melden sowohl eine noch nicht lesbare Seite als auch eine ausstehende Anmeldung nach Ablauf der Wartezeit `schema_changed`. Die konkrete Ursache im damaligen Browser lässt sich nicht mehr unterscheiden.
+
+Bei Vinted kann auch ein Abbruch während der Postfachprüfung ohne genaueren Fehlercode eine Netzwerkpause auslösen. Während der Pause wartet der Versand. Bei einer Favoritenvorlage mit abschließendem Zeilenumbruch blieb die Nachricht unbestätigt und der Angebotsschritt aus. Der lokale Test mit einer um diesen Umbruch gekürzten Antwort reproduziert das Verhalten. Der gespeicherte Chatverlauf entfernt Randzeichen beim Import und belegt daher die ursprüngliche Antwort nicht vollständig. Es wurden keine Nachrichten oder Angebote erneut ausgelöst.
+
+## 2026-12-14 - Juna - Testkonto für die Fotosuche im Artikelbereich
+
+Im Tablet-Test zur KI-Fotosuche lieferte die simulierte Betreiberabfrage Adminrechte, während der Posteingang die Rechte des regulären Testkontos meldete. Der Test simuliert nun beide Antworten für dieselbe Seite konsistent und prüft vor dem Öffnen ausdrücklich, dass die Fotosuche aktiv ist. Das gemeinsame Testkonto und die Berechtigungen der Anwendung bleiben unverändert.
+
+## 2026-12-14 - Juna - Teamverwaltung und Rollen im Community-Chat
+
+Unter „Team & Rechte“ können Plattform-Admins bestätigte Konten per Glocke einladen, Zuständigkeiten verwalten und Änderungen nachvollziehen. Nur der geschützte Super-Admin darf weitere Admins ernennen, abberufen und eigene Fachrollen definieren. Bei uneindeutiger Ausgangslage sind Änderungen gesperrt.
+
+Der Teameingang und die Datenbank trennen öffentliche Moderation, gemeldete Direktnachrichten, Supporttickets und Feedback. Bei Rechteentzug werden Zuständigkeiten und Hinweise bereinigt. Chat-Abzeichen stammen aus den aktuellen Berechtigungen. Die Datenschutzhinweise beschreiben die Verarbeitung und Fristen. Die Datenbanktests decken Kontoschutz, Rollengrenzen und Bereinigung ab. Browserfälle prüfen unter anderem das Rollenformular und den eingeschränkten Teameingang.
+
+## 2026-12-14 - Juna - Mobile Benachrichtigungen und ausstehende Updates
+
+Flipbase prüft beim Start und vor dem bestätigten Versionswechsel, ob inzwischen eine weitere Version verfügbar ist. Eine Bestätigung gilt auch für den neueren Download. Offene Eingaben bleiben geschützt. Ein Browserfall mit drei App-Ständen prüft die Zielversion und die Anzahl der Neustarts.
+
+Beim Wechsel der Push-Adresse verwendet der aktive Service Worker das vom Browser gemeldete neue Abo. Nach einem kurzen Netzausfall wiederholt er den Abgleich auch bei fehlender oder verweigerter Hintergrundsynchronisierung. Eine veraltete Adresse bestätigt den Wechsel nicht. Die App nimmt bereits freigegebene Töne nach einer Pause wieder auf und lädt fehlgeschlagene Toneinstellungen bei der Rückkehr erneut. Allgemeine Meldungen unterbrechen den Kassenton nicht mehr. Bei geschlossener App bestimmt das Gerät den Ton der Systemmeldung.
+
+Beim Vinted-Cloudabruf konnten Verkäufe aus dem laufenden Abruf als zukünftig verworfen werden. Maßgeblich ist jetzt der Empfangszeitpunkt der jeweiligen Gesprächsantwort. Der Abrufrhythmus bleibt unverändert. Die lokalen Tests prüfen die Verarbeitung im Browser und im Marktplatzdienst. Die Zustellung auf einem konkreten Handy bleibt offen.
+
+## 2026-12-13 - Juna - Entwurf für Teamrechte und Rollen im Chat
+
+Die Prüfung der Administration zeigt, dass Betreiberrechte heute auch Moderation, Ticketzuweisung und Benachrichtigungen steuern. Der Entwurf trennt den geschützten Haupt-Admin, weitere Admins, Support und Moderation von Kundenkonten und Arbeitsbereichsrollen. Für neue interne Rollen stehen einzelne Aufgaben zur Auswahl. Im Chat erscheinen ausschließlich festgelegte öffentliche Bezeichnungen.
+
+Im lokalen Entwurf wurden die Badge-Varianten und der Ablauf von der Einladung bis zum Entzug des Teamzugriffs mit Beispielkonten geprüft. Die Anwendung, Zugriffsrechte und Konten blieben unverändert.
+
+## 2026-12-13 - Juna - Community-Beitritt, aktive Chats und Sprechblasen
+
+Beim Beitritt genügt der Anzeigename. Flipbase erzeugt das Kürzel für Erwähnungen automatisch und ergänzt bei bereits vergebenen Kürzeln eine zufällige Endung. Bestehende Profile behalten ihr Kürzel. Die Suche nach Personen über @ berücksichtigt auch Namen mit Umlauten und anderen Schriften. Die Datenschutzerklärung beschreibt die automatische Vergabe.
+
+In der Chatliste markiert eine durchgehende Fläche mit gelbem Streifen den aktuellen Kanal oder die aktive Direktnachricht. Im Dunkelmodus entfällt die zusätzliche schwarze Fläche im Button. Der Browserfall prüft den Beitritt mit einem bereits vergebenen Kürzel und die Markierung im Dunkelmodus.
+
+Im Live-Chat und in Direktnachrichten stehen eigene Sprechblasen rechts und empfangene links. Im Ticketverlauf wechselt die Anordnung mit der Kunden- oder Supportansicht. Die Nachrichtenzeile bleibt über die gesamte Breite per Rechtsklick bedienbar.
+
+## 2026-12-13 - Juna - Favoritenmeldungen, Inseratprüfung und Administration
+
+Der Abruf der Favoritenmeldungen prüft die Gespräche der beteiligten Konten einmal pro Abruf. Im rein lesenden Vergleich lieferte die neue Abfrage dieselben 50 Meldungen im Zeitlimit. Der Versand von Favoritennachrichten ist davon unabhängig.
+
+Die Veröffentlichung berücksichtigt eine ausdrücklich gemeldete Farb- oder Materialpflicht je Kategorie. Der Cloud-Browser prüft auch die sichtbaren Pflichtmerkmale. Bei Abweichungen protokolliert Flipbase den Prüfschritt und die Belegung der Inseratfelder ohne Freitexte und Fotos.
+
+Die Administration stellt Server und System nach oben. Die Übersicht verlinkt offene Bewerbungen und Support-Tickets, Fehler und Hinweise. Die gemeinsamen Tabellen bieten Suche, Filter, Sortierung und eine aufklappbare Diagnose einschließlich nachträglicher Bestätigungen.
+
+## 2026-12-13 - Juna - Farbe bei Vinted-Inseraten für Schals geprüft
+
+Flipbase empfiehlt eine Farbe und erlaubt eine leere Auswahl. Zwei lokale Browsertests mit leerer Farbauswahl in „Tücher & Schals“ bestätigten die Formularprüfung und die simulierte Veröffentlichung.
+
+Der gemeldete Fall betraf die andere Kategorie „Activewear > Accessoires > Schals“. Laut Serverprotokoll brach die Prüfung vor dem Absenden ab. Beim bestätigten Folgeauftrag unterschied sich ausschließlich die Farbauswahl. Der Katalog weist für diese Kategorie keine eindeutige Farbpflicht aus. Das Protokoll nennt keinen einzelnen fehlgeschlagenen Feldvergleich. Die Untersuchung erfolgte rein lesend.
+
+## 2026-12-13 - Juna - Datenschutzanfragen und Löschfristen
+
+Flipbase bearbeitet Datenschutzanfragen unabhängig vom Abo. Die Administration prüft Ticketnachweise, befristete Löschsperren, fällige Moderationsfälle und den täglichen Lauf. Eine bestätigte Community-Löschung lässt Buchungsdaten und Anmeldekonto bestehen. Der Server holt ausgefallene Bereinigungen nach. Der Dialog für private Meldungen benennt die übermittelten Daten.
+
+Die Datenschutzerklärung, das [Löschkonzept](privacy-retention.md) und die [Wiederherstellungsprüfung](privacy-restore.md) unterscheiden reguläre Fristen, einzelne Nachweise und die manuell zu prüfenden Ausnahmen. Datenbankfälle prüfen unter anderem den Ausfall und die Nachholung, Rollen, Fristgrenzen, Abos und das erneute Einspielen eines älteren Stands.
+
+## 2026-12-13 - Juna - Rechtliche Vorprüfung der Speicherfristen
+
+Die veröffentlichten Datenschutztexte auf Website und in der App wurden mit dem Projektstand und amtlichen Rechtsquellen abgeglichen. Der [Prüfbericht](audit/2026-12-13-community-privacy-review.md) trennt die aktuell hinterlegten Fristen von Empfehlungen und offenen Rechtsfragen. Im Mittelpunkt stehen die Aufbewahrung geschäftsrelevanter Ticketinhalte, der nutzungsabhängige Löschlauf, die Kontolöschung und der Schutz privater Nachrichten.
+
+Die Prüfung war rein dokumentarisch. An Kundendaten, Löschregeln und veröffentlichten Texten wurde nichts geändert.
+
+## 2026-12-13 - Juna - Datenschutz für Community und Support
+
+Die Datenschutzerklärung erläutert, wer Chatnachrichten, Meldungen, öffentliche Beiträge und private Tickets sehen kann. Die Speicherfristen und ihre Auslöser wurden mit der ausgelieferten Datenbankmigration abgeglichen. Der Text unterscheidet den Ablauf der Sichtbarkeit von der anschließenden Bereinigung und nennt die Ausnahmen bei offenen Fällen, Sperren und Kontolöschung.
+
+Website und App verwenden denselben Text. Die Vertragsunterlagen und die technischen Löschregeln bleiben unverändert.
+
+## 2026-12-13 - Juna - Eingabe und Karten in Community und Support
+
+Live-Chat, Direktnachrichten und private Ticketantworten haben einen gemeinsamen Eingaberahmen. Emoji, Erwähnung, Anhang und Senden stehen mittig neben dem Text. Der gelbe Fokusrahmen umschließt die ganze Eingabe. Lange Nachrichten lassen sich vor dem Senden im Feld durchscrollen.
+
+Der Live-Status zeigt wieder den grünen Punkt. Die Community verwendet die gemeinsamen Karten und gleich hohe Such- und Auswahlfelder. Die Stimmen bei beliebten Ideen und in der Administration erscheinen einheitlich. Der Browsertest prüft die Ausrichtung, den Fokus und die Bedienung der Emoji-Auswahl per Tastatur und Touch.
+
+## 2026-12-13 - Juna - Unbestätigte Zahlungen nach 30 Minuten abbrechen
+
+Flipbase prüft offene Tarifwechsel und Cloud-Nachbuchungen jede Minute auf dem Server. Ab 30 Minuten nach Erstellung der Stripe-Rechnung wird ein weiterhin unbestätigter Auftrag auch bei geschlossenem Browser abgebrochen. Fortsetzen verlängert die Frist nicht. Laufende und bereits bestätigte Zahlungen bleiben geschützt. Offene Ansichten laden den Zahlungsstand bei Rückkehr und minütlich nach.
+
+Tests mit simulierten Stripe-Antworten prüfen die Zeitgrenze, gleichzeitige Zahlung, wiederholte Aufrufe und die Erholung nach einem Ausfall. Die Browserfälle prüfen, dass der offene Abbruchdialog verschwindet und eine neue Buchung möglich ist.
+
+## 2026-12-13 - Juna - Community und Support in Flipbase
+
+Mitglieder öffnen die Chataktionen per Rechtsklick auf die gesamte Nachricht oder über den Namen. Der lokal geladene Emoji-Katalog bietet eine deutsche Suche, Kategorien und Hauttöne. Wer ein bezahltes Abo hat, kann im gemeinsamen Raum schreiben, Personen erwähnen und nach angenommener Anfrage privat chatten. Chatmaßnahmen lassen Abo, Forum und Support unverändert.
+
+Unter „Administration → Community & Support“ bearbeitet das Team private Tickets samt Screenshots, prüft Meldungen und antwortet auf Bugs und Ideen. Die Glocke führt zum jeweiligen Fall. Eigene Tickets bleiben ohne aktiven Arbeitsbereich erreichbar. Zugriffsgrenzen, Mitteilungen und Aufbewahrung sind im [Umsetzungsplan](implementation/community-support.md) dokumentiert.
+
+In der isolierten lokalen Datenbank und im Browser mit getrennten Konten wurden unter anderem der Austausch von Bildern, die Zustellung der Benachrichtigungen, der private Chat, Abstimmungen und eine siebentägige Stummschaltung geprüft.
+
+## 2026-12-13 - Juna - Community und Support als Klickentwurf
+
+Der [Umsetzungsplan](implementation/community-support.md) und die [interaktiven Ansichten](design/community-support-mockup.html) zeigen einen gemeinsamen Chat für zahlende Konten, Erwähnungen, Direktnachrichten mit Anfragen, Bugs und Ideen mit Stimmen sowie private Tickets. Die Moderation sieht bei einer gemeldeten Direktnachricht nur die freigegebene Nachricht und den Meldetext. Rollen, Zugang ohne aktives Abo und Löschfristen stehen zur Entscheidung.
+
+Die überarbeitete Vorschau zeigt die Ticketlösung für beide Seiten im Kopf, öffnet Beiträge über die ganze Zeile und bietet Emojis in allen drei Gesprächsarten. Auswahllisten folgen dem Flipbase-Design. Die Projektregel für Dialogaktionen stimmt wieder mit der Gestaltungsrichtlinie überein. Alle Dialogaktionen stehen unten rechts im Fuß.
+
+Die Abläufe mit Beispieldaten wurden in Chromium, Firefox und WebKit geprüft, einschließlich Rollenwechsel, Meldungen, Sperren, Ticketantworten und Bildanhang. Automatisierte Barrierefreiheitsprüfungen liefen in Chromium bei vier Breiten in Hell und Dunkel. Anwendung, Datenbank und laufender Betrieb bleiben unverändert.
+
+## 2026-12-13 - Juna - Offene Tarifwechsel und Cloud-Nachbuchungen abbrechen
+
+Die gemeldete Zahlung gehörte zu einem anteiligen Tarifwechsel. Der Abgleich mit Stripe und Flipbase erfolgte ausschließlich lesend. Beim Schließen der Zahlungsseite blieb der Wechsel offen und blockierte weitere Buchungen. Die Tarifauswahl, die Cloud-Konten und das Abonnement zeigen jetzt den Auftrag mit Betrag und bieten neben dem Fortsetzen einen bestätigten Abbruch an.
+
+Der Server prüft die Rechnung und den Zahlungsstand bei Stripe. Die Sperre entfällt erst nach dem Abgleich. Tests mit simulierten Stripe-Antworten prüfen auch parallele Zahlungen, abgelaufene Vorgänge, fremde Aufträge und geschützte Monatsrechnungen. Im Browser wurden Abbrechen, Fortsetzen und erneutes Buchen mit Maus und Touch geprüft.
+
+## 2026-12-13 - Juna - Laufende Aktionen und ungelesene Vinted-Gespräche
+
+Der Zähler oben und der Reiter „Laufend“ verwenden dieselbe Liste. Wenn eine direkte Aktion die Übersicht einblendet, lädt sie auch bei ausgeschalteter Daueransicht die laufenden Inserataufträge. So erscheinen eine wartende Preisänderung, eine laufende Veröffentlichungsprüfung und ein vorbereitetes Relisting zusammen.
+
+Beim Öffnen verschwindet die Ungelesen-Markierung sofort. Flipbase bestätigt die geöffnete Gesprächsversion nach dem Laden der gespeicherten Nachrichten unabhängig vom Vinted-Abgleich. Scheitert das Lesen, wird die Anzeige korrigiert. „Alle gelesen“ an der Glocke erfasst auch ältere Gespräche ohne eigene Meldung im Arbeitsbereich. Im Einzelkonto findet „Ungelesen“ auch Treffer hinter der ersten Seite. Der Lesestatus gilt intern und eine neue Nachricht erhält eine eigene Version.
+
+Die Browserfälle prüfen gemischte Aktionen und das Lesen bei angehaltenem Abgleich für Cloud und Erweiterung. Beim Bearbeiten eines Inserats ließ sich der in der CI gemeldete Fehler lokal nachstellen. Die gemeinsamen Testdaten liefern leere Auftragslisten jetzt im Format der Datenbankfunktion. Die Migration wurde in einer isolierten Datenbank neu aufgebaut und mit der vollständigen Datenbanktestsuite geprüft.
+
+Zwei weitere Browserprüfungen folgen jetzt dem tatsächlichen Bedienablauf. Die Schriftprüfung öffnet bei Bedarf die Gruppe „Finanzen“. Der Buchungstest wartet auf das geladene Konto ohne Abonnement, bevor er die Zahlung bestätigt.
+
+## 2026-12-13 - Juna - Finanzen und Tools in der Seitenleiste
+
+Finanzen und Tools lassen sich wie Ideen unabhängig aufklappen. Tools steht direkt über Ideen. Beim Aufruf einer zugehörigen Seite öffnet sich ihre Gruppe. Manuelles Zuklappen bleibt bis zum nächsten passenden Seitenwechsel erhalten. Die Navigation in der Administration und auf Marktplätzen bleibt getrennt.
+
+## 2026-12-13 - Juna - Tabellenköpfe in Flipbase vereinheitlicht
+
+Die Bedienleiste folgt in der gesamten Anwendung den Einkäufen. Auf die Hauptauswahl und die Suche folgen zusätzliche Filter, Aktionen und bei konfigurierbaren Tabellen das Spaltenmenü. Die rechte Gruppe bricht auf schmalen Flächen gemeinsam um. Der Bankabgleich behält die Anzahlen je Status. Ausgaben zeigen den Status links und den Zeitraum mit Monatswechsel neben der Kategorie.
+
+Alle 35 Einsatzstellen der gemeinsamen Tabelle wurden durchgesehen. Bestehende Browserprüfungen kontrollieren auch die Reihenfolge, die Position des Spaltenmenüs und Überläufe zwischen 320 und 1440 Pixeln. Weitere Fälle prüfen unter anderem die Filter der Kundenverwaltung, die Bankansicht, die Spaltenauswahl und das Zurücksetzen der Ansicht.
+
+## 2026-12-13 - Juna - Spaltenlayout für Kunden und Partner
+
+In der Kundenverwaltung und bei Partner & Rabatte hat jede Tabelle ein eigenes Spaltenmenü wie bei den Einkäufen. Sichtbarkeit, Reihenfolge und Sortierung bleiben je Reiter gespeichert. Die Bewerbungen nutzen weiterhin ihr bestehendes Menü. Beim Verschieben per Tastatur bleibt der Fokus auf der verschobenen Spalte, sodass Escape das Menü auch am Listenrand schließt.
+
+## 2026-12-13 - Juna - Administration gruppiert und Kundentabellen vereinheitlicht
+
+Die Administration gliedert sich in Kunden und Vertrieb, Anwendung sowie Server und System. Die Kundenliste nutzt bis zur Auswahl die ganze Breite. Details öffnen rechts oder auf kleineren Geräten als Dialog. Die Hauptfilter der betroffenen Tabellen stehen wie bei den Einkäufen links vor der Suche. Geprüft wurden unter anderem Wiederholen nach Ladefehlern, Bedienung per Maus und Touch sowie die Vergabe von KI-Credits über die Weiterleitung mit einem lokalen Testkonto.
+
+Die bereits in PR #880 veröffentlichte Korrektur der Weiterleitung samt zusätzlicher Tests für zu große Anfragen und Antworten bleibt unverändert. Die öffentliche Browser-Voranfrage für die Partnerverwaltung liefert wieder HTTP 200.
+
+## 2026-12-13 - Juna - KI-Inserate aus PR #881 auf dem Funktionsserver aktiviert
+
+Nach dem Web-Release liefen der gemeinsame Standardprompt und der Titelaufbau noch mit den Prüfsummen vor PR #881. Es gab keine abweichenden Inseratprompts in der Administration. Beide Dateien wurden gesichert, aus dem freigegebenen Merge übernommen und nach Neustart im laufenden Funktionscontainer geprüft.
+
+Die öffentlichen Endpunkte für Text und Foto sowie beide Standardtexte in der angemeldeten Administration wurden geprüft. Ein echter Textvorschlag mit nachgestellten EA7-Daten kostete einen Credit. Er enthielt „Gr. M“, Versand und Zahlung und ließ die technischen Codes weg. Der Vorschlag wurde verworfen. Für den dabei beobachteten Klammerzusatz „Blau (Slate Blue)“ verschiebt die Folgeänderung den englischen Farbton im Titel hinter das Material.
+
+## 2026-12-13 - Juna - Weiterleitung für die Partnerverwaltung
+
+Die Browser-Voranfrage an `cloud-billing/partners` scheiterte live und im lokalen Test mit HTTP 404. Die Korrektur aus der parallelen Arbeit zur Kundenverwaltung ist hier auf die Weiterleitung und ihre Tests begrenzt. Nur erfolgreiche Berichtsabfragen mit Anmeldedaten erhalten das höhere Antwortlimit. Die Prüfung der Betreiberrolle bleibt in der Zahlungsfunktion. Die Tests prüfen auch zu große Schreibanfragen und Antworten sowie die Weiterleitung eines Berichts mit 400 Testkunden.
+
+## 2026-12-13 - Juna - Rabatt in der Vertragsbestätigung
+
+Die Bestätigung ergänzt die regulären Tarifkonditionen um den tatsächlichen Rabatt und den Gesamtpreis der ersten Stripe-Rechnung. Soweit verfügbar nennt sie auch Code und Laufzeit. Guthaben bleibt vom Rabatt getrennt. Bei erneutem Mailversand bleibt der ursprüngliche Preisnachweis erhalten.
+
+In der Live-Kasse für Standard hat ein temporärer Stripe-Code den Preis einmalig von 19,99 € auf 9,99 € reduziert. Ab dem zweiten Monat zeigte Stripe 19,99 €. Keine Bestellung oder Zahlung ausgelöst. Den Code aus der Kasse entfernt und in Stripe archiviert, Status inaktiv bei null Einlösungen. Versand lokal mit nachgebildeten Rechnungen geprüft. Die Partnerübersicht meldete beim Laden einen Fehler.
+
+## 2026-12-13 - Juna - KI-Inserate mit klarer Größe und internationalen Suchbegriffen
+
+Der Titel beginnt auch beim erneuten Optimieren mit Marke, Artikelart und abgekürzter Größe („Gr. M“). In den Details bleibt „Größe“ ausgeschrieben. Im Titel folgen Zielgruppe, Farbe, Hauptmaterial und passende internationale Suchbegriffe. Prompt und Textaufbereitung schließen technische Kennzeichnungen aus. Die Tests unterscheiden typische Etikettcodes von EA7, Air Max 97, Größen und Maßen.
+
+Beim Optimieren ergänzt Flipbase systemweit den Versand innerhalb eines Tages und die Zahlung per Überweisung oder PayPal vor den Hashtags. Bereits vorhandene abweichende Detailzeilen bleiben erhalten.
+
+## 2026-12-13 - Juna - Deutsche Stripe-Kasse mit kürzerer Zusammenfassung
+
+Nach der Zusammenführung mit der Partnerverwaltung kennzeichnet die Kasse den angegebenen Tarifpreis als regulären Monatspreis. Stripe berechnet den fälligen Betrag mit dem eingelösten Rabatt. Beim Wiedereinstieg prüft Flipbase weiterhin auch den Rabattcode.
+
+Neue Stripe-Kassen für Abos, Pilotzugänge und Credit-Pakete geben Deutsch vor. Beim erneuten Einstieg prüft Flipbase auch die Sprache der offenen Abo-Kasse. Der Tariftext nennt den Monatspreis einmal und zählt Zusatzkonten mit. Die Vertragsbestätigung enthält weiterhin die Preisaufteilung.
+
+Die Abo-Kasse verlinkt AGB, Datenschutz mit Impressum und die beiden öffentlichen Vertragsformulare. Bei Einmalzahlungen entfällt der Kündigungslink. Die Belehrung mit Musterformular bleibt vor der Weiterleitung erreichbar. Die Datenschutzseite verlinkt das Impressum direkt neben dem Stand des Dokuments.
+
+## 2026-12-13 - Juna - Live-Prüfung der Stripe-Kasse für Standard
+
+Standard ohne Zusatzkonten bis zur letzten Schaltfläche geprüft. Stripe zeigte 19,99 € heute und monatlich. Die Flipbase-Hinweise und sechs Rechtslinks waren deutsch, die Stripe-Oberfläche und die Schaltfläche „Subscribe with obligation to pay“ englisch. Die Sitzung gibt keine Sprache vor. Karte, PayPal und Klarna im Formular geprüft. Keine Zahlungsdaten eingegeben, keine Bestellung abgeschickt und keine Einstellungen geändert.
+
+## 2026-12-13 - Juna - Auslieferung der Partnerverwaltung in PR #877
+
+Die GitHub-Prüfung hat drei fehlende Zahlungsdateien im Docker-Kontext erkannt. Die Freigabeliste enthält jetzt auch die Rabattprüfung, die Partnerverwaltung und die Erfassung der Tarifzahlungen. Der betroffene Test für das vollständige Auslieferungspaket hat den Fehler lokal reproduziert und besteht nach der Korrektur.
+
+## 2026-12-13 - Juna - Kunden, Empfehlungen und Partnerabrechnungen
+
+Die Administration trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Zusätzliche Cloud-Konten und KI-Credits haben eine eigene Vergabehistorie. Die neue Partnerverwaltung verknüpft Stripe-Aktionscodes mit dem ersten bezahlten Tarifabschluss und führt monatliche Auswertungen sowie manuell bestätigte Auszahlungen. Die Wartefrist beträgt standardmäßig 14 Tage. Tarifwechsel und Nachbuchungen erzeugen keine weitere Erstprovision.
+
+Lokale Prüfungen verwenden getrennte Testdaten und nachgebildete Stripe-Antworten. Die Migration wurde in einer isolierten Datenbank angewendet. Abgedeckt sind unter anderem Berechtigungen, erneute Zustellung, Erstattungen und der Erhalt bezahlter Kontingente. Keine echten Rabattcodes oder Auszahlungen wurden ausgelöst.
+
+## 2026-12-13 - Juna - Stripe-Rabattcodes für die Partnerverwaltung geprüft
+
+Die Stripe-Dokumentation zu [Rabatten](https://docs.stripe.com/api/coupons/create), [Aktionscodes](https://docs.stripe.com/api/promotion_codes/create) und [Checkout](https://docs.stripe.com/payments/checkout/discounts?ui=full-page) wurde mit dem Abo-Kauf in Flipbase abgeglichen. Der Checkout bietet bisher keine Codeeingabe an. Für eine Partnerverwaltung lassen sich Codes über Stripe anlegen und deaktivieren. Die Zuordnung zum ersten bezahlten Tarifabschluss und die Partnervergütung gehören in Flipbase. Reine Analyse ohne Änderungen an der Anwendung oder am Stripe-Konto.
+
+## 2026-12-13 - Juna - Empfehlungen und mobile Kundendetails im Entwurf
+
+Im [Entwurf der Kundenverwaltung](design/customer-panel-mockup.html) lassen sich Rabattcodes und Werbepartner suchen. Die Auswertung trennt bestätigte, abgerechnete und erstattete Erstkäufe und exportiert Summen ohne Kundendaten. Auf kleinen Bildschirmen öffnen sich Details auf einer eigenen Seite. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben die einmalige Zuordnung zum Partner.
+
+Die lokale Offline-Vorschau mit der gemeinsamen Flipbase-Tabelle wurde bei acht Breiten mit Maus und Touch geprüft, einschließlich Rücksprung, CSV und Vergabe. 26 automatisierte Prüfungen in hellen und dunklen Ansichten meldeten keine Barrierefreiheitsverstöße. Die vereinfachte HTML-Fassung und die Offline-Vorschau wurden auch per Tastatur geprüft. Keine produktiven Kundendaten oder Zahlungsabläufe wurden verändert.
+
+## 2026-12-13 - Juna - Entwurf der Kundenverwaltung
+
+Der [klickbare Entwurf](design/customer-panel-mockup.html) trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Er zeigt Zahlungen und Kontingente nach Herkunft. Gratis-Cloud-Konten und einmalige KI-Credits lassen sich mit Beispieldaten vergeben. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben den Schutz bezahlter Leistungen und das Vergabeprotokoll.
+
+Im Browser wurden Suche, Filter, Vergabe, Bestätigung und Navigation bei sechs Breiten mit Maus und Touch geprüft. Die automatisierten Barrierefreiheitsprüfungen deckten helle und dunkle Ansichten ab. Der Entwurf hat keine Verbindung zu Kundenkonten oder Zahlungsdiensten.
+
+## 2026-12-13 - Juna - Cookie-Auswahl und Rechtstexte in Website und App
+
+Die Cookie-Auswahl ist kompakter und über die Datenschutzerklärung erneut erreichbar. Die öffentlichen Rechtstexte verwenden die Farben und den Umschalter der Startseite. Der Footer trennt Dokumente von Kündigung und Widerruf.
+
+Im Profil führt „Rechtliches“ zu aufklappbaren Dokumenten. Auch in den öffentlichen Formularen bleiben Eingaben und Nachweise beim Lesen erhalten. Die unabhängige Gegenprüfung und die Browserfälle decken diese Wege ab. Die Vertragstexte bleiben unverändert. Unter dem Tarifvergleich stehen Hinweise und Links zentriert. Die Leistungsdetails öffnen sich auf Wunsch im Dialog. Die Übersicht zeigt Beispiele für die in Stripe aktivierten Zahlungsarten. Der Vinted-Hinweis bleibt in den AGB und bei der Kontoverbindung. Die Tarifbuttons tragen die Kartenfarbe. Bei Erstbuchungen steht ein verlinkter AGB-Hinweis vor der Zahlung. Beim Sofortstart schließt das Kästchen oben mit dem ersten Großbuchstaben ab. Ein Klick oder Tipp auf den gesamten Zustimmungstext schaltet es um. Die Widerrufsbelehrung ist separat verlinkt. Bei der Auswahl der Cloud-Konten sind Minus, Zahlenfeld und Plus auf Touchgeräten 34 Pixel hoch und behalten je 44 Pixel hohe Tippflächen. Der Server unterscheidet den neuen Hinweis von bisherigen AGB-Bestätigungen.
+
+## 2026-12-12 - Juna - Favoritennachrichten auch bei großen Konten
+
+Favoritennachrichten scheiterten auf großen Konten mit `source_partial`. Vor dem
+Senden sucht der Worker das Inserat im Kleiderschrank und prüft im Postfach, ob mit
+dem Käufer schon ein Gespräch besteht. Beide Suchen brachen nach 25 Seiten
+(500 Einträgen) ab; die Konten haben 750 bis 1200 Einträge. Die Suche läuft jetzt
+bis zum bestätigten Listenende, höchstens 150 Seiten (3000 Einträge) als Schutz vor
+einer endlosen Abfrage. Vinteds Postfach kündigt bei vollen Seiten immer eine
+weitere Seite an; eine leere Seite gilt deshalb wie beim Kontoabgleich als Ende.
+Die Prüfregeln (kein Senden in bestehende Gespräche, nur aktive Inserate) bleiben
+unverändert. Bei sehr großen Konten kostet eine Nachricht dadurch mehr Abrufe
+(bei 1200 Gesprächen rund 60 Postfachseiten).
+
+Geprüft: Worker-Tests der Favoritenaktionen (21/21), darunter ein neuer Fall mit
+60 Kleiderschrank- und 60 Postfachseiten sowie der Abbruch nach 150 Seiten.
+
+## 2026-12-12 - Juna - Rechtstexte und Vertragswege für Flipbase
+
+Die [Gegenüberstellung mit Vintz](research/2026-12-12-vintz-legal-review.md) und der frühere Rechtsentwurf wurden mit den aktuellen Tarifen und Nachbuchungen abgeglichen. Die Website und App verlinken AGB, Widerrufsbelehrung, Datenschutz und Impressum. Öffentliche Formulare erfassen Kündigung und Widerruf getrennt. Buchungen enthalten die Preisübersicht, getrennte Erklärungen und einen gespeicherten Vertragsstand für die E-Mail.
+
+Unabhängige Gegenprüfungen führten zu Korrekturen bei offenen Zahlungen, der Zuordnung von Vertragsnachweisen und dem Mailversand. Die Migration wurde in einer isolierten Datenbank eingespielt. SQL-, Funktions- und Browserprüfungen verwenden Testdaten. Die [Hinweise zur Freigabe und Bearbeitung](implementation/flipbase-legal-and-contracts.md) beschreiben die offenen fachlichen Prüfungen und den getrennten Rollout der Beta-Funktionen.
+
+## 2026-12-12 - Juna - Favoritennachrichten und Verhandlung übersichtlicher
+
+Beide Seiten sind nach dem abgestimmten Entwurf neu aufgeteilt. Favoritennachrichten
+haben die Bereiche „Einstellungen“ und „Verlauf“. Die Verhandlung hat „Preise“,
+„Nachrichten“ und „Verlauf“. Der Verlauf nutzt die gemeinsame Tabelle mit Seiten,
+Filter (Alle/Gesendet bzw. Ausgeführt/Fehler) und aufklappbaren Details.
+„Speichern“ bleibt immer sichtbar und ist nur bei Änderungen aktiv. „Verwerfen“
+setzt den gespeicherten Stand zurück. Regeln lassen sich auf- und zuklappen.
+Wochentage sind Umschaltknöpfe; dafür hat `app-button` die Variante `toggle`
+bekommen. Platzhalter erscheinen deutsch als `{Artikel}`, `{Rabatt}`, `{Preis}`
+und `{Originalpreis}`. Gespeichert werden weiter die bisherigen englischen Namen,
+Worker und Datenbank bleiben unverändert. Die nicht verfügbare Karte „Käufer nimmt
+Gegenangebot an“ entfällt aus der Oberfläche; ihr gespeicherter Wert bleibt erhalten.
+
+Ursache der gemeldeten Fehler bei mehreren Textvarianten: Die Texte selbst waren es
+nicht. In der Produktionsdatenbank schlagen Favoritennachrichten auf allen drei
+Konten mit `source_partial` fehl, auch ohne geänderte Texte. Der Worker durchsucht
+Kleiderschrank und Postfach höchstens 500 Einträge tief; größere Konten laufen
+darüber hinaus. Das ist ein eigener Folgefix. Im Verlauf steht der Grund jetzt
+lesbar. Mehrere Texte bleiben eine Auswahl: Je Favorit wird einer davon gesendet.
+
+Vorab untersucht (ohne Codeänderung): Webshare-„Dedicated Static Residential“ als
+Alternative zu IPRoyal. Eigene IPs kosten dort 2,10 $ je IP, mindestens 20 IPs. Der
+API-Kauf verlangt ein reCAPTCHA, die Verlängerung gilt nur für den ganzen Tarif.
+IPRoyal bleibt vorerst passender.
+
+Geprüft: Typprüfung, Angular-Bau, Shared-UI-Prüfung, die Angular-Tests beider
+Seiten und des Buttons, neue Tests der Platzhalterumrechnung sowie lokal die
+Browserfälle beider Seiten (1440–320 px, hell/dunkel, axe, kein Überlauf).
+
+## 2026-12-12 - Juna - Cloud-Konten zum vollen Monatspreis nachbuchen
+
+Unter „Tarife → Cloud-Konten“ können zahlende Abonnenten weitere Konten
+für je 9,99 € buchen. Jede Nachbuchung hat ihren eigenen monatlichen
+Zahlungstermin. Der gemeinsame Erstkauf bleibt möglich. Die Vorschau zeigt
+den vollen Betrag für heute und die nächste Zahlung. Die Plätze werden erst
+nach Zahlung freigeschaltet.
+
+Tarifwechsel und zurückgenommene Kündigungen erhalten die Extras.
+Bei tatsächlichem Vertragsende laufen alle zugehörigen Extras mit aus.
+Vor der Kündigung und bei der Nachbuchung gibt es dazu einen kurzen Hinweis.
+
+Das Kaufbudget für eigene IPs zählt bezahlte Nachbuchungen mit. Auch wenn
+alle ursprünglichen Plätze belegt sind, kann das nächste Cloud-Konto seine
+IP erhalten. Die bestehende Zuordnung für wiederverwendbare IPs bleibt erhalten.
+
+Die Tests prüfen unter anderem offene Zahlungen, wiederholte Bestätigungen,
+Bestandsverträge, Kapazitätsgrenzen, Kündigung, Rücknahme und Bedienung
+am Handy und Desktop. Die Stripe-Antworten werden simuliert.
+
+## 2026-12-13 - Juna - Kontrolllauf der Aufräumaktion bis Phase 7 E
+
+Den abgeschlossenen Stand `36144dcc` separat von Block F geprüft und mit
+`origin/master` auf `f2831f56` verglichen. Die lokale Zusammenführungsprobe
+ergab 42 Konfliktdateien. Der [Prüfbericht](cleanup/review-2026-12-13.md)
+dokumentiert die Befunde zu Tarifwechsel und Teamgrenze, Buchung nach
+Beta-Ende, Steuerberater-Anmeldung und Abgleich mit den neuen Zahlungsabläufen.
+
+Lokaler Vorabcheck mit 5.042 Anwendungstests und Bau bestanden. Alle 6.743
+Datenbankprüfungen liefen nach dem Upgrade der isolierten Testdatenbank durch.
+Zusätzliche Browser- und Datenbankfälle belegten Lücken trotz der bestandenen
+Standardtests. Drei unter Windows fehlgeschlagene Skriptfälle und die
+ausgelassenen Fälle bestanden separat unter Linux. Die Edge-Tests benötigten
+die Deno-Auflösung der CI. Kein Merge, keine Anwendungsänderung und keine
+echte Zahlung. Die uncommitteten Verschiebungen aus Block F blieben erhalten.
+
+## 2026-12-13 - Juna - Übergabe für Phase 7 Block F geprüft
+
+Die neun verschobenen Bausteine und die Übergabedatei liegen uncommittet im
+Worktree `flipbase-cleanup-baseline`. Nach dem Abgleich hat der Zweig 31 eigene
+Commits und `origin/master` 59 weitere. Node 24.22.3 und npm 11.13.0 sind verfügbar.
+
+`git diff --check HEAD` und `npm run cleanup:check` bestanden.
+`node scripts/check-admin-shared-ui.mjs` meldet drei eigene Dialograhmen und
+acht eigene Knöpfe in Fotoscan, Etikettendruck und Rechnung (Exitcode 1).
+Wie die drei Dialoge behandelt werden, bleibt offen. Der Anwendungscode und
+die vorgemerkten Änderungen blieben unverändert.
+
 ## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block E: Restfarben
 
 Die letzten 136 festen Farben (59 Tailwind-Standardfarben, 77 Hex-Werte)

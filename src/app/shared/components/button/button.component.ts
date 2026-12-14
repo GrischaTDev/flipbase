@@ -19,7 +19,8 @@ export type ButtonVariant =
   | 'list-row'
   | 'plain'
   | 'table-action'
-  | 'thumbnail-remove';
+  | 'thumbnail-remove'
+  | 'toggle';
 
 export type TableActionTone = 'neutral' | 'brand' | 'positive' | 'warning' | 'critical';
 
@@ -134,6 +135,10 @@ export class ButtonComponent {
       plain:
         'bg-transparent text-fb-text-secondary hover:text-fb-text-primary p-0 border-0 underline-offset-4 hover:underline',
       'table-action': 'border border-transparent bg-transparent text-fb-text-muted shadow-none',
+      // Mehrfachauswahl als Knopfreihe, z. B. Wochentage: eingeschaltet dunkel gefüllt.
+      toggle: this.ariaPressed()
+        ? 'border border-fb-text-primary bg-fb-text-primary text-fb-surface font-medium'
+        : 'border border-fb-border bg-fb-surface text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary font-medium',
       'thumbnail-remove':
         'rounded-full border border-media-line bg-media-light text-media-ink shadow-sm hover:bg-media-hover focus-visible:outline-media-ink',
     };

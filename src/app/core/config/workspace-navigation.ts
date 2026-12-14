@@ -169,6 +169,13 @@ export const IDEAS_NAVIGATION: WorkspaceNavigationGroup = {
   ],
 };
 
+export const COMMUNITY_NAVIGATION: WorkspaceNavigationItem = {
+  path: '/community',
+  labelKey: 'NAV.COMMUNITY_SUPPORT',
+  label: 'Community & Support',
+  icon: 'messageCircle',
+};
+
 export const MASTER_DATA_NAVIGATION: WorkspaceNavigationItem = {
   path: '/master-data',
   labelKey: 'NAV.MASTER_DATA',
@@ -207,8 +214,12 @@ export function isNavigationChildActive(child: SubNavigationItem, url: string): 
   return path.startsWith(child.path + '/');
 }
 
+export function isNavigationGroupActive(group: WorkspaceNavigationGroup, url: string): boolean {
+  return group.items.some((item) => isWithinPath(item.path, url));
+}
+
 export function isIdeasRoute(url: string): boolean {
-  return IDEAS_NAVIGATION.items.some((item) => isWithinPath(item.path, url));
+  return isNavigationGroupActive(IDEAS_NAVIGATION, url);
 }
 
 function isWithinPath(target: string, url: string): boolean {

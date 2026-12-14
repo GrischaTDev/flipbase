@@ -328,15 +328,38 @@ async function inboxFixture(
     const request = route.request().postDataJSON();
     if (request['p_kind'] !== 'conversation' || request['p_filter'] !== 'unread')
       return route.fallback();
-    const unread = conversations.filter((entry) => entry.unread).length;
+    const items = conversations.filter((entry) => entry.unread);
     return route.fulfill({
-      json: { items: [], total: 0, nextCursor: null, filterCounts: { unread } },
+      json: {
+        items,
+        total: items.length,
+        nextCursor: null,
+        filterCounts: { unread: items.length },
+      },
     });
+  });
+  await page.route('**/rest/v1/rpc/marketplace_mark_message_notifications', (route) => {
+    const request = route.request().postDataJSON();
+    if (
+      request['p_workspace_id'] !== workspaceId ||
+      (request['p_notification_id'] !== undefined && request['p_notification_id'] !== null) ||
+      request['p_clear'] !== false
+    )
+      return route.fallback();
+    for (const conversation of conversations) conversation.unread = false;
+    return route.fulfill({ json: { ok: true } });
   });
   await page.route('**/rest/v1/rpc/marketplace_mark_conversation_read', (route) => {
     const request = route.request().postDataJSON();
     const conversation = conversations.find((entry) => entry.id === request['p_conversation_id']);
-    const marked = !!conversation && conversation.readVersion === request['p_read_version'];
+    const marked =
+      !!conversation &&
+      request['p_workspace_id'] === workspaceId &&
+      request['p_connection_id'] === connectionId &&
+      conversation.readVersion === request['p_read_version'] &&
+      (request['p_observed_at'] === undefined ||
+        (conversation.detailCheckedAt !== null &&
+          request['p_observed_at'] === conversation.detailCheckedAt));
     if (conversation && marked) conversation.unread = false;
     return route.fulfill({ json: { ok: true, marked } });
   });
@@ -464,6 +487,13 @@ async function inboxFixture(
   return {
     enqueues,
     retries,
+    get unreadConversationIds() {
+      return conversations.filter((entry) => entry.unread).map((entry) => entry.id);
+    },
+    receiveSecondConversationMessage() {
+      conversations[1].unread = true;
+      conversations[1].readVersion = 'b'.repeat(32);
+    },
     addConversationArticleTargets() {
       publications.push({
         ...scope,
@@ -557,27 +587,51 @@ async function inboxFixture(
 }
 
 for (const cloud of [true, false]) {
-  test(`Geöffnetes ${cloud ? 'Cloud' : 'Extension'}-Gespräch wird nach erfolgreichem Laden gelesen @core-smoke`, async ({
+  test(`Geöffnetes ${cloud ? 'Cloud' : 'Extension'}-Gespräch wird vor Abschluss des Abgleichs gelesen @core-smoke`, async ({
     page,
   }) => {
     const fixture = await inboxFixture(page, false, cloud);
     fixture.pauseDetails();
-    await page.goto(
-      `/marketplaces/vinted/messages?connectionId=${connectionId}&conversationId=${conversationId}`,
-    );
+    fixture.pauseStoredMessages();
+    await page.goto('/marketplaces/vinted/messages');
     const conversation = page.getByRole('region', { name: 'Gespräch', exact: true });
     const inboxUnread = page.locator(
       'a[href="/marketplaces/vinted/messages"] [data-vinted-inbox-unread]',
     );
-    await expect(conversation.getByText('Ungelesen', { exact: true })).toBeVisible();
+    const firstRow = page.locator(`[data-conversation-row="${conversationId}"]`);
+    const secondRow = page.locator(`[data-conversation-row="${secondConversationId}"]`);
     await expect(inboxUnread).toHaveText('1 ungelesen');
+    await expect(firstRow.getByText('Neu', { exact: true })).toBeVisible();
+    await firstRow.getByRole('button').click();
+    await expect(conversation.locator('[data-conversation-sync]')).toContainText(
+      'Wird aktualisiert',
+    );
+    await expect(conversation.getByText('Ungelesen', { exact: true })).toHaveCount(0);
+    await expect(firstRow.getByText('Neu', { exact: true })).toHaveCount(0);
+    await expect(inboxUnread).toHaveCount(0);
+    expect(fixture.unreadConversationIds).toEqual([conversationId]);
+    fixture.resumeStoredMessages();
+    await expect.poll(() => fixture.unreadConversationIds).toEqual([]);
     fixture.resumeDetails();
     await expect(conversation.getByText('Synchronisiert', { exact: true })).toBeVisible();
     await expect(conversation.getByText('Ungelesen', { exact: true })).toHaveCount(0);
     await expect(inboxUnread).toHaveCount(0);
+    // Nach dem Neuladen ist nur der neue Eingang ohne Glockenmeldung ungelesen.
+    fixture.receiveSecondConversationMessage();
     await page.reload();
-    await expect(conversation.getByText('Synchronisiert', { exact: true })).toBeVisible();
-    await expect(conversation.getByText('Ungelesen', { exact: true })).toHaveCount(0);
+    await expect(inboxUnread).toHaveText('1 ungelesen');
+    await expect(firstRow).toBeVisible();
+    await expect(firstRow.getByText('Neu', { exact: true })).toHaveCount(0);
+    await expect(secondRow.getByText('Neu', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
+    const notifications = page.locator('#header-notification-menu');
+    await expect(notifications).toContainText('Keine neuen Meldungen vorhanden.');
+    const markRead = notifications.getByRole('button', { name: 'Gelesen', exact: true });
+    await expect(markRead).toHaveAttribute('title', 'Alle als gelesen markieren');
+    await markRead.click();
+    await expect.poll(() => fixture.unreadConversationIds).toEqual([]);
+    await expect(inboxUnread).toHaveCount(0);
+    await expect(secondRow.getByText('Neu', { exact: true })).toHaveCount(0);
     expect(fixture.providerRequests).toBe(0);
   });
   for (const width of [1440, 390]) {

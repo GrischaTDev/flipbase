@@ -99,13 +99,30 @@ export class VintedListingFieldsDialogComponent {
     ),
   );
   readonly multipleFields = computed(() =>
-    multiples.filter(
-      (field) =>
-        this.section() !== 'shipping' &&
-        this.schema()?.fields.some((value) => value.field === field.name),
-    ),
+    multiples
+      .filter(
+        (field) =>
+          this.section() !== 'shipping' &&
+          this.schema()?.fields.some((value) => value.field === field.name),
+      )
+      .map((field) => ({
+        ...field,
+        required:
+          this.schema()?.fields.some(
+            (value) => value.field === field.name && value.required === true,
+          ) ?? false,
+      })),
   );
-  readonly canApply = computed(() => !!this.schema() && !this.loading() && !this.disabled());
+  readonly canApply = computed(
+    () =>
+      !!this.schema() &&
+      !this.loading() &&
+      !this.disabled() &&
+      (this.inline() ||
+        this.multipleFields().every(
+          (field) => !field.required || this.selectedIds(field.name).length > 0,
+        )),
+  );
   private readonly api = inject(VintedListingCategoryService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly binding = computed(() =>

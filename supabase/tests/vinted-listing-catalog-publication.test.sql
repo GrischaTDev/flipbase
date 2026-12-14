@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 set local search_path = public, extensions;
-select plan(5);
+select plan(9);
 
 create temp table listing_queue_probe(action text, snapshot jsonb);
 create trigger check_catalog before insert on listing_queue_probe
@@ -24,6 +24,18 @@ select lives_ok($$insert into listing_queue_probe values ('publish','{"content":
   'Passende Größe und Zustand annehmen');
 select lives_ok($$insert into listing_queue_probe values ('vinted_draft','{"content":{"categoryId":2147483647}}')$$,
   'Anbieterentwurf weiterhin getrennt behandeln');
+
+insert into public.vinted_listing_category_fields(category_id,field_code,position,required)
+values (2147483646,'color',2,null);
+select lives_ok($$insert into listing_queue_probe values ('publish','{"content":{"categoryId":2147483646,"sizeId":2147483646,"conditionId":2,"colorIds":[]}}')$$,
+  'Unbekannte Farbpflicht blockiert nicht');
+update public.vinted_listing_category_fields set required=true where category_id=2147483646 and field_code='color';
+select throws_ok($$insert into listing_queue_probe values ('publish','{"content":{"categoryId":2147483646,"sizeId":2147483646,"conditionId":2,"colorIds":[]}}')$$,
+  'PV001','Ergänze im Entwurf „Farbe“ für diese Vinted-Kategorie.','Bestätigte Farbpflicht blockiert Veröffentlichung');
+select lives_ok($$insert into listing_queue_probe values ('publish','{"content":{"categoryId":2147483646,"sizeId":2147483646,"conditionId":2,"colorIds":[4]}}')$$,
+  'Farbauswahl erfüllt die Pflicht');
+select lives_ok($$insert into listing_queue_probe values ('vinted_draft','{"content":{"categoryId":2147483646}}')$$,
+  'Unvollständige Entwürfe bleiben möglich');
 
 select * from finish();
 rollback;

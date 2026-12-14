@@ -242,7 +242,7 @@ export class MarketplaceApiService {
     scope: AccountScope,
     conversationId: string,
     readVersion: string,
-    observedAt: string,
+    observedAt?: string,
   ): Promise<boolean> {
     const result = dataOf(
       await this.client.rpc('marketplace_mark_conversation_read', {
@@ -250,7 +250,7 @@ export class MarketplaceApiService {
         p_connection_id: scope.connectionId,
         p_conversation_id: conversationId,
         p_read_version: readVersion,
-        p_observed_at: observedAt,
+        ...(observedAt === undefined ? {} : { p_observed_at: observedAt }),
       }),
     );
     if (

@@ -29,6 +29,7 @@ import type {
 } from '../models/marketplace-read.models';
 import { VintedListingClockService } from './vinted-listing-clock.service';
 import { VintedListFirstPageCacheService } from './vinted-list-first-pages';
+import { vintedAccountEntryKey } from '../models/vinted-account-list';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 import { MarketplaceApiError, MarketplaceApiService } from './marketplace-api.service';
 import {
@@ -92,6 +93,8 @@ export class MarketplaceAccountStore {
   private readonly readConversations = signal(0);
   /** Steigt nach jedem bestätigten Gelesen-Vermerk, damit Zähler neu laden können. */
   readonly conversationReadRevision = this.readConversations.asReadonly();
+  private readonly readVersions = signal(new Map<string, string>());
+  private readonly openingRead = signal<MarketplaceEntry | null>(null);
   private readonly accountSnapshot = signal<MarketplaceSnapshot | null>(null);
   private readonly conversationId = signal<string | null>(null);
   private readonly messagePage = signal<MarketplacePage<MarketplaceEntry> | null>(null);
@@ -350,6 +353,7 @@ export class MarketplaceAccountStore {
     this.access.set(false);
     this.fetching.set(true);
     this.fetchingSnapshot.set(false);
+    this.openingRead.set(null);
     this.fetchingMessages.set(false);
     this.fetchingPage.set(null);
     this.loadError.set(null);
@@ -419,6 +423,7 @@ export class MarketplaceAccountStore {
     this.messagePage.set(null);
     this.conversationId.set(null);
     this.fetchingSnapshot.set(true);
+    this.openingRead.set(null);
     this.fetchingMessages.set(false);
     this.fetchingPage.set(null);
     this.loadError.set(null);
@@ -715,9 +720,34 @@ export class MarketplaceAccountStore {
     }
   }
 
+  /** Derselbe Stand kann noch in der Kontoliste, im Direktlink und im Zähler stehen. */
+  withConversationReadState(entry: MarketplaceEntry): MarketplaceEntry {
+    if (!entry.unread || !entry.readVersion) return entry;
+    const opening = this.openingRead();
+    const key = vintedAccountEntryKey(entry);
+    const pending =
+      opening?.readVersion === entry.readVersion && vintedAccountEntryKey(opening) === key;
+    return pending || this.readVersions().get(key) === entry.readVersion
+      ? { ...entry, unread: false }
+      : entry;
+  }
+
+  refreshInbox(): void {
+    const connection = this.selectedConnection();
+    if (!connection || !this.canManage()) return;
+    this.pendingImport.update((pending) => ({
+      scope: this.scope(connection),
+      lastSyncedAt:
+        pending?.scope.connectionId === connection.connectionId
+          ? pending.lastSyncedAt
+          : connection.lastSyncedAt,
+      force: true,
+    }));
+  }
+
   async markConversationRead(
     id: string,
-    observedAt: string,
+    observedAt: string | undefined,
     isCurrent: () => boolean,
   ): Promise<void> {
     const connection = this.selectedConnection();
@@ -732,15 +762,19 @@ export class MarketplaceAccountStore {
       this.selectedConversationId() === id &&
       isCurrent();
     if (
+      !key ||
       !connection ||
       !version ||
-      !entry?.detailCheckedAt ||
-      Date.parse(entry.detailCheckedAt) < Date.parse(observedAt) ||
+      (observedAt === undefined
+        ? !entry.unread
+        : !entry.detailCheckedAt || Date.parse(entry.detailCheckedAt) < Date.parse(observedAt)) ||
       !this.messages() ||
       this.error() ||
       !valid()
     )
       return;
+    const entryKey = vintedAccountEntryKey(entry);
+    if (this.readVersions().get(entryKey) === version) return;
     try {
       const marked = await this.api.markConversationRead(
         this.scope(connection),
@@ -748,7 +782,8 @@ export class MarketplaceAccountStore {
         version,
         observedAt,
       );
-      if (!marked) return;
+      if (!marked || !this.isCurrent(key)) return;
+      this.readVersions.update((versions) => new Map(versions).set(entryKey, version));
       this.readConversations.update((count) => count + 1);
       if (!valid()) return;
       this.addressedConversation.update((item) =>
@@ -815,7 +850,7 @@ export class MarketplaceAccountStore {
     }
   }
 
-  async openConversation(id: string): Promise<void> {
+  async openConversation(id: string, markReadIfCurrent?: () => boolean): Promise<void> {
     const connection = this.selectedConnection();
     const key = this.contextKey();
     const alreadySelected = this.conversationId() === id;
@@ -830,6 +865,9 @@ export class MarketplaceAccountStore {
     const selection = this.selectionRevision;
     if (this.fetchingPage() === 'message') this.fetchingPage.set(null);
     this.conversationId.set(id);
+    // Beim Klick sofort anzeigen, aber erst nach dem Laden genau diese gespeicherte Version bestätigen.
+    const opening = markReadIfCurrent ? this.storedConversation(id) : null;
+    this.openingRead.set(opening);
     if (!alreadySelected) this.messagePage.set(this.conversationPages.get(id) ?? null);
     this.fetchingMessages.set(true);
     this.loadError.set(null);
@@ -846,8 +884,15 @@ export class MarketplaceAccountStore {
         this.isCurrent(key) &&
         revision === this.conversationRevision &&
         selection === this.selectionRevision
-      )
+      ) {
         this.acceptConversationMessages(id, result);
+        if (
+          markReadIfCurrent &&
+          opening?.unread &&
+          opening.readVersion === this.storedConversation(id)?.readVersion
+        )
+          await this.markConversationRead(id, undefined, markReadIfCurrent);
+      }
     } catch (error) {
       if (
         this.isCurrent(key) &&
@@ -860,8 +905,10 @@ export class MarketplaceAccountStore {
         this.isCurrent(key) &&
         revision === this.conversationRevision &&
         selection === this.selectionRevision
-      )
+      ) {
+        this.openingRead.set(null);
         this.fetchingMessages.set(false);
+      }
     }
   }
 
@@ -932,6 +979,7 @@ export class MarketplaceAccountStore {
 
   clearConversation(): void {
     if (this.fetchingPage() === 'message') this.fetchingPage.set(null);
+    this.openingRead.set(null);
     this.conversationRevision++;
     this.conversationId.set(null);
     this.messagePage.set(null);
@@ -1772,6 +1820,8 @@ export class MarketplaceAccountStore {
     this.loadError.set(errorMessage(error));
   }
   private reset(): void {
+    this.openingRead.set(null);
+    this.readVersions.set(new Map());
     this.hasExplicitConnectionSelection.set(false);
     this.clearDescriptions();
     this.conversationPages.clear();

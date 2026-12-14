@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
+import { By } from '@angular/platform-browser';
+import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -39,6 +41,13 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 beforeAll(async () => {
   await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(PageHeaderComponent, ['icon']);
+  registerSignalInputs(CustomSelectComponent, [
+    'options',
+    'value',
+    'ariaLabel',
+    'variant',
+    'widthClass',
+  ]);
   registerSignalInputs(DataTableComponent, [
     'ariaLabel',
     'searchValue',
@@ -126,13 +135,15 @@ describe('PlatformUsersComponent', () => {
     return { fixture, list };
   }
 
-  it('zeigt Konto, Workspace und gestartete Beta zusammen', async () => {
+  it('zeigt Kontodaten und gestartete Beta ohne internen Kontonamen', async () => {
     const { fixture } = await render();
     const text = fixture.nativeElement.textContent;
 
     expect(text).toContain('Anna Beispiel');
     expect(text).toContain('anna@example.test');
-    expect(text).toContain('Anna Handel');
+    expect(text).not.toContain('Anna Handel');
+    fixture.componentInstance.searchQuery.set('Anna Handel');
+    expect(fixture.componentInstance.filteredUsers()).toHaveLength(0);
     expect(text).toContain('Registriert');
     expect(text).toContain('Beta aktiv');
     expect(text).toContain('Noch');
@@ -176,20 +187,14 @@ describe('PlatformUsersComponent', () => {
       Array.from(element.querySelectorAll('[data-platform-users-table] tbody tr')).map((row) =>
         row.querySelector('td')?.textContent?.replace(/\s+/g, ' ').trim(),
       );
-    const filter = (label: string) =>
-      Array.from(
-        element.querySelectorAll<HTMLButtonElement>('[data-platform-user-filters] button'),
-      ).find((button) => button.textContent?.trim() === label)!;
-
+    const filter = fixture.debugElement.query(By.directive(CustomSelectComponent));
+    expect(filter.nativeElement.closest('[data-data-table-view]')).toBeTruthy();
     expect(names()).toEqual(['Ada Admin Admin', 'Ines Eingeladen']);
-
-    filter('Admins').click();
+    filter.triggerEventHandler('valueChange', 'admins');
     fixture.detectChanges();
     expect(names()).toEqual(['Ada Admin Admin']);
-    expect(filter('Admins').getAttribute('aria-pressed')).toBe('true');
-    expect(filter('Alle').getAttribute('aria-pressed')).toBe('false');
-
-    filter('Eingeladen').click();
+    expect(filter.nativeElement.querySelector('[role="combobox"]').textContent).toContain('Admins');
+    filter.triggerEventHandler('valueChange', 'invited');
     fixture.detectChanges();
     expect(names()).toEqual(['Ines Eingeladen']);
   });

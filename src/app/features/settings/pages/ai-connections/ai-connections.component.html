@@ -3,26 +3,33 @@
     <div class="space-y-3">
       <p class="break-all select-all text-sm text-fb-text-primary">{{ connections.endpoint }}</p>
       <div class="flex flex-wrap items-center gap-2">
-        <app-button variant="secondary" size="touch" (clicked)="copy()">{{
-          copied() ? 'Kopiert' : 'Serveradresse kopieren'
-        }}</app-button>
+        <app-button variant="secondary" size="touch" (clicked)="copy()"
+          >Serveradresse kopieren</app-button
+        >
         <app-button variant="secondary" size="touch" [disabled]="busy()" (clicked)="load()"
           >Aktualisieren</app-button
         >
       </div>
     </div>
   </app-card>
-  @if (error()) {
-    <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
-  }
-  @if (busy()) {
-    <p role="status" class="text-sm text-fb-text-secondary">Verbindungen werden geladen …</p>
-  }
+  <div class="h-10 overflow-y-auto">
+    @if (error()) {
+      <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
+    } @else if (busy()) {
+      <p role="status" class="text-sm text-fb-text-secondary">Verbindungen werden geladen …</p>
+    } @else if (copied()) {
+      <p role="status" class="text-sm text-fb-success">Serveradresse kopiert</p>
+    }
+  </div>
   @for (connection of items(); track connection.id) {
     <app-card variant="section" [title]="connection.client_name">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="text-sm text-fb-text-secondary">
-          <p>{{ connection.access_mode === 'read' ? 'Nur lesen' : 'Lesen und bearbeiten' }}</p>
+          <p>
+            {{
+              !canEdit() || connection.access_mode === 'read' ? 'Nur lesen' : 'Lesen und bearbeiten'
+            }}
+          </p>
           <p>
             {{
               connection.revoked_at
@@ -38,13 +45,15 @@
         </div>
         @if (!connection.revoked_at) {
           <div class="flex flex-wrap gap-2">
-            <app-button
-              variant="secondary"
-              size="touch"
-              [disabled]="busy()"
-              (clicked)="edit(connection)"
-              >Bearbeiten</app-button
-            >
+            @if (canEdit()) {
+              <app-button
+                variant="secondary"
+                size="touch"
+                [disabled]="busy()"
+                (clicked)="edit(connection)"
+                >Bearbeiten</app-button
+              >
+            }
             <app-button
               variant="secondary"
               size="touch"
@@ -70,18 +79,18 @@
     (closed)="closeEditor()"
   >
     <div header-actions>
-      <app-button
-        size="touch"
-        [loading]="saving()"
-        [disabled]="loadingAccounts() || !!editError()"
-        (clicked)="save()"
+      <app-button size="touch" [loading]="saving()" [disabled]="!canSave" (clicked)="save()"
         >Speichern</app-button
       >
     </div>
     <form [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
-      @if (editError()) {
-        <p role="alert" class="text-sm text-fb-critical">{{ editError() }}</p>
-      }
+      <div class="h-10 overflow-y-auto">
+        @if (editError()) {
+          <p role="alert" class="text-sm text-fb-critical">{{ editError() }}</p>
+        } @else if (loadingAccounts()) {
+          <p role="status" class="text-sm text-fb-text-secondary">Vinted-Konten werden geladen …</p>
+        }
+      </div>
       <app-custom-select
         label="Zugriff auf die Anwendung"
         ariaLabel="Zugriff auf die Anwendung"
@@ -89,9 +98,6 @@
         formControlName="mode"
         [disabled]="saving()"
       />
-      @if (loadingAccounts()) {
-        <p role="status" class="text-sm text-fb-text-secondary">Vinted-Konten werden geladen …</p>
-      }
       @if (accounts().length) {
         <fieldset class="grid gap-3">
           <legend class="mb-2 text-sm font-medium text-fb-text-primary">Vinted-Konten</legend>
