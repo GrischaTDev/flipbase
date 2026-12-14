@@ -17,6 +17,7 @@ import { MarketplaceAccountProfile } from './marketplace-account-profile';
 import { MarketplaceAccountInbox } from './marketplace-account-inbox';
 import { MarketplaceAccountListings } from './marketplace-account-listings';
 import { MarketplaceAccountImportWatcher } from './marketplace-account-import-watcher';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 
 const snapshotPages = {
   publication: 'publications',
@@ -41,6 +42,7 @@ export class MarketplaceAccountStore {
   private readonly browserApi = inject(MarketplaceBrowserTestApiService);
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private readonly selection = new MarketplaceAccountSelection();
   private readonly listings = new MarketplaceAccountListings(this.selection, (error) =>
     this.handleError(error),
@@ -137,7 +139,7 @@ export class MarketplaceAccountStore {
         this.mutationRevision++;
         this.reset();
         this.selection.loadedContext.set(key);
-        if (key) void this.reloadConnections();
+        if (key) void this.reloadConnections(undefined, true);
       });
     });
     this.importWatcher = new MarketplaceAccountImportWatcher(
@@ -164,7 +166,7 @@ export class MarketplaceAccountStore {
     return this.importWatcher.observeCombinedImports();
   }
 
-  async reloadConnections(preferredId?: string): Promise<void> {
+  async reloadConnections(preferredId?: string, useCache = false): Promise<void> {
     const key = this.selection.contextKey();
     const workspaceId = this.workspace.currentWorkspace()?.id;
     if (!key || !workspaceId || !this.selection.current()) return;
@@ -176,11 +178,44 @@ export class MarketplaceAccountStore {
     this.listings.clearDescriptions();
     this.inbox.resetForReload();
     this.selection.epoch.update((value) => value + 1);
-    this.selection.accountList.set([]);
-    this.selection.activeId.set(null);
-    this.selection.accountSnapshot.set(null);
-    this.selection.access.set(false);
-    this.fetching.set(true);
+    const cachedConnections = useCache ? this.workspaceCache.getConnections(key) : null;
+    const hydratedFromCache = !!cachedConnections?.canManage;
+    let hydratedSelectionId: string | null = null;
+    let hydratedLastSyncedAt: string | null = null;
+    if (hydratedFromCache && cachedConnections) {
+      this.selection.accountList.set(cachedConnections.connections);
+      this.selection.access.set(true);
+      this.fetching.set(false);
+      const cachedSelected =
+        cachedConnections.connections.find((item) => item.connectionId === previousId) ??
+        cachedConnections.connections[0];
+      if (cachedSelected) {
+        hydratedSelectionId = cachedSelected.connectionId;
+        this.selection.activeId.set(cachedSelected.connectionId);
+        this.hasExplicitConnectionSelection.set(
+          (wasExplicit && cachedSelected.connectionId === previousId) ||
+            (savedId !== null && cachedSelected.connectionId === savedId) ||
+            (preferredId !== undefined && cachedSelected.connectionId === preferredId),
+        );
+        const cachedSnapshot = this.workspaceCache.getSnapshot(key, cachedSelected.connectionId);
+        if (cachedSnapshot) {
+          hydratedLastSyncedAt = cachedSnapshot.lastSyncedAt;
+          this.listings.selectConnection(cachedSelected.connectionId);
+          this.listings.acceptSnapshot(cachedSnapshot.snapshot);
+        } else {
+          this.selection.accountSnapshot.set(null);
+        }
+      } else {
+        this.selection.activeId.set(null);
+        this.selection.accountSnapshot.set(null);
+      }
+    } else {
+      this.selection.accountList.set([]);
+      this.selection.activeId.set(null);
+      this.selection.accountSnapshot.set(null);
+      this.selection.access.set(false);
+      this.fetching.set(true);
+    }
     this.fetchingSnapshot.set(false);
     this.selection.fetchingPage.set(null);
     this.selection.loadError.set(null);
@@ -191,12 +226,16 @@ export class MarketplaceAccountStore {
       this.selection.access.set(result.canManage);
       this.fetching.set(false);
       if (!result.canManage) {
+        this.workspaceCache.clearContext(key);
+        this.selection.activeId.set(null);
+        this.selection.accountSnapshot.set(null);
         this.listings.clearListingMetrics();
         this.selection.loadError.set(
           'Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.',
         );
         return;
       }
+      this.workspaceCache.setConnections(key, result);
       const selected =
         result.connections.find((item) => item.connectionId === previousId) ??
         result.connections[0];
@@ -206,8 +245,17 @@ export class MarketplaceAccountStore {
             (savedId !== null && selected.connectionId === savedId) ||
             (preferredId !== undefined && selected.connectionId === preferredId),
         );
-        await this.selectConnection(selected.connectionId, false);
-      } else this.listings.clearListingMetrics();
+        const alreadyFresh =
+          hydratedFromCache &&
+          hydratedSelectionId === selected.connectionId &&
+          this.selection.snapshot() !== null &&
+          hydratedLastSyncedAt === selected.lastSyncedAt;
+        if (!alreadyFresh) await this.selectConnection(selected.connectionId, false);
+      } else {
+        this.selection.activeId.set(null);
+        this.selection.accountSnapshot.set(null);
+        this.listings.clearListingMetrics();
+      }
     } catch (error) {
       if (this.selection.isCurrent(key) && revision === this.connectionsRevision)
         this.handleError(error);
@@ -244,22 +292,44 @@ export class MarketplaceAccountStore {
       this.hasExplicitConnectionSelection.set(true);
       this.selection.saveConnection(key, connection.connectionId);
     }
-    this.selection.accountSnapshot.set(null);
-    this.fetchingSnapshot.set(true);
+    const cachedSnapshot = this.workspaceCache.getSnapshot(key, connection.connectionId);
+    const hasFreshCache =
+      !!cachedSnapshot &&
+      cachedSnapshot.lastSyncedAt !== null &&
+      cachedSnapshot.lastSyncedAt === connection.lastSyncedAt;
+    if (cachedSnapshot) {
+      this.listings.acceptSnapshot(cachedSnapshot.snapshot);
+      this.fetchingSnapshot.set(false);
+    } else {
+      this.selection.accountSnapshot.set(null);
+      this.fetchingSnapshot.set(true);
+    }
     this.selection.fetchingPage.set(null);
     this.selection.loadError.set(null);
-    try {
-      const scope = this.selection.scope(connection);
-      const result = await this.api.readSnapshot(scope);
-      if (this.selection.isCurrent(key) && revision === this.selection.revision)
-        this.listings.acceptSnapshot(result);
-    } catch (error) {
-      if (this.selection.isCurrent(key) && revision === this.selection.revision)
-        this.handleError(error);
-    } finally {
-      if (this.selection.isCurrent(key) && revision === this.selection.revision)
-        this.fetchingSnapshot.set(false);
+    const scope = this.selection.scope(connection);
+    const refreshSnapshot = async () => {
+      try {
+        const result = await this.api.readSnapshot(scope);
+        if (this.selection.isCurrent(key) && revision === this.selection.revision)
+          this.listings.acceptSnapshot(result);
+      } catch (error) {
+        if (this.selection.isCurrent(key) && revision === this.selection.revision) {
+          if (
+            !hasFreshCache ||
+            (error instanceof MarketplaceApiError && error.code === 'forbidden')
+          )
+            this.handleError(error);
+        }
+      } finally {
+        if (this.selection.isCurrent(key) && revision === this.selection.revision)
+          this.fetchingSnapshot.set(false);
+      }
+    };
+    if (hasFreshCache) {
+      void refreshSnapshot();
+      return;
     }
+    await refreshSnapshot();
   }
 
   async refreshImportedSnapshot(scope: AccountScope, lastSyncedAt: string | null): Promise<void> {
@@ -610,6 +680,7 @@ export class MarketplaceAccountStore {
       if (!result.canManage) throw new MarketplaceApiError('forbidden');
       // Die bestätigte Metadatenreihenfolge verändert weder Auswahl noch geöffnete Kontodaten.
       this.selection.accountList.set(result.connections);
+      this.workspaceCache.setConnections(key, result);
       isConfirmed = true;
       return undefined;
     }, false);
@@ -687,6 +758,7 @@ export class MarketplaceAccountStore {
       return null;
     }
     this.selection.accountList.set(result.connections);
+    this.workspaceCache.setConnections(key, result);
     const connection =
       result.connections.find((account) => account.connectionId === scope.connectionId) ?? null;
     if (connection && this.selection.activeId() === scope.connectionId) {
@@ -738,6 +810,8 @@ export class MarketplaceAccountStore {
 
   private handleError(error: unknown): void {
     if (error instanceof MarketplaceApiError && error.code === 'forbidden') {
+      const key = this.selection.contextKey();
+      if (key) this.workspaceCache.clearContext(key);
       this.connectionsRevision++;
       this.selection.revision++;
       this.selection.epoch.update((value) => value + 1);

@@ -20,7 +20,7 @@
         : 'min-w-0 space-y-2'
     "
   >
-    @for (draft of items(); track listingKey(draft.reference)) {
+    @for (draft of items(); track listingKey(draft.reference); let index = $index) {
       <a
         [routerLink]="draft.detailLink"
         class="block min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-[color:var(--fb-control-focus)]"
@@ -32,6 +32,7 @@
               [src]="draft.imageUrl"
               alt=""
               [size]="viewMode() === 'grid' ? 'listing' : 'md'"
+              [priority]="index < 8"
               [flush]="viewMode() === 'grid'"
             />
             <div [class]="viewMode() === 'grid' ? 'min-w-0 p-3' : 'min-w-0 flex-1'">

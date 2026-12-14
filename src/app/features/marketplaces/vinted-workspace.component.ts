@@ -359,7 +359,7 @@ export class VintedWorkspaceComponent {
         }
       }
     });
-    // Hält den kombinierten Kleiderschrank in „Alle Konten“ wie beim Einzelkonto vorab bereit.
+    // Hält Kleiderschrank und Postfach in „Alle Konten“ wie beim Einzelkonto vorab bereit.
     effect(() => {
       const userId = this.auth.currentUser()?.id;
       const workspaceId = this.workspace.currentWorkspace()?.id;
@@ -370,18 +370,33 @@ export class VintedWorkspaceComponent {
         !this.store.canManage() ||
         !connections.length ||
         !this.accountView.showAllAccounts() ||
-        this.showingListings() ||
         typeof this.api.readVintedList !== 'function'
       )
         return;
-      const input = { kind: 'publication' as const, workspaceId };
-      const version = vintedAccountListVersion(userId, connections, input);
-      if (this.store.vintedListFirstPages.isFresh(version)) return;
-      untracked(() => {
-        void this.store.vintedListFirstPages
-          .loadFirstPage(version, () => this.api.readVintedList(input))
-          .catch(() => undefined);
-      });
+      const hasBannedAccount = connections.some(
+        (account) => account.accountBanned === true && account.status !== 'disconnected',
+      );
+      const targets = [
+        ...(this.showingListings()
+          ? []
+          : [
+              {
+                kind: 'publication' as const,
+                workspaceId,
+                ...(hasBannedAccount ? { includeBanned: false } : {}),
+              },
+            ]),
+        ...(this.showingMessages() ? [] : [{ kind: 'conversation' as const, workspaceId }]),
+      ];
+      for (const input of targets) {
+        const version = vintedAccountListVersion(userId, connections, input);
+        if (this.store.vintedListFirstPages.isFresh(version)) continue;
+        untracked(() => {
+          void this.store.vintedListFirstPages
+            .loadFirstPage(version, () => this.api.readVintedList(input))
+            .catch(() => undefined);
+        });
+      }
     });
     // Die Übersicht verwendet einen adressierbaren Kontobereich, auch beim Zurückgehen.
     effect(() => {

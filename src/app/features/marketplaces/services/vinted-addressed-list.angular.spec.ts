@@ -351,4 +351,28 @@ describe('Wiederaufnahme der gemeinsamen Vinted-Gesprächsliste', () => {
     expect(list.loading()).toBe(false);
     expect(list.error()).toBeNull();
   });
+
+  it('zeigt eine gespeicherte Erstseite beim Wiedereinstieg sofort und gleicht sie im Hintergrund ab', async () => {
+    await settle();
+    expect(read).toHaveBeenCalledTimes(1);
+    const cache = TestBed.inject(MarketplaceAccountStore).vintedListFirstPages;
+
+    TestBed.resetTestingModule();
+    let finishRead!: (page: VintedAccountListPage) => void;
+    read.mockImplementationOnce(
+      () => new Promise<VintedAccountListPage>((resolve) => (finishRead = resolve)),
+    );
+    list = createListWithCache(cache);
+    await settle();
+
+    expect(list.page()?.items.map((entry) => entry.title)).toEqual(['Gespräch A']);
+    expect(list.loading()).toBe(true);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    finishRead(conversationPage('Hintergrundabgleich'));
+    await settle();
+    expect(list.page()?.items.map((entry) => entry.title)).toEqual(['Hintergrundabgleich']);
+    expect(list.loading()).toBe(false);
+    expect(list.error()).toBeNull();
+  });
 });

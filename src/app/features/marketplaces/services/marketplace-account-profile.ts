@@ -6,10 +6,12 @@ import type {
 import { AuthService } from '../../../core/services/auth.service';
 import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 
 export class MarketplaceAccountProfile {
   private readonly browserApi = inject(MarketplaceBrowserTestApiService);
   private readonly auth = inject(AuthService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private pendingProfileRead?: {
     key: string | null;
     selection: number;
@@ -117,23 +119,28 @@ export class MarketplaceAccountProfile {
     );
     if (!key || !this.selection.isCurrent(key) || selection !== this.selection.revision)
       return result;
-    this.selection.accountSnapshot.update((snapshot) =>
-      snapshot?.connectionId === connectionId &&
-      snapshot.workspaceId === connection.workspaceId &&
-      snapshot.profile
-        ? {
-            ...snapshot,
-            profile: {
-              ...snapshot.profile,
-              profileDetails: result.profile,
-              bio: result.profile.about,
-              bioState: 'loaded',
-              location: result.profile.showCity ? result.profile.city : null,
-              imageUrl: result.profile.imageUrl,
-            },
-          }
-        : snapshot,
-    );
+    this.workspaceCache.invalidateAccountPreview(connection.workspaceId, connection.connectionId);
+    this.selection.accountSnapshot.update((snapshot) => {
+      if (
+        snapshot?.connectionId !== connectionId ||
+        snapshot.workspaceId !== connection.workspaceId ||
+        !snapshot.profile
+      )
+        return snapshot;
+      const updated = {
+        ...snapshot,
+        profile: {
+          ...snapshot.profile,
+          profileDetails: result.profile,
+          bio: result.profile.about,
+          bioState: 'loaded' as const,
+          location: result.profile.showCity ? result.profile.city : null,
+          imageUrl: result.profile.imageUrl,
+        },
+      };
+      this.workspaceCache.setSnapshot(key, connectionId, connection.lastSyncedAt, updated);
+      return updated;
+    });
     return result;
   }
 
