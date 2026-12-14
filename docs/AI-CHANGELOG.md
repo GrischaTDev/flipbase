@@ -10,6 +10,14 @@ Unter „Team & Rechte“ können Plattform-Admins bestätigte Konten per Glocke
 
 Der Teameingang und die Datenbank trennen öffentliche Moderation, gemeldete Direktnachrichten, Supporttickets und Feedback. Bei Rechteentzug werden Zuständigkeiten und Hinweise bereinigt. Chat-Abzeichen stammen aus den aktuellen Berechtigungen. Die Datenschutzhinweise beschreiben die Verarbeitung und Fristen. Die Datenbanktests decken Kontoschutz, Rollengrenzen und Bereinigung ab. Browserfälle prüfen unter anderem das Rollenformular und den eingeschränkten Teameingang.
 
+## 2026-12-14 - Juna - Mobile Benachrichtigungen und ausstehende Updates
+
+Flipbase prüft beim Start und vor dem bestätigten Versionswechsel, ob inzwischen eine weitere Version verfügbar ist. Eine Bestätigung gilt auch für den neueren Download. Offene Eingaben bleiben geschützt. Ein Browserfall mit drei App-Ständen prüft die Zielversion und die Anzahl der Neustarts.
+
+Beim Wechsel der Push-Adresse verwendet der aktive Service Worker das vom Browser gemeldete neue Abo. Nach einem kurzen Netzausfall wiederholt er den Abgleich auch bei fehlender oder verweigerter Hintergrundsynchronisierung. Eine veraltete Adresse bestätigt den Wechsel nicht. Die App nimmt bereits freigegebene Töne nach einer Pause wieder auf und lädt fehlgeschlagene Toneinstellungen bei der Rückkehr erneut. Allgemeine Meldungen unterbrechen den Kassenton nicht mehr. Bei geschlossener App bestimmt das Gerät den Ton der Systemmeldung.
+
+Beim Vinted-Cloudabruf konnten Verkäufe aus dem laufenden Abruf als zukünftig verworfen werden. Maßgeblich ist jetzt der Empfangszeitpunkt der jeweiligen Gesprächsantwort. Der Abrufrhythmus bleibt unverändert. Die lokalen Tests prüfen die Verarbeitung im Browser und im Marktplatzdienst. Die Zustellung auf einem konkreten Handy bleibt offen.
+
 ## 2026-12-13 - Juna - Entwurf für Teamrechte und Rollen im Chat
 
 Die Prüfung der Administration zeigt, dass Betreiberrechte heute auch Moderation, Ticketzuweisung und Benachrichtigungen steuern. Der Entwurf trennt den geschützten Haupt-Admin, weitere Admins, Support und Moderation von Kundenkonten und Arbeitsbereichsrollen. Für neue interne Rollen stehen einzelne Aufgaben zur Auswahl. Im Chat erscheinen ausschließlich festgelegte öffentliche Bezeichnungen.

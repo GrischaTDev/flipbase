@@ -277,6 +277,65 @@ test('background snapshot reads identify incoming events while checking unread s
   assert.ok(requests.every((path) => !path.includes('mark_as_read')));
 });
 
+test('a sale arriving during wardrobe import is notified before the read conversation is cached', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-17T19:17:52Z') });
+  const sale = saleConversation(700);
+  const soldAt = sale.messages[0]!.created_at_ts;
+  let detailReads = 0;
+  const page = importPage((path) => {
+    if (path.startsWith('/api/v2/wardrobe/')) t.mock.timers.tick(10_000);
+    if (path.startsWith('/api/v2/inbox'))
+      return {
+        conversations: [{ id: sale.id, unread: false, updated_at: soldAt }],
+        pagination: { total_pages: 1 },
+      };
+    if (path === '/api/v2/conversations/700') {
+      detailReads++;
+      return { conversation: sale };
+    }
+    if (path === '/api/v2/transactions/71') return { transaction: saleTransaction };
+    return undefined;
+  });
+  const snapshot = await readVintedAccountImport(page, async () => undefined);
+  assert.deepEqual(
+    snapshot.inboxEvents?.events.map((event) => event.notificationKind),
+    ['sale_sold'],
+  );
+  assert.equal(snapshot.inboxEvents?.observedAt, snapshot.observedAt);
+  assert.ok(snapshot.observedAt >= soldAt && snapshot.observedAt <= new Date().toISOString());
+  const cached = cachedConversationVersions(snapshot);
+  assert.equal(cached[0]?.detailCheckedAt, snapshot.observedAt);
+  t.mock.timers.tick(300_000);
+  const next = await readVintedAccountImport(page, async () => undefined, undefined, cached);
+  assert.equal(detailReads, 1);
+  assert.deepEqual(next.inboxEvents?.events, []);
+});
+
+test('a later unread check cannot legitimize a future event in the detail response', async (t) => {
+  const start = '2026-11-17T19:17:52.000Z';
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(start) });
+  const sale = saleConversation(700);
+  let inboxReads = 0;
+  const page = importPage((path) => {
+    if (path.startsWith('/api/v2/inbox')) {
+      t.mock.timers.tick(++inboxReads === 1 ? 3_000 : 10_000);
+      return {
+        conversations: [{ id: sale.id, unread: true, opposite_user: sale.opposite_user }],
+        pagination: { total_pages: 1 },
+      };
+    }
+    if (path === '/api/v2/conversations/700')
+      return { conversation: { ...sale, read_by_current_user: false } };
+    if (path === '/api/v2/transactions/71') return { transaction: saleTransaction };
+    return undefined;
+  });
+  const snapshot = await readVintedAccountImport(page, async () => undefined);
+  assert.equal(inboxReads, 2);
+  assert.deepEqual(snapshot.inboxEvents?.events, []);
+  assert.equal(snapshot.inboxEvents?.observedAt, start);
+  assert.equal(snapshot.observedAt, start);
+});
+
 test('an unexpected unread change aborts background import and never claims preserved status', async () => {
   let inboxReads = 0;
   const page = importPage((path) => {
