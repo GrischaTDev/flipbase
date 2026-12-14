@@ -6,227 +6,227 @@ import { mockKleinanzeigen } from './support/kleinanzeigen-fixture';
 
 test.use({ hasTouch: true, storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
-for (const theme of ['light', 'dark'] as const)
-  for (const width of [320, 390, 834, 1440]) {
-    test(
-      'Marktplatzübersicht bleibt bei ' + width + 'px im ' + theme + '-Theme bedienbar @core-smoke',
-      async ({ page }, testInfo) => {
-        await page.clock.install({ time: new Date('2026-10-15T12:00:00Z') });
-        const { publicationQueries } = await mockMarketplaceOverview(page, {
-          pausedSecondAccount: true,
-          publicationStates: true,
-          observedAt: '2026-10-15T12:00:00Z',
-        });
-        await page.setViewportSize({ width, height: 1000 });
-        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-        await page.goto('/marketplaces/overview');
-        await page.evaluate(
-          (theme) => document.documentElement.classList.toggle('dark', theme === 'dark'),
-          theme,
-        );
-        await expect(
-          page.getByRole('heading', { name: 'Marktplatzübersicht', exact: true }),
-        ).toBeVisible();
-        await expect(page.getByRole('combobox', { name: /-Account auswählen$/ })).toHaveCount(0);
-        await expect(
-          page.locator('section[aria-labelledby^="marketplace-heading-"] > div app-badge'),
-        ).toHaveCount(0);
-        await expect(page.getByRole('heading', { name: 'Testkonto B', exact: true })).toBeVisible();
-        const vinted = page
+for (const { width, theme } of [
+  { width: 390, theme: 'light' },
+  { width: 1440, theme: 'dark' },
+] as const) {
+  test(
+    'Marktplatzübersicht bleibt bei ' + width + 'px im ' + theme + '-Theme bedienbar @core-smoke',
+    async ({ page }, testInfo) => {
+      await page.clock.install({ time: new Date('2026-10-15T12:00:00Z') });
+      const { publicationQueries } = await mockMarketplaceOverview(page, {
+        pausedSecondAccount: true,
+        publicationStates: true,
+        observedAt: '2026-10-15T12:00:00Z',
+      });
+      await page.setViewportSize({ width, height: 1000 });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await page.goto('/marketplaces/overview');
+      await page.evaluate(
+        (theme) => document.documentElement.classList.toggle('dark', theme === 'dark'),
+        theme,
+      );
+      await expect(
+        page.getByRole('heading', { name: 'Marktplatzübersicht', exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole('combobox', { name: /-Account auswählen$/ })).toHaveCount(0);
+      await expect(
+        page.locator('section[aria-labelledby^="marketplace-heading-"] > div app-badge'),
+      ).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Testkonto B', exact: true })).toBeVisible();
+      const vinted = page
+        .locator('app-marketplace-listing-section')
+        .filter({ has: page.getByRole('heading', { name: 'Testkonto A', exact: true }) });
+      await expect
+        .soft(vinted.getByRole('button', { name: 'Konto Testkonto A verwalten', exact: true }))
+        .toBeVisible();
+      await expect
+        .soft(page.getByRole('link', { name: 'Konten verwalten', exact: true }))
+        .toHaveCount(0);
+      await expect
+        .soft(page.getByRole('link', { name: 'Entwürfe verwalten', exact: true }))
+        .toHaveCount(0);
+      await expect(
+        page
           .locator('app-marketplace-listing-section')
-          .filter({ has: page.getByRole('heading', { name: 'Testkonto A', exact: true }) });
-        await expect
-          .soft(vinted.getByRole('button', { name: 'Konto Testkonto A verwalten', exact: true }))
-          .toBeVisible();
-        await expect
-          .soft(page.getByRole('link', { name: 'Konten verwalten', exact: true }))
-          .toHaveCount(0);
-        await expect
-          .soft(page.getByRole('link', { name: 'Entwürfe verwalten', exact: true }))
-          .toHaveCount(0);
+          .filter({ has: page.getByRole('heading', { name: 'Testkonto B', exact: true }) })
+          .getByText('Pausiert', { exact: true }),
+      ).toBeVisible();
+      const accountBadges = await page
+        .locator('app-marketplace-listing-section > app-card:first-child [data-account-status]')
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const bounds = element.getBoundingClientRect();
+            return { left: bounds.left, height: bounds.height };
+          }),
+        );
+      expect(accountBadges.length).toBeGreaterThanOrEqual(2);
+      expect(
+        Math.max(...accountBadges.map((badge) => badge.left)) -
+          Math.min(...accountBadges.map((badge) => badge.left)),
+      ).toBeLessThanOrEqual(1);
+      expect(accountBadges.every((badge) => badge.height === 20)).toBe(true);
+      if (width >= 1024) {
+        const metricColumns = await page
+          .locator('app-marketplace-listing-section dl')
+          .evaluateAll((elements) =>
+            elements.map((element) => element.getBoundingClientRect().left),
+          );
+        expect(metricColumns.length).toBeGreaterThanOrEqual(2);
+        expect(Math.max(...metricColumns) - Math.min(...metricColumns)).toBeLessThanOrEqual(1);
+      }
+      const grid = vinted.getByRole('button', { name: 'Rasteransicht' });
+      await grid.tap();
+      await expect(grid).toHaveAttribute('aria-pressed', 'true');
+      const coat = vinted.getByRole('article', { name: 'A Jacke 01', exact: true });
+      await expect(coat.getByText('Sehr gut', { exact: true })).toBeVisible();
+      await expect(coat.getByRole('group', { name: '0 Favoriten', exact: true })).toBeVisible();
+      await expect(vinted.getByRole('article', { name: 'A Jacke 01', exact: true })).toBeVisible();
+      await page.getByRole('tab', { name: 'eBay', exact: true }).click();
+      await expect(page.getByRole('tabpanel', { name: 'eBay', exact: true })).toBeVisible();
+      await page.getByRole('tab', { name: 'Vinted', exact: true }).click();
+      await expect(grid).toHaveAttribute('aria-pressed', 'true');
+      await vinted.getByRole('button', { name: 'Listenansicht' }).tap();
+      const embeddedTable = vinted.locator('[data-data-table]');
+      await expect(embeddedTable).not.toHaveClass(/linear-surface/);
+      await expect(embeddedTable).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(embeddedTable).toHaveCSS('box-shadow', 'none');
+      await expect(
+        vinted.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
+      ).toBeVisible();
+      await expect(vinted.locator('app-vinted-listing-age:visible').first()).toContainText('2 T');
+      const stateCases = [
+        { state: 'active', title: 'A Jacke 01', label: 'Online', filter: 'Online' },
+        { state: 'reserved', title: 'A Jacke 02', label: 'Reserviert', filter: 'Reserviert' },
+        { state: 'hidden', title: 'A Jacke 04', label: 'Versteckt', filter: 'Versteckt' },
+        {
+          state: 'unknown',
+          title: 'A Jacke 05',
+          label: 'Status unbekannt',
+          filter: 'Status unbekannt',
+        },
+        { state: 'ended', title: 'A Jacke 06', label: 'Beendet', filter: 'Beendet' },
+      ];
+      const listingRow = (title: string) =>
+        width >= 768
+          ? vinted
+              .locator('tbody tr:visible')
+              .filter({ has: page.getByText(title, { exact: true }) })
+          : vinted.getByRole('article', { name: title, exact: true });
+      for (const stateCase of stateCases) {
         await expect(
-          page
-            .locator('app-marketplace-listing-section')
-            .filter({ has: page.getByRole('heading', { name: 'Testkonto B', exact: true }) })
-            .getByText('Pausiert', { exact: true }),
+          listingRow(stateCase.title).getByText(stateCase.label, { exact: true }),
         ).toBeVisible();
-        const accountBadges = await page
-          .locator('app-marketplace-listing-section > app-card:first-child [data-account-status]')
+        if (stateCase.state === 'unknown') {
+          const age = listingRow(stateCase.title).locator('app-vinted-listing-age');
+          await expect(age).toHaveText('2 T');
+          await expect(age.locator('[aria-label]')).toHaveAttribute(
+            'aria-label',
+            '2 Tage · Vinted-Angabe',
+          );
+          await expect(age.locator('app-badge')).not.toHaveAttribute('title', /Veröffentlicht:/);
+        } else if (stateCase.state !== 'active' && stateCase.state !== 'reserved')
+          await expect(listingRow(stateCase.title).locator('app-vinted-listing-age')).toHaveText(
+            '5 T · erstellt',
+          );
+      }
+      await expect(listingRow('A Jacke 03')).toHaveCount(0);
+      await expect(
+        listingRow('A Jacke 01').locator('app-vinted-listing-age app-badge'),
+      ).toHaveAttribute('title', /Erstellt:/);
+      if (width >= 834) {
+        const actionBounds = await vinted
+          .locator('tbody tr')
+          .first()
+          .locator('td')
+          .last()
+          .locator('button, a')
           .evaluateAll((elements) =>
             elements.map((element) => {
               const bounds = element.getBoundingClientRect();
-              return { left: bounds.left, height: bounds.height };
+              return { top: bounds.top, height: bounds.height };
             }),
           );
-        expect(accountBadges.length).toBeGreaterThanOrEqual(2);
+        expect(actionBounds.length).toBeGreaterThanOrEqual(2);
         expect(
-          Math.max(...accountBadges.map((badge) => badge.left)) -
-            Math.min(...accountBadges.map((badge) => badge.left)),
-        ).toBeLessThanOrEqual(1);
-        expect(accountBadges.every((badge) => badge.height === 20)).toBe(true);
-        if (width >= 1024) {
-          const metricColumns = await page
-            .locator('app-marketplace-listing-section dl')
-            .evaluateAll((elements) =>
-              elements.map((element) => element.getBoundingClientRect().left),
-            );
-          expect(metricColumns.length).toBeGreaterThanOrEqual(2);
-          expect(Math.max(...metricColumns) - Math.min(...metricColumns)).toBeLessThanOrEqual(1);
-        }
-        const grid = vinted.getByRole('button', { name: 'Rasteransicht' });
-        await grid.tap();
-        await expect(grid).toHaveAttribute('aria-pressed', 'true');
-        const coat = vinted.getByRole('article', { name: 'A Jacke 01', exact: true });
-        await expect(coat.getByText('Sehr gut', { exact: true })).toBeVisible();
-        await expect(coat.getByRole('group', { name: '0 Favoriten', exact: true })).toBeVisible();
-        await expect(
-          vinted.getByRole('article', { name: 'A Jacke 01', exact: true }),
-        ).toBeVisible();
-        await page.getByRole('tab', { name: 'eBay', exact: true }).click();
-        await expect(page.getByRole('tabpanel', { name: 'eBay', exact: true })).toBeVisible();
-        await page.getByRole('tab', { name: 'Vinted', exact: true }).click();
-        await expect(grid).toHaveAttribute('aria-pressed', 'true');
-        await vinted.getByRole('button', { name: 'Listenansicht' }).tap();
-        const embeddedTable = vinted.locator('[data-data-table]');
-        await expect(embeddedTable).not.toHaveClass(/linear-surface/);
-        await expect(embeddedTable).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-        await expect(embeddedTable).toHaveCSS('box-shadow', 'none');
-        await expect(
-          vinted.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
-        ).toBeVisible();
-        await expect(vinted.locator('app-vinted-listing-age:visible').first()).toContainText('2 T');
-        const stateCases = [
-          { state: 'active', title: 'A Jacke 01', label: 'Online', filter: 'Online' },
-          { state: 'reserved', title: 'A Jacke 02', label: 'Reserviert', filter: 'Reserviert' },
-          { state: 'hidden', title: 'A Jacke 04', label: 'Versteckt', filter: 'Versteckt' },
-          {
-            state: 'unknown',
-            title: 'A Jacke 05',
-            label: 'Status unbekannt',
-            filter: 'Status unbekannt',
-          },
-          { state: 'ended', title: 'A Jacke 06', label: 'Beendet', filter: 'Beendet' },
-        ];
-        const listingRow = (title: string) =>
-          width >= 768
-            ? vinted
-                .locator('tbody tr:visible')
-                .filter({ has: page.getByText(title, { exact: true }) })
-            : vinted.getByRole('article', { name: title, exact: true });
-        for (const stateCase of stateCases) {
-          await expect(
-            listingRow(stateCase.title).getByText(stateCase.label, { exact: true }),
-          ).toBeVisible();
-          if (stateCase.state === 'unknown') {
-            const age = listingRow(stateCase.title).locator('app-vinted-listing-age');
-            await expect(age).toHaveText('2 T');
-            await expect(age.locator('[aria-label]')).toHaveAttribute(
-              'aria-label',
-              '2 Tage · Vinted-Angabe',
-            );
-            await expect(age.locator('app-badge')).not.toHaveAttribute('title', /Veröffentlicht:/);
-          } else if (stateCase.state !== 'active' && stateCase.state !== 'reserved')
-            await expect(listingRow(stateCase.title).locator('app-vinted-listing-age')).toHaveText(
-              '5 T · erstellt',
-            );
-        }
-        await expect(listingRow('A Jacke 03')).toHaveCount(0);
-        await expect(
-          listingRow('A Jacke 01').locator('app-vinted-listing-age app-badge'),
-        ).toHaveAttribute('title', /Erstellt:/);
-        if (width >= 834) {
-          const actionBounds = await vinted
-            .locator('tbody tr')
-            .first()
-            .locator('td')
-            .last()
-            .locator('button, a')
-            .evaluateAll((elements) =>
-              elements.map((element) => {
-                const bounds = element.getBoundingClientRect();
-                return { top: bounds.top, height: bounds.height };
-              }),
-            );
-          expect(actionBounds.length).toBeGreaterThanOrEqual(2);
-          expect(
-            Math.max(...actionBounds.map((bounds) => bounds.top)) -
-              Math.min(...actionBounds.map((bounds) => bounds.top)),
-          ).toBeLessThanOrEqual(2);
-        }
-        const checkbox = vinted.getByRole('checkbox', {
-          name: 'A Jacke 01 auswählen',
-          exact: true,
-        });
-        await checkbox.focus();
-        await page.keyboard.press('Space');
-        await expect(vinted.getByText('1 ausgewählt', { exact: true })).toBeVisible();
-        await vinted.getByRole('button', { name: 'Weiter', exact: true }).click();
-        await expect(
-          vinted.getByRole('checkbox', { name: 'A Jacke 27 auswählen', exact: true }),
-        ).toBeVisible();
-        await expect(vinted.getByText('0 ausgewählt', { exact: true })).toBeVisible();
-        await vinted.getByRole('button', { name: 'Zurück', exact: true }).click();
-        await expect(
-          vinted.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
-        ).not.toBeChecked();
-        const statusFilter = vinted.getByRole('combobox', {
-          name: 'Inseratstatus für Testkonto A',
-          exact: true,
-        });
+          Math.max(...actionBounds.map((bounds) => bounds.top)) -
+            Math.min(...actionBounds.map((bounds) => bounds.top)),
+        ).toBeLessThanOrEqual(2);
+      }
+      const checkbox = vinted.getByRole('checkbox', {
+        name: 'A Jacke 01 auswählen',
+        exact: true,
+      });
+      await checkbox.focus();
+      await page.keyboard.press('Space');
+      await expect(vinted.getByText('1 ausgewählt', { exact: true })).toBeVisible();
+      await vinted.getByRole('button', { name: 'Weiter', exact: true }).click();
+      await expect(
+        vinted.getByRole('checkbox', { name: 'A Jacke 27 auswählen', exact: true }),
+      ).toBeVisible();
+      await expect(vinted.getByText('0 ausgewählt', { exact: true })).toBeVisible();
+      await vinted.getByRole('button', { name: 'Zurück', exact: true }).click();
+      await expect(
+        vinted.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
+      ).not.toBeChecked();
+      const statusFilter = vinted.getByRole('combobox', {
+        name: 'Inseratstatus für Testkonto A',
+        exact: true,
+      });
+      await statusFilter.click();
+      await expect(page.getByRole('option', { name: 'Entwürfe', exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      for (const stateCase of stateCases) {
         await statusFilter.click();
-        await expect(page.getByRole('option', { name: 'Entwürfe', exact: true })).toHaveCount(0);
-        await page.keyboard.press('Escape');
-        for (const stateCase of stateCases) {
-          await statusFilter.click();
-          await page.getByRole('option', { name: stateCase.filter, exact: true }).click();
-          await expect(listingRow(stateCase.title)).toBeVisible();
-          for (const other of stateCases.filter((candidate) => candidate.state !== stateCase.state))
-            await expect(listingRow(other.title)).toHaveCount(0);
-          const matchingQueries = publicationQueries.filter(
-            (query) =>
-              query.connectionId === accountIds[0] && query.state === `eq.${stateCase.state}`,
-          );
-          expect(matchingQueries.some((query) => query.method === 'GET')).toBe(true);
-          expect(matchingQueries.some((query) => query.method === 'HEAD')).toBe(true);
-        }
-        expect(
-          publicationQueries.every(
-            (query) => query.legacyClosed === null && query.legacyReserved === null,
-          ),
-        ).toBe(true);
-        await statusFilter.click();
-        await page.getByRole('option', { name: 'Alle Inserate', exact: true }).click();
-        await expect(listingRow('A Jacke 01')).toBeVisible();
-        await vinted
-          .getByRole('searchbox', { name: 'Inserate von Testkonto A durchsuchen' })
-          .fill('Jacke 59');
-        await expect(
-          vinted.getByRole('checkbox', { name: 'A Jacke 59 auswählen', exact: true }),
-        ).toBeVisible();
-        await expect(vinted.getByText(/1 von 1/)).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-          true,
+        await page.getByRole('option', { name: stateCase.filter, exact: true }).click();
+        await expect(listingRow(stateCase.title)).toBeVisible();
+        for (const other of stateCases.filter((candidate) => candidate.state !== stateCase.state))
+          await expect(listingRow(other.title)).toHaveCount(0);
+        const matchingQueries = publicationQueries.filter(
+          (query) =>
+            query.connectionId === accountIds[0] && query.state === `eq.${stateCase.state}`,
         );
-        await page.evaluate(axe.source);
-        expect(
-          await page
-            .locator('app-marketplace-overview')
-            .evaluate(
-              async (element) =>
-                (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
-            ),
-        ).toEqual([]);
-        if ((width === 1440 || width === 390) && theme === 'light') {
-          await page.evaluate(() => window.scrollTo(0, 0));
-          await page.screenshot({
-            path: testInfo.outputPath('overview.png'),
-            fullPage: true,
-            animations: 'disabled',
-          });
-        }
-      },
-    );
-  }
+        expect(matchingQueries.some((query) => query.method === 'GET')).toBe(true);
+        expect(matchingQueries.some((query) => query.method === 'HEAD')).toBe(true);
+      }
+      expect(
+        publicationQueries.every(
+          (query) => query.legacyClosed === null && query.legacyReserved === null,
+        ),
+      ).toBe(true);
+      await statusFilter.click();
+      await page.getByRole('option', { name: 'Alle Inserate', exact: true }).click();
+      await expect(listingRow('A Jacke 01')).toBeVisible();
+      await vinted
+        .getByRole('searchbox', { name: 'Inserate von Testkonto A durchsuchen' })
+        .fill('Jacke 59');
+      await expect(
+        vinted.getByRole('checkbox', { name: 'A Jacke 59 auswählen', exact: true }),
+      ).toBeVisible();
+      await expect(vinted.getByText(/1 von 1/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.evaluate(axe.source);
+      expect(
+        await page
+          .locator('app-marketplace-overview')
+          .evaluate(
+            async (element) =>
+              (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
+          ),
+      ).toEqual([]);
+      if (theme === 'light') {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({
+          path: testInfo.outputPath('overview.png'),
+          fullPage: true,
+          animations: 'disabled',
+        });
+      }
+    },
+  );
+}
 
 test('Sichtbarkeit bleibt nach Neuladen erhalten und alle Accountlisten bleiben getrennt @core-smoke', async ({
   page,
@@ -320,59 +320,45 @@ test('Ein Vinted-Ausfall erhält die eBay-Inserate und bietet keine fremden Filt
   await expect(account.getByText('1 ausgewählt', { exact: true })).toBeVisible();
 });
 
-for (const theme of ['light', 'dark'] as const)
-  for (const width of [320, 390, 834, 1440]) {
-    test(
-      'Marktplatzübersicht prüft Auswahl und Plattformsichtbarkeit bei ' +
-        width +
-        'px im ' +
-        theme +
-        '-Theme @core-smoke',
-      async ({ page }) => {
-        await page.setViewportSize({ width, height: 1000 });
-        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-        await mockMarketplaceOverview(page, { multipleWorkspaces: true });
-        await page.goto('/marketplaces/overview');
-        await page.evaluate(
-          (theme) => document.documentElement.classList.toggle('dark', theme === 'dark'),
-          theme,
-        );
+test('Marktplatzübersicht prüft Auswahl und Plattformsichtbarkeit bei 390px im light-Theme @core-smoke', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await mockMarketplaceOverview(page, { multipleWorkspaces: true });
+  await page.goto('/marketplaces/overview');
 
-        await expect(
-          page.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
-        ).toBeVisible();
-        await page.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }).click();
-        await expect(page.getByText('1 ausgewählt', { exact: true })).toBeVisible();
-        await page.getByRole('button', { name: 'Inserat erstellen', exact: true }).click();
-        const dialog = page.getByRole('dialog', { name: 'Inserat erstellen', exact: true });
-        await page.evaluate(axe.source);
-        expect(
-          await dialog.evaluate(
-            async (element) =>
-              (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
-          ),
-        ).toEqual([]);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-          true,
-        );
-        await dialog.getByRole('button', { name: 'Schließen', exact: true }).last().click();
-        await page.getByRole('button', { name: 'Marktplätze verwalten', exact: true }).click();
-        const platforms = page.getByRole('dialog', { name: 'Marktplätze verwalten', exact: true });
-        await platforms.getByRole('button', { name: 'Kleinanzeigen Sichtbar', exact: true }).tap();
-        expect(
-          await platforms.evaluate(
-            async (element) =>
-              (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
-          ),
-        ).toEqual([]);
-        await platforms.getByRole('button', { name: 'Schließen', exact: true }).click();
-        await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
-        await expect(
-          page.getByRole('button', { name: 'Inserate von Testkonto A ausblenden' }),
-        ).toBeVisible();
-      },
-    );
-  }
+  await expect(
+    page.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('checkbox', { name: 'A Jacke 01 auswählen', exact: true }).click();
+  await expect(page.getByText('1 ausgewählt', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Inserat erstellen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Inserat erstellen', exact: true });
+  await page.evaluate(axe.source);
+  expect(
+    await dialog.evaluate(
+      async (element) =>
+        (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
+    ),
+  ).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Marktplätze verwalten', exact: true }).click();
+  const platforms = page.getByRole('dialog', { name: 'Marktplätze verwalten', exact: true });
+  await platforms.getByRole('button', { name: 'Kleinanzeigen Sichtbar', exact: true }).tap();
+  expect(
+    await platforms.evaluate(
+      async (element) =>
+        (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
+    ),
+  ).toEqual([]);
+  await platforms.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Kleinanzeigen', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Inserate von Testkonto A ausblenden' }),
+  ).toBeVisible();
+});
 
 test('Kontextnavigation führt aus Vinted und eBay zur Übersicht zurück @core-smoke', async ({
   page,

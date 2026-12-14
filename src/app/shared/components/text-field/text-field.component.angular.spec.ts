@@ -93,10 +93,6 @@ describe('TextFieldComponent', () => {
     metadata.declaredInputs = inputMetadataSnapshot.declaredInputs;
   });
 
-  it('should create successfully', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should render label and connect to input', () => {
     fixture.componentRef.setInput('label', 'Lieferantenname');
     fixture.detectChanges();

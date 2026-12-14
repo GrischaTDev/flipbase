@@ -83,10 +83,6 @@ describe('TableColumnMenuComponent', () => {
     metadata.declaredInputs = inputMetadataSnapshot.declaredInputs;
   });
 
-  it('should create successfully', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should render trigger button with aria-expanded="false" initially', () => {
     const btn: HTMLButtonElement = fixture.nativeElement.querySelector('button[aria-expanded]');
     expect(btn).toBeTruthy();

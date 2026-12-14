@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import {
   collectMetrics,
@@ -7,10 +11,32 @@ import {
   diffDebt,
   fileDebt,
   findUnusedSharedComponents,
+  measure,
   METRIC_LABELS,
 } from './cleanup-metrics.mjs';
 
 const file = (path, source) => ({ path, source });
+
+test('Kennzahlen berücksichtigen Löschungen und neue Dateien vor dem Staging', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'cleanup-metrics-'));
+  try {
+    execFileSync('git', ['init', '--quiet'], { cwd: root });
+    await mkdir(join(root, 'e2e'));
+    const removed = join(root, 'e2e', 'removed.spec.ts');
+    await writeFile(removed, "test('old', () => {});");
+    execFileSync('git', ['add', 'e2e'], { cwd: root });
+    await unlink(removed);
+    await writeFile(
+      join(root, 'e2e', 'new.spec.ts'),
+      "test('one', () => {});\ntest('two', () => {});",
+    );
+    const { metrics } = await measure(root);
+    assert.equal(metrics.browserTestFiles, 1);
+    assert.equal(metrics.browserTestCases, 2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test('counts UI debt in feature templates but not in shared components or tests', () => {
   const { metrics } = collectMetrics([

@@ -14,6 +14,30 @@ import {
   readSelectionFiles,
 } from './affected-tests.mjs';
 
+test('Die Referenzbibliothek prüft ihre Module einmal in der regulären Matrix', () => {
+  const spec = 'src/app/features/brand-labels/models/brand-label-reader.spec.ts';
+  const other = 'src/app/features/brand-labels/models/size-reference.spec.ts';
+  const labels = { [spec]: '', [other]: '' };
+  for (const path of [
+    'src/app/features/brand-labels/pages/label-library/label-library.component.html',
+    'supabase/test-support/brand-label-candidate/schema.sql',
+    'supabase/schemas/430_brand_labels.sql',
+    'supabase/schemas/440_size_references.sql',
+    'supabase/migrations/20260101000000_reference_library.sql',
+    'supabase/functions/brand-label-media/index.ts',
+    'scripts/run-brand-label-database-tests.test.mjs',
+    '.github/workflows/brand-label-candidate.yml',
+  ]) {
+    const plan = selectAffectedTests([path], labels);
+    assert.deepEqual(plan.units.node, [spec, other], path);
+    assert.deepEqual(plan.localUnits.node, [spec, other], path);
+  }
+  assert.deepEqual(
+    selectAffectedTests(['src/app/features/sales/sales.component.ts'], labels).units.node,
+    [],
+  );
+});
+
 test('Tarifänderungen wählen den Browsertest für den Vergleich und die Buchungsübersicht aus', () => {
   const file = 'src/app/features/subscriptions/models/subscription-plans.ts';
   const plan = selectAffectedTests([file], {
@@ -1106,79 +1130,41 @@ test('die Browsermatrix enthält jeden gewählten Bereich und jede Teilgruppe ge
   }
 });
 
-test('normale UI-Dateien erhalten je sechs Dateien eine verpflichtende Gruppe ohne leere oder doppelte Jobs', () => {
-  for (const full of [false, true]) {
-    for (const [count, groups] of [
-      [0, 0],
-      [1, 1],
-      [6, 1],
-      [7, 2],
-      [17, 3],
-    ]) {
-      const plan = {
-        full,
-        browserFiles: [],
-        changedBrowserFiles: [],
-        uiBrowserFiles: Array.from({ length: count }, (_, index) => `e2e/ui-${index}.spec.ts`),
-      };
-      const matrix = buildBrowserMatrix(plan);
-      assert.deepEqual(
-        matrix,
-        Array.from({ length: groups }, (_, index) => ({
-          project: 'ui',
-          shard: `${index + 1}/${groups}`,
-          database: false,
-        })),
-        `${count} UI-Dateien, full=${full}`,
-      );
-      assert.equal(new Set(matrix.map(({ shard }) => shard)).size, groups);
-      assert.equal(plan.uiBrowserFiles.length, count);
+test('direkte und indirekte Browserdateien teilen sich ohne leere oder doppelte Jobs auf', () => {
+  for (const [field, project, database, limit] of [
+    ['uiBrowserFiles', 'ui', false, 6],
+    ['changedUiBrowserFiles', 'changed-ui', false, 6],
+    ['browserFiles', 'chromium', true, 16],
+    ['changedBrowserFiles', 'changed-tests', true, 16],
+  ]) {
+    for (const full of [false, true]) {
+      for (const [count, groups] of [
+        [0, 0],
+        [1, 1],
+        [limit, 1],
+        [limit + 1, 2],
+        [limit * 2, 2],
+        [limit * 2 + 1, 3],
+        [limit * 4 + 1, 5],
+      ]) {
+        const files = Array.from({ length: count }, (_, i) => 'e2e/example-' + i + '.spec.ts');
+        const matrix = buildBrowserMatrix({ full, [field]: files });
+        assert.deepEqual(
+          matrix,
+          Array.from({ length: groups }, (_, i) => ({
+            project,
+            shard: String(i + 1) + '/' + String(groups),
+            database,
+          })),
+          project + ' ' + count + ' Dateien, full=' + full,
+        );
+        assert.equal(files.length, count);
+      }
     }
   }
 });
 
-test('gezielte Fachauswahlen behalten kleine Jobs und teilen große Gruppen ohne leere Jobs', () => {
-  for (const [count, shards] of [
-    [0, []],
-    [1, ['1/1']],
-    [10, ['1/1']],
-    [11, ['1/3', '2/3', '3/3']],
-    [15, ['1/3', '2/3', '3/3']],
-    [18, ['1/3', '2/3', '3/3']],
-    [19, ['1/4', '2/4', '3/4', '4/4']],
-    [30, ['1/5', '2/5', '3/5', '4/5', '5/5']],
-    [31, ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']],
-  ]) {
-    const plan = {
-      ...twoBrowserGroups,
-      full: false,
-      browserFiles: Array.from({ length: count }, (_, index) => `e2e/feature-${index}.spec.ts`),
-      changedBrowserFiles: [],
-    };
-    assert.deepEqual(
-      buildBrowserMatrix(plan),
-      shards.map((shard) => ({ project: 'chromium', shard, database: true })),
-      `${count} Fachdateien`,
-    );
-  }
-});
-
-test('umfassende Fachläufe behalten Reserve nach dem Auslagern geänderter Dateien', () => {
-  const files = Array.from({ length: 25 }, (_, index) => `e2e/feature-${index}.spec.ts`);
-  for (const browserFiles of [files, files.slice(1)]) {
-    const plan = { ...twoBrowserGroups, full: true, browserFiles, changedBrowserFiles: [files[0]] };
-    assert.deepEqual(
-      buildBrowserMatrix(plan).filter(({ project }) => project === 'chromium'),
-      Array.from({ length: 6 }, (_, index) => ({
-        project: 'chromium',
-        shard: `${index + 1}/6`,
-        database: true,
-      })),
-    );
-  }
-});
-
-test('der vollständige Vinted-PR verteilt seine 50 Fachdateien auf neun Gruppen', () => {
+test('50 Backenddateien werden auf vier getrennte Datenbanken verteilt', () => {
   const plan = {
     ...twoBrowserGroups,
     full: true,
@@ -1187,13 +1173,13 @@ test('der vollständige Vinted-PR verteilt seine 50 Fachdateien auf neun Gruppen
   };
   assert.deepEqual(
     buildBrowserMatrix(plan),
-    Array.from({ length: 9 }, (_, index) => ({
+    Array.from({ length: 4 }, (_, index) => ({
       project: 'chromium',
-      shard: `${index + 1}/9`,
+      shard: `${index + 1}/4`,
       database: true,
     })),
   );
-  const { result, invocations } = runBrowserGroups(plan, 'chromium', [], '9/9');
+  const { result, invocations } = runBrowserGroups(plan, 'chromium', [], '4/4');
   assert.equal(result.status, 7);
   assert.deepEqual(
     invocations.map(({ project, args }) => ({
@@ -1208,10 +1194,8 @@ test('der vollständige Vinted-PR verteilt seine 50 Fachdateien auf neun Gruppen
 test('große Fachauswahlen erhalten die bestehenden Kern-, Layout- und Änderungsgruppen', () => {
   const files = (prefix) =>
     Array.from({ length: 15 }, (_, index) => `e2e/${prefix}-${index}.spec.ts`);
-  for (const [full, layout, changed] of [
-    [false, ['1/1'], ['1/1']],
-    [true, ['1/2', '2/2'], ['1/3', '2/3', '3/3']],
-  ]) {
+  for (const full of [false, true]) {
+    const layout = full ? ['1/2', '2/2'] : ['1/1'];
     const plan = {
       ...twoBrowserGroups,
       full,
@@ -1223,12 +1207,8 @@ test('große Fachauswahlen erhalten die bestehenden Kern-, Layout- und Änderung
     assert.deepEqual(buildBrowserMatrix(plan), [
       { project: 'core-smoke', shard: '1/1', database: true },
       ...layout.map((shard) => ({ project: 'layout', shard, database: true })),
-      ...Array.from({ length: full ? 6 : 3 }, (_, index) => ({
-        project: 'chromium',
-        shard: `${index + 1}/${full ? 6 : 3}`,
-        database: true,
-      })),
-      ...changed.map((shard) => ({ project: 'changed-tests', shard, database: true })),
+      { project: 'chromium', shard: '1/1', database: true },
+      { project: 'changed-tests', shard: '1/1', database: true },
     ]);
   }
 });
@@ -1274,25 +1254,6 @@ test('eine nicht gewählte Browsermatrixgruppe kann nie erfolgreich sein', () =>
     });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Nicht ausgewählte Browsergruppe/);
-  }
-});
-
-test('wenige Browserdateien erzeugen keine leeren Teilgruppen', () => {
-  for (const count of [1, 2, 3, 12]) {
-    const plan = {
-      ...twoBrowserGroups,
-      browserFiles: [],
-      changedBrowserFiles: Array(count).fill('e2e/example.spec.ts'),
-    };
-    const expected = Math.min(3, count);
-    assert.deepEqual(
-      buildBrowserMatrix(plan),
-      Array.from({ length: expected }, (_, index) => ({
-        project: 'changed-tests',
-        shard: String(index + 1) + '/' + String(expected),
-        database: true,
-      })),
-    );
   }
 });
 
@@ -1474,11 +1435,11 @@ test('große umfassende Dateigruppen behalten getrennte Sitzungen ohne doppelte 
     ...twoBrowserGroups,
     coreBrowserFiles: ['e2e/login.spec.ts'],
     layoutBrowserFiles: ['e2e/admin-layout.spec.ts', 'e2e/other-layout.spec.ts'],
-    browserFiles: ['e2e/purchase-tax-costs.spec.ts', 'e2e/company-documents.spec.ts'],
-    changedBrowserFiles: [
-      'e2e/responsive-admin-layout.spec.ts',
-      'e2e/vinted-kleinanzeigen-transfer.spec.ts',
-    ],
+    browserFiles: Array.from({ length: 17 }, (_, index) => 'e2e/feature-' + index + '.spec.ts'),
+    changedBrowserFiles: Array.from(
+      { length: 17 },
+      (_, index) => 'e2e/changed-' + index + '.spec.ts',
+    ),
   };
   const { result, invocations } = runBrowserGroups(plan, '', []);
   assert.equal(result.status, 0, result.stderr);
@@ -1552,7 +1513,7 @@ test('betroffene Fachdateien ersetzen ihre Kern-/Layoutüberschneidung vollstän
     assert.equal(new Set(selected).size, selected.length);
     assert.equal(
       buildBrowserMatrix(plan).filter(({ project }) => project === 'chromium').length,
-      Math.min(3, plan.browserFiles.length),
+      1,
     );
   }
   const plan = selectAffectedTests([accounting], sources);

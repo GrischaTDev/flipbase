@@ -149,6 +149,7 @@ export async function selectWorkflowScriptTests(paths, repository = process.cwd(
         ...paths,
         'scripts/preflight.mjs',
         'scripts/ci-checks.mjs',
+        'scripts/install-ci-browsers.mjs',
         'scripts/required-checks.mjs',
         'scripts/reuse-pr-checks.mjs',
       ]
@@ -175,6 +176,62 @@ export async function selectWorkflowScriptTests(paths, repository = process.cwd(
   return tests;
 }
 
+// Nur zusätzliche, bislang unbenutzte Werkzeugbefehle sind von der Laufzeit getrennt.
+// Bestehende Skripte und npm-Lebenszyklusbefehle können die Prüfungen selbst verändern.
+async function addsOnlyLocalScripts(repository, { paths, baseSha, headSha }, committed) {
+  if (!paths?.includes('package.json') || !/^[a-f0-9]{40}$/iu.test(baseSha)) return false;
+  const otherPaths = paths.filter((path) => path !== 'package.json');
+  if (otherPaths.length && !classifyChanges(otherPaths).documentation_only) return false;
+
+  let added;
+  try {
+    const [before, after] = await Promise.all([
+      git(repository, ['show', `${baseSha}:package.json`]),
+      committed
+        ? git(repository, ['show', `${headSha}:package.json`])
+        : readFile(resolve(repository, 'package.json'), 'utf8'),
+    ]);
+    const { scripts: previous, ...original } = JSON.parse(before);
+    const { scripts: current, ...updated } = JSON.parse(after);
+    if (JSON.stringify(original) !== JSON.stringify(updated)) return false;
+    for (const scripts of [previous, current]) {
+      if (!scripts || typeof scripts !== 'object' || Array.isArray(scripts)) return false;
+      if (Object.values(scripts).some((value) => typeof value !== 'string' || !value.trim()))
+        return false;
+    }
+    if (Object.keys(previous).some((name) => previous[name] !== current[name])) return false;
+    added = Object.keys(current).filter((name) => !Object.hasOwn(previous, name));
+    if (
+      !added.length ||
+      !added.every((name) => /^(?:local|dev|tools|cleanup):[a-z0-9][a-z0-9:-]*$/u.test(name))
+    )
+      return false;
+  } catch {
+    return false;
+  }
+
+  // Auch ein bisher optionaler Aufruf (z. B. --if-present) darf nicht aktiv werden.
+  try {
+    await git(repository, [
+      'grep',
+      '--quiet',
+      '--fixed-strings',
+      ...added.flatMap((name) => ['-e', name]),
+      baseSha,
+      '--',
+      '.github',
+      'scripts',
+      'package.json',
+      'deploy',
+      'docker',
+    ]);
+    return false;
+  } catch (error) {
+    // Nur „kein Treffer“ ist ein Nachweis. Bei Fehlern bleibt die volle Auswahl.
+    return error.code === 1;
+  }
+}
+
 export async function createPreflightPlan({
   repository = process.cwd(),
   baseRef = 'origin/master',
@@ -187,17 +244,20 @@ export async function createPreflightPlan({
         paths: await detectChangedPaths({ ...event, repository }),
       }
     : await localChangedPaths(repository, baseRef);
-  const changes = { ...classifyChanges(comparison.paths), push: pathsSelectPush(comparison.paths) };
+  const localScriptsOnly = await addsOnlyLocalScripts(repository, comparison, Boolean(event));
+  const runtimePaths = localScriptsOnly ? [] : comparison.paths;
+  const changes = { ...classifyChanges(runtimePaths), push: pathsSelectPush(runtimePaths) };
   const [files, marketplace, workflowScriptTests] = await Promise.all([
     readSelectionFiles(repository),
-    selectMarketplaceChecks(comparison.paths, { repository }),
+    selectMarketplaceChecks(runtimePaths, { repository }),
     selectWorkflowScriptTests(comparison.paths, repository),
   ]);
   const localScriptTests =
     workflowScriptTests === null
       ? await selectLocalScriptTests(comparison.paths, repository)
       : workflowScriptTests.filter((path) => !ciOnlyScriptTests.has(path));
-  const application = selectAffectedTests(comparison.paths, files);
+  const application = selectAffectedTests(runtimePaths, files);
+  if (localScriptsOnly) application.checks.workflow = true;
   const plan = {
     version: 1,
     ...comparison,

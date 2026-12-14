@@ -49,6 +49,8 @@ export const uiBrowserFiles = [
   'responsive-admin-layout',
   'marketplace-accounts',
   'marketplace-overview',
+  'ebay-workspace',
+  'deal-monitor',
   'kleinanzeigen-accounts',
   'vinted-kleinanzeigen-transfer',
   'settings-layout',
@@ -71,12 +73,15 @@ export const uiBrowserFiles = [
 // UI-Dateien mit eigenem Mock teilen keine Datenbank. Ein Job übernimmt bis zu sechs
 // Dateien und testet sie mit drei Browserfenstern (playwright.ui.config.ts).
 export const uiBrowserFilesPerJob = 6;
+// Nach dem Auslagern der UI-Fixtures bleiben 140 Backendfälle in 47 Dateien.
+// Ein Fenster je Datenbank. Die Auflistungstests prüfen die tatsächliche Last je Job.
+export const databaseBrowserFilesPerJob = 16;
 export const uiBrowserWorkers = 3;
 
 // Gemeinsame Controls: gezielte Verbraucher mit Maus/Touch und Hell/Dunkel.
 // Die vollständigen Seiten-/Breitenkombinationen bleiben manuell ausführbar.
 export const sharedUiBrowserGrep = [
-  /settings-layout\.spec\.ts .*Apple-Controlrollen Desktop (?:light|dark) Shell bleibt beim Seitenwechsel gleich und Controls behalten ihre Rollen$/u,
+  /settings-layout\.spec\.ts .*Apple-Controlrollen (?:Desktop dark|Touch light) Shell bleibt beim Seitenwechsel gleich und Controls behalten ihre Rollen$/u,
   /responsive-admin-layout\.spec\.ts .*Vinted-Konten nutzen die verfügbare Breite bei (?:390|1440)px @core-smoke$/u,
   /responsive-admin-layout\.spec\.ts .*Lokale Konten mit Touch Kartenaktionen bleiben bei (?:390|834)px innerhalb der Karte @core-smoke$/u,
 ];
@@ -199,30 +204,6 @@ export const representativeBrowserFamilies = [
     [
       [390, 'light'],
       [1440, 'dark'],
-    ],
-  ),
-  browserFamily(
-    'marketplace-overview.spec.ts',
-    'Marktplatzübersicht bleibt bei {size}px im {theme}-Theme bedienbar @core-smoke',
-    [320, 390, 834, 1440],
-    [
-      [390, 'light'],
-      [1440, 'dark'],
-    ],
-  ),
-  browserFamily(
-    'marketplace-overview.spec.ts',
-    'Marktplatzübersicht prüft Auswahl und Plattformsichtbarkeit bei {size}px im {theme}-Theme @core-smoke',
-    [320, 390, 834, 1440],
-    [[390, 'light']],
-  ),
-  browserFamily(
-    'settings-layout.spec.ts',
-    'Apple-Controlrollen {size} {theme} Shell bleibt beim Seitenwechsel gleich und Controls behalten ihre Rollen',
-    ['Desktop', 'Touch'],
-    [
-      ['Touch', 'light'],
-      ['Desktop', 'dark'],
     ],
   ),
   browserFamily(

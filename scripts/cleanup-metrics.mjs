@@ -128,9 +128,18 @@ async function listProjectFiles(root, areas) {
 }
 
 async function readAll(root, paths) {
-  return Promise.all(
-    paths.map(async (path) => ({ path, source: await readFile(join(root, path), 'utf8') })),
+  const files = await Promise.all(
+    paths.map(async (path) => {
+      try {
+        return { path, source: await readFile(join(root, path), 'utf8') };
+      } catch (error) {
+        // git ls-files zeigt eine im Arbeitsordner gelöschte Datei bis zum Staging weiterhin an.
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+    }),
   );
+  return files.filter(Boolean);
 }
 
 /** Element-Selektoren der Shared Components, die außerhalb ihres Ordners nie vorkommen. */

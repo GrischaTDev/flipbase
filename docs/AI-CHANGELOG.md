@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Testumfang und GitHub-Prüfungen
+
+Die [Nachprüfung von Phase 1](cleanup/phase-1-tests-and-pipeline.md#abschluss-am-14-dezember-2026) bündelt wiederholte Prüfungen für Farben und Bediengrößen. Alle neun Einstellungsseiten prüfen auch die Telefonbreite. Nach einem Designwechsel misst AXE die endgültigen Farben. 28 doppelte Einkaufsfälle und acht reine Erzeugungstests entfallen. Die reguläre Browserliste sinkt von 564 auf 494 Fälle.
+
+Der Cleanup-Zweig verteilt 434 ausgewählte Browserfälle auf acht Jobs, davon drei mit Datenbank. Der SQL-Test der Referenzbibliothek bleibt separat. Das zusätzliche Entwicklungspaket entsteht auf Anforderung. Die Auswahl unterscheidet neue lokale npm-Befehle von Änderungen am Bau oder an Abhängigkeiten. Die Aufräumkennzahlen verarbeiten auch noch nicht vorgemerkte Löschungen.
+
 ## 2026-12-14 - Juna - CSS und Bauwarnungen
 
 Tailwind liest die Anwendungsvorlagen und ihren TypeScript-Code. Vier leere Stildateien, ungenutzte Farbvariablen und die letzten Selektoren des Kontowechslers entfallen. Der Packtisch nutzt den gemeinsamen Druckdialog für A6-Etiketten und A4-Lieferscheine. Beim Einkauf entfallen die Abstände der App im Druck. Die fünf verbleibenden `!important`-Regeln schützen reduzierte Bewegung und das Scrollen am Ziehgriff.

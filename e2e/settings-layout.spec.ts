@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { waitForThemeTransition } from './support/theme-transition';
 import { accountIds, workspaceId } from './support/marketplace-account-fixture';
 import { settingsBackend } from './support/settings-backend-fixture';
 
@@ -362,80 +363,81 @@ for (const width of [1280, 390]) {
   });
 }
 
-// Struktur und AXE hängen nicht von der Breite ab; den Überlauf auf dem Telefon
-// prüft responsive-admin-layout für Konto, Unternehmen und Marktplätze.
-for (const width of [1280]) {
-  // Seiten getrennt prüfen; Hell/Dunkel und alle Controls bleiben je Seite zusammen.
-  for (const [path, heading, selector] of [
-    ['account', 'Konto', 'app-account-settings'],
-    ['company', 'Unternehmen', 'app-company-settings'],
-    ['numbering', 'Nummernkreise', 'app-numbering-settings'],
-    ['team', 'Team & Rollen', 'app-team-settings'],
-    ['marketplaces', 'Marktplätze', 'app-marketplaces-settings'],
-    ['notifications', 'Benachrichtigungen', 'app-notification-settings'],
-    ['store', 'Shop & Zahlungen', 'app-store-settings'],
-    ['shipping', 'Versand', 'app-shipping-settings'],
-    ['app', 'App', 'app-app-settings'],
-  ]) {
-    test(`settings/${path} uses clear sections and accessible controls at ${width}px @pwa-layout`, async ({
-      page,
-    }, testInfo) => {
-      await settingsBackend(page);
-      const pageErrors: string[] = [];
-      page.on('pageerror', (error) => pageErrors.push(error.message));
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto(`/settings/${path}`);
-      await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
-      const feature = page.locator(selector);
-      await expect(feature.locator('app-card').first()).toBeVisible();
-      if (path === 'marketplaces') {
+// Die geöffnete Seite bleibt für den schmalen Überlauftest geladen.
+// Struktur und AXE prüfen wir auf dem Desktop in beiden Farbschemata.
+for (const [path, heading, selector] of [
+  ['account', 'Konto', 'app-account-settings'],
+  ['company', 'Unternehmen', 'app-company-settings'],
+  ['numbering', 'Nummernkreise', 'app-numbering-settings'],
+  ['team', 'Team & Rollen', 'app-team-settings'],
+  ['marketplaces', 'Marktplätze', 'app-marketplaces-settings'],
+  ['notifications', 'Benachrichtigungen', 'app-notification-settings'],
+  ['store', 'Shop & Zahlungen', 'app-store-settings'],
+  ['shipping', 'Versand', 'app-shipping-settings'],
+  ['app', 'App', 'app-app-settings'],
+]) {
+  test(`settings/${path} uses accessible controls at 1280px and fits at 390px @pwa-layout`, async ({
+    page,
+  }, testInfo) => {
+    await settingsBackend(page);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/settings/${path}`);
+    await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
+    const feature = page.locator(selector);
+    await expect(feature.locator('app-card').first()).toBeVisible();
+    if (path === 'marketplaces') {
+      await expect(
+        feature.getByRole('link', { name: 'Konten und Inserate verwalten', exact: true }),
+      ).toHaveAttribute('href', '/marketplaces/overview');
+      await expect(feature.getByRole('link')).toHaveCount(1);
+      for (const platform of ['Vinted', 'eBay', 'Kleinanzeigen']) {
         await expect(
-          feature.getByRole('link', { name: 'Konten und Inserate verwalten', exact: true }),
-        ).toHaveAttribute('href', '/marketplaces/overview');
-        await expect(feature.getByRole('link')).toHaveCount(1);
-        for (const platform of ['Vinted', 'eBay', 'Kleinanzeigen']) {
-          await expect(
-            feature.getByRole('button', { name: `${platform} Sichtbar`, exact: true }),
-          ).toHaveAttribute('aria-pressed', 'true');
-        }
+          feature.getByRole('button', { name: `${platform} Sichtbar`, exact: true }),
+        ).toHaveAttribute('aria-pressed', 'true');
       }
-      for (const theme of ['light', 'dark']) {
-        await page.evaluate(
-          (theme) => document.documentElement.classList.toggle('dark', theme === 'dark'),
-          theme,
-        );
-        await page.evaluate(async () =>
-          Promise.allSettled(
-            document
-              .getAnimations()
-              .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
-              .map((animation) => animation.finished),
+    }
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(
+        (theme) => document.documentElement.classList.toggle('dark', theme === 'dark'),
+        theme,
+      );
+      await waitForThemeTransition(page);
+      await page.evaluate(axe.source);
+      const violations = await feature.evaluate(
+        async (element) =>
+          (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
+      );
+      expect(violations, `${path}, ${theme}, 1280px`).toEqual([]);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        path,
+      ).toBe(true);
+    }
+    if (['marketplaces', 'numbering', 'team'].includes(path))
+      await page.screenshot({ path: testInfo.outputPath(`${path}.png`), animations: 'disabled' });
+    if (path === 'app') {
+      await page.goto('/settings/app');
+      await expect(page).toHaveURL(/\/settings\/app$/);
+      await expect(
+        page.getByRole('checkbox', { name: 'Aktionsübersicht anzeigen' }),
+      ).not.toBeChecked();
+      await expect(page.getByRole('link', { name: 'App & Geräte' })).toHaveCount(0);
+    }
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await expect(feature.locator('app-card').first()).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
           ),
-        );
-        await page.evaluate(axe.source);
-        const violations = await feature.evaluate(
-          async (element) =>
-            (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
-        );
-        expect(violations, `${path}, ${theme}, ${width}px`).toEqual([]);
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          path,
-        ).toBe(true);
-      }
-      if (width === 1280 && ['marketplaces', 'numbering', 'team'].includes(path))
-        await page.screenshot({ path: testInfo.outputPath(`${path}.png`), animations: 'disabled' });
-      if (path === 'app') {
-        await page.goto('/settings/app');
-        await expect(page).toHaveURL(/\/settings\/app$/);
-        await expect(
-          page.getByRole('checkbox', { name: 'Aktionsübersicht anzeigen' }),
-        ).not.toBeChecked();
-        await expect(page.getByRole('link', { name: 'App & Geräte' })).toHaveCount(0);
-      }
-      expect(pageErrors).toEqual([]);
-    });
-  }
+        { message: `/settings/${path} bei 390px` },
+      )
+      .toBe(0);
+    expect(pageErrors).toEqual([]);
+  });
 }
 
 test('eBay uses compact account cards and opens connection management in a dialog @pwa-layout', async ({
@@ -542,238 +544,240 @@ test('eBay uses compact account cards and opens connection management in a dialo
   }
 });
 
-for (const hasTouch of [false, true]) {
-  for (const theme of ['light', 'dark'] as const) {
-    test.describe('Apple-Controlrollen ' + (hasTouch ? 'Touch' : 'Desktop') + ' ' + theme, () => {
-      test.use({ viewport: { width: hasTouch ? 834 : 1440, height: 1000 }, hasTouch });
-      test('Shell bleibt beim Seitenwechsel gleich und Controls behalten ihre Rollen', async ({
-        page,
-      }, testInfo) => {
-        await settingsBackend(page);
-        await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
-        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-        const readShell = () =>
-          page.evaluate(() => {
-            const header = document.querySelector('app-header > header')!;
-            const sidebar = document.querySelector('app-sidebar > aside')!;
-            return {
-              header: getComputedStyle(header).backgroundColor,
-              sidebar: getComputedStyle(sidebar).backgroundColor,
-              height: header.getBoundingClientRect().height,
-            };
-          });
-        await page.goto('/dashboard');
-        await expect(page.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
-        const shell = await readShell();
-        await page.goto('/purchases');
-        const filter = page.getByRole('combobox', { name: 'Nach Verkäufer filtern', exact: true });
-        await expect(filter).toBeVisible();
-        expect(await readShell()).toEqual(shell);
-        const sidebar = page.locator('app-sidebar nav');
-        const finances = sidebar.getByRole('button', { name: 'Finanzen', exact: true });
-        const tools = sidebar.getByRole('button', { name: 'Tools', exact: true });
-        await expect(finances).toHaveAttribute('aria-expanded', 'false');
-        await expect(tools).toHaveAttribute('aria-expanded', 'false');
-        await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeHidden();
-        if (hasTouch) await finances.tap();
-        else await finances.press('Enter');
-        await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeVisible();
-        if (hasTouch) await tools.tap();
-        else await tools.press('Space');
-        await expect(
-          sidebar.getByRole('link', { name: 'Deal-Rechner', exact: true }),
-        ).toBeVisible();
-        await expect(finances).toHaveAttribute('aria-expanded', 'true');
-        await expect(sidebar.getByRole('button', { name: 'Ideen', exact: true })).toHaveAttribute(
-          'aria-expanded',
-          'false',
-        );
-        await tools.click();
-        await finances.click();
-        const purchases = sidebar.locator('a[href="/purchases"]');
-        const dashboard = sidebar.locator('a[href="/dashboard"]');
-        const iconColor = theme === 'light' ? 'rgb(95, 95, 102)' : 'rgb(170, 170, 178)';
-        await expect(purchases).toHaveAttribute('aria-current', 'page');
-        await expect(purchases).toHaveCSS(
-          'background-color',
-          theme === 'light' ? 'rgb(226, 228, 233)' : 'rgb(58, 59, 67)',
-        );
-        await expect(purchases.locator('svg')).toHaveCSS('color', iconColor);
-        if (!hasTouch) {
-          await dashboard.hover();
-          await expect(dashboard).toHaveCSS(
-            'background-color',
-            theme === 'light' ? 'rgb(238, 239, 242)' : 'rgb(46, 46, 51)',
-          );
-          await expect(dashboard.locator('svg')).toHaveCSS('color', iconColor);
-        }
-        expect((await filter.boundingBox())!.width).toBeLessThanOrEqual(224);
-        const primary = page
-          .locator('app-page-header')
-          .getByRole('button', { name: 'Neuer Einkauf', exact: true });
-        for (const control of [filter, primary]) {
-          if (hasTouch) {
-            // Der Außenradius berücksichtigt den transparenten Rand um die 6px gerundete Füllung.
-            await expect(control).toHaveCSS('border-radius', '7px / 11px');
-            await expect(control).toHaveCSS('border-width', '5px 1px');
-            await expect(control).toHaveCSS('background-clip', 'padding-box');
-            await expect(control).toHaveCSS('height', '44px');
-          } else {
-            await expect(control).toHaveCSS('border-radius', '6px');
-          }
-        }
-        await filter.click();
-        const filterMenu = page.getByRole('listbox', {
-          name: 'Nach Verkäufer filtern',
-          exact: true,
+for (const { hasTouch, theme } of [
+  { hasTouch: false, theme: 'dark' },
+  { hasTouch: true, theme: 'light' },
+] as const) {
+  test.describe('Apple-Controlrollen ' + (hasTouch ? 'Touch' : 'Desktop') + ' ' + theme, () => {
+    test.use({ viewport: { width: hasTouch ? 834 : 1440, height: 1000 }, hasTouch });
+    test('Shell bleibt beim Seitenwechsel gleich und Controls behalten ihre Rollen', async ({
+      page,
+    }, testInfo) => {
+      await settingsBackend(page);
+      await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      const readShell = () =>
+        page.evaluate(() => {
+          const header = document.querySelector('app-header > header')!;
+          const sidebar = document.querySelector('app-sidebar > aside')!;
+          return {
+            header: getComputedStyle(header).backgroundColor,
+            sidebar: getComputedStyle(sidebar).backgroundColor,
+            height: header.getBoundingClientRect().height,
+          };
         });
-        await expect(filterMenu).toBeVisible();
-        await expect(page.locator('.custom-select-menu').filter({ has: filterMenu })).toHaveCSS(
-          'border-color',
-          theme === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.12)',
-        );
-        await filter.press('Escape');
-        await expect(filter).toBeFocused();
-        await page.goto('/purchases/new');
-        const seller = page.getByRole('combobox', { name: 'Verkäufer auswählen', exact: true });
-        await expect(seller).toBeVisible();
-        expect(await readShell()).toEqual(shell);
-        await expect(seller).toHaveCSS(
+      await page.goto('/dashboard');
+      await expect(page.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
+      const shell = await readShell();
+      await page.goto('/purchases');
+      const filter = page.getByRole('combobox', { name: 'Nach Verkäufer filtern', exact: true });
+      await expect(filter).toBeVisible();
+      expect(await readShell()).toEqual(shell);
+      const sidebar = page.locator('app-sidebar nav');
+      const finances = sidebar.getByRole('button', { name: 'Finanzen', exact: true });
+      const tools = sidebar.getByRole('button', { name: 'Tools', exact: true });
+      await expect(finances).toHaveAttribute('aria-expanded', 'false');
+      await expect(tools).toHaveAttribute('aria-expanded', 'false');
+      await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeHidden();
+      if (hasTouch) await finances.tap();
+      else await finances.press('Enter');
+      await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeVisible();
+      if (hasTouch) await tools.tap();
+      else await tools.press('Space');
+      await expect(sidebar.getByRole('link', { name: 'Deal-Rechner', exact: true })).toBeVisible();
+      await expect(finances).toHaveAttribute('aria-expanded', 'true');
+      await expect(sidebar.getByRole('button', { name: 'Ideen', exact: true })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+      await tools.click();
+      await finances.click();
+      const purchases = sidebar.locator('a[href="/purchases"]');
+      const dashboard = sidebar.locator('a[href="/dashboard"]');
+      const iconColor = theme === 'light' ? 'rgb(95, 95, 102)' : 'rgb(170, 170, 178)';
+      await expect(purchases).toHaveAttribute('aria-current', 'page');
+      await expect(purchases).toHaveCSS(
+        'background-color',
+        theme === 'light' ? 'rgb(226, 228, 233)' : 'rgb(58, 59, 67)',
+      );
+      await expect(purchases.locator('svg')).toHaveCSS('color', iconColor);
+      if (!hasTouch) {
+        await dashboard.hover();
+        await expect(dashboard).toHaveCSS(
           'background-color',
-          theme === 'light' ? 'rgb(232, 232, 237)' : 'rgb(57, 57, 61)',
+          theme === 'light' ? 'rgb(238, 239, 242)' : 'rgb(46, 46, 51)',
         );
-        await seller.click();
-        const sellerMenu = page.getByRole('listbox', { name: 'Verkäufer auswählen', exact: true });
-        await expect(sellerMenu).toBeVisible();
-        const createSeller = page.getByRole('button', {
-          name: 'Verkäufer erstellen',
-          exact: true,
-        });
-        await expect(createSeller.locator('svg')).toBeVisible();
-        await expect(createSeller).toHaveCSS(
-          'background-color',
-          theme === 'light' ? 'rgb(232, 232, 237)' : 'rgb(57, 57, 61)',
-        );
-        expect(
-          await createSeller.evaluate((button) => button.closest('[role="listbox"]')),
-        ).toBeNull();
-        await page.evaluate(axe.source);
-        expect(
-          await page.evaluate(
-            async () =>
-              (await (window as unknown as { axe: typeof axe }).axe.run('.custom-select-menu'))
-                .violations,
-          ),
-        ).toEqual([]);
-        await page.screenshot({ path: testInfo.outputPath('apple-seller-menu.png') });
-        await createSeller.click();
-        const dialog = page.getByRole('dialog', { name: /Verkäufer/ });
-        await expect(dialog).toBeVisible();
-        const phone = dialog.getByRole('textbox', { name: 'Telefonnummer', exact: true });
-        await phone.fill('015123456789');
-        await phone.press('Tab');
-        await expect(phone).toHaveAttribute('aria-invalid', 'false');
-        await expect(dialog.locator('.iti__selected-country')).toContainText('+49');
-        await dialog.locator('.iti__selected-country').click();
-        const phoneCountries = page.locator('.iti__country-selector').filter({ visible: true });
-        await expect(phoneCountries).toBeVisible();
-        await expect(phoneCountries).toHaveAccessibleName('Landesvorwahl auswählen');
-        expect(
-          await phoneCountries.evaluate(
-            (element) => element.closest('app-purchase-seller-dialog') !== null,
-          ),
-        ).toBe(true);
-        await page.evaluate(axe.source);
-        expect(
-          await page.evaluate(
-            async () =>
-              (
-                await (window as unknown as { axe: typeof axe }).axe.run(
-                  'app-purchase-seller-dialog',
-                )
-              ).violations,
-          ),
-        ).toEqual([]);
-        await page.keyboard.press('Escape');
-        await expect(dialog.locator('.iti__selected-country')).toBeFocused();
-        await dialog.locator('.iti__selected-country').click();
-        await expect(phoneCountries).toHaveAccessibleName('Landesvorwahl auswählen');
-        await page.keyboard.press('Escape');
-        await expect(dialog.locator('.iti__selected-country')).toBeFocused();
-        await expect(dialog.locator('[data-modal-surface]')).toHaveCSS('border-radius', '16px');
-        await expect(dialog.locator('[data-modal-surface]')).toHaveCSS(
-          'border-color',
-          theme === 'light' ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.2)',
-        );
-        expect(
-          await dialog
-            .locator('[data-modal-surface]')
-            .evaluate((e) => getComputedStyle(e).boxShadow),
-        ).toContain('18px 27px');
-        await expect(dialog.locator('[data-modal-surface]')).toHaveCSS(
-          'background-color',
-          theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(30, 30, 30)',
-        );
-        const close = dialog.getByRole('button', { name: 'Dialog schließen' });
-        await expect.poll(async () => (await close.boundingBox())?.height).toBe(hasTouch ? 44 : 28);
-        await close.focus();
-        await page.keyboard.press('Shift+Tab');
-        await expect(dialog.locator(':focus')).toHaveCount(1);
-        await page.keyboard.press('Escape');
-        await expect(dialog).toHaveCount(0);
-        await expect(seller).toBeFocused();
-        await page.goto('/catalog/new');
-        const name = page.getByRole('textbox', { name: 'Name', exact: true });
-        await expect(name).toBeVisible();
-        expect(await readShell()).toEqual(shell);
-        await expect(name).toHaveCSS(
-          'border-color',
-          theme === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.12)',
-        );
-        await name.focus();
-        await expect(name).toHaveCSS('outline-style', 'none');
-        await expect(name).toHaveCSS('box-shadow', 'rgb(252, 198, 1) 0px 0px 0px 2px');
-        expect((await name.boundingBox())!.height).toBe(hasTouch ? 44 : 28);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-          true,
-        );
-        await page.evaluate(axe.source);
-        expect(
-          await page.evaluate(
-            async () =>
-              (await (window as unknown as { axe: typeof axe }).axe.run('main')).violations,
-          ),
-        ).toEqual([]);
-        await page.screenshot({ path: testInfo.outputPath('apple-form-focus.png') });
-        await page.goto('/auth/set-password');
-        const terms = page.getByRole('button', { name: 'AGB', exact: true });
-        await terms.click();
-        const publicDialog = page.getByRole('dialog');
-        await expect(page.locator('app-shell')).toHaveCount(0);
-        await expect(publicDialog).toHaveCSS(
-          'background-color',
-          theme === 'light' ? 'rgba(0, 0, 0, 0.28)' : 'rgba(0, 0, 0, 0.45)',
-        );
-        await expect(publicDialog.locator('[data-modal-surface]')).toHaveCSS(
-          'border-radius',
-          '16px',
-        );
-        await expect(
-          publicDialog.getByRole('link', { name: 'Vollständige AGB öffnen' }),
-        ).toHaveAttribute('href', 'https://flipbase.de/agb/');
-        const publicClose = publicDialog.getByRole('button', { name: 'Dialog schließen' });
-        await expect
-          .poll(async () => (await publicClose.boundingBox())?.height)
-          .toBe(hasTouch ? 44 : 28);
-        await page.keyboard.press('Escape');
-        await expect(publicDialog).toHaveCount(0);
-        await expect(terms).toBeFocused();
-        await page.getByRole('button', { name: 'Datenschutzerklärung', exact: true }).click();
-        await page.getByRole('dialog').getByRole('button', { name: 'Dialog schließen' }).click();
-        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(dashboard.locator('svg')).toHaveCSS('color', iconColor);
+      }
+      expect((await filter.boundingBox())!.width).toBeLessThanOrEqual(224);
+      const primary = page
+        .locator('app-page-header')
+        .getByRole('button', { name: 'Neuer Einkauf', exact: true });
+      await expect(primary).toHaveCSS('background-color', 'rgb(252, 198, 1)');
+      await expect(primary).toHaveCSS('color', 'rgb(26, 26, 26)');
+      for (const control of [filter, primary]) {
+        if (hasTouch) {
+          // Der Außenradius berücksichtigt den transparenten Rand um die 6px gerundete Füllung.
+          await expect(control).toHaveCSS('border-radius', '7px / 11px');
+          await expect(control).toHaveCSS('border-width', '5px 1px');
+          await expect(control).toHaveCSS('background-clip', 'padding-box');
+          await expect(control).toHaveCSS('height', '44px');
+        } else {
+          await expect(control).toHaveCSS('border-radius', '6px');
+        }
+      }
+      await filter.click();
+      const filterMenu = page.getByRole('listbox', {
+        name: 'Nach Verkäufer filtern',
+        exact: true,
       });
+      await expect(filterMenu).toBeVisible();
+      await expect(page.locator('.custom-select-menu').filter({ has: filterMenu })).toHaveCSS(
+        'border-color',
+        theme === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.12)',
+      );
+      await filter.press('Escape');
+      await expect(filter).toBeFocused();
+      await page.goto('/purchases/new');
+      const seller = page.getByRole('combobox', { name: 'Verkäufer auswählen', exact: true });
+      await expect(seller).toBeVisible();
+      expect(await readShell()).toEqual(shell);
+      const save = page.getByRole('button', { name: 'Entwurf speichern', exact: true });
+      const editCosts = page.getByRole('button', { name: 'Kosten bearbeiten', exact: true });
+      const target = hasTouch ? '44px' : '28px';
+      await expect(save).toHaveCSS('height', target);
+      await expect(editCosts).toHaveCSS('height', target);
+      await expect(editCosts).toHaveCSS('width', target);
+      if (!hasTouch) {
+        await expect(save).toHaveCSS('font-size', '13px');
+        await expect(save).toHaveCSS('line-height', '16px');
+      }
+      await expect(seller).toHaveCSS(
+        'background-color',
+        theme === 'light' ? 'rgb(232, 232, 237)' : 'rgb(57, 57, 61)',
+      );
+      await seller.click();
+      const sellerMenu = page.getByRole('listbox', { name: 'Verkäufer auswählen', exact: true });
+      await expect(sellerMenu).toBeVisible();
+      const createSeller = page.getByRole('button', {
+        name: 'Verkäufer erstellen',
+        exact: true,
+      });
+      await expect(createSeller.locator('svg')).toBeVisible();
+      await expect(createSeller).toHaveCSS(
+        'background-color',
+        theme === 'light' ? 'rgb(232, 232, 237)' : 'rgb(57, 57, 61)',
+      );
+      expect(
+        await createSeller.evaluate((button) => button.closest('[role="listbox"]')),
+      ).toBeNull();
+      await page.evaluate(axe.source);
+      expect(
+        await page.evaluate(
+          async () =>
+            (await (window as unknown as { axe: typeof axe }).axe.run('.custom-select-menu'))
+              .violations,
+        ),
+      ).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath('apple-seller-menu.png') });
+      await createSeller.click();
+      const dialog = page.getByRole('dialog', { name: /Verkäufer/ });
+      await expect(dialog).toBeVisible();
+      const phone = dialog.getByRole('textbox', { name: 'Telefonnummer', exact: true });
+      await phone.fill('015123456789');
+      await phone.press('Tab');
+      await expect(phone).toHaveAttribute('aria-invalid', 'false');
+      await expect(dialog.locator('.iti__selected-country')).toContainText('+49');
+      await dialog.locator('.iti__selected-country').click();
+      const phoneCountries = page.locator('.iti__country-selector').filter({ visible: true });
+      await expect(phoneCountries).toBeVisible();
+      await expect(phoneCountries).toHaveAccessibleName('Landesvorwahl auswählen');
+      expect(
+        await phoneCountries.evaluate(
+          (element) => element.closest('app-purchase-seller-dialog') !== null,
+        ),
+      ).toBe(true);
+      await page.evaluate(axe.source);
+      expect(
+        await page.evaluate(
+          async () =>
+            (await (window as unknown as { axe: typeof axe }).axe.run('app-purchase-seller-dialog'))
+              .violations,
+        ),
+      ).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(dialog.locator('.iti__selected-country')).toBeFocused();
+      await dialog.locator('.iti__selected-country').click();
+      await expect(phoneCountries).toHaveAccessibleName('Landesvorwahl auswählen');
+      await page.keyboard.press('Escape');
+      await expect(dialog.locator('.iti__selected-country')).toBeFocused();
+      await expect(dialog.locator('[data-modal-surface]')).toHaveCSS('border-radius', '16px');
+      await expect(dialog.locator('[data-modal-surface]')).toHaveCSS(
+        'border-color',
+        theme === 'light' ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.2)',
+      );
+      expect(
+        await dialog.locator('[data-modal-surface]').evaluate((e) => getComputedStyle(e).boxShadow),
+      ).toContain('18px 27px');
+      await expect(dialog.locator('[data-modal-surface]')).toHaveCSS(
+        'background-color',
+        theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(30, 30, 30)',
+      );
+      const close = dialog.getByRole('button', { name: 'Dialog schließen' });
+      await expect.poll(async () => (await close.boundingBox())?.height).toBe(hasTouch ? 44 : 28);
+      await close.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(dialog.locator(':focus')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(seller).toBeFocused();
+      await page.goto('/catalog/new');
+      const name = page.getByRole('textbox', { name: 'Name', exact: true });
+      await expect(name).toBeVisible();
+      expect(await readShell()).toEqual(shell);
+      await expect(name).toHaveCSS(
+        'border-color',
+        theme === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.12)',
+      );
+      await name.focus();
+      await expect(name).toHaveCSS('outline-style', 'none');
+      await expect(name).toHaveCSS('box-shadow', 'rgb(252, 198, 1) 0px 0px 0px 2px');
+      expect((await name.boundingBox())!.height).toBe(hasTouch ? 44 : 28);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.evaluate(axe.source);
+      expect(
+        await page.evaluate(
+          async () => (await (window as unknown as { axe: typeof axe }).axe.run('main')).violations,
+        ),
+      ).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath('apple-form-focus.png') });
+      await page.goto('/auth/set-password');
+      const terms = page.getByRole('button', { name: 'AGB', exact: true });
+      await terms.click();
+      const publicDialog = page.getByRole('dialog');
+      await expect(page.locator('app-shell')).toHaveCount(0);
+      await expect(publicDialog).toHaveCSS(
+        'background-color',
+        theme === 'light' ? 'rgba(0, 0, 0, 0.28)' : 'rgba(0, 0, 0, 0.45)',
+      );
+      await expect(publicDialog.locator('[data-modal-surface]')).toHaveCSS('border-radius', '16px');
+      await expect(
+        publicDialog.getByRole('link', { name: 'Vollständige AGB öffnen' }),
+      ).toHaveAttribute('href', 'https://flipbase.de/agb/');
+      const publicClose = publicDialog.getByRole('button', { name: 'Dialog schließen' });
+      await expect
+        .poll(async () => (await publicClose.boundingBox())?.height)
+        .toBe(hasTouch ? 44 : 28);
+      await page.keyboard.press('Escape');
+      await expect(publicDialog).toHaveCount(0);
+      await expect(terms).toBeFocused();
+      await page.getByRole('button', { name: 'Datenschutzerklärung', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Dialog schließen' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
     });
-  }
+  });
 }
 
 test('Rechtliches öffnet Dokumente und Vertragsaktionen in der App @pwa-layout', async ({

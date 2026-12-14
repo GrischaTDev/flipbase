@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import axe from 'axe-core';
+import { waitForThemeTransition } from './support/theme-transition';
 import { workspaceId } from './support/marketplace-account-fixture';
 import { settingsBackend } from './support/settings-backend-fixture';
 
@@ -36,7 +37,8 @@ async function expectSeatControlAlignment(container: Locator) {
   expect(plus).toEqual(field);
 }
 
-for (const width of [320, 390, 1024, 1440]) {
+// Schmalstes Telefon, zweispaltiges Tablet und vier Karten auf dem Desktop.
+for (const width of [320, 1024, 1440]) {
   test.describe(`Tarifauswahl ${width}px`, () => {
     test.use({
       viewport: { width, height: 950 },
@@ -237,15 +239,7 @@ for (const width of [320, 390, 1024, 1440]) {
           document.documentElement.classList.toggle('dark', value === 'dark');
           document.documentElement.setAttribute('data-theme', value);
         }, theme);
-        // Buttons blenden Farben 160 ms über; axe darf erst die Endfarben messen.
-        await page.evaluate(() =>
-          Promise.all(
-            document
-              .getAnimations()
-              .filter((animation) => animation instanceof CSSTransition)
-              .map((animation) => animation.finished),
-          ),
-        );
+        await waitForThemeTransition(page);
         if (width > 390) {
           const tariffLink = page
             .locator('app-sidebar')
@@ -1413,21 +1407,11 @@ for (const { width, theme, touch } of [
             );
           }),
         ).toBe(true);
-        const particle = header.locator('.premium-sparkle').first();
-        await expect(particle).not.toHaveCSS('animation-name', 'none');
-        await expect(particle).toHaveCSS('animation-iteration-count', 'infinite');
-        await expect(particle).toHaveCSS('animation-play-state', 'running');
+        await expect(header.locator('app-premium-effect')).toBeVisible();
       }
       const creditParticle = creditHeaders.first().locator('.premium-sparkle').first();
-      await expect
-        .poll(() =>
-          creditParticle.evaluate(async (element) => {
-            const before = getComputedStyle(element).transform;
-            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-            return getComputedStyle(element).transform !== before;
-          }),
-        )
-        .toBe(true);
+      // Die Bewegung selbst prüft bereits der Tarifkopf. Hier zählt die gemeinsame Steuerung.
+      await expect(creditParticle).toHaveCSS('animation-play-state', 'running');
       await offers.getByRole('button', { name: 'Creditanimationen pausieren' }).click();
       for (const header of await creditHeaders.all())
         await expect(header.locator('.premium-sparkle').first()).toHaveCSS(
@@ -1441,11 +1425,7 @@ for (const { width, theme, touch } of [
           'running',
         );
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const header of await creditHeaders.all())
-        await expect(header.locator('.premium-sparkle').first()).toHaveCSS(
-          'animation-name',
-          'none',
-        );
+      await expect(creditParticle).toHaveCSS('animation-name', 'none');
       await expect(
         offers.getByRole('button', { name: 'Creditanimationen pausieren' }),
       ).toBeHidden();

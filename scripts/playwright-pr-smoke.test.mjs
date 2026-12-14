@@ -180,6 +180,27 @@ test('Marktplatzänderung erhält Ausfälle, Kontotrennung, Produktgrenzen und p
     );
 });
 
+test('eBay-Postfach und Inserate nutzen getrennte Ansichten ohne Datenbank, der Bestellimport behält sie', async () => {
+  const { plan, selected } = await listPlan([
+    'src/app/features/marketplaces/services/ebay-inbox.store.ts',
+  ]);
+  assert.ok(plan.uiBrowserFiles.includes('e2e/ebay-workspace.spec.ts'));
+  assert.ok(plan.browserFiles.includes('e2e/ebay-order-import.spec.ts'));
+  const titles = selected
+    .filter(([file]) => file === 'ebay-workspace.spec.ts')
+    .map(([, title]) => title);
+  for (const action of ['Postfach lesen', 'Festpreisinserat prüfen']) {
+    assert.deepEqual(
+      titles
+        .filter((title) => title.includes(action))
+        .map((title) => title.split(' > ')[0])
+        .sort(),
+      ['eBay 1440px light', 'eBay 320px dark'],
+    );
+  }
+  assert.equal(titles.filter((title) => title.includes('Unklarer Nachrichtenversand')).length, 1);
+});
+
 test('globale und unbekannte Änderungen wählen einen kleinen echten Integrationskern', async () => {
   for (const paths of [['package-lock.json'], ['unknown/config.json']]) {
     const { selected, plan } = await listPlan(paths);
@@ -275,7 +296,7 @@ test('gemeinsame Controls prüfen sechs echte Verbraucher ohne vollständige Sei
       ({ project, database }) => project === 'ui-layout' && database === false,
     ),
   );
-  for (const title of ['390px', '1440px', '834px', 'Desktop light', 'Desktop dark'])
+  for (const title of ['390px', '1440px', '834px', 'Touch light', 'Desktop dark'])
     assert.ok(
       selected.some(([, actualTitle]) => actualTitle.includes(title)),
       title,
@@ -466,6 +487,17 @@ for (const { name, paths, full } of [
     full: true,
   },
   {
+    name: 'alle Backenddateien direkt geändert',
+    paths: Object.keys(sources).filter(
+      (file) =>
+        file.startsWith('e2e/') &&
+        file.endsWith('.spec.ts') &&
+        !uiBrowserFiles.includes(file) &&
+        typeof sources[file] === 'string',
+    ),
+    full: false,
+  },
+  {
     name: 'gezielte Vinted-Runtime',
     paths: ['tools/flipbase-extension/vinted-listing-runtime.js'],
     full: false,
@@ -475,7 +507,9 @@ for (const { name, paths, full } of [
     const { plan, selected: complete } = await listPlan(paths);
     assert.equal(plan.full, full);
     if (!full) {
-      assert.ok(plan.browserFiles.length + (plan.uiBrowserFiles?.length ?? 0) > 0);
+      assert.ok(
+        plan.browserFiles.length + plan.changedBrowserFiles.length + plan.uiBrowserFiles.length > 0,
+      );
       assert.ok(complete.length > 0);
     }
     const grouped = [];
@@ -487,7 +521,7 @@ for (const { name, paths, full } of [
       assert.ok(selected.length > 0, project + ' ' + shard);
       // Auch 219 gezielte Fachfälle überschritten in CI das 30-Minuten-Budget.
       // Beide Referenzpläne brauchen Reserve und müssen alle Fälle erhalten.
-      if (['chromium', 'ui'].includes(project))
+      if (['chromium', 'changed-tests', 'ui'].includes(project))
         assert.ok(selected.length <= 80, `${project} ${shard}: ${selected.length}`);
       grouped.push(...selected);
     }

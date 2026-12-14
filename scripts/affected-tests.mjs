@@ -11,6 +11,7 @@ import {
   layoutBrowserFiles as layoutFiles,
   uiBrowserFiles as uiFiles,
   uiBrowserFilesPerJob,
+  databaseBrowserFilesPerJob,
 } from './browser-test-selection.mjs';
 import {
   classifyChanges,
@@ -90,6 +91,16 @@ const featureSpecs = {
   subscriptions: ['subscription-checkout'],
 };
 
+const labelModuleInputs = [
+  'supabase/test-support/brand-label-candidate/**',
+  'supabase/schemas/43*_label*.sql',
+  'supabase/schemas/440_size_references.sql',
+  'supabase/migrations/*_reference_library.sql',
+  'supabase/functions/brand-label-media/**',
+  'src/app/features/brand-labels/**',
+  'scripts/run-brand-label-database-tests*.mjs',
+  '.github/workflows/brand-label-candidate.yml',
+];
 const globalPath =
   /^(?:package(?:-lock)?\.json|angular\.json|tsconfig[^/]*\.json|vitest[^/]*|src\/(?:main|test-setup)[^/]*|src\/environments\/|src\/styles|src\/index\.html|src\/app\/app\.|src\/app\/core\/guards\/)/u;
 const sharedUiPath =
@@ -360,6 +371,11 @@ export function selectAffectedTests(paths, files) {
         !sharedUiPath.test(file) &&
         !hasFeatureOrBrowserConsumer(file)),
   );
+  // Die isolierte SQL-Prüfung der Referenzbibliothek läuft separat. Die zugehörigen
+  // Modulverträge gehören nur einmal in die reguläre Testmatrix.
+  const checkLabelModules = changed.some((file) =>
+    labelModuleInputs.some((pattern) => posix.matchesGlob(file, pattern)),
+  );
   const units = { node: [], dom: [], angular: [] };
   const localUnits = { node: [], dom: [], angular: [] };
   for (const file of Object.keys(files).sort()) {
@@ -369,8 +385,10 @@ export function selectAffectedTests(paths, files) {
       : file.endsWith('.dom.spec.ts')
         ? 'dom'
         : 'node';
-    if (localAffected.has(file)) localUnits[suite].push(file);
-    if (full || affected.has(file)) units[suite].push(file);
+    const labelModule =
+      checkLabelModules && suite === 'node' && file.startsWith('src/app/features/brand-labels/');
+    if (labelModule || localAffected.has(file)) localUnits[suite].push(file);
+    if (labelModule || full || affected.has(file)) units[suite].push(file);
   }
   const changedBrowsers = sorted(
     changed.filter((file) => isBrowser(file) && typeof files[file] === 'string'),
@@ -504,26 +522,14 @@ export function buildBrowserMatrix(plan) {
   ]
     .filter(({ files }) => files.length)
     .flatMap(({ project, files, database }) => {
-      // Bei vier Gruppen mit je 110 Fällen erreichte eine im umfassenden eBay-Lauf
-      // das 30-Minuten-Budget. Mindestens sechs Gruppen halten auch beim Auslagern
-      // geänderter Dateien Reserve; große Dateimengen werden weiterhin feiner verteilt.
-      const maxGroups =
-        project === 'layout'
-          ? 2
-          : project === 'chromium'
-            ? Math.max(plan.full ? 6 : 3, Math.ceil(files.length / 6))
-            : 3;
-      // Die UI-Jobzahl folgt einem Dateibudget, keiner garantierten Zeitprognose.
-      // UI-Dateien nutzen eigene Mocks und laufen mit mehreren Browserfenstern je Job;
-      // so trägt nicht jede kleine Gruppe die volle Vorbereitungszeit eines Jobs.
-      const groups =
-        project === 'ui'
-          ? Math.ceil(files.length / uiBrowserFilesPerJob)
-          : (plan.full || (project === 'chromium' && files.length > 10)) &&
-              project !== 'core-smoke' &&
-              project !== 'ui-layout'
-            ? Math.min(maxGroups, files.length)
-            : 1;
+      // Geänderte und indirekt betroffene Dateien werden getrennt ausgewählt.
+      // Beide brauchen bei gleicher Ausführungsart dieselbe Aufteilung.
+      let groups = 1;
+      if (project === 'ui' || project === 'changed-ui')
+        groups = Math.ceil(files.length / uiBrowserFilesPerJob);
+      else if (project === 'chromium' || project === 'changed-tests')
+        groups = Math.ceil(files.length / databaseBrowserFilesPerJob);
+      else if (project === 'layout' && plan.full) groups = Math.min(2, files.length);
       return Array.from({ length: groups }, (_, index) => ({
         project,
         shard: `${index + 1}/${groups}`,

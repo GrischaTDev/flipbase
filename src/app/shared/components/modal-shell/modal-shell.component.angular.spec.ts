@@ -74,7 +74,6 @@ describe('ModalShellComponent', () => {
   });
 
   it('should create and render dialog title', () => {
-    expect(component).toBeTruthy();
     const h2 = fixture.nativeElement.querySelector('h2');
     expect(h2.textContent).toContain('Einkauf erfassen');
   });

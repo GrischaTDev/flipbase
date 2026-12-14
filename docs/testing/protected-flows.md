@@ -21,6 +21,8 @@ Ablauf kommt nur per PR-Entscheidung neu auf die Liste oder von ihr herunter.
 | PWA-Start und Update                    | `pwa-production` „startup works with production CSP …“ und ein Updatefall                                             | Service-Worker-Logik (Vitest)                                                      |
 | Datentrennung zwischen Konten           | keiner                                                                                                                | RLS-Tests in `supabase/tests` (Pflicht bei jeder Tabellenänderung)                 |
 
-Mit dem Ein-Konto-Umbau (Phase 2) kommt „Registrierung → Konto sofort nutzbar“
-hinzu, mit dem Team-Merkmal (Phase 2b) ein schneller Test der Personengrenze je
-Tarif ohne neuen Browserdurchlauf.
+Der bestehende Fall in `beta-registration` prüft nach Passwort und Discord-Schritt
+den direkten Einstieg ins Dashboard. Die Tarifgrenzen und die Auswahl bei
+einer Verkleinerung des Teams sichern `team_invitations.test.sql` und
+`team_subscription_changes.test.sql`. Der bestehende Checkout prüft Auswahl,
+Vormerkung und Abbruch auf Telefon und Desktop.

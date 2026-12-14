@@ -57,10 +57,6 @@ describe('BadgeComponent', () => {
     metadata.declaredInputs = inputMetadataSnapshot.declaredInputs;
   });
 
-  it('should create successfully', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('should apply success tone styling', () => {
     fixture.componentRef.setInput('tone', 'success');
     fixture.detectChanges();

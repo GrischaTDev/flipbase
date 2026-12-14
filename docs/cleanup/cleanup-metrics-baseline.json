@@ -16,12 +16,12 @@
   "workspaceReferencesLanding": 4,
   "workspaceUiTexts": 7,
   "unitTestFiles": 634,
-  "unitTestCases": 5828,
-  "browserTestFiles": 75,
-  "browserTestCases": 316,
-  "browserStyleTestFiles": 42,
+  "unitTestCases": 5792,
+  "browserTestFiles": 73,
+  "browserTestCases": 308,
+  "browserStyleTestFiles": 40,
   "scriptTestFiles": 77,
   "serviceTestFiles": 186,
-  "testLines": 148824,
+  "testLines": 147716,
   "appLines": 162324
 }

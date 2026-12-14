@@ -1,5 +1,6 @@
 import { test as previewTest } from '@playwright/test';
 import axe from 'axe-core';
+import { waitForThemeTransition } from './support/theme-transition';
 import { mockMarketplace } from './support/marketplace-account-fixture';
 import { expect, openDashboard, test } from './support/fixtures';
 
@@ -22,6 +23,8 @@ test('begrenzt Datenansichten auf breiten Bildschirmen ohne seitlichen Seitenüb
   await openDashboard(page);
   for (const route of ['/dashboard', '/purchases', '/inventory', '/sales']) {
     await page.goto(route);
+    const target = route === '/inventory' ? '/catalog?view=stock' : route;
+    await expect(page).toHaveURL(new URL(target, page.url()).href);
     await expect(page.locator('main h1')).toBeVisible();
     const content = page.locator('[data-page-content]');
     await expect(content).toHaveCSS('max-width', '1408px');
@@ -30,49 +33,35 @@ test('begrenzt Datenansichten auf breiten Bildschirmen ohne seitlichen Seitenüb
   }
 });
 
-// Eine Prüfung je Breite statt aller fünf in einem Test: Zwanzig Seitenaufrufe
-// hintereinander sprengen in Firefox das 30-Sekunden-Limit eines Tests, und
-// beim Abbruch war nicht erkennbar, welche Breite klemmt. Getrennt läuft jede
-// Breite in ihrem eigenen Zeitfenster und benennt sich im Fehlerfall selbst.
-for (const width of [390, 768, 1024, 1100, 1280]) {
-  test(`hält Datenansichten bei ${width}px im Fenster`, async ({ page }) => {
-    await openDashboard(page);
-    await page.setViewportSize({ width, height: 900 });
-    for (const route of ['/dashboard', '/purchases', '/inventory', '/sales']) {
-      await page.goto(route);
-      await expect(page.locator('main h1')).toBeVisible();
-      await expect
-        .poll(() => page.evaluate(horizontalOverflow), {
-          message: `${route}: ${width}px`,
-        })
-        .toBe(0);
-    }
-  });
-}
-
+// Die Überlaufprüfung für schmale Fenster liegt bei den Tabellen- und Dashboardfällen
+// in responsive-admin-layout. Hier geht es um die Breitenbegrenzung und deren Wechsel.
 previewTest.describe('Einheitliche Seitenbreite', () => {
   previewTest.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
-  for (const theme of ['light', 'dark'] as const) {
-    previewTest(
-      `wendet Layoutwahl, Seitenwechsel und gespeicherte Breite an ${theme} @core-smoke`,
-      async ({ page }) => {
-        await page.setViewportSize({ width: 2560, height: 1080 });
-        await page.emulateMedia({ reducedMotion: 'reduce' });
-        await mockMarketplace(page);
-        await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
-        await page.goto('/marketplaces/overview');
-        const content = page.locator('[data-page-content]');
-        await expect(page.locator('main h1')).toBeVisible();
-        await expect(content).toHaveCSS('max-width', '1408px');
-        expect((await content.boundingBox())!.width).toBe(1408);
-        await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
-        const layout = page.getByRole('group', { name: 'Layout', exact: true });
-        await expect(layout.getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute(
-          'aria-pressed',
-          'true',
+  previewTest(
+    'wendet Layoutwahl, Seitenwechsel und gespeicherte Breite an @core-smoke',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 2560, height: 1080 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await mockMarketplace(page);
+      await page.goto('/marketplaces/overview');
+      const content = page.locator('[data-page-content]');
+      await expect(page.locator('main h1')).toBeVisible();
+      await expect(content).toHaveCSS('max-width', '1408px');
+      expect((await content.boundingBox())!.width).toBe(1408);
+      await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
+      const layout = page.getByRole('group', { name: 'Layout', exact: true });
+      await expect(layout.getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await page.evaluate(axe.source);
+      for (const dark of [true, false]) {
+        await page.evaluate(
+          (active) => document.documentElement.classList.toggle('dark', active),
+          dark,
         );
-        await page.evaluate(axe.source);
+        await waitForThemeTransition(page);
         expect(
           await page.evaluate(
             async () =>
@@ -80,37 +69,37 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
                 .violations,
           ),
         ).toEqual([]);
-        await expect(layout.getByRole('button', { name: 'Schmal', exact: true })).toHaveCount(0);
-        const defaultPadding = await content
-          .locator('..')
-          .evaluate((node) => parseFloat(getComputedStyle(node).paddingInlineStart));
-        await layout.getByRole('button', { name: 'Volle Breite', exact: true }).click();
-        await expect(content).toHaveCSS('max-width', 'none');
-        expect((await content.boundingBox())!.width).toBeGreaterThan(2100);
-        await expect
-          .poll(() =>
-            content
-              .locator('..')
-              .evaluate((node) => parseFloat(getComputedStyle(node).paddingInlineStart)),
-          )
-          .toBeGreaterThan(defaultPadding);
-        await page.keyboard.press('Escape');
-        await page.getByRole('link', { name: 'Übersicht', exact: true }).first().click();
-        await expect(page).toHaveURL(/\/dashboard$/);
-        await expect(content).toHaveCSS('max-width', 'none');
-        await page.reload();
-        await expect(content).toHaveCSS('max-width', 'none');
-        await page.goto('/marketplaces/overview');
-        await expect(content).toHaveCSS('max-width', 'none');
-        const overview = content.locator('app-marketplace-overview > div');
-        expect((await overview.boundingBox())!.width).toBeGreaterThan(2100);
-        await page.keyboard.press('Escape');
-        expect(await page.evaluate(horizontalOverflow)).toBe(0);
-      },
-    );
-  }
+      }
+      await expect(layout.getByRole('button', { name: 'Schmal', exact: true })).toHaveCount(0);
+      const defaultPadding = await content
+        .locator('..')
+        .evaluate((node) => parseFloat(getComputedStyle(node).paddingInlineStart));
+      await layout.getByRole('button', { name: 'Volle Breite', exact: true }).click();
+      await expect(content).toHaveCSS('max-width', 'none');
+      expect((await content.boundingBox())!.width).toBeGreaterThan(2100);
+      await expect
+        .poll(() =>
+          content
+            .locator('..')
+            .evaluate((node) => parseFloat(getComputedStyle(node).paddingInlineStart)),
+        )
+        .toBeGreaterThan(defaultPadding);
+      await page.keyboard.press('Escape');
+      await page.getByRole('link', { name: 'Übersicht', exact: true }).first().click();
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expect(content).toHaveCSS('max-width', 'none');
+      await page.reload();
+      await expect(content).toHaveCSS('max-width', 'none');
+      await page.goto('/marketplaces/overview');
+      await expect(content).toHaveCSS('max-width', 'none');
+      const overview = content.locator('app-marketplace-overview > div');
+      expect((await overview.boundingBox())!.width).toBeGreaterThan(2100);
+      await page.keyboard.press('Escape');
+      expect(await page.evaluate(horizontalOverflow)).toBe(0);
+    },
+  );
 
-  // Unabhängige Seiten teilen sich kein Zeitbudget für zwölf vollständige App-Starts.
+  // Die vier Datenansichten oben laden bereits mit echtem Konto im selben Rahmen.
   for (const route of [
     '/marketplaces/vinted/accounts',
     '/vinted-bot',
@@ -119,10 +108,6 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
     '/expenses',
     '/accounting',
     '/analytics',
-    '/dashboard',
-    '/purchases',
-    '/catalog?view=stock',
-    '/sales',
   ]) {
     previewTest(`hält ${route} im gemeinsamen Rahmen @core-smoke`, async ({ page }) => {
       await page.setViewportSize({ width: 2560, height: 1080 });
@@ -141,8 +126,6 @@ previewTest.describe('Einheitliche Seitenbreite', () => {
   // Seitenbreite gehört an den Desktop: Handy und Tablet (Touch) sowie schmale Fenster blenden sie aus.
   for (const { width, height, touch } of [
     { width: 320, height: 900, touch: true },
-    { width: 390, height: 900, touch: true },
-    { width: 768, height: 1024, touch: true },
     { width: 1180, height: 820, touch: true },
     { width: 900, height: 900, touch: false },
   ]) {

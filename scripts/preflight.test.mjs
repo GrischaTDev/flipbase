@@ -134,6 +134,122 @@ test('manueller Wiederanlauf wählt trotz reiner Dokumentationsdifferenz alle CI
   assert.equal(output.workflow_script_tests, 'null');
 });
 
+async function manifestFixture(t) {
+  const { repository, git, write } = await fixture(t);
+  const manifest = {
+    name: 'example',
+    scripts: { 'cleanup:check': 'node check.mjs', 'test:workflow': 'node --test' },
+    dependencies: { example: '1.0.0' },
+  };
+  await write('package.json', JSON.stringify(manifest));
+  await write('scripts/package-input.test.mjs', 'const manifest = "../package.json";');
+  await write('.github/workflows/test.yml', 'run: npm run --if-present cleanup:optional');
+  await write('src/example.spec.ts', 'export {};');
+  await git('add', '.');
+  await git('commit', '--quiet', '-m', 'manifest');
+  const baseRef = await git('rev-parse', 'HEAD');
+  return { repository, git, write, baseRef, manifest };
+}
+
+test('neue lokale npm-Befehle behalten Qualität und Workflowverträge in Arbeitskopie, PR und Push', async (t) => {
+  const { repository, git, write, baseRef, manifest } = await manifestFixture(t);
+  const scripts = {
+    ...manifest.scripts,
+    'cleanup:fixture-report': 'node report.mjs',
+    'local:fixture-format': 'prettier .',
+    'dev:fixture-report': 'node report.mjs',
+  };
+  await write('package.json', JSON.stringify({ ...manifest, scripts }));
+  await git('add', 'package.json');
+  await write('docs/AI-CHANGELOG.md');
+  const plan = await createPreflightPlan({ repository, baseRef });
+  assert.deepEqual(plan.paths, ['docs/AI-CHANGELOG.md', 'package.json']);
+  assert.deepEqual(plan.localScriptTests, ['scripts/package-input.test.mjs']);
+  assert.deepEqual(
+    preflightChecks(plan).map((check) => check.id),
+    ['quality-light', 'script-tests'],
+  );
+  assert.deepEqual(
+    preflightChecks(plan, { profile: 'ci' }).map((check) => check.id),
+    ['migration-structure', 'quality-light', 'workflow-lint', 'workflow'],
+  );
+  assert.equal(githubPreflightOutputs(plan).workflow_script_tests, 'null');
+  assert.equal(plan.changes.application, false);
+  await git('add', '.');
+  await git('commit', '--quiet', '-m', 'add tools');
+  const headSha = await git('rev-parse', 'HEAD');
+  await write(
+    'package.json',
+    JSON.stringify({ ...manifest, scripts: { ...scripts, install: 'node install.mjs' } }),
+  );
+  assert.equal((await createPreflightPlan({ repository, baseRef })).application.full, true);
+  for (const event of [
+    { eventName: 'pull_request', prBaseSha: baseRef, headSha },
+    { eventName: 'push', pushBeforeSha: baseRef, headSha },
+  ]) {
+    const ci = await createPreflightPlan({ repository, event });
+    assert.deepEqual(githubPreflightOutputs(ci), githubPreflightOutputs(plan));
+  }
+});
+
+test('Installation, CI-Aufrufe, geänderte Befehle und Abhängigkeiten behalten die vollständige Auswahl', async (t) => {
+  const { repository, write, baseRef, manifest } = await manifestFixture(t);
+  const scripts = { ...manifest.scripts, 'tools:fixture-report': 'node report.mjs' };
+  for (const change of [
+    { scripts: { ...scripts, preinstall: 'node setup.mjs' } },
+    { scripts: { ...scripts, prepare: 'node setup.mjs' } },
+    { scripts: { ...scripts, 'posttest:workflow': 'node report.mjs' } },
+    { scripts: { ...scripts, 'test:workflow': 'echo test' } },
+    { scripts: { ...scripts, 'cleanup:check': 'node other.mjs' } },
+    { scripts: { ...scripts, 'cleanup:optional': 'node optional.mjs' } },
+    { scripts: { 'tools:fixture-report': 'node report.mjs' } },
+    { scripts, dependencies: { example: '2.0.0' } },
+    { scripts, packageManager: 'npm@11.0.0' },
+  ]) {
+    await write('package.json', JSON.stringify({ ...manifest, ...change }));
+    const plan = await createPreflightPlan({ repository, baseRef });
+    assert.equal(plan.application.full, true, JSON.stringify(change));
+    const output = githubPreflightOutputs(plan);
+    for (const key of [
+      'unit_required',
+      'pwa_required',
+      'supabase',
+      'sniper',
+      'push',
+      'worker_image_required',
+    ])
+      assert.equal(output[key], true, key);
+  }
+  await write('package.json', JSON.stringify({ ...manifest, scripts }));
+  assert.equal((await createPreflightPlan({ repository, baseRef })).application.full, false);
+  await write('src/feature.ts');
+  assert.equal((await createPreflightPlan({ repository, baseRef })).application.full, true);
+});
+
+test('ohne nachweisbare Manifestbasis bleibt ein neuer lokaler Befehl eine umfassende Änderung', async (t) => {
+  const { repository, git, write, base: withoutManifest } = await fixture(t);
+  const manifest = { scripts: { test: 'node --test' } };
+  await write('package.json', JSON.stringify(manifest));
+  await git('add', '.');
+  await git('commit', '--quiet', '-m', 'add manifest');
+  await write(
+    'package.json',
+    JSON.stringify({
+      ...manifest,
+      scripts: { ...manifest.scripts, 'dev:fixture-report': 'node report.mjs' },
+    }),
+  );
+  await git('add', '.');
+  await git('commit', '--quiet', '-m', 'command');
+  const headSha = await git('rev-parse', 'HEAD');
+  const plan = await createPreflightPlan({ repository, event: { eventName: 'push', headSha } });
+  assert.deepEqual(plan.paths, ['package.json']);
+  assert.equal(plan.application.full, true);
+  const added = await createPreflightPlan({ repository, baseRef: withoutManifest });
+  assert.deepEqual(added.paths, ['package.json']);
+  assert.equal(added.application.full, true);
+});
+
 test('ein Wiederverwendungsnachweis bindet auch native Browser, Extension, Images und Dienstgates', () => {
   const original = {
     changes: { application: true, supabase: false, push: false },
@@ -594,6 +710,7 @@ test('ci.yml erhält seine statischen Sicherheitsverträge ohne unveränderte Ho
   const tests = await selectWorkflowScriptTests(['.github/workflows/ci.yml']);
   for (const required of [
     'scripts/ci-checks.test.mjs',
+    'scripts/install-ci-browsers.test.mjs',
     'scripts/required-checks.test.mjs',
     'scripts/reuse-pr-checks.test.mjs',
   ])
