@@ -166,7 +166,8 @@ $$;
 
 create function public.community_chat_open_reports()
 returns integer language sql stable security invoker set search_path = '' as $$
-  select count(*)::integer from public.community_chat_cases where decision is null and public.is_platform_operator()
+  select count(*)::integer from public.community_chat_cases where decision is null
+    and (case when is_direct then 'private_reports' else 'moderate' end)=any(public.platform_permissions((select auth.uid())))
 $$;
 
 create function public.community_chat_people(p_user uuid, p_query text)
@@ -418,7 +419,7 @@ declare
   report_case public.community_chat_cases;
 begin
   if char_length(category) not between 1 and 80 or char_length(details) > 2000
-    or (details = '' and (category <> 'Chatprüfung' or not public.is_platform_operator())) then
+    or (details = '' and (category <> 'Chatprüfung' or not ('moderate'=any(public.platform_permissions(p_user))))) then
     raise exception 'Bitte wähle einen Grund und beschreibe den Vorfall.';
   end if;
   if is_private then
@@ -564,7 +565,12 @@ begin
     raise exception 'Bitte wähle eine Maßnahme und gib eine Begründung an.';
   end if;
   select * into report_case from public.community_chat_cases c where c.id = (p_payload->>'id')::bigint for update;
-  if not found or report_case.author_id = p_user then raise exception 'Du kannst diesen Fall nicht bearbeiten.'; end if;
+  if not found or report_case.author_id = p_user
+    or (decision_kind <> 'dismiss' and (
+      exists(select from public.platform_owners where user_id=report_case.author_id)
+      or (exists(select from public.platform_operators where user_id=report_case.author_id)
+         and not exists(select from public.platform_owners where user_id=p_user))
+    )) then raise exception 'Du kannst diesen Fall nicht bearbeiten.'; end if;
   -- Aktive Sperren und neue Nachrichten desselben Kontos werden nacheinander geprüft.
   perform pg_advisory_xact_lock(hashtextextended(report_case.author_id::text,681));
   if decision_kind = 'revoke' then
@@ -612,7 +618,12 @@ declare
 begin
   if actor is null then raise exception 'Melde dich zuerst an.'; end if;
   if p_action in ('chat_reports','chat_review','chat_decide') then
-    if not public.is_platform_operator() then raise exception 'Du hast keinen Zugriff auf die Moderation.'; end if;
+    if not (public.platform_permissions(actor) && array['moderate','private_reports']) then
+      raise exception 'Du hast keinen Zugriff auf die Moderation.';
+    end if;
+    if p_action <> 'chat_reports' and not public.community_notice_allowed(actor,'reports',p_payload->>'id') then
+      raise exception 'Du hast keinen Zugriff auf die Moderation.';
+    end if;
     if p_action = 'chat_reports' then return public.community_chat_reports_page(p_payload); end if;
     if p_action = 'chat_review' then return public.community_chat_review(actor,p_payload); end if;
     return public.community_chat_decide(actor,p_payload);

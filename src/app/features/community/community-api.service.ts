@@ -1,15 +1,19 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import type { Json } from '../../core/models/supabase.types';
 import type { AppNotification } from '../../core/models/webhook.models';
 import { AuthService } from '../../core/services/auth.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import type { CommunityPerson } from './community-contracts';
+import { communityHandle } from './community-profile';
 export type { CommunityPerson } from './community-contracts';
 
 export interface CommunityOverview {
   profile: CommunityPerson | null;
   paid: boolean;
   staff: boolean;
+  permissions?: readonly string[];
   tickets: number;
   reports: number;
   popular: readonly { id: number; title: string; votes: number; status: string }[];
@@ -23,6 +27,7 @@ interface Notice {
   timestamp: string;
 }
 const destinations = {
+  team_invite: '/team',
   privacy: '/privacy-requests',
   privacy_admin: '/admin/privacy',
   team: '/admin/community/tickets',
@@ -34,6 +39,7 @@ const destinations = {
   tickets: '/community/tickets',
 };
 const noticeTitle: Record<string, string> = {
+  team_invite: 'Einladung ins Flipbase-Team',
   privacy_request: 'Neue Datenschutzanfrage',
   privacy_reply: 'Antwort auf deine Datenschutzanfrage',
   privacy_overdue: 'Datenschutzanfrage überfällig',
@@ -53,7 +59,7 @@ const noticeTitle: Record<string, string> = {
   reviewed: 'Deine Meldung wurde geprüft',
   report: 'Neue Chatmeldung',
 };
-export function communityNotification(row: Notice): AppNotification {
+export function communityNotification(row: Notice, teamView = false): AppNotification {
   const ticket = row.target === 'team' || row.target === 'tickets';
   const detail =
     row.target === 'privacy' || row.target === 'privacy_admin'
@@ -69,11 +75,13 @@ export function communityNotification(row: Notice): AppNotification {
     id: 'community:' + row.id,
     type: 'system',
     title: noticeTitle[row.kind] ?? 'Community & Support',
-    message: detail,
+    message: row.target === 'team_invite' ? 'Team & Rechte' : detail,
     timestamp: row.timestamp,
     read: row.read,
     link:
-      destinations[row.target] +
+      (teamView
+        ? destinations[row.target].replace('/admin/community/', '/team/community/')
+        : destinations[row.target]) +
       '?target=' +
       encodeURIComponent(row.entity) +
       (row.target === 'direct' ? '&direct=1' : ''),
@@ -84,6 +92,9 @@ export function communityNotification(row: Notice): AppNotification {
 export class CommunityApiService {
   private readonly db = inject(SupabaseService).client;
   private readonly auth = inject(AuthService);
+  private readonly operator = inject(PlatformOperatorService);
+  private readonly router = inject(Router);
+  readonly teamAccess = signal(false);
   private readonly inbox = signal<{ items: AppNotification[]; unread: number }>({
     items: [],
     unread: 0,
@@ -100,6 +111,7 @@ export class CommunityApiService {
       const id = account();
       this.sequence++;
       this.profile.set(null);
+      this.teamAccess.set(false);
       this.inbox.set({ items: [], unread: 0 });
       if (!id) return;
       const stop = this.watch('community:account:' + id, () => void this.reload());
@@ -139,6 +151,22 @@ export class CommunityApiService {
       void this.db.removeChannel(channel);
     };
   }
+  async createProfile(displayName: string): Promise<CommunityPerson> {
+    const name = displayName.trim();
+    // Der Server entscheidet beim Einfügen atomar, ob das Kürzel noch frei ist.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const handle = communityHandle(name, attempt > 0);
+      try {
+        return await this.request<CommunityPerson>('profile', { name, handle });
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== 'Dieses Kürzel ist schon vergeben.') {
+          throw error;
+        }
+      }
+    }
+    throw new Error('Das Profil konnte nicht erstellt werden. Bitte versuche es erneut.');
+  }
+
   async request<T>(action: string, payload: object = {}): Promise<T> {
     const id = this.auth.currentUser()?.id;
     if (!id) throw new Error('Bitte melde dich erneut an.');
@@ -157,11 +185,27 @@ export class CommunityApiService {
   }
   async reload() {
     const seq = ++this.sequence;
-    if (!this.auth.currentUser()) return;
+    const id = this.auth.currentUser()?.id;
+    if (!id) return;
     try {
-      const box = await this.request<{ items: Notice[]; unread: number }>('inbox');
-      if (this.sequence === seq)
-        this.inbox.set({ items: box.items.map(communityNotification), unread: box.unread });
+      const box = await this.request<{
+        items: Notice[];
+        unread: number;
+        permissions?: string[];
+        invited?: boolean;
+      }>('inbox');
+      if (this.sequence !== seq) return;
+      const isAdmin = box.permissions?.includes('admin');
+      if (box.permissions) {
+        this.operator.syncPermissions(id, box.permissions);
+        this.teamAccess.set(!!box.invited || box.permissions.length > 0);
+        if (!isAdmin && /^\/admin(?:\/|$)/.test(this.router.url))
+          void this.router.navigateByUrl('/team');
+      }
+      this.inbox.set({
+        items: box.items.map((row) => communityNotification(row, isAdmin === false)),
+        unread: box.unread,
+      });
     } catch {
       // Eine unterbrochene Verbindung behält den letzten Stand bis zur erneuten Anmeldung am Kanal.
     }

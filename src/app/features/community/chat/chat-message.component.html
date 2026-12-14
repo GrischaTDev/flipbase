@@ -1,107 +1,117 @@
 @let entry = message();
 <article
   (contextmenu)="showActions($event)"
-  class="flex items-start gap-2 px-3 py-2.5 text-[13px] sm:gap-3 sm:px-5 sm:py-3"
+  class="px-3 py-1 sm:px-5 sm:py-1.5"
   [class]="
     flagged()
       ? 'border-l-[3px] border-fb-critical bg-fb-critical-surface'
       : readOnly()
         ? ''
-        : 'hover:bg-fb-subtle'
+        : 'hover:bg-fb-surface-hover/40'
   "
 >
-  @if (readOnly()) {
-    <span
-      [class]="color()"
-      class="grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
-      aria-hidden="true"
-      >{{ initials(entry.author) }}</span
-    >
-  } @else {
-    <app-button
-      variant="plain"
-      size="slim"
-      class="shrink-0 max-[374px]:hidden"
-      [ariaLabel]="initials(entry.author) + ' · Aktionen für ' + entry.author.name"
-      [ariaHaspopup]="'dialog'"
-      (clicked)="showActions($event)"
-    >
-      <span
-        [class]="color()"
-        class="grid size-8 place-items-center rounded-full text-xs font-semibold"
-        >{{ initials(entry.author) }}</span
-      >
-    </app-button>
-  }
-  <div class="min-w-0 flex-1">
-    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+  <app-message-bubble [outgoing]="mine()">
+    <ng-container messageAuthor>
       @if (readOnly()) {
-        <strong class="break-words">{{ entry.author.name }}</strong>
+        <span
+          [class]="color()"
+          class="grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold"
+          aria-hidden="true"
+          >{{ initials(entry.author) }}</span
+        >
       } @else {
         <app-button
           variant="plain"
           size="slim"
-          class="min-w-0 max-w-full"
-          [wrapLabel]="true"
+          [class]="
+            entry.author.badge ? 'shrink-0 max-[425px]:hidden' : 'shrink-0 max-[374px]:hidden'
+          "
+          [ariaLabel]="initials(entry.author) + ' · Aktionen für ' + entry.author.name"
           [ariaHaspopup]="'dialog'"
           (clicked)="showActions($event)"
         >
-          <strong class="break-words text-fb-text-primary">{{ entry.author.name }}</strong>
+          <span
+            [class]="color()"
+            class="grid size-7 place-items-center rounded-full text-xs font-semibold"
+            >{{ initials(entry.author) }}</span
+          >
         </app-button>
       }
-      @if (mine()) {
-        <app-badge size="sm">Du</app-badge>
-      }
-      <time
-        [attr.datetime]="entry.createdAt"
-        [title]="entry.createdAt | date: 'dd.MM.yyyy HH:mm'"
-        class="text-[11px] text-fb-text-muted"
-        >{{ entry.createdAt | date: 'HH:mm' }}</time
-      >
-      @if (flagged()) {
-        <app-badge size="sm" tone="critical">Gemeldet</app-badge>
-      }
-    </div>
+      <div class="flex min-w-0 max-w-full items-center gap-1">
+        @if (readOnly()) {
+          <strong>{{ entry.author.name }}</strong>
+        } @else {
+          <app-button
+            variant="plain"
+            size="slim"
+            class="min-w-0 max-w-full"
+            [wrapLabel]="true"
+            [ariaHaspopup]="'dialog'"
+            (clicked)="showActions($event)"
+          >
+            <strong class="block text-left text-fb-text-primary [overflow-wrap:anywhere]">{{
+              entry.author.name
+            }}</strong>
+          </app-button>
+        }
+        @if (entry.author.badge; as badge) {
+          <app-community-role-badge [badge]="badge" />
+        } @else if (mine()) {
+          <app-badge size="sm">Du</app-badge>
+        }
+      </div>
+      <div class="flex items-center gap-1">
+        <time
+          [attr.datetime]="entry.createdAt"
+          [title]="entry.createdAt | date: 'dd.MM.yyyy HH:mm'"
+          class="text-[11px] text-fb-text-muted"
+          >{{ entry.createdAt | date: 'HH:mm' }}</time
+        >
+        @if (flagged()) {
+          <app-badge size="sm" tone="critical">Gemeldet</app-badge>
+        }
+        @if (!readOnly() && (replyAllowed() || !mine())) {
+          <div class="flex shrink-0 items-center gap-0.5" [class.max-sm:hidden]="mine()">
+            @if (replyAllowed()) {
+              <app-button
+                class="max-sm:hidden"
+                variant="table-action"
+                [icon]="reply"
+                [iconOnly]="true"
+                [ariaLabel]="'Auf ' + entry.author.name + ' antworten'"
+                title="Antworten"
+                (clicked)="action.emit('reply')"
+              />
+            }
+            @if (!mine()) {
+              <app-button
+                variant="table-action"
+                [icon]="admin() ? shield : flag"
+                [iconOnly]="true"
+                [ariaLabel]="admin() ? 'Nachricht prüfen' : 'Nachricht melden'"
+                [title]="admin() ? 'Nachricht prüfen' : 'Nachricht melden'"
+                (clicked)="action.emit(admin() ? 'review' : 'report')"
+              />
+            }
+          </div>
+        }
+      </div>
+    </ng-container>
     @if (entry.reply; as quote) {
-      <blockquote
-        class="my-1 line-clamp-2 border-l-2 border-fb-border pl-2 text-xs text-fb-text-muted [overflow-wrap:anywhere]"
-      >
+      <blockquote class="mb-1.5 line-clamp-2 border-l-2 border-current/40 pl-2 text-xs">
         <strong>{{ quote.author.name }}</strong> · {{ quote.body }}
       </blockquote>
     }
-    <p class="whitespace-pre-wrap text-fb-text-secondary [overflow-wrap:anywhere] sm:text-sm">
+    <p class="whitespace-pre-wrap">
       @for (part of parts(); track $index) {
         @if (part.mention) {
-          <strong class="text-blue-700 dark:text-blue-300">{{ part.text }}</strong>
+          <strong [class]="mine() ? 'text-blue-950' : 'text-blue-700 dark:text-blue-300'">{{
+            part.text
+          }}</strong>
         } @else {
           <span>{{ part.text }}</span>
         }
       }
     </p>
-  </div>
-  @if (!readOnly()) {
-    <div class="flex shrink-0 items-center gap-0.5">
-      @if (replyAllowed()) {
-        <app-button
-          class="max-sm:hidden"
-          variant="table-action"
-          [icon]="reply"
-          [iconOnly]="true"
-          [ariaLabel]="'Auf ' + entry.author.name + ' antworten'"
-          title="Antworten"
-          (clicked)="action.emit('reply')"
-        />
-      }
-      @if (!mine()) {
-        <app-button
-          variant="table-action"
-          [icon]="admin() ? shield : flag"
-          [iconOnly]="true"
-          [ariaLabel]="admin() ? 'Nachricht prüfen' : 'Nachricht melden'"
-          [title]="admin() ? 'Nachricht prüfen' : 'Nachricht melden'"
-          (clicked)="action.emit(admin() ? 'review' : 'report')"
-        />
-      }
-    </div>
-  }
+  </app-message-bubble>
 </article>

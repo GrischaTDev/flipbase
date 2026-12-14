@@ -72,7 +72,7 @@ declare
   v_result jsonb;
   v_recipient uuid;
 begin
-  if v_admin and not public.is_platform_operator() then raise exception 'Keine Berechtigung.'; end if;
+  if v_admin and not ('feedback'=any(public.platform_permissions((select auth.uid())))) then raise exception 'Keine Berechtigung.'; end if;
   if p_action='feedback_list' then
     select coalesce(jsonb_agg(public.community_post(q.p,v_admin)),'[]') into v_rows from (
       select p from public.feedback_posts p where p.merged_into is null

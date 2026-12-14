@@ -34,6 +34,16 @@ export class PlatformOperatorService {
     () => this.auth.currentUser()?.id === this.checkedFor() && this.operatorResult(),
   );
 
+  private revision = 0;
+
+  syncPermissions(userId: string, permissions: readonly string[]) {
+    if (userId !== this.auth.currentUser()?.id) return;
+    this.revision++;
+    this.checkedFor.set(userId);
+    this.operatorResult.set(permissions.includes('admin'));
+    this.check = Promise.resolve(this.operatorResult());
+  }
+
   async isOperator(): Promise<boolean> {
     const userId = await this.currentUserId();
 
@@ -51,7 +61,7 @@ export class PlatformOperatorService {
     }
 
     this.operatorResult.set(false);
-    this.check = this.query(userId);
+    this.check = this.query(userId, ++this.revision);
     return this.check;
   }
 
@@ -60,11 +70,14 @@ export class PlatformOperatorService {
     return data.session?.user.id ?? null;
   }
 
-  private async query(userId: string): Promise<boolean> {
+  private async query(userId: string, revision: number): Promise<boolean> {
     try {
       const { data, error } = await this.supabase.client.rpc('is_platform_operator');
       const isOperator = !error && data === true;
-      if (this.checkedFor() === userId) this.operatorResult.set(isOperator);
+      // Eine alte Sitzung erhält nur ihr eigenes Ergebnis. Sie ändert nie den aktiven Zugang.
+      if (this.checkedFor() !== userId) return isOperator;
+      if (revision !== this.revision) return this.operatorResult();
+      this.operatorResult.set(isOperator);
       return isOperator;
     } catch {
       // Eine abgelehnte Promise statt eines error-Objekts wuerde sonst
@@ -73,6 +86,7 @@ export class PlatformOperatorService {
       // Sitzung, ohne dass je neu gefragt wird. Deshalb wird der
       // Zwischenspeicher hier zurueckgesetzt, damit der naechste Aufruf neu
       // fragt.
+      if (revision !== this.revision) return this.checkedFor() === userId && this.operatorResult();
       this.check = null;
       if (this.checkedFor() === userId) this.operatorResult.set(false);
       return false;

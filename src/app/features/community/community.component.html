@@ -1,4 +1,7 @@
-<app-page-header title="Community & Support" [backLink]="accountOnly ? '/beta-ended' : null">
+<app-page-header
+  title="Community & Support"
+  [backLink]="accountOnly ? (admin ? '/team' : '/beta-ended') : null"
+>
   @if (!admin && (area() === 'tickets' || area() === 'feedback')) {
     <app-button
       header-inline-actions
@@ -83,18 +86,7 @@
           [required]="true"
           [maxLength]="40"
           placeholder="Lea M."
-        />
-        <app-text-field
-          formControlName="handle"
-          label="Kürzel für Erwähnungen"
-          [required]="true"
-          [maxLength]="24"
-          [error]="
-            form.controls.handle.dirty && form.controls.handle.invalid
-              ? '3 bis 24 Zeichen aus A–Z, a–z, 0–9, Bindestrich oder Unterstrich.'
-              : null
-          "
-          placeholder="lea_m"
+          [error]="form.controls.name.dirty ? form.controls.name.getError('displayName') : null"
         />
       </fieldset>
     </form>

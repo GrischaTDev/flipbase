@@ -7952,6 +7952,44 @@ export type Database = {
         }
         Relationships: []
       }
+      platform_memberships: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          expires_at: string
+          id: number
+          invited_by: string | null
+          role_id: number
+          user_id: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: never
+          invited_by?: string | null
+          role_id: number
+          user_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: never
+          invited_by?: string | null
+          role_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_memberships_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "platform_roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       platform_operators: {
         Row: {
           created_at: string
@@ -7967,6 +8005,83 @@ export type Database = {
           created_at?: string
           note?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      platform_owners: {
+        Row: {
+          id: number
+          singleton: boolean
+          user_id: string
+        }
+        Insert: {
+          id?: never
+          singleton?: boolean
+          user_id: string
+        }
+        Update: {
+          id?: never
+          singleton?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_owners_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "platform_operators"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      platform_roles: {
+        Row: {
+          code: string | null
+          id: number
+          name: string
+          permissions: string[]
+        }
+        Insert: {
+          code?: string | null
+          id?: never
+          name: string
+          permissions: string[]
+        }
+        Update: {
+          code?: string | null
+          id?: never
+          name?: string
+          permissions?: string[]
+        }
+        Relationships: []
+      }
+      platform_team_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          after_role: string | null
+          before_role: string | null
+          created_at: string
+          id: number
+          subject_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          after_role?: string | null
+          before_role?: string | null
+          created_at?: string
+          id?: never
+          subject_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          after_role?: string | null
+          before_role?: string | null
+          created_at?: string
+          id?: never
+          subject_id?: string | null
         }
         Relationships: []
       }
@@ -11079,15 +11194,7 @@ export type Database = {
           user_id?: string
           waiting_since?: string | null
         }
-        Relationships: [
-          {
-            foreignKeyName: "support_tickets_assigned_id_fkey"
-            columns: ["assigned_id"]
-            isOneToOne: false
-            referencedRelation: "platform_operators"
-            referencedColumns: ["user_id"]
-          },
-        ]
+        Relationships: []
       }
       tax_advisor_configs: {
         Row: {
@@ -13425,6 +13532,10 @@ export type Database = {
           due_at: string
           review_kind: string
         }[]
+      }
+      community_notice_allowed: {
+        Args: { p_entity: string; p_target: string; p_user: string }
+        Returns: boolean
       }
       community_notification_cleanup: { Args: never; Returns: undefined }
       community_notify: {
@@ -17138,6 +17249,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      platform_chat_badge: { Args: { p_user: string }; Returns: string }
       platform_error_events_list: {
         Args: { p_area: string; p_before_id?: number; p_limit?: number }
         Returns: Json
@@ -17147,6 +17259,7 @@ export type Database = {
         Args: { p_feature_key: string }
         Returns: boolean
       }
+      platform_permissions: { Args: { p_user: string }; Returns: string[] }
       platform_record_error: {
         Args: {
           p_account_label: string
@@ -17172,6 +17285,12 @@ export type Database = {
         Returns: boolean
       }
       platform_system_health: { Args: never; Returns: Json }
+      platform_team_directory: { Args: never; Returns: Json }
+      platform_team_refresh: { Args: { p_user: string }; Returns: undefined }
+      platform_team_request: {
+        Args: { p_action: string; p_payload: Json }
+        Returns: Json
+      }
       prepare_beta_invitation: {
         Args: {
           p_application_id: string

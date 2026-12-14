@@ -16,6 +16,11 @@ begin
   perform public.community_chat_cleanup();
   perform public.privacy_support_cleanup();
   perform public.community_notification_cleanup();
+  -- Abgelaufene Einladungen und alte Teamereignisse täglich entfernen.
+  delete from public.platform_memberships where accepted_at is null and expires_at<=now();
+  delete from public.platform_team_events where created_at<=now()-interval '180 days';
+  delete from public.community_notifications n where target='team_invite'
+    and not public.community_notice_allowed(n.recipient_id,n.target,n.entity);
 end;
 $$;
 revoke all on function public.community_cleanup() from public,anon,authenticated;
@@ -24,13 +29,15 @@ create function public.community_request(p_action text, p_payload jsonb default 
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_user uuid:=auth.uid();
-  v_staff boolean:=public.is_platform_operator();
+  v_rights text[]:=public.platform_permissions(v_user);
   v_rows jsonb;
   v_changed integer;
 begin
   if v_user is null then raise exception 'Bitte melde dich erneut an.'; end if;
   if jsonb_typeof(p_payload) is distinct from 'object' then raise exception 'Ungültige Eingaben.'; end if;
-  if left(p_action,5)='chat_' then
+  if left(p_action,5)='team_' then
+    return public.platform_team_request(p_action,p_payload);
+  elsif left(p_action,5)='chat_' then
     return public.community_chat_request(p_action,p_payload);
   elsif left(p_action,7)='ticket_' then
     return public.community_ticket_request(p_action,p_payload);
@@ -52,11 +59,11 @@ begin
     return public.community_person(v_user);
   elsif p_action='overview' then
     return jsonb_build_object('profile',public.community_person(v_user),'paid',public.community_paid(v_user),
-      'staff',v_staff,
-      'tickets',case when v_staff and coalesce((p_payload->>'admin')::boolean,false)
+      'staff',cardinality(v_rights)>0,'permissions',v_rights,
+      'tickets',case when 'tickets'=any(v_rights) and coalesce((p_payload->>'admin')::boolean,false)
         then (select count(*) from public.support_tickets where status in ('new','open'))
         else (select count(distinct entity) from public.community_notifications where recipient_id=v_user and target='tickets' and read_at is null) end,
-      'reports',case when v_staff then public.community_chat_open_reports() else 0 end,
+      'reports',public.community_chat_open_reports(),
       'popular',(select coalesce(jsonb_agg(row_to_json(top_posts)),'[]') from (
         select p.id,p.title,p.status,count(v.user_id) as votes from public.feedback_posts p
         left join public.feedback_votes v on v.post_id=p.id
@@ -66,9 +73,10 @@ begin
   elsif p_action='inbox' then
     with visible as (
       select * from public.community_notifications where recipient_id=v_user and not hidden
-        and (v_staff or target not in ('team','reports','feedback_admin','privacy_admin'))
+        and public.community_notice_allowed(v_user,target,entity)
     )
-    select jsonb_build_object('unread',(select count(*) from visible where read_at is null),
+    select jsonb_build_object('permissions',v_rights,'invited',exists(select from public.platform_memberships where user_id=v_user and accepted_at is null and expires_at>now()),
+      'unread',(select count(*) from visible where read_at is null),
       'items',coalesce(jsonb_agg(jsonb_build_object('id',n.id,'kind',n.kind,'target',n.target,'entity',n.entity,
           'read',n.read_at is not null,'timestamp',n.created_at) order by n.id desc),'[]'))
     into v_rows from (select * from visible order by id desc limit 50) n;

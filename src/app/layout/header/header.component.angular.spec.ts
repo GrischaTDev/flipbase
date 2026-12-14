@@ -130,6 +130,7 @@ describe('HeaderComponent', () => {
         {
           provide: CommunityApiService,
           useValue: {
+            teamAccess: signal(false),
             notifications: signal([]),
             unreadCount: signal(0),
             reload: vi.fn(),

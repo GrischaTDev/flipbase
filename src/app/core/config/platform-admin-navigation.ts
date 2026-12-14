@@ -61,6 +61,15 @@ export const ADMIN_NAVIGATION_GROUPS: readonly {
     ],
   },
   {
+    id: 'team',
+    label: 'Team & Rechte',
+    items: [
+      { label: 'Mitglieder', path: '/admin/team/members', icon: 'users' },
+      { label: 'Rollen', path: '/admin/team/roles', icon: 'shieldCheck' },
+      { label: 'Protokoll', path: '/admin/team/log', icon: 'activity' },
+    ],
+  },
+  {
     id: 'application',
     label: 'Anwendung',
     items: [

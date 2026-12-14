@@ -13,6 +13,12 @@ export const platformAdminRoutes: Routes = [
         (m) => m.PrivacyRequestsComponent,
       ),
   })),
+  { path: 'team', pathMatch: 'full', redirectTo: 'team/members' },
+  {
+    path: 'team/:section',
+    loadComponent: () =>
+      import('./team/platform-team.component').then((m) => m.PlatformTeamComponent),
+  },
   { path: 'community', pathMatch: 'full', redirectTo: 'community/tickets' },
   {
     path: 'community/:area',

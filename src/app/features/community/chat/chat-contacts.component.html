@@ -1,17 +1,21 @@
 <div
   class="border-l-[3px]"
-  [class]="peer() ? 'border-transparent' : 'border-fb-primary bg-fb-subtle'"
+  [class]="peer() ? 'border-transparent' : 'border-fb-primary bg-fb-surface-hover'"
+  [attr.aria-current]="!peer() ? 'true' : null"
 >
   <app-button
     [fullWidth]="true"
     variant="list-row"
     density="compact"
     contentAlign="start"
-    [ariaPressed]="!peer()"
     [icon]="icons.hash"
     (clicked)="choose(null)"
-    >Allgemein</app-button
   >
+    Allgemein
+    @if (!peer()) {
+      <span class="sr-only"> (aktueller Chat)</span>
+    }
+  </app-button>
 </div>
 <div class="mb-1 mt-2 flex items-center justify-between gap-2 pl-2">
   <h3 class="text-sm font-semibold">Direktnachrichten</h3>
@@ -73,14 +77,16 @@
 <ng-template #row let-contact>
   <div
     class="border-l-[3px]"
-    [class]="peer() === contact.peer.id ? 'border-fb-primary bg-fb-subtle' : 'border-transparent'"
+    [class]="
+      peer() === contact.peer.id ? 'border-fb-primary bg-fb-surface-hover' : 'border-transparent'
+    "
+    [attr.aria-current]="peer() === contact.peer.id ? 'true' : null"
   >
     <app-button
       variant="list-row"
       density="compact"
       contentAlign="start"
       [fullWidth]="true"
-      [ariaPressed]="peer() === contact.peer.id"
       (clicked)="choose(contact.peer.id)"
     >
       <span class="flex min-w-0 items-center gap-2">
@@ -91,6 +97,9 @@
           >{{ initials(contact.peer) }}</span
         >
         <span class="min-w-0 flex-1 truncate">{{ contact.peer.name }}</span>
+        @if (peer() === contact.peer.id) {
+          <span class="sr-only"> (aktueller Chat)</span>
+        }
         @if (contact.blocked) {
           <app-badge size="sm">Blockiert</app-badge>
         } @else if (contact.status === 'incoming') {

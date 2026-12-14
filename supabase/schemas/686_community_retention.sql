@@ -144,7 +144,8 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
   with matches as (
     select c.id from public.community_chat_cases c
       left join public.community_profiles cp on cp.user_id = c.author_id
-    where (p_payload->>'beforeId' is null or c.id < (p_payload->>'beforeId')::bigint)
+    where (case when c.is_direct then 'private_reports' else 'moderate' end)=any(public.platform_permissions((select auth.uid())))
+      and (p_payload->>'beforeId' is null or c.id < (p_payload->>'beforeId')::bigint)
       and case p_payload->>'status'
         when 'new' then c.decision is null
         when 'decided' then c.decision is not null and c.decision <> 'dismiss'

@@ -51,6 +51,9 @@
               (clicked)="switchTo(null)"
             />
             <h2 class="truncate text-sm font-semibold sm:text-base">{{ data.peer?.name }}</h2>
+            @if (data.peer?.badge; as badge) {
+              <app-community-role-badge [badge]="badge" />
+            }
             <app-badge tone="info" size="sm">Privat</app-badge>
           } @else {
             <span class="hidden size-8 shrink-0 place-items-center rounded-lg bg-fb-well sm:grid">

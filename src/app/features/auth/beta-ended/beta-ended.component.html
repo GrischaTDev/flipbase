@@ -53,6 +53,9 @@
         href="https://api.flipbase.de/functions/v1/cloud-billing/portal"
         >Cloud-Abo verwalten</app-button
       >
+      @if (teamAccess()) {
+        <app-button variant="secondary" link="/team">Flipbase-Team</app-button>
+      }
       <app-button variant="secondary" link="/support/tickets">Community & Support</app-button>
       <app-button variant="secondary" link="/privacy-requests" [queryParams]="{ from: 'expired' }"
         >Datenschutzanfragen</app-button

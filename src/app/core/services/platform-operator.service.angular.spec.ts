@@ -34,6 +34,27 @@ describe('PlatformOperatorService', () => {
     expect(rpc).toHaveBeenCalledWith('is_platform_operator');
   });
 
+  it('übernimmt nur Rechte des angemeldeten Kontos und ignoriert ältere Antworten', async () => {
+    const { service, rpc } = serviceWith({ data: true, error: null });
+    let resolve!: (value: { data: boolean; error: null }) => void;
+    rpc.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const first = service.isOperator();
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledOnce());
+    service.syncPermissions('u1', ['moderate']);
+    resolve({ data: true, error: null });
+    await expect(first).resolves.toBe(false);
+    service.syncPermissions('u2', ['admin']);
+    await expect(service.isOperator()).resolves.toBe(false);
+    service.syncPermissions('u1', ['admin']);
+    await expect(service.isOperator()).resolves.toBe(true);
+    service.syncPermissions('u1', []);
+    expect(service.operator()).toBe(false);
+  });
+
   it('meldet im Fehlerfall keinen Betreiber', async () => {
     // Eine gescheiterte Abfrage darf niemanden zum Betreiber machen. Der
     // Fehlerfall ist die Sperre, nicht die Freigabe.

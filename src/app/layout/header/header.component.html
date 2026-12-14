@@ -99,6 +99,16 @@
         title="Administration"
         class="shrink-0"
       />
+    } @else if (communityNotifications.teamAccess()) {
+      <app-button
+        size="search"
+        link="/team"
+        [icon]="ShieldCheckIcon"
+        [iconOnly]="true"
+        ariaLabel="Flipbase-Team öffnen"
+        title="Flipbase-Team"
+        class="shrink-0"
+      />
     }
   </div>
 
