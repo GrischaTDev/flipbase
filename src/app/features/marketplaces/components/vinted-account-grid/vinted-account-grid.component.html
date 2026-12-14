@@ -207,7 +207,7 @@
                 class="account-grip size-4 shrink-0 cursor-grab text-fb-text-muted"
               ></svg>
               @if (profile?.imageUrl; as avatar) {
-                <app-product-thumbnail [src]="avatar" alt="" size="avatar" />
+                <app-product-thumbnail [src]="avatar" alt="" size="avatar" [priority]="true" />
               } @else {
                 <span
                   aria-hidden="true"

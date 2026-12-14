@@ -7,11 +7,13 @@ import { MarketplaceResponseError } from '../models/marketplace-response';
 import { MarketplaceApiService } from './marketplace-api.service';
 import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 
 export class MarketplaceAccountInbox {
   private readonly api = inject(MarketplaceApiService);
   private readonly browserApi = inject(MarketplaceBrowserTestApiService);
   private readonly auth = inject(AuthService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private readonly readConversations = signal(0);
   /** Steigt nach jedem bestätigten Gelesen-Vermerk, damit Zähler neu laden können. */
   readonly conversationReadRevision = this.readConversations.asReadonly();
@@ -19,7 +21,6 @@ export class MarketplaceAccountInbox {
   private readonly openingRead = signal<MarketplaceEntry | null>(null);
   private readonly conversationId = signal<string | null>(null);
   private readonly messagePage = signal<MarketplacePage<MarketplaceEntry> | null>(null);
-  private readonly conversationPages = new Map<string, MarketplacePage<MarketplaceEntry>>();
   private readonly fetchingMessages = signal(false);
   private conversationRevision = 0;
   get revision(): number {
@@ -46,14 +47,13 @@ export class MarketplaceAccountInbox {
   ) {}
 
   resetForReload(): void {
-    this.conversationPages.clear();
     this.clearConversation();
   }
 
   resetForSelection(): void {
     this.addressedConversation.set(null);
     this.addressedConversationRevision++;
-    this.resetForReload();
+    this.clearConversation();
   }
 
   reset(): void {
@@ -176,21 +176,25 @@ export class MarketplaceAccountInbox {
       this.addressedConversation.update((item) =>
         item?.id === id && item.readVersion === version ? { ...item, unread: false } : item,
       );
-      this.selection.accountSnapshot.update((snapshot) =>
-        snapshot
-          ? {
-              ...snapshot,
-              conversations: {
-                ...snapshot.conversations,
-                items: snapshot.conversations.items.map((item) =>
-                  item.id === id && item.readVersion === version
-                    ? { ...item, unread: false }
-                    : item,
-                ),
-              },
-            }
-          : snapshot,
-      );
+      this.selection.accountSnapshot.update((snapshot) => {
+        if (!snapshot) return snapshot;
+        const updated = {
+          ...snapshot,
+          conversations: {
+            ...snapshot.conversations,
+            items: snapshot.conversations.items.map((item) =>
+              item.id === id && item.readVersion === version ? { ...item, unread: false } : item,
+            ),
+          },
+        };
+        this.workspaceCache.setSnapshot(
+          key,
+          updated.connectionId,
+          connection.lastSyncedAt,
+          updated,
+        );
+        return updated;
+      });
     } catch (error) {
       if (valid()) this.handleError(error);
     }
@@ -255,7 +259,11 @@ export class MarketplaceAccountInbox {
     // Beim Klick sofort anzeigen, aber erst nach dem Laden genau diese gespeicherte Version bestätigen.
     const opening = markReadIfCurrent ? this.storedConversation(id) : null;
     this.openingRead.set(opening);
-    if (!alreadySelected) this.messagePage.set(this.conversationPages.get(id) ?? null);
+    if (!alreadySelected) {
+      this.messagePage.set(
+        this.workspaceCache.getConversationPage(key, connection.connectionId, id) ?? null,
+      );
+    }
     this.fetchingMessages.set(true);
     this.selection.loadError.set(null);
     try {
@@ -309,11 +317,10 @@ export class MarketplaceAccountInbox {
   }
 
   acceptConversationMessages(id: string, page: MarketplacePage<MarketplaceEntry>): void {
-    this.conversationPages.delete(id);
-    this.conversationPages.set(id, page);
-    if (this.conversationPages.size > 50) {
-      const oldest = this.conversationPages.keys().next().value;
-      if (oldest) this.conversationPages.delete(oldest);
+    const key = this.selection.contextKey();
+    const connectionId = this.selection.selectedConnection()?.connectionId;
+    if (key && connectionId) {
+      this.workspaceCache.setConversationPage(key, connectionId, id, page);
     }
     this.messagePage.set(page);
   }
@@ -323,7 +330,11 @@ export class MarketplaceAccountInbox {
     id: string,
     isCurrent: () => boolean,
   ): Promise<MarketplacePage<MarketplaceEntry>> {
-    const target = this.conversationPages.get(id)?.items.length ?? 0;
+    const key = this.selection.contextKey();
+    const cached = key
+      ? this.workspaceCache.getConversationPage(key, scope.connectionId, id)
+      : null;
+    const target = cached?.items.length ?? 0;
     let page = await this.api.readPage(scope, 'message', null, id);
     const seen = new Set<string>();
     // Bereits geöffnete ältere Nachrichten bleiben auch beim Abgleich sichtbar.

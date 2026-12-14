@@ -32,11 +32,11 @@ export function vintedAccountListVersion(
       ...(input.includeBanned === false ? ['without-banned'] : []),
     ]),
     freshness: JSON.stringify(
-      connections.map((account) =>
-        input.includeBanned === false
-          ? [account.lastSyncedAt, account.accountBanned === true, account.status]
-          : account.lastSyncedAt,
-      ),
+      connections.map((account) => [
+        account.lastSyncedAt,
+        account.accountBanned === true,
+        account.status,
+      ]),
     ),
   };
 }

@@ -35,7 +35,10 @@ export class MediaService {
   }
 
   private synchronizeContext(deferSignalWrite = false): number {
-    const key = `${this.workspace?.currentWorkspace()?.id ?? ''}:${this.auth?.session()?.access_token ?? ''}`;
+    const session = this.auth?.session();
+    const identity =
+      session?.user?.id ?? this.auth?.currentUser?.()?.id ?? session?.access_token ?? '';
+    const key = `${this.workspace?.currentWorkspace()?.id ?? ''}:${identity}`;
     if (key !== this.contextKey) {
       this.contextKey = key;
       this.clearCache(deferSignalWrite);

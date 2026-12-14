@@ -24,6 +24,7 @@ import {
 } from './marketplace-browser-test-api.service';
 import type { VintedListingEditIntent } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 
 export class MarketplaceAccountListings {
   private readonly api = inject(MarketplaceApiService);
@@ -31,6 +32,7 @@ export class MarketplaceAccountListings {
   private readonly listingClock = inject(VintedListingClockService);
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   readonly vintedListFirstPages = inject(VintedListFirstPageCacheService).pages;
   private readonly descriptions = new Map<string, VintedListingDescription>();
   private readonly descriptionRequests = new Map<string, Promise<VintedListingDescription>>();
@@ -143,13 +145,18 @@ export class MarketplaceAccountListings {
     this.observeListingMetrics([entry]);
     this.selection.accountSnapshot.update((snapshot) => {
       if (!snapshot?.publications.items.some((item) => item.id === entry.id)) return snapshot;
-      return {
+      const updated = {
         ...snapshot,
         publications: {
           ...snapshot.publications,
           items: snapshot.publications.items.map((item) => (item.id === entry.id ? entry : item)),
         },
       };
+      const key = this.selection.contextKey();
+      if (key) {
+        this.workspaceCache.setSnapshot(key, updated.connectionId, account.lastSyncedAt, updated);
+      }
+      return updated;
     });
   }
 
@@ -670,6 +677,18 @@ export class MarketplaceAccountListings {
     this.observeListingMetrics(snapshot.publications.items);
     for (const entry of snapshot.publications.items) this.rememberStoredDescription(entry);
     this.selection.accountSnapshot.set(snapshot);
+    const key = this.selection.contextKey();
+    if (key) {
+      const connection = this.selection
+        .connections()
+        .find((account) => account.connectionId === snapshot.connectionId);
+      this.workspaceCache.setSnapshot(
+        key,
+        snapshot.connectionId,
+        connection?.lastSyncedAt ?? null,
+        snapshot,
+      );
+    }
   }
 
   observeListingMetrics(entries: readonly MarketplaceEntry[]): void {

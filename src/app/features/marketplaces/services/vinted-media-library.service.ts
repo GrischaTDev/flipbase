@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 import {
   EMPTY_VINTED_MEDIA_USAGE,
   VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
@@ -154,6 +155,7 @@ function isQuotaError(error: { code?: string; message?: string } | null | undefi
 @Injectable({ providedIn: 'root' })
 export class VintedMediaLibraryService {
   private readonly client = inject(SupabaseService).client;
+  private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
   private stagedAssets: readonly VintedMediaAsset[] = [];
 
   stageForNewListing(assets: readonly VintedMediaAsset[]): void {
@@ -185,17 +187,7 @@ export class VintedMediaLibraryService {
 
     const rows = rowsResult.data ?? [];
     const paths = rows.map((row) => row.storage_path);
-    const signedUrls = new Map<string, string>();
-    if (paths.length) {
-      const { data: signed } = await this.client.storage
-        .from(BUCKET)
-        .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
-      for (const entry of signed ?? []) {
-        if (!entry.error && entry.path && entry.signedUrl) {
-          signedUrls.set(entry.path, entry.signedUrl);
-        }
-      }
-    }
+    const signedUrls = await this.signedUrlCache.signPaths(BUCKET, paths, { ignoreErrors: true });
 
     const items: VintedMediaAsset[] = rows.map((row) => ({
       id: row.id,
@@ -288,6 +280,7 @@ export class VintedMediaLibraryService {
     const { data: signed } = await this.client.storage
       .from(BUCKET)
       .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+    if (signed?.signedUrl) this.signedUrlCache.remember(BUCKET, storagePath, signed.signedUrl);
 
     return {
       id: inserted.data.id,
@@ -349,6 +342,7 @@ export class VintedMediaLibraryService {
     if (error) {
       throw new Error('Die ausgewählten Bilder konnten nicht gelöscht werden.');
     }
+    this.signedUrlCache.invalidate(BUCKET, paths);
     await this.client.storage
       .from(BUCKET)
       .remove(paths)
