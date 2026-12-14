@@ -74,6 +74,16 @@ it('behält die Reservierung während des vorübergehend fehlenden Verwaltungsre
   expect(store.setup()).toEqual(setup);
   expect(api.action).not.toHaveBeenCalled();
 });
+it('gibt nur die passende abgeschlossene Einrichtung ohne Abbruch frei', async () => {
+  await store.begin({ connectionId: setup.connectionId });
+  store.releaseCompletedSetup('other-setup');
+  expect(store.setup()).toEqual(setup);
+  store.releaseCompletedSetup(setup.setupId);
+  expect(store.setup()).toBeNull();
+  await store.cancel();
+  expect(api.action).not.toHaveBeenCalled();
+});
+
 it('legt bei fehlender Kapazität kein Konto an und lädt keine Kontoliste', async () => {
   api.begin.mockResolvedValue({ status: 'no_capacity' });
   expect(await store.begin({ displayName: 'Cloudtest' })).toBeNull();

@@ -113,6 +113,7 @@ export class MarketplaceBrowserTestComponent {
   /** Zeigt statt der Anmeldung die Registrierung eines neuen Vinted-Kontos. */
   readonly registration = input(false);
   readonly connectionCreated = output<string>();
+  readonly newCloudAccountSynced = output<string>();
   readonly accountPageFinished = output<void>();
   readonly activeTab = signal<'credentials' | 'browser'>('credentials');
   readonly loginIcon = LucideArrowRight;
@@ -321,6 +322,19 @@ export class MarketplaceBrowserTestComponent {
     const code = this.code.value;
     this.code.reset();
     await this.store.verifyCode(code);
+  }
+
+  closeSynchronization(): void {
+    const setupId = this.cloudSetupId();
+    const finished =
+      this.newCloudAccount() &&
+      this.store.synchronizationOpen() &&
+      this.store.cloudCompleted() &&
+      !this.store.error() &&
+      !this.accounts.mutationError() &&
+      this.accounts.syncProgress()?.state === 'succeeded';
+    this.store.closeSynchronization();
+    if (finished && setupId) this.newCloudAccountSynced.emit(setupId);
   }
 
   private finishReauthentication(): void {

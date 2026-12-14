@@ -153,6 +153,12 @@ export class MarketplaceCloudSetupStore {
   clearError(): void {
     this.errorState.set(null);
   }
+
+  /** Eine bestätigte Einrichtung beim Schließen nicht erneut als Abbruch melden. */
+  releaseCompletedSetup(setupId: string): void {
+    if (this.setup()?.setupId === setupId) this.active.set(null);
+  }
+
   async cancel(): Promise<void> {
     this.revision++;
     this.busyContext.set(null);

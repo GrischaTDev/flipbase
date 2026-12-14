@@ -1764,15 +1764,8 @@ for (const width of [1440, 390]) {
     ]);
     await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
     await expect(progress).not.toBeVisible();
-    // Nach dem verschachtelten Dialog die Einblendung vor der Kontrastprüfung beenden.
-    await page.getByRole('dialog').evaluate(async (element) => {
-      await Promise.allSettled(
-        element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-      );
-    });
-    await expect(
-      page.getByText('Cloud aktiv. Dein Konto ist verbunden.', { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Konto hinzufügen', exact: true })).toBeVisible();
     expect(calls.filter((call) => call.name === 'unexpected_frame')).toHaveLength(0);
     const logins = calls.filter((call) => call.name === 'browser_login');
     expect(logins).toHaveLength(1);
@@ -1871,6 +1864,55 @@ for (const width of [1440, 390]) {
     ).toBe(true);
   });
 }
+
+test('schließt nach manueller Cloud-Anmeldung mit erfolgreichem Abruf beide Dialoge @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const calls = await mockMarketplace(page, true);
+  const cancelled: string[] = [];
+  await page.route('**/marketplace-browser/cloud-setups/*/cancel', (route) => {
+    cancelled.push('cancel');
+    return route.fallback();
+  });
+  const jpeg = Buffer.from(
+    await page.evaluate(
+      () => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1],
+    ),
+    'base64',
+  );
+  await page.route('**/marketplace-browser/cloud-setups/*/frame', (route) =>
+    route.fulfill({ contentType: 'image/jpeg', body: jpeg }),
+  );
+  await page.route('**/marketplace-browser/cloud-setups/*/identify', (route) =>
+    route.fulfill({
+      json: {
+        workspaceId,
+        connectionId: '25000000-0000-4000-8000-000000000024',
+        externalAccountId: '12345',
+        username: 'synthetic-user',
+      },
+    }),
+  );
+  await page.goto('/marketplaces/vinted/accounts');
+  await page.getByRole('button', { name: 'Konto hinzufügen', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'Interner Name in Flipbase' })
+    .fill('Manuelles Testkonto');
+  await chooseCloudConnection(page);
+  await page.getByRole('button', { name: 'Direkt im Browser', exact: true }).click();
+  await page.getByRole('button', { name: 'Browser-Sitzung starten', exact: true }).click();
+  await page.getByRole('button', { name: 'Anmeldung prüfen & verbinden' }).click();
+  const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren' });
+  await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+  await progress.getByRole('button', { name: 'Dialog schließen' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Konto hinzufügen', exact: true })).toBeVisible();
+  expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(0);
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_complete')).toHaveLength(1);
+  expect(cancelled).toHaveLength(0);
+});
 
 test('new Cloud account returns from a human check to SMS and completes automatically @marketplace-preview @core-smoke', async ({
   page,

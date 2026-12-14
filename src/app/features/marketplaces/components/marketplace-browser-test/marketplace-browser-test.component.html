@@ -723,6 +723,6 @@
     [progress]="accounts.syncProgress()"
     [error]="accounts.mutationError()"
     [reconnectLink]="'/marketplaces/vinted/connect/' + store.connection()?.connectionId"
-    (closed)="store.closeSynchronization()"
+    (closed)="closeSynchronization()"
   />
 }
