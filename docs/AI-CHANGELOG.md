@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Phasen-Diagnose, Polling-Pause und Offline-Tests für Vinted-Anmeldungen
+
+Der Worker protokolliert für reguläre Vinted-Anmeldungen nun datensparsame Phasenmeldungen mit kurzlebiger Vorgangskennung, relativer Zeit, Phase, Anzahl der Übermittlungsversuche, Ergebnis (`unknown` bei unklarem Ausgang) und Abbruchart, ohne URLs, IPs, Seiteninhalte, Cookies oder Zugangsdaten. Die Sichtbarkeitsprüfung erkennt neben Prüffenstern auch direkte Sperrhinweise („Deine Sitzung wurde blockiert“) vor dem Formular. Im Anmeldedialog pausiert die Hintergrundprüfung nach einer unveränderten Sperr- oder Prüfseite ohne Nutzereingabe und läuft nach einer Eingabe in der Vorschau wieder an. Neue Offline-Tests prüfen manuellen und automatischen Einstieg, Sperren vor und nach dem Absenden, lösbare Prüfungen sowie Verbindungs- und Benutzerabbrüche.
+
 ## 2026-12-14 - Juna - Dialog nach erfolgreicher Cloud-Einrichtung schließen
 
 Wer nach dem ersten erfolgreichen Datenabruf den Fortschrittsdialog schließt, kehrt direkt zur Kontenliste zurück. Flipbase gibt die abgeschlossene Einrichtung ohne Abbruch frei. Bei laufendem oder fehlgeschlagenem Abruf bleibt der Anmeldedialog erhalten.

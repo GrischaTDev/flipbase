@@ -1227,3 +1227,68 @@ it('stoppt bei abgelehnten Zugangsdaten die Prüfung und erlaubt einen ausdrück
   expect(store.awaitingLogin()).toBe(true);
   expect(store.error()).toBeNull();
 });
+
+it('pausiert Hintergrundabfragen bei unveränderter Sperr- oder Prüfseite bis zur nächsten Nutzereingabe', async () => {
+  api.login.mockResolvedValueOnce('interaction_required');
+  await store.login({ username: 'synthetic', password: 'synthetic' });
+  expect(store.interactionRequired()).toBe(true);
+  api.identify.mockRejectedValueOnce(new VintedInteractionRequiredError());
+  await store.checkLogin();
+  expect(api.identify).toHaveBeenCalledTimes(1);
+
+  // Ohne Nutzereingabe lösen weitere 3-Sekunden-Takte keine weiteren identify-Abfragen aus.
+  await store.checkLogin();
+  await store.checkLogin();
+  expect(api.identify).toHaveBeenCalledTimes(1);
+  expect(api.login).toHaveBeenCalledOnce();
+
+  // Nach einer Nutzereingabe in der Vorschau prüft der nächste Takt wieder auf SMS oder Abschluss.
+  await store.input({ kind: 'click', x: 0.5, y: 0.5 });
+  api.identify.mockRejectedValueOnce(new VintedVerificationRequiredError());
+  await store.checkLogin();
+  expect(api.identify).toHaveBeenCalledTimes(2);
+  expect(store.interactionRequired()).toBe(false);
+  expect(store.awaitingVerification()).toBe(true);
+});
+
+it('trennt Dialogabbruch vor Eingabe, Benutzerabbruch und reguläres Sitzungsende ohne unbestätigte Cloud-Aktivierung', async () => {
+  let disconnect!: () => void;
+  api.listenCloudSetup.mockImplementationOnce((_scope, _dialogId, _token, changed) => {
+    changed({ state: 'reserved', startState: 'idle', version: 1 });
+    return new Promise<void>((_, reject) => {
+      disconnect = () => reject(new Error('stream disconnected'));
+    });
+  });
+  store.configureCloudSetup(id, true);
+  await store.startManualLogin();
+  expect(api.login).not.toHaveBeenCalled();
+
+  // Unterbrechung der Dialogverbindung noch vor der ersten manuellen Eingabe.
+  disconnect();
+  await Promise.resolve();
+  expect(store.error()).toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
+  expect(store.cloudVerified()).toBe(false);
+  expect(store.cloudCompleted()).toBe(false);
+  expect(store.cloudCancelled()).toBe(false);
+  expect(api.completeCloud).not.toHaveBeenCalled();
+
+  // Benutzerabbruch markiert die Cloud-Einrichtung ausdrücklich als abgebrochen.
+  await store.close();
+  expect(store.cloudCancelled()).toBe(true);
+  expect(store.cloudVerified()).toBe(false);
+  expect(store.cloudCompleted()).toBe(false);
+
+  // Neues Setup: reguläres Sitzungsende ohne Dialog-Streamabbruch bleibt sauber unterscheidbar.
+  const secondSetupId = '00000000-0000-4000-8000-000000000099';
+  store.configureCloudSetup(secondSetupId, true);
+  await store.startManualLogin();
+  api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+  await store.refresh();
+  expect(store.session()).toBeNull();
+  expect(store.cloudCancelled()).toBe(false);
+  expect(store.cloudVerified()).toBe(false);
+  expect(store.cloudCompleted()).toBe(false);
+  expect(store.error()).not.toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
+  expect(api.login).not.toHaveBeenCalled();
+  expect(api.completeCloud).not.toHaveBeenCalled();
+});

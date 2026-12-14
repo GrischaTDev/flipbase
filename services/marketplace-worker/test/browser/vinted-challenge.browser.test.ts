@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { hasVisibleVintedChallenge } from '../../src/vinted-browser-challenge.ts';
-import { submitVintedLogin } from '../../src/vinted-browser-login.ts';
+import {
+  submitVintedLogin,
+  type VintedLoginDiagnosticEvent,
+} from '../../src/vinted-browser-login.ts';
 import { readVintedAccountIdentity } from '../../src/vinted-browser-reader.ts';
 import { submitVintedVerificationCode } from '../../src/vinted-browser-verification.ts';
 
@@ -25,6 +28,8 @@ test('detects visible human-check frames and text while ignoring hidden widgets 
       '<iframe src="https://geo.captcha-delivery.com/captcha/"></iframe>',
       '<h1>Bist du ein Mensch?</h1>',
       '<p>Verify you are human</p>',
+      '<h1>Deine Sitzung wurde blockiert</h1>',
+      '<p>Your session has been blocked</p>',
       '<div role="slider" aria-label="Slide to verify" style="width:200px;height:30px"></div>',
     ]) {
       await page.setContent(body);
@@ -163,3 +168,100 @@ for (const scenario of ['authenticated', 'pending', 'rejected', 'invalid', 'forb
     }
   });
 }
+
+test('distinguishes blocked sessions before vs after login submission with exact submission counts', async () => {
+  const browser = await chromium.launch({ headless: true });
+  const loginForm =
+    '<input name="username"><input name="password" type="password"><button type="submit">Weiter</button>';
+  try {
+    for (const variant of [
+      {
+        name: 'blocked_frame_before_form',
+        body: '<iframe src="https://geo.captcha-delivery.com/captcha/?t=bv"></iframe>',
+      },
+      {
+        name: 'blocked_text_before_form',
+        body: '<meta charset="utf-8"><h1>Deine Sitzung wurde blockiert</h1><p>Deaktiviere VPN oder Proxy.</p>',
+      },
+    ]) {
+      const page = await browser.newPage();
+      let posts = 0;
+      let identityFetches = 0;
+      const diagnostics: VintedLoginDiagnosticEvent[] = [];
+      await page.route('**/*', (route) => {
+        if (route.request().method() === 'POST') posts++;
+        if (new URL(route.request().url()).pathname === '/api/v2/users/current') {
+          identityFetches++;
+          return route.fulfill({ status: 401 });
+        }
+        return route.fulfill({ contentType: 'text/html', body: variant.body });
+      });
+      assert.equal(
+        await submitVintedLogin(
+          page,
+          { username: 'synthetic', password: 'synthetic' },
+          undefined,
+          (event) => diagnostics.push(event),
+        ),
+        'interaction_required',
+        variant.name,
+      );
+      assert.equal(posts, 0, variant.name);
+      assert.equal(diagnostics.length, 1, variant.name);
+      assert.equal(diagnostics[0]?.phase, 'goto_login', variant.name);
+      assert.equal(diagnostics[0]?.submissionAttempts, 0, variant.name);
+      assert.equal(diagnostics[0]?.submissionStarted, false, variant.name);
+      assert.equal(diagnostics[0]?.responseConfirmed, true, variant.name);
+      await assert.rejects(readVintedAccountIdentity(page), {
+        name: 'VintedInteractionRequiredError',
+      });
+      assert.equal(identityFetches, 0, variant.name);
+      await page.close();
+    }
+
+    const page = await browser.newPage();
+    let identityFetches = 0;
+    const diagnostics: VintedLoginDiagnosticEvent[] = [];
+    await page.route('**/*', (route) => {
+      if (new URL(route.request().url()).pathname === '/api/v2/users/current') {
+        identityFetches++;
+        return route.fulfill({ status: 401 });
+      }
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<meta charset="utf-8"><form>${loginForm}</form><script>
+          document.querySelector('form').onsubmit = (event) => {
+            event.preventDefault();
+            window.submissions = (window.submissions || 0) + 1;
+            setTimeout(() => {
+              document.body.innerHTML = '<h1>Deine Sitzung wurde blockiert</h1>';
+            }, 150);
+          };
+        </script>`,
+      });
+    });
+    assert.equal(
+      await submitVintedLogin(
+        page,
+        { username: 'synthetic', password: 'synthetic' },
+        undefined,
+        (event) => diagnostics.push(event),
+      ),
+      'submitted',
+    );
+    assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics[0]?.phase, 'post_submit');
+    assert.equal(diagnostics[0]?.submissionAttempts, 1);
+    assert.equal(diagnostics[0]?.submissionStarted, true);
+    assert.equal(diagnostics[0]?.responseConfirmed, false);
+    await page.getByRole('heading', { name: 'Deine Sitzung wurde blockiert' }).waitFor();
+    assert.equal(await page.evaluate(() => Reflect.get(window, 'submissions') as number), 1);
+    await assert.rejects(readVintedAccountIdentity(page), {
+      name: 'VintedInteractionRequiredError',
+    });
+    assert.equal(identityFetches, 0);
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
