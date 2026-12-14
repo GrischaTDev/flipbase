@@ -1,19 +1,6 @@
 @if (showOffers()) {
   <section aria-label="Credit-Pakete" class="mb-5">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="text-lg font-semibold">KI-Credits kaufen</h2>
-      <app-button
-        class="motion-reduce:hidden"
-        size="slim"
-        [iconOnly]="true"
-        [icon]="motion.paused() ? playIcon : pauseIcon"
-        [ariaLabel]="
-          motion.paused() ? 'Creditanimationen abspielen' : 'Creditanimationen pausieren'
-        "
-        [title]="motion.paused() ? 'Creditanimationen abspielen' : 'Creditanimationen pausieren'"
-        (clicked)="motion.toggle()"
-      />
-    </div>
+    <h2 class="text-lg font-semibold">KI-Credits kaufen</h2>
     <p class="min-h-11 py-3 text-sm text-fb-text-secondary" role="status">
       {{ purchaseStatusText() }}
     </p>
@@ -128,6 +115,15 @@
     </dl>
   </section>
 </app-card>
+
+@if (showOffers()) {
+  <app-subscription-offer-footer
+    class="mt-8"
+    [oneTime]="true"
+    ariaLabel="Hinweise zu KI-Credits"
+    note="Einmaliger Kauf ohne Abo. Gekaufte KI-Credits verfallen nicht und stehen sofort nach der Zahlung bereit. Preise inkl. anfallender MwSt."
+  />
+}
 
 @if (dialogOpen()) {
   <app-modal-shell title="Credits kaufen" size="md" (closed)="close()">

@@ -1,0 +1,54 @@
+<footer
+  [attr.aria-label]="ariaLabel()"
+  class="mx-auto max-w-3xl text-center text-body leading-5 text-fb-text-secondary"
+>
+  <div class="mb-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+    <ul
+      class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs font-medium sm:text-body"
+    >
+      @for (item of highlights(); track item.label) {
+        <li class="inline-flex items-center gap-1.5">
+          <svg [lucideIcon]="item.icon" aria-hidden="true" class="size-4"></svg>
+          {{ item.label }}
+        </li>
+      }
+    </ul>
+    <ul
+      aria-label="Mögliche Zahlungsarten"
+      class="flex flex-wrap items-center justify-center gap-1.5"
+    >
+      @for (method of paymentMethods; track method.icon) {
+        <li>
+          <img
+            [ngSrc]="'/images/payment-methods/' + method.icon + '.svg'"
+            width="38"
+            height="24"
+            [alt]="method.label"
+            [title]="method.label"
+          />
+        </li>
+      }
+    </ul>
+  </div>
+  <p class="mx-auto max-w-xl text-balance">{{ note() }}</p>
+  <nav
+    aria-label="Abo und Rechtstexte"
+    class="mx-auto mt-1.5 grid w-fit grid-cols-2 items-center justify-items-center gap-x-2 sm:flex sm:gap-x-4"
+  >
+    <app-button variant="plain" size="slim" link="/settings/subscription"
+      ><span class="sm:hidden">Abo verwalten</span
+      ><span class="hidden sm:inline">Abonnement verwalten</span></app-button
+    >
+    @for (link of legalLinks; track link.slug) {
+      <app-button
+        variant="plain"
+        size="slim"
+        [link]="accountOnly() ? null : '/settings/legal'"
+        [href]="accountOnly() ? 'https://flipbase.de/' + link.slug + '/' : null"
+        [target]="accountOnly() ? '_blank' : '_self'"
+        [queryParams]="{ document: link.slug }"
+        >{{ link.label }}</app-button
+      >
+    }
+  </nav>
+</footer>

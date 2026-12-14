@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Durchgehende Tarifanimationen, gemeinsamer Footer und Cloud-Konten-Ansicht
+
+Die Partikel im „Tarife entdecken“-Link der Seitenleiste und in allen Tarifköpfen laufen ohne Einmalstopp durchgehend über die volle Höhe und achten weiterhin auf „Bewegung reduzieren“. Der Hinweistext „Wähle eine Leistung für mehr Details.“ und sämtliche Pause-Schaltflächen unter FlipBase-Tarife, KI-Credits und Vinted Sniper sowie der zugehörige Pausenzustand entfallen.
+
+Alle vier Tarifbereiche zeigen darunter denselben Hinweisblock mit Zahlungsarten, Stripe-Hinweis und Rechtstexten. Der Bereich „Cloud-Konten“ nutzt ein zweispaltiges Layout mit Funktions- und Tarifübersicht neben der Buchungskarte statt einer einzelnen Box.
+
 ## 2026-12-14 - Juna - Cloud-Konten in der Kundenverwaltung
 
 Die Kundenverwaltung zeigt in der sortierbaren Spalte „Aktive Konten“ ohne Abo nur die Zahl aktiver Cloud-Konten. Bei Abos erscheint zusätzlich die Gesamtzahl der Plätze einschließlich Zusatzplätzen und Geschenken. Erst beim Öffnen der Details liefert der Worker nach Betreiberprüfung verifizierte Adressen und die zugeordneten Konten. Es entsteht keine zusätzliche Kopie der IP-Adressen in der Datenbank.

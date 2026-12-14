@@ -1,5 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { PremiumEffectMotionService } from '../../../core/services/premium-effect-motion.service';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 /**
  * Farbton des Effekts. `on-accent` ist für Flächen in Logo-Gelb (Tarif-Link,
@@ -34,8 +33,7 @@ const weather: Record<Exclude<PremiumEffectTone, 'sniper'>, SparkleWeather> = {
 /**
  * Gemeinsamer Premium-Effekt: Ringe, Punktraster und Funkeln. Liegt als
  * dekorative Ebene im positionierten Elternelement; Inhalte darüber brauchen
- * eine eigene Ebene (`relative`). Bewegung folgt „Bewegung reduzieren“ und der
- * gemeinsamen Pause.
+ * eine eigene Ebene (`relative`). Bewegung folgt „Bewegung reduzieren“.
  */
 @Component({
   selector: 'app-premium-effect',
@@ -47,8 +45,6 @@ const weather: Record<Exclude<PremiumEffectTone, 'sniper'>, SparkleWeather> = {
     'aria-hidden': 'true',
     '[attr.data-tone]': 'tone()',
     '[attr.data-size]': 'size()',
-    '[class.paused]': 'isPaused()',
-    '[class.once]': '!loop()',
   },
 })
 export class PremiumEffectComponent {
@@ -58,12 +54,7 @@ export class PremiumEffectComponent {
   readonly intensity = input<'normal' | 'subtle'>('normal');
   readonly sparkles = input(true);
   readonly rings = input(true);
-  /** Ohne Wiederholung läuft das Funkeln einmal durch, etwa beim nicht aktiven Tarif-Link. */
-  readonly loop = input(true);
-  readonly paused = input(false);
 
-  private readonly motion = inject(PremiumEffectMotionService);
-  protected readonly isPaused = computed(() => this.paused() || this.motion.paused());
   protected readonly radar = computed(() => this.tone() === 'sniper');
 
   protected readonly particles = computed(() => {
