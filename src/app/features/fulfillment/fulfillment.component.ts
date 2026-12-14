@@ -364,10 +364,6 @@ export class FulfillmentComponent {
     window.print();
   }
 
-  printCurrentDocument(): void {
-    window.print();
-  }
-
   private closeWorkspaceDialogs(): void {
     this.workspaceActionVersion += 1;
     this.isLabelModalOpen.set(false);

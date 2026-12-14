@@ -369,12 +369,14 @@
     <app-modal-shell
       title="Versandetikett Vorschau (DIN-A6)"
       size="xl"
+      [printable]="true"
       [closeOnBackdrop]="true"
       (closed)="closeLabelModal()"
     >
       <!-- Printable Label Area (Clean White & Black high contrast for thermal printer) -->
       <div
-        class="printable-area bg-paper-sheet text-paper-black p-6 rounded-2xl border-2 border-paper-black font-sans space-y-4 shadow-lg"
+        data-shipping-label
+        class="bg-paper-sheet text-paper-black wrap-anywhere print:rounded-none print:shadow-none print:p-2 p-6 rounded-2xl border-2 border-paper-black font-sans space-y-4 shadow-lg"
       >
         <!-- Header Bar with Carrier & Service -->
         <div class="flex items-center justify-between border-b-2 border-paper-black pb-3">
@@ -393,8 +395,10 @@
         <!-- Sender & Recipient Grid -->
         <div class="grid grid-cols-2 gap-4 py-2 border-b-2 border-paper-black">
           <!-- Sender -->
-          <div class="text-caption space-y-0.5 border-r border-dashed border-fb-border pr-2">
-            <span class="text-micro uppercase font-bold text-fb-text-muted block">Absender:</span>
+          <div
+            class="text-caption space-y-0.5 border-r border-dashed border-paper-line-strong pr-2"
+          >
+            <span class="text-micro uppercase font-bold text-paper-muted block">Absender:</span>
             @if (fulfillmentService.getSenderAddress(); as sender) {
               <strong class="block text-xs font-bold">{{ sender.name }}</strong>
               @if (sender.company) {
@@ -402,13 +406,13 @@
               }
               <div>{{ sender.street }} {{ sender.house_number }}</div>
               <div>{{ sender.postal_code }} {{ sender.city }}</div>
-              <div class="text-fb-text-secondary">{{ sender.country }}</div>
+              <div class="text-paper-body">{{ sender.country }}</div>
             }
           </div>
 
           <!-- Recipient -->
           <div class="text-xs space-y-0.5 pl-2">
-            <span class="text-micro uppercase font-bold text-fb-text-muted block">Empfänger:</span>
+            <span class="text-micro uppercase font-bold text-paper-muted block">Empfänger:</span>
             <strong class="block text-sm font-black">{{ labelOrder.customer.name }}</strong>
             @if (labelOrder.customer.company) {
               <div>{{ labelOrder.customer.company }}</div>
@@ -419,7 +423,7 @@
             <div class="font-black text-sm">
               {{ labelOrder.customer.postal_code }} {{ labelOrder.customer.city }}
             </div>
-            <div class="text-fb-text-secondary font-bold uppercase text-micro">
+            <div class="text-paper-body font-bold uppercase text-micro">
               {{ labelOrder.customer.country }}
             </div>
           </div>
@@ -432,9 +436,7 @@
           >
             ||| | ||||| || |||||| | |||| ||| ||||||| | ||
           </div>
-          <div
-            class="flex items-center justify-between text-micro text-fb-text-secondary font-mono"
-          >
+          <div class="flex items-center justify-between text-micro text-paper-body font-mono">
             <span>Sendungs-Ref: {{ labelOrder.order_number }}</span>
             <span>Premium Priority Tracked</span>
           </div>
@@ -442,13 +444,13 @@
 
         <!-- Fragile / Safety Badge -->
         <div
-          class="p-2 bg-fb-subtle border border-paper-black text-center text-micro font-black uppercase tracking-wider"
+          class="p-2 bg-paper-fill border border-paper-black text-center text-micro font-black uppercase tracking-wider"
         >
           Vorsicht Zerbrechlich &bull; Elektronik &bull; Vor Nässe Schützen
         </div>
       </div>
 
-      <div modal-footer class="flex items-center justify-between w-full no-print">
+      <div modal-footer class="flex items-center justify-between w-full">
         <app-button variant="secondary" (clicked)="closeLabelModal()"> Schließen </app-button>
         <app-button variant="primary" (clicked)="printDocument()" [icon]="printIcon">
           <span>Jetzt drucken (DIN-A6)</span>
@@ -462,23 +464,25 @@
     <app-modal-shell
       title="Lieferschein & Packzettel Vorschau"
       size="xl"
+      [printable]="true"
       [closeOnBackdrop]="true"
       (closed)="closeSlipModal()"
     >
       <!-- Printable Packing Slip Area -->
       <div
-        class="printable-area bg-paper-sheet text-paper-black p-8 rounded-2xl border border-fb-border font-sans space-y-6 shadow-lg"
+        data-packing-slip
+        class="bg-paper-sheet text-paper-black wrap-anywhere print:rounded-none print:shadow-none print:p-0 print:border-none p-8 rounded-2xl border border-paper-line-strong font-sans space-y-6 shadow-lg"
       >
-        <div class="flex justify-between items-start border-b border-fb-border pb-4">
+        <div class="flex justify-between items-start border-b border-paper-line-strong pb-4">
           <div>
             <h1 class="text-xl font-black">LIEFERSCHEIN</h1>
-            <p class="text-xs text-fb-text-muted font-mono">
+            <p class="text-xs text-paper-muted font-mono">
               Bestell-Nr.: {{ slipOrder.order_number }}
             </p>
           </div>
           <div class="text-right text-xs">
             <strong class="block font-bold">Flipbase Reselling</strong>
-            <span class="text-fb-text-muted"
+            <span class="text-paper-muted"
               >Datum: {{ slipOrder.order_date | date: 'dd.MM.yyyy' }}</span
             >
           </div>
@@ -486,9 +490,7 @@
 
         <!-- Customer info -->
         <div class="text-xs space-y-1">
-          <span class="text-micro uppercase font-bold text-fb-text-dimmed block"
-            >Lieferadresse:</span
-          >
+          <span class="text-micro uppercase font-bold text-paper-muted block">Lieferadresse:</span>
           <strong class="text-sm block">{{ slipOrder.customer.name }}</strong>
           <div>{{ slipOrder.customer.street }} {{ slipOrder.customer.house_number }}</div>
           <div>{{ slipOrder.customer.postal_code }} {{ slipOrder.customer.city }}</div>
@@ -497,9 +499,11 @@
         <!-- Items Table -->
         <table
           data-shared-ui-exception="static-table"
-          class="w-full text-left text-xs border-collapse border border-fb-border"
+          class="w-full text-left text-xs border-collapse border border-paper-line-strong"
         >
-          <thead class="bg-fb-subtle uppercase text-micro font-bold border-b border-fb-border">
+          <thead
+            class="bg-paper-fill uppercase text-micro font-bold border-b border-paper-line-strong"
+          >
             <tr>
               <th class="p-2.5">Position</th>
               <th class="p-2.5">Artikel</th>
@@ -519,17 +523,17 @@
 
         <!-- Thank you message -->
         <div
-          class="p-4 bg-fb-subtle border border-fb-border-subtle rounded-xl text-xs text-fb-text-secondary leading-relaxed"
+          class="p-4 bg-paper-fill border border-paper-line rounded-xl text-xs text-paper-body leading-relaxed"
         >
           <p class="font-bold">Vielen Dank für deinen Einkauf!</p>
-          <p class="text-caption mt-1 text-fb-text-secondary">
+          <p class="text-caption mt-1 text-paper-body">
             Wir wünschen dir viel Freude mit deinem Artikel. Bei Fragen oder Anliegen stehen wir dir
             jederzeit gerne zur Verfügung!
           </p>
         </div>
       </div>
 
-      <div modal-footer class="flex items-center justify-between w-full no-print">
+      <div modal-footer class="flex items-center justify-between w-full">
         <app-button variant="secondary" (clicked)="closeSlipModal()"> Schließen </app-button>
         <app-button variant="primary" (clicked)="printDocument()" [icon]="printIcon">
           <span>Lieferschein drucken</span>

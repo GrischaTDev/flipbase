@@ -29,7 +29,6 @@ export type FeedbackFilter = 'all' | 'member' | 'automatic';
     LucideDynamicIcon,
   ],
   templateUrl: './vinted-feedback-list.component.html',
-  styleUrl: './vinted-feedback-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: '@container block min-w-0' },
 })

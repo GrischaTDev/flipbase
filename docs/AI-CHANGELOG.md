@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - CSS und Bauwarnungen
+
+Tailwind liest die Anwendungsvorlagen und ihren TypeScript-Code. Vier leere Stildateien, ungenutzte Farbvariablen und die letzten Selektoren des Kontowechslers entfallen. Der Packtisch nutzt den gemeinsamen Druckdialog für A6-Etiketten und A4-Lieferscheine. Beim Einkauf entfallen die Abstände der App im Druck. Die fünf verbleibenden `!important`-Regeln schützen reduzierte Bewegung und das Scrollen am Ziehgriff.
+
+Ungenutzte Übersetzungsgruppen entfallen in beiden Sprachen. Die Marktplatzübersicht behandelt leere Plattformlisten explizit. Für Eigenbelege wird der ESM-Build von pdf-lib nachgeladen. Das Startpaket und der Premium-Effekt bleiben unter den unveränderten Warnschwellen. Der [Größenvergleich](cleanup/result-2026-12-14.md#stand-nach-den-vier-nacharbeiten) nennt auch den Mehrbedarf für PDF-Dateien.
+
 ## 2026-12-14 - Juna - Shared-UI-Prüfung für Angular-`@switch`
 
 Die Prüfung verwendet den Vorlagendurchlauf von Angular. Sie erfasst gruppierte und verschachtelte Fälle sowie `@default` und prüft wechselnde Beschriftungen und Icons in gemeinsamen Buttons. Beide Qualitätsläufe prüfen auch die echten Projektvorlagen. Die Tests sichern Zeilennummern, Tabellenbereiche, erlaubte Ausnahmen und die einmalige Meldung je Verstoß ab.

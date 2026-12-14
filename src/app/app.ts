@@ -24,7 +24,6 @@ import { PurchaseBufferService } from './features/purchases/services/purchase-bu
     PwaInstallDialogComponent,
   ],
   templateUrl: './app.html',
-  styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {

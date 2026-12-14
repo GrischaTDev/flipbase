@@ -15,7 +15,6 @@ html:not(.dark) .fb-admin {
   --fb-border-subtle: #e3e3e3;
   --fb-border-hover: #b5b5b5;
   --fb-line: #e5e5e5;
-  --fb-line-strong: #cccccc;
   --fb-text-primary: #303030;
   --fb-text-secondary: #616161;
   --fb-text-muted: #616161;
@@ -24,15 +23,8 @@ html:not(.dark) .fb-admin {
   --fb-primary-hover: #e5b201;
   --fb-text-on-accent: #1a1a1a;
   --fb-primary-subtle: rgb(var(--fb-brand-yellow-rgb) / 12%);
-  --fb-primary-border: var(--fb-color-brand-badge-border);
   --fb-border-focus: var(--fb-nav-accent);
   --fb-c-indigo-200: var(--fb-color-brand-text);
-  --fb-c-indigo-300: var(--fb-color-brand-text);
-  --fb-c-indigo-400: var(--fb-color-brand-text);
-  --fb-c-indigo-500: var(--fb-color-brand);
-  --fb-c-indigo-600: var(--fb-color-brand-text);
-  --fb-c-indigo-950: #1a1207;
-  --fb-shadow-sm: 0 1px 2px rgb(0 0 0 / 4%);
   --fb-shadow-md:
     0 5px 5px -2.5px rgb(0 0 0 / 3%), 0 3px 3px -1.5px rgb(0 0 0 / 2%),
     0 2px 2px -1px rgb(0 0 0 / 2%), 0 1px 1px -0.5px rgb(0 0 0 / 3%), 0 0.5px 0.5px rgb(0 0 0 / 4%),
@@ -49,7 +41,6 @@ html.dark .fb-admin {
   --fb-primary-hover: #e5b201;
   --fb-text-on-accent: #1a1a1a;
   --fb-primary-subtle: rgb(var(--fb-brand-yellow-rgb) / 15%);
-  --fb-primary-border: rgb(var(--fb-brand-yellow-rgb) / 35%);
   --fb-border-focus: var(--fb-brand-yellow);
 }
 
@@ -139,12 +130,6 @@ html:not(.dark) .fb-admin :is(.linear-card, .linear-card-interactive, .linear-kp
 .fb-admin :is(.iti__country-list, .iti__search-input) {
   background-color: var(--fb-bg-surface);
   color: var(--fb-text-primary);
-}
-
-.fb-admin .kpi-label {
-  font-size: 0.8125rem;
-  letter-spacing: normal;
-  text-transform: none;
 }
 
 /* Kleine Hilfstexte und Statuswerte bleiben lesbar; Polaris verwendet für

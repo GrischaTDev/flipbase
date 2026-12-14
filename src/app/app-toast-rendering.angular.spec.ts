@@ -34,7 +34,6 @@ beforeAll(async () => {
     './modal-shell.component.scss':
       'src/app/shared/components/modal-shell/modal-shell.component.scss',
     './app.html': 'src/app/app.html',
-    './app.css': 'src/app/app.css',
     './toast-container.component.html':
       'src/app/shared/components/toast/toast-container.component.html',
     './toast-container.component.scss':

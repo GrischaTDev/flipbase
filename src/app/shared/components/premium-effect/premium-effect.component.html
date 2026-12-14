@@ -1,4 +1,10 @@
-<span class="premium-sparkles">
+@let compact = size() === 'compact';
+<span
+  class="premium-sparkles absolute inset-0 overflow-hidden"
+  [class.compact]="compact"
+  [class.falling]="tone() === 'yellow' || tone() === 'on-accent'"
+  [class.glints]="tone() === 'purple' || tone() === 'ai'"
+>
   @if (radar()) {
     <i class="radar-rings"></i>
     <i class="radar-sweep"></i>
@@ -8,7 +14,7 @@
     @for (p of particles(); track $index) {
       <i
         [class]="'premium-sparkle ' + p.form"
-        [style.--x]="p.x + '%'"
+        [style.left.%]="p.x"
         [style.--rest]="p.rest + '%'"
         [style.--cycle]="p.cycle + 's'"
         [style.--phase]="p.delay + 's'"
@@ -18,7 +24,12 @@
   }
 </span>
 @if (rings()) {
-  <span class="premium-art"
-    ><i class="orbit o1"></i><i class="orbit o2"></i><i class="orbit o3"></i><i class="grain"></i
-  ></span>
+  <span class="premium-art absolute inset-0" [class.compact]="compact">
+    <i class="orbit o1"></i>
+    <i class="orbit o2"></i>
+    @if (!compact) {
+      <i class="orbit o3"></i>
+    }
+    <i class="grain"></i>
+  </span>
 }

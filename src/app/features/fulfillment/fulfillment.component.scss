@@ -1,22 +1,19 @@
+@page shipping-label {
+  size: 105mm 148mm;
+  margin: 4mm;
+}
+
+@page packing-slip {
+  size: A4;
+  margin: 12mm;
+}
+
 @media print {
-  body * {
-    visibility: hidden;
+  [data-shipping-label] {
+    page: shipping-label;
   }
-  .printable-area,
-  .printable-area * {
-    visibility: visible;
-  }
-  .printable-area {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    background: white !important;
-    color: black !important;
-  }
-  .no-print {
-    display: none !important;
+
+  [data-packing-slip] {
+    page: packing-slip;
   }
 }

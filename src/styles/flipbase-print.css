@@ -1,40 +1,22 @@
-/* Druckansichten. */
+/* Die Druckseite und druckbare Dialoge verwenden die gesamte Papierbreite.
+   Layoutcontainer verlieren ihre Box, alle anderen Zweige bleiben ausgeblendet. */
 @media print {
-  :is(html, body):has(app-modal-shell[data-printable]) {
+  :is(html, body):has(app-modal-shell[data-printable], app-purchase-print) {
     height: auto;
     background: white;
   }
 
-  /* Nur der aktive Druckdialog belegt Papier. Auch verschachtelte Ansichten
-     dürfen den Beleg weder abschneiden noch auf eine Folgeseite schieben. */
-  body :has(app-modal-shell[data-printable]) {
+  body :has(app-modal-shell[data-printable], app-purchase-print) {
     display: contents;
   }
 
-  :is(body, body *):has(app-modal-shell[data-printable])
-    > :not(app-modal-shell[data-printable], :has(app-modal-shell[data-printable])) {
+  :is(body, body *):has(app-modal-shell[data-printable], app-purchase-print)
+    > :not(
+      app-modal-shell[data-printable],
+      app-purchase-print,
+      :has(app-modal-shell[data-printable], app-purchase-print)
+    ) {
     display: none;
-  }
-
-  body:has(app-purchase-print) [data-shell-sidebar],
-  body:has(app-purchase-print) [data-shell-header],
-  body:has(app-purchase-print) [data-shell-bottom-nav],
-  body:has(app-purchase-print) app-confirm-dialog,
-  body:has(app-purchase-print) .fb-skip-link {
-    display: none !important;
-  }
-
-  body:has(app-purchase-print) [data-shell-content] {
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #fff !important;
-  }
-
-  body:has(app-purchase-print) [data-shell-main] {
-    width: 100% !important;
-    max-width: none !important;
-    padding: 0 !important;
-    animation: none !important;
   }
 
   body:has(app-purchase-print) app-purchase-print {

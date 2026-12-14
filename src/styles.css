@@ -1,5 +1,9 @@
 /* Die Reihenfolge der Importe ist die Reihenfolge der Kaskade: nicht umsortieren. */
-@import 'tailwindcss';
+/* Klassen kommen nur aus der Anwendung, nicht aus Tests und Dokumentation. */
+@import 'tailwindcss' source(none);
+@source './app/**/*.{ts,html}';
+@source not './app/**/*.spec.ts';
+@source './index.html';
 /* `dark:` folgt dem in Flipbase gewählten Design (Klasse `dark` am html), nicht dem Betriebssystem. */
 @custom-variant dark (&:where(.dark, .dark *));
 @import 'intl-tel-input/styles';

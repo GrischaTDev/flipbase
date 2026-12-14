@@ -1,55 +1,53 @@
-// Gemeinsamer Premium-Effekt. Maße je Größe, Bewegung nur ohne „Bewegung
-// reduzieren“. Farben je Ton stehen in src/styles/flipbase-premium-effect.css.
+// Gemeinsamer Premium-Effekt. Farben je Ton stehen in flipbase-premium-effect.css.
 :host {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
   border-radius: inherit;
-  pointer-events: none;
-
-  // Maße für Kopfzeilen und Bänder.
-  --art-width: 48%;
-  --art-max-width: 155px;
-  --grain-size: 8px;
+  --art-width: min(48%, 155px);
+  --grid-step: 8px;
   --rise-from: 84px;
   --rise-to: -13px;
   --fall-from: -17px;
   --fall-to: 88px;
 }
 :host([data-size='compact']) {
-  --art-width: 44%;
-  // Breite Knöpfe behalten den Effekt am rechten Ende.
-  --art-max-width: 120px;
-  --grain-size: 6px;
+  --art-width: min(44%, 120px);
+  --grid-step: 6px;
   --rise-from: 50px;
   --rise-to: -10px;
   --fall-from: -24px;
   --fall-to: 30px;
 }
 
-.premium-sparkles {
+i,
+.star::before {
   position: absolute;
-  inset: 0;
-  overflow: hidden;
-  mask-image: linear-gradient(to right, rgb(0 0 0 / 20%), rgb(0 0 0 / 67%) 42%, black 70%);
+}
+
+// Die Spur hat eine eigene Höhe. Alle übrigen Formen sind quadratisch.
+i:not(.grain) {
+  aspect-ratio: 1;
+}
+
+// Nur die Maske selbst braucht den Browserpräfix, nicht jeder einzelne Verlauf.
+span,
+.grain {
+  mask: var(--fade, none);
+}
+.premium-sparkles {
+  --fade: linear-gradient(90deg, rgb(0 0 0 / 20%), rgb(0 0 0 / 67%) 42%, black 70%);
   contain: strict;
   opacity: var(--sparkle-opacity);
 }
-:host([data-size='compact']) .premium-sparkles {
-  inset: 0 0 0 auto;
+// Das kompakte Format begrenzt auch die Funken auf den rechten Rand.
+.premium-art,
+.premium-sparkles.compact {
+  left: auto;
   width: var(--art-width);
-  max-width: var(--art-max-width);
-  mask-image: linear-gradient(90deg, transparent, black 32%, black 96%, transparent);
+}
+.premium-sparkles.compact {
+  --fade: linear-gradient(90deg, transparent, black 32% 96%, transparent);
 }
 
-.premium-art {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: var(--art-width);
-  max-width: var(--art-max-width);
-}
 .orbit {
-  position: absolute;
   border: 1px solid var(--stroke);
   border-radius: 42%;
   opacity: var(--ring-opacity);
@@ -57,95 +55,81 @@
   right: -45px;
   top: -30px;
   width: 144px;
-  height: 144px;
 }
 .o2 {
   width: 168px;
-  height: 168px;
   right: -58px;
   top: -40px;
 }
 .o3 {
   width: 193px;
-  height: 193px;
   right: -70px;
   top: -52px;
 }
-:host([data-size='compact']) .orbit {
+// In Zeilenhöhe blendet die ganze Ringfläche nach links aus, nicht nur das Raster.
+.premium-art.compact {
+  --fade: linear-gradient(90deg, transparent, black);
+}
+.compact .orbit {
   border-radius: 38%;
   transform: rotate(32deg);
   right: -17px;
   top: -32px;
   width: 88px;
-  height: 88px;
 }
-:host([data-size='compact']) .o2 {
+.compact .o2 {
   right: -33px;
   top: -44px;
   width: 118px;
-  height: 118px;
-}
-:host([data-size='compact']) .o3 {
-  display: none;
-}
-// In Zeilenhöhe blendet die ganze Ringfläche nach links aus, nicht nur das Raster.
-:host([data-size='compact']) .premium-art {
-  mask-image: linear-gradient(90deg, transparent, black);
-}
-:host([data-size='compact']) .grain {
-  mask-image: none;
 }
 .grain {
-  position: absolute;
   inset: 0;
-  background-image: radial-gradient(var(--stroke) 0.65px, transparent 1px);
-  background-size: var(--grain-size) var(--grain-size);
+  background: radial-gradient(var(--stroke) 0.65px, transparent 1px) 0 0 / var(--grid-step)
+    var(--grid-step);
   opacity: var(--grain-opacity);
-  mask-image: linear-gradient(90deg, transparent 0%, black 85%);
+  --fade: linear-gradient(90deg, transparent, black 85%);
+}
+
+.compact .grain {
+  --fade: none;
 }
 
 .premium-sparkle {
-  position: absolute;
   top: var(--rest);
-  left: var(--x);
   width: 3px;
-  height: 3px;
   border-radius: 50%;
   background: var(--dust);
   box-shadow: 0 0 0 0.5px var(--glint-rim);
   opacity: 0.95;
 }
-.premium-sparkle.seed,
-.premium-sparkle.diamond {
+.seed,
+.diamond {
   width: 4px;
-  height: 4px;
   background: var(--light);
   box-shadow:
     0 0 0 0.75px var(--glint-rim),
     0 0 5px var(--beam);
 }
-.premium-sparkle.diamond {
+.diamond {
   border-radius: 1px;
   rotate: 36deg;
 }
-.premium-sparkle.trail {
+.trail {
   width: 2px;
   height: 11px;
   border-radius: 80%;
-  background: linear-gradient(180deg, transparent 0%, var(--spark) 50%, var(--light) 94%);
+  background: linear-gradient(180deg, transparent, var(--spark) 50%, var(--light) 94%);
   rotate: -9deg;
   box-shadow: 0 1px 5px var(--glint-rim);
 }
-.premium-sparkle.star {
+.star {
   width: 10px;
-  height: 10px;
   background: transparent;
   box-shadow: none;
   filter: drop-shadow(0 0 1px var(--glint-rim)) drop-shadow(0 0 3px var(--beam));
 }
-.premium-sparkle.star::before {
+.star::before {
   content: '';
-  position: absolute;
   inset: 0;
   background: var(--light);
   clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
@@ -153,11 +137,9 @@
 
 .radar-rings,
 .radar-sweep {
-  position: absolute;
   top: calc(50% - 112px);
   left: calc(68% - 112px);
   width: 224px;
-  height: 224px;
   border-radius: 50%;
 }
 .radar-rings {
@@ -171,38 +153,35 @@
 }
 .radar-sweep {
   background: conic-gradient(
-    from 0deg,
-    transparent 0deg 280deg,
+    transparent 280deg,
     color-mix(in srgb, var(--acc) 6%, transparent) 290deg,
     color-mix(in srgb, var(--acc) 42%, transparent) 359deg,
-    transparent 360deg
+    transparent
   );
   transform: rotate(38deg);
 }
 .radar-ping {
-  position: absolute;
   width: 5px;
-  height: 5px;
   border: 1px solid var(--glint-rim);
   border-radius: 50%;
   background: var(--light);
   box-shadow: 0 0 6px var(--beam);
 }
-.radar-ping.near {
+.near {
   top: 28%;
   left: 58%;
 }
-.radar-ping.far {
+.far {
   top: 70%;
   left: 82%;
 }
 
-@keyframes premium-radar-sweep {
+@keyframes sweep {
   to {
     transform: rotate(398deg);
   }
 }
-@keyframes premium-radar-ping {
+@keyframes ping {
   0%,
   100% {
     opacity: 0.25;
@@ -214,7 +193,7 @@
     transform: scale(1.15);
   }
 }
-@keyframes premium-fall {
+@keyframes fall {
   0% {
     transform: translate3d(0, var(--fall-from), 0);
     opacity: 0;
@@ -230,7 +209,7 @@
     opacity: 0;
   }
 }
-@keyframes premium-rise {
+@keyframes rise {
   0% {
     transform: translate3d(0, var(--rise-from), 0);
     opacity: 0;
@@ -246,7 +225,7 @@
     opacity: 0;
   }
 }
-@keyframes premium-glint {
+@keyframes glint {
   0% {
     transform: translate3d(0, var(--rise-from), 0) scale(0.5);
     opacity: 0;
@@ -266,29 +245,27 @@
 @media (prefers-reduced-motion: no-preference) {
   .premium-sparkle {
     top: 0;
-    animation: premium-rise var(--cycle) linear var(--phase) infinite;
+    animation: rise var(--cycle) linear var(--phase) infinite;
   }
-  :host([data-tone='yellow']) .premium-sparkle,
-  :host([data-tone='on-accent']) .premium-sparkle {
-    animation-name: premium-fall;
+  .falling > i {
+    animation-name: fall;
   }
-  :host([data-tone='purple']) .premium-sparkle.star,
-  :host([data-tone='ai']) .premium-sparkle.star {
-    animation-name: premium-glint;
+  .glints .star {
+    animation-name: glint;
   }
   :host(.once) .premium-sparkle {
     animation-iteration-count: 1;
   }
   .radar-sweep {
-    animation: premium-radar-sweep 12s linear infinite;
+    animation: sweep 12s linear infinite;
   }
   .radar-ping {
-    animation: premium-radar-ping 6s ease-in-out infinite;
+    animation: ping 6s ease-in-out infinite;
   }
-  .radar-ping.far {
+  .far {
     animation-delay: -3s;
   }
-  :host(.paused) .premium-sparkles > * {
+  :host(.paused) i {
     animation-play-state: paused;
   }
 }

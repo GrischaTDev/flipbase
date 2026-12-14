@@ -45,7 +45,6 @@
   --fb-platform-kleinanzeigen: #65c52d;
   --fb-platform-ebay: #2f78ff;
   --fb-platform-other: #bdc5d0;
-  --fb-dashboard-warning-text: #303030;
 
   /* SVG-Diagramme verwenden zusätzlich Markenfarbe, Text und Trennlinien des Themes. */
   --fb-chart-advertising: var(--fb-c-blue-600);
@@ -65,14 +64,10 @@
   --fb-color-brand-text: #303030;
   --fb-color-brand-surface: rgb(252 198 1 / 22%);
   --fb-color-brand-border: rgb(229 178 1 / 70%);
-  --fb-color-brand-badge-surface: #fcc601;
-  --fb-color-brand-badge-text: #1a1a1a;
-  --fb-color-brand-badge-border: #e5b201;
 
   /* Admin ist eine Rollenkennzeichnung, kein Fehlerstatus. Bewusst eigenes Rot. */
   --fb-color-admin-surface: #dc2626;
   --fb-color-admin-text: #ffffff;
-  --fb-color-admin-border: #b91c1c;
 
   /* Ergebniszahlen bleiben auf hellen Tabellenflaechen lesbar. */
   --fb-color-finance-positive-text: #15803d;
@@ -121,8 +116,6 @@
   --fb-color-vinted-text: oklch(50% 0.134 242.749);
   --fb-color-vinted-surface: color-mix(in srgb, var(--fb-color-vinted) 6.5%, transparent);
   --fb-color-vinted-badge-surface: color-mix(in srgb, var(--fb-color-vinted) 14%, transparent);
-
-  --fb-color-neutral: #7b818a;
   --fb-color-neutral-text: #5f6670;
   --fb-color-neutral-surface: rgb(95 102 112 / 8%);
   --fb-color-neutral-border: rgb(95 102 112 / 16%);
@@ -131,10 +124,6 @@
   --fb-toast-surface: rgb(255 255 255 / 98%);
   --fb-toast-border: #dedede;
   --fb-toast-shadow: 0 12px 32px -12px rgb(0 0 0 / 20%);
-
-  --fb-avatar-surface: var(--fb-color-brand-surface);
-  --fb-avatar-text: var(--fb-color-brand-text);
-  --fb-avatar-border: var(--fb-color-brand-border);
 
   /* Der Bildeditor bleibt absichtlich dunkel, damit helle Produktbilder neutral beurteilbar sind. */
   --fb-image-editor-canvas: #090b12;
@@ -186,8 +175,6 @@ html.dark {
   --fb-field-chip: #4a4a4f;
   --fb-field-error: #ffadb3;
 
-  --fb-dashboard-warning-text: #fcc601;
-
   /* Mindestens 3:1 gegenüber der dunklen Karte und der benachbarten gelben Säule. */
   --fb-chart-advertising: #256aeb;
   --fb-chart-expenses: #a8b0bb;
@@ -203,13 +190,9 @@ html.dark {
   --fb-color-brand-text: #fcc601;
   --fb-color-brand-surface: rgb(252 198 1 / 13%);
   --fb-color-brand-border: rgb(252 198 1 / 30%);
-  --fb-color-brand-badge-surface: rgb(252 198 1 / 13%);
-  --fb-color-brand-badge-text: #fcc601;
-  --fb-color-brand-badge-border: rgb(252 198 1 / 30%);
 
   --fb-color-admin-surface: #dc2626;
   --fb-color-admin-text: #ffffff;
-  --fb-color-admin-border: #f97066;
 
   --fb-color-finance-positive-text: #4ade80;
   --fb-color-finance-negative-text: #f87171;
@@ -249,8 +232,6 @@ html.dark {
 
   --fb-color-vinted: oklch(74.6% 0.16 232.661);
   --fb-color-vinted-text: oklch(82.8% 0.111 230.318);
-
-  --fb-color-neutral: #a8a8a8;
   --fb-color-neutral-text: #c4c4c4;
   --fb-color-neutral-surface: rgb(196 196 196 / 8%);
   --fb-color-neutral-border: rgb(196 196 196 / 16%);
@@ -258,10 +239,6 @@ html.dark {
   --fb-toast-surface: rgb(43 43 43 / 98%);
   --fb-toast-border: #494949;
   --fb-toast-shadow: 0 16px 38px -14px rgb(0 0 0 / 70%);
-
-  --fb-avatar-surface: var(--fb-color-brand-surface);
-  --fb-avatar-text: var(--fb-color-brand-text);
-  --fb-avatar-border: var(--fb-color-brand-border);
 }
 
 /*
@@ -271,10 +248,6 @@ html.dark {
   fb-* Rollen verwenden.
 */
 html:not(.dark) .fb-admin {
-  --fb-profit: var(--fb-color-success-text);
-  --fb-profit-subtle: var(--fb-color-success-surface);
-  --fb-profit-border: var(--fb-color-success-border);
-
   --fb-c-emerald-300: var(--fb-color-success-text);
   --fb-c-emerald-400: var(--fb-color-success-text);
   --fb-c-emerald-500: var(--fb-color-success);
@@ -283,41 +256,17 @@ html:not(.dark) .fb-admin {
   --fb-c-emerald-800: #31563a;
 
   --fb-c-amber-200: var(--fb-color-warning-text);
-  --fb-c-amber-300: var(--fb-color-warning-text);
   --fb-c-amber-400: var(--fb-color-warning-text);
   --fb-c-amber-500: var(--fb-color-warning);
-  --fb-c-amber-600: var(--fb-color-warning-text);
   --fb-c-amber-700: var(--fb-color-warning-text);
-
-  --fb-c-rose-300: var(--fb-color-critical-text);
-  --fb-c-rose-400: var(--fb-color-critical-text);
-  --fb-c-rose-500: var(--fb-color-critical);
   --fb-c-rose-600: var(--fb-color-critical-text);
 
   --fb-c-indigo-200: var(--fb-color-brand-text);
-  --fb-c-indigo-300: var(--fb-color-brand-text);
-  --fb-c-indigo-400: var(--fb-color-brand-text);
-  --fb-c-indigo-500: var(--fb-color-brand);
-  --fb-c-indigo-600: var(--fb-color-brand-text);
-
-  --fb-c-blue-300: var(--fb-color-info-text);
-  --fb-c-blue-400: var(--fb-color-info-text);
-  --fb-c-blue-500: var(--fb-color-info);
   --fb-c-blue-600: var(--fb-color-info-text);
-  --fb-c-purple-300: var(--fb-color-info-text);
-  --fb-c-purple-400: var(--fb-color-info-text);
-  --fb-c-purple-500: var(--fb-color-info);
-  --fb-c-purple-600: var(--fb-color-info-text);
   --fb-c-cyan-300: var(--fb-color-info-text);
-  --fb-c-cyan-500: var(--fb-color-info);
-  --fb-c-cyan-600: var(--fb-color-info-text);
 }
 
 html.dark .fb-admin {
-  --fb-profit: var(--fb-color-success-text);
-  --fb-profit-subtle: var(--fb-color-success-surface);
-  --fb-profit-border: var(--fb-color-success-border);
-
   --fb-c-emerald-300: var(--fb-color-success-text);
   --fb-c-emerald-400: var(--fb-color-success);
   --fb-c-emerald-500: var(--fb-color-success);
@@ -326,32 +275,12 @@ html.dark .fb-admin {
   --fb-c-emerald-800: #31532e;
 
   --fb-c-amber-200: var(--fb-color-warning-text);
-  --fb-c-amber-300: var(--fb-color-warning-text);
   --fb-c-amber-400: var(--fb-color-warning);
   --fb-c-amber-500: var(--fb-color-warning);
-  --fb-c-amber-600: var(--fb-color-warning-text);
   --fb-c-amber-700: var(--fb-color-warning-text);
-
-  --fb-c-rose-300: var(--fb-color-critical-text);
-  --fb-c-rose-400: var(--fb-color-critical);
-  --fb-c-rose-500: var(--fb-color-critical);
   --fb-c-rose-600: #a33b3b;
 
   --fb-c-indigo-200: var(--fb-color-brand-text);
-  --fb-c-indigo-300: var(--fb-color-brand-text);
-  --fb-c-indigo-400: var(--fb-color-brand);
-  --fb-c-indigo-500: var(--fb-color-brand);
-  --fb-c-indigo-600: #8a6a00;
-
-  --fb-c-blue-300: var(--fb-color-info-text);
-  --fb-c-blue-400: var(--fb-color-info);
-  --fb-c-blue-500: var(--fb-color-info);
   --fb-c-blue-600: #565656;
-  --fb-c-purple-300: var(--fb-color-info-text);
-  --fb-c-purple-400: var(--fb-color-info);
-  --fb-c-purple-500: var(--fb-color-info);
-  --fb-c-purple-600: #565656;
   --fb-c-cyan-300: var(--fb-color-info-text);
-  --fb-c-cyan-500: var(--fb-color-info);
-  --fb-c-cyan-600: #565656;
 }

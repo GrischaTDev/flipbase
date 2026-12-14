@@ -43,6 +43,7 @@ const weather: Record<Exclude<PremiumEffectTone, 'sniper'>, SparkleWeather> = {
   styleUrl: './premium-effect.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
+    class: 'pointer-events-none absolute inset-0 overflow-hidden',
     'aria-hidden': 'true',
     '[attr.data-tone]': 'tone()',
     '[attr.data-size]': 'size()',

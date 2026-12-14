@@ -44,7 +44,6 @@
   --color-fb-border-subtle: var(--fb-border-subtle);
   --color-fb-border-hover: var(--fb-border-hover);
   --color-fb-line: var(--fb-line);
-  --color-fb-line-strong: var(--fb-line-strong);
 
   --color-fb-text-primary: var(--fb-text-primary);
   --color-fb-text-secondary: var(--fb-text-secondary);
@@ -55,7 +54,6 @@
   --color-fb-primary: var(--fb-primary);
   --color-fb-primary-hover: var(--fb-primary-hover);
   --color-fb-primary-subtle: var(--fb-primary-subtle);
-  --color-fb-profit: var(--fb-profit);
   --color-fb-nav-accent: var(--fb-nav-accent);
   --color-fb-nav-surface: var(--fb-nav-accent-surface);
   --color-fb-nav-border: var(--fb-nav-accent-border);
@@ -66,13 +64,9 @@
   --color-fb-brand-strong: var(--fb-color-brand);
   --color-fb-brand-surface: var(--fb-color-brand-surface);
   --color-fb-brand-border: var(--fb-color-brand-border);
-  --color-fb-brand-badge: var(--fb-color-brand-badge-text);
-  --color-fb-brand-badge-surface: var(--fb-color-brand-badge-surface);
-  --color-fb-brand-badge-border: var(--fb-color-brand-badge-border);
 
   --color-fb-admin: var(--fb-color-admin-text);
   --color-fb-admin-surface: var(--fb-color-admin-surface);
-  --color-fb-admin-border: var(--fb-color-admin-border);
 
   --color-fb-finance-positive: var(--fb-color-finance-positive-text);
   --color-fb-finance-negative: var(--fb-color-finance-negative-text);
@@ -115,49 +109,25 @@
   --color-fb-vinted-badge-surface: var(--fb-color-vinted-badge-surface);
 
   --color-fb-status-neutral: var(--fb-color-neutral-text);
-  --color-fb-status-neutral-strong: var(--fb-color-neutral);
   --color-fb-status-neutral-surface: var(--fb-color-neutral-surface);
   --color-fb-status-neutral-border: var(--fb-color-neutral-border);
 
-  /* Die Akzentfarben von Tailwind werden auf themenabhaengige Variablen
-     umgebogen. Dadurch passen sich rund 480 bereits vorhandene Klassen wie
-     text-emerald-400 automatisch an das Design an, ohne dass die Templates
-     angefasst werden muessen. */
+  /* Akzentfarben für das gewählte Design. */
   --color-emerald-100: var(--fb-c-emerald-100);
   --color-emerald-300: var(--fb-c-emerald-300);
   --color-emerald-400: var(--fb-c-emerald-400);
   --color-indigo-200: var(--fb-c-indigo-200);
-  --color-indigo-300: var(--fb-c-indigo-300);
-  --color-indigo-400: var(--fb-c-indigo-400);
   --color-amber-200: var(--fb-c-amber-200);
-  --color-amber-300: var(--fb-c-amber-300);
   --color-amber-400: var(--fb-c-amber-400);
-  --color-rose-300: var(--fb-c-rose-300);
-  --color-rose-400: var(--fb-c-rose-400);
-  --color-purple-300: var(--fb-c-purple-300);
-  --color-purple-400: var(--fb-c-purple-400);
-  --color-blue-300: var(--fb-c-blue-300);
-  --color-blue-400: var(--fb-c-blue-400);
   --color-cyan-300: var(--fb-c-cyan-300);
-  --color-yellow-400: var(--fb-c-yellow-400);
   --color-emerald-500: var(--fb-c-emerald-500);
   --color-emerald-600: var(--fb-c-emerald-600);
   --color-emerald-700: var(--fb-c-emerald-700);
   --color-emerald-800: var(--fb-c-emerald-800);
-  --color-indigo-500: var(--fb-c-indigo-500);
-  --color-indigo-600: var(--fb-c-indigo-600);
-  --color-indigo-950: var(--fb-c-indigo-950);
-  --color-rose-500: var(--fb-c-rose-500);
   --color-rose-600: var(--fb-c-rose-600);
   --color-amber-500: var(--fb-c-amber-500);
-  --color-amber-600: var(--fb-c-amber-600);
   --color-amber-700: var(--fb-c-amber-700);
-  --color-blue-500: var(--fb-c-blue-500);
   --color-blue-600: var(--fb-c-blue-600);
-  --color-purple-500: var(--fb-c-purple-500);
-  --color-purple-600: var(--fb-c-purple-600);
-  --color-cyan-500: var(--fb-c-cyan-500);
-  --color-cyan-600: var(--fb-c-cyan-600);
 
   /* Diagramm- und Neutralfarben als Klassen: bg-fb-chart-1, text-fb-neutral … */
   --color-fb-chart-1: var(--fb-chart-1);
@@ -165,12 +135,6 @@
   --color-fb-chart-3: var(--fb-chart-3);
   --color-fb-chart-4: var(--fb-chart-4);
   --color-fb-neutral: var(--fb-neutral-marker);
-
-  /* Einkaufsarten: text-fb-art-single, bg-fb-art-lot … */
-  --color-fb-art-single: var(--fb-art-single);
-  --color-fb-art-mystery: var(--fb-art-mystery);
-  --color-fb-art-lot: var(--fb-art-lot);
-  --color-fb-art-pallet: var(--fb-art-pallet);
   /* Abdunklung über Fotos, Bildern und Seitenleiste. */
   --color-fb-scrim: #000;
 
@@ -216,8 +180,6 @@
   --color-shop-warning-900: oklch(41.4% 0.112 45.904);
 
   /* Papier- und Druckansichten: feste Farben unabhängig vom Design. */
-  --color-paper-accent-400: var(--fb-c-indigo-400);
-  --color-paper-accent-500: var(--fb-c-indigo-500);
   --color-paper-black: #000;
   --color-paper-body: oklch(37.2% 0.044 257.287);
   --color-paper-canvas: oklch(98.4% 0.003 247.858);
@@ -242,9 +204,6 @@
   --color-paper-warning-950: oklch(27.9% 0.077 45.635);
 
   /* Flächen über Fotos und Kamerabild: feste Farben unabhängig vom Design. */
-  --color-media-accent-600: var(--fb-c-indigo-600);
-  --color-media-accent-950: var(--fb-c-indigo-950);
-  --color-media-danger-400: var(--fb-c-rose-400);
   --color-media-light: #fff;
   --color-media-scrim: #000;
   --color-media-ink: oklch(21% 0.006 285.885);
