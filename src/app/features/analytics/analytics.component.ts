@@ -5,7 +5,6 @@ import {
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
-import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
@@ -29,7 +28,6 @@ import {
   LucideZap as Zap,
   LucideCalendar as Calendar,
   LucideLayers as Layers,
-  LucideBuilding as Building,
   LucideArrowRight as ArrowRight,
   LucideTag as Tag,
   LucideSun as Sun,
@@ -45,12 +43,10 @@ import {
   DayHeatmap,
   CategoryRank,
   SourcePerformance,
-} from '../../core/services/analytics.service';
+} from './services/analytics.service';
 import { SalesService } from '../../core/services/sales.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { InventoryService } from '../../core/services/inventory.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
-import { ConsolidatedHoldingSummary } from '../../core/models/flipbase.models';
 
 import {
   averageKnownAmounts,
@@ -68,8 +64,7 @@ type AnalyticsSection =
   | 'heatmap'
   | 'sources'
   | 'categories'
-  | 'speed'
-  | 'holding';
+  | 'speed';
 
 @Component({
   selector: 'app-analytics',
@@ -77,7 +72,6 @@ type AnalyticsSection =
     CurrencyPipe,
     CustomSelectComponent,
     LucideDynamicIcon,
-    TableActionButtonComponent,
     ButtonComponent,
     CardComponent,
     BadgeComponent,
@@ -97,7 +91,6 @@ export class AnalyticsComponent {
   readonly sections: readonly { value: AnalyticsSection; label: string; icon: LucideIconInput }[] =
     [
       { value: 'overview', label: 'Übersicht', icon: TrendingUp },
-      { value: 'holding', label: 'Alle Workspaces', icon: Building },
       { value: 'platforms', label: 'Plattformen', icon: BarChart3 },
       { value: 'velocity', label: 'Bestand & Kapital', icon: Zap },
       { value: 'cohorts', label: 'Einkaufsgruppen', icon: Boxes },
@@ -111,7 +104,6 @@ export class AnalyticsComponent {
   readonly salesService = inject(SalesService);
   readonly purchaseService = inject(PurchaseService);
   readonly inventoryService = inject(InventoryService);
-  readonly workspaceService = inject(WorkspaceService);
 
   readonly barIcon = BarChart3;
   readonly trendingIcon = TrendingUp;
@@ -130,7 +122,6 @@ export class AnalyticsComponent {
   readonly zapIcon = Zap;
   readonly calendarIcon = Calendar;
   readonly layersIcon = Layers;
-  readonly buildingIcon = Building;
   readonly nextIcon = ArrowRight;
   readonly tagIcon = Tag;
   readonly sunIcon = Sun;
@@ -139,8 +130,6 @@ export class AnalyticsComponent {
 
   readonly timeRange = signal<AnalyticsTimeRange>('30d');
   readonly activeSection = signal<AnalyticsSection>('overview');
-
-  readonly isHoldingMode = signal<boolean>(false);
 
   readonly currentSales = computed(() => {
     // Zurueckgegebene Verkaeufe fliessen in keine Auswertung ein - der Artikel
@@ -184,15 +173,6 @@ export class AnalyticsComponent {
   });
 
   readonly avgHoldingDays = computed<number>(() => this.averageHoldingDays());
-
-  // Holding Multi-Workspace Consolidation
-  readonly holdingSummary = computed<ConsolidatedHoldingSummary>(() => {
-    return this.workspaceService.getConsolidatedHoldingSummary(
-      this.salesService.sales(),
-      this.purchaseService.purchases(),
-      this.inventoryService.items(),
-    );
-  });
 
   // 1. Platform Performance
   readonly platformPerformance = computed<PlatformPerformance[]>(() =>
@@ -239,9 +219,5 @@ export class AnalyticsComponent {
 
   setSection(section: AnalyticsSection): void {
     this.activeSection.set(section);
-  }
-
-  switchToWorkspace(wsId: string): void {
-    this.workspaceService.switchWorkspace(wsId);
   }
 }

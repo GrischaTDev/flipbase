@@ -20,7 +20,7 @@ import {
   type AccountPrices,
   type AccountSubscriptionItems,
 } from './account-subscription-plans.ts';
-import { nextBillingDate } from './stripe-subscription.ts';
+import { nextBillingDate } from './stripe-client.ts';
 import { checkPaymentDeadline } from './account-payment-cancellation.ts';
 import {
   legalVersion,
@@ -40,21 +40,31 @@ import {
 
 export class AccountChangeError extends Error {}
 
-function changeDatabaseReason(error: { code?: string; message?: string } | null, fallback: string) {
+const purchaseUnavailable = 'Du kannst für dieses Konto gerade keine Buchung vornehmen.';
+const teamSelectionInvalid = 'Die Teamauswahl ist nicht mehr gültig. Bitte prüfe sie erneut.';
+const teamLimitReached =
+  'Für diesen Tarif sind zu viele Teamplätze belegt. Offene Einladungen zählen mit.';
+
+export function changeDatabaseReason(error: { code?: string; message?: string } | null) {
+  if (error?.code === 'P0001' && error.message === 'team_limit_reached') return teamLimitReached;
+  if (error?.code === 'P0001' && error.message === 'team_selection_invalid')
+    return teamSelectionInvalid;
+  if (error?.code === '42501' && error.message === 'Kein buchbarer Zugang')
+    return purchaseUnavailable;
   if (error?.code === '55000') {
     if (error.message?.startsWith('Zu wenige freie Cloud-Plätze'))
       return 'Bitte wähle weniger Cloud-Konten.';
     if (error.message?.startsWith('Zusatzplätze erfordern')) return 'Bitte prüfe zuerst dein Abo.';
   }
-  const known = ['P0002', 'P5102', 'P5104', 'P5105', '55000', '42501'];
+  const known = ['P0002', 'P5104', 'P5105', '55000', '42501'];
   return error?.code &&
     known.includes(error.code) &&
     error.message &&
-    /^(Archiviere zuerst|Reduziere zuerst|Eine Cloud-Einrichtung|Kein buchbarer Beta-Zugang|Dein Beta-Zugang|Das gewählte Paket|Der gewählte Tarif|Zu viele aktive|Dein bestehendes)/.test(
+    /^(Reduziere zuerst|Eine Cloud-Einrichtung|Kein buchbarer Beta-Zugang|Dein Beta-Zugang|Das gewählte Paket|Der gewählte Tarif|Zu viele aktive|Dein bestehendes)/.test(
       error.message,
     )
     ? error.message
-    : fallback;
+    : null;
 }
 
 const betaUnavailable = 'Der Beta-Tarif ist für dein Konto nicht verfügbar.';
@@ -62,6 +72,7 @@ const cancellationPending = 'Für dein Abo ist eine Kündigung vorgemerkt.';
 
 interface AccountChangeDetails {
   kind: 'upgrade' | 'downgrade' | 'addon';
+  teamRemovalIds?: string[];
   additionalSeats?: number;
   nextBillingAt?: string;
   sourcePlanKey: AccountPlanKey;
@@ -99,6 +110,39 @@ interface AccountChangeDetails {
   effectiveAt: string;
   items: Stripe.SubscriptionUpdateParams.Item[];
   scheduleItems?: Stripe.SubscriptionScheduleUpdateParams.Phase.Item[];
+}
+
+// Vom größten Tarif mit fünf Personen bleibt mindestens der Inhaber.
+// Zugehörigkeit, Rolle und Anzahl prüft die Datenbank bei Vorschau und Bestätigung.
+function teamSelection(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (
+    !Array.isArray(value) ||
+    value.length > 4 ||
+    new Set(value).size !== value.length ||
+    !value.every(
+      (id) =>
+        typeof id === 'string' &&
+        (/^member:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id) ||
+          (/^invitation:[1-9][0-9]{0,18}$/.test(id) &&
+            BigInt(id.slice('invitation:'.length)) <= 9223372036854775807n)),
+    )
+  )
+    throw new AccountChangeError(teamSelectionInvalid);
+  return value;
+}
+
+export async function scheduledTeamSelection(db: SupabaseClient, actor: string, changeId: string) {
+  const { data, error } = await db
+    .from('account_subscription_changes')
+    .select('details')
+    .eq('account_id', actor)
+    .eq('id', changeId)
+    .eq('status', 'scheduled')
+    .maybeSingle();
+  if (error) throw error;
+  const ids = teamSelection(data?.details?.teamRemovalIds);
+  return ids.length ? { teamRemovalIds: ids } : {};
 }
 
 export interface AccountChange {
@@ -254,7 +298,7 @@ async function mutableSubscription(stripe: Stripe, row: AccountBooking, prices: 
   const sub = await stripe.subscriptions.retrieve(row.subscription_id, {
     expand: ['latest_invoice'],
   });
-  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const parsed = accountSubscriptionItems(sub, prices);
   if (!accountSubscriptionOwned(sub, row) || !parsed || !validCurrentPeriod(row, parsed))
     throw new AccountChangeError('Dein Abo hat sich geändert. Bitte lade die Seite neu.');
   if (sub.cancel_at || sub.cancel_at_period_end) throw new AccountChangeError(cancellationPending);
@@ -284,7 +328,9 @@ export async function accountChangePreview(
   actor: string,
   request: AccountPlanKey | { additionalSeats: number },
   prices: AccountPrices,
+  removals?: unknown,
 ) {
+  const teamRemovalIds = teamSelection(removals);
   const row = await readAccountBooking(db, actor);
   if (!row) throw new AccountChangeError('Du brauchst ein aktives Abo.');
   const { sub, parsed } = await mutableSubscription(stripe, row, prices);
@@ -326,6 +372,7 @@ export async function accountChangePreview(
       db.rpc('account_beta_credit_balance', { p_actor: actor, p_workspace: null }),
     ]);
   if (stateError || balanceError || !state || !balance) throw new Error('Abokontingente fehlen');
+  if (state.eligible !== true) throw new AccountChangeError(purchaseUnavailable);
   if (
     addon &&
     (!state.paid ||
@@ -344,6 +391,8 @@ export async function accountChangePreview(
     : accountPlans[target].cents > accountPlans[parsed.planKey].cents
       ? 'upgrade'
       : 'downgrade';
+  if (teamRemovalIds.length && kind !== 'downgrade')
+    throw new AccountChangeError(teamSelectionInvalid);
   const includedUsed = Number(
     state.includedUsed ?? Math.min(state.used ?? 0, accountPlans[parsed.planKey].includedSeats),
   );
@@ -360,6 +409,7 @@ export async function accountChangePreview(
     kind === 'upgrade' ? upgradeCreditGrant(parsed.planKey, target, start, end, now) : 0;
   const details: AccountChangeDetails = {
     kind,
+    ...(teamRemovalIds.length ? { teamRemovalIds } : {}),
     ...(addon
       ? { additionalSeats, nextBillingAt: new Date(nextBillingDate(now, now)).toISOString() }
       : {}),
@@ -420,8 +470,18 @@ export async function accountChangePreview(
     p_expected_revision: row.revision,
     p_details: details,
   });
+  if (
+    kind === 'downgrade' &&
+    !teamRemovalIds.length &&
+    error?.code === 'P0001' &&
+    error.message === 'team_limit_reached'
+  ) {
+    details.canConfirm = false;
+    details.reason = teamLimitReached;
+    return { quote: publicQuote({ id: '', details } as AccountChange) };
+  }
   if (error || !data)
-    throw new AccountChangeError(changeDatabaseReason(error, 'Bitte lade dein Abo neu.'));
+    throw new AccountChangeError(changeDatabaseReason(error) ?? 'Bitte lade dein Abo neu.');
   return { quote: publicQuote(data as AccountChange) };
 }
 
@@ -452,7 +512,7 @@ export async function paidAccountChange(
   prices: AccountPrices,
 ) {
   if (row.plan_key === undefined) return null;
-  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const parsed = accountSubscriptionItems(sub, prices);
   const { data, error } = await db
     .from('account_subscription_changes')
     .select('*')
@@ -631,7 +691,7 @@ export async function releaseAppliedAccountSchedule(
     .maybeSingle();
   if (error) throw error;
   const change = data as AccountChange | null;
-  const parsed = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const parsed = accountSubscriptionItems(sub, prices);
   if (
     !change ||
     change.details.kind !== 'downgrade' ||
@@ -792,6 +852,9 @@ function changeTerms(details: AccountChangeDetails) {
   }
   return [
     'Paketwechsel ab ' + localDate(details.effectiveAt) + '.',
+    ...(details.teamRemovalIds?.length
+      ? ['Die ausgewählten Teamzugänge und Einladungen enden erst mit dem bezahlten Tarifwechsel.']
+      : []),
     'Jetzt zu bezahlen: ' + euros(details.amountDueCents) + '.',
     ...(details.kind === 'upgrade'
       ? [
@@ -834,6 +897,16 @@ export async function accountChangeConfirm(
     .eq('account_id', actor)
     .maybeSingle();
   if (previewError || !preview) throw new AccountChangeError('Bitte prüfe den Wechsel erneut.');
+  // Ein bereits reservierter Auftrag kann nach einer Unterbrechung fortgesetzt
+  // werden. Die Reservierung allein belegt keine aktuelle Kaufberechtigung.
+  if (['quoted', 'processing', 'pending_payment'].includes(preview.status)) {
+    const { data: eligible, error } = await db.rpc('account_subscription_checkout_eligible', {
+      p_actor: actor,
+      p_plan_key: 'standard',
+    });
+    if (error) throw error;
+    if (eligible !== true) throw new AccountChangeError(purchaseUnavailable);
+  }
   if (preview.status === 'quoted') {
     const details = preview.details as AccountChangeDetails;
     if (details.legalVersion !== legalVersion || Date.parse(details.expiresAt) <= Date.now())
@@ -847,7 +920,7 @@ export async function accountChangeConfirm(
     p_change_id: preview.id,
   });
   if (error || !data)
-    throw new AccountChangeError(changeDatabaseReason(error, 'Bitte prüfe den Preis erneut.'));
+    throw new AccountChangeError(changeDatabaseReason(error) ?? 'Bitte prüfe den Preis erneut.');
   const change = data as AccountChange;
   if (change.status === 'applied' || change.status === 'scheduled')
     return { status: change.status, effectiveAt: change.details.effectiveAt };
@@ -888,7 +961,7 @@ async function confirmClaimedChange(
   )
     return changeResult(stripe, db, change, sub, prices);
   const latest = typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
-  const currentItems = accountSubscriptionItems(sub, prices, row.legacy_price_id);
+  const currentItems = accountSubscriptionItems(sub, prices);
   // Nach einem Netzwerkabbruch kann Stripe bereits bezahlt haben, bevor die
   // Rechnungs-ID gespeichert wurde. Derselbe Auftrag darf dann nicht neu abrechnen.
   if (

@@ -1,3 +1,4 @@
+import { accountSubscriptionStatus } from './account-subscription-status';
 import type { BookingConsent, SubscriptionCheckout } from './models/booking-consent';
 import { Injectable, computed, inject, resource, signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
@@ -9,7 +10,16 @@ import {
   type SubscriptionPlanKey,
 } from './models/subscription-plans';
 
+export interface SubscriptionTeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'admin' | 'member' | 'accountant';
+  invitation: boolean;
+}
+
 export interface AccountSubscription {
+  team?: { members: SubscriptionTeamMember[] };
   paid: boolean;
   canBook: boolean;
   eligible: boolean;
@@ -38,7 +48,11 @@ export interface AccountSubscription {
   additionalSeatPriceCents: number | null;
   canBuyAdditionalSeats?: boolean;
   pendingChangeKind?: 'upgrade' | 'downgrade' | 'addon' | null;
-  pendingChange: { planKey: SubscriptionPlanKey; effectiveAt: string } | null;
+  pendingChange: {
+    planKey: SubscriptionPlanKey;
+    effectiveAt: string;
+    teamRemovalIds?: string[];
+  } | null;
   pendingChangeId: string | null;
   pendingChangeStatus: 'processing' | 'pending_payment' | 'scheduled' | null;
   pendingPayment?: {
@@ -46,11 +60,10 @@ export interface AccountSubscription {
     targetPlanKey: SubscriptionPlanKey;
     additionalSeats?: number;
   } | null;
-  legacyPilotBlockedReason: string | null;
-  legacyPilotWorkspaceId: string | null;
 }
 
 export interface SubscriptionChangeQuote {
+  teamRemovalIds?: string[];
   id: string;
   kind: 'upgrade' | 'downgrade';
   fromPlanKey: SubscriptionPlanKey;
@@ -109,18 +122,13 @@ async function changeErrorMessage(error: unknown, fallback: string): Promise<str
       body &&
       typeof body === 'object' &&
       'error' in body &&
-      [
-        'invalid_promotion',
-        'subscription_change_unavailable',
-        'existing_pilot',
-        'subscription_exists',
-      ].includes(String(body.error)) &&
+      ['invalid_promotion', 'subscription_change_unavailable', 'subscription_exists'].includes(
+        String(body.error),
+      ) &&
       'message' in body &&
       typeof body.message === 'string'
     )
-      return body.error === 'existing_pilot'
-        ? 'Bitte prüfe zuerst dein bestehendes Abo.'
-        : body.message;
+      return body.message;
   }
   return fallback;
 }
@@ -136,12 +144,7 @@ export class AccountSubscriptionService {
   readonly state = resource({
     params: () => this.auth.currentUser()?.id,
     loader: async () => {
-      const { data, error } = await this.client.functions.invoke<AccountSubscription>(
-        'cloud-billing',
-        { body: { action: 'account_status' } },
-      );
-      if (error || !data || typeof data.canBook !== 'boolean' || !Number.isInteger(data.capacity))
-        throw new Error('Das Abonnement konnte nicht geladen werden.');
+      const data = await accountSubscriptionStatus(this.client);
       const planKey = isSubscriptionPlanKey(data.planKey) ? data.planKey : null;
       return {
         ...data,
@@ -166,14 +169,21 @@ export class AccountSubscriptionService {
         pendingChange: data.pendingChange ?? null,
         pendingChangeId: typeof data.pendingChangeId === 'string' ? data.pendingChangeId : null,
         pendingChangeStatus: data.pendingChangeStatus ?? null,
-        legacyPilotBlockedReason:
-          typeof data.legacyPilotBlockedReason === 'string' ? data.legacyPilotBlockedReason : null,
-        legacyPilotWorkspaceId:
-          typeof data.legacyPilotWorkspaceId === 'string' ? data.legacyPilotWorkspaceId : null,
       };
     },
   });
   readonly subscription = computed(() => (this.state.hasValue() ? this.state.value() : null));
+  readonly plannedTeamRemovals = computed(() => {
+    const account = this.subscription();
+    const ids = account?.pendingChange?.teamRemovalIds ?? [];
+    return (
+      account?.team?.members
+        .filter((member) => ids.includes(member.id))
+        .map((member) =>
+          member.invitation ? 'Einladung an ' + member.email : member.name || member.email,
+        ) ?? []
+    );
+  });
   readonly resumableChangeId = computed(() => {
     const state = this.subscription();
     return state && ['processing', 'pending_payment'].includes(state.pendingChangeStatus ?? '')
@@ -203,7 +213,7 @@ export class AccountSubscriptionService {
   });
 
   async open(
-    action: 'account_checkout' | 'account_portal' | 'account_cancel' | 'legacy_portal',
+    action: 'account_checkout' | 'account_portal' | 'account_cancel',
     planKey?: SubscriptionPlanKey,
     additionalSeats = 0,
     consent?: BookingConsent | SubscriptionCheckout,
@@ -212,18 +222,14 @@ export class AccountSubscriptionService {
     if (this.pending()) return;
     const owner = this.auth.currentUser()?.id;
     if (!owner) return;
-    const workspaceId =
-      action === 'legacy_portal' ? this.subscription()?.legacyPilotWorkspaceId : null;
-    if (action === 'legacy_portal' && !workspaceId) return;
     this.pending.set(true);
     this.message.set('');
     try {
       const { data, error } = await this.client.functions.invoke<{ url: string }>('cloud-billing', {
         body: {
-          action: action === 'legacy_portal' ? 'portal' : action,
+          action,
           ...consent,
           ...(action === 'account_checkout' && discountCode ? { discountCode } : {}),
-          ...(workspaceId ? { workspaceId } : {}),
           ...(planKey === undefined ? {} : { planKey, additionalSeats }),
         },
       });
@@ -257,25 +263,41 @@ export class AccountSubscriptionService {
     }
   }
 
-  async previewChange(planKey: SubscriptionPlanKey, signal: AbortSignal) {
+  async previewChange(
+    planKey: SubscriptionPlanKey,
+    signal: AbortSignal,
+    teamRemovalIds: readonly string[] = [],
+  ) {
     const owner = this.auth.currentUser()?.id;
     const { data, error } = await this.client.functions.invoke<{
       quote: SubscriptionChangeQuote;
-    }>('cloud-billing', { body: { action: 'account_change_preview', planKey }, signal });
-    if (error && owner && this.auth.currentUser()?.id === owner) {
+    }>('cloud-billing', {
+      body: {
+        action: 'account_change_preview',
+        planKey,
+        ...(teamRemovalIds.length ? { teamRemovalIds } : {}),
+      },
+      signal,
+    });
+    if (!signal.aborted && error && owner && this.auth.currentUser()?.id === owner) {
       const message = await changeErrorMessage(
         error,
         'Der Paketwechsel konnte nicht berechnet werden. Bitte aktualisiere die Vorschau.',
       );
-      if (this.auth.currentUser()?.id === owner) this.message.set(message);
+      if (!signal.aborted && this.auth.currentUser()?.id === owner) this.message.set(message);
     }
     if (
+      signal.aborted ||
       error ||
       !owner ||
       this.auth.currentUser()?.id !== owner ||
       typeof data?.quote?.id !== 'string' ||
       (data.quote.canConfirm && !data.quote.id) ||
       data.quote.toPlanKey !== planKey ||
+      (data.quote.teamRemovalIds !== undefined && !Array.isArray(data.quote.teamRemovalIds)) ||
+      (data.quote.teamRemovalIds?.length ?? 0) !== teamRemovalIds.length ||
+      teamRemovalIds.some((id) => !data.quote.teamRemovalIds?.includes(id)) ||
+      (teamRemovalIds.length > 0 && data.quote.kind !== 'downgrade') ||
       !['upgrade', 'downgrade'].includes(data.quote.kind) ||
       typeof data.quote.canConfirm !== 'boolean'
     )

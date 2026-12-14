@@ -3,27 +3,8 @@
 } @else {
   <h2 [attr.id]="headingId() || null">{{ title() }}</h2>
 }
-<span class="offer-weather" aria-hidden="true">
-  @if (tone() === 'sniper') {
-    <i class="radar-rings"></i>
-    <i class="radar-sweep"></i>
-    <i class="radar-ping near"></i>
-    <i class="radar-ping far"></i>
-  } @else {
-    @for (p of particles(); track $index) {
-      <i
-        [class]="'particle ' + p.form"
-        [style.--x]="p.x + '%'"
-        [style.--rest]="p.rest + '%'"
-        [style.--cycle]="p.cycle + 's'"
-        [style.--phase]="p.delay + 's'"
-        [style.--drift]="p.drift + 'px'"
-      ></i>
-    }
-  }
-</span>
+<app-premium-effect [tone]="tone()" [paused]="paused()" />
 <span class="module-art" aria-hidden="true"
-  ><i class="orbit o1"></i><i class="orbit o2"></i><i class="orbit o3"></i><i class="grain"></i
   ><span class="tileback rear"></span><span class="tileback middle"></span
   ><span class="tilefront"><svg [lucideIcon]="icon()"></svg></span
 ></span>

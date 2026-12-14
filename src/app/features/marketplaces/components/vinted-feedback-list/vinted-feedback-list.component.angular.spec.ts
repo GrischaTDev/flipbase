@@ -93,10 +93,6 @@ describe('VintedFeedbackListComponent', () => {
     component = fixture.componentInstance;
   });
 
-  it('erstellt die Komponente erfolgreich', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('berechnet die Zähler für Mitglieder und automatische Bewertungen korrekt', () => {
     fixture.componentRef.setInput('profile', sampleProfile);
     fixture.detectChanges();

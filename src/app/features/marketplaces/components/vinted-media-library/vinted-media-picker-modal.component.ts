@@ -14,16 +14,17 @@ import { LucideCheck } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 import {
   EMPTY_VINTED_MEDIA_USAGE,
   formatMediaStorageSize,
   isAiMediaSource,
-  mediaSourceBadgeLabel,
   type VintedMediaAsset,
   type VintedMediaFilter,
   type VintedMediaUsage,
 } from '../../models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
+import { VintedMediaPreviewComponent } from './vinted-media-preview.component';
 
 export interface VintedMediaPickerResult {
   readonly files: readonly File[];
@@ -32,7 +33,14 @@ export interface VintedMediaPickerResult {
 
 @Component({
   selector: 'app-vinted-media-picker-modal',
-  imports: [ButtonComponent, DatePipe, ModalShellComponent, NoticeBannerComponent],
+  imports: [
+    VintedMediaPreviewComponent,
+    SegmentedChoiceComponent,
+    ButtonComponent,
+    DatePipe,
+    ModalShellComponent,
+    NoticeBannerComponent,
+  ],
   templateUrl: './vinted-media-picker-modal.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -115,14 +123,6 @@ export class VintedMediaPickerModalComponent {
       if (current.length >= Math.max(1, this.maxSelectable())) return current;
       return [...current, id];
     });
-  }
-
-  protected badgeLabel(item: VintedMediaAsset): string {
-    return mediaSourceBadgeLabel(item.source);
-  }
-
-  protected isAi(item: VintedMediaAsset): boolean {
-    return isAiMediaSource(item.source);
   }
 
   protected formatSize(bytes: number): string {

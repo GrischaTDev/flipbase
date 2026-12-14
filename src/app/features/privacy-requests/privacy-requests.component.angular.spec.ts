@@ -279,6 +279,40 @@ describe('Datenschutzanfragen', () => {
     };
   }
 
+  it('zeigt den Filter in der Tabellenleiste und blättert ohne bekannte Gesamtzahl', async () => {
+    let response: Reply = {
+      data: {
+        items: Array.from({ length: 25 }, (_, id) => ({ ...sample, id: id + 1 })),
+        more: true,
+      },
+    };
+    const { page, calls, settle, click } = await render({
+      respond: (action) => {
+        if (action !== 'list') return;
+        return Promise.resolve(response);
+      },
+    });
+    expect(page.querySelector('[data-data-table-view] app-custom-select')).toBeTruthy();
+    const next = () => page.querySelector<HTMLButtonElement>('button[aria-label="Nächste Seite"]')!;
+    expect(page.querySelector('nav[aria-label="Seiten"]')?.textContent).toContain('1–25');
+    response = { data: null, error: { code: 'P0001', message: 'Abruf fehlgeschlagen' } };
+    next().click();
+    await settle();
+    expect(calls('list').at(-1)).toMatchObject({ offset: 25 });
+    expect(page.querySelector('[data-data-table-error]')?.textContent).toContain(
+      'Abruf fehlgeschlagen',
+    );
+    expect(
+      page.querySelector<HTMLButtonElement>('button[aria-label="Vorherige Seite"]')?.disabled,
+    ).toBe(false);
+    response = { data: { items: [sample], more: false } };
+    await click('Erneut versuchen');
+    expect(calls('list').at(-1)).toMatchObject({ offset: 25 });
+    expect(page.querySelector('nav[aria-label="Seiten"]')?.textContent).toContain('26–26');
+    expect(page.querySelector('[data-data-table-content]')?.textContent).toContain('DS-37');
+    expect(next().disabled).toBe(true);
+  });
+
   it('schickt nur eine gültige Anfrage und öffnet die Fallnummer im eigenen Postfach', async () => {
     const { page, click, enter, button, calls, markRead, navigate } = await render();
     expect(calls('list')).toEqual([{ admin: false, offset: 0, closed: false }]);

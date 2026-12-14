@@ -27,7 +27,8 @@
     <p
       class="flex items-center gap-2 text-xs font-medium tracking-[0.15em] text-fb-text-secondary uppercase"
     >
-      <span class="h-1 w-6 rounded-full bg-[#fcc601]" aria-hidden="true"></span>Verbraucherrechte
+      <span class="h-1 w-6 rounded-full bg-fb-brand-strong" aria-hidden="true"></span
+      >Verbraucherrechte
     </p>
     <h1 class="text-3xl font-semibold tracking-tight sm:text-5xl">
       {{ withdrawal ? 'Vertrag widerrufen' : 'Vertrag kündigen' }}
@@ -54,17 +55,17 @@
           <div class="grid gap-3 md:grid-cols-2">
             @for (kind of kinds; track kind.value) {
               <label
-                class="flex cursor-pointer items-start gap-3 rounded-xl border border-fb-border p-3 text-sm has-checked:border-[#fcc601] has-checked:bg-fb-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-fb-text-primary"
+                class="flex cursor-pointer items-start gap-3 rounded-xl border border-fb-border p-3 text-sm has-checked:border-fb-brand-strong has-checked:bg-fb-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-fb-text-primary"
               >
                 <input
                   type="radio"
                   formControlName="kind"
                   [value]="kind.value"
-                  class="mt-0.5 size-4 shrink-0 accent-[#fcc601]"
+                  class="mt-0.5 size-4 shrink-0 accent-fb-brand-strong"
                 />
                 <span
                   ><strong class="font-medium">{{ kind.label }}</strong
-                  ><span class="mt-1 block text-[13px] text-fb-text-secondary">{{
+                  ><span class="mt-1 block text-body text-fb-text-secondary">{{
                     kind.detail
                   }}</span></span
                 >
@@ -195,7 +196,7 @@
   </form>
   <nav
     aria-label="Rechtstexte"
-    class="mt-6 flex flex-wrap gap-x-5 text-[13px] text-fb-text-secondary"
+    class="mt-6 flex flex-wrap gap-x-5 text-body text-fb-text-secondary"
   >
     @for (document of documents; track document.url) {
       <a

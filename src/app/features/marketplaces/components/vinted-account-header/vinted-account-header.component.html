@@ -11,7 +11,7 @@
         } @else {
           <span
             aria-hidden="true"
-            class="grid size-16 place-items-center rounded-full bg-sky-500/10 text-xl font-bold text-fb-text-primary sm:size-20"
+            class="grid size-16 place-items-center rounded-full bg-fb-info-strong/10 text-xl font-bold text-fb-text-primary sm:size-20"
             >{{ initials() }}</span
           >
         }
@@ -20,6 +20,7 @@
           (editor()?.original()?.canUploadPhoto ?? data?.profileDetails?.canUploadPhoto) !== false
         ) {
           <button
+            data-shared-ui-exception="media-control"
             type="button"
             class="absolute inset-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
             aria-label="Profilbild ändern"
@@ -42,7 +43,7 @@
           {{ displayName() }}
         </h1>
         <div
-          class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-fb-text-secondary"
+          class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fb-text-secondary"
         >
           @if (data?.username; as username) {
             <span class="break-all">&#64;{{ username }}</span>
@@ -61,7 +62,7 @@
         <p
           #bioText
           [class.line-clamp-3]="!bioExpanded()"
-          class="whitespace-pre-line break-words text-[13px] leading-5 text-fb-text-secondary"
+          class="whitespace-pre-line break-words text-body leading-5 text-fb-text-secondary"
         >
           {{ description }}
         </p>
@@ -100,7 +101,7 @@
     </div>
   </header>
   <dl
-    class="grid grid-cols-2 overflow-hidden border-t border-fb-line bg-sky-500/[0.065] lg:grid-cols-4"
+    class="grid grid-cols-2 overflow-hidden border-t border-fb-line bg-fb-vinted-surface lg:grid-cols-4"
   >
     <div class="min-w-0 p-3 lg:px-5">
       <dt class="flex items-center gap-1.5 text-xs font-medium text-fb-text-secondary">
@@ -173,7 +174,7 @@
               class="size-2 shrink-0 rounded-full"
               [class]="
                 state.tone === 'success'
-                  ? 'bg-emerald-500'
+                  ? 'bg-fb-success-strong'
                   : state.tone === 'critical'
                     ? 'bg-fb-critical'
                     : 'bg-fb-text-muted'

@@ -140,7 +140,7 @@
         @if (loadingIndicator() && !compact()) {
           <span
             role="status"
-            class="pointer-events-none absolute top-3 right-3 rounded-md border border-fb-border-subtle bg-fb-surface/90 px-2 py-0.5 text-[11px] font-medium text-fb-text-secondary shadow-sm"
+            class="pointer-events-none absolute top-3 right-3 rounded-md border border-fb-border-subtle bg-fb-surface/90 px-2 py-0.5 text-caption font-medium text-fb-text-secondary shadow-sm"
             >Aktualisiere …</span
           >
         }
@@ -196,6 +196,7 @@
         >
           @for (item of photoList(); track item.key; let idx = $index) {
             <button
+              data-shared-ui-exception="media-thumbnail"
               type="button"
               [attr.aria-label]="'Foto ' + (idx + 1) + ' auswählen'"
               [attr.aria-pressed]="idx === safeIndex()"
@@ -208,7 +209,7 @@
               [style.background-image]="'url(' + item.previewUrl + ')'"
             >
               <span
-                class="absolute bottom-0.5 left-0.5 rounded bg-fb-surface px-1 text-[11px] font-semibold text-fb-text-primary"
+                class="absolute bottom-0.5 left-0.5 rounded bg-fb-surface px-1 text-caption font-semibold text-fb-text-primary"
               >
                 {{ idx + 1 }}
               </span>

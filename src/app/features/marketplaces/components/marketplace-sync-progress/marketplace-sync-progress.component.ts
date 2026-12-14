@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
+import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import {
@@ -103,7 +104,7 @@ export interface SyncDiagnosticInfo {
 
 @Component({
   selector: 'app-marketplace-sync-progress',
-  imports: [ModalShellComponent, ButtonComponent, NoticeBannerComponent],
+  imports: [ModalShellComponent, ButtonComponent, LoadingIndicatorComponent, NoticeBannerComponent],
   templateUrl: './marketplace-sync-progress.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },

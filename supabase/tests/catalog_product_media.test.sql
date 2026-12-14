@@ -198,10 +198,14 @@ select is(pg_temp.media_affected_rows($$delete from storage.objects where name=(
 select is(pg_temp.media_affected_rows($$delete from public.catalog_product_media where storage_path=(select path from media_fixture where label='a2')$$),1::bigint,'A löscht eigene Medienmetadaten');
 select set_config('storage.operation','',true);
 
--- Medien-only-Workspace: Retention darf nicht nur über vorhandene Belege greifen.
-select lives_ok($$insert into public.catalog_product_media(workspace_id,catalog_product_id,storage_path) select workspace_id,product_id,path from media_fixture where label='c'$$,'Separater Medien-only-Workspace vorbereitet');
-select throws_ok($$delete from public.workspaces where id=(select workspace_id from media_fixture where label='c')$$,'P0001',null,'Medien allein verhindern Workspace-Löschung');
-select lives_ok($$select public.archive_workspace(workspace_id) from media_fixture where label='a'$$,'A archiviert seinen Workspace');
+-- Auch ein privilegierter Löschversuch muss allein an den Medien scheitern.
+select lives_ok($$insert into public.catalog_product_media(workspace_id,catalog_product_id,storage_path) select workspace_id,product_id,path from media_fixture where label='c'$$,'Separates Konto mit Medien vorbereitet');
+select throws_ok($$delete from public.workspaces where id=(select workspace_id from media_fixture where label='c')$$,'42501',null,'Inhaber darf das Konto nicht direkt löschen');
+reset role;
+select throws_ok($$delete from public.workspaces where id=(select workspace_id from media_fixture where label='c')$$,'P0001',null,'Medien allein verhindern die Kontolöschung');
+update public.workspaces set archived_at=now() where id=(select workspace_id from media_fixture where label='a');
+set local role authenticated;
+select ok((select archived_at is not null from public.workspaces where id=(select workspace_id from media_fixture where label='a')),'A sieht den historischen Archivstatus');
 select is((select count(*) from public.catalog_product_media where storage_path=(select path from media_fixture where label='a')),1::bigint,'Archivierte Medien bleiben lesbar');
 select is((select count(*) from storage.objects where name=(select path from media_fixture where label='a')),1::bigint,'Archivierte Produktdatei bleibt lesbar');
 select is((select count(*) from storage.objects where name='ba400000-0000-4000-8000-000000000041/original.webp'),1::bigint,'Archivierte Legacy-Datei bleibt lesbar');

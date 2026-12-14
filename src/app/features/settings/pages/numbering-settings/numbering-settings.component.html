@@ -22,7 +22,7 @@
     >
   </div>
   @if (error()) {
-    <p role="alert" class="text-sm text-red-700">{{ error() }}</p>
+    <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
   }
   @if (success()) {
     <p role="status" class="text-sm text-fb-text-primary">{{ success() }}</p>
@@ -32,7 +32,7 @@
   } @else {
     @if (!canEdit()) {
       <p class="text-sm text-fb-text-secondary">
-        Nur Administratoren und Workspace-Inhaber können Nummernkreise ändern.
+        Nur Administratoren und Kontoinhaber können Nummernkreise ändern.
       </p>
       <app-button
         [wrapLabel]="true"
@@ -62,15 +62,15 @@
             ariaLabel="Präfix"
             [maxLength]="30"
           />
-          <span class="text-sm text-fb-text-primary">Trennzeichen</span>
           <app-custom-select
+            label="Trennzeichen"
             formControlName="separator"
             ariaLabel="Trennzeichen"
             [options]="separatorOptions"
           />
           <div class="text-sm text-fb-text-primary">
-            <span class="mb-1.5 block text-[13px] font-semibold">Mindestanzahl Ziffern</span>
             <app-number-input
+              label="Mindestanzahl Ziffern"
               formControlName="minimum_digits"
               ariaLabel="Mindestanzahl Ziffern"
               [min]="1"
@@ -79,8 +79,8 @@
             />
           </div>
           <div class="text-sm text-fb-text-primary">
-            <span class="mb-1.5 block text-[13px] font-semibold">Anfangswert</span>
             <app-number-input
+              label="Anfangswert"
               formControlName="start_value"
               ariaLabel="Anfangswert"
               ariaDescribedby="start-value-hint"
@@ -94,8 +94,8 @@
           </div>
           <app-text-field
             formControlName="timezone"
-            label="Workspace-Zeitzone"
-            ariaLabel="Workspace-Zeitzone"
+            label="Konto-Zeitzone"
+            ariaLabel="Konto-Zeitzone"
             placeholder="Europe/Berlin"
             [required]="true"
             helpText="Gilt für beide Nummernkreise, z. B. Europe/Berlin oder UTC."
@@ -116,7 +116,7 @@
           />
         </fieldset>
         @if (invalidReset()) {
-          <p role="alert" class="text-sm text-red-700">
+          <p role="alert" class="text-sm text-fb-critical">
             Für einen jährlichen Neustart muss das Jahr in der Nummer stehen.
           </p>
         }

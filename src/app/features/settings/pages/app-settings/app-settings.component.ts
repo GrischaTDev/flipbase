@@ -25,9 +25,6 @@ export class AppSettingsComponent {
   private readonly auth = inject(AuthService);
   readonly form = new FormGroup({
     enabled: new FormControl(this.preferences.actionOverviewEnabled(), { nonNullable: true }),
-    workspaceSwitcherEnabled: new FormControl(this.preferences.workspaceSwitcherEnabled(), {
-      nonNullable: true,
-    }),
   });
   private editingUserId: string | null = null;
   private wasSaving = false;
@@ -36,17 +33,14 @@ export class AppSettingsComponent {
     effect(() => {
       const userId = this.auth.currentUser()?.id ?? null;
       const enabled = this.preferences.actionOverviewEnabled();
-      const workspaceSwitcherEnabled = this.preferences.workspaceSwitcherEnabled();
       const saving = this.preferences.saving();
       const error = this.preferences.error();
       untracked(() => {
         if (userId !== this.editingUserId || (this.wasSaving && !saving && !error)) {
-          this.form.reset({ enabled, workspaceSwitcherEnabled });
+          this.form.reset({ enabled });
           this.editingUserId = userId;
         } else {
           if (this.form.controls.enabled.pristine) this.form.controls.enabled.setValue(enabled);
-          if (this.form.controls.workspaceSwitcherEnabled.pristine)
-            this.form.controls.workspaceSwitcherEnabled.setValue(workspaceSwitcherEnabled);
         }
         this.wasSaving = saving;
       });
@@ -59,9 +53,6 @@ export class AppSettingsComponent {
     this.preferences.save({
       ...(this.form.controls.enabled.dirty
         ? { actionOverviewEnabled: this.form.controls.enabled.value }
-        : {}),
-      ...(this.form.controls.workspaceSwitcherEnabled.dirty
-        ? { workspaceSwitcherEnabled: this.form.controls.workspaceSwitcherEnabled.value }
         : {}),
     });
   }

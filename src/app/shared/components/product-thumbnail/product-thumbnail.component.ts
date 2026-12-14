@@ -8,6 +8,14 @@ import {
 } from '@angular/core';
 import { LucideImage, LucideShirt } from '@lucide/angular';
 
+const placeholderColors = [
+  'var(--fb-product-placeholder-ice)',
+  'var(--fb-product-placeholder-silver)',
+  'var(--fb-product-placeholder-sage)',
+  'var(--fb-product-placeholder-blue)',
+  'var(--fb-product-placeholder-lilac)',
+];
+
 @Component({
   selector: 'app-product-thumbnail',
   imports: [LucideImage, LucideShirt],
@@ -24,12 +32,11 @@ export class ProductThumbnailComponent {
   readonly neutralPlaceholder = input(false);
   readonly placeholderColor = computed(() => {
     if (this.neutralPlaceholder() || !this.garmentPlaceholder()) return null;
-    const colors = ['#e6d6bf', '#d2d9dc', '#b7c2b0', '#b3c3d6', '#d8cbc7'];
     const hash = Array.from(this.alt()).reduce(
       (value, char) => (value * 31 + char.charCodeAt(0)) >>> 0,
       0,
     );
-    return colors[hash % colors.length];
+    return placeholderColors[hash % placeholderColors.length];
   });
   readonly size = input<
     | 'sm'

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, effect, inject, input, signal } fro
 import { BusinessEntityType, BusinessEvent } from '../../../../core/models/business-event.models';
 import { BusinessEventService } from '../../../../core/services/business-event.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { RecordHistoryComponent } from '../../../../shared/components/record-history/record-history.component';
+import { RecordHistoryComponent } from './record-history.component';
 import { RecordTimelineComponent } from '../record-timeline/record-timeline.component';
 
 const PAGE_SIZE = 20;

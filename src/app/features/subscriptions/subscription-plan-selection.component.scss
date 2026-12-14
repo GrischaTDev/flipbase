@@ -3,31 +3,31 @@
   color: var(--fb-text-primary);
 }
 [data-tier='beta'] {
-  --accent: #fcc601;
-  --wash: color-mix(in srgb, #fcc601 13%, var(--fb-bg-surface));
-  --badge: #ffe77e;
-  --accent-ink: #262830;
+  --accent: var(--fb-plan-yellow);
+  --wash: color-mix(in srgb, var(--fb-plan-yellow) 13%, var(--fb-bg-surface));
+  --badge: var(--fb-plan-yellow-badge);
+  --accent-ink: var(--fb-plan-yellow-badge-ink);
 }
 [data-tier='standard'] {
-  --accent: #77a9e8;
-  --wash: color-mix(in srgb, #77a9e8 14%, var(--fb-bg-surface));
-  --badge: #d7e8ff;
-  --accent-ink: #244773;
+  --accent: var(--fb-plan-blue);
+  --wash: color-mix(in srgb, var(--fb-plan-blue) 14%, var(--fb-bg-surface));
+  --badge: var(--fb-plan-blue-badge);
+  --accent-ink: var(--fb-plan-blue-badge-ink);
 }
 [data-tier='pro'] {
-  --accent: #4cad95;
-  --wash: color-mix(in srgb, #4cad95 14%, var(--fb-bg-surface));
-  --badge: #c5eddd;
-  --accent-ink: #175945;
+  --accent: var(--fb-plan-green);
+  --wash: color-mix(in srgb, var(--fb-plan-green) 14%, var(--fb-bg-surface));
+  --badge: var(--fb-plan-green-badge);
+  --accent-ink: var(--fb-plan-green-badge-ink);
 }
 [data-tier='ultra'] {
-  --accent: #a18ad8;
-  --wash: color-mix(in srgb, #a18ad8 14%, var(--fb-bg-surface));
-  --badge: #e4d8ff;
-  --accent-ink: #533b85;
+  --accent: var(--fb-plan-purple);
+  --wash: color-mix(in srgb, var(--fb-plan-purple) 14%, var(--fb-bg-surface));
+  --badge: var(--fb-plan-purple-badge);
+  --accent-ink: var(--fb-plan-purple-badge-ink);
 }
 :host-context(.dark) [data-tier='beta'] {
-  --wash: #252731;
+  --wash: var(--fb-plan-yellow-dark-wash);
   --card-wash: var(--fb-bg-surface);
 }
 p[data-tier] {

@@ -112,6 +112,15 @@ ausgelieferten Anwendungs- oder Dienststand und löst deshalb weder dessen
 Tests und Images noch eine Veröffentlichung aus. Das gilt auch für Änderungen
 an den Tests dieser Werkzeuge. Neue unbekannte Pfade bleiben konservativ.
 Gemischte Änderungen ergänzen die tatsächlich betroffenen Laufzeitprüfungen.
+
+Bei `package.json` gilt eine enge Ausnahme für ausschließlich zusätzliche
+Befehle mit den Präfixen `local:`, `dev:`, `tools:` oder `cleanup:`. Der
+Vergleich muss nachweisen, dass die bestehenden Aufrufe unverändert sind und
+die Namen bisher in den geprüften Skripten und Workflows nicht vorkommen.
+Begleitende Dokumentation ist möglich. Qualität und Workflowverträge bleiben
+Pflicht. Bei fehlender Vergleichsbasis, weiteren technischen Änderungen oder
+geänderten Abhängigkeiten gilt der reguläre umfassende Plan.
+
 Wer einen wirklichen Bau- oder Deploymentbefehl im Workflow ändert, muss dessen
 geänderten Ablauf gezielt nachweisen.
 

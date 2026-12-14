@@ -117,7 +117,7 @@
               @if (preview(); as preview) {
                 @for (price of preview.stagePriceCents; track $index) {
                   <span aria-hidden="true">→</span>
-                  <strong class="text-[13px] font-semibold text-fb-text-primary">{{
+                  <strong class="text-body font-semibold text-fb-text-primary">{{
                     formatPrice(price)
                   }}</strong>
                 }
@@ -200,7 +200,7 @@
               />
             </div>
             <div class="flex items-center gap-2 py-2">
-              <label class="flex-1 text-[13px] font-medium" for="negotiation-discount"
+              <label class="flex-1 text-body font-medium" for="negotiation-discount"
                 >Höchstens nachlassen</label
               >
               <app-number-input
@@ -220,7 +220,7 @@
             </div>
             <div class="py-2">
               <div class="flex items-center gap-2">
-                <label class="flex-1 text-[13px] font-medium" for="negotiation-delay-preset"
+                <label class="flex-1 text-body font-medium" for="negotiation-delay-preset"
                   >Wartezeit</label
                 >
                 <app-custom-select
@@ -257,7 +257,7 @@
               }
             </div>
             <div class="flex items-center gap-2 pt-2">
-              <label class="flex-1 text-[13px] font-medium" for="negotiation-order"
+              <label class="flex-1 text-body font-medium" for="negotiation-order"
                 >Reihenfolge</label
               >
               <app-custom-select
@@ -336,7 +336,7 @@
                 [attr.aria-label]="section.title + ': Nachricht ' + (stepIndex + 1)"
               >
                 <div class="mb-2 flex flex-wrap items-center gap-2">
-                  <h2 class="text-[13px] font-semibold text-fb-text-primary">
+                  <h2 class="text-body font-semibold text-fb-text-primary">
                     Nachricht {{ stepIndex + 1 }}
                   </h2>
                   @if (!stepIndex) {
@@ -380,7 +380,7 @@
                       (focusout)="rememberCaret(template, $event)"
                     >
                       <span
-                        class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-[11px] font-semibold text-fb-text-secondary"
+                        class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
                         aria-hidden="true"
                         >{{ textIndex + 1 }}</span
                       >
@@ -419,7 +419,7 @@
                 </div>
               </section>
             } @empty {
-              <p class="text-[13px] text-fb-text-secondary">Keine Nachricht.</p>
+              <p class="text-body text-fb-text-secondary">Keine Nachricht.</p>
             }
             <div class="mt-3 flex flex-wrap items-center gap-1.5">
               <app-button
@@ -475,7 +475,7 @@
           >
         </div>
         <div table-content class="overflow-x-auto">
-          <table class="w-full table-fixed text-left text-[13px]">
+          <table class="w-full table-fixed text-left text-body">
             <thead class="border-b border-fb-line bg-fb-well text-fb-text-muted">
               <tr>
                 <th scope="col" class="px-4 py-2.5 font-medium">Aktion</th>

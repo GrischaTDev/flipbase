@@ -1,0 +1,53 @@
+@page flipbase-labels {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  .printable-labels-container {
+    page: flipbase-labels;
+    padding: 0;
+  }
+
+  /* Auf 190 mm Druckbreite passen drei kompakte, zwei Standard- oder
+     ein großes Etikett. Die Bildschirmbreite beeinflusst den Bogen nicht. */
+  .label-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3mm;
+  }
+
+  .print-page-break {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: space-between;
+    max-width: none;
+    margin: 0;
+    box-shadow: none;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .compact-label,
+  .standard-label {
+    padding: 2mm;
+    line-height: 12px;
+  }
+
+  .compact-label {
+    width: 50mm;
+    height: 30mm;
+  }
+
+  .standard-label {
+    width: 70mm;
+    height: 36mm;
+  }
+
+  .large-label {
+    width: 148mm;
+    height: 105mm;
+  }
+}

@@ -73,12 +73,16 @@ test('initialize advertises tools and instructions without invented prompt/resou
   assert.equal(result.protocolVersion, '2025-06-18');
   assert.deepEqual(result.capabilities, { tools: {} });
   assert.match(result.instructions, /Entwurf/);
+  assert.match(result.instructions, /freigegebenen Flipbase-Konto/);
+  assert.doesNotMatch(result.instructions, /Workspace|Arbeitsbereich/i);
 });
 test('the catalog stays discoverable in read mode while writes remain blocked', async () => {
   const { send, calls } = fixture();
   const { result } = await (await send('tools/list')).json();
   assert.ok(result.tools.length > 1);
   assert.equal(result.tools.length, tools.length);
+  for (const tool of result.tools)
+    assert.doesNotMatch(tool.description, /Workspace|Arbeitsbereich/i);
   assert.match(
     result.tools.find((t: { name: string }) => t.name === 'save_sale_draft').description,
     /Lesen und bearbeiten/,

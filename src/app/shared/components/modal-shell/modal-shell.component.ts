@@ -13,6 +13,7 @@ export type ModalTone = 'neutral' | 'brand' | 'info' | 'success' | 'caution' | '
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'contents',
+    '[attr.data-printable]': "printable() ? '' : null",
   },
 })
 export class ModalShellComponent {
@@ -27,6 +28,9 @@ export class ModalShellComponent {
   readonly drawerStyle = input<'default' | 'flush-right'>('default');
   readonly closeOnBackdrop = input<boolean>(false);
   readonly hasFooter = input<boolean>(true);
+  readonly closeLabel = input('Dialog schließen');
+  /** Beim Drucken nur den Beleg im Inhaltsbereich zeigen. */
+  readonly printable = input(false);
 
   readonly closed = output<void>();
 

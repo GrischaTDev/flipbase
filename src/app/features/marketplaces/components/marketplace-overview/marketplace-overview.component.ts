@@ -79,7 +79,7 @@ export class MarketplaceOverviewComponent {
   readonly activeGroup = computed(
     () =>
       this.store.platforms().find((group) => group.platform === this.selectedPlatform()) ??
-      this.store.platforms()[0],
+      this.store.platforms().at(0),
   );
   readonly activeAccounts = computed(
     () =>

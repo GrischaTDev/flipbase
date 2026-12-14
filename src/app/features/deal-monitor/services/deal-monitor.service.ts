@@ -23,7 +23,7 @@ export interface FeedImportFields {
 }
 
 export const FEED_PLAN_REQUIRED_MESSAGE =
-  'Vinted-Feeds sind im aktuellen Tarif dieses Arbeitsbereichs nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.';
+  'Vinted-Feeds sind im aktuellen Tarif dieses Kontos nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.';
 
 export class FeedPlanRequiredError extends Error {
   constructor() {

@@ -43,7 +43,7 @@ select is((select count(*) from public.stock_lots where purchase_id=(select purc
 select throws_ok($$select public.receive_purchase_lines_idempotent(workspace_id,purchase_id,'ba100000-0000-4000-8000-000000000031',jsonb_set(lines,'{0,received_quantity}','3')) from receipt_contract$$,'22023','Die Request-ID wurde bereits für einen anderen Wareneingang verwendet.','Gleiche ID mit anderem Inhalt wird abgewiesen');
 select lives_ok($$select public.receive_purchase_lines_idempotent(workspace_id,purchase_id,'ba100000-0000-4000-8000-000000000032',jsonb_set(lines,'{0,received_quantity}','3')) from receipt_contract$$,'Weiterer Request bucht die übrigen drei Einheiten');
 select is((select sum(received_quantity)::bigint from public.purchase_lines where purchase_id=(select purchase_id from receipt_contract)),5::bigint,'Gesamter Wareneingang bleibt fünf');
-select throws_ok($$select public.receive_purchase_lines_idempotent('ba100000-0000-4000-8000-000000000012',purchase_id,'ba100000-0000-4000-8000-000000000031',lines) from receipt_contract$$,'42501','Kein Zugriff auf diesen Workspace.','Fremder Workspace kann keinen Request lesen oder wiederholen');
+select throws_ok($$select public.receive_purchase_lines_idempotent('ba100000-0000-4000-8000-000000000012',purchase_id,'ba100000-0000-4000-8000-000000000031',lines) from receipt_contract$$,'42501','Kein Zugriff auf dieses Konto.','Fremder Workspace kann keinen Request lesen oder wiederholen');
 select throws_ok($$select public.receive_purchase_lines_idempotent(workspace_id,purchase_id,null,lines) from receipt_contract$$,'22023','Eine Request-ID ist für den Wareneingang erforderlich.','Fehlende Request-ID wird abgewiesen');
 
 reset role;

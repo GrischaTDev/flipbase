@@ -2,7 +2,6 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
-import type { Workspace } from '../models/flipbase.models';
 import { isWorkspaceShopActive, WorkspaceShopState } from '../models/workspace-shop.models';
 
 @Injectable({ providedIn: 'root' })
@@ -53,7 +52,7 @@ export class WorkspaceShopService {
   }
 
   async refresh(): Promise<void> {
-    const id = this.workspace.currentWorkspace()?.id ?? this.selectedId;
+    const id = this.workspace.currentWorkspace()?.id;
     if (!id) return;
     const generation = this.generation;
     const request = ++this.request;
@@ -62,21 +61,26 @@ export class WorkspaceShopService {
         p_workspace_id: id,
       });
       if (error) throw error;
-      if (generation !== this.generation || request !== this.request) return;
+      if (
+        generation !== this.generation ||
+        request !== this.request ||
+        id !== this.workspace.currentWorkspace()?.id
+      )
+        return;
       this.apply(data);
       this.error.set(null);
     } catch {
-      if (generation === this.generation && request === this.request)
+      if (
+        generation === this.generation &&
+        request === this.request &&
+        id === this.workspace.currentWorkspace()?.id
+      )
         this.error.set('Die Shop-Einstellung konnte nicht geladen werden.');
     }
   }
 
-  /** Schaltet den Shop; ohne Ziel gilt der aktive Workspace (z. B. im Onboarding ein anderer). */
-  async setEnabled(
-    enabled: boolean,
-    target: Workspace | null = this.workspace.currentWorkspace(),
-  ): Promise<boolean> {
-    const current = target;
+  async setEnabled(enabled: boolean): Promise<boolean> {
+    const current = this.workspace.currentWorkspace();
     if (!current || this.saving()) return false;
     const generation = this.generation;
     this.saving.set(true);
@@ -88,12 +92,15 @@ export class WorkspaceShopService {
         p_expected_version: current.shop_version ?? 0,
       });
       if (error) throw new Error(error.message);
-      if (generation !== this.generation) return false;
+      if (generation !== this.generation || current.id !== this.workspace.currentWorkspace()?.id)
+        return false;
       this.apply(data);
       return true;
     } catch (cause: unknown) {
-      if (generation === this.generation) {
+      if (generation === this.generation && current.id === this.workspace.currentWorkspace()?.id) {
         await this.refresh();
+        if (generation !== this.generation || current.id !== this.workspace.currentWorkspace()?.id)
+          return false;
         this.error.set(
           cause instanceof Error
             ? cause.message
@@ -110,32 +117,12 @@ export class WorkspaceShopService {
     if (!value || typeof value !== 'object') throw new Error('Shop-Einstellung fehlt.');
     const state = value as WorkspaceShopState;
     if (
+      state.workspace_id !== this.workspace.currentWorkspace()?.id ||
       typeof state.shop_enabled !== 'boolean' ||
       typeof state.shop_entitled !== 'boolean' ||
       !Number.isSafeInteger(state.shop_version)
     )
       throw new Error('Shop-Einstellung unvollständig.');
-    const current =
-      this.workspace.currentWorkspace()?.id === state.workspace_id
-        ? this.workspace.currentWorkspace()
-        : (this.workspace.workspaces().find((row) => row.id === state.workspace_id) ?? null);
-    if (!current || state.shop_version < (current.shop_version ?? 0)) return;
-    if (
-      current.shop_enabled === state.shop_enabled &&
-      current.shop_entitled === state.shop_entitled &&
-      current.shop_version === state.shop_version
-    )
-      return;
-    const update = {
-      ...current,
-      shop_enabled: state.shop_enabled,
-      shop_entitled: state.shop_entitled,
-      shop_version: state.shop_version,
-    };
-    this.workspace.workspaces.update((rows) =>
-      rows.map((row) => (row.id === current.id ? { ...row, ...update } : row)),
-    );
-    if (this.workspace.currentWorkspace()?.id === current.id)
-      this.workspace.currentWorkspace.set(update);
+    this.workspace.applyShopState(state);
   }
 }

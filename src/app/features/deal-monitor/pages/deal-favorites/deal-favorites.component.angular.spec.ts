@@ -37,8 +37,6 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 const componentResources: Readonly<Record<string, string>> = {
   './deal-favorites.component.html':
     'src/app/features/deal-monitor/pages/deal-favorites/deal-favorites.component.html',
-  './deal-favorites.component.scss':
-    'src/app/features/deal-monitor/pages/deal-favorites/deal-favorites.component.scss',
   './page-header.component.html':
     'src/app/shared/components/page-header/page-header.component.html',
   './page-header.component.scss':
@@ -61,8 +59,6 @@ const componentResources: Readonly<Record<string, string>> = {
     'src/app/features/deal-monitor/components/deal-card/deal-card.component.html',
   './deal-detail-modal.component.html':
     'src/app/features/deal-monitor/components/deal-detail-modal/deal-detail-modal.component.html',
-  './deal-detail-modal.component.scss':
-    'src/app/features/deal-monitor/components/deal-detail-modal/deal-detail-modal.component.scss',
 };
 
 const mockItem = (id: string, size: string | null = null): FeedItem => ({

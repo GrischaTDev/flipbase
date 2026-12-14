@@ -5,7 +5,7 @@ create or replace function public.sniper_supported_brands(p_workspace_id uuid)
 returns table (brand text) language plpgsql stable security definer set search_path = '' as $$
 begin
     if not public.is_workspace_member(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
 
     return query

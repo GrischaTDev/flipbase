@@ -71,7 +71,7 @@
         <p role="status" class="text-sm text-fb-text-secondary">Verbindungsstatus wird geprüft …</p>
       } @else if (!workspace.currentWorkspace() || workspace.currentWorkspace()?.archived_at) {
         <p class="text-sm text-fb-text-secondary">
-          Wähle einen aktiven Workspace, um Dein eBay-Konto zu verbinden.
+          Für die eBay-Verbindung brauchst Du ein aktives Flipbase-Konto.
         </p>
       } @else if (!store.isConfigured() && !store.error()) {
         <p role="status" class="text-sm text-fb-text-secondary">
@@ -145,7 +145,7 @@
       } @else if (!store.isLoading()) {
         <app-card>
           <h2 class="text-sm font-semibold text-fb-text-primary">Noch kein eBay-Konto verbunden</h2>
-          <p class="mt-1 text-[13px] text-fb-text-secondary">
+          <p class="mt-1 text-body text-fb-text-secondary">
             Füge Dein Konto hinzu, um Deine Inserate und Bestellungen in Flipbase zu sehen.
           </p>
         </app-card>
@@ -584,7 +584,7 @@
       <p role="status" class="text-sm text-fb-text-secondary">Verbindungsstatus wird geprüft …</p>
     } @else if (!workspace.currentWorkspace() || workspace.currentWorkspace()?.archived_at) {
       <p class="text-sm text-fb-text-secondary">
-        Wähle einen aktiven Workspace, um Dein eBay-Konto zu verbinden.
+        Für die eBay-Verbindung brauchst Du ein aktives Flipbase-Konto.
       </p>
     } @else if (!store.isConfigured() && !store.error()) {
       <p role="status" class="text-sm text-fb-text-secondary">

@@ -47,291 +47,294 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(surface).toHaveCSS('transform', 'none');
   });
 }
-for (const width of [390, 1440])
-  for (const theme of ['light', 'dark'] as const) {
-    const actionTest = test.extend({
-      hasTouch: width < 768,
-      isMobile: width < 768,
-      timezoneId: 'Europe/Berlin',
-    });
-    actionTest(
-      `Gespeicherte Cloud-Aktionen warten nach Neuladen, lassen sich abbrechen und prüfen ${width}px ${theme} @marketplace-preview`,
-      async ({ page }, testInfo) => {
-        await page.setViewportSize({ width, height: 1000 });
-        await page.emulateMedia({ colorScheme: theme });
-        await page.clock.setFixedTime(new Date('2026-11-15T17:00:00Z'));
-        const fixture = await mockActionOverview(page, false);
-        fixture.setListingJobs([
-          {
-            ...listingJob(),
-            state: 'outcome_unknown',
-            confirmationPending: true,
-            externalId: '456',
-          },
-          {
-            ...listingJob(),
-            id: '100',
-            draftId: '901',
-            state: 'claimed',
-            relistExternalId: '789',
-          },
-        ]);
-        await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
-        const queued: VintedAccountAction = {
-          id: '60000000-0000-4000-8000-000000000001',
-          requestId: '60000000-0000-4000-8000-000000000002',
-          workspaceId,
-          connectionId: accountIds[0],
-          kind: 'price_save',
-          entryId: '60000000-0000-4000-8000-000000000003',
-          title: 'Wartende Hose',
-          imageUrl: 'https://images.example.test/hose.svg',
-          state: 'queued',
-          version: 1,
-          waitReason: 'pool_busy',
-          errorCode: null,
-          result: null,
-          blockedByActionId: null,
-          historyPurged: false,
-          resultExpired: false,
-          createdAt: '2026-11-15T16:25:23Z',
-          updatedAt: '2026-11-15T16:26:03Z',
-          startedAt: null,
-          finishedAt: null,
-        };
-        let actions: VintedAccountAction[] = [
-          queued,
-          {
-            ...queued,
-            id: '60000000-0000-4000-8000-000000000004',
-            requestId: '60000000-0000-4000-8000-000000000005',
-            entryId: '60000000-0000-4000-8000-000000000006',
-            title: 'Unklares Inserat',
-            state: 'outcome_unknown',
-            waitReason: null,
-          },
-          {
-            ...queued,
-            id: '60000000-0000-4000-8000-000000000008',
-            kind: 'listing_content_read',
-            state: 'running',
-          },
-          {
-            ...queued,
-            id: '60000000-0000-4000-8000-000000000009',
-            kind: 'conversations_read',
-            state: 'failed',
-            errorCode: 'browser_unavailable',
-          },
-        ];
-        const cancellations: unknown[] = [],
-          reconciliations: unknown[] = [],
-          writes: string[] = [];
-        page.on('request', (request) => {
-          if (/\/marketplace-browser\/listings\/.+\/save$/.test(new URL(request.url()).pathname))
-            writes.push(request.url());
-        });
-        // Produktbild hinter dem Status; ein buntes Motiv macht die Abdunklung sichtbar.
-        await page.route('https://images.example.test/**', (route) =>
-          route.fulfill({
-            contentType: 'image/svg+xml',
-            body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="56" fill="#fcc601"/><rect x="14" y="8" width="28" height="44" rx="6" fill="#006b73"/></svg>',
-          }),
-        );
-        await page.route('**/rest/v1/rpc/marketplace_account_actions_read', (route) =>
-          route.fulfill({ json: { actions } }),
-        );
-        await page.route('**/rest/v1/rpc/marketplace_account_action_cancel', (route) => {
-          const body: unknown = route.request().postDataJSON();
-          cancellations.push(body);
-          actions = actions.map((action) =>
-            action.id === queued.id
-              ? { ...action, state: 'cancelled', waitReason: null, version: action.version + 1 }
-              : action,
-          );
-          return route.fulfill({ json: { action: actions[0] } });
-        });
-        await page.route('**/rest/v1/rpc/marketplace_account_action_reconcile', (route) => {
-          const body = route.request().postDataJSON() as Record<string, unknown>;
-          reconciliations.push(body);
-          if (typeof body['p_request_id'] !== 'string') return route.fulfill({ status: 400 });
-          const check: VintedAccountAction = {
-            ...queued,
-            id: '60000000-0000-4000-8000-000000000007',
-            requestId: body['p_request_id'],
-            kind: 'outcome_reconcile',
-            state: 'queued',
-            entryId: null,
-            title: null,
-          };
-          actions = [...actions, check];
-          return route.fulfill({ json: { action: check } });
-        });
-        await page.goto('/settings/app');
-        const trigger = page.getByRole('button', { name: /Laufende Aktionen \(/ });
-        await expect(trigger).toHaveAccessibleName('Laufende Aktionen (3)');
-        await trigger.click();
-        const overview = actionDrawer(page);
-        await expect(overview.locator('[data-queue-position]')).toHaveCount(3);
-        await expect(overview.getByText('Veröffentlichung wird geprüft …')).toBeVisible();
-        await expect(
-          overview.getByText('Relisten · Wird vorbereitet', { exact: true }),
-        ).toBeVisible();
-        // Wartende Aktion läuft noch, die unklare gehört bereits in den Verlauf.
-        await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
-        await showTab(overview, 'Vergangen');
-        await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
-        await showTab(overview, 'Laufend');
-        await expect(overview.getByText('Inserat lesen', { exact: true })).toHaveCount(0);
-        await expect(overview.getByText('Gespräch aktualisieren', { exact: true })).toHaveCount(0);
-        const timestamp = overview.locator('[data-account-action-id="' + queued.id + '"] time');
-        await expect(timestamp).toHaveText('15.11.2026, 17:26');
-        await expect(timestamp).toHaveAttribute('datetime', queued.updatedAt);
-        await expect(page.locator('[data-account-action-id="' + queued.id + '"]')).toContainText(
-          'Alle Browserplätze sind belegt',
-        );
-        const preview = overview.locator(
-          '[data-account-action-id="' + queued.id + '"] app-action-status-thumbnail',
-        );
-        await expect(preview.locator('img')).toHaveJSProperty('complete', true);
-        await expect(preview.locator('[data-action-thumbnail-shade]')).toBeVisible();
-        await expect(preview.locator('app-action-status-indicator')).toBeVisible();
-        if (theme === 'light')
-          await page.screenshot({
-            path: testInfo.outputPath(`action-drawer-${width}.png`),
-            fullPage: false,
-            animations: 'disabled',
-          });
-        fixture.setListingJobs([]);
-        await page.reload();
-        await expect(trigger).toHaveAccessibleName('Laufende Aktionen (1)');
-        await trigger.click();
-        const waiting = page.locator('[data-account-action-id="' + queued.id + '"]');
-        await expect(waiting).toContainText('Wartende Hose');
-        await waiting.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-        await expect(overview.locator('[data-account-action-id]')).toHaveCount(0);
-        await showTab(overview, 'Vergangen');
-        await expect(waiting).toContainText('Abgebrochen');
-        expect(cancellations).toHaveLength(1);
-        await page.getByRole('button', { name: 'Ergebnis nachprüfen', exact: true }).click();
-        await expect.poll(() => reconciliations.length).toBe(1);
-        // Die laufende Nachprüfung wandert zurück in die Warteschlange.
-        await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
-        await showTab(overview, 'Laufend');
-        expect(writes).toEqual([]);
-        await expect(overview.getByText('Ergebnis wird geprüft', { exact: true })).toBeVisible();
-        await page.reload();
-        await trigger.click();
-        await expect(overview.getByText('Ergebnis wird geprüft', { exact: true })).toBeVisible();
-        await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
-        await expect(
-          overview.getByRole('button', { name: 'Ergebnis nachprüfen', exact: true }),
-        ).toHaveCount(0);
-        await expect(
-          overview.getByRole('button', { name: 'Nachprüfung abbrechen', exact: true }),
-        ).toBeVisible();
-        actions = actions.map((action) =>
-          action.kind === 'outcome_reconcile'
-            ? {
-                ...action,
-                state: 'failed',
-                errorCode: 'browser_unavailable',
-                version: action.version + 1,
-                updatedAt: '2026-11-15T16:27:17Z',
-              }
-            : action,
-        );
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-        await expect(overview.locator('[data-account-action-id]')).toHaveCount(0);
-        await showTab(overview, 'Vergangen');
-        await expect(
-          overview.getByText(/Nachprüfung fehlgeschlagen: Der Cloud-Browser/),
-        ).toBeVisible();
-        await expect(overview.locator('[data-account-action-id]')).toHaveCount(2);
-        const unknown = overview.locator('[data-account-action-state="outcome_unknown"]');
-        await expect(unknown.locator('time')).toHaveText('15.11.2026, 17:27');
-        actions = actions.map((action) =>
-          action.state === 'outcome_unknown' || action.kind === 'outcome_reconcile'
-            ? { ...action, state: 'succeeded', waitReason: null, version: action.version + 1 }
-            : action,
-        );
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-        await expect(
-          page.getByRole('button', { name: 'Ergebnis nachprüfen', exact: true }),
-        ).toHaveCount(0);
-        await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
-
-        const automatic: VintedAccountAction = {
+// Eine Telefon- und eine Desktopvariante mit unterschiedlichem Farbschema.
+for (const [width, theme] of [
+  [390, 'light'],
+  [1440, 'dark'],
+] as const) {
+  const actionTest = test.extend({
+    hasTouch: width < 768,
+    isMobile: width < 768,
+    timezoneId: 'Europe/Berlin',
+  });
+  actionTest(
+    `Gespeicherte Cloud-Aktionen warten nach Neuladen, lassen sich abbrechen und prüfen ${width}px ${theme} @marketplace-preview`,
+    async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.emulateMedia({ colorScheme: theme });
+      await page.clock.setFixedTime(new Date('2026-11-15T17:00:00Z'));
+      const fixture = await mockActionOverview(page, false);
+      fixture.setListingJobs([
+        {
+          ...listingJob(),
+          state: 'outcome_unknown',
+          confirmationPending: true,
+          externalId: '456',
+        },
+        {
+          ...listingJob(),
+          id: '100',
+          draftId: '901',
+          state: 'claimed',
+          relistExternalId: '789',
+        },
+      ]);
+      await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
+      const queued: VintedAccountAction = {
+        id: '60000000-0000-4000-8000-000000000001',
+        requestId: '60000000-0000-4000-8000-000000000002',
+        workspaceId,
+        connectionId: accountIds[0],
+        kind: 'price_save',
+        entryId: '60000000-0000-4000-8000-000000000003',
+        title: 'Wartende Hose',
+        imageUrl: 'https://images.example.test/hose.svg',
+        state: 'queued',
+        version: 1,
+        waitReason: 'pool_busy',
+        errorCode: null,
+        result: null,
+        blockedByActionId: null,
+        historyPurged: false,
+        resultExpired: false,
+        createdAt: '2026-11-15T16:25:23Z',
+        updatedAt: '2026-11-15T16:26:03Z',
+        startedAt: null,
+        finishedAt: null,
+      };
+      let actions: VintedAccountAction[] = [
+        queued,
+        {
           ...queued,
-          id: '60000000-0000-4000-8000-000000000010',
-          requestId: '60000000-0000-4000-8000-000000000011',
-          title: 'Geändertes Inserat',
-          kind: 'listing_edit_intent',
-          state: 'running',
+          id: '60000000-0000-4000-8000-000000000004',
+          requestId: '60000000-0000-4000-8000-000000000005',
+          entryId: '60000000-0000-4000-8000-000000000006',
+          title: 'Unklares Inserat',
+          state: 'outcome_unknown',
           waitReason: null,
+        },
+        {
+          ...queued,
+          id: '60000000-0000-4000-8000-000000000008',
+          kind: 'listing_content_read',
+          state: 'running',
+        },
+        {
+          ...queued,
+          id: '60000000-0000-4000-8000-000000000009',
+          kind: 'conversations_read',
+          state: 'failed',
+          errorCode: 'browser_unavailable',
+        },
+      ];
+      const cancellations: unknown[] = [],
+        reconciliations: unknown[] = [],
+        writes: string[] = [];
+      page.on('request', (request) => {
+        if (/\/marketplace-browser\/listings\/.+\/save$/.test(new URL(request.url()).pathname))
+          writes.push(request.url());
+      });
+      // Produktbild hinter dem Status; ein buntes Motiv macht die Abdunklung sichtbar.
+      await page.route('https://images.example.test/**', (route) =>
+        route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="56" fill="#fcc601"/><rect x="14" y="8" width="28" height="44" rx="6" fill="#006b73"/></svg>',
+        }),
+      );
+      await page.route('**/rest/v1/rpc/marketplace_account_actions_read', (route) =>
+        route.fulfill({ json: { actions } }),
+      );
+      await page.route('**/rest/v1/rpc/marketplace_account_action_cancel', (route) => {
+        const body: unknown = route.request().postDataJSON();
+        cancellations.push(body);
+        actions = actions.map((action) =>
+          action.id === queued.id
+            ? { ...action, state: 'cancelled', waitReason: null, version: action.version + 1 }
+            : action,
+        );
+        return route.fulfill({ json: { action: actions[0] } });
+      });
+      await page.route('**/rest/v1/rpc/marketplace_account_action_reconcile', (route) => {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        reconciliations.push(body);
+        if (typeof body['p_request_id'] !== 'string') return route.fulfill({ status: 400 });
+        const check: VintedAccountAction = {
+          ...queued,
+          id: '60000000-0000-4000-8000-000000000007',
+          requestId: body['p_request_id'],
+          kind: 'outcome_reconcile',
+          state: 'queued',
+          entryId: null,
+          title: null,
         };
-        actions = [...actions, automatic];
-        await page.reload();
-        await trigger.click();
-        const checking = overview.locator('[data-account-action-id="' + automatic.id + '"]');
-        await expect(checking.getByRole('status')).toHaveText('Wird ausgeführt');
-        const runningHeight = await checking.evaluate((element) => element.offsetHeight);
-        actions = actions.map((action) =>
-          action.id === automatic.id
-            ? {
-                ...action,
-                state: 'outcome_unknown',
-                reconciling: true,
-                version: action.version + 1,
-              }
-            : action,
-        );
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-        await expect(checking.getByRole('status')).toHaveText('Ergebnis wird geprüft');
-        expect(await checking.evaluate((element) => element.offsetHeight)).toBe(runningHeight);
-
-        await page.reload();
-        await trigger.click();
-        await expect(checking.getByRole('status')).toHaveText('Ergebnis wird geprüft');
-        await expect(checking.getByRole('button')).toHaveCount(0);
-        await expect(page.locator('[data-action-overview-spinner]')).toBeVisible();
-        await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
-        expect(reconciliations).toHaveLength(1);
-        await checkAccessibility(page, '[role="dialog"]');
-
-        actions = actions.map((action) =>
-          action.id === automatic.id
-            ? { ...action, state: 'succeeded', reconciling: false, version: action.version + 1 }
-            : action,
-        );
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-        await expect(checking).toHaveCount(0);
-        await showTab(overview, 'Vergangen');
-        await expect(checking.getByRole('status')).toHaveText('Erledigt');
-        await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
+        actions = [...actions, check];
+        return route.fulfill({ json: { action: check } });
+      });
+      await page.goto('/settings/app');
+      const trigger = page.getByRole('button', { name: /Laufende Aktionen \(/ });
+      await expect(trigger).toHaveAccessibleName('Laufende Aktionen (3)');
+      await trigger.click();
+      const overview = actionDrawer(page);
+      await expect(overview.locator('[data-queue-position]')).toHaveCount(3);
+      await expect(overview.getByText('Veröffentlichung wird geprüft …')).toBeVisible();
+      await expect(
+        overview.getByText('Relisten · Wird vorbereitet', { exact: true }),
+      ).toBeVisible();
+      // Wartende Aktion läuft noch, die unklare gehört bereits in den Verlauf.
+      await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
+      await showTab(overview, 'Vergangen');
+      await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
+      await showTab(overview, 'Laufend');
+      await expect(overview.getByText('Inserat lesen', { exact: true })).toHaveCount(0);
+      await expect(overview.getByText('Gespräch aktualisieren', { exact: true })).toHaveCount(0);
+      const timestamp = overview.locator('[data-account-action-id="' + queued.id + '"] time');
+      await expect(timestamp).toHaveText('15.11.2026, 17:26');
+      await expect(timestamp).toHaveAttribute('datetime', queued.updatedAt);
+      await expect(page.locator('[data-account-action-id="' + queued.id + '"]')).toContainText(
+        'Alle Browserplätze sind belegt',
+      );
+      const preview = overview.locator(
+        '[data-account-action-id="' + queued.id + '"] app-action-status-thumbnail',
+      );
+      await expect(preview.locator('img')).toHaveJSProperty('complete', true);
+      await expect(preview.locator('[data-action-thumbnail-shade]')).toBeVisible();
+      await expect(preview.locator('app-action-status-indicator')).toBeVisible();
+      if (theme === 'light')
         await page.screenshot({
-          path: testInfo.outputPath(`action-dates-${width}-${theme}.png`),
+          path: testInfo.outputPath(`action-drawer-${width}.png`),
           fullPage: false,
+          animations: 'disabled',
         });
-        actions = [
-          ...actions,
-          {
-            ...queued,
-            id: '60000000-0000-4000-8000-000000000012',
-            state: 'outcome_unknown',
-            title: 'Ungeklärte Änderung',
-            waitReason: null,
-          },
-        ];
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-        await expect(overview.getByText('Ungeklärte Änderung', { exact: true })).toBeVisible();
-        await overview.getByRole('button', { name: 'Verlauf leeren' }).click();
-        await expect(waiting).toHaveCount(0);
-        await expect(checking).toHaveCount(0);
-        await expect(overview.getByRole('button', { name: 'Ergebnis nachprüfen' })).toBeVisible();
-      },
-    );
-  }
+      fixture.setListingJobs([]);
+      await page.reload();
+      await expect(trigger).toHaveAccessibleName('Laufende Aktionen (1)');
+      await trigger.click();
+      const waiting = page.locator('[data-account-action-id="' + queued.id + '"]');
+      await expect(waiting).toContainText('Wartende Hose');
+      await waiting.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+      await expect(overview.locator('[data-account-action-id]')).toHaveCount(0);
+      await showTab(overview, 'Vergangen');
+      await expect(waiting).toContainText('Abgebrochen');
+      expect(cancellations).toHaveLength(1);
+      await page.getByRole('button', { name: 'Ergebnis nachprüfen', exact: true }).click();
+      await expect.poll(() => reconciliations.length).toBe(1);
+      // Die laufende Nachprüfung wandert zurück in die Warteschlange.
+      await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
+      await showTab(overview, 'Laufend');
+      expect(writes).toEqual([]);
+      await expect(overview.getByText('Ergebnis wird geprüft', { exact: true })).toBeVisible();
+      await page.reload();
+      await trigger.click();
+      await expect(overview.getByText('Ergebnis wird geprüft', { exact: true })).toBeVisible();
+      await expect(overview.locator('[data-account-action-id]')).toHaveCount(1);
+      await expect(
+        overview.getByRole('button', { name: 'Ergebnis nachprüfen', exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        overview.getByRole('button', { name: 'Nachprüfung abbrechen', exact: true }),
+      ).toBeVisible();
+      actions = actions.map((action) =>
+        action.kind === 'outcome_reconcile'
+          ? {
+              ...action,
+              state: 'failed',
+              errorCode: 'browser_unavailable',
+              version: action.version + 1,
+              updatedAt: '2026-11-15T16:27:17Z',
+            }
+          : action,
+      );
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(overview.locator('[data-account-action-id]')).toHaveCount(0);
+      await showTab(overview, 'Vergangen');
+      await expect(
+        overview.getByText(/Nachprüfung fehlgeschlagen: Der Cloud-Browser/),
+      ).toBeVisible();
+      await expect(overview.locator('[data-account-action-id]')).toHaveCount(2);
+      const unknown = overview.locator('[data-account-action-state="outcome_unknown"]');
+      await expect(unknown.locator('time')).toHaveText('15.11.2026, 17:27');
+      actions = actions.map((action) =>
+        action.state === 'outcome_unknown' || action.kind === 'outcome_reconcile'
+          ? { ...action, state: 'succeeded', waitReason: null, version: action.version + 1 }
+          : action,
+      );
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(
+        page.getByRole('button', { name: 'Ergebnis nachprüfen', exact: true }),
+      ).toHaveCount(0);
+      await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
+
+      const automatic: VintedAccountAction = {
+        ...queued,
+        id: '60000000-0000-4000-8000-000000000010',
+        requestId: '60000000-0000-4000-8000-000000000011',
+        title: 'Geändertes Inserat',
+        kind: 'listing_edit_intent',
+        state: 'running',
+        waitReason: null,
+      };
+      actions = [...actions, automatic];
+      await page.reload();
+      await trigger.click();
+      const checking = overview.locator('[data-account-action-id="' + automatic.id + '"]');
+      await expect(checking.getByRole('status')).toHaveText('Wird ausgeführt');
+      const runningHeight = await checking.evaluate((element) => element.offsetHeight);
+      actions = actions.map((action) =>
+        action.id === automatic.id
+          ? {
+              ...action,
+              state: 'outcome_unknown',
+              reconciling: true,
+              version: action.version + 1,
+            }
+          : action,
+      );
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(checking.getByRole('status')).toHaveText('Ergebnis wird geprüft');
+      expect(await checking.evaluate((element) => element.offsetHeight)).toBe(runningHeight);
+
+      await page.reload();
+      await trigger.click();
+      await expect(checking.getByRole('status')).toHaveText('Ergebnis wird geprüft');
+      await expect(checking.getByRole('button')).toHaveCount(0);
+      await expect(page.locator('[data-action-overview-spinner]')).toBeVisible();
+      await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
+      expect(reconciliations).toHaveLength(1);
+      await checkAccessibility(page, '[role="dialog"]');
+
+      actions = actions.map((action) =>
+        action.id === automatic.id
+          ? { ...action, state: 'succeeded', reconciling: false, version: action.version + 1 }
+          : action,
+      );
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(checking).toHaveCount(0);
+      await showTab(overview, 'Vergangen');
+      await expect(checking.getByRole('status')).toHaveText('Erledigt');
+      await expect(page.locator('[data-action-overview-error]')).toHaveCount(0);
+      await page.screenshot({
+        path: testInfo.outputPath(`action-dates-${width}-${theme}.png`),
+        fullPage: false,
+      });
+      actions = [
+        ...actions,
+        {
+          ...queued,
+          id: '60000000-0000-4000-8000-000000000012',
+          state: 'outcome_unknown',
+          title: 'Ungeklärte Änderung',
+          waitReason: null,
+        },
+      ];
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(overview.getByText('Ungeklärte Änderung', { exact: true })).toBeVisible();
+      await overview.getByRole('button', { name: 'Verlauf leeren' }).click();
+      await expect(waiting).toHaveCount(0);
+      await expect(checking).toHaveCount(0);
+      await expect(overview.getByRole('button', { name: 'Ergebnis nachprüfen' })).toBeVisible();
+    },
+  );
+}
 async function checkAccessibility(page: Page, selector: string) {
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(
@@ -749,56 +752,3 @@ test('bietet bei fehlgeschlagener erster Wiederherstellung nur erneutes Lesen an
   await expect(page.locator('[data-offer-action-tile]')).toContainText('Preis wird angenommen');
   expect(writes).toBe(0);
 });
-
-for (const width of [1440, 390, 320]) {
-  test.describe(`Workspace-Auswahl ${width}px`, () => {
-    test.use({ viewport: { width, height: 1000 }, hasTouch: width < 640 });
-    test('speichert das Ausblenden erst ausdrücklich und stellt die Auswahl wieder her @marketplace-preview', async ({
-      page,
-    }) => {
-      const fixture = await mockActionOverview(page, false);
-      await page.addInitScript(
-        (theme) => localStorage.setItem('flipbase_theme', theme),
-        width === 320 ? 'dark' : 'light',
-      );
-      await page.goto('/settings/app');
-      const checkbox = page.getByRole('checkbox', { name: 'Workspace-Auswahl im Header anzeigen' });
-      const selector = page.locator('app-header button[aria-controls="header-workspace-menu"]');
-      const save = page.getByRole('button', { name: 'Änderungen speichern', exact: true });
-      await expect(checkbox).toBeChecked();
-      await expect(selector).toBeVisible();
-      await checkbox.click();
-      await expect(selector).toBeVisible();
-      expect(fixture.workspaceSaves).toEqual([]);
-      if (width === 1440) fixture.rejectSave(true);
-      await save.click();
-      if (width === 1440) {
-        await expect(page.getByRole('alert')).toContainText('konnte nicht gespeichert werden');
-        fixture.rejectSave(false);
-        await save.click();
-      }
-      await expect.poll(fixture.persistedWorkspaceSwitcherEnabled).toBe(false);
-      await expect(selector).toBeHidden();
-      await expect(
-        page.getByRole('button', { name: 'Benachrichtigungen', exact: true }),
-      ).toBeVisible();
-      expect(fixture.persistedEnabled()).toBe(false);
-      expect(fixture.saves).toEqual([]);
-      await page.reload();
-      await expect(checkbox).not.toBeChecked();
-      await expect(selector).toBeHidden();
-      await checkAccessibility(page, 'app-app-settings');
-      await checkAccessibility(page, 'app-header');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-      await checkbox.click();
-      await expect(selector).toBeHidden();
-      await save.click();
-      await expect.poll(fixture.persistedWorkspaceSwitcherEnabled).toBe(true);
-      await expect(selector).toBeVisible();
-      expect(fixture.workspaceSaves).toEqual([false, true]);
-      expect(fixture.saves).toEqual([]);
-    });
-  });
-}

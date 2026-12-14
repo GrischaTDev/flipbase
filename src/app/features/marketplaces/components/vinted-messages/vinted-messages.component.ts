@@ -1,11 +1,9 @@
-import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.store';
 import { VintedShippingLabelActionsComponent } from '../vinted-shipping-label-actions/vinted-shipping-label-actions.component';
 import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  DestroyRef,
   afterEveryRender,
   computed,
   effect,
@@ -16,44 +14,24 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import {
   LucideArrowLeft,
-  LucideImagePlus,
-  LucideSend,
-  LucideTrash2,
-  LucideX,
   LucideTag,
   LucideBot,
-  LucideRefreshCw,
   LucideUser,
   LucideChevronRight,
 } from '@lucide/angular';
-import imageCompression from 'browser-image-compression';
-import { LoggerService } from '../../../../core/services/logger.service';
-import {
-  BadgeComponent,
-  type BadgeTone,
-} from '../../../../shared/components/badge/badge.component';
+import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
-import type {
-  LocalMessageAttachment,
-  LocalQueuedMessage,
-  MarketplaceEntry,
-} from '../../models/marketplace-read.models';
-import type { AccountScope } from '../../models/marketplace.models';
+import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { vintedAccountEntryKey } from '../../models/vinted-account-list';
 import { createVintedAccountList } from '../../services/vinted-addressed-list';
 import { VintedInboxUnreadCountStore } from '../../services/vinted-inbox-unread-count.store';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import {
-  MarketplaceApiService,
-  type VintedConversationItemTarget,
-} from '../../services/marketplace-api.service';
-import { vintedPublicationIsOnline } from '../../models/vinted-publication-state';
 import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
@@ -63,7 +41,6 @@ import {
 } from '../../../../shared/components/custom-select/custom-select.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
-import { formatConversationTime, formatMessageDay } from './vinted-message-time';
 import { VintedMessagingStore } from '../../services/vinted-messaging.store';
 import { VintedOfferActionsComponent } from '../vinted-offer-actions/vinted-offer-actions.component';
 import { VintedActionOverviewStore } from '../../services/vinted-action-overview.store';
@@ -71,56 +48,10 @@ import { VintedChatPendingBubbleComponent } from '../vinted-chat-pending-bubble/
 import { VintedFavoriteDraftChatComponent } from '../vinted-favorite-draft-chat/vinted-favorite-draft-chat.component';
 import { VintedConversationOfferComponent } from '../vinted-conversation-offer/vinted-conversation-offer.component';
 import type { FavoriteChatDraftScope } from '../../models/vinted-favorite-chat-draft';
-import { VintedNegotiationActionStore } from '../../services/vinted-negotiation-action.store';
-import {
-  negotiationStateLabels,
-  type NegotiationAction,
-  type NegotiationState,
-} from '../../models/vinted-negotiation';
+import { VintedConversation } from './vinted-conversation';
+import { VintedMessageOutbox } from './vinted-message-outbox';
+import { VintedMessagePresentation } from './vinted-message-presentation';
 
-const offerActionTitles: Record<NegotiationAction, string> = {
-  accept: 'Angebot annehmen',
-  decline: 'Angebot ablehnen',
-  counter: 'Gegenangebot senden',
-};
-const offerActionPendingLabels: Record<NegotiationAction, string> = {
-  accept: 'Preis wird angenommen',
-  decline: 'Preis wird abgelehnt',
-  counter: 'Gegenangebot wird gesendet',
-};
-const offerActionDoneLabels: Record<NegotiationAction, string> = {
-  accept: 'Angebot angenommen',
-  decline: 'Angebot abgelehnt',
-  counter: 'Gegenangebot gesendet',
-};
-
-function preserveConversationMetadata(
-  entry: MarketplaceEntry,
-  previous?: MarketplaceEntry | null,
-): MarketplaceEntry {
-  return {
-    ...entry,
-    itemId: entry.itemId ?? previous?.itemId ?? null,
-    itemTitle: entry.itemTitle ?? previous?.itemTitle ?? null,
-    itemImageUrl: entry.itemImageUrl ?? previous?.itemImageUrl ?? null,
-    itemPrice: entry.itemPrice ?? previous?.itemPrice ?? null,
-    itemCurrency: entry.itemCurrency ?? previous?.itemCurrency ?? null,
-    partnerId: entry.partnerId ?? previous?.partnerId ?? null,
-    lastActiveAt: entry.lastActiveAt ?? previous?.lastActiveAt ?? null,
-    transactionStatus: entry.transactionStatus ?? previous?.transactionStatus ?? null,
-  };
-}
-
-/** Zustände, in denen eine Nachricht bereits bei Vinted angekommen sein kann. */
-const deliverableQueueStates = new Set<LocalQueuedMessage['state']>([
-  'queued',
-  'claimed',
-  'sending',
-  'sent',
-  'outcome_unknown',
-]);
-/** Vinted- und Flipbase-Zeitstempel stammen von verschiedenen Servern. */
-const deliveryClockTolerance = 30_000;
 const favoriteIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu;
 
 type ConversationFilter = 'all' | 'unread' | 'questions' | 'negotiating' | 'sold' | 'system';
@@ -140,13 +71,6 @@ interface ReadingPosition {
   top: number;
   atBottom: boolean;
   items: string;
-}
-
-interface ConversationItemLookup {
-  readonly key: string;
-  readonly scope: AccountScope;
-  readonly conversationId: string;
-  readonly itemId: string | null;
 }
 
 @Component({
@@ -181,16 +105,22 @@ interface ConversationItemLookup {
   host: { class: 'block min-w-0' },
 })
 export class VintedMessagesComponent {
-  readonly retryIcon = LucideRefreshCw;
-  readonly dismissIcon = LucideX;
   readonly userIcon = LucideUser;
-  readonly retryingMessageId = signal<string | null>(null);
+
   readonly store = inject(MarketplaceAccountStore);
+  readonly chat = new VintedConversation();
+  readonly presentation = new VintedMessagePresentation(this.chat);
+  readonly outbox = new VintedMessageOutbox(
+    this.chat,
+    (entry) => this.openConversation(entry),
+    (key) => {
+      this.focusConversation = key;
+    },
+  );
   readonly local = inject(VintedLocalExtensionStore);
   readonly messaging = inject(VintedMessagingStore);
   readonly actionOverview = inject(VintedActionOverviewStore);
-  private readonly shippingLabels = inject(VintedShippingLabelStore);
-  private readonly negotiationActions = inject(VintedNegotiationActionStore);
+
   readonly search = signal('');
   readonly conversationFilter = signal<ConversationFilter | null>('all');
   readonly conversationSort = signal<'latest' | 'oldest' | null>('latest');
@@ -260,94 +190,12 @@ export class VintedMessagesComponent {
         return this.conversationSort() === 'oldest' ? difference : -difference;
       });
   });
-  readonly composer = new FormGroup({
-    text: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(5000)] }),
-  });
-  readonly attachment = signal<LocalMessageAttachment | null>(null);
-  readonly attachmentPreview = computed(() => {
-    const attachment = this.attachment();
-    return attachment ? `data:${attachment.mimeType};base64,${attachment.base64}` : null;
-  });
-  /**
-   * Warteschlange und Vinted-Verlauf laden getrennt. Steht eine Nachricht schon im
-   * Verlauf, während die Warteschlange noch einen älteren Stand kennt, wird sie hier
-   * ausgeblendet, damit sie nicht doppelt erscheint.
-   */
-  readonly queuedMessages = computed(() => {
-    const transcript = this.transcript();
-    const deliveredIds = new Set(transcript.map((entry) => entry.externalId));
-    // Jede eigene Verlaufsnachricht deckt höchstens einen Warteschlangen-Eintrag ab.
-    const unmatched = transcript.filter(
-      (entry) =>
-        entry.direction === 'outbound' &&
-        !entry.imageUrls?.length &&
-        entry.messageType !== 'photo_message' &&
-        entry.text?.trim(),
-    );
-    return this.messaging
-      .messages()
-      .filter((message) => message.conversationId === this.store.selectedConversationId())
-      .filter((message) => {
-        // Mit Vinted-ID gilt nur die exakte Zuordnung.
-        if (message.externalMessageId) return !deliveredIds.has(message.externalMessageId);
-        if (message.attachment || !deliverableQueueStates.has(message.state)) return true;
-        const text = message.text?.trim();
-        const queuedAt = Date.parse(message.createdAt);
-        if (!text || !Number.isFinite(queuedAt)) return true;
-        const match = unmatched.findIndex(
-          (entry) =>
-            entry.text?.trim() === text &&
-            Date.parse(entry.occurredAt ?? '') >= queuedAt - deliveryClockTolerance,
-        );
-        if (match < 0) return true;
-        unmatched.splice(match, 1);
-        return false;
-      });
-  });
-  readonly preparingAttachment = signal(false);
-  readonly composerError = signal<string | null>(null);
-  readonly imageIcon = LucideImagePlus;
-  readonly sendIcon = LucideSend;
-  readonly removeIcon = LucideTrash2;
-  private draftRevision = 0;
+
   private openRevision = 0;
   private providerRead: Promise<void> = Promise.resolve();
-  private readonly conversationRead = signal<{
-    key: string;
-    error: string | null;
-    observedAt: string | null;
-  } | null>(null);
-  readonly conversationReadError = computed(() =>
-    this.conversationRead()?.key === this.conversationKey() ? this.conversationRead()?.error : null,
-  );
-  readonly conversationCheckedAt = computed(() => {
-    const read = this.conversationRead();
-    const checkedAt = this.conversation()?.detailCheckedAt;
-    return read?.key === this.conversationKey() &&
-      read?.observedAt &&
-      checkedAt &&
-      Date.parse(checkedAt) >= Date.parse(read.observedAt)
-      ? checkedAt
-      : null;
-  });
-  readonly now = signal(Date.now());
-  private readonly openingConversation = signal<{ context: string | null; id: string } | null>(
-    null,
-  );
-  readonly isRefreshingConversation = computed(() => {
-    const opening = this.openingConversation();
-    return (
-      opening !== null &&
-      opening.context === this.context() &&
-      opening.id === this.store.selectedConversationId()
-    );
-  });
-  readonly isOpeningConversation = computed(
-    () => this.isRefreshingConversation() && !this.conversation(),
-  );
+
   private readonly dialog = inject(ConfirmDialogService);
-  private readonly marketplaceApi = inject(MarketplaceApiService);
-  private readonly logger = inject(LoggerService);
+
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly query = toSignal(this.route.queryParamMap, {
@@ -388,172 +236,18 @@ export class VintedMessagesComponent {
   private readonly heading = viewChild<ElementRef<HTMLElement>>('conversationHeading');
   private readonly listHeading = viewChild<ElementRef<HTMLElement>>('listHeading');
   private readonly log = viewChild<ElementRef<HTMLElement>>('messageLog');
-  private readonly savedConversation = signal<{ key: string; entry: MarketplaceEntry } | null>(
-    null,
-  );
+
   readonly backIcon = LucideArrowLeft;
   readonly notice = signal<string | null>(null);
-  readonly context = computed(() => {
-    const account = this.store.selectedConnection();
-    return account && this.store.canManage()
-      ? JSON.stringify([account.workspaceId, account.connectionId, this.store.selectionVersion()])
-      : null;
-  });
-  readonly conversationKey = computed(() => {
-    const context = this.context();
-    const id = this.store.selectedConversationId();
-    return context && id ? JSON.stringify([context, id]) : null;
-  });
-  readonly conversation = computed(() => {
-    if (!this.conversationKey()) return null;
-    const current = this.store.selectedConversationEntry();
-    const saved = this.savedConversation();
-    const previous = saved?.key === this.conversationKey() ? saved.entry : null;
-    const entry = current ? preserveConversationMetadata(current, previous) : previous;
-    return entry ? this.store.withConversationReadState(entry) : null;
-  });
-  private readonly knownConversationItem = computed<VintedConversationItemTarget | null>(() => {
-    const conversation = this.conversation();
-    const snapshot = this.store.snapshot();
-    if (
-      !conversation ||
-      snapshot?.workspaceId !== conversation.workspaceId ||
-      snapshot.connectionId !== conversation.connectionId
-    )
-      return null;
-    const sale = snapshot.sales?.items.find(
-      (entry) =>
-        entry.conversationId === conversation.id &&
-        (entry.saleState === 'sold' ||
-          entry.saleState === 'shipped' ||
-          entry.saleState === 'completed' ||
-          entry.saleState === 'cancelled'),
-    );
-    if (sale) return { kind: 'sale', id: sale.id };
-    const publication = conversation.itemId
-      ? snapshot.publications?.items.find(
-          (entry) =>
-            entry.externalId === conversation.itemId &&
-            vintedPublicationIsOnline(entry.publicationState),
-        )
-      : null;
-    return publication ? { kind: 'publication', id: publication.id } : null;
-  });
-  private readonly conversationItemLookup = computed<ConversationItemLookup | null>(
-    () => {
-      const conversation = this.conversation();
-      const key = this.conversationKey();
-      const snapshot = this.store.snapshot();
-      if (
-        !key ||
-        !conversation ||
-        snapshot?.workspaceId !== conversation.workspaceId ||
-        snapshot.connectionId !== conversation.connectionId
-      )
-        return null;
-      const knownItem = this.knownConversationItem();
-      const hasMoreSales = !!snapshot.sales?.nextCursor;
-      const hasMorePublications =
-        !knownItem && !!conversation.itemId && !!snapshot.publications?.nextCursor;
-      if (knownItem?.kind === 'sale' || (!hasMoreSales && !hasMorePublications)) return null;
-      return {
-        key,
-        scope: { workspaceId: conversation.workspaceId, connectionId: conversation.connectionId },
-        conversationId: conversation.id,
-        itemId: conversation.itemId ?? null,
-      };
-    },
-    { equal: (previous, next) => previous?.key === next?.key && previous?.itemId === next?.itemId },
-  );
-  private readonly resolvedConversationItem = signal<{
-    lookup: ConversationItemLookup;
-    target: VintedConversationItemTarget | null;
-  } | null>(null);
-  readonly conversationItemLink = computed(() => {
-    const conversation = this.conversation();
-    const lookup = this.conversationItemLookup();
-    const resolved = this.resolvedConversationItem();
-    const target = lookup
-      ? resolved?.lookup === lookup
-        ? resolved.target
-        : null
-      : this.knownConversationItem();
-    if (!conversation || !target) return null;
-    const { workspaceId, connectionId } = conversation;
-    return target.kind === 'sale'
-      ? {
-          route: ['/marketplaces/vinted/sales'],
-          queryParams: { workspaceId, connectionId, saleId: target.id },
-          label: 'Verkauf öffnen',
-        }
-      : {
-          route: ['/marketplaces/vinted/listings', connectionId, target.id],
-          queryParams: null,
-          label: 'Inserat öffnen',
-        };
-  });
-  /** Verkauf zu diesem Gespräch, sofern Vinted dafür einen Versandschein anbietet oder hält. */
-  readonly conversationSale = computed(() => {
-    const conversation = this.conversation();
-    if (!conversation) return null;
-    const sale = this.store
-      .snapshot()
-      ?.sales?.items.find((entry) => entry.conversationId === conversation.id);
-    if (!sale || (sale.saleState !== 'sold' && sale.saleState !== 'shipped')) return null;
-    return sale.shippingLabelAction ||
-      sale.shippingDeadline ||
-      this.shippingLabels.findForSale(sale)
-      ? sale
-      : null;
-  });
-  readonly partnerProfileUrl = computed(() => {
-    const conversation = this.conversation();
-    const partnerId = conversation?.partnerId?.trim();
-    if (partnerId) {
-      return `https://www.vinted.de/member/${encodeURIComponent(partnerId)}`;
-    }
-    return null;
-  });
-  readonly transcript = computed(() =>
-    [...(this.store.messages()?.items ?? [])].reverse().sort((first, second) => {
-      const firstDate = Date.parse(first.occurredAt ?? '');
-      const secondDate = Date.parse(second.occurredAt ?? '');
-      if (!Number.isFinite(firstDate)) return Number.isFinite(secondDate) ? 1 : 0;
-      if (!Number.isFinite(secondDate)) return -1;
-      return firstDate - secondDate;
-    }),
-  );
-  readonly datedTranscript = computed(() =>
-    // Kaufbelege bleiben für die Verhandlungssperre erhalten, sind aber kein Chattext.
-    this.transcript()
-      .filter((entry) => entry.messageType !== 'purchase')
-      .map((entry, index, entries) => ({
-        entry,
-        startsDay:
-          index === 0 ||
-          this.messageDay(entry.occurredAt) !== this.messageDay(entries[index - 1].occurredAt),
-      })),
-  );
-  readonly lastActiveLabel = computed(() => {
-    const timestamp = this.conversation()?.lastActiveAt;
-    if (!timestamp) return 'Letzte Aktivität unbekannt';
-    const seconds = Math.max(0, (this.now() - Date.parse(timestamp)) / 1000);
-    if (!Number.isFinite(seconds)) return 'Letzte Aktivität unbekannt';
-    if (seconds < 60) return 'Zuletzt aktiv gerade eben';
-    const [amount, unit]: [number, Intl.RelativeTimeFormatUnit] =
-      seconds < 3600
-        ? [Math.floor(seconds / 60), 'minute']
-        : seconds < 86400
-          ? [Math.floor(seconds / 3600), 'hour']
-          : [Math.floor(seconds / 86400), 'day'];
-    return `Zuletzt aktiv ${new Intl.RelativeTimeFormat('de', { numeric: 'always' }).format(-amount, unit)}`;
-  });
+
   private readonly failedRequest = signal<{
     key: string | null;
     kind: 'message' | 'conversation';
   } | null>(null);
   readonly retryKind = computed(() =>
-    this.failedRequest()?.key === this.conversationKey() ? this.failedRequest()?.kind : undefined,
+    this.failedRequest()?.key === this.chat.conversationKey()
+      ? this.failedRequest()?.kind
+      : undefined,
   );
   private handledQuery: string | null = null;
   private selectingFavorite = false;
@@ -577,120 +271,11 @@ export class VintedMessagesComponent {
       const handle = setTimeout(() => this.accountSearch.set(query), 220);
       onCleanup(() => clearTimeout(handle));
     });
-    effect((onCleanup) => {
-      const lookup = this.conversationItemLookup();
-      if (!lookup) {
-        this.resolvedConversationItem.set(null);
-        return;
-      }
-      let current = true;
-      onCleanup(() => (current = false));
-      void this.marketplaceApi
-        .readConversationItemTarget(lookup.scope, lookup.conversationId, lookup.itemId)
-        .then((target) => {
-          if (current) this.resolvedConversationItem.set({ lookup, target });
-        })
-        .catch((error: unknown) => {
-          if (current)
-            this.logger.warn('Das Ziel des Vinted-Artikels konnte nicht geladen werden!', error);
-        });
-    });
-    const clock = setInterval(() => this.now.set(Date.now()), 60_000);
-    inject(DestroyRef).onDestroy(() => clearInterval(clock));
-    effect(() => {
-      const account = this.store.selectedConnection();
-      if (account?.executionMode === 'cloud')
-        untracked(() => void this.shippingLabels.load(account));
-    });
-    // Die Warteschlange kennt den bestätigten Versand vor dem nächsten Postfachimport.
-    const requestedImageReads = new Set<string>();
-    effect(() => {
-      const conversation = this.conversation();
-      if (
-        !conversation ||
-        this.isRefreshingConversation() ||
-        this.retryingMessageId() ||
-        (this.store.selectedConnection()?.executionMode === 'local' && this.local.busy())
-      )
-        return;
-      const importedImages = new Set(
-        this.transcript()
-          .filter((entry) => entry.imageUrls?.length)
-          .map((entry) => entry.externalId),
-      );
-      const waiting = this.messaging
-        .messages()
-        .filter(
-          (message) =>
-            message.conversationId === conversation.id &&
-            message.attachment &&
-            message.state === 'sent' &&
-            message.externalMessageId &&
-            !importedImages.has(message.externalMessageId) &&
-            !requestedImageReads.has(message.id),
-        );
-      if (!waiting.length) return;
-      for (const message of waiting) requestedImageReads.add(message.id);
-      untracked(() => void this.openConversation(conversation));
-    });
-    // Neue eigene Nachricht im Verlauf: Warteschlange sofort statt erst beim nächsten Intervall abgleichen.
-    let outboundCount: number | null = null;
-    effect(() => {
-      const count = this.transcript().filter((entry) => entry.direction === 'outbound').length;
-      untracked(() => {
-        const grew = outboundCount !== null && count > outboundCount;
-        outboundCount = count;
-        const account = this.store.selectedConnection();
-        const conversationId = this.store.selectedConversationId();
-        if (
-          grew &&
-          account &&
-          conversationId &&
-          this.messaging
-            .messages()
-            .some((message) => ['queued', 'claimed', 'sending'].includes(message.state))
-        )
-          void this.messaging.load(
-            { workspaceId: account.workspaceId, connectionId: account.connectionId },
-            conversationId,
-          );
-      });
-    });
-    effect(() => {
-      this.context();
-      const key = this.conversationKey();
-      untracked(() => {
-        const account = this.store.selectedConnection();
-        const conversationId = this.store.selectedConversationId();
-        this.draftRevision++;
-        this.composer.reset();
-        this.attachment.set(null);
-        this.composerError.set(null);
-        this.preparingAttachment.set(false);
-        if (key && account && conversationId)
-          void this.messaging.load(
-            { workspaceId: account.workspaceId, connectionId: account.connectionId },
-            conversationId,
-          );
-      });
-    });
-    effect(() => {
-      const key = this.conversationKey();
-      const entry = this.store.selectedConversationEntry();
-      untracked(() => {
-        if (!key) this.savedConversation.set(null);
-        else if (entry) {
-          const previous = this.savedConversation();
-          this.savedConversation.set({
-            key,
-            entry: preserveConversationMetadata(
-              entry,
-              previous?.key === key ? previous.entry : null,
-            ),
-          });
-        } else if (this.savedConversation()?.key !== key) this.savedConversation.set(null);
-      });
-    });
+    this.chat.trackItemLink();
+    this.presentation.startClock();
+    this.chat.trackShippingLabels();
+    this.outbox.trackDelivery();
+    this.chat.trackConversation();
     effect(() => {
       const query = this.query();
       const accountId = query.get('connectionId');
@@ -726,7 +311,7 @@ export class VintedMessagesComponent {
         return;
       }
       this.handledQuery = signature;
-      const context = this.context();
+      const context = this.chat.context();
       const revision = this.openRevision;
       const entry = snapshot?.conversations.items.find((item) => item.id === conversationId);
       untracked(() => {
@@ -736,7 +321,7 @@ export class VintedMessagesComponent {
         void resolve.then((target) => {
           if (
             this.lastQuery !== signature ||
-            this.context() !== context ||
+            this.chat.context() !== context ||
             this.openRevision !== revision
           )
             return;
@@ -785,7 +370,7 @@ export class VintedMessagesComponent {
         this.clearedForFavorite = true;
         untracked(() => {
           this.openRevision++;
-          this.openingConversation.set(null);
+          this.chat.openingConversation.set(null);
           this.store.clearConversation();
         });
       }
@@ -828,18 +413,14 @@ export class VintedMessagesComponent {
     }
     this.notice.set(null);
     this.failedRequest.set(null);
-    this.focusConversation = shouldFocus ? JSON.stringify([this.context(), entry.id]) : null;
-    const context = this.context();
+    this.focusConversation = shouldFocus ? JSON.stringify([this.chat.context(), entry.id]) : null;
+    const context = this.chat.context();
     const key = JSON.stringify([context, entry.id]);
-    const previous = this.savedConversation();
-    this.savedConversation.set({
-      key,
-      entry: preserveConversationMetadata(entry, previous?.key === key ? previous.entry : null),
-    });
-    this.conversationRead.set({ key, error: null, observedAt: null });
-    this.openingConversation.set({ context, id: entry.id });
+    this.chat.rememberConversation(key, entry);
+    this.chat.conversationRead.set({ key, error: null, observedAt: null });
+    this.chat.openingConversation.set({ context, id: entry.id });
     const isCurrent = () =>
-      context === this.context() &&
+      context === this.chat.context() &&
       revision === this.openRevision &&
       this.store.selectedConversationId() === entry.id;
     try {
@@ -855,7 +436,7 @@ export class VintedMessagesComponent {
               : await this.store.refreshCloudConversation(entry.id, isCurrent);
           if (!isCurrent()) return;
           if (result.status === 'failed') {
-            this.conversationRead.set({ key, error: result.error, observedAt: null });
+            this.chat.conversationRead.set({ key, error: result.error, observedAt: null });
           } else if (result.status === 'success') {
             const refreshError = this.store.error();
             if (
@@ -868,7 +449,7 @@ export class VintedMessagesComponent {
             if (isCurrent() && !this.store.error())
               await this.store.markConversationRead(entry.id, result.observedAt, isCurrent);
             if (isCurrent())
-              this.conversationRead.set({
+              this.chat.conversationRead.set({
                 key,
                 error: this.store.error() ?? refreshError,
                 observedAt: result.observedAt,
@@ -880,7 +461,7 @@ export class VintedMessagesComponent {
         await read;
       }
     } finally {
-      if (revision === this.openRevision) this.openingConversation.set(null);
+      if (revision === this.openRevision) this.chat.openingConversation.set(null);
     }
   }
 
@@ -902,10 +483,12 @@ export class VintedMessagesComponent {
       case 'unread':
         return entry.unread === true;
       case 'questions':
-        return entry.text?.includes('?') === true && this.messageKind(entry) === 'text';
+        return (
+          entry.text?.includes('?') === true && this.presentation.messageKind(entry) === 'text'
+        );
       case 'negotiating':
         return (
-          this.messageKind(entry) === 'offer' ||
+          this.presentation.messageKind(entry) === 'offer' ||
           entry.offerStatus === 'pending' ||
           entry.transactionStatus === 'negotiating'
         );
@@ -916,231 +499,17 @@ export class VintedMessagesComponent {
         );
       case 'system':
         return (
-          this.messageKind(entry) === 'system' || /^(?:vinted|support_vinted)$/i.test(entry.title)
+          this.presentation.messageKind(entry) === 'system' ||
+          /^(?:vinted|support_vinted)$/i.test(entry.title)
         );
       default:
         return true;
     }
   }
 
-  queueStatus(message: LocalQueuedMessage): string {
-    switch (message.state) {
-      case 'sent':
-        return 'Gesendet';
-      case 'failed':
-        return 'Senden fehlgeschlagen';
-      case 'outcome_unknown':
-        return 'Versandstatus unklar – bitte auf Vinted prüfen';
-      case 'cancelled':
-        return 'Abgebrochen';
-      case 'sending':
-        return 'Wird gesendet';
-      default:
-        return 'In der Warteschlange';
-    }
-  }
-
-  isQueuePending(message: LocalQueuedMessage): boolean {
-    return ['queued', 'claimed', 'sending'].includes(message.state);
-  }
-
-  queueTone(message: LocalQueuedMessage): BadgeTone {
-    switch (message.state) {
-      case 'sent':
-        return 'success';
-      case 'failed':
-        return 'critical';
-      case 'outcome_unknown':
-        return 'caution';
-      default:
-        return 'neutral';
-    }
-  }
-
-  canRetryMessage(message: LocalQueuedMessage): boolean {
-    return (
-      (message.state === 'failed' || message.state === 'outcome_unknown') &&
-      this.messaging.canSend()
-    );
-  }
-
-  canDismissImageSend(message: LocalQueuedMessage): boolean {
-    return message.state === 'outcome_unknown' && message.attachment !== null;
-  }
-
-  async dismissImageSend(message: LocalQueuedMessage): Promise<void> {
-    const key = this.conversationKey();
-    if (
-      !key ||
-      this.store.selectedConversationId() !== message.conversationId ||
-      !this.canDismissImageSend(message) ||
-      this.retryingMessageId()
-    )
-      return;
-    const confirmed = await this.dialog.frage({
-      titel: 'Versandeintrag ausblenden?',
-      text: 'Wenn Du das Bild im Vinted-Verlauf siehst, kannst Du den unklaren Versandeintrag in diesem Browser ausblenden.',
-      bestaetigenText: 'Ausblenden',
-    });
-    if (confirmed && this.conversationKey() === key) {
-      this.messaging.dismissUnconfirmedImage(message.id);
-      this.focusConversation = key;
-    }
-  }
-
-  async retryMessage(message: LocalQueuedMessage): Promise<void> {
-    const account = this.store.selectedConnection();
-    const conversation = this.conversation();
-    const key = this.conversationKey();
-    if (
-      !account ||
-      !conversation ||
-      !key ||
-      message.conversationId !== conversation.id ||
-      !this.canRetryMessage(message) ||
-      this.retryingMessageId() ||
-      this.messaging.busy()
-    )
-      return;
-    this.retryingMessageId.set(message.id);
-    try {
-      if (message.state === 'outcome_unknown') {
-        await this.openConversation(conversation);
-        if (key !== this.conversationKey() || this.conversationReadError() || this.store.error())
-          return;
-        if (
-          message.attachment &&
-          !this.queuedMessages().some(
-            (entry) => entry.id === message.id && entry.state === 'outcome_unknown',
-          )
-        )
-          return;
-        const alreadyPresent =
-          !message.attachment &&
-          this.transcript().some(
-            (entry) =>
-              entry.direction === 'outbound' &&
-              entry.text === message.text &&
-              Date.parse(entry.occurredAt ?? '') >= Date.parse(message.createdAt),
-          );
-        if (alreadyPresent) {
-          await this.dialog.zeigeHinweis(
-            'Nachricht bereits vorhanden',
-            'Diese Nachricht ist bereits im Vinted-Verlauf vorhanden. Sie wird nicht erneut gesendet.',
-          );
-          return;
-        }
-        const confirmed = await this.dialog.frage({
-          titel: 'Nachricht erneut senden?',
-          text: 'Der bisherige Versandstatus ist unklar. Prüfe den Vinted-Verlauf: Wenn die Nachricht dort bereits steht, brich ab. Bestätige nur, wenn sie nicht gesendet wurde. Bei einem Bildanhang prüfe auch das Bild.',
-          bestaetigenText: 'Nicht gesendet – erneut senden',
-        });
-        if (!confirmed || key !== this.conversationKey()) return;
-      }
-      await this.messaging.retry(
-        { workspaceId: account.workspaceId, connectionId: account.connectionId },
-        conversation.id,
-        message.id,
-        message.state === 'outcome_unknown',
-      );
-    } finally {
-      if (this.retryingMessageId() === message.id) this.retryingMessageId.set(null);
-    }
-  }
-
-  async selectAttachment(event: Event): Promise<void> {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement)) return;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    const revision = ++this.draftRevision;
-    this.composerError.set(null);
-    this.preparingAttachment.set(false);
-    if (file.type !== 'image/png' && file.type !== 'image/jpeg') {
-      this.composerError.set('Wähle ein PNG- oder JPEG-Bild.');
-      return;
-    }
-    this.preparingAttachment.set(true);
-    try {
-      const compressed = await imageCompression(file, {
-        maxSizeMB: 0.25,
-        maxWidthOrHeight: 1600,
-        useWebWorker: true,
-        fileType: file.type,
-      });
-      if (compressed.size > 256 * 1024)
-        throw new Error(
-          'Das Bild ist nach der Verkleinerung noch zu groß. Wähle ein kleineres Bild.',
-        );
-      const preview = await imageCompression.getDataUrlFromFile(compressed);
-      if (revision !== this.draftRevision) return;
-      const base64 = preview.slice(preview.indexOf(',') + 1);
-      const extension = file.type === 'image/png' ? '.png' : '.jpg';
-      const filename =
-        file.name
-          .replace(/\.[^.]*$/u, '')
-          .replace(/[\p{Cc}/\\]/gu, '')
-          .trim() || 'Nachrichtenbild';
-      const name = `${[...filename].slice(0, 120 - extension.length).join('')}${extension}`;
-      this.attachment.set({ name, mimeType: file.type, base64 });
-    } catch (error) {
-      if (revision === this.draftRevision)
-        this.composerError.set(
-          error instanceof Error ? error.message : 'Das Bild konnte nicht vorbereitet werden.',
-        );
-    } finally {
-      if (revision === this.draftRevision) this.preparingAttachment.set(false);
-    }
-  }
-
-  clearAttachment(): void {
-    this.draftRevision++;
-    this.attachment.set(null);
-    this.preparingAttachment.set(false);
-    this.composerError.set(null);
-  }
-
-  async sendMessage(): Promise<void> {
-    const account = this.store.selectedConnection();
-    const conversationId = this.store.selectedConversationId();
-    const key = this.conversationKey();
-    const text = this.composer.controls.text.value.trim();
-    const attachment = this.attachment();
-    if (
-      !account ||
-      !this.messaging.canSend() ||
-      account.status !== 'connected' ||
-      account.accountBanned ||
-      !conversationId ||
-      !key ||
-      !this.store.canManage() ||
-      this.composer.invalid ||
-      (!text && !attachment) ||
-      this.messaging.busy() ||
-      this.preparingAttachment()
-    )
-      return;
-    const accepted = await this.messaging.send(
-      { workspaceId: account.workspaceId, connectionId: account.connectionId },
-      conversationId,
-      text,
-      attachment,
-    );
-    if (
-      accepted &&
-      key === this.conversationKey() &&
-      text === this.composer.controls.text.value.trim() &&
-      attachment === this.attachment()
-    ) {
-      this.composer.reset();
-      this.clearAttachment();
-      void this.actionOverview.refresh();
-    }
-  }
   async approveInbox(): Promise<void> {
     const account = this.store.selectedConnection();
-    const context = this.context();
+    const context = this.chat.context();
     if (
       !account ||
       account.executionMode !== 'local' ||
@@ -1154,7 +523,7 @@ export class VintedMessagesComponent {
       text: `Flipbase darf die Gesprächsliste und bereits gelesene Nachrichten von "${account.displayName}" über dieses Browserprofil übernehmen. Automatische Abrufe öffnen keine ungelesenen Verläufe. Wenn Du ein Gespräch bewusst öffnest, wird dessen Verlauf abgerufen. Es werden keine Nachrichten gesendet. Die vorhandene Freigabe gilt weiterhin bis zu ihrem Ablauf und kann in der Kontoverwaltung widerrufen werden.`,
       bestaetigenText: 'Nachrichtenzugriff erlauben',
     });
-    if (accepted && context === this.context()) await this.local.approveInbox();
+    if (accepted && context === this.chat.context()) await this.local.approveInbox();
   }
 
   /** Sobald das Gespräch auf Vinted besteht, ersetzt der echte Chat den Entwurf. */
@@ -1179,15 +548,15 @@ export class VintedMessagesComponent {
 
   backToList(): void {
     this.openRevision++;
-    this.openingConversation.set(null);
-    const entry = this.conversation();
+    this.chat.openingConversation.set(null);
+    const entry = this.chat.conversation();
     this.focusListRow = entry ? this.entryKey(entry) : null;
     this.focusConversation = null;
     this.store.clearConversation();
   }
 
   async retryMessages(): Promise<void> {
-    const entry = this.conversation();
+    const entry = this.chat.conversation();
     this.failedRequest.set(null);
     if (entry) await this.openConversation(entry);
   }
@@ -1200,291 +569,46 @@ export class VintedMessagesComponent {
 
   async loadMoreConversations(): Promise<void> {
     if (this.accountList.active()) return this.accountList.loadMore();
-    const key = this.conversationKey();
-    const context = this.context();
+    const key = this.chat.conversationKey();
+    const context = this.chat.context();
     this.failedRequest.set(null);
     await this.store.loadMore('conversation');
-    if (context === this.context() && key === this.conversationKey() && this.store.error())
+    if (
+      context === this.chat.context() &&
+      key === this.chat.conversationKey() &&
+      this.store.error()
+    )
       this.failedRequest.set({ key, kind: 'conversation' });
   }
 
   captureReadingPosition(): void {
     const log = this.log()?.nativeElement;
-    const key = this.conversationKey();
+    const key = this.chat.conversationKey();
     if (!log || !key) return;
     this.reading = {
       key,
       height: log.scrollHeight,
       top: log.scrollTop,
       atBottom: log.scrollHeight - log.clientHeight - log.scrollTop <= 24,
-      items: this.transcript()
+      items: this.chat
+        .transcript()
         .map((item) => item.id)
-        .concat(this.queuedMessages().map((message) => `queue:${message.id}:${message.state}`))
+        .concat(
+          this.outbox.queuedMessages().map((message) => `queue:${message.id}:${message.state}`),
+        )
         .join(':'),
     };
   }
 
   async loadOlderMessages(): Promise<void> {
     if (this.store.loadingPage() || !this.store.messages()?.nextCursor) return;
-    const key = this.conversationKey();
+    const key = this.chat.conversationKey();
     this.failedRequest.set(null);
     this.captureReadingPosition();
     this.prepending = this.reading;
     await this.store.loadMore('message');
-    if (key === this.conversationKey() && this.store.error())
+    if (key === this.chat.conversationKey() && this.store.error())
       this.failedRequest.set({ key, kind: 'message' });
-  }
-
-  messageKind(entry: MarketplaceEntry): 'system' | 'offer' | 'text' {
-    return entry.messageType === 'status_message' ||
-      entry.messageType === 'action_message' ||
-      entry.messageType === 'payment_message'
-      ? 'system'
-      : entry.messageType === 'offer_request_message' || entry.messageType === 'offer_message'
-        ? 'offer'
-        : 'text';
-  }
-
-  systemMessageIcon(entry: MarketplaceEntry): string | null {
-    const text = (entry.text ?? entry.title ?? '').trim();
-    if (!text) return null;
-    if (/^\p{Extended_Pictographic}/u.test(text)) {
-      return null;
-    }
-    const lower = text.toLowerCase();
-    if (
-      lower.includes('verschickt') ||
-      lower.includes('versendet') ||
-      lower.includes('sendung') ||
-      lower.includes('paket') ||
-      lower.includes('versand')
-    ) {
-      return '📦';
-    }
-    if (
-      lower.includes('verkauft') ||
-      lower.includes('kauf') ||
-      lower.includes('bestellung') ||
-      lower.includes('abgeschlossen') ||
-      lower.includes('transaktion')
-    ) {
-      return '🤝';
-    }
-    if (lower.includes('geliefert') || lower.includes('zugestellt') || lower.includes('erhalt')) {
-      return '📬';
-    }
-    if (lower.includes('storniert') || lower.includes('abgebrochen')) {
-      return '❌';
-    }
-    if (lower.includes('bezahlt') || lower.includes('zahlung')) {
-      return '💳';
-    }
-    if (lower.includes('bewertung') || lower.includes('bewertet')) {
-      return '⭐';
-    }
-    return 'ℹ️';
-  }
-
-  conversationTime(timestamp: string | null): string {
-    return formatConversationTime(timestamp, this.now());
-  }
-
-  messageDayLabel(timestamp: string | null): string {
-    return formatMessageDay(timestamp, this.now());
-  }
-
-  messageBody(entry: MarketplaceEntry): string | null {
-    if (entry.imageUrls?.length && this.messageKind(entry) === 'text')
-      return entry.text?.trim() ? entry.text : null;
-    if (entry.messageType === 'photo_message') return entry.text ?? 'Bild';
-    if (this.messageKind(entry) !== 'offer') return entry.text ?? entry.title;
-    return this.offerText(entry.text) ?? this.offerText(entry.title);
-  }
-
-  offerTitle(entry: MarketplaceEntry): string | null {
-    const title = this.offerText(entry.title);
-    return title && this.offerText(entry.text) && title !== entry.text ? title : null;
-  }
-
-  private offerText(text: string | null | undefined): string | null {
-    const trimmed = text?.trim();
-    return !trimmed || /^(?:offer[ _-](?:request[ _-])?message|Nachricht|Angebot)$/i.test(trimmed)
-      ? null
-      : trimmed;
-  }
-
-  private messageDay(timestamp: string | null): string {
-    return timestamp ? new Date(timestamp).toLocaleDateString('de-DE') : '';
-  }
-
-  offerLabel(entry: MarketplaceEntry): string {
-    return entry.direction === 'outbound' ? 'Angebot gesendet' : 'Angebot erhalten';
-  }
-
-  canActOnOffer(entry: MarketplaceEntry): boolean {
-    const offer = entry.negotiationOffer;
-    if (
-      !offer ||
-      entry.direction !== 'inbound' ||
-      entry.messageType !== 'offer_request_message' ||
-      (entry.offerStatus != null && !['pending', '10'].includes(entry.offerStatus)) ||
-      !entry.occurredAt ||
-      !Number.isFinite(Date.parse(entry.occurredAt))
-    )
-      return false;
-    const account = this.store.selectedConnection();
-    const conversation = this.conversation();
-    if (
-      !account ||
-      !conversation ||
-      !this.context() ||
-      !this.store.canManage() ||
-      this.store.loadingMessages() ||
-      this.isRefreshingConversation() ||
-      this.conversationReadError() ||
-      account.status !== 'connected' ||
-      account.accountBanned ||
-      entry.workspaceId !== account.workspaceId ||
-      entry.connectionId !== account.connectionId ||
-      entry.conversationId !== conversation.id ||
-      offer.sellerId !== account.externalAccountId ||
-      offer.buyerId !== conversation.partnerId ||
-      offer.itemId !== conversation.itemId ||
-      ['sold', 'completed', 'transaction_completed', 'cancelled'].includes(
-        conversation.transactionStatus ?? '',
-      ) ||
-      this.transcript().some((message) => message.negotiationEvent?.confirmed)
-    )
-      return false;
-    const offers = this.transcript().filter((message) => this.messageKind(message) === 'offer');
-    if (
-      offers.some(
-        (message) => !message.occurredAt || !Number.isFinite(Date.parse(message.occurredAt)),
-      )
-    )
-      return false;
-    if (
-      offers.at(-1)?.id !== entry.id ||
-      offers.some(
-        (message) =>
-          message.id !== entry.id &&
-          Date.parse(message.occurredAt ?? '') >= Date.parse(entry.occurredAt ?? ''),
-      )
-    )
-      return false;
-    return (
-      this.messaging.canSend() &&
-      (account.executionMode === 'cloud'
-        ? this.messaging.cloudSendAllowed()
-        : this.local.hasValidBinding() && this.local.binding()?.messagesSend === true)
-    );
-  }
-  isAccountBanned(connectionId: string): boolean {
-    const account = this.store
-      .connections()
-      .find((candidate) => candidate.connectionId === connectionId);
-    return account?.accountBanned === true && account.status !== 'disconnected';
-  }
-
-  /** Eigene Chatkachel für eine beauftragte Angebotsaktion, bis Vinted den neuen Stand zeigt. */
-  offerActionTile(entry: MarketplaceEntry): {
-    action: NegotiationAction;
-    state: NegotiationState;
-    title: string;
-    detail: string | null;
-    statusLabel: string;
-    statusTone: BadgeTone;
-    pending: boolean;
-  } | null {
-    if (this.messageKind(entry) !== 'offer') return null;
-    const receipt = this.negotiationActions.receipts().get(this.negotiationActions.key(entry));
-    if (!receipt) return null;
-    const offerStillOpen = ['pending', '10'].includes(entry.offerStatus ?? 'pending');
-    // Zeigt Vinted den neuen Angebotsstand, übernimmt das Angebot selbst die Anzeige.
-    if (receipt.state === 'sent' && !offerStillOpen) return null;
-    const pending = ['queued', 'claimed', 'sending'].includes(receipt.state);
-    const offered = entry.negotiationOffer?.offeredPriceCents;
-    const price =
-      receipt.action !== 'counter' && typeof offered === 'number'
-        ? new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
-            offered / 100,
-          )
-        : null;
-    const detail = [price, this.offerTitle(entry)].filter(Boolean).join(' · ') || null;
-    return {
-      action: receipt.action,
-      state: receipt.state,
-      title: offerActionTitles[receipt.action],
-      detail,
-      statusLabel: pending
-        ? offerActionPendingLabels[receipt.action]
-        : receipt.state === 'sent'
-          ? offerActionDoneLabels[receipt.action]
-          : negotiationStateLabels[receipt.state],
-      statusTone:
-        receipt.state === 'sent'
-          ? 'success'
-          : receipt.state === 'failed'
-            ? 'critical'
-            : receipt.state === 'outcome_unknown'
-              ? 'caution'
-              : 'neutral',
-      pending,
-    };
-  }
-
-  hasOfferReceipt(entry: MarketplaceEntry): boolean {
-    return this.actionOverview
-      .actions()
-      .some(
-        (action) =>
-          action.source === 'negotiation' &&
-          !action.isAutomated &&
-          action.messageId === entry.id &&
-          action.conversationId === entry.conversationId &&
-          action.offerId === entry.negotiationOffer?.offerId &&
-          action.kind !== 'message',
-      );
-  }
-
-  offerPrices(entry: MarketplaceEntry): { offered: string | null; original: string | null } {
-    const [offered, original] = (entry.priceLabel ?? '').split(' statt ');
-    return { offered: offered || null, original: original || null };
-  }
-
-  /** Angenommen grün, abgelehnt rot; offene und unbekannte Stände bleiben zurückhaltend. */
-  offerStatusTone(entry: MarketplaceEntry): BadgeTone {
-    switch (entry.offerStatus?.toLocaleLowerCase('de')) {
-      case 'accepted':
-      case '20':
-        return 'success';
-      case 'declined':
-      case 'rejected':
-      case '30':
-        return 'critical';
-      default:
-        return 'neutral';
-    }
-  }
-
-  offerStatusLabel(entry: MarketplaceEntry): string | null {
-    switch (entry.offerStatus?.toLocaleLowerCase('de')) {
-      case 'accepted':
-      case '20':
-        return 'Angenommen';
-      case 'declined':
-      case 'rejected':
-      case '30':
-        return 'Abgelehnt';
-      case 'pending':
-      case '10':
-        return 'Offen';
-      case 'cancelled':
-      case '40':
-        return 'Abgebrochen';
-      default:
-        return entry.offerStatus ?? null;
-    }
   }
 
   private restoreReadingPosition(): void {
@@ -1506,8 +630,13 @@ export class VintedMessagesComponent {
       });
       this.focusListRow = null;
     }
-    const key = this.conversationKey();
-    if (this.focusConversation === key && key && this.heading() && !this.isOpeningConversation()) {
+    const key = this.chat.conversationKey();
+    if (
+      this.focusConversation === key &&
+      key &&
+      this.heading() &&
+      !this.chat.isOpeningConversation()
+    ) {
       this.heading()?.nativeElement.focus({ preventScroll: true });
       this.focusConversation = null;
     }
@@ -1518,9 +647,10 @@ export class VintedMessagesComponent {
       return;
     }
     if (this.store.loadingMessages()) return;
-    const items = this.transcript()
+    const items = this.chat
+      .transcript()
       .map((item) => item.id)
-      .concat(this.queuedMessages().map((message) => `queue:${message.id}:${message.state}`))
+      .concat(this.outbox.queuedMessages().map((message) => `queue:${message.id}:${message.state}`))
       .join(':');
     if (this.prepending?.key === key && this.store.loadingPage() !== 'message') {
       log.scrollTop = this.prepending.top + Math.max(0, log.scrollHeight - this.prepending.height);

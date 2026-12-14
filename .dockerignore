@@ -85,13 +85,12 @@ supabase/functions/cloud-billing/*
 !supabase/functions/cloud-billing/account-subscription-change.ts
 !supabase/functions/cloud-billing/account-cloud-addons.ts
 !supabase/functions/cloud-billing/account-payment-cancellation.ts
-!supabase/functions/cloud-billing/account-subscription-pilot.ts
 !supabase/functions/cloud-billing/credit-purchase.ts
 !supabase/functions/cloud-billing/public-contract-requests.ts
 !supabase/functions/cloud-billing/contract-confirmation.ts
 !supabase/functions/cloud-billing/contract-mail-delivery.ts
 !supabase/functions/cloud-billing/contract-documents.ts
-!supabase/functions/cloud-billing/stripe-subscription.ts
+!supabase/functions/cloud-billing/stripe-client.ts
 !supabase/functions/cloud-billing/subscription-checkout-notice.ts
 
 !supabase/functions/push-settings/

@@ -37,7 +37,7 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 begin
     perform 1 from public.workspaces where id = new.workspace_id for update;
     if tg_op = 'INSERT' and (select count(*) from public.sniper_watchlists where workspace_id = new.workspace_id) >= 100 then
-        raise exception 'Maximal 100 Merkzettel pro Arbeitsbereich.' using errcode = '54000';
+        raise exception 'Du kannst höchstens 100 Merkzettel speichern.' using errcode = '54000';
     end if;
     return new;
 end;
@@ -62,7 +62,7 @@ declare
     v_id uuid;
 begin
     if not public.is_workspace_member(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     if p_catalog_id is not null and not exists (
         select 1 from public.vinted_categories where id = p_catalog_id and is_leaf
@@ -96,7 +96,7 @@ create or replace function public.delete_sniper_watchlist(p_workspace_id uuid, p
 returns void language plpgsql security definer set search_path = '' as $$
 begin
     if not public.is_workspace_member(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     delete from public.sniper_watchlists where id = p_id and workspace_id = p_workspace_id;
     if not found then raise exception 'Merkzettel nicht gefunden.' using errcode = '42501'; end if;

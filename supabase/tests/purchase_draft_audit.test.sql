@@ -78,7 +78,7 @@ select ok(exists(select 1 from public.business_events where entity_id = (select 
 
 select set_config('request.jwt.claim.sub', 'a8100000-0000-4000-8000-000000000002', true);
 set local role authenticated;
-select throws_ok($$select public.update_purchase_draft(workspace_id, purchase_id, purchase, costs, lines) from draft_input$$, '42501', 'Kein Zugriff auf diesen Workspace.', 'Fremde Benutzer dürfen keine Entwürfe ändern');
+select throws_ok($$select public.update_purchase_draft(workspace_id, purchase_id, purchase, costs, lines) from draft_input$$, '42501', 'Kein Zugriff auf dieses Konto.', 'Fremde Benutzer dürfen keine Entwürfe ändern');
 reset role;
 select is((select count(*) from public.business_events where entity_id = (select purchase_id from draft_input)), 3::bigint, 'Abgewiesener Zugriff erzeugt kein Ereignis');
 select ok(not has_table_privilege('authenticated', 'public.business_events', 'insert') and not has_table_privilege('authenticated', 'public.business_events', 'select'), 'Journal bleibt ohne direkten Clientzugriff');

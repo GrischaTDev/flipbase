@@ -120,9 +120,7 @@
             @for (slot of cloudSegments(); track slot) {
               <span
                 class="min-w-0 flex-1 rounded-xs"
-                [class]="
-                  capacity && slot < capacity.used ? 'bg-sky-600 dark:bg-sky-400' : 'bg-fb-line'
-                "
+                [class]="capacity && slot < capacity.used ? 'bg-fb-vinted-strong' : 'bg-fb-line'"
               ></span>
             }
           </div>
@@ -213,7 +211,7 @@
               } @else {
                 <span
                   aria-hidden="true"
-                  class="grid size-9 shrink-0 place-items-center rounded-full bg-blue-100 text-sm font-bold text-blue-900 @[35rem]:size-10 data-[color=1]:bg-teal-100 data-[color=1]:text-teal-900 data-[color=2]:bg-indigo-100 data-[color=2]:text-indigo-900 data-[color=3]:bg-violet-100 data-[color=3]:text-violet-900"
+                  class="grid size-9 shrink-0 place-items-center rounded-full bg-account-blue text-sm font-bold text-account-blue-ink @[35rem]:size-10 data-[color=1]:bg-account-teal data-[color=1]:text-account-teal-ink data-[color=2]:bg-account-indigo data-[color=2]:text-account-indigo-ink data-[color=3]:bg-account-violet data-[color=3]:text-account-violet-ink"
                   [attr.data-color]="index % 4"
                   >{{ initials(account.displayName) }}</span
                 >
@@ -259,7 +257,7 @@
             >
               <div class="flex items-baseline gap-2">
                 <span
-                  class="size-2 shrink-0 rounded-full bg-fb-text-muted @[45rem]:relative @[45rem]:top-px @[45rem]:size-2.5 data-[tone=success]:bg-green-600 dark:data-[tone=success]:bg-green-400 data-[tone=critical]:bg-red-500 dark:data-[tone=critical]:bg-red-400 data-[tone=caution]:bg-blue-600 dark:data-[tone=caution]:bg-blue-400"
+                  class="size-2 shrink-0 rounded-full bg-fb-text-muted @[45rem]:relative @[45rem]:top-px @[45rem]:size-2.5 data-[tone=success]:bg-fb-success-strong data-[tone=critical]:bg-fb-critical-strong data-[tone=caution]:bg-fb-info dark:data-[tone=caution]:bg-fb-status-neutral"
                   [attr.data-tone]="status.tone"
                   aria-hidden="true"
                 ></span>
@@ -490,19 +488,19 @@
         <h3 class="text-sm font-semibold text-fb-text-primary">Verbindung</h3>
         @if (account.executionMode === 'local') {
           @if (status.action === 'profile') {
-            <p class="text-[13px] text-fb-text-secondary">
+            <p class="text-body text-fb-text-secondary">
               Öffne das Browserprofil dieses Kontos. Prüfe dort, ob bei Vinted das passende Konto
               angemeldet ist.
             </p>
           }
           @if (runtime.readiness()?.state === 'permission_required' && status.action === 'check') {
-            <p class="text-[13px] text-fb-text-secondary">
+            <p class="text-body text-fb-text-secondary">
               Erlaube der Flipbase-Erweiterung in Chrome den Websitezugriff auf www.vinted.de. Prüfe
               die Verbindung danach erneut.
             </p>
           }
           @if (cloud.canSetup() && !account.accountBanned) {
-            <p class="text-[13px] text-fb-text-secondary">
+            <p class="text-body text-fb-text-secondary">
               Beim Cloud-Wechsel stellt Flipbase eine IP im gebuchten Platz bereit und speichert das
               Browserprofil. Vinted kann die Nutzung externer Tools einschränken oder dein Konto
               sperren.
@@ -624,7 +622,7 @@
       <section class="space-y-3 border-t border-fb-line pt-4" aria-label="Kontoverwaltung">
         <h3 class="text-sm font-semibold text-fb-text-primary">Kontoverwaltung</h3>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="min-w-0 flex-1 text-[13px] text-fb-text-secondary">
+          <p class="min-w-0 flex-1 text-body text-fb-text-secondary">
             Ändere den Anzeigenamen in Flipbase. Dein Vinted-Profil bleibt unverändert.
           </p>
           <app-button
@@ -635,7 +633,7 @@
           >
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="min-w-0 flex-1 text-[13px] text-fb-text-secondary">
+          <p class="min-w-0 flex-1 text-body text-fb-text-secondary">
             {{
               account.status === 'paused'
                 ? 'Setze den Abgleich und die Automatisierungen für dieses Konto fort.'
@@ -659,7 +657,7 @@
         <h3 class="text-sm font-semibold text-fb-text-primary">Trennen und entfernen</h3>
         @if (account.executionMode === 'local') {
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="min-w-0 flex-1 text-[13px] text-fb-text-secondary">
+            <p class="min-w-0 flex-1 text-body text-fb-text-secondary">
               Trenne die lokale Erweiterung. Deine gespeicherten Daten bleiben erhalten.
             </p>
             <app-button
@@ -671,7 +669,7 @@
           </div>
         }
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="min-w-0 flex-1 text-[13px] text-fb-text-secondary">
+          <p class="min-w-0 flex-1 text-body text-fb-text-secondary">
             Entferne das Konto aus Flipbase. Dein Vinted-Konto wird nicht gelöscht.
           </p>
           <app-button

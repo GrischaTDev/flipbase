@@ -5,7 +5,7 @@
   (closed)="!busy() && closed.emit()"
 >
   @if (post(); as entry) {
-    <div class="grid min-w-0 gap-4 text-[13px] text-fb-text-secondary">
+    <div class="grid min-w-0 gap-4 text-body text-fb-text-secondary">
       <div class="flex flex-wrap items-center gap-2">
         <app-badge [tone]="entry.kind === 'bug' ? 'critical' : 'neutral'">{{
           kinds[entry.kind]

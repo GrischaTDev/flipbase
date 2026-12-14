@@ -1,7 +1,7 @@
 @if (admin()) {
   <section
     aria-label="Meldungen"
-    class="relative min-h-0 min-w-0 flex-col md:w-[37%] md:min-w-72 md:max-w-[410px] md:border-r md:border-fb-border-subtle"
+    class="relative min-h-0 min-w-0 flex-col md:w-[37%] md:min-w-72 md:max-w-102.5 md:border-r md:border-fb-border-subtle"
     [class]="showDetail() ? 'hidden md:flex' : 'flex w-full'"
   >
     @if (loading()) {
@@ -72,8 +72,8 @@
                     >{{ statuses[item.status] }}</app-badge
                   >
                 </span>
-                <strong class="text-sm [overflow-wrap:anywhere]">{{ item.author.name }}</strong>
-                <span class="text-xs text-fb-text-muted [overflow-wrap:anywhere]"
+                <strong class="text-sm wrap-anywhere">{{ item.author.name }}</strong>
+                <span class="text-xs text-fb-text-muted wrap-anywhere"
                   >{{ item.reason }} · {{ item.private ? 'Direktnachricht' : 'Allgemein' }}</span
                 >
               </span>
@@ -117,7 +117,7 @@
               [iconOnly]="true"
               (clicked)="closeReview()"
             />
-            <strong class="text-[13px]">M-{{ item.id }}</strong>
+            <strong class="text-body">M-{{ item.id }}</strong>
             <app-badge
               [tone]="
                 item.status === 'new' ? 'info' : item.status === 'decided' ? 'success' : 'neutral'
@@ -129,7 +129,7 @@
             item.createdAt | date: 'dd.MM.yyyy HH:mm'
           }}</time>
         </div>
-        <h2 class="text-base font-semibold [overflow-wrap:anywhere]">
+        <h2 class="text-base font-semibold wrap-anywhere">
           {{ item.reason }} · {{ item.author.name }}
         </h2>
       </header>
@@ -137,7 +137,7 @@
         tabindex="0"
         role="region"
         aria-label="Meldung und Nachrichten"
-        class="min-h-0 flex-1 overflow-y-auto overscroll-contain text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-brand-strong"
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-brand-strong"
       >
         <div class="space-y-2 p-3 sm:px-5">
           @for (note of item.notes; track $index) {
@@ -145,10 +145,10 @@
               @if (item.reportCount > 1) {
                 <strong>{{ note.reason }} · {{ note.createdAt | date: 'dd.MM. HH:mm' }}</strong>
               }
-              <p class="whitespace-pre-wrap text-fb-text-secondary [overflow-wrap:anywhere]">
+              <p class="whitespace-pre-wrap text-fb-text-secondary wrap-anywhere">
                 {{ note.body }}
               </p>
-              <p class="text-xs text-fb-text-muted [overflow-wrap:anywhere]">
+              <p class="text-xs text-fb-text-muted wrap-anywhere">
                 Gemeldet von {{ note.reporter.name }}
               </p>
             </div>
@@ -161,7 +161,7 @@
                   bis {{ item.restriction.endsAt | date: 'dd.MM.yyyy HH:mm' }}
                 }
               </strong>
-              <p class="whitespace-pre-wrap text-fb-text-secondary [overflow-wrap:anywhere]">
+              <p class="whitespace-pre-wrap text-fb-text-secondary wrap-anywhere">
                 {{ item.note }}
               </p>
             </div>
@@ -202,7 +202,7 @@
             (message.createdAt | date: 'dd.MM.yyyy') !==
               (visibleMessages()[index - 1].createdAt | date: 'dd.MM.yyyy')
           ) {
-            <p class="py-2 text-center text-[11px] text-fb-text-muted">
+            <p class="py-2 text-center text-caption text-fb-text-muted">
               {{ message.createdAt | date: 'dd.MM.yyyy' }}
             </p>
           }

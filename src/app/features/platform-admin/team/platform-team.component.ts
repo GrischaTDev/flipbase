@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,6 +12,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import {
+  LucidePencil,
   LucidePlus,
   LucideUserPlus,
   LucideLockKeyhole,
@@ -23,7 +24,8 @@ import { AuthService } from '../../../core/services/auth.service';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
-import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
+import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
+import { TableActionButtonComponent } from '../../../shared/components/table-action-button/table-action-button.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { CommunityApiService } from '../../community/community-api.service';
 import { CommunityRoleBadgeComponent } from '../../community/chat/community-role-badge.component';
@@ -47,7 +49,9 @@ import {
     BadgeComponent,
     ButtonComponent,
     CardComponent,
-    CustomSearchInputComponent,
+    DataTableComponent,
+    NgTemplateOutlet,
+    TableActionButtonComponent,
     PageHeaderComponent,
     CommunityRoleBadgeComponent,
     TeamDialogComponent,
@@ -65,14 +69,13 @@ export class PlatformTeamComponent {
     this.section() === 'roles' ? 'Rollen' : this.section() === 'log' ? 'Protokoll' : 'Mitglieder',
   );
   protected readonly icons = {
+    edit: LucidePencil,
     plus: LucidePlus,
     invite: LucideUserPlus,
     lock: LucideLockKeyhole,
     check: LucideCheck,
     minus: LucideMinus,
   };
-  protected readonly eventLabels = eventLabels;
-  protected readonly eventRole = eventRole;
   protected readonly permissions = permissions;
   protected readonly labels = permissionLabels;
   protected readonly directory = signal<TeamDirectory | null>(null);
@@ -104,8 +107,27 @@ export class PlatformTeamComponent {
   protected readonly active = computed(
     () => this.directory()?.members.filter((m) => !m.invitationId).length ?? 0,
   );
+  private readonly term = computed(() => this.query().trim().toLowerCase());
+  private readonly logEntries = computed(() =>
+    (this.directory()?.events ?? []).map((event) => ({
+      ...event,
+      actionLabel: eventLabels[event.action],
+      actor: event.actor || 'Gelöschtes Konto',
+      change: [eventRole(event.before), eventRole(event.after)].filter(Boolean).join(' → '),
+    })),
+  );
+  protected readonly events = computed(() => {
+    const term = this.term();
+    if (!term) return this.logEntries();
+    return this.logEntries().filter((event) =>
+      [event.actionLabel, event.actor, event.subject, event.change]
+        .join(' ')
+        .toLowerCase()
+        .includes(term),
+    );
+  });
   protected readonly members = computed(() => {
-    const term = this.query().trim().toLowerCase();
+    const term = this.term();
     return (
       this.directory()
         ?.members.map((member) => {

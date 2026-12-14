@@ -22,7 +22,6 @@ import {
   LoadedImage,
 } from 'ngx-image-cropper';
 import {
-  LucideDynamicIcon,
   LucideInfo as Info,
   LucideLocateFixed as LocateFixed,
   LucideMinus as Minus,
@@ -31,6 +30,7 @@ import {
   LucideSlidersHorizontal as Sliders,
   LucideUndo2 as Undo2,
 } from '@lucide/angular';
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { Rect } from '../../models/platform-profile';
 import { clampZoom, scaleCropToDisplay } from './editor-transform';
 import { deriveRect } from '../../services/crop';
@@ -40,7 +40,7 @@ import { Adjustments } from '../../models/image-adjustments';
 /** Legt den Ausschnitt im festen Format der aktiven Plattform fest. */
 @Component({
   selector: 'app-crop-editor',
-  imports: [ImageCropperComponent, LucideDynamicIcon, AdjustmentControlsComponent],
+  imports: [ImageCropperComponent, ButtonComponent, AdjustmentControlsComponent],
   templateUrl: './crop-editor.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -116,8 +116,9 @@ export class CropEditorComponent {
 
   private readonly injector = inject(Injector);
   private readonly colorPanel = viewChild<ElementRef<HTMLElement>>('colorPanel');
-  private readonly colorToggleButton =
-    viewChild<ElementRef<HTMLButtonElement>>('colorToggleButton');
+  private readonly colorToggleButton = viewChild('colorToggleButton', {
+    read: ElementRef<HTMLElement>,
+  });
 
   togglePanel(): void {
     const willOpen = !this.isPanelOpen();
@@ -147,7 +148,7 @@ export class CropEditorComponent {
             ?.nativeElement.querySelector<HTMLElement>('input[type="range"]')
             ?.focus();
         } else {
-          this.colorToggleButton()?.nativeElement.focus();
+          this.colorToggleButton()?.nativeElement.querySelector('button')?.focus();
         }
       },
       { injector: this.injector },

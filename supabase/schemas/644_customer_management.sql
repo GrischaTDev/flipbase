@@ -36,7 +36,7 @@ create table public.membership_receipts (
  id bigint generated always as identity primary key,
  account_id uuid not null,
  subscription_id text not null,
- invoice_id text not null unique references public.account_subscription_credit_grants(stripe_invoice_id),
+ invoice_id text not null unique,
  payment_intents text[] not null,
  paid_at timestamptz not null,
  paid_cents integer not null check(paid_cents >= 0),

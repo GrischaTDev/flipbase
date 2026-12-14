@@ -9,8 +9,8 @@ import {
   LucideSparkles,
   LucidePlug,
   LucideZap,
-  LucideLayers,
   LucideCloud,
+  LucideUsers,
 } from '@lucide/angular';
 
 export const features = {
@@ -39,15 +39,6 @@ export const features = {
       'Ob du im Monat 20 oder 200 Listings in Flipbase erstellst, dein Tarifpreis bleibt gleich.',
     caption: '',
     icon: LucideStore,
-  },
-  areas: {
-    name: 'Getrennte Arbeitsbereiche',
-    title: 'Bestände und Verkäufe getrennt führen',
-    body: 'Ab Pro kannst du eigene Bereiche anlegen, zum Beispiel für Winterware oder einen zweiten Verkaufskanal. Jeder Bereich hat seinen eigenen Bestand und eigene Verkäufe.',
-    benefit:
-      'Die Zahl freier Vinted-Cloud-Plätze ist in allen deinen Bereichen gleich. Nur eine Vinted-Cloud-Verbindung belegt einen Platz.',
-    caption: '',
-    icon: LucideLayers,
   },
   vinted: {
     name: 'Vinted',
@@ -133,6 +124,15 @@ export const features = {
     caption: '',
     icon: LucidePlug,
   },
+  team: {
+    name: 'Team',
+    title: 'Gemeinsam in einem Flipbase-Konto arbeiten',
+    body: 'Lade Mitarbeiter und Administratoren per E-Mail in dein Konto ein.',
+    benefit:
+      'Alle arbeiten mit demselben Bestand; jede Person meldet sich mit eigenem Passwort an.',
+    caption: '',
+    icon: LucideUsers,
+  },
   feed: {
     name: 'Vinted-Live-Feed',
     title: 'Neue Vinted-Angebote für deinen Einkauf finden',
@@ -153,7 +153,7 @@ export const featureOrder = [
   'finance',
   'photos',
   'credits',
+  'team',
   'mcp',
   'feed',
-  'areas',
 ] as const;

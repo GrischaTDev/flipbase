@@ -20,8 +20,11 @@ const message = {
   reply: null,
 };
 
-async function mockCommunity(page: Page) {
+async function mockCommunity(page: Page, permissions: readonly string[]) {
   await mockMarketplace(page);
+  await page.route('**/rest/v1/rpc/is_platform_operator', (route) =>
+    route.fulfill({ json: permissions.includes('admin') }),
+  );
   const messages = [message];
   await page.route('**/rest/v1/rpc/community_request', async (route) => {
     const { p_action: action, p_payload: payload } = route.request().postDataJSON() as {
@@ -31,10 +34,18 @@ async function mockCommunity(page: Page) {
     switch (action) {
       case 'overview':
         return route.fulfill({
-          json: { profile: user, paid: true, staff: false, tickets: 0, reports: 0, popular: [] },
+          json: {
+            profile: user,
+            paid: true,
+            staff: permissions.length > 0,
+            permissions,
+            tickets: 0,
+            reports: 0,
+            popular: [],
+          },
         });
       case 'inbox':
-        return route.fulfill({ json: { items: [], unread: 0 } });
+        return route.fulfill({ json: { items: [], unread: 0, permissions, invited: false } });
       case 'chat_read':
         return route.fulfill({
           json: {
@@ -69,7 +80,7 @@ test.describe('Community-Beitritt im Dunkelmodus', () => {
   test('vergibt bei gleichem Namen ein freies Kürzel und markiert den Kanal nur einmal', async ({
     page,
   }) => {
-    await mockCommunity(page);
+    await mockCommunity(page, []);
     await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
     const attempts: string[] = [];
     let profile: typeof user | null = null;
@@ -77,7 +88,15 @@ test.describe('Community-Beitritt im Dunkelmodus', () => {
       const { p_action, p_payload } = route.request().postDataJSON();
       if (p_action === 'overview') {
         return route.fulfill({
-          json: { profile, paid: true, staff: false, tickets: 0, reports: 0, popular: [] },
+          json: {
+            profile,
+            paid: true,
+            staff: false,
+            permissions: [],
+            tickets: 0,
+            reports: 0,
+            popular: [],
+          },
         });
       }
       if (p_action !== 'profile') return route.fallback();
@@ -116,7 +135,6 @@ test.describe('Community-Beitritt im Dunkelmodus', () => {
 test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung', async ({
   page,
 }) => {
-  await mockCommunity(page);
   const roles = [
     {
       id: 1,
@@ -125,6 +143,7 @@ test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung'
       permissions: ['moderate', 'tickets', 'private_reports', 'feedback'],
     },
   ];
+  await mockCommunity(page, ['admin', ...roles[0].permissions]);
   await page.route('**/rest/v1/rpc/community_request', async (route) => {
     const { p_action, p_payload } = route.request().postDataJSON();
     if (p_action === 'team_directory')
@@ -132,7 +151,17 @@ test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung'
         json: {
           ownerId: user.id,
           roles,
-          events: [],
+          events: [
+            {
+              id: 1,
+              action: 'team_save_role',
+              actor: user.name,
+              subject: 'Support',
+              before: 'moderate',
+              after: 'feedback',
+              at: '2026-12-13T15:00:00Z',
+            },
+          ],
           members: [
             {
               userId: user.id,
@@ -153,10 +182,27 @@ test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung'
   });
   await page.goto('/admin/team/members');
   const team = page.locator('app-platform-team');
-  await expect(team.getByText('Super-Admin')).toBeVisible();
-  await expect(team.getByText('Geschützt')).toBeVisible();
-  await expect(team.getByText('Bearbeiten')).toHaveCount(0);
+  const members = team.getByRole('region', { name: 'Teammitglieder' });
+  const memberSearch = members.getByRole('searchbox', { name: 'Mitglieder suchen' });
+  await expect(members.getByText('Super-Admin').filter({ visible: true })).toBeVisible();
+  await expect(members.getByText('Geschützt').filter({ visible: true })).toBeVisible();
+  await expect(members.getByRole('button', { name: /Bearbeiten für/ })).toHaveCount(0);
+  await memberSearch.fill('unbekannt');
+  await expect(members.getByText('Keine passenden Mitglieder')).toBeVisible();
+  await memberSearch.fill(' SUPER-admin ');
+  await expect(members.getByText('mara@example.test').filter({ visible: true })).toBeVisible();
+  await page.goto('/admin/team/log');
+  const log = team.getByRole('region', { name: 'Teamprotokoll' });
+  const logSearch = log.getByRole('searchbox', { name: 'Protokoll durchsuchen' });
+  await logSearch.fill('Einladung');
+  await expect(log.getByText('Keine passenden Teamänderungen')).toBeVisible();
+  await logSearch.fill('Ideen');
+  await expect(log.getByText('Rolle gespeichert').filter({ visible: true })).toBeVisible();
+  await expect(
+    log.getByText('Live-Chat moderieren → Bugs & Ideen verwalten').filter({ visible: true }),
+  ).toBeVisible();
   await page.goto('/admin/team/roles');
+  await expect(team.locator('app-data-table')).toHaveCount(0);
   await expect(team.getByRole('heading', { name: 'Super-Admin' })).toBeVisible();
   await team.getByRole('button', { name: 'Rolle erstellen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Rolle erstellen' });
@@ -173,24 +219,9 @@ test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung'
   await expect(team.getByRole('button', { name: /Redaktion/ })).toBeVisible();
 });
 test('zeigt der Moderation nur öffentliche Meldungen und den Chat', async ({ page }) => {
-  await mockCommunity(page);
-  await page.route('**/rest/v1/rpc/is_platform_operator', (route) =>
-    route.fulfill({ json: false }),
-  );
+  await mockCommunity(page, ['moderate']);
   await page.route('**/rest/v1/rpc/community_request', async (route) => {
     const { p_action } = route.request().postDataJSON();
-    if (p_action === 'overview')
-      return route.fulfill({
-        json: {
-          profile: user,
-          staff: true,
-          paid: true,
-          permissions: ['moderate'],
-          tickets: 0,
-          reports: 0,
-          popular: [],
-        },
-      });
     if (p_action === 'chat_reports')
       return route.fulfill({ json: { reports: [], count: 0, hasOlder: false } });
     return route.fallback();
@@ -211,7 +242,7 @@ for (const width of [1440, 834, 390]) {
     test('öffnet das Personenmenü und sendet eine Erwähnung mit gesuchtem Emoji', async ({
       page,
     }) => {
-      await mockCommunity(page);
+      await mockCommunity(page, []);
       if (theme === 'dark')
         await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
       await page.goto('/community');

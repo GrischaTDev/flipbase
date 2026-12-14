@@ -8,7 +8,7 @@
   @let tx = transaction();
   <div class="space-y-1 border-b border-fb-border-subtle pb-4">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <p class="min-w-0 break-words text-[15px] font-semibold text-fb-text-primary">
+      <p class="min-w-0 break-words text-title font-semibold text-fb-text-primary">
         {{ tx.counterpartyName }}
       </p>
       <p class="shrink-0 text-lg font-semibold tabular-nums text-fb-text-primary">
@@ -16,11 +16,11 @@
       </p>
     </div>
     <p class="text-xs text-fb-text-muted">{{ tx.bookingDate | date: 'dd.MM.yyyy' }}</p>
-    <p class="break-words text-[13px] text-fb-text-secondary">{{ tx.purpose }}</p>
+    <p class="break-words text-body text-fb-text-secondary">{{ tx.purpose }}</p>
   </div>
   @if (!contextValid()) {
-    <p role="alert" class="text-[13px] text-fb-critical">
-      Dein Arbeitsbereich oder Deine Anmeldung hat sich geändert. Öffne die Zuordnung erneut.
+    <p role="alert" class="text-body text-fb-critical">
+      Dein Konto oder Deine Anmeldung hat sich geändert. Öffne die Zuordnung erneut.
     </p>
   } @else {
     <app-custom-select
@@ -42,14 +42,14 @@
       (valueChange)="select($event)"
     />
     @if (loading()) {
-      <p role="status" class="text-[13px] text-fb-text-secondary">Einträge werden geladen …</p>
+      <p role="status" class="text-body text-fb-text-secondary">Einträge werden geladen …</p>
     } @else if (!error() && targets().length === 0) {
-      <p role="status" class="text-[13px] text-fb-text-secondary">
+      <p role="status" class="text-body text-fb-text-secondary">
         Keine verfügbaren Einträge in diesem Bereich.
       </p>
     }
     @if (selected(); as target) {
-      <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-body">
         <dt class="text-fb-text-secondary">Betrag des Eintrags</dt>
         <dd class="text-right tabular-nums text-fb-text-primary">
           {{ target.amount | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
@@ -74,14 +74,14 @@
     }
     @if (error(); as message) {
       <div class="space-y-2">
-        <p role="alert" class="break-words text-[13px] text-fb-critical">{{ message }}</p>
+        <p role="alert" class="break-words text-body text-fb-critical">{{ message }}</p>
         <app-button [disabled]="saving() || loading()" (clicked)="load()"
           >Auswahl aktualisieren</app-button
         >
       </div>
     }
     @if (saving()) {
-      <p role="status" class="text-[13px] text-fb-text-secondary">Zuordnung wird gespeichert …</p>
+      <p role="status" class="text-body text-fb-text-secondary">Zuordnung wird gespeichert …</p>
     }
   }
   <div modal-footer class="flex flex-wrap justify-end gap-2">

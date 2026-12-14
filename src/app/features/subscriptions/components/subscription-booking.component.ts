@@ -20,7 +20,14 @@ import { LucideDynamicIcon, LucideUser } from '@lucide/angular';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { AccountSubscriptionService } from '../account-subscription.service';
-import { money, subscriptionTotal, type SubscriptionPlan } from '../models/subscription-plans';
+import { SubscriptionTeamSelectionComponent } from './subscription-team-selection.component';
+import {
+  money,
+  requiredTeamRemovals,
+  subscriptionPlan,
+  subscriptionTotal,
+  type SubscriptionPlan,
+} from '../models/subscription-plans';
 import { CloudSeatCountComponent } from './cloud-seat-count.component';
 import { BookingConsentComponent } from './booking-consent.component';
 import { SubscriptionTermsComponent } from './subscription-terms.component';
@@ -37,6 +44,7 @@ import { SubscriptionTermsComponent } from './subscription-terms.component';
     DatePipe,
     BookingConsentComponent,
     SubscriptionTermsComponent,
+    SubscriptionTeamSelectionComponent,
   ],
   templateUrl: './subscription-booking.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,9 +64,37 @@ export class SubscriptionBookingComponent {
   readonly closed = output<void>();
   readonly extras = linkedSignal<number | null>(() => this.seats() - this.plan().seats);
   readonly changing = computed(() => this.billing.subscription()?.paid === true);
+  readonly teamMembers = computed(() => this.billing.subscription()?.team?.members ?? []);
+  readonly requiredRemovals = computed(() => {
+    const current = subscriptionPlan(this.billing.subscription()?.planKey);
+    return this.changing() && current && current.price > this.plan().price
+      ? requiredTeamRemovals(this.teamMembers(), this.plan())
+      : 0;
+  });
+  readonly teamRemovalIds = linkedSignal({
+    // Bei einer bloßen Preisaktualisierung bleibt die ausdrücklich getroffene Wahl erhalten.
+    source: () => JSON.stringify([this.plan().id, this.teamMembers()]),
+    computation: (): readonly string[] => [],
+  });
+  readonly selectionComplete = computed(() => {
+    const ids = this.teamRemovalIds();
+    return (
+      ids.length === this.requiredRemovals() &&
+      new Set(ids).size === ids.length &&
+      ids.every((id) =>
+        this.teamMembers().some((m) => m.id === id && (m.role === 'admin' || m.role === 'member')),
+      )
+    );
+  });
   readonly quoteRequest = resource({
-    params: () => (this.changing() ? { planKey: this.plan().id } : undefined),
-    loader: ({ params, abortSignal }) => this.billing.previewChange(params.planKey, abortSignal),
+    params: () =>
+      this.changing() && this.selectionComplete()
+        ? { planKey: this.plan().id, removalIds: this.teamRemovalIds() }
+        : undefined,
+    loader: ({ params, abortSignal }) =>
+      params.removalIds.length
+        ? this.billing.previewChange(params.planKey, abortSignal, params.removalIds)
+        : this.billing.previewChange(params.planKey, abortSignal),
   });
   readonly quote = computed(() =>
     this.quoteRequest.hasValue() ? this.quoteRequest.value() : null,
@@ -106,6 +142,7 @@ export class SubscriptionBookingComponent {
     if (this.billing.pending()) return false;
     if (this.changing())
       return (
+        this.selectionComplete() &&
         !!this.agreement.consent() &&
         !!this.quote()?.canConfirm &&
         !this.quoteRequest.isLoading() &&
@@ -135,6 +172,10 @@ export class SubscriptionBookingComponent {
   constructor() {
     this.billing.message.set('');
     this.billing.state.reload();
+  }
+  selectTeamRemovals(ids: readonly string[]) {
+    this.billing.message.set('');
+    this.teamRemovalIds.set(ids);
   }
   refreshPreview() {
     this.billing.message.set('');

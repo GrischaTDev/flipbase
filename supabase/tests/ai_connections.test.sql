@@ -2,6 +2,9 @@
 begin;
 -- Diese Ablauf-Fixtures verwenden synthetische Artikeldaten. Die Katalogprüfung hat einen eigenen Test.
 delete from public.vinted_listing_categories;
+-- Diese Abläufe wechseln die Rolle des Inhabers, um Rechte der KI-Verbindung zu prüfen.
+-- Inhaberschutz und Teamgrenze prüft team_invitations.test.sql.
+alter table public.workspace_members disable trigger protect_workspace_member_changes;
 set local search_path=public,extensions;
 select plan(6);
 do $$
@@ -84,15 +87,17 @@ begin
   begin
     perform public.ai_connection_call('record_sale','{}',gen_random_uuid()); raise exception 'Buchhaltung verändert Warenbestand';
   exception when insufficient_privilege then null; end;
+  -- Steuerberater lesen nur: auch Ausgaben und Bankbuchungen bleiben gesperrt.
+  begin
+    perform public.ai_connection_call('create_expense',jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Testausgabe','gross_amount',19,'vat_rate',19,'expense_date','2026-11-14')),gen_random_uuid());
+    raise exception 'Steuerberater legt Ausgabe an';
+  exception when insufficient_privilege then null; end;
+  update public.workspace_members set role='owner' where workspace_id=ws and user_id=actor;
   request:=gen_random_uuid();
   a:=public.ai_connection_call('create_expense',jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Testausgabe','gross_amount',19,'vat_rate',19,'expense_date','2026-11-14')),request);
   b:=public.ai_connection_call('create_expense',jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Testausgabe','gross_amount',19,'vat_rate',19,'expense_date','2026-11-14')),request);
   if a<>b or (select count(*) from public.expenses where workspace_id=ws)<>1 then raise exception 'Ausgabe doppelt'; end if;
-  update public.workspace_members set role='fulfillment' where workspace_id=ws and user_id=actor;
-  begin
-    perform public.ai_connection_call('create_expense','{}',gen_random_uuid()); raise exception 'Versandrolle verändert Ausgaben';
-  exception when insufficient_privilege then null; end;
-  update public.workspace_members set role='readonly' where workspace_id=ws and user_id=actor;
+  update public.workspace_members set role='accountant' where workspace_id=ws and user_id=actor;
   begin
     perform public.ai_connection_call('record_sale','{}',gen_random_uuid());
     raise exception 'Rollenentzug umgangen';
@@ -346,9 +351,9 @@ begin
     perform public.ai_connection_call('save_sale_draft','{}',gen_random_uuid()); raise exception 'Altes Token schreibt nach Einschränkung';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claims',app_claims::text,true);
-  update public.workspace_members set role='readonly' where workspace_id=ws and user_id=actor;
+  update public.workspace_members set role='accountant' where workspace_id=ws and user_id=actor;
   begin
-    perform public.ai_connection_update(grant_id,ws,'edit','{}','read','{}'); raise exception 'Leserolle erweitert Freigabe';
+    perform public.ai_connection_update(grant_id,ws,'edit','{}','read','{}'); raise exception 'Steuerberater erweitert Freigabe';
   exception when insufficient_privilege then null; end;
   update public.workspace_members set role='owner' where workspace_id=ws and user_id=actor;
   perform public.ai_connection_revoke(grant_id);

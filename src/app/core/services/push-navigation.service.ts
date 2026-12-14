@@ -4,9 +4,9 @@ import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { WorkspaceAccessService } from './workspace-access.service';
-import { WorkspaceContextLockService } from './workspace-context-lock.service';
+import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
 import { PushPayloadV1, PushTarget, parsePushPayload } from '../models/web-push.models';
-import { hasOpenEntry } from '../../shared/guards/unsaved-entry.guard';
+import { hasOpenEntry } from '../guards/unsaved-entry.guard';
 
 const pendingKey = 'flipbase_pending_push';
 @Injectable({ providedIn: 'root' })
@@ -14,7 +14,7 @@ export class PushNavigationService {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly access = inject(WorkspaceAccessService);
-  private readonly context = inject(WorkspaceContextLockService);
+  private readonly context = inject(UnsavedEntryLockService);
   private readonly outlets = inject(ChildrenOutletContexts, { optional: true });
   private readonly supabase = inject(SupabaseService);
   private readonly router = inject(Router);
@@ -123,16 +123,13 @@ export class PushNavigationService {
           (row) => row.workspace_id === payload.workspaceId && row.access_status === 'active',
         )
       )
-        throw new Error('Du hast keinen aktuellen Zugang zu diesem Workspace.');
+        throw new Error('Du hast keinen aktuellen Zugang zu diesem Konto.');
       const path = await this.resolveTarget(payload.target, payload.workspaceId, userId);
       if (this.auth.currentUser()?.id !== userId || this.pending()?.eventId !== payload.eventId)
         throw new Error('Die Anmeldung oder das Benachrichtigungsziel hat sich geändert.');
       if (this.isLocked()) throw new Error('Speichere zuerst deine offene Erfassung.');
-      if (
-        this.workspace.currentWorkspace()?.id !== payload.workspaceId &&
-        !this.workspace.switchWorkspace(payload.workspaceId)
-      )
-        throw new Error('Der Workspace konnte nicht gewechselt werden.');
+      if (this.workspace.currentWorkspace()?.id !== payload.workspaceId)
+        throw new Error('Diese Benachrichtigung gehört zu einem anderen Konto.');
       const navigated = await this.router.navigateByUrl(path);
       if (navigated && this.pending()?.eventId === payload.eventId) this.dismiss();
       return navigated;

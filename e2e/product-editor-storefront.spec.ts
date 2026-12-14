@@ -109,6 +109,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('dialog').getByRole('button', { name: 'Bild löschen' }).click();
     await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
+    await expect(editor.getByText('Artikel gespeichert.', { exact: true })).toBeVisible();
     await page.reload();
     await expect(imageTiles).toHaveCount(1);
     await expect(page).toHaveURL(new RegExp(path + '$'));

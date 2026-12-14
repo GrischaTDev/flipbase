@@ -45,25 +45,6 @@ test('company settings stay usable on desktop and mobile @core-smoke', async ({ 
   }
 });
 
-test('company settings block workspace switching only while dirty @core-smoke', async ({
-  page,
-}) => {
-  await openCompanySettings(page);
-
-  const workspaceSelector = page.locator('button[aria-controls="header-workspace-menu"]');
-  await expect(workspaceSelector).toBeEnabled();
-
-  await page.getByLabel('Unternehmensname', { exact: true }).fill('E2E Unternehmen');
-  await expect(
-    page.getByRole('button', { name: 'Änderungen speichern', exact: true }),
-  ).toBeEnabled();
-  await expect(workspaceSelector).toBeDisabled();
-
-  await page.getByRole('button', { name: 'Verwerfen', exact: true }).click();
-  await expect(workspaceSelector).toBeEnabled();
-  await expect(page.getByLabel('Unternehmensname', { exact: true })).toHaveValue('');
-});
-
 test('company settings remain visible in light and dark themes @core-smoke', async ({ page }) => {
   for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);

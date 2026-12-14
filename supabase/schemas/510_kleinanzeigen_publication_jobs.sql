@@ -87,7 +87,7 @@ returns jsonb language plpgsql volatile security definer set search_path='' as $
 declare v_connection public.kleinanzeigen_connections;v_grant public.kleinanzeigen_local_grants;v_listing public.listings;v_schema public.kleinanzeigen_form_schemas;v_images jsonb;v_content jsonb;v_field jsonb;v_key text;v_value text;v_methods jsonb;v_shipping jsonb;v_method jsonb;
 begin
  if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then raise exception 'Veröffentlichung nicht freigegeben.' using errcode='42501';end if;
- perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for share;if not found then raise exception 'Arbeitsbereich nicht verfügbar.' using errcode='42501';end if;
+ perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for share;if not found then raise exception 'Konto nicht verfügbar.' using errcode='42501';end if;
  select * into v_connection from public.kleinanzeigen_connections where workspace_id=p_workspace_id and id=p_connection_id and status='connected' and account_type='private' for update;
  if not found then raise exception 'Privates Zielkonto nicht verfügbar.' using errcode='42501';end if;
  select * into v_grant from public.kleinanzeigen_local_grants where workspace_id=p_workspace_id and connection_id=p_connection_id and approved_by=p_user_id and can_publish and revoked_at is null and expires_at>clock_timestamp() for update;

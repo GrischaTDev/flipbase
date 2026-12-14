@@ -74,6 +74,17 @@ create table public.marketplace_listing_jobs (
   check ((scheduled_at is null and time_zone is null) or (scheduled_at is not null and isfinite(scheduled_at) and time_zone is not null)),
   check (state<>'confirmed' or (external_id is not null and provider_state is not null and verified_at is not null))
 );
+
+alter table public.marketplace_listing_jobs
+  add column claim_token uuid,
+  add column lease_expires_at timestamptz,
+  add column absolute_expires_at timestamptz,
+  add column claim_local_token_hash text check(claim_local_token_hash ~ '^[0-9a-f]{64}$'),
+  add column claim_local_grant_generation bigint,
+  add column started_at timestamptz,
+  add column finished_at timestamptz,
+  add column provider_result jsonb check(provider_result is null or (jsonb_typeof(provider_result)='object' and octet_length(provider_result::text)<=4096));
+
 comment on table public.marketplace_listing_jobs is 'Dauerhafte Inhalts- und Fotoaufnahme mit festem Konto und Ausführer; queued bestätigt ausschließlich die lokale Auftragsannahme.';
 comment on column public.marketplace_listing_jobs.stage is 'Fester Prüfschritt, an dem ein Cloud-Versuch abbrach, einschließlich Fotoupload, Relist-Löschung und Bestätigung.';
 comment on column public.marketplace_listing_jobs.relist_entry_id is 'Stabile Flipbase-Karte eines Relists; Anbieterkennungen wechseln erst mit belegter Veröffentlichung. Ältere Aufträge werden im normalen Ablauf gebunden.';

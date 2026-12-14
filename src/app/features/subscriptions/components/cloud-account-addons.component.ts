@@ -89,7 +89,6 @@ export class CloudAccountAddonsComponent {
     if (this.billing.message()) return this.billing.message();
     if (this.billing.state.error()) return 'Dein Abo konnte nicht geladen werden.';
     if (!state) return 'Abo wird geladen …';
-    if (state.legacyPilotBlockedReason) return 'Bitte prüfe zuerst dein bestehendes Abo.';
     if (state.pendingChangeId || state.pendingChange)
       return state.pendingChangeKind === 'addon'
         ? 'Deine Buchung ist noch offen.'

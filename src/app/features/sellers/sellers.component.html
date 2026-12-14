@@ -170,9 +170,13 @@
 </div>
 
 @if (dialogOpen()) {
-  <app-purchase-seller-dialog
-    [seller]="selectedSeller()"
-    (closed)="closeDialog()"
-    (saved)="handleSaved()"
-  />
+  <!-- Der Dialog bringt die große Telefonnummern-Bibliothek mit und lädt erst beim Öffnen. -->
+  @defer (on immediate) {
+    <app-purchase-seller-dialog
+      #sellerDialog
+      [seller]="selectedSeller()"
+      (closed)="closeDialog()"
+      (saved)="handleSaved()"
+    />
+  }
 }

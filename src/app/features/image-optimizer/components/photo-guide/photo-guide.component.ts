@@ -13,20 +13,24 @@ import { PhotoGuideTab, PhotoGuideState } from '../../services/photo-guide-state
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 
+import {
+  SegmentedChoiceComponent,
+  type SegmentedChoiceOption,
+} from '../../../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-photo-guide',
-  imports: [LucideDynamicIcon, BadgeComponent, ModalShellComponent],
+  imports: [SegmentedChoiceComponent, LucideDynamicIcon, BadgeComponent, ModalShellComponent],
   templateUrl: './photo-guide.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PhotoGuideComponent {
   readonly state = input.required<PhotoGuideState>();
   readonly closed = output<void>();
-  readonly tabs: readonly { id: PhotoGuideTab; label: string }[] = [
-    { id: 'aufnehmen', label: 'Fotos aufnehmen' },
-    { id: 'ebay', label: 'eBay' },
-    { id: 'kleinanzeigen', label: 'Kleinanzeigen' },
-    { id: 'vinted', label: 'Vinted' },
+  readonly tabOptions: readonly SegmentedChoiceOption<PhotoGuideTab>[] = [
+    { value: 'aufnehmen', label: 'Fotos aufnehmen' },
+    { value: 'ebay', label: 'eBay' },
+    { value: 'kleinanzeigen', label: 'Kleinanzeigen' },
+    { value: 'vinted', label: 'Vinted' },
   ];
 
   readonly bookIcon = BookOpen;

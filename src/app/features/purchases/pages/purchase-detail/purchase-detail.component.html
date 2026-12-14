@@ -18,7 +18,7 @@
 
       <div entry-header-actions class="flex flex-wrap items-center justify-end gap-2">
         @if (saveReloadFailed()) {
-          <span role="alert" class="text-[13px]"
+          <span role="alert" class="text-body"
             >Gespeichert. Der aktuelle Stand konnte nicht geladen werden.</span
           >
           <app-button (clicked)="finishEditing()">Erneut laden</app-button>
@@ -65,7 +65,7 @@
             (correctionRequested)="isCorrectionDialogOpen.set(true)"
             (saleHistoryReloadRequested)="reloadPurchaseSaleHistory()"
             (orderedRequested)="markAsOrdered()"
-            (receiptRequested)="startReceivingLines()"
+            (receiptRequested)="delivery.startReceivingLines()"
             (captureContentRequested)="captureContent()"
           />
         }
@@ -124,7 +124,7 @@
                   (clicked)="isSellerDetailsDialogOpen.set(true)"
                 />
               }
-              <dl class="grid grid-cols-1 gap-4 text-[13px] sm:grid-cols-2">
+              <dl class="grid grid-cols-1 gap-4 text-body sm:grid-cols-2">
                 <div>
                   <dt class="text-fb-text-muted">Verkäufer</dt>
                   <dd class="mt-1">{{ purchaseSellerLabel(p) }}</dd>
@@ -144,14 +144,14 @@
                 @if (
                   p.entry_status !== 'finalized' &&
                   !hasOpenPurchasePrices() &&
-                  hasOutstandingReceiptLines()
+                  delivery.hasOutstandingReceiptLines()
                 ) {
                   <div class="flex items-center gap-2">
                     <app-button
                       variant="primary"
                       size="slim"
                       [icon]="checkIcon"
-                      (clicked)="startReceivingLines()"
+                      (clicked)="delivery.startReceivingLines()"
                     >
                       Wareneingang erfassen
                     </app-button>
@@ -166,13 +166,13 @@
                     [purchaseId]="p.id"
                     [rows]="purchaseDetailRows()"
                     [canCaptureIndividual]="!hasOpenPurchasePrices()"
-                    (captureIndividual)="captureIndividualItemById($event)"
+                    (captureIndividual)="delivery.captureIndividualItemById($event)"
                   />
                 } @else if (packageLines().length === 0) {
                   <div class="p-8 text-center text-xs text-fb-text-muted space-y-2">
                     <svg [lucideIcon]="boxesIcon" class="w-8 h-8 mx-auto text-fb-text-dimmed"></svg>
                     <p class="font-semibold text-fb-text-primary">Noch keine Artikel erfasst</p>
-                    <p class="text-[11px]">
+                    <p class="text-caption">
                       Klicke auf "Artikel erfassen", um die Einzelpositionen dieses Einkaufs
                       anzulegen.
                     </p>
@@ -216,7 +216,7 @@
               }
 
               <div class="space-y-3">
-                <dl class="space-y-2.5 text-[13px]">
+                <dl class="space-y-2.5 text-body">
                   <div>
                     <dt class="text-fb-text-muted">Kaufdatum</dt>
                     <dd class="mt-1">{{ p.purchase_date | date: 'dd.MM.yyyy' }}</dd>
@@ -236,7 +236,7 @@
             <ng-container [ngTemplateOutlet]="trackingCard" />
             @if (selfReceiptMissing()) {
               <app-card title="Eigenbeleg">
-                <div class="space-y-3 text-[13px]">
+                <div class="space-y-3 text-body">
                   <p>Für diesen Abschluss fehlt noch der Eigenbeleg.</p>
                   @if (selfReceiptError()) {
                     <p role="alert">{{ selfReceiptError() }}</p>
@@ -251,15 +251,15 @@
           </div>
         </app-two-column-layout>
       }
-      @if (isReceivingLines()) {
+      @if (delivery.isReceivingLines()) {
         <app-modal-shell
           title="Wareneingang erfassen"
           subtitle="Prüfe die tatsächlich eingegangenen Mengen. Der Einkaufsstatus wird automatisch aktualisiert."
           size="lg"
-          (closed)="isReceivingLines.set(false)"
+          (closed)="delivery.isReceivingLines.set(false)"
         >
           <div class="space-y-2">
-            @for (line of quantityPurchaseLines(); track line.id) {
+            @for (line of delivery.quantityPurchaseLines(); track line.id) {
               @if (line.received_quantity < line.ordered_quantity) {
                 <div
                   class="grid grid-cols-1 items-end gap-3 rounded-lg border border-fb-line bg-fb-well p-3 sm:grid-cols-[minmax(0,1fr)_7rem]"
@@ -273,21 +273,19 @@
                       {{ line.received_quantity }}
                     </p>
                   </div>
-                  <label [attr.for]="'receive-' + line.id" class="text-xs font-medium">
-                    Jetzt eingegangen
-                    <app-number-input
-                      [id]="'receive-' + line.id"
-                      [min]="0"
-                      [max]="line.ordered_quantity - line.received_quantity"
-                      [value]="receivingQuantities()[line.id]"
-                      [ariaLabel]="'Wareneingang für ' + line.title_snapshot"
-                      (valueChange)="updateReceivingQuantity(line.id, $event ?? 0)"
-                    />
-                  </label>
+                  <app-number-input
+                    label="Jetzt eingegangen"
+                    [id]="'receive-' + line.id"
+                    [min]="0"
+                    [max]="line.ordered_quantity - line.received_quantity"
+                    [value]="delivery.receivingQuantities()[line.id]"
+                    [ariaLabel]="'Wareneingang für ' + line.title_snapshot"
+                    (valueChange)="delivery.updateReceivingQuantity(line.id, $event ?? 0)"
+                  />
                 </div>
               }
             }
-            @for (line of individualPurchaseLines(); track line.id) {
+            @for (line of delivery.individualPurchaseLines(); track line.id) {
               @if (line.received_quantity < line.ordered_quantity) {
                 <div
                   class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-fb-line bg-fb-well p-3"
@@ -301,7 +299,7 @@
                       {{ line.ordered_quantity }}
                     </p>
                   </div>
-                  <app-button (clicked)="captureIndividualItem(line)">
+                  <app-button (clicked)="delivery.captureIndividualItem(line)">
                     Einzelartikel erfassen
                   </app-button>
                 </div>
@@ -311,16 +309,16 @@
           <div modal-footer class="flex items-center gap-2">
             <app-button
               [disabled]="isLifecycleSubmitting()"
-              (clicked)="isReceivingLines.set(false)"
+              (clicked)="delivery.isReceivingLines.set(false)"
             >
               Abbrechen
             </app-button>
-            @if (quantityPurchaseLines().length > 0) {
+            @if (delivery.quantityPurchaseLines().length > 0) {
               <app-button
                 variant="primary"
                 [loading]="isLifecycleSubmitting()"
-                [disabled]="selectedReceiptLines().length === 0"
-                (clicked)="receiveSelectedPurchaseLines()"
+                [disabled]="delivery.selectedReceiptLines().length === 0"
+                (clicked)="delivery.receiveSelectedPurchaseLines()"
               >
                 Eingang bestätigen
               </app-button>
@@ -340,7 +338,7 @@
               <h2 class="text-sm font-semibold text-fb-text-primary">Sendungsverfolgung</h2>
             </div>
 
-            @if (!isEditingTracking() && trackingInfo(); as kurzinfo) {
+            @if (!delivery.isEditingTracking() && delivery.trackingInfo(); as kurzinfo) {
               <app-badge [tone]="kurzinfo.status === 'delivered' ? 'success' : 'info'">
                 {{ kurzinfo.status_label }}
               </app-badge>
@@ -348,33 +346,33 @@
           </div>
 
           <div class="space-y-3">
-            @if (!isEditingTracking() && trackingInfo(); as kurzinfo) {
-              <p class="text-[10px] text-fb-text-muted truncate font-mono">
+            @if (!delivery.isEditingTracking() && delivery.trackingInfo(); as kurzinfo) {
+              <p class="text-micro text-fb-text-muted truncate font-mono">
                 {{ kurzinfo.carrier_name }} · {{ kurzinfo.tracking_number }}
               </p>
-            } @else if (!isEditingTracking()) {
-              <p class="text-[10px] text-fb-text-muted">DHL · DPD · Hermes · UPS · GLS</p>
+            } @else if (!delivery.isEditingTracking()) {
+              <p class="text-micro text-fb-text-muted">DHL · DPD · Hermes · UPS · GLS</p>
             }
 
-            @if (!isEditingTracking()) {
+            @if (!delivery.isEditingTracking()) {
               <div class="flex items-center justify-between">
-                <app-button variant="plain" (clicked)="startEditTracking()">
-                  {{ trackingInfo() ? 'Ändern' : '+ Sendungsnr. hinzufügen' }}
+                <app-button variant="plain" (clicked)="delivery.startEditTracking()">
+                  {{ delivery.trackingInfo() ? 'Ändern' : '+ Sendungsnr. hinzufügen' }}
                 </app-button>
 
-                @if (trackingInfo()) {
+                @if (delivery.trackingInfo()) {
                   <app-button
                     variant="ghost"
                     type="button"
-                    (clicked)="toggleTrackingDetails()"
-                    [ariaExpanded]="isTrackingExpanded()"
+                    (clicked)="delivery.toggleTrackingDetails()"
+                    [ariaExpanded]="delivery.isTrackingExpanded()"
                     ariaControls="sendungsverfolgung-details"
                     [ariaLabel]="
-                      isTrackingExpanded()
+                      delivery.isTrackingExpanded()
                         ? 'Details der Sendungsverfolgung einklappen'
                         : 'Details der Sendungsverfolgung ausklappen'
                     "
-                    [icon]="isTrackingExpanded() ? chevronUpIcon : chevronDownIcon"
+                    [icon]="delivery.isTrackingExpanded() ? chevronUpIcon : chevronDownIcon"
                   >
                   </app-button>
                 }
@@ -382,35 +380,39 @@
             }
 
             <!-- Edit Mode -->
-            @if (isEditingTracking()) {
+            @if (delivery.isEditingTracking()) {
               <div class="space-y-2">
                 <div class="space-y-2">
                   <app-text-field
-                    [formControl]="trackingNumberControl"
+                    [formControl]="delivery.trackingNumberControl"
                     placeholder="Sendungsnummer einfügen..."
                     ariaLabel="Sendungsnummer"
                   />
                   <app-custom-select
                     ariaLabel="Versanddienstleister"
-                    [options]="dienstleisterOptionen()"
-                    [value]="trackingCarrierDraft()"
-                    (valueChange)="trackingCarrierDraft.set($event)"
+                    [options]="delivery.carrierOptions()"
+                    [value]="delivery.trackingCarrierDraft()"
+                    (valueChange)="delivery.trackingCarrierDraft.set($event)"
                     size="sm"
                   />
                 </div>
 
-                @if (trackingCarrierDraft(); as carrier) {
+                @if (delivery.trackingCarrierDraft(); as carrier) {
                   <div class="flex items-center gap-1.5">
-                    <span class="text-[10px] text-fb-text-muted">Erkannt als:</span>
-                    <app-badge>{{ trackingService.carrierMetas[carrier].name }}</app-badge>
+                    <span class="text-micro text-fb-text-muted">Erkannt als:</span>
+                    <app-badge>{{ delivery.trackingService.carrierMetas[carrier].name }}</app-badge>
                   </div>
                 }
 
                 <div class="flex justify-end gap-2 pt-1">
-                  <app-button variant="secondary" size="slim" (clicked)="cancelEditTracking()">
+                  <app-button
+                    variant="secondary"
+                    size="slim"
+                    (clicked)="delivery.cancelEditTracking()"
+                  >
                     Abbrechen
                   </app-button>
-                  <app-button variant="primary" size="slim" (clicked)="saveTracking()">
+                  <app-button variant="primary" size="slim" (clicked)="delivery.saveTracking()">
                     Speichern
                   </app-button>
                 </div>
@@ -418,23 +420,23 @@
             }
 
             <!-- Display Mode -->
-            @if (!isEditingTracking() && trackingInfo(); as info) {
+            @if (!delivery.isEditingTracking() && delivery.trackingInfo(); as info) {
               <!-- Fortschrittsbalken -->
               <div
                 class="flex items-center gap-1 py-1"
                 role="img"
                 [attr.aria-label]="'Sendungsstatus: ' + info.status_label"
               >
-                @for (step of trackingSteps; track step) {
+                @for (step of delivery.trackingSteps; track step) {
                   <div
                     class="h-1 flex-1 rounded-full transition-colors"
-                    [class.bg-emerald-500]="
-                      trackingService.statusConfig[info.status].step >=
-                      trackingService.statusConfig[step].step
+                    [class.bg-fb-success-strong]="
+                      delivery.trackingService.statusConfig[info.status].step >=
+                      delivery.trackingService.statusConfig[step].step
                     "
                     [class.bg-fb-line]="
-                      trackingService.statusConfig[info.status].step <
-                      trackingService.statusConfig[step].step
+                      delivery.trackingService.statusConfig[info.status].step <
+                      delivery.trackingService.statusConfig[step].step
                     "
                   ></div>
                 }
@@ -443,7 +445,7 @@
               <div
                 id="sendungsverfolgung-details"
                 class="space-y-3"
-                [hidden]="!isTrackingExpanded()"
+                [hidden]="!delivery.isTrackingExpanded()"
               >
                 <div
                   class="flex items-center justify-between p-2 rounded-lg bg-fb-well border border-fb-line"
@@ -459,15 +461,15 @@
                   <app-button
                     variant="ghost"
                     type="button"
-                    (clicked)="copyTrackingNumber()"
-                    [title]="trackingCopied() ? 'Kopiert!' : 'Sendungsnummer kopieren'"
-                    [ariaLabel]="trackingCopied() ? 'Kopiert!' : 'Sendungsnummer kopieren'"
-                    [icon]="trackingCopied() ? checkSmallIcon : copyIcon"
+                    (clicked)="delivery.copyTrackingNumber()"
+                    [title]="delivery.trackingCopied() ? 'Kopiert!' : 'Sendungsnummer kopieren'"
+                    [ariaLabel]="delivery.trackingCopied() ? 'Kopiert!' : 'Sendungsnummer kopieren'"
+                    [icon]="delivery.trackingCopied() ? checkSmallIcon : copyIcon"
                   >
                   </app-button>
                 </div>
 
-                <p class="text-[10px] text-fb-text-muted leading-relaxed">
+                <p class="text-micro text-fb-text-muted leading-relaxed">
                   Der Status wird manuell gepflegt. Live-Status über den Tracking-Link.
                 </p>
 
@@ -475,7 +477,7 @@
                   <app-button
                     variant="secondary"
                     type="button"
-                    (clicked)="openTrackingPortal()"
+                    (clicked)="delivery.openTrackingPortal()"
                     [icon]="linkIcon"
                   >
                     <span>Bei {{ info.carrier_name }} verfolgen</span>
@@ -485,12 +487,12 @@
                     <app-button
                       variant="primary"
                       type="button"
-                      (clicked)="markDeliveredAndSync()"
-                      [disabled]="isMarkingDelivered()"
+                      (clicked)="delivery.markDeliveredAndSync()"
+                      [disabled]="delivery.isMarkingDelivered()"
                       [icon]="checkIcon"
                     >
                       <span>{{
-                        isMarkingDelivered() ? 'Speichere...' : 'Als zugestellt eintragen'
+                        delivery.isMarkingDelivered() ? 'Speichere...' : 'Als zugestellt eintragen'
                       }}</span>
                     </app-button>
                   }
@@ -498,7 +500,7 @@
               </div>
             }
 
-            @if (!isEditingTracking() && !trackingInfo()) {
+            @if (!delivery.isEditingTracking() && !delivery.trackingInfo()) {
               <p class="text-xs text-fb-text-muted">Noch keine Sendungsnummer hinterlegt.</p>
             }
           </div>
@@ -508,10 +510,10 @@
   }
 
   <!-- Image Cropper & Resizer Studio Modal (Fixed 1:1) -->
-  @if (isCropperOpen()) {
+  @if (delivery.isCropperOpen()) {
     <app-image-cropper-modal
-      (closed)="isCropperOpen.set(false)"
-      (imageReady)="onImageCropped($event)"
+      (closed)="delivery.isCropperOpen.set(false)"
+      (imageReady)="delivery.onImageCropped($event)"
     ></app-image-cropper-modal>
   }
 </div>
@@ -548,7 +550,7 @@
         (clicked)="capturingPackage.set(summary.line)"
         >Inhalt erfassen</app-button
       >
-      <div class="space-y-4 text-[13px]">
+      <div class="space-y-4 text-body">
         <dl class="grid grid-cols-2 gap-4">
           <div>
             <dt class="text-fb-text-muted">Eingekauftes Paket</dt>

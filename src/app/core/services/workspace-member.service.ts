@@ -3,7 +3,12 @@ import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { AuthService } from './auth.service';
 import { SyncStatusService } from './sync-status.service';
-import { WorkspaceInvite, WorkspaceMember, WorkspaceRole } from '../models/flipbase.models';
+import {
+  TeamInvitationRole,
+  WorkspaceInvite,
+  WorkspaceMember,
+  WorkspaceRole,
+} from '../models/flipbase.models';
 import { Tables } from '../models/supabase.types';
 
 type WorkspaceMemberQueryRow = Pick<
@@ -12,6 +17,25 @@ type WorkspaceMemberQueryRow = Pick<
 > & {
   profile: Pick<Tables<'profiles'>, 'email' | 'full_name'> | null;
 };
+
+interface TeamOverview {
+  limit: number;
+  used: number;
+  invitations: WorkspaceInvite[];
+}
+
+const TEAM_INVITE_ERRORS: Record<string, string> = {
+  team_existing_account: 'Diese E-Mail-Adresse hat bereits ein eigenes Flipbase-Konto.',
+  team_forbidden: 'Nur Inhaber und Administratoren können Personen einladen.',
+  email_failed: 'Die Einladung konnte nicht per E-Mail versendet werden. Versuche es erneut.',
+  invalid_invitation: 'Bitte gib eine gültige E-Mail-Adresse ein.',
+};
+
+export function teamLimitMessage(limit: number): string {
+  return limit === 1
+    ? 'Dein Tarif umfasst nur dich. Für ein Team wechsle zu Pro oder Ultra.'
+    : `Dein Tarif umfasst ${limit} Personen. Für weitere Teammitglieder wechsle den Tarif.`;
+}
 
 type WorkspaceMemberRoleEntry = Pick<WorkspaceMember, 'role'> &
   Partial<Pick<WorkspaceMember, 'user_id' | 'email'>>;
@@ -47,17 +71,11 @@ export class WorkspaceMemberService {
 
   readonly members = signal<WorkspaceMember[]>([]);
 
-  readonly invites = signal<WorkspaceInvite[]>([
-    {
-      id: 'inv-1',
-      workspace_id: 'ws-1',
-      email: 'tim.versand@logistik.de',
-      role: 'fulfillment',
-      invited_by_name: 'Alex (Inhaber)',
-      status: 'pending',
-      created_at: new Date().toISOString(),
-    },
-  ]);
+  readonly invites = signal<WorkspaceInvite[]>([]);
+  /** Personen je Konto laut Tarif; Steuerberater zählen nicht mit. */
+  readonly teamLimit = signal<number | null>(null);
+  /** Belegte Plätze aus Mitgliedern und offenen Einladungen ohne Steuerberater. */
+  readonly teamUsed = signal(0);
 
   readonly isLoading = signal<boolean>(false);
   readonly loadedWorkspaceId = signal<string | null>(null);
@@ -71,6 +89,11 @@ export class WorkspaceMemberService {
   readonly currentUserRole = computed<WorkspaceRole | null>(() =>
     resolveCurrentUserRole(this.members(), this.auth.currentUser()?.id, this.auth.userEmail()),
   );
+
+  readonly canManageTeam = computed(() => {
+    const role = this.currentUserRole();
+    return role === 'owner' || role === 'admin';
+  });
 
   constructor() {
     // Hinweis: effect() benoetigt einen ChangeDetectionScheduler. Die
@@ -86,6 +109,9 @@ export class WorkspaceMemberService {
         } else {
           this.membersLoadVersion++;
           this.members.set([]);
+          this.invites.set([]);
+          this.teamLimit.set(null);
+          this.teamUsed.set(0);
           this.loadedWorkspaceId.set(null);
           this.isLoading.set(false);
         }
@@ -101,8 +127,12 @@ export class WorkspaceMemberService {
       this.loadedWorkspaceId.set(null);
     }
     this.members.set([]);
+    this.invites.set([]);
+    this.teamLimit.set(null);
+    this.teamUsed.set(0);
     this.isLoading.set(true);
     try {
+      void this.loadTeamOverview(workspaceId, loadVersion);
       const { data, error } = await this.supabase.client
         .from('workspace_members')
         .select(
@@ -120,7 +150,7 @@ export class WorkspaceMemberService {
       if (loadVersion !== this.membersLoadVersion) return;
 
       if (error) {
-        this.syncStatus.melde('Laden der Workspace-Mitglieder', error);
+        this.syncStatus.melde('Laden der Teammitglieder', error);
       } else {
         const mapped: WorkspaceMember[] = (data as WorkspaceMemberQueryRow[]).map((m) => ({
           id: m.id,
@@ -136,7 +166,7 @@ export class WorkspaceMemberService {
       }
     } catch (err) {
       if (loadVersion === this.membersLoadVersion) {
-        this.syncStatus.melde('Laden der Workspace-Mitglieder', err);
+        this.syncStatus.melde('Laden der Teammitglieder', err);
       }
     } finally {
       if (loadVersion === this.membersLoadVersion) {
@@ -148,82 +178,147 @@ export class WorkspaceMemberService {
     }
   }
 
-  async inviteMember(email: string, role: WorkspaceRole): Promise<{ error: Error | null }> {
+  async loadTeamOverview(
+    workspaceId: string,
+    loadVersion = this.membersLoadVersion,
+  ): Promise<void> {
+    try {
+      const { data, error } = await this.supabase.client.rpc('get_team_overview', {
+        p_workspace_id: workspaceId,
+      });
+      if (loadVersion !== this.membersLoadVersion) return;
+      if (error) {
+        this.syncStatus.melde('Laden des Teams', error);
+        return;
+      }
+      const overview = data as unknown as TeamOverview;
+      this.teamLimit.set(overview.limit);
+      this.teamUsed.set(overview.used);
+      this.invites.set(overview.invitations);
+    } catch (err) {
+      if (loadVersion === this.membersLoadVersion) this.syncStatus.melde('Laden des Teams', err);
+    }
+  }
+
+  async inviteMember(email: string, role: TeamInvitationRole): Promise<{ error: Error | null }> {
     const ws = this.workspaceService.currentWorkspace();
     const cleanEmail = email.trim().toLowerCase();
+    if (!ws) return { error: new Error('Konto wird geladen …') };
 
     if (this.members().some((m) => (m.email ?? '').toLowerCase() === cleanEmail)) {
-      return { error: new Error('Dieses Mitglied ist bereits im Workspace registriert.') };
+      return { error: new Error('Dieses Mitglied ist bereits im Team.') };
     }
 
-    if (
-      this.invites().some(
-        (i) => (i.email ?? '').toLowerCase() === cleanEmail && i.status === 'pending',
-      )
-    ) {
+    if (this.invites().some((i) => i.email.toLowerCase() === cleanEmail)) {
       return {
         error: new Error('Für diese E-Mail-Adresse liegt bereits eine offene Einladung vor.'),
       };
     }
 
-    const newInvite: WorkspaceInvite = {
-      id: 'inv-' + Math.random().toString(36).substring(2, 9),
-      workspace_id: ws?.id || 'ws-1',
-      email: cleanEmail,
-      role,
-      invited_by_name: this.auth.userName() || 'Inhaber',
-      status: 'pending',
-      created_at: new Date().toISOString(),
-    };
+    const limit = this.teamLimit();
+    if (role !== 'accountant' && limit !== null && this.teamUsed() >= limit) {
+      return { error: new Error(teamLimitMessage(limit)) };
+    }
 
-    this.invites.update((list) => [newInvite, ...list]);
+    const { error } = await this.supabase.client.functions.invoke('team-invite', {
+      body: { action: 'invite', workspaceId: ws.id, email: cleanEmail, role },
+    });
+    if (error) {
+      const body: unknown =
+        error.context instanceof Response
+          ? await error.context
+              .clone()
+              .json()
+              .catch(() => null)
+          : null;
+      const code =
+        typeof body === 'object' && body !== null && 'error' in body ? String(body.error) : '';
+      if (code === 'team_limit_reached') {
+        const reported =
+          'limit' in (body as object) ? Number((body as { limit: unknown }).limit) : NaN;
+        return {
+          error: new Error(teamLimitMessage(Number.isFinite(reported) ? reported : (limit ?? 1))),
+        };
+      }
+      return {
+        error: new Error(
+          TEAM_INVITE_ERRORS[code] ?? 'Die Einladung konnte gerade nicht versendet werden.',
+        ),
+      };
+    }
+
+    await this.refreshTeamOverview();
     return { error: null };
   }
 
   async updateMemberRole(
     memberId: string,
-    newRole: WorkspaceRole,
+    newRole: TeamInvitationRole,
   ): Promise<{ error: Error | null }> {
+    const previous = this.members();
     this.members.update((list) =>
       list.map((m) => (m.id === memberId ? { ...m, role: newRole } : m)),
     );
 
+    let failure: Error | null = null;
     try {
       const { error } = await this.supabase.client
         .from('workspace_members')
         .update({ role: newRole })
         .eq('id', memberId);
-
-      if (error) {
-        return { error: this.syncStatus.melde('Aktualisieren der Mitgliederrolle', error) };
-      }
+      if (error)
+        failure = error.message.includes('team_limit_reached')
+          ? new Error(teamLimitMessage(this.teamLimit() ?? 1))
+          : this.syncStatus.melde('Ändern der Rolle', error);
     } catch (err: unknown) {
-      return { error: this.syncStatus.melde('Aktualisieren der Rolle', err) };
+      failure = this.syncStatus.melde('Ändern der Rolle', err);
     }
-
+    if (failure) {
+      this.members.set(previous);
+      return { error: failure };
+    }
+    await this.refreshTeamOverview();
     return { error: null };
   }
 
   async removeMember(memberId: string): Promise<{ error: Error | null }> {
+    const previous = this.members();
     this.members.update((list) => list.filter((m) => m.id !== memberId));
 
+    let failure: Error | null = null;
     try {
       const { error } = await this.supabase.client
         .from('workspace_members')
         .delete()
         .eq('id', memberId);
-      if (error) {
-        return { error: this.syncStatus.melde('Entfernen des Mitglieds', error) };
-      }
+      if (error) failure = this.syncStatus.melde('Entfernen des Mitglieds', error);
     } catch (err: unknown) {
-      return { error: this.syncStatus.melde('Entfernen des Mitglieds', err) };
+      failure = this.syncStatus.melde('Entfernen des Mitglieds', err);
     }
-
+    if (failure) {
+      this.members.set(previous);
+      return { error: failure };
+    }
+    await this.refreshTeamOverview();
     return { error: null };
   }
 
-  async cancelInvite(inviteId: string): Promise<{ error: Error | null }> {
+  private async refreshTeamOverview(): Promise<void> {
+    const ws = this.workspaceService.currentWorkspace();
+    if (ws) await this.loadTeamOverview(ws.id);
+  }
+
+  async cancelInvite(inviteId: number): Promise<{ error: Error | null }> {
+    try {
+      const { error } = await this.supabase.client.rpc('revoke_team_invitation', {
+        p_invitation_id: inviteId,
+      });
+      if (error) return { error: this.syncStatus.melde('Zurückziehen der Einladung', error) };
+    } catch (err: unknown) {
+      return { error: this.syncStatus.melde('Zurückziehen der Einladung', err) };
+    }
     this.invites.update((list) => list.filter((i) => i.id !== inviteId));
+    await this.refreshTeamOverview();
     return { error: null };
   }
 
@@ -232,38 +327,26 @@ export class WorkspaceMemberService {
       case 'owner':
         return {
           label: 'Inhaber',
-          class: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
-          description: 'Voller Zugriff auf Workspace, Finanzen & Abrechnung',
+          class: 'bg-fb-info-strong/15 text-fb-info border-fb-info-strong/30',
+          description: 'Voller Zugriff auf Konto, Finanzen & Abrechnung',
         };
       case 'admin':
         return {
           label: 'Administrator',
-          class: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
-          description: 'Verwaltung von Einkäufen, Inventar & Team',
+          class: 'bg-fb-brand-strong/15 text-fb-brand border-fb-brand-strong/30',
+          description: 'Voller Zugriff einschließlich Team und Einstellungen',
         };
       case 'member':
         return {
-          label: 'Sourcing & Einkauf',
-          class: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-          description: 'Erfassen von Einkäufen, Inventar & Inseraten',
-        };
-      case 'fulfillment':
-        return {
-          label: 'Packstation & Logistik',
-          class: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          description: 'Verkaufte Artikel, Paketmarken & Sendungsnummern',
+          label: 'Mitarbeiter',
+          class: 'bg-fb-info-strong/15 text-fb-info border-fb-info-strong/30',
+          description: 'Einkauf, Inventar, Inserate und Verkauf',
         };
       case 'accountant':
         return {
-          label: 'Steuerberater / DATEV',
-          class: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-          description: 'Nur-Lese-Zugriff auf Steuerdaten, EÜR & DATEV-Export',
-        };
-      case 'readonly':
-        return {
-          label: 'Nur-Lesen',
-          class: 'bg-fb-subtle text-fb-text-muted border-fb-border',
-          description: 'Ansicht von Daten ohne Bearbeitungsrechte',
+          label: 'Steuerberater',
+          class: 'bg-fb-success-strong/15 text-fb-success border-fb-success-strong/30',
+          description: 'Nur Lesen: Auswertung, Steuer & DATEV-Export',
         };
     }
   }

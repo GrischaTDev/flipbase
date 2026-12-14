@@ -5,7 +5,7 @@ import axe from 'axe-core';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductCategory } from '../../../core/models/product-category.models';
-import { ProductCategoryService } from '../../../core/services/product-category.service';
+import type { CategoryPickerSource } from '../../../core/models/category-picker-source';
 import { CategoryPickerComponent } from './category-picker.component';
 
 interface ComponentMetadata {
@@ -56,7 +56,7 @@ const service = {
     hasMore: false,
   })),
   getById: vi.fn(async (id: string) => all.find((category) => category.id === id) ?? null),
-};
+} satisfies CategoryPickerSource;
 
 const inputNames = [
   'source',
@@ -91,7 +91,6 @@ beforeEach(() => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     imports: [CategoryPickerComponent],
-    providers: [{ provide: ProductCategoryService, useValue: service }],
   });
 });
 
@@ -114,6 +113,7 @@ async function settle(fixture: ComponentFixture<CategoryPickerComponent>): Promi
 
 function create(config: { value?: string | null; suggestion?: string } = {}) {
   const fixture = TestBed.createComponent(CategoryPickerComponent);
+  fixture.componentRef.setInput('source', service);
   fixture.componentRef.setInput('id', 'item-category');
   if (config.suggestion) fixture.componentRef.setInput('suggestion', config.suggestion);
   const changes: (string | null)[] = [];
@@ -387,6 +387,21 @@ describe('CategoryPickerComponent', () => {
 });
 
 describe('Auswechselbare Kategoriequelle', () => {
+  it('löst die gespeicherte ID je Quelle einmal auf und ignoriert alte Antworten', async () => {
+    let finish!: (category: ProductCategory) => void;
+    service.getById.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const { fixture, changes } = create({ value: laptops.id });
+    expect(service.getById).toHaveBeenCalledExactlyOnceWith(laptops.id);
+    const updated = { ...laptops, name: 'Notebooks', fullName: 'Computer > Notebooks' };
+    const source = { ...service, getById: vi.fn(async () => updated) };
+    fixture.componentRef.setInput('source', source);
+    await settle(fixture);
+    finish(laptops);
+    await settle(fixture);
+    expect(source.getById).toHaveBeenCalledExactlyOnceWith(laptops.id);
+    expect(trigger(fixture).textContent).toContain('Notebooks');
+    expect(changes).toEqual([]);
+  });
   it('verwendet bei Vinted niemals den Dienst für interne Kategorien', async () => {
     const source = {
       getById: vi.fn(async () => laptops),

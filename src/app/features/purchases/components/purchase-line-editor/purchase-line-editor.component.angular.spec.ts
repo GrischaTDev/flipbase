@@ -62,11 +62,6 @@ beforeAll(async () => {
           'utf8',
         );
     }
-    if (resourceUrl.includes('product-dialog.component.'))
-      return readFile(
-        'src/app/features/catalog/components/product-dialog/' + resourceUrl.split('/').at(-1),
-        'utf8',
-      );
     if (resourceUrl.includes('purchase-product-picker.component.'))
       return readFile(
         'src/app/features/purchases/components/purchase-product-picker/' +
@@ -117,6 +112,7 @@ beforeAll(async () => {
     [
       NumberInputComponent,
       [
+        'label',
         'value',
         'placeholder',
         'step',
@@ -156,6 +152,7 @@ beforeAll(async () => {
   };
   metadata.inputs = {
     ...metadata.inputs,
+    label: ['label', 1, null],
     options: ['options', 1, null],
     value: ['value', 1, null],
     placeholder: ['placeholder', 1, null],
@@ -169,6 +166,7 @@ beforeAll(async () => {
   };
   metadata.declaredInputs = {
     ...metadata.declaredInputs,
+    label: 'label',
     options: 'options',
     value: 'value',
     placeholder: 'placeholder',

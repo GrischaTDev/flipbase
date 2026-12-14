@@ -5,7 +5,7 @@
         <div class="flex items-center gap-3">
           <label
             [attr.for]="'adjust-' + slider.key"
-            class="w-24 shrink-0 text-[11px] font-semibold text-fb-text-secondary"
+            class="w-24 shrink-0 text-caption font-semibold text-fb-text-secondary"
           >
             {{ slider.label }}
           </label>
@@ -22,14 +22,14 @@
             (input)="onSlider(slider.key, $any($event.target).value)"
             class="h-1.5 flex-1 cursor-pointer accent-fb-primary disabled:cursor-not-allowed disabled:opacity-40"
           />
-          <span class="w-14 text-right text-[10px] tabular-nums text-fb-text-muted">
+          <span class="w-14 text-right text-micro tabular-nums text-fb-text-muted">
             {{ displayOf(slider) }}
           </span>
         </div>
         @if (slider.hint) {
           <p
             [id]="'adjust-hint-' + slider.key"
-            class="mt-1 pl-27 text-[10px] leading-snug text-fb-text-muted"
+            class="mt-1 pl-27 text-micro leading-snug text-fb-text-muted"
           >
             {{ slider.hint }}
           </p>
@@ -39,21 +39,21 @@
   </div>
 
   <div class="mt-3 flex items-center justify-end gap-2">
-    <button
-      type="button"
-      (click)="applyToAllRequested.emit()"
+    <app-button
+      variant="secondary"
+      size="slim"
       [disabled]="disabled() || !canApplyToAll()"
-      class="cursor-pointer rounded-lg border border-fb-border px-3 py-1.5 text-[11px] font-semibold text-fb-text-secondary hover:border-fb-brand-border hover:bg-fb-brand-surface hover:text-fb-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+      (clicked)="applyToAllRequested.emit()"
     >
       Auf alle Bilder übernehmen
-    </button>
-    <button
-      type="button"
-      (click)="resetRequested.emit()"
+    </app-button>
+    <app-button
+      variant="ghost"
+      size="slim"
       [disabled]="disabled() || isUntouched()"
-      class="cursor-pointer rounded-lg px-3 py-1.5 text-[11px] font-semibold text-fb-text-muted hover:bg-fb-surface-hover hover:text-fb-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+      (clicked)="resetRequested.emit()"
     >
       Zurücksetzen
-    </button>
+    </app-button>
   </div>
 </div>

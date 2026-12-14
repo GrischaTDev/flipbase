@@ -1,5 +1,7 @@
 \set on_error_stop on
 begin;
+-- Die Fixtures entziehen dem Inhaber Rollen; Inhaberschutz prüft team_invitations.test.sql.
+alter table public.workspace_members disable trigger protect_workspace_member_changes;
 -- Diese Ablauf-Fixtures verwenden synthetische Artikeldaten. Die Katalogprüfung hat einen eigenen Test.
 delete from public.vinted_listing_categories;
 create extension if not exists pgtap with schema extensions;

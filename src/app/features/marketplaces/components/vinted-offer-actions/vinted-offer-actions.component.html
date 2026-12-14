@@ -50,13 +50,13 @@
       @if (entry().negotiationOffer; as offer) {
         <dl class="grid grid-cols-2 gap-4">
           <div class="min-w-0">
-            <dt class="text-[13px] text-fb-text-secondary">Artikelpreis</dt>
+            <dt class="text-body text-fb-text-secondary">Artikelpreis</dt>
             <dd class="mt-1 text-base font-medium tabular-nums text-fb-text-primary">
               {{ formatPrice(offer.originalPriceCents) }}
             </dd>
           </div>
           <div class="min-w-0">
-            <dt class="text-[13px] text-fb-text-secondary">Käuferangebot</dt>
+            <dt class="text-body text-fb-text-secondary">Käuferangebot</dt>
             <dd class="mt-1 text-base font-medium tabular-nums text-fb-text-primary">
               {{ formatPrice(offer.offeredPriceCents) }}
             </dd>
@@ -73,7 +73,7 @@
         unit="€"
       />
       @if (error(); as message) {
-        <p role="alert" class="text-[13px]">{{ message }}</p>
+        <p role="alert" class="text-body">{{ message }}</p>
       }
     </form>
     <div modal-footer class="flex gap-2">

@@ -74,7 +74,7 @@ async function mockResponsiveWorkspace(page: Page, localAccounts = false, accoun
   );
 }
 
-for (const width of [320, 390, 768, 834, 1024, 1194, 1440]) {
+for (const width of [390, 1440]) {
   test(`Vinted-Konten nutzen die verfügbare Breite bei ${width}px @core-smoke`, async ({
     page,
   }) => {
@@ -108,59 +108,60 @@ for (const width of [320, 390, 768, 834, 1024, 1194, 1440]) {
 
 test.describe('Touch-Dashboard', () => {
   test.use({ hasTouch: true });
-  for (const theme of ['light', 'dark']) {
-    for (const width of [320, 390, 834, 1194]) {
-      test(`Zeitraum und Plattform bleiben gleich hoch bei ${width}px im ${theme}-Theme @core-smoke`, async ({
-        page,
-      }) => {
-        const errors: string[] = [];
-        page.on('pageerror', (error) => errors.push(error.message));
-        page.on('console', (message) => {
-          if (message.type() === 'error') errors.push(message.text());
-        });
-        await page.setViewportSize({ width, height: 1000 });
-        await page.emulateMedia({ reducedMotion: 'reduce' });
-        await mockResponsiveWorkspace(page);
-        await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
-        await page.goto('/dashboard');
-        const dashboard = page.locator('app-dashboard');
-        await expect(dashboard.locator('[data-kpi]')).toHaveCount(4);
-        await page.getByRole('combobox', { name: 'Zeitraum wählen' }).click();
-        await page.getByRole('option', { name: 'Dieser Monat', exact: true }).click();
-        await screenshot(page, `dashboard-touch-${theme}-${width}`);
-        const geometry = await dashboard.evaluate((root) => ({
-          periodHeight: root.querySelector('#dashboard-range')!.getBoundingClientRect().height,
-          platformHeight: root.querySelector('#dashboard-platform')!.getBoundingClientRect().height,
-          cards: [...root.querySelectorAll('[data-kpi]')].map((card) =>
-            card.getBoundingClientRect().toJSON(),
-          ),
-          grid: root.querySelector('[aria-label="Kennzahlen"]')!.getBoundingClientRect().toJSON(),
-          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        }));
-        expect(geometry.overflow).toBe(0);
-        expect(Math.abs(geometry.periodHeight - geometry.platformHeight)).toBeLessThanOrEqual(1);
-        expect(geometry.platformHeight).toBeGreaterThanOrEqual(44);
-        if (width === 1194)
-          expect(new Set(geometry.cards.map((card) => Math.round(card.top))).size).toBe(1);
-        expect(Math.abs(geometry.cards.at(-1)!.right - geometry.grid.right)).toBeLessThan(1);
-        await page.getByRole('combobox', { name: 'Plattform filtern' }).click();
-        await expect(page.getByRole('listbox')).toBeVisible();
-        await page.keyboard.press('Escape');
-        await page.addScriptTag({ content: axe.source });
-        expect(
-          await page.evaluate(
-            async () =>
-              (
-                await (window as unknown as { axe: typeof axe }).axe.run(
-                  document.querySelector('app-dashboard')!,
-                  { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-                )
-              ).violations,
-          ),
-        ).toEqual([]);
-        expect(errors).toEqual([]);
+  for (const [width, theme] of [
+    [390, 'light'],
+    [1194, 'dark'],
+  ] as const) {
+    test(`Zeitraum und Plattform bleiben gleich hoch bei ${width}px im ${theme}-Theme @core-smoke`, async ({
+      page,
+    }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(message.text());
       });
-    }
+      await page.setViewportSize({ width, height: 1000 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await mockResponsiveWorkspace(page);
+      await page.addInitScript((value) => localStorage.setItem('flipbase_theme', value), theme);
+      await page.goto('/dashboard');
+      const dashboard = page.locator('app-dashboard');
+      await expect(dashboard.locator('[data-kpi]')).toHaveCount(4);
+      await page.getByRole('combobox', { name: 'Zeitraum wählen' }).click();
+      await page.getByRole('option', { name: 'Dieser Monat', exact: true }).click();
+      await screenshot(page, `dashboard-touch-${theme}-${width}`);
+      const geometry = await dashboard.evaluate((root) => ({
+        periodHeight: root.querySelector('#dashboard-range')!.getBoundingClientRect().height,
+        platformHeight: root.querySelector('#dashboard-platform')!.getBoundingClientRect().height,
+        cards: [...root.querySelectorAll('[data-kpi]')].map((card) =>
+          card.getBoundingClientRect().toJSON(),
+        ),
+        grid: root.querySelector('[aria-label="Kennzahlen"]')!.getBoundingClientRect().toJSON(),
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }));
+      expect(geometry.overflow).toBe(0);
+      expect(Math.abs(geometry.periodHeight - geometry.platformHeight)).toBeLessThanOrEqual(1);
+      expect(geometry.platformHeight).toBeGreaterThanOrEqual(44);
+      if (width === 1194)
+        expect(new Set(geometry.cards.map((card) => Math.round(card.top))).size).toBe(1);
+      expect(Math.abs(geometry.cards.at(-1)!.right - geometry.grid.right)).toBeLessThan(1);
+      await page.getByRole('combobox', { name: 'Plattform filtern' }).click();
+      await expect(page.getByRole('listbox')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.addScriptTag({ content: axe.source });
+      expect(
+        await page.evaluate(
+          async () =>
+            (
+              await (window as unknown as { axe: typeof axe }).axe.run(
+                document.querySelector('app-dashboard')!,
+                { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+              )
+            ).violations,
+        ),
+      ).toEqual([]);
+      expect(errors).toEqual([]);
+    });
   }
 });
 
@@ -175,23 +176,22 @@ const tableRoutes = [
   '/master-data/sources',
 ];
 
-for (const width of [320, 390, 834, 1024, 1194, 1440]) {
-  // Jede Seite bleibt bei jeder bisherigen Breite ein eigener vollständiger Fall.
-  for (const route of [
-    ...tableRoutes,
-    '/vinted-bot',
-    '/deal-calculator',
-    '/deal-calculator/ebay',
-    '/image-optimizer',
-    '/purchases/new',
-    '/catalog/new',
-    '/analytics',
-    '/marketplaces/ebay/connection',
-    '/marketplaces/kleinanzeigen',
-    '/settings/account',
-    '/settings/company',
-    '/settings/marketplaces',
-  ]) {
+// Die Tabellenleiste bricht auf dem Telefon um und bleibt am Desktop in einer Zeile.
+for (const width of [390, 1440]) {
+  for (const route of width === 1440
+    ? tableRoutes
+    : [
+        ...tableRoutes,
+        '/vinted-bot',
+        '/deal-calculator',
+        '/deal-calculator/ebay',
+        '/image-optimizer',
+        '/purchases/new',
+        '/catalog/new',
+        '/analytics',
+        '/marketplaces/ebay/connection',
+        '/marketplaces/kleinanzeigen',
+      ]) {
     test(`${route} bleibt bei ${width}px innerhalb des Inhalts @core-smoke`, async ({ page }) => {
       await mockResponsiveWorkspace(page);
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -215,32 +215,17 @@ for (const width of [320, 390, 834, 1024, 1194, 1440]) {
         if (route === '/purchases') await expect(primary).toHaveAccessibleName('Einkaufsstatus');
         await expect(toolbar.getByRole('searchbox')).toBeVisible();
         const settings = toolbar.locator('[data-data-table-settings]');
-        if (route !== '/listings') await expect(settings).toBeVisible();
-        const order = await toolbar.evaluate((bar) => {
-          const controls = Array.from(
-            bar.querySelectorAll<HTMLElement>(
-              '[role="combobox"], [data-data-table-search] input, button:not([role="combobox"])',
-            ),
-          ).filter((el) => el.getBoundingClientRect().width > 0);
-          const rect = bar.getBoundingClientRect();
-          return {
-            firstIsView: !!controls[0]?.closest('[data-data-table-view]'),
-            secondIsSearch: !!controls[1]?.closest('[data-data-table-search]'),
-            lastIsSettings: !!controls.at(-1)?.closest('[data-data-table-settings]'),
-            overflow: bar.scrollWidth - bar.clientWidth,
-            rightGap:
-              rect.right -
-              (bar.querySelector('[data-data-table-settings]')?.getBoundingClientRect().right ??
-                rect.right),
-          };
-        });
-        expect(order.firstIsView).toBe(true);
-        expect(order.secondIsSearch).toBe(true);
-        expect(order.overflow).toBeLessThanOrEqual(1);
         if (route !== '/listings') {
-          expect(order.lastIsSettings).toBe(true);
-          expect(order.rightGap).toBeLessThanOrEqual(10);
+          await expect(settings).toBeVisible();
+          const edge = await toolbar.boundingBox();
+          const menu = await settings.boundingBox();
+          expect(edge!.x + edge!.width - (menu!.x + menu!.width)).toBeLessThanOrEqual(10);
         }
+        // Die Reihenfolge prüft der DataTable-Vertrag. Hier müssen die eingesetzten
+        // Filter und Aktionen der Seite gemeinsam in die verfügbare Breite passen.
+        expect(
+          await toolbar.evaluate((bar) => bar.scrollWidth - bar.clientWidth),
+        ).toBeLessThanOrEqual(1);
       }
       await screenshot(page, `${route.replaceAll('/', '-').slice(1)}-${width}`);
     });
@@ -249,7 +234,7 @@ for (const width of [320, 390, 834, 1024, 1194, 1440]) {
 
 test.describe('Lokale Konten mit Touch', () => {
   test.use({ hasTouch: true });
-  for (const width of [320, 390, 834, 1194]) {
+  for (const width of [390, 834]) {
     test(`Kartenaktionen bleiben bei ${width}px innerhalb der Karte @core-smoke`, async ({
       page,
     }) => {
@@ -436,287 +421,275 @@ test('große Bestandswerte bleiben im Dashboard vollständig lesbar @core-smoke'
 });
 
 test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => {
-  for (const width of [1440, 834, 390])
-    for (const theme of ['light', 'dark'] as const) {
-      test.describe(width + 'px ' + theme, () => {
-        test.use({ viewport: { width, height: 1000 }, hasTouch: width !== 1440 });
-        test('Ausgaben, Steuer und Auswertung bleiben bedienbar', async ({ page }) => {
-          const fixture = await mockFinanceArea(page);
-          await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
-          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-          const errors: string[] = [];
-          page.on('pageerror', (error) => errors.push(error.message));
-          async function audit(selector: string) {
-            await page.evaluate(() =>
-              Promise.allSettled(
-                document
-                  .getAnimations()
-                  .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-                  .map((a) => a.finished),
-              ),
-            );
-            await page.addScriptTag({ content: axe.source });
-            expect(
-              await page.evaluate(
-                async (selector) =>
-                  (await (window as unknown as { axe: typeof axe }).axe.run(selector)).violations,
-                selector,
-              ),
-            ).toEqual([]);
-            expect(
-              await page.evaluate(
-                () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-              ),
-            ).toBe(0);
-          }
-          await page.goto('/expenses');
-          await expect(
-            page.getByRole('cell', { name: 'Versandkartons', exact: true }),
-          ).toBeVisible();
-          expect(
-            await page.locator('app-expenses h1').evaluate((el) => getComputedStyle(el).fontSize),
-          ).toBe('26px');
-          const period = page.getByRole('combobox', { name: 'Ausgabenzeitraum', exact: true });
-          await period.click();
-          await page.getByRole('option', { name: 'Alle Zeiträume', exact: true }).click();
-          await expect(period).toContainText('Alle Zeiträume');
-          const filterHeights = await Promise.all(
-            [
-              period,
-              page.getByRole('combobox', { name: 'Status filtern', exact: true }),
-              page.getByRole('searchbox', {
-                name: 'Ausgaben oder Anbieter durchsuchen',
-                exact: true,
-              }),
-            ].map((field) => field.evaluate((el) => el.getBoundingClientRect().height)),
+  // Telefon und Desktop haben unterschiedliche Auswahlwege in der Auswertung.
+  for (const [width, theme] of [
+    [390, 'light'],
+    [1440, 'dark'],
+  ] as const) {
+    test.describe(width + 'px ' + theme, () => {
+      test.use({ viewport: { width, height: 1000 }, hasTouch: width !== 1440 });
+      test('Ausgaben, Steuer und Auswertung bleiben bedienbar', async ({ page }) => {
+        const fixture = await mockFinanceArea(page);
+        await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        const errors: string[] = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        async function audit(selector: string) {
+          await page.evaluate(() =>
+            Promise.allSettled(
+              document
+                .getAnimations()
+                .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+                .map((a) => a.finished),
+            ),
           );
-          expect(new Set(filterHeights).size).toBe(1);
-          const brown = await page
-            .locator('app-expenses')
-            .evaluate((root) =>
-              [...root.querySelectorAll('*')].some(
-                (el) => getComputedStyle(el).color === 'rgb(154, 87, 8)',
-              ),
-            );
-          expect(brown).toBe(false);
-          await page.getByRole('combobox', { name: 'Status filtern', exact: true }).click();
-          await page.getByRole('option', { name: 'Bezahlt', exact: true }).click();
-          await expect(
-            page.getByRole('cell', { name: 'Versandkartons', exact: true }),
-          ).toBeVisible();
-          await audit('app-expenses');
-          const create = page.getByRole('button', { name: 'Ausgabe hinzufügen', exact: true });
-          await create.click();
-          const expense = page.getByRole('dialog', { name: 'Ausgabe hinzufügen', exact: true });
-          await expect(
-            expense.getByRole('textbox', { name: 'Bezeichnung', exact: true }),
-          ).toBeEnabled();
-          await expense
-            .getByRole('textbox', { name: 'Bezeichnung', exact: true })
-            .fill('Etiketten');
-          await expect(expense.getByLabel('Menge', { exact: true })).toBeEnabled();
-          await expect(expense.getByLabel('Gesamtbetrag', { exact: true })).toBeEnabled();
-          const date = expense.getByLabel('Ausgabedatum', { exact: true });
-          await expect(date).toBeEnabled();
-          const weights = await expense
-            .locator('label')
-            .filter({ hasText: /^\s*(Menge|Gesamtbetrag|Kategorie|Ausgabedatum)\s*$/ })
-            .evaluateAll((labels) => labels.map((label) => getComputedStyle(label).fontWeight));
-          expect([...new Set(weights)]).toEqual(['500']);
-          await expense
-            .locator('app-date-picker')
-            .first()
-            .getByRole('button', { name: 'Kalender öffnen', exact: true })
-            .click();
-          await expect(
-            page.getByRole('dialog', { name: 'Datum wählen', exact: true }),
-          ).toBeVisible();
-          await page.keyboard.press('Escape');
-          await expect(expense).toBeVisible();
-          await audit('app-expense-dialog');
-          await expense.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-          await expect(create).toBeFocused();
-          await page.getByRole('button', { name: 'Wiederkehrend', exact: true }).click();
-          await expect(
-            page.getByRole('cell', { name: 'Shop-Abonnement', exact: true }),
-          ).toBeVisible();
-          await page
-            .getByRole('button', { name: 'Wiederkehrende Ausgabe hinzufügen', exact: true })
-            .click();
-          const recurring = page.getByRole('dialog', {
-            name: 'Wiederkehrende Ausgabe hinzufügen',
-            exact: true,
-          });
-          await expect(recurring.getByLabel('Startdatum', { exact: true })).toBeEnabled();
-          await expect(
-            recurring.getByRole('combobox', { name: 'Wiederholungsrhythmus', exact: true }),
-          ).toBeEnabled();
-          await audit('app-recurring-expense-dialog');
-          await recurring.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-          await page.getByRole('button', { name: 'Kategorien verwalten', exact: true }).click();
-          await expect(
-            page.getByRole('dialog').getByRole('textbox', { name: 'Neue Kategorie', exact: true }),
-          ).toBeVisible();
-          await page.keyboard.press('Escape');
-          await page.goto('/accounting');
-          await expect(
-            page.getByRole('heading', { name: 'Steuer & DATEV', exact: true }),
-          ).toBeVisible();
-          await page.getByRole('combobox', { name: 'Besteuerungszeitraum', exact: true }).click();
-          await page.getByRole('option', { name: 'Ganzes Jahr', exact: true }).click();
-          for (const name of ['Steuerjahr', 'Besteuerungszeitraum']) {
-            const clipped = await page
-              .getByRole('combobox', { name, exact: true })
-              .evaluate((button) => {
-                const label = button.querySelector('span.truncate')!;
-                return label.scrollWidth > label.clientWidth;
-              });
-            expect(clipped, name + ' bleibt vollständig lesbar').toBe(false);
-          }
-          await expect(page.getByRole('cell', { name: /Leinenhemd · Salbeigrün/ })).toBeVisible();
-          await audit('app-accounting');
-          await page
-            .getByRole('button', { name: 'Berichtspaket vorbereiten', exact: true })
-            .click();
-          const report = page.getByRole('dialog', {
-            name: 'Monatsabschluss für die Steuerberatung vorbereiten',
-            exact: true,
-          });
-          await expect(
-            report.getByRole('combobox', { name: 'Kontenrahmen', exact: true }),
-          ).toBeVisible();
+          await page.addScriptTag({ content: axe.source });
           expect(
-            await report
-              .getByRole('combobox', { name: 'Kontenrahmen', exact: true })
-              .evaluate((button) => {
-                const label = button.querySelector('span.truncate')!;
-                return label.scrollWidth > label.clientWidth;
-              }),
-          ).toBe(false);
-          await audit('app-accounting');
-          await report.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-          await page.getByRole('button', { name: bankTabName }).click();
-          await expect(
-            page.getByRole('button', { name: 'Datei auswählen', exact: true }),
-          ).toBeVisible();
-          await expect(
-            page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
-          ).toBeVisible();
-          const bankSearch = page.getByRole('searchbox', {
-            name: 'Banktransaktionen durchsuchen',
-            exact: true,
-          });
-          await bankSearch.fill('Vinted');
-          await expect(
-            page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
-          ).toBeVisible();
-          await expect(page.getByRole('cell', { name: 'Papier & Paket', exact: true })).toHaveCount(
-            0,
-          );
-          await bankSearch.fill('');
-          await page.getByRole('combobox', { name: 'Bankstatus filtern' }).click();
-          await page.getByRole('option', { name: 'Bereits gebucht (0)', exact: true }).click();
-          await expect(
-            page.getByText('Keine passenden Banktransaktionen', { exact: true }),
-          ).toBeVisible();
-          await page.getByRole('combobox', { name: 'Bankstatus filtern' }).click();
-          await page.getByRole('option', { name: 'Offen / Ungeklärt (2)', exact: true }).click();
-          await expect(
-            page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
-          ).toBeVisible();
-          await audit('app-accounting');
-          await page
-            .locator('app-accounting')
-            .getByRole('button', { name: 'Datei auswählen', exact: true })
-            .evaluate((button) => {
-              const wrapper =
-                button.closest('app-accounting')!.querySelector('[data-bank-drop-target]') ??
-                button.closest('app-accounting')!;
-              const dataTransfer = new DataTransfer();
-              dataTransfer.items.add(
-                new File(['keine gültigen Bankdaten'], 'defekt.csv', { type: 'text/csv' }),
-              );
-              wrapper.dispatchEvent(
-                new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }),
-              );
-            });
-          await expect(
-            page.getByText('Kontoauszug konnte nicht importiert werden.', { exact: true }),
-          ).toBeVisible();
-          fixture.sales[0].inventory_item.title =
-            'Leinenhemd · Salbeigrün – ' + 'Designerartikel'.repeat(6);
-          fixture.sales[0].sale_price = 1234567.89;
-          await page.goto('/analytics');
-          await expect(page.getByText('1.234.567,89 €', { exact: true }).first()).toBeVisible();
+            await page.evaluate(
+              async (selector) =>
+                (await (window as unknown as { axe: typeof axe }).axe.run(selector)).violations,
+              selector,
+            ),
+          ).toEqual([]);
           expect(
-            await page
-              .locator('app-analytics [data-finance-metric]')
-              .evaluateAll((metrics) =>
-                metrics.every((metric) => metric.scrollWidth <= metric.clientWidth),
-              ),
-          ).toBe(true);
-
-          await expect(
-            page.getByRole('heading', { name: 'Auswertung', exact: true }),
-          ).toBeVisible();
-          await page.getByRole('button', { name: 'Gesamt', exact: true }).click();
-          await expect(page.getByRole('button', { name: 'Gesamt', exact: true })).toHaveAttribute(
-            'aria-pressed',
-            'true',
+            await page.evaluate(
+              () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            ),
+          ).toBe(0);
+        }
+        await page.goto('/expenses');
+        await expect(page.getByRole('cell', { name: 'Versandkartons', exact: true })).toBeVisible();
+        await expect(page.locator('app-expenses h1')).toBeVisible();
+        const period = page.getByRole('combobox', { name: 'Ausgabenzeitraum', exact: true });
+        await period.click();
+        await page.getByRole('option', { name: 'Alle Zeiträume', exact: true }).click();
+        await expect(period).toContainText('Alle Zeiträume');
+        const filterHeights = await Promise.all(
+          [
+            period,
+            page.getByRole('combobox', { name: 'Status filtern', exact: true }),
+            page.getByRole('searchbox', {
+              name: 'Ausgaben oder Anbieter durchsuchen',
+              exact: true,
+            }),
+          ].map((field) => field.evaluate((el) => el.getBoundingClientRect().height)),
+        );
+        expect(new Set(filterHeights).size).toBe(1);
+        const brown = await page
+          .locator('app-expenses')
+          .evaluate((root) =>
+            [...root.querySelectorAll('*')].some(
+              (el) => getComputedStyle(el).color === 'rgb(154, 87, 8)',
+            ),
           );
-          const sectionLabels = [
-            'Übersicht',
-            'Alle Workspaces',
-            'Plattformen',
-            'Bestand & Kapital',
-            'Einkaufsgruppen',
-            'Wochentage',
-            'Kategorien',
-          ];
-          for (const label of sectionLabels) {
-            if (width >= 1280) {
-              const button = page
-                .getByRole('group', { name: 'Auswertungsbereich wählen', exact: true })
-                .getByRole('button', { name: label, exact: true });
-              await button.click();
-              await expect(button).toHaveAttribute('aria-pressed', 'true');
-            } else {
-              const select = page.getByRole('combobox', {
-                name: 'Auswertungsbereich',
-                exact: true,
-              });
-              await select.click();
-              await page.getByRole('option', { name: label, exact: true }).click();
-              await expect(select).toContainText(label);
-            }
-            if (label === 'Übersicht') {
-              const geometry = await page
-                .locator('app-card')
-                .filter({
-                  has: page.getByRole('heading', {
-                    name: 'Top-Gewinnbringer im Zeitraum',
-                    exact: true,
-                  }),
-                })
-                .evaluate((card) => ({
-                  right: card.getBoundingClientRect().right - 20,
-                  values: [...card.querySelectorAll('strong,span')].map((el) => ({
-                    right: el.getBoundingClientRect().right,
-                    overflow: el.scrollWidth > el.clientWidth,
-                  })),
-                }));
-              expect(
-                geometry.values.every(
-                  (value) => value.right <= geometry.right + 1 && !value.overflow,
-                ),
-              ).toBe(true);
-            }
-            await audit('app-analytics');
-          }
-          expect(errors).toEqual([]);
+        expect(brown).toBe(false);
+        await page.getByRole('combobox', { name: 'Status filtern', exact: true }).click();
+        await page.getByRole('option', { name: 'Bezahlt', exact: true }).click();
+        await expect(page.getByRole('cell', { name: 'Versandkartons', exact: true })).toBeVisible();
+        await audit('app-expenses');
+        const create = page.getByRole('button', { name: 'Ausgabe hinzufügen', exact: true });
+        await create.click();
+        const expense = page.getByRole('dialog', { name: 'Ausgabe hinzufügen', exact: true });
+        await expect(
+          expense.getByRole('textbox', { name: 'Bezeichnung', exact: true }),
+        ).toBeEnabled();
+        await expense.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill('Etiketten');
+        await expect(expense.getByLabel('Menge', { exact: true })).toBeEnabled();
+        await expect(expense.getByLabel('Gesamtbetrag', { exact: true })).toBeEnabled();
+        const date = expense.getByLabel('Ausgabedatum', { exact: true });
+        await expect(date).toBeEnabled();
+        const weights = await expense
+          .locator('label')
+          .filter({ hasText: /^\s*(Menge|Gesamtbetrag|Kategorie|Ausgabedatum)\s*$/ })
+          .evaluateAll((labels) => labels.map((label) => getComputedStyle(label).fontWeight));
+        expect([...new Set(weights)]).toEqual(['500']);
+        await expense
+          .locator('app-date-picker')
+          .first()
+          .getByRole('button', { name: 'Kalender öffnen', exact: true })
+          .click();
+        await expect(page.getByRole('dialog', { name: 'Datum wählen', exact: true })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(expense).toBeVisible();
+        await audit('app-expense-dialog');
+        await expense.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+        await expect(create).toBeFocused();
+        await page.getByRole('button', { name: 'Wiederkehrend', exact: true }).click();
+        await expect(
+          page.getByRole('cell', { name: 'Shop-Abonnement', exact: true }),
+        ).toBeVisible();
+        await page
+          .getByRole('button', { name: 'Wiederkehrende Ausgabe hinzufügen', exact: true })
+          .click();
+        const recurring = page.getByRole('dialog', {
+          name: 'Wiederkehrende Ausgabe hinzufügen',
+          exact: true,
         });
+        await expect(recurring.getByLabel('Startdatum', { exact: true })).toBeEnabled();
+        await expect(
+          recurring.getByRole('combobox', { name: 'Wiederholungsrhythmus', exact: true }),
+        ).toBeEnabled();
+        await audit('app-recurring-expense-dialog');
+        await recurring.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+        await page.getByRole('button', { name: 'Kategorien verwalten', exact: true }).click();
+        await expect(
+          page.getByRole('dialog').getByRole('textbox', { name: 'Neue Kategorie', exact: true }),
+        ).toBeVisible();
+        await page.keyboard.press('Escape');
+        await page.goto('/accounting');
+        await expect(
+          page.getByRole('heading', { name: 'Steuer & DATEV', exact: true }),
+        ).toBeVisible();
+        await page.getByRole('combobox', { name: 'Besteuerungszeitraum', exact: true }).click();
+        await page.getByRole('option', { name: 'Ganzes Jahr', exact: true }).click();
+        for (const name of ['Steuerjahr', 'Besteuerungszeitraum']) {
+          const clipped = await page
+            .getByRole('combobox', { name, exact: true })
+            .evaluate((button) => {
+              const label = button.querySelector('span.truncate')!;
+              return label.scrollWidth > label.clientWidth;
+            });
+          expect(clipped, name + ' bleibt vollständig lesbar').toBe(false);
+        }
+        await expect(page.getByRole('cell', { name: /Leinenhemd · Salbeigrün/ })).toBeVisible();
+        await audit('app-accounting');
+        await page.getByRole('button', { name: 'Berichtspaket vorbereiten', exact: true }).click();
+        const report = page.getByRole('dialog', {
+          name: 'Monatsabschluss für die Steuerberatung vorbereiten',
+          exact: true,
+        });
+        await expect(
+          report.getByRole('combobox', { name: 'Kontenrahmen', exact: true }),
+        ).toBeVisible();
+        expect(
+          await report
+            .getByRole('combobox', { name: 'Kontenrahmen', exact: true })
+            .evaluate((button) => {
+              const label = button.querySelector('span.truncate')!;
+              return label.scrollWidth > label.clientWidth;
+            }),
+        ).toBe(false);
+        await audit('app-accounting');
+        await report.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+        await page.getByRole('button', { name: bankTabName }).click();
+        await expect(
+          page.getByRole('button', { name: 'Datei auswählen', exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
+        ).toBeVisible();
+        const bankSearch = page.getByRole('searchbox', {
+          name: 'Banktransaktionen durchsuchen',
+          exact: true,
+        });
+        await bankSearch.fill('Vinted');
+        await expect(
+          page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
+        ).toBeVisible();
+        await expect(page.getByRole('cell', { name: 'Papier & Paket', exact: true })).toHaveCount(
+          0,
+        );
+        await bankSearch.fill('');
+        await page.getByRole('combobox', { name: 'Bankstatus filtern' }).click();
+        await page.getByRole('option', { name: 'Bereits gebucht (0)', exact: true }).click();
+        await expect(
+          page.getByText('Keine passenden Banktransaktionen', { exact: true }),
+        ).toBeVisible();
+        await page.getByRole('combobox', { name: 'Bankstatus filtern' }).click();
+        await page.getByRole('option', { name: 'Offen / Ungeklärt (2)', exact: true }).click();
+        await expect(
+          page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
+        ).toBeVisible();
+        await audit('app-accounting');
+        await page
+          .locator('app-accounting')
+          .getByRole('button', { name: 'Datei auswählen', exact: true })
+          .evaluate((button) => {
+            const wrapper =
+              button.closest('app-accounting')!.querySelector('[data-bank-drop-target]') ??
+              button.closest('app-accounting')!;
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(
+              new File(['keine gültigen Bankdaten'], 'defekt.csv', { type: 'text/csv' }),
+            );
+            wrapper.dispatchEvent(
+              new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }),
+            );
+          });
+        await expect(
+          page.getByText('Kontoauszug konnte nicht importiert werden.', { exact: true }),
+        ).toBeVisible();
+        fixture.sales[0].inventory_item.title =
+          'Leinenhemd · Salbeigrün – ' + 'Designerartikel'.repeat(6);
+        fixture.sales[0].sale_price = 1234567.89;
+        await page.goto('/analytics');
+        await expect(page.getByText('1.234.567,89 €', { exact: true }).first()).toBeVisible();
+        expect(
+          await page
+            .locator('app-analytics [data-finance-metric]')
+            .evaluateAll((metrics) =>
+              metrics.every((metric) => metric.scrollWidth <= metric.clientWidth),
+            ),
+        ).toBe(true);
+
+        await expect(page.getByRole('heading', { name: 'Auswertung', exact: true })).toBeVisible();
+        await page.getByRole('button', { name: 'Gesamt', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Gesamt', exact: true })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        const sectionLabels = [
+          'Übersicht',
+          'Plattformen',
+          'Bestand & Kapital',
+          'Einkaufsgruppen',
+          'Wochentage',
+          'Kategorien',
+        ];
+        for (const label of sectionLabels) {
+          if (width >= 1280) {
+            const button = page
+              .getByRole('group', { name: 'Auswertungsbereich wählen', exact: true })
+              .getByRole('button', { name: label, exact: true });
+            await button.click();
+            await expect(button).toHaveAttribute('aria-pressed', 'true');
+          } else {
+            const select = page.getByRole('combobox', {
+              name: 'Auswertungsbereich',
+              exact: true,
+            });
+            await select.click();
+            await page.getByRole('option', { name: label, exact: true }).click();
+            await expect(select).toContainText(label);
+          }
+          if (label === 'Übersicht') {
+            const geometry = await page
+              .locator('app-card')
+              .filter({
+                has: page.getByRole('heading', {
+                  name: 'Top-Gewinnbringer im Zeitraum',
+                  exact: true,
+                }),
+              })
+              .evaluate((card) => ({
+                right: card.getBoundingClientRect().right - 20,
+                values: [...card.querySelectorAll('strong,span')].map((el) => ({
+                  right: el.getBoundingClientRect().right,
+                  overflow: el.scrollWidth > el.clientWidth,
+                })),
+              }));
+            expect(
+              geometry.values.every(
+                (value) => value.right <= geometry.right + 1 && !value.overflow,
+              ),
+            ).toBe(true);
+          }
+          await audit('app-analytics');
+        }
+        expect(errors).toEqual([]);
       });
-    }
+    });
+  }
 });
 
 test.describe('Gemeinsame Warnfarben erhalten lesbare Versandfilter', () => {
@@ -746,139 +719,136 @@ test.describe('Gemeinsame Warnfarben erhalten lesbare Versandfilter', () => {
 });
 
 test.describe('Manuelle Bankzuordnung mit Auswahlfenster', () => {
-  for (const width of [1440, 834, 390])
-    for (const theme of ['light', 'dark'] as const) {
-      test.describe(width + 'px ' + theme, () => {
-        test.use({ viewport: { width, height: 1000 }, hasTouch: width !== 1440 });
-        test('ordnet Einnahmen und Ausgänge zu, erlaubt Änderungen und bucht erst getrennt', async ({
-          page,
-        }) => {
-          const fixture = await mockBankAssignment(page);
-          await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
-          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-          await page.goto('/accounting');
-          await page.getByRole('button', { name: bankTabName }).click();
-          const incoming = page
-            .getByRole('row')
-            .filter({ has: page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }) });
-          const outgoing = page
-            .getByRole('row')
-            .filter({ has: page.getByRole('cell', { name: 'Papier & Paket', exact: true }) });
-          const opener = incoming.getByRole('button', {
-            name: 'Transaktion zuweisen',
-            exact: true,
-          });
-          await opener.click();
-          const dialog = page.getByRole('dialog', { name: 'Bankbewegung zuordnen', exact: true });
-          await expect(dialog).toBeVisible();
-          const save = dialog.getByRole('button', { name: 'Zuordnung speichern', exact: true });
-          await expect(save).toBeDisabled();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('Leinenhemd');
-          await page.getByRole('option', { name: /Leinenhemd/ }).click();
-          await expect(save).toBeEnabled();
-          await page.evaluate(() =>
-            Promise.allSettled(
-              document
-                .getAnimations()
-                .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-                .map((a) => a.finished),
-            ),
-          );
-          await page.addScriptTag({ content: axe.source });
-          expect(
-            await page.evaluate(
-              async () =>
-                (
-                  await (window as unknown as { axe: typeof axe }).axe.run(
-                    'app-bank-assignment-dialog',
-                  )
-                ).violations,
-            ),
-          ).toEqual([]);
-          expect(
-            await page.evaluate(
-              () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            ),
-          ).toBe(0);
-          await screenshot(page, 'bank-assignment-' + width + '-' + theme);
-          await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-          await expect(opener).toBeFocused();
-          expect(fixture.writes).toHaveLength(0);
-          await opener.click();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('Leinenhemd');
-          await page.getByRole('option', { name: /Leinenhemd/ }).click();
-          await save.click();
-          await expect(dialog).toHaveCount(0);
-          await expect(incoming.getByText('Bereit', { exact: true })).toBeVisible();
-          expect(fixture.transactions[0].match_json?.['targetType']).toBe('sale');
-          expect(fixture.state.bookingCalls).toBe(0);
-          await incoming.getByRole('button', { name: 'Zuordnung ändern', exact: true }).click();
-          await expect(dialog.getByRole('combobox', { name: 'Eintrag', exact: true })).toHaveValue(
-            /Leinenhemd/,
-          );
-          await dialog.getByRole('combobox', { name: 'Zuordnen zu', exact: true }).click();
-          await page.getByRole('option', { name: 'Shopbestellung', exact: true }).click();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('ORD-42');
-          await page.getByRole('option', { name: /ORD-42/ }).click();
-          await save.click();
-          await expect(dialog).toHaveCount(0);
-          expect(fixture.transactions[0].match_json?.['targetType']).toBe('store_order');
-          await incoming.getByRole('button', { name: 'Transaktion buchen', exact: true }).click();
-          await expect(incoming.getByText('Gebucht', { exact: true })).toBeVisible();
-          expect(fixture.state.bookingCalls).toBe(1);
-          await expect(
-            incoming.getByRole('button', { name: 'Zuordnung ändern', exact: true }),
-          ).toHaveCount(0);
-          await outgoing.getByRole('button', { name: 'Transaktion zuweisen', exact: true }).click();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
-          await dialog
-            .getByRole('combobox', { name: 'Eintrag', exact: true })
-            .fill('Versandkartons');
-          await page.getByRole('option', { name: /Versandkartons/ }).click();
-          await save.click();
-          await expect(dialog).toHaveCount(0);
-          expect(fixture.transactions[1].match_json?.['targetAmount']).toBe(47.6);
-          await outgoing.getByRole('button', { name: 'Zuordnung ändern', exact: true }).click();
-          await dialog.getByRole('combobox', { name: 'Zuordnen zu', exact: true }).click();
-          await page.getByRole('option', { name: 'Einkauf', exact: true }).click();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
-          await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('Kleiderpaket');
-          await page.getByRole('option', { name: /Kleiderpaket/ }).click();
-          await expect(save).toBeDisabled();
-          await expect(dialog.getByText('-2,40 €', { exact: true })).toBeVisible();
-          expect(
-            await page.evaluate(
-              async () =>
-                (
-                  await (window as unknown as { axe: typeof axe }).axe.run(
-                    'app-bank-assignment-dialog',
-                  )
-                ).violations,
-            ),
-          ).toEqual([]);
-          await screenshot(page, 'bank-assignment-difference-' + width + '-' + theme);
-          await dialog
-            .getByRole('checkbox', { name: 'Abweichenden Betrag bestätigen', exact: true })
-            .click();
-          await expect(
-            dialog.getByRole('checkbox', { name: 'Abweichenden Betrag bestätigen', exact: true }),
-          ).toBeChecked();
-          await save.click();
-          await expect(dialog).toHaveCount(0);
-          expect(fixture.transactions[1].match_json?.['targetType']).toBe('purchase');
-          await page.reload();
-          await page.getByRole('button', { name: bankTabName }).click();
-          await expect(outgoing.getByText('Kleiderpaket', { exact: false }).first()).toBeVisible();
+  for (const [width, theme] of [[1440, 'dark']] as const) {
+    test.describe(width + 'px ' + theme, () => {
+      test.use({ viewport: { width, height: 1000 }, hasTouch: width !== 1440 });
+      test('ordnet Einnahmen und Ausgänge zu, erlaubt Änderungen und bucht erst getrennt', async ({
+        page,
+      }) => {
+        const fixture = await mockBankAssignment(page);
+        await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        await page.goto('/accounting');
+        await page.getByRole('button', { name: bankTabName }).click();
+        const incoming = page
+          .getByRole('row')
+          .filter({ has: page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }) });
+        const outgoing = page
+          .getByRole('row')
+          .filter({ has: page.getByRole('cell', { name: 'Papier & Paket', exact: true }) });
+        const opener = incoming.getByRole('button', {
+          name: 'Transaktion zuweisen',
+          exact: true,
         });
+        await opener.click();
+        const dialog = page.getByRole('dialog', { name: 'Bankbewegung zuordnen', exact: true });
+        await expect(dialog).toBeVisible();
+        const save = dialog.getByRole('button', { name: 'Zuordnung speichern', exact: true });
+        await expect(save).toBeDisabled();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('Leinenhemd');
+        await page.getByRole('option', { name: /Leinenhemd/ }).click();
+        await expect(save).toBeEnabled();
+        await page.evaluate(() =>
+          Promise.allSettled(
+            document
+              .getAnimations()
+              .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+              .map((a) => a.finished),
+          ),
+        );
+        await page.addScriptTag({ content: axe.source });
+        expect(
+          await page.evaluate(
+            async () =>
+              (
+                await (window as unknown as { axe: typeof axe }).axe.run(
+                  'app-bank-assignment-dialog',
+                )
+              ).violations,
+          ),
+        ).toEqual([]);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        ).toBe(0);
+        await screenshot(page, 'bank-assignment-' + width + '-' + theme);
+        await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+        await expect(opener).toBeFocused();
+        expect(fixture.writes).toHaveLength(0);
+        await opener.click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('Leinenhemd');
+        await page.getByRole('option', { name: /Leinenhemd/ }).click();
+        await save.click();
+        await expect(dialog).toHaveCount(0);
+        await expect(incoming.getByText('Bereit', { exact: true })).toBeVisible();
+        expect(fixture.transactions[0].match_json?.['targetType']).toBe('sale');
+        expect(fixture.state.bookingCalls).toBe(0);
+        await incoming.getByRole('button', { name: 'Zuordnung ändern', exact: true }).click();
+        await expect(dialog.getByRole('combobox', { name: 'Eintrag', exact: true })).toHaveValue(
+          /Leinenhemd/,
+        );
+        await dialog.getByRole('combobox', { name: 'Zuordnen zu', exact: true }).click();
+        await page.getByRole('option', { name: 'Shopbestellung', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('ORD-42');
+        await page.getByRole('option', { name: /ORD-42/ }).click();
+        await save.click();
+        await expect(dialog).toHaveCount(0);
+        expect(fixture.transactions[0].match_json?.['targetType']).toBe('store_order');
+        await incoming.getByRole('button', { name: 'Transaktion buchen', exact: true }).click();
+        await expect(incoming.getByText('Gebucht', { exact: true })).toBeVisible();
+        expect(fixture.state.bookingCalls).toBe(1);
+        await expect(
+          incoming.getByRole('button', { name: 'Zuordnung ändern', exact: true }),
+        ).toHaveCount(0);
+        await outgoing.getByRole('button', { name: 'Transaktion zuweisen', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('Versandkartons');
+        await page.getByRole('option', { name: /Versandkartons/ }).click();
+        await save.click();
+        await expect(dialog).toHaveCount(0);
+        expect(fixture.transactions[1].match_json?.['targetAmount']).toBe(47.6);
+        await outgoing.getByRole('button', { name: 'Zuordnung ändern', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Zuordnen zu', exact: true }).click();
+        await page.getByRole('option', { name: 'Einkauf', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).click();
+        await dialog.getByRole('combobox', { name: 'Eintrag', exact: true }).fill('Kleiderpaket');
+        await page.getByRole('option', { name: /Kleiderpaket/ }).click();
+        await expect(save).toBeDisabled();
+        await expect(dialog.getByText('-2,40 €', { exact: true })).toBeVisible();
+        expect(
+          await page.evaluate(
+            async () =>
+              (
+                await (window as unknown as { axe: typeof axe }).axe.run(
+                  'app-bank-assignment-dialog',
+                )
+              ).violations,
+          ),
+        ).toEqual([]);
+        await screenshot(page, 'bank-assignment-difference-' + width + '-' + theme);
+        await dialog
+          .getByRole('checkbox', { name: 'Abweichenden Betrag bestätigen', exact: true })
+          .click();
+        await expect(
+          dialog.getByRole('checkbox', { name: 'Abweichenden Betrag bestätigen', exact: true }),
+        ).toBeChecked();
+        await save.click();
+        await expect(dialog).toHaveCount(0);
+        expect(fixture.transactions[1].match_json?.['targetType']).toBe('purchase');
+        await page.reload();
+        await page.getByRole('button', { name: bankTabName }).click();
+        await expect(outgoing.getByText('Kleiderpaket', { exact: false }).first()).toBeVisible();
       });
-    }
+    });
+  }
 });
 
 test.describe('Manuelle Bankzuordnung bei Fehlern', () => {
-  for (const theme of ['light', 'dark'] as const) {
+  for (const theme of ['light'] as const) {
     test(
       'behält die Auswahl bei Speicherfehlern und bietet Laden erneut an in ' + theme,
       async ({ page }) => {

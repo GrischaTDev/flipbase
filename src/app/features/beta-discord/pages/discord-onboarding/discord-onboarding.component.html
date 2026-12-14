@@ -14,7 +14,7 @@
       <span class="text-xl font-bold tracking-tight text-fb-text-primary">Flipbase</span>
     </div>
 
-    <app-beta-registration-progress [step]="3" />
+    <app-beta-registration-progress [step]="2" />
 
     @if (loading()) {
       <p role="status" class="mt-6 text-center text-sm text-fb-text-secondary">
@@ -90,7 +90,7 @@
       <app-button
         variant="plain"
         size="lg"
-        link="/onboarding/workspace"
+        link="/auth/set-password"
         [queryParams]="{ review: '1' }"
       >
         {{ 'BETA_ONBOARDING.BACK' | translate }}

@@ -60,7 +60,7 @@ returns jsonb language plpgsql stable security definer set search_path = '' as $
 declare result jsonb;
 begin
   if (select auth.uid()) is null or not public.can_access_workspace(p_workspace_id) then
-    raise exception using errcode='42501',message='Kein Zugriff auf diesen Arbeitsbereich.';
+    raise exception using errcode='42501',message='Kein Zugriff auf dieses Konto.';
   end if;
   select pg_catalog.jsonb_build_object('workspace_id',id,'shop_enabled',shop_enabled,
     'shop_entitled',shop_entitled,'shop_version',shop_version) into result
@@ -84,7 +84,7 @@ begin
     raise exception using errcode='40001',message='Die Shop-Einstellung hat sich geändert. Bitte prüfe den aktuellen Stand.';
   end if;
   if p_enabled is null or (p_enabled and not state.shop_entitled) then
-    raise exception using errcode='42501',message='Die Shop-Funktion ist für diesen Arbeitsbereich nicht freigeschaltet.';
+    raise exception using errcode='42501',message='Die Shop-Funktion ist für dieses Konto nicht freigeschaltet.';
   end if;
   update public.workspaces set shop_enabled=p_enabled where id=p_workspace_id;
   return public.get_workspace_shop_state(p_workspace_id);
@@ -232,7 +232,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
   if not public.can_access_workspace(p_workspace_id) then
-    raise exception using errcode='42501',message='Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode='42501',message='Kein Zugriff auf dieses Konto.';
   end if;
   perform public.lock_workspace_shop(p_workspace_id);
   insert into public.shop_history_operations values(pg_catalog.txid_current(),p_workspace_id,'refund',p_sale_id);
@@ -251,7 +251,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
   if not public.can_access_workspace(p_workspace_id) then
-    raise exception using errcode='42501',message='Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode='42501',message='Kein Zugriff auf dieses Konto.';
   end if;
   perform public.lock_workspace_shop(p_workspace_id);
   insert into public.shop_history_operations values(pg_catalog.txid_current(),p_workspace_id,'purchase_correction',p_purchase_id);
@@ -270,7 +270,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
   if not public.can_access_workspace(p_workspace_id) then
-    raise exception using errcode='42501',message='Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode='42501',message='Kein Zugriff auf dieses Konto.';
   end if;
   perform public.lock_workspace_shop(p_workspace_id);
   insert into public.shop_history_operations values(pg_catalog.txid_current(),p_workspace_id,'purchase_reopen',p_purchase_id);

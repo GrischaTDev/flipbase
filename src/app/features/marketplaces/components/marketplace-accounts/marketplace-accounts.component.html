@@ -138,19 +138,22 @@
       <form id="marketplace-account-form" [formGroup]="form" (ngSubmit)="save()">
         @if (currentDialog.mode === 'create') {
           <p class="mb-4 text-sm text-fb-text-secondary">
-            {{ store.connections().length }} von {{ store.accountLimit }} Vinted-Konten in diesem
-            Workspace.
+            {{ store.connections().length }} von {{ store.accountLimit }} Vinted-Konten verknüpft.
           </p>
           @if (store.remainingSlots() === 0) {
             <app-notice-banner class="mb-4" announcement="alert">
-              In diesem Workspace sind höchstens {{ store.accountLimit }} Vinted-Konten möglich.
-              Entferne zuerst eine nicht mehr benötigte Flipbase-Verknüpfung.
+              Du kannst höchstens {{ store.accountLimit }} Vinted-Konten verknüpfen. Entferne zuerst
+              eine nicht mehr benötigte Flipbase-Verknüpfung.
             </app-notice-banner>
           }
           @if (!embedded()) {
             <div class="mb-4">
-              <p class="mb-2 text-sm font-medium">Plattform</p>
-              <app-custom-select ariaLabel="Plattform" [options]="platforms" value="vinted" />
+              <app-custom-select
+                label="Plattform"
+                ariaLabel="Plattform"
+                [options]="platforms"
+                value="vinted"
+              />
             </div>
           }
         }
@@ -173,8 +176,8 @@
           </p>
         } @else if (currentDialog.mode === 'create') {
           <div class="mt-4">
-            <p class="mb-2 text-sm font-medium">Verbindung</p>
             <app-custom-select
+              label="Verbindung"
               ariaLabel="Verbindung"
               [options]="connectionMethods()"
               [formControl]="connectionMethod"

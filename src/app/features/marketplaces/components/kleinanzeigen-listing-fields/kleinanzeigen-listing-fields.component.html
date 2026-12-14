@@ -9,44 +9,23 @@
           [error]="errors()[field.key] || null"
         />
       } @else {
-        <div
-          role="group"
-          [attr.aria-labelledby]="'transfer-label-' + field.key"
-          [attr.aria-describedby]="errors()[field.key] ? 'transfer-error-' + field.key : null"
-          [attr.aria-invalid]="errors()[field.key] ? 'true' : null"
-        >
-          <label
-            [id]="'transfer-label-' + field.key"
-            [for]="'transfer-' + field.key"
-            class="mb-1 block text-sm font-medium text-fb-text-primary"
-            >{{ field.label }}</label><app-custom-select
-            [triggerId]="'transfer-' + field.key"
-            [ariaLabel]="field.label"
-            [formControl]="control"
-            [options]="options(field)"
-            [searchable]="field.choices.length > 10"
-            [required]="field.required || field.key.endsWith('.condition')"
-          />
-          @if (errors()[field.key]; as message) {
-            <p
-              [id]="'transfer-error-' + field.key"
-              class="mt-1 text-sm text-[var(--fb-color-critical-text)]"
-              role="alert"
-            >
-              {{ message }}
-            </p>
-          }
-        </div>
+        <app-custom-select
+          [label]="field.label"
+          [triggerId]="'transfer-' + field.key"
+          [ariaLabel]="field.label"
+          [formControl]="control"
+          [options]="options(field)"
+          [searchable]="field.choices.length > 10"
+          [required]="field.required || field.key.endsWith('.condition')"
+          [error]="errors()[field.key] || null"
+        />
       }
     }
   }
   @if (shippingEnabled()) {
     <div>
-      <label
-        for="transfer-shipping-group"
-        class="mb-1 block text-sm font-medium text-fb-text-primary"
-        >Paketgröße</label
-      ><app-custom-select
+      <app-custom-select
+        label="Paketgröße"
         triggerId="transfer-shipping-group"
         ariaLabel="Paketgröße"
         [formControl]="shippingGroup()"

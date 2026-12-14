@@ -67,8 +67,10 @@ select lives_ok($$select pg_temp.archive(p_value=>false)$$,'Doppelte Wiederherst
 select set_config('request.jwt.claim.sub','97000000-0000-4000-8000-000000000003',true);
 select throws_ok($$select pg_temp.archive()$$,'42501',null,'Fremder Benutzer gesperrt');
 select set_config('request.jwt.claim.sub','97000000-0000-4000-8000-000000000001',true);
-select public.archive_workspace('97000000-0000-4000-8000-000000000010');
-select throws_ok($$select pg_temp.archive()$$,'55000',null,'Archivierter Workspace sperrt Aktion');
+reset role;
+update public.workspaces set archived_at=now() where id='97000000-0000-4000-8000-000000000010';
+set local role authenticated;
+select throws_ok($$select pg_temp.archive()$$,'55000',null,'Archiviertes Konto sperrt die Artikelaktion');
 set local role anon;
 select set_config('request.jwt.claim.sub','',true);
 select throws_ok($$select pg_temp.archive()$$,'42501',null,'Anonym gesperrt');

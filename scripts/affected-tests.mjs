@@ -10,6 +10,8 @@ import {
   coreBrowserFiles as coreFiles,
   layoutBrowserFiles as layoutFiles,
   uiBrowserFiles as uiFiles,
+  uiBrowserFilesPerJob,
+  databaseBrowserFilesPerJob,
 } from './browser-test-selection.mjs';
 import {
   classifyChanges,
@@ -86,13 +88,23 @@ const featureSpecs = {
     'pwa-install-device',
   ],
   store: ['company-shop-shipping', 'product-editor-storefront'],
-  subscriptions: ['settings-layout'],
+  subscriptions: ['subscription-checkout'],
 };
 
+const labelModuleInputs = [
+  'supabase/test-support/brand-label-candidate/**',
+  'supabase/schemas/43*_label*.sql',
+  'supabase/schemas/440_size_references.sql',
+  'supabase/migrations/*_reference_library.sql',
+  'supabase/functions/brand-label-media/**',
+  'src/app/features/brand-labels/**',
+  'scripts/run-brand-label-database-tests*.mjs',
+  '.github/workflows/brand-label-candidate.yml',
+];
 const globalPath =
   /^(?:package(?:-lock)?\.json|angular\.json|tsconfig[^/]*\.json|vitest[^/]*|src\/(?:main|test-setup)[^/]*|src\/environments\/|src\/styles|src\/index\.html|src\/app\/app\.|src\/app\/core\/guards\/)/u;
 const sharedUiPath =
-  /^src\/app\/(?:layout\/|shared\/components\/(?:badge|button|card|confirm-dialog|custom-checkbox|custom-search-input|custom-select|data-table|date-picker|entry-page-layout|form-field|loading-indicator|modal-shell|notice-banner|number-input|page-header|route-tabs|search-multi-select|section-navigation|split-pane|summary-metric|table-action-button|table-action-menu|table-column-menu|table-column-picker|table-pager|table-sort-header|text-field|toast|two-column-layout)\/)/u;
+  /^src\/app\/(?:layout\/|shared\/components\/(?:badge|button|card|confirm-dialog|custom-checkbox|custom-search-input|custom-select|data-table|date-picker|entry-page-layout|form-field|loading-indicator|modal-shell|notice-banner|number-input|page-header|route-tabs|split-pane|summary-metric|table-action-button|table-action-menu|table-column-menu|table-pager|table-sort-header|text-field|toast|two-column-layout)\/)/u;
 const runtimePath =
   /^(?:package(?:-lock)?\.json|angular\.json|src\/(?:main\.ts|environments\/|index\.html)|src\/app\/app\.(?:config|routes)\.ts|src\/app\/core\/(?:guards\/|services\/(?:app-startup|supabase|auth)\.service\.ts))/u;
 const workflowPath =
@@ -137,6 +149,19 @@ function browserSpecs(file) {
     if (marketplaceBrowserBoundary.test(file)) return null;
     if (/ebay/u.test(file))
       return ['ebay-workspace', 'ebay-order-import', 'marketplace-accounts', 'settings-layout'];
+    // Der Kontospeicher begrenzt den Importgraphen. Seine einzelnen Dienste
+    // behalten deshalb die Browserfälle der jeweils betroffenen Kontoansicht.
+    if (file.endsWith('/services/marketplace-account-selection.ts'))
+      return ['marketplace-accounts', 'vinted-account-grid', 'vinted-workspace-ui'];
+    if (file.endsWith('/services/marketplace-account-import-watcher.ts'))
+      return ['marketplace-accounts', 'vinted-workspace-ui'];
+    if (file.endsWith('/services/marketplace-account-profile.ts')) return ['vinted-profile'];
+    if (file.includes('/components/vinted-account-grid/')) return ['vinted-account-grid'];
+    if (
+      /\/components\/marketplace-(?:accounts|browser-test|connect|session-test)\//u.test(file) ||
+      /\/services\/marketplace-browser-(?:session|test\.store)\.ts$/u.test(file)
+    )
+      return ['marketplace-accounts'];
     if (/vinted-action-overview/u.test(file)) return ['vinted-action-overview'];
     if (/vinted-profile|vinted-feedback-list/u.test(file)) return ['vinted-profile'];
     if (/vinted-provider-drafts|vinted-listing-copy/u.test(file))
@@ -346,6 +371,11 @@ export function selectAffectedTests(paths, files) {
         !sharedUiPath.test(file) &&
         !hasFeatureOrBrowserConsumer(file)),
   );
+  // Die isolierte SQL-Prüfung der Referenzbibliothek läuft separat. Die zugehörigen
+  // Modulverträge gehören nur einmal in die reguläre Testmatrix.
+  const checkLabelModules = changed.some((file) =>
+    labelModuleInputs.some((pattern) => posix.matchesGlob(file, pattern)),
+  );
   const units = { node: [], dom: [], angular: [] };
   const localUnits = { node: [], dom: [], angular: [] };
   for (const file of Object.keys(files).sort()) {
@@ -355,8 +385,10 @@ export function selectAffectedTests(paths, files) {
       : file.endsWith('.dom.spec.ts')
         ? 'dom'
         : 'node';
-    if (localAffected.has(file)) localUnits[suite].push(file);
-    if (full || affected.has(file)) units[suite].push(file);
+    const labelModule =
+      checkLabelModules && suite === 'node' && file.startsWith('src/app/features/brand-labels/');
+    if (labelModule || localAffected.has(file)) localUnits[suite].push(file);
+    if (labelModule || full || affected.has(file)) units[suite].push(file);
   }
   const changedBrowsers = sorted(
     changed.filter((file) => isBrowser(file) && typeof files[file] === 'string'),
@@ -396,7 +428,7 @@ export function selectAffectedTests(paths, files) {
       marketplace:
         paths === null ||
         changed.some((file) =>
-          /^(?:package(?:-lock)?\.json|services\/marketplace-worker\/|tools\/flipbase-extension\/|supabase\/functions\/(?:marketplace-|ebay-|vinted-photo-background-mask\/|vinted-listing-ai\/|_shared\/))/u.test(
+          /^(?:package(?:-lock)?\.json|services\/marketplace-worker\/|tools\/flipbase-extension\/|supabase\/functions\/(?:marketplace-|ebay-|vinted-photo-background-mask\/|vinted-listing-ai\/|team-invite\/|_shared\/))/u.test(
             file,
           ),
         ),
@@ -490,24 +522,14 @@ export function buildBrowserMatrix(plan) {
   ]
     .filter(({ files }) => files.length)
     .flatMap(({ project, files, database }) => {
-      // Bei vier Gruppen mit je 110 Fällen erreichte eine im umfassenden eBay-Lauf
-      // das 30-Minuten-Budget. Mindestens sechs Gruppen halten auch beim Auslagern
-      // geänderter Dateien Reserve; große Dateimengen werden weiterhin feiner verteilt.
-      const maxGroups =
-        project === 'layout'
-          ? 2
-          : project === 'chromium'
-            ? Math.max(plan.full ? 6 : 3, Math.ceil(files.length / 6))
-            : 3;
-      // Die UI-Jobzahl folgt einem Dateibudget, keiner garantierten Zeitprognose.
-      const groups =
-        project === 'ui'
-          ? Math.ceil(files.length / 2)
-          : (plan.full || (project === 'chromium' && files.length > 10)) &&
-              project !== 'core-smoke' &&
-              project !== 'ui-layout'
-            ? Math.min(maxGroups, files.length)
-            : 1;
+      // Geänderte und indirekt betroffene Dateien werden getrennt ausgewählt.
+      // Beide brauchen bei gleicher Ausführungsart dieselbe Aufteilung.
+      let groups = 1;
+      if (project === 'ui' || project === 'changed-ui')
+        groups = Math.ceil(files.length / uiBrowserFilesPerJob);
+      else if (project === 'chromium' || project === 'changed-tests')
+        groups = Math.ceil(files.length / databaseBrowserFilesPerJob);
+      else if (project === 'layout' && plan.full) groups = Math.min(2, files.length);
       return Array.from({ length: groups }, (_, index) => ({
         project,
         shard: `${index + 1}/${groups}`,

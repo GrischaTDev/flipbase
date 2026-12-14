@@ -17,10 +17,10 @@ import {
   validateExpenseDocumentFile,
 } from '../../../../core/models/expense-document.models';
 import { Expense, ExpenseStatus, ExpenseVatRate } from '../../../../core/models/expense.models';
-import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
-import { ExpenseDocumentService } from '../../../../core/services/expense-document.service';
+import { ExpenseCategoryService } from '../../services/expense-category.service';
+import { ExpenseDocumentService } from '../../services/expense-document.service';
 import { ExpenseService } from '../../../../core/services/expense.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import {
   calculateExpenseTax,
   calculateExpenseUnitPrice,
@@ -65,7 +65,7 @@ export class ExpenseDialogComponent implements OnInit {
   private readonly documentService = inject(ExpenseDocumentService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
   readonly categoryService = inject(ExpenseCategoryService);
 

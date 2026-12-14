@@ -28,7 +28,7 @@ import { ticketTones, ticketLabel } from './ticket-status';
   selector: 'app-community-tickets',
   providers: [TicketDrafts, TicketMessageService],
   host: {
-    class: 'flex min-h-0 min-w-0 flex-1 text-[13px] text-fb-text-primary',
+    class: 'flex min-h-0 min-w-0 flex-1 text-body text-fb-text-primary',
   },
   imports: [
     BadgeComponent,

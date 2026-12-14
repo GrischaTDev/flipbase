@@ -24,8 +24,8 @@
         formControlName="query"
       />
       <div class="space-y-1">
-        <label for="label-brand-filter" class="text-[13px] text-fb-text-primary">Marke</label>
         <app-custom-select
+          label="Marke"
           triggerId="label-brand-filter"
           ariaLabel="Marke"
           [options]="brandOptions()"
@@ -33,8 +33,8 @@
         />
       </div>
       <div class="space-y-1">
-        <label for="label-decade-filter" class="text-[13px] text-fb-text-primary">Zeitraum</label>
         <app-custom-select
+          label="Zeitraum"
           triggerId="label-decade-filter"
           ariaLabel="Zeitraum"
           [options]="decadeOptions"
@@ -42,8 +42,8 @@
         />
       </div>
       <div class="space-y-1">
-        <label for="label-kind-filter" class="text-[13px] text-fb-text-primary">Labelart</label>
         <app-custom-select
+          label="Labelart"
           triggerId="label-kind-filter"
           ariaLabel="Labelart"
           [options]="kindOptions"
@@ -107,7 +107,7 @@
             <div class="space-y-2 p-4">
               <h2 class="text-sm font-semibold text-fb-text-primary">{{ card.title }}</h2>
               <p class="text-sm text-fb-text-secondary">{{ card.timeSummary }}</p>
-              <p class="line-clamp-2 text-[13px] text-fb-text-secondary">{{ card.shortFeature }}</p>
+              <p class="line-clamp-2 text-body text-fb-text-secondary">{{ card.shortFeature }}</p>
             </div>
           </app-card>
         }

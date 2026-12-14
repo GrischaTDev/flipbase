@@ -85,7 +85,7 @@
       >
     }
     @case ('review_required') {
-      <div role="alert" class="flex flex-wrap items-center gap-2 text-xs text-amber-300">
+      <div role="alert" class="flex flex-wrap items-center gap-2 text-xs text-fb-warning">
         <span>Verkaufsdaten prüfen und nachpflegen, bevor du den Einkauf bearbeitest.</span>
         @if (saleReviewInventoryItemId(); as inventoryItemId) {
           <app-button size="slim" [link]="'/inventory/' + inventoryItemId" data-review-purchase-item
@@ -95,7 +95,7 @@
       </div>
     }
     @case ('error') {
-      <span role="alert" class="text-xs text-amber-300"
+      <span role="alert" class="text-xs text-fb-warning"
         >Verkaufsverlauf konnte nicht geprüft werden.</span
       >
       <app-button

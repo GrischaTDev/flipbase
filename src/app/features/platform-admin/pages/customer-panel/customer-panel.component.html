@@ -259,7 +259,7 @@
           }
         </div>
         @if (p.member?.since) {
-          <dl class="space-y-2 text-[13px]">
+          <dl class="space-y-2 text-body">
             <div class="flex justify-between">
               <dt>Erstes Abo</dt>
               <dd>{{ (p.member.since | date: 'dd.MM.yyyy') || '–' }}</dd>
@@ -305,9 +305,9 @@
               aria-hidden="true"
               class="flex h-1.5 overflow-hidden rounded-full bg-fb-surface-alt"
             >
-              <span class="bg-blue-500" [style.flex-grow]="p.plan?.seats ?? 0"></span>
-              <span class="bg-violet-500" [style.flex-grow]="p.bought"></span>
-              <span class="bg-emerald-500" [style.flex-grow]="p.free"></span>
+              <span class="bg-fb-info-strong" [style.flex-grow]="p.plan?.seats ?? 0"></span>
+              <span class="bg-(--fb-accent-purple)" [style.flex-grow]="p.bought"></span>
+              <span class="bg-fb-success-strong" [style.flex-grow]="p.free"></span>
             </div>
             <div class="grid grid-cols-3 gap-1 text-xs">
               <div>
@@ -328,8 +328,11 @@
               aria-hidden="true"
               class="flex h-1.5 overflow-hidden rounded-full bg-fb-surface-alt"
             >
-              <span class="bg-blue-500" [style.flex-grow]="p.credits - p.member.balance"></span
-              ><span class="bg-violet-500" [style.flex-grow]="p.member.balance"></span>
+              <span
+                class="bg-fb-info-strong"
+                [style.flex-grow]="p.credits - p.member.balance"
+              ></span
+              ><span class="bg-(--fb-accent-purple)" [style.flex-grow]="p.member.balance"></span>
             </div>
             <div class="grid grid-cols-2 gap-1 text-xs">
               <div>

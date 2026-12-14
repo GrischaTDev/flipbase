@@ -26,7 +26,7 @@
         @if (data.access === 'banned') {
           <h2 class="text-lg font-semibold">Vom Chat ausgeschlossen</h2>
           @if (data.restriction; as restriction) {
-            <p class="text-sm text-fb-text-secondary [overflow-wrap:anywhere]">
+            <p class="text-sm text-fb-text-secondary wrap-anywhere">
               M-{{ restriction.caseId }} · {{ restriction.reason }}
             </p>
           }
@@ -61,7 +61,7 @@
             </span>
             <h2 class="text-sm font-semibold sm:text-base">Allgemein</h2>
             <app-badge tone="success" size="sm" class="shrink-0">
-              <span aria-hidden="true" class="size-[7px] shrink-0 rounded-full bg-current"></span
+              <span aria-hidden="true" class="size-1.75 shrink-0 rounded-full bg-current"></span
               >Live
             </app-badge>
           }
@@ -125,7 +125,7 @@
               (data.messages[i - 1].createdAt | date: 'dd.MM.yyyy')
           ) {
             <div
-              class="flex items-center gap-3 px-5 py-1 text-center text-[11px] font-medium text-fb-text-muted"
+              class="flex items-center gap-3 px-5 py-1 text-center text-caption font-medium text-fb-text-muted"
             >
               <span class="h-px flex-1 bg-fb-border-subtle"></span>
               <time [attr.datetime]="message.createdAt">{{
@@ -277,8 +277,7 @@
         >
           <span class="flex min-w-0 items-start gap-3">
             <app-feedback-score [votes]="post.votes" />
-            <span
-              class="flex min-w-0 flex-col items-start gap-1 text-[13px] [overflow-wrap:anywhere]"
+            <span class="flex min-w-0 flex-col items-start gap-1 text-body wrap-anywhere"
               >{{ post.title
               }}<app-badge
                 [tone]="
@@ -291,7 +290,7 @@
           </span>
         </app-button>
       } @empty {
-        <p class="px-2 py-1 text-[13px] text-fb-text-muted">Noch keine Ideen</p>
+        <p class="px-2 py-1 text-body text-fb-text-muted">Noch keine Ideen</p>
       }
     </div>
   </app-card>
@@ -344,7 +343,7 @@
         [title]="'Live-Chat · M-' + restriction.caseId"
         (closed)="modal.set(null)"
       >
-        <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ restriction.reason }}</p>
+        <p class="whitespace-pre-wrap wrap-anywhere">{{ restriction.reason }}</p>
         <app-button modal-footer [icon]="icons.support" (clicked)="openSupport.emit()"
           >Privaten Support öffnen</app-button
         >

@@ -1,5 +1,5 @@
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
-import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import { readFile } from 'node:fs/promises';
@@ -119,7 +119,7 @@ beforeEach(async () => {
   restoreRendering = await prepareMarketplaceRendering([
     {
       type: ActionStatusIndicatorComponent,
-      path: `${shared}/action-status-indicator/action-status-indicator.component.ts`,
+      path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
     },
     { type: ModalDialogDirective, path: 'src/app/shared/directives/modal-dialog.directive.ts' },
     {

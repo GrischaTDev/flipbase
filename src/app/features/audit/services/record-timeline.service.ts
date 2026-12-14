@@ -87,7 +87,7 @@ export class RecordTimelineService {
     if (!canSubmitComment(body))
       throw new Error('Bitte einen Kommentar mit 1 bis 5000 Zeichen eingeben.');
     if (this.workspace.currentWorkspace()?.archived_at)
-      throw new Error('Dieser Workspace ist archiviert.');
+      throw new Error('Dieses Konto ist archiviert.');
     const actorName = this.auth.profile()?.full_name?.trim() || 'Mitglied';
     const authorId = this.auth.currentUser()?.id;
     if (!authorId) throw new Error('Bitte erneut anmelden, um einen Kommentar zu schreiben.');
@@ -125,6 +125,6 @@ export class RecordTimelineService {
   }
   private assertScope(workspaceId: string, entityId: string): void {
     if (!entityId || !workspaceId || this.workspace.currentWorkspace()?.id !== workspaceId)
-      throw new Error('Die Chronik gehört nicht zum aktiven Workspace.');
+      throw new Error('Die Chronik gehört nicht zum aktiven Konto.');
   }
 }

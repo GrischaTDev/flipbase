@@ -439,7 +439,7 @@ select throws_ok(
     '93000000-0000-4000-8000-000000000101'
   )$$,
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'ein fehlender authentifizierter Aufrufer wird vor jedem Write abgelehnt'
 );
 
@@ -588,7 +588,7 @@ select throws_ok(
     '93000000-0000-4000-8000-000000000111'
   )$$,
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'ein Workspace-fremder Einkauf wird abgelehnt'
 );
 
@@ -2331,7 +2331,7 @@ select throws_ok(
     '94000000-0000-4000-8000-000000000101'
   )$$,
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'Wiederöffnen ohne authentifizierten Aufrufer scheitert vor jedem Write'
 );
 
@@ -2345,7 +2345,7 @@ select throws_ok(
     '[]'::jsonb
   )$$,
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'Korrigieren ohne authentifizierten Aufrufer scheitert vor jedem Write'
 );
 
@@ -2368,7 +2368,7 @@ select throws_ok(
     '94000000-0000-4000-8000-000000000101'
   )$$,
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'eine Wiederöffnung über einen fremden Workspace wird ohne Write abgelehnt'
 );
 
@@ -2382,7 +2382,7 @@ select throws_ok(
     '[]'::jsonb
   )$$,
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'eine Korrektur über einen fremden Workspace wird ohne Write abgelehnt'
 );
 
@@ -2579,7 +2579,7 @@ select throws_ok(
     '[]'::jsonb
   )$$,
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'ein unpassender Workspace wird vor der Nutzlast ausgewertet'
 );
 
@@ -3664,7 +3664,7 @@ select throws_ok(
     '[{"client_ref":"foreign-source-line","catalog_product_id":null,"title_snapshot":"Workspace-Quelle","line_kind":"individual","ordered_quantity":1,"price_mode":"priced","unit_purchase_price":10,"line_total":10,"condition_snapshot":"used","estimated_market_value":null,"allocated_additional_cost":0}]'::jsonb
   )$$,
   '22023',
-  'Die Einkaufsquelle gehört nicht zu diesem Workspace.',
+  'Die Einkaufsquelle gehört nicht zu diesem Konto.',
   'create_purchase lehnt eine Quelle aus einem fremden Workspace verständlich ab'
 );
 
@@ -3676,7 +3676,7 @@ select throws_ok(
     '[{"client_ref":"foreign-supplier-line","catalog_product_id":null,"title_snapshot":"Workspace-Lieferant","line_kind":"individual","ordered_quantity":1,"price_mode":"priced","unit_purchase_price":10,"line_total":10,"condition_snapshot":"used","estimated_market_value":null,"allocated_additional_cost":0}]'::jsonb
   )$$,
   '22023',
-  'Der Lieferant gehört nicht zu diesem Workspace.',
+  'Der Lieferant gehört nicht zu diesem Konto.',
   'create_purchase lehnt einen Lieferanten aus einem fremden Workspace verständlich ab'
 );
 
@@ -4270,7 +4270,7 @@ select throws_ok(
     '[{"client_ref":"95000000-0000-4000-8000-000000000305","catalog_product_id":null,"title_snapshot":"Alte Draft-Position","line_kind":"individual","ordered_quantity":1,"price_mode":"priced","unit_purchase_price":10,"line_total":10,"condition_snapshot":"used","estimated_market_value":null,"allocated_additional_cost":0}]'::jsonb
   )$$,
   '22023',
-  'Die Einkaufsquelle gehört nicht zu diesem Workspace.',
+  'Die Einkaufsquelle gehört nicht zu diesem Konto.',
   'update_purchase_draft lehnt eine Quelle aus einem fremden Workspace vor allen Writes ab'
 );
 
@@ -4283,7 +4283,7 @@ select throws_ok(
     '[{"client_ref":"95000000-0000-4000-8000-000000000305","catalog_product_id":null,"title_snapshot":"Alte Draft-Position","line_kind":"individual","ordered_quantity":1,"price_mode":"priced","unit_purchase_price":10,"line_total":10,"condition_snapshot":"used","estimated_market_value":null,"allocated_additional_cost":0}]'::jsonb
   )$$,
   '22023',
-  'Der Lieferant gehört nicht zu diesem Workspace.',
+  'Der Lieferant gehört nicht zu diesem Konto.',
   'update_purchase_draft lehnt einen Lieferanten aus einem fremden Workspace vor allen Writes ab'
 );
 

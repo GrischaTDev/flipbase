@@ -82,7 +82,7 @@
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
-	@beta_requests path /functions/v1/beta-application /functions/v1/beta-register
+	@beta_requests path /functions/v1/beta-application /functions/v1/beta-register /functions/v1/team-invite
 	handle @beta_requests {
 		request_body {
 			max_size 4KB

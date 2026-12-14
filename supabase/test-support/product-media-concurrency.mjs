@@ -23,7 +23,7 @@ const auth = `select set_config('request.jwt.claim.sub', '${user}', false); set 
 let pending;
 try {
   sql(`insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) values ('${user}','authenticated','authenticated','gallery-concurrency@example.test','{}','{}');
-    insert into public.workspaces(id,name) values ('${workspace}','Galerie-Nebenläufigkeit');
+    insert into public.workspaces(shop_enabled,id,name) values (true,'${workspace}','Galerie-Nebenläufigkeit');
     insert into public.workspace_members(workspace_id,user_id,role) values ('${workspace}','${user}','owner');
     insert into public.catalog_products(id,workspace_id,title) values ('${product}','${workspace}','Test'); ${media(first)}`);
   const child = spawn(
@@ -76,7 +76,11 @@ try {
   );
 } finally {
   await pending;
+  // Beim Löschen des Testkontos entfernt die Fremdschlüssel-Kaskade auch den Inhaber.
   sql(
-    `delete from public.catalog_product_media where catalog_product_id='${product}'; delete from public.catalog_products where id='${product}'; delete from public.workspace_members where workspace_id='${workspace}'; delete from public.workspaces where id='${workspace}'; delete from auth.users where id='${user}';`,
+    `delete from public.catalog_product_media where catalog_product_id='${product}';
+     delete from public.catalog_products where id='${product}';
+     delete from public.workspaces where id='${workspace}';
+     delete from auth.users where id='${user}';`,
   );
 }

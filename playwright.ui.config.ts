@@ -4,6 +4,7 @@ import {
   representativeBrowserGrepInvert,
   sharedUiBrowserGrep,
   uiBrowserFiles,
+  uiBrowserWorkers,
 } from './scripts/browser-test-selection.mjs';
 
 const plan: unknown = JSON.parse(process.env['AFFECTED_TEST_PLAN'] ?? 'null');
@@ -34,6 +35,8 @@ const previewUrl = process.env['PLAYWRIGHT_BASE_URL'] || undefined;
 // Die echte Backend-Anmeldung bleibt ausschließlich in der Integrationskonfiguration.
 export default defineConfig({
   ...prConfig,
+  // Jeder Fall setzt Sitzung und Antworten selbst; parallele Fenster teilen keinen Zustand.
+  workers: uiBrowserWorkers,
   globalSetup: undefined,
   webServer: previewUrl
     ? undefined

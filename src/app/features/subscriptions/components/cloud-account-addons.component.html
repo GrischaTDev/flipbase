@@ -152,7 +152,7 @@
     <app-subscription-terms [additionalAccounts]="true" class="mt-3" />
     <app-booking-consent class="mt-4" [agreement]="agreement" [disabled]="billing.pending()" />
     <div modal-footer class="flex w-full flex-wrap justify-end gap-2">
-      <p class="w-full border-t border-fb-border pt-2 text-[13px] leading-5">
+      <p class="w-full border-t border-fb-border pt-2 text-body leading-5">
         <strong
           >{{ offer.additionalSeats }}
           {{ offer.additionalSeats === 1 ? 'weiteres Cloud-Konto' : 'weitere Cloud-Konten' }} ·
@@ -164,7 +164,7 @@
       </p>
       <app-button [disabled]="billing.pending()" (clicked)="quote.set(null)">Abbrechen</app-button>
       <app-button
-        variant="primary"
+        variant="premium"
         [loading]="billing.pending()"
         [disabled]="billing.pending() || !available() || !agreement.consent()"
         (clicked)="confirm()"

@@ -11,6 +11,7 @@ interface RpcCall {
 
 /** Ausschließlich lokale HTTP-Fixtures; kein Betreiberkonto und keine echten Dienstaufträge. */
 async function mockSystemPage(page: Page) {
+  const workspaceId = 'a0000000-0000-4000-8000-000000000002';
   const user = {
     id: 'a0000000-0000-4000-8000-000000000001',
     email: 'admin@example.test',
@@ -62,16 +63,17 @@ async function mockSystemPage(page: Page) {
     if (name === 'list_my_workspace_access')
       json = [
         {
-          workspace_id: 'a0000000-0000-4000-8000-000000000002',
+          workspace_id: workspaceId,
           access_status: 'active',
           ends_at: null,
           server_time: new Date().toISOString(),
         },
       ];
+    if (name === 'workspace_members') json = [{ workspace_id: workspaceId, role: 'owner' }];
     if (name === 'workspaces')
       json = [
         {
-          id: 'a0000000-0000-4000-8000-000000000002',
+          id: workspaceId,
           owner_id: user.id,
           name: 'Lokaler Test',
           currency: 'EUR',

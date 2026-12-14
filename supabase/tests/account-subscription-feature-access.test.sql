@@ -1,5 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
+-- Die Fixtures entziehen dem Inhaber Rollen; Inhaberschutz prüft team_invitations.test.sql.
+alter table public.workspace_members disable trigger protect_workspace_member_changes;
 set local search_path = public, extensions;
 select no_plan();
 \set beta '65100000-0000-4000-8000-000000000001'
@@ -22,7 +24,6 @@ insert into public.workspaces(id,name) values
   (:'pro_workspace','Pro'),(:'legacy_workspace','Bisheriger Bereich');
 insert into public.workspace_members(workspace_id,user_id,role) values
   (:'beta_workspace',:'beta','owner'),(:'standard_workspace',:'standard','owner'),
-  (:'standard_workspace',:'pro','admin'),(:'standard_workspace',:'operator','member'),
   (:'pro_workspace',:'pro','owner'),(:'legacy_workspace',:'beta','owner');
 insert into public.platform_operators(user_id) values(:'operator');
 insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at)
@@ -42,6 +43,11 @@ end;
 $$;
 select pg_temp.pay(:'standard','standard','in_feed_standard');
 select pg_temp.pay(:'pro','pro','in_feed_pro');
+
+-- Historische Fremdrollen bleiben für die Rechteprüfung erhalten. Eine neue
+-- Standard-Buchung wäre mit diesen beiden zusätzlichen Mitgliedern unzulässig.
+insert into public.workspace_members(workspace_id,user_id,role) values
+  (:'standard_workspace',:'pro','admin'),(:'standard_workspace',:'operator','member');
 
 insert into public.sniper_watchlists(id,workspace_id,user_id,title,brand,brand_id,is_active,started_at) values
   ('65100000-0000-4000-8000-000000000021',:'beta_workspace',:'beta','Beta-Marke','Feed Beta',651001,true,now()),
@@ -73,7 +79,7 @@ select is((select count(*) from public.sniper_watchlists),0::bigint,'RLS gibt de
 select ok(not public.sniper_can_access_feed_topic('workspace:'||:'standard_workspace'||':sniper_feed'),
   'Standard kann auch dem privaten Feedkanal nicht beitreten');
 select throws_ok(format('select public.set_sniper_watchlist_active(%L,%L,true)',:'standard_workspace',:'standard_feed'),
-  '42501','Kein Zugriff auf diesen Arbeitsbereich.','Standard kann gespeicherte Feeds nicht starten');
+  '42501','Kein Zugriff auf dieses Konto.','Standard kann gespeicherte Feeds nicht starten');
 select is(public.sniper_feed_access_status(:'pro_workspace'),'workspace_denied',
   'Fremder Arbeitsbereich wird nicht als bloß fehlender Tarif dargestellt');
 reset role;

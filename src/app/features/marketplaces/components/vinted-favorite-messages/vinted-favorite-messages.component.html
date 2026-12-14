@@ -70,7 +70,7 @@
                   (focusout)="rememberCaret(template, $event)"
                 >
                   <span
-                    class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-[11px] font-semibold text-fb-text-secondary"
+                    class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
                     aria-hidden="true"
                     >{{ index + 1 }}</span
                   >
@@ -132,7 +132,7 @@
                       (clicked)="toggleRule(rule)"
                     />
                     <strong
-                      class="min-w-0 flex-1 truncate text-[13px] font-semibold text-fb-text-primary sm:min-w-24 sm:flex-none"
+                      class="min-w-0 flex-1 truncate text-body font-semibold text-fb-text-primary sm:min-w-24 sm:flex-none"
                       >{{ rule.controls.name.value }}</strong
                     >
                     <span
@@ -201,7 +201,7 @@
                         </div>
                       </div>
                       <div
-                        class="flex flex-wrap items-center gap-2 text-[13px] text-fb-text-secondary"
+                        class="flex flex-wrap items-center gap-2 text-body text-fb-text-secondary"
                       >
                         <span>von</span>
                         <app-number-input
@@ -254,7 +254,7 @@
                             (focusout)="rememberCaret(template, $event)"
                           >
                             <span
-                              class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-[11px] font-semibold text-fb-text-secondary"
+                              class="mt-1.5 grid size-[1.375rem] place-items-center rounded-md bg-fb-subtle text-caption font-semibold text-fb-text-secondary"
                               aria-hidden="true"
                               >{{ textIndex + 1 }}</span
                             >
@@ -306,7 +306,7 @@
               />
             </div>
             <div class="flex items-center gap-3 py-2">
-              <label class="flex-1 text-[13px] font-medium" for="favorite-delay">Wartezeit</label>
+              <label class="flex-1 text-body font-medium" for="favorite-delay">Wartezeit</label>
               <app-number-input
                 class="w-32"
                 id="favorite-delay"
@@ -324,9 +324,7 @@
               />
               @if (form.controls.offerEnabled.value) {
                 <div class="flex items-center gap-2 pb-2">
-                  <label
-                    class="flex-1 text-[13px] text-fb-text-secondary"
-                    for="favorite-offer-value"
+                  <label class="flex-1 text-body text-fb-text-secondary" for="favorite-offer-value"
                     >Nachlass</label
                   >
                   <app-number-input
@@ -403,7 +401,7 @@
           >
         </div>
         <div table-content class="overflow-x-auto">
-          <table class="w-full table-fixed text-left text-[13px]">
+          <table class="w-full table-fixed text-left text-body">
             <thead class="border-b border-fb-line bg-fb-well text-fb-text-muted">
               <tr>
                 <th scope="col" class="w-[38%] px-4 py-2.5 font-medium">Artikel</th>

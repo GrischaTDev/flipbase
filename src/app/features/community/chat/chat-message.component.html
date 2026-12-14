@@ -4,7 +4,7 @@
   class="px-3 py-1 sm:px-5 sm:py-1.5"
   [class]="
     flagged()
-      ? 'border-l-[3px] border-fb-critical bg-fb-critical-surface'
+      ? 'border-l-3 border-fb-critical bg-fb-critical-surface'
       : readOnly()
         ? ''
         : 'hover:bg-fb-surface-hover/40'
@@ -49,7 +49,7 @@
             [ariaHaspopup]="'dialog'"
             (clicked)="showActions($event)"
           >
-            <strong class="block text-left text-fb-text-primary [overflow-wrap:anywhere]">{{
+            <strong class="block text-left text-fb-text-primary wrap-anywhere">{{
               entry.author.name
             }}</strong>
           </app-button>
@@ -64,7 +64,7 @@
         <time
           [attr.datetime]="entry.createdAt"
           [title]="entry.createdAt | date: 'dd.MM.yyyy HH:mm'"
-          class="text-[11px] text-fb-text-muted"
+          class="text-caption text-fb-text-muted"
           >{{ entry.createdAt | date: 'HH:mm' }}</time
         >
         @if (flagged()) {
@@ -105,9 +105,12 @@
     <p class="whitespace-pre-wrap">
       @for (part of parts(); track $index) {
         @if (part.mention) {
-          <strong [class]="mine() ? 'text-blue-950' : 'text-blue-700 dark:text-blue-300'">{{
-            part.text
-          }}</strong>
+          <strong
+            [class]="
+              mine() ? 'text-account-blue-ink' : 'text-account-blue-ink dark:text-account-blue'
+            "
+            >{{ part.text }}</strong
+          >
         } @else {
           <span>{{ part.text }}</span>
         }

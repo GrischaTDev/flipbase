@@ -28,7 +28,7 @@ begin
   if new.purchase_id is not null and (new.position_kind <> 'free' or not exists (
     select 1 from public.purchases where id = new.purchase_id and workspace_id = new.workspace_id and entry_status = 'finalized'
   )) then
-    raise exception using errcode = '22023', message = 'Bitte wähle einen abgeschlossenen Einkauf dieses Arbeitsbereichs.';
+    raise exception using errcode = '22023', message = 'Bitte wähle einen abgeschlossenen Einkauf dieses Kontos.';
   end if;
   return new;
 end;

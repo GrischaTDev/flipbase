@@ -85,9 +85,6 @@
                   <span class="block font-medium text-fb-text-primary">{{
                     event.accountLabel ?? event.userEmail ?? '—'
                   }}</span>
-                  @if (event.workspaceName) {
-                    <span class="block text-xs text-fb-text-muted">{{ event.workspaceName }}</span>
-                  }
                 </td>
                 <td class="text-fb-text-secondary">
                   {{ sourceLabel(event.source) }}
@@ -179,7 +176,7 @@
     <ng-template #details let-event>
       <div
         data-event-diagnosis
-        class="grid gap-5 py-3 text-[13px] whitespace-normal md:grid-cols-[1fr_2fr]"
+        class="grid gap-5 py-3 text-body whitespace-normal md:grid-cols-[1fr_2fr]"
       >
         <div>
           <p class="mb-2 font-semibold text-fb-text-primary">Protokoll · Nr. {{ event.id }}</p>

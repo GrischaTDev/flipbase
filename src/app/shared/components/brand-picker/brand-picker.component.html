@@ -36,7 +36,7 @@
       (click)="openList()"
       (input)="onInput($event)"
       (keydown)="onKeydown($event)"
-      class="linear-input min-h-7 w-full rounded-lg py-1 pl-[var(--fb-field-padding-x)] pr-8 pointer-coarse:pr-12 text-[13px] outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+      class="linear-input min-h-7 w-full rounded-lg py-1 pl-[var(--fb-field-padding-x)] pr-8 pointer-coarse:pr-12 text-body outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-40"
     />
     @if (query() && !isDisabled()) {
       <button
@@ -57,23 +57,23 @@
         [style.top.px]="supportsPopover ? panelPosition().top : null"
         [style.width.px]="supportsPopover ? panelPosition().width : null"
       >
-        @if (brandService.loadError()) {
+        @if (source().loadError()) {
           <div class="space-y-2 px-2 py-2" role="alert">
-            <p class="text-[13px] text-fb-text-primary">Marken konnten nicht geladen werden.</p>
+            <p class="text-body text-fb-text-primary">Marken konnten nicht geladen werden.</p>
             <button
               type="button"
               (click)="retryLoad()"
-              class="min-h-8 rounded-lg px-2 text-[13px] font-medium text-fb-text-primary transition-colors hover:bg-fb-primary-subtle"
+              class="min-h-8 rounded-lg px-2 text-body font-medium text-fb-text-primary transition-colors hover:bg-fb-primary-subtle"
             >
               Erneut versuchen
             </button>
           </div>
-        } @else if (brandService.loading() && optionCount() === 0) {
-          <p class="px-2 py-2 text-[13px] text-fb-text-muted" role="status">
+        } @else if (source().loading() && optionCount() === 0) {
+          <p class="px-2 py-2 text-body text-fb-text-muted" role="status">
             Marken werden geladen …
           </p>
         } @else if (optionCount() === 0) {
-          <p class="px-2 py-2 text-[13px] text-fb-text-muted" role="status">
+          <p class="px-2 py-2 text-body text-fb-text-muted" role="status">
             Noch keine Marken angelegt. Namen eintippen, um eine anzulegen.
           </p>
         }
@@ -94,7 +94,7 @@
               [attr.aria-selected]="value() === brand.id"
               (click)="choose(brand)"
               (mousemove)="activeIndex.set(index)"
-              class="flex min-h-6 w-full items-center gap-2 rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-[13px] text-fb-text-primary transition-colors"
+              class="flex min-h-6 w-full items-center gap-2 rounded-md px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body text-fb-text-primary transition-colors"
               [class.bg-fb-surface-alt]="activeIndex() === index"
               [class.font-semibold]="value() === brand.id"
             >
@@ -115,7 +115,7 @@
               [disabled]="creating()"
               (click)="createFromQuery()"
               (mousemove)="activeIndex.set(createIndex())"
-              class="flex min-h-6 w-full items-center gap-2 rounded-md bg-[var(--fb-control-bg)] px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-[13px] font-medium text-fb-text-primary transition-colors disabled:opacity-60"
+              class="flex min-h-6 w-full items-center gap-2 rounded-md bg-[var(--fb-control-bg)] px-2.5 py-0.5 pointer-coarse:min-h-11 text-left text-body font-medium text-fb-text-primary transition-colors disabled:opacity-60"
               [class.bg-fb-primary-subtle]="activeIndex() === createIndex()"
             >
               <svg [lucideIcon]="plusIcon" class="size-4 shrink-0" aria-hidden="true"></svg>

@@ -69,42 +69,7 @@ returns boolean language sql stable security invoker set search_path = '' as $$
       case when public.cloud_beta_is_paid(p_workspace_id) then 1 end),2147483647);
 $$;
 
-create function public.cloud_beta_workspace(p_workspace_id uuid,p_actor uuid)
-returns jsonb language sql stable security invoker set search_path = '' as $$
-  select jsonb_build_object('owner',m.role='owner','name',w.name,
-    'betaEndsAt',l.ends_at,'eligible',coalesce(l.access_source='beta' and l.status='active'
-      and l.ended_at is null and w.archived_at is null and public.workspace_access_is_valid(w.id)
-      and (l.ends_at is null or l.ends_at>=now()+interval '1 month'+interval '1 hour'),false),
-    'capacity',exists(select 1 from public.marketplace_cloud_ips ip where ip.enabled and ip.is_dedicated_isp
-      and ip.country_code='DE' and ip.verified_at is not null and ip.retired_after_ban_at is null and ip.expires_at>now()
-      and not exists(select 1 from public.marketplace_cloud_setups setup where setup.cloud_ip_id=ip.id and setup.state<>'cancelled')),
-    'betaActive',w.archived_at is null and public.workspace_access_is_valid(w.id),
-    'paid',public.cloud_beta_is_paid(w.id),'paidUntil',s.paid_until,'status',s.subscription_status,
-    'cancelsAt',s.cancels_at,'hasCustomer',s.customer_id is not null,
-    'used',(select count(*) from public.marketplace_cloud_setups c where c.workspace_id=w.id and c.state<>'cancelled'))
-  from public.workspace_members m join public.workspaces w on w.id=m.workspace_id
-  left join public.workspace_licenses l on l.workspace_id=w.id
-  left join public.cloud_beta_subscriptions s on s.workspace_id=w.id
-  where m.workspace_id=p_workspace_id and m.user_id=p_actor;
-$$;
-revoke all on function public.cloud_beta_workspace(uuid,uuid) from public, anon, authenticated;
-grant execute on function public.cloud_beta_workspace(uuid,uuid) to service_role;
 
-create function public.cloud_beta_checkout_attempt(p_workspace_id uuid,p_actor uuid)
-returns public.cloud_beta_subscriptions language plpgsql volatile security invoker set search_path = '' as $$
-declare access jsonb; booking public.cloud_beta_subscriptions;
-begin
-  access:=public.cloud_beta_workspace(p_workspace_id,p_actor);
-  if (access->>'owner')::boolean is not true or (access->>'eligible')::boolean is not true then
-    raise insufficient_privilege; end if;
-  insert into public.cloud_beta_subscriptions(workspace_id) values(p_workspace_id) on conflict(workspace_id) do nothing;
-  select * into strict booking from public.cloud_beta_subscriptions where workspace_id=p_workspace_id for update;
-  if booking.subscription_status not in ('available','canceled','incomplete_expired') then raise exception 'Abo bereits vorhanden'; end if;
-  return booking;
-end;
-$$;
-revoke all on function public.cloud_beta_checkout_attempt(uuid,uuid) from public, anon, authenticated;
-grant execute on function public.cloud_beta_checkout_attempt(uuid,uuid) to service_role;
 
 create table public.cloud_beta_webhook_receipts (
   id bigint generated always as identity primary key,

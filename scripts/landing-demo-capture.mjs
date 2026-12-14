@@ -544,13 +544,7 @@ try {
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect width="360" height="240" fill="#e5e5e0"/><rect x="50" y="45" width="260" height="150" rx="4" fill="#f8f8f0" stroke="#555"/><text x="180" y="109" text-anchor="middle" fill="#333" font-family="serif" font-size="23">BEISPIELMARKE</text><text x="180" y="147" text-anchor="middle" fill="#555" font-family="sans-serif" font-size="17">M \u00b7 COTTON</text></svg>',
         }),
       );
-      await page.addInitScript(
-        ({ theme, id }) => {
-          localStorage.setItem('flipbase_theme', theme);
-          localStorage.setItem('flipbase_active_workspace_id', id);
-        },
-        { theme, id: workspaceId },
-      );
+      await page.addInitScript((design) => localStorage.setItem('flipbase_theme', design), theme);
       for (const [key, path, component] of pages) {
         if (selected.length && !selected.includes(key)) continue;
         const viewport = demoCaptureViewport(key, mode);
@@ -567,7 +561,10 @@ try {
             mimeType: 'image/png',
             buffer: garment,
           });
-          await page.locator('app-platform-selector button[aria-pressed]').first().click();
+          await page
+            .locator('app-marketplace-platform-picker button[aria-pressed]')
+            .first()
+            .click();
           await expect(page.locator('app-crop-editor')).toBeVisible();
         }
         await page.evaluate(() => document.fonts.ready);

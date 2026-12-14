@@ -28,7 +28,6 @@ it('locks prepared drafts after a verified empty access result and ignores an in
           currentWorkspace: signal({
             id: 'workspace-a',
             name: 'A',
-            setup_completed_at: '2026-10-13',
           }),
         },
       },

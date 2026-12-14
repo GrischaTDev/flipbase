@@ -1,14 +1,4 @@
 -- Lokale Übernahme und einmaliger Schreibbeginn. Keine Anbieteraktion wird aus SQL ausgelöst.
-alter table public.marketplace_listing_jobs
-  add column claim_token uuid,
-  add column lease_expires_at timestamptz,
-  add column absolute_expires_at timestamptz,
-  add column claim_local_token_hash text check(claim_local_token_hash ~ '^[0-9a-f]{64}$'),
-  add column claim_local_grant_generation bigint,
-  add column started_at timestamptz,
-  add column finished_at timestamptz,
-  add column provider_result jsonb check(provider_result is null or (jsonb_typeof(provider_result)='object' and octet_length(provider_result::text)<=4096));
-
 create or replace function public.marketplace_local_listing_authorized(p_workspace_id uuid,p_connection_id uuid,p_token_hash text)
 returns public.marketplace_local_extension_grants language plpgsql volatile security invoker set search_path='' as $$
 declare v_grant public.marketplace_local_extension_grants; v_permission public.marketplace_listing_permissions;

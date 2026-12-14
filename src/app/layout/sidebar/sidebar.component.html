@@ -1,8 +1,9 @@
 <!-- Mobile Backdrop -->
 @if (isOpen()) {
   <button
+    data-shared-ui-exception="backdrop"
     type="button"
-    class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
+    class="fixed inset-0 bg-fb-scrim/60 backdrop-blur-sm z-40 md:hidden"
     [attr.aria-label]="'NAV.CLOSE_MENU' | translate"
     (click)="closed.emit()"
   ></button>
@@ -48,14 +49,14 @@
       }
     </a>
 
-    <button
-      type="button"
-      (click)="closed.emit()"
-      [attr.aria-label]="'NAV.CLOSE_MENU' | translate"
-      class="md:hidden p-1 rounded-md text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover cursor-pointer"
-    >
-      <svg [lucideIcon]="closeIcon" class="w-4 h-4"></svg>
-    </button>
+    <app-button
+      class="md:hidden"
+      variant="ghost"
+      [icon]="closeIcon"
+      [iconOnly]="true"
+      [ariaLabel]="'NAV.CLOSE_MENU' | translate"
+      (clicked)="closed.emit()"
+    />
   </div>
 
   <!-- Arbeitsnavigation: feste fachliche Gruppen statt Arraypositionen. -->
@@ -98,7 +99,7 @@
                             [class.text-fb-text-primary]="active"
                             [class.text-fb-text-secondary]="!active"
                             (click)="closed.emit()"
-                            class="flex items-center py-1 pl-8 pr-2 leading-5 rounded-md text-[13px] motion-safe:transition-colors border border-transparent"
+                            class="flex items-center py-1 pl-8 pr-2 leading-5 rounded-md text-body motion-safe:transition-colors border border-transparent"
                           >
                             <span class="min-w-0 break-words">{{ child.label }}</span>
                           </a>
@@ -180,10 +181,12 @@
       }
     } @else {
       <div data-sidebar-primary class="shrink-0 space-y-0.5">
-        <ng-container
-          [ngTemplateOutlet]="navigationItem"
-          [ngTemplateOutletContext]="{ $implicit: dashboardItem, indented: false }"
-        />
+        @if (!isAccountant()) {
+          <ng-container
+            [ngTemplateOutlet]="navigationItem"
+            [ngTemplateOutletContext]="{ $implicit: dashboardItem, indented: false }"
+          />
+        }
 
         @for (group of navigationGroups(); track group.id) {
           @if (group.items.length > 0) {
@@ -212,7 +215,7 @@
             </div>
           }
         }
-        @if (financesGroup) {
+        @if (financesGroup && !isAccountant()) {
           <div
             role="group"
             data-navigation-group="finances"
@@ -229,65 +232,64 @@
     @if (!adminContext()) {
       <div data-sidebar-lower class="mt-auto shrink-0 pt-2">
         @if (!marketplaceContext() && pwaService.showInstallationOffer()) {
-          <button
-            type="button"
-            (click)="startAppInstallation($event)"
-            class="mb-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-fb-primary px-2.5 py-2 text-[13px] font-semibold text-fb-on-accent shadow-xs transition-colors hover:bg-fb-primary-hover"
+          <app-button
+            class="mb-3"
+            variant="primary"
+            size="lg"
+            [fullWidth]="true"
+            [icon]="smartphoneIcon"
             title="Flipbase als App auf deinem Gerät installieren"
+            (clicked)="startAppInstallation($event)"
           >
-            <svg [lucideIcon]="smartphoneIcon" class="h-3.5 w-3.5"></svg>
-            <span>App installieren</span>
-          </button>
+            App installieren
+          </app-button>
         }
-        @if (!marketplaceContext() && toolsGroup) {
-          <div role="group" data-navigation-group="tools" aria-labelledby="sidebar-group-tools">
-            <ng-container
-              [ngTemplateOutlet]="expandableGroup"
-              [ngTemplateOutletContext]="{ $implicit: toolsGroup, icon: toolsIcon }"
+        @if (!isAccountant()) {
+          @if (!marketplaceContext() && toolsGroup) {
+            <div role="group" data-navigation-group="tools" aria-labelledby="sidebar-group-tools">
+              <ng-container
+                [ngTemplateOutlet]="expandableGroup"
+                [ngTemplateOutletContext]="{ $implicit: toolsGroup, icon: toolsIcon }"
+              />
+            </div>
+          }
+          <ng-container
+            [ngTemplateOutlet]="expandableGroup"
+            [ngTemplateOutletContext]="{ $implicit: ideasGroup, icon: ideasIcon }"
+          />
+          <a
+            routerLink="/plans"
+            routerLinkActive="font-bold"
+            #tariffLinkActive="routerLinkActive"
+            ariaCurrentWhenActive="page"
+            (click)="closed.emit()"
+            class="tariff-link relative isolate my-1 flex min-h-11 items-center gap-2 overflow-hidden rounded-[10px] bg-fb-primary py-1.5 pr-4 pl-3 text-body font-semibold text-fb-on-accent shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
+          >
+            <app-premium-effect
+              tone="on-accent"
+              size="compact"
+              [loop]="tariffLinkActive.isActive"
             />
-          </div>
+            <span class="relative min-w-0 flex-1">{{ 'COMMON.EXPLORE_PLANS' | translate }}</span>
+            <span
+              class="tariff-link-icon relative grid size-6 shrink-0 place-items-center rounded-md border border-fb-on-accent/25 bg-fb-brand-strong text-fb-on-accent"
+              aria-hidden="true"
+            >
+              <svg [lucideIcon]="plansIcon" class="size-3.5"></svg>
+            </span>
+          </a>
         }
-        <ng-container
-          [ngTemplateOutlet]="expandableGroup"
-          [ngTemplateOutletContext]="{ $implicit: ideasGroup, icon: ideasIcon }"
-        />
-        <a
-          routerLink="/plans"
-          routerLinkActive="font-bold"
-          ariaCurrentWhenActive="page"
-          [class.motion-paused]="tariffMotionPaused()"
-          (click)="closed.emit()"
-          class="tariff-link relative isolate my-1 flex min-h-11 items-center gap-2 overflow-hidden rounded-[10px] bg-fb-primary py-1.5 pr-4 pl-3 text-[13px] font-semibold text-fb-on-accent shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
-        >
-          <span class="tariff-orbits" aria-hidden="true"></span>
-          <span class="tariff-sparks" aria-hidden="true">
-            @for (spark of tariffSparks; track $index) {
-              <span
-                class="tariff-spark"
-                [class.tariff-spark-diamond]="spark.diamond"
-                [style.left.%]="spark.x"
-                [style.top.%]="spark.y"
-                [style.--phase]="spark.phase + 'ms'"
-              ></span>
-            }
-          </span>
-          <span class="relative min-w-0 flex-1">{{ 'COMMON.EXPLORE_PLANS' | translate }}</span>
-          <span
-            class="tariff-link-icon relative grid size-6 shrink-0 place-items-center rounded-md border border-[#20243140] bg-[#ffdf49]"
-            aria-hidden="true"
-          >
-            <svg [lucideIcon]="plansIcon" class="size-3.5"></svg>
-          </span>
-        </a>
         <div data-sidebar-divider class="mt-1.5 border-t border-fb-border-subtle pt-1.5 pb-2">
-          <ng-container
-            [ngTemplateOutlet]="navigationItem"
-            [ngTemplateOutletContext]="{ $implicit: communityItem, indented: false }"
-          />
-          <ng-container
-            [ngTemplateOutlet]="navigationItem"
-            [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
-          />
+          @if (!isAccountant()) {
+            <ng-container
+              [ngTemplateOutlet]="navigationItem"
+              [ngTemplateOutletContext]="{ $implicit: communityItem, indented: false }"
+            />
+            <ng-container
+              [ngTemplateOutlet]="navigationItem"
+              [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
+            />
+          }
           <ng-container
             [ngTemplateOutlet]="navigationItem"
             [ngTemplateOutletContext]="{ $implicit: settingsItem, indented: false }"
@@ -310,7 +312,7 @@
       [attr.aria-current]="!hasChildren && isMarketplaceItemActive(item.path) ? 'page' : null"
       [class.font-semibold]="isMarketplaceItemActive(item.path)"
       (click)="closed.emit()"
-      class="flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent"
+      class="flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-body font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent"
     >
       <svg
         [lucideIcon]="iconFor(item)"
@@ -331,13 +333,14 @@
     @let expanded = expandedGroups()[group.id] ?? false;
     @let label = group.labelKey | translate;
     <button
+      data-shared-ui-exception="navigation"
       type="button"
       [id]="'sidebar-group-' + group.id"
       [attr.aria-controls]="'sidebar-' + group.id"
       [attr.aria-expanded]="expanded"
       [class.font-semibold]="isGroupActive(group)"
       (click)="toggleGroup(group.id)"
-      class="w-full flex items-center hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary pointer-coarse:min-h-11 gap-2 px-2 py-1 leading-5 rounded-md text-left text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent cursor-pointer"
+      class="w-full flex items-center hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary pointer-coarse:min-h-11 gap-2 px-2 py-1 leading-5 rounded-md text-left text-body font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent cursor-pointer"
     >
       <svg [lucideIcon]="icon" class="w-4 h-4 text-fb-text-muted shrink-0" aria-hidden="true"></svg>
       <span class="min-w-0 break-words">{{ label === group.labelKey ? group.label : label }}</span>
@@ -373,7 +376,7 @@
       [class.pl-8]="indented"
       [class.pl-2]="!indented"
       (click)="closed.emit()"
-      class="flex items-center gap-2 pr-2 py-1 leading-5 rounded-md text-[13px] font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent"
+      class="flex items-center gap-2 pr-2 py-1 leading-5 rounded-md text-body font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent"
     >
       @if (item.platform) {
         <img
@@ -398,7 +401,7 @@
       }
       @if (item.demo) {
         <span
-          class="ml-auto px-1.5 py-0.5 rounded text-[11px] font-bold bg-fb-nav-surface text-fb-nav-badge border border-fb-nav-border shrink-0"
+          class="ml-auto px-1.5 py-0.5 rounded text-caption font-bold bg-fb-nav-surface text-fb-nav-badge border border-fb-nav-border shrink-0"
           title="Noch nicht einsatzbereit – Zahlungen und Rechtstexte sind Platzhalter"
         >
           Demo
@@ -421,7 +424,7 @@
               (click)="closed.emit()"
               [class.pl-12]="indented"
               [class.pl-8]="!indented"
-              class="flex items-center py-1 pr-2 leading-5 rounded-md text-[13px] motion-safe:transition-colors border border-transparent"
+              class="flex items-center py-1 pr-2 leading-5 rounded-md text-body motion-safe:transition-colors border border-transparent"
             >
               <span class="min-w-0 break-words">{{ child.label }}</span>
             </a>

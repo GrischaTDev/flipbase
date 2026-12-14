@@ -1,3 +1,4 @@
+import { DealCriteriaCardComponent } from '../../components/deal-criteria-card/deal-criteria-card.component';
 import { LucideTrash2 } from '@lucide/angular';
 import { StoreService } from '../../../../core/services/store.service';
 import { isValidCompanyIban, maskCompanyIban } from '../../../../core/models/company-store.models';
@@ -27,7 +28,7 @@ import {
   WorkspaceCompanyProfile,
 } from '../../../../core/models/company-profile.models';
 import { CompanyProfileService } from '../../../../core/services/company-profile.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -62,6 +63,7 @@ function validIban(control: AbstractControl<string>): ValidationErrors | null {
     CardComponent,
     CustomCheckboxComponent,
     CustomSelectComponent,
+    DealCriteriaCardComponent,
     TextFieldComponent,
   ],
   templateUrl: './company-settings.component.html',
@@ -77,7 +79,7 @@ export class CompanySettingsComponent {
   readonly maskIban = maskCompanyIban;
   readonly company = inject(CompanyProfileService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 

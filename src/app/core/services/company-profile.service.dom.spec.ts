@@ -221,7 +221,7 @@ describe('CompanyProfileService', () => {
     const request = service.getDocumentParty(workspaceA);
     currentWorkspace.set({ id: workspaceB });
     pending.resolve({ data: state(workspaceA), error: null });
-    await expect(request).rejects.toThrow('Workspace');
+    await expect(request).rejects.toThrow('Konto');
   });
 
   it('speichert nur über den atomaren RPC und übernimmt ausschließlich dessen bestätigte Antwort', async () => {
@@ -259,7 +259,7 @@ describe('CompanyProfileService', () => {
     const result = await service.save(fullInput(), 'diff_25a');
 
     expect(result.data).toBeNull();
-    expect(result.error?.message).toContain('aktiver Workspace');
+    expect(result.error?.message).toContain('aktives Konto');
     expect(rpc).not.toHaveBeenCalled();
     expect(service.profile()).toBeNull();
   });

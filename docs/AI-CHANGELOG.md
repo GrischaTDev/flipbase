@@ -1,5 +1,75 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Paralleltests mit geschützter Inhaberrolle
+
+Die Cloud- und Galerietests entfernen beim Aufräumen das Testkonto mitsamt seiner Mitgliedschaft. Die Galerie verwendet ein Testkonto mit aktiver Bestandsführung. Der Push-Test verwendet für die Favoriteneinstellung die zulässige Adminrolle. Inhaberschutz und Produktivdaten bleiben unverändert.
+
+Der erste GitHub-Lauf bestand alle 7.104 SQL-Fälle und scheiterte anschließend beim Aufräumen der Cloud-Reservierung. Der Fehler und der unzulässige Rollenwechsel im Push-Test waren lokal reproduzierbar. Nach der Korrektur bestanden alle neun nachgelagerten Datenbankprüfungen und der gesonderte Galerietest in einer isolierten Datenbank.
+
+## 2026-12-14 - Juna - Testumfang und GitHub-Prüfungen
+
+Die [Nachprüfung von Phase 1](cleanup/phase-1-tests-and-pipeline.md#abschluss-am-14-dezember-2026) bündelt wiederholte Prüfungen für Farben und Bediengrößen. Alle neun Einstellungsseiten prüfen auch die Telefonbreite. Nach einem Designwechsel misst AXE die endgültigen Farben. 28 doppelte Einkaufsfälle und acht reine Erzeugungstests entfallen. Die reguläre Browserliste sinkt von 564 auf 494 Fälle.
+
+Der Cleanup-Zweig verteilt 434 ausgewählte Browserfälle auf acht Jobs, davon drei mit Datenbank. Der SQL-Test der Referenzbibliothek bleibt separat. Das zusätzliche Entwicklungspaket entsteht auf Anforderung. Die Auswahl unterscheidet neue lokale npm-Befehle von Änderungen am Bau oder an Abhängigkeiten. Die Aufräumkennzahlen verarbeiten auch noch nicht vorgemerkte Löschungen.
+
+## 2026-12-14 - Juna - CSS und Bauwarnungen
+
+Tailwind liest die Anwendungsvorlagen und ihren TypeScript-Code. Vier leere Stildateien, ungenutzte Farbvariablen und die letzten Selektoren des Kontowechslers entfallen. Der Packtisch nutzt den gemeinsamen Druckdialog für A6-Etiketten und A4-Lieferscheine. Beim Einkauf entfallen die Abstände der App im Druck. Die fünf verbleibenden `!important`-Regeln schützen reduzierte Bewegung und das Scrollen am Ziehgriff.
+
+Ungenutzte Übersetzungsgruppen entfallen in beiden Sprachen. Die Marktplatzübersicht behandelt leere Plattformlisten explizit. Für Eigenbelege wird der ESM-Build von pdf-lib nachgeladen. Das Startpaket und der Premium-Effekt bleiben unter den unveränderten Warnschwellen. Der [Größenvergleich](cleanup/result-2026-12-14.md#stand-nach-den-vier-nacharbeiten) nennt auch den Mehrbedarf für PDF-Dateien.
+
+## 2026-12-14 - Juna - Shared-UI-Prüfung für Angular-`@switch`
+
+Die Prüfung verwendet den Vorlagendurchlauf von Angular. Sie erfasst gruppierte und verschachtelte Fälle sowie `@default` und prüft wechselnde Beschriftungen und Icons in gemeinsamen Buttons. Beide Qualitätsläufe prüfen auch die echten Projektvorlagen. Die Tests sichern Zeilennummern, Tabellenbereiche, erlaubte Ausnahmen und die einmalige Meldung je Verstoß ab.
+
+Die Kontrollbeispiele haben die Lücke vor der Änderung bestätigt. Der anschließende Lauf über 356 Projektdateien mit 45 `@switch`-Blöcken fand keine Verstöße.
+
+## 2026-12-14 - Juna - Gemeinsame Bedienelemente in den Fachseiten
+
+24 der 53 markierten Einzelbuttons verwenden jetzt gemeinsame Bausteine, unter anderem beim Druck, in der Bildbearbeitung und am Packtisch. Die übrigen 29 haben eigene Aufgaben wie Bildauswahl, Navigation oder Aufklappen. Beschriftungen sind mit den zugehörigen Feldern verbunden. Bei Retouren gehört der Grund jetzt zur richtigen Auswahl. 16 Bestätigungen verwenden den Flipbase-Dialog.
+
+Die Fachbereiche stellen der Marken- und Kategorieauswahl die Datenzugriffe bereit. Diagramme und Artikelplatzhalter verwenden die Farben des aktiven Designs. In der Bildliste bleibt der Status auch bei abgedunkelter Vorschau lesbar.
+
+## 2026-12-14 - Juna - Einzelkonto und Schutz bestehender Zugriffe
+
+Die Verwaltung zusätzlicher Konten und die alten Tarifgrenzen dafür entfallen. Entfällt die Mitgliedschaft zwischen Zugangsprüfung und Rollenabfrage, bleibt das Konto geschlossen. Das gilt auch bei fehlender oder unbekannter Rolle. Kontonummern, Teamrechte, Archive und Belegschutz bleiben erhalten. Die Umstellung stoppt bei mehreren aktiven Konten desselben Inhabers. Die Browsertests verwenden je Fall ein eigenes lokales Konto.
+
+Zwei isolierte Probeläufe bestätigten den Abbruch im Konfliktfall und unveränderte Daten und Zugriffe für fünf Testnutzer beim regulären Umstieg. Alle 7.104 Datenbanktests bestanden. Eine Browserprobe mit fremder gespeicherter Konto-ID bestätigte nach Anmeldung und Neuladen die eigene Kontozuordnung. [Details zur Umstellung](cleanup/phase-2-one-account.md)
+
+## 2026-12-14 - Juna - Bilanz der Aufräumaktion
+
+Drei isolierte Produktionsbauten und eine gemeinsame Quellcodezählung vergleichen den Startstand, den aktuellen Master und Phase 8. Die [Bilanz](cleanup/result-2026-12-14.md) trennt die kleinere Startmenge vom Gesamtumfang und benennt die verbliebenen Servertexte, Kontofunktionen und CSS-Warnungen. Eine zusätzliche Kontrollprobe zeigt eine Lücke der Shared-UI-Prüfung bei Angular-`@switch`. Die erweiterte Prüfung im Speicher fand in den 354 Projektdateien keine Verstöße. Anwendung und Prüfskripte blieben unverändert.
+
+## 2026-12-14 - Juna - Phase 8 der Aufräumaktion
+
+18 Fachdienste und ihre Tests liegen bei den zugehörigen Funktionen. Die 27 großen Programm- und Vorlagendateien sind fachlich aufgeteilt. Die Testauswahl folgt den neuen Pfaden und berücksichtigt die getrennten Marktplatzfunktionen. Der Kleinanzeigen-Katalog bleibt über seine Prüfsumme abgesichert.
+
+Beim direkten Aufruf einer Einkaufsdruckansicht konnte die Liste den angeforderten Einkauf verwerfen. Ein Regressionstest prüft paralleles Laden und den Kontowechsel. Die Browserfälle unterscheiden Listen- und Einzelantworten, prüfen den Abstand der Kategorieauswahl und warten vor dem Neuladen auf die bestätigte Bildspeicherung.
+
+## 2026-12-14 - Juna - Gemeinsame Dialoge und Fachbausteine in Block F
+
+Rechnung, Etikettendruck und Fotoscanner verwenden den gemeinsamen Dialog und seine Bedienelemente. Beim Drucken bleiben die App und die Dialogaktionen ausgeblendet. Standard- und Boxetiketten enthalten jetzt die Artikelnummer als Barcode und QR-Code. Die fachbezogenen Komponenten und Hilfsfunktionen liegen bei ihren Einsatzstellen, der Schutz vor ungespeicherten Änderungen bei den zentralen Guards.
+
+36 bestehende Browserfälle bestanden mit lokalen Testdaten. Die drei Dialoge wurden zusätzlich auf Desktop und Mobilgeräten in Hell und Dunkel mit Tastatur, Touch und automatischer Barrierefreiheitsprüfung geprüft. Im PDF waren alle 200 Codes lesbar und die mehrseitige Rechnung vollständig. Der Fotoscanner wurde separat geprüft, weil die Artikelmaske ihn bislang nicht öffnet.
+
+## 2026-12-14 - Juna - Team beim Tarifwechsel auswählen und nach Beta-Ende buchen
+
+Reichen die Plätze des kleineren Tarifs für das Team und offene Einladungen aus, bleibt der Wechsel unverändert. Sonst wählt der Inhaber ausdrücklich, welche Mitgliedschaften und Einladungen enden sollen. Sein eigener Platz bleibt belegt, die Steuerberatung zählt nicht mit. Vorschau und Bestätigung prüfen die Auswahl. Die Vormerkung sperrt ausgewählte Einladungen und reserviert die künftige Grenze. Ein Abbruch hebt beides auf.
+
+Erst die passende bezahlte Folgeperiode beendet die ausgewählten Zugänge. Konten und Geschäftsdaten bleiben erhalten. Ein externer Wechsel ohne Auswahl beendet keine bestehenden Mitgliedschaften. Bei einem Teambeitritt laufen Anmeldung und Annahme der Einladung in derselben Datenbanktransaktion. Scheitert die Annahme, bleiben auch bestehende Anmeldedaten unverändert.
+
+Berechtigte Inhaber können nach Beta-Ende Tarife und die Zahlungsrückkehr öffnen. Für Geschäftsdaten ist weiterhin ein bestätigter aktiver Zugang erforderlich. Die neuen Tests prüfen die Tarifwahl, die Rückkehr, geänderte Teams und die Rücknahme einer Vormerkung.
+
+## 2026-12-14 - Juna - Aktuellen Hauptzweig in die Aufräumaktion übernommen
+
+Community, Support, Plattformrollen und das neue Admin-Dashboard sind mit der Kontoverwaltung der Aufräumaktion zusammengeführt. Bei einer Teameinladung bleiben die Vertragsbestätigung und der direkte Kontozugang erhalten. Technische Kontonamen verschwinden aus der Nutzerübersicht und dem Fehlerprotokoll. Die Kontogrenzen für Daten und Berechtigungen bleiben bestehen.
+
+Die Datenschutzlisten und die Teamverwaltung verwenden die gemeinsame Tabelle. Neue Filter, Bezahlabläufe und responsive Ansichten bleiben erhalten. Beim Tarifwechsel verweist die Meldung für ältere Konten an den Support. Die Datenschutzhinweise verwenden die Bezeichnungen der Anwendung.
+
+Die Schreibsperre für die Steuerberatung lässt persönliche Anfragen an Support und Datenschutz zu. Beide Dienste prüfen die Plattformrechte selbst. Zwei neue Tests reproduzierten die vorherige Sperre. Nach der neuen Migration bestanden auf einer getrennten, leeren lokalen Datenbank 7.035 SQL-Prüfungen, die Anwendungstypen wurden neu erzeugt. Auch die 622 Tests der Edge Functions bestanden.
+
+Der Schemaaufbau legt die Ausführungsspalten vor ihrer Verwendung an und verknüpft Tarifrechnungen erst nach Anlage der Gutschriften. Die deklarative Kontosperre enthält wieder den bereits migrierten Schutz vor Wiedervergabe der IP. Der Gesamtabgleich läuft dadurch wieder durch. Weitere bestehende Unterschiede aus der technischen Vergleichsdatei wurden nicht eingespielt.
+
 ## 2026-12-14 - Juna - Favoritennachrichten und automatische Abrufe korrigiert
 
 Flipbase entfernt Leerzeichen und Zeilenumbrüche am Rand neuer automatischer Favoritennachrichten vor dem Versand. Nachricht und Folgeangebot verwenden denselben Text. Die Bestätigung durch Vinted bleibt erforderlich. Frühere Aufträge werden nicht erneut versendet.
@@ -277,6 +347,356 @@ IP erhalten. Die bestehende Zuordnung für wiederverwendbare IPs bleibt erhalten
 Die Tests prüfen unter anderem offene Zahlungen, wiederholte Bestätigungen,
 Bestandsverträge, Kapazitätsgrenzen, Kündigung, Rücknahme und Bedienung
 am Handy und Desktop. Die Stripe-Antworten werden simuliert.
+
+## 2026-12-13 - Juna - Kontrolllauf der Aufräumaktion bis Phase 7 E
+
+Den abgeschlossenen Stand `36144dcc` separat von Block F geprüft und mit
+`origin/master` auf `f2831f56` verglichen. Die lokale Zusammenführungsprobe
+ergab 42 Konfliktdateien. Der [Prüfbericht](cleanup/review-2026-12-13.md)
+dokumentiert die Befunde zu Tarifwechsel und Teamgrenze, Buchung nach
+Beta-Ende, Steuerberater-Anmeldung und Abgleich mit den neuen Zahlungsabläufen.
+
+Lokaler Vorabcheck mit 5.042 Anwendungstests und Bau bestanden. Alle 6.743
+Datenbankprüfungen liefen nach dem Upgrade der isolierten Testdatenbank durch.
+Zusätzliche Browser- und Datenbankfälle belegten Lücken trotz der bestandenen
+Standardtests. Drei unter Windows fehlgeschlagene Skriptfälle und die
+ausgelassenen Fälle bestanden separat unter Linux. Die Edge-Tests benötigten
+die Deno-Auflösung der CI. Kein Merge, keine Anwendungsänderung und keine
+echte Zahlung. Die uncommitteten Verschiebungen aus Block F blieben erhalten.
+
+## 2026-12-13 - Juna - Übergabe für Phase 7 Block F geprüft
+
+Die neun verschobenen Bausteine und die Übergabedatei liegen uncommittet im
+Worktree `flipbase-cleanup-baseline`. Nach dem Abgleich hat der Zweig 31 eigene
+Commits und `origin/master` 59 weitere. Node 24.22.3 und npm 11.13.0 sind verfügbar.
+
+`git diff --check HEAD` und `npm run cleanup:check` bestanden.
+`node scripts/check-admin-shared-ui.mjs` meldet drei eigene Dialograhmen und
+acht eigene Knöpfe in Fotoscan, Etikettendruck und Rechnung (Exitcode 1).
+Wie die drei Dialoge behandelt werden, bleibt offen. Der Anwendungscode und
+die vorgemerkten Änderungen blieben unverändert.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block E: Restfarben
+
+Die letzten 136 festen Farben (59 Tailwind-Standardfarben, 77 Hex-Werte)
+laufen über Theme-Farben. Sichtbar: Fehlertexte und rote Warnkästen nutzen
+einheitlich das Theme-Rot, KI-Guthaben „fast leer“ ist dunkelgrau statt oliv,
+das Tarif-Symbol der Seitenleiste hat echtes Logo-Gelb. Behobene Fehler:
+„Verkauft“ war im hellen Design fast unsichtbar, die Striche des simulierten
+Versandetiketts ebenso, der T-Shirt-Platzhalter im dunklen. Neu: eine
+gemeinsame Vinted-Akzentfarbe (Blau wie bisher, Nutzerentscheidung), feste
+Medien- und Kontofarben bei den Tailwind-Farben sowie
+`flipbase-plan-colors.css` für Tarif- und Marktplatzfarben; die Werte dort
+bleiben gleich. Die eBay-Legende liest die Diagrammfarben aus einer Stelle.
+
+Nebenbefund behoben: `dark:`-Klassen folgten bisher dem Betriebssystem statt
+dem in Flipbase gewählten Design; jetzt folgen sie der Klasse `dark` am html.
+Die Farbzählung ignoriert `&#123;` (HTML-Zeichen) nicht mehr als Farbe.
+Ungenutzte Symbol-Importe aus Block D entfernt. Der Vorabcheck scheiterte
+einmal an einem Zeitlimit in `purchase-detail-table`: 34 Komponententests
+durchsuchten für jede Vorlage den ganzen `src/app`-Baum. Ein gemeinsamer
+Helfer (`src/test-support/test-component-resources.ts`) liest den Baum jetzt
+einmal je Testdatei mit einem einzigen Verzeichnislesen. Eine erste Fassung mit
+asynchroner Einzelsuche war unter Last langsamer (12 Zeitlimits) und ist verworfen.
+
+Geprüft: Farbvergleichstafel (hell/dunkel) vor der Umsetzung; Vorher-/
+Nachher-Bilder von Seitenleiste, Benutzermenü, leeren Favoriten und
+Abo-Seite (Abo-Seite höchstens 3/255 Abweichung); betroffene Komponententests,
+Bau, Shared-UI-Prüfung, Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 3: Spezialflächen
+
+Die 53 verbliebenen eigenen Knöpfe außerhalb von `shared/` und Shop sind
+Spezialflächen, die `app-button` nicht sinnvoll abbildet: Bildsteuerung und
+Vorschaubilder, ganze Karten, Ablageflächen, Menü- und Navigationseinträge,
+Auf-/Zuklappzeilen, Mehrfachauswahl-Chips, Textlinks, Druckleiste und die
+Preiskarten-Details. Jeder trägt jetzt `data-shared-ui-exception` mit seiner
+Art. `check-admin-shared-ui` prüft nun auch `layout/` und meldet jeden
+eigenen Knopf ohne oder mit unbekannter Art; die Kennzahl zählt nur noch
+ungeregelte Knöpfe (74 → 0). Der Shop behält sein eigenes Design und bleibt
+ausgenommen. Die Gestaltungsrichtlinie nennt den neuen Umschalter und die
+Ausnahmeregel.
+
+Geprüft: Skripttests der Prüfung und Kennzahlen, Shared-UI-Prüfung,
+Vorabcheck. Keine sichtbare Änderung, daher keine Bildvergleiche.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 2: Umschalter
+
+Neuer gemeinsamer Baustein `app-segmented-choice` für Knopfreihen, in denen
+genau eine Möglichkeit gilt: benannte Gruppe, jede Möglichkeit ein Schalter
+mit „gedrückt“-Zustand, Optik wie die bestehenden Reiter (graue Leiste, Wahl
+weiß). Darauf laufen jetzt Sprache (Anmeldung, Passwort setzen, Beta-Ende,
+Benutzermenü), Seitenbreite, Erstattungsart im Verkauf, Recherche-Bereich und
+Plattformfilter, Versandfilter, Mediathek-Filter (Seite und Auswahlfenster),
+Anmeldeweg im Browser-Test und die Bereiche des Fotoguides. Das KI-Fotostudio
+mit echten Inhaltsflächen nutzt `app-segmented-tabs`, das dafür einen
+Sperrzustand bekommen hat. Mehrfachauswahlen (Größenchips, Feed-Reiter) bleiben
+für Teil 3. Die Erstattungsart war zuvor als Radiogruppe ausgezeichnet; der
+Browsertest fragt jetzt die Schalter ab.
+
+Geprüft: Vorher-/Nachher-Bilder (hell/dunkel) von Anmeldung, Benutzermenü,
+Recherche, Versand und Fotoguide; betroffene Komponententests, Bau,
+Shared-UI-Prüfung, Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 1: normale Knöpfe
+
+30 eigene Aktions- und Symbolknöpfe laufen jetzt über `app-button`
+(Kopfzeile, Seitenleiste, Bildoptimierer, Recherche, Deal-Rechner, Deal-Feed,
+Belege, Artikel-Galerie, Fotostudio, Verlauf, Browser-Anmeldung). Fehlende
+Namen für Vorlesesoftware sind dabei ergänzt. Die Zahl der Glocke liegt jetzt
+neben statt im Knopf. Der Kopf des Bildoptimierers bricht den Knopf bei wenig
+Platz um, statt die Überschrift zu quetschen. Nebenbei behoben: Seit Block A
+lehnte Vitest gemeinsame Läufe aller Projekte (`test:coverage`) wegen der
+abweichenden Prozesszahl ab; das Angular-Projekt läuft dort jetzt als eigene
+Gruppe.
+
+Geprüft: Vorher-/Nachher-Bilder von Kopfzeile, Meldungen, Recherche,
+Deal-Rechner, Bildoptimierer (hell/dunkel) und mobiler Seitenleiste;
+betroffene Komponententests, Shared-UI-Prüfung, Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block C: Tabellen
+
+Die 11 Vorlagen mit eigener `<table>` sind feste Tabellen: Belege und Druck
+(Einkaufsdruck, Rechnung, Lieferschein), Textalternativen zu Diagrammen,
+Positionseditoren und kleine Auswertungen. Eine Umstellung auf
+`app-data-table` brächte Suche und Spaltenwahl, die dort nicht gewünscht sind.
+Die gemeinsame Optik kommt bereits aus `flipbase-data-tables.css`. Deshalb:
+die zwei ungekennzeichneten Tabellen (Umsatzdiagramm, Rechnung) als
+freigegebene Ausnahme markiert, die Tabellenprüfung gilt jetzt auch für
+`shared/`, die Kennzahl zählt nur noch ungeregelte Tabellen (11 → 0), und
+der 15-fach wiederholte Tabellenselektor steht nur noch einmal (CSS-Nesting).
+
+Geprüft: Mustertabellen aller Varianten vorher/nachher (Maus hell/dunkel,
+Touch, schmale Breite) mit identischen berechneten Stilen aller 131 Elemente
+und pixelgleichen Bildern, Skripttests, Vorabcheck.
+
+Nachtrag Block A: Der Marktplatz-Test riss im Vorabcheck trotz halber
+Prozesszahl einmal erneut sein Limit. Die Testvorbereitung liest ihre Dateien
+jetzt gleichzeitig und zerlegt Quelltext ohne Elternverweise; unter Volllast
+sinkt die langsamste Vorbereitung von 465–484 ms auf 238–327 ms.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block B: Auswahlbausteine
+
+Die Plattformauswahl des Bildoptimierers war eine eigene Kopie der gemeinsamen
+Marktplatzauswahl. `app-marketplace-platform-picker` hat jetzt die Darstellung
+`chips` mit sichtbarer Beschriftung, Zusatzangabe je Plattform (Bildformat) und
+optionalem Hilfeknopf; der Bildoptimierer nutzt sie, `platform-selector` ist
+entfernt. Die Artikelauswahl bleibt getrennt: `purchase-product-picker` ist
+nur ein Einkaufs-Adapter um den gemeinsamen `article-picker` und ergänzt die
+einkaufsspezifische Variantenanlage. Die in der Planung genannte KPI-Karte gibt
+es nicht mehr.
+
+Geprüft: Bildoptimierer vorher/nachher hell und dunkel pixelgleich, neuer
+Komponententest für die Chips, Lint, Typen, Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block A: wackelnder Angular-Test
+
+Die Vorbereitung großer Marktplatztests (`vinted-workspace` und andere) riss
+im lokalen Vorabcheck immer wieder das 10-s-Limit. Messung: Sie liest und zerlegt
+162 Quelldateien, allein in 0,3 s, im Gesamtlauf bis 8,5 s. Ursache ist die
+Überbuchung: Vitest startet lokal einen Prozess je Hardware-Thread (32 auf 16
+Kernen), Speicher war genug frei. Lokal läuft das Angular-Projekt jetzt mit
+höchstens der Hälfte der Threads; die CI behält ihre Verteilung. Zeitlimits
+und Prüfungen bleiben unverändert.
+
+Geprüft: Gesamtlauf aller 309 Angular-Testdateien mit und ohne Begrenzung
+(langsamste Vorbereitung 1,5–2,3 s statt bis 11 s), Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 6: gemeinsamer Premium-Effekt
+
+Ringe, Punktraster und Funkeln waren dreimal einzeln gebaut: im Tarifkopf, im
+KI-Band des Inserat-Editors und im Tarif-Link der Seitenleiste. Jetzt gibt es
+dafür `app-premium-effect` mit Schaltern für Farbton, Größe, Intensität, Funken,
+Ringe und Wiederholung. „Bewegung reduzieren“ und die gemeinsame Pause gelten
+überall, auch im KI-Band, das bisher nicht pausierte. `app-button` hat die
+Variante `premium`; die Kaufknöpfe für Tarife und Credits nutzen sie. Der Dienst
+für die Pause heißt jetzt `PremiumEffectMotionService`; der gespeicherte
+Schlüssel bleibt, damit vorhandene Pausen erhalten bleiben.
+
+Geprüft: Vorher-/Nachher-Bilder (Tarifköpfe, Sniper, Tarif-Link, KI-Band; hell
+und dunkel), Browsertests zu Tarifen, Credits, Sniper und Seitenleiste (13),
+neue Komponententests für den Effekt, Farbwerte je Ton gemessen, Produktionsbau.
+Im Vorabcheck liefen Format, Lint, Typen, Node- und DOM-Tests grün; der
+Marktplatz-Test `vinted-workspace` überschritt im Gesamtlauf wie schon in Phase 5
+das 10-s-Limit seiner Vorbereitung und läuft einzeln grün (54 Tests).
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 5: Farben aus dem Theme
+
+Tailwind-Standardfarben in Komponenten sind von 1298 auf 59 Treffer gesunken.
+Die Verwaltung nutzt Flipbase-Rollen (`fb-*`), der Shop eigene `shop-*`-Namen,
+Druckansichten `paper-*`, Flächen über Fotos `media-*` und Abdunklungen
+`fb-scrim`. Wo eine Rolle exakt dieselbe Farbe ergibt, wurde das für jede
+Klasse in acht Kontexten gemessen (hell/dunkel × App, Verwaltung, öffentlich,
+Shop). Nach Nutzerfreigabe ändern sich sichtbar nur Kleinigkeiten: einige
+Gewinn-, Verlust- und Akzentfarben im Dunkelmodus sowie gemeinsame Bausteine
+im Shop und in Hinweisen, die jetzt Flipbase-Farben zeigen. Die alte
+Sonderregel für Indigo-Flächen und ihr Browsertest entfallen; die
+Formatknöpfe im Etikettendialog nutzen direkt die Akzentfarbe. Offen bleiben
+Farben mit eigener Bedeutung (Himmelblau, Türkis, Violett, Grau) für Phase 7.
+
+Geprüft: Farbmessung aller ersetzten Klassen, Suche nach konkurrierenden
+Farbklassen und nach Tests mit geänderten Farbwerten, Tests der betroffenen
+Komponenten (162 Dateien), Vorabcheck mit Format, Lint, Typen, Node- und DOM-Tests; alle Angular-Tests einzeln gestartet grün, im Gesamtlauf überschritt ein Marktplatz-Test unter Last das 10-s-Limit seiner Vorbereitung.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 5: Schriftskala und Stildateien
+
+Alle 829 festen Schriftgrößen wie `text-[13px]` nutzen jetzt eine benannte
+Skala aus `src/styles.css` (`text-badge` bis `text-page-title`, festgehalten in
+der UI-Richtlinie). Die Klassen setzen wie vorher nur die Größe, das gebaute CSS
+ist bis auf die Namen gleich. `src/styles.css` ist in elf Themendateien unter
+`src/styles/` aufgeteilt und bindet sie in der bisherigen Reihenfolge ein; nur
+der Kacheln-Block steht jetzt bei den Karten, ohne sich mit anderen Regeln zu
+überschneiden. Die Kennzahl für globale Stilzeilen zählt jetzt alle diese
+Dateien.
+
+Geprüft: gebautes CSS vor und nach der Umstellung verglichen, betroffene
+Stiltests, Browsertest zum Verkäuferdialog aus Phase 4 auf eigener lokaler
+Supabase (4 Varianten), Vorabcheck mit Format, Lint, Typen, Node- und DOM-Tests; alle Angular-Tests einzeln gestartet grün, im Gesamtlauf überschritt ein Marktplatz-Test unter Last das 10-s-Limit seiner Vorbereitung.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 4: schnellerer Start
+
+Der Startteil der App ist von 1,04 MB (243 kB übertragen) auf 910 kB
+(211 kB übertragen) geschrumpft. Die Übertragung von Offline-Einkäufen,
+die Push-Anmeldung und die englischen Texte laden erst, wenn sie gebraucht
+werden. Der Kopfbereich zog
+über die Kleinanzeigen-Erweiterung die komplette Kategorietabelle (255 kB) auf
+jede Seite; sie lädt jetzt erst beim Neueinstellen. Der Verkäuferdialog bringt
+die Telefonnummern-Bibliothek (379 kB) mit und lädt erst beim Öffnen.
+Geprüft und belassen: Diagramme, Barcode-Scanner und PDF laden schon bei
+Bedarf; das Iconpaket enthält nur die rund 170 genutzten Icons. Die
+Offline-Einkaufsablage bleibt im Start, weil die Abmeldung sie sofort sperren
+muss. Das Budget von 900 kB ist damit noch um 10 kB überschritten.
+
+Geprüft: betroffene Tests (19 Dateien, 200 Tests), Bau mit Größenauswertung,
+`npm run preflight`.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 3: Cloud-Pilot entfernt
+
+Die alte Cloud-Pilot-Abrechnung je Arbeitsplatz ist entfernt: die Pilotanzeige
+unter „Abo“, die Seite „Cloud-Abo“, die Arbeitsplatz-Aktionen und die
+Pilotübernahme in `cloud-billing`, die Pilot-Funktionen und Pilot-Spalten in
+der Datenbank (Migration `20261213110000_remove_cloud_pilot_billing`). Eine
+lesende Prüfung der Produktion zeigte vorher keinen Pilotvertrag und keine
+gesetzten Pilotfelder. Die Arbeitsplatz-Zweige in den Cloud-Rechteprüfungen
+bleiben vorerst, weil sie in zentrale Vinted-Cloud-Funktionen verwoben sind.
+In der Produktion sind außerdem 5 leere Konten ohne Mitglieder und Daten
+gelöscht; das archivierte Konto mit Geschäftsdaten bleibt.
+
+Geprüft: komplette Datenbank-Testsuite (177 Dateien, 6666 Tests), Deno-Tests
+der Abrechnung (41), `npm run preflight`.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 3: ungenutzter Code
+
+Nicht mehr erreichbare Bausteine sind entfernt, darunter die alte Inventarseite,
+die alte Registrierungsseite, Bearbeiten- und Anlegen-Seiten, die über
+Umleitungen ersetzt waren, Produkt- und Markendialoge, zwei Dashboard-Karten
+und die drei ungenutzten Shared Components. Die Suche lief über alle Imports
+in drei Durchgängen, bis nichts mehr übrig war. `WorkspaceContextLockService`
+heißt jetzt `UnsavedEntryLockService`, weil er nur ungespeicherte Eingaben
+schützt. Die Kennzahlen zählen keine lokalen Zwischendateien mehr.
+Aus `docs/superpowers` sind 165 abgeschlossene Pläne und Entwürfe gelöscht;
+die 28, auf die andere Dokumente noch verlinken (etwa die
+Verfahrensdokumentation), bleiben. Eine nur lesende Abfrage der Produktion ergab:
+kein Pilotvertrag mehr, 5 leere Konten ohne Mitglieder und 1 archiviertes Konto
+mit Geschäftsdaten.
+
+Geprüft: `npm run preflight` bestanden (Format, Lint, Typen, Skripttests 355,
+Node 1301, DOM 228, Angular 3121, Bau).
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 2b: Steuerberater nur lesend
+
+Steuerberater konnten bisher alles ändern, was Mitarbeiter ändern dürfen. Jetzt
+prüft PostgREST vor jeder Anfrage zentral (`guard_accountant_writes`): Lesen
+bleibt erlaubt, jede Änderung eines Steuerberaters wird abgelehnt. Datei-Uploads
+sperrt ein Trigger an `storage.objects`, eBay-Verbindungen verlangen
+Schreibrecht, KI-Verbindungen eines Steuerberaters sind immer lesend. In der App
+sieht er nur Steuern & DATEV, Auswertungen und persönliche Einstellungen.
+
+Geprüft: neuer SQL-Test, angepasster KI-Verbindungstest, ganze lokale SQL-Suite,
+echte PostgREST-Anfragen (Version 14 und 16) gegen die lokale Datenbank,
+KI-Edge-Tests, betroffene Angular-Specs und der Bau. Auf Steuern & DATEV sind
+Import-, Buchungs- und Versandknöpfe für Steuerberater ausgeblendet.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 2b: echte Team-Einladungen
+
+Team-Einladungen waren bisher nur eine lokale Liste ohne Versand. Jetzt lädt
+die Edge Function `team-invite` per E-Mail ein, die Datenbank prüft die
+Personengrenze des Tarifs (Beta und Standard 1, Pro 3, Ultra 5, Steuerberater
+zählen nicht) und verbindet die Person beim Annehmen mit dem Konto, ohne ein
+eigenes Konto anzulegen. Wer schon ein Flipbase-Konto hat, wird nicht
+eingeladen. Rollen sind auf Administrator, Mitarbeiter und Steuerberater
+reduziert; die Inhaberrolle ist geschützt, direkte Mitgliedereinträge durch
+Administratoren sind gesperrt. Tarifkarten und Landingpage nennen die Grenze.
+
+Geprüft: neue SQL-Tests (40) und die ganze lokale SQL-Suite, Edge-Tests (10),
+Typen, Lint, betroffene Angular-Specs, Landingpage-Tests und `ng build`. Der
+echte Mailversand und die Annahme im Browser sind lokal nicht durchgespielt.
+
+## 2026-12-12 - Juna - Aufräumaktion Phase 2: ein Konto je Nutzer
+
+Die Oberfläche für mehrere Arbeitsbereiche ist entfernt: Namensseite in der
+Registrierung (jetzt Passwort → Discord), Auswahl und Erstellen-Dialog im
+Header, die Seite „Workspace“ in den Einstellungen, die Holding-Auswertung, das
+Tarifmerkmal „Getrennte Arbeitsbereiche“ und alle Landingpage-Texte dazu.
+Mindest-ROI und Mindest-Reingewinn stehen als „Deal-Kriterien“ unter
+„Unternehmen“. Meldungen sprechen vom Konto. `workspace_id`, die RPC
+`create_workspace` (Testtrennung der Browsertests) und die Teamfunktion bleiben;
+offene Reste stehen in `docs/cleanup/phase-2-one-account.md`. In der Produktion
+hat jeder Nutzer genau ein Konto, ein Datenumzug war nicht nötig.
+
+Geprüft: `npm run preflight` auf dem Endstand bestanden (Format, Lint, Typen,
+Skripttests 354, Landingpage 58, Node 1237, DOM 216, Angular 2907, Bau). Das
+Demobild der Auswertung ist neu aufgenommen. Browser- und Datenbankläufe stehen
+noch in der CI aus.
+
+## 2026-12-12 - Juna - Aufräumaktion Phase 1: Browsertests ausgedünnt
+
+Breiten- und Farbschema-Varianten desselben Ablaufs sind auf höchstens eine
+Telefon- und eine Desktopvariante reduziert; das Farbschema wechselt zwischen
+beiden. Die Varianten stehen jetzt direkt im Test, 36 Einträge der Filterliste
+`representativeBrowserFamilies` sind entfallen. Die Stripe-Abläufe liegen in der
+eigenen Datei `subscription-checkout.spec.ts`, die Tarifänderungen gezielt
+auswählen. Style- und Positionsprüfungen werden erst in Phase 5 und 7 ersetzt,
+wenn Theme und Shared Components ohnehin umgebaut werden.
+
+Geprüft: 722 → 533 Browserfälle insgesamt, bei einem vollen UI-Lauf 332 → 244
+ausgewählte Fälle. Alle 254 UI-Fälle einschließlich der Stripe-Datei liefen
+lokal mit drei Fenstern grün (6,7 statt 8,3 min, Testzeit −19 %). Auswahl- und
+Registrierungstests sind angepasst; `npm run preflight` ist bestanden.
+
+## 2026-12-12 - Juna - Aufräumaktion Phase 1: schnellere Browserjobs
+
+Die langsamen PR-Läufe kamen vor allem von `playwright install --with-deps`,
+das am Ubuntu-Paketspiegel 8–15 Minuten hängen konnte. Auf dem Runner fehlten
+dabei nur Zusatzschriften. `scripts/install-ci-browsers.mjs` lädt jetzt nur den
+Browser und ruft apt nur noch auf, wenn ein echter Browserstart scheitert. UI-
+Browsertests mit eigenen Mocks laufen mit bis zu sechs Dateien und drei
+Browserfenstern je Job, also 3 statt 9 Jobs für 17 Dateien. Die lokale Supabase
+startet im CI ohne ungenutzte Dienste. `cleanup:check` bewertet nur noch die
+Änderungen gegenüber der PR-Basis.
+
+Geprüft: Alle 332 UI-Fälle liefen lokal mit drei Fenstern grün (8,3 min).
+Der wiederholte Einstellungsfall lief 80 von 80 Mal grün, mit drei Fenstern in
+3,3 statt 8,6 Minuten. Ein erster Komplettlauf hatte einmal einen Neustart der
+Seite beim Start. Außerdem bestand `npm run preflight` mit actionlint. Die
+tatsächliche CI-Zeitersparnis zeigt erst der PR-Lauf.
+
+## 2026-12-11 - Juna - Aufräumaktion geplant, Messbasis angelegt
+
+Mit dem Nutzer ist ein Plan für eine große Aufräumaktion in Phasen abgestimmt
+(`docs/cleanup/README.md`). Festgelegt sind: Arbeitsbereiche entfallen
+vollständig, und die Teamverwaltung wird als Tarif-Merkmal mit 1, 3 und 5
+Personen angeboten. Tests sollen klug statt zahlreich sein, mit einer
+Schutzliste für kritische Abläufe und kürzeren GitHub-Prüfungen. Vor der
+Planung wurden Code, Styles, Tests, CI-Laufzeiten und aktuelle Testempfehlungen
+untersucht.
+
+Phase 0 legt die Messbasis an. `npm run cleanup:metrics` zählt Altlasten in
+Oberfläche und Styles, Arbeitsbereich-Fundstellen sowie Testumfang. Die
+Startwerte stehen in `docs/cleanup/baseline-2026-12-11.md`, zusammen mit
+CI-Laufzeiten und Bundlegrößen. `npm run cleanup:check` läuft im Quality-Job
+und im Vorabcheck. Er scheitert, sobald eine Schuld-Kennzahl über ihren
+Startwert steigt.
 
 ## 2026-12-12 - Juna - Cloud-IP bei Kontowechsel weiterverwenden
 

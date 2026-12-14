@@ -258,6 +258,9 @@ select is(public.listing_ai_purchased_credit_balance(:'payer'),490::bigint,'Kün
 
 update public.workspace_licenses set starts_at = now()-interval '90 days',ends_at = now()-interval '1 day' where workspace_id = :'foreign_workspace';
 select is(public.workspace_access_is_valid(:'foreign_workspace'),false,'Abgelaufener Zugang ohne bezahlten Tarif liefert ausdrücklich false statt null');
+select throws_ok(format('select public.account_subscription_checkout_claim(%L,''standard'',0)',:'other'),
+  'P0001','team_limit_reached','Auch nach Beta-Ende darf Standard keinen zweiten Teamplatz belegen');
+delete from public.workspace_members where workspace_id=:'foreign_workspace' and user_id=:'payer';
 select is((public.account_subscription_checkout_claim(:'other','standard',0)).seats,1,'Abgelaufene Beta darf einen regulären Tarif buchen');
 select is((pg_temp.pay(:'other','standard','in_test_other',date_trunc('second',now())-interval '1 day',
   date_trunc('second',now())+interval '29 days')).period_credit_granted,500,'Standard erhält 500 Credits ohne Beta-Testguthaben');

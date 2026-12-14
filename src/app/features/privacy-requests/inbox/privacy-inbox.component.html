@@ -1,16 +1,17 @@
-<div class="flex">
+<app-privacy-list
+  ariaLabel="Datenschutzanfragen"
+  [state]="list"
+  [toolbarVisible]="true"
+  [empty]="filter() === 'open' ? 'Keine offenen Anfragen' : 'Keine abgeschlossenen Anfragen'"
+>
   <app-custom-select
+    table-view
     variant="toolbar"
     ariaLabel="Anfragen filtern"
     [options]="filters"
     [value]="filter()"
     (valueChange)="filter.set($event || 'open')"
   />
-</div>
-<app-privacy-list
-  [state]="list"
-  [empty]="filter() === 'open' ? 'Keine offenen Anfragen' : 'Keine abgeschlossenen Anfragen'"
->
   @for (row of list.items(); track row.id) {
     <div class="px-1 sm:px-2">
       <app-button
@@ -36,7 +37,7 @@
                 >{{ statuses[row.status] }}</app-badge
               >
             </span>
-            <span class="text-[13px] break-words text-fb-text-secondary"
+            <span class="text-body break-words text-fb-text-secondary"
               >DS-{{ row.id }} · {{ row.createdAt | date: 'dd.MM.yyyy HH:mm' }}
               @if (api.admin) {
                 · {{ row.email }}

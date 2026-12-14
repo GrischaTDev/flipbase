@@ -22,17 +22,17 @@ insert into public.workspace_licenses(workspace_id,access_source,status,granted_
         (:'ben_team','beta','active',90,now(),now()+interval '90 days');
 insert into public.platform_operators(user_id) values(:'operator');
 
-create function pg_temp.pay(p_actor uuid)
+create function pg_temp.pay(p_actor uuid,p_plan text default 'standard')
 returns void language plpgsql as $$
 declare booking public.cloud_beta_subscriptions;
 begin
-  select * into booking from public.account_subscription_checkout_claim(p_actor,'standard',0);
+  select * into booking from public.account_subscription_checkout_claim(p_actor,p_plan,0);
   perform public.account_subscription_apply(p_actor,booking.revision,'sub_chat_'||p_actor,'active',null,
-    'standard',date_trunc('second',now())-interval '1 day',date_trunc('second',now())+interval '29 days',
+    p_plan,date_trunc('second',now())-interval '1 day',date_trunc('second',now())+interval '29 days',
     'in_chat_'||p_actor,null,null,0);
 end;
 $$;
-select pg_temp.pay(:'anna');
+select pg_temp.pay(:'anna','pro');
 select pg_temp.pay(:'ben');
 
 insert into public.community_profiles(user_id,display_name,handle) values

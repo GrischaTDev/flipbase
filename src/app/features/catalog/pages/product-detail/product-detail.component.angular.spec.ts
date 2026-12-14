@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CatalogProduct, CatalogProductMedia } from '../../../../core/models/flipbase.models';
 import { CatalogService } from '../../../../core/services/catalog.service';
 import { BarcodeLookupService } from '../../../../core/services/barcode-lookup.service';
-import { BarcodeAiLookupService } from '../../../../core/services/barcode-ai-lookup.service';
+import { BarcodeAiLookupService } from '../../services/barcode-ai-lookup.service';
 import { MediaService } from '../../../../core/services/media.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { StockService } from '../../../../core/services/stock.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { canLeaveUnsavedEntry } from '../../../../shared/guards/unsaved-entry.guard';
+import { canLeaveUnsavedEntry } from '../../../../core/guards/unsaved-entry.guard';
 import { ProductDetailComponent } from './product-detail.component';
 import { ProductSearchPhotoService } from '../../services/product-search-photo.service';
 
@@ -524,14 +524,14 @@ describe('ProductDetailComponent', () => {
     await openNew();
     catalog.products.set([]);
 
-    await component.searchBarcode('4006381333931');
+    await component.lookup.searchBarcode('4006381333931');
 
     expect(barcodeLookup.lookupExternalByEan).toHaveBeenCalledWith('4006381333931');
-    expect(component.barcodeSuggestion()?.title).toBe('Externe Kamera');
+    expect(component.lookup.barcodeSuggestion()?.title).toBe('Externe Kamera');
     expect(component.form.controls.title.value).toBe('');
-    component.useBarcodeSuggestion();
+    component.lookup.useBarcodeSuggestion();
     expect(component.form.controls.title.value).toBe('Externe Kamera');
-    expect(component.brandSuggestion()).toBe('Beispielmarke');
+    expect(component.lookup.brandSuggestion()).toBe('Beispielmarke');
   });
 
   it('sucht beim Erstellen aus der Artikelübersicht mit einem Foto ohne EAN', async () => {
@@ -554,18 +554,18 @@ describe('ProductDetailComponent', () => {
       usage: { inputTokens: 1000, outputTokens: 200, webSearchCalls: 1, estimatedCostUsd: 0.0102 },
     });
 
-    component.toggleAiSearch();
+    component.lookup.toggleAiSearch();
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: [photo] });
-    await component.selectLabelPhoto({ target: input } as unknown as Event);
-    await component.searchWithAi();
+    await component.lookup.selectLabelPhoto({ target: input } as unknown as Event);
+    await component.lookup.searchWithAi();
 
-    expect(component.aiSearchOpen()).toBe(true);
+    expect(component.lookup.aiSearchOpen()).toBe(true);
     expect(barcodeAiLookup.search).toHaveBeenCalledWith('', [photo]);
-    expect(component.sourceName(candidate.sourceUrl)).toBe('shop.example.test');
-    expect(component.aiMessage()).toBeNull();
-    component.useAiSuggestion(candidate);
+    expect(component.lookup.sourceName(candidate.sourceUrl)).toBe('shop.example.test');
+    expect(component.lookup.aiMessage()).toBeNull();
+    component.lookup.useAiSuggestion(candidate);
     expect(component.form.getRawValue()).toMatchObject({
       ean: '',
       title: 'JAKO J-SFG Twist',
@@ -574,7 +574,7 @@ describe('ProductDetailComponent', () => {
       color: 'Skydiver',
       sku: '',
     });
-    expect(component.brandSuggestion()).toBe('JAKO');
+    expect(component.lookup.brandSuggestion()).toBe('JAKO');
     await component.save();
     expect(catalog.createProduct).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -596,26 +596,26 @@ describe('ProductDetailComponent', () => {
     });
     const pending = deferred<File>();
     productSearchPhotos.prepare.mockReturnValueOnce(pending.promise);
-    component.toggleAiSearch();
+    component.lookup.toggleAiSearch();
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: [original] });
 
-    const selection = component.selectLabelPhoto({ target: input } as unknown as Event);
-    expect(component.photoProcessing()).toBe(true);
-    await component.searchWithAi();
+    const selection = component.lookup.selectLabelPhoto({ target: input } as unknown as Event);
+    expect(component.lookup.photoProcessing()).toBe(true);
+    await component.lookup.searchWithAi();
     expect(barcodeAiLookup.search).not.toHaveBeenCalled();
 
     pending.resolve(compressed);
     await selection;
-    expect(component.photoProcessing()).toBe(false);
-    expect(component.labelPhotos()[0].file).toBe(compressed);
-    expect(component.formatPhotoSize(compressed.size)).toBe('1,4 MB');
+    expect(component.lookup.photoProcessing()).toBe(false);
+    expect(component.lookup.labelPhotos()[0].file).toBe(compressed);
+    expect(component.lookup.formatPhotoSize(compressed.size)).toBe('1,4 MB');
     barcodeAiLookup.search.mockResolvedValueOnce({
       candidates: [],
       usage: { inputTokens: 0, outputTokens: 0, webSearchCalls: 0, estimatedCostUsd: 0 },
     });
-    await component.searchWithAi();
+    await component.lookup.searchWithAi();
     expect(barcodeAiLookup.search).toHaveBeenCalledWith('', [compressed]);
   });
 
@@ -630,20 +630,20 @@ describe('ProductDetailComponent', () => {
     productSearchPhotos.prepare.mockImplementation(
       async (file) => prepared[originals.indexOf(file)],
     );
-    component.toggleAiSearch();
+    component.lookup.toggleAiSearch();
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: originals });
 
-    await component.selectLabelPhoto({ target: input } as unknown as Event);
+    await component.lookup.selectLabelPhoto({ target: input } as unknown as Event);
     expect(productSearchPhotos.prepare.mock.calls.map(([file]) => file)).toEqual(originals);
-    expect(component.labelPhotos().map((entry) => entry.file)).toEqual(prepared);
+    expect(component.lookup.labelPhotos().map((entry) => entry.file)).toEqual(prepared);
     barcodeAiLookup.search.mockResolvedValueOnce({
       candidates: [],
       processedPhotoCount: 3,
       usage: { inputTokens: 0, outputTokens: 0, webSearchCalls: 0, estimatedCostUsd: 0 },
     });
-    await component.searchWithAi();
+    await component.lookup.searchWithAi();
     expect(barcodeAiLookup.search).toHaveBeenCalledWith('', prepared);
   });
 
@@ -652,19 +652,19 @@ describe('ProductDetailComponent', () => {
     const original = new File(['foto'], 'schuh.jpg', { type: 'image/jpeg' });
     const pending = deferred<File>();
     productSearchPhotos.prepare.mockReturnValueOnce(pending.promise);
-    component.toggleAiSearch();
+    component.lookup.toggleAiSearch();
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: [original] });
 
-    const selection = component.selectLabelPhoto({ target: input } as unknown as Event);
-    component.toggleAiSearch();
-    component.toggleAiSearch();
+    const selection = component.lookup.selectLabelPhoto({ target: input } as unknown as Event);
+    component.lookup.toggleAiSearch();
+    component.lookup.toggleAiSearch();
     pending.resolve(original);
     await selection;
 
-    expect(component.labelPhotos()).toEqual([]);
-    expect(component.photoProcessing()).toBe(false);
+    expect(component.lookup.labelPhotos()).toEqual([]);
+    expect(component.lookup.photoProcessing()).toBe(false);
   });
 
   it('übernimmt beim Erstellen gelesene Etikettangaben ohne Webtreffer getrennt', async () => {
@@ -685,22 +685,22 @@ describe('ProductDetailComponent', () => {
       usage: { inputTokens: 1000, outputTokens: 200, webSearchCalls: 1, estimatedCostUsd: 0.0102 },
     });
 
-    component.toggleAiSearch();
+    component.lookup.toggleAiSearch();
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: [photo] });
-    await component.selectLabelPhoto({ target: input } as unknown as Event);
-    await component.searchWithAi();
-    expect(component.aiMessage()).toBeNull();
-    expect(component.aiResult()?.labelSuggestion).toBe(labelSuggestion);
-    component.useAiLabelSuggestion(labelSuggestion);
+    await component.lookup.selectLabelPhoto({ target: input } as unknown as Event);
+    await component.lookup.searchWithAi();
+    expect(component.lookup.aiMessage()).toBeNull();
+    expect(component.lookup.aiResult()?.labelSuggestion).toBe(labelSuggestion);
+    component.lookup.useAiLabelSuggestion(labelSuggestion);
 
     expect(component.form.getRawValue()).toMatchObject({
       ean: '',
       title: 'JAKO J-SFG TWIST',
       sku: '',
     });
-    expect(component.aiMessage()).toContain('Etikettangaben übernommen');
+    expect(component.lookup.aiMessage()).toContain('Etikettangaben übernommen');
   });
 
   it('zeigt eine visuelle Erkennung ohne Webtreffer als prüfbaren Fotovorschlag', async () => {
@@ -726,26 +726,26 @@ describe('ProductDetailComponent', () => {
       processedPhotoCount: 2,
       usage: { inputTokens: 1000, outputTokens: 200, webSearchCalls: 2, estimatedCostUsd: 0.03 },
     });
-    component.toggleAiSearch();
+    component.lookup.toggleAiSearch();
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: photos });
-    await component.selectLabelPhoto({ target: input } as unknown as Event);
+    await component.lookup.selectLabelPhoto({ target: input } as unknown as Event);
 
-    await component.searchWithAi();
+    await component.lookup.searchWithAi();
 
     expect(barcodeAiLookup.search).toHaveBeenCalledWith('', photos);
-    expect(component.aiMessage()).toBeNull();
-    expect(component.aiResult()?.visualSuggestion).toBe(visualSuggestion);
-    component.useAiVisualSuggestion(visualSuggestion);
+    expect(component.lookup.aiMessage()).toBeNull();
+    expect(component.lookup.aiResult()?.visualSuggestion).toBe(visualSuggestion);
+    component.lookup.useAiVisualSuggestion(visualSuggestion);
     expect(component.form.getRawValue()).toMatchObject({
       title: 'JAKO J-SFG Twist',
       model: 'J-SFG Twist',
       size: '',
       color: 'Skydiver',
     });
-    expect(component.brandSuggestion()).toBe('JAKO');
-    expect(component.categorySuggestion()).toBe('Fußballschuhe');
+    expect(component.lookup.brandSuggestion()).toBe('JAKO');
+    expect(component.lookup.categorySuggestion()).toBe('Fußballschuhe');
   });
 
   it('kennzeichnet eine ältere Serverfunktion, die von mehreren Fotos nur eines verarbeitet', async () => {
@@ -760,16 +760,16 @@ describe('ProductDetailComponent', () => {
       processedPhotoCount: 1,
       usage: { inputTokens: 1000, outputTokens: 200, webSearchCalls: 1, estimatedCostUsd: 0.0102 },
     });
-    component.toggleAiSearch();
+    component.lookup.toggleAiSearch();
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: photos });
-    await component.selectLabelPhoto({ target: input } as unknown as Event);
+    await component.lookup.selectLabelPhoto({ target: input } as unknown as Event);
 
-    await component.searchWithAi();
+    await component.lookup.searchWithAi();
 
     expect(barcodeAiLookup.search).toHaveBeenCalledWith('', photos);
-    expect(component.aiMessage()).toContain('nur das erste Foto verarbeitet');
+    expect(component.lookup.aiMessage()).toContain('nur das erste Foto verarbeitet');
   });
 
   it('legt bei einem Bildfehler und erneutem Speichern keinen zweiten Artikel an', async () => {

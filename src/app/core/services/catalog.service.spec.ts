@@ -546,7 +546,7 @@ describe('CatalogService.updateProduct', () => {
       workspaceId: product.workspace_id,
       title: 'Neu',
     });
-    expect(result.error?.message).toContain('Workspace');
+    expect(result.error?.message).toContain('Konto');
     expect(update).not.toHaveBeenCalled();
   });
 

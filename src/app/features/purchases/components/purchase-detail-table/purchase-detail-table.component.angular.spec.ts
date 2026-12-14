@@ -5,12 +5,12 @@ import localeDe from '@angular/common/locales/de';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { glob, readFile } from 'node:fs/promises';
 import axe from 'axe-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CostStateComponent } from '../../../../shared/components/cost-state/cost-state.component';
 import type { PurchaseDetailRow } from '../../models/purchase-presentation.models';
 import { PurchaseDetailTableComponent } from './purchase-detail-table.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -21,13 +21,7 @@ let costStateInputs: AngularInputMetadata | null = null;
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   const buttonMetadata = (
     ButtonComponent as unknown as { ɵcmp: { outputs: Record<string, string> } }
   ).ɵcmp;

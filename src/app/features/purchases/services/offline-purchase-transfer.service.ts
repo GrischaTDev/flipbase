@@ -14,7 +14,7 @@ import {
   OfflinePurchaseTransferAttempt,
 } from '../models/offline-purchase-draft.models';
 import { isPermanentPurchaseFailure } from '../utils/purchase-buffer-failure';
-import { PurchaseDocumentService } from '../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from './purchase-document.service';
 
 @Injectable({ providedIn: 'root' })
 export class OfflinePurchaseTransferService {
@@ -38,7 +38,7 @@ export class OfflinePurchaseTransferService {
       this.workspace.currentWorkspace()?.id !== workspaceId ||
       !rows.some((row) => row.workspace_id === workspaceId && row.access_status === 'active')
     )
-      throw new Error('Der Workspace ist nicht mehr freigegeben.');
+      throw new Error('Das Konto ist nicht mehr freigegeben.');
     const draft = await this.store.get(draftId);
     if (draft.userId !== userId || draft.workspaceId !== workspaceId)
       throw new Error('Der Entwurf gehört nicht zur aktuellen Anmeldung.');
@@ -52,7 +52,7 @@ export class OfflinePurchaseTransferService {
       this.auth.currentUser()?.id !== draft.userId ||
       this.workspace.currentWorkspace()?.id !== draft.workspaceId
     )
-      throw new Error('Die Anmeldung oder der Workspace hat sich geändert.');
+      throw new Error('Die Anmeldung oder das Konto hat sich geändert.');
     return this.store.save(draft.draftId, draft.revision, review.content, review);
   }
   getAttempt(draftId: string) {
@@ -67,7 +67,7 @@ export class OfflinePurchaseTransferService {
       this.auth.currentUser()?.id !== draft.userId ||
       this.workspace.currentWorkspace()?.id !== draft.workspaceId
     )
-      throw new Error('Die Anmeldung oder der Workspace hat sich geändert.');
+      throw new Error('Die Anmeldung oder das Konto hat sich geändert.');
     const attempt = await this.store.beginAttempt(
       draft.draftId,
       draft.revision,
@@ -153,7 +153,7 @@ export class OfflinePurchaseTransferService {
         this.auth.currentUser()?.id !== attempt.userId ||
         this.workspace.currentWorkspace()?.id !== attempt.workspaceId
       )
-        throw new Error('Die Anmeldung oder der Workspace hat sich geändert.');
+        throw new Error('Die Anmeldung oder das Konto hat sich geändert.');
       const { error } = await this.documents.upload(
         attempt.purchaseId,
         document.file,

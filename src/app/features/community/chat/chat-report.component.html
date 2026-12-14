@@ -29,7 +29,7 @@
   } @else {
     <app-badge tone="info">Nur für die Moderation</app-badge>
   }
-  <p role="alert" class="h-10 overflow-y-auto break-words text-[13px] text-fb-critical">
+  <p role="alert" class="h-10 overflow-y-auto break-words text-body text-fb-critical">
     {{ error() }}
   </p>
   <app-button modal-footer [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>

@@ -61,6 +61,7 @@ export class AuthService {
   private readonly pushApi = inject(WebPushApiService, { optional: true });
   private readonly offlineDrafts = inject(OfflinePurchaseDraftStore, { optional: true });
   private readonly betaActivationAttempts = new Set<string>();
+  private profileLoad = Promise.resolve();
 
   readonly session = signal<AuthSession | null>(null);
   readonly currentUser = signal<User | null>(null);
@@ -200,7 +201,7 @@ export class AuthService {
         }
 
         this.applySession(data.session);
-        await this.loadProfile(data.session.user.id);
+        await this.profileLoad;
       }
     } catch {
       // Backend nicht erreichbar: Nutzer bleibt abgemeldet.
@@ -240,9 +241,15 @@ export class AuthService {
   }
 
   private applySession(session: AuthSession): void {
+    const userChanged = this.currentUser()?.id !== session.user.id;
     this.offlineDrafts?.noteIdentity(session.user.id);
     this.session.set(session);
     this.currentUser.set(session.user);
+    // Einladungen können die Sitzung ohne vorherige Abmeldung direkt ersetzen.
+    if (userChanged) {
+      this.profile.set(null);
+      this.profileLoad = this.loadProfile(session.user.id);
+    }
     // Der Landingpage mitteilen, dass hier jemand angemeldet ist.
     this.landingHint.anmelden();
 
@@ -261,6 +268,7 @@ export class AuthService {
     // einmal erneut.
     if (
       session.user.user_metadata?.['beta_registration_completed'] === true &&
+      session.user.user_metadata?.['team_invitation'] !== 'true' &&
       !this.betaActivationAttempts.has(session.user.id)
     ) {
       this.betaActivationAttempts.add(session.user.id);
@@ -287,6 +295,7 @@ export class AuthService {
         .eq('id', userId)
         .single();
 
+      if (this.currentUser()?.id !== userId) return;
       if (error) {
         // Die Anmeldung bleibt gueltig, aber Name und Rolle fehlen dann
         // ueberall - das soll man sehen und nicht raten muessen.
@@ -358,7 +367,7 @@ export class AuthService {
       }
 
       this.applySession(data.session);
-      await this.loadProfile(data.user.id);
+      await this.profileLoad;
       return { error: null };
     } catch (err: unknown) {
       return {

@@ -1,0 +1,179 @@
+/* Datentabellen, Beleg- und Papieransichten. */
+@media screen {
+  /* Gemeinsame Datentabellen, nach macOS Table/Outline View.
+ * 20px-Kitzeilen werden im Web bewusst nicht übernommen:
+ * Textzeilen ab 40px, Bild-/Aktionszeilen wachsen mit ihrem Inhalt.
+ * Das separat abgestimmte Dashboard bleibt ausgenommen.
+ */
+  :root {
+    --fb-table-alternate: rgb(0 0 0 / 3%);
+    --fb-table-divider: rgb(0 0 0 / 8%);
+  }
+  html.dark {
+    --fb-table-alternate: rgb(255 255 255 / 4%);
+    --fb-table-divider: rgb(255 255 255 / 10%);
+  }
+  /* Gilt für jede Bildschirmtabelle im Adminbereich, auch ohne app-data-table.
+     Ausgenommen sind das separat abgestimmte Dashboard (.sales-table) und Belege. */
+  .fb-admin table:not(.sales-table):not(:where(.din-a4-sheet table, app-purchase-print table)) {
+    width: 100%;
+    font-size: 0.8125rem;
+    text-align: left;
+    border-collapse: separate;
+    border-spacing: 0;
+
+    & thead {
+      background: var(--fb-bg-surface);
+      font-size: 0.75rem;
+      color: var(--fb-text-secondary);
+      text-transform: none;
+      letter-spacing: normal;
+    }
+    & thead tr th {
+      height: 2rem;
+      padding: 0.125rem 0.75rem;
+      background: var(--fb-bg-surface);
+      color: var(--fb-text-secondary);
+      border-bottom: 1px solid var(--fb-table-divider);
+      border-radius: 0;
+      font-weight: 510;
+      white-space: nowrap;
+    }
+    & thead tr th + th {
+      background-image: linear-gradient(var(--fb-table-divider), var(--fb-table-divider));
+      background-position: left center;
+      background-repeat: no-repeat;
+      background-size: 1px 14px;
+    }
+    & tbody tr {
+      transition: background-color 120ms ease;
+    }
+    /* Fachliche Hervorhebungen und Auswahlfarben behalten Vorrang. */
+    &
+      tbody
+      tr:nth-child(even):not([class^='bg-']):not([class*=' bg-']):not([aria-selected='true']) {
+      background-color: var(--fb-table-alternate);
+    }
+    & tbody tr:hover {
+      background-color: var(--fb-bg-surface-hover);
+    }
+    & tbody tr td {
+      height: 2.5rem;
+      padding: 0.5rem 0.75rem;
+      border-bottom: 0;
+      vertical-align: middle;
+    }
+    & td:not(:first-child) {
+      font-variant-numeric: tabular-nums;
+    }
+    & td.text-right {
+      white-space: nowrap;
+    }
+    & tbody tr:last-child td:first-child {
+      border-bottom-left-radius: 8px;
+    }
+    & tbody tr:last-child td:last-child {
+      border-bottom-right-radius: 8px;
+    }
+    @media (pointer: coarse) {
+      & :is(th, td) {
+        height: 44px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      & tbody tr {
+        transition: none;
+      }
+    }
+  }
+  /* Eingebettete Positionstabellen werden auf dem Handy zu Rasterzeilen. Dort wirkt
+     eine feste Zellhöhe nicht als Mindesthöhe, sondern schneidet mehrzeilige Zellen ab. */
+  @media (width < 48rem) {
+    .fb-admin table[data-shared-ui-exception='embedded-table'] tbody tr td {
+      height: auto;
+      min-height: 2.5rem;
+    }
+  }
+  .fb-admin app-data-table > section.linear-surface {
+    border-color: var(--fb-table-divider);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 3%);
+  }
+  .fb-admin [data-data-table-toolbar] {
+    border-bottom-color: var(--fb-table-divider);
+  }
+  @media (pointer: coarse) {
+    .fb-admin app-table-sort-header > button {
+      min-height: 44px;
+    }
+  }
+  html:not(.dark) .fb-admin [data-purchase-row] > svg,
+  html:not(.dark) .fb-admin [data-purchase-row] > [aria-hidden='true'] svg {
+    color: var(--fb-text-muted);
+  }
+}
+
+/* Beleg-/Papieransichten behalten ihre bisherige Geometrie, auch in der Vorschau. */
+.fb-admin :is(app-purchase-print, .din-a4-sheet) table:not(.linear-table) {
+  font-size: 0.8125rem;
+}
+
+.fb-admin :is(app-purchase-print, .din-a4-sheet) table td {
+  padding: 0.75rem 1rem;
+}
+
+.fb-admin :is(app-purchase-print, .din-a4-sheet) table:not(.linear-table) thead {
+  font-size: 0.8125rem;
+  color: var(--fb-text-secondary);
+}
+
+.fb-admin :is(app-purchase-print, .din-a4-sheet) table:not(.linear-table) th {
+  min-height: 2.75rem;
+  padding: 0.625rem 1rem;
+  border-bottom: 1px solid var(--fb-line);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.fb-admin :is(app-purchase-print, .din-a4-sheet) table:not(.linear-table) tbody tr {
+  transition: background-color 150ms ease;
+}
+
+.fb-admin :is(app-purchase-print, .din-a4-sheet) table:not(.linear-table) tbody tr:hover {
+  background-color: var(--fb-bg-surface-hover);
+}
+
+/* Bestehende Tabellen-Druckdarstellung bleibt vom Bildschirmumbau getrennt. */
+@media print {
+  .fb-admin table:not(.linear-table) {
+    font-size: 0.8125rem;
+  }
+
+  .fb-admin table td {
+    padding: 0.75rem 1rem;
+  }
+
+  .fb-admin table:not(.linear-table) thead {
+    font-size: 0.8125rem;
+    color: var(--fb-text-secondary);
+  }
+
+  .fb-admin table:not(.linear-table) th {
+    min-height: 2.75rem;
+    padding: 0.625rem 1rem;
+    border-bottom: 1px solid var(--fb-line);
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: normal;
+    white-space: nowrap;
+  }
+
+  .fb-admin table:not(.linear-table) tbody tr {
+    transition: background-color 150ms ease;
+  }
+
+  .fb-admin table:not(.linear-table) tbody tr:hover {
+    background-color: var(--fb-bg-surface-hover);
+  }
+}

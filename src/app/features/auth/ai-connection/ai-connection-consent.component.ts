@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   effect,
   inject,
@@ -9,7 +8,6 @@ import {
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
@@ -37,34 +35,33 @@ export class AiConnectionConsentComponent {
   private readonly workspace = inject(WorkspaceService);
   private readonly authorizationId =
     inject(ActivatedRoute).snapshot.queryParamMap.get('authorization_id') ?? '';
-  private readonly destroyRef = inject(DestroyRef);
   readonly clientName = signal('');
   readonly busy = signal(true);
   readonly loadingAccounts = signal(false);
   readonly error = signal('');
   readonly accounts = signal<readonly AiConnectionAccount[]>([]);
   readonly selectedAccounts = signal<readonly string[]>([]);
-  readonly workspaceOptions = computed(() =>
-    this.workspace.workspaces().map((w) => ({ value: w.id, label: w.name })),
-  );
+  readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id);
+  readonly canEdit = computed(() => {
+    const role = this.workspace.currentRole();
+    return role !== null && role !== 'accountant';
+  });
   readonly modes = [
     { value: 'read', label: 'Nur lesen' },
     { value: 'edit', label: 'Lesen und bearbeiten' },
   ] as const;
   readonly form = new FormGroup({
-    workspace: new FormControl('', { nonNullable: true }),
     mode: new FormControl<'read' | 'edit'>('read', { nonNullable: true }),
   });
   private accountVersion = 0;
 
   constructor() {
     effect(() => {
-      const id = this.workspace.currentWorkspace()?.id;
-      if (id && !this.form.controls.workspace.value) this.form.controls.workspace.setValue(id);
+      const id = this.workspaceId();
+      const role = this.workspace.currentRole();
+      this.form.controls.mode.setValue('read');
+      void this.loadAccounts(role === 'owner' || role === 'admin' ? id : undefined);
     });
-    this.form.controls.workspace.valueChanges
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((id) => void this.loadAccounts(id));
     void this.load();
   }
 
@@ -92,10 +89,14 @@ export class AiConnectionConsentComponent {
     }
   }
 
-  private async loadAccounts(workspaceId: string): Promise<void> {
+  private async loadAccounts(workspaceId: string | undefined): Promise<void> {
     const version = ++this.accountVersion;
     this.accounts.set([]);
     this.selectedAccounts.set([]);
+    if (!workspaceId) {
+      this.loadingAccounts.set(false);
+      return;
+    }
     this.loadingAccounts.set(true);
     try {
       const accounts = await this.connections.accounts(workspaceId);
@@ -115,15 +116,16 @@ export class AiConnectionConsentComponent {
   }
 
   async decide(approve: boolean): Promise<void> {
-    if (this.busy() || this.loadingAccounts()) return;
+    const workspaceId = this.workspaceId();
+    if (this.busy() || (approve && (!workspaceId || this.loadingAccounts()))) return;
     this.busy.set(true);
     this.error.set('');
     try {
-      if (approve)
+      if (approve && workspaceId)
         await this.connections.approve(
           this.authorizationId,
-          this.form.controls.workspace.value,
-          this.form.controls.mode.value,
+          workspaceId,
+          this.canEdit() ? this.form.controls.mode.value : 'read',
           this.selectedAccounts(),
         );
       else await this.connections.deny(this.authorizationId);

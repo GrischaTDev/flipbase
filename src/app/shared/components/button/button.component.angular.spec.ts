@@ -19,6 +19,24 @@ beforeAll(async () => {
 });
 
 describe('ButtonComponent', () => {
+  it('behält beim Öffnen und Sperren eines Bildwerkzeugs den Bedienzustand bei', () => {
+    fixture.componentRef.setInput('variant', 'image-tool');
+    fixture.componentRef.setInput('ariaExpanded', true);
+    fixture.componentRef.setInput('icon', LucideHeart);
+    fixture.componentRef.setInput('disabled', true);
+    fixture.detectChanges();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.classList).toContain('bg-media-light/15');
+    expect(button.disabled).toBe(true);
+    fixture.componentRef.setInput('disabled', false);
+    fixture.componentRef.setInput('ariaExpanded', false);
+    fixture.detectChanges();
+    expect(button.classList).not.toContain('bg-media-light/15');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.disabled).toBe(false);
+  });
+
   it('sichert kleine Bildaktionen in schmalen Ansichten ohne globale Größenänderung ab', () => {
     fixture.componentRef.setInput('variant', 'image-overlay');
     fixture.componentRef.setInput('iconOnly', true);
@@ -41,7 +59,7 @@ describe('ButtonComponent', () => {
     fixture.componentRef.setInput('ariaLabel', 'Zu Favoriten hinzufügen');
     fixture.detectChanges();
     const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
-    expect(button.classList).toContain('bg-zinc-900/85');
+    expect(button.classList).toContain('bg-media-ink/85');
     expect(button.classList).toContain('text-white');
     expect(button.classList).toContain('min-h-11');
     expect(button.classList).toContain('min-w-11');
@@ -110,6 +128,7 @@ describe('ButtonComponent', () => {
       wrapLabel: ['wrapLabel', 1, null],
       contentAlign: ['contentAlign', 1, null],
       type: ['type', 1, null],
+      ariaExpanded: ['ariaExpanded', 1, null],
       ariaLabel: ['ariaLabel', 1, null],
       ariaPressed: ['ariaPressed', 1, null],
       title: ['title', 1, null],
@@ -134,6 +153,7 @@ describe('ButtonComponent', () => {
       wrapLabel: 'wrapLabel',
       contentAlign: 'contentAlign',
       type: 'type',
+      ariaExpanded: 'ariaExpanded',
       ariaLabel: 'ariaLabel',
       ariaPressed: 'ariaPressed',
       title: 'title',

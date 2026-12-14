@@ -1,4 +1,8 @@
-<app-privacy-list [state]="list" empty="Keine archivierten Nachweise">
+<app-privacy-list
+  ariaLabel="Archivierte Nachweise"
+  [state]="list"
+  empty="Keine archivierten Nachweise"
+>
   @for (record of list.items(); track record.id) {
     <div class="px-2">
       <app-button
@@ -31,7 +35,7 @@
 @if (selected(); as entry) {
   <app-modal-shell size="lg" [title]="'Archivbeleg ' + entry.id" (closed)="close()">
     @if (document(); as record) {
-      <div class="grid min-w-0 gap-4 text-[13px]">
+      <div class="grid min-w-0 gap-4 text-body">
         <div class="grid min-w-0 gap-1">
           <h2 class="text-base font-semibold break-words">
             FB-{{ entry.ticketId }} · {{ record.title }}

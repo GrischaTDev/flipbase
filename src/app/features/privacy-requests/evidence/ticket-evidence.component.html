@@ -5,7 +5,7 @@
   (closed)="!saving() && closed.emit()"
 >
   @if (data(); as ticket) {
-    <div class="grid min-w-0 gap-4 text-[13px]">
+    <div class="grid min-w-0 gap-4 text-body">
       <h2 class="text-base font-semibold break-words">{{ ticket.title }}</h2>
       <div class="divide-y divide-fb-border-subtle">
         @for (message of ticket.messages; track message.id) {
@@ -22,7 +22,7 @@
               </div>
               <p class="break-words whitespace-pre-wrap">{{ message.body }}</p>
               @if (message.archiveKind; as archivedKind) {
-                <div class="grid gap-1 text-[13px] text-fb-text-secondary">
+                <div class="grid gap-1 text-body text-fb-text-secondary">
                   <strong>{{ recordKinds[archivedKind] }}</strong>
                   <span
                     >Bezugsjahr {{ message.archiveYear }} · Bis 31.12.{{

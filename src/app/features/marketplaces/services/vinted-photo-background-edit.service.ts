@@ -58,9 +58,9 @@ const ERROR_MESSAGES = new Map([
   ['credit_limit', 'Deine KI-Credits für diesen Monat sind aufgebraucht.'],
   [
     'mask_limit',
-    'Für diesen Arbeitsbereich ist das technische Limit für KI-Hintergründe erreicht. Deine Credits sind davon unabhängig. Versuche es später erneut.',
+    'Für dieses Konto ist das technische Limit für KI-Hintergründe erreicht. Deine Credits sind davon unabhängig. Versuche es später erneut.',
   ],
-  ['forbidden', 'Du hast keine Berechtigung, Fotos in diesem Arbeitsbereich zu bearbeiten.'],
+  ['forbidden', 'Du hast keine Berechtigung, Fotos in diesem Konto zu bearbeiten.'],
   ['invalid_image', 'Das Foto oder die Markierung konnte nicht verarbeitet werden.'],
   ['foreground_uncertain', 'Der Artikel konnte nicht eindeutig erkannt werden.'],
   ['provider_timeout', 'OpenAI hat zu lange gebraucht. Versuche es erneut.'],

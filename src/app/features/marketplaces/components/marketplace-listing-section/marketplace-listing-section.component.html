@@ -256,7 +256,7 @@
                   @let running = kleinanzeigenActions.isRunning(item.reference);
                   <tr
                     class="relative border-b border-fb-border-subtle align-middle"
-                    [class]="running ? 'bg-black/5 dark:bg-black/15 grayscale' : ''"
+                    [class]="running ? 'bg-fb-scrim/5 dark:bg-fb-scrim/15 grayscale' : ''"
                     [attr.draggable]="canDragItem(item) ? 'true' : null"
                     [attr.data-listing-draggable]="canDragItem(item) ? 'true' : null"
                     (dragstart)="onListingDragStart($event, item.reference)"
@@ -371,7 +371,7 @@
               [attr.aria-label]="item.title"
               [class.rounded-xl]="viewMode() === 'grid'"
               [class.border]="viewMode() === 'grid'"
-              [class]="running ? 'bg-black/5 dark:bg-black/15 grayscale' : ''"
+              [class]="running ? 'bg-fb-scrim/5 dark:bg-fb-scrim/15 grayscale' : ''"
               [attr.draggable]="canDragItem(item) ? 'true' : null"
               [attr.data-listing-draggable]="canDragItem(item) ? 'true' : null"
               (dragstart)="onListingDragStart($event, item.reference)"

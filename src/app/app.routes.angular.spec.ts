@@ -5,7 +5,7 @@ import { provideRouter, Router, type Routes } from '@angular/router';
 import { routes } from './app.routes';
 import { PlatformFeatureSwitchService } from './core/services/platform-feature-switch.service';
 import { MARKETPLACES_ROUTES } from './features/marketplaces/marketplaces.routes';
-import { unsavedEntryGuard } from './shared/guards/unsaved-entry.guard';
+import { unsavedEntryGuard } from './core/guards/unsaved-entry.guard';
 import { AuthService } from './core/services/auth.service';
 import { WorkspaceService } from './core/services/workspace.service';
 import { MarketplaceApiService } from './features/marketplaces/services/marketplace-api.service';

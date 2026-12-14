@@ -107,7 +107,7 @@ describe('Kontogebundene Bewertungsmeldungen außerhalb der Vinted-Ansicht', () 
     await store.reload();
     expect(playSound).toHaveBeenCalledOnce();
   });
-  it('lädt Meldungen für den aktiven Workspace auch ohne Betreiberrolle', async () => {
+  it('lädt Meldungen für das aktive Konto auch ohne Betreiberrolle', async () => {
     operator.operator.set(false);
     const store = TestBed.inject(MarketplaceFeedbackNotificationStore);
     await settle();

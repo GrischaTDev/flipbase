@@ -28,7 +28,7 @@
     >
       @for (ticket of list.items(); track ticket.id) {
         <div
-          class="border-l-[3px]"
+          class="border-l-3"
           [class]="
             current() === ticket.id ? 'border-fb-primary bg-fb-subtle' : 'border-transparent'
           "
@@ -41,7 +41,7 @@
             [ariaPressed]="ticket.id === current()"
             (clicked)="select(ticket.id)"
           >
-            <span class="grid min-w-0 gap-1.5 py-1 text-[13px]">
+            <span class="grid min-w-0 gap-1.5 py-1 text-body">
               <span class="flex flex-wrap items-center justify-between gap-1">
                 <span class="text-xs text-fb-text-muted">
                   @if (ticket.unread && ticket.id !== current()) {

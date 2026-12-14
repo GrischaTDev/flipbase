@@ -99,7 +99,7 @@ Die Erweiterung prüft das gebundene Kleinanzeigen-Konto alle 15 Minuten, solang
 Chrome läuft. Bei gültiger Anmeldung verlängert sie die bestehende Freigabe auf
 30 Tage und ruft fällige Inseratbestände automatisch ab. Die erste Prüfung folgt
 etwa eine Minute nach dem Aktualisieren oder Starten der Erweiterung. Ein
-Kontowechsel, fehlende Rechte, ein archivierter Arbeitsbereich oder eine
+Kontowechsel, fehlende Rechte, ein archiviertes Flipbase-Konto oder eine
 widerrufene beziehungsweise abgelaufene Freigabe stoppen den Ablauf. Eine bereits
 erloschene Freigabe musst Du einmal erneut verbinden. Veröffentlichungsrechte
 werden dabei niemals automatisch ergänzt.

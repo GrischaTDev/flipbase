@@ -6,12 +6,11 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
-import { glob, readFile } from 'node:fs/promises';
 import axe from 'axe-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InventoryItem, Purchase } from '../../core/models/flipbase.models';
 import { InventoryService } from '../../core/services/inventory.service';
-import { InboundTrackingService } from '../../core/services/inbound-tracking.service';
+import { InboundTrackingService } from './services/inbound-tracking.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { StockService } from '../../core/services/stock.service';
@@ -32,6 +31,7 @@ import { CustomSelectComponent } from '../../shared/components/custom-select/cus
 import { PurchaseReceiptPreviewComponent } from './components/purchase-receipt-preview/purchase-receipt-preview.component';
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
+import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -78,15 +78,7 @@ afterAll(() => {
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${url} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(PageHeaderComponent, ['icon']);
   registerSignalInputs(DataTableComponent, [
     'ariaLabel',

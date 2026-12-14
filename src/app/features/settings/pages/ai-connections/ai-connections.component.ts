@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -29,6 +36,10 @@ import {
 export class AiConnectionsComponent {
   readonly connections = inject(AiConnectionService);
   private readonly workspace = inject(WorkspaceService);
+  readonly canEdit = computed(() => {
+    const role = this.workspace.currentRole();
+    return role !== null && role !== 'accountant';
+  });
   readonly items = signal<readonly AiConnection[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -62,6 +73,7 @@ export class AiConnectionsComponent {
   async load(workspaceId = this.workspace.currentWorkspace()?.id): Promise<void> {
     const version = ++this.loadVersion;
     this.items.set([]);
+    this.copied.set(false);
     this.error.set('');
     if (!workspaceId) {
       this.busy.set(false);
@@ -80,6 +92,8 @@ export class AiConnectionsComponent {
   }
 
   async copy(): Promise<void> {
+    this.copied.set(false);
+    this.error.set('');
     try {
       await navigator.clipboard.writeText(this.connections.endpoint);
       this.copied.set(true);
@@ -90,7 +104,8 @@ export class AiConnectionsComponent {
 
   async edit(connection: AiConnection): Promise<void> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    if (!workspaceId || connection.revoked_at || this.busy() || this.saving()) return;
+    if (!this.canEdit() || !workspaceId || connection.revoked_at || this.busy() || this.saving())
+      return;
     const version = ++this.editVersion;
     this.editingWorkspaceId = workspaceId;
     this.editing.set(connection);
@@ -124,17 +139,29 @@ export class AiConnectionsComponent {
     );
   }
 
-  async save(): Promise<void> {
+  get canSave(): boolean {
     const connection = this.editing();
-    const workspaceId = this.editingWorkspaceId;
     if (
       !connection ||
+      !this.canEdit() ||
       this.saving() ||
       this.loadingAccounts() ||
       this.editError() ||
-      this.workspace.currentWorkspace()?.id !== workspaceId
+      this.workspace.currentWorkspace()?.id !== this.editingWorkspaceId
     )
-      return;
+      return false;
+    const selected = this.selectedAccounts();
+    return (
+      this.form.controls.mode.value !== connection.access_mode ||
+      selected.length !== connection.accounts.length ||
+      connection.accounts.some((account) => !selected.includes(account.id))
+    );
+  }
+
+  async save(): Promise<void> {
+    const connection = this.editing();
+    if (!connection || !this.canSave) return;
+    const workspaceId = this.editingWorkspaceId;
     const version = this.editVersion;
     this.saving.set(true);
     try {

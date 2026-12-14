@@ -1,24 +1,31 @@
 @let page = state();
 <app-card variant="section" padding="none">
-  <div class="relative min-h-26" [attr.aria-busy]="page.pending()">
-    <div class="divide-y divide-fb-border-subtle"><ng-content /></div>
-    @if (page.pending()) {
-      <div class="absolute inset-0 grid place-items-center bg-fb-surface/75">
-        <app-loading-indicator />
-      </div>
-    } @else if (page.error(); as error) {
-      <div class="grid min-h-26 place-content-center justify-items-center gap-2 p-4 text-center">
-        <p role="alert">{{ error }}</p>
-        <app-button (clicked)="page.refresh()">Erneut versuchen</app-button>
-      </div>
-    } @else if (!page.count()) {
-      <p class="grid min-h-26 place-items-center p-4 text-center text-fb-text-secondary">
-        {{ empty() }}
-      </p>
-    }
-  </div>
+  <app-data-table
+    [embedded]="true"
+    [ariaLabel]="ariaLabel()"
+    [toolbarVisible]="toolbarVisible()"
+    [searchEnabled]="false"
+    [hasRows]="page.pending() || page.count() > 0"
+    [emptyTitle]="empty()"
+    [errorMessage]="page.error()"
+  >
+    <ng-content select="[table-view]" ngProjectAs="[table-view]" />
+    <app-button table-error-action (clicked)="page.refresh()">Erneut versuchen</app-button>
+    <div table-content class="relative min-h-26" [attr.aria-busy]="page.pending()">
+      <div [inert]="page.pending()" class="divide-y divide-fb-border-subtle"><ng-content /></div>
+      @if (page.pending()) {
+        <div class="absolute inset-0 grid place-items-center bg-fb-surface/75">
+          <app-loading-indicator />
+        </div>
+      }
+    </div>
+  </app-data-table>
+  <!-- Der Server meldet nur, ob es weitere Einträge gibt. Auch nach einem Fehler bleibt Zurück erreichbar. -->
   @if (page.offset() || page.more()) {
-    <div class="flex items-center justify-end gap-3 border-t border-fb-border p-3">
+    <nav
+      aria-label="Seiten"
+      class="flex items-center justify-end gap-3 border-t border-fb-border p-3"
+    >
       <app-button
         [icon]="previous"
         [iconOnly]="true"
@@ -26,7 +33,15 @@
         [disabled]="!page.offset() || page.pending()"
         (clicked)="page.step(-1)"
       />
-      <span>{{ page.offset() + 1 }}–{{ page.offset() + page.count() }}</span>
+      <span
+        aria-live="polite"
+        [attr.aria-busy]="page.pending()"
+        class="min-w-16 text-center tabular-nums"
+      >
+        @if (page.count() && !page.pending()) {
+          {{ page.offset() + 1 }}–{{ page.offset() + page.count() }}
+        }
+      </span>
       <app-button
         [icon]="next"
         [iconOnly]="true"
@@ -34,6 +49,6 @@
         [disabled]="!page.more() || page.pending()"
         (clicked)="page.step(1)"
       />
-    </div>
+    </nav>
   }
 </app-card>

@@ -20,6 +20,15 @@
       </div>
     </div>
     @if (changing()) {
+      @if (requiredRemovals() > 0) {
+        <app-subscription-team-selection
+          [plan]="plan()"
+          [members]="teamMembers()"
+          [disabled]="billing.pending()"
+          [removalIds]="teamRemovalIds()"
+          (removalIdsChange)="selectTeamRemovals($event)"
+        />
+      }
       @if (quote(); as change) {
         <dl class="space-y-2">
           @if (change.kind === 'upgrade') {
@@ -236,7 +245,7 @@
       <app-button size="slim" (clicked)="billing.state.reload()">Erneut laden</app-button>
     }
     @if (quote(); as change) {
-      <p class="w-full border-t border-fb-border pt-2 text-[13px] leading-5">
+      <p class="w-full border-t border-fb-border pt-2 text-body leading-5">
         <strong>{{ plan().name }} · heute {{ money(change.amountDueCents) }}</strong>
         und ab {{ change.periodEnd | date: 'dd.MM.yyyy' }} monatlich
         {{ money(change.nextTotalCents ?? change.nextAmountCents) }} über das hinterlegte
@@ -245,14 +254,14 @@
     }
     @if (changing()) {
       <app-button
-        [disabled]="billing.pending() || quoteRequest.isLoading()"
+        [disabled]="billing.pending() || quoteRequest.isLoading() || !selectionComplete()"
         (clicked)="refreshPreview()"
         >Vorschau aktualisieren</app-button
       >
       <app-button [disabled]="billing.pending()" (clicked)="close()">Abbrechen</app-button>
     }
     <app-button
-      variant="primary"
+      variant="premium"
       [size]="changing() ? 'md' : 'touch'"
       [fullWidth]="!changing()"
       [loading]="billing.pending()"

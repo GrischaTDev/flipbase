@@ -1,0 +1,269 @@
+import { computed, effect, inject, signal, untracked } from '@angular/core';
+import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
+import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
+import {
+  emptyVintedListingPhotoAdjustment,
+  isNeutralVintedListingPhotoAdjustment,
+  isNeutralVintedListingPhotoOptions,
+  type VintedListingPhotoAdjustment,
+  type VintedListingPhotoBackgroundCalm,
+  type VintedListingPhotoOptions,
+  type VintedListingPhotoFilter,
+  type VintedListingPhotoBorder,
+} from '../../models/vinted-listing-photo-options';
+import type { MarketplaceEntry } from '../../models/marketplace-read.models';
+import { VintedListingImageService } from '../../services/vinted-listing-image.service';
+import type { VintedListingDraft } from '../../models/vinted-listing-draft';
+import { isVintedTryonFileName } from '../../models/vinted-photo-tryon';
+import type { VintedListingEditorSession } from './vinted-listing-editor-session';
+
+export class VintedListingDraftPhotos {
+  readonly photoSources = inject(VintedListingPhotoSourceService);
+  readonly imageApi = inject(VintedListingImageService);
+
+  constructor(private readonly session: VintedListingEditorSession) {}
+
+  readonly photoFilter = signal<VintedListingPhotoFilter>('none');
+  readonly photoBorder = signal<VintedListingPhotoBorder>('none');
+  private readonly backgroundReplacementUrls = signal<Readonly<Record<string, string>>>({});
+  private readonly loadingReplacementIds = new Set<string>();
+  readonly galleryPreviewOverrides = computed<Readonly<Record<string, string>>>(() => {
+    const replacements = this.photoBackgroundReplacements();
+    const urls = this.backgroundReplacementUrls();
+    const overrides: Record<string, string> = {};
+    for (const [photoKey, replacementId] of Object.entries(replacements)) {
+      const url = urls[replacementId];
+      if (url) overrides[photoKey] = url;
+    }
+    return overrides;
+  });
+  readonly hasPhotoStudioEdits = computed(
+    () => !isNeutralVintedListingPhotoOptions(this.photoOptions()),
+  );
+  readonly photoStudioReplacedCount = computed(
+    () => Object.keys(this.photoBackgroundReplacements()).length,
+  );
+  readonly photoSize = signal<number | null>(null);
+  readonly photoScope = computed(() => {
+    const entry = this.session.activeSource()?.entry ?? this.session.templateEntry();
+    return entry
+      ? { workspaceId: entry.workspaceId, connectionId: entry.connectionId, entryId: entry.id }
+      : null;
+  });
+  readonly selectedPhotoIndex = signal(0);
+  readonly photoEditTarget = signal<'all' | 'current'>('all');
+  readonly photoAdjustments = signal<VintedListingPhotoAdjustment>(
+    emptyVintedListingPhotoAdjustment(),
+  );
+  readonly perPhotoAdjustments = signal<Readonly<Record<string, VintedListingPhotoAdjustment>>>({});
+  readonly photoBackgroundCalm = signal<Readonly<Record<string, VintedListingPhotoBackgroundCalm>>>(
+    {},
+  );
+  readonly photoBackgroundReplacements = signal<Readonly<Record<string, string>>>({});
+  readonly backgroundSourceDigests = new Map<string, string>();
+  readonly activePhotoBackgroundReplacement = computed(() => {
+    const photo = this.selectedPhoto();
+    return photo ? this.photoBackgroundReplacements()[photo.key] : undefined;
+  });
+  readonly hasPhotosWithoutBackgroundReplacement = computed(() => {
+    const replacements = this.photoBackgroundReplacements();
+    return this.images().some((photo) => !replacements[photo.key]);
+  });
+  readonly canAdjustSelectedPhoto = computed(
+    () => !!this.selectedPhoto() && !this.activePhotoBackgroundReplacement(),
+  );
+  readonly canAdjustPhotoTarget = computed(() =>
+    this.photoEditTarget() === 'current'
+      ? this.canAdjustSelectedPhoto()
+      : this.hasPhotosWithoutBackgroundReplacement(),
+  );
+  readonly selectedPhoto = computed<ListingImageDraft | null>(() => {
+    const list = this.images();
+    if (!list.length) return null;
+    const idx = Math.min(list.length - 1, Math.max(0, this.selectedPhotoIndex()));
+    return list[idx] ?? null;
+  });
+  readonly backgroundSeriesPhotos = computed(() =>
+    this.images().filter((photo) => !isVintedTryonFileName(photo.fileName)),
+  );
+  readonly backgroundSeriesPhotoKeys = computed(() =>
+    this.backgroundSeriesPhotos().map(({ key }) => key),
+  );
+  readonly backgroundTitleReplacement = computed(() => {
+    const title = this.images()[0];
+    return title && title === this.backgroundSeriesPhotos()[0]
+      ? this.photoBackgroundReplacements()[title.key]
+      : undefined;
+  });
+  readonly activePhotoAdjustment = computed<VintedListingPhotoAdjustment>(() => {
+    if (this.photoEditTarget() === 'current') {
+      const current = this.selectedPhoto();
+      if (current && this.perPhotoAdjustments()[current.key]) {
+        return this.perPhotoAdjustments()[current.key]!;
+      }
+    }
+    return this.photoAdjustments();
+  });
+  readonly canResetPhotoEdits = computed<boolean>(() => {
+    if (this.photoEditTarget() === 'current') {
+      const current = this.selectedPhoto();
+      if (!current) return false;
+      return (
+        !!current.crop ||
+        !isNeutralVintedListingPhotoAdjustment(this.perPhotoAdjustments()[current.key]) ||
+        !!this.photoBackgroundCalm()[current.key] ||
+        !!this.photoBackgroundReplacements()[current.key]
+      );
+    }
+    return !isNeutralVintedListingPhotoOptions(this.photoOptions());
+  });
+
+  clearBackgroundReplacement(photoKey: string): void {
+    this.backgroundSourceDigests.delete(photoKey);
+    this.photoBackgroundReplacements.update((map) => {
+      const remaining = { ...map };
+      delete remaining[photoKey];
+      return remaining;
+    });
+  }
+
+  private readonly photoUrls = new Set<string>();
+  readonly images = signal<readonly ListingImageDraft[]>([]);
+
+  readPhoto(url: string): Promise<Blob> {
+    return this.photoSources.read(url, this.photoScope());
+  }
+
+  readonly readTemplatePhoto = async (image: ListingImageDraft): Promise<File> => {
+    const blob = await this.readPhoto(image.originalPreviewUrl ?? image.previewUrl);
+    return new File([blob], image.fileName, { type: blob.type });
+  };
+
+  entryPhotos(entry: MarketplaceEntry, providerUrls?: readonly string[]) {
+    const urls =
+      providerUrls ??
+      (entry.imageUrls?.length ? entry.imageUrls : entry.imageUrl ? [entry.imageUrl] : []);
+    return urls.map((previewUrl, index) => ({ previewUrl, fileName: `photo-${index + 1}.jpg` }));
+  }
+
+  setListingSourcePhotos(
+    photos: readonly Pick<ListingImageDraft, 'previewUrl' | 'fileName'>[],
+  ): void {
+    this.images.set(
+      photos.map(({ previewUrl, fileName }) => ({
+        key: crypto.randomUUID(),
+        storagePath: null,
+        file: null,
+        fileName,
+        previewUrl,
+      })),
+    );
+  }
+
+  readonly photoOptions = computed<VintedListingPhotoOptions>(() => {
+    const globalAdj = this.photoAdjustments();
+    const currentImages = this.images();
+    const calmMap = this.photoBackgroundCalm();
+    const replacements = this.photoBackgroundReplacements();
+    const perPhoto = Object.fromEntries(
+      currentImages.flatMap((image) => {
+        const adj = this.perPhotoAdjustments()[image.key];
+        return adj && !isNeutralVintedListingPhotoAdjustment(adj) ? [[image.key, adj]] : [];
+      }),
+    );
+    const backgroundCalm = Object.fromEntries(
+      currentImages.flatMap((image) => {
+        const calm = calmMap[image.key];
+        return calm && calm.strength > 0 ? [[image.key, calm]] : [];
+      }),
+    );
+    const backgroundReplacements = Object.fromEntries(
+      currentImages.flatMap((image) => {
+        const replacement = replacements[image.key];
+        return replacement ? [[image.key, replacement]] : [];
+      }),
+    );
+    return {
+      resize: this.photoSize(),
+      ...(this.photoFilter() !== 'none' ? { filter: this.photoFilter() } : {}),
+      ...(this.photoBorder() !== 'none' ? { border: this.photoBorder() } : {}),
+      crops: Object.fromEntries(
+        currentImages.flatMap((image) => (image.crop ? [[image.key, image.crop]] : [])),
+      ),
+      ...(!isNeutralVintedListingPhotoAdjustment(globalAdj) ? { adjustments: globalAdj } : {}),
+      ...(Object.keys(perPhoto).length ? { photoAdjustments: perPhoto } : {}),
+      ...(Object.keys(backgroundCalm).length ? { backgroundCalm } : {}),
+      ...(Object.keys(backgroundReplacements).length ? { backgroundReplacements } : {}),
+    };
+  });
+
+  rememberBackgroundReplacementPreview(id: string, blob: Blob): void {
+    if (this.backgroundReplacementUrls()[id]) return;
+    const url = URL.createObjectURL(blob);
+    this.photoUrls.add(url);
+    this.backgroundReplacementUrls.update((current) => ({ ...current, [id]: url }));
+  }
+
+  trackReplacementPreviews(): void {
+    effect(() => {
+      const workspaceId = this.session.workspaceId();
+      const replacements = this.photoBackgroundReplacements();
+      if (!workspaceId) return;
+      const missingIds = [...new Set(Object.values(replacements))].filter(
+        (id) => !this.backgroundReplacementUrls()[id] && !this.loadingReplacementIds.has(id),
+      );
+      if (!missingIds.length) return;
+      untracked(() => {
+        for (const id of missingIds) {
+          this.loadingReplacementIds.add(id);
+          void this.imageApi
+            .readBackgroundReplacement(workspaceId, id)
+            .then((blob) => {
+              if (!this.session.destroyRef.destroyed)
+                this.rememberBackgroundReplacementPreview(id, blob);
+            })
+            .catch(() => undefined)
+            .finally(() => this.loadingReplacementIds.delete(id));
+        }
+      });
+    });
+  }
+
+  resetForLoad(): void {
+    this.photoSize.set(null);
+    this.photoFilter.set('none');
+    this.photoBorder.set('none');
+    this.photoAdjustments.set(emptyVintedListingPhotoAdjustment());
+    this.perPhotoAdjustments.set({});
+    this.photoBackgroundCalm.set({});
+    this.photoBackgroundReplacements.set({});
+    this.backgroundSourceDigests.clear();
+    this.selectedPhotoIndex.set(0);
+    this.photoEditTarget.set('all');
+    this.images.set([]);
+  }
+
+  createPhoto(file: File): ListingImageDraft {
+    const previewUrl = URL.createObjectURL(file);
+    this.photoUrls.add(previewUrl);
+    return { key: crypto.randomUUID(), storagePath: null, file, fileName: file.name, previewUrl };
+  }
+
+  releaseUrls(): void {
+    this.photoUrls.forEach((url) => URL.revokeObjectURL(url));
+    this.photoUrls.clear();
+  }
+
+  restoreDraftPhotos(draft: VintedListingDraft, images: readonly ListingImageDraft[]): void {
+    this.images.set(images);
+    this.photoSize.set(draft.photoOptions?.resize ?? null);
+    this.photoFilter.set(draft.photoOptions?.filter ?? 'none');
+    this.photoBorder.set(draft.photoOptions?.border ?? 'none');
+    this.photoAdjustments.set(
+      draft.photoOptions?.adjustments ?? emptyVintedListingPhotoAdjustment(),
+    );
+    this.perPhotoAdjustments.set(draft.photoOptions?.photoAdjustments ?? {});
+    this.photoBackgroundCalm.set(draft.photoOptions?.backgroundCalm ?? {});
+    this.photoBackgroundReplacements.set(draft.photoOptions?.backgroundReplacements ?? {});
+  }
+}

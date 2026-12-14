@@ -112,7 +112,7 @@ export class TextFieldComponent implements ControlValueAccessor {
       );
     }
     const base =
-      'linear-input min-h-7 pointer-coarse:!min-h-11 w-full px-[var(--fb-field-padding-x)] text-[13px] transition-colors outline-none ' +
+      'linear-input min-h-7 pointer-coarse:!min-h-11 w-full px-[var(--fb-field-padding-x)] text-body transition-colors outline-none ' +
       'disabled:cursor-not-allowed disabled:opacity-40';
 
     const mono = this.monospaced() ? 'font-mono' : '';

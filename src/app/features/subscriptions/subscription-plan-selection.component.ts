@@ -1,6 +1,6 @@
 import { AccountSubscriptionService } from './account-subscription.service';
 import { NgOptimizedImage } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import {
   LucideDynamicIcon,
   LucideLock,
@@ -9,7 +9,7 @@ import {
   LucideRefreshCw,
 } from '@lucide/angular';
 import { AuthService } from '../../core/services/auth.service';
-import { TariffMotionService } from '../../core/services/tariff-motion.service';
+import { PremiumEffectMotionService } from '../../core/services/premium-effect-motion.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { PlanCardComponent } from './components/plan-card.component';
@@ -37,13 +37,14 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SubscriptionPlanSelectionComponent {
+  readonly accountOnly = input(false);
   readonly billing = inject(AccountSubscriptionService);
   readonly plans = plans;
   readonly auth = inject(AuthService);
   readonly seats = signal<number | null>(1);
   readonly bookingSeats = signal<number | null>(null);
   readonly bookingPlan = signal<SubscriptionPlan | null>(null);
-  readonly motion = inject(TariffMotionService);
+  readonly motion = inject(PremiumEffectMotionService);
   readonly paused = this.motion.paused;
   readonly pauseIcon = LucidePause;
   readonly playIcon = LucidePlay;
@@ -77,7 +78,6 @@ export class SubscriptionPlanSelectionComponent {
       state?.availablePlans.includes(plan.id) &&
       (state.paid || state.canBook) &&
       !(state.paid && state.cancelsAt) &&
-      !state.legacyPilotBlockedReason &&
       !state.pendingChangeId &&
       !this.billing.pending()
     );

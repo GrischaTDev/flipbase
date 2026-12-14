@@ -6,7 +6,7 @@
 >
   <app-action-status-thumbnail [state]="item.indicator" [imageUrl]="item.action.imageUrl" />
   <div class="min-w-0 flex-1">
-    <p class="text-[13px] font-medium leading-5 text-fb-text-primary">{{ item.title }}</p>
+    <p class="text-body font-medium leading-5 text-fb-text-primary">{{ item.title }}</p>
     @if (item.action.itemTitle) {
       <p class="truncate text-xs leading-5 text-fb-text-secondary">{{ item.action.itemTitle }}</p>
     }
@@ -18,7 +18,7 @@
     }
     <time
       data-action-time
-      class="block text-[11px] leading-5 tabular-nums text-fb-text-secondary"
+      class="block text-caption leading-5 tabular-nums text-fb-text-secondary"
       [attr.datetime]="item.action.updatedAt"
       >{{ item.action.updatedAt | date: 'dd.MM.yyyy, HH:mm' }}</time
     >

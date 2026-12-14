@@ -397,7 +397,8 @@ for (const width of [1440, 390, 320]) {
       // Der globale Header lädt Favoritenmeldungen auch in der Kontoverwaltung.
       await page.goto('/marketplaces/vinted/accounts');
       const bell = page.getByRole('button', { name: 'Benachrichtigungen', exact: true });
-      await expect(bell).toContainText('2');
+      const unread = page.locator('[data-notification-bell] > span');
+      await expect(unread).toHaveText('2');
       await bell.click();
       const inbox = page.locator('#header-notification-menu');
       await expect(inbox).toContainText('2 Artikel wurden favorisiert · Testkonto B');
@@ -751,16 +752,13 @@ for (const width of [1440, 390, 320]) {
           }),
         );
         await secondPage.goto('/marketplaces/vinted/accounts');
-        const secondBell = secondPage.getByRole('button', {
-          name: 'Benachrichtigungen',
-          exact: true,
-        });
-        await expect(secondBell).toContainText('1');
+        const secondUnread = secondPage.locator('[data-notification-bell] > span');
+        await expect(secondUnread).toHaveText('1');
         await bell.click();
         await inbox.getByRole('button', { name: 'Gelesen', exact: true }).click();
-        await expect(bell.locator('span')).toHaveCount(0);
+        await expect(unread).toHaveCount(0);
         await secondPage.clock.runFor(30_000);
-        await expect(secondBell.locator('span')).toHaveCount(0);
+        await expect(secondUnread).toHaveCount(0);
         // „Alle gelesen“ schließt das Fenster; zum Leeren wird es neu geöffnet.
         await expect(inbox).toBeHidden();
         await bell.click();

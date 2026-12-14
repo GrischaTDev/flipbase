@@ -1243,15 +1243,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -1271,15 +1265,9 @@ export type Database = {
           customer_id?: string | null
           first_paid_at?: string | null
           id?: never
-          legacy_price_id?: string | null
-          legacy_workspace_id?: string | null
           paid_from?: string | null
           paid_until?: string | null
           period_credit_granted?: number | null
-          pilot_operation_details?: Json | null
-          pilot_operation_id?: string | null
-          pilot_operation_started_at?: string | null
-          pilot_reserved_until?: string | null
           plan_key?: string
           reconciled_at?: string | null
           revision?: number
@@ -1299,15 +1287,9 @@ export type Database = {
           customer_id?: string | null
           first_paid_at?: string | null
           id?: never
-          legacy_price_id?: string | null
-          legacy_workspace_id?: string | null
           paid_from?: string | null
           paid_until?: string | null
           period_credit_granted?: number | null
-          pilot_operation_details?: Json | null
-          pilot_operation_id?: string | null
-          pilot_operation_started_at?: string | null
-          pilot_reserved_until?: string | null
           plan_key?: string
           reconciled_at?: string | null
           revision?: number
@@ -1318,13 +1300,6 @@ export type Database = {
           workspace_id?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "cloud_beta_subscriptions_legacy_workspace_id_fkey"
-            columns: ["legacy_workspace_id"]
-            isOneToOne: true
-            referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "cloud_beta_subscriptions_workspace_id_fkey"
             columns: ["workspace_id"]
@@ -11252,6 +11227,56 @@ export type Database = {
           },
         ]
       }
+      team_invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_user_id: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: number
+          invited_by: string | null
+          revoked_at: string | null
+          role: string
+          token_hash: string
+          workspace_id: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_user_id?: string | null
+          created_at?: string
+          email: string
+          expires_at: string
+          id?: never
+          invited_by?: string | null
+          revoked_at?: string | null
+          role: string
+          token_hash: string
+          workspace_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_user_id?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: never
+          invited_by?: string | null
+          revoked_at?: string | null
+          role?: string
+          token_hash?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_invitations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vinted_categories: {
         Row: {
           id: number
@@ -12656,6 +12681,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      accept_team_invitation: {
+        Args: { p_token_hash: string; p_user_id: string }
+        Returns: Json
+      }
       account_beta_checkout_capacity: {
         Args: { p_actor: string }
         Returns: number
@@ -12672,15 +12701,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -12746,57 +12769,6 @@ export type Database = {
           quantity: number
         }[]
       }
-      account_subscription_active_workspaces: {
-        Args: { p_actor: string }
-        Returns: number
-      }
-      account_subscription_adopt_pilot: {
-        Args: {
-          p_actor: string
-          p_booking_id: number
-          p_customer_id: string
-          p_invoice_id: string
-          p_paid_from: string
-          p_paid_until: string
-          p_price_id: string
-          p_revision: number
-          p_subscription_id: string
-        }
-        Returns: {
-          account_id: string | null
-          addon_seats: number | null
-          attempt_started_at: string
-          cancels_at: string | null
-          checkout_attempt: string
-          checkout_session_id: string | null
-          customer_id: string | null
-          first_paid_at: string | null
-          id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
-          paid_from: string | null
-          paid_until: string | null
-          period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
-          plan_key: string
-          reconciled_at: string | null
-          revision: number
-          scheduled_plan_key: string | null
-          seats: number
-          subscription_id: string | null
-          subscription_status: string
-          workspace_id: string | null
-        }
-        SetofOptions: {
-          from: "*"
-          to: "cloud_beta_subscriptions"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       account_subscription_apply: {
         Args: {
           p_actor: string
@@ -12822,15 +12794,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -12950,15 +12916,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -12985,23 +12945,6 @@ export type Database = {
         }
         Returns: number
       }
-      account_subscription_pilot_mutation_claim: {
-        Args: {
-          p_details: Json
-          p_operation_id: string
-          p_revision: number
-          p_workspace_id: string
-        }
-        Returns: boolean
-      }
-      account_subscription_pilot_mutation_release: {
-        Args: { p_operation_id: string; p_workspace_id: string }
-        Returns: undefined
-      }
-      account_subscription_pilot_status: {
-        Args: { p_actor: string }
-        Returns: Json
-      }
       account_subscription_plan: { Args: { p_plan_key: string }; Returns: Json }
       account_subscription_prepare: {
         Args: { p_booking_id: number }
@@ -13015,15 +12958,9 @@ export type Database = {
           customer_id: string | null
           first_paid_at: string | null
           id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
           paid_from: string | null
           paid_until: string | null
           period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
           plan_key: string
           reconciled_at: string | null
           revision: number
@@ -13040,12 +12977,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      account_subscription_single_workspace: {
-        Args: {
-          p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
-        }
-        Returns: boolean
-      }
       account_subscription_slot_counts: {
         Args: { p_booking_id: number }
         Returns: {
@@ -13053,6 +12984,7 @@ export type Database = {
           included_used: number
         }[]
       }
+      account_subscription_team: { Args: { p_actor: string }; Returns: Json }
       account_subscription_validate_change: {
         Args: {
           p_booking: Database["public"]["Tables"]["cloud_beta_subscriptions"]["Row"]
@@ -13070,6 +13002,10 @@ export type Database = {
       account_subscription_workspace_paid_until: {
         Args: { p_workspace_id: string }
         Returns: string
+      }
+      account_team_member_limit: {
+        Args: { p_plan_key: string }
+        Returns: number
       }
       activate_beta_access: {
         Args: never
@@ -13190,31 +13126,6 @@ export type Database = {
         }
         Returns: Json
       }
-      archive_workspace: {
-        Args: { p_workspace_id: string }
-        Returns: {
-          archived_at: string | null
-          created_at: string
-          currency: string
-          id: string
-          min_profit_amount: number
-          min_roi_percent: number
-          name: string
-          numbering_timezone: string
-          setup_completed_at: string | null
-          shop_enabled: boolean
-          shop_entitled: boolean
-          shop_version: number
-          tax_mode: string
-          updated_at: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "workspaces"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       assert_workspace_shop: {
         Args: { p_workspace_id: string }
         Returns: undefined
@@ -13319,6 +13230,7 @@ export type Database = {
       }
       can_access_workspace: { Args: { ws_id: string }; Returns: boolean }
       can_administer_workspace: { Args: { ws_id: string }; Returns: boolean }
+      can_edit_workspace: { Args: { ws_id: string }; Returns: boolean }
       can_manage_company_logo_path: {
         Args: { p_path: string }
         Returns: boolean
@@ -13361,6 +13273,12 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      check_team_invitation_capacity: {
+        Args: {
+          p_invitation: Database["public"]["Tables"]["team_invitations"]["Row"]
+        }
+        Returns: undefined
+      }
       claim_beta_lifecycle_operation: {
         Args: {
           p_action: string
@@ -13393,49 +13311,8 @@ export type Database = {
         Args: { p_expected_user_id: string; p_workspace_id: string }
         Returns: boolean
       }
-      cloud_beta_checkout_attempt: {
-        Args: { p_actor: string; p_workspace_id: string }
-        Returns: {
-          account_id: string | null
-          addon_seats: number | null
-          attempt_started_at: string
-          cancels_at: string | null
-          checkout_attempt: string
-          checkout_session_id: string | null
-          customer_id: string | null
-          first_paid_at: string | null
-          id: number
-          legacy_price_id: string | null
-          legacy_workspace_id: string | null
-          paid_from: string | null
-          paid_until: string | null
-          period_credit_granted: number | null
-          pilot_operation_details: Json | null
-          pilot_operation_id: string | null
-          pilot_operation_started_at: string | null
-          pilot_reserved_until: string | null
-          plan_key: string
-          reconciled_at: string | null
-          revision: number
-          scheduled_plan_key: string | null
-          seats: number
-          subscription_id: string | null
-          subscription_status: string
-          workspace_id: string | null
-        }
-        SetofOptions: {
-          from: "*"
-          to: "cloud_beta_subscriptions"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       cloud_beta_is_paid: { Args: { p_workspace_id: string }; Returns: boolean }
       cloud_beta_release_expired: { Args: never; Returns: undefined }
-      cloud_beta_workspace: {
-        Args: { p_actor: string; p_workspace_id: string }
-        Returns: Json
-      }
       community_admin_signal: { Args: never; Returns: undefined }
       community_can_listen: { Args: never; Returns: boolean }
       community_case_held: {
@@ -13722,7 +13599,18 @@ export type Database = {
         }
         Returns: Json
       }
-      create_workspace: { Args: { p_name: string }; Returns: string }
+      create_team_invitation: {
+        Args: {
+          p_actor: string
+          p_email: string
+          p_expires_at: string
+          p_role: string
+          p_token_hash: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      current_user_is_accountant: { Args: never; Returns: boolean }
       delete_purchase_draft: {
         Args: { p_purchase_id: string; p_workspace_id: string }
         Returns: undefined
@@ -13751,6 +13639,10 @@ export type Database = {
           p_revision_id: number
         }
         Returns: Json
+      }
+      discard_team_invitation: {
+        Args: { p_invitation_id: number }
+        Returns: undefined
       }
       ebay_begin_authorization: {
         Args: {
@@ -14194,6 +14086,7 @@ export type Database = {
         Args: { p_purchase_id: string; p_workspace_id: string }
         Returns: string
       }
+      get_team_overview: { Args: { p_workspace_id: string }; Returns: Json }
       get_workspace_company_settings: {
         Args: { p_workspace_id: string }
         Returns: Json
@@ -14214,6 +14107,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      guard_accountant_writes: { Args: never; Returns: undefined }
       has_purchase_recorded_sales: {
         Args: { p_purchase_id: string; p_workspace_id: string }
         Returns: boolean
@@ -14230,6 +14124,7 @@ export type Database = {
         Args: { p_token_hash: string }
         Returns: Json
       }
+      inspect_team_invitation: { Args: { p_token_hash: string }; Returns: Json }
       is_catalog_product_media_path: {
         Args: { p_path: string; p_product_id: string; p_workspace_id: string }
         Returns: boolean
@@ -17752,31 +17647,6 @@ export type Database = {
         }
         Returns: Json
       }
-      restore_workspace: {
-        Args: { p_workspace_id: string }
-        Returns: {
-          archived_at: string | null
-          created_at: string
-          currency: string
-          id: string
-          min_profit_amount: number
-          min_roi_percent: number
-          name: string
-          numbering_timezone: string
-          setup_completed_at: string | null
-          shop_enabled: boolean
-          shop_entitled: boolean
-          shop_version: number
-          tax_mode: string
-          updated_at: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "workspaces"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       reverse_catalog_stock_removal: {
         Args: {
           p_reason: string
@@ -17784,6 +17654,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      revoke_team_invitation: {
+        Args: { p_invitation_id: number }
+        Returns: undefined
       }
       run_privacy_cleanup: { Args: never; Returns: Json }
       sale_platform_list_valid: {
@@ -18151,31 +18025,6 @@ export type Database = {
         Args: { p_active: boolean; p_id: string; p_workspace_id: string }
         Returns: undefined
       }
-      set_workspace_archive_state: {
-        Args: { p_archived: boolean; p_workspace_id: string }
-        Returns: {
-          archived_at: string | null
-          created_at: string
-          currency: string
-          id: string
-          min_profit_amount: number
-          min_roi_percent: number
-          name: string
-          numbering_timezone: string
-          setup_completed_at: string | null
-          shop_enabled: boolean
-          shop_entitled: boolean
-          shop_version: number
-          tax_mode: string
-          updated_at: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "workspaces"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       set_workspace_company_logo: {
         Args: { p_logo_path: string; p_workspace_id: string }
         Returns: Json
@@ -18406,6 +18255,8 @@ export type Database = {
         Returns: Json
       }
       tax_cost_allocations: { Args: { p_unit_costs: number[] }; Returns: Json }
+      team_email_has_account: { Args: { p_email: string }; Returns: boolean }
+      team_inviter_name: { Args: { p_user_id: string }; Returns: string }
       unbundle_shipping_order: {
         Args: { p_bundled_order_id: string; p_workspace_id: string }
         Returns: {
@@ -18551,6 +18402,15 @@ export type Database = {
         Args: { p_content: Json; p_publish: boolean }
         Returns: Json
       }
+      validate_subscription_team: {
+        Args: {
+          p_actor: string
+          p_downgrade: boolean
+          p_plan_key: string
+          p_removals: Json
+        }
+        Returns: undefined
+      }
       vinted_cloud_account_capacity: {
         Args: { p_workspace_id: string }
         Returns: {
@@ -18661,6 +18521,14 @@ export type Database = {
       workspace_shop_active: {
         Args: { p_workspace_id: string }
         Returns: boolean
+      }
+      workspace_team_member_count: {
+        Args: { p_workspace_id: string }
+        Returns: number
+      }
+      workspace_team_member_limit: {
+        Args: { p_workspace_id: string }
+        Returns: number
       }
     }
     Enums: {

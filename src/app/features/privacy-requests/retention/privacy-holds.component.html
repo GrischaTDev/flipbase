@@ -8,7 +8,7 @@
     <app-button link="/admin/privacy/archives" variant="ghost">Zurück zum Archiv</app-button>
   }
 </div>
-<app-privacy-list [state]="list" empty="Keine Löschsperren">
+<app-privacy-list ariaLabel="Löschsperren" [state]="list" empty="Keine Löschsperren">
   @for (entry of list.items(); track entry.id) {
     <div class="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4">
       <div class="grid min-w-0 gap-1">

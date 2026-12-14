@@ -6,7 +6,6 @@ import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
-import { glob, readFile } from 'node:fs/promises';
 import axe from 'axe-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InventoryItem, Sale } from '../../../../core/models/flipbase.models';
@@ -21,12 +20,13 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
 import { CostStateComponent } from '../../../../shared/components/cost-state/cost-state.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { RecordHistoryContainer } from '../../../audit/components/record-history/record-history.container';
-import { RecordHistoryComponent } from '../../../../shared/components/record-history/record-history.component';
+import { RecordHistoryComponent } from '../../../audit/components/record-history/record-history.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { TwoColumnLayoutComponent } from '../../../../shared/components/two-column-layout/two-column-layout.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ItemDetailComponent } from './item-detail.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -53,13 +53,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(ButtonComponent, [
     'link',
     'href',
@@ -231,9 +225,9 @@ describe('ItemDetailComponent – Inventardarstellung', () => {
         amount: 12,
       });
     }
-    expect(host.querySelector('[data-item-status-badge]')?.classList.contains('min-h-7')).toBe(
-      true,
-    );
+    const status = host.querySelector('app-badge[data-item-status-badge] > span');
+    expect(status?.classList).toContain('h-8');
+    expect(status?.classList).toContain('bg-fb-badge-info');
     expect(host.querySelector('app-custom-select')).toBeNull();
     const saleLinks = host.querySelectorAll<HTMLAnchorElement>('[data-item-sale-link] a');
     expect(saleLinks).toHaveLength(3);

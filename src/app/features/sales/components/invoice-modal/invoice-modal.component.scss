@@ -1,0 +1,10 @@
+@page flipbase-invoice {
+  size: A4 portrait;
+  margin: 15mm;
+}
+
+@media print {
+  .din-a4-sheet {
+    page: flipbase-invoice;
+  }
+}

@@ -106,7 +106,6 @@ export class PlatformErrorLogComponent {
           event.message,
           event.accountLabel,
           event.userEmail,
-          event.workspaceName,
           event.referenceId,
           event.resolution,
           this.sourceLabel(event.source),

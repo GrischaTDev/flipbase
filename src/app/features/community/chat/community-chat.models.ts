@@ -111,11 +111,11 @@ export const decisionLabels: Record<DecisionAction, string> = {
 };
 
 const avatarColors = [
-  'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200',
-  'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
-  'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200',
-  'bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200',
-  'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
+  'bg-account-blue text-account-blue-ink',
+  'bg-fb-success-surface text-fb-success',
+  'bg-account-violet text-account-violet-ink',
+  'bg-account-teal text-account-teal-ink',
+  'bg-fb-critical-surface text-fb-critical',
 ];
 
 export function avatarColor(person: CommunityPerson): string {

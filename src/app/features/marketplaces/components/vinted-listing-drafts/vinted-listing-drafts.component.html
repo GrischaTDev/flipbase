@@ -11,7 +11,7 @@
   <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
   @if (!store.canManage()) {
     <app-notice-banner
-      >Du hast keinen Zugriff auf die Inseratentwürfe dieses Arbeitsbereichs.</app-notice-banner
+      >Du hast keinen Zugriff auf die Inseratentwürfe dieses Kontos.</app-notice-banner
     >
   } @else {
     @if (actionError(); as message) {

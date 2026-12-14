@@ -19,6 +19,7 @@ import { ButtonComponent } from '../../../shared/components/button/button.compon
 import { TRANSLATIONS_DE } from '../../../core/i18n/translations';
 import { BetaRegistrationProgressComponent } from '../../onboarding/components/beta-registration-progress/beta-registration-progress.component';
 import { BetaRegistrationService } from '../services/beta-registration.service';
+import { TeamInvitationService } from '../services/team-invitation.service';
 
 beforeAll(async () => {
   const lookup: Record<string, string> = {
@@ -176,6 +177,10 @@ describe('SetPasswordComponent', () => {
       inspect: vi.fn().mockResolvedValue({}),
       complete: vi.fn().mockResolvedValue({}),
     };
+    const teamInvitations = {
+      inspect: vi.fn().mockResolvedValue({ inviterName: 'Alex', role: 'accountant' }),
+      accept: vi.fn().mockResolvedValue(undefined),
+    };
 
     TestBed.configureTestingModule({
       imports: [SetPasswordComponent],
@@ -186,6 +191,7 @@ describe('SetPasswordComponent', () => {
         { provide: TranslateService, useValue: fakeTranslate },
         { provide: Router, useValue: fakeRouter },
         { provide: BetaRegistrationService, useValue: registration },
+        { provide: TeamInvitationService, useValue: teamInvitations },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -204,6 +210,7 @@ describe('SetPasswordComponent', () => {
       fakeRouter,
       changePassword: fakeAuth.changePassword,
       registration,
+      teamInvitations,
       signOut: fakeSupabase.client.auth.signOut,
       signInWithPassword: fakeSupabase.client.auth.signInWithPassword,
     };
@@ -338,6 +345,45 @@ describe('SetPasswordComponent', () => {
     expect(sessionStorage.getItem('flipbase.betaRegistrationToken')).toBeNull();
   });
 
+  it('nimmt eine Team-Einladung ohne Beta-Registrierung an und öffnet das Dashboard', async () => {
+    sessionStorage.setItem('flipbase.betaRegistrationToken', 'old-beta-link');
+    history.replaceState(null, '', '#team_token=team-secret');
+    const { component, registration, teamInvitations, fakeRouter } = createComponent();
+    await component.ngOnInit();
+    expect(window.location.hash).toBe('');
+    expect(component.teamInvitation()).toEqual({ inviter: 'Alex', role: 'Steuerberater' });
+    component.form.patchValue({
+      password: 'NewPassword123!',
+      confirmPassword: 'NewPassword123!',
+      acceptTerms: true,
+    });
+    await component.onSubmit();
+    expect(teamInvitations.accept).toHaveBeenCalledWith('team-secret', 'NewPassword123!');
+    expect(registration.complete).not.toHaveBeenCalled();
+    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/dashboard']);
+    expect(sessionStorage.getItem('flipbase.teamInvitationToken')).toBeNull();
+    expect(sessionStorage.getItem('flipbase.betaRegistrationToken')).toBeNull();
+  });
+
+  it('verwendet den neuen Registrierungslink auch nach einer offenen Team-Einladung', async () => {
+    sessionStorage.setItem('flipbase.teamInvitationToken', 'old-team-link');
+    history.replaceState(null, '', '#beta_token=fresh-beta-link');
+    const { component, teamInvitations, registration } = createComponent();
+    await component.ngOnInit();
+    expect(registration.inspect).toHaveBeenCalledWith('fresh-beta-link');
+    expect(teamInvitations.inspect).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('flipbase.teamInvitationToken')).toBeNull();
+  });
+
+  it('zeigt einen ungültigen Team-Link wie einen abgelaufenen Link', async () => {
+    history.replaceState(null, '', '#team_token=old-secret');
+    const { component, teamInvitations } = createComponent();
+    teamInvitations.inspect.mockRejectedValue(new Error('abgelaufen'));
+    await component.ngOnInit();
+    expect(component.isTokenInvalid()).toBe(true);
+    expect(sessionStorage.getItem('flipbase.teamInvitationToken')).toBeNull();
+  });
+
   it('zeigt nach dem Neuladen des Registrierungslinks kein Feld für das bisherige Passwort', async () => {
     history.replaceState(null, '', '#beta_token=reload-secret');
     const first = createComponent({ method: 'password' });
@@ -391,12 +437,10 @@ describe('SetPasswordComponent', () => {
       },
     });
     expect(activatePendingBetaAccess).toHaveBeenCalledOnce();
-    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/workspace'], {
-      queryParams: undefined,
-    });
+    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/discord']);
   });
 
-  it('laesst nach der Passwortvergabe ohne erneute Eingabe zum Workspace zurueckkehren', async () => {
+  it('laesst nach der Passwortvergabe ohne erneute Eingabe zu Discord zurueckkehren', async () => {
     const { component, updateUser, activatePendingBetaAccess, fakeRouter } = createComponent({
       review: true,
     });
@@ -406,9 +450,7 @@ describe('SetPasswordComponent', () => {
     expect(component.isReview()).toBe(true);
     expect(updateUser).not.toHaveBeenCalled();
     expect(activatePendingBetaAccess).not.toHaveBeenCalled();
-    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/workspace'], {
-      queryParams: { review: '1' },
-    });
+    expect(fakeRouter.navigate).toHaveBeenCalledWith(['/onboarding/discord']);
   });
 
   it('zeigt einen Aktivierungsfehler und meldet noch keinen Erfolg', async () => {
@@ -450,7 +492,7 @@ describe('SetPasswordComponent', () => {
       .componentInstance as CustomCheckboxComponent;
 
     expect(text).toContain('Passwort wiederholen');
-    expect(text).toContain('Einrichtung');
+    expect(text).not.toContain('Einrichtung');
     expect(text).toContain('Discord');
     expect(text).toContain('Sicherheitsstufe:');
     expect(text).not.toContain('AUTH.');

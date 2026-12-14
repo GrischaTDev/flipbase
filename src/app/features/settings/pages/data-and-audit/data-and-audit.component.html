@@ -15,7 +15,7 @@
         role="status"
         class="rounded-xl border border-fb-border bg-fb-subtle p-3 text-sm text-fb-text-secondary"
       >
-        Workspace-Berechtigungen werden geladen …
+        Kontoberechtigungen werden geladen …
       </p>
     }
 
@@ -86,31 +86,24 @@
               class="grid gap-3 border-b border-fb-line px-3 py-3 md:grid-cols-2 xl:grid-cols-4"
             >
               <div>
-                <label
-                  for="audit-from"
-                  class="mb-1 block text-xs font-semibold text-fb-text-secondary"
-                >
-                  Zeitraum von
-                </label>
-                <app-date-picker id="audit-from" formControlName="from" ariaLabel="Zeitraum von" />
+                <app-date-picker
+                  label="Zeitraum von"
+                  id="audit-from"
+                  formControlName="from"
+                  ariaLabel="Zeitraum von"
+                />
               </div>
               <div>
-                <label
-                  for="audit-to"
-                  class="mb-1 block text-xs font-semibold text-fb-text-secondary"
-                >
-                  Zeitraum bis
-                </label>
-                <app-date-picker id="audit-to" formControlName="to" ariaLabel="Zeitraum bis" />
+                <app-date-picker
+                  label="Zeitraum bis"
+                  id="audit-to"
+                  formControlName="to"
+                  ariaLabel="Zeitraum bis"
+                />
               </div>
               <div>
-                <label
-                  for="audit-event"
-                  class="mb-1 block text-xs font-semibold text-fb-text-secondary"
-                >
-                  Vorgangstyp
-                </label>
                 <app-text-field
+                  label="Vorgangstyp"
                   id="audit-event"
                   formControlName="eventType"
                   ariaLabel="Vorgangstyp"
@@ -118,10 +111,8 @@
                 />
               </div>
               <div>
-                <span class="mb-1 block text-xs font-semibold text-fb-text-secondary">
-                  Einträge je Seite
-                </span>
                 <app-custom-select
+                  label="Einträge je Seite"
                   ariaLabel="Einträge je Seite"
                   [options]="pageSizeOptions"
                   formControlName="pageSize"
@@ -155,11 +146,11 @@
                     </td>
                     <td>
                       <strong class="block text-fb-text-primary">{{ event.eventLabel }}</strong>
-                      <code class="text-[10px] text-fb-text-muted">{{ event.eventType }}</code>
+                      <code class="text-micro text-fb-text-muted">{{ event.eventType }}</code>
                     </td>
                     <td class="text-fb-text-secondary">
                       <span class="block">{{ entityLabel(event.entityType) }}</span>
-                      <code class="text-[10px] text-fb-text-muted">{{ event.entityId }}</code>
+                      <code class="text-micro text-fb-text-muted">{{ event.entityId }}</code>
                     </td>
                     <td class="text-fb-text-secondary">{{ actorLabel(event.actorId) }}</td>
                     <td>
@@ -173,7 +164,7 @@
                           <p class="mb-2 text-fb-text-secondary">Grund: {{ event.reason }}</p>
                         }
                         <pre
-                          class="max-w-lg overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-3 text-[10px] text-fb-text-secondary"
+                          class="max-w-lg overflow-auto whitespace-pre-wrap rounded-lg bg-fb-scrim/20 p-3 text-micro text-fb-text-secondary"
                           >{{ formattedChanges(event) }}</pre>
                       </details>
                     </td>
@@ -206,13 +197,13 @@
   >
     <h2 id="archive-heading" class="text-base font-bold text-fb-text-primary">Datenexport</h2>
     <p class="mt-1 max-w-3xl text-xs leading-relaxed text-fb-text-muted">
-      Lade bei Bedarf ein vollständiges Archiv des aktuellen Workspace herunter. Einzelne Druck- und
+      Lade bei Bedarf ein vollständiges Archiv deines Kontos herunter. Einzelne Druck- und
       CSV-Exporte sind unter „Weitere Exporte“ gebündelt.
     </p>
 
     @if (auditAccessState() === 'loading') {
       <p role="status" class="mt-4 text-sm text-fb-text-muted">
-        Workspace-Berechtigungen werden geladen …
+        Kontoberechtigungen werden geladen …
       </p>
     } @else if (isAuthorized()) {
       <div class="mt-4 flex flex-wrap gap-2">

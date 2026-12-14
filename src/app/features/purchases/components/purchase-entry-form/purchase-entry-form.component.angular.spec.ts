@@ -16,13 +16,13 @@ import { Purchase, PurchaseType, Source } from '../../../../core/models/flipbase
 import type { PendingPurchaseDocument } from '../../../../core/models/purchase-document.models';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
-import { InboundTrackingService } from '../../../../core/services/inbound-tracking.service';
+import { InboundTrackingService } from '../../services/inbound-tracking.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { SourcesService } from '../../../../core/services/sources.service';
 import { SuppliersService } from '../../../../core/services/suppliers.service';
-import { PurchaseCostingService } from '../../../../core/services/purchase-costing.service';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { PurchaseCostingService } from '../../services/purchase-costing.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { PurchaseCostDraft } from '../purchase-cost-editor/purchase-cost-editor.component';
 import { PurchaseCostOverviewValue } from '../purchase-cost-editor/purchase-cost-adjustments';
 import { PurchaseEntryFormComponent } from './purchase-entry-form.component';
@@ -671,7 +671,7 @@ function renderPurchaseEntryForm() {
       { provide: InboundTrackingService, useValue: { carrierOptions: [] } },
       { provide: PurchaseCostingService, useValue: {} },
       { provide: PurchaseDocumentService, useValue: {} },
-      { provide: WorkspaceContextLockService, useValue: { acquire: () => () => undefined } },
+      { provide: UnsavedEntryLockService, useValue: { acquire: () => () => undefined } },
       ToastService,
       SyncStatusService,
     ],
@@ -1609,7 +1609,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     purchaseService.createPurchase.mockResolvedValue({
       status: 'failed',
       data: null,
-      error: new Error('Kein aktiver Workspace'),
+      error: new Error('Kein aktives Konto'),
       reportedBySyncStatus: false,
       problems: [],
     });
@@ -1623,7 +1623,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     expect(toast.toasts()[0]).toMatchObject({
       type: 'error',
       title: 'Einkauf konnte nicht angelegt werden.',
-      description: 'Kein aktiver Workspace',
+      description: 'Kein aktives Konto',
       persistent: true,
     });
   });
@@ -2076,7 +2076,7 @@ describe('PurchaseEntryFormComponent – zentrale Aktionsmeldungen', () => {
     const syncStatus = new SyncStatusService();
     const error = syncStatus.melde(
       'Speichern des Einkaufs',
-      new Error('Keine Berechtigung für diesen Workspace.'),
+      new Error('Keine Berechtigung für dieses Konto.'),
     );
     Object.assign(komponente, { syncStatus });
     purchaseService.createPurchase.mockResolvedValue({

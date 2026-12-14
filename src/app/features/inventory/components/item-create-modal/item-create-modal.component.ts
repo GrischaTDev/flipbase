@@ -26,21 +26,20 @@ import {
 import { InventoryService, CreateItemPayload } from '../../../../core/services/inventory.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { MediaService } from '../../../../core/services/media.service';
-import {
-  AiAssistantService,
-  AiVisualScanResult,
-} from '../../../../core/services/ai-assistant.service';
+import { AiAssistantService, AiVisualScanResult } from '../../services/ai-assistant.service';
 import {
   BarcodeLookupService,
   BarcodeProductInfo,
 } from '../../../../core/services/barcode-lookup.service';
 import { BarcodeScannerComponent } from '../../../../shared/components/barcode-scanner/barcode-scanner.component';
-import { AiPhotoScannerModalComponent } from '../../../../shared/components/ai-photo-scanner-modal/ai-photo-scanner-modal.component';
+import { AiPhotoScannerModalComponent } from '../ai-photo-scanner-modal/ai-photo-scanner-modal.component';
 import {
   ImageCropperModalComponent,
   CroppedImageResult,
 } from '../../../../shared/components/image-cropper-modal/image-cropper-modal.component';
 import { CategoryPickerComponent } from '../../../../shared/components/category-picker/category-picker.component';
+import { BrandService } from '../../../../core/services/brand.service';
+import { ProductCategoryService } from '../../../../core/services/product-category.service';
 import { BrandPickerComponent } from '../../../../shared/components/brand-picker/brand-picker.component';
 import { InventoryItem, ItemCondition, ItemStatus } from '../../../../core/models/flipbase.models';
 
@@ -57,7 +56,7 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
 import { CatalogService } from '../../../../core/services/catalog.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { canonicalGtin, normalizeGtin } from '../../../../shared/utils/gtin';
 
 interface MehrfachAnlageErgebnis {
@@ -122,10 +121,12 @@ export class ItemCreateModalComponent {
   readonly barcodeMessage = signal<string | null>(null);
   readonly barcodeLoading = signal(false);
   private barcodeRequestId = 0;
+  protected readonly brandSource = inject(BrandService);
+  protected readonly categorySource = inject(ProductCategoryService);
   readonly catalogService = inject(CatalogService);
   private readonly workspaceService = inject(WorkspaceService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
   private readonly toast = inject(ToastService);
   private readonly syncStatus = inject(SyncStatusService);
@@ -140,11 +141,11 @@ export class ItemCreateModalComponent {
   ];
 
   readonly statusOptions: SelectOption<ItemStatus>[] = [
-    { value: 'received', label: 'Auf Lager', badgeClass: 'bg-blue-400' },
-    { value: 'ready', label: 'Bereit', badgeClass: 'bg-amber-400' },
-    { value: 'listed', label: 'Gelistet', badgeClass: 'bg-emerald-400' },
+    { value: 'received', label: 'Auf Lager', badgeClass: 'bg-fb-status-neutral' },
+    { value: 'ready', label: 'Bereit', badgeClass: 'bg-fb-warning' },
+    { value: 'listed', label: 'Gelistet', badgeClass: 'bg-fb-success' },
     { value: 'reserved', label: 'Reserviert', badgeClass: 'bg-fb-neutral' },
-    { value: 'defective', label: 'Defekt / Ersatzteil', badgeClass: 'bg-rose-400' },
+    { value: 'defective', label: 'Defekt / Ersatzteil', badgeClass: 'bg-fb-critical' },
   ];
 
   readonly closed = output<void>();
@@ -284,7 +285,7 @@ export class ItemCreateModalComponent {
 
     try {
       const workspaceId = this.workspaceService.currentWorkspace()?.id;
-      if (!workspaceId) throw new Error('Kein aktiver Workspace ausgewählt.');
+      if (!workspaceId) throw new Error('Kein aktives Konto geladen.');
       await this.catalogService.loadProducts(workspaceId);
       if (
         requestId !== this.barcodeRequestId ||

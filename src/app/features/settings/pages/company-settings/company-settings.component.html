@@ -50,10 +50,8 @@
             [maxLength]="200"
           />
           <div>
-            <span class="mb-1.5 block text-[13px] font-semibold text-fb-text-secondary">
-              Rechtsform
-            </span>
             <app-custom-select
+              label="Rechtsform"
               formControlName="legalForm"
               ariaLabel="Rechtsform"
               [options]="legalFormOptions"
@@ -71,7 +69,7 @@
         </div>
 
         <div class="border-t border-fb-line pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-          <p class="text-[13px] font-semibold text-fb-text-primary">Unternehmenslogo</p>
+          <p class="text-body font-semibold text-fb-text-primary">Unternehmenslogo</p>
           <p class="mt-1 text-xs leading-5 text-fb-text-muted">
             PNG, JPEG oder WebP · maximal 5 MiB.
           </p>
@@ -199,10 +197,8 @@
     >
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="sm:col-span-2">
-          <span class="mb-1.5 block text-[13px] font-semibold text-fb-text-secondary">
-            Besteuerung
-          </span>
           <app-custom-select
+            label="Besteuerung"
             formControlName="taxMode"
             ariaLabel="Besteuerung"
             [options]="taxModeOptions"
@@ -287,6 +283,7 @@
       </div>
     }
   </form>
+  <app-deal-criteria-card class="mt-4" [editable]="company.canEdit()" />
 } @else {
   <p role="status" class="text-sm text-fb-text-muted">Unternehmensdaten werden geladen …</p>
 }

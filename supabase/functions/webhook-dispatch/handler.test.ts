@@ -33,12 +33,13 @@ function fixture() {
   };
   return { ports, calls, row };
 }
-Deno.test('Zugriff wird vor jedem Lesen, Speichern und Versand am Workspace geprüft', async () => {
+Deno.test('Prüft den Kontozugriff vor dem Lesen, Speichern und Versenden', async () => {
   for (const action of ['read', 'save', 'test', 'sale']) {
     const { ports, calls } = fixture();
     ports.authorize = async () => false;
     await assert.rejects(
       handleWebhook({ action, workspaceId, channel: 'discord', saleId, settings: {} }, ports),
+      { message: 'Du hast keinen Zugriff auf dieses Flipbase-Konto.' },
     );
     assert.deepEqual(calls, []);
   }
@@ -155,7 +156,7 @@ Deno.test('Testversand prüft Anbieterantwort und Versandlimit', async () => {
   await assert.rejects(handleWebhook({ action: 'test', workspaceId, channel: 'discord' }, ports));
 });
 Deno.test(
-  'Verkäufe stammen aus dem Workspace und werden bei Wiederholung nicht erneut versendet',
+  'Verkäufe stammen aus dem freigegebenen Konto und werden bei Wiederholung nicht erneut versendet',
   async () => {
     const { ports, calls } = fixture();
     let claimed = false;

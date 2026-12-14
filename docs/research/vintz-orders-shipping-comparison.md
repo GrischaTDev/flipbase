@@ -256,8 +256,8 @@ Flipbase-Quellen, Zeilenstand bei obigem Commit:
   [Versandmodell](../../src/app/core/models/fulfillment.models.ts), ab 47.
 - [Zentrale Verkaufsbuchung](../../src/app/core/services/sales.service.ts), ab 298;
   [Vinted-Versandvorgabe](../../src/app/features/sales/components/sale-create-modal/sale-create-modal.component.ts), ab 1241.
-- [Retouren](../../src/app/core/services/return.service.ts), ab 161;
-  [Grenzen des Einkaufstrackings](../../src/app/core/services/inbound-tracking.service.ts), ab 232;
+- [Retouren](../../src/app/features/sales/services/return.service.ts), ab 161;
+  [Grenzen des Einkaufstrackings](../../src/app/features/purchases/services/inbound-tracking.service.ts), ab 232;
   [separater eBay-Prüfablauf](../../src/app/features/sales/services/ebay-sale-review.store.ts), ab 80.
 
 Nur Dokumentation geändert. Markdown, lokale Berichtslinks und

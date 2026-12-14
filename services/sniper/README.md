@@ -183,7 +183,7 @@ und Takt stellt die Administration in **Systemzustand → Vinted-Quellen** ein
 Die Karte zeigt dazu Quellen, Feeds, Abdeckung und Abrufe je Minute.
 
 Nach einem Lauf mit neuen sichtbaren Treffern benachrichtigt der Dienst über
-`sniper_notify_feed_updates(query_id)` nur die Arbeitsbereiche, deren aktive
+`sniper_notify_feed_updates(query_id)` nur die Flipbase-Konten, deren aktive
 Feeds an dieser Quelle hängen. Unsichtbare Einleseläufe senden keinen Hinweis.
 Ein Feed gilt in der Ansicht nur als abgedeckt, wenn jede seiner Quellen läuft,
 nicht `limited` meldet und zuletzt innerhalb des doppelten Takts (mindestens
@@ -345,7 +345,7 @@ Abwesenheit anderer Schutzmechanismen.
 
 ## Persönliche Feeds und Artikelansicht
 
-Ein Feed wird unter dem eigenen Konto im gewählten Arbeitsbereich gespeichert.
+Jeder Feed gehört zum angemeldeten Nutzer und seinem Flipbase-Konto.
 Starten und Stoppen steuern die Sammlung für diesen Feed. Die Ansicht zeigt
 höchstens 100 Funde seit dem letzten Start und aus den letzten zehn Minuten.
 Favoriten bleiben in der eigenen Favoritenansicht sichtbar, wenn sie aus dem

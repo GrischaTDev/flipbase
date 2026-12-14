@@ -5,6 +5,12 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const sharedUiCheck = {
+  name: 'Check shared UI components',
+  command: 'node',
+  args: ['scripts/check-admin-shared-ui.mjs'],
+};
+
 const checks = {
   orchestrator: [
     { name: 'Testorchestrierung', command: 'npm', args: ['run', 'test:orchestrator'] },
@@ -36,6 +42,8 @@ const checks = {
       command: 'npm',
       args: ['run', 'test:audit'],
     },
+    { name: 'Check cleanup metrics', command: 'npm', args: ['run', 'cleanup:check'] },
+    sharedUiCheck,
   ],
   'quality-light': [
     { name: 'Check package lock reproducibility', command: 'npm', args: ['run', 'lockfile:check'] },
@@ -43,6 +51,8 @@ const checks = {
     { name: 'Lint', command: 'npm', args: ['run', 'lint'] },
     { name: 'Check types', command: 'npm', args: ['run', 'typecheck'] },
     { name: 'Audit test suite classification', command: 'npm', args: ['run', 'test:audit'] },
+    { name: 'Check cleanup metrics', command: 'npm', args: ['run', 'cleanup:check'] },
+    sharedUiCheck,
   ],
   workflow: [{ name: 'Test workflow contracts', command: 'npm', args: ['run', 'test:workflow'] }],
   marketplace: [
@@ -64,6 +74,7 @@ const checks = {
         'supabase/functions/kleinanzeigen-local-extension/index.ts',
         'supabase/functions/vinted-listing-ai/index.ts',
         'supabase/functions/vinted-photo-background-mask/index.ts',
+        'supabase/functions/team-invite/index.ts',
       ],
     },
     {
@@ -76,6 +87,7 @@ const checks = {
         '--allow-env',
         'supabase/functions/vinted-listing-ai/listing-suggestion.test.ts',
         'supabase/functions/vinted-photo-background-mask/index.test.ts',
+        'supabase/functions/team-invite/index.test.ts',
         'supabase/functions/vinted-photo-background-mask/provider.test.ts',
         'supabase/functions/vinted-photo-background-mask/tryon-edit.test.ts',
         'supabase/functions/ai-connection/handler.test.ts',
@@ -200,13 +212,12 @@ const checks = {
         'supabase/functions/push-settings/handler.test.ts',
         'supabase/functions/push-revoke/handler.test.ts',
         'supabase/functions/beta-register/index.test.ts',
-        'supabase/functions/cloud-billing/stripe-subscription.test.ts',
+        'supabase/functions/cloud-billing/account-subscription.test.ts',
         'supabase/functions/cloud-billing/public-contract-requests.test.ts',
         'supabase/functions/cloud-billing/contract-confirmation.test.ts',
         'supabase/functions/cloud-billing/credit-purchase.test.ts',
         'supabase/functions/cloud-billing/partner-management.test.ts',
         'supabase/functions/cloud-billing/account-subscription-change.test.ts',
-        'supabase/functions/cloud-billing/pilot-subscription-operation.test.ts',
         'supabase/functions/_shared/listing-ai-credits.test.ts',
         'supabase/functions/ebay-order-observer/handler.test.ts',
       ],

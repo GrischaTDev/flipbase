@@ -82,7 +82,7 @@ export class ExpenseService {
   ): Promise<{ readonly data: Expense | null; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
-    if (!workspaceId) return { data: null, error: new Error('Kein aktiver Workspace.') };
+    if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
 
     try {
       const { data, error } = await this.supabase.client
@@ -233,7 +233,7 @@ export class ExpenseService {
   ): Promise<{ readonly data: Expense | null; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
     this.resetWorkspaceContext(workspaceId ?? null);
-    if (!workspaceId) return { data: null, error: new Error('Kein aktiver Workspace.') };
+    if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
     const existing = this.expensesRaw().find((expense) => expense.id === id);
 
     try {

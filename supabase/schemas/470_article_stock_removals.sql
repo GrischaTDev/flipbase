@@ -121,7 +121,7 @@ begin
   perform 1 from public.workspace_members where workspace_id = p_workspace_id and user_id = v_actor for share;
   if not found then raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Artikel.'; end if;
   perform 1 from public.workspaces where id = p_workspace_id and archived_at is null for share;
-  if not found then raise exception using errcode = '55000', message = 'Dieser Workspace ist archiviert.'; end if;
+  if not found then raise exception using errcode = '55000', message = 'Dieses Konto ist archiviert.'; end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_workspace_id::text || ':' || p_request_id, 0));
   select * into v_removal from public.stock_removals where workspace_id = p_workspace_id and request_id = p_request_id;
   if found then

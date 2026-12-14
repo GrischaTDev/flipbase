@@ -293,26 +293,26 @@ Flipbase-Quellen, Zeilen beim oben genannten Stand:
 
 - [Verkaufsrechnung](../../src/app/core/utils/sale-metrics.ts), ab 15;
   [Verkaufsbuchung](../../src/app/core/services/sales.service.ts), ab 298;
-  [Dashboard-Abgrenzung](../../src/app/core/services/dashboard-report.service.ts), ab 193.
+  [Dashboard-Abgrenzung](../../src/app/features/dashboard/services/dashboard-report.service.ts), ab 193.
 - [Ausgaben](../../src/app/core/services/expense.service.ts), ab 80/152;
   [Wiederholungen](../../src/app/core/services/expense-recurring.service.ts), ab 145;
-  [Belegablage](../../src/app/core/services/expense-document.service.ts), ab 141;
+  [Belegablage](../../src/app/features/expenses/services/expense-document.service.ts), ab 141;
   [Eigenbeleg](../../src/app/features/purchases/services/purchase-self-receipt.service.ts), ab 15.
 - [Rechnungsdaten und Platzhalter](../../src/app/core/services/invoice.service.ts), ab 323/692;
   [Verkaufsaufruf](../../src/app/features/sales/sales.component.ts), ab 411;
   [Browserdruck](../../src/app/shared/components/invoice-modal/invoice-modal.component.ts), ab 80;
   [Unternehmenssnapshot](../../supabase/schemas/290_company_document_snapshots.sql), ab 50.
-- [CSV-Generatoren](../../src/app/core/services/export.service.ts), ab 11;
+- [CSV-Generatoren](../../src/app/features/settings/services/export.service.ts), ab 11;
   [CSV-Aufrufe ohne Ereignisfilter](../../src/app/features/settings/pages/data-and-audit/data-and-audit.component.ts), ab 324.
-- [DATEV/EÜR und Vorsteuergrenze](../../src/app/core/services/tax-engine.service.ts), ab 109/478/554;
-  [Kostenprüfung/§25a/Kanzleipaket](../../src/app/core/services/tax-advisor.service.ts), ab 332/387/424;
+- [DATEV/EÜR und Vorsteuergrenze](../../src/app/features/accounting/services/tax-engine.service.ts), ab 109/478/554;
+  [Kostenprüfung/§25a/Kanzleipaket](../../src/app/features/accounting/services/tax-advisor.service.ts), ab 332/387/424;
   [Zeitraumfilter](../../src/app/features/accounting/accounting.component.ts), ab 208/474.
-- [ZIP-Archiv](../../src/app/core/services/audit-export.service.ts), ab 730/794;
+- [ZIP-Archiv](../../src/app/features/settings/services/audit-export.service.ts), ab 150/394;
   [Snapshot-Rechte und Zeitraum](../../supabase/schemas/60_audit_snapshot.sql), ab 24/99.
-- [Bankimport und Treffer](../../src/app/core/services/bank-reconciliation.service.ts), ab 275/666/878;
+- [Bankimport und Treffer](../../src/app/features/accounting/services/bank-reconciliation.service.ts), ab 258/384/480;
   [tatsächliche Bankbuchung](../../supabase/schemas/360_beta_business_access.sql), ab 4453.
 - [Vinted-Lesekopie](../../services/marketplace-worker/src/vinted-account-import.ts), ab 693;
-  [interne Retoure](../../src/app/core/services/return.service.ts), ab 161.
+  [interne Retoure](../../src/app/features/sales/services/return.service.ts), ab 161.
 
 Nur Dokumentation geändert; Berichtslinks, Markdown und Unterschiedskontrolle
 geprüft. Keine Anwendungstests nötig. Lesetab geschlossen, lokale Formulare

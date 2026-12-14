@@ -1,7 +1,6 @@
 import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BusinessEntityType,
@@ -12,11 +11,12 @@ import { RecordHistoryContainer } from './record-history.container';
 import { AuthService } from '../../../../core/services/auth.service';
 import { BusinessEventService } from '../../../../core/services/business-event.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { RecordHistoryComponent } from '../../../../shared/components/record-history/record-history.component';
+import { RecordHistoryComponent } from './record-history.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { RecordTimelineComponent } from '../record-timeline/record-timeline.component';
 import { RecordTimelineService } from '../../services/record-timeline.service';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularBindingMetadata {
   inputs: Record<string, unknown>;
@@ -54,12 +54,7 @@ function registerBindings(
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${url.replace(/^\.\//u, '')}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 });
 
 beforeEach(() => {

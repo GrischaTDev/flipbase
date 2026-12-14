@@ -4,7 +4,7 @@
     [href]="landingUrl"
     target="_blank"
     rel="noopener noreferrer"
-    class="absolute top-4 left-4 sm:top-6 sm:left-6 z-10 inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-alt/80 transition focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+    class="absolute top-4 left-4 sm:top-6 sm:left-6 z-10 inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-alt/80 transition focus:outline-hidden focus:ring-2 focus:ring-fb-brand-strong"
   >
     <svg [lucideIcon]="arrowLeftIcon" class="w-4 h-4"></svg>
     <span>{{ 'AUTH.BACK_TO_HOME' | translate }}</span>
@@ -13,45 +13,23 @@
   <!-- Theme & Language Switcher (oben rechts) -->
   <div class="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 flex items-center gap-2">
     <!-- Design umschalten (hell / dunkel) -->
-    <button
-      type="button"
-      (click)="themeService.toggleTheme()"
-      class="inline-flex size-9 items-center justify-center rounded-xl border border-fb-border bg-fb-surface-alt text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface transition cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-500"
-      [attr.aria-label]="
+    <app-button
+      size="search"
+      [icon]="themeService.isDark() ? sunIcon : moonIcon"
+      [iconOnly]="true"
+      [ariaLabel]="
         (themeService.isDark() ? 'COMMON.SWITCH_TO_LIGHT' : 'COMMON.SWITCH_TO_DARK') | translate
       "
       [title]="(themeService.isDark() ? 'COMMON.THEME_LIGHT' : 'COMMON.THEME_DARK') | translate"
-    >
-      <svg [lucideIcon]="themeService.isDark() ? sunIcon : moonIcon" class="w-4 h-4"></svg>
-    </button>
+      (clicked)="themeService.toggleTheme()"
+    />
 
-    <!-- Language Toggle -->
-    <div
-      class="flex h-9 items-center border border-fb-border rounded-xl p-0.5 bg-fb-surface-alt text-xs font-semibold"
-    >
-      <button
-        type="button"
-        (click)="switchLanguage('de')"
-        class="h-full px-2.5 rounded-lg transition cursor-pointer"
-        [class.bg-fb-border]="currentLanguage() === 'de'"
-        [class.shadow-xs]="currentLanguage() === 'de'"
-        [class.text-fb-text-primary]="currentLanguage() === 'de'"
-        [class.text-fb-text-muted]="currentLanguage() !== 'de'"
-      >
-        DE
-      </button>
-      <button
-        type="button"
-        (click)="switchLanguage('en')"
-        class="h-full px-2.5 rounded-lg transition cursor-pointer"
-        [class.bg-fb-border]="currentLanguage() === 'en'"
-        [class.shadow-xs]="currentLanguage() === 'en'"
-        [class.text-fb-text-primary]="currentLanguage() === 'en'"
-        [class.text-fb-text-muted]="currentLanguage() !== 'en'"
-      >
-        EN
-      </button>
-    </div>
+    <app-segmented-choice
+      [label]="'COMMON.LANGUAGE' | translate"
+      [options]="languageOptions"
+      [value]="currentLanguage()"
+      (valueChange)="$event && switchLanguage($event)"
+    />
   </div>
 
   <div
@@ -75,14 +53,16 @@
       </h1>
     </div>
 
-    <!-- Error Box -->
-    @if (errorMessage()) {
-      <div
-        class="p-3 mb-5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs"
-      >
-        {{ errorMessage() }}
-      </div>
-    }
+    <div class="h-14 overflow-y-auto">
+      @if (errorMessage()) {
+        <div
+          role="alert"
+          class="p-2 rounded-xl bg-fb-critical-surface border border-fb-critical-border text-fb-critical text-xs"
+        >
+          {{ errorMessage() }}
+        </div>
+      }
+    </div>
 
     @if (isResettingPassword()) {
       <app-password-reset-request

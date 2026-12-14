@@ -76,7 +76,7 @@ export async function handleWebhook(input: unknown, ports: WebhookPorts): Promis
     !identifier.test(workspaceId) ||
     !(await ports.authorize(workspaceId))
   )
-    throw new Error('Kein Zugriff auf diesen Workspace');
+    throw new Error('Du hast keinen Zugriff auf dieses Flipbase-Konto.');
   if (
     (request.action === 'save' || request.action === 'test') &&
     !(await ports.administer(workspaceId))

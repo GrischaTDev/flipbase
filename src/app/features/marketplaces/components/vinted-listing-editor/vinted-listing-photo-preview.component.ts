@@ -297,7 +297,7 @@ export class VintedListingPhotoPreviewComponent {
     generation: number,
   ): Promise<void> {
     try {
-      if (!workspaceId) throw new Error('Arbeitsbereich fehlt.');
+      if (!workspaceId) throw new Error('Konto fehlt.');
       const blob = await this.listingImages.readBackgroundReplacement(workspaceId, replacementId);
       if (generation !== this.generation) return;
       const url = URL.createObjectURL(blob);

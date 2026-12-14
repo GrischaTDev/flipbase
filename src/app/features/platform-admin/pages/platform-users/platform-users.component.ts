@@ -76,7 +76,7 @@ export class PlatformUsersComponent implements OnInit {
     const users = this.users().filter((user) => matchesPlatformUserFilter(user, filter, now));
     if (!query) return users;
     return users.filter((user) =>
-      [user.fullName, user.email, user.workspaceName ?? '', this.accessStatus(user).label]
+      [user.fullName, user.email, this.accessStatus(user).label]
         .join(' ')
         .toLocaleLowerCase('de')
         .includes(query),

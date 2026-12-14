@@ -1,0 +1,39 @@
+/* Die Druckseite und druckbare Dialoge verwenden die gesamte Papierbreite.
+   Layoutcontainer verlieren ihre Box, alle anderen Zweige bleiben ausgeblendet. */
+@media print {
+  :is(html, body):has(app-modal-shell[data-printable], app-purchase-print) {
+    height: auto;
+    background: white;
+  }
+
+  body :has(app-modal-shell[data-printable], app-purchase-print) {
+    display: contents;
+  }
+
+  :is(body, body *):has(app-modal-shell[data-printable], app-purchase-print)
+    > :not(
+      app-modal-shell[data-printable],
+      app-purchase-print,
+      :has(app-modal-shell[data-printable], app-purchase-print)
+    ) {
+    display: none;
+  }
+
+  body:has(app-purchase-print) app-purchase-print {
+    display: block;
+    page: purchase-receipt;
+  }
+
+  body:has(app-purchase-print) app-purchase-print article > header,
+  body:has(app-purchase-print)
+    app-purchase-print
+    section:not([aria-labelledby='purchase-print-lines']),
+  body:has(app-purchase-print) app-purchase-print tr {
+    break-inside: avoid;
+  }
+}
+
+@page purchase-receipt {
+  size: A4;
+  margin: 12mm;
+}

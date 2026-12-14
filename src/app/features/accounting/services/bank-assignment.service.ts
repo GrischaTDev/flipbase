@@ -5,7 +5,7 @@ import { SalesService } from '../../../core/services/sales.service';
 import { PurchaseService } from '../../../core/services/purchase.service';
 import { StoreService } from '../../../core/services/store.service';
 import { ExpenseService } from '../../../core/services/expense.service';
-import { BankReconciliationService } from '../../../core/services/bank-reconciliation.service';
+import { BankReconciliationService } from './bank-reconciliation.service';
 import type { BankTransaction } from '../../../core/models/bank-reconciliation.models';
 import {
   buildBankAssignmentTargets,
@@ -46,7 +46,7 @@ export class BankAssignmentService {
   private assertContext(context: BankAssignmentContext): void {
     if (!this.isCurrentContext(context))
       throw new Error(
-        'Dein Arbeitsbereich oder Deine Anmeldung hat sich geändert. Öffne die Zuordnung erneut.',
+        'Dein Konto oder Deine Anmeldung hat sich geändert. Öffne die Zuordnung erneut.',
       );
   }
   async loadTargets(

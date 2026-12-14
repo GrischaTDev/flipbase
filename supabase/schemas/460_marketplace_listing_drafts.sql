@@ -239,7 +239,7 @@ create or replace function public.marketplace_lock_listing_workspace(p_workspace
 returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
   perform 1 from public.workspaces where id = p_workspace_id for share;
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501'; end if;
+  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501'; end if;
 end;
 $$;
 revoke all on function public.marketplace_lock_listing_workspace(uuid) from public, anon, authenticated, service_role;
@@ -295,7 +295,7 @@ create or replace function public.marketplace_list_listing_drafts_scoped(p_works
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare v_rows jsonb; v_last jsonb; v_cursor_id bigint; v_cursor_at timestamptz; v_more boolean;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode='42501'; end if;
+  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
   if p_connection_id is not null and not exists(select 1 from public.marketplace_connections
     where workspace_id=p_workspace_id and id=p_connection_id) then
     raise exception 'Kein Zugriff auf dieses Marktplatzkonto.' using errcode='42501';

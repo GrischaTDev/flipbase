@@ -2,8 +2,11 @@
   [attr.aria-label]="ebayContext() ? 'eBay-Schnellnavigation' : 'Schnellnavigation'"
   class="fb-safe-bottom-nav md:hidden fixed bottom-0 left-0 right-0 h-14 max-w-full overflow-hidden bg-fb-sidebar/95 backdrop-blur-md border-t border-fb-border-subtle flex items-center justify-around px-2 z-30 select-none shadow-lg"
 >
-  @if (vintedContext() || ebayContext()) {
-    @for (item of ebayContext() ? ebayLinks : vintedLinks; track item.path) {
+  @if (vintedContext() || ebayContext() || isAccountant()) {
+    @for (
+      item of isAccountant() ? accountantLinks : ebayContext() ? ebayLinks : vintedLinks;
+      track item.path
+    ) {
       <a
         [routerLink]="item.path"
         routerLinkActive="font-semibold"
@@ -11,7 +14,7 @@
         class="flex min-w-0 flex-1 max-w-full overflow-hidden flex-col items-center justify-center gap-1 text-fb-text-muted text-xs py-1 hover:text-fb-text-primary transition min-w-0 max-w-full overflow-hidden"
       >
         <svg [lucideIcon]="item.icon" class="size-4 shrink-0" aria-hidden="true"></svg>
-        <span class="max-w-full truncate text-[11px] leading-tight">{{ item.label }}</span>
+        <span class="max-w-full truncate text-caption leading-tight">{{ item.label }}</span>
       </a>
     }
   } @else {
@@ -58,6 +61,7 @@
   }
 
   <button
+    data-shared-ui-exception="navigation"
     type="button"
     (click)="toggleMenu.emit()"
     [attr.aria-expanded]="isMenuOpen()"

@@ -37,6 +37,8 @@ describe('ModalShellComponent', () => {
       presentation: ['presentation', 1, null],
       closeOnBackdrop: ['closeOnBackdrop', 1, null],
       hasFooter: ['hasFooter', 1, null],
+      closeLabel: ['closeLabel', 1, null],
+      printable: ['printable', 1, null],
     };
     metadata.declaredInputs = {
       ...metadata.declaredInputs,
@@ -48,6 +50,8 @@ describe('ModalShellComponent', () => {
       presentation: 'presentation',
       closeOnBackdrop: 'closeOnBackdrop',
       hasFooter: 'hasFooter',
+      closeLabel: 'closeLabel',
+      printable: 'printable',
     };
 
     TestBed.resetTestingModule();
@@ -70,7 +74,6 @@ describe('ModalShellComponent', () => {
   });
 
   it('should create and render dialog title', () => {
-    expect(component).toBeTruthy();
     const h2 = fixture.nativeElement.querySelector('h2');
     expect(h2.textContent).toContain('Einkauf erfassen');
   });
@@ -83,6 +86,18 @@ describe('ModalShellComponent', () => {
     const iconWrapper = fixture.nativeElement.querySelector('header div.border');
     expect(iconWrapper?.className).toContain('bg-fb-brand-surface');
     expect(iconWrapper?.className).toContain('border-fb-brand-border');
+  });
+
+  it('markiert nur Druckdialoge und behält die Beschriftung der Schließaktion', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const close = host.querySelector('button');
+    expect(host.hasAttribute('data-printable')).toBe(false);
+    expect(close?.getAttribute('aria-label')).toBe('Dialog schließen');
+    fixture.componentRef.setInput('printable', true);
+    fixture.componentRef.setInput('closeLabel', 'Beleg schließen');
+    fixture.detectChanges();
+    expect(host.hasAttribute('data-printable')).toBe(true);
+    expect(close?.getAttribute('aria-label')).toBe('Beleg schließen');
   });
 
   it('should emit closed when close button is clicked', () => {

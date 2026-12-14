@@ -14,7 +14,7 @@
     }
   </div>
 } @else if (loadError(); as message) {
-  <div class="min-w-0 px-3 py-2 text-[13px] text-fb-text-secondary">
+  <div class="min-w-0 px-3 py-2 text-body text-fb-text-secondary">
     <p role="alert">{{ message }}</p>
     <app-button size="slim" [loading]="loading()" (clicked)="refresh()"
       >Erneut versuchen</app-button
@@ -31,7 +31,7 @@
     >
       @if (dialogTarget(); as target) {
         <dl>
-          <dt class="text-[13px] text-fb-text-secondary">Artikelpreis</dt>
+          <dt class="text-body text-fb-text-secondary">Artikelpreis</dt>
           <dd class="mt-1 text-base font-medium tabular-nums text-fb-text-primary">
             {{ formatPrice(target.originalPriceCents) }}
           </dd>
@@ -47,7 +47,7 @@
         unit="€"
       />
       @if (error(); as message) {
-        <p role="alert" class="text-[13px]">{{ message }}</p>
+        <p role="alert" class="text-body">{{ message }}</p>
       }
     </form>
     <div modal-footer class="flex gap-2">

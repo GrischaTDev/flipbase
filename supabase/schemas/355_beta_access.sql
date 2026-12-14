@@ -18,6 +18,14 @@ create function public.can_administer_workspace(ws_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select public.is_workspace_admin(ws_id) and public.workspace_access_is_valid(ws_id);
 $$;
+-- Ändern dürfen alle Mitglieder außer dem Steuerberater (nur Lesezugriff).
+create function public.can_edit_workspace(ws_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select public.can_access_workspace(ws_id) and exists(select 1 from public.workspace_members
+    where workspace_id=ws_id and user_id=(select auth.uid()) and role<>'accountant');
+$$;
+revoke all on function public.can_edit_workspace(uuid) from public,anon,authenticated;
+grant execute on function public.can_edit_workspace(uuid) to authenticated,service_role;
 create function public.user_can_access_workspace(p_workspace_id uuid,p_user_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists(select 1 from public.workspace_members where workspace_id=p_workspace_id and user_id=p_user_id)

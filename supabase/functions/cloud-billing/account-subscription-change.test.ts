@@ -4,13 +4,15 @@ import {
   expirePendingAccountPayments,
   pendingPaymentDetails,
 } from './account-payment-cancellation.ts';
-import { nextBillingDate } from './stripe-subscription.ts';
+import { nextBillingDate } from './stripe-client.ts';
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import {
   accountChangeCancel,
   accountChangeConfirm,
   accountChangePreview,
+  AccountChangeError,
+  scheduledTeamSelection,
 } from './account-subscription-change.ts';
 import {
   accountChangedItems,
@@ -20,7 +22,6 @@ import {
   type AccountPlanKey,
 } from './account-subscription-plans.ts';
 import { reconcileAccount, type AccountBooking } from './account-subscription.ts';
-import { resolveAccountPilot } from './account-subscription-pilot.ts';
 
 function equal(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected))
@@ -59,7 +60,7 @@ function fixture() {
   const end = now + 15 * 86400;
   let invoicePeriodEnd = end;
   let startingBalance = 0;
-  const row: AccountBooking & { workspace_id?: string | null } = {
+  const row: AccountBooking = {
     id: 1,
     account_id: 'account',
     seats: 1,
@@ -205,10 +206,9 @@ function fixture() {
   let loseCreateResponse = false;
   let loseUpgradeResponse = false;
   let releases = 0;
-  let pilotBlockedReason: string | null = null;
-  let adoptions = 0;
   let betaEndsAt: string | null = null;
   let betaEligible = true;
+  let eligible = true;
   let changeFailure: { code: string; message: string } | null = null;
   let child: typeof sub | null = null;
   const creates: Stripe.SubscriptionCreateParams[] = [];
@@ -301,34 +301,17 @@ function fixture() {
       return query;
     },
     rpc: async (name: string, args: Record<string, unknown>) => {
-      if (name === 'account_subscription_pilot_status')
-        return {
-          data: pilotBlockedReason
-            ? { state: 'blocked', reason: pilotBlockedReason, workspaceId: row.workspace_id }
-            : row.workspace_id && !row.account_id
-              ? { state: 'adoptable', bookingId: row.id, workspaceId: row.workspace_id }
-              : { state: 'none' },
-        };
-      if (name === 'account_subscription_adopt_pilot') {
-        equal(args.p_booking_id, row.id);
-        equal(args.p_revision, row.revision);
-        equal(args.p_subscription_id, row.subscription_id);
-        equal(args.p_customer_id, row.customer_id);
-        adoptions++;
-        row.account_id = String(args.p_actor);
-        row.legacy_workspace_id = row.workspace_id;
-        row.legacy_price_id = String(args.p_price_id);
-        row.workspace_id = null;
-        row.paid_from = String(args.p_paid_from);
-        row.paid_until = String(args.p_paid_until);
-        grants.add(String(args.p_invoice_id));
-        return { data: structuredClone(row) };
+      if (name === 'account_subscription_checkout_eligible') {
+        equal(args.p_actor, row.account_id);
+        equal(args.p_plan_key, 'standard');
+        return { data: eligible };
       }
       if (name === 'account_beta_license')
         return { data: { access: betaEligible, eligible: betaEligible, endsAt: betaEndsAt } };
       if (name === 'account_beta_status')
         return {
           data: {
+            eligible,
             paid: true,
             capacity: 10,
             seats: row.seats,
@@ -363,6 +346,7 @@ function fixture() {
         return { data: structuredClone(change) };
       }
       if (name === 'account_subscription_change_claim') {
+        if (changeFailure) return { error: changeFailure };
         const change = changes.get(String(args.p_change_id));
         if (!change || change.account_id !== args.p_actor) return { error: 'owner' };
         if (['expired', 'canceled', 'failed'].includes(change.status)) return { error: 'expired' };
@@ -671,8 +655,8 @@ function fixture() {
     end,
     scheduleUpdates,
     schedule,
-    preview: (target: AccountPlanKey = 'pro') =>
-      accountChangePreview(stripe, db, row.account_id, target, prices),
+    preview: (target: AccountPlanKey = 'pro', teamRemovalIds?: unknown) =>
+      accountChangePreview(stripe, db, row.account_id, target, prices, teamRemovalIds),
     addon: (additionalSeats: number) =>
       accountChangePreview(stripe, db, row.account_id, { additionalSeats }, prices),
     contracts,
@@ -720,9 +704,11 @@ function fixture() {
       loseUpgradeResponse = true;
     },
     releases: () => releases,
-    adoptions: () => adoptions,
     revokeBeta: () => {
       betaEligible = false;
+    },
+    blockPurchases: () => {
+      eligible = false;
     },
     setBetaEnd: (value: string) => {
       betaEndsAt = value;
@@ -730,26 +716,6 @@ function fixture() {
     setChangeFailure: (value: { code: string; message: string }) => {
       changeFailure = value;
     },
-    blockPilot: (reason: string) => {
-      pilotBlockedReason = reason;
-    },
-    preparePilot: () => {
-      row.account_id = '';
-      row.workspace_id = 'workspace';
-      delete sub.metadata.flipbase_account;
-      sub.metadata.workspace_id = 'workspace';
-      Object.assign(sub.items.data[0].price, {
-        id: 'price_pilot',
-        active: false,
-        currency: 'eur',
-        unit_amount: 999,
-        recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
-        billing_scheme: 'per_unit',
-        tax_behavior: 'inclusive',
-      });
-      sub.latest_invoice.lines.data[0].pricing.price_details.price = 'price_pilot';
-    },
-    resolvePilot: () => resolveAccountPilot(() => stripe, db, 'account', prices),
     renew: (plan: AccountPlanKey, periodStart: number, periodEnd: number) => {
       invoicePeriodEnd = periodEnd;
       sub.items.data[0].price.id = prices[plan === 'beta' ? 'base' : plan];
@@ -1519,66 +1485,6 @@ Deno.test(
     }),
 );
 
-Deno.test(
-  'Ein eigener bezahlter Pilot wird übernommen und mit derselben Subscription auf Pro geändert',
-  () =>
-    fixedTime(async () => {
-      const f = fixture();
-      f.preparePilot();
-      equal(accountSubscriptionItems(f.sub as unknown as Stripe.Subscription, prices), null);
-      const bookingId = f.row.id;
-      const customerId = f.row.customer_id;
-      const subscriptionId = f.row.subscription_id;
-      equal((await f.resolvePilot()).state, 'adopted');
-      equal(f.adoptions(), 1);
-      equal(f.row.id, bookingId);
-      equal(f.row.customer_id, customerId);
-      equal(f.row.subscription_id, subscriptionId);
-      equal(f.row.legacy_workspace_id, 'workspace');
-      equal(f.row.legacy_price_id, 'price_pilot');
-      equal(f.updates.length, 0);
-      const { quote } = await f.preview();
-      equal(quote.fromPlanKey, 'beta');
-      equal(quote.includedUsed, 1);
-      equal(quote.includedFree, 2);
-      equal((await f.confirm()).status, 'applied');
-      equal(f.row.subscription_id, subscriptionId);
-      equal(f.updates[0].items?.[0].id, 'si_base');
-      equal(f.row.plan_key, 'pro');
-      equal(f.row.period_credit_granted, 875);
-      equal(f.adoptions(), 1);
-      equal((await f.resolvePilot()).state, 'none');
-    }),
-);
-
-Deno.test(
-  'Mehrdeutige oder fremde Pilotverträge werden nicht übernommen und erzeugen keine Stripe-Buchung',
-  () =>
-    fixedTime(async () => {
-      const f = fixture();
-      f.preparePilot();
-      f.blockPilot('Mehrere bestehende Cloud-Abos müssen zuerst zugeordnet werden.');
-      equal((await f.resolvePilot()).state, 'blocked');
-      equal(f.adoptions(), 0);
-      f.blockPilot('');
-      f.sub.metadata.workspace_id = 'foreign-workspace';
-      equal((await f.resolvePilot()).state, 'blocked');
-      equal(f.adoptions(), 0);
-      equal(f.updates.length, 0);
-    }),
-);
-
-Deno.test('Ein unbezahlter Pilot wird bis zur bestätigten laufenden Zahlung nicht übernommen', () =>
-  fixedTime(async () => {
-    const f = fixture();
-    f.preparePilot();
-    f.sub.latest_invoice.status = 'open';
-    equal((await f.resolvePilot()).state, 'blocked');
-    equal(f.adoptions(), 0);
-    equal(f.updates.length, 0);
-  }),
-);
-
 Deno.test('Erstzahlung im letzten Testmonat lässt das Beta-Abo aktiv und ein Upgrade zu', () =>
   fixedTime(async () => {
     const f = fixture();
@@ -1639,21 +1545,32 @@ Deno.test(
     }),
 );
 
+function proSubscription() {
+  const f = fixture();
+  f.row.plan_key = 'pro';
+  f.row.seats = 3;
+  f.sub.items.data[0].price.id = prices.pro;
+  return f;
+}
+
+async function changeError(action: () => Promise<unknown>) {
+  try {
+    await action();
+  } catch (error) {
+    if (error instanceof AccountChangeError) return error.message;
+    throw error;
+  }
+  throw new Error('Die Buchung hätte abgewiesen werden müssen.');
+}
+
 Deno.test('Ein Beta-Downgrade verlangt eine Freigabe, aber keinen weiteren kostenlosen Monat', () =>
   fixedTime(async () => {
-    const pro = () => {
-      const f = fixture();
-      f.row.plan_key = 'pro';
-      f.row.seats = 3;
-      f.sub.items.data[0].price.id = prices.pro;
-      return f;
-    };
-    const f = pro();
+    const f = proSubscription();
     f.setBetaEnd(new Date((f.end - 86400) * 1000).toISOString());
     equal((await f.preview('beta')).quote.canConfirm, true);
     equal((await f.confirm()).status, 'scheduled');
     equal(f.scheduleUpdates[0].end_behavior, 'release');
-    const changed = pro();
+    const changed = proSubscription();
     await changed.preview('beta');
     changed.revokeBeta();
     await rejects(changed.confirm);
@@ -1662,22 +1579,121 @@ Deno.test('Ein Beta-Downgrade verlangt eine Freigabe, aber keinen weiteren koste
   }),
 );
 
-Deno.test('Ein belegtes Bereichslimit bleibt als konkreter Wechselgrund sichtbar', () =>
+Deno.test('Zu viele Teamplätze ergeben ohne Auswahl nur eine gesperrte Vorschau', () =>
   fixedTime(async () => {
-    const f = fixture();
-    f.row.plan_key = 'pro';
-    f.row.seats = 3;
-    f.sub.items.data[0].price.id = prices.pro;
-    const message =
-      'Archiviere zuerst Deine weiteren Bereiche. Dieses Paket erlaubt einen aktiven Bereich.';
+    const f = proSubscription();
+    f.setChangeFailure({ code: 'P0001', message: 'team_limit_reached' });
+    const { quote } = await f.preview('standard');
+    equal(quote.canConfirm, false);
+    equal(quote.id, '');
+    equal(quote.reason?.includes('Einladungen'), true);
+    equal(f.changes.size, 0);
+    equal(f.scheduleUpdates, []);
+  }),
+);
+
+Deno.test(
+  'Vormerkung erhält nur die in der eigenen Vorschau gewählten Mitgliedschaften und Einladungen',
+  () =>
+    fixedTime(async () => {
+      const f = proSubscription();
+      const selected = ['member:11111111-2222-4333-8444-555555555555', 'invitation:342'];
+      const { quote } = await f.preview('standard', [...selected]);
+      equal(quote.teamRemovalIds, selected);
+      equal(quote.canConfirm, true);
+      equal(f.changes.get(quote.id)?.details.teamRemovalIds, selected);
+      equal(await scheduledTeamSelection(f.db, f.row.account_id, quote.id), {});
+      quote.teamRemovalIds?.reverse();
+      equal((await f.confirm(quote.id)).status, 'scheduled');
+      equal(f.contracts[0].terms.includes('erst mit dem bezahlten Tarifwechsel'), true);
+      equal(await scheduledTeamSelection(f.db, f.row.account_id, quote.id), {
+        teamRemovalIds: selected,
+      });
+      equal(await scheduledTeamSelection(f.db, 'other', quote.id), {});
+      equal(f.row.plan_key, 'pro');
+      equal((await f.cancelChange()).status, 'cancelled');
+      equal(await scheduledTeamSelection(f.db, f.row.account_id, quote.id), {});
+    }),
+);
+
+Deno.test(
+  'Ungültige, doppelte und bei Upgrades nicht benötigte Team-IDs erzeugen keine Vorschau',
+  () =>
+    fixedTime(async () => {
+      const f = proSubscription();
+      for (const value of [
+        null,
+        'invitation:3',
+        [10],
+        ['invitation:0'],
+        ['invitation:01'],
+        ['invitation:9223372036854775808'],
+        ['member:10'],
+        ['invitation:2', 'invitation:2'],
+        [1, 2, 3, 4, 5].map((id) => 'invitation:' + id),
+      ]) {
+        equal(
+          (await changeError(() => f.preview('standard', value))).includes('Teamauswahl'),
+          true,
+        );
+      }
+      equal(
+        (await changeError(() => f.preview('ultra', ['invitation:1']))).includes('Teamauswahl'),
+        true,
+      );
+      equal(f.changes.size, 0);
+      equal((await f.preview('standard', [])).quote.teamRemovalIds, undefined);
+    }),
+);
+
+Deno.test(
+  'Fremde oder zwischen Vorschau und Bestätigung geänderte Auswahl erreicht Stripe nicht',
+  () =>
+    fixedTime(async () => {
+      const f = proSubscription();
+      const { quote } = await f.preview('standard', ['invitation:5']);
+      f.setChangeFailure({ code: 'P0001', message: 'team_selection_invalid' });
+      equal((await changeError(() => f.confirm(quote.id))).includes('Teamauswahl'), true);
+      equal(
+        (await changeError(() => f.preview('standard', ['invitation:6']))).includes('Teamauswahl'),
+        true,
+      );
+      equal(f.scheduleUpdates, []);
+      equal(f.updates, []);
+      equal(f.changes.get(quote.id)?.status, 'quoted');
+    }),
+);
+
+Deno.test(
+  'Eine Kontosperre verhindert neue Wechsel und Nachbuchungen, aber keinen Zahlungsabgleich',
+  () =>
+    fixedTime(async () => {
+      for (const addon of [false, true]) {
+        const f = fixture();
+        const preview = () => (addon ? f.addon(1) : f.preview('pro'));
+        await preview();
+        f.blockPurchases();
+        equal((await changeError(preview)).includes('keine Buchung'), true);
+        equal((await changeError(f.confirm)).includes('keine Buchung'), true);
+        equal(f.contracts, []);
+        equal(f.creates, []);
+        equal(f.updates, []);
+        const nextEnd = f.end + 30 * 86400;
+        f.renew('beta', f.end, nextEnd);
+        await f.sync();
+        equal(f.row.paid_until, new Date(nextEnd * 1000).toISOString());
+      }
+    }),
+);
+
+Deno.test('Eine Cloud-Platzgrenze wird erklärt, unbekannte Buchungsfehler bleiben intern', () =>
+  fixedTime(async () => {
+    const f = proSubscription();
+    const message = 'Reduziere zuerst Deine im Paket enthaltenen Cloud-Konten auf 1.';
     f.setChangeFailure({ code: 'P0002', message });
-    let received = '';
-    try {
-      await f.preview('standard');
-    } catch (error) {
-      received = (error as Error).message;
-    }
-    equal(received, message);
+    equal(await changeError(() => f.preview('standard')), message);
+    f.setChangeFailure({ code: 'P0002', message: 'Interne Fehlermeldung' });
+    equal(await changeError(() => f.preview('standard')), 'Bitte lade dein Abo neu.');
     equal(f.updates.length, 0);
     equal(f.scheduleUpdates.length, 0);
   }),

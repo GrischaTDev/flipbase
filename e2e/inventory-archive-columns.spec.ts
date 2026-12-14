@@ -2,7 +2,7 @@ import { type Locator, type Page } from '@playwright/test';
 import { expect, openDashboard, test } from './support/fixtures';
 
 function columnControl(page: Page): Locator {
-  return page.locator('app-table-column-picker, app-table-column-menu').first();
+  return page.locator('app-table-column-menu').first();
 }
 
 async function openColumnControl(page: Page): Promise<Locator> {

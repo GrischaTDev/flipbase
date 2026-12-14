@@ -142,6 +142,27 @@ describe('RevenueChartComponent', () => {
     expect(chart.destroy).toHaveBeenCalledTimes(1);
   });
 
+  it('liest nach dem Themewechsel dieselben aktuellen Farben für Säulen, Legende und Tooltip', async ({
+    onTestFinished,
+  }) => {
+    const style = document.createElement('style');
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+    style.textContent = ':root { --fb-chart-expenses: #112233; }';
+    const { fixture, component, theme } = setup();
+    await fixture.whenStable();
+    expect(component.configuration().colors[1]).toBe('#112233');
+
+    style.textContent = ':root { --fb-chart-expenses: #ddeeff; }';
+    theme.set('dark');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.handleKeyboardFocus();
+    expect(component.configuration().colors[1]).toBe('#ddeeff');
+    expect(component.legendSeries()[1].color).toBe('#ddeeff');
+    expect(component.activeTooltip()?.lines[1].color).toBe('#ddeeff');
+  });
+
   it('bietet bei Importfehlern Daten und erneutes Laden an', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { fixture, host } = setup(async () => {

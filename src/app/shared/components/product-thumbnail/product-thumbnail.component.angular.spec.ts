@@ -26,6 +26,7 @@ describe('ProductThumbnailComponent', () => {
       alt: ['alt', 1, null],
       size: ['size', 1, null],
       fit: ['fit', 1, null],
+      neutralPlaceholder: ['neutralPlaceholder', 1, null],
       priority: ['priority', 1, null],
     };
     metadata.declaredInputs = {
@@ -33,6 +34,7 @@ describe('ProductThumbnailComponent', () => {
       alt: 'alt',
       size: 'size',
       fit: 'fit',
+      neutralPlaceholder: 'neutralPlaceholder',
       priority: 'priority',
     };
     TestBed.configureTestingModule({ imports: [ProductThumbnailComponent] });
@@ -54,6 +56,32 @@ describe('ProductThumbnailComponent', () => {
     expect(host().querySelector('img')).toBeNull();
     expect(host().querySelector('[data-product-placeholder]')).not.toBeNull();
     expect(host().querySelector('[role="img"]')).toBeNull();
+  });
+
+  it('färbt nur Kleidung ohne Bild stabil über die Theme-Farben ein', () => {
+    const frame = host().firstElementChild as HTMLElement;
+    const background = () => frame.style.backgroundColor;
+    const tones = ['ice', 'silver', 'sage', 'blue', 'lilac'];
+    for (const [index, alt] of ['A', 'B', 'C', 'D', 'E', 'A'].entries()) {
+      fixture.componentRef.setInput('alt', alt);
+      fixture.detectChanges();
+      expect(background()).toBe(`var(--fb-product-placeholder-${tones[index % tones.length]})`);
+    }
+
+    fixture.componentRef.setInput('neutralPlaceholder', true);
+    fixture.detectChanges();
+    expect(background()).toBe('');
+    fixture.componentRef.setInput('neutralPlaceholder', false);
+    fixture.componentRef.setInput('size', 'avatar');
+    fixture.detectChanges();
+    expect(background()).toBe('');
+    fixture.componentRef.setInput('size', 'listing');
+    fixture.componentRef.setInput('src', '/images/product.webp');
+    fixture.detectChanges();
+    expect(background()).toBe('');
+    host().querySelector('img')?.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(background()).toBe('var(--fb-product-placeholder-ice)');
   });
 
   it('zeigt die übergebene Bildadresse und zugängliche Beschreibung', () => {

@@ -123,8 +123,8 @@ describe('Frühe Vinted-Veröffentlichungsprüfung', () => {
     [{ status: 'blocked' }, 'gesperrt'],
     [{ accountBanned: true }, 'bei Vinted gesperrt'],
     [{ externalAccountId: null }, 'Kontoidentität'],
-    [{ workspaceId: 'foreign' }, 'Arbeitsbereich'],
-    [{ marketplace: 'ebay' }, 'Vinted-Konto'],
+    [{ workspaceId: 'foreign' }, 'deiner Vinted-Konten'],
+    [{ marketplace: 'ebay' }, 'deiner Vinted-Konten'],
   ] as const)('erklärt die Kontovoraussetzung %j', (patch, message) => {
     expect(vintedListingAccountIssue({ ...account, ...patch }, 'workspace-a')).toContain(message);
   });

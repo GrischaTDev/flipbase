@@ -83,6 +83,7 @@ import {
   formatVintedSyncAge,
   readVintedWardrobeHeaderData,
 } from '../../models/vinted-wardrobe-header';
+import { matchesRelistingPlan, plannedListingEntry } from './vinted-planned-listing';
 
 @Component({
   selector: 'app-vinted-listings',
@@ -178,7 +179,7 @@ export class VintedListingsComponent {
   readonly entries = computed(() => {
     const plans = this.plans.plans();
     return (this.page()?.items ?? []).filter(
-      (entry) => !plans.some(({ job }) => this.matchesPlan(job, entry)),
+      (entry) => !plans.some(({ job }) => matchesRelistingPlan(job, entry)),
     );
   });
   isAccountBanned(connectionId: string): boolean {
@@ -252,14 +253,14 @@ export class VintedListingsComponent {
       this.operations.isRunning(entry) ||
       this.operations
         .acceptedRelistings()
-        .some((pending) => this.matchesPlan(pending.record.job, entry)) ||
+        .some((pending) => matchesRelistingPlan(pending.record.job, entry)) ||
       this.plans
         .plans()
         .some(
           (plan) =>
             plan.job.workspaceId === entry.workspaceId &&
             plan.job.connectionId === entry.connectionId &&
-            this.matchesPlan(plan.job, entry),
+            matchesRelistingPlan(plan.job, entry),
         )
     );
   }
@@ -293,7 +294,7 @@ export class VintedListingsComponent {
           candidate.job.id === plan.job.id &&
           candidate.job.workspaceId === entry.workspaceId &&
           candidate.job.connectionId === entry.connectionId &&
-          this.matchesPlan(candidate.job, entry),
+          matchesRelistingPlan(candidate.job, entry),
       );
     // Ein bereits gestarteter Auftrag darf auch über einen alten Klickstand nicht geöffnet werden.
     if (current && this.plans.canEdit(current.job)) {
@@ -353,9 +354,9 @@ export class VintedListingsComponent {
           source.connectionId === account.connectionId),
     );
     const rows = sources.flatMap((source) => {
-      const plan = plans.find((candidate) => this.matchesPlan(candidate.job, source));
+      const plan = plans.find((candidate) => matchesRelistingPlan(candidate.job, source));
       if (plan) {
-        const matchingSources = sources.filter((entry) => this.matchesPlan(plan.job, entry));
+        const matchingSources = sources.filter((entry) => matchesRelistingPlan(plan.job, entry));
         const boundSource =
           matchingSources.find((entry) => entry.id === plan.job.relistEntryId) ??
           matchingSources.find((entry) => entry.externalId === plan.job.relistExternalId) ??
@@ -364,25 +365,19 @@ export class VintedListingsComponent {
       }
       if (plan) remaining.delete(plan);
       return plan
-        ? [this.listingRow(this.plannedEntry(plan, source), plan)]
+        ? [this.listingRow(plannedListingEntry(plan, this.page()?.items, source), plan)]
         : visible.has(this.entryKey(source))
           ? [this.listingRow(source)]
           : [];
     });
     return [
       ...rows,
-      ...[...remaining].map((plan) => this.listingRow(this.plannedEntry(plan), plan)),
+      ...[...remaining].map((plan) =>
+        this.listingRow(plannedListingEntry(plan, this.page()?.items), plan),
+      ),
     ];
   });
-  private matchesPlan(job: VintedListingJob, entry: MarketplaceEntry): boolean {
-    return (
-      job.workspaceId === entry.workspaceId &&
-      job.connectionId === entry.connectionId &&
-      (job.relistEntryId === entry.id ||
-        job.relistExternalId === entry.externalId ||
-        (!!job.externalId && job.externalId === entry.externalId))
-    );
-  }
+
   private listingRow(entry: MarketplaceEntry, plan?: VintedRelistingPlan): VintedWardrobeTableRow {
     const running =
       this.operations.isRunning(entry) ||
@@ -404,53 +399,7 @@ export class VintedListingsComponent {
       pendingPrice: this.operations.pendingPrice(entry),
     };
   }
-  private plannedEntry(plan: VintedRelistingPlan, previous?: MarketplaceEntry): MarketplaceEntry {
-    const content = plan.draft.content;
-    const confirmed = plan.job.state === 'confirmed';
-    const imported = confirmed
-      ? this.page()?.items.find(
-          (entry) =>
-            entry.workspaceId === plan.job.workspaceId &&
-            entry.connectionId === plan.job.connectionId &&
-            entry.externalId === plan.job.externalId,
-        )
-      : undefined;
-    return {
-      workspaceId: plan.job.workspaceId,
-      connectionId: plan.job.connectionId!,
-      text: content.description,
-      occurredAt: null,
-      currency: 'EUR',
-      status: content.conditionLabel || null,
-      conversationId: null,
-      direction: 'unknown',
-      promoted: null,
-      unread: null,
-      brand: content.brandLabel || null,
-      size: content.sizeLabel || null,
-      shipmentStatus: null,
-      messageType: null,
-      priceLabel: null,
-      publicationState: 'active',
-      ...previous,
-      ...imported,
-      id: plan.job.relistEntryId ?? previous?.id ?? `relisting-${plan.job.id}`,
-      externalId: confirmed ? plan.job.externalId : plan.job.relistExternalId,
-      title: imported?.title ?? content.title,
-      price: imported
-        ? imported.price
-        : content.priceCents === null
-          ? null
-          : content.priceCents / 100,
-      imageUrl: imported?.imageUrl ?? plan.imageUrl ?? previous?.imageUrl ?? null,
-      metrics: confirmed
-        ? (imported?.metrics ?? { views: null, favorites: null, observedAt: null })
-        : (previous?.metrics ?? { views: null, favorites: null, observedAt: null }),
-      publishedAt: confirmed ? (imported?.publishedAt ?? null) : previous?.publishedAt,
-      createdAt: confirmed ? (imported?.createdAt ?? null) : previous?.createdAt,
-      publicationAge: confirmed ? (imported?.publicationAge ?? null) : previous?.publicationAge,
-    };
-  }
+
   readonly priceEntry = signal<MarketplaceEntry | null>(null);
   readonly savingPrice = signal(false);
   private readonly openedFavoriteDiscount = signal<MarketplaceEntry | null>(null);
@@ -592,7 +541,7 @@ export class VintedListingsComponent {
         // Beim Entfernen des alten Vinted-Inserats bleiben Karte und Aktionsleiste stehen.
         previous.forEach((entry, index) => {
           if (
-            plans.some(({ job }) => this.matchesPlan(job, entry)) &&
+            plans.some(({ job }) => matchesRelistingPlan(job, entry)) &&
             !next.some(
               (current) =>
                 current.workspaceId === entry.workspaceId &&
@@ -662,7 +611,7 @@ export class VintedListingsComponent {
     const current = this.plans.plans().find((candidate) => candidate.job.id === plan.job.id);
     if (
       !current ||
-      !this.matchesPlan(current.job, entry) ||
+      !matchesRelistingPlan(current.job, entry) ||
       current.job.version !== plan.job.version ||
       !canDiscardFailedRelisting(current.job) ||
       !this.canManageEntry(entry) ||

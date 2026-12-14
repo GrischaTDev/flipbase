@@ -22,10 +22,7 @@ let textFieldInputMetadata: AngularInputMetadata | null = null;
 beforeAll(async () => {
   await ɵresolveComponentResources((url) => {
     const sharedResource = new Map([
-      [
-        './record-history.component.html',
-        '../../../../shared/components/record-history/record-history.component.html',
-      ],
+      ['./record-history.component.html', '../record-history/record-history.component.html'],
       ['./button.component.html', '../../../../shared/components/button/button.component.html'],
       ['./button.component.scss', '../../../../shared/components/button/button.component.scss'],
       [

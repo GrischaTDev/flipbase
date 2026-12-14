@@ -37,7 +37,9 @@ select throws_ok($$select public.prepare_beta_withdrawal('b1000000-0000-4000-800
   '22023','Nur ausstehende Registrierungen können zurückgezogen werden','Registrierte Konten sind vor der Rücknahme geschützt');
 
 select set_config('request.jwt.claim.sub','b2000000-0000-4000-8000-000000000002',true);
-select throws_ok($$select public.create_workspace('Unbegrenzter Zugang')$$,'42501','Während der Beta kannst Du keinen weiteren Workspace erstellen','Aktive Beta kann keinen lizenzlosen Workspace erzeugen');
+set local role authenticated;
+select throws_ok($$insert into public.workspaces(name) values ('Unbegrenzter Zugang')$$,'42501',null,'Kein weiteres Konto über direkten Schreibzugriff: Unbegrenzter Zugang');
+reset role;
 select set_config('request.jwt.claim.sub','b2000000-0000-4000-8000-000000000001',true);
 select lives_ok($$select public.change_beta_duration('b1000000-0000-4000-8000-000000000001','b3000000-0000-4000-8000-000000000006','extend',30)$$,'Betreiber verlängert die Beta');
 select ok((select ends_at=starts_at+interval '90 days' from public.workspace_licenses where beta_application_id='b1000000-0000-4000-8000-000000000001'),'Aktive Verlängerung beginnt am bisherigen Ende');
@@ -56,7 +58,7 @@ select is((select count(*) from public.sources),0::bigint,'Geschäftsdaten sind 
 select is((select count(*) from public.profiles),1::bigint,'Eigenes Profil bleibt lesbar');
 select is((select count(*) from public.workspace_licenses),1::bigint,'Eigene Lizenz bleibt lesbar');
 select ok(public.is_workspace_member((select workspace_id from public.workspace_members limit 1)),'Mitgliedschaft bleibt bestehen');
-select throws_ok($$select public.create_workspace('Umgehung')$$,'42501','Dein Beta-Zugang ist abgelaufen oder noch nicht registriert','Neuer Workspace umgeht die abgelaufene Beta nicht');
+select throws_ok($$insert into public.workspaces(name) values ('Umgehung')$$,'42501',null,'Kein weiteres Konto über direkten Schreibzugriff: Umgehung');
 select throws_ok($$select public.change_beta_duration('b1000000-0000-4000-8000-000000000001','b3000000-0000-4000-8000-000000000008','extend',30)$$,
   '42501','Nur für Betreiber','Normale Nutzer können ihren Zugang nicht verlängern');
 select throws_ok($$select public.export_audit_snapshot((select workspace_id from public.workspace_members limit 1))$$,'42501','Beta-Zugang ist abgelaufen oder gesperrt','Export umgeht die abgelaufene Beta nicht');
@@ -64,7 +66,7 @@ reset role;
 select ok(not has_function_privilege('authenticated','public.workspace_has_business_data(uuid)','execute'),'Private Bestandsprüfung bleibt intern');
 select ok(not has_table_privilege('authenticated','public.beta_lifecycle_operations','select'),'Interne Vorgänge bleiben für Browser gesperrt');
 select throws_ok($$insert into public.catalog_products(workspace_id,title) select workspace_id,'Dienstimport' from public.workspace_licenses where beta_application_id='b1000000-0000-4000-8000-000000000001'$$,
-  '42501','Dein Zugang zu diesem Workspace ist abgelaufen oder gesperrt','Schreibzugriff mit Dienstrechten bleibt nach Ablauf gesperrt');
+  '42501','Dein Zugang zu diesem Konto ist abgelaufen oder gesperrt','Schreibzugriff mit Dienstrechten bleibt nach Ablauf gesperrt');
 select set_config('request.jwt.claim.sub','b2000000-0000-4000-8000-000000000001',true);
 select public.change_beta_duration('b1000000-0000-4000-8000-000000000001','b3000000-0000-4000-8000-000000000009','extend',10);
 select ok((select ended_at is null and status='active' and ends_at=now()+interval '10 days' from public.workspace_licenses where beta_application_id='b1000000-0000-4000-8000-000000000001'),'Verlängerung einer beendeten Beta beginnt jetzt');

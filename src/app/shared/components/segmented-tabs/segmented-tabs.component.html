@@ -1,7 +1,7 @@
 <div
   role="tablist"
   [attr.aria-label]="label()"
-  class="text-[13px] font-medium"
+  class="text-body font-medium"
   [class]="
     appearance() === 'underline'
       ? 'flex flex-wrap gap-x-3 border-b border-fb-line sm:gap-x-5'
@@ -16,7 +16,8 @@
       [attr.aria-selected]="value() === tab.value"
       [attr.aria-controls]="idPrefix() + '-panel-' + tab.value"
       [attr.tabindex]="value() === tab.value ? 0 : -1"
-      class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)] pointer-coarse:min-h-11"
+      [disabled]="disabled()"
+      class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--fb-control-focus)] disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
       [class]="appearance() === 'underline' ? 'border-b-[3px] px-1 py-2' : 'rounded-lg px-3 py-1.5'"
       [class.border-transparent]="appearance() === 'underline' && value() !== tab.value"
       [class.border-fb-primary]="appearance() === 'underline' && value() === tab.value"
@@ -29,11 +30,13 @@
     >
       @if (tab.logo) {
         <img [ngSrc]="tab.logo" width="20" height="20" alt="" />
+      } @else if (tab.icon; as icon) {
+        <svg [lucideIcon]="icon" class="size-4 shrink-0" aria-hidden="true"></svg>
       }
       <span>{{ tab.label }}</span>
       @if (tab.count !== undefined) {
         <span
-          class="min-w-5 rounded-full px-1.5 text-[11px] tabular-nums leading-5"
+          class="min-w-5 rounded-full px-1.5 text-caption tabular-nums leading-5"
           [class.bg-fb-primary]="value() === tab.value && tab.count > 0"
           [class.text-fb-on-accent]="value() === tab.value && tab.count > 0"
           [class.bg-fb-surface-hover]="value() !== tab.value || tab.count === 0"

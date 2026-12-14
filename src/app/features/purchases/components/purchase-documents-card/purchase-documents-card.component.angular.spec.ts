@@ -2,14 +2,13 @@ import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import axe from 'axe-core';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Purchase } from '../../../../core/models/flipbase.models';
 import {
   PendingPurchaseDocument,
   PurchaseDocument,
 } from '../../../../core/models/purchase-document.models';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
@@ -19,6 +18,7 @@ import {
   formatFileSize,
   PurchaseDocumentsCardComponent,
 } from './purchase-documents-card.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 const openPurchase = {
   id: 'purchase-1',
@@ -80,15 +80,7 @@ function bridgeSignalInputs(component: unknown, names: readonly string[]): void 
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${url} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   bridgeSignalInputs(PurchaseDocumentsCardComponent, ['purchase', 'pendingDocuments']);
   bridgeSignalInputs(CardComponent, ['title', 'subtitle', 'rounded']);
   bridgeSignalInputs(CustomSelectComponent, ['options', 'ariaLabel', 'size', 'widthClass']);
@@ -164,7 +156,7 @@ describe('PurchaseDocumentsCardComponent', () => {
 
     const card = fixture.nativeElement as HTMLElement;
     const documentType = card.querySelector<HTMLElement>('[data-document-type]');
-    const dropZone = card.querySelector<HTMLButtonElement>('[data-document-drop-zone]');
+    const dropZone = card.querySelector<HTMLButtonElement>('[data-document-drop-zone] button');
     const documentRow = card.querySelector<HTMLElement>('[data-document-row]');
     const previewButton = card.querySelector<HTMLButtonElement>('[aria-label="Beleg ansehen"]');
     const removeButton = card.querySelector<HTMLButtonElement>('[aria-label="Beleg entfernen"]');
@@ -184,8 +176,8 @@ describe('PurchaseDocumentsCardComponent', () => {
     );
     expect(previewButton).not.toBeNull();
     expect(removeButton).not.toBeNull();
-    expect(previewButton?.classList).toContain('hover:text-fb-success');
-    expect(removeButton?.classList).toContain('hover:text-fb-critical');
+    expect(previewButton?.classList).toContain('hover:text-[var(--fb-color-success-text)]');
+    expect(removeButton?.classList).toContain('hover:text-[var(--fb-color-critical-text)]');
   });
 
   it('öffnet den Dateidialog über die vollständige Ablagefläche', async () => {
@@ -198,7 +190,7 @@ describe('PurchaseDocumentsCardComponent', () => {
       '[data-document-input]',
     );
     const dropZone = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '[data-document-drop-zone]',
+      '[data-document-drop-zone] button',
     );
     if (!fileInput || !dropZone) throw new Error('Dateifeld oder Ablagefläche fehlt.');
     const inputClick = vi.spyOn(fileInput, 'click');
@@ -262,7 +254,7 @@ describe('PurchaseDocumentsCardComponent', () => {
       '[aria-label="Vorgemerkten Beleg entfernen"]',
     );
     if (!removeButton) throw new Error('Entfernenaktion für vorgemerkten Beleg fehlt.');
-    expect(removeButton.classList).toContain('hover:text-fb-critical');
+    expect(removeButton.classList).toContain('hover:text-[var(--fb-color-critical-text)]');
 
     removeButton.click();
     fixture.detectChanges();

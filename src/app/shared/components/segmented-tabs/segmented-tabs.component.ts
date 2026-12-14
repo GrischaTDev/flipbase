@@ -7,12 +7,14 @@ import {
   input,
   model,
 } from '@angular/core';
+import { LucideDynamicIcon, type LucideIconInput } from '@lucide/angular';
 
 export interface SegmentedTab {
   readonly value: string;
   readonly label: string;
   readonly count?: number;
   readonly logo?: string;
+  readonly icon?: LucideIconInput;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface SegmentedTab {
  */
 @Component({
   selector: 'app-segmented-tabs',
-  imports: [NgOptimizedImage],
+  imports: [NgOptimizedImage, LucideDynamicIcon],
   templateUrl: './segmented-tabs.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -33,13 +35,16 @@ export class SegmentedTabsComponent {
   /** Präfix für die IDs der Reiter und ihrer Inhaltsflächen (`<präfix>-panel-<wert>`). */
   readonly idPrefix = input.required<string>();
   readonly value = model.required<string>();
+  /** Sperrt alle Reiter, etwa solange eine Bearbeitung läuft. */
+  readonly disabled = input(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   select(value: string): void {
-    this.value.set(value);
+    if (!this.disabled()) this.value.set(value);
   }
 
   onKeydown(event: KeyboardEvent): void {
+    if (this.disabled()) return;
     const tabs = this.tabs();
     const index = tabs.findIndex((tab) => tab.value === this.value());
     const next =

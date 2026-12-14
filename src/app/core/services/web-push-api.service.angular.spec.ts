@@ -8,7 +8,7 @@ afterEach(() => TestBed.resetTestingModule());
 describe('Versioned device settings', () => {
   it.each([
     [401, 'settings', 'Melde dich erneut an'],
-    [403, 'preferences', 'Arbeitsbereich'],
+    [403, 'preferences', 'nicht freigegeben'],
     [429, 'register', 'Warte eine Minute'],
     [503, 'register', 'Geräteaktivierung'],
   ])('explains HTTP %s for %s without showing server internals', async (status, action, text) => {

@@ -27,6 +27,7 @@
         [class.w-20]="!!backgroundSelection()"
       >
         <button
+          data-shared-ui-exception="media-thumbnail"
           type="button"
           [attr.aria-label]="'Foto ' + (index + 1) + ' auswählen'"
           [attr.aria-describedby]="'vinted-studio-photo-order-label-' + index"
@@ -59,11 +60,11 @@
         >
           <span
             [id]="'vinted-studio-photo-order-label-' + index"
-            class="text-[11px] font-medium whitespace-nowrap text-fb-text-secondary"
+            class="text-caption font-medium whitespace-nowrap text-fb-text-secondary"
           >
             @if (index === 0) {
               <span
-                class="pointer-events-none absolute top-1 left-1 rounded bg-fb-surface px-1 py-0.5 text-[10px] font-semibold text-fb-text-primary"
+                class="pointer-events-none absolute top-1 left-1 rounded bg-fb-surface px-1 py-0.5 text-micro font-semibold text-fb-text-primary"
                 >Titelbild</span
               >
             }

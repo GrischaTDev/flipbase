@@ -15,7 +15,7 @@
     for (const [label, value] of [
       ['Vinted-Konto', `${pairing.username} (${pairing.externalAccountId})`],
       ['Anfragende Website', pairing.appOrigin],
-      ['Flipbase-Workspace-ID', pairing.workspaceId],
+      ['Flipbase-Konto-ID', pairing.workspaceId],
       ['Verbindungs-ID', pairing.connectionId],
     ]) {
       const term = document.createElement('dt');
@@ -25,7 +25,7 @@
       details.append(term, description);
     }
     status.textContent =
-      'Vergleiche Workspace und Verbindung mit Deiner geöffneten Flipbase-Seite.';
+      'Vergleiche die Konto-ID und die Verbindungs-ID mit den Angaben auf Deiner geöffneten Flipbase-Seite.';
     approve.disabled = false;
     approve.addEventListener('click', () => void decide(true));
   } catch {

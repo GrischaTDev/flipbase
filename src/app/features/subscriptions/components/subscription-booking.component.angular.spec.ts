@@ -1,3 +1,6 @@
+import { AuthService } from '../../../core/services/auth.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
+import { ToastService } from '../../../shared/components/toast/toast.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,8 +37,6 @@ const account: AccountSubscription = {
   pendingChange: null,
   pendingChangeId: null,
   pendingChangeStatus: null,
-  legacyPilotBlockedReason: null,
-  legacyPilotWorkspaceId: null,
 };
 
 const quote: SubscriptionChangeQuote = {
@@ -200,6 +201,78 @@ describe('Kontoweite Paketbuchung', () => {
     expect(footer.textContent).not.toContain('bezahlen und wechseln');
   });
 
+  it('verlangt eine ausdrückliche Auswahl und verwirft die Zustimmung bei einer Änderung', async () => {
+    const team = {
+      members: [
+        { id: 'owner', role: 'owner', name: 'Tom', email: 'tom@example.test', invitation: false },
+        { id: 'admin', role: 'admin', name: 'Ana', email: 'ana@example.test', invitation: false },
+        {
+          id: 'member',
+          role: 'member',
+          name: 'Mara',
+          email: 'mara@example.test',
+          invitation: false,
+        },
+        { id: 'invite', role: 'member', name: '', email: 'mia@example.test', invitation: true },
+        {
+          id: 'tax',
+          role: 'accountant',
+          name: 'Lars',
+          email: 'lars@example.test',
+          invitation: false,
+        },
+      ],
+    } satisfies NonNullable<AccountSubscription['team']>;
+    billing.subscription.set({ ...account, paid: true, planKey: 'ultra', team });
+    const fixture = await create(3);
+    const component = fixture.componentInstance;
+    expect(component.requiredRemovals()).toBe(1);
+    expect(component.teamRemovalIds()).toEqual([]);
+    expect(billing.previewChange).not.toHaveBeenCalled();
+    for (const ids of [['tax'], ['owner'], ['unknown'], ['invite', 'member']]) {
+      component.selectTeamRemovals(ids);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.selectionComplete()).toBe(false);
+      expect(billing.previewChange).not.toHaveBeenCalled();
+    }
+    billing.previewChange.mockResolvedValueOnce({
+      ...quote,
+      kind: 'downgrade',
+      teamRemovalIds: ['invite'],
+    });
+    component.selectTeamRemovals(['invite']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(billing.previewChange).toHaveBeenCalledExactlyOnceWith('pro', expect.any(AbortSignal), [
+      'invite',
+    ]);
+    component.agreement.termsAccepted.set(true);
+    expect(component.canCheckout()).toBe(true);
+    component.selectTeamRemovals([]);
+    fixture.detectChanges();
+    expect(component.canCheckout()).toBe(false);
+    expect(component.agreement.termsAccepted()).toBe(false);
+    await component.checkout();
+    expect(billing.confirmChange).not.toHaveBeenCalled();
+
+    component.selectTeamRemovals(['invite']);
+    billing.subscription.set({
+      ...account,
+      paid: true,
+      planKey: 'ultra',
+      team: { members: team.members.filter((m) => m.id !== 'admin') },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.requiredRemovals()).toBe(0);
+    expect(component.teamRemovalIds()).toEqual([]);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-subscription-team-selection'),
+    ).toBeNull();
+    expect(billing.previewChange).toHaveBeenLastCalledWith('pro', expect.any(AbortSignal));
+  });
+
   it('startet mit gesetzten Pflichtinputs und bestätigt ausschließlich die angezeigte Servervorschau', async () => {
     billing.subscription.set({
       ...account,
@@ -240,5 +313,62 @@ describe('Kontoweite Paketbuchung', () => {
     });
     expect(billing.open).not.toHaveBeenCalled();
     expect(closed).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Teamauswahl der Servervorschau', () => {
+  function serviceFor(teamRemovalIds?: string[]) {
+    const invoke = vi
+      .fn()
+      .mockImplementation(async (_name: string, { body }: { body: { action: string } }) => ({
+        data:
+          body.action === 'account_status'
+            ? account
+            : {
+                quote: { ...quote, kind: 'downgrade', fromPlanKey: 'ultra', teamRemovalIds },
+              },
+        error: null,
+      }));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'owner' }) } },
+        { provide: SupabaseService, useValue: { client: { functions: { invoke } } } },
+        { provide: ToastService, useValue: {} },
+      ],
+    });
+    return { service: TestBed.inject(AccountSubscriptionService), invoke };
+  }
+
+  it('übergibt nur die gewählten IDs und akzeptiert dieselbe Auswahl in anderer Reihenfolge', async () => {
+    const selected = ['invitation:17', 'member:42'];
+    const { service, invoke } = serviceFor([...selected].reverse());
+    const controller = new AbortController();
+    await expect(service.previewChange('pro', controller.signal, selected)).resolves.toMatchObject({
+      id: quote.id,
+    });
+    expect(invoke).toHaveBeenCalledWith('cloud-billing', {
+      body: { action: 'account_change_preview', planKey: 'pro', teamRemovalIds: selected },
+      signal: controller.signal,
+    });
+  });
+  it.each([
+    { ids: undefined },
+    { ids: [] },
+    { ids: ['member:42'] },
+    { ids: ['invitation:17', 'member:42'] },
+  ])('verwirft eine abweichende oder fehlende Auswahl ($ids)', async ({ ids }) => {
+    const { service } = serviceFor(ids);
+    await expect(
+      service.previewChange('pro', new AbortController().signal, ['invitation:17']),
+    ).rejects.toThrow('Paketwechsel');
+  });
+  it('übermittelt ohne Teamanpassung kein Auswahlfeld', async () => {
+    const { service, invoke } = serviceFor();
+    const controller = new AbortController();
+    await service.previewChange('pro', controller.signal);
+    expect(invoke).toHaveBeenCalledWith('cloud-billing', {
+      body: { action: 'account_change_preview', planKey: 'pro' },
+      signal: controller.signal,
+    });
   });
 });

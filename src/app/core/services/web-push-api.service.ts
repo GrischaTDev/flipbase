@@ -24,9 +24,7 @@ export class WebPushApiService {
       if (status === 429)
         throw new Error('Zu viele Versuche. Warte eine Minute und versuche es dann erneut.');
       if (status === 403 && payload['action'] === 'preferences')
-        throw new Error(
-          'Die Push-Auswahl ist für diesen Arbeitsbereich nicht freigegeben. Wähle einen aktiven Arbeitsbereich und prüfe erneut.',
-        );
+        throw new Error('Die Push-Auswahl ist für dieses Konto nicht freigegeben. Prüfe erneut.');
       const operation =
         payload['action'] === 'register'
           ? 'Die Geräteaktivierung'

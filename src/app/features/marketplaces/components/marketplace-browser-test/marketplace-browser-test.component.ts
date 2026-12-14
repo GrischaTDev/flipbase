@@ -15,15 +15,23 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideArrowRight, LucideExternalLink, LucideRefreshCw } from '@lucide/angular';
-import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
+import {
+  LucideArrowRight,
+  LucideExternalLink,
+  LucideLock,
+  LucideMonitor,
+  LucideRefreshCw,
+} from '@lucide/angular';
+import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
-import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
-import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
+import {
+  createMarketplaceRegistrationForm,
+  MarketplaceRegistrationFormComponent,
+} from './marketplace-registration-form.component';
 import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import type {
@@ -31,6 +39,7 @@ import type {
   BrowserSessionTarget,
 } from '../../services/marketplace-browser-test-api.service';
 
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 interface BrowserPointerGesture {
   sessionId: string;
   pointerId: number;
@@ -47,6 +56,7 @@ interface BrowserPointerGesture {
 @Component({
   selector: 'app-marketplace-browser-test',
   imports: [
+    SegmentedChoiceComponent,
     NgTemplateOutlet,
     ActionStatusIndicatorComponent,
     MarketplaceSyncProgressComponent,
@@ -54,8 +64,7 @@ interface BrowserPointerGesture {
     CardComponent,
     NoticeBannerComponent,
     TextFieldComponent,
-    CustomCheckboxComponent,
-    FormFieldComponent,
+    MarketplaceRegistrationFormComponent,
     ReactiveFormsModule,
   ],
   providers: [MarketplaceBrowserTestStore],
@@ -109,6 +118,8 @@ export class MarketplaceBrowserTestComponent {
   readonly loginIcon = LucideArrowRight;
   readonly browserIcon = LucideExternalLink;
   readonly reconnectIcon = LucideRefreshCw;
+  readonly credentialsIcon = LucideLock;
+  readonly monitorIcon = LucideMonitor;
   readonly previewActive = output<boolean>();
   readonly isPreviewActive = computed(
     () =>
@@ -141,35 +152,7 @@ export class MarketplaceBrowserTestComponent {
   });
   readonly codeForm = new FormGroup({ code: this.code });
   readonly registrationSubmitted = signal(false);
-  readonly registrationForm = new FormGroup({
-    username: new FormControl('', {
-      nonNullable: true,
-      // Vinted verlangt Buchstaben und/oder Ziffern.
-      validators: [
-        Validators.required,
-        Validators.maxLength(64),
-        Validators.pattern(/^[\p{L}\p{N}]+$/u),
-      ],
-    }),
-    email: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.email, Validators.maxLength(254)],
-    }),
-    password: new FormControl('', {
-      nonNullable: true,
-      // Vinted: mindestens 7 Zeichen, davon mindestens ein Buchstabe und eine Ziffer.
-      validators: [
-        Validators.required,
-        Validators.minLength(7),
-        Validators.maxLength(256),
-        Validators.pattern(/^(?=.*\p{L})(?=.*\p{N}).+$/u),
-      ],
-    }),
-    termsAccepted: new FormControl(false, {
-      nonNullable: true,
-      validators: [Validators.requiredTrue],
-    }),
-  });
+  readonly registrationForm = createMarketplaceRegistrationForm();
   readonly manualTextInput = new FormControl('', { nonNullable: true });
   readonly registrationCodeForm = new FormGroup({
     code: new FormControl('', {

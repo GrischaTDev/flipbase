@@ -4,27 +4,21 @@
       <h1 class="text-xl font-semibold text-fb-text-primary">
         {{ clientName() ? clientName() + ' mit Flipbase verbinden' : 'KI-Verbindung' }}
       </h1>
-      @if (error()) {
-        <p role="alert" class="text-sm text-red-700 dark:text-red-400">{{ error() }}</p>
-      }
-      @if (busy() && !clientName()) {
-        <p role="status" class="text-sm text-fb-text-secondary">Anmeldung wird geladen …</p>
-      }
+      <div class="h-12 overflow-y-auto">
+        @if (error()) {
+          <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
+        } @else if (busy() && !clientName()) {
+          <p role="status" class="text-sm text-fb-text-secondary">Anmeldung wird geladen …</p>
+        }
+      </div>
       @if (clientName()) {
         <form [formGroup]="form" (ngSubmit)="decide(true)" class="space-y-4">
-          <app-custom-select
-            label="Workspace"
-            ariaLabel="Workspace"
-            [options]="workspaceOptions()"
-            formControlName="workspace"
-            [disabled]="busy() || workspaceOptions().length === 1"
-          />
           <app-custom-select
             label="Zugriff auf die Anwendung"
             ariaLabel="Zugriff auf die Anwendung"
             [options]="modes"
             formControlName="mode"
-            [disabled]="busy()"
+            [disabled]="busy() || !canEdit()"
           />
           @if (accounts().length) {
             <fieldset class="grid gap-3">
@@ -51,7 +45,7 @@
             <app-button
               type="submit"
               size="touch"
-              [disabled]="busy() || loadingAccounts() || !form.controls.workspace.value"
+              [disabled]="busy() || loadingAccounts() || !workspaceId()"
               >Verbinden</app-button
             >
           </div>

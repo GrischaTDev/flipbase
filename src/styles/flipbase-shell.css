@@ -51,9 +51,7 @@ app-shell.fb-admin app-header > header {
   border-bottom: 1px solid var(--fb-border-subtle);
   box-shadow: none;
 }
-app-shell.fb-admin
-  app-header
-  :is([aria-controls='header-workspace-menu'], [aria-controls='header-user-menu']) {
+app-shell.fb-admin app-header [aria-controls='header-user-menu'] {
   min-height: 36px;
   border: 0;
   border-radius: 8px;
@@ -76,9 +74,7 @@ app-shell.fb-admin
 app-shell.fb-admin app-header button:hover {
   background-color: var(--fb-mac-control);
 }
-app-shell.fb-admin
-  app-header
-  :is(#header-workspace-menu, #header-notification-menu, #header-user-menu) {
+app-shell.fb-admin app-header :is(#header-notification-menu, #header-user-menu) {
   border-radius: 12px;
   background: var(--fb-mac-menu);
   border-color: var(--fb-control-menu-border);
@@ -134,7 +130,6 @@ app-shell.fb-admin app-dashboard .sales-table tbody tr:hover {
   app-shell.fb-admin
     app-header
     :is(
-      [aria-controls='header-workspace-menu'],
       [aria-controls='header-user-menu'],
       [aria-label='Benachrichtigungen'],
       [aria-label='Helles Design aktivieren'],
@@ -154,10 +149,7 @@ app-shell.fb-admin app-header [aria-controls='header-user-menu'] > div:first-chi
 }
 
 @media (pointer: coarse) {
-  app-shell.fb-admin
-    app-header
-    :is(#header-workspace-menu, #header-user-menu, #header-notification-menu)
-    button {
+  app-shell.fb-admin app-header :is(#header-user-menu, #header-notification-menu) button {
     min-width: 44px;
     min-height: 44px;
   }

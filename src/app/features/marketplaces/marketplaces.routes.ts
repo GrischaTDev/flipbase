@@ -3,7 +3,7 @@ import { platformFeatureGuard } from '../../core/guards/platform-feature.guard';
 import { marketplaceAccessGuard } from './guards/marketplace-access.guard';
 import { vintedListingEditorGuard } from './guards/vinted-listing-editor.guard';
 import { ebayUnsavedChangesGuard } from './guards/ebay-unsaved-changes.guard';
-import { unsavedEntryGuard } from '../../shared/guards/unsaved-entry.guard';
+import { unsavedEntryGuard } from '../../core/guards/unsaved-entry.guard';
 import {
   ebayWorkspaceEntryRedirect,
   vintedWorkspaceEntryRedirect,

@@ -6,7 +6,7 @@
         {{ 'NAV.DEAL_CALCULATOR' | translate }}
       </h1>
       <span
-        class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-fb-subtle text-fb-text-secondary border border-fb-border"
+        class="px-2 py-0.5 rounded-md text-micro font-mono font-bold bg-fb-subtle text-fb-text-secondary border border-fb-border"
       >
         100% Deterministisch
       </span>
@@ -30,15 +30,14 @@
             Parameter des Deals
           </h2>
 
-          <button
-            type="button"
-            (click)="isScanningBarcode.set(true)"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 text-xs font-semibold transition cursor-pointer"
-            title="Barcode scannen"
+          <app-button
+            variant="secondary"
+            size="slim"
+            [icon]="cameraIcon"
+            (clicked)="isScanningBarcode.set(true)"
           >
-            <svg [lucideIcon]="cameraIcon" class="w-3.5 h-3.5 text-blue-400"></svg>
-            <span>Barcode scannen</span>
-          </button>
+            Barcode scannen
+          </app-button>
         </div>
 
         <div>
@@ -55,13 +54,8 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <!-- Asking Price -->
           <div>
-            <label
-              for="askingPriceInput"
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
-            >
-              Verkaufspreis des Anbieters (EK in €)
-            </label>
             <app-number-input
+              label="Verkaufspreis des Anbieters (EK in €)"
               id="askingPriceInput"
               formControlName="askingPrice"
               (valueChange)="runCalculation()"
@@ -73,13 +67,8 @@
 
           <!-- Fair Market Value -->
           <div>
-            <label
-              for="marketValueInput"
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
-            >
-              Erwarteter Verkaufspreis (€)
-            </label>
             <app-number-input
+              label="Erwarteter Verkaufspreis (€)"
               id="marketValueInput"
               formControlName="fairMarketValue"
               (valueChange)="runCalculation()"
@@ -93,13 +82,8 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <!-- Estimated Costs -->
           <div>
-            <label
-              for="estimatedCostsInput"
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
-            >
-              Nebenkosten (Versand, Fahrt, Teile in €)
-            </label>
             <app-number-input
+              label="Nebenkosten (Versand, Fahrt, Teile in €)"
               id="estimatedCostsInput"
               formControlName="estimatedCosts"
               (valueChange)="runCalculation()"
@@ -111,13 +95,9 @@
 
           <!-- Condition -->
           <div>
-            <label
-              for="conditionSelect"
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
-            >
-              Zustand
-            </label>
             <app-custom-select
+              label="Zustand"
+              triggerId="conditionSelect"
               ariaLabel="Zustand"
               [options]="zustandsOptionen"
               formControlName="condition"
@@ -135,47 +115,46 @@
         <!-- Deal Verdict Card -->
         <div
           class="rounded-xl p-5 border transition space-y-4"
-          [class.bg-emerald-500/10]="evalRes.expectedProfit > 0"
-          [class.border-emerald-500/40]="evalRes.expectedProfit > 0"
-          [class.bg-rose-500/10]="evalRes.expectedProfit <= 0"
-          [class.border-rose-500/40]="evalRes.expectedProfit <= 0"
+          [class.bg-fb-success-strong/10]="evalRes.expectedProfit > 0"
+          [class.border-fb-success-strong/40]="evalRes.expectedProfit > 0"
+          [class.bg-fb-critical-strong/10]="evalRes.expectedProfit <= 0"
+          [class.border-fb-critical-strong/40]="evalRes.expectedProfit <= 0"
         >
           <div class="flex items-center justify-between">
             <span
               class="text-xs font-bold uppercase tracking-wider"
-              [class.text-emerald-400]="evalRes.expectedProfit > 0"
-              [class.text-rose-400]="evalRes.expectedProfit <= 0"
+              [class.text-fb-success]="evalRes.expectedProfit > 0"
+              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               Score: {{ evalRes.dealScore }}/100
             </span>
 
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase"
-              [class.bg-emerald-500/20]="evalRes.expectedProfit > 0"
-              [class.text-emerald-400]="evalRes.expectedProfit > 0"
-              [class.bg-rose-500/20]="evalRes.expectedProfit <= 0"
-              [class.text-rose-400]="evalRes.expectedProfit <= 0"
+              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase"
+              [class.bg-fb-success-strong/20]="evalRes.expectedProfit > 0"
+              [class.text-fb-success]="evalRes.expectedProfit > 0"
+              [class.bg-fb-critical-strong/20]="evalRes.expectedProfit <= 0"
+              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               {{ evalRes.verdict }}
             </span>
           </div>
 
           <div class="space-y-1">
-            <span
-              class="text-[10px] font-semibold text-fb-text-muted uppercase tracking-wider block"
+            <span class="text-micro font-semibold text-fb-text-muted uppercase tracking-wider block"
               >Erwarteter Nettogewinn</span
             >
             <div
               class="text-3xl font-black font-mono tracking-tight"
-              [class.text-emerald-400]="evalRes.expectedProfit > 0"
-              [class.text-rose-400]="evalRes.expectedProfit <= 0"
+              [class.text-fb-success]="evalRes.expectedProfit > 0"
+              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               {{ evalRes.expectedProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
             </div>
             <span
               class="text-xs font-mono font-bold"
-              [class.text-emerald-400]="evalRes.expectedProfit > 0"
-              [class.text-rose-400]="evalRes.expectedProfit <= 0"
+              [class.text-fb-success]="evalRes.expectedProfit > 0"
+              [class.text-fb-critical]="evalRes.expectedProfit <= 0"
             >
               ROI: {{ evalRes.expectedRoiPercent }}% | Vertrauen: {{ evalRes.confidenceScore }}%
             </span>
@@ -200,18 +179,18 @@
         <!-- Max Buy Price Calculator -->
         <div class="linear-surface rounded-xl p-4 space-y-2 font-mono">
           <div class="flex items-center gap-2 pb-2 border-b border-fb-border">
-            <svg [lucideIcon]="sparklesIcon" class="w-4 h-4 text-emerald-400"></svg>
+            <svg [lucideIcon]="sparklesIcon" class="w-4 h-4 text-fb-success"></svg>
             <h3 class="text-xs font-bold uppercase tracking-wider text-fb-text-primary font-sans">
               Maximaler Einkaufspreis
             </h3>
           </div>
 
-          <p class="text-[11px] text-fb-text-muted font-sans leading-relaxed">
+          <p class="text-caption text-fb-text-muted font-sans leading-relaxed">
             Um deine Ziel-Margen und Mindestgewinne sicher einzuhalten, darfst du für diesen Artikel
             maximal zahlen:
           </p>
 
-          <div class="text-2xl font-bold text-emerald-400 pt-1">
+          <div class="text-2xl font-bold text-fb-success pt-1">
             {{ evalRes.maxBuyPrice | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
           </div>
         </div>

@@ -31,12 +31,8 @@
       </p>
       <form [formGroup]="form" class="space-y-3">
         <div>
-          <label
-            for="stock-removal-quantity"
-            class="mb-1 block text-sm font-medium text-fb-text-primary"
-            >Stückzahl</label
-          >
           <app-number-input
+            label="Stückzahl"
             id="stock-removal-quantity"
             ariaLabel="Stückzahl entfernen"
             formControlName="quantity"
@@ -48,12 +44,8 @@
             <p class="mt-1 text-xs text-fb-text-muted">{{ target().onHand }} Stück auf Lager</p>
           }
         </div>
-        <label
-          for="stock-removal-reason"
-          class="mb-1 block text-sm font-medium text-fb-text-primary"
-          >Grund</label
-        >
         <app-custom-select
+          label="Grund"
           triggerId="stock-removal-reason"
           ariaLabel="Grund für den Bestandsabgang"
           [options]="reasons"

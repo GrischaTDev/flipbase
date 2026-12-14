@@ -118,7 +118,7 @@ describe('VintedPhotoBackgroundEditService', () => {
     const edit = service.generateAutomatically(workspaceId, original, background);
     await expect(edit).rejects.toBeInstanceOf(RelistPhotoSeriesUnavailableError);
     await expect(edit).rejects.toThrow(
-      'Für diesen Arbeitsbereich ist das technische Limit für KI-Hintergründe erreicht. Deine Credits sind davon unabhängig. Versuche es später erneut.',
+      'Für dieses Konto ist das technische Limit für KI-Hintergründe erreicht. Deine Credits sind davon unabhängig. Versuche es später erneut.',
     );
     expect(invoke).toHaveBeenCalledOnce();
   });

@@ -147,7 +147,7 @@ async function publicationInput(f: ReturnType<typeof setup>) {
     ...current,
     images: [image],
   }));
-  f.component.images.set([
+  f.component.photos.images.set([
     {
       key: image.id,
       storagePath: image.storagePath,
@@ -156,7 +156,7 @@ async function publicationInput(f: ReturnType<typeof setup>) {
       previewUrl: 'https://images.example.test/jacke.jpg',
     },
   ]);
-  f.component.form.patchValue({
+  f.component.fields.form.patchValue({
     title: 'Meine Jacke',
     description: 'Gut erhalten.',
     price: '18',
@@ -167,8 +167,8 @@ async function publicationInput(f: ReturnType<typeof setup>) {
     condition: 'Sehr gut',
   });
   await settle();
-  f.component.openFieldSelection();
-  f.component.selectFields(selection(), true);
+  f.component.fields.openFieldSelection();
+  f.component.fields.selectFields(selection(), true);
 }
 function setup(
   query: Record<string, string> = {},
@@ -490,18 +490,18 @@ it('berechnet die Rabattvorschau mit dem aktuellen Verkaufspreis und übernimmt 
   });
   await settle();
   await publicationInput(f);
-  f.component.form.controls.price.setValue('25');
+  f.component.fields.form.controls.price.setValue('25');
   f.fixture?.detectChanges();
   const field = f.fixture?.debugElement.query(By.directive(VintedFavoriteDiscountFieldComponent))
     ?.componentInstance as VintedFavoriteDiscountFieldComponent;
   expect(field.preview()?.offerPriceCents).toBe(2250);
   field.control.setValue(20);
-  f.component.form.controls.price.setValue('30');
+  f.component.fields.form.controls.price.setValue('30');
   f.fixture?.detectChanges();
   expect(field.preview()?.offerPriceCents).toBe(2400);
-  expect(f.component.favoriteDiscountPercent()).toBe(20);
-  expect(f.component.fieldErrors()).toEqual({});
-  expect(f.component.canStartPublication()).toBe(true);
+  expect(f.component.discount.favoriteDiscountPercent()).toBe(20);
+  expect(f.component.checks.fieldErrors()).toEqual({});
+  expect(f.component.checks.canStartPublication()).toBe(true);
   await f.component.openPublication();
   expect(f.create.mock.calls[0]?.[5]).toBe(20);
   expect(f.component.publication()?.draft.favoriteDiscountPercent).toBe(20);
@@ -545,34 +545,34 @@ it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos
   await settle();
 
   const editor = f.component;
-  const time = editor.relistScheduleForm.controls.time;
-  const aiPhoto = editor.form.controls.aiPhoto;
+  const time = editor.relist.relistScheduleForm.controls.time;
+  const aiPhoto = editor.fields.form.controls.aiPhoto;
   const savedTime = time.value;
-  expect(editor.hasPlannedRelistingChanges()).toBe(false);
-  expect(editor.canStartPublication()).toBe(false);
-  await editor.openBackgroundEditor();
-  await editor.acceptBackgroundReplacement(new Blob(['background'], { type: 'image/png' }));
-  expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  expect(editor.relist.hasPlannedRelistingChanges()).toBe(false);
+  expect(editor.checks.canStartPublication()).toBe(false);
+  await editor.studio.openBackgroundEditor();
+  await editor.studio.acceptBackgroundReplacement(new Blob(['background'], { type: 'image/png' }));
+  expect(editor.relist.hasPlannedRelistingChanges()).toBe(true);
   expect(aiPhoto.value).toBe(false);
   aiPhoto.setValue(true);
-  editor.removeBackgroundReplacement();
+  editor.studio.removeBackgroundReplacement();
   expect(aiPhoto.value).toBe(true);
-  expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  expect(editor.relist.hasPlannedRelistingChanges()).toBe(true);
   aiPhoto.setValue(false);
-  expect(editor.hasUnsavedChanges()).toBe(false);
+  expect(editor.checks.hasUnsavedChanges()).toBe(false);
   expect(await editor.canLeave()).toBe(true);
   await editor.submitRelisting();
   expect(f.save).not.toHaveBeenCalled();
   expect(jobs.enqueue).not.toHaveBeenCalled();
 
-  editor.form.controls.title.setValue('Meine Winterjacke');
-  expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  editor.fields.form.controls.title.setValue('Meine Winterjacke');
+  expect(editor.relist.hasPlannedRelistingChanges()).toBe(true);
   time.setValue(savedTime === '07:28' ? '08:28' : '07:28');
-  editor.form.controls.title.setValue(saved.content.title);
-  expect(editor.hasPlannedRelistingChanges()).toBe(true);
+  editor.fields.form.controls.title.setValue(saved.content.title);
+  expect(editor.relist.hasPlannedRelistingChanges()).toBe(true);
   expect(await editor.canLeave()).toBe(false);
   time.setValue(savedTime);
-  expect(editor.hasUnsavedChanges()).toBe(false);
+  expect(editor.checks.hasUnsavedChanges()).toBe(false);
   expect(await editor.canLeave()).toBe(true);
 });
 
@@ -588,11 +588,11 @@ it('erhält Einzelrabatt und KI-Kennzeichnung ohne Einstellungsabruf und speiche
   vi.mocked(TestBed.inject(VintedListingDraftService).load).mockResolvedValue(savedDraft);
   f.readListingDiscount.mockRejectedValueOnce(new Error('Einstellungen nicht erreichbar'));
   await settle();
-  expect(f.component.favoriteDiscountAccount()).toBeNull();
-  expect(f.component.favoriteDiscountPercent()).toBe(15);
-  expect(f.component.form.controls.aiPhoto.value).toBe(true);
-  f.component.form.controls.title.setValue('Jacke');
-  await f.component.save();
+  expect(f.component.discount.favoriteDiscountAccount()).toBeNull();
+  expect(f.component.discount.favoriteDiscountPercent()).toBe(15);
+  expect(f.component.fields.form.controls.aiPhoto.value).toBe(true);
+  f.component.fields.form.controls.title.setValue('Jacke');
+  await f.component.drafts.save();
   expect(f.save).toHaveBeenLastCalledWith(savedDraft, expect.anything(), 'account-a', 15);
 
   f.readListingDiscount.mockResolvedValueOnce({
@@ -602,15 +602,18 @@ it('erhält Einzelrabatt und KI-Kennzeichnung ohne Einstellungsabruf und speiche
   });
   await f.component.reload();
   await settle();
-  expect(f.component.favoriteDiscountAccount()?.defaultOffer).toEqual({ type: 'amount', value: 5 });
-  f.component.changeFavoriteDiscount(Number.NaN);
-  expect(f.component.canSave()).toBe(false);
-  await f.component.save();
+  expect(f.component.discount.favoriteDiscountAccount()?.defaultOffer).toEqual({
+    type: 'amount',
+    value: 5,
+  });
+  f.component.discount.changeFavoriteDiscount(Number.NaN);
+  expect(f.component.checks.canSave()).toBe(false);
+  await f.component.drafts.save();
   expect(f.save).toHaveBeenCalledTimes(1);
-  f.component.changeFavoriteDiscount(null);
-  await f.component.save();
+  f.component.discount.changeFavoriteDiscount(null);
+  await f.component.drafts.save();
   expect(f.save).toHaveBeenLastCalledWith(savedDraft, expect.anything(), 'account-a', null);
-  expect(f.component.draft()?.favoriteDiscountPercent).toBeNull();
+  expect(f.component.session.draft()?.favoriteDiscountPercent).toBeNull();
 });
 
 it('blendet den Einzelrabatt beim Kontowechsel sofort aus und verwirft verspätete Einstellungen', async () => {
@@ -625,7 +628,7 @@ it('blendet den Einzelrabatt beim Kontowechsel sofort aus und verwirft verspäte
   );
   await settle();
   expect(f.readListingDiscount.mock.calls[0][0].connectionId).toBe('account-a');
-  f.component.form.controls.connectionId.setValue('account-b');
+  f.component.fields.form.controls.connectionId.setValue('account-b');
   await settle();
   finishFirstAccount?.({
     enabled: true,
@@ -634,7 +637,7 @@ it('blendet den Einzelrabatt beim Kontowechsel sofort aus und verwirft verspäte
   });
   await settle();
   expect(f.readListingDiscount.mock.calls[1][0].connectionId).toBe('account-b');
-  expect(f.component.favoriteDiscountAccount()).toBeNull();
+  expect(f.component.discount.favoriteDiscountAccount()).toBeNull();
 });
 
 it('öffnet einen Verkauf als vollständig bearbeitbares neues Inserat und speichert ohne Quellverknüpfung', async () => {
@@ -656,18 +659,18 @@ it('öffnet einen Verkauf als vollständig bearbeitbares neues Inserat und speic
     files: [new File(['original'], 'original.jpg', { type: 'image/jpeg' })],
   });
   await settle();
-  expect(f.component.loadError()).toBeNull();
-  expect(f.component.relisting()).toBe(false);
-  expect(f.component.form.controls.title.value).toBe('Verkaufte Jacke');
-  expect(f.component.form.controls.description.value).toBe('Gesicherte Beschreibung');
-  expect(f.component.content().packageSizeId).toBe(2);
-  expect(f.component.form.controls.aiPhoto.value).toBe(false);
-  expect(f.component.images()[0].storagePath).toBeNull();
-  expect(await f.component.images()[0].file!.text()).toBe('original');
-  f.component.form.controls.title.setValue('Neue unabhängige Anzeige');
-  f.component.form.controls.description.setValue('Geänderte Beschreibung');
-  f.component.form.controls.price.setValue('29');
-  await f.component.save();
+  expect(f.component.session.loadError()).toBeNull();
+  expect(f.component.session.relisting()).toBe(false);
+  expect(f.component.fields.form.controls.title.value).toBe('Verkaufte Jacke');
+  expect(f.component.fields.form.controls.description.value).toBe('Gesicherte Beschreibung');
+  expect(f.component.fields.content().packageSizeId).toBe(2);
+  expect(f.component.fields.form.controls.aiPhoto.value).toBe(false);
+  expect(f.component.photos.images()[0].storagePath).toBeNull();
+  expect(await f.component.photos.images()[0].file!.text()).toBe('original');
+  f.component.fields.form.controls.title.setValue('Neue unabhängige Anzeige');
+  f.component.fields.form.controls.description.setValue('Geänderte Beschreibung');
+  f.component.fields.form.controls.price.setValue('29');
+  await f.component.drafts.save();
   expect(f.create).toHaveBeenCalledWith(
     'workspace-a',
     expect.objectContaining({
@@ -701,11 +704,11 @@ it('zeigt Angaben und Fotoauswahl auch bei fehlenden Verkaufsfotos und speichert
     photoError: 'Die Fotos sind nicht mehr verfügbar. Füge die Fotos hinzu.',
   });
   await settle();
-  expect(f.component.loadError()).toBeNull();
-  expect(f.component.form.controls.title.value).toBe('Alter Verkauf');
-  expect(f.component.copyPhotoError()).toContain('Fotos');
-  expect(f.component.canSave()).toBe(true);
-  await f.component.save();
+  expect(f.component.session.loadError()).toBeNull();
+  expect(f.component.fields.form.controls.title.value).toBe('Alter Verkauf');
+  expect(f.component.session.copyPhotoError()).toContain('Fotos');
+  expect(f.component.checks.canSave()).toBe(true);
+  await f.component.drafts.save();
   expect(f.create).toHaveBeenCalled();
   expect(TestBed.inject(VintedListingDraftService).createRelisting).not.toHaveBeenCalled();
 });
@@ -732,8 +735,8 @@ it('übernimmt einen Verkaufsabruf nach einem Arbeitsbereichswechsel nicht mehr'
     files: [new File(['old'], 'old.jpg', { type: 'image/jpeg' })],
   });
   await settle();
-  expect(f.component.form.controls.title.value).toBe('');
-  expect(f.component.images()).toEqual([]);
+  expect(f.component.fields.form.controls.title.value).toBe('');
+  expect(f.component.photos.images()).toEqual([]);
   expect(f.create).not.toHaveBeenCalled();
 });
 
@@ -745,9 +748,9 @@ it('blockiert das Kopieren eines Verkaufs aus einem anderen Arbeitsbereich', asy
     copyItemId: '123',
   });
   await settle();
-  expect(f.component.loadError()).toContain('Vinted-Konto');
+  expect(f.component.session.loadError()).toContain('Vinted-Konto');
   expect(TestBed.inject(VintedSoldItemCopyService).read).not.toHaveBeenCalled();
-  expect(f.component.canSave()).toBe(false);
+  expect(f.component.checks.canSave()).toBe(false);
 });
 
 function localRelisting(
@@ -795,13 +798,15 @@ it('befüllt die Erstellseite aus der Lesekopie und übernimmt das Foto erst bei
     template: new VintedListingTemplateNavigation(entry, 'user-a'),
   });
   await settle();
-  expect(f.component.loading()).toBe(false);
-  expect(f.component.loadError()).toBeNull();
-  expect(f.component.form.controls.title.value).toBe(entry.title);
-  expect(f.component.form.controls.description.value).toBe(entry.text);
-  expect(f.component.form.controls.categoryId.value).toBe(String(entry.listingContent.categoryId));
-  expect(f.component.form.controls.aiPhoto.value).toBe(false);
-  expect(f.component.images()[0]).toMatchObject({ previewUrl: entry.imageUrl, file: null });
+  expect(f.component.session.loading()).toBe(false);
+  expect(f.component.session.loadError()).toBeNull();
+  expect(f.component.fields.form.controls.title.value).toBe(entry.title);
+  expect(f.component.fields.form.controls.description.value).toBe(entry.text);
+  expect(f.component.fields.form.controls.categoryId.value).toBe(
+    String(entry.listingContent.categoryId),
+  );
+  expect(f.component.fields.form.controls.aiPhoto.value).toBe(false);
+  expect(f.component.photos.images()[0]).toMatchObject({ previewUrl: entry.imageUrl, file: null });
   expect(f.readListingContent).not.toHaveBeenCalled();
   expect(f.readPublication).not.toHaveBeenCalled();
   expect(f.photoSources.read).not.toHaveBeenCalled();
@@ -818,16 +823,19 @@ it('befüllt die Erstellseite aus der Lesekopie und übernimmt das Foto erst bei
       },
     ],
   }));
-  await f.component.save();
+  await f.component.drafts.save();
   expect(f.photoSources.read).toHaveBeenCalledExactlyOnceWith(entry.imageUrl, {
     workspaceId: entry.workspaceId,
     connectionId: entry.connectionId,
     entryId: entry.id,
   });
   expect(f.imageApi.upload).toHaveBeenCalledOnce();
-  expect(f.component.images()[0]).toMatchObject({ key: '2', storagePath: 'workspace-a/1/2.jpg' });
-  expect(f.component.error()).toBeNull();
-  expect(f.component.hasUnsavedChanges()).toBe(false);
+  expect(f.component.photos.images()[0]).toMatchObject({
+    key: '2',
+    storagePath: 'workspace-a/1/2.jpg',
+  });
+  expect(f.component.session.error()).toBeNull();
+  expect(f.component.checks.hasUnsavedChanges()).toBe(false);
 });
 
 function activeTemplate() {
@@ -849,12 +857,12 @@ it('stellt im selben Konto neu ein und löscht das bisherige Inserat standardmä
   });
   await settle();
   acceptUploads(f);
-  expect(f.component.pageTitle()).toBe('Inserat neu einstellen');
-  expect(f.component.canReplaceOriginal()).toBe(true);
-  expect(f.component.replacesOriginal()).toBe(true);
-  f.component.repostDelayMinutes.set(2);
-  expect(f.component.relistDelaySeconds()).toBe(120);
-  await f.component.save();
+  expect(f.component.session.pageTitle()).toBe('Inserat neu einstellen');
+  expect(f.component.relist.canReplaceOriginal()).toBe(true);
+  expect(f.component.relist.replacesOriginal()).toBe(true);
+  f.component.relist.repostDelayMinutes.set(2);
+  expect(f.component.relist.relistDelaySeconds()).toBe(120);
+  await f.component.drafts.save();
   const createRelisting = TestBed.inject(VintedListingDraftService).createRelisting;
   expect(createRelisting).toHaveBeenCalledWith(
     'workspace-a',
@@ -865,8 +873,8 @@ it('stellt im selben Konto neu ein und löscht das bisherige Inserat standardmä
     undefined,
   );
   expect(f.create).not.toHaveBeenCalled();
-  f.component.deleteOriginal.set(false);
-  expect(f.component.replacesOriginal()).toBe(true);
+  f.component.relist.deleteOriginal.set(false);
+  expect(f.component.relist.replacesOriginal()).toBe(true);
 });
 
 it('legt ohne Löschen des bisherigen Inserats einen unabhängigen Entwurf an', async () => {
@@ -876,10 +884,10 @@ it('legt ohne Löschen des bisherigen Inserats einen unabhängigen Entwurf an', 
   });
   await settle();
   acceptUploads(f);
-  f.component.deleteOriginal.set(false);
-  expect(f.component.replacesOriginal()).toBe(false);
-  expect(f.component.relistDelaySeconds()).toBe(0);
-  await f.component.save();
+  f.component.relist.deleteOriginal.set(false);
+  expect(f.component.relist.replacesOriginal()).toBe(false);
+  expect(f.component.relist.relistDelaySeconds()).toBe(0);
+  await f.component.drafts.save();
   expect(f.create).toHaveBeenCalled();
   expect(TestBed.inject(VintedListingDraftService).createRelisting).not.toHaveBeenCalled();
 });
@@ -892,11 +900,11 @@ it('bietet in einem anderen Konto kein Löschen an und legt einen neuen Entwurf 
   f.connections.set([account, { ...account, connectionId: 'account-b' }]);
   await settle();
   acceptUploads(f);
-  f.component.form.controls.connectionId.setValue('account-b');
+  f.component.fields.form.controls.connectionId.setValue('account-b');
   await settle();
-  expect(f.component.canReplaceOriginal()).toBe(false);
-  expect(f.component.replacesOriginal()).toBe(false);
-  await f.component.save();
+  expect(f.component.relist.canReplaceOriginal()).toBe(false);
+  expect(f.component.relist.replacesOriginal()).toBe(false);
+  await f.component.drafts.save();
   expect(f.create).toHaveBeenCalledWith(
     'workspace-a',
     expect.anything(),
@@ -917,13 +925,13 @@ it('blendet das Inserat eines gesperrten Kontos nach dem Neu-Einstellen in einem
   f.connections.set([bannedAccount, { ...account, connectionId: 'account-b' }]);
   await settle();
   await publicationInput(f);
-  f.component.form.controls.connectionId.setValue('account-b');
+  f.component.fields.form.controls.connectionId.setValue('account-b');
   await settle();
-  expect(f.component.canReplaceOriginal()).toBe(false);
+  expect(f.component.relist.canReplaceOriginal()).toBe(false);
   await f.component.openPublication();
   expect(f.component.publication()?.draft.connectionId).toBe('account-b');
   f.component.publicationAccepted({
-    ...queuedJob(f.component.draft()!.revision),
+    ...queuedJob(f.component.session.draft()!.revision),
     connectionId: 'account-b',
   });
   expect(TestBed.inject(MarketplaceAccountStore).markBannedListingReposted).toHaveBeenCalledWith(
@@ -940,8 +948,8 @@ it('liefert beim Neuladen die Vorlage aus dem gespeicherten Inserat ohne Anbiete
     entry.id,
   );
   expect(f.readListingContent).not.toHaveBeenCalled();
-  expect(f.component.form.controls.title.value).toBe(entry.title);
-  expect(f.component.images()[0].previewUrl).toBe(entry.imageUrl);
+  expect(f.component.fields.form.controls.title.value).toBe(entry.title);
+  expect(f.component.photos.images()[0].previewUrl).toBe(entry.imageUrl);
 });
 
 it('übernimmt bei bestätigter Bilderliste ohne eigenen Originalsatz beide Anbieterfotos', async () => {
@@ -955,15 +963,15 @@ it('übernimmt bei bestätigter Bilderliste ohne eigenen Originalsatz beide Anbi
     template: new VintedListingTemplateNavigation(entry, 'user-a'),
   });
   await settle();
-  expect(f.component.images().map((image) => image.previewUrl)).toEqual(entry.imageUrls);
-  expect(f.component.categorySchema()).not.toBeNull();
+  expect(f.component.photos.images().map((image) => image.previewUrl)).toEqual(entry.imageUrls);
+  expect(f.component.fields.categorySchema()).not.toBeNull();
   expect(
-    f.component.listingHealth().items.find((item) => item.id === 'photos-required'),
+    f.component.checks.listingHealth().items.find((item) => item.id === 'photos-required'),
   ).toMatchObject({
     severity: 'done',
     detail: '2 Fotos hinzugefügt.',
   });
-  await f.component.readTemplatePhoto(f.component.images()[1]);
+  await f.component.photos.readTemplatePhoto(f.component.photos.images()[1]);
   expect(f.photoSources.read).toHaveBeenCalledWith(entry.imageUrls[1], {
     workspaceId: entry.workspaceId,
     connectionId: entry.connectionId,
@@ -978,8 +986,8 @@ it('behält bei einem Lesefehler für bekannte Originale die Anbieterbilder aus 
     new Error('Speicher nicht erreichbar'),
   );
   await settle();
-  expect(f.component.images()).toEqual([]);
-  expect(f.component.preparingTemplatePhotos()).toBe(false);
+  expect(f.component.photos.images()).toEqual([]);
+  expect(f.component.session.preparingTemplatePhotos()).toBe(false);
 });
 
 it('zeigt den Text sofort und übernimmt nachgeladene Originale bei bearbeiteten Bildern', async () => {
@@ -1004,15 +1012,18 @@ it('zeigt den Text sofort und übernimmt nachgeladene Originale bei bearbeiteten
     },
   ]);
   await settle();
-  expect(f.component.loading()).toBe(false);
-  expect(f.component.preparingTemplatePhotos()).toBe(true);
-  expect(f.component.form.controls.title.value).toBe(entry.title);
-  f.component.form.controls.title.setValue('Mein neuer Titel');
-  expect(f.component.images()).toEqual([]);
+  expect(f.component.session.loading()).toBe(false);
+  expect(f.component.session.preparingTemplatePhotos()).toBe(true);
+  expect(f.component.fields.form.controls.title.value).toBe(entry.title);
+  f.component.fields.form.controls.title.setValue('Mein neuer Titel');
+  expect(f.component.photos.images()).toEqual([]);
   resolveSource(draft);
   await settle();
-  expect(f.component.form.controls.title.value).toBe('Mein neuer Titel');
-  expect(f.component.images()[0]).toMatchObject({ fileName: 'Kamera.jpg', storagePath: null });
+  expect(f.component.fields.form.controls.title.value).toBe('Mein neuer Titel');
+  expect(f.component.photos.images()[0]).toMatchObject({
+    fileName: 'Kamera.jpg',
+    storagePath: null,
+  });
   expect(f.photoSources.read).not.toHaveBeenCalled();
 });
 
@@ -1038,7 +1049,7 @@ it('erneuert signierte Originalfotos aus dem Kleiderschrank beim Öffnen der Vor
     },
   ]);
   await settle();
-  expect(f.component.images().map((image) => image.previewUrl)).toEqual([
+  expect(f.component.photos.images().map((image) => image.previewUrl)).toEqual([
     'https://storage.example.test/fresh.jpg',
   ]);
 });
@@ -1063,9 +1074,12 @@ it('ergänzt aus einem gespeicherten Originalentwurf fehlende Details der ersten
     },
   ]);
   await settle();
-  expect(f.component.form.controls.title.value).toBe(entry.title);
-  expect(f.component.form.controls.categoryId.value).toBe(String(content.categoryId));
-  expect(f.component.images()[0]).toMatchObject({ fileName: 'Kamera.jpg', storagePath: null });
+  expect(f.component.fields.form.controls.title.value).toBe(entry.title);
+  expect(f.component.fields.form.controls.categoryId.value).toBe(String(content.categoryId));
+  expect(f.component.photos.images()[0]).toMatchObject({
+    fileName: 'Kamera.jpg',
+    storagePath: null,
+  });
   expect(f.photoSources.read).not.toHaveBeenCalled();
 });
 
@@ -1076,10 +1090,10 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       const source = localRelisting(null);
       const f = setup({}, source);
       await settle();
-      f.component.form.controls.title.setValue('Mein Titel bleibt');
-      if (state === 'geleert') f.component.form.controls.description.markAsDirty();
+      f.component.fields.form.controls.title.setValue('Mein Titel bleibt');
+      if (state === 'geleert') f.component.fields.form.controls.description.markAsDirty();
       if (state === 'bearbeitet')
-        f.component.form.controls.description.setValue('Mein Text bleibt');
+        f.component.fields.form.controls.description.setValue('Mein Text bleibt');
       const emptyPage = { items: [], total: 0, nextCursor: null };
       f.snapshot.set({
         workspaceId: source.entry.workspaceId,
@@ -1097,14 +1111,14 @@ describe('Relisten aus der lokalen Lesekopie', () => {
         activity: emptyPage,
       });
       await settle();
-      expect(f.component.form.controls.description.value).toBe(
+      expect(f.component.fields.form.controls.description.value).toBe(
         state === 'unberührt'
           ? 'Text aus dem Hintergrundabgleich'
           : state === 'geleert'
             ? ''
             : 'Mein Text bleibt',
       );
-      expect(f.component.form.controls.title.value).toBe('Mein Titel bleibt');
+      expect(f.component.fields.form.controls.title.value).toBe('Mein Titel bleibt');
       expect(f.readListingContent).not.toHaveBeenCalled();
       if (state === 'unberührt') {
         await f.component.submitRelisting();
@@ -1123,11 +1137,11 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     const f = setup({}, localRelisting());
     await settle();
     f.fixture!.detectChanges();
-    expect(f.component.loading()).toBe(false);
-    expect(f.component.loadError()).toBeNull();
-    expect(f.component.form.controls.title.value).toBe('Lokal gespeicherter Titel');
-    expect(f.component.form.controls.description.value).toBe('Lokal gespeicherter Text');
-    expect(f.component.images()[0]).toMatchObject({
+    expect(f.component.session.loading()).toBe(false);
+    expect(f.component.session.loadError()).toBeNull();
+    expect(f.component.fields.form.controls.title.value).toBe('Lokal gespeicherter Titel');
+    expect(f.component.fields.form.controls.description.value).toBe('Lokal gespeicherter Text');
+    expect(f.component.photos.images()[0]).toMatchObject({
       file: null,
       previewUrl: 'https://images.example.test/original.jpg',
     });
@@ -1179,21 +1193,21 @@ describe('Relisten aus der lokalen Lesekopie', () => {
         { workspaceId: 'workspace-a', connectionId: 'account-a' },
         '98765',
       );
-      expect(f.component.images().map(({ previewUrl }) => previewUrl)).toEqual(
+      expect(f.component.photos.images().map(({ previewUrl }) => previewUrl)).toEqual(
         hasOriginals ? originalPhotos : [providerPhoto],
       );
       const source = new Blob(['original'], { type: hasOriginals ? 'image/webp' : 'image/jpeg' });
       vi.mocked(f.photoSources.read).mockResolvedValueOnce(source);
-      if (hasOriginals) f.component.selectRelistPhoto(1);
-      await f.component.openBackgroundEditor();
+      if (hasOriginals) f.component.studio.selectRelistPhoto(1);
+      await f.component.studio.openBackgroundEditor();
       expect(f.photoSources.read).toHaveBeenCalledWith(
         hasOriginals ? originalPhotos[1] : providerPhoto,
         { workspaceId: 'workspace-a', connectionId: 'account-a', entryId: base.entry.id },
       );
-      expect(f.component.backgroundEditor()?.photoLabel).toBe(
+      expect(f.component.studio.backgroundEditor()?.photoLabel).toBe(
         hasOriginals ? 'Foto 2' : 'Titelbild',
       );
-      expect(f.component.backgroundEditor()?.source).toBe(source);
+      expect(f.component.studio.backgroundEditor()?.source).toBe(source);
       expect(f.readListingContent).not.toHaveBeenCalled();
     },
   );
@@ -1205,17 +1219,17 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     );
     const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
     await settle();
-    const originals = f.component.images();
+    const originals = f.component.photos.images();
     const [titleKey, backKey, labelKey] = originals.map((image) => image.key);
     const titleId = '11111111-1111-4111-8111-111111111111';
     const previous = { [titleKey!]: titleId, [labelKey!]: 'existing-detail' };
-    f.component.photoBackgroundReplacements.set(previous);
+    f.component.photos.photoBackgroundReplacements.set(previous);
     const title = new Blob(['accepted title'], { type: 'image/png' });
     vi.mocked(f.imageApi.readBackgroundReplacement).mockResolvedValue(title);
     vi.mocked(f.photoSources.read).mockImplementation(async (photo) => new Blob([photo]));
-    f.component.selectRelistPhoto(1);
-    await f.component.openBackgroundEditor();
-    const dialog = f.component.backgroundEditor()!;
+    f.component.studio.selectRelistPhoto(1);
+    await f.component.studio.openBackgroundEditor();
+    const dialog = f.component.studio.backgroundEditor()!;
     expect(await dialog.loadTitleReplacement!()).toBe(title);
     expect(f.imageApi.readBackgroundReplacement).toHaveBeenCalledExactlyOnceWith(
       source.entry.workspaceId,
@@ -1233,25 +1247,25 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     );
     const upload = vi.mocked(f.imageApi.uploadBackgroundReplacement);
     upload.mockResolvedValueOnce('back-id').mockRejectedValueOnce(new Error('Upload unterbrochen'));
-    await f.component.acceptBackgroundSeries(details);
-    expect(f.component.backgroundPhotoError()).toBe('Upload unterbrochen');
-    expect(f.component.backgroundEditor()).toBe(dialog);
-    expect(f.component.photoBackgroundReplacements()).toEqual(previous);
+    await f.component.studio.acceptBackgroundSeries(details);
+    expect(f.component.studio.backgroundPhotoError()).toBe('Upload unterbrochen');
+    expect(f.component.studio.backgroundEditor()).toBe(dialog);
+    expect(f.component.photos.photoBackgroundReplacements()).toEqual(previous);
 
     upload.mockResolvedValueOnce('label-id');
-    await f.component.acceptBackgroundSeries(details);
+    await f.component.studio.acceptBackgroundSeries(details);
     expect(upload.mock.calls.map(([, photo]) => photo)).toEqual([
       details[0]!.file,
       details[1]!.file,
       details[1]!.file,
     ]);
-    expect(f.component.photoBackgroundReplacements()).toEqual({
+    expect(f.component.photos.photoBackgroundReplacements()).toEqual({
       [titleKey!]: titleId,
       [backKey!]: 'back-id',
       [labelKey!]: 'label-id',
     });
-    expect(f.component.backgroundEditor()).toBeNull();
-    expect(f.component.images()).toBe(originals);
+    expect(f.component.studio.backgroundEditor()).toBeNull();
+    expect(f.component.photos.images()).toBe(originals);
   });
 
   it('schließt KI-Tragebilder aus Hintergrundserien aus', async () => {
@@ -1261,19 +1275,19 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     );
     const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
     await settle();
-    const originals = f.component.images();
+    const originals = f.component.photos.images();
     const tryon = new File(['KI-Tragebild'], 'tragebild-1796724000000.png', { type: 'image/png' });
-    f.component.addStudioPhoto(tryon);
-    const added = f.component.images()[2]!;
-    f.component.images.set([added, ...originals]);
-    f.component.selectRelistPhoto(1);
-    f.component.photoBackgroundReplacements.set({
+    f.component.studio.addStudioPhoto(tryon);
+    const added = f.component.photos.images()[2]!;
+    f.component.photos.images.set([added, ...originals]);
+    f.component.studio.selectRelistPhoto(1);
+    f.component.photos.photoBackgroundReplacements.set({
       [added.key]: 'vorhandener-tragebild-hintergrund',
     });
     vi.mocked(f.photoSources.read).mockImplementation(async (photo) => new Blob([photo]));
-    await f.component.openBackgroundEditor();
+    await f.component.studio.openBackgroundEditor();
 
-    const dialog = f.component.backgroundEditor()!;
+    const dialog = f.component.studio.backgroundEditor()!;
     expect(dialog.photoLabel).toBe('Foto 2');
     expect(dialog.seriesPhotos.map(({ key, label }) => ({ key, label }))).toEqual([
       { key: originals[0]!.key, label: 'Foto 2' },
@@ -1283,7 +1297,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     await Promise.all(dialog.seriesPhotos.map((photo) => photo.loadOriginal()));
     expect(vi.mocked(f.photoSources.read).mock.calls.map(([photo]) => photo)).toEqual(imageUrls);
 
-    expect(f.component.images()[0]).toBe(added);
+    expect(f.component.photos.images()[0]).toBe(added);
   });
 
   it('übernimmt die Fotostudio-Reihenfolge und behält das ausgewählte Original und seine Änderungen', async () => {
@@ -1293,18 +1307,18 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     );
     const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
     await settle();
-    const [first, second] = f.component.images();
-    f.component.dirty.set(false);
-    f.component.photoBackgroundReplacements.set({ [first!.key]: 'hintergrund-vorne' });
+    const [first, second] = f.component.photos.images();
+    f.component.session.dirty.set(false);
+    f.component.photos.photoBackgroundReplacements.set({ [first!.key]: 'hintergrund-vorne' });
 
-    f.component.openPhotoStudio();
-    f.component.reorderStudioPhotos({ photoKey: second!.key, offset: -1 });
+    f.component.studio.openPhotoStudio();
+    f.component.studio.reorderStudioPhotos({ photoKey: second!.key, offset: -1 });
 
-    expect(f.component.images()).toEqual([second, first]);
-    expect(f.component.selectedPhoto()).toBe(first);
-    expect(f.component.selectedPhotoIndex()).toBe(1);
-    expect(f.component.dirty()).toBe(true);
-    expect(f.component.photoOptions().backgroundReplacements?.[first!.key]).toBe(
+    expect(f.component.photos.images()).toEqual([second, first]);
+    expect(f.component.photos.selectedPhoto()).toBe(first);
+    expect(f.component.photos.selectedPhotoIndex()).toBe(1);
+    expect(f.component.session.dirty()).toBe(true);
+    expect(f.component.photos.photoOptions().backgroundReplacements?.[first!.key]).toBe(
       'hintergrund-vorne',
     );
   });
@@ -1325,13 +1339,13 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       },
     );
     await settle();
-    expect(f.component.images()).toHaveLength(2);
-    const key1 = f.component.images()[0]!.key;
-    const key2 = f.component.images()[1]!.key;
+    expect(f.component.photos.images()).toHaveLength(2);
+    const key1 = f.component.photos.images()[0]!.key;
+    const key2 = f.component.photos.images()[1]!.key;
 
-    f.component.onPhotoSlider('exposure', '15');
-    f.component.onPhotoSlider('warmth', '-10');
-    expect(f.component.photoOptions().adjustments).toEqual({
+    f.component.studio.onPhotoSlider('exposure', '15');
+    f.component.studio.onPhotoSlider('warmth', '-10');
+    expect(f.component.photos.photoOptions().adjustments).toEqual({
       exposure: 15,
       contrast: 0,
       warmth: -10,
@@ -1342,13 +1356,13 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       flipX: false,
     });
 
-    f.component.selectRelistPhoto(1);
-    f.component.setPhotoEditTarget('current');
-    f.component.onPhotoSlider('contrast', '20');
-    f.component.togglePhotoFlipX();
-    f.component.rotateSelectedPhoto90();
+    f.component.studio.selectRelistPhoto(1);
+    f.component.studio.setPhotoEditTarget('current');
+    f.component.studio.onPhotoSlider('contrast', '20');
+    f.component.studio.togglePhotoFlipX();
+    f.component.studio.rotateSelectedPhoto90();
 
-    expect(f.component.photoOptions().photoAdjustments?.[key2]).toEqual({
+    expect(f.component.photos.photoOptions().photoAdjustments?.[key2]).toEqual({
       exposure: 15,
       contrast: 20,
       warmth: -10,
@@ -1358,7 +1372,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       straighten: 0,
       flipX: true,
     });
-    expect(f.component.photoOptions().crops[key2]).toEqual({
+    expect(f.component.photos.photoOptions().crops[key2]).toEqual({
       x: 0,
       y: 0,
       width: 1,
@@ -1366,12 +1380,12 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       rotation: 90,
     });
 
-    f.component.resetPhotoEdits();
-    expect(f.component.photoOptions().photoAdjustments).toBeUndefined();
-    expect(f.component.photoOptions().crops[key2]).toBeUndefined();
-    expect(f.component.photoOptions().adjustments?.exposure).toBe(15);
+    f.component.studio.resetPhotoEdits();
+    expect(f.component.photos.photoOptions().photoAdjustments).toBeUndefined();
+    expect(f.component.photos.photoOptions().crops[key2]).toBeUndefined();
+    expect(f.component.photos.photoOptions().adjustments?.exposure).toBe(15);
 
-    f.component.onPhotoSlider('sharpness', '40');
+    f.component.studio.onPhotoSlider('sharpness', '40');
     await f.component.submitRelisting();
     expect(f.startRelisting).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1402,23 +1416,23 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       },
     );
     await settle();
-    const [first] = f.component.images();
-    f.component.setPhotoEditTarget('current');
-    f.component.rotateSelectedPhoto90();
-    f.component.photoBackgroundReplacements.set({
+    const [first] = f.component.photos.images();
+    f.component.studio.setPhotoEditTarget('current');
+    f.component.studio.rotateSelectedPhoto90();
+    f.component.photos.photoBackgroundReplacements.set({
       [first!.key]: '11111111-1111-4111-8111-111111111111',
     });
-    expect(f.component.canAdjustSelectedPhoto()).toBe(false);
-    expect(f.component.hasPhotosWithoutBackgroundReplacement()).toBe(true);
-    f.component.rotateSelectedPhoto90();
-    f.component.onPhotoSlider('contrast', '20');
-    expect(f.component.photoOptions().crops[first!.key]?.rotation).toBe(90);
-    expect(f.component.photoOptions().photoAdjustments).toBeUndefined();
-    f.component.removeBackgroundReplacement();
-    expect(f.component.canAdjustSelectedPhoto()).toBe(true);
-    f.component.onPhotoSlider('contrast', '20');
-    expect(f.component.photoOptions().photoAdjustments?.[first!.key]?.contrast).toBe(20);
-    expect(f.component.photoOptions().crops[first!.key]?.rotation).toBe(90);
+    expect(f.component.photos.canAdjustSelectedPhoto()).toBe(false);
+    expect(f.component.photos.hasPhotosWithoutBackgroundReplacement()).toBe(true);
+    f.component.studio.rotateSelectedPhoto90();
+    f.component.studio.onPhotoSlider('contrast', '20');
+    expect(f.component.photos.photoOptions().crops[first!.key]?.rotation).toBe(90);
+    expect(f.component.photos.photoOptions().photoAdjustments).toBeUndefined();
+    f.component.studio.removeBackgroundReplacement();
+    expect(f.component.photos.canAdjustSelectedPhoto()).toBe(true);
+    f.component.studio.onPhotoSlider('contrast', '20');
+    expect(f.component.photos.photoOptions().photoAdjustments?.[first!.key]?.contrast).toBe(20);
+    expect(f.component.photos.photoOptions().crops[first!.key]?.rotation).toBe(90);
   });
 
   it('steuert Bildregler per Mausrad, unterstützt Shift-Grobschritt und setzt einzelne Regler zurück', async () => {
@@ -1432,27 +1446,30 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     };
 
     const up = makeWheel({ deltaY: -120 });
-    f.component.onPhotoSliderWheel('exposure', up);
+    f.component.studio.onPhotoSliderWheel('exposure', up);
     expect(up.preventDefault).toHaveBeenCalledOnce();
-    expect(f.component.photoAdjustments().exposure).toBe(1);
+    expect(f.component.photos.photoAdjustments().exposure).toBe(1);
 
     // Feine Trackpad-Deltas unterhalb der Schwelle werden akkumuliert.
-    f.component.onPhotoSliderWheel('exposure', makeWheel({ deltaY: -20 }));
-    expect(f.component.photoAdjustments().exposure).toBe(1);
-    f.component.onPhotoSliderWheel('exposure', makeWheel({ deltaY: -25 }));
-    expect(f.component.photoAdjustments().exposure).toBe(2);
+    f.component.studio.onPhotoSliderWheel('exposure', makeWheel({ deltaY: -20 }));
+    expect(f.component.photos.photoAdjustments().exposure).toBe(1);
+    f.component.studio.onPhotoSliderWheel('exposure', makeWheel({ deltaY: -25 }));
+    expect(f.component.photos.photoAdjustments().exposure).toBe(2);
 
     // Shift+Mausrad (unter Windows oft als deltaX geliefert) nutzt 5-fachen Schritt und klemmt sauber.
-    f.component.onPhotoSliderWheel('straighten', makeWheel({ deltaX: -120, shiftKey: true }));
-    expect(f.component.photoAdjustments().straighten).toBe(2.5);
-    f.component.onPhotoSlider('exposure', '48');
-    f.component.onPhotoSliderWheel('exposure', makeWheel({ deltaY: -120, shiftKey: true }));
-    expect(f.component.photoAdjustments().exposure).toBe(50);
+    f.component.studio.onPhotoSliderWheel(
+      'straighten',
+      makeWheel({ deltaX: -120, shiftKey: true }),
+    );
+    expect(f.component.photos.photoAdjustments().straighten).toBe(2.5);
+    f.component.studio.onPhotoSlider('exposure', '48');
+    f.component.studio.onPhotoSliderWheel('exposure', makeWheel({ deltaY: -120, shiftKey: true }));
+    expect(f.component.photos.photoAdjustments().exposure).toBe(50);
 
     // Einzelreset setzt nur den betroffenen Regler zurück.
-    f.component.resetSinglePhotoSlider('exposure');
-    expect(f.component.photoAdjustments().exposure).toBe(0);
-    expect(f.component.photoAdjustments().straighten).toBe(2.5);
+    f.component.studio.resetSinglePhotoSlider('exposure');
+    expect(f.component.photos.photoAdjustments().exposure).toBe(0);
+    expect(f.component.photos.photoAdjustments().straighten).toBe(2.5);
 
     // Vergleichsregler reagiert ebenfalls per Mausrad.
     const preview = f.fixture!.debugElement.query(By.directive(VintedListingPhotoPreviewComponent))
@@ -1463,10 +1480,10 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     expect(preview.compareSplit()).toBe(60);
 
     // Während des Speicherns sind Rad- und Reset-Aktionen gesperrt.
-    f.component.saving.set(true);
-    f.component.onPhotoSliderWheel('straighten', makeWheel({ deltaY: 120 }));
-    f.component.resetSinglePhotoSlider('straighten');
-    expect(f.component.photoAdjustments().straighten).toBe(2.5);
+    f.component.session.saving.set(true);
+    f.component.studio.onPhotoSliderWheel('straighten', makeWheel({ deltaY: 120 }));
+    f.component.studio.resetSinglePhotoSlider('straighten');
+    expect(f.component.photos.photoAdjustments().straighten).toBe(2.5);
   });
 
   it('behält bei Slider-Bewegungen die sichtbare Vorschau ohne Modalsprung und bündelt Neuberechnungen', async () => {
@@ -1492,11 +1509,11 @@ describe('Relisten aus der lokalen Lesekopie', () => {
 
     // Schnelle aufeinanderfolgende Reglerbewegungen dürfen die Vorschau nicht auf null leeren
     // und starten das Rendering erst nach der 50-ms-Entprellung gebündelt.
-    f.component.onPhotoSlider('exposure', '10');
+    f.component.studio.onPhotoSlider('exposure', '10');
     f.fixture!.detectChanges();
-    f.component.onPhotoSlider('exposure', '15');
+    f.component.studio.onPhotoSlider('exposure', '15');
     f.fixture!.detectChanges();
-    f.component.onPhotoSlider('contrast', '8');
+    f.component.studio.onPhotoSlider('contrast', '8');
     f.fixture!.detectChanges();
 
     expect(preview.preview()).toBe('https://images.example.test/original.jpg');
@@ -1532,7 +1549,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
 
     // Vergleichsansicht springt beim Zurücksetzen aller Änderungen wieder auf Bearbeitet.
     preview.setViewMode('compare');
-    f.component.resetPhotoEdits();
+    f.component.studio.resetPhotoEdits();
     f.fixture!.detectChanges();
     expect(preview.viewMode()).toBe('edited');
     expect(preview.preview()).toBe('https://images.example.test/original.jpg');
@@ -1554,13 +1571,13 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       },
     );
     await settle();
-    const [key1, key2] = f.component.images().map(({ key }) => key);
+    const [key1, key2] = f.component.photos.images().map(({ key }) => key);
     const maskId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const backgroundCalm = { [key1!]: { maskId, strength: 70 } };
-    f.component.photoBackgroundCalm.set(backgroundCalm);
+    f.component.photos.photoBackgroundCalm.set(backgroundCalm);
     await settle();
 
-    expect(f.component.photoOptions().backgroundCalm).toEqual(backgroundCalm);
+    expect(f.component.photos.photoOptions().backgroundCalm).toEqual(backgroundCalm);
     await vi.waitFor(() =>
       expect(mockRenderVintedListingPhoto).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1591,7 +1608,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     );
     const closed = vi.fn();
     f.component.closed.subscribe(closed);
-    f.component.form.controls.title.setValue('Mein neuer Titel');
+    f.component.fields.form.controls.title.setValue('Mein neuer Titel');
     const task = f.component.submitRelisting();
     expect(closed).toHaveBeenCalledOnce();
     expect(f.startRelisting).toHaveBeenCalledWith(
@@ -1630,7 +1647,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       ).nativeElement as HTMLButtonElement;
       expect(checkbox.getAttribute('aria-checked')).toBe('false');
       if (aiPhoto) checkbox.click();
-      expect(f.component.form.controls.aiPhoto.value).toBe(aiPhoto);
+      expect(f.component.fields.form.controls.aiPhoto.value).toBe(aiPhoto);
       let finish!: (value: Blob) => void;
       vi.mocked(f.photoSources.read).mockReturnValueOnce(
         new Promise((resolve) => {
@@ -1684,7 +1701,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     async (edited) => {
       const f = setup({}, localRelisting(null));
       await settle();
-      if (edited) f.component.form.controls.description.markAsDirty();
+      if (edited) f.component.fields.form.controls.description.markAsDirty();
       await f.component.submitRelisting();
       if (edited) expect(f.startRelisting).not.toHaveBeenCalled();
       else
@@ -1707,7 +1724,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     vi.mocked(f.photoSources.read).mockRejectedValueOnce(new Error('Foto nicht erreichbar'));
     f.component.closed.subscribe(() => f.fixture!.destroy());
     await f.component.submitRelisting();
-    expect(f.component.error()).toBeNull();
+    expect(f.component.session.error()).toBeNull();
     expect(TestBed.inject(VintedListingOperationStore).entries()[0]).toMatchObject({
       kind: 'relist',
       state: 'error',
@@ -1730,8 +1747,8 @@ describe('Vinted-Inserateditor', () => {
           finishPrevious = resolve;
         }),
     );
-    component.form.controls.connectionId.setValue('account-a');
-    component.form.controls.connectionId.setValue('account-b');
+    component.fields.form.controls.connectionId.setValue('account-a');
+    component.fields.form.controls.connectionId.setValue('account-b');
     await settle();
     finishPrevious({
       categories: [
@@ -1745,14 +1762,14 @@ describe('Vinted-Inserateditor', () => {
       publishableCategoryIds: new Set([5555]),
     });
     await settle();
-    component.form.controls.categoryId.setValue('5555');
-    expect(component.content().categoryLabel).toBe('');
+    component.fields.form.controls.categoryId.setValue('5555');
+    expect(component.fields.content().categoryLabel).toBe('');
   });
   it('übernimmt nach einem Kontowechsel keinen verspäteten Kategoriefehler des alten Kontos', async () => {
     const { component, connections } = setup();
     await settle();
     connections.set([account, { ...account, connectionId: 'account-b' }]);
-    component.form.controls.connectionId.setValue('account-a');
+    component.fields.form.controls.connectionId.setValue('account-a');
     let rejectPrevious: (error: Error) => void = () => undefined;
     vi.mocked(
       TestBed.inject(VintedListingCategoryService).readPublicationSnapshot,
@@ -1762,24 +1779,24 @@ describe('Vinted-Inserateditor', () => {
           rejectPrevious = reject;
         }),
     );
-    const previous = component.reloadCategories();
-    component.form.controls.connectionId.setValue('account-b');
-    await component.reloadCategories();
+    const previous = component.fields.reloadCategories();
+    component.fields.form.controls.connectionId.setValue('account-b');
+    await component.fields.reloadCategories();
     rejectPrevious(new Error('Altes Konto nicht mehr erreichbar'));
     await previous;
-    expect(component.categoryError()).toBeNull();
-    expect(component.categories()).not.toHaveLength(0);
-    expect(component.categoryLoading()).toBe(false);
+    expect(component.fields.categoryError()).toBeNull();
+    expect(component.fields.categories()).not.toHaveLength(0);
+    expect(component.fields.categoryLoading()).toBe(false);
   });
   it('sperrt die Prüfungsschaltfläche während eines langsamen Kategorienabrufs', async () => {
     const f = setup();
     await settle();
     await publicationInput(f);
-    expect(f.component.canStartPublication()).toBe(true);
-    f.component.categoryLoading.set(true);
-    expect(f.component.canStartPublication()).toBe(false);
-    f.component.categoryLoading.set(false);
-    expect(f.component.canStartPublication()).toBe(true);
+    expect(f.component.checks.canStartPublication()).toBe(true);
+    f.component.fields.categoryLoading.set(true);
+    expect(f.component.checks.canStartPublication()).toBe(false);
+    f.component.fields.categoryLoading.set(false);
+    expect(f.component.checks.canStartPublication()).toBe(true);
   });
   it.each(['loading', 'failed'])(
     'beauftragt ohne bestätigte Kategorie auch bei %s keinen vollständigen Entwurf',
@@ -1787,17 +1804,17 @@ describe('Vinted-Inserateditor', () => {
       const f = setup();
       await settle();
       await publicationInput(f);
-      await f.component.save();
-      expect(f.component.canPreparePublication()).toBe(true);
-      f.component.categories.set([]);
-      if (state === 'failed') f.component.categoryError.set('Kategorien nicht erreichbar');
-      expect(f.component.fieldErrors()['category']).toBeTruthy();
-      expect(f.component.canPreparePublication()).toBe(false);
+      await f.component.drafts.save();
+      expect(f.component.checks.canPreparePublication()).toBe(true);
+      f.component.fields.categories.set([]);
+      if (state === 'failed') f.component.fields.categoryError.set('Kategorien nicht erreichbar');
+      expect(f.component.checks.fieldErrors()['category']).toBeTruthy();
+      expect(f.component.checks.canPreparePublication()).toBe(false);
       await f.component.openPublication();
       expect(f.component.publication()).toBeNull();
-      f.component.form.controls.title.setValue('Eingabe bleibt speicherbar');
-      await f.component.save();
-      expect(f.component.draft()?.content.title).toBe('Eingabe bleibt speicherbar');
+      f.component.fields.form.controls.title.setValue('Eingabe bleibt speicherbar');
+      await f.component.drafts.save();
+      expect(f.component.session.draft()?.content.title).toBe('Eingabe bleibt speicherbar');
     },
   );
   it('zeigt bei einer gespeicherten Oberkategorie die erforderliche Unterkategorie bereits im Editor an', async () => {
@@ -1813,20 +1830,20 @@ describe('Vinted-Inserateditor', () => {
       ],
       publishableCategoryIds: new Set([17]),
     });
-    f.component.form.controls.connectionId.setValue('account-a');
+    f.component.fields.form.controls.connectionId.setValue('account-a');
     await settle();
-    f.component.form.patchValue({ categoryId: '16', connectionId: 'account-a' });
-    expect(f.component.fieldErrors()['category']).toContain('Unterkategorie');
-    expect(f.component.canSelectFields()).toBe(true);
-    f.component.form.controls.categoryId.setValue('17');
-    expect(f.component.fieldErrors()['category']).toBeUndefined();
+    f.component.fields.form.patchValue({ categoryId: '16', connectionId: 'account-a' });
+    expect(f.component.checks.fieldErrors()['category']).toContain('Unterkategorie');
+    expect(f.component.fields.canSelectFields()).toBe(true);
+    f.component.fields.form.controls.categoryId.setValue('17');
+    expect(f.component.checks.fieldErrors()['category']).toBeUndefined();
   });
   it('sichert auch einen unveränderten alten Entwurf vor der Prüfung mit eigenen Auswahlkennungen', async () => {
     const f = setup();
     await settle();
     await publicationInput(f);
-    await f.component.save();
-    f.component.draft.update((current) =>
+    await f.component.drafts.save();
+    f.component.session.draft.update((current) =>
       current
         ? {
             ...current,
@@ -1834,7 +1851,7 @@ describe('Vinted-Inserateditor', () => {
           }
         : null,
     );
-    expect(f.component.dirty()).toBe(false);
+    expect(f.component.session.dirty()).toBe(false);
     await f.component.openPublication();
     expect(f.save).toHaveBeenCalledTimes(1);
     expect(f.component.publication()?.draft.content).toMatchObject({
@@ -1846,61 +1863,61 @@ describe('Vinted-Inserateditor', () => {
   it('öffnet ruhig, speichert unvollständig und zeigt fehlende Angaben erst nach angeforderter Prüfung', async () => {
     const { component } = setup();
     await settle();
-    expect(component.visibleFieldErrors()).toEqual({});
-    component.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
+    expect(component.checks.visibleFieldErrors()).toEqual({});
+    component.fields.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
     await settle();
-    expect(component.canStartPublication()).toBe(true);
-    await component.save();
-    expect(component.status()).toBe('Entwurf gespeichert');
-    expect(component.visibleFieldErrors()).toEqual({});
+    expect(component.checks.canStartPublication()).toBe(true);
+    await component.drafts.save();
+    expect(component.checks.status()).toBe('Entwurf gespeichert');
+    expect(component.checks.visibleFieldErrors()).toEqual({});
     await component.openPublication();
-    expect(component.visibleFieldErrors()['title']).toBeTruthy();
+    expect(component.checks.visibleFieldErrors()['title']).toBeTruthy();
     expect(component.publication()).toBeNull();
   });
   it('speichert unvollständige Inhalte weiter, verhindert aber eine Veröffentlichung ohne Titel, Text, Preis und Foto', async () => {
     const { component } = setup();
     await settle();
-    component.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
+    component.fields.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
     await settle();
-    expect(component.canSave()).toBe(true);
-    expect(component.canStartPublication()).toBe(true);
-    await component.save();
-    expect(component.draft()?.content.title).toBe('');
-    expect(component.dirty()).toBe(false);
-    expect(component.canPreparePublication()).toBe(false);
+    expect(component.checks.canSave()).toBe(true);
+    expect(component.checks.canStartPublication()).toBe(true);
+    await component.drafts.save();
+    expect(component.session.draft()?.content.title).toBe('');
+    expect(component.session.dirty()).toBe(false);
+    expect(component.checks.canPreparePublication()).toBe(false);
     await component.openPublication();
     expect(component.publication()).toBeNull();
   });
   it('meldet beim Veröffentlichen eine fehlende Angabe ohne sichtbar markiertes Feld, statt still abzubrechen', async () => {
     const { component } = setup();
     await settle();
-    component.form.patchValue({ connectionId: 'account-a' });
+    component.fields.form.patchValue({ connectionId: 'account-a' });
     await settle();
     await component.openPublication();
     await new Promise((resolve) => setTimeout(resolve));
-    expect(component.error()).toBeTruthy();
+    expect(component.session.error()).toBeTruthy();
     expect(component.publication()).toBeNull();
   });
   it('wiederholt eine am Feld sichtbare Angabe beim Veröffentlichen nicht als zweite Meldung', async () => {
     const { component } = setup({}, undefined, false, { render: true });
     await settle();
-    component.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
+    component.fields.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
     await settle();
     await component.openPublication();
     await settle();
     await new Promise((resolve) => setTimeout(resolve));
-    expect(component.visibleFieldErrors()['title']).toBeTruthy();
-    expect(component.error()).toBeNull();
+    expect(component.checks.visibleFieldErrors()['title']).toBeTruthy();
+    expect(component.session.error()).toBeNull();
     expect(component.publication()).toBeNull();
   });
   it('meldet einen Nullpreis schon im Editor und erhält ihn im unvollständigen Entwurf', async () => {
     const { component } = setup();
     await settle();
-    component.form.controls.price.setValue('0,00');
-    expect(component.priceError()).toContain('größer als 0');
-    expect(component.canSave()).toBe(true);
-    await component.save();
-    expect(component.draft()?.content.priceCents).toBe(0);
+    component.fields.form.controls.price.setValue('0,00');
+    expect(component.fields.priceError()).toContain('größer als 0');
+    expect(component.checks.canSave()).toBe(true);
+    await component.drafts.save();
+    expect(component.session.draft()?.content.priceCents).toBe(0);
   });
   it('übernimmt das ausdrücklich gewählte Konto aus der Übersicht', async () => {
     const { component, connections } = setup({
@@ -1909,30 +1926,30 @@ describe('Vinted-Inserateditor', () => {
     });
     connections.set([account, { ...account, connectionId: 'account-b' }]);
     await settle();
-    expect(component.form.controls.connectionId.value).toBe('account-b');
+    expect(component.fields.form.controls.connectionId.value).toBe('account-b');
   });
   it('übernimmt keine Kontovorwahl aus einem anderen Arbeitsbereich', async () => {
     const { component } = setup({ connectionId: 'account-a', workspaceId: 'workspace-b' });
     await settle();
-    expect(component.form.controls.connectionId.value).toBeNull();
-    expect(component.error()).toContain('nicht mehr verfügbar');
+    expect(component.fields.form.controls.connectionId.value).toBeNull();
+    expect(component.session.error()).toContain('nicht mehr verfügbar');
   });
   it('saves pending input first, opens only the saved revision and rejects a previous preview after an immediate edit', async () => {
     const f = setup();
     const { component, create } = f;
     await settle();
     await publicationInput(f);
-    expect(component.canPreparePublication()).toBe(false);
-    expect(component.canStartPublication()).toBe(true);
+    expect(component.checks.canPreparePublication()).toBe(false);
+    expect(component.checks.canStartPublication()).toBe(true);
     const opening = component.openPublication();
     expect(component.publication()).toBeNull();
     await opening;
     expect(create).toHaveBeenCalledTimes(1);
-    expect(component.dirty()).toBe(false);
-    expect(component.publication()?.draft).toEqual(component.draft());
+    expect(component.session.dirty()).toBe(false);
+    expect(component.publication()?.draft).toEqual(component.session.draft());
     expect(component.publication()?.account.externalAccountId).toBe('123');
-    const accepted = queuedJob(component.draft()!.revision);
-    component.form.controls.title.setValue('Noch nicht gespeichert');
+    const accepted = queuedJob(component.session.draft()!.revision);
+    component.fields.form.controls.title.setValue('Noch nicht gespeichert');
     component.publicationAccepted(accepted);
     expect(component.publicationAnnouncement()).toBe('');
     await settle();
@@ -1943,9 +1960,9 @@ describe('Vinted-Inserateditor', () => {
     const { component, connections } = f;
     await settle();
     await publicationInput(f);
-    await component.save();
+    await component.drafts.save();
     component.openPublication();
-    const accepted = queuedJob(component.draft()!.revision);
+    const accepted = queuedJob(component.session.draft()!.revision);
     component.publicationAccepted(accepted);
     expect(component.publication()).toBeNull();
     expect(component.publicationAnnouncement()).toContain('beauftragt');
@@ -1966,22 +1983,22 @@ describe('Vinted-Inserateditor', () => {
   it('verwendet eigene Textgrenzen, erhält überlange Entwürfe und bleibt bei Kontowechseln unabhängig', async () => {
     const { component, connections } = setup();
     await settle();
-    component.form.patchValue({
+    component.fields.form.patchValue({
       categoryId: '1223',
       connectionId: 'account-a',
       title: 'a'.repeat(101),
     });
     await settle();
-    expect(component.fieldErrors()['title']).toContain('100 Zeichen');
-    expect(component.textLimitHelp('title')).toBe('101 von 100 Zeichen.');
-    await component.save();
-    expect(component.draft()?.content.title).toHaveLength(101);
+    expect(component.checks.fieldErrors()['title']).toContain('100 Zeichen');
+    expect(component.fields.textLimitHelp('title')).toBe('101 von 100 Zeichen.');
+    await component.drafts.save();
+    expect(component.session.draft()?.content.title).toHaveLength(101);
     connections.set([{ ...account, status: 'paused' }]);
-    expect(component.categorySchema()?.titleMaxLength).toBe(100);
-    component.form.controls.categoryId.setValue('2738');
-    expect(component.categorySchema()?.categoryId).toBe(2738);
+    expect(component.fields.categorySchema()?.titleMaxLength).toBe(100);
+    component.fields.form.controls.categoryId.setValue('2738');
+    expect(component.fields.categorySchema()?.categoryId).toBe(2738);
     expect(
-      component
+      component.fields
         .categorySchema()
         ?.fields.find((field) => field.field === 'size')
         ?.choices.some((choice) => choice.label === '38'),
@@ -1991,22 +2008,22 @@ describe('Vinted-Inserateditor', () => {
     const f = setup();
     await settle();
     await publicationInput(f);
-    const image = f.component.images()[0];
-    f.component.images.set(
+    const image = f.component.photos.images()[0];
+    f.component.photos.images.set(
       Array.from({ length: 21 }, (_, index) => ({ ...image, key: String(index + 1) })),
     );
-    expect(f.component.images()).toHaveLength(21);
-    expect(f.component.fieldErrors()['photos']).toContain('20');
-    expect(f.component.canStartPublication()).toBe(true);
+    expect(f.component.photos.images()).toHaveLength(21);
+    expect(f.component.checks.fieldErrors()['photos']).toContain('20');
+    expect(f.component.checks.canStartPublication()).toBe(true);
     await f.component.openPublication();
     expect(f.component.publication()).toBeNull();
-    f.component.changeImages(f.component.images().slice(0, 20));
-    expect(f.component.canStartPublication()).toBe(true);
+    f.component.studio.changeImages(f.component.photos.images().slice(0, 20));
+    expect(f.component.checks.canStartPublication()).toBe(true);
   });
   it('saves canonical category choices without overwriting pending title, brand or price', async () => {
     const { component, create } = setup();
     await settle();
-    component.form.patchValue({
+    component.fields.form.patchValue({
       title: 'Meine Jacke',
       description: 'Tragespuren',
       price: '20,50',
@@ -2015,9 +2032,9 @@ describe('Vinted-Inserateditor', () => {
       connectionId: 'account-a',
     });
     await settle();
-    component.openFieldSelection();
-    component.selectFields(selection());
-    await component.save();
+    component.fields.openFieldSelection();
+    component.fields.selectFields(selection());
+    await component.drafts.save();
     expect(create.mock.calls[0][1]).toMatchObject({
       title: 'Meine Jacke',
       description: 'Tragespuren',
@@ -2031,21 +2048,21 @@ describe('Vinted-Inserateditor', () => {
       materialIds: [1],
       packageSizeId: 2,
     });
-    expect(component.fieldSelection()).toBeNull();
-    expect(component.packageLabel()).toBe('Mittel');
+    expect(component.fields.fieldSelection()).toBeNull();
+    expect(component.fields.packageLabel()).toBe('Mittel');
   });
   it('übernimmt eine neu gewählte Schuhgröße auch nach dem Wechsel aus Kleidung', async () => {
     const { component } = setup();
     await settle();
-    component.form.patchValue({ connectionId: 'account-a', categoryId: '1223', size: 'M' });
+    component.fields.form.patchValue({ connectionId: 'account-a', categoryId: '1223', size: 'M' });
     await settle();
-    component.form.controls.categoryId.setValue('2738');
+    component.fields.form.controls.categoryId.setValue('2738');
     await settle();
-    const schema = component.categorySchema()!;
+    const schema = component.fields.categorySchema()!;
     const size = schema.fields
       .find((field) => field.field === 'size')!
       .choices.find((choice) => choice.label === '38')!;
-    component.selectFields(
+    component.fields.selectFields(
       buildVintedListingFieldSelection(schema, {
         sizeId: size.id,
         conditionId: null,
@@ -2054,7 +2071,7 @@ describe('Vinted-Inserateditor', () => {
         packageSizeId: null,
       }),
     );
-    expect(component.content()).toMatchObject({
+    expect(component.fields.content()).toMatchObject({
       categoryId: 2738,
       sizeLabel: '38',
       sizeId: size.id,
@@ -2063,21 +2080,21 @@ describe('Vinted-Inserateditor', () => {
   it('behält beim Kategoriewechsel passende Felder und fordert die neue Schuhgröße an', async () => {
     const { component } = setup();
     await settle();
-    component.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
+    component.fields.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
     await settle();
-    component.openFieldSelection();
-    component.selectFields(selection());
-    component.form.controls.size.setValue('XL');
-    expect(component.content()).toMatchObject({
+    component.fields.openFieldSelection();
+    component.fields.selectFields(selection());
+    component.fields.form.controls.size.setValue('XL');
+    expect(component.fields.content()).toMatchObject({
       sizeId: 7,
       conditionId: 3,
       colorIds: [9, 1],
       packageSizeId: 2,
     });
-    component.form.controls.size.setValue('M');
-    expect(component.content().sizeId).toBe(5);
-    component.form.controls.categoryId.setValue('2738');
-    expect(component.content()).toMatchObject({
+    component.fields.form.controls.size.setValue('M');
+    expect(component.fields.content().sizeId).toBe(5);
+    component.fields.form.controls.categoryId.setValue('2738');
+    expect(component.fields.content()).toMatchObject({
       conditionId: 3,
       colorIds: [9, 1],
       materialIds: [1],
@@ -2085,37 +2102,40 @@ describe('Vinted-Inserateditor', () => {
       sizeId: null,
       sizeLabel: '',
     });
-    expect(component.packageLabel()).toBe('Mittel');
+    expect(component.fields.packageLabel()).toBe('Mittel');
   });
   it.each(['workspace', 'connection', 'external-account', 'category'])(
     'ignores a previous field selection immediately after changing %s',
     async (change) => {
       const { component, workspace, connections } = setup();
       await settle();
-      component.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
+      component.fields.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
       await settle();
-      component.openFieldSelection();
+      component.fields.openFieldSelection();
       if (change === 'workspace') workspace.set({ id: 'workspace-b', archived_at: null });
-      if (change === 'connection') component.form.controls.connectionId.setValue('account-b');
+      if (change === 'connection')
+        component.fields.form.controls.connectionId.setValue('account-b');
       if (change === 'external-account')
         connections.set([{ ...account, externalAccountId: '456' }]);
-      if (change === 'category') component.form.controls.categoryId.setValue('2738');
-      component.selectFields(selection());
-      expect(component.form.controls.size.value).toBe('');
-      expect(component.content().sizeId).toBeNull();
+      if (change === 'category') component.fields.form.controls.categoryId.setValue('2738');
+      component.fields.selectFields(selection());
+      expect(component.fields.form.controls.size.value).toBe('');
+      expect(component.fields.content().sizeId).toBeNull();
       await settle();
       if (change !== 'workspace')
-        expect(component.fieldSelection()?.categoryId).toBe(change === 'category' ? 2738 : 1223);
-      else expect(component.fieldSelection()).toBeNull();
+        expect(component.fields.fieldSelection()?.categoryId).toBe(
+          change === 'category' ? 2738 : 1223,
+        );
+      else expect(component.fields.fieldSelection()).toBeNull();
     },
   );
   it('bietet die eigenen Angaben auch ohne verbundenes Zielkonto und bei ungültiger Preiseingabe an', async () => {
     const { component, connections } = setup();
     await settle();
-    component.form.controls.categoryId.setValue('1223');
-    component.openFieldSelection();
-    expect(component.fieldSelection()?.categoryId).toBe(1223);
-    component.form.controls.connectionId.setValue('account-a');
+    component.fields.form.controls.categoryId.setValue('1223');
+    component.fields.openFieldSelection();
+    expect(component.fields.fieldSelection()?.categoryId).toBe(1223);
+    component.fields.form.controls.connectionId.setValue('account-a');
     await settle();
     for (const patch of [
       { executionMode: 'local' },
@@ -2123,46 +2143,46 @@ describe('Vinted-Inserateditor', () => {
       { workspaceId: 'foreign' },
     ]) {
       connections.set([{ ...account, ...patch }]);
-      component.openFieldSelection();
-      expect(component.fieldSelection()?.categoryId).toBe(1223);
-      expect(component.canPreparePublication()).toBe(false);
+      component.fields.openFieldSelection();
+      expect(component.fields.fieldSelection()?.categoryId).toBe(1223);
+      expect(component.checks.canPreparePublication()).toBe(false);
     }
     connections.set([account]);
-    component.form.controls.price.setValue('20,');
-    component.openFieldSelection();
-    expect(component.fieldSelection()?.categoryId).toBe(1223);
-    component.selectFields(selection(), true);
-    expect(component.form.controls.size.value).toBe('M');
-    expect(component.content().sizeId).toBe(5);
-    expect(component.content().categoryId).toBe(1223);
-    expect(component.form.controls.price.value).toBe('20,');
-    expect(component.error()).toBeNull();
+    component.fields.form.controls.price.setValue('20,');
+    component.fields.openFieldSelection();
+    expect(component.fields.fieldSelection()?.categoryId).toBe(1223);
+    component.fields.selectFields(selection(), true);
+    expect(component.fields.form.controls.size.value).toBe('M');
+    expect(component.fields.content().sizeId).toBe(5);
+    expect(component.fields.content().categoryId).toBe(1223);
+    expect(component.fields.form.controls.price.value).toBe('20,');
+    expect(component.session.error()).toBeNull();
   });
   it('keeps category fields absent from the response and rejects selections while saving', async () => {
     const { component } = setup();
     await settle();
-    component.applyTemplate({
+    component.fields.applyTemplate({
       ...emptyVintedListingContent(),
       categoryId: 1223,
       conditionId: 2,
       conditionLabel: 'Sehr gut',
       packageSizeId: 2,
     });
-    component.form.controls.connectionId.setValue('account-a');
+    component.fields.form.controls.connectionId.setValue('account-a');
     await settle();
-    component.openFieldSelection();
-    component.saving.set(true);
-    component.selectFields(selection());
-    expect(component.form.controls.size.value).toBe('');
-    component.saving.set(false);
+    component.fields.openFieldSelection();
+    component.session.saving.set(true);
+    component.fields.selectFields(selection());
+    expect(component.fields.form.controls.size.value).toBe('');
+    component.session.saving.set(false);
     const schema = listingCategoryFixture();
-    component.selectFields(
+    component.fields.selectFields(
       buildVintedListingFieldSelection(
         { ...schema, fields: schema.fields.filter((field) => field.field === 'size') },
         { sizeId: 208, conditionId: null, colorIds: [], materialIds: [], packageSizeId: null },
       ),
     );
-    expect(component.content()).toMatchObject({
+    expect(component.fields.content()).toMatchObject({
       sizeId: 5,
       conditionId: 3,
       conditionLabel: 'Sehr gut',
@@ -2172,10 +2192,14 @@ describe('Vinted-Inserateditor', () => {
   it('saves the selected brand without replacing other pending fields', async () => {
     const { component, create } = setup();
     await settle();
-    component.form.patchValue({ title: 'Meine Jacke', description: 'Tragespuren', price: '20,50' });
-    component.openBrandSelection();
-    component.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
-    await component.save();
+    component.fields.form.patchValue({
+      title: 'Meine Jacke',
+      description: 'Tragespuren',
+      price: '20,50',
+    });
+    component.fields.openBrandSelection();
+    component.fields.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
+    await component.drafts.save();
     expect(create.mock.calls[0][1]).toMatchObject({
       brandId: 254956,
       brandLabel: 'Jako',
@@ -2183,52 +2207,52 @@ describe('Vinted-Inserateditor', () => {
       description: 'Tragespuren',
       priceCents: 2050,
     });
-    expect(component.brandSelectionContext()).toBeNull();
+    expect(component.fields.brandSelectionContext()).toBeNull();
   });
   it('verwirft eine überschriebene Markenkennung und erhält eine bestätigte Marke beim Kategoriewechsel', async () => {
     const { component } = setup();
     await settle();
-    component.openBrandSelection();
-    component.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
-    component.form.controls.brand.setValue('Jako-o');
-    expect(component.content().brandId).toBeNull();
-    component.form.controls.brand.setValue('Jako');
-    expect(component.content().brandId).toBeNull();
-    component.openBrandSelection();
-    component.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
-    component.form.controls.categoryId.setValue('1223');
-    expect(component.content().brandId).toBe(254956);
+    component.fields.openBrandSelection();
+    component.fields.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
+    component.fields.form.controls.brand.setValue('Jako-o');
+    expect(component.fields.content().brandId).toBeNull();
+    component.fields.form.controls.brand.setValue('Jako');
+    expect(component.fields.content().brandId).toBeNull();
+    component.fields.openBrandSelection();
+    component.fields.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
+    component.fields.form.controls.categoryId.setValue('1223');
+    expect(component.fields.content().brandId).toBe(254956);
   });
   it('rejects an old brand selection immediately after a workspace change', async () => {
     const { component, workspace } = setup();
     await settle();
-    component.openBrandSelection();
+    component.fields.openBrandSelection();
     workspace.set({ id: 'workspace-b', archived_at: null });
-    component.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
-    expect(component.form.controls.brand.value).toBe('');
+    component.fields.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
+    expect(component.fields.form.controls.brand.value).toBe('');
     await settle();
-    expect(component.brandSelectionContext()).toBeNull();
+    expect(component.fields.brandSelectionContext()).toBeNull();
   });
   it('does not apply a choice while saving or without an open brand dialog', async () => {
     const { component } = setup();
     await settle();
-    component.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
-    expect(component.form.controls.brand.value).toBe('');
-    component.openBrandSelection();
-    component.saving.set(true);
-    component.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
-    expect(component.form.controls.brand.value).toBe('');
+    component.fields.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
+    expect(component.fields.form.controls.brand.value).toBe('');
+    component.fields.openBrandSelection();
+    component.session.saving.set(true);
+    component.fields.selectBrand({ brandId: 254956, brandLabel: 'Jako' });
+    expect(component.fields.form.controls.brand.value).toBe('');
   });
   it('clears category-specific attributes when choosing another category', async () => {
     const { component, create } = setup();
     await settle();
-    component.applyTemplate({
+    component.fields.applyTemplate({
       ...emptyVintedListingContent(),
       categoryId: 1223,
       attributes: { width: '42' },
     });
-    component.form.controls.categoryId.setValue('2738');
-    await component.save();
+    component.fields.form.controls.categoryId.setValue('2738');
+    await component.drafts.save();
     expect(create.mock.calls[0][1].attributes).toEqual({ flipbaseListingForm: '1' });
   });
   it('übernimmt passende aktuelle Zusatzangaben und nur angebotene Farben in den Entwurf der Zielkategorie', async () => {
@@ -2258,7 +2282,7 @@ describe('Vinted-Inserateditor', () => {
       { kind: 'text', key: 'text_height', label: 'Länge', unit: 'cm' },
     ]);
     await settle();
-    component.applyTemplate({
+    component.fields.applyTemplate({
       ...emptyVintedListingContent(),
       categoryId: 1223,
       title: 'Langer Titel',
@@ -2270,13 +2294,13 @@ describe('Vinted-Inserateditor', () => {
       colorLabels: ['Blau', 'Schwarz'],
       attributes: { text_height: '61', text_shoulder_width: '45' },
     });
-    component.changeExtras({ text_height: '64' });
-    component.form.controls.connectionId.setValue('account-a');
-    component.form.controls.categoryId.setValue('2738');
+    component.fields.changeExtras({ text_height: '64' });
+    component.fields.form.controls.connectionId.setValue('account-a');
+    component.fields.form.controls.categoryId.setValue('2738');
     await settle();
-    expect(component.textLimitHelp('title')).toBe('12 von 8 Zeichen.');
-    expect(component.fieldErrors()['title']).toContain('8 Zeichen');
-    await component.save();
+    expect(component.fields.textLimitHelp('title')).toBe('12 von 8 Zeichen.');
+    expect(component.checks.fieldErrors()['title']).toContain('8 Zeichen');
+    await component.drafts.save();
     expect(create.mock.calls[0][1]).toMatchObject({
       categoryId: 2738,
       title: 'Langer Titel',
@@ -2299,14 +2323,14 @@ describe('Vinted-Inserateditor', () => {
       categoryId: 1223,
       attributes: { text_height: '50' },
     };
-    component.applyTemplate(source);
-    component.changeExtras({ text_height: '61' });
-    component.applyTemplate({
+    component.fields.applyTemplate(source);
+    component.fields.changeExtras({ text_height: '61' });
+    component.fields.applyTemplate({
       ...source,
       title: 'Andere Jacke',
       attributes: { text_height: '70' },
     });
-    await component.save();
+    await component.drafts.save();
     expect(create.mock.calls[0][1].attributes['text_height']).toBe('70');
   });
   it('ordnet eine offline gewählte Größe beim späteren Kontoanschluss nach ihrer Bezeichnung zu', async () => {
@@ -2329,17 +2353,17 @@ describe('Vinted-Inserateditor', () => {
         : null,
     );
     await settle();
-    component.applyTemplate({
+    component.fields.applyTemplate({
       ...emptyVintedListingContent(),
       categoryId: 1223,
       categoryLabel: 'Damen > Kleidung > Jacken',
     });
-    component.openFieldSelection();
-    const schema = component.categorySchema()!;
+    component.fields.openFieldSelection();
+    const schema = component.fields.categorySchema()!;
     const localSize = schema.fields
       .find((field) => field.field === 'size')!
       .choices.find((choice) => choice.label === 'M')!;
-    component.selectFields(
+    component.fields.selectFields(
       buildVintedListingFieldSelection(schema, {
         sizeId: localSize.id,
         conditionId: null,
@@ -2348,10 +2372,10 @@ describe('Vinted-Inserateditor', () => {
         packageSizeId: null,
       }),
     );
-    expect(component.content().sizeLabel).toBe('M');
-    component.form.controls.connectionId.setValue('account-a');
+    expect(component.fields.content().sizeLabel).toBe('M');
+    component.fields.form.controls.connectionId.setValue('account-a');
     await settle();
-    expect(component.content()).toMatchObject({ sizeLabel: 'M', sizeId: 208 });
+    expect(component.fields.content()).toMatchObject({ sizeLabel: 'M', sizeId: 208 });
   });
   it('lädt Merkmale bei reinem Kategoriewechsel und verwirft den veralteten Speicheraufruf', async () => {
     const { component, create } = setup();
@@ -2362,19 +2386,23 @@ describe('Vinted-Inserateditor', () => {
       .spyOn(store, 'load')
       .mockImplementation(async (_, id) => (id === 1223 ? pending : null));
     await settle();
-    component.form.patchValue({ connectionId: 'account-a', categoryId: '1223', title: 'Jacke' });
+    component.fields.form.patchValue({
+      connectionId: 'account-a',
+      categoryId: '1223',
+      title: 'Jacke',
+    });
     await settle();
     expect(load).toHaveBeenCalledWith('account-a', 1223);
-    expect(component.canSave()).toBe(false);
-    const old = component.save();
-    component.form.controls.categoryId.setValue('2738');
+    expect(component.checks.canSave()).toBe(false);
+    const old = component.drafts.save();
+    component.fields.form.controls.categoryId.setValue('2738');
     await settle();
     expect(load).toHaveBeenCalledWith('account-a', 2738);
-    expect(component.canSave()).toBe(true);
+    expect(component.checks.canSave()).toBe(true);
     finish();
     await old;
     expect(create).not.toHaveBeenCalled();
-    await component.save();
+    await component.drafts.save();
     expect(create.mock.calls[0][1].categoryId).toBe(2738);
   });
   it('übernimmt nach Kategorie-Leeren und mehrstufigem Wechsel keine alte Kleidergröße als Schuhgröße und keine Geist-Marke', async () => {
@@ -2395,7 +2423,7 @@ describe('Vinted-Inserateditor', () => {
       return null;
     });
     await settle();
-    component.applyTemplate({
+    component.fields.applyTemplate({
       ...emptyVintedListingContent(),
       categoryId: 1223,
       categoryLabel: 'Damen > Kleidung > Jacken',
@@ -2408,74 +2436,82 @@ describe('Vinted-Inserateditor', () => {
         text_height: '62',
       },
     });
-    component.form.controls.connectionId.setValue('account-a');
+    component.fields.form.controls.connectionId.setValue('account-a');
     await settle();
     // 1. Kategorie leeren und danach Schuhe wählen: Kleidergröße 38 und alte Attribute entfallen.
-    component.form.controls.categoryId.setValue(null);
+    component.fields.form.controls.categoryId.setValue(null);
     await settle();
-    component.form.controls.categoryId.setValue('2738');
+    component.fields.form.controls.categoryId.setValue('2738');
     await settle();
-    expect(component.content().sizeLabel).toBe('');
-    expect(component.content().sizeId).toBeNull();
-    expect(component.content().attributes['accessory_department']).toBeUndefined();
-    expect(component.content().attributes['text_height']).toBeUndefined();
+    expect(component.fields.content().sizeLabel).toBe('');
+    expect(component.fields.content().sizeId).toBeNull();
+    expect(component.fields.content().attributes['accessory_department']).toBeUndefined();
+    expect(component.fields.content().attributes['text_height']).toBeUndefined();
     // 2. Weiterwechsel Stiefel -> Sneaker darf die alte Kleidergröße 38 nicht wieder aufleben lassen.
-    component.form.controls.categoryId.setValue('2739');
+    component.fields.form.controls.categoryId.setValue('2739');
     await settle();
-    expect(component.content().sizeLabel).toBe('');
-    expect(component.content().sizeId).toBeNull();
+    expect(component.fields.content().sizeLabel).toBe('');
+    expect(component.fields.content().sizeId).toBeNull();
     // 3. Wechsel über markenlose Kategorie -> Jacken darf keine unbestätigte Geist-Marke hinterlassen.
-    component.form.controls.categoryId.setValue('2740');
+    component.fields.form.controls.categoryId.setValue('2740');
     await settle();
-    expect(component.content().brandLabel).toBe('');
-    component.form.controls.categoryId.setValue('1223');
+    expect(component.fields.content().brandLabel).toBe('');
+    component.fields.form.controls.categoryId.setValue('1223');
     await settle();
-    expect(component.content().brandLabel).toBe('');
-    expect(component.content().brandId).toBeNull();
+    expect(component.fields.content().brandLabel).toBe('');
+    expect(component.fields.content().brandId).toBeNull();
   });
   it('behält savedBrand während einer Marken-Bearbeitung und verwirft es erst beim Leeren', async () => {
     const { component } = setup();
     await settle();
-    component.selectInlineBrand({ brandId: 77, brandLabel: 'Burberry' });
-    expect(component.savedBrand()).toEqual({ brandId: 77, brandLabel: 'Burberry' });
-    component.editBrand('Burberr');
-    expect(component.content().brandId).toBeNull();
-    expect(component.savedBrand()).toEqual({ brandId: 77, brandLabel: 'Burberry' });
-    component.editBrand('');
-    expect(component.savedBrand()).toBeNull();
+    component.fields.selectInlineBrand({ brandId: 77, brandLabel: 'Burberry' });
+    expect(component.fields.savedBrand()).toEqual({ brandId: 77, brandLabel: 'Burberry' });
+    component.fields.editBrand('Burberr');
+    expect(component.fields.content().brandId).toBeNull();
+    expect(component.fields.savedBrand()).toEqual({ brandId: 77, brandLabel: 'Burberry' });
+    component.fields.editBrand('');
+    expect(component.fields.savedBrand()).toBeNull();
   });
   it('lässt die KI-Kennzeichnung beim Übernehmen einer Textvorlage unverändert', async () => {
     const { component } = setup();
     await settle();
-    component.applyTemplate({ ...emptyVintedListingContent(), title: 'Titel A', aiPhoto: true });
-    expect(component.form.controls.title.value).toBe('Titel A');
-    expect(component.form.controls.aiPhoto.value).toBe(false);
-    component.form.controls.aiPhoto.setValue(true);
-    component.applyTemplate({ ...emptyVintedListingContent(), title: 'Titel B', aiPhoto: false });
-    expect(component.form.controls.title.value).toBe('Titel B');
-    expect(component.form.controls.aiPhoto.value).toBe(true);
+    component.fields.applyTemplate({
+      ...emptyVintedListingContent(),
+      title: 'Titel A',
+      aiPhoto: true,
+    });
+    expect(component.fields.form.controls.title.value).toBe('Titel A');
+    expect(component.fields.form.controls.aiPhoto.value).toBe(false);
+    component.fields.form.controls.aiPhoto.setValue(true);
+    component.fields.applyTemplate({
+      ...emptyVintedListingContent(),
+      title: 'Titel B',
+      aiPhoto: false,
+    });
+    expect(component.fields.form.controls.title.value).toBe('Titel B');
+    expect(component.fields.form.controls.aiPhoto.value).toBe(true);
   });
   it('does not create an empty draft on opening', async () => {
     const { component, create } = setup();
     await settle();
-    expect(component.loading()).toBe(false);
+    expect(component.session.loading()).toBe(false);
     expect(create).not.toHaveBeenCalled();
   });
   it('saves only on request, never while the image dialog is open', async () => {
     vi.useFakeTimers();
     const { component, create } = setup();
     await settle();
-    component.form.controls.title.setValue('Jacke');
+    component.fields.form.controls.title.setValue('Jacke');
     await vi.advanceTimersByTimeAsync(5000);
     expect(create).not.toHaveBeenCalled();
-    expect(component.dirty()).toBe(true);
-    component.setImageEditing(true);
-    await component.save();
+    expect(component.session.dirty()).toBe(true);
+    component.studio.setImageEditing(true);
+    await component.drafts.save();
     expect(create).not.toHaveBeenCalled();
-    component.setImageEditing(false);
+    component.studio.setImageEditing(false);
     await vi.advanceTimersByTimeAsync(5000);
     expect(create).not.toHaveBeenCalled();
-    await component.save();
+    await component.drafts.save();
     expect(create).toHaveBeenCalledTimes(1);
   });
   it('stays on the new listing page after saving and updates the same draft afterwards', async () => {
@@ -2483,14 +2519,14 @@ describe('Vinted-Inserateditor', () => {
     const router = TestBed.inject(Router);
     const save = vi.spyOn(TestBed.inject(VintedListingDraftService), 'save');
     await settle();
-    component.form.controls.title.setValue('Jacke');
-    await component.save();
+    component.fields.form.controls.title.setValue('Jacke');
+    await component.drafts.save();
     expect(create).toHaveBeenCalledTimes(1);
     expect(router.navigate).not.toHaveBeenCalled();
-    expect(component.openedSavedDraft()).toBe(false);
-    expect(component.dirty()).toBe(false);
-    component.form.controls.title.setValue('Jacke in Blau');
-    await component.save();
+    expect(component.session.openedSavedDraft()).toBe(false);
+    expect(component.session.dirty()).toBe(false);
+    component.fields.form.controls.title.setValue('Jacke in Blau');
+    await component.drafts.save();
     expect(create).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();
@@ -2499,11 +2535,11 @@ describe('Vinted-Inserateditor', () => {
     const { component, create } = setup();
     await settle();
     create.mockRejectedValueOnce(new Error('Verbindung verloren'));
-    component.form.controls.title.setValue('Meine Jacke');
-    await component.save();
-    expect(component.form.controls.title.value).toBe('Meine Jacke');
-    expect(component.dirty()).toBe(true);
-    expect(component.error()).toContain('Verbindung verloren');
+    component.fields.form.controls.title.setValue('Meine Jacke');
+    await component.drafts.save();
+    expect(component.fields.form.controls.title.value).toBe('Meine Jacke');
+    expect(component.session.dirty()).toBe(true);
+    expect(component.session.error()).toContain('Verbindung verloren');
   });
   it('replaces an existing image without temporarily removing it before upload', async () => {
     const { component, imageApi } = setup();
@@ -2516,7 +2552,7 @@ describe('Vinted-Inserateditor', () => {
       byteSize: 10,
     }));
     const full = { ...draft, images };
-    component.draft.set(full);
+    component.session.draft.set(full);
     const file = new File(['crop'], 'crop.jpg', { type: 'image/jpeg' });
     const upload = vi.fn().mockImplementation(async (current) => ({
       ...current,
@@ -2524,7 +2560,7 @@ describe('Vinted-Inserateditor', () => {
       images: [{ ...images[0], id: '101', fileName: 'crop.jpg' }, ...images.slice(1)],
     }));
     Object.assign(imageApi, { upload });
-    component.changeImages(
+    component.studio.changeImages(
       images.map((image, index) => ({
         key: image.id,
         storagePath: index === 0 ? null : image.storagePath,
@@ -2533,9 +2569,9 @@ describe('Vinted-Inserateditor', () => {
         previewUrl: '',
       })),
     );
-    await component.save();
+    await component.drafts.save();
     expect(upload).toHaveBeenCalledWith(expect.objectContaining({ images }), file, '1');
-    expect(component.dirty()).toBe(false);
+    expect(component.session.dirty()).toBe(false);
   });
   it.each(['rename', 'crop'] as const)(
     'reserves an existing image for its own %s when a new main image comes first',
@@ -2549,7 +2585,7 @@ describe('Vinted-Inserateditor', () => {
         mimeType: 'image/jpeg' as const,
         byteSize: 3,
       };
-      component.draft.set({ ...draft, images: [original] });
+      component.session.draft.set({ ...draft, images: [original] });
       const newFile = new File(['new'], 'new.jpg', { type: 'image/jpeg' });
       const replacement = new File(['old'], 'renamed.jpg', { type: 'image/jpeg' });
       const renamedFile = vi.fn().mockResolvedValue(replacement);
@@ -2571,7 +2607,7 @@ describe('Vinted-Inserateditor', () => {
           }),
         );
       Object.assign(imageApi, { upload, renamedFile });
-      component.changeImages([
+      component.studio.changeImages([
         { key: 'new', file: newFile, storagePath: null, fileName: 'new.jpg', previewUrl: '' },
         {
           key: '2',
@@ -2581,16 +2617,16 @@ describe('Vinted-Inserateditor', () => {
           previewUrl: '',
         },
       ]);
-      await component.save();
+      await component.drafts.save();
       expect(upload).toHaveBeenCalledTimes(2);
       expect(upload.mock.calls[0][2]).toBeUndefined();
       expect(upload.mock.calls[1][2]).toBe('2');
-      expect(component.draft()?.images.map((image) => image.fileName)).toEqual([
+      expect(component.session.draft()?.images.map((image) => image.fileName)).toEqual([
         'new.jpg',
         'renamed.jpg',
       ]);
-      expect(component.error()).toBeNull();
-      expect(component.dirty()).toBe(false);
+      expect(component.session.error()).toBeNull();
+      expect(component.session.dirty()).toBe(false);
     },
   );
   it('kopiert einen veröffentlichten Entwurf mit Eingaben und Originalfoto in einen neuen Entwurf', async () => {
@@ -2603,8 +2639,8 @@ describe('Vinted-Inserateditor', () => {
       mimeType: 'image/jpeg' as const,
       byteSize: 3,
     };
-    component.draft.set({ ...draft, images: [stored] });
-    component.images.set([
+    component.session.draft.set({ ...draft, images: [stored] });
+    component.photos.images.set([
       {
         key: '2',
         file: null,
@@ -2613,10 +2649,10 @@ describe('Vinted-Inserateditor', () => {
         previewUrl: '',
       },
     ]);
-    component.photoBackgroundCalm.set({
+    component.photos.photoBackgroundCalm.set({
       '2': { maskId: '11111111-1111-4111-8111-111111111111', strength: 75 },
     });
-    component.form.patchValue({
+    component.fields.form.patchValue({
       title: 'Burberry Schal grau',
       connectionId: 'account-a',
       aiPhoto: true,
@@ -2640,7 +2676,7 @@ describe('Vinted-Inserateditor', () => {
       images: [],
     }));
     save.mockClear();
-    await component.copyAsNewDraft();
+    await component.drafts.copyAsNewDraft();
     expect(renamedFile).toHaveBeenCalledWith(
       expect.objectContaining({ id: '1' }),
       '2',
@@ -2664,7 +2700,7 @@ describe('Vinted-Inserateditor', () => {
         },
       }),
     );
-    expect(component.error()).toBeNull();
+    expect(component.session.error()).toBeNull();
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith([
       '/marketplaces/vinted/listing-drafts',
       '77',
@@ -2673,16 +2709,16 @@ describe('Vinted-Inserateditor', () => {
   it('behält die Kategorienliste beim Kontowechsel, bis die neue Liste geladen ist', async () => {
     const { component } = setup();
     await settle();
-    component.form.patchValue({ connectionId: 'account-a', categoryId: '1223' });
+    component.fields.form.patchValue({ connectionId: 'account-a', categoryId: '1223' });
     await settle();
-    const categories = component.categories();
+    const categories = component.fields.categories();
     expect(categories.length).toBeGreaterThan(0);
     const read = vi.mocked(TestBed.inject(VintedListingCategoryService).readPublicationSnapshot);
     read.mockRejectedValueOnce(new Error('nicht erreichbar'));
-    component.form.patchValue({ connectionId: null });
+    component.fields.form.patchValue({ connectionId: null });
     await settle();
-    expect(component.categories()).toBe(categories);
-    expect(component.form.controls.categoryId.value).toBe('1223');
+    expect(component.fields.categories()).toBe(categories);
+    expect(component.fields.form.controls.categoryId.value).toBe('1223');
   });
   it('keeps typing during saving and queues the new revision', async () => {
     const { component, create } = setup();
@@ -2694,13 +2730,13 @@ describe('Vinted-Inserateditor', () => {
           complete = resolve;
         }),
     );
-    component.form.controls.title.setValue('Erste Fassung');
-    const saving = component.save();
-    component.form.controls.title.setValue('Weitergeschrieben');
+    component.fields.form.controls.title.setValue('Erste Fassung');
+    const saving = component.drafts.save();
+    component.fields.form.controls.title.setValue('Weitergeschrieben');
     complete({ ...draft, content: { ...draft.content, title: 'Erste Fassung' } });
     await saving;
-    expect(component.form.controls.title.value).toBe('Weitergeschrieben');
-    expect(component.dirty()).toBe(true);
+    expect(component.fields.form.controls.title.value).toBe('Weitergeschrieben');
+    expect(component.session.dirty()).toBe(true);
   });
   it('ignores a saved response after switching the workspace', async () => {
     const { component, create, workspace } = setup();
@@ -2712,24 +2748,24 @@ describe('Vinted-Inserateditor', () => {
           complete = resolve;
         }),
     );
-    component.form.controls.title.setValue('Altes Formular');
-    const saving = component.save();
+    component.fields.form.controls.title.setValue('Altes Formular');
+    const saving = component.drafts.save();
     workspace.set({ id: 'workspace-b', archived_at: null });
     await settle();
     complete(draft);
     await saving;
-    expect(component.draft()).toBeNull();
-    expect(component.form.controls.title.value).toBe('');
+    expect(component.session.draft()).toBeNull();
+    expect(component.fields.form.controls.title.value).toBe('');
   });
   it('releases the old image dialog lock when loading a different workspace', async () => {
     const { component, workspace, create } = setup();
     await settle();
-    component.setImageEditing(true);
+    component.studio.setImageEditing(true);
     workspace.set({ id: 'workspace-b', archived_at: null });
     await settle();
-    expect(component.imageEditing()).toBe(false);
-    component.form.controls.title.setValue('Neuer Arbeitsbereich');
-    await component.save();
+    expect(component.session.imageEditing()).toBe(false);
+    component.fields.form.controls.title.setValue('Neuer Arbeitsbereich');
+    await component.drafts.save();
     expect(create).toHaveBeenCalledWith(
       'workspace-b',
       expect.objectContaining({ title: 'Neuer Arbeitsbereich' }),
@@ -2745,16 +2781,16 @@ it('erhält alle übrigen Artikeldaten bei Text- und Bildoptionen ohne vorzeitig
   const f = setup();
   await settle();
   await publicationInput(f);
-  const before = f.component.form.getRawValue();
-  f.component.form.controls.title.setValue('Neuer Titel');
-  f.component.form.controls.description.setValue('Neue Beschreibung');
-  f.component.photoFilter.set('lighter');
-  expect(f.component.form.getRawValue()).toEqual({
+  const before = f.component.fields.form.getRawValue();
+  f.component.fields.form.controls.title.setValue('Neuer Titel');
+  f.component.fields.form.controls.description.setValue('Neue Beschreibung');
+  f.component.photos.photoFilter.set('lighter');
+  expect(f.component.fields.form.getRawValue()).toEqual({
     ...before,
     title: 'Neuer Titel',
     description: 'Neue Beschreibung',
   });
-  expect(f.component.photoSize()).toBeNull();
+  expect(f.component.photos.photoSize()).toBeNull();
   expect(f.create).not.toHaveBeenCalled();
   expect(f.save).not.toHaveBeenCalled();
 });
@@ -2762,8 +2798,8 @@ it('übergibt verzögertes Relisten ohne vorab berechneten Veröffentlichungster
   const f = setup();
   await settle();
   const open = vi.spyOn(f.component, 'openPublication').mockResolvedValue();
-  f.component.relistTiming.set('delay');
-  f.component.relistMinutes.set(3);
+  f.component.relist.relistTiming.set('delay');
+  f.component.relist.relistMinutes.set(3);
   await f.component.submitRelisting();
   expect(open).toHaveBeenCalledOnce();
   expect(f.component.publicationSchedule()).toBeNull();
@@ -2772,25 +2808,25 @@ it('hält eine vergangene feste Uhrzeit vor der Speicherung zurück', async () =
   const f = setup();
   await settle();
   const open = vi.spyOn(f.component, 'openPublication').mockResolvedValue();
-  f.component.relistTiming.set('scheduled');
-  f.component.relistScheduleForm.setValue({ date: '2000-01-01', time: '18:00' });
+  f.component.relist.relistTiming.set('scheduled');
+  f.component.relist.relistScheduleForm.setValue({ date: '2000-01-01', time: '18:00' });
   await f.component.submitRelisting();
   expect(open).not.toHaveBeenCalled();
-  expect(f.component.error()).toContain('Zukunft');
+  expect(f.component.session.error()).toContain('Zukunft');
 });
 
 it('hält bei gewählter Ausgabegröße die Originaldateien im Editor unverändert', async () => {
   const f = setup();
   await settle();
   await publicationInput(f);
-  const originals = f.component.images();
+  const originals = f.component.photos.images();
   const files = originals.map((image) => image.file);
   vi.spyOn(f.component, 'openPublication').mockResolvedValue();
-  f.component.photoSize.set(1600);
+  f.component.photos.photoSize.set(1600);
   await f.component.submitRelisting();
-  expect(f.component.images()).toBe(originals);
-  expect(f.component.images().map((image) => image.file)).toEqual(files);
-  expect(f.component.photoSize()).toBe(1600);
+  expect(f.component.photos.images()).toBe(originals);
+  expect(f.component.photos.images().map((image) => image.file)).toEqual(files);
+  expect(f.component.photos.photoSize()).toBe(1600);
 });
 
 it('speichert beim Zuschneiden und Vergrößern die Originaldatei und nur Ausgabeparameter', async () => {
@@ -2800,12 +2836,12 @@ it('speichert beim Zuschneiden und Vergrößern die Originaldatei und nur Ausgab
   const original = new File(['camera-original-Exif'], 'original.jpg', { type: 'image/jpeg' });
   const cropped = new File(['cropped-output'], 'crop.jpg', { type: 'image/jpeg' });
   const crop = { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 0 as const };
-  f.component.images.update((images) =>
+  f.component.photos.images.update((images) =>
     images.map((image) => ({ ...image, originalFile: original, file: cropped, crop })),
   );
-  f.component.photoSize.set(1600);
-  f.component.photoFilter.set('lighter');
-  f.component.photoBorder.set('medium');
+  f.component.photos.photoSize.set(1600);
+  f.component.photos.photoFilter.set('lighter');
+  f.component.photos.photoBorder.set('medium');
   await f.component.openPublication();
   expect(f.imageApi.upload).toHaveBeenCalledWith(expect.anything(), original, undefined);
   expect(f.imageApi.upload).not.toHaveBeenCalledWith(expect.anything(), cropped, expect.anything());
@@ -2832,8 +2868,8 @@ it('zeigt beim Relisten den Einzelrabatt des Originals und kann ihn ausdrücklic
     { workspaceId: 'workspace-a', connectionId: 'account-a' },
     source.entry.externalId,
   );
-  expect(f.component.favoriteDiscountPercent()).toBe(20);
-  f.component.changeFavoriteDiscount(null);
+  expect(f.component.discount.favoriteDiscountPercent()).toBe(20);
+  f.component.discount.changeFavoriteDiscount(null);
   await f.component.submitRelisting();
   expect(f.startRelisting).toHaveBeenCalledWith(
     expect.objectContaining({ favoriteDiscountPercent: null }),
@@ -2844,21 +2880,21 @@ it('sperrt Formularelemente ohne Wertverlust oder zusätzliche Inhaltsänderung'
   const f = setup();
   await settle();
   await publicationInput(f);
-  const values = f.component.form.getRawValue();
+  const values = f.component.fields.form.getRawValue();
   const changed = vi.fn();
-  const subscription = f.component.form.valueChanges.subscribe(changed);
-  f.component.draft.set({ ...draft, connectionId: 'account-a', relistExternalId: '98765' });
-  f.component.setImageEditing(true);
+  const subscription = f.component.fields.form.valueChanges.subscribe(changed);
+  f.component.session.draft.set({ ...draft, connectionId: 'account-a', relistExternalId: '98765' });
+  f.component.studio.setImageEditing(true);
   await settle();
-  expect(f.component.form.controls.connectionId.disabled).toBe(true);
-  expect(f.component.form.controls.aiPhoto.disabled).toBe(true);
-  expect(f.component.form.getRawValue()).toEqual(values);
-  f.component.setImageEditing(false);
-  f.component.draft.set(null);
+  expect(f.component.fields.form.controls.connectionId.disabled).toBe(true);
+  expect(f.component.fields.form.controls.aiPhoto.disabled).toBe(true);
+  expect(f.component.fields.form.getRawValue()).toEqual(values);
+  f.component.studio.setImageEditing(false);
+  f.component.session.draft.set(null);
   await settle();
-  expect(f.component.form.controls.aiPhoto.enabled).toBe(true);
-  expect(f.component.form.controls.connectionId.enabled).toBe(true);
-  expect(f.component.form.getRawValue()).toEqual(values);
+  expect(f.component.fields.form.controls.aiPhoto.enabled).toBe(true);
+  expect(f.component.fields.form.controls.connectionId.enabled).toBe(true);
+  expect(f.component.fields.form.getRawValue()).toEqual(values);
   expect(changed).not.toHaveBeenCalled();
   subscription.unsubscribe();
 });
@@ -2876,27 +2912,27 @@ it('kennzeichnet gesperrte Konten in der Zielkonto-Auswahl und erlaubt beim Reli
   };
   f.connections.set([banned, active]);
   await settle();
-  expect(f.component.accountOptions()).toContainEqual({
+  expect(f.component.fields.accountOptions()).toContainEqual({
     value: banned.connectionId,
     label: banned.displayName,
     badge: { text: 'Konto gesperrt', tone: 'critical' },
   });
-  expect(f.component.relistAccountOptions()).toContainEqual({
+  expect(f.component.fields.relistAccountOptions()).toContainEqual({
     value: banned.connectionId,
     label: banned.displayName,
     badge: { text: 'Konto gesperrt', tone: 'critical' },
   });
-  f.component.form.controls.connectionId.setValue(banned.connectionId);
+  f.component.fields.form.controls.connectionId.setValue(banned.connectionId);
   await settle();
-  expect(f.component.canStartPublication()).toBe(false);
+  expect(f.component.checks.canStartPublication()).toBe(false);
   f.fixture!.detectChanges();
   const root = f.fixture!.nativeElement as HTMLElement;
   const trigger = root.querySelector<HTMLButtonElement>('#vinted-draft-account')!;
   expect(trigger.querySelector('app-badge')?.textContent?.trim()).toBe('Konto gesperrt');
   expect(root.querySelector('#vinted-draft-account-error')).toBeNull();
-  f.component.form.controls.connectionId.setValue(active.connectionId);
+  f.component.fields.form.controls.connectionId.setValue(active.connectionId);
   await settle();
-  expect(f.component.canStartPublication()).toBe(true);
+  expect(f.component.checks.canStartPublication()).toBe(true);
 });
 
 it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktualisiert den Stand live', async () => {
@@ -2934,15 +2970,15 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
       : false,
   ).toBe(true);
 
-  const initialScore = f.component.listingHealth().score;
-  f.component.form.controls.title.setValue('Damen Kaschmir Schal');
-  f.component.form.controls.description.setValue(
+  const initialScore = f.component.checks.listingHealth().score;
+  f.component.fields.form.controls.title.setValue('Damen Kaschmir Schal');
+  f.component.fields.form.controls.description.setValue(
     'Weicher Kaschmir-Schal in sehr gepflegtem Zustand, ideal für kühle Tage.\n\n#kaschmir #schal #damen #winter #accessoires',
   );
-  f.component.form.controls.price.setValue('29,00');
+  f.component.fields.form.controls.price.setValue('29,00');
   await settle();
 
-  expect(f.component.listingHealth().score).toBeGreaterThan(initialScore);
+  expect(f.component.checks.listingHealth().score).toBeGreaterThan(initialScore);
 
   healthCard?.querySelector<HTMLButtonElement>('[data-health-toggle]')?.click();
   await settle();
@@ -2958,7 +2994,7 @@ it('öffnet das KI-Fotostudio auch bei neuen Inseraten verlustfrei und erlaubt K
   await settle();
 
   const file = new File([new Uint8Array([1, 2, 3])], 'schal.jpg', { type: 'image/jpeg' });
-  f.component.images.set([
+  f.component.photos.images.set([
     {
       key: 'photo-new-1',
       storagePath: null,
@@ -2968,8 +3004,8 @@ it('öffnet das KI-Fotostudio auch bei neuen Inseraten verlustfrei und erlaubt K
       previewUrl: 'blob:schal',
     },
   ]);
-  f.component.form.controls.title.setValue('Kaschmirschal Beige');
-  f.component.form.controls.price.setValue('35,00');
+  f.component.fields.form.controls.title.setValue('Kaschmirschal Beige');
+  f.component.fields.form.controls.price.setValue('35,00');
   await settle();
 
   const root = f.fixture!.nativeElement as HTMLElement;
@@ -2980,20 +3016,20 @@ it('öffnet das KI-Fotostudio auch bei neuen Inseraten verlustfrei und erlaubt K
   studioButton?.click();
   await settle();
 
-  expect(f.component.photoStudioOpen()).toBe(true);
+  expect(f.component.studio.photoStudioOpen()).toBe(true);
   expect(root.querySelector('app-vinted-photo-studio')).not.toBeNull();
 
-  await f.component.openBackgroundEditor();
+  await f.component.studio.openBackgroundEditor();
   await settle();
-  expect(f.component.backgroundEditor()).not.toBeNull();
-  f.component.closeBackgroundEditor();
+  expect(f.component.studio.backgroundEditor()).not.toBeNull();
+  f.component.studio.closeBackgroundEditor();
 
-  f.component.closePhotoStudio();
+  f.component.studio.closePhotoStudio();
   await settle();
 
-  expect(f.component.photoStudioOpen()).toBe(false);
-  expect(f.component.form.controls.title.value).toBe('Kaschmirschal Beige');
-  expect(f.component.form.controls.price.value).toBe('35,00');
+  expect(f.component.studio.photoStudioOpen()).toBe(false);
+  expect(f.component.fields.form.controls.title.value).toBe('Kaschmirschal Beige');
+  expect(f.component.fields.form.controls.price.value).toBe('35,00');
 });
 
 it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits geladenen Original von Foto 2', async () => {
@@ -3024,9 +3060,9 @@ it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits gelade
   const root = f.fixture!.nativeElement as HTMLElement;
   root.querySelector<HTMLButtonElement>('[data-photo-studio-opener] button')!.click();
   await settle();
-  const series = await f.component.openBackgroundEditor();
+  const series = await f.component.studio.openBackgroundEditor();
   expect(series?.seriesPhotos).toHaveLength(2);
-  await f.component.acceptBackgroundSeries(
+  await f.component.studio.acceptBackgroundSeries(
     await Promise.all(
       series!.seriesPhotos.map(async (photo) => ({
         key: photo.key,
@@ -3035,7 +3071,7 @@ it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits gelade
       })),
     ),
   );
-  f.component.selectRelistPhoto(1);
+  f.component.studio.selectRelistPhoto(1);
   await settle();
   root.querySelector<HTMLButtonElement>('#vinted-photo-studio-tab-tryon')!.click();
   await settle();
@@ -3047,9 +3083,9 @@ it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits gelade
   expect(f.photoSources.read).toHaveBeenCalledTimes(2);
   root.querySelector<HTMLButtonElement>('[data-tryon-accept] button')!.click();
   await settle();
-  expect(f.component.images()).toHaveLength(3);
+  expect(f.component.photos.images()).toHaveLength(3);
   expect(
-    f.component
+    f.component.photos
       .images()
       .slice(0, 2)
       .map((photo) => photo.previewUrl),
@@ -3059,7 +3095,7 @@ it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits gelade
 it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Auswahlfelder bei Teilauswahl stabil sichtbar', async () => {
   const { component } = setup();
   await settle();
-  component.form.patchValue({
+  component.fields.form.patchValue({
     connectionId: 'account-a',
     categoryId: '1223',
     colors: 'Schwarz, Weiß',
@@ -3067,18 +3103,18 @@ it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Ausw
   });
   await settle();
 
-  component.form.controls.categoryId.setValue('2738');
+  component.fields.form.controls.categoryId.setValue('2738');
   await settle();
 
-  expect(component.form.controls.colors.value).toBe('Schwarz, Weiß');
-  expect(component.content().categoryId).toBe(2738);
-  expect(component.content().colorLabels).toEqual(['Schwarz', 'Weiß']);
-  expect(component.content().materialLabels).toEqual(['Baumwolle', 'Polyester']);
+  expect(component.fields.form.controls.colors.value).toBe('Schwarz, Weiß');
+  expect(component.fields.content().categoryId).toBe(2738);
+  expect(component.fields.content().colorLabels).toEqual(['Schwarz', 'Weiß']);
+  expect(component.fields.content().materialLabels).toEqual(['Baumwolle', 'Polyester']);
 
   // Auch wenn ein anderes Feld ein nicht auflösbares Alt-Label trägt, darf die Inline-Farbauswahl
   // die Kategorie-Auswahlfelder nicht ausblenden oder einen Auswahlfehler auslösen.
-  component.form.controls.materials.setValue('Unbekannter Altstoff');
-  const schema = component.categorySchema()!;
+  component.fields.form.controls.materials.setValue('Unbekannter Altstoff');
+  const schema = component.fields.categorySchema()!;
   const chosenColor = schema.fields
     .find((field) => field.field === 'color')!
     .choices.find((choice) => choice.label === 'Blau')!;
@@ -3089,14 +3125,14 @@ it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Ausw
     materialIds: [],
     packageSizeId: null,
   });
-  component.selectFields({ ...fullSelection, fields: ['color'] }, true);
+  component.fields.selectFields({ ...fullSelection, fields: ['color'] }, true);
   await settle();
 
-  expect(component.contentError()).toBeNull();
-  expect(component.content().categoryId).toBe(2738);
-  expect(component.content().colorLabels).toEqual(['Blau']);
-  expect(component.categorySchema()?.categoryId).toBe(2738);
-  expect(component.categorySchema()?.fields.map((field) => field.field)).toEqual(
+  expect(component.fields.contentError()).toBeNull();
+  expect(component.fields.content().categoryId).toBe(2738);
+  expect(component.fields.content().colorLabels).toEqual(['Blau']);
+  expect(component.fields.categorySchema()?.categoryId).toBe(2738);
+  expect(component.fields.categorySchema()?.fields.map((field) => field.field)).toEqual(
     expect.arrayContaining(['size', 'condition', 'color', 'material', 'package']),
   );
 });
@@ -3106,7 +3142,7 @@ it('zeigt übernommene KI-Hintergründe sofort in der Galerie-Vorschau und über
   await settle();
 
   const original = new File([new Uint8Array([1, 2, 3])], 'hoodie.jpg', { type: 'image/jpeg' });
-  f.component.images.set([
+  f.component.photos.images.set([
     {
       key: 'photo-gallery-1',
       storagePath: null,
@@ -3118,18 +3154,18 @@ it('zeigt übernommene KI-Hintergründe sofort in der Galerie-Vorschau und über
   ]);
   await settle();
 
-  await f.component.openBackgroundEditor();
-  await f.component.acceptBackgroundReplacement(new Blob(['ai-bg'], { type: 'image/png' }));
+  await f.component.studio.openBackgroundEditor();
+  await f.component.studio.acceptBackgroundReplacement(new Blob(['ai-bg'], { type: 'image/png' }));
   await settle();
 
-  expect(f.component.galleryPreviewOverrides()['photo-gallery-1']).toMatch(/^blob:/);
+  expect(f.component.photos.galleryPreviewOverrides()['photo-gallery-1']).toMatch(/^blob:/);
 
   const fromLibrary = new File([new Uint8Array([4, 5, 6])], 'ki-bild.webp', {
     type: 'image/webp',
   });
-  f.component.addMediaLibraryPhotos({ files: [fromLibrary], includesAi: true });
+  f.component.studio.addMediaLibraryPhotos({ files: [fromLibrary], includesAi: true });
   await settle();
 
-  expect(f.component.images()).toHaveLength(2);
-  expect(f.component.images()[1]?.fileName).toBe('ki-bild.webp');
+  expect(f.component.photos.images()).toHaveLength(2);
+  expect(f.component.photos.images()[1]?.fileName).toBe('ki-bild.webp');
 });

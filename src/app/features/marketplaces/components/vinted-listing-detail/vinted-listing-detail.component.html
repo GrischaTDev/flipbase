@@ -20,7 +20,7 @@
   <app-vinted-existing-listing-photo-studio
     [scope]="scope"
     [photos]="photoDrafts()"
-    [listingTitle]="form.controls.title.value"
+    [listingTitle]="fields.form.controls.title.value"
     (closed)="closePhotoStudio()"
   />
 } @else if (editing() && entry(); as item) {
@@ -44,7 +44,7 @@
         >Speichern</app-button
       >
     </div>
-    <form [formGroup]="form" [attr.inert]="busy() ? '' : null" (ngSubmit)="save()">
+    <form [formGroup]="fields.form" [attr.inert]="busy() ? '' : null" (ngSubmit)="save()">
       <app-two-column-layout ratio="2-1">
         <div main class="space-y-4">
           <app-card title="Fotos" data-listing-check-field="photos">
@@ -74,19 +74,19 @@
                 data-listing-check-field="title"
                 label="Titel"
                 formControlName="title"
-                [error]="fieldErrors()['title'] ?? null"
-                [maxLength]="titleLimit()"
+                [error]="fields.fieldErrors()['title'] ?? null"
+                [maxLength]="fields.titleLimit()"
                 [required]="true"
               />
               <app-text-field
                 data-listing-check-field="description"
                 label="Beschreibung"
                 formControlName="description"
-                [error]="fieldErrors()['description'] ?? null"
+                [error]="fields.fieldErrors()['description'] ?? null"
                 [multiline]="6"
                 [autoGrow]="true"
-                [maxLength]="descriptionLimit()"
-                [required]="current() !== null"
+                [maxLength]="fields.descriptionLimit()"
+                [required]="fields.current() !== null"
               />
             </div>
           </app-card>
@@ -117,18 +117,18 @@
                 label="Verkaufspreis"
                 suffix="€"
                 formControlName="price"
-                [error]="fieldErrors()['price'] ?? null"
+                [error]="fields.fieldErrors()['price'] ?? null"
                 [required]="true"
                 helpText="Zum Beispiel 24,50"
               />
-              @if (form.controls.categoryId.value && packageChoice(); as choice) {
+              @if (fields.form.controls.categoryId.value && fields.packageChoice(); as choice) {
                 <app-custom-select
                   data-listing-check-field="package"
-                  [disabled]="categoryFieldsUnavailable()"
+                  [disabled]="fields.categoryFieldsUnavailable()"
                   [label]="choice.label"
                   [ariaLabel]="choice.label"
-                  [requiredIndicator]="categoryChanged()"
-                  [error]="fieldErrors()[choice.field] ?? null"
+                  [requiredIndicator]="fields.categoryChanged()"
+                  [error]="fields.fieldErrors()[choice.field] ?? null"
                   [options]="choice.options"
                   [formControlName]="choice.field"
                   size="md"
@@ -164,43 +164,46 @@
           }
           <app-card title="Artikelangaben">
             <div class="space-y-4">
-              @if (current(); as loaded) {
+              @if (fields.current(); as loaded) {
                 <app-category-picker
                   data-listing-check-field="category"
                   label="Kategorie"
                   [requiredIndicator]="true"
-                  [error]="fieldErrors()['category'] ?? null"
-                  [source]="categorySource()"
+                  [error]="fields.fieldErrors()['category'] ?? null"
+                  [source]="fields.categorySource()"
                   formControlName="categoryId"
                 />
-                @if (form.controls.categoryId.value) {
-                  <div class="grid gap-4" [attr.inert]="categoryFieldsUnavailable() ? '' : null">
-                    @if (brandAvailable() && workspaceId(); as workspaceId) {
+                @if (fields.form.controls.categoryId.value) {
+                  <div
+                    class="grid gap-4"
+                    [attr.inert]="fields.categoryFieldsUnavailable() ? '' : null"
+                  >
+                    @if (fields.brandAvailable() && workspaceId(); as workspaceId) {
                       <app-vinted-listing-brand-dialog
                         data-listing-check-field="brand"
                         [inline]="true"
-                        [scopeKey]="brandScope()"
+                        [scopeKey]="fields.brandScope()"
                         [workspaceId]="workspaceId"
-                        [initialLabel]="pendingBrandText() ?? brandLabel()"
-                        [savedBrand]="savedBrand()"
-                        [requiredIndicator]="categoryChanged()"
+                        [initialLabel]="fields.pendingBrandText() ?? fields.brandLabel()"
+                        [savedBrand]="fields.savedBrand()"
+                        [requiredIndicator]="fields.categoryChanged()"
                         [fieldError]="
-                          brandPending()
+                          fields.brandPending()
                             ? 'Wähle eine Marke aus der Suche.'
-                            : (fieldErrors()['brand'] ?? null)
+                            : (fields.fieldErrors()['brand'] ?? null)
                         "
-                        [disabled]="busy() || categoryFieldsUnavailable()"
-                        (edited)="editBrand($event)"
-                        (selected)="selectBrand($event)"
+                        [disabled]="busy() || fields.categoryFieldsUnavailable()"
+                        (edited)="fields.editBrand($event)"
+                        (selected)="fields.selectBrand($event)"
                       />
                     }
-                    @for (choice of articleChoiceFields(); track choice.field) {
+                    @for (choice of fields.articleChoiceFields(); track choice.field) {
                       <app-custom-select
                         [attr.data-listing-check-field]="choice.field"
                         [label]="choice.label"
                         [ariaLabel]="choice.label"
-                        [requiredIndicator]="categoryChanged()"
-                        [error]="fieldErrors()[choice.field] ?? null"
+                        [requiredIndicator]="fields.categoryChanged()"
+                        [error]="fields.fieldErrors()[choice.field] ?? null"
                         [options]="choice.options"
                         [searchable]="choice.options.length > 8"
                         [keepSelectionWhileSearching]="true"
@@ -208,24 +211,27 @@
                         size="md"
                       />
                     }
-                    @if (extraFields().length) {
+                    @if (fields.extraFields().length) {
                       <app-vinted-listing-extra-fields
-                        [fields]="extraFields()"
-                        [attributes]="extraAttributes()"
-                        [errors]="extraErrors()"
-                        [disabled]="busy() || categoryFieldsUnavailable()"
-                        (changed)="changeExtras($event)"
+                        [fields]="fields.extraFields()"
+                        [attributes]="fields.extraAttributes()"
+                        [errors]="fields.extraErrors()"
+                        [disabled]="busy() || fields.categoryFieldsUnavailable()"
+                        (changed)="fields.changeExtras($event)"
                       />
                     }
                   </div>
-                  @if (multipleFields().length) {
-                    <div class="grid gap-4" [attr.inert]="categoryFieldsUnavailable() ? '' : null">
-                      @for (group of multipleFields(); track group.field) {
+                  @if (fields.multipleFields().length) {
+                    <div
+                      class="grid gap-4"
+                      [attr.inert]="fields.categoryFieldsUnavailable() ? '' : null"
+                    >
+                      @for (group of fields.multipleFields(); track group.field) {
                         <app-attribute-picker
                           [attr.data-listing-check-field]="group.field"
                           [label]="group.label + ' (höchstens ' + group.max + ')'"
                           [options]="group.options"
-                          [swatches]="group.field === 'color' ? colorSwatches() : {}"
+                          [swatches]="group.field === 'color' ? fields.colorSwatches() : {}"
                           [multiple]="true"
                           [allowCustom]="false"
                           [maxSelected]="group.max"

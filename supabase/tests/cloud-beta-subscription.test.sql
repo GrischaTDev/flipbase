@@ -20,10 +20,7 @@ insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_re
 values ('beta-seat-a',repeat('a',64),'beta-seat-test-a','DE',now()+interval '40 days',true,now()),
        ('beta-seat-b',repeat('b',64),'beta-seat-test-b','DE',now()+interval '40 days',true,now());
 select ok(not has_table_privilege('authenticated','public.cloud_beta_subscriptions','SELECT'),'Private Stripe-Daten sind für Mitglieder gesperrt');
-select ok(not has_function_privilege('authenticated','public.cloud_beta_checkout_attempt(uuid,uuid)','EXECUTE'),'Buchung nur über den Server');
-select throws_ok($$ select public.cloud_beta_checkout_attempt('62100000-0000-4000-8000-000000000011','62100000-0000-4000-8000-000000000002') $$,'42501',null,'Mitglied kann keine Buchung auslösen');
-select is((public.cloud_beta_checkout_attempt('62100000-0000-4000-8000-000000000011','62100000-0000-4000-8000-000000000001')).checkout_attempt,
- (public.cloud_beta_checkout_attempt('62100000-0000-4000-8000-000000000011','62100000-0000-4000-8000-000000000001')).checkout_attempt,'Parallele Klicks teilen eine Buchungskennung');
+insert into public.cloud_beta_subscriptions(workspace_id) values ('62100000-0000-4000-8000-000000000011');
 select ok(not public.cloud_beta_is_paid('62100000-0000-4000-8000-000000000011'),'Checkout allein gibt keine Cloud frei');
 update public.cloud_beta_subscriptions set paid_until=now()+interval '1 month',subscription_status='active'
  where workspace_id='62100000-0000-4000-8000-000000000011';

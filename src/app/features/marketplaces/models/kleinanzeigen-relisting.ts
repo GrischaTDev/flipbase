@@ -1,15 +1,3 @@
-import { KLEINANZEIGEN_CATEGORY_SNAPSHOT } from '../data/kleinanzeigen-category-snapshot';
-import { kleinanzeigenCategories } from './kleinanzeigen-categories';
-
-/** Dieselben Originalpfade wie im Kategoriepicker; keine zweite Kategoriequelle in der Erweiterung. */
-export const kleinanzeigenRelistingPaths: Readonly<Record<string, string>> = Object.fromEntries(
-  KLEINANZEIGEN_CATEGORY_SNAPSHOT.categories
-    .filter((category) => !category.isParent)
-    .map((category) => [
-      kleinanzeigenCategories.getCategory(category.path)!.fullName,
-      category.path,
-    ]),
-);
 export interface KleinanzeigenRelistingResult {
   readonly externalId: string;
   readonly outcome: 'confirmed' | 'processing' | 'outcome_unknown' | 'needs_user_action';

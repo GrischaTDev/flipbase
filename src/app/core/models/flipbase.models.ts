@@ -22,35 +22,12 @@ export interface Workspace {
   created_at?: string;
   updated_at?: string;
   archived_at?: string | null;
-  setup_completed_at?: string | null;
 }
 
-export interface WorkspaceSummary {
-  workspace: Workspace;
-  inventoryCount: number;
-  inventoryValue: number | null;
-  purchasesCount: number;
-  totalInvested: number;
-  salesCount: number;
-  totalRevenue: number;
-  totalProfit: number | null;
-  roi: number | null;
-  role: WorkspaceRole;
-}
+export type WorkspaceRole = 'owner' | 'admin' | 'member' | 'accountant';
 
-export interface ConsolidatedHoldingSummary {
-  workspacesCount: number;
-  totalInventoryCount: number;
-  totalInventoryValue: number | null;
-  totalCapitalInvested: number;
-  totalRevenue: number;
-  totalNetProfit: number | null;
-  averageRoi: number | null;
-  workspaceSummaries: WorkspaceSummary[];
-}
-
-export type WorkspaceRole =
-  'owner' | 'admin' | 'member' | 'fulfillment' | 'accountant' | 'readonly';
+/** Rollen, die per Einladung vergeben werden; der Inhaber entsteht nur mit dem Konto. */
+export type TeamInvitationRole = Exclude<WorkspaceRole, 'owner'>;
 
 export interface WorkspaceMember {
   id: string;
@@ -64,13 +41,11 @@ export interface WorkspaceMember {
 }
 
 export interface WorkspaceInvite {
-  id: string;
-  workspace_id: string;
+  id: number;
   email: string;
-  role: WorkspaceRole;
-  invited_by_name?: string;
-  status: 'pending' | 'accepted' | 'declined';
+  role: TeamInvitationRole;
   created_at: string;
+  expires_at: string;
 }
 
 export interface Source {

@@ -161,16 +161,8 @@ export function createAiConnectionHandler(config: AiConnectionConfig, store: AiC
         tools: tools.filter(
           (t) =>
             (t.annotations.readOnlyHint ||
-              ['owner', 'admin', 'member', 'accountant'].includes(String(context['role']))) &&
-            (!t.name.includes('vinted') || ['owner', 'admin'].includes(String(context['role']))) &&
-            (context['role'] !== 'accountant' ||
-              t.annotations.readOnlyHint ||
-              [
-                'create_invoice',
-                'create_expense',
-                'assign_bank_transaction',
-                'book_bank_transaction',
-              ].includes(t.name)),
+              ['owner', 'admin', 'member'].includes(String(context['role']))) &&
+            (!t.name.includes('vinted') || ['owner', 'admin'].includes(String(context['role']))),
         ),
       });
     if (body['method'] !== 'tools/call') return error(-32601, 'Method not found');

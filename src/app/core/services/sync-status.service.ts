@@ -175,9 +175,16 @@ export class SyncStatusService {
     const code = typeof objekt.code === 'string' ? objekt.code : undefined;
     const roh = typeof objekt.message === 'string' ? objekt.message : String(ursache);
 
+    // Ein Steuerberater hat bewusst nur Lesezugriff; das ist kein Sitzungsproblem.
+    if (roh === 'accountant_read_only')
+      return {
+        meldung: 'Als Steuerberater hast du nur Lesezugriff.',
+        code: 'accountant_read_only',
+      };
+
     switch (code) {
       case '42501':
-        return { meldung: 'Keine Berechtigung für diesen Workspace.', code };
+        return { meldung: 'Keine Berechtigung für dieses Konto.', code };
       case '23505':
         return { meldung: 'Ein Eintrag mit diesen Daten existiert bereits.', code };
       case '23503':

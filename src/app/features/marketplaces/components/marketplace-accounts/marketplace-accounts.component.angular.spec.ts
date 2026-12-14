@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
@@ -626,7 +626,7 @@ beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
     {
       type: MarketplaceAccountHeaderComponent,
-      path: 'src/app/shared/components/marketplace-account-header/marketplace-account-header.component.ts',
+      path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
     },
     {
       type: VintedLocalConnectComponent,

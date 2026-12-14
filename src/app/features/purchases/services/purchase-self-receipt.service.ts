@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { PurchaseDocumentService } from '../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from './purchase-document.service';
 import { PurchaseService } from '../../../core/services/purchase.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { CompanyProfileService } from '../../../core/services/company-profile.service';
@@ -25,7 +25,7 @@ export class PurchaseSelfReceiptService {
 
     await this.documents.loadForPurchase(purchaseId);
     if (this.workspaces.currentWorkspace()?.id !== workspace.id) {
-      return { error: new Error('Der Workspace wurde während der Belegerstellung gewechselt.') };
+      return { error: new Error('Das Konto wurde während der Belegerstellung gewechselt.') };
     }
     if (this.documents.loadError()) {
       return {
@@ -48,7 +48,7 @@ export class PurchaseSelfReceiptService {
     try {
       const companyParty = await this.company.getDocumentParty(workspace.id);
       if (this.workspaces.currentWorkspace()?.id !== workspace.id) {
-        throw new Error('Der Workspace wurde während der Belegerstellung gewechselt.');
+        throw new Error('Das Konto wurde während der Belegerstellung gewechselt.');
       }
       let content = buildSelfReceiptContent(purchase, companyParty, new Date());
       let logo: Blob | null = null;

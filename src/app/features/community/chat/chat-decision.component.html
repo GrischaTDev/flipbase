@@ -1,6 +1,6 @@
 <app-modal-shell size="md" [title]="titles[mode()]" (closed)="!busy() && closed.emit()">
   <div class="flex flex-wrap items-center gap-2 text-sm">
-    <strong class="[overflow-wrap:anywhere]">{{ report().author.name }}</strong><span
+    <strong class="wrap-anywhere">{{ report().author.name }}</strong><span
       class="text-fb-text-muted"
       >M-{{ report().id }}</span
     ><app-badge tone="info">Nur Chat</app-badge>
@@ -30,7 +30,7 @@
       [(checked)]="hide"
     />
   }
-  <p role="alert" class="h-10 overflow-y-auto break-words text-[13px] text-fb-critical">
+  <p role="alert" class="h-10 overflow-y-auto break-words text-body text-fb-critical">
     {{ error() }}
   </p>
   <app-button modal-footer [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>

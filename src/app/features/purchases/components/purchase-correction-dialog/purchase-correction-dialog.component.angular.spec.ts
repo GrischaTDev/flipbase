@@ -1,9 +1,8 @@
 import '@angular/compiler';
 import { ɵresolveComponentResources, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { PurchaseCostingService } from '../../../../core/services/purchase-costing.service';
+import { PurchaseCostingService } from '../../services/purchase-costing.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
@@ -11,6 +10,7 @@ import { NumberInputComponent } from '../../../../shared/components/number-input
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import { PurchaseCorrectionDialogComponent } from './purchase-correction-dialog.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularBindingMetadata {
   inputs: Record<string, unknown>;
@@ -60,17 +60,7 @@ afterAll(() => {
 
 beforeAll(async () => {
   TestBed.resetTestingModule();
-  await ɵresolveComponentResources(async (url) => {
-    const resourceUrl = String(url);
-    if (!url || resourceUrl === 'undefined' || resourceUrl.endsWith('/undefined')) return '';
-    const fileName = resourceUrl.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${resourceUrl} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   bridgeBindings(
     ButtonComponent,
     [
@@ -89,11 +79,12 @@ beforeAll(async () => {
   );
   bridgeBindings(
     CustomSelectComponent,
-    ['id', 'ariaLabel', 'options', 'placeholder', 'size'],
+    ['id', 'label', 'ariaLabel', 'options', 'placeholder', 'size'],
     ['valueChange'],
   );
   bridgeBindings(NumberInputComponent, [
     'id',
+    'label',
     'placeholder',
     'ariaLabel',
     'step',
@@ -191,9 +182,13 @@ describe('PurchaseCorrectionDialogComponent', () => {
     fixture.detectChanges();
     const component = fixture.componentInstance;
     expect(component.costRows.at(0).controls.taxTreatment.value).toBeNull();
-    const trigger = (fixture.nativeElement as HTMLElement).querySelector(
-      '[aria-label="Kostenherkunft 1"]',
-    );
+    const host = fixture.nativeElement as HTMLElement;
+    const trigger = host.querySelector('[aria-label="Kostenherkunft 1"]');
+    const costLabels = host.querySelectorAll<HTMLLabelElement>('app-custom-select label');
+    expect(costLabels).toHaveLength(2);
+    expect(costLabels[0].textContent?.trim()).toBe('Wer hat diese Kosten berechnet?');
+    expect(costLabels[0].control).toBe(trigger);
+    expect(costLabels[1].control).toBe(host.querySelector('[aria-label="Kostenherkunft 2"]'));
     expect(trigger?.textContent?.trim()).toBe('Noch prüfen');
     expect(component.costRows.at(1).controls.taxTreatment.value).toBe('expense');
     component.form.controls.reason.setValue('Beleg geprüft');

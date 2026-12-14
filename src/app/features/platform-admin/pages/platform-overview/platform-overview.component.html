@@ -52,7 +52,7 @@
                 >
               </div>
               <div class="min-w-0">
-                <p class="text-[13px] leading-5 font-semibold text-fb-text-primary">
+                <p class="text-body leading-5 font-semibold text-fb-text-primary">
                   {{ event.diagnosis }}
                 </p>
                 <p class="mt-1 break-words text-xs text-fb-text-secondary">
@@ -87,7 +87,7 @@
         @for (service of services(); track service.name) {
           <li>
             <a
-              class="flex items-center justify-between gap-2 rounded-md py-4 text-[13px] hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
+              class="flex items-center justify-between gap-2 rounded-md py-4 text-body hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
               [routerLink]="service.link ?? '/admin/system'"
             >
               <span class="font-medium"
@@ -111,7 +111,7 @@
     <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       @for (area of summary()?.areas; track area.area) {
         <a
-          class="grid gap-2 rounded-lg bg-fb-subtle p-3 text-[13px] font-medium hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
+          class="grid gap-2 rounded-lg bg-fb-subtle p-3 text-body font-medium hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
           [routerLink]="['/admin/system', area.slug]"
         >
           <span>{{ area.label }}</span>

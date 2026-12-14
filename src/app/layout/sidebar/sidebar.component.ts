@@ -75,7 +75,7 @@ import type {
 import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
-import { TariffMotionService } from '../../core/services/tariff-motion.service';
+import { PremiumEffectComponent } from '../../shared/components/premium-effect/premium-effect.component';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
@@ -96,7 +96,10 @@ import {
   isKleinanzeigenNavigationActive,
   isKleinanzeigenWorkspaceRoute,
 } from '../../core/config/kleinanzeigen-workspace-navigation';
+import { WorkspaceService } from '../../core/services/workspace.service';
+import { isAccountantPage } from '../../core/config/accountant-pages';
 
+import { ButtonComponent } from '../../shared/components/button/button.component';
 const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   dashboard: House,
   database: Database,
@@ -126,8 +129,10 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
 @Component({
   selector: 'app-sidebar',
   imports: [
+    ButtonComponent,
     RouterLink,
     RouterLinkActive,
+    PremiumEffectComponent,
     TranslatePipe,
     LucideDynamicIcon,
     NgOptimizedImage,
@@ -151,6 +156,7 @@ export class SidebarComponent {
   );
   private readonly operatorService = inject(PlatformOperatorService);
   private readonly marketplaceSettingsService = inject(MarketplaceSettingsService);
+  private readonly workspace = inject(WorkspaceService);
 
   readonly isOpen = input<boolean>(false);
   readonly closed = output<void>();
@@ -193,8 +199,14 @@ export class SidebarComponent {
   readonly communityItem = COMMUNITY_NAVIGATION;
   readonly dashboardItem = DASHBOARD_NAVIGATION;
   readonly shop = inject(WorkspaceShopService);
+  readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');
   readonly navigationGroups = computed(() => {
     const settings = this.marketplaceSettingsService.settings();
+    if (this.isAccountant())
+      return WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => isAccountantPage(item.path)),
+      })).filter((group) => group.items.length > 0);
 
     return WORKSPACE_NAVIGATION_GROUPS.filter(
       (group) => group.id !== 'tools' && group.id !== 'finances',
@@ -231,13 +243,6 @@ export class SidebarComponent {
   readonly ideasGroup = IDEAS_NAVIGATION;
   readonly masterDataItem = MASTER_DATA_NAVIGATION;
   readonly plansIcon = LucideArrowUpRight;
-  readonly tariffMotionPaused = inject(TariffMotionService).paused;
-  readonly tariffSparks = Array.from({ length: 12 }, (_, index) => ({
-    x: 18 + ((index * 29) % 79),
-    y: 8 + ((index * 37) % 79),
-    phase: -((index * 937) % 4400),
-    diamond: index % 4 === 0,
-  }));
   readonly settingsItem = SETTINGS_NAVIGATION;
   readonly operatorItem = OPERATOR_NAVIGATION;
   readonly expandedGroups = signal<Record<string, boolean>>({});

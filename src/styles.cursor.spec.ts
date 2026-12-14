@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('globaler Cursorvertrag', () => {
-  const css = readFileSync('src/styles.css', 'utf8').replace(/\s+/g, ' ').replaceAll("'", '"');
+  const css = readFileSync('src/styles/flipbase-base-layer.css', 'utf8')
+    .replace(/\s+/g, ' ')
+    .replaceAll("'", '"');
   const cursorContract = css.slice(
     css.indexOf('/* interaction-cursors:start */'),
     css.indexOf('/* interaction-cursors:end */'),

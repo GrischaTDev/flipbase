@@ -24,8 +24,8 @@ import {
   TableSortState,
   tableStateDiffersFromDefaults,
 } from '../../core/models/table-preferences.models';
-import { ExpenseCategoryService } from '../../core/services/expense-category.service';
-import { ExpenseDocumentService } from '../../core/services/expense-document.service';
+import { ExpenseCategoryService } from './services/expense-category.service';
+import { ExpenseDocumentService } from './services/expense-document.service';
 import { ExpenseRecurringService } from '../../core/services/expense-recurring.service';
 import { ExpenseService } from '../../core/services/expense.service';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';

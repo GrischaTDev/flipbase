@@ -1,5 +1,5 @@
 @if (notice(); as message) {
-  <p role="status" class="mb-3 text-[13px] text-fb-text-secondary">{{ message }}</p>
+  <p role="status" class="mb-3 text-body text-fb-text-secondary">{{ message }}</p>
 }
 @if (store.snapshot() || accountList.showAllAccounts()) {
   @if (
@@ -8,7 +8,7 @@
     !local.messagesAllowed()
   ) {
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <p class="text-[13px] text-fb-text-secondary">
+      <p class="text-body text-fb-text-secondary">
         Verbinde Dein Postfach, um Nachrichten zu übernehmen.
       </p>
       @if (!local.hasValidBinding()) {
@@ -38,7 +38,7 @@
           #listHeading
           id="vinted-conversations-title"
           tabindex="-1"
-          class="text-[13px] font-semibold text-fb-text-primary"
+          class="text-body font-semibold text-fb-text-primary"
         >
           Gespräche
         </h2>
@@ -97,7 +97,7 @@
                 <span class="min-w-0 flex-1">
                   <span class="flex items-center justify-between gap-2">
                     <span
-                      class="min-w-0 flex-1 truncate text-[13px] font-semibold text-fb-text-primary"
+                      class="min-w-0 flex-1 truncate text-body font-semibold text-fb-text-primary"
                       >{{ entry.title }}</span
                     >
                     @if (entry.occurredAt) {
@@ -105,25 +105,28 @@
                         class="shrink-0 text-xs text-fb-text-secondary"
                         [attr.datetime]="entry.occurredAt"
                         [attr.title]="entry.occurredAt | date: 'dd.MM.yyyy, HH:mm'"
-                        >{{ conversationTime(entry.occurredAt) }}</time
+                        >{{ presentation.conversationTime(entry.occurredAt) }}</time
                       >
                     }
                   </span>
-                  @if (accountList.showAllAccounts() || isAccountBanned(entry.connectionId)) {
+                  @if (
+                    accountList.showAllAccounts() ||
+                    presentation.isAccountBanned(entry.connectionId)
+                  ) {
                     <span class="mt-1 flex flex-wrap items-center gap-1.5">
                       @if (accountList.showAllAccounts()) {
                         <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
                           {{ accountList.labels().get(entry.connectionId) }}
                         </app-badge>
                       }
-                      @if (isAccountBanned(entry.connectionId)) {
+                      @if (presentation.isAccountBanned(entry.connectionId)) {
                         <app-badge tone="critical">Konto gesperrt</app-badge>
                       }
                     </span>
                   }
                   <span class="mt-1 flex items-center justify-between gap-2">
                     <span class="min-w-0 flex-1 truncate text-xs text-fb-text-secondary">{{
-                      messageBody(entry) ?? 'Gespräch öffnen'
+                      presentation.messageBody(entry) ?? 'Gespräch öffnen'
                     }}</span>
                     @if (entry.unread) {
                       <app-badge tone="brand">Neu</app-badge>
@@ -134,11 +137,11 @@
             </app-button>
           } @empty {
             @if (accountList.loading()) {
-              <p role="status" class="px-3 py-4 text-[13px] text-fb-text-secondary">
+              <p role="status" class="px-3 py-4 text-body text-fb-text-secondary">
                 Gespräche werden geladen …
               </p>
             } @else if (!accountList.error()) {
-              <p class="px-3 py-4 text-[13px] text-fb-text-secondary">
+              <p class="px-3 py-4 text-body text-fb-text-secondary">
                 {{
                   !accountList.showAllAccounts() && store.localInboxUnavailable()
                     ? 'Nachrichten noch nicht synchronisiert.'
@@ -177,15 +180,15 @@
               ? (accountList.labels().get(draftScope.connectionId) ?? null)
               : null
           "
-          [accountBanned]="isAccountBanned(draftScope.connectionId)"
+          [accountBanned]="presentation.isAccountBanned(draftScope.connectionId)"
           (conversationReady)="openFavoriteConversation(draftScope.connectionId, $event)"
           (back)="closeFavoriteDraft()"
         />
       } @else {
         <app-card padding="none" contentLayout="fill" class="h-full min-h-0 min-w-0">
           <ng-container card-header>
-            @if (!isOpeningConversation()) {
-              @if (conversation(); as conversation) {
+            @if (!chat.isOpeningConversation()) {
+              @if (chat.conversation(); as conversation) {
                 <div class="flex min-w-0 items-center gap-2">
                   <app-button
                     class="shrink-0 lg:hidden"
@@ -200,12 +203,13 @@
                       #conversationHeading
                       data-conversation-heading
                       tabindex="-1"
-                      class="truncate text-[13px] font-semibold text-fb-text-primary"
+                      class="truncate text-body font-semibold text-fb-text-primary"
                     >
                       {{ conversation.title }}
                     </h2>
                     @if (
-                      accountList.showAllAccounts() || isAccountBanned(conversation.connectionId)
+                      accountList.showAllAccounts() ||
+                      presentation.isAccountBanned(conversation.connectionId)
                     ) {
                       <div class="mt-1 flex flex-wrap items-center gap-1.5">
                         @if (accountList.showAllAccounts()) {
@@ -213,7 +217,7 @@
                             {{ accountList.labels().get(conversation.connectionId) }}
                           </app-badge>
                         }
-                        @if (isAccountBanned(conversation.connectionId)) {
+                        @if (presentation.isAccountBanned(conversation.connectionId)) {
                           <app-badge tone="critical">Konto gesperrt</app-badge>
                         }
                       </div>
@@ -223,13 +227,13 @@
                       class="mt-0.5 text-xs text-fb-text-secondary"
                       [attr.title]="conversation.lastActiveAt | date: 'dd.MM.yyyy, HH:mm'"
                     >
-                      {{ lastActiveLabel() }}
+                      {{ presentation.lastActiveLabel() }}
                     </p>
                   </div>
                   @if (conversation.unread) {
                     <app-badge tone="brand">Ungelesen</app-badge>
                   }
-                  @if (partnerProfileUrl(); as profileUrl) {
+                  @if (chat.partnerProfileUrl(); as profileUrl) {
                     <app-button
                       variant="secondary"
                       size="slim"
@@ -245,7 +249,7 @@
               }
             }
           </ng-container>
-          @if (isOpeningConversation()) {
+          @if (chat.isOpeningConversation()) {
             <div
               data-conversation-loading
               role="status"
@@ -255,12 +259,12 @@
               <app-loading-indicator size="md" />
               <span class="sr-only">Gespräch wird geladen …</span>
             </div>
-          } @else if (conversation(); as conversation) {
+          } @else if (chat.conversation(); as conversation) {
             <div
               data-conversation-item-row
               class="flex shrink-0 items-center border-b border-fb-line"
             >
-              @if (conversationItemLink(); as itemLink) {
+              @if (chat.conversationItemLink(); as itemLink) {
                 <a
                   data-conversation-item
                   [routerLink]="itemLink.route"
@@ -293,7 +297,7 @@
                 fit="cover"
               />
               <p
-                class="min-w-0 flex-1 truncate text-[13px] text-fb-text-primary group-hover:underline"
+                class="min-w-0 flex-1 truncate text-body text-fb-text-primary group-hover:underline"
               >
                 {{ conversation.itemTitle ?? 'Artikel noch nicht geladen' }}
               </p>
@@ -302,7 +306,7 @@
                 conversation.itemPrice !== undefined &&
                 conversation.itemCurrency
               ) {
-                <p class="ml-auto shrink-0 text-[13px] font-semibold text-fb-text-primary">
+                <p class="ml-auto shrink-0 text-body font-semibold text-fb-text-primary">
                   {{
                     conversation.itemPrice
                       | currency: conversation.itemCurrency : 'symbol' : '1.2-2' : 'de'
@@ -313,7 +317,7 @@
                 <app-badge tone="neutral">{{ conversation.transactionStatus }}</app-badge>
               }
             </ng-template>
-            @if (conversationSale(); as sale) {
+            @if (chat.conversationSale(); as sale) {
               <app-vinted-shipping-label-actions
                 data-conversation-shipping-label
                 class="shrink-0 border-b border-fb-line px-3 py-2"
@@ -326,7 +330,7 @@
               aria-label="Gespeicherter Gesprächsverlauf"
               aria-live="off"
               tabindex="0"
-              [attr.aria-busy]="isRefreshingConversation() || store.loadingMessages()"
+              [attr.aria-busy]="chat.isRefreshingConversation() || store.loadingMessages()"
               class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fb-text-primary"
               (scroll)="captureReadingPosition()"
             >
@@ -341,7 +345,7 @@
               }
               @if (store.error(); as error) {
                 <div>
-                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                  <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
                   <app-button class="mt-2" (clicked)="retryFailedRequest()">
                     @switch (retryKind()) {
                       @case ('message') {
@@ -357,23 +361,23 @@
                   </app-button>
                 </div>
               }
-              @if (conversationReadError(); as error) {
+              @if (chat.conversationReadError(); as error) {
                 <div>
-                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                  <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
                   <app-button class="mt-2" (clicked)="retryMessages()"
                     >Nachrichten erneut laden</app-button
                   >
                 </div>
               }
-              @for (row of datedTranscript(); track row.entry.id) {
+              @for (row of presentation.datedTranscript(); track row.entry.id) {
                 @let entry = row.entry;
-                @let kind = messageKind(entry);
-                @let hasOfferActions = canActOnOffer(entry);
+                @let kind = presentation.messageKind(entry);
+                @let hasOfferActions = presentation.canActOnOffer(entry);
                 @if (row.startsDay) {
                   <div data-message-day class="py-2 text-center text-xs text-fb-text-secondary">
                     @if (entry.occurredAt) {
                       <time [attr.datetime]="entry.occurredAt">{{
-                        messageDayLabel(entry.occurredAt)
+                        presentation.messageDayLabel(entry.occurredAt)
                       }}</time>
                     } @else {
                       Datum nicht verfügbar
@@ -385,12 +389,12 @@
                     <article
                       [attr.data-message-kind]="kind"
                       [attr.data-message-direction]="entry.direction"
-                      class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-[13px] font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
+                      class="inline-flex max-w-[90%] flex-wrap items-center justify-center gap-1.5 rounded-full bg-fb-subtle px-3.5 py-1 text-body font-medium text-fb-text-secondary select-text sm:max-w-[78%]"
                     >
-                      @if (systemMessageIcon(entry); as icon) {
+                      @if (presentation.systemMessageIcon(entry); as icon) {
                         <span aria-hidden="true">{{ icon }}</span>
                       }
-                      @if (messageBody(entry); as body) {
+                      @if (presentation.messageBody(entry); as body) {
                         <span>{{ body }}</span>
                       }
                       @if (entry.occurredAt) {
@@ -424,7 +428,7 @@
                       />
                     }
                     <article
-                      class="min-w-0 max-w-full rounded-2xl px-3 py-2 text-[13px]"
+                      class="min-w-0 max-w-full rounded-2xl px-3 py-2 text-body"
                       [class.flex-1]="hasOfferActions"
                       [attr.data-message-kind]="kind"
                       [attr.data-message-direction]="entry.direction"
@@ -436,10 +440,10 @@
                       [class.text-fb-text-primary]="entry.direction !== 'outbound'"
                     >
                       @if (kind === 'offer') {
-                        @let prices = offerPrices(entry);
-                        <div class="flex flex-wrap items-center gap-1 text-[13px] font-semibold">
+                        @let prices = presentation.offerPrices(entry);
+                        <div class="flex flex-wrap items-center gap-1 text-body font-semibold">
                           <svg lucideTag class="size-3.5 shrink-0" aria-hidden="true"></svg>
-                          <span>{{ offerLabel(entry) }}</span>
+                          <span>{{ presentation.offerLabel(entry) }}</span>
                           @if (prices.offered || prices.original) {
                             <span class="inline-flex flex-wrap items-baseline gap-1">
                               <span aria-hidden="true">·</span>
@@ -453,23 +457,25 @@
                               }
                             </span>
                           }
-                          @if (offerStatusLabel(entry); as status) {
-                            <app-badge [tone]="offerStatusTone(entry)">{{ status }}</app-badge>
+                          @if (presentation.offerStatusLabel(entry); as status) {
+                            <app-badge [tone]="presentation.offerStatusTone(entry)">{{
+                              status
+                            }}</app-badge>
                           }
                         </div>
-                        @if (offerTitle(entry); as title) {
+                        @if (presentation.offerTitle(entry); as title) {
                           <span class="block break-words [overflow-wrap:anywhere]">{{
                             title
                           }}</span>
                         }
-                        @if (hasOfferActions || hasOfferReceipt(entry)) {
+                        @if (hasOfferActions || presentation.hasOfferReceipt(entry)) {
                           <app-vinted-offer-actions
                             [entry]="entry"
-                            [available]="canActOnOffer(entry)"
+                            [available]="presentation.canActOnOffer(entry)"
                           />
                         }
                       }
-                      @if (messageBody(entry); as body) {
+                      @if (presentation.messageBody(entry); as body) {
                         <span class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{
                           body
                         }}</span>
@@ -532,7 +538,7 @@
                     }
                   </div>
                 }
-                @if (offerActionTile(entry); as tile) {
+                @if (presentation.offerActionTile(entry); as tile) {
                   <app-vinted-chat-pending-bubble
                     data-offer-action-tile
                     [attr.data-offer-action]="tile.action"
@@ -549,7 +555,7 @@
                 }
               } @empty {
                 @if (!store.error() && !store.loadingMessages()) {
-                  <p class="text-[13px] text-fb-text-secondary">
+                  <p class="text-body text-fb-text-secondary">
                     {{
                       conversation.unread
                         ? 'Noch keine Nachrichten für diesen ungelesenen Verlauf gespeichert.'
@@ -558,12 +564,12 @@
                   </p>
                 }
               }
-              @for (queued of queuedMessages(); track queued.id) {
+              @for (queued of outbox.queuedMessages(); track queued.id) {
                 <app-vinted-chat-pending-bubble
                   [attr.data-queue-state]="queued.state"
-                  [pending]="isQueuePending(queued)"
-                  [statusLabel]="queueStatus(queued)"
-                  [statusTone]="queueTone(queued)"
+                  [pending]="outbox.isQueuePending(queued)"
+                  [statusLabel]="outbox.queueStatus(queued)"
+                  [statusTone]="outbox.queueTone(queued)"
                 >
                   @if (queued.text) {
                     <p class="whitespace-pre-wrap break-words">{{ queued.text }}</p>
@@ -578,12 +584,12 @@
                       >{{ queued.createdAt | date: 'HH:mm' }} Uhr</time
                     >
                   </p>
-                  @if (queued.attachment || canRetryMessage(queued)) {
+                  @if (queued.attachment || outbox.canRetryMessage(queued)) {
                     <div bubble-action class="flex shrink-0 gap-1">
                       <app-button
                         size="slim"
-                        [class.invisible]="!canRetryMessage(queued)"
-                        [icon]="retryIcon"
+                        [class.invisible]="!outbox.canRetryMessage(queued)"
+                        [icon]="outbox.retryIcon"
                         [iconOnly]="true"
                         [ariaLabel]="
                           queued.state === 'outcome_unknown'
@@ -595,25 +601,28 @@
                             ? 'Versand prüfen und wiederholen'
                             : 'Nachricht erneut senden'
                         "
-                        [loading]="retryingMessageId() === queued.id"
+                        [loading]="outbox.retryingMessageId() === queued.id"
                         [disabled]="
-                          !canRetryMessage(queued) ||
+                          !outbox.canRetryMessage(queued) ||
                           messaging.busy() ||
                           local.busy() ||
-                          retryingMessageId() !== null
+                          outbox.retryingMessageId() !== null
                         "
-                        (clicked)="retryMessage(queued)"
+                        (clicked)="outbox.retryMessage(queued)"
                       />
                       @if (queued.attachment) {
                         <app-button
                           size="slim"
-                          [class.invisible]="!canDismissImageSend(queued)"
-                          [icon]="dismissIcon"
+                          [class.invisible]="!outbox.canDismissImageSend(queued)"
+                          [icon]="outbox.dismissIcon"
                           [iconOnly]="true"
                           ariaLabel="Unklaren Versandeintrag ausblenden"
                           title="Unklaren Versandeintrag ausblenden"
-                          [disabled]="!canDismissImageSend(queued) || retryingMessageId() !== null"
-                          (clicked)="dismissImageSend(queued)"
+                          [disabled]="
+                            !outbox.canDismissImageSend(queued) ||
+                            outbox.retryingMessageId() !== null
+                          "
+                          (clicked)="outbox.dismissImageSend(queued)"
                         />
                       }
                     </div>
@@ -626,18 +635,18 @@
                 class="py-2 text-center"
                 [attr.title]="
                   store.error() ||
-                  conversationReadError() ||
-                  (conversationCheckedAt() | date: 'dd.MM.yyyy, HH:mm')
+                  chat.conversationReadError() ||
+                  (chat.conversationCheckedAt() | date: 'dd.MM.yyyy, HH:mm')
                 "
               >
-                @if (isRefreshingConversation() || store.loadingMessages()) {
+                @if (chat.isRefreshingConversation() || store.loadingMessages()) {
                   <app-badge tone="caution">
                     <app-loading-indicator size="sm" />
                     Wird aktualisiert
                   </app-badge>
-                } @else if (store.error() || conversationReadError()) {
+                } @else if (store.error() || chat.conversationReadError()) {
                   <app-badge tone="caution">Aktualisierung fehlgeschlagen</app-badge>
-                } @else if (conversationCheckedAt()) {
+                } @else if (chat.conversationCheckedAt()) {
                   <app-badge tone="success">
                     <span
                       aria-hidden="true"
@@ -652,27 +661,27 @@
             </div>
           } @else {
             <div class="flex flex-1 items-center justify-center p-4">
-              <p class="text-[13px] text-fb-text-secondary">Wähle ein Gespräch aus.</p>
+              <p class="text-body text-fb-text-secondary">Wähle ein Gespräch aus.</p>
             </div>
           }
           <ng-container card-footer>
             @if (
-              !isOpeningConversation() &&
+              !chat.isOpeningConversation() &&
               store.canManage() &&
-              conversation() &&
+              chat.conversation() &&
               (store.selectedConnection()?.executionMode === 'local' ||
                 store.selectedConnection()?.executionMode === 'cloud')
             ) {
               <form
                 data-message-composer
-                [formGroup]="composer"
-                (ngSubmit)="sendMessage()"
+                [formGroup]="outbox.composer"
+                (ngSubmit)="outbox.sendMessage()"
                 class="space-y-2"
               >
-                @if (messaging.error() ?? composerError(); as error) {
-                  <p role="alert" class="text-[13px] text-fb-text-secondary">{{ error }}</p>
+                @if (messaging.error() ?? outbox.composerError(); as error) {
+                  <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
                 }
-                @if (attachmentPreview(); as preview) {
+                @if (outbox.attachmentPreview(); as preview) {
                   <div class="flex items-center gap-3">
                     <img
                       [src]="preview"
@@ -680,14 +689,14 @@
                       class="h-20 w-20 rounded-lg object-contain"
                     />
                     <span class="min-w-0 truncate text-xs text-fb-text-secondary">{{
-                      attachment()?.name
+                      outbox.attachment()?.name
                     }}</span>
                     <app-button
-                      [icon]="removeIcon"
+                      [icon]="outbox.removeIcon"
                       [iconOnly]="true"
                       ariaLabel="Nachrichtenbild entfernen"
                       variant="destructive"
-                      (clicked)="clearAttachment()"
+                      (clicked)="outbox.clearAttachment()"
                     />
                   </div>
                 }
@@ -698,18 +707,18 @@
                     accept="image/png,image/jpeg"
                     class="hidden"
                     aria-label="Nachrichtenbild auswählen"
-                    (change)="selectAttachment($event)"
+                    (change)="outbox.selectAttachment($event)"
                   />
                   <app-button
-                    [icon]="imageIcon"
+                    [icon]="outbox.imageIcon"
                     [iconOnly]="true"
                     size="comfortable"
                     shape="circle"
                     variant="ghost"
                     ariaLabel="Bild hinzufügen"
                     title="Bild hinzufügen"
-                    [loading]="preparingAttachment()"
-                    [disabled]="messaging.busy() || preparingAttachment()"
+                    [loading]="outbox.preparingAttachment()"
+                    [disabled]="messaging.busy() || outbox.preparingAttachment()"
                     (clicked)="attachmentInput.click()"
                   />
                   <app-text-field
@@ -722,7 +731,7 @@
                     appearance="message"
                     [maxLength]="5000"
                     [error]="
-                      composer.controls.text.hasError('maxlength')
+                      outbox.composer.controls.text.hasError('maxlength')
                         ? 'Die Nachricht darf höchstens 5.000 Zeichen enthalten.'
                         : null
                     "
@@ -730,7 +739,7 @@
                   <app-button
                     type="submit"
                     variant="primary"
-                    [icon]="sendIcon"
+                    [icon]="outbox.sendIcon"
                     [iconOnly]="true"
                     size="comfortable"
                     shape="circle"
@@ -738,9 +747,9 @@
                     title="Senden"
                     [loading]="messaging.busy()"
                     [disabled]="
-                      composer.invalid ||
-                      preparingAttachment() ||
-                      (!composer.controls.text.value.trim() && !attachment()) ||
+                      outbox.composer.invalid ||
+                      outbox.preparingAttachment() ||
+                      (!outbox.composer.controls.text.value.trim() && !outbox.attachment()) ||
                       !messaging.canSend()
                     "
                   />

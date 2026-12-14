@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   selector: 'app-subscription-terms',
   templateUrl: './subscription-terms.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block space-y-2 text-[13px] leading-5 text-fb-text-secondary' },
+  host: { class: 'block space-y-2 text-body leading-5 text-fb-text-secondary' },
 })
 export class SubscriptionTermsComponent {
   readonly additionalAccounts = input(false);

@@ -33,7 +33,8 @@ function readSource(path: string): Promise<ts.SourceFile> {
   let source = sources.get(path);
   if (!source) {
     source = readFile(path, 'utf8').then((text) =>
-      ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true),
+      // Ohne Elternverweise: geprüft werden nur Anweisungen, Klassenmitglieder und Decorators.
+      ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false),
     );
     sources.set(path, source);
   }
@@ -151,19 +152,29 @@ async function collectComponents(entries: readonly RenderingComponent[]) {
     paths.set(type, path);
   }
   const collected = new Map<Type<unknown>, { path: string; bindings: SignalBinding[] }>();
-  async function visit(type: Type<unknown>, path: string): Promise<void> {
-    if (collected.has(type)) return;
+  const visits = new Map<Type<unknown>, Promise<void>>();
+  // Abhängigkeiten werden gleichzeitig gelesen: Unter Last dominiert sonst die Summe
+  // der einzelnen Dateizugriffe die Vorbereitung großer Marktplatztests.
+  function visit(type: Type<unknown>, path: string): Promise<void> {
+    let visiting = visits.get(type);
+    if (!visiting) {
+      visiting = visitOnce(type, path);
+      visits.set(type, visiting);
+    }
+    return visiting;
+  }
+  async function visitOnce(type: Type<unknown>, path: string): Promise<void> {
     const source = await readSource(path);
     collected.set(type, { path, bindings: readBindings(source, type) });
     const annotation = angularAnnotation(type);
-    for (const dependency of (annotation?.imports ?? []).flat(Infinity)) {
+    await Promise.all(
+      (annotation?.imports ?? []).flat(Infinity).map((dependency) => visitDependency(dependency)),
+    );
+    async function visitDependency(dependency: unknown): Promise<void> {
       const importedType = resolveForwardRef(dependency) as Type<unknown>;
-      if (typeof importedType !== 'function') continue;
+      if (typeof importedType !== 'function') return;
       const explicitPath = paths.get(importedType);
-      if (explicitPath) {
-        await visit(importedType, explicitPath);
-        continue;
-      }
+      if (explicitPath) return visit(importedType, explicitPath);
       const imports: { path: string; exportedName: string }[] = [];
       for (const statement of source.statements) {
         if (
@@ -187,10 +198,11 @@ async function collectComponents(entries: readonly RenderingComponent[]) {
         .filter((entry) => entry.exportedName === importedType.name)
         .map((entry) => entry.path);
       if (!candidates.length && angularAnnotation(importedType)?.selector) {
-        for (const entry of imports) {
-          const declaration = findSourceClass(await readSource(entry.path), importedType);
+        const sources = await Promise.all(imports.map((entry) => readSource(entry.path)));
+        imports.forEach((entry, index) => {
+          const declaration = findSourceClass(sources[index], importedType);
           if (declaration?.name?.text === entry.exportedName) candidates.push(entry.path);
-        }
+        });
       }
       candidates = [...new Set(candidates)];
       if (candidates.length > 1)
@@ -198,7 +210,7 @@ async function collectComponents(entries: readonly RenderingComponent[]) {
       if (candidates.length === 1) await visit(importedType, candidates[0]);
     }
   }
-  for (const [type, path] of paths) await visit(type, path);
+  await Promise.all([...paths].map(([type, path]) => visit(type, path)));
   return collected;
 }
 
@@ -218,7 +230,7 @@ export async function prepareMarketplaceRendering(
   try {
     // Absolute URLs verhindern, dass Angular gleichnamige Dateien aus verschiedenen
     // Verzeichnissen unter demselben Schlüssel zwischenspeichert.
-    const resources = new Map<string, string>();
+    const resources = new Map<string, Promise<string>>();
     for (const [type, metadata] of selected) {
       const base = dirname(collected.get(type)!.path);
       resourceSnapshots.set(metadata, {
@@ -230,7 +242,12 @@ export async function prepareMarketplaceRendering(
       );
       for (const url of urls) {
         const path = resolve(base, url);
-        if (!resources.has(path)) resources.set(path, await readFile(path, 'utf8'));
+        if (!resources.has(path)) {
+          const pending = readFile(path, 'utf8');
+          // Fehler zeigen sich beim Auflösen; vorher nicht als unbehandelt melden.
+          pending.catch(() => undefined);
+          resources.set(path, pending);
+        }
       }
       if (metadata.templateUrl) metadata.templateUrl = resolve(base, metadata.templateUrl);
       if (metadata.styleUrl) metadata.styleUrl = resolve(base, metadata.styleUrl);
@@ -241,7 +258,7 @@ export async function prepareMarketplaceRendering(
     await ɵresolveComponentResources(async (url) => {
       const resource = resources.get(url);
       if (resource === undefined) throw new Error(`Nicht zugeordnete Testressource: ${url}`);
-      return resource;
+      return await resource;
     });
     ɵrestoreComponentResolutionQueue(remaining);
   } catch (error) {

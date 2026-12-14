@@ -44,9 +44,9 @@ create function pg_temp.save_format(p_prefix text default 'NEU',p_year boolean d
 $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000002',true);
-select throws_ok('select pg_temp.save_format()','42501','Nur Workspace-Administratoren dürfen Nummernkreise ändern.','Mitglieder dürfen keine Regeln ändern');
+select throws_ok('select pg_temp.save_format()','42501','Nur Administratoren dürfen Nummernkreise ändern.','Mitglieder dürfen keine Regeln ändern');
 select is(public.get_number_settings('11000000-0000-4000-8000-000000000010')->>'can_edit','false','Mitglieder sehen Regeln schreibgeschützt');
-select throws_ok($$select public.get_number_settings('11000000-0000-4000-8000-000000000011')$$,'42501','Kein Zugriff auf diesen Workspace.','Fremde Einstellungen bleiben unsichtbar');
+select throws_ok($$select public.get_number_settings('11000000-0000-4000-8000-000000000011')$$,'42501','Kein Zugriff auf dieses Konto.','Fremde Einstellungen bleiben unsichtbar');
 select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
 select lives_ok('select pg_temp.save_format()','Inhaber ändern zukünftiges Format');
 select throws_ok('select pg_temp.save_format()','40001','Der Nummernkreis wurde inzwischen geändert. Bitte neu laden.','Veraltete Version überschreibt keine fremde Änderung');

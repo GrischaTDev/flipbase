@@ -350,7 +350,7 @@ describe('Tarifhinweis am Feed-Einstieg', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain(FEED_PLAN_REQUIRED_MESSAGE);
     expect(host.querySelector('a[href="/plans"]')?.textContent).toContain('Tarife ansehen');
-    expect(host.textContent).not.toContain('Bitte einen Arbeitsbereich auswählen.');
+    expect(host.textContent).not.toContain('Konto wird geladen …');
     expect(host.textContent).not.toContain('Noch keine Feeds');
     const newFeed = Array.from(host.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Neuer Feed'),

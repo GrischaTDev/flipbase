@@ -818,7 +818,7 @@
       }
 
       /* ---------- Reselling-Ablauf im Aufmacher ---------- */
-      /* Überblick unter dem Hero: vier Arbeitsbereiche nebeneinander. */
+      /* Überblick unter dem Hero: vier Werkzeuge nebeneinander. */
       .workflow-board {
         width: calc(100% - 2 * var(--rand));
         max-width: calc(1360px - 2 * var(--rand));
@@ -839,16 +839,6 @@
         border-bottom: 1px solid var(--line);
         color: var(--ink);
         font-weight: 700;
-      }
-
-      .workflow-status {
-        padding: 0.2rem 0.55rem;
-        border: 1px solid var(--brand-border);
-        border-radius: 6px;
-        background: var(--brand-bg);
-        color: var(--ink-soft);
-        font-size: 0.72rem;
-        font-weight: 600;
       }
 
       .workflow-steps {
@@ -1257,46 +1247,6 @@
         .feature-photo .crop-photo[data-ratio='square'] {
           height: 100px;
         }
-      }
-
-      /* ---------- Technologie & Sicherheit ---------- */
-
-      .tech-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 1.25rem;
-      }
-
-      .tech-box {
-        background: var(--surface-alt);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 1.5rem;
-      }
-
-      .tech-box h3 {
-        font-size: 1.05rem;
-        font-weight: 700;
-        color: var(--ink);
-        margin: 0 0 0.5rem;
-        letter-spacing: -0.01em;
-        display: flex;
-        align-items: center;
-        gap: 0.55rem;
-      }
-
-      .tech-box-icon {
-        width: 18px;
-        height: 18px;
-        flex-shrink: 0;
-        color: var(--brand-text);
-      }
-
-      .tech-box p {
-        margin: 0;
-        font-size: 0.86rem;
-        color: var(--ink-muted);
-        line-height: 1.55;
       }
 
       /* ---------- Produktüberblick ---------- */
@@ -2675,23 +2625,6 @@
             </div>
             <div class="replica-main">
               <div class="replica-topbar">
-                <span class="replica-workspace" aria-hidden="true"
-                  ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
-                    <!---->
-                    <path
-                      d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
-                    ></path>
-                    <!----><!----><!----><!----><!----><!----><!---->
-                    <path
-                      d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
-                    ></path>
-                    <!----><!----><!----><!----><!----><!----><!---->
-                    <path
-                      d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
-                    ></path>
-                    <!----><!----><!----><!----><!----><!----><!----><!----></svg
-                  ><span>Vintage Studio</span><span>⌄</span></span
-                >
                 <div class="replica-header-actions">
                   <div class="demo-notifications" data-demo-notifications="">
                     <button
@@ -3438,16 +3371,12 @@
         </figure>
       </div>
 
-      <!-- Überblick über die Arbeitsbereiche -->
+      <!-- Überblick über die Werkzeuge -->
       <div class="workflow-board" aria-labelledby="workflow-title">
         <div class="workflow-header">
           <span id="workflow-title">
             <span class="lang-de">Deine Werkzeuge im Überblick</span>
             <span class="lang-en" lang="en">Your tools at a glance</span>
-          </span>
-          <span class="workflow-status">
-            <span class="lang-de">Ein Arbeitsbereich</span>
-            <span class="lang-en" lang="en">One workspace</span>
           </span>
         </div>
         <ol class="workflow-steps">
@@ -4323,86 +4252,6 @@
         </div>
         <div data-demo-expanded-host></div>
       </section>
-      <!-- Technologie & Sicherheit -->
-      <section>
-        <div class="sektion-header">
-          <h2 class="sektion-titel">
-            <span class="lang-de">Mehrere Betriebsbereiche sauber trennen.</span>
-            <span class="lang-en" lang="en">Keep business areas separate.</span>
-          </h2>
-          <p class="sektion-text">
-            <span class="lang-de">
-              Verwalte verschiedene Gewerbe oder Betriebsteile in eigenen Workspaces. So bleiben
-              Artikel, Kosten und Auswertungen im passenden Bereich.
-            </span>
-            <span class="lang-en" lang="en">
-              Use separate workspaces for different businesses or business areas. Keep items, costs,
-              and reports in the right place.
-            </span>
-          </p>
-        </div>
-
-        <div class="tech-grid">
-          <div class="tech-box">
-            <h3>
-              <svg
-                class="tech-box-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect>
-                <rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect>
-                <line x1="6" x2="6.01" y1="6" y2="6"></line>
-                <line x1="6" x2="6.01" y1="18" y2="18"></line>
-              </svg>
-              <span class="lang-de">Getrennte Workspaces und Datenzugriff</span>
-              <span class="lang-en" lang="en">Separate workspaces and data access</span>
-            </h3>
-            <p>
-              <span class="lang-de">
-                Deine Daten sind Workspaces zugeordnet. Serverseitige Zugriffsregeln begrenzen den
-                Zugriff auf berechtigte Nutzer.
-              </span>
-              <span class="lang-en" lang="en">
-                Your data belongs to workspaces. Server-side access rules restrict access to
-                authorized users.
-              </span>
-            </p>
-          </div>
-
-          <div class="tech-box">
-            <h3>
-              <svg
-                class="tech-box-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect>
-                <path d="M12 18h.01"></path>
-              </svg>
-              <span class="lang-de">Auch unterwegs im Browser</span>
-              <span class="lang-en" lang="en">In your browser on the go</span>
-            </h3>
-            <p>
-              <span class="lang-de">
-                Prüfe Artikel und Kennzahlen am Desktop, Tablet oder Smartphone – auch unterwegs bei
-                der Produktsuche.
-              </span>
-              <span class="lang-en" lang="en">
-                Check items and figures from a desktop, tablet, or smartphone while sourcing.
-              </span>
-            </p>
-          </div>
-        </div>
-      </section>
 
       <section id="roadmap">
         <div class="sektion-header">
@@ -4546,6 +4395,13 @@
                 <li>
                   <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
                   ><span
+                    ><span class="lang-de">Für 1 Person</span
+                    ><span class="lang-en" lang="en">For 1 person</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
                     ><span class="lang-de">Einkäufe, Verkäufe und Auswertungen</span
                     ><span class="lang-en" lang="en">Purchases, sales, and reports</span></span
                   >
@@ -4608,6 +4464,13 @@
                   ><span
                     ><span class="lang-de">500 KI-Credits pro Monat</span
                     ><span class="lang-en" lang="en">500 AI credits per month</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
+                    ><span class="lang-de">Für 1 Person</span
+                    ><span class="lang-en" lang="en">For 1 person</span></span
                   >
                 </li>
                 <li>
@@ -4681,6 +4544,13 @@
                 <li>
                   <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
                   ><span
+                    ><span class="lang-de">Team mit bis zu 3 Personen</span
+                    ><span class="lang-en" lang="en">Team of up to 3 people</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
                     ><span class="lang-de">Einkäufe, Verkäufe und Auswertungen</span
                     ><span class="lang-en" lang="en">Purchases, sales, and reports</span></span
                   >
@@ -4690,13 +4560,6 @@
                   ><span
                     ><span class="lang-de">Vinted-Live-Feed</span
                     ><span class="lang-en" lang="en">Vinted live feed</span></span
-                  >
-                </li>
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">Mehrere Arbeitsbereiche</span
-                    ><span class="lang-en" lang="en">Multiple workspaces</span></span
                   >
                 </li>
               </ul>
@@ -4748,6 +4611,13 @@
                 <li>
                   <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
                   ><span
+                    ><span class="lang-de">Team mit bis zu 5 Personen</span
+                    ><span class="lang-en" lang="en">Team of up to 5 people</span></span
+                  >
+                </li>
+                <li>
+                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
+                  ><span
                     ><span class="lang-de">Einkäufe, Verkäufe und Auswertungen</span
                     ><span class="lang-en" lang="en">Purchases, sales, and reports</span></span
                   >
@@ -4757,13 +4627,6 @@
                   ><span
                     ><span class="lang-de">Vinted-Live-Feed</span
                     ><span class="lang-en" lang="en">Vinted live feed</span></span
-                  >
-                </li>
-                <li>
-                  <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg
-                  ><span
-                    ><span class="lang-de">Mehrere Arbeitsbereiche</span
-                    ><span class="lang-en" lang="en">Multiple workspaces</span></span
                   >
                 </li>
               </ul>
@@ -5149,41 +5012,6 @@
                   Flipbase provides structured CSV and DATEV-compatible exports for recorded
                   purchases, sales, and ledger entries. The data can be passed to a tax adviser for
                   review and further processing.
-                </span>
-              </p>
-            </div>
-          </details>
-
-          <!-- FAQ 9 -->
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>
-                <span class="lang-de"
-                  >Wo werden meine Daten gespeichert und wie sicher sind sie?</span
-                >
-                <span class="lang-en" lang="en">Where is my data stored and how secure is it?</span>
-              </span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="6 9 12 15 18 9"></polyline>
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                <span class="lang-de">
-                  Deine Daten sind Workspaces zugeordnet. Serverseitige Zugriffsregeln begrenzen den
-                  Zugriff auf berechtigte Nutzer.
-                </span>
-                <span class="lang-en" lang="en">
-                  Your data belongs to workspaces. Server-side access rules restrict access to
-                  authorized users.
                 </span>
               </p>
             </div>

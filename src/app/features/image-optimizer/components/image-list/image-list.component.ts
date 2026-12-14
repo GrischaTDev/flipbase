@@ -7,11 +7,12 @@ import {
   CdkDropList,
 } from '@angular/cdk/drag-drop';
 import {
-  LucideDynamicIcon,
   LucideX as X,
   LucideArrowUp as ArrowUp,
   LucideArrowDown as ArrowDown,
 } from '@lucide/angular';
+import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { OptimizerImage } from '../../models/optimizer-image';
 
 /**
@@ -35,7 +36,14 @@ import { OptimizerImage } from '../../models/optimizer-image';
  */
 @Component({
   selector: 'app-image-list',
-  imports: [LucideDynamicIcon, CdkDropList, CdkDrag, CdkDragHandle, CdkDragPlaceholder],
+  imports: [
+    BadgeComponent,
+    ButtonComponent,
+    CdkDropList,
+    CdkDrag,
+    CdkDragHandle,
+    CdkDragPlaceholder,
+  ],
   templateUrl: './image-list.component.html',
   styleUrl: './image-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

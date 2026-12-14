@@ -120,7 +120,7 @@ export class VintedListingCategoryService {
       .connections()
       .find((entry) => entry.connectionId === connectionId);
     if (!user || !workspace || workspace.archived_at || !this.store.canManage())
-      throw new Error('Du hast keinen Zugriff auf die Vinted-Auswahl dieses Arbeitsbereichs.');
+      throw new Error('Du hast keinen Zugriff auf die Vinted-Auswahl dieses Kontos.');
     if (
       !connection ||
       connection.workspaceId !== workspace.id ||

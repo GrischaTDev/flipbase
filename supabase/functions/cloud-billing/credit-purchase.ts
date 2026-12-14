@@ -1,7 +1,7 @@
 import type Stripe from 'npm:stripe@23.2.0';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { personalMonthlyCredits } from '../_shared/listing-ai-credits.ts';
-import { checkoutSettings } from './stripe-subscription.ts';
+import { checkoutSettings } from './stripe-client.ts';
 import {
   euros,
   legalVersion,

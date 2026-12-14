@@ -1,3 +1,4 @@
+import { TaxPeriodSummaryComponent } from './components/tax-period-summary/tax-period-summary.component';
 import { BankAssignmentDialogComponent } from './components/bank-assignment-dialog/bank-assignment-dialog.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
@@ -33,12 +34,12 @@ import {
   LucideCheck as Check,
   LucideLink2 as Link2,
 } from '@lucide/angular';
-import { TaxEngineService } from '../../core/services/tax-engine.service';
+import { TaxEngineService } from './services/tax-engine.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
-import { TaxAdvisorService } from '../../core/services/tax-advisor.service';
+import { TaxAdvisorService } from './services/tax-advisor.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { SalesService } from '../../core/services/sales.service';
-import { BankReconciliationService } from '../../core/services/bank-reconciliation.service';
+import { BankReconciliationService } from './services/bank-reconciliation.service';
 import { TaxCalculationResult, TaxMode } from '../../core/models/flipbase.models';
 import { MonthlyTaxReport } from '../../core/models/accounting.models';
 import { BankTransaction } from '../../core/models/bank-reconciliation.models';
@@ -72,6 +73,7 @@ export type BankTxFilter = 'all' | 'matched' | 'pending' | 'booked' | 'ignored';
   selector: 'app-accounting',
   imports: [
     BankAssignmentDialogComponent,
+    TaxPeriodSummaryComponent,
     PageHeaderComponent,
     CardComponent,
     ModalShellComponent,
@@ -141,6 +143,8 @@ export class AccountingComponent {
   private readonly toast = inject(ToastService);
   // Tab State
   readonly activeTab = signal<AccountingTab>('tax_journal');
+  /** Steuerberater lesen nur; Import, Buchen und Versand bleiben ihnen verborgen. */
+  readonly canEdit = computed(() => this.workspaceService.currentRole() !== 'accountant');
 
   // Icons
   readonly spreadsheetIcon = FileSpreadsheet;
@@ -384,6 +388,7 @@ export class AccountingComponent {
   onFileDrop(event: DragEvent): void {
     event.preventDefault();
     this.isDraggingFile.set(false);
+    if (!this.canEdit()) return;
     if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
       const file = event.dataTransfer.files[0];
       this.processBankFile(file);
@@ -392,6 +397,7 @@ export class AccountingComponent {
 
   onDragOver(event: DragEvent): void {
     event.preventDefault();
+    if (!this.canEdit()) return;
     this.isDraggingFile.set(true);
   }
 

@@ -27,7 +27,6 @@
           ? (billing.subscription()?.additionalSeatPriceCents ?? null)
           : null
       "
-      [paused]="paused()"
       [(seats)]="seats"
       (inspect)="detail.set(describeFeature($event))"
       (book)="book(p)"
@@ -41,18 +40,6 @@
   class="flex min-h-9 flex-wrap items-center justify-center gap-2 text-center text-sm text-fb-text-secondary"
 >
   {{ pendingPayment ? '' : billing.message() }}
-  @if (billing.subscription()?.legacyPilotBlockedReason; as reason) {
-    <span role="alert">{{ reason }}</span>
-    @if (billing.subscription()?.legacyPilotWorkspaceId) {
-      <app-button
-        size="slim"
-        [loading]="billing.pending()"
-        (clicked)="billing.open('legacy_portal')"
-        >Bestehendes Cloud-Abo verwalten</app-button
-      >
-    }
-    <app-button size="slim" (clicked)="billing.state.reload()">Erneut prüfen</app-button>
-  }
   @if (pendingPayment) {
     <app-pending-subscription-payment class="w-full max-w-3xl" />
   } @else if (billing.subscription()?.paid && billing.subscription()?.cancelsAt) {
@@ -91,11 +78,11 @@
 </div>
 <footer
   aria-label="Hinweise zu den Tarifen"
-  class="mx-auto max-w-3xl text-center text-[13px] leading-5 text-fb-text-secondary"
+  class="mx-auto max-w-3xl text-center text-body leading-5 text-fb-text-secondary"
 >
   <div class="mb-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
     <ul
-      class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs font-medium sm:text-[13px]"
+      class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs font-medium sm:text-body"
     >
       @for (item of highlights; track item.label) {
         <li class="inline-flex items-center gap-1.5">
@@ -137,7 +124,9 @@
       <app-button
         variant="plain"
         size="slim"
-        link="/settings/legal"
+        [link]="accountOnly() ? null : '/settings/legal'"
+        [href]="accountOnly() ? 'https://flipbase.de/' + link.slug + '/' : null"
+        [target]="accountOnly() ? '_blank' : '_self'"
         [queryParams]="{ document: link.slug }"
         >{{ link.label }}</app-button
       >

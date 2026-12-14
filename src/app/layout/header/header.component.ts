@@ -5,7 +5,6 @@ import {
   Component,
   ElementRef,
   computed,
-  effect,
   inject,
   input,
   output,
@@ -18,11 +17,9 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   LucideDynamicIcon,
-  LucideLayers as Layers,
   LucideGlobe as Globe,
   LucideLogOut as LogOut,
   LucideUser as UserIcon,
-  LucidePlus as Plus,
   LucideMenu as Menu,
   LucideSun as Sun,
   LucideMoon as Moon,
@@ -39,9 +36,7 @@ import {
 import { resolveNotificationVisual, formatNotificationTime } from './header-notification-visuals';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
-import { AppDisplayPreferencesService } from '../../core/services/app-display-preferences.service';
 import { CommunityApiService } from '../../features/community/community-api.service';
-import { WorkspaceService } from '../../core/services/workspace.service';
 import { WebhookService } from '../../core/services/webhook.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
@@ -49,7 +44,6 @@ import { AppNotification } from '../../core/models/webhook.models';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { PwaService } from '../../core/services/pwa.service';
-import { Workspace } from '../../core/models/flipbase.models';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
@@ -60,6 +54,10 @@ import { MarketplaceFavoriteNotificationStore } from '../../features/marketplace
 import { MarketplaceMessageNotificationStore } from '../../features/marketplaces/services/marketplace-message-notification.store';
 import { VintedActionOverviewMenuComponent } from '../../features/marketplaces/components/vinted-action-overview-menu/vinted-action-overview-menu.component';
 
+import {
+  SegmentedChoiceComponent,
+  type SegmentedChoiceOption,
+} from '../../shared/components/segmented-choice/segmented-choice.component';
 export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
   return isPlatformOperator ? 'admin' : null;
 }
@@ -67,6 +65,7 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
 @Component({
   selector: 'app-header',
   imports: [
+    SegmentedChoiceComponent,
     ButtonComponent,
     NgOptimizedImage,
     RouterLink,
@@ -88,11 +87,8 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
 })
 export class HeaderComponent {
   readonly isSidebarOpen = input<boolean>(false);
-  readonly workspaceActionsBlocked = input<boolean>(false);
   readonly auth = inject(AuthService);
   readonly profileAvatar = inject(ProfileAvatarService);
-  readonly displayPreferences = inject(AppDisplayPreferencesService);
-  readonly workspaceService = inject(WorkspaceService);
   readonly webhookService = inject(WebhookService);
   readonly communityNotifications = inject(CommunityApiService);
   readonly favoriteNotifications = inject(MarketplaceFavoriteNotificationStore);
@@ -111,9 +107,7 @@ export class HeaderComponent {
   private readonly router = inject(Router);
 
   readonly toggleSidebar = output<void>();
-  readonly openCreateWorkspace = output<void>();
 
-  readonly isWorkspaceDropdownOpen = signal<boolean>(false);
   readonly isUserDropdownOpen = signal<boolean>(false);
   readonly isNotificationDropdownOpen = signal<boolean>(false);
   readonly creditUsage = resource({
@@ -161,7 +155,6 @@ export class HeaderComponent {
       this.ebayNotifications.unreadCount(),
   );
 
-  readonly workspaceContainer = viewChild<ElementRef<HTMLElement>>('workspaceContainer');
   readonly notificationContainer = viewChild<ElementRef<HTMLElement>>('notificationContainer');
   readonly userContainer = viewChild<ElementRef<HTMLElement>>('userContainer');
   private readonly actionOverviewMenu = viewChild(VintedActionOverviewMenuComponent);
@@ -171,11 +164,9 @@ export class HeaderComponent {
   readonly headerAdminRole = computed(() => visibleHeaderRole(this.operatorService.operator()));
 
   // Icons
-  readonly LayersIcon = Layers;
   readonly GlobeIcon = Globe;
   readonly LogOutIcon = LogOut;
   readonly UserIcon = UserIcon;
-  readonly PlusIcon = Plus;
   readonly MenuIcon = Menu;
   readonly SunIcon = Sun;
   readonly MoonIcon = Moon;
@@ -191,30 +182,22 @@ export class HeaderComponent {
   readonly resolveNotificationVisual = resolveNotificationVisual;
   readonly formatNotificationTime = formatNotificationTime;
 
+  readonly languageOptions: readonly SegmentedChoiceOption<string>[] = [
+    { value: 'de', label: 'DE' },
+    { value: 'en', label: 'EN' },
+  ];
   currentLanguage = signal<string>('de');
   readonly creditNumberFormat = computed(() => new Intl.NumberFormat(this.currentLanguage()));
 
   constructor() {
-    effect(() => {
-      if (!this.displayPreferences.workspaceSwitcherEnabled())
-        this.isWorkspaceDropdownOpen.set(false);
-    });
     // Der Header verwendet dieselbe Datenbankprüfung wie der Admin-Wächter.
-    // Workspace-Rollen allein verleihen keinen Zugriff auf /admin und zeigen
+    // Kontorollen allein verleihen keinen Zugriff auf /admin und zeigen
     // deshalb auch keinen Plattform-Admin-Badge.
     void this.operatorService.isOperator();
   }
 
-  toggleWorkspaceDropdown(): void {
-    if (this.workspaceActionsBlocked()) return;
-    this.isWorkspaceDropdownOpen.update((v) => !v);
-    this.isUserDropdownOpen.set(false);
-    this.isNotificationDropdownOpen.set(false);
-  }
-
   toggleUserDropdown(): void {
     this.isUserDropdownOpen.update((v) => !v);
-    this.isWorkspaceDropdownOpen.set(false);
     this.isNotificationDropdownOpen.set(false);
   }
 
@@ -227,13 +210,7 @@ export class HeaderComponent {
       void this.messageNotifications.reload();
       void this.ebayNotifications.reload();
     }
-    this.isWorkspaceDropdownOpen.set(false);
     this.isUserDropdownOpen.set(false);
-  }
-
-  selectWorkspace(ws: Workspace): void {
-    if (this.workspaceActionsBlocked()) return;
-    if (this.workspaceService.switchWorkspace(ws.id)) this.isWorkspaceDropdownOpen.set(false);
   }
 
   switchLanguage(lang: string): void {
@@ -378,11 +355,6 @@ export class HeaderComponent {
     const target = event.target as Node | null;
     if (!target) return;
 
-    const wsEl = this.workspaceContainer()?.nativeElement;
-    if (this.isWorkspaceDropdownOpen() && wsEl && !wsEl.contains(target)) {
-      this.isWorkspaceDropdownOpen.set(false);
-    }
-
     const notifEl = this.notificationContainer()?.nativeElement;
     if (this.isNotificationDropdownOpen() && notifEl && !notifEl.contains(target)) {
       this.isNotificationDropdownOpen.set(false);
@@ -395,7 +367,6 @@ export class HeaderComponent {
   }
 
   closeAllDropdowns(): void {
-    this.isWorkspaceDropdownOpen.set(false);
     this.isNotificationDropdownOpen.set(false);
     this.isUserDropdownOpen.set(false);
   }

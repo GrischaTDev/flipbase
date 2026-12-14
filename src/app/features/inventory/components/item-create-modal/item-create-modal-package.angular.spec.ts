@@ -1,13 +1,12 @@
 import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InventoryItem } from '../../../../core/models/flipbase.models';
 import { InventoryService } from '../../../../core/services/inventory.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { MediaService } from '../../../../core/services/media.service';
-import { AiAssistantService } from '../../../../core/services/ai-assistant.service';
+import { AiAssistantService } from '../../services/ai-assistant.service';
 import { BarcodeLookupService } from '../../../../core/services/barcode-lookup.service';
 import { CatalogService } from '../../../../core/services/catalog.service';
 import { ProductCategoryService } from '../../../../core/services/product-category.service';
@@ -23,6 +22,7 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { ItemCreateModalComponent } from './item-create-modal.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -50,12 +50,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${url.replace(/^\.\//, '')}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 
   registerSignalInputs(ButtonComponent, [
     'variant',
@@ -138,6 +133,7 @@ beforeAll(async () => {
 
   registerSignalInputs(CustomSelectComponent, ['options', 'ariaLabel', 'triggerId', 'size']);
   registerSignalInputs(CategoryPickerComponent, [
+    'source',
     'label',
     'labelHidden',
     'placeholder',
@@ -146,6 +142,7 @@ beforeAll(async () => {
     'id',
   ]);
   registerSignalInputs(BrandPickerComponent, [
+    'source',
     'label',
     'labelHidden',
     'placeholder',
@@ -215,7 +212,8 @@ describe('Gemeinsame Artikelbearbeitung für Paketinhalt', () => {
             reload: vi.fn(async () => undefined),
             search: () => [],
             findByName: () => null,
-            findById: () => null,
+            findById: (id: string) =>
+              id === 'brand-1' ? { id, workspaceId: 'ws', name: 'Adidas' } : null,
             create: vi.fn(),
           },
         },
@@ -228,6 +226,8 @@ describe('Gemeinsame Artikelbearbeitung für Paketinhalt', () => {
     Object.assign(fixture.componentInstance, { item: signal(item), presentation: signal('page') });
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector<HTMLInputElement>('#itemBrand')?.value).toBe('Adidas');
+    expect(TestBed.inject(ProductCategoryService).getById).toHaveBeenCalledWith('el-6-6');
     const description = host.querySelector<HTMLTextAreaElement>('#itemDescription');
     const conditionNotes = host.querySelector<HTMLTextAreaElement>('#itemConditionNotes');
     expect(description?.value).toBe('Vorhandene Beschreibung');

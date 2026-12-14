@@ -1,7 +1,7 @@
 import { DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { ChildrenOutletContexts } from '@angular/router';
-import { WorkspaceContextLockService } from './workspace-context-lock.service';
-import { hasOpenEntry } from '../../shared/guards/unsaved-entry.guard';
+import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
+import { hasOpenEntry } from '../guards/unsaved-entry.guard';
 
 type UpdateResult = 'applied' | 'blocked' | 'failed';
 
@@ -21,7 +21,7 @@ interface UpdateBarrier {
 
 @Injectable({ providedIn: 'root' })
 export class PwaUpdateService {
-  private readonly contextLock = inject(WorkspaceContextLockService);
+  private readonly contextLock = inject(UnsavedEntryLockService);
   private readonly contexts = inject(ChildrenOutletContexts, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   readonly startupPending = signal(!!document.getElementById('app-startup'));

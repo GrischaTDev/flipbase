@@ -1,32 +1,22 @@
-<main class="flex min-h-screen items-center justify-center bg-fb-canvas p-6">
+<main class="flex min-h-screen items-center justify-center bg-fb-well p-6">
   <section
     aria-labelledby="beta-ended-title"
     class="w-full max-w-lg rounded-xl border border-fb-line bg-fb-surface p-8 text-center text-fb-text-primary"
   >
-    <div class="mb-6 flex justify-center gap-2" role="group" aria-label="Language / Sprache">
-      <button
-        type="button"
-        class="rounded-lg border border-fb-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-fb-primary"
-        [attr.aria-pressed]="currentLanguage() === 'de'"
-        (click)="switchLanguage('de')"
-      >
-        DE
-      </button>
-      <button
-        type="button"
-        class="rounded-lg border border-fb-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-fb-primary"
-        [attr.aria-pressed]="currentLanguage() === 'en'"
-        (click)="switchLanguage('en')"
-      >
-        EN
-      </button>
+    <div class="mb-6 flex justify-center">
+      <app-segmented-choice
+        label="Language / Sprache"
+        [options]="languageOptions"
+        [value]="currentLanguage()"
+        (valueChange)="$event && switchLanguage($event)"
+      />
     </div>
     @if (access.error()) {
       <h1 id="beta-ended-title" class="text-2xl font-semibold">
         {{ 'BETA.CHECK_FAILED' | translate }}
       </h1>
       <p class="mt-4 text-fb-text-secondary">{{ 'BETA.RETRY_HINT' | translate }}</p>
-    } @else if (access.access().length && access.access()[0].access_status === 'pending') {
+    } @else if (access.pending()) {
       <h1 id="beta-ended-title" class="text-2xl font-semibold">
         {{ 'BETA.PENDING_TITLE' | translate }}
       </h1>
@@ -41,27 +31,47 @@
         {{ 'BETA.THANKS' | translate }}
       </p>
     }
-    @if (message(); as text) {
-      <p class="mt-4 text-sm text-fb-text-secondary" role="status">{{ text | translate }}</p>
-    }
+    <div class="mt-4 h-10 overflow-y-auto text-sm text-fb-text-secondary" role="status">
+      @if (renewal.error()) {
+        {{ 'BETA.CHECK_FAILED' | translate }}
+      } @else if (message(); as text) {
+        {{ text | translate }}
+      }
+    </div>
     <div class="mt-6 flex flex-wrap justify-center gap-3">
       <app-button variant="primary" [loading]="loading()" (clicked)="retry()">{{
         'BETA.RETRY' | translate
       }}</app-button>
+      @if (offer()?.canBook) {
+        <app-button variant="primary" link="/plans">{{
+          'BETA.CHOOSE_PLAN' | translate
+        }}</app-button>
+      }
+      @if (offer()?.hasCustomer) {
+        <app-button variant="secondary" link="/settings/subscription">{{
+          'BETA.MANAGE_SUBSCRIPTION' | translate
+        }}</app-button>
+      }
+      @if (teamAccess()) {
+        <app-button variant="secondary" link="/team">{{
+          'BETA.PLATFORM_TEAM' | translate
+        }}</app-button>
+      }
+      <app-button variant="secondary" link="/support/tickets">{{
+        'BETA.COMMUNITY_SUPPORT' | translate
+      }}</app-button>
       <app-button
         variant="secondary"
-        href="https://api.flipbase.de/functions/v1/cloud-billing/portal"
-        >Cloud-Abo verwalten</app-button
+        link="/privacy-requests"
+        [queryParams]="{ from: 'expired' }"
+        >{{ 'BETA.PRIVACY_REQUESTS' | translate }}</app-button
       >
-      @if (teamAccess()) {
-        <app-button variant="secondary" link="/team">Flipbase-Team</app-button>
-      }
-      <app-button variant="secondary" link="/support/tickets">Community & Support</app-button>
-      <app-button variant="secondary" link="/privacy-requests" [queryParams]="{ from: 'expired' }"
-        >Datenschutzanfragen</app-button
-      >
-      <app-button variant="secondary" link="/kuendigen">Verträge hier kündigen</app-button>
-      <app-button variant="secondary" link="/widerrufen">Vertrag widerrufen</app-button>
+      <app-button variant="secondary" link="/kuendigen">{{
+        'AUTH.CANCEL_CONTRACT' | translate
+      }}</app-button>
+      <app-button variant="secondary" link="/widerrufen">{{
+        'AUTH.WITHDRAW_CONTRACT' | translate
+      }}</app-button>
       <app-button variant="secondary" (clicked)="logout()">{{
         'AUTH.LOGOUT' | translate
       }}</app-button>

@@ -15,30 +15,13 @@ import type {
   ApexYAxis,
 } from 'apexcharts';
 import type { DashboardTimePoint } from '../../../core/models/flipbase.models';
-import type { AppTheme } from '../../../core/services/theme.service';
+import type { ChartPalette } from './chart-palette';
 
 export const REVENUE_CHART_SERIES = [
-  { key: 'revenue', label: 'Umsatz' },
-  { key: 'totalExpenses', label: 'Ausgaben gesamt' },
-  { key: 'resultAfterDirectCosts', label: 'Gewinn' },
+  { key: 'revenue', label: 'Umsatz', tone: 'brand' },
+  { key: 'totalExpenses', label: 'Ausgaben gesamt', tone: 'expenses' },
+  { key: 'resultAfterDirectCosts', label: 'Gewinn', tone: 'profit' },
 ] as const;
-
-const palettes = {
-  light: {
-    revenue: '#fcc601',
-    totalExpenses: '#9ca3af',
-    resultAfterDirectCosts: '#006b73',
-    ticks: '#596273',
-    grid: '#e2e6ec',
-  },
-  dark: {
-    revenue: '#fcc601',
-    totalExpenses: '#a8b0bb',
-    resultAfterDirectCosts: '#288b78',
-    ticks: '#a8a8a8',
-    grid: '#373737',
-  },
-};
 
 const euroFormatter = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const axisFormatter = new Intl.NumberFormat('de-DE', {
@@ -48,17 +31,13 @@ const axisFormatter = new Intl.NumberFormat('de-DE', {
 });
 
 /** Eine deckende Grundfarbe mit sehr feinen hellen Linien statt transparenter Lücken. */
-function stripedColumnFill(color: string): string {
-  const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" fill="${color}"/><path d="M-2 2L2-2M0 12L12 0M10 14L14 10" fill="none" stroke="white" stroke-opacity="0.16" stroke-width="1"/></svg>`;
+function stripedColumnFill(color: string, stripe: string): string {
+  const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" fill="${color}"/><path d="M-2 2L2-2M0 12L12 0M10 14L14 10" fill="none" stroke="${stripe}" stroke-opacity="0.16" stroke-width="1"/></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(tile)}`;
 }
 
 export function formatChartAmount(value: number | null): string {
   return value === null ? 'unbekannt' : euroFormatter.format(value);
-}
-
-export function revenueChartPalette(theme: AppTheme) {
-  return palettes[theme];
 }
 
 export function buildRevenueSeries(points: readonly DashboardTimePoint[]): ApexAxisChartSeries {
@@ -98,11 +77,10 @@ export interface RevenueChartConfiguration {
 
 export function createRevenueChartConfiguration(
   points: readonly DashboardTimePoint[],
-  theme: AppTheme,
+  palette: ChartPalette,
   reducedMotion: boolean,
   height = 280,
 ): RevenueChartConfiguration {
-  const palette = revenueChartPalette(theme);
   return {
     chart: {
       type: 'bar',
@@ -122,12 +100,14 @@ export function createRevenueChartConfiguration(
       zoom: { enabled: false },
     },
     series: buildRevenueSeries(points),
-    colors: REVENUE_CHART_SERIES.map((series) => palette[series.key]),
+    colors: REVENUE_CHART_SERIES.map((series) => palette[series.tone]),
     fill: {
       type: 'image',
       opacity: 1,
       image: {
-        src: REVENUE_CHART_SERIES.map((series) => stripedColumnFill(palette[series.key])),
+        src: REVENUE_CHART_SERIES.map((series) =>
+          stripedColumnFill(palette[series.tone], palette.stripe),
+        ),
         width: 12,
         height: 12,
       },
@@ -175,7 +155,7 @@ export function createRevenueChartConfiguration(
       xaxis: { lines: { show: true } },
       padding: { left: 4, right: 8, top: 0, bottom: 0 },
     },
-    theme: { mode: theme },
+    theme: { mode: palette.mode },
     responsive: [
       {
         breakpoint: 640,

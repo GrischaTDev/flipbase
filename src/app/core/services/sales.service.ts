@@ -324,7 +324,7 @@ export class SalesService {
   async recordSale(input: RecordSaleInput): Promise<MutationResult<RecordSaleResult>> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId)
-      return this.mutationFailure('Verkauf buchen', new Error('Kein aktiver Workspace'));
+      return this.mutationFailure('Verkauf buchen', new Error('Kein aktives Konto'));
 
     try {
       const sale = {
@@ -453,7 +453,7 @@ export class SalesService {
   async recordReturn(input: RecordReturnInput): Promise<MutationResult<RecordReturnResult>> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId)
-      return this.mutationFailure('Retoure buchen', new Error('Kein aktiver Workspace'));
+      return this.mutationFailure('Retoure buchen', new Error('Kein aktives Konto'));
 
     try {
       const parameters = {
@@ -584,7 +584,7 @@ export class SalesService {
   /** Aktualisiert erst nach erfolgreicher RPC-Antwort die betroffenen Ansichten. */
   async refreshAfterExternalSale(workspaceId: string): Promise<void> {
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
-      throw new Error('Der aktive Workspace hat sich geändert.');
+      throw new Error('Das aktive Konto hat sich geändert.');
     }
     await Promise.all([
       this.loadSales(workspaceId),
@@ -595,11 +595,11 @@ export class SalesService {
       const error = service.loadError();
       if (error) throw error;
       if (service.loadedWorkspaceId() !== workspaceId) {
-        throw new Error('Die Ansicht gehört nicht mehr zum aktiven Workspace.');
+        throw new Error('Die Ansicht gehört nicht mehr zum aktiven Konto.');
       }
     }
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
-      throw new Error('Der aktive Workspace hat sich geändert.');
+      throw new Error('Das aktive Konto hat sich geändert.');
     }
   }
 

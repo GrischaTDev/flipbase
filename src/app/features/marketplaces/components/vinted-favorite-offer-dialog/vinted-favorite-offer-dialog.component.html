@@ -1,6 +1,6 @@
 <app-modal-shell title="Angebot senden" size="sm" (closed)="closed.emit()">
   <div class="space-y-3">
-    <p class="text-[13px] text-fb-text-primary">
+    <p class="text-body text-fb-text-primary">
       Artikelpreis: {{ formatPrice(originalPriceCents()) }}
     </p>
     <app-number-input
@@ -27,7 +27,7 @@
         >
       }
     </div>
-    <p class="text-[13px] text-fb-text-secondary" aria-live="polite" data-favorite-offer-preview>
+    <p class="text-body text-fb-text-secondary" aria-live="polite" data-favorite-offer-preview>
       @if (preview(); as value) {
         Nachlass: {{ value.discount }} ({{ value.percent }} %)
       }
@@ -40,7 +40,7 @@
       [error]="messageError()"
     />
     @if (error(); as message) {
-      <p role="alert" class="text-[13px] text-fb-critical">{{ message }}</p>
+      <p role="alert" class="text-body text-fb-critical">{{ message }}</p>
     }
   </div>
   <div modal-footer class="flex gap-2">

@@ -1,17 +1,11 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
-import { ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { globSync, readFileSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
-import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import {
   VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
@@ -20,34 +14,19 @@ import {
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedMediaLibraryComponent } from './vinted-media-library.component';
+import { VintedMediaPickerModalComponent } from './vinted-media-picker-modal.component';
 
 let restore: (() => void) | undefined;
 
 beforeAll(async () => {
-  const resourceFiles = new Map(
-    [...globSync('src/app/**/*.{html,scss}')].map((path) => [basename(path), resolve(path)]),
-  );
-  await ɵresolveComponentResources((url) => {
-    const path = resourceFiles.get(basename(url));
-    if (!path) throw new Error(`Unbekannte Komponentenvorlage: ${url}`);
-    return Promise.resolve(readFileSync(path, 'utf8'));
-  });
   restore = await prepareMarketplaceRendering([
     {
       type: VintedMediaLibraryComponent,
       path: 'src/app/features/marketplaces/components/vinted-media-library/vinted-media-library.component.ts',
     },
     {
-      type: ButtonComponent,
-      path: 'src/app/shared/components/button/button.component.ts',
-    },
-    {
-      type: CardComponent,
-      path: 'src/app/shared/components/card/card.component.ts',
-    },
-    {
-      type: NoticeBannerComponent,
-      path: 'src/app/shared/components/notice-banner/notice-banner.component.ts',
+      type: VintedMediaPickerModalComponent,
+      path: 'src/app/features/marketplaces/components/vinted-media-library/vinted-media-picker-modal.component.ts',
     },
   ]);
 });
@@ -120,12 +99,19 @@ describe('VintedMediaLibraryComponent', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
+    const badges = [...root.querySelectorAll('app-vinted-media-preview app-badge')];
+    expect(badges.map((badge) => badge.textContent?.trim())).toEqual([
+      'KI-Hintergrund',
+      'Hochgeladen',
+    ]);
     expect(root.textContent).toContain('500 MB');
     expect(root.textContent).toContain('Hoodie auf Bettwäsche');
     expect(root.textContent).toContain('jacke-original.webp');
 
-    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    const aiTab = tabs.find((tab) => tab.textContent?.includes('KI-Bilder'));
+    const filters = [
+      ...root.querySelectorAll<HTMLButtonElement>('[aria-label="Mediathek filtern"] button'),
+    ];
+    const aiTab = filters.find((filter) => filter.textContent?.includes('KI-Bilder'));
     aiTab?.click();
     fixture.detectChanges();
 
@@ -146,5 +132,47 @@ describe('VintedMediaLibraryComponent', () => {
 
     expect(stageForNewListing).toHaveBeenCalledWith([sampleItems[0]]);
     expect(navigate).toHaveBeenCalledWith(['/marketplaces/vinted/listings/new']);
+  });
+
+  it('zeigt im Auswahldialog die Herkunft und behält die gewählte Bildreihenfolge', async () => {
+    const items = [{ ...sampleItems[0], source: 'ai_tryon' }, sampleItems[1]];
+    const load = vi.fn().mockResolvedValue({
+      items,
+      usage: {
+        usedBytes: 440_000,
+        limitBytes: VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
+        totalCount: 2,
+        aiCount: 1,
+        uploadCount: 1,
+      },
+    });
+    TestBed.configureTestingModule({
+      imports: [VintedMediaPickerModalComponent],
+      providers: [{ provide: VintedMediaLibraryService, useValue: { load } }],
+    });
+    const fixture = TestBed.createComponent(VintedMediaPickerModalComponent);
+    fixture.componentRef.setInput('workspaceId', 'ws-1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const previews = [...root.querySelectorAll('app-vinted-media-preview')];
+    expect(
+      previews.map((preview) => preview.querySelector('app-badge')?.textContent?.trim()),
+    ).toEqual(['KI-Tragebild', 'Hochgeladen']);
+    expect(previews.map((preview) => preview.querySelector('img')?.alt)).toEqual(
+      items.map((item) => item.label),
+    );
+
+    const buttons = root.querySelectorAll<HTMLButtonElement>(
+      'button[data-shared-ui-exception="media-thumbnail"]',
+    );
+    buttons[1].click();
+    buttons[0].click();
+    fixture.detectChanges();
+    expect(
+      previews.map((preview) => preview.querySelector('[aria-hidden="true"]')?.textContent?.trim()),
+    ).toEqual(['2', '1']);
   });
 });

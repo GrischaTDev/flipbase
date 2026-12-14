@@ -10,11 +10,9 @@ interface PreferenceRequestContext {
 }
 export interface AppDisplayPreferences {
   readonly actionOverviewEnabled: boolean;
-  readonly workspaceSwitcherEnabled: boolean;
 }
 const defaultPreferences: AppDisplayPreferences = {
   actionOverviewEnabled: false,
-  workspaceSwitcherEnabled: true,
 };
 
 @Injectable({ providedIn: 'root' })
@@ -27,7 +25,7 @@ export class AppDisplayPreferencesService {
   private generation = 0;
   private editRevision = 0;
   private observedPreferences = defaultPreferences;
-  private fieldRevisions = { actionOverviewEnabled: 0, workspaceSwitcherEnabled: 0 };
+  private fieldRevisions = { actionOverviewEnabled: 0 };
   private controller = new AbortController();
   private queuedPreferences: Partial<AppDisplayPreferences> | null = null;
   private writing = false;
@@ -38,9 +36,6 @@ export class AppDisplayPreferencesService {
       : defaultPreferences,
   );
   readonly actionOverviewEnabled = computed(() => this.currentPreferences().actionOverviewEnabled);
-  readonly workspaceSwitcherEnabled = computed(
-    () => this.currentPreferences().workspaceSwitcherEnabled,
-  );
   readonly saving: Signal<boolean> = computed(
     () => this.auth.currentUser()?.id === this.contextUserId() && this.savingState(),
   );
@@ -56,11 +51,7 @@ export class AppDisplayPreferencesService {
   }
 
   save(preferences: Partial<AppDisplayPreferences>): void {
-    if (
-      preferences.actionOverviewEnabled === undefined &&
-      preferences.workspaceSwitcherEnabled === undefined
-    )
-      return;
+    if (preferences.actionOverviewEnabled === undefined) return;
     this.synchronizeContext();
     if (!this.auth.currentUser()) return;
     this.preferencesState.update((current) => ({ ...current, ...preferences }));
@@ -68,8 +59,6 @@ export class AppDisplayPreferencesService {
     this.editRevision += 1;
     if (preferences.actionOverviewEnabled !== undefined)
       this.fieldRevisions.actionOverviewEnabled = this.editRevision;
-    if (preferences.workspaceSwitcherEnabled !== undefined)
-      this.fieldRevisions.workspaceSwitcherEnabled = this.editRevision;
     if (!this.captureContext()) {
       this.errorState.set(this.errorMessage(new Error('Deine Sitzung ist nicht mehr aktuell.')));
       return;
@@ -83,10 +72,7 @@ export class AppDisplayPreferencesService {
     const user = this.auth.currentUser();
     const preferences = this.readPreferences(user?.user_metadata);
     if ((user?.id ?? null) === this.contextUserId()) {
-      if (
-        preferences.actionOverviewEnabled !== this.observedPreferences.actionOverviewEnabled ||
-        preferences.workspaceSwitcherEnabled !== this.observedPreferences.workspaceSwitcherEnabled
-      ) {
+      if (preferences.actionOverviewEnabled !== this.observedPreferences.actionOverviewEnabled) {
         this.observedPreferences = preferences;
         if (!this.savingState() && !this.errorState()) this.preferencesState.set(preferences);
       }
@@ -97,7 +83,7 @@ export class AppDisplayPreferencesService {
     this.contextUserId.set(user?.id ?? null);
     this.generation += 1;
     this.editRevision = 0;
-    this.fieldRevisions = { actionOverviewEnabled: 0, workspaceSwitcherEnabled: 0 };
+    this.fieldRevisions = { actionOverviewEnabled: 0 };
     this.queuedPreferences = null;
     this.observedPreferences = preferences;
     this.preferencesState.set(preferences);
@@ -154,10 +140,8 @@ export class AppDisplayPreferencesService {
           const user = await this.requestUser(context, 'PUT', preferences);
           const confirmed = this.readPreferences(user['user_metadata']);
           if (
-            (preferences.actionOverviewEnabled !== undefined &&
-              confirmed.actionOverviewEnabled !== preferences.actionOverviewEnabled) ||
-            (preferences.workspaceSwitcherEnabled !== undefined &&
-              confirmed.workspaceSwitcherEnabled !== preferences.workspaceSwitcherEnabled)
+            preferences.actionOverviewEnabled !== undefined &&
+            confirmed.actionOverviewEnabled !== preferences.actionOverviewEnabled
           )
             throw new Error('Die Einstellung wurde nicht bestätigt.');
           if (this.isCurrentUser(context)) {
@@ -196,9 +180,6 @@ export class AppDisplayPreferencesService {
                 ...(preferences?.actionOverviewEnabled !== undefined
                   ? { flipbase_action_overview: preferences.actionOverviewEnabled }
                   : {}),
-                ...(preferences?.workspaceSwitcherEnabled !== undefined
-                  ? { flipbase_workspace_switcher: preferences.workspaceSwitcherEnabled }
-                  : {}),
               },
             }),
           }
@@ -221,8 +202,6 @@ export class AppDisplayPreferencesService {
     return {
       actionOverviewEnabled:
         this.isRecord(metadata) && metadata['flipbase_action_overview'] === true,
-      workspaceSwitcherEnabled:
-        !this.isRecord(metadata) || metadata['flipbase_workspace_switcher'] !== false,
     };
   }
   private adoptPreferences(user: Record<string, unknown>, revision: number): void {
@@ -232,10 +211,6 @@ export class AppDisplayPreferencesService {
         this.fieldRevisions.actionOverviewEnabled <= revision
           ? preferences.actionOverviewEnabled
           : current.actionOverviewEnabled,
-      workspaceSwitcherEnabled:
-        this.fieldRevisions.workspaceSwitcherEnabled <= revision
-          ? preferences.workspaceSwitcherEnabled
-          : current.workspaceSwitcherEnabled,
     }));
   }
   private isRecord(value: unknown): value is Record<string, unknown> {

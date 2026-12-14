@@ -28,9 +28,9 @@
       Der Super-Admin ist noch nicht eingerichtet. Teamänderungen sind gesperrt.
     </div>
   }
-  <app-card variant="section" padding="none">
-    @switch (section()) {
-      @case ('roles') {
+  @switch (section()) {
+    @case ('roles') {
+      <app-card variant="section" padding="none">
         <div class="grid min-w-0 md:grid-cols-[minmax(13rem,28%)_1fr]">
           <nav
             class="grid content-start gap-1 border-b border-fb-border-subtle p-2 md:border-r md:border-b-0"
@@ -92,110 +92,177 @@
             </section>
           }
         </div>
-      }
-      @case ('log') {
-        <ul class="divide-y divide-fb-border-subtle">
-          @for (event of team.events; track event.id) {
-            <li
-              class="grid gap-1 p-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-[10rem_1fr_1fr] sm:items-center sm:gap-4"
-            >
+      </app-card>
+    }
+    @case ('log') {
+      <app-data-table
+        ariaLabel="Teamprotokoll"
+        searchPlaceholder="Protokoll durchsuchen"
+        searchAriaLabel="Protokoll durchsuchen"
+        [searchValue]="query()"
+        (searchValueChange)="query.set($event)"
+        [hasRows]="events().length > 0"
+        [emptyTitle]="
+          team.events.length ? 'Keine passenden Teamänderungen' : 'Noch keine Teamänderungen'
+        "
+      >
+        <div table-content class="hidden overflow-x-auto sm:block">
+          <table class="linear-table table-fixed">
+            <caption class="sr-only">
+              Änderungen an Mitgliedern und Rollen
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="w-40">Zeit</th>
+                <th scope="col">Aktion</th>
+                <th scope="col">Mitglied oder Rolle</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (event of events(); track event.id) {
+                <tr class="[overflow-wrap:anywhere]">
+                  <td>
+                    <time [attr.datetime]="event.at">{{
+                      event.at | date: 'dd.MM.yyyy · HH:mm'
+                    }}</time>
+                  </td>
+                  <td>
+                    <strong>{{ event.actionLabel }}</strong>
+                    <div class="text-xs text-fb-text-muted">{{ event.actor }}</div>
+                  </td>
+                  <td>
+                    {{ event.subject }}
+                    <div class="text-xs text-fb-text-secondary">{{ event.change }}</div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <ul table-mobile class="divide-y divide-fb-border-subtle sm:hidden">
+          @for (event of events(); track event.id) {
+            <li class="grid gap-1 p-4 text-sm [overflow-wrap:anywhere]">
               <time class="text-xs text-fb-text-muted" [attr.datetime]="event.at">{{
                 event.at | date: 'dd.MM.yyyy · HH:mm'
               }}</time>
-              <div>
-                <strong>{{ eventLabels[event.action] }}</strong>
-                <div class="text-xs text-fb-text-muted">
-                  {{ event.actor || 'Gelöschtes Konto' }}
-                </div>
-              </div>
-              <div>
-                {{ event.subject }}
-                <div class="text-xs text-fb-text-secondary">
-                  {{ eventRole(event.before) }}{{ event.before && event.after ? ' → ' : ''
-                  }}{{ eventRole(event.after) }}
-                </div>
-              </div>
+              <strong>{{ event.actionLabel }}</strong>
+              <span class="text-xs text-fb-text-muted">{{ event.actor }}</span>
+              <span>{{ event.subject }}</span>
+              <span class="text-xs text-fb-text-secondary">{{ event.change }}</span>
             </li>
-          } @empty {
-            <li class="p-6 text-center text-sm text-fb-text-muted">Noch keine Teamänderungen</li>
           }
         </ul>
-      }
-      @default {
-        <div
-          class="flex flex-wrap items-center justify-between gap-3 border-b border-fb-border-subtle p-4"
-        >
-          <app-custom-search-input
-            class="w-full sm:w-72"
-            variant="toolbar"
-            ariaLabel="Mitglieder suchen"
-            placeholder="Mitglieder suchen"
-            [(value)]="query"
-          />
-          <span class="text-xs text-fb-text-muted"
-            >{{ active() }} aktiv · {{ team.members.length - active() }} ausstehend</span
-          >
-        </div>
-        <div
-          class="hidden grid-cols-[minmax(0,2fr)_1fr_1fr_8rem] gap-3 border-b border-fb-border-subtle px-5 py-3 text-xs font-medium text-fb-text-secondary md:grid"
-        >
-          <span>Mitglied</span><span>Rolle</span><span>Status</span
-          ><span class="text-right">Aktion</span>
-        </div>
-        <ul class="divide-y divide-fb-border-subtle">
-          @for (m of members(); track m.userId) {
-            <li
-              class="grid grid-cols-[auto_1fr_auto] items-center gap-2 p-4 text-sm md:grid-cols-[minmax(0,2fr)_1fr_1fr_8rem] md:gap-3 md:px-5"
-            >
-              <div class="col-span-3 flex min-w-0 items-center gap-3 md:col-span-1">
-                <span
-                  aria-hidden="true"
-                  class="grid size-9 shrink-0 place-items-center rounded-full bg-fb-well font-semibold"
-                  >{{ (m.name || m.email).slice(0, 1).toUpperCase() }}</span
-                >
-                <div class="min-w-0 [overflow-wrap:anywhere]">
-                  <strong>{{ m.userId === user() ? 'Du' : m.name || m.email }}</strong>
-                  @if (m.name || m.userId === user()) {
-                    <div class="text-xs text-fb-text-muted">{{ m.email }}</div>
-                  }
-                </div>
-              </div>
-              <div class="max-w-36 [overflow-wrap:anywhere]">
-                @if (m.owner) {
-                  <app-badge tone="admin">Super-Admin</app-badge>
-                } @else if (m.role?.code; as code) {
-                  <app-community-role-badge [badge]="code" />
-                } @else {
-                  {{ m.role?.name }}
-                }
-              </div>
-              <app-badge [tone]="m.invitationId ? 'info' : 'success'">{{
-                m.invitationId ? 'Eingeladen' : 'Aktiv'
-              }}</app-badge>
-              <div class="justify-self-end">
-                @if (m.editable) {
-                  <app-button
-                    [ariaLabel]="(m.invitationId ? 'Einladung für ' : 'Bearbeiten für ') + m.email"
-                    (clicked)="
-                      dialog.set({ kind: m.invitationId ? 'cancel' : 'member', member: m })
-                    "
-                    >{{ m.invitationId ? 'Einladung' : 'Bearbeiten' }}</app-button
-                  >
-                } @else {
-                  <span class="flex items-center gap-1 text-xs text-fb-text-muted"
-                    ><svg [lucideIcon]="icons.lock" class="size-4" aria-hidden="true"></svg
-                    >Geschützt</span
-                  >
-                }
-              </div>
-            </li>
-          } @empty {
-            <li class="p-6 text-center text-sm text-fb-text-muted">Keine passenden Mitglieder</li>
-          }
-        </ul>
-      }
+      </app-data-table>
     }
-  </app-card>
+    @default {
+      <ng-template #identity let-m>
+        <div class="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            class="grid size-9 shrink-0 place-items-center rounded-full bg-fb-well font-semibold"
+            >{{ (m.name || m.email).slice(0, 1).toUpperCase() }}</span
+          >
+          <div class="min-w-0 [overflow-wrap:anywhere]">
+            <strong>{{ m.userId === user() ? 'Du' : m.name || m.email }}</strong>
+            @if (m.name || m.userId === user()) {
+              <div class="text-xs text-fb-text-muted">{{ m.email }}</div>
+            }
+          </div>
+        </div>
+      </ng-template>
+      <ng-template #memberRole let-m>
+        <div class="max-w-36 [overflow-wrap:anywhere]">
+          @if (m.owner) {
+            <app-badge tone="admin">Super-Admin</app-badge>
+          } @else if (m.role?.code; as code) {
+            <app-community-role-badge [badge]="code" />
+          } @else {
+            {{ m.role?.name }}
+          }
+        </div>
+      </ng-template>
+      <ng-template #status let-m>
+        <app-badge [tone]="m.invitationId ? 'info' : 'success'">{{
+          m.invitationId ? 'Eingeladen' : 'Aktiv'
+        }}</app-badge>
+      </ng-template>
+      <ng-template #action let-m>
+        @if (m.editable) {
+          <app-table-action-button
+            [label]="(m.invitationId ? 'Einladung für ' : 'Bearbeiten für ') + m.email"
+            [icon]="m.invitationId ? icons.invite : icons.edit"
+            (clicked)="dialog.set({ kind: m.invitationId ? 'cancel' : 'member', member: m })"
+          />
+        } @else {
+          <span class="inline-flex items-center gap-1 text-xs text-fb-text-muted"
+            ><svg [lucideIcon]="icons.lock" class="size-4" aria-hidden="true"></svg>Geschützt</span
+          >
+        }
+      </ng-template>
+      <app-data-table
+        ariaLabel="Teammitglieder"
+        searchPlaceholder="Mitglieder suchen"
+        searchAriaLabel="Mitglieder suchen"
+        [searchValue]="query()"
+        (searchValueChange)="query.set($event)"
+        [hasRows]="members().length > 0"
+        emptyTitle="Keine passenden Mitglieder"
+      >
+        <span table-actions class="px-2 text-xs text-fb-text-muted"
+          >{{ active() }} aktiv · {{ team.members.length - active() }} ausstehend</span
+        >
+        <div table-content class="hidden overflow-x-auto md:block">
+          <table class="linear-table">
+            <caption class="sr-only">
+              Mitglieder, Rollen und Einladungen
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Mitglied</th>
+                <th scope="col">Rolle</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="text-right">Aktion</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of members(); track m.userId) {
+                @let row = { $implicit: m };
+                <tr>
+                  <td>
+                    <ng-container [ngTemplateOutlet]="identity" [ngTemplateOutletContext]="row" />
+                  </td>
+                  <td>
+                    <ng-container [ngTemplateOutlet]="memberRole" [ngTemplateOutletContext]="row" />
+                  </td>
+                  <td>
+                    <ng-container [ngTemplateOutlet]="status" [ngTemplateOutletContext]="row" />
+                  </td>
+                  <td class="text-right">
+                    <ng-container [ngTemplateOutlet]="action" [ngTemplateOutletContext]="row" />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <ul table-mobile class="divide-y divide-fb-border-subtle md:hidden">
+          @for (m of members(); track m.userId) {
+            @let row = { $implicit: m };
+            <li class="flex flex-wrap items-center gap-2 p-4 text-sm">
+              <div class="w-full min-w-0">
+                <ng-container [ngTemplateOutlet]="identity" [ngTemplateOutletContext]="row" />
+              </div>
+              <ng-container [ngTemplateOutlet]="memberRole" [ngTemplateOutletContext]="row" />
+              <ng-container [ngTemplateOutlet]="status" [ngTemplateOutletContext]="row" />
+              <div class="ml-auto">
+                <ng-container [ngTemplateOutlet]="action" [ngTemplateOutletContext]="row" />
+              </div>
+            </li>
+          }
+        </ul>
+      </app-data-table>
+    }
+  }
   @if (dialog(); as action) {
     <app-team-dialog
       [dialog]="action"

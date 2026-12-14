@@ -7,7 +7,7 @@ import {
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { SalesService } from './sales.service';
-import { WorkspaceContextLockService } from './workspace-context-lock.service';
+import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
 import { marketplacePlatformLabel } from '../../shared/models/marketplace-platform';
 
 @Injectable({ providedIn: 'root' })
@@ -15,7 +15,7 @@ export class SalePlatformsService {
   private readonly supabase = inject(SupabaseService);
   private readonly workspace = inject(WorkspaceService);
   private readonly sales = inject(SalesService);
-  private readonly context = inject(WorkspaceContextLockService);
+  private readonly context = inject(UnsavedEntryLockService);
   private readonly savedPlatforms = signal<readonly SalePlatform[]>([]);
   private version = 0;
   private loadRequest = 0;
@@ -96,7 +96,7 @@ export class SalePlatformsService {
       });
       if (error) throw error;
       if (request !== this.loadRequest || this.workspace.currentWorkspace()?.id !== workspaceId)
-        return 'Der Workspace hat sich geändert. Bitte neu laden.';
+        return 'Das Konto hat sich geändert. Bitte neu laden.';
       if (
         data === null ||
         typeof data !== 'object' ||

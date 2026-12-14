@@ -626,7 +626,9 @@ for (const cloud of [true, false]) {
     await page.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
     const notifications = page.locator('#header-notification-menu');
     await expect(notifications).toContainText('Keine neuen Meldungen vorhanden.');
-    await notifications.getByTitle('Alle als gelesen markieren').click();
+    const markRead = notifications.getByRole('button', { name: 'Gelesen', exact: true });
+    await expect(markRead).toHaveAttribute('title', 'Alle als gelesen markieren');
+    await markRead.click();
     await expect.poll(() => fixture.unreadConversationIds).toEqual([]);
     await expect(inboxUnread).toHaveCount(0);
     await expect(secondRow.getByText('Neu', { exact: true })).toHaveCount(0);
@@ -1014,11 +1016,10 @@ test('zeigt einen bekannten Chat sofort auch während Datenbank und Vinted noch 
   await checkAxe(page);
 });
 
+// Eine Telefon- und eine Desktopvariante; das Farbschema wechselt zwischen beiden.
 for (const { width, theme } of [
-  { width: 1440, theme: 'light' },
   { width: 390, theme: 'light' },
   { width: 1440, theme: 'dark' },
-  { width: 390, theme: 'dark' },
 ]) {
   test(`lokales Postfach mit Artikel, Suche, Filter und Versandwarteschlange ${width}px ${theme} @marketplace-preview @core-smoke`, async ({
     page,

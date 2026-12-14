@@ -194,7 +194,7 @@ begin
   if (select auth.uid()) is null
     or p_workspace_id is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   select * into v_profile
@@ -310,12 +310,12 @@ begin
   for update;
 
   if not found then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if v_archived_at is not null then
     raise exception using
       errcode = '55000',
-      message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.';
+      message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.';
   end if;
 
   select * into v_before
@@ -511,12 +511,12 @@ begin
   for update;
 
   if not found then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if v_archived_at is not null then
     raise exception using
       errcode = '55000',
-      message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.';
+      message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.';
   end if;
 
   if v_normalized_path is not null
@@ -570,35 +570,6 @@ revoke all on function public.set_workspace_company_logo(uuid, text)
   from public, anon, authenticated, service_role;
 grant execute on function public.set_workspace_company_logo(uuid, text) to authenticated;
 
--- Neue Workspaces erhalten unmittelbar die leere Stammdatenzeile.
-create or replace function public.create_workspace(p_name text)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  new_ws_id uuid;
-  caller_id uuid := (select auth.uid());
-begin
-  if caller_id is null then
-    raise exception 'Nicht angemeldet';
-  end if;
-
-  insert into public.workspaces (name, setup_completed_at)
-  values (coalesce(nullif(trim(p_name), ''), 'Mein Workspace'), now())
-  returning id into new_ws_id;
-
-  insert into public.workspace_members (workspace_id, user_id, role)
-  values (new_ws_id, caller_id, 'owner');
-
-  insert into public.workspace_company_profiles(workspace_id)
-  values (new_ws_id);
-
-  return new_ws_id;
-end;
-$$;
-
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -615,7 +586,7 @@ begin
   values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', 'Reseller'));
 
   insert into public.workspaces (name, min_roi_percent, min_profit_amount)
-  values ('Mein Workspace', 30.0, 15.0)
+  values ('Mein Konto', 30.0, 15.0)
   returning id into new_ws_id;
 
   insert into public.workspace_members (workspace_id, user_id, role)

@@ -46,10 +46,6 @@ describe('MarketplaceSyncProgressComponent', () => {
     component = fixture.componentInstance;
   });
 
-  it('erstellt die Komponente erfolgreich', () => {
-    expect(component).toBeTruthy();
-  });
-
   it.each([{ status: 'failed', failure: 'rate_limited' }, { status: 'failed' }])(
     'zeigt gescheiterte Bewertungen als Teilwarnung statt vollständig grünen Erfolg: %j',
     (feedback) => {

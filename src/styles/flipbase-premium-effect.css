@@ -1,0 +1,86 @@
+/* Farben des gemeinsamen Premium-Effekts (app-premium-effect) je Farbton.
+   Blau ist der Grundton; die Dunkel-Regel steht vor den Tönen, die ihre Werte
+   unabhängig vom Design selbst setzen. */
+app-premium-effect {
+  --acc: #77a9e8;
+  --stroke-light: #6687bc;
+  --stroke-dark: #a9c8f1;
+  --stroke: var(--stroke-light);
+  --dust: #88aedd;
+  --light: #fafdff;
+  --beam: #c8e4ff;
+  --spark: #79a5df;
+  --glint-rim: #7099cd;
+  --ring-opacity: 0.22;
+  --grain-opacity: 0.19;
+  --sparkle-opacity: 0.74;
+}
+.dark app-premium-effect {
+  --stroke: var(--stroke-dark);
+  --ring-opacity: 0.28;
+  --grain-opacity: 0.14;
+}
+app-premium-effect[data-tone='yellow'] {
+  --acc: #fcc601;
+  --stroke-light: #b08a00;
+  --stroke-dark: #ffe77e;
+  --dust: #ffdc2f;
+  --light: #fffef0;
+  --beam: #fff9b0;
+  --spark: #ffe145;
+  --glint-rim: #ffd422;
+}
+app-premium-effect[data-tone='green'] {
+  --acc: #4cad95;
+  --stroke-light: #539b87;
+  --stroke-dark: #9ccebd;
+  --dust: #82baa9;
+  --light: #f4fffa;
+  --beam: #c0f0d7;
+  --spark: #63bca4;
+  --glint-rim: #60a695;
+}
+app-premium-effect[data-tone='purple'] {
+  --acc: #a18ad8;
+  --stroke-light: #8d77b7;
+  --stroke-dark: #c9b9e8;
+  --dust: #ab9cd8;
+  --light: #fffbff;
+  --beam: #f4e3ff;
+  --spark: #ab89ce;
+  --glint-rim: #9474ce;
+}
+app-premium-effect[data-tone='sniper'] {
+  --acc: #39afbf;
+  --stroke-light: #3895a7;
+  --stroke-dark: #97dce6;
+  --dust: #32a6b5;
+  --light: #efffff;
+  --beam: #82e2d9;
+  --glint-rim: #26889e;
+}
+/* Diese beiden Töne stehen nach der Dunkel-Regel und setzen ihre Werte selbst. */
+/* KI-Funktionen: Farben aus den --fb-ai-*-Rollen, etwas leiser als die Tarifköpfe. */
+app-premium-effect[data-tone='ai'] {
+  --stroke: var(--fb-ai-stroke);
+  --ring-opacity: var(--fb-ai-ring-opacity);
+  --grain-opacity: var(--fb-ai-grain-opacity);
+  --dust: var(--fb-ai-dust);
+  --light: #fff;
+  --beam: var(--fb-ai-beam);
+  --spark: var(--fb-ai-dust);
+  --glint-rim: var(--fb-ai-rim);
+  --sparkle-opacity: 0.6;
+}
+/* Auf Logo-Gelb: dunkle Linien und helle Funken, in beiden Designs gleich. */
+app-premium-effect[data-tone='on-accent'] {
+  --stroke: #202431;
+  --ring-opacity: 0.2;
+  --grain-opacity: 0.27;
+  --dust: #fffef1;
+  --light: #fffef1;
+  --beam: #fffef1;
+  --spark: #fffef1;
+  --glint-rim: #20243180;
+  --sparkle-opacity: 1;
+}

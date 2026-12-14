@@ -1,7 +1,7 @@
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
 import { vintedProfileEditorRendering } from '../../../../e2e/support/vinted-profile-editor-rendering';
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
-import { ActionStatusIndicatorComponent } from '../../shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusIndicatorComponent } from './components/action-status-indicator/action-status-indicator.component';
 import { listingTransferRendering } from '../../../../e2e/support/listing-transfer-rendering';
 import { VintedFavoriteSettingsComponent } from './components/vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedMessageSettingsComponent } from './components/vinted-message-settings/vinted-message-settings.component';
@@ -88,7 +88,6 @@ import { TableActionButtonComponent } from '../../shared/components/table-action
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { CustomSearchInputComponent } from '../../shared/components/custom-search-input/custom-search-input.component';
 import { TableColumnMenuComponent } from '../../shared/components/table-column-menu/table-column-menu.component';
-import { TableColumnPickerComponent } from '../../shared/components/table-column-picker/table-column-picker.component';
 import { CustomCheckboxComponent } from '../../shared/components/custom-checkbox/custom-checkbox.component';
 
 const fixtureConnections = createMarketplaceFixtures().connections;
@@ -161,7 +160,6 @@ let localApi: {
 
 beforeAll(async () => {
   const shared: [unknown, string][] = [
-    [ActionStatusIndicatorComponent, 'action-status-indicator/action-status-indicator.component'],
     [ButtonComponent, 'button/button.component'],
     [LoadingIndicatorComponent, 'loading-indicator/loading-indicator.component'],
     [CardComponent, 'card/card.component'],
@@ -178,10 +176,13 @@ beforeAll(async () => {
     [ProductThumbnailComponent, 'product-thumbnail/product-thumbnail.component'],
     [CustomSearchInputComponent, 'custom-search-input/custom-search-input.component'],
     [TableColumnMenuComponent, 'table-column-menu/table-column-menu.component'],
-    [TableColumnPickerComponent, 'table-column-picker/table-column-picker.component'],
     [CustomCheckboxComponent, 'custom-checkbox/custom-checkbox.component'],
   ];
   resetBindings = await prepareMarketplaceRendering([
+    {
+      type: ActionStatusIndicatorComponent,
+      path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
+    },
     {
       type: VintedActionOverviewComponent,
       path: 'src/app/features/marketplaces/components/vinted-action-overview/vinted-action-overview.component.ts',
@@ -334,7 +335,9 @@ beforeAll(async () => {
 });
 afterAll(() => resetBindings?.());
 afterEach(() => TestBed.resetTestingModule());
+const currentWorkspace = signal({ id: fixtureConnections[0].workspaceId });
 beforeEach(() => {
+  currentWorkspace.set({ id: fixtureConnections[0].workspaceId });
   cloudApi.available.mockResolvedValue(true);
   cloudApi.begin.mockReset();
   cloudApi.action.mockResolvedValue({ state: 'cancelled' });
@@ -488,7 +491,7 @@ beforeEach(() => {
       },
       {
         provide: WorkspaceService,
-        useValue: { currentWorkspace: signal({ id: fixtureConnections[0].workspaceId }) },
+        useValue: { currentWorkspace },
       },
       {
         provide: AuthService,
@@ -609,9 +612,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       connectionId: '35000000-0000-4000-8000-000000000002',
       externalAccountId: '12345',
     };
-    TestBed.inject(WorkspaceService).currentWorkspace.set({ id: account.workspaceId } as ReturnType<
-      WorkspaceService['currentWorkspace']
-    >);
+    currentWorkspace.set({ id: account.workspaceId });
     api.listConnections.mockResolvedValue({ canManage: true, connections: [account] });
     const { element, harness } = await render('/marketplaces/vinted/overview');
     const parent = harness.fixture.debugElement.query(By.directive(VintedWorkspaceComponent))
@@ -1149,7 +1150,7 @@ describe('Vinted-Bereich in Flipbase', () => {
   it('öffnet keine erneute Anmeldung für eine fremde Kontoverbindung', async () => {
     browserApi.available.mockResolvedValue({ available: true, readOnly: false });
     const { element } = await render('/marketplaces/vinted/connect/foreign-account?reauth=1');
-    expect(element.textContent).toContain('in diesem Workspace nicht verfügbar');
+    expect(element.textContent).toContain('in diesem Konto nicht verfügbar');
     expect(element.querySelector('input[type="password"]')).toBeNull();
   });
   it('zeigt echte Konten, Kontowechsler und die vorgesehenen Bereiche', async () => {
@@ -1602,7 +1603,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { element } = await render(
       '/marketplaces/vinted/connect/26000000-0000-4000-8000-000000000099',
     );
-    expect(element.textContent).toContain('in diesem Workspace nicht verfügbar');
+    expect(element.textContent).toContain('in diesem Konto nicht verfügbar');
     expect(element.querySelector('app-marketplace-browser-test')).toBeNull();
   });
   it('öffnet für eine pausierte Verbindung keinen Browser', async () => {

@@ -1,3 +1,5 @@
+import { BadgeComponent } from '../../shared/components/badge/badge.component';
+import { LoadingIndicatorComponent } from '../../shared/components/loading-indicator/loading-indicator.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -38,9 +40,9 @@ import {
   ResearchService,
   ResearchComparisonItem,
   ResearchSummary,
-} from '../../core/services/research.service';
+} from './services/research.service';
 import { BarcodeLookupService } from '../../core/services/barcode-lookup.service';
-import { PriceTrackerService } from '../../core/services/price-tracker.service';
+import { PriceTrackerService } from './services/price-tracker.service';
 import { BarcodeScannerComponent } from '../../shared/components/barcode-scanner/barcode-scanner.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';
@@ -52,9 +54,13 @@ import {
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 
+import { SegmentedChoiceComponent } from '../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-research',
   imports: [
+    SegmentedChoiceComponent,
+    BadgeComponent,
+    LoadingIndicatorComponent,
     ButtonComponent,
     ModalShellComponent,
     NumberInputComponent,

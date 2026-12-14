@@ -1,7 +1,7 @@
 <dl data-vinted-wallet class="grid h-full grid-cols-2 divide-x divide-fb-line">
   @let wallet = balance();
   <div class="min-w-0 px-3 py-2 @xs:px-2 @md:px-3">
-    <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
+    <dt class="flex items-center gap-1 text-caption text-fb-text-secondary">
       <svg
         [lucideIcon]="walletIcon"
         class="hidden size-3 shrink-0 @5xl:block"
@@ -17,7 +17,7 @@
     </dd>
   </div>
   <div class="min-w-0 px-3 py-2 @xs:px-2 @md:px-3">
-    <dt class="flex items-center gap-1 text-[11px] text-fb-text-secondary">
+    <dt class="flex items-center gap-1 text-caption text-fb-text-secondary">
       <svg
         [lucideIcon]="pendingIcon"
         class="hidden size-3 shrink-0 @5xl:block"

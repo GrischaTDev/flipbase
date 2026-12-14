@@ -1,0 +1,37 @@
+<app-card title="Deal-Kriterien" padding="lg" rounded="xl">
+  <form [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
+    <div class="grid gap-3 sm:grid-cols-2">
+      <app-number-input
+        id="deal-criteria-min-roi"
+        formControlName="minRoiPercent"
+        label="Mindest-ROI"
+        [min]="0"
+        unit="%"
+        [disabled]="!editable()"
+      />
+      <app-number-input
+        id="deal-criteria-min-profit"
+        formControlName="minProfitAmount"
+        label="Mindest-Reingewinn"
+        [min]="0"
+        unit="€"
+        [asCurrency]="true"
+        [disabled]="!editable()"
+      />
+    </div>
+    @if (editable()) {
+      <div class="flex justify-end">
+        <app-button
+          [wrapLabel]="true"
+          type="submit"
+          variant="primary"
+          size="touch"
+          [disabled]="form.pristine || form.invalid"
+          [loading]="isSaving()"
+        >
+          Deal-Kriterien speichern
+        </app-button>
+      </div>
+    }
+  </form>
+</app-card>

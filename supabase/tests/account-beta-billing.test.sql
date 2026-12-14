@@ -13,7 +13,7 @@ insert into auth.users(id,aud,role,email) values
  (:'other','authenticated','authenticated','account-billing-other@example.test');
 insert into public.workspaces(id,name) values (:'winter','Winter'),(:'summer','Sommer'),(:'foreign_space','Fremdes Konto');
 insert into public.workspace_members(workspace_id,user_id,role) values
- (:'winter',:'payer','owner'),(:'summer',:'payer','owner'),(:'foreign_space',:'other','owner'),(:'foreign_space',:'payer','admin');
+ (:'winter',:'payer','owner'),(:'summer',:'payer','owner'),(:'foreign_space',:'other','owner');
 insert into public.workspace_licenses(workspace_id,access_source,status,granted_days,starts_at,ends_at)
  select id,'beta','active',90,now(),now()+interval '90 days' from public.workspaces where id in (:'winter',:'summer',:'foreign_space');
 -- Für beide Konten zählen nur die ausdrücklich angelegten Beta-Bereiche.
@@ -30,13 +30,12 @@ select is(public.account_beta_status(:'other')->>'eligible','true','Aktive Beta 
 select is((public.account_beta_checkout_claim(:'payer',3)).seats,3,'Drei Plätze für das gesamte Konto reserviert');
 select is((public.account_beta_checkout_claim(:'other',1)).seats,1,'Anderer Kunde kann ebenfalls ohne Bestand buchen');
 update public.workspace_licenses set ends_at=now()+interval '90 days' where workspace_id=:'foreign_space';
-select throws_ok(format('select public.cloud_beta_checkout_attempt(%L,%L)',:'foreign_space',:'other'),
-  'P5103','Dein Cloud-Zugang wird über Dein Konto abgerechnet. Öffne Deine Aboeinstellungen.',
-  'Ein bestehender Kontocheckout verhindert einen zweiten Pilotvertrag');
 select is(public.account_beta_status(:'payer')->>'paid','false','Checkout allein schaltet keine Plätze frei');
 select is(public.account_beta_credit_balance(:'payer',:'winter')->>'credits','0','Unbezahlte Monate erhalten keine KI-Credits');
 
 update public.cloud_beta_subscriptions set subscription_status='active', paid_from=now()-interval '1 day',paid_until=now()+interval '29 days' where account_id=:'payer';
+-- Historischer Fremdzugang zur Prüfung der Kontotrennung, keine neue Beta-Buchung mit zwei Personen.
+insert into public.workspace_members(workspace_id,user_id,role) values (:'foreign_space',:'payer','admin');
 select is(public.account_beta_credit_balance(:'payer',:'foreign_space')->>'credits','0','Eigene Credits bleiben in den eigenen Bereichen');
 select is(public.account_beta_credit_balance(:'other',:'winter')->>'credits','0','Anderes Konto kann Guthaben nicht übernehmen');
 select is((select count(*) from public.marketplace_cloud_ip_purchases where requested_by=:'payer'),0::bigint,'Zahlung löst keine IP-Bestellung aus');
