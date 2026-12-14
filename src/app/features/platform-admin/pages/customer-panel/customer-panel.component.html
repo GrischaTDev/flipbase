@@ -8,12 +8,14 @@
     </div></app-page-header
   >
   <div
-    class="grid grid-cols-2 gap-1 sm:grid-cols-[repeat(4,max-content)]"
+    class="grid grid-cols-2 gap-1 sm:grid-cols-[repeat(5,max-content)]"
     role="group"
     aria-label="Kundengruppen"
   >
     @for (g of groups; track g) {
       <app-button
+        [class.col-span-2]="$index === cloudGroup"
+        class="sm:col-span-1"
         [fullWidth]="true"
         [variant]="group() === $index ? 'secondary' : 'ghost'"
         [ariaPressed]="group() === $index"
@@ -48,8 +50,14 @@
         searchAriaLabel="Kunden durchsuchen"
         [searchValue]="query()"
         (searchValueChange)="query.set($event); reset()"
-        [loading]="directoryLoading() || (service.busy() && !service.report())"
-        [errorMessage]="directoryError() || service.error() || null"
+        [loading]="
+          directoryLoading() || cloudList.isLoading() || (service.busy() && !service.report())
+        "
+        [errorMessage]="
+          directoryError() ||
+          service.error() ||
+          (cloudList.error() ? 'Cloud-Konten konnten nicht geladen werden.' : null)
+        "
         [hasRows]="!!visible().length"
         emptyTitle="Keine passenden Kunden"
         [totalItems]="filtered().length"
@@ -139,6 +147,12 @@
                               >
                             </div>
                           </div>
+                        </td>
+                      }
+                      @case ('activeAccounts') {
+                        <td class="whitespace-nowrap tabular-nums">
+                          {{ cloudTotals()?.get(p.id)
+                          }}{{ p.cloudSeats !== null ? ' von ' + p.cloudSeats : '' }}
                         </td>
                       }
                       @case ('plan') {
@@ -253,7 +267,12 @@
       </div>
       @if (tab() === 0) {
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <strong>{{ p.member?.since ? p.plan?.name : groups[p.group] }} · {{ p.status }}</strong>
+          <strong>
+            @if (p.member?.since || groups[p.group] !== p.status) {
+              {{ p.member?.since ? p.plan?.name : groups[p.group] }} ·
+            }
+            {{ p.status }}</strong
+          >
           @if (p.group === 0 && p.member) {
             <span>{{ money(p.plan?.price ?? 0) }} / Monat</span>
           }
@@ -293,14 +312,17 @@
             </div>
           </dl>
         }
-        @if (p.group === 0 && p.member) {
-          <div class="space-y-3 border-t border-fb-line pt-4">
-            <div class="flex justify-between">
-              <strong>Cloud-Konten</strong
-              ><span
-                >{{ p.member.used }} von {{ (p.plan?.seats ?? 0) + p.bought + p.free }} belegt</span
-              >
-            </div>
+        @let cloudData = cloudDetails.hasValue() ? cloudDetails.value() : undefined;
+        <div class="space-y-3 border-t border-fb-line pt-4">
+          <div class="flex justify-between">
+            <strong>Cloud-Konten</strong>
+            @if (p.group === 0 && p.member) {
+              <span>{{ p.member.used }} von {{ p.cloudSeats }} belegt</span>
+            } @else if (cloudData) {
+              <span>{{ cloudData.accounts }} aktiv</span>
+            }
+          </div>
+          @if (p.group === 0 && p.member) {
             <div
               aria-hidden="true"
               class="flex h-1.5 overflow-hidden rounded-full bg-fb-surface-alt"
@@ -320,6 +342,59 @@
                 Geschenkt<strong class="block">{{ p.free }}</strong>
               </div>
             </div>
+          }
+          <section aria-label="Proxy-IPs" class="space-y-2">
+            <div class="flex min-h-11 items-center justify-between gap-2">
+              <h3 class="font-semibold">Proxy-IPs</h3>
+              @if (cloudDetails.error()) {
+                <span role="alert" class="text-xs">Ladefehler</span>
+                <app-button variant="plain" size="slim" (clicked)="cloudDetails.reload()"
+                  >Erneut laden</app-button
+                >
+              } @else if (cloudDetails.isLoading()) {
+                <span role="status" class="text-xs text-fb-text-secondary">Wird geladen …</span>
+              } @else if (cloudData) {
+                <span>{{ cloudData.activeIps }} von {{ cloudData.totalIps }} aktiv</span>
+              }
+            </div>
+            @if (cloudData?.totalIps) {
+              <ul class="divide-y divide-fb-line">
+                @for (address of cloudData?.addresses; track $index) {
+                  <li class="space-y-1 py-2 first:pt-0 last:pb-0">
+                    <div class="flex flex-wrap items-center justify-between gap-1">
+                      <span class="font-mono text-sm select-all">{{
+                        address.ip || 'IP nicht verfügbar'
+                      }}</span>
+                      <app-badge
+                        shape="pill"
+                        [tone]="
+                          address.status === 'active'
+                            ? 'success'
+                            : address.status === 'reserved'
+                              ? 'info'
+                              : 'neutral'
+                        "
+                        >{{ addressLabels[address.status] }}</app-badge
+                      >
+                    </div>
+                    @for (account of address.accounts; track $index) {
+                      <div
+                        class="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-fb-text-secondary"
+                      >
+                        <span class="min-w-0 break-all">{{ account.name }}</span>
+                        @if (account.status !== 'connected') {
+                          <span>{{ accountLabels[account.status] }}</span>
+                        }
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </div>
+        @if (p.group === 0 && p.member) {
+          <div class="space-y-3">
             <div class="flex justify-between border-t border-fb-line pt-4">
               <strong>KI-Credits</strong
               ><span>{{ p.credits | number: '1.0-0' : 'de' }} verfügbar</span>

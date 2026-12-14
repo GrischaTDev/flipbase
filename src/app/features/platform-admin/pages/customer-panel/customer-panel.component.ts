@@ -8,6 +8,7 @@ import {
   Component,
   computed,
   inject,
+  resource,
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -31,6 +32,7 @@ import { BetaApplicationsComponent } from '../beta-applications/beta-application
 import { BetaDurationDialogComponent } from '../../components/beta-duration-dialog/beta-duration-dialog.component';
 import { BetaApplicationService } from '../../services/beta-application.service';
 import { PlatformUserService } from '../../services/platform-user.service';
+import { CustomerCloudAccountsService } from '../../services/customer-cloud-accounts.service';
 import { BetaLifecycleClockService } from '../../services/beta-lifecycle-clock.service';
 import type { PlatformUser } from '../../models/platform-user.model';
 import { customerProfile, type Customer } from '../../models/customer-directory';
@@ -58,11 +60,12 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
     BetaApplicationsComponent,
     BetaDurationDialogComponent,
   ],
-  providers: [PartnerManagementService],
+  providers: [PartnerManagementService, CustomerCloudAccountsService],
 })
 export class CustomerPanelComponent {
   readonly service = inject(PartnerManagementService);
   private readonly directory = inject(PlatformUserService);
+  private readonly cloud = inject(CustomerCloudAccountsService);
   private readonly route = inject(ActivatedRoute);
   private readonly beta = inject(BetaApplicationService);
   private readonly clock = inject(BetaLifecycleClockService);
@@ -74,7 +77,21 @@ export class CustomerPanelComponent {
   readonly gift = LucideGift;
   readonly log = LucideClipboardList;
   readonly money = money;
-  readonly groups = ['Abonnenten', 'Kostenlose Beta', 'Bewerbungen', 'Ohne Abo'];
+  readonly groups = ['Abonnenten', 'Kostenlose Beta', 'Bewerbungen', 'Ohne Abo', 'Cloud-Konten'];
+  readonly cloudGroup = 4;
+  readonly addressLabels = {
+    active: 'Aktiv',
+    free: 'Unbelegt',
+    reserved: 'Reserviert',
+    retired: 'Ausgemustert',
+    inactive: 'Inaktiv',
+  };
+  readonly accountLabels = {
+    connected: 'Verbunden',
+    banned: 'Gesperrt',
+    pending: 'In Einrichtung',
+    removing: 'Wird entfernt',
+  };
   readonly group = signal(this.route.snapshot.data['applications'] ? 2 : 0);
   readonly query = signal('');
   readonly filter = signal<string | null>('');
@@ -98,9 +115,15 @@ export class CustomerPanelComponent {
 
   readonly layout = new AdminTableLayout(
     () =>
-      (['admin_subscribers', 'admin_beta', 'beta_applications', 'admin_without_plan'] as const)[
-        this.group()
-      ],
+      (
+        [
+          'admin_subscribers',
+          'admin_beta',
+          'beta_applications',
+          'admin_without_plan',
+          'admin_cloud_accounts',
+        ] as const
+      )[this.group()],
   );
   readonly viewModified = computed(
     () => this.layout.modified() || !!(this.query() || this.filter() || this.tier()),
@@ -120,7 +143,18 @@ export class CustomerPanelComponent {
     const now = Date.now();
     return this.users().map((u) => customerProfile(u, report, now));
   });
-  readonly members = computed(() => this.all().filter((p) => p.group === this.group()));
+  readonly cloudList = resource({
+    params: () => (this.group() === this.cloudGroup ? true : undefined),
+    loader: ({ abortSignal }) => this.cloud.list(abortSignal),
+  });
+  readonly cloudTotals = computed(() =>
+    this.cloudList.hasValue() ? this.cloudList.value() : undefined,
+  );
+  readonly members = computed(() =>
+    this.all().filter((p) =>
+      this.group() === this.cloudGroup ? this.cloudTotals()?.has(p.id) : p.group === this.group(),
+    ),
+  );
   readonly statuses = computed(() => [
     { value: '', label: 'Alle Status' },
     ...[...new Set(this.members().map((p) => p.status))].map((value) => ({ value, label: value })),
@@ -135,6 +169,7 @@ export class CustomerPanelComponent {
 
     return this.layout.sorted(rows, {
       name: (p) => p.user.fullName,
+      activeAccounts: (p) => this.cloudTotals()?.get(p.id),
       status: (p) => p.status,
       plan: (p) => p.plan?.name,
       betaEnd: (p) => (p.user.betaEndsAt ? Date.parse(p.user.betaEndsAt) : null),
@@ -146,6 +181,10 @@ export class CustomerPanelComponent {
       ? this.visible().find((p) => p.id === this.focus())
       : undefined,
   );
+  readonly cloudDetails = resource({
+    params: () => (this.tab() === 0 ? this.selected()?.id : undefined),
+    loader: ({ params, abortSignal }) => this.cloud.details(params, abortSignal),
+  });
   readonly canGrant = computed(() => {
     const p = this.selected(),
       amount = this.quantity(),
@@ -173,6 +212,7 @@ export class CustomerPanelComponent {
   }
   async load() {
     if (this.directoryLoading() || this.service.busy()) return;
+    if (this.cloudList.error()) this.cloudList.reload();
     this.directoryLoading.set(true);
     this.directoryError.set('');
     try {

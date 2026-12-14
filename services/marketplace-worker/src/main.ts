@@ -49,6 +49,7 @@ import { MarketplaceCloudSetup } from './marketplace-cloud-setup.ts';
 import { IpRoyalCloudIpSync } from './iproyal-cloud-ip-sync.ts';
 import { IpRoyalCloudIpPurchase } from './iproyal-cloud-ip-purchase.ts';
 import { IpRoyalCloudIpRenewal } from './iproyal-cloud-ip-renewal.ts';
+import { customerCloudAccounts } from './customer-cloud-accounts.ts';
 import {
   IpRoyalCloudIpMaintenance,
   startMarketplaceDispatchAfterCloudIpRefresh,
@@ -462,7 +463,19 @@ async function main(): Promise<void> {
           ? browserDialogs.run(claim)
           : Promise.reject(new Error('Anmeldedialog nicht verfügbar')),
     });
+  const cloudNetworks = networks;
   const server = new MarketplaceBrowserHttpApi({
+    customerCloudAccounts: cloudNetworks
+      ? (accountId) =>
+          customerCloudAccounts(
+            {
+              url: config.supabaseUrl,
+              serviceRoleKey: config.serviceRoleKey,
+              networks: cloudNetworks,
+            },
+            accountId,
+          )
+      : undefined,
     accountActions,
     wakeListingEdits: async () => {
       if (dispatcher?.ready) await dispatcher.poll();

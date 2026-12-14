@@ -91,6 +91,7 @@ export function customerProfile(user: PlatformUser, report: PartnerReport, now: 
     extras,
     bought,
     free,
+    cloudSeats: subscribed && member ? member.seats + seats(false) + free : null,
     credits,
     search,
     canGiveCloud: subscribed && !!member?.paid && member.status === 'active',
