@@ -43,7 +43,7 @@ import {
   DayHeatmap,
   CategoryRank,
   SourcePerformance,
-} from '../../core/services/analytics.service';
+} from './services/analytics.service';
 import { SalesService } from '../../core/services/sales.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { InventoryService } from '../../core/services/inventory.service';

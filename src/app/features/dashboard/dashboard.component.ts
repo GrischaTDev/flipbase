@@ -24,7 +24,7 @@ import {
   type LucideIconInput,
 } from '@lucide/angular';
 import type { DashboardRange } from '../../core/models/flipbase.models';
-import { DashboardReportService } from '../../core/services/dashboard-report.service';
+import { DashboardReportService } from './services/dashboard-report.service';
 import { ExpenseService } from '../../core/services/expense.service';
 import { InventoryService } from '../../core/services/inventory.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';

@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-14 - Juna - Phase 8 der Aufräumaktion
+
+18 Fachdienste und ihre Tests liegen bei den zugehörigen Funktionen. Die 27 großen Programm- und Vorlagendateien sind fachlich aufgeteilt. Die Testauswahl folgt den neuen Pfaden und berücksichtigt die getrennten Marktplatzfunktionen. Der Kleinanzeigen-Katalog bleibt über seine Prüfsumme abgesichert.
+
+Beim direkten Aufruf einer Einkaufsdruckansicht konnte die Liste den angeforderten Einkauf verwerfen. Ein Regressionstest prüft paralleles Laden und den Kontowechsel. Die Browserfälle unterscheiden Listen- und Einzelantworten, prüfen den Abstand der Kategorieauswahl und warten vor dem Neuladen auf die bestätigte Bildspeicherung.
+
 ## 2026-12-14 - Juna - Gemeinsame Dialoge und Fachbausteine in Block F
 
 Rechnung, Etikettendruck und Fotoscanner verwenden den gemeinsamen Dialog und seine Bedienelemente. Beim Drucken bleiben die App und die Dialogaktionen ausgeblendet. Standard- und Boxetiketten enthalten jetzt die Artikelnummer als Barcode und QR-Code. Die fachbezogenen Komponenten und Hilfsfunktionen liegen bei ihren Einsatzstellen, der Schutz vor ungespeicherten Änderungen bei den zentralen Guards.

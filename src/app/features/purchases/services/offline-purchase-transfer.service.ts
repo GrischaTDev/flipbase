@@ -14,7 +14,7 @@ import {
   OfflinePurchaseTransferAttempt,
 } from '../models/offline-purchase-draft.models';
 import { isPermanentPurchaseFailure } from '../utils/purchase-buffer-failure';
-import { PurchaseDocumentService } from '../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from './purchase-document.service';
 
 @Injectable({ providedIn: 'root' })
 export class OfflinePurchaseTransferService {

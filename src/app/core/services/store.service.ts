@@ -1,14 +1,13 @@
-import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
-import { InventoryService } from './inventory.service';
-import { WorkspaceService } from './workspace.service';
-import { WebPushService } from './web-push.service';
-import { SupabaseService } from './supabase.service';
+import {
+  getCompanyBankAccount,
+  getCompanyStoreImprint,
+  getLegacyStoreBankAccount,
+  readStorePaymentConfig,
+  readStorePaymentFields,
+} from '../models/company-store.models';
 import { InventoryItem } from '../models/flipbase.models';
-import { isSellableInventoryItem } from '../models/inventory-sellability';
-import { Json, Tables } from '../models/supabase.types';
-import { LoggerService } from './logger.service';
-import { SyncStatusService } from './sync-status.service';
+import { publicStoreProducts, toSellableItem } from '../models/store-products';
 import {
   CartItem,
   CheckoutAttempt,
@@ -19,19 +18,19 @@ import {
   StoreSettings,
   SellableItemRef,
 } from '../models/store.models';
+import { Json, Tables } from '../models/supabase.types';
+import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { CatalogService } from './catalog.service';
-import { StockService } from './stock.service';
-import { PurchaseService } from './purchase.service';
-import { summarizeStockQuantities } from '../utils/stock-quantity';
-import { RecordSaleInput, RecordSaleLineInput, SalesService } from './sales.service';
 import { CompanyProfileService } from './company-profile.service';
-import {
-  getCompanyBankAccount,
-  getCompanyStoreImprint,
-  getLegacyStoreBankAccount,
-  readStorePaymentConfig,
-  readStorePaymentFields,
-} from '../models/company-store.models';
+import { InventoryService } from './inventory.service';
+import { LoggerService } from './logger.service';
+import { PurchaseService } from './purchase.service';
+import { RecordSaleInput, RecordSaleLineInput, SalesService } from './sales.service';
+import { StockService } from './stock.service';
+import { SupabaseService } from './supabase.service';
+import { SyncStatusService } from './sync-status.service';
+import { WebPushService } from './web-push.service';
+import { WorkspaceService } from './workspace.service';
 
 const STORAGE_KEY_SETTINGS = 'flipbase_store_settings';
 const STORAGE_KEY_CART = 'flipbase_store_cart';
@@ -97,7 +96,6 @@ export class StoreService {
   private readonly webPushService = inject(WebPushService, { optional: true });
   private readonly companyProfile = inject(CompanyProfileService, { optional: true });
   private storedPaymentFields: Record<string, Json | undefined> = {};
-
   readonly storeSettings = signal<StoreSettings>(createDefaultStoreSettings());
   readonly loadedWorkspaceId = signal<string | null>(null);
   private readonly activeCompanyProfile = computed(() => {
@@ -115,7 +113,6 @@ export class StoreService {
       this.companyBankAccount() !== null,
   );
   private loadVersion = 0;
-
   readonly cart = signal<CartItem[]>([]);
   readonly cartWarning = signal<string | null>(null);
   readonly isCartOpen = signal<boolean>(false);
@@ -131,99 +128,39 @@ export class StoreService {
         this.stockService?.loadedWorkspaceId() === workspaceId &&
         !this.stockService?.loadError() &&
         !this.catalogService?.loadError());
-    const linkedProductIds = new Map(
-      (this.purchaseService?.purchases() ?? [])
-        .flatMap((purchase) => purchase.purchase_lines ?? [])
-        .filter((line) => line.catalog_product_id)
-        .map((line) => [line.id, line.catalog_product_id!]),
-    );
-    const activeCatalogProductIds = new Set(
-      (this.catalogService?.products() ?? [])
-        .filter((product) => !product.archived_at)
-        .map((product) => product.id),
-    );
-    const quantityProducts = (this.catalogService?.products() ?? []).flatMap((product) => {
-      if (!catalogReady || (workspaceId && product.workspace_id !== workspaceId)) return [];
-      const positions = (this.stockService?.positions() ?? []).filter(
-        (position) => position.catalog_product_id === product.id,
-      );
-      const lots = (this.stockService?.lots() ?? []).filter(
-        (lot) => lot.catalog_product_id === product.id && lot.workspace_id === product.workspace_id,
-      );
-      const quantities = summarizeStockQuantities(
-        positions,
-        lots,
-        this.stockService?.movements() ?? [],
-      );
-      const availableQuantity = quantities.available;
-      if (
-        quantities.state !== 'known' ||
-        !!product.archived_at ||
-        !product.is_public_store ||
-        availableQuantity <= 0 ||
-        !product.listing_price ||
-        product.listing_price <= 0 ||
-        !Number.isFinite(product.listing_price)
-      ) {
-        return [];
-      }
-      return [
-        {
-          kind: 'catalog_product' as const,
-          id: product.id,
-          title: product.title,
-          workspaceId: product.workspace_id,
-          description: product.description,
-          seoTitle: product.seo_title,
-          seoDescription: product.seo_description,
-          urlHandle: product.url_handle,
-          thumbnailPath: product.primary_media_path,
-          condition: product.condition ?? undefined,
-          conditionNotes: product.condition_notes,
-          ean: product.ean,
-          created_at: product.created_at,
-          availableQuantity,
-          unitPrice: product.listing_price,
-          brand: product.brand,
-          model: product.model,
-          category: product.category,
-          sku: product.sku,
-          variantGroupId: product.variant_group_id,
-          size: product.size,
-          color: product.color,
-        },
-      ];
+    const items = this.inventoryService?.items() ?? [];
+    const products = this.catalogService?.products() ?? [];
+    const includeStock = catalogReady && products.length > 0;
+    return publicStoreProducts({
+      workspaceId,
+      catalogReady,
+      products,
+      items,
+      inventoryReady:
+        !workspaceId ||
+        (items.length > 0 &&
+          this.inventoryService?.loadedWorkspaceId() === workspaceId &&
+          !this.inventoryService?.loadError()),
+      purchasesReady:
+        catalogReady &&
+        items.some((item) => item.purchase_line_id) &&
+        this.purchaseService?.loadedWorkspaceId() === workspaceId,
+      purchases: this.purchaseService?.purchases() ?? [],
+      stock: {
+        positions: includeStock ? (this.stockService?.positions() ?? []) : [],
+        lots: includeStock ? (this.stockService?.lots() ?? []) : [],
+        movements: includeStock ? (this.stockService?.movements() ?? []) : [],
+      },
     });
-    const individualItems = (this.inventoryService?.items() ?? [])
-      .filter(
-        (item) =>
-          (!workspaceId ||
-            (this.inventoryService?.loadedWorkspaceId() === workspaceId &&
-              item.workspace_id === workspaceId &&
-              !this.inventoryService?.loadError())) &&
-          item.is_public_store &&
-          isSellableInventoryItem(item) &&
-          (!item.purchase_line_id ||
-            (catalogReady &&
-              this.purchaseService?.loadedWorkspaceId() === workspaceId &&
-              activeCatalogProductIds.has(linkedProductIds.get(item.purchase_line_id) ?? ''))) &&
-          Number.isFinite(item.expected_value) &&
-          (item.expected_value ?? 0) > 0,
-      )
-      .map((item) => this.toSellableItem(item));
-    return [...quantityProducts, ...individualItems];
   });
-
   readonly cartItemCount = computed(() => {
     return this.cart().reduce((sum, i) => sum + i.quantity, 0);
   });
-
   readonly cartSubtotal = computed(() => {
     return this.cart().reduce((sum, i) => {
       return sum + this.cartItemUnitPrice(i) * i.quantity;
     }, 0);
   });
-
   readonly cartShippingCost = computed(() => {
     const subtotal = this.cartSubtotal();
     const settings = this.storeSettings();
@@ -231,7 +168,6 @@ export class StoreService {
     if (subtotal >= settings.freeShippingThreshold) return 0;
     return settings.shippingFlatRate;
   });
-
   readonly cartTotal = computed(() => {
     return this.cartSubtotal() + this.cartShippingCost();
   });
@@ -500,12 +436,12 @@ export class StoreService {
   }
 
   addToCart(item: SellableItemRef | InventoryItem, quantity = 1): void {
-    const sellable = this.toSellableItem(item);
+    const sellable = toSellableItem(item);
     const requestedQuantity = Math.floor(quantity);
     if (requestedQuantity <= 0) return;
     const current = this.cart();
     const existing = current.find((entry) => {
-      const existingItem = this.toSellableItem(entry.item);
+      const existingItem = toSellableItem(entry.item);
       return existingItem.kind === sellable.kind && existingItem.id === sellable.id;
     });
     const requestedTotal = (existing?.quantity ?? 0) + requestedQuantity;
@@ -524,8 +460,8 @@ export class StoreService {
     if (existing) {
       this.cart.update((items) =>
         items.map((entry) =>
-          this.toSellableItem(entry.item).kind === sellable.kind &&
-          this.toSellableItem(entry.item).id === sellable.id
+          toSellableItem(entry.item).kind === sellable.kind &&
+          toSellableItem(entry.item).id === sellable.id
             ? {
                 item: sellable,
                 quantity: nextQuantity,
@@ -550,7 +486,7 @@ export class StoreService {
     }
     const cartItem = this.cart().find((entry) => entry.item.id === itemId);
     if (!cartItem) return;
-    const sellable = this.toSellableItem(cartItem.item);
+    const sellable = toSellableItem(cartItem.item);
     const nextQuantity = Math.min(Math.floor(quantity), sellable.availableQuantity);
     this.cartWarning.set(
       nextQuantity < quantity
@@ -683,7 +619,7 @@ export class StoreService {
     };
 
     const saleLines: readonly StoreSaleLine[] = currentCart.map((cartItem) => {
-      const item = this.toSellableItem(cartItem.item);
+      const item = toSellableItem(cartItem.item);
       const unitSalePrice = this.cartItemUnitPrice(cartItem);
       return {
         line: {
@@ -809,28 +745,6 @@ export class StoreService {
     return { status: 'failed', order: null, error, problems: [] };
   }
 
-  private toSellableItem(item: SellableItemRef | InventoryItem): SellableItemRef {
-    if ('kind' in item) return item;
-    return {
-      kind: 'inventory_item',
-      id: item.id,
-      title: item.title,
-      workspaceId: item.workspace_id,
-      description: item.description,
-      conditionNotes: item.condition_notes,
-      ean: item.ean,
-      availableQuantity: 1,
-      unitPrice: item.expected_value ?? 0,
-      brand: item.brand,
-      model: item.model,
-      category: item.category,
-      sku: item.sku,
-      condition: item.condition,
-      media: item.media,
-      created_at: item.created_at,
-    };
-  }
-
   private unitPriceFor(sellable: SellableItemRef, source: SellableItemRef | InventoryItem): number {
     if (sellable.unitPrice !== undefined) return sellable.unitPrice;
     if (sellable.kind === 'catalog_product') {
@@ -844,12 +758,10 @@ export class StoreService {
   }
 
   cartItemUnitPrice(cartItem: CartItem): number {
-    return (
-      cartItem.unitPrice ?? this.unitPriceFor(this.toSellableItem(cartItem.item), cartItem.item)
-    );
+    return cartItem.unitPrice ?? this.unitPriceFor(toSellableItem(cartItem.item), cartItem.item);
   }
 
   cartItemAvailableQuantity(cartItem: CartItem): number {
-    return this.toSellableItem(cartItem.item).availableQuantity;
+    return toSellableItem(cartItem.item).availableQuantity;
   }
 }

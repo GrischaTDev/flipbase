@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Purchase, PurchaseLine } from '../../../../core/models/flipbase.models';
 import { PurchaseDocument } from '../../../../core/models/purchase-document.models';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PurchasePrintComponent } from './purchase-print.component';

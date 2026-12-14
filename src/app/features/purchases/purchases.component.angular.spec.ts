@@ -10,7 +10,7 @@ import axe from 'axe-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InventoryItem, Purchase } from '../../core/models/flipbase.models';
 import { InventoryService } from '../../core/services/inventory.service';
-import { InboundTrackingService } from '../../core/services/inbound-tracking.service';
+import { InboundTrackingService } from './services/inbound-tracking.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { StockService } from '../../core/services/stock.service';

@@ -1,0 +1,81 @@
+import { CarrierConfig, CarrierRate } from './fulfillment.models';
+
+export function createDefaultCarrierConfig(): CarrierConfig {
+  return {
+    useCompanyAddress: true,
+    dhlEnabled: false,
+    dhlEkp: '',
+    dhlApiKey: '',
+    hermesEnabled: false,
+    hermesClientId: '',
+    hermesApiKey: '',
+    senderName: '',
+    senderCompany: '',
+    senderStreet: '',
+    senderHouseNumber: '',
+    senderPostalCode: '',
+    senderCity: '',
+    senderCountry: '',
+    senderEmail: '',
+    senderPhone: '',
+  };
+}
+export function createCarrierRates(): CarrierRate[] {
+  return [
+    {
+      id: 'dhl-warenpost',
+      carrier: 'dhl',
+      name: 'DHL Warenpost (Tracking)',
+      description: 'Ideal für Kleidung, TCG-Karten, Kleinteile. Bis 35×25×5 cm',
+      price: 2.95,
+      weightLimitKg: 1,
+      dimensions: '35 × 25 × 5 cm',
+      isTrackingIncluded: true,
+      isInsuranceIncluded: false,
+    },
+    {
+      id: 'dhl-paket-2kg',
+      carrier: 'dhl',
+      name: 'DHL Paket bis 2 kg',
+      description: 'Ideal für Schuhe, Konsolen, Kleingeräte. Bis 60×30×15 cm',
+      price: 5.49,
+      weightLimitKg: 2,
+      dimensions: '60 × 30 × 15 cm',
+      isTrackingIncluded: true,
+      isInsuranceIncluded: true,
+    },
+    {
+      id: 'dhl-paket-5kg',
+      carrier: 'dhl',
+      name: 'DHL Paket bis 5 kg',
+      description: 'Standard für größere Pakete & Konvolute. Bis 120×60×60 cm',
+      price: 6.99,
+      weightLimitKg: 5,
+      dimensions: '120 × 60 × 60 cm',
+      isTrackingIncluded: true,
+      isInsuranceIncluded: true,
+    },
+    {
+      id: 'hermes-s',
+      carrier: 'hermes',
+      name: 'Hermes S-Paket (Haustürzustellung)',
+      description: 'Günstiger Paketversand mit Haftung bis 500 €',
+      price: 4.95,
+      weightLimitKg: 25,
+      dimensions: 'Längste + kürzeste Seite bis 50 cm',
+      isTrackingIncluded: true,
+      isInsuranceIncluded: true,
+    },
+    {
+      id: 'hermes-m',
+      carrier: 'hermes',
+      name: 'Hermes M-Paket',
+      description: 'Mittelgroße Pakete bis 80 cm Gurtmaß',
+      price: 6.75,
+      weightLimitKg: 25,
+      dimensions: 'Längste + kürzeste Seite bis 80 cm',
+      isTrackingIncluded: true,
+      isInsuranceIncluded: true,
+    },
+  ];
+}

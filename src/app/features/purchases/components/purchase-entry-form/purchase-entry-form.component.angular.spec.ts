@@ -16,12 +16,12 @@ import { Purchase, PurchaseType, Source } from '../../../../core/models/flipbase
 import type { PendingPurchaseDocument } from '../../../../core/models/purchase-document.models';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
-import { InboundTrackingService } from '../../../../core/services/inbound-tracking.service';
+import { InboundTrackingService } from '../../services/inbound-tracking.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { SourcesService } from '../../../../core/services/sources.service';
 import { SuppliersService } from '../../../../core/services/suppliers.service';
-import { PurchaseCostingService } from '../../../../core/services/purchase-costing.service';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
+import { PurchaseCostingService } from '../../services/purchase-costing.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { PurchaseCostDraft } from '../purchase-cost-editor/purchase-cost-editor.component';
 import { PurchaseCostOverviewValue } from '../purchase-cost-editor/purchase-cost-adjustments';

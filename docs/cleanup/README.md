@@ -1,6 +1,6 @@
 # Aufräumaktion Flipbase
 
-Stand: 11. Dezember 2026. Ziel ist eine schnelle, übersichtliche Anwendung ohne
+Stand: 14. Dezember 2026. Ziel ist eine schnelle, übersichtliche Anwendung ohne
 Altlasten: einheitliche Shared Components, Theme-Variablen statt fester Farben,
 kurze GitHub-Prüfungen und klug ausgewählte Tests. Die Arbeit läuft in Phasen.
 Nach jeder Phase gibt es einen Zwischenstand und eine Freigabe, bevor die nächste
@@ -12,6 +12,11 @@ gesetzt. Phase 4 hat das Startpaket von 1,04 MB auf 910 kB verkleinert. In
 Phase 5 kommen alle Schriftgrößen aus einer Skala (siehe
 [UI-Richtlinie](../design/admin-ui-guidelines.md)), und `src/styles.css` bindet
 nur noch die Stildateien unter `src/styles/` in fester Reihenfolge ein.
+Phase 6 vereinheitlicht den Premium-Effekt, Phase 7 die gemeinsamen Bedienelemente.
+In Phase 8 sind 18 Dienste mitsamt ihren Tests in die jeweiligen Fachbereiche
+umgezogen. Die Zahl der Programm- und Vorlagendateien mit mehr als 800 Zeilen
+sank von 27 auf 0. Die 3.239 Kleinanzeigen-Kategorien liegen als eigener
+JSON-Datensatz vor. Ein Test prüft Inhalt und Reihenfolge anhand der Prüfsumme.
 
 ## Feste Entscheidungen
 

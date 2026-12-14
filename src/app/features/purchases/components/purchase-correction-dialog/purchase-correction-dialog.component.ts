@@ -13,7 +13,7 @@ import {
   CorrectPurchaseCostInput,
   CorrectPurchaseLineInput,
   PurchaseCostingService,
-} from '../../../../core/services/purchase-costing.service';
+} from '../../services/purchase-costing.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';

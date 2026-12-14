@@ -35,7 +35,7 @@ Das ist eine Vollständigkeitsheuristik des Anbieters. Sie belegt weder einen er
 
 Dieser bestehende Fotoaufruf erzwingt allerdings Websuche mit bis zu vier Werkzeugaufrufen. Für das bloße Ausfüllen einer Inseratmaske wäre das unnötig teuer und langsam. Ein künftiger Modus für reine Fotoangaben soll deshalb keine Websuche erzwingen. Die Anbieteranbindung und Bildaufbereitung sind wiederverwendbar; Antwortmodell, Rechteprüfung und Entwurfsintegration brauchen eigene fachliche Regeln. Eine neue automatische Nutzung für alle Workspace-Mitglieder darf nicht aus dem bisherigen Betreiberzugang abgeleitet werden.
 
-Der ältere `src/app/core/services/ai-assistant.service.ts` simuliert Fotoergebnisse anhand von Dateinamen. Er ist keine geeignete Grundlage für diese Funktion. Dieser Befund sagt nichts über andere, tatsächlich angebundene KI-Funktionen aus.
+Der ältere `src/app/features/inventory/services/ai-assistant.service.ts` simuliert Fotoergebnisse anhand von Dateinamen. Er ist keine geeignete Grundlage für diese Funktion. Dieser Befund sagt nichts über andere, tatsächlich angebundene KI-Funktionen aus.
 
 ## Geeignete Modelle und Kosten
 

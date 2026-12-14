@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
+import { ExpenseCategoryService } from '../../services/expense-category.service';
 import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';

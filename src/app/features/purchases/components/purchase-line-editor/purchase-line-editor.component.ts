@@ -12,7 +12,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { CatalogService } from '../../../../core/services/catalog.service';
 import {
   BarcodeLookupService,
@@ -53,6 +53,15 @@ import { ProductVariantCreateFormComponent } from '../../../catalog/components/p
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { isWorkspaceShopActive } from '../../../../core/models/workspace-shop.models';
 
+import {
+  configureLinePricing,
+  createPurchaseLineForm,
+  normalizeUnitPrice,
+  type PurchaseLineControls,
+  validMoney,
+  validUnitPrice,
+} from './purchase-line-form';
+
 export interface PurchaseLineDraft {
   readonly positionKind?: 'stock' | 'free';
   readonly isPackage?: boolean;
@@ -82,23 +91,6 @@ export function isPricedPurchaseLineDraft(
   line: PurchaseLineDraft,
 ): line is PricedPurchaseLineDraft {
   return line.priceMode === 'priced' && line.unitPurchasePrice !== null && line.lineTotal !== null;
-}
-
-interface PurchaseLineControls {
-  positionKind: FormControl<'stock' | 'free'>;
-  isPackage: FormControl<boolean>;
-  draftId: FormControl<string>;
-  catalogProductId: FormControl<string | null>;
-  titleSnapshot: FormControl<string>;
-  ean: FormControl<string | null>;
-  lineKind: FormControl<TrackingMode>;
-  orderedQuantity: FormControl<number>;
-  condition: FormControl<ItemCondition>;
-  priceMode: FormControl<PurchaseLinePriceMode>;
-  unitPurchasePrice: FormControl<number | null>;
-  lineTotal: FormControl<number | null>;
-  estimatedMarketValue: FormControl<number | null>;
-  structuralLocked: FormControl<boolean>;
 }
 
 type PriceField = 'unitPurchasePrice' | 'lineTotal';
@@ -632,10 +624,7 @@ export class PurchaseLineEditorComponent {
         this.emitDrafts();
         return;
       }
-      if (
-        !this.validUnitPrice(unitPrice) ||
-        Math.round(unitPrice * quantity * 100) > 999999999999
-      ) {
+      if (!validUnitPrice(unitPrice) || Math.round(unitPrice * quantity * 100) > 999999999999) {
         row.controls.lineTotal.setValue(null, { emitEvent: false });
         row.controls.lineTotal.setErrors({ totalTooLarge: true }, { emitEvent: false });
         this.emitDrafts();
@@ -655,11 +644,11 @@ export class PurchaseLineEditorComponent {
       this.emitDrafts();
       return;
     }
-    if (!this.validMoney(lineTotal)) {
+    if (!validMoney(lineTotal)) {
       this.emitDrafts();
       return;
     }
-    row.controls.unitPurchasePrice.setValue(this.normalizeUnitPrice(lineTotal / quantity), {
+    row.controls.unitPurchasePrice.setValue(normalizeUnitPrice(lineTotal / quantity), {
       emitEvent: false,
     });
     this.emitDrafts();
@@ -695,9 +684,7 @@ export class PurchaseLineEditorComponent {
       return {
         ...draft,
         unitPurchasePrice:
-          draft.unitPurchasePrice === null
-            ? null
-            : this.normalizeUnitPrice(draft.unitPurchasePrice),
+          draft.unitPurchasePrice === null ? null : normalizeUnitPrice(draft.unitPurchasePrice),
         priceMode:
           draft.unitPurchasePrice === null || draft.lineTotal === null
             ? this.emptyPriceMode()
@@ -757,66 +744,7 @@ export class PurchaseLineEditorComponent {
   }
 
   private createLine(lineKind: TrackingMode): FormGroup<PurchaseLineControls> {
-    const isMysteryPurchase = this.isMysteryPurchase();
-    const row = new FormGroup<PurchaseLineControls>({
-      positionKind: new FormControl<'stock' | 'free'>('stock', { nonNullable: true }),
-      isPackage: new FormControl(false, { nonNullable: true }),
-      draftId: new FormControl(`draft-${crypto.randomUUID()}`, { nonNullable: true }),
-      catalogProductId: new FormControl<string | null>(null, {
-        validators: lineKind === 'quantity' ? [Validators.required] : [],
-      }),
-      titleSnapshot: new FormControl('', {
-        nonNullable: true,
-        validators: [
-          Validators.required,
-          (control) => (control.value.trim() ? null : { required: true }),
-        ],
-      }),
-      ean: new FormControl<string | null>(null, {
-        validators: [
-          (control) => {
-            const value = control.value?.trim() ?? '';
-            return value && !normalizeGtin(value) ? { invalidGtin: true } : null;
-          },
-        ],
-      }),
-      lineKind: new FormControl<TrackingMode>(lineKind, { nonNullable: true }),
-      orderedQuantity: new FormControl(1, {
-        nonNullable: true,
-        validators: [
-          Validators.required,
-          Validators.min(1),
-          Validators.max(100000),
-          (control) => (Number.isInteger(control.value) ? null : { integer: true }),
-        ],
-      }),
-      condition: new FormControl<ItemCondition>('used', { nonNullable: true }),
-      priceMode: new FormControl<PurchaseLinePriceMode>(
-        isMysteryPurchase ? 'unpriced_mystery' : 'open',
-        {
-          nonNullable: true,
-        },
-      ),
-      unitPurchasePrice: new FormControl<number | null>(null, {
-        validators: [(control) => (this.validUnitPrice(control.value) ? null : { money: true })],
-      }),
-      lineTotal: new FormControl<number | null>(null, {
-        validators: [(control) => (this.validMoney(control.value) ? null : { money: true })],
-      }),
-      estimatedMarketValue: new FormControl<number | null>(null, {
-        validators: isMysteryPurchase ? [Validators.min(0)] : [],
-      }),
-      structuralLocked: new FormControl(false, { nonNullable: true }),
-    });
-    row.addValidators((control) => {
-      const price: unknown = control.get('unitPurchasePrice')?.value;
-      const quantity: unknown = control.get('orderedQuantity')?.value;
-      return typeof price === 'number' &&
-        typeof quantity === 'number' &&
-        Math.round(price * quantity * 100) > 999999999999
-        ? { totalTooLarge: true }
-        : null;
-    });
+    const row = createPurchaseLineForm(lineKind, this.isMysteryPurchase());
     row.valueChanges.subscribe(() => this.emitDrafts());
     return row;
   }
@@ -824,59 +752,13 @@ export class PurchaseLineEditorComponent {
   private configurePriceMode(purchaseType: PurchaseType): void {
     const isMysteryPurchase = purchaseType === 'mystery_pack';
     for (const row of this.lineRows.controls) {
-      row.controls.priceMode.setValue(
-        row.controls.unitPurchasePrice.value === null
-          ? isMysteryPurchase
-            ? 'unpriced_mystery'
-            : 'open'
-          : 'priced',
-        {
-          emitEvent: false,
-        },
-      );
-      row.controls.unitPurchasePrice.setValidators([
-        (control) => (this.validUnitPrice(control.value) ? null : { money: true }),
-      ]);
-      row.controls.lineTotal.setValidators([
-        (control) => (this.validMoney(control.value) ? null : { money: true }),
-      ]);
-      row.controls.estimatedMarketValue.setValidators(isMysteryPurchase ? [Validators.min(0)] : []);
-      if (!isMysteryPurchase) {
-        row.controls.estimatedMarketValue.setValue(null, { emitEvent: false });
-      }
-      row.controls.unitPurchasePrice.updateValueAndValidity({ emitEvent: false });
-      row.controls.lineTotal.updateValueAndValidity({ emitEvent: false });
-      row.controls.estimatedMarketValue.updateValueAndValidity({ emitEvent: false });
+      configureLinePricing(row, isMysteryPurchase);
     }
     if (this.lineRows.length > 0) this.emitDrafts();
   }
 
-  private validMoney(value: number | null): boolean {
-    return (
-      value === null ||
-      (Number.isFinite(value) &&
-        value >= 0 &&
-        value <= 9999999999.99 &&
-        Math.abs(value * 100 - Math.round(value * 100)) < 0.0001)
-    );
-  }
-
   private emptyPriceMode(): Extract<PurchaseLinePriceMode, 'open' | 'unpriced_mystery'> {
     return this.isMysteryPurchase() ? 'unpriced_mystery' : 'open';
-  }
-
-  private validUnitPrice(value: number | null): boolean {
-    return (
-      value === null ||
-      (Number.isFinite(value) &&
-        value >= 0 &&
-        value <= 9999999999.99 &&
-        this.normalizeUnitPrice(value) === value)
-    );
-  }
-
-  private normalizeUnitPrice(value: number): number {
-    return Number(value.toFixed(16));
   }
 
   private emitDrafts(): void {

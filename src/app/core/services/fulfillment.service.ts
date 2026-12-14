@@ -1,6 +1,9 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
-import { SupabaseService } from './supabase.service';
-import { WorkspaceService } from './workspace.service';
+import {
+  getCarrierSenderAddress,
+  getCompanyShippingAddress,
+  resolveCompanyAddressChoice,
+} from '../models/company-shipping.models';
 import {
   AddressInfo,
   BundleCandidate,
@@ -10,38 +13,15 @@ import {
   ShippingOrder,
   ShippingStatus,
 } from '../models/fulfillment.models';
-import { WebPushService } from './web-push.service';
-import { Json } from '../models/supabase.types';
-import { LoggerService } from './logger.service';
-import { SyncStatusService } from './sync-status.service';
-import { Tables } from '../models/supabase.types';
+import { findShippingBundles, commonSaleId } from '../models/shipping-bundles';
+import { createDefaultCarrierConfig, createCarrierRates } from '../models/shipping-rates';
+import { Json, Tables } from '../models/supabase.types';
 import { CompanyProfileService } from './company-profile.service';
-import {
-  getCarrierSenderAddress,
-  getCompanyShippingAddress,
-  resolveCompanyAddressChoice,
-} from '../models/company-shipping.models';
-
-function createDefaultCarrierConfig(): CarrierConfig {
-  return {
-    useCompanyAddress: true,
-    dhlEnabled: false,
-    dhlEkp: '',
-    dhlApiKey: '',
-    hermesEnabled: false,
-    hermesClientId: '',
-    hermesApiKey: '',
-    senderName: '',
-    senderCompany: '',
-    senderStreet: '',
-    senderHouseNumber: '',
-    senderPostalCode: '',
-    senderCity: '',
-    senderCountry: '',
-    senderEmail: '',
-    senderPhone: '',
-  };
-}
+import { LoggerService } from './logger.service';
+import { SupabaseService } from './supabase.service';
+import { SyncStatusService } from './sync-status.service';
+import { WebPushService } from './web-push.service';
+import { WorkspaceService } from './workspace.service';
 
 export interface FulfillmentMutationResult<T> {
   readonly data: T | null;
@@ -75,86 +55,24 @@ export class FulfillmentService {
   private readonly logger = inject(LoggerService, { optional: true }) ?? new LoggerService();
   private readonly workspaceService = inject(WorkspaceService, { optional: true });
   private readonly webPushService = inject(WebPushService, { optional: true });
-
-  readonly availableRates: CarrierRate[] = [
-    {
-      id: 'dhl-warenpost',
-      carrier: 'dhl',
-      name: 'DHL Warenpost (Tracking)',
-      description: 'Ideal für Kleidung, TCG-Karten, Kleinteile. Bis 35×25×5 cm',
-      price: 2.95,
-      weightLimitKg: 1,
-      dimensions: '35 × 25 × 5 cm',
-      isTrackingIncluded: true,
-      isInsuranceIncluded: false,
-    },
-    {
-      id: 'dhl-paket-2kg',
-      carrier: 'dhl',
-      name: 'DHL Paket bis 2 kg',
-      description: 'Ideal für Schuhe, Konsolen, Kleingeräte. Bis 60×30×15 cm',
-      price: 5.49,
-      weightLimitKg: 2,
-      dimensions: '60 × 30 × 15 cm',
-      isTrackingIncluded: true,
-      isInsuranceIncluded: true,
-    },
-    {
-      id: 'dhl-paket-5kg',
-      carrier: 'dhl',
-      name: 'DHL Paket bis 5 kg',
-      description: 'Standard für größere Pakete & Konvolute. Bis 120×60×60 cm',
-      price: 6.99,
-      weightLimitKg: 5,
-      dimensions: '120 × 60 × 60 cm',
-      isTrackingIncluded: true,
-      isInsuranceIncluded: true,
-    },
-    {
-      id: 'hermes-s',
-      carrier: 'hermes',
-      name: 'Hermes S-Paket (Haustürzustellung)',
-      description: 'Günstiger Paketversand mit Haftung bis 500 €',
-      price: 4.95,
-      weightLimitKg: 25,
-      dimensions: 'Längste + kürzeste Seite bis 50 cm',
-      isTrackingIncluded: true,
-      isInsuranceIncluded: true,
-    },
-    {
-      id: 'hermes-m',
-      carrier: 'hermes',
-      name: 'Hermes M-Paket',
-      description: 'Mittelgroße Pakete bis 80 cm Gurtmaß',
-      price: 6.75,
-      weightLimitKg: 25,
-      dimensions: 'Längste + kürzeste Seite bis 80 cm',
-      isTrackingIncluded: true,
-      isInsuranceIncluded: true,
-    },
-  ];
-
+  readonly availableRates: CarrierRate[] = createCarrierRates();
   readonly carrierConfig = signal<CarrierConfig>(createDefaultCarrierConfig());
   readonly loadedWorkspaceId = signal<string | null>(null);
   readonly loadError = signal<Error | null>(null);
   private loadVersion = 0;
   readonly orders = signal<ShippingOrder[]>([]);
-
   readonly selectedOrderForLabel = signal<ShippingOrder | null>(null);
   readonly selectedOrderForSlip = signal<ShippingOrder | null>(null);
   readonly selectedOrderForPurchase = signal<ShippingOrder | null>(null);
   readonly selectedBundleCandidate = signal<BundleCandidate | null>(null);
-
   readonly readyToPackCount = computed<number>(
     () =>
       this.orders().filter((o) => o.status === 'ready_to_pack' || o.status === 'label_printed')
         .length,
   );
-
   readonly shippedCount = computed<number>(
     () => this.orders().filter((o) => o.status === 'shipped').length,
   );
-
   readonly deliveredCount = computed<number>(
     () => this.orders().filter((o) => o.status === 'delivered').length,
   );
@@ -162,47 +80,9 @@ export class FulfillmentService {
   /**
    * Intelligente Erkennung von Mehrfachbestellungen desselben Kunden für Kombiversand.
    */
-  readonly bundleCandidates = computed<BundleCandidate[]>(() => {
-    const unfulfilled = this.orders().filter(
-      (o) => (o.status === 'ready_to_pack' || o.status === 'label_printed') && !o.is_bundled,
-    );
-
-    const grouped = new Map<string, ShippingOrder[]>();
-
-    for (const ord of unfulfilled) {
-      const key = `${ord.customer.name.trim().toLowerCase()}_${ord.customer.postal_code.trim()}_${ord.customer.street.trim().toLowerCase()}`;
-      const list = grouped.get(key) || [];
-      list.push(ord);
-      grouped.set(key, list);
-    }
-
-    const candidates: BundleCandidate[] = [];
-
-    for (const [key, group] of grouped.entries()) {
-      if (group.length > 1) {
-        const totalItems = group.length;
-        const individualShippingTotal = totalItems * 5.49;
-        const bundleRate = this.availableRates[1]; // 2kg Paket
-        const bundleShippingCost = bundleRate.price;
-        const savings = Math.max(0, individualShippingTotal - bundleShippingCost);
-
-        candidates.push({
-          customerKey: key,
-          customerName: group[0].customer.name,
-          customerCity: group[0].customer.city,
-          orders: group,
-          itemsCount: totalItems,
-          totalOrderValue: Number(group.reduce((sum, o) => sum + o.sale_price, 0).toFixed(2)),
-          individualShippingCost: Number(individualShippingTotal.toFixed(2)),
-          suggestedRate: bundleRate,
-          bundledShippingCost: Number(bundleShippingCost.toFixed(2)),
-          potentialSavings: Number(savings.toFixed(2)),
-        });
-      }
-    }
-
-    return candidates;
-  });
+  readonly bundleCandidates = computed(() =>
+    findShippingBundles(this.orders(), this.availableRates[1]),
+  );
 
   constructor() {
     // Hinweis: effect() benoetigt einen ChangeDetectionScheduler. Die
@@ -557,7 +437,7 @@ export class FulfillmentService {
     const bundledOrder: ShippingOrder = {
       id: `ship-bundle-${Date.now()}`,
       workspace_id: firstOrder.workspace_id,
-      sale_id: this.gemeinsameSaleId(candidate.orders),
+      sale_id: commonSaleId(candidate.orders),
       order_number: `BUNDLE-${candidate.orders.length}x-${firstOrder.order_number}`,
       order_date: new Date().toISOString(),
       platform: firstOrder.platform,
@@ -820,13 +700,6 @@ export class FulfillmentService {
       body: `${candidate.orders.length} Artikel zu 1 Paket zusammengefasst. Ersparnis: ${candidate.potentialSavings.toFixed(2)} €.`,
       tag: `bundle-${bündel.id}`,
     });
-  }
-
-  private gemeinsameSaleId(aufträge: readonly ShippingOrder[]): string | null {
-    const saleIds = new Set(aufträge.map((auftrag) => auftrag.sale_id).filter(Boolean));
-    return saleIds.size === 1 && aufträge.every((auftrag) => Boolean(auftrag.sale_id))
-      ? (aufträge[0].sale_id ?? null)
-      : null;
   }
 
   async markAsDelivered(orderId: string): Promise<FulfillmentStatusMutationResult> {

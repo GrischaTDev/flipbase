@@ -6,7 +6,7 @@ import { InventoryItem } from '../../../../core/models/flipbase.models';
 import { InventoryService } from '../../../../core/services/inventory.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { MediaService } from '../../../../core/services/media.service';
-import { AiAssistantService } from '../../../../core/services/ai-assistant.service';
+import { AiAssistantService } from '../../services/ai-assistant.service';
 import { BarcodeLookupService } from '../../../../core/services/barcode-lookup.service';
 import { CatalogService } from '../../../../core/services/catalog.service';
 import { ProductCategoryService } from '../../../../core/services/product-category.service';

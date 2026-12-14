@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { InventoryItem, Sale } from '../models/flipbase.models';
 import { Invoice } from '../models/invoice.models';
-import { ReturnService } from './return.service';
+import { ReturnService } from '../../features/sales/services/return.service';
 import { InvoiceService } from './invoice.service';
 import { SalesService } from './sales.service';
 import { SyncStatusService } from './sync-status.service';

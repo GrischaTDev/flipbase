@@ -159,7 +159,7 @@ Die folgenden Ausbaustufen sind Vorschläge, keine bereits implementierten Funkt
 Geprüfte Dateien:
 
 - [Routen](../../src/app/app.routes.ts), [Einstellungen](../../src/app/features/settings/pages/app-settings/app-settings.component.ts)
-- [eBay-Service](../../src/app/core/services/ebay-api.service.ts), [Recherche](../../src/app/core/services/research.service.ts)
+- [eBay-Service](../../src/app/features/research/services/ebay-api.service.ts), [Recherche](../../src/app/features/research/services/research.service.ts)
 - [Marktplatzrouten](../../src/app/features/marketplaces/marketplaces.routes.ts), [RPC-Service](../../src/app/features/marketplaces/services/marketplace-api.service.ts), [Antwortparser](../../src/app/features/marketplaces/models/marketplace-response.ts)
 - [Gemeinsame Kontoverträge](../../supabase/functions/_shared/marketplace-contracts.ts), [Kontenschema](../../supabase/schemas/250_marketplace_accounts.sql)
 - [Inseratsmodell](../../src/app/features/listings/models/listing.models.ts), [Inseratsservice](../../src/app/features/listings/services/listing.service.ts)

@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
+import { ExpenseCategoryService } from '../../services/expense-category.service';
 import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { ExpenseCategoryDialogComponent } from './expense-category-dialog.component';
 import { readTestComponentResource } from '../../../../../test-support/test-component-resources';

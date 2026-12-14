@@ -89,7 +89,12 @@ for (const theme of ['light', 'dark']) {
             },
           ],
         }));
-      await page.route('**/rest/v1/purchases?**', (route) => route.fulfill({ json: purchases }));
+      await page.route('**/rest/v1/purchases?**', (route) => {
+        const id = new URL(route.request().url()).searchParams.get('id');
+        return route.fulfill({
+          json: id ? (purchases.find((purchase) => id === 'eq.' + purchase.id) ?? null) : purchases,
+        });
+      });
       await page.route('**/rest/v1/inventory_items?**', (route) => route.fulfill({ json: items }));
       await page.route('**/rest/v1/inventory_item_sale_states?**', (route) =>
         route.fulfill({
@@ -230,8 +235,8 @@ for (const theme of ['light', 'dark']) {
 
       // Belege behalten ihre Papierdarstellung auch bei dunkler App und im Druck.
       const printablePurchase = purchases[0];
-      await page.route('**/rest/v1/purchases?**', (route) =>
-        route.fulfill({ json: printablePurchase }),
+      await page.route('**/rest/v1/rpc/get_purchase_sale_history', (route) =>
+        route.fulfill({ json: { state: 'recorded', review_inventory_item_id: null } }),
       );
       await page.route('**/rest/v1/purchase_lines?**', (route) =>
         route.fulfill({ json: printablePurchase.purchase_lines }),

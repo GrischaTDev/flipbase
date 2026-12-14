@@ -138,6 +138,19 @@ function browserSpecs(file) {
     if (marketplaceBrowserBoundary.test(file)) return null;
     if (/ebay/u.test(file))
       return ['ebay-workspace', 'ebay-order-import', 'marketplace-accounts', 'settings-layout'];
+    // Der Kontospeicher begrenzt den Importgraphen. Seine einzelnen Dienste
+    // behalten deshalb die Browserfälle der jeweils betroffenen Kontoansicht.
+    if (file.endsWith('/services/marketplace-account-selection.ts'))
+      return ['marketplace-accounts', 'vinted-account-grid', 'vinted-workspace-ui'];
+    if (file.endsWith('/services/marketplace-account-import-watcher.ts'))
+      return ['marketplace-accounts', 'vinted-workspace-ui'];
+    if (file.endsWith('/services/marketplace-account-profile.ts')) return ['vinted-profile'];
+    if (file.includes('/components/vinted-account-grid/')) return ['vinted-account-grid'];
+    if (
+      /\/components\/marketplace-(?:accounts|browser-test|connect|session-test)\//u.test(file) ||
+      /\/services\/marketplace-browser-(?:session|test\.store)\.ts$/u.test(file)
+    )
+      return ['marketplace-accounts'];
     if (/vinted-action-overview/u.test(file)) return ['vinted-action-overview'];
     if (/vinted-profile|vinted-feedback-list/u.test(file)) return ['vinted-profile'];
     if (/vinted-provider-drafts|vinted-listing-copy/u.test(file))

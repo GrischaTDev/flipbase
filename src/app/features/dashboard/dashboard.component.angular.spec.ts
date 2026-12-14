@@ -19,7 +19,7 @@ import { mergeSalePlatforms } from '../../core/models/sale-platforms';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
-import { DashboardReportService } from '../../core/services/dashboard-report.service';
+import { DashboardReportService } from './services/dashboard-report.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { InventoryService } from '../../core/services/inventory.service';

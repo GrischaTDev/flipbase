@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BankAssignmentService } from './bank-assignment.service';
-import { BankReconciliationService } from '../../../core/services/bank-reconciliation.service';
+import { BankReconciliationService } from './bank-reconciliation.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SalesService } from '../../../core/services/sales.service';

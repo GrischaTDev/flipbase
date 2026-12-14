@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CompanyDocumentError } from '../../core/models/company-document.models';
 import { InventoryItem, Sale } from '../../core/models/flipbase.models';
 import { ReturnRecord } from '../../core/models/return.models';
-import { ProcessReturnResult } from '../../core/services/return.service';
+import { ProcessReturnResult } from './services/return.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { SalesComponent } from './sales.component';

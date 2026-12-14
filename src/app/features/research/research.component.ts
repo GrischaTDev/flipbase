@@ -38,9 +38,9 @@ import {
   ResearchService,
   ResearchComparisonItem,
   ResearchSummary,
-} from '../../core/services/research.service';
+} from './services/research.service';
 import { BarcodeLookupService } from '../../core/services/barcode-lookup.service';
-import { PriceTrackerService } from '../../core/services/price-tracker.service';
+import { PriceTrackerService } from './services/price-tracker.service';
 import { BarcodeScannerComponent } from '../../shared/components/barcode-scanner/barcode-scanner.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';

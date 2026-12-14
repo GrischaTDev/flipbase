@@ -17,8 +17,8 @@ import {
   validateExpenseDocumentFile,
 } from '../../../../core/models/expense-document.models';
 import { Expense, ExpenseStatus, ExpenseVatRate } from '../../../../core/models/expense.models';
-import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
-import { ExpenseDocumentService } from '../../../../core/services/expense-document.service';
+import { ExpenseCategoryService } from '../../services/expense-category.service';
+import { ExpenseDocumentService } from '../../services/expense-document.service';
 import { ExpenseService } from '../../../../core/services/expense.service';
 import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import {

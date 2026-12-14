@@ -3,10 +3,7 @@ import localeDe from '@angular/common/locales/de';
 import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
-import {
-  AiAssistantService,
-  type AiVisualScanResult,
-} from '../../../../core/services/ai-assistant.service';
+import { AiAssistantService, type AiVisualScanResult } from '../../services/ai-assistant.service';
 import { LoggerService } from '../../../../core/services/logger.service';
 import { AiPhotoScannerModalComponent } from './ai-photo-scanner-modal.component';
 

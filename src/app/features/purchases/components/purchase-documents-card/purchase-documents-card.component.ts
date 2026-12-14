@@ -19,7 +19,7 @@ import {
   PurchaseDocumentType,
   validatePurchaseDocumentFile,
 } from '../../../../core/models/purchase-document.models';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import {

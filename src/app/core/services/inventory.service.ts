@@ -1,123 +1,34 @@
-import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
-import { SupabaseService } from './supabase.service';
-import { WorkspaceService } from './workspace.service';
-import { ProfitEngineService } from './profit-engine.service';
-import { SyncFehlerAktion, SyncStatusService } from './sync-status.service';
+import { InventoryItem, ItemCost, ItemStatus, ActivityLog } from '../models/flipbase.models';
 import {
-  InventoryItem,
-  ItemCost,
-  ItemStatus,
-  ItemCondition,
-  ActivityLog,
-  InventoryItemSaleState,
-} from '../models/flipbase.models';
-import type { TablesInsert, TablesUpdate } from '../models/supabase.types';
-import { isInventoryItemMutationLocked } from '../models/inventory-sellability';
+  inventoryItemInsert,
+  inventoryItemUpdate,
+  CreateItemPayload,
+  UpdateItemPayload,
+  touchesCategoryOrBrand,
+  mapItemUpdates,
+  CreateItemResult,
+  enrichItemTotals,
+} from '../models/inventory-mutation';
 import { INVENTORY_RECONCILIATION_AUDIT_REASONS } from '../models/inventory-reconciliation';
+import { InventoryIntegrityClient, mergeSaleState } from '../models/inventory-sale-state';
+import { isInventoryItemMutationLocked } from '../models/inventory-sellability';
+import { isWorkspaceShopActive } from '../models/workspace-shop.models';
+import { ProfitEngineService } from './profit-engine.service';
+import { SupabaseService } from './supabase.service';
+import { SyncFehlerAktion, SyncStatusService } from './sync-status.service';
+import { WorkspaceService } from './workspace.service';
 
-export interface CreateItemPayload {
-  purchase_id?: string | null;
-  purchase_line_id?: string | null;
-  /** Verweis auf eine Produktkategorie; den Anzeigetext setzt der Trigger. */
-  categoryId?: string | null;
-  title: string;
-  /** Verweis auf eine Marke; ohne Verweis bleibt der alte Markentext möglich. */
-  brandId?: string | null;
-  /** Legacy-Freitext für Übernahmen und bestehende Importwege. */
-  category?: string | null;
-  brand?: string | null;
-  model?: string | null;
-  condition: ItemCondition;
-  status?: ItemStatus;
-  sku?: string | null;
-  ean?: string | null;
-  description?: string | null;
-  allocated_purchase_cost: number | null;
-  expected_value?: number | null;
-}
-
-export type UpdateItemPayload = Partial<Omit<InventoryItem, 'category_id' | 'brand_id'>> & {
-  /** Verweis auf eine Produktkategorie; null entfernt die Auswahl. */
-  categoryId?: string | null;
-  /** Verweis auf eine Marke; null entfernt die Auswahl. */
-  brandId?: string | null;
-};
-
-const CATEGORY_BRAND_TEXT_FIELDS = ['category', 'brand'] as const;
-
-function touchesCategoryOrBrand(updates: UpdateItemPayload): boolean {
-  return (
-    updates.categoryId !== undefined ||
-    updates.brandId !== undefined ||
-    CATEGORY_BRAND_TEXT_FIELDS.some((field) => updates[field] !== undefined)
-  );
-}
-
-function mapItemUpdates(updates: UpdateItemPayload): Partial<InventoryItem> {
-  const { categoryId, brandId, ...legacyUpdates } = updates;
-  const mapped: Partial<InventoryItem> = { ...legacyUpdates };
-  if (categoryId !== undefined) mapped.category_id = categoryId;
-  if (brandId !== undefined) mapped.brand_id = brandId;
-  return mapped;
-}
-
-export interface CreateItemProblem {
-  readonly kind: 'activity_log';
-  readonly error: Error;
-  readonly reportedBySyncStatus: boolean;
-}
-
-export interface CreateItemResult {
-  readonly data: InventoryItem | null;
-  readonly error: Error | null;
-  readonly reportedBySyncStatus: boolean;
-  readonly problems: readonly CreateItemProblem[];
-}
+export type {
+  CreateItemPayload,
+  UpdateItemPayload,
+  CreateItemProblem,
+  CreateItemResult,
+} from '../models/inventory-mutation';
 
 interface ActivityLogResult {
   readonly error: Error | null;
   readonly reportedBySyncStatus: boolean;
-}
-
-interface InventorySaleStateRow {
-  readonly inventory_item_id: string;
-  readonly workspace_id: string;
-  readonly sale_state: InventoryItemSaleState;
-  readonly active_sale_count: number;
-  readonly active_sale_id: string | null;
-}
-
-interface QueryError {
-  readonly code?: string;
-  readonly message: string;
-}
-
-interface InventorySaleStateQuery extends PromiseLike<{
-  data: InventorySaleStateRow[] | null;
-  error: QueryError | null;
-}> {
-  eq(column: string, value: string): InventorySaleStateQuery;
-}
-
-interface InventoryIntegrityClient {
-  from(table: 'inventory_item_sale_states'): {
-    select(columns: string): {
-      eq(column: string, value: string): InventorySaleStateQuery;
-    };
-  };
-  rpc(
-    name: 'resolve_legacy_sold_item',
-    parameters: {
-      p_workspace_id: string;
-      p_inventory_item_id: string;
-      p_action: 'restore_stock';
-      p_reason: string;
-    },
-  ): PromiseLike<{
-    data: { inventory_item: InventoryItem } | null;
-    error: QueryError | null;
-  }>;
 }
 
 @Injectable({
@@ -272,7 +183,7 @@ export class InventoryService {
         );
         const enriched = (data as unknown as InventoryItem[]).map((item) => {
           const saleState = statesByItemId.get(item.id);
-          return this.enrichItemTotals(saleState ? this.mergeSaleState(item, saleState) : item);
+          return this.enrichItemTotals(saleState ? mergeSaleState(item, saleState) : item);
         });
         this.items.set(enriched);
         this.loadedWorkspaceId.set(workspaceId);
@@ -384,7 +295,7 @@ export class InventoryService {
         return null;
       }
 
-      const item = this.enrichItemTotals(this.mergeSaleState(rawItem, saleState));
+      const item = this.enrichItemTotals(mergeSaleState(rawItem, saleState));
       await this.loadActivityLogs(itemId, workspaceId, requestId);
       if (!this.isCurrentDetailLoad(requestId, workspaceId)) return null;
       this.selectedItem.set(item);
@@ -399,15 +310,6 @@ export class InventoryService {
     } finally {
       if (requestId === this.detailLoadRequestId) this.isLoading.set(false);
     }
-  }
-
-  private mergeSaleState(item: InventoryItem, saleState: InventorySaleStateRow): InventoryItem {
-    return {
-      ...item,
-      sale_state: saleState.sale_state,
-      active_sale_count: saleState.active_sale_count,
-      active_sale_id: saleState.active_sale_id,
-    };
   }
 
   async loadActivityLogs(
@@ -440,26 +342,7 @@ export class InventoryService {
   }
 
   public enrichItemTotals(raw: InventoryItem): InventoryItem {
-    const additionalCostsSum = (raw.costs || []).reduce(
-      (sum, cost) => sum + Number(cost.amount || 0),
-      0,
-    );
-    const purchaseCost = raw.allocated_purchase_cost;
-    const totalCost =
-      purchaseCost == null || !Number.isFinite(purchaseCost)
-        ? undefined
-        : Number((purchaseCost + additionalCostsSum).toFixed(2));
-    const expectedVal = raw.expected_value == null ? null : Number(raw.expected_value);
-    const profitPotential =
-      expectedVal !== null && totalCost !== undefined
-        ? Number((expectedVal - totalCost).toFixed(2))
-        : undefined;
-
-    return {
-      ...raw,
-      total_item_cost: totalCost,
-      profit_potential: profitPotential,
-    } as InventoryItem;
+    return enrichItemTotals(raw);
   }
 
   async resolveLegacySoldItem(itemId: string): Promise<{ error: Error | null }> {
@@ -520,24 +403,7 @@ export class InventoryService {
     }
 
     try {
-      const insertPayload: TablesInsert<'inventory_items'> = {
-        workspace_id: ws.id,
-        purchase_id: payload.purchase_id || null,
-        purchase_line_id: payload.purchase_line_id || null,
-        category_id: payload.categoryId ?? null,
-        title: payload.title.trim(),
-        brand_id: payload.brandId ?? null,
-        model: payload.model?.trim() || null,
-        condition: payload.condition,
-        status: payload.status || 'received',
-        sku: payload.sku?.trim() || null,
-        ean: payload.ean?.trim() || null,
-        description: payload.description?.trim() || null,
-        allocated_purchase_cost: payload.allocated_purchase_cost,
-        expected_value: payload.expected_value || null,
-        ...(payload.categoryId === undefined ? { category: payload.category?.trim() || null } : {}),
-        ...(payload.brandId === undefined ? { brand: payload.brand?.trim() || null } : {}),
-      };
+      const insertPayload = inventoryItemInsert(ws.id, payload);
 
       const { data: dbData, error: dbError } = await this.supabase.client
         .from('inventory_items')
@@ -622,34 +488,7 @@ export class InventoryService {
     };
 
     try {
-      const {
-        categoryId,
-        brandId,
-        category: legacyCategory,
-        brand: legacyBrand,
-        total_item_cost,
-        profit_potential,
-        costs,
-        media,
-        purchase,
-        sale,
-        sale_state: _saleState,
-        active_sale_count: _activeSaleCount,
-        active_sale_id: _activeSaleId,
-        activity_logs,
-        notes: _notes,
-        condition_notes: _conditionNotes,
-        ...dbUpdates
-      } = updates as UpdateItemPayload & { activity_logs?: ActivityLog[] };
-
-      const payload: TablesUpdate<'inventory_items'> = {
-        ...dbUpdates,
-        updated_at: new Date().toISOString(),
-      };
-      if (categoryId !== undefined) payload.category_id = categoryId;
-      else if (legacyCategory !== undefined) payload.category = legacyCategory;
-      if (brandId !== undefined) payload.brand_id = brandId;
-      else if (legacyBrand !== undefined) payload.brand = legacyBrand;
+      const payload = inventoryItemUpdate(updates);
 
       const { error, count } = await this.supabase.client
         .from('inventory_items')

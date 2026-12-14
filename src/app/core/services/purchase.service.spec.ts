@@ -148,6 +148,37 @@ describe('PurchaseService', () => {
         });
       });
 
+      it.each(['Status', 'Sendungsnummer'])(
+        'meldet Fehler beim lokalen Übernehmen von %s',
+        async (field) => {
+          const service = Object.create(PurchaseService.prototype) as PurchaseService;
+          const failure = new Error('Bestand konnte nicht aktualisiert werden.');
+          const report = vi.fn(() => failure);
+          const purchases = signal([einkauf]);
+          vi.spyOn(purchases, 'update').mockImplementation(() => {
+            throw failure;
+          });
+          Object.assign(service, {
+            purchases,
+            purchasesRaw: purchases,
+            selectedPurchaseRaw: signal(einkauf),
+            syncStatus: { melde: report },
+            supabase: {
+              client: { rpc: async () => ({ data: { purchase: einkauf }, error: null }) },
+            },
+          });
+          const result =
+            field === 'Status'
+              ? await service.setPurchaseWorkflowStatus(einkauf.id, 'ordered')
+              : await service.updatePurchaseTracking(einkauf.id, 'TRACK-NEU');
+          expect(result.error).toBe(failure);
+          expect(report).toHaveBeenCalledWith(
+            field === 'Status' ? 'Ändern des Einkaufsstatus' : 'Aktualisieren des Tracking-Status',
+            failure,
+          );
+        },
+      );
+
       it('übernimmt einen Workflowstatus ausschließlich aus der bestätigten RPC-Antwort', async () => {
         const purchasesRaw = signal<Purchase[]>([einkauf]);
         const selectedPurchaseRaw = signal<Purchase | null>(einkauf);

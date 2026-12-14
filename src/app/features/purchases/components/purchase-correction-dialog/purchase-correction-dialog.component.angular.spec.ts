@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { ɵresolveComponentResources, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { PurchaseCostingService } from '../../../../core/services/purchase-costing.service';
+import { PurchaseCostingService } from '../../services/purchase-costing.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';

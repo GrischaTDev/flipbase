@@ -1,8 +1,8 @@
 import '@angular/compiler';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { describe, expect, it } from 'vitest';
-import { PriceTrackerService } from './price-tracker.service';
-import { ReturnService } from './return.service';
+import { PriceTrackerService } from '../../features/research/services/price-tracker.service';
+import { ReturnService } from '../../features/sales/services/return.service';
 import { FulfillmentService } from './fulfillment.service';
 import { prepareBrowserStorage } from '../utils/browser-storage-initialization';
 

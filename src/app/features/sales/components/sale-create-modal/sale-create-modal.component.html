@@ -625,67 +625,11 @@
         role="region"
         aria-label="Kennzahlen zum Verkauf"
       >
-        @let metrics = liveMetrics();
-        <dl class="space-y-3 text-body">
-          <div class="flex items-baseline justify-between gap-4">
-            <dt class="text-fb-text-secondary" [title]="salesHelp.revenue">
-              {{ salesLabels.revenue }}
-            </dt>
-            <dd class="shrink-0 font-semibold tabular-nums">
-              {{ grossRevenue() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-            </dd>
-          </div>
-          @if (purchaseSummary() !== 'hidden') {
-            <div class="flex items-baseline justify-between gap-4" data-sale-purchase-summary>
-              <dt class="text-fb-text-secondary" [title]="salesHelp.purchaseCosts">Einkauf</dt>
-              <dd class="min-w-0 text-right tabular-nums">
-                @if (purchaseSummary() === 'unlinked') {
-                  Noch nicht verknüpft
-                } @else if (metrics.costOfGoods === null) {
-                  Kosten prüfen
-                } @else {
-                  {{ metrics.costOfGoods | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                }
-              </dd>
-            </div>
-          }
-          <div class="flex items-baseline justify-between gap-4">
-            <dt class="text-fb-text-secondary" [title]="salesHelp.sellingCosts">
-              {{ salesLabels.sellingCosts }}
-            </dt>
-            <dd class="shrink-0 tabular-nums">
-              @if (metrics.sellingCosts === null) {
-                Kosten prüfen
-              } @else {
-                {{ metrics.sellingCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              }
-            </dd>
-          </div>
-          <div class="flex items-baseline justify-between gap-4 border-t border-fb-line pt-3">
-            <dt class="font-semibold" [title]="salesHelp.profit">{{ salesLabels.profit }}</dt>
-            <dd
-              class="shrink-0 font-semibold tabular-nums"
-              [class.text-fb-finance-positive]="metrics.profit !== null && metrics.profit > 0"
-              [class.text-fb-finance-negative]="metrics.profit !== null && metrics.profit < 0"
-            >
-              @if (metrics.profit === null) {
-                Kosten prüfen
-              } @else {
-                {{ metrics.profit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              }
-            </dd>
-          </div>
-          <div class="flex items-baseline justify-between gap-4">
-            <dt class="text-fb-text-secondary">{{ salesLabels.margin }}</dt>
-            <dd class="shrink-0 tabular-nums">
-              @if (metrics.margin === null) {
-                –
-              } @else {
-                {{ metrics.margin | number: '1.0-2' : 'de' }} %
-              }
-            </dd>
-          </div>
-        </dl>
+        <app-sale-entry-summary
+          [grossRevenue]="grossRevenue()"
+          [purchaseSummary]="purchaseSummary()"
+          [liveMetrics]="liveMetrics()"
+        />
       </app-card>
 
       @if (showVintedStockLinks() || freePurchaseLines().length) {

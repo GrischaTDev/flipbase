@@ -5,7 +5,7 @@ import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { InventoryItem, Purchase, Sale, Workspace } from '../../core/models/flipbase.models';
-import { AnalyticsService } from '../../core/services/analytics.service';
+import { AnalyticsService } from './services/analytics.service';
 import { InventoryService } from '../../core/services/inventory.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { SalesService } from '../../core/services/sales.service';

@@ -26,10 +26,7 @@ import {
 import { InventoryService, CreateItemPayload } from '../../../../core/services/inventory.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { MediaService } from '../../../../core/services/media.service';
-import {
-  AiAssistantService,
-  AiVisualScanResult,
-} from '../../../../core/services/ai-assistant.service';
+import { AiAssistantService, AiVisualScanResult } from '../../services/ai-assistant.service';
 import {
   BarcodeLookupService,
   BarcodeProductInfo,

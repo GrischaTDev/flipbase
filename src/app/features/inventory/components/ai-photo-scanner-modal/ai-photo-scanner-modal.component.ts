@@ -20,10 +20,7 @@ import {
   LucideUpload,
   LucideZap,
 } from '@lucide/angular';
-import {
-  AiAssistantService,
-  type AiVisualScanResult,
-} from '../../../../core/services/ai-assistant.service';
+import { AiAssistantService, type AiVisualScanResult } from '../../services/ai-assistant.service';
 import { LoggerService } from '../../../../core/services/logger.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';

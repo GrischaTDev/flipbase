@@ -1,3 +1,4 @@
+import { SaleEntrySummaryComponent } from './sale-entry-summary.component';
 import { SalePlatformsService } from '../../../../core/services/sale-platforms.service';
 import { SALE_PLATFORM_OPTIONS } from '../../../../core/config/sale-platform-options';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -879,6 +880,10 @@ describe('SaleCreateModalComponent', () => {
     }
 
     function installTestLocalInputBridges(): void {
+      bridgeInputMetadata(
+        (SaleEntrySummaryComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
+        ['liveMetrics', 'grossRevenue', 'purchaseSummary'],
+      );
       bridgeInputMetadata(
         (ProductThumbnailComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
         ['src'],

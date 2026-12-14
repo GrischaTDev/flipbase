@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { PurchaseDocumentService } from '../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from './purchase-document.service';
 import { PurchaseService } from '../../../core/services/purchase.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { CompanyProfileService } from '../../../core/services/company-profile.service';

@@ -1,29 +1,32 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { WebhookService } from './webhook.service';
-import { AppNotificationType } from '../models/webhook.models';
-import { AuthService } from './auth.service';
-import { WorkspaceService } from './workspace.service';
-import { PwaService } from './pwa.service';
-import { WebPushApiService } from './web-push-api.service';
-import { WebPushRevocationStoreService } from './web-push-revocation-store.service';
+import {
+  WebPushSettings,
+  STORAGE_KEY_PUSH_SETTINGS,
+  loadPushSettings,
+} from '../models/web-push-settings';
 import {
   WebPushCategory,
   WebPushDeviceStatus,
   WebPushLocalBinding,
   WebPushServerSettings,
   WebPushSubscription,
-  isPushIdentifier,
 } from '../models/web-push.models';
+import { AppNotificationType } from '../models/webhook.models';
+import {
+  subscriptionFields,
+  applicationServerKey,
+  matchesSubscription,
+  pushSessionId,
+  pushCapability,
+} from '../utils/web-push-subscription';
+import { AuthService } from './auth.service';
+import { PwaService } from './pwa.service';
+import { WebPushApiService } from './web-push-api.service';
+import { WebPushRevocationStoreService } from './web-push-revocation-store.service';
+import { WebhookService } from './webhook.service';
+import { WorkspaceService } from './workspace.service';
 
-export interface WebPushSettings {
-  enabled: boolean;
-  notifyOnShopOrder: boolean;
-  notifyOnFulfillment: boolean;
-  notifyOnMarginAlert: boolean;
-  soundEnabled: boolean;
-}
-
-const STORAGE_KEY_PUSH_SETTINGS = 'flipbase_web_push_settings';
+export type { WebPushSettings } from '../models/web-push-settings';
 
 @Injectable({
   providedIn: 'root',
@@ -68,10 +71,9 @@ export class WebPushService {
   private refreshRequested = false;
   private preferencesPending = false;
   private contextIdentity: string | null = null;
-
   readonly permission = signal<'granted' | 'denied' | 'default' | 'unsupported'>('default');
   readonly isSupported = signal<boolean>(false);
-  readonly settings = signal<WebPushSettings>(this.loadSettings());
+  readonly settings = signal<WebPushSettings>(loadPushSettings());
   readonly lastNotificationSent = signal<string | null>(null);
 
   constructor() {
@@ -132,40 +134,11 @@ export class WebPushService {
   }
 
   private sessionId(): string | null {
-    try {
-      const token = this.auth?.session()?.access_token;
-      if (!token) return null;
-      const claims = JSON.parse(
-        atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')),
-      ) as { session_id?: unknown };
-      return isPushIdentifier(claims.session_id) ? claims.session_id : null;
-    } catch {
-      return null;
-    }
+    return pushSessionId(() => this.auth?.session()?.access_token);
   }
   private capability(): 'supported' | 'unsupported' | 'home_app_required' | 'denied' {
     this.checkSupportAndPermission();
-    const isAppleMobile =
-      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (isAppleMobile && !this.pwa?.isStandalone()) return 'home_app_required';
-    if (
-      !window.isSecureContext ||
-      !('serviceWorker' in navigator) ||
-      !('PushManager' in window) ||
-      !('Notification' in window) ||
-      !navigator.locks
-    )
-      return 'unsupported';
-    return Notification.permission === 'denied' ? 'denied' : 'supported';
-  }
-  private subscriptionFields(subscription: PushSubscription): WebPushSubscription {
-    const serialized = subscription.toJSON();
-    const p256dh = serialized.keys?.['p256dh'];
-    const auth = serialized.keys?.['auth'];
-    if (!serialized.endpoint || !p256dh || !auth)
-      throw new Error('Das Browserabonnement ist unvollständig.');
-    return { endpoint: serialized.endpoint, p256dh, auth };
+    return pushCapability(() => this.pwa?.isStandalone() ?? false);
   }
   private watchRegistration(registration: ServiceWorkerRegistration | null): void {
     this.registrationCleanup?.();
@@ -283,7 +256,7 @@ export class WebPushService {
         bindingMatches &&
         settings.binding?.active &&
         subscription &&
-        this.matchesSubscription(local, subscription),
+        matchesSubscription(local, subscription),
       );
       if (
         !active &&
@@ -328,18 +301,6 @@ export class WebPushService {
     }
   }
 
-  private matchesSubscription(
-    binding: WebPushLocalBinding,
-    subscription: PushSubscription,
-  ): boolean {
-    const fields = this.subscriptionFields(subscription);
-    return (
-      fields.endpoint === binding.subscription.endpoint &&
-      fields.auth === binding.subscription.auth &&
-      fields.p256dh === binding.subscription.p256dh
-    );
-  }
-
   private async repairSubscription(
     local: WebPushLocalBinding,
     workspaceId: string,
@@ -374,7 +335,7 @@ export class WebPushService {
       const subscribe = () =>
         registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: this.applicationServerKey(settings.publicKey),
+          applicationServerKey: applicationServerKey(settings.publicKey),
         });
       const renew = (fields: WebPushSubscription) =>
         api.renewSubscription(local.generationId, local.keyId, local.tokenHash, fields);
@@ -382,24 +343,15 @@ export class WebPushService {
       if (!current()) return false;
       const subscription = existing ?? (await subscribe());
       if (!current()) return false;
-      let fields = this.subscriptionFields(subscription);
+      let fields = subscriptionFields(subscription);
       if ((await renew(fields)) === 'expired') {
         // Erst die bestätigte abgelaufene Adresse ersetzen. Der Browser kann schon selbst gewechselt haben.
         if (!current() || !(await subscription.unsubscribe()) || !current()) return false;
-        fields = this.subscriptionFields(await subscribe());
+        fields = subscriptionFields(await subscribe());
         if (!current() || (await renew(fields)) !== 'active') return false;
       }
       return current() && store.updateSubscription(local.generationId, fields);
     });
-  }
-
-  private applicationServerKey(publicKey: string): Uint8Array<ArrayBuffer> {
-    const bytes = Uint8Array.from(
-      atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')),
-      (character) => character.charCodeAt(0),
-    );
-    if (bytes.length !== 65) throw new Error('Der öffentliche Push-Schlüssel ist ungültig.');
-    return bytes;
   }
 
   async activateDevice(): Promise<boolean> {
@@ -518,8 +470,7 @@ export class WebPushService {
           settings.binding?.active &&
           existing &&
           subscription &&
-          JSON.stringify(existing.subscription) ===
-            JSON.stringify(this.subscriptionFields(subscription))
+          JSON.stringify(existing.subscription) === JSON.stringify(subscriptionFields(subscription))
         ) {
           this.serverSettings.set(settings);
           binding = existing;
@@ -540,7 +491,7 @@ export class WebPushService {
               ) &&
               subscription &&
               JSON.stringify(candidate.subscription) ===
-                JSON.stringify(this.subscriptionFields(subscription)),
+                JSON.stringify(subscriptionFields(subscription)),
           );
         if (!pending && (settings.binding || subscription)) {
           if (settings.binding) await api.revoke(settings.binding.deviceId);
@@ -563,7 +514,7 @@ export class WebPushService {
         if (!subscription) {
           subscription = await registration.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: this.applicationServerKey(settings.publicKey),
+            applicationServerKey: applicationServerKey(settings.publicKey),
           });
           createdSubscription = subscription;
         }
@@ -577,7 +528,7 @@ export class WebPushService {
             userId,
             sessionId,
             settings.keyId,
-            this.subscriptionFields(subscription),
+            subscriptionFields(subscription),
           ));
         if (!sameUser()) {
           store.markBindingForRevoke(binding.generationId);
@@ -743,23 +694,6 @@ export class WebPushService {
       this.isSupported.set(false);
       this.permission.set('unsupported');
     }
-  }
-
-  private loadSettings(): WebPushSettings {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        const stored = localStorage.getItem(STORAGE_KEY_PUSH_SETTINGS);
-        if (stored) return JSON.parse(stored);
-      }
-    } catch {}
-
-    return {
-      enabled: true,
-      notifyOnShopOrder: true,
-      notifyOnFulfillment: true,
-      notifyOnMarginAlert: true,
-      soundEnabled: true,
-    };
   }
 
   updateSettings(updates: Partial<WebPushSettings>): void {

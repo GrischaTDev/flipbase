@@ -23,7 +23,7 @@ import {
   ExpenseRecurringRule,
   ExpenseVatRate,
 } from '../../../../core/models/expense.models';
-import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
+import { ExpenseCategoryService } from '../../services/expense-category.service';
 import { ExpenseRecurringService } from '../../../../core/services/expense-recurring.service';
 import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import {

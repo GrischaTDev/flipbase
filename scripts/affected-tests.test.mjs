@@ -201,6 +201,103 @@ test('SQL-Schemaänderungen wählen keine pauschale Frontend- oder PWA-Regressio
 });
 
 const marketplaceRoot = 'src/app/features/marketplaces/';
+
+test('ausgelagerte Kontofunktionen wählen ihre Fachfälle bis zur Grenze des Kontospeichers', () => {
+  const service = marketplaceRoot + 'services/marketplace-account';
+  const storeTest = service + '.store.angular.spec.ts';
+  const cases = [
+    ['profile', ['vinted-profile']],
+    ['selection', ['marketplace-accounts', 'vinted-account-grid', 'vinted-workspace-ui']],
+    ['import-watcher', ['marketplace-accounts', 'vinted-workspace-ui']],
+  ];
+  for (const [part, expected] of cases) {
+    const path = service + '-' + part + '.ts';
+    const plan = selectAffectedTests([path], {
+      ...coreFixtures,
+      [path]: 'export class AccountPart {}',
+      [service + '.store.ts']: `import './marketplace-account-${part}';`,
+      [storeTest]: "import './marketplace-account.store';",
+      [marketplaceRoot + 'components/vinted-messages/vinted-messages.component.ts']:
+        "import '../../services/marketplace-account.store';",
+      'e2e/marketplace-accounts.spec.ts': '',
+      'e2e/vinted-account-grid.spec.ts': '',
+      'e2e/vinted-inbox-experience.spec.ts': '',
+      'e2e/vinted-profile.spec.ts': '',
+      'e2e/vinted-workspace-ui.spec.ts': '',
+    });
+    assert.deepEqual(plan.units.angular, [storeTest], path);
+    assert.deepEqual(plan.coreBrowserFiles, [], path);
+    assert.deepEqual(
+      plan.uiBrowserFiles,
+      expected.map((name) => `e2e/${name}.spec.ts`),
+      path,
+    );
+  }
+});
+
+test('Registrierungsformular und Browsersitzung erreichen Kontoanmeldung und Kontokacheln', () => {
+  const component = marketplaceRoot + 'components/marketplace-browser-test/';
+  const session = marketplaceRoot + 'services/marketplace-browser-session.ts';
+  const form = component + 'marketplace-registration-form.component';
+  const browser = component + 'marketplace-browser-test.component';
+  const sources = {
+    ...coreFixtures,
+    [session]: 'export class Session {}',
+    [marketplaceRoot + 'services/marketplace-browser-test.store.ts']:
+      "import './marketplace-browser-session';",
+    [form + '.html']: '<form></form>',
+    [form + '.ts']:
+      "@Component({templateUrl: './marketplace-registration-form.component.html'}) export class Form {}",
+    [browser + '.ts']:
+      "import './marketplace-registration-form.component'; import '../../services/marketplace-browser-test.store';",
+    [browser + '.angular.spec.ts']: "import './marketplace-browser-test.component';",
+    [marketplaceRoot + 'components/marketplace-accounts/marketplace-accounts.component.ts']:
+      "import '../marketplace-browser-test/marketplace-browser-test.component';",
+    [marketplaceRoot + 'components/vinted-account-grid/vinted-account-grid.component.ts']:
+      "import '../marketplace-accounts/marketplace-accounts.component';",
+    'e2e/marketplace-accounts.spec.ts': '',
+    'e2e/vinted-account-grid.spec.ts': '',
+    'e2e/vinted-listing-drafts.spec.ts': '',
+  };
+  for (const path of [session, form + '.html']) {
+    const plan = selectAffectedTests([path], sources);
+    assert.deepEqual(plan.units.angular, [browser + '.angular.spec.ts'], path);
+    assert.deepEqual(plan.coreBrowserFiles, [], path);
+    assert.deepEqual(
+      plan.uiBrowserFiles,
+      ['e2e/marketplace-accounts.spec.ts', 'e2e/vinted-account-grid.spec.ts'],
+      path,
+    );
+  }
+});
+
+test('Kleinanzeigen-Kategoriedaten erreichen über den Snapshot Kategorietest und Übertragungsdialog', () => {
+  const snapshot = marketplaceRoot + 'data/kleinanzeigen-category-snapshot.ts';
+  const categories = marketplaceRoot + 'models/kleinanzeigen-categories.ts';
+  const categoryTest = marketplaceRoot + 'models/kleinanzeigen-category-source.spec.ts';
+  const dialog =
+    marketplaceRoot + 'components/listing-transfer-dialog/listing-transfer-dialog.component';
+  const modules = [snapshot, categories, categoryTest, dialog + '.ts', dialog + '.angular.spec.ts'];
+  // Die Änderung liefert den JSON-Pfad. Der Importgraph benötigt nur den Quelltext der Verbraucher.
+  const plan = selectAffectedTests([marketplaceRoot + 'data/kleinanzeigen-category-data.json'], {
+    ...coreFixtures,
+    ...Object.fromEntries(
+      modules.map((file) => [file, readFileSync(new URL('../' + file, import.meta.url), 'utf8')]),
+    ),
+    'e2e/kleinanzeigen-accounts.spec.ts': '',
+    'e2e/marketplace-overview.spec.ts': '',
+    'e2e/vinted-profile.spec.ts': '',
+  });
+  assert.deepEqual(plan.units.node, [categoryTest]);
+  assert.deepEqual(plan.units.angular, [dialog + '.angular.spec.ts']);
+  assert.deepEqual(plan.coreBrowserFiles, []);
+  assert.deepEqual(plan.uiBrowserFiles, [
+    'e2e/kleinanzeigen-accounts.spec.ts',
+    'e2e/marketplace-overview.spec.ts',
+    'e2e/vinted-kleinanzeigen-transfer.spec.ts',
+  ]);
+});
+
 const pr547Paths = {
   model: marketplaceRoot + 'models/marketplace-read.models.ts',
   source: marketplaceRoot + 'models/vinted-listing-source.ts',
@@ -913,12 +1010,12 @@ test('Bankzuordnung wählt ihre Modelle, Dienste und den bestehenden Finanz-Brow
   const model = root + 'models/bank-assignment.models';
   const service = root + 'services/bank-assignment.service';
   const dialog = root + 'components/bank-assignment-dialog/bank-assignment-dialog.component';
-  const bank = 'src/app/core/services/bank-reconciliation.service';
+  const bank = root + 'services/bank-reconciliation.service';
   const sources = {
     [model + '.ts']: 'export const target = 1;',
     [model + '.spec.ts']: "import './bank-assignment.models';",
     [service + '.ts']:
-      "import '../models/bank-assignment.models'; import '../../../core/services/bank-reconciliation.service';",
+      "import '../models/bank-assignment.models'; import './bank-reconciliation.service';",
     [service + '.spec.ts']: "import './bank-assignment.service';",
     [dialog + '.ts']:
       "@Component({templateUrl: './bank-assignment-dialog.component.html'}) import '../../services/bank-assignment.service';",

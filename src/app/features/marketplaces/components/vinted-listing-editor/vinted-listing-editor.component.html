@@ -1,72 +1,74 @@
-@if (photoStudioOpen()) {
+@if (studio.photoStudioOpen()) {
   <app-vinted-photo-studio
-    [images]="images()"
-    [listingTitle]="form.controls.title.value"
-    [selectedPhoto]="selectedPhoto()"
-    [selectedPhotoIndex]="selectedPhotoIndex()"
-    [photoScope]="photoScope()"
-    [readOriginalPhoto]="readStudioOriginal"
-    [workspaceId]="workspaceId()"
-    [photoOptions]="photoOptions()"
-    [photoEditTarget]="photoEditTarget()"
-    [photoSize]="photoSize()"
-    [photoFilter]="photoFilter()"
-    [photoBorder]="photoBorder()"
-    [activePhotoAdjustment]="activePhotoAdjustment()"
-    [activePhotoBackgroundReplacement]="activePhotoBackgroundReplacement()"
-    [hasPhotosWithoutBackgroundReplacement]="hasPhotosWithoutBackgroundReplacement()"
-    [canAdjustSelectedPhoto]="canAdjustSelectedPhoto()"
-    [canAdjustPhotoTarget]="canAdjustPhotoTarget()"
-    [canResetPhotoEdits]="canResetPhotoEdits()"
-    [busy]="saving() || preparingPhotos() || !!croppingPhotoFile()"
-    [loadingCropPhoto]="loadingCropPhoto()"
-    [cropEditorOpen]="!!croppingPhotoFile()"
-    [cropError]="cropPhotoError()"
-    [previewOverrides]="galleryPreviewOverrides()"
-    [initialTab]="photoStudioInitialTab()"
-    (closed)="closePhotoStudio()"
-    (photoSelected)="selectRelistPhoto($event)"
-    (photoMoved)="reorderStudioPhotos($event)"
-    (editTargetChange)="setPhotoEditTarget($event)"
-    (resetEdits)="resetPhotoEdits()"
-    (photoSizeChange)="selectPhotoSize($event)"
-    (photoFilterChange)="photoFilter.set($event)"
-    (photoBorderChange)="photoBorder.set($event)"
-    (sliderChange)="onPhotoSlider($event.key, $event.value)"
-    (sliderWheel)="onPhotoSliderWheel($event.key, $event.event)"
-    (sliderReset)="resetSinglePhotoSlider($event)"
-    (rotate90)="rotateSelectedPhoto90()"
-    (flipX)="togglePhotoFlipX()"
-    (cropRequested)="openSelectedPhotoCropper()"
-    (backgroundReplacementRemoved)="removeBackgroundReplacement()"
-    (photoAdded)="addStudioPhoto($event)"
+    [images]="photos.images()"
+    [listingTitle]="fields.form.controls.title.value"
+    [selectedPhoto]="photos.selectedPhoto()"
+    [selectedPhotoIndex]="photos.selectedPhotoIndex()"
+    [photoScope]="photos.photoScope()"
+    [readOriginalPhoto]="studio.readStudioOriginal"
+    [workspaceId]="session.workspaceId()"
+    [photoOptions]="photos.photoOptions()"
+    [photoEditTarget]="photos.photoEditTarget()"
+    [photoSize]="photos.photoSize()"
+    [photoFilter]="photos.photoFilter()"
+    [photoBorder]="photos.photoBorder()"
+    [activePhotoAdjustment]="photos.activePhotoAdjustment()"
+    [activePhotoBackgroundReplacement]="photos.activePhotoBackgroundReplacement()"
+    [hasPhotosWithoutBackgroundReplacement]="photos.hasPhotosWithoutBackgroundReplacement()"
+    [canAdjustSelectedPhoto]="photos.canAdjustSelectedPhoto()"
+    [canAdjustPhotoTarget]="photos.canAdjustPhotoTarget()"
+    [canResetPhotoEdits]="photos.canResetPhotoEdits()"
+    [busy]="session.saving() || session.preparingPhotos() || !!studio.croppingPhotoFile()"
+    [loadingCropPhoto]="studio.loadingCropPhoto()"
+    [cropEditorOpen]="!!studio.croppingPhotoFile()"
+    [cropError]="studio.cropPhotoError()"
+    [previewOverrides]="photos.galleryPreviewOverrides()"
+    [initialTab]="studio.photoStudioInitialTab()"
+    (closed)="studio.closePhotoStudio()"
+    (photoSelected)="studio.selectRelistPhoto($event)"
+    (photoMoved)="studio.reorderStudioPhotos($event)"
+    (editTargetChange)="studio.setPhotoEditTarget($event)"
+    (resetEdits)="studio.resetPhotoEdits()"
+    (photoSizeChange)="studio.selectPhotoSize($event)"
+    (photoFilterChange)="photos.photoFilter.set($event)"
+    (photoBorderChange)="photos.photoBorder.set($event)"
+    (sliderChange)="studio.onPhotoSlider($event.key, $event.value)"
+    (sliderWheel)="studio.onPhotoSliderWheel($event.key, $event.event)"
+    (sliderReset)="studio.resetSinglePhotoSlider($event)"
+    (rotate90)="studio.rotateSelectedPhoto90()"
+    (flipX)="studio.togglePhotoFlipX()"
+    (cropRequested)="studio.openSelectedPhotoCropper()"
+    (backgroundReplacementRemoved)="studio.removeBackgroundReplacement()"
+    (photoAdded)="studio.addStudioPhoto($event)"
   >
     <app-relist-photo-background-editor
       studio-background-editor
-      [prepare]="prepareStudioBackground"
-      [workspaceId]="workspaceId()"
-      [photoKey]="selectedPhoto()?.key ?? ''"
-      [seriesPhotoKeys]="backgroundSeriesPhotoKeys()"
-      [excludedPhotoCount]="images().length - backgroundSeriesPhotos().length"
-      [hasTitleReplacement]="!!backgroundTitleReplacement()"
-      [available]="!!workspaceId()"
-      [locked]="saving() || preparingPhotos()"
-      [accepting]="savingBackgroundPhoto()"
-      [acceptError]="backgroundPhotoError()"
-      [savedStatus]="backgroundPhotoStatus()"
-      (accepted)="acceptStudioBackground($event)"
-      (seriesAccepted)="acceptBackgroundSeries($event)"
-      (previewDiscarded)="backgroundPhotoError.set(null); backgroundPhotoStatus.set('')"
+      [prepare]="studio.prepareStudioBackground"
+      [workspaceId]="session.workspaceId()"
+      [photoKey]="photos.selectedPhoto()?.key ?? ''"
+      [seriesPhotoKeys]="photos.backgroundSeriesPhotoKeys()"
+      [excludedPhotoCount]="photos.images().length - photos.backgroundSeriesPhotos().length"
+      [hasTitleReplacement]="!!photos.backgroundTitleReplacement()"
+      [available]="!!session.workspaceId()"
+      [locked]="session.saving() || session.preparingPhotos()"
+      [accepting]="studio.savingBackgroundPhoto()"
+      [acceptError]="studio.backgroundPhotoError()"
+      [savedStatus]="studio.backgroundPhotoStatus()"
+      (accepted)="studio.acceptStudioBackground($event)"
+      (seriesAccepted)="studio.acceptBackgroundSeries($event)"
+      (previewDiscarded)="
+        studio.backgroundPhotoError.set(null); studio.backgroundPhotoStatus.set('')
+      "
     />
-    @if (croppingPhotoFile(); as cropFile) {
+    @if (studio.croppingPhotoFile(); as cropFile) {
       <app-image-cropper-modal
         studio-crop-editor
         presentation="inline"
         title="Foto zuschneiden"
         [initialImageFile]="cropFile"
         [maintainAspectRatio]="false"
-        (imageReady)="applySelectedPhotoCrop($event)"
-        (closed)="closeSelectedPhotoCropper()"
+        (imageReady)="studio.applySelectedPhotoCrop($event)"
+        (closed)="studio.closeSelectedPhotoCropper()"
       />
     }
   </app-vinted-photo-studio>
@@ -74,52 +76,52 @@
   <ng-container [ngTemplateOutlet]="feedback" />
 } @else {
   <app-entry-page-layout
-    [title]="pageTitle()"
-    [backLabel]="pageBackLabel()"
+    [title]="session.pageTitle()"
+    [backLabel]="session.pageBackLabel()"
     (cancelled)="publication() ? returnToEditor() : cancel()"
   >
     <div entry-header-actions class="flex flex-wrap items-center gap-2">
       @if (!publication()) {
-        @if (relisting()) {
+        @if (session.relisting()) {
           <app-button
             variant="primary"
             data-review-opener
-            [class.invisible]="activePlannedJob() && !hasPlannedRelistingChanges()"
-            [disabled]="!canStartPublication() || preparingPhotos()"
-            [loading]="saving() || preparingPhotos() || preparingSource()"
+            [class.invisible]="session.activePlannedJob() && !relist.hasPlannedRelistingChanges()"
+            [disabled]="!checks.canStartPublication() || session.preparingPhotos()"
+            [loading]="session.saving() || session.preparingPhotos() || session.preparingSource()"
             (clicked)="submitRelisting()"
-            >{{ activePlannedJob() ? 'Änderungen speichern' : 'Relisten' }}</app-button
+            >{{ session.activePlannedJob() ? 'Änderungen speichern' : 'Relisten' }}</app-button
           >
         } @else {
           <span
             aria-live="polite"
             class="text-xs text-fb-text-secondary"
-            [class.w-44]="copyingListing()"
-            [class.truncate]="copyingListing()"
-            [attr.title]="copyingListing() ? status() : null"
-            >{{ status() }}</span
+            [class.w-44]="session.copyingListing()"
+            [class.truncate]="session.copyingListing()"
+            [attr.title]="session.copyingListing() ? checks.status() : null"
+            >{{ checks.status() }}</span
           >
-          <div [class.w-36]="copyingListing()" [class.contents]="!copyingListing()">
+          <div [class.w-36]="session.copyingListing()" [class.contents]="!session.copyingListing()">
             <app-button
               variant="secondary"
-              [fullWidth]="copyingListing()"
-              [class.invisible]="copyingListing() && !dirty() && !saving()"
-              [disabled]="!canSave()"
-              [loading]="saving()"
-              (clicked)="save()"
+              [fullWidth]="session.copyingListing()"
+              [class.invisible]="session.copyingListing() && !session.dirty() && !session.saving()"
+              [disabled]="!checks.canSave()"
+              [loading]="session.saving()"
+              (clicked)="drafts.save()"
               >Entwurf speichern</app-button
             >
           </div>
           <app-button
             variant="primary"
             data-review-opener
-            [disabled]="!canStartPublication()"
+            [disabled]="!checks.canStartPublication()"
             (clicked)="publishNow()"
             >Jetzt veröffentlichen</app-button
           >
           <app-button
             variant="secondary"
-            [disabled]="!canStartPublication()"
+            [disabled]="!checks.canStartPublication()"
             (clicked)="openSchedule()"
             >Veröffentlichung planen</app-button
           >
@@ -130,13 +132,13 @@
   </app-entry-page-layout>
 }
 <ng-template #favoriteDiscount>
-  @if (favoriteDiscountAccount(); as account) {
+  @if (discount.favoriteDiscountAccount(); as account) {
     <app-vinted-favorite-discount-field
       [accountOffer]="account.defaultOffer"
-      [priceCents]="favoriteDiscountPriceCents()"
-      [discountPercent]="favoriteDiscountPercent()"
-      [disabled]="saving() || imageEditing()"
-      (discountPercentChange)="changeFavoriteDiscount($event)"
+      [priceCents]="discount.favoriteDiscountPriceCents()"
+      [discountPercent]="discount.favoriteDiscountPercent()"
+      [disabled]="session.saving() || session.imageEditing()"
+      (discountPercentChange)="discount.changeFavoriteDiscount($event)"
     />
   }
 </ng-template>
@@ -146,21 +148,27 @@
       {{ publicationAnnouncement() }}
     </p>
   }
-  @if (error() || loadError() || (copyPhotoError() && !images().length)) {
+  @if (
+    session.error() || session.loadError() || (session.copyPhotoError() && !photos.images().length)
+  ) {
     <app-notice-banner announcement="alert"
-      ><p>{{ error() || loadError() || copyPhotoError() }}</p>
-      @if (conflict() || loadError() || (copyingSale() && error())) {
+      ><p>{{ session.error() || session.loadError() || session.copyPhotoError() }}</p>
+      @if (
+        session.conflict() || session.loadError() || (session.copyingSale() && session.error())
+      ) {
         <app-button variant="secondary" size="slim" (clicked)="reload()">{{
-          copyingSale() && error() ? 'Artikel erneut abrufen' : 'Gespeicherten Stand laden'
+          session.copyingSale() && session.error()
+            ? 'Artikel erneut abrufen'
+            : 'Gespeicherten Stand laden'
         }}</app-button>
       }
     </app-notice-banner>
   }
-  @if (activePublicationCorrections().length) {
+  @if (checks.activePublicationCorrections().length) {
     <div data-publication-correction tabindex="-1">
       <app-notice-banner announcement="alert">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          @for (correction of activePublicationCorrections(); track $index) {
+          @for (correction of checks.activePublicationCorrections(); track $index) {
             <p>{{ correction.message }}</p>
             @if (correction.field) {
               <app-button
@@ -186,44 +194,46 @@
       [account]="opened.account"
       [images]="opened.images"
       [initialSchedule]="publicationSchedule()"
-      [replacesJob]="waitingPlan()"
-      [relistDelaySeconds]="relistDelaySeconds()"
+      [replacesJob]="session.waitingPlan()"
+      [relistDelaySeconds]="relist.relistDelaySeconds()"
       (scheduleChange)="publicationSchedule.set($event)"
       (busyChange)="publicationBusy.set($event)"
       (intentLockedChange)="publicationIntentLocked.set($event)"
-      [disabled]="!canPreparePublication()"
+      [disabled]="!checks.canPreparePublication()"
       (accepted)="publicationAccepted($event)"
       (correctionRequired)="correctPublication($event, true)"
       (closed)="returnToEditor()"
-      [canCopy]="!activeSource() && !activePlannedJob()"
-      (copyRequested)="copyAsNewDraft()"
+      [canCopy]="!session.activeSource() && !session.activePlannedJob()"
+      (copyRequested)="drafts.copyAsNewDraft()"
     />
   }
   @if (!store.canManage()) {
     <app-notice-banner
       >Du hast keinen Zugriff auf die Inseratentwürfe dieses Kontos.</app-notice-banner
     >
-  } @else if (loading()) {
+  } @else if (session.loading()) {
     <p role="status" class="text-sm text-fb-text-secondary">
-      {{ relisting() ? 'Inserat wird geladen …' : 'Entwurf wird geladen …' }}
+      {{ session.relisting() ? 'Inserat wird geladen …' : 'Entwurf wird geladen …' }}
     </p>
-  } @else if (!loadError()) {
+  } @else if (!session.loadError()) {
     <div
-      [formGroup]="form"
-      [attr.inert]="publication() || (copyingSale() && preparingSource()) ? '' : null"
+      [formGroup]="fields.form"
+      [attr.inert]="
+        publication() || (session.copyingSale() && session.preparingSource()) ? '' : null
+      "
     >
       <app-two-column-layout ratio="2-1">
         <div main class="space-y-4">
           <app-card>
-            @if (relisting()) {
+            @if (session.relisting()) {
               <div card-header class="flex w-full flex-wrap items-center justify-between gap-2">
                 <span class="text-sm font-semibold text-fb-text-primary">Fotos</span>
-                @if (images().length) {
+                @if (photos.images().length) {
                   <app-button
                     size="slim"
                     variant="secondary"
-                    [disabled]="saving() || preparingPhotos()"
-                    (clicked)="openPhotoStudio('adjust')"
+                    [disabled]="session.saving() || session.preparingPhotos()"
+                    (clicked)="studio.openPhotoStudio('adjust')"
                     >Im KI-Fotostudio bearbeiten</app-button
                   >
                 }
@@ -236,30 +246,32 @@
                 controlId="vinted-draft-photos"
               />
             }
-            @if (relisting()) {
+            @if (session.relisting()) {
               <div data-publication-field="photos">
                 <app-vinted-listing-photo-preview
                   [compact]="false"
-                  [photoScope]="photoScope()"
-                  [workspaceId]="workspaceId()"
-                  [images]="images()"
-                  [image]="selectedPhoto()"
-                  [selectedIndex]="selectedPhotoIndex()"
-                  (selectedIndexChange)="selectRelistPhoto($event)"
-                  [options]="photoOptions()"
+                  [photoScope]="photos.photoScope()"
+                  [workspaceId]="session.workspaceId()"
+                  [images]="photos.images()"
+                  [image]="photos.selectedPhoto()"
+                  [selectedIndex]="photos.selectedPhotoIndex()"
+                  (selectedIndexChange)="studio.selectRelistPhoto($event)"
+                  [options]="photos.photoOptions()"
                 />
               </div>
             } @else {
               <span id="vinted-draft-photos-required" class="sr-only">Pflichtfeld</span>
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <p class="text-xs text-fb-text-secondary">{{ images().length }} von 20 Fotos</p>
-                @if (workspaceId() && store.canManage() && images().length < 20) {
+                <p class="text-xs text-fb-text-secondary">
+                  {{ photos.images().length }} von 20 Fotos
+                </p>
+                @if (session.workspaceId() && store.canManage() && photos.images().length < 20) {
                   <app-button
                     data-media-library-picker-opener
                     size="slim"
                     variant="secondary"
-                    [disabled]="saving() || preparingTemplatePhotos()"
-                    (clicked)="openMediaLibraryPicker()"
+                    [disabled]="session.saving() || session.preparingTemplatePhotos()"
+                    (clicked)="studio.openMediaLibraryPicker()"
                     >Aus Mediathek wählen</app-button
                   >
                 }
@@ -269,28 +281,28 @@
                 aria-labelledby="vinted-draft-photos-label"
                 data-publication-field="photos"
                 [attr.aria-describedby]="
-                  visibleFieldErrors()['photos']
+                  checks.visibleFieldErrors()['photos']
                     ? 'vinted-draft-photos-required vinted-draft-photos-error'
                     : 'vinted-draft-photos-required'
                 "
-                [attr.data-listing-issue]="visibleFieldErrors()['photos'] ? '' : null"
-                [images]="images()"
-                [previewOverrides]="galleryPreviewOverrides()"
-                [disabled]="saving() || preparingTemplatePhotos()"
-                [attr.aria-busy]="preparingTemplatePhotos() ? 'true' : null"
-                [readCropFile]="copyingListing() ? readTemplatePhoto : null"
-                (imagesChange)="changeImages($event)"
-                (editingChange)="setImageEditing($event)"
+                [attr.data-listing-issue]="checks.visibleFieldErrors()['photos'] ? '' : null"
+                [images]="photos.images()"
+                [previewOverrides]="photos.galleryPreviewOverrides()"
+                [disabled]="session.saving() || session.preparingTemplatePhotos()"
+                [attr.aria-busy]="session.preparingTemplatePhotos() ? 'true' : null"
+                [readCropFile]="session.copyingListing() ? photos.readTemplatePhoto : null"
+                (imagesChange)="studio.changeImages($event)"
+                (editingChange)="studio.setImageEditing($event)"
               />
-              @if (hasPhotoStudioEdits()) {
+              @if (photos.hasPhotoStudioEdits()) {
                 <div
                   class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-fb-border-subtle bg-fb-subtle/60 px-3 py-2 text-xs text-fb-text-secondary"
                 >
                   <span>
-                    @if (photoStudioReplacedCount() > 0) {
-                      KI-Fotostudio aktiv ({{ photoStudioReplacedCount() }}
+                    @if (photos.photoStudioReplacedCount() > 0) {
+                      KI-Fotostudio aktiv ({{ photos.photoStudioReplacedCount() }}
                       {{
-                        photoStudioReplacedCount() === 1
+                        photos.photoStudioReplacedCount() === 1
                           ? 'Hintergrund ersetzt'
                           : 'Hintergründe ersetzt'
                       }})
@@ -301,8 +313,8 @@
                   <app-button
                     size="slim"
                     variant="ghost"
-                    [disabled]="saving() || preparingTemplatePhotos()"
-                    (clicked)="openPhotoStudio()"
+                    [disabled]="session.saving() || session.preparingTemplatePhotos()"
+                    (clicked)="studio.openPhotoStudio()"
                     >Im KI-Fotostudio öffnen</app-button
                   >
                 </div>
@@ -313,7 +325,7 @@
               label="Meine Fotos wurden mit KI erstellt oder verändert"
               formControlName="aiPhoto"
             />
-            @if (visibleFieldErrors()['photos']; as message) {
+            @if (checks.visibleFieldErrors()['photos']; as message) {
               <p id="vinted-draft-photos-error" role="alert" class="mt-2 text-sm text-fb-critical">
                 {{ message }}
               </p>
@@ -326,26 +338,26 @@
                 [requiredIndicator]="true"
                 data-publication-field="title"
                 placeholder="Zum Beispiel: Jeansjacke in Größe M"
-                [error]="visibleFieldErrors()['title'] ?? null"
-                [helpText]="textLimitHelp('title')"
-                [maxLength]="categorySchema()?.titleMaxLength ?? 20000"
+                [error]="checks.visibleFieldErrors()['title'] ?? null"
+                [helpText]="fields.textLimitHelp('title')"
+                [maxLength]="fields.categorySchema()?.titleMaxLength ?? 20000"
                 formControlName="title"
               />
               <app-text-field
                 label="Beschreibung"
-                [requiredIndicator]="!relisting()"
+                [requiredIndicator]="!session.relisting()"
                 data-publication-field="description"
                 placeholder="Beschreibe Deinen Artikel und seinen Zustand."
-                [multiline]="relisting() ? 10 : 12"
+                [multiline]="session.relisting() ? 10 : 12"
                 [autoGrow]="true"
-                [error]="visibleFieldErrors()['description'] ?? null"
-                [helpText]="textLimitHelp('description')"
-                [maxLength]="categorySchema()?.descriptionMaxLength ?? 20000"
+                [error]="checks.visibleFieldErrors()['description'] ?? null"
+                [helpText]="fields.textLimitHelp('description')"
+                [maxLength]="fields.categorySchema()?.descriptionMaxLength ?? 20000"
                 formControlName="description"
               />
-              @if (publicationAttempted() && missingVariables().length) {
+              @if (session.publicationAttempted() && fields.missingVariables().length) {
                 <p class="text-sm text-fb-critical">
-                  Ergänze im Text: {{ missingVariables().join(', ') }}.
+                  Ergänze im Text: {{ fields.missingVariables().join(', ') }}.
                 </p>
               }
             </div>
@@ -356,43 +368,45 @@
             <app-vinted-listing-ai
               [source]="input"
               [scope]="listingAiScope()"
-              [disabled]="!canSelectBrand() || preparingTemplatePhotos()"
+              [disabled]="!fields.canSelectBrand() || session.preparingTemplatePhotos()"
               (applied)="applyListingAi($event)"
             />
           }
 
           <app-vinted-photo-studio-launcher
-            [photoCount]="images().length"
-            [replacementCount]="photoStudioReplacedCount()"
-            [hasEdits]="hasPhotoStudioEdits()"
-            [disabled]="saving() || preparingPhotos() || preparingTemplatePhotos()"
-            (opened)="openPhotoStudio()"
+            [photoCount]="photos.images().length"
+            [replacementCount]="photos.photoStudioReplacedCount()"
+            [hasEdits]="photos.hasPhotoStudioEdits()"
+            [disabled]="
+              session.saving() || session.preparingPhotos() || session.preparingTemplatePhotos()
+            "
+            (opened)="studio.openPhotoStudio()"
           />
 
           <app-vinted-listing-health-card
-            [summary]="listingHealth()"
+            [summary]="checks.listingHealth()"
             (fieldSelected)="focusPublicationField($event)"
           />
 
-          @if (relisting()) {
+          @if (session.relisting()) {
             <app-card title="Veröffentlichung">
               <div class="space-y-4">
-                @if (!activePlannedJob()) {
+                @if (!session.activePlannedJob()) {
                   <div class="space-y-1.5" data-publication-field="account">
                     <app-custom-select
                       triggerId="vinted-relist-account"
                       label="Zielkonto"
                       ariaLabel="Zielkonto für dieses Relisting"
                       [requiredIndicator]="true"
-                      [options]="relistAccountOptions()"
+                      [options]="fields.relistAccountOptions()"
                       [error]="
-                        publicationAttempted() && !selectedAccount()?.accountBanned
-                          ? accountIssue()
+                        session.publicationAttempted() && !fields.selectedAccount()?.accountBanned
+                          ? fields.accountIssue()
                           : null
                       "
                       formControlName="connectionId"
                     />
-                    @if (relistingOnDifferentAccount()) {
+                    @if (fields.relistingOnDifferentAccount()) {
                       <p class="text-xs text-fb-text-secondary">
                         Wird als neues Inserat auf dem gewählten Zielkonto veröffentlicht. Das
                         bisherige Inserat bleibt auf seinem ursprünglichen Konto unverändert.
@@ -403,23 +417,23 @@
                 <app-custom-select
                   label="Veröffentlichungszeitpunkt"
                   ariaLabel="Veröffentlichungszeitpunkt"
-                  [options]="relistTimingOptions"
-                  [value]="relistTiming()"
-                  (valueChange)="selectRelistTiming($event ?? 'now')"
-                  [disabled]="saving() || preparingPhotos()"
+                  [options]="relist.relistTimingOptions"
+                  [value]="relist.relistTiming()"
+                  (valueChange)="relist.selectRelistTiming($event ?? 'now')"
+                  [disabled]="session.saving() || session.preparingPhotos()"
                 />
-                @if (relistTiming() === 'delay') {
+                @if (relist.relistTiming() === 'delay') {
                   <app-custom-select
                     label="Wartezeit"
                     ariaLabel="Wartezeit"
-                    [options]="relistMinuteOptions"
-                    [value]="relistMinutes()"
-                    (valueChange)="relistMinutes.set($event ?? 5)"
-                    [disabled]="saving()"
+                    [options]="relist.relistMinuteOptions"
+                    [value]="relist.relistMinutes()"
+                    (valueChange)="relist.relistMinutes.set($event ?? 5)"
+                    [disabled]="session.saving()"
                   />
                 }
-                @if (relistTiming() === 'scheduled') {
-                  <div class="grid gap-4 sm:grid-cols-2" [formGroup]="relistScheduleForm">
+                @if (relist.relistTiming() === 'scheduled') {
+                  <div class="grid gap-4 sm:grid-cols-2" [formGroup]="relist.relistScheduleForm">
                     <app-form-field label="Datum" controlId="vinted-relist-date"
                       ><app-date-picker
                         id="vinted-relist-date"
@@ -432,10 +446,10 @@
                 <ng-container [ngTemplateOutlet]="favoriteDiscount" />
               </div>
             </app-card>
-            @if (relistSummaryItems().length) {
+            @if (relist.relistSummaryItems().length) {
               <app-card title="Übernommene Artikeldetails">
                 <dl class="space-y-2 text-xs">
-                  @for (item of relistSummaryItems(); track item.label) {
+                  @for (item of relist.relistSummaryItems(); track item.label) {
                     <div class="flex items-baseline justify-between gap-3">
                       <dt class="text-fb-text-secondary">{{ item.label }}</dt>
                       <dd class="text-right font-medium text-fb-text-primary">{{ item.value }}</dd>
@@ -454,27 +468,27 @@
                   suffix="€"
                   placeholder="Noch nicht festgelegt"
                   [error]="
-                    publicationAttempted()
-                      ? priceError()
-                      : saveAttempted() && contentError()
-                        ? priceError()
+                    session.publicationAttempted()
+                      ? fields.priceError()
+                      : session.saveAttempted() && fields.contentError()
+                        ? fields.priceError()
                         : null
                   "
                   formControlName="price"
                 />
                 <ng-container [ngTemplateOutlet]="favoriteDiscount" />
-                @if (fieldSelection(); as selection) {
+                @if (fields.fieldSelection(); as selection) {
                   <app-vinted-listing-fields-dialog
                     [inline]="true"
                     section="shipping"
-                    [fieldSchema]="categorySchema()"
+                    [fieldSchema]="fields.categorySchema()"
                     [scopeKey]="selection.scopeKey"
                     [connectionId]="selection.connectionId"
                     [categoryId]="selection.categoryId"
-                    [content]="content()"
-                    [fieldErrors]="visibleFieldErrors()"
-                    [disabled]="saving() || imageEditing()"
-                    (selected)="selectFields($event, true)"
+                    [content]="fields.content()"
+                    [fieldErrors]="checks.visibleFieldErrors()"
+                    [disabled]="session.saving() || session.imageEditing()"
+                    (selected)="fields.selectFields($event, true)"
                   />
                 }
               </div>
@@ -488,47 +502,52 @@
                   data-publication-field="account"
                   ariaLabel="Zielkonto für diesen Entwurf"
                   [error]="
-                    publicationAttempted() && !selectedAccount()?.accountBanned
-                      ? accountIssue()
+                    session.publicationAttempted() && !fields.selectedAccount()?.accountBanned
+                      ? fields.accountIssue()
                       : null
                   "
-                  [options]="accountOptions()"
+                  [options]="fields.accountOptions()"
                   formControlName="connectionId"
                 />
-                @if (publicationAttempted() && accountIssue()) {
+                @if (session.publicationAttempted() && fields.accountIssue()) {
                   <app-button variant="secondary" link="/marketplaces/vinted/accounts"
                     >Vinted-Konten verwalten</app-button
                   >
                 }
-                @if (canReplaceOriginal() || (copyingListing() && draft()?.relistExternalId)) {
+                @if (
+                  relist.canReplaceOriginal() ||
+                  (session.copyingListing() && session.draft()?.relistExternalId)
+                ) {
                   <app-custom-checkbox
                     id="vinted-repost-delete-original"
                     label="Bisheriges Inserat löschen"
-                    [checked]="replacesOriginal()"
-                    [disabled]="saving() || !!draft()"
-                    (checkedChange)="deleteOriginal.set($event)"
+                    [checked]="relist.replacesOriginal()"
+                    [disabled]="session.saving() || !!session.draft()"
+                    (checkedChange)="relist.deleteOriginal.set($event)"
                   />
-                  @if (replacesOriginal()) {
+                  @if (relist.replacesOriginal()) {
                     <app-custom-select
                       label="Wartezeit nach dem Löschen"
                       ariaLabel="Wartezeit nach dem Löschen"
-                      [options]="repostDelayOptions"
-                      [value]="repostDelayMinutes()"
-                      (valueChange)="repostDelayMinutes.set($event ?? 0)"
-                      [disabled]="saving()"
+                      [options]="relist.repostDelayOptions"
+                      [value]="relist.repostDelayMinutes()"
+                      (valueChange)="relist.repostDelayMinutes.set($event ?? 0)"
+                      [disabled]="session.saving()"
                     />
                   }
                 }
                 <div
                   data-publication-field="category"
-                  [attr.aria-busy]="categoryLoading() ? true : null"
+                  [attr.aria-busy]="fields.categoryLoading() ? true : null"
                 >
-                  @if (categorySource(); as source) {
+                  @if (fields.categorySource(); as source) {
                     <app-category-picker
                       label="Kategorie"
                       [requiredIndicator]="true"
-                      [error]="categoryError() || visibleFieldErrors()['category'] || null"
-                      [unavailableLabel]="content().categoryLabel"
+                      [error]="
+                        fields.categoryError() || checks.visibleFieldErrors()['category'] || null
+                      "
+                      [unavailableLabel]="fields.content().categoryLabel"
                       [source]="source"
                       formControlName="categoryId"
                     />
@@ -537,76 +556,82 @@
                       Wähle zuerst ein Zielkonto, um eine Kategorie auszuwählen.
                     </p>
                   }
-                  @if (categoryError()) {
+                  @if (fields.categoryError()) {
                     <app-button
                       variant="secondary"
-                      [disabled]="categoryLoading()"
-                      (clicked)="reloadCategories()"
+                      [disabled]="fields.categoryLoading()"
+                      (clicked)="fields.reloadCategories()"
                       >Kategorien erneut laden</app-button
                     >
                   }
                   <span role="status" class="sr-only">
-                    {{ categoryLoading() ? 'Kategorien werden geladen …' : '' }}
+                    {{ fields.categoryLoading() ? 'Kategorien werden geladen …' : '' }}
                   </span>
                 </div>
-                @if (brandAvailable() && workspaceId(); as workspaceId) {
+                @if (fields.brandAvailable() && session.workspaceId(); as workspaceId) {
                   <div
                     data-publication-field="brand"
-                    [attr.data-listing-issue]="visibleFieldErrors()['brand'] ? '' : null"
+                    [attr.data-listing-issue]="checks.visibleFieldErrors()['brand'] ? '' : null"
                   >
                     <app-vinted-listing-brand-dialog
                       [inline]="true"
-                      [scopeKey]="brandScope()"
+                      [scopeKey]="fields.brandScope()"
                       [workspaceId]="workspaceId"
-                      [initialLabel]="form.controls.brand.value"
-                      [savedBrand]="savedBrand()"
-                      [fieldError]="visibleFieldErrors()['brand'] ?? null"
-                      [requiredIndicator]="categorySchema() !== null && brandAvailable()"
-                      [disabled]="!canSelectBrand()"
-                      (edited)="editBrand($event)"
-                      (selected)="selectInlineBrand($event)"
+                      [initialLabel]="fields.form.controls.brand.value"
+                      [savedBrand]="fields.savedBrand()"
+                      [fieldError]="checks.visibleFieldErrors()['brand'] ?? null"
+                      [requiredIndicator]="
+                        fields.categorySchema() !== null && fields.brandAvailable()
+                      "
+                      [disabled]="!fields.canSelectBrand()"
+                      (edited)="fields.editBrand($event)"
+                      (selected)="fields.selectInlineBrand($event)"
                     />
                   </div>
                 }
-                @if (fieldSelection(); as selection) {
+                @if (fields.fieldSelection(); as selection) {
                   <app-vinted-listing-fields-dialog
                     [inline]="true"
                     section="details"
-                    [colorSwatches]="colorSwatches()"
-                    [fieldSchema]="categorySchema()"
+                    [colorSwatches]="fields.colorSwatches()"
+                    [fieldSchema]="fields.categorySchema()"
                     [scopeKey]="selection.scopeKey"
                     [connectionId]="selection.connectionId"
                     [categoryId]="selection.categoryId"
-                    [content]="content()"
-                    [fieldErrors]="visibleFieldErrors()"
-                    [disabled]="saving() || imageEditing()"
-                    (selected)="selectFields($event, true)"
+                    [content]="fields.content()"
+                    [fieldErrors]="checks.visibleFieldErrors()"
+                    [disabled]="session.saving() || session.imageEditing()"
+                    (selected)="fields.selectFields($event, true)"
                   />
                 }
-                @if (extraFields().length) {
+                @if (fields.extraFields().length) {
                   <app-vinted-listing-extra-fields
-                    [fields]="extraFields()"
-                    [attributes]="content().attributes"
-                    [errors]="visibleFieldErrors()"
-                    [disabled]="saving() || imageEditing()"
-                    (changed)="changeExtras($event)"
+                    [fields]="fields.extraFields()"
+                    [attributes]="fields.content().attributes"
+                    [errors]="checks.visibleFieldErrors()"
+                    [disabled]="session.saving() || session.imageEditing()"
+                    (changed)="fields.changeExtras($event)"
                   />
                 }
-                @for (message of additionalFieldErrors(); track $index) {
+                @for (message of checks.additionalFieldErrors(); track $index) {
                   <p class="text-sm text-fb-critical">{{ message }}</p>
                 }
               </div>
             </app-card>
-            @if (workspaceId(); as workspaceId) {
+            @if (session.workspaceId(); as workspaceId) {
               <app-vinted-listing-template-panel
                 [workspaceId]="workspaceId"
-                [content]="content()"
-                [disabled]="saving() || !!contentError()"
-                (applied)="applyTemplate($event)"
+                [content]="fields.content()"
+                [disabled]="session.saving() || !!fields.contentError()"
+                (applied)="fields.applyTemplate($event)"
               />
             }
-            @if ((publicationAttempted() || saveAttempted()) && contentError()) {
-              <app-notice-banner announcement="alert">{{ contentError() }}</app-notice-banner>
+            @if (
+              (session.publicationAttempted() || session.saveAttempted()) && fields.contentError()
+            ) {
+              <app-notice-banner announcement="alert">{{
+                fields.contentError()
+              }}</app-notice-banner>
             }
           }
         </div>
@@ -614,12 +639,12 @@
     </div>
   }
 </ng-template>
-@if (mediaLibraryPickerOpen() && workspaceId(); as workspaceId) {
+@if (studio.mediaLibraryPickerOpen() && session.workspaceId(); as workspaceId) {
   <app-vinted-media-picker-modal
     [workspaceId]="workspaceId"
-    [maxSelectable]="20 - images().length"
-    (confirmed)="addMediaLibraryPhotos($event)"
-    (dismissed)="closeMediaLibraryPicker()"
+    [maxSelectable]="20 - photos.images().length"
+    (confirmed)="studio.addMediaLibraryPhotos($event)"
+    (dismissed)="studio.closeMediaLibraryPicker()"
   />
 }
 @if (planningPublication()) {

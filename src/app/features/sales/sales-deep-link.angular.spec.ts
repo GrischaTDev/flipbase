@@ -1,11 +1,8 @@
-import { TableActionMenuComponent } from '../../shared/components/table-action-menu/table-action-menu.component';
-import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
-import { CardComponent } from '../../shared/components/card/card.component';
 import { SALE_PLATFORM_OPTIONS } from '../../core/config/sale-platform-options';
 import '@angular/compiler';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
-import { computed, signal, ɵresolveComponentResources } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -14,9 +11,11 @@ import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Sale } from '../../core/models/flipbase.models';
 import { InvoiceService } from '../../core/services/invoice.service';
 import { CompanyDocumentError } from '../../core/models/company-document.models';
-import { ReturnService } from '../../core/services/return.service';
+import { ReturnService } from './services/return.service';
 import { SalesService } from '../../core/services/sales.service';
 import { AuthService } from '../../core/services/auth.service';
+import { PageLayoutService } from '../../core/services/page-layout.service';
+import { RecordTimelineService } from '../audit/services/record-timeline.service';
 import { InventoryService } from '../../core/services/inventory.service';
 import { StockService } from '../../core/services/stock.service';
 import { SalePlatformsService } from '../../core/services/sale-platforms.service';
@@ -25,136 +24,23 @@ import { mergeSalePlatforms } from '../../core/models/sale-platforms';
 import { EbaySaleActivityStore } from './services/ebay-sale-activity.store';
 import { SaleDraftService } from './services/sale-draft.service';
 import { MediaService } from '../../core/services/media.service';
-import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { calculateStoredSaleMetrics } from '../../core/utils/sale-metrics';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
-import { CostStateComponent } from '../../shared/components/cost-state/cost-state.component';
-import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
-import { TableColumnMenuComponent } from '../../shared/components/table-column-menu/table-column-menu.component';
-import { TableSortHeaderComponent } from '../../shared/components/table-sort-header/table-sort-header.component';
-import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
-import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
-import { ButtonComponent } from '../../shared/components/button/button.component';
-import { BadgeComponent } from '../../shared/components/badge/badge.component';
-import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
-import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
-
-interface AngularInputMetadata {
-  inputs: Record<string, unknown>;
-  declaredInputs: Record<string, string>;
-}
-
-const inputMetadataSnapshots = new Map<unknown, AngularInputMetadata>();
-
-function registerSignalInputs(component: unknown, inputNames: readonly string[]): void {
-  const metadata = (component as { ɵcmp: AngularInputMetadata }).ɵcmp;
-  inputMetadataSnapshots.set(component, {
-    inputs: metadata.inputs,
-    declaredInputs: metadata.declaredInputs,
-  });
-  metadata.inputs = {
-    ...metadata.inputs,
-    ...Object.fromEntries(inputNames.map((name) => [name, [name, 1, null]])),
-  };
-  metadata.declaredInputs = {
-    ...metadata.declaredInputs,
-    ...Object.fromEntries(inputNames.map((name) => [name, name])),
-  };
-}
-
-afterAll(() => {
-  for (const [component, snapshot] of inputMetadataSnapshots) {
-    const metadata = (component as { ɵcmp: AngularInputMetadata }).ɵcmp;
-    metadata.inputs = snapshot.inputs;
-    metadata.declaredInputs = snapshot.declaredInputs;
-  }
-});
 import { SalesComponent } from './sales.component';
-import { readTestComponentResource } from '../../../test-support/test-component-resources';
+import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 
+let restore: () => void;
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(readTestComponentResource);
-  registerSignalInputs(TableActionMenuComponent, ['label']);
-  registerSignalInputs(SummaryMetricComponent, ['label', 'value', 'icon', 'negative']);
-  registerSignalInputs(CardComponent, ['variant', 'padding']);
-  registerSignalInputs(PageHeaderComponent, ['icon']);
-  registerSignalInputs(BadgeComponent, ['tone', 'mono']);
-  registerSignalInputs(DataTableComponent, [
-    'ariaLabel',
-    'searchValue',
-    'searchPlaceholder',
-    'searchAriaLabel',
-    'searchEnabled',
-    'toolbarVisible',
-    'columns',
-    'sortOptions',
-    'currentSort',
-    'viewModified',
-    'loading',
-    'errorMessage',
-    'hasRows',
-    'loadingText',
-    'emptyTitle',
-    'emptyText',
+  restore = await prepareMarketplaceRendering([
+    { type: SalesComponent, path: 'src/app/features/sales/sales.component.ts' },
   ]);
-  registerSignalInputs(CustomSelectComponent, [
-    'options',
-    'value',
-    'variant',
-    'widthClass',
-    'ariaLabel',
-  ]);
-  registerSignalInputs(ButtonComponent, [
-    'variant',
-    'tone',
-    'size',
-    'icon',
-    'disabled',
-    'ariaLabel',
-    'ariaPressed',
-    'iconOnly',
-    'title',
-    'loading',
-    'link',
-    'href',
-    'queryParams',
-  ]);
-  registerSignalInputs(TableActionButtonComponent, [
-    'icon',
-    'label',
-    'tone',
-    'disabled',
-    'loading',
-    'link',
-    'href',
-    'queryParams',
-  ]);
-  const tableActionMetadata = (
-    TableActionButtonComponent as unknown as {
-      ɵcmp: { outputs: Record<string, string> };
-    }
-  ).ɵcmp;
-  tableActionMetadata.outputs = { ...tableActionMetadata.outputs, clicked: 'clicked' };
-  registerSignalInputs(TableColumnMenuComponent, [
-    'columns',
-    'sortOptions',
-    'currentSort',
-    'viewModified',
-  ]);
-  registerSignalInputs(TableSortHeaderComponent, [
-    'label',
-    'sortField',
-    'currentSort',
-    'description',
-  ]);
-  registerSignalInputs(MarketplacePlatformIdentityComponent, [
-    'platform',
-    'displayName',
-    'iconOnly',
-  ]);
+});
+afterAll(() => {
+  TestBed.resetTestingModule();
+  restore?.();
 });
 
 function saleMetricCell(host: HTMLElement, rowSelector: string, label: string): Element | null {
@@ -230,14 +116,7 @@ beforeEach(() => {
   );
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    imports: [
-      SalesComponent,
-      CostStateComponent,
-      PageHeaderComponent,
-      TableColumnMenuComponent,
-      TableSortHeaderComponent,
-      DataTableComponent,
-    ],
+    imports: [SalesComponent],
     providers: [
       provideRouter([{ path: 'sales', component: SalesComponent }]),
       provideTranslateService({ lang: 'de' }),
@@ -348,8 +227,80 @@ beforeEach(() => {
 });
 
 describe('SalesComponent – verlinkter Verkauf', () => {
+  it('wechselt Kennzahlen und Positionen mit der ausgewählten Tabellenzeile', () => {
+    const list = vi
+      .fn<RecordTimelineService['list']>()
+      .mockResolvedValue({ entries: [], nextCursor: null });
+    TestBed.overrideProvider(RecordTimelineService, { useValue: { list } });
+    TestBed.overrideProvider(PageLayoutService, { useValue: { widescreen: signal(true) } });
+    sales.set([
+      linkedSale,
+      {
+        ...linkedSale,
+        id: 'sale-2',
+        sale_price: 66,
+        holding_duration_days: 7,
+        lines: linkedSale.lines?.map((line) => ({
+          ...line,
+          id: 'line-2',
+          sale_id: 'sale-2',
+          title_snapshot: 'Teller',
+          quantity: 2,
+          line_total: 66,
+        })),
+      },
+    ]);
+    const fixture = TestBed.createComponent(SalesComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const select = (id: string) => {
+      host.querySelector<HTMLElement>('#sale-desktop-' + id)!.click();
+      fixture.detectChanges();
+      return host.querySelector('app-sale-detail-summary')!.textContent?.replace(/\s+/g, ' ');
+    };
+    const first = select('sale-1');
+    expect(first).toContain('Tasse');
+    expect(first).toContain('33,00');
+    expect(first).toContain('1 Stk. · 4 Tage');
+    const second = select('sale-2');
+    expect(second).toContain('Teller');
+    expect(second).toContain('66,00');
+    expect(second).toContain('2 Stk. · 7 Tage');
+    expect(list.mock.calls.map(([, kind, id]) => [kind, id])).toEqual([
+      ['sale', 'sale-1'],
+      ['sale', 'sale-2'],
+    ]);
+  });
+
+  it('übergibt die verbleibende Erstattung an den Retourendialog und übernimmt seine Auswahl', async () => {
+    const fixture = TestBed.createComponent(SalesComponent);
+    const component = fixture.componentInstance;
+    const submit = vi.spyOn(component, 'onSubmitReturn').mockResolvedValue();
+    component.openReturnModal({ ...linkedSale, refund_amount: 8 });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const modes = host.querySelectorAll<HTMLButtonElement>(
+      'app-sale-return-modal app-segmented-choice button',
+    );
+    expect(component.returnForm.controls.refundAmount.value).toBe(25);
+    expect(modes[0].textContent).toContain('25,00');
+    modes[1].click();
+    fixture.detectChanges();
+    expect(component.returnForm.controls.isFullRefund.value).toBe(false);
+    component.returnForm.controls.refundAmount.setValue(5);
+    modes[0].click();
+    fixture.detectChanges();
+    expect(component.returnForm.controls.refundAmount.value).toBe(25);
+    const modal = host.querySelector('app-sale-return-modal')!;
+    expect(modal.querySelectorAll('input[type="radio"]')).toHaveLength(4);
+    modal.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await fixture.whenStable();
+    expect(submit).toHaveBeenCalledOnce();
+    modal.querySelector<HTMLButtonElement>('button[aria-label="Dialog schließen"]')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-sale-return-modal')).toBeNull();
+  });
   it('zeigt das gespeicherte Artikelbild in Desktop-Tabelle und Mobilansicht', () => {
-    registerSignalInputs(ProductThumbnailComponent, ['src', 'alt']);
     const lines = linkedSale.lines ?? [];
     sales.set([
       {

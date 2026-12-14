@@ -13,7 +13,7 @@ import {
   ExpenseDocument,
   ExpenseDocumentType,
 } from '../../../../core/models/expense-document.models';
-import { ExpenseDocumentService } from '../../../../core/services/expense-document.service';
+import { ExpenseDocumentService } from '../../services/expense-document.service';
 import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import {
