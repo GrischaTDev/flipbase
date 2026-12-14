@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { WebhookConfig, AppNotification, AppNotificationType } from '../models/webhook.models';
 import { Sale, Purchase, EINKAUFSART_BEZEICHNUNG } from '../models/flipbase.models';
 import { SupabaseService } from './supabase.service';
@@ -73,6 +73,7 @@ export class WebhookService {
   readonly loadedWorkspaceId = signal<string | null>(null);
   readonly supportsSaleSound = signal(false);
   private loadVersion = 0;
+  private failedWorkspaceId: string | null = null;
 
   readonly unreadCount = computed(() => this.notifications().filter((n) => !n.read).length);
 
@@ -97,9 +98,36 @@ export class WebhookService {
     } catch {
       // nur Testumgebung ohne Scheduler
     }
+
+    if (
+      this.supabase &&
+      this.workspaceService &&
+      typeof window !== 'undefined' &&
+      typeof document !== 'undefined'
+    ) {
+      const retryLoad = () => {
+        const workspaceId = this.failedWorkspaceId;
+        if (workspaceId && this.isCurrentWorkspace(workspaceId) && !this.loadedWorkspaceId())
+          void this.loadFromSupabase(workspaceId);
+      };
+      const resume = () => {
+        if (document.visibilityState === 'visible') retryLoad();
+      };
+      window.addEventListener('online', retryLoad);
+      window.addEventListener('pageshow', resume);
+      document.addEventListener('visibilitychange', resume);
+      inject(DestroyRef).onDestroy(() => {
+        this.loadVersion++;
+        window.removeEventListener('online', retryLoad);
+        window.removeEventListener('pageshow', resume);
+        document.removeEventListener('visibilitychange', resume);
+      });
+    }
   }
 
   async loadFromSupabase(workspaceId: string): Promise<void> {
+    // Ein weiterer Wiederaufnahmeversuch wird erst nach einem erneuten Fehler nötig.
+    this.failedWorkspaceId = null;
     const requestedWorkspaceId = workspaceId.trim();
     const loadVersion = (this.loadVersion ?? 0) + 1;
     this.loadVersion = loadVersion;
@@ -150,6 +178,7 @@ export class WebhookService {
       this.loadedWorkspaceId.set(requestedWorkspaceId);
     } catch (err) {
       if (this.isCurrentLoad(requestedWorkspaceId, loadVersion)) {
+        this.failedWorkspaceId = requestedWorkspaceId;
         this.logger.error('Verbindungsfehler beim Laden der Benachrichtigungen:', err);
       }
     }

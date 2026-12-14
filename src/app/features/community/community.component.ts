@@ -10,7 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   LucideHeadset,
@@ -34,11 +34,8 @@ import { TextFieldComponent } from '../../shared/components/text-field/text-fiel
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { CommunityChatComponent } from './chat/community-chat.component';
 import { CommunityModerationComponent } from './chat/community-moderation.component';
-import {
-  CommunityApiService,
-  type CommunityOverview,
-  type CommunityPerson,
-} from './community-api.service';
+import { CommunityApiService, type CommunityOverview } from './community-api.service';
+import { validateCommunityName } from './community-profile';
 import { CommunityFeedbackComponent } from './feedback/community-feedback.component';
 import { CommunityTicketsComponent } from './tickets/community-tickets.component';
 
@@ -79,7 +76,9 @@ export class CommunityComponent {
   protected readonly admin = this.route.snapshot.data['admin'] === true;
   protected readonly accountOnly = this.route.snapshot.data['accountOnly'] === true;
   private readonly base = this.admin
-    ? '/admin/community'
+    ? this.accountOnly
+      ? '/team/community'
+      : '/admin/community'
     : this.accountOnly
       ? '/support'
       : '/community';
@@ -89,7 +88,11 @@ export class CommunityComponent {
   protected readonly compact = signal(this.narrow?.matches ?? false);
   protected readonly state = signal<CommunityOverview | null>(null);
   protected readonly failed = signal(false);
-  protected readonly target = computed(() => this.query().get('target') ?? '');
+  protected readonly target = computed(() =>
+    this.admin && this.params().get('area') !== this.area()
+      ? ''
+      : (this.query().get('target') ?? ''),
+  );
   protected readonly direct = computed(() => this.query().get('direct') === '1');
   protected readonly tabs = computed<readonly RouteTab[]>(() => {
     const chat = {
@@ -118,7 +121,19 @@ export class CommunityComponent {
       icon: LucideFlag,
       count: this.state()?.reports || undefined,
     };
-    const tabs = this.admin ? [tickets, reports, feedback, chat] : [chat, feedback, tickets];
+    const permissions = this.state()?.permissions;
+    const tabs = this.admin
+      ? [
+          ...(!permissions || permissions.includes('tickets') ? [tickets] : []),
+          ...(!permissions ||
+          permissions.includes('moderate') ||
+          permissions.includes('private_reports')
+            ? [reports]
+            : []),
+          ...(!permissions || permissions.includes('feedback') ? [feedback] : []),
+          ...(!permissions || permissions.includes('moderate') ? [chat] : []),
+        ]
+      : [chat, feedback, tickets];
     if (!this.compact()) return tabs;
     return tabs.map((tab) => ({ ...tab, icon: undefined }));
   });
@@ -126,23 +141,14 @@ export class CommunityComponent {
     const id = this.params().get('area');
     return (
       this.tabs().find((tab) => tab.id === id)?.id ??
-      (this.admin || !this.state()?.paid ? 'tickets' : 'chat')
+      (this.admin ? this.tabs()[0]?.id : !this.state()?.paid ? 'tickets' : 'chat')
     );
   });
   protected readonly create = linkedSignal({ source: this.area, computation: () => 0 });
   protected readonly editing = linkedSignal({ source: this.area, computation: () => false });
   protected readonly busy = signal(false);
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    name: [
-      '',
-      [
-        Validators.required,
-        Validators.maxLength(40),
-        Validators.pattern(/^[^@]*$/),
-        Validators.pattern(/\S.*\S/),
-      ],
-    ],
-    handle: ['', [Validators.required, Validators.pattern(/^[a-zA-Z0-9_-]{3,24}$/)]],
+    name: ['', validateCommunityName],
   });
 
   constructor() {
@@ -186,17 +192,34 @@ export class CommunityComponent {
       const next = await this.api.request<CommunityOverview>('overview', { admin: this.admin });
       if (this.destroy.destroyed || seq !== this.sequence) return;
       if (this.admin && !next.staff) {
-        void this.router.navigateByUrl('/community');
+        this.state.set(null);
+        void this.router.navigateByUrl('/team');
+        return;
+      }
+      if (
+        this.admin &&
+        this.state() &&
+        this.state()?.permissions?.join() !== next.permissions?.join()
+      ) {
+        this.state.set(null);
+        void this.router.navigateByUrl('/team');
         return;
       }
       this.api.profile.set(next.profile);
       this.state.set(next);
       this.failed.set(false);
     } catch {
-      if (seq === this.sequence && !this.destroy.destroyed) this.failed.set(true);
+      if (seq === this.sequence && !this.destroy.destroyed) {
+        if (this.admin) this.state.set(null);
+        this.failed.set(true);
+      }
     }
   }
   protected go(area: string, target?: number) {
+    if (this.admin && !this.tabs().some((tab) => tab.id === area)) {
+      void this.router.navigate(['/support', area], { queryParams: { target } });
+      return;
+    }
     void this.router.navigate([this.base, area], { queryParams: { target } });
   }
   protected start() {
@@ -208,7 +231,7 @@ export class CommunityComponent {
     if (this.form.invalid || this.busy()) return;
     this.busy.set(true);
     try {
-      const profile = await this.api.request<CommunityPerson>('profile', this.form.getRawValue());
+      const profile = await this.api.createProfile(this.form.controls.name.value);
       if (this.destroy.destroyed) return;
       this.sequence++;
       this.api.profile.set(profile);

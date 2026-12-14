@@ -145,11 +145,17 @@ pushTest(
       .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
       .toBe(true);
     await expect.poll(() => registrationId).toBeTruthy();
-    const deliver = async (eventId: string, category: string, target: object, title: string) => {
+    const deliver = async (
+      eventId: string,
+      category: string,
+      target: object,
+      title: string,
+      sourceTitle = payload.title,
+    ) => {
       await cdp.send('ServiceWorker.deliverPushMessage', {
         origin,
         registrationId: registrationId!,
-        data: JSON.stringify({ ...payload, eventId, category, target }),
+        data: JSON.stringify({ ...payload, eventId, category, target, title: sourceTitle }),
       });
       await expect.poll(() => displayed.get(`flipbase-event-${eventId}`)).toBe(title);
     };
@@ -164,6 +170,13 @@ pushTest(
         'order',
         { kind: 'store_orders' },
         'Neue Bestellung',
+      );
+      await deliver(
+        '65000000-0000-4000-8000-000000000004',
+        'message',
+        { kind: 'vinted_message', connectionId: workspaceId, conversationId: payload.eventId },
+        'Artikel verkauft',
+        'Artikel verkauft',
       );
       await page.close();
       await expect.poll(() => activatedVersions.size, { timeout: 30_000 }).toBe(2);
@@ -187,8 +200,8 @@ pushTest(
 );
 
 pushTest(
-  'a background sync retries a rotated push subscription after a network failure @worker',
-  async ({ pushContext: context }) => {
+  'a real second build can wait while the active worker retries a rotated push subscription @worker',
+  async ({ pushContext: context, request }) => {
     const page = context.pages()[0]!;
     await page.goto('/auth/login');
     await expect(page.locator('#app-startup')).toHaveCount(0);
@@ -197,67 +210,101 @@ pushTest(
       .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
       .toBe(true);
     const worker = context.serviceWorkers()[0]!;
-    const result = await worker.evaluate(async () => {
-      const scope = globalThis as unknown as {
-        registration: ServiceWorkerRegistration & {
-          sync: { register(tag: string): Promise<void> };
-        };
-      };
-      const old = {
-        endpoint: 'https://fcm.googleapis.com/old',
-        options: { applicationServerKey: new Uint8Array(65) },
-        toJSON: () => ({ keys: { auth: 'a'.repeat(22) } }),
-      };
-      const next = {
-        toJSON: () => ({
-          endpoint: 'https://fcm.googleapis.com/new',
-          keys: { auth: 'b'.repeat(22), p256dh: 'c'.repeat(87) },
-        }),
-      };
-      const messages: unknown[] = [];
-      const tags: string[] = [];
-      const network = globalThis.fetch;
-      Object.defineProperty(scope.registration.pushManager, 'getSubscription', {
-        configurable: true,
-        value: async () => next,
-      });
-      Object.defineProperty(scope.registration.sync, 'register', {
-        configurable: true,
-        value: async (tag: string) => {
-          tags.push(tag);
-        },
-      });
-      globalThis.fetch = async (_url, init) => {
-        messages.push(JSON.parse(String(init?.body)));
-        if (messages.length === 1) throw new TypeError('offline');
-        return Response.json({ deviceId: '45000000-0000-4000-8000-000000000001' });
-      };
-      const dispatch = async (type: string, fields: object) => {
-        const tasks: Promise<void>[] = [];
-        globalThis.dispatchEvent(
-          Object.assign(new Event(type), fields, {
-            waitUntil: (task: Promise<void>) => tasks.push(task),
-          }),
-        );
-        await Promise.all(tasks);
-      };
-      try {
-        await dispatch('pushsubscriptionchange', { oldSubscription: old, newSubscription: next });
-        await dispatch('sync', { tag: tags[0] });
-        await dispatch('sync', { tag: tags[0] });
-        return { messages, tags };
-      } finally {
-        globalThis.fetch = network;
-        Reflect.deleteProperty(scope.registration.pushManager, 'getSubscription');
-        Reflect.deleteProperty(scope.registration.sync, 'register');
-      }
-    });
-    expect(result.tags).toEqual(['flipbase-push-renewal']);
-    expect(result.messages).toHaveLength(2);
-    expect(result.messages[1]).toEqual(result.messages[0]);
-    expect(result.messages[1]).toMatchObject({
-      oldAuth: 'a'.repeat(22),
-      subscription: { endpoint: 'https://fcm.googleapis.com/new' },
-    });
+    await request.post('/api/__pwa_test__/build?name=b');
+    try {
+      await page.evaluate(async () =>
+        (await navigator.serviceWorker.getRegistration('/'))?.update(),
+      );
+      await expect(page.getByRole('button', { name: 'Jetzt aktualisieren' })).toBeVisible();
+      await checkPushRenewal(worker, 'available');
+      await checkPushRenewal(worker, 'unavailable');
+      await checkPushRenewal(worker, 'denied');
+    } finally {
+      await request.post('/api/__pwa_test__/build?name=a');
+    }
   },
 );
+
+async function checkPushRenewal(
+  worker: import('@playwright/test').Worker,
+  sync: 'available' | 'unavailable' | 'denied',
+) {
+  const result = await worker.evaluate(async (sync) => {
+    const scope = globalThis as unknown as { registration: ServiceWorkerRegistration };
+    const old = {
+      endpoint: 'https://fcm.googleapis.com/old',
+      options: { applicationServerKey: new Uint8Array(65) },
+      toJSON: () => ({
+        endpoint: 'https://fcm.googleapis.com/old',
+        keys: { auth: 'a'.repeat(22), p256dh: 'd'.repeat(87) },
+      }),
+    };
+    const next = {
+      endpoint: 'https://fcm.googleapis.com/new',
+      toJSON: () => ({
+        endpoint: 'https://fcm.googleapis.com/new',
+        keys: { auth: 'b'.repeat(22), p256dh: 'c'.repeat(87) },
+      }),
+    };
+    const messages: unknown[] = [];
+    const tags: string[] = [];
+    const network = globalThis.fetch;
+    let current: typeof old | typeof next = old;
+    Object.defineProperty(scope.registration.pushManager, 'getSubscription', {
+      configurable: true,
+      // Beim Wechsel kann die Browserabfrage noch die bisherige Adresse liefern.
+      value: async () => current,
+    });
+    Object.defineProperty(scope.registration, 'sync', {
+      configurable: true,
+      value:
+        sync !== 'unavailable'
+          ? {
+              register: async (tag: string) => {
+                if (sync === 'denied') throw new DOMException('Denied', 'NotAllowedError');
+                tags.push(tag);
+              },
+            }
+          : undefined,
+    });
+    globalThis.fetch = async (_url, init) => {
+      messages.push(JSON.parse(String(init?.body)));
+      if (messages.length === 1) throw new TypeError('offline');
+      return Response.json({ deviceId: '45000000-0000-4000-8000-000000000001' });
+    };
+    const dispatch = async (type: string, fields: object) => {
+      const tasks: Promise<void>[] = [];
+      globalThis.dispatchEvent(
+        Object.assign(new Event(type), fields, {
+          waitUntil: (task: Promise<void>) => tasks.push(task),
+        }),
+      );
+      await Promise.all(tasks);
+    };
+    try {
+      await dispatch('pushsubscriptionchange', { oldSubscription: old, newSubscription: next });
+      if (sync === 'available') {
+        const stale = await dispatch('sync', { tag: tags[0] }).then(
+          () => false,
+          () => true,
+        );
+        if (!stale || messages.length !== 1) throw new Error('Altes Abo als erneuert bestätigt');
+        current = next;
+        await dispatch('sync', { tag: tags[0] });
+        await dispatch('sync', { tag: tags[0] });
+      }
+      return { messages, tags };
+    } finally {
+      globalThis.fetch = network;
+      Reflect.deleteProperty(scope.registration.pushManager, 'getSubscription');
+      Reflect.deleteProperty(scope.registration, 'sync');
+    }
+  }, sync);
+  expect(result.tags).toEqual(sync === 'available' ? ['flipbase-push-renewal'] : []);
+  expect(result.messages).toHaveLength(2);
+  expect(result.messages[1]).toEqual(result.messages[0]);
+  expect(result.messages[1]).toMatchObject({
+    oldAuth: 'a'.repeat(22),
+    subscription: { endpoint: 'https://fcm.googleapis.com/new' },
+  });
+}

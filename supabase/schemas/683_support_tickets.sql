@@ -5,7 +5,7 @@ create table public.support_tickets (
   title text not null check (char_length(title) between 1 and 100),
   category text not null check (char_length(category) between 1 and 50),
   status text not null default 'new' check (status in ('new','open','waiting','solved')),
-  assigned_id uuid references public.platform_operators(user_id) on delete set null,
+  assigned_id uuid references auth.users(id) on delete set null,
   updated_at timestamptz not null default now(),
   waiting_since timestamptz default now()
 );
@@ -160,7 +160,7 @@ declare
   v_operation text:=p_payload->>'action';
   v_kind text;
 begin
-  if v_admin and not public.is_platform_operator() then raise exception 'Keine Supportberechtigung.'; end if;
+  if v_admin and not ('tickets'=any(public.platform_permissions(v_user))) then raise exception 'Keine Supportberechtigung.'; end if;
   if p_action='ticket_upload' then
     if char_length(p_payload->>'base64')>6990508 then raise exception 'Das Bild ist zu groß.'; end if;
     return to_jsonb(public.community_upload(decode(p_payload->>'base64','base64')));
@@ -169,7 +169,7 @@ begin
       from public.support_images i join public.support_messages m on m.image_id=i.id
       join public.support_tickets t on t.id=m.ticket_id
       where i.id=v_image and i.expired_at is null and public.privacy_ticket_visible(t,true)
-        and (t.user_id=v_user or public.is_platform_operator());
+        and (t.user_id=v_user or 'tickets'=any(public.platform_permissions(v_user)));
     if not found then raise exception 'Bild nicht verfügbar.'; end if;
     return v_rows;
   elsif p_action='ticket_discard' then

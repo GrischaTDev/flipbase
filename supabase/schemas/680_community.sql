@@ -57,13 +57,13 @@ $$;
 
 create function public.community_person(p_user_id uuid) returns jsonb
 language sql stable security invoker set search_path = '' as $$
-  select jsonb_build_object('id',p.user_id,'name',p.display_name,'handle',p.handle)
+  select jsonb_build_object('id',p.user_id,'name',p.display_name,'handle',p.handle,'badge',public.platform_chat_badge(p.user_id))
   from public.community_profiles p where user_id=p_user_id;
 $$;
 
 create function public.community_paid(p_user_id uuid) returns boolean
 language sql stable security invoker set search_path = '' as $$
-  select exists (select 1 from public.platform_operators where user_id=p_user_id)
+  select 'moderate'=any(public.platform_permissions(p_user_id))
   or exists(select 1 from public.cloud_beta_subscriptions s where s.account_id=p_user_id and public.account_beta_has_access(s));
 $$;
 
@@ -85,17 +85,45 @@ returns void language sql security invoker set search_path = '' as $$
 $$;
 create function public.community_admin_signal()
 returns void language sql security invoker set search_path = '' as $$
-  select public.community_signal(user_id) from public.platform_operators;
+  select public.community_signal(user_id) from (
+    select user_id from public.platform_operators
+    union select user_id from public.platform_memberships where accepted_at is not null
+  ) team;
 $$;
+
+-- Auch beim erneuten Öffnen der Glocke gilt die aktuelle Berechtigung.
+create function public.community_notice_allowed(p_user uuid,p_target text,p_entity text)
+returns boolean language plpgsql stable security invoker set search_path = '' as $$
+begin
+  case p_target
+    when 'team' then return 'tickets'=any(public.platform_permissions(p_user));
+    when 'feedback_admin' then return 'feedback'=any(public.platform_permissions(p_user));
+    when 'privacy_admin' then return 'admin'=any(public.platform_permissions(p_user));
+    when 'reports' then return exists (
+      select from public.community_chat_cases c where c.id=p_entity::bigint
+        and (case when c.is_direct then 'private_reports' else 'moderate' end)=any(public.platform_permissions(p_user))
+    );
+    when 'team_invite' then return exists (
+      select from public.platform_memberships m where m.user_id=p_user and m.accepted_at is null
+        and m.expires_at>now() and m.id::text=p_entity
+    );
+    else return true;
+  end case;
+end;
+$$;
+revoke all on function public.community_notice_allowed(uuid,text,text) from public,anon,authenticated;
 
 create function public.community_notify(p_recipient uuid,p_kind text,p_target text,p_entity text)
 returns void language plpgsql security invoker set search_path = '' as $$
 begin
   if p_recipient is null then
     insert into public.community_notifications(recipient_id,kind,target,entity)
-    select user_id,p_kind,p_target,p_entity from public.platform_operators;
+    select user_id,p_kind,p_target,p_entity from (
+      select user_id from public.platform_operators
+      union select user_id from public.platform_memberships where accepted_at is not null
+    ) team where public.community_notice_allowed(user_id,p_target,p_entity);
     perform public.community_admin_signal();
-  else
+  elsif public.community_notice_allowed(p_recipient,p_target,p_entity) then
     insert into public.community_notifications(recipient_id,kind,target,entity)
     values(p_recipient,p_kind,p_target,p_entity);
     perform public.community_signal(p_recipient);

@@ -209,7 +209,8 @@ select ok(not exists(select from public.community_chat_reports where reporter_id
   and exists(select from public.community_chat_cases where id=:held_case and original_body='Gesicherter Auszug'),
   'Fremde Meldung und separat gesicherter Beleg bleiben erhalten');
 select is(public.community_chat_restriction(:'anna')->>'kind','ban','Die aktive Sperre bleibt wirksam');
-select is(public.community_chat_reports_page(jsonb_build_object('query','M-'||:ban_case))#>>'{reports,0,author,name}',
+select set_config('request.jwt.claim.sub',:'operator',true);
+select is(public.community_request('chat_reports',jsonb_build_object('query','M-'||:ban_case))#>>'{reports,0,author,name}',
   'Ehemaliges Mitglied','Die Sperre bleibt auch nach Profilentfernung überprüfbar');
 update public.privacy_holds set released_at=now() where kind='report' and entity=:'held_case';
 select public.community_chat_cleanup();

@@ -1,7 +1,11 @@
 import '@angular/compiler';
-import { Injector } from '@angular/core';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { LoggerService } from './logger.service';
 import { NotificationSoundService } from './notification-sound.service';
+import { SupabaseService } from './supabase.service';
+import { WebhookService } from './webhook.service';
+import { WorkspaceService } from './workspace.service';
 
 function createTestSource() {
   return {
@@ -106,13 +110,95 @@ describe('Benachrichtigungstöne im Browser', () => {
 
   afterEach(() => {
     if (!destroyed) injector.destroy();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
   it('öffnet vor einer Nutzeraktion keinen Audiokontext und wartet keine Meldung auf', () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('pageshow'));
     expect(service.play('sale')).toBe(false);
     expect(TestAudioContext.instances).toHaveLength(0);
     expect(fetchAudio).not.toHaveBeenCalled();
+  });
+
+  it.each(['suspended', 'interrupted'] as const)(
+    'setzt den freigegebenen Kontext nach %s fort, ohne frühere Töne nachzuholen',
+    async (state) => {
+      document.dispatchEvent(new Event('touchend'));
+      const context = TestAudioContext.instances[0];
+      await waitForPreparation(context);
+      expect(service.play('sale')).toBe(true);
+      context.state = state;
+      context.resume.mockClear();
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(context.resume).not.toHaveBeenCalled();
+      expect(service.play('sale')).toBe(false);
+
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      await vi.waitFor(() => expect(context.state).toBe('running'));
+      expect(context.resume).toHaveBeenCalledOnce();
+      expect(context.sources[0].stop).toHaveBeenCalledOnce();
+      expect(context.sources).toHaveLength(1);
+      expect(fetchAudio).toHaveBeenCalledOnce();
+      expect(service.play('sale')).toBe(true);
+      expect(service.play('general')).toBe(false);
+      expect(context.sources[1].stop).not.toHaveBeenCalled();
+      context.sources[1].onended?.();
+      expect(service.play('general')).toBe(true);
+    },
+  );
+
+  it('verwirft beim Sperren eine laufende Wiedergabe und eine noch ladende Vorschau', async () => {
+    const loading = deferred<Response>();
+    fetchAudio.mockReturnValueOnce(loading.promise);
+    expect(await service.preview('general')).toBe(true);
+    const context = TestAudioContext.instances[0];
+    const preview = service.preview('sale');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    loading.resolve(new Response(recordingBytes));
+    expect(await preview).toBe('cancelled');
+    expect(context.oscillators[0].disconnect).toHaveBeenCalledOnce();
+    expect(context.sources).toHaveLength(0);
+    await waitForPreparation(context);
+    expect(service.play('sale')).toBe(true);
+    expect(await service.preview('general')).toBe(true);
+  });
+
+  it('wiederholt eine verweigerte Audiofreigabe erst bei einer Nutzeraktion', async () => {
+    vi.stubGlobal(
+      'AudioContext',
+      class extends TestAudioContext {
+        constructor() {
+          super();
+          this.resume.mockRejectedValueOnce(new Error('Audio gesperrt'));
+        }
+      },
+    );
+    expect(await service.preview('sale')).toBe(false);
+    const context = TestAudioContext.instances[0];
+    window.dispatchEvent(new Event('pageshow'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(context.resume).toHaveBeenCalledOnce();
+    expect(await service.preview('sale')).toBe(true);
+  });
+
+  it('lädt eine fehlende Aufnahme bei wiederhergestellter Verbindung ohne Wiedergabe', async () => {
+    fetchAudio.mockRejectedValueOnce(new Error('offline'));
+    expect(await service.preview('sale')).toBe(false);
+    const context = TestAudioContext.instances[0];
+    window.dispatchEvent(new Event('online'));
+    await waitForPreparation(context);
+
+    expect(fetchAudio).toHaveBeenCalledTimes(2);
+    expect(context.sources).toHaveLength(0);
+    expect(service.play('sale')).toBe(true);
   });
 
   it.each(['pointerup', 'touchend', 'keydown'])(
@@ -378,4 +464,79 @@ describe('Benachrichtigungstöne im Browser', () => {
       expect(service.play('general')).toBe(false);
     },
   );
+});
+
+describe('Verbindungsabbruch beim Laden der Benachrichtigungstöne', () => {
+  function createService() {
+    const currentWorkspace = signal({ id: 'workspace-a' });
+    const invoke = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({
+        data: { soundEnabled: false, saleSoundEnabled: true },
+        error: null,
+      });
+    const play = vi.fn();
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: () => query,
+      limit: async () => ({ data: [], error: null }),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: LoggerService, useValue: { error: vi.fn() } },
+        { provide: NotificationSoundService, useValue: { play } },
+        {
+          provide: SupabaseService,
+          useValue: { client: { functions: { invoke }, from: () => query } },
+        },
+        { provide: WorkspaceService, useValue: { currentWorkspace } },
+      ],
+    });
+    const service = runInInjectionContext(injector, () => new WebhookService());
+    return { service, currentWorkspace, invoke, injector, play };
+  }
+
+  it.each(['online', 'visibilitychange', 'pageshow'])(
+    'holt bei %s nur die fehlende Konfiguration nach und spielt erst neue Töne',
+    async (event) => {
+      const { service, invoke, injector, play } = createService();
+      try {
+        await service.loadFromSupabase('workspace-a');
+        expect(service.loadedWorkspaceId()).toBeNull();
+        service.playNotificationSound('sale');
+
+        const target = event === 'visibilitychange' ? document : window;
+        target.dispatchEvent(new Event(event));
+        expect(invoke).toHaveBeenCalledTimes(2);
+        window.dispatchEvent(new Event('online'));
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(invoke).toHaveBeenCalledTimes(2);
+        await vi.waitFor(() => expect(service.loadedWorkspaceId()).toBe('workspace-a'));
+        expect(play).not.toHaveBeenCalled();
+        window.dispatchEvent(new Event('online'));
+        expect(invoke).toHaveBeenCalledTimes(2);
+        service.playNotificationSound('alert');
+        service.playNotificationSound('sale');
+        expect(play).toHaveBeenCalledExactlyOnceWith('sale');
+      } finally {
+        injector.destroy();
+      }
+    },
+  );
+
+  it('ignoriert fehlgeschlagene Abrufe nach Arbeitsbereichswechsel und nach dem Beenden', async () => {
+    const { service, currentWorkspace, invoke, injector } = createService();
+    await service.loadFromSupabase('workspace-a');
+    currentWorkspace.set({ id: 'workspace-b' });
+    window.dispatchEvent(new Event('online'));
+    expect(invoke).toHaveBeenCalledOnce();
+    invoke.mockRejectedValueOnce(new Error('offline'));
+    await service.loadFromSupabase('workspace-b');
+    injector.destroy();
+    window.dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
 });

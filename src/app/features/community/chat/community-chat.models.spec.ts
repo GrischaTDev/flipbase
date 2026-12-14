@@ -7,6 +7,8 @@ const mark = { id: 'm', name: 'Mark', handle: 'mrk_2' };
 describe('Erwähnungen im Gemeinschaftsraum', () => {
   it('berücksichtigt die Schreibposition und unterscheidet E-Mail-Adressen', () => {
     expect(mentionAtCaret('Hallo @an, alles klar?', 9)).toEqual({ start: 6, query: 'an' });
+    expect(mentionAtCaret('@Özg', 4)).toEqual({ start: 0, query: 'Özg' });
+    expect(mentionAtCaret('Hi @李', 5)).toEqual({ start: 3, query: '李' });
     expect(mentionAtCaret('name@flipbase', 13)).toBeNull();
     expect(mentionAtCaret('Hallo\n@', 7)).toEqual({ start: 6, query: '' });
   });

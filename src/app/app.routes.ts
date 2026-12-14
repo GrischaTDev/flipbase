@@ -43,6 +43,22 @@ export const routes: Routes = [
         (m) => m.PrivacyRequestsComponent,
       ),
   },
+  {
+    path: 'team',
+    canActivate: [authGuard],
+    pathMatch: 'full',
+    loadComponent: () =>
+      import('./features/platform-admin/team/team-access.component').then(
+        (m) => m.TeamAccessComponent,
+      ),
+  },
+  {
+    path: 'team/community/:area',
+    canActivate: [authGuard],
+    data: { admin: true, accountOnly: true },
+    loadComponent: () =>
+      import('./features/community/community.component').then((m) => m.CommunityComponent),
+  },
   { path: 'support', pathMatch: 'full', redirectTo: 'support/tickets' },
   {
     path: 'support/:area',

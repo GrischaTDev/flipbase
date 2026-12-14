@@ -10,7 +10,9 @@ import {
 } from '@angular/core';
 import { LucideFlag, LucideReply, LucideShieldCheck } from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
+import { CommunityRoleBadgeComponent } from './community-role-badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
+import { MessageBubbleComponent } from '../components/message-bubble/message-bubble.component';
 import {
   type ChatMenu,
   type ChatMessage,
@@ -22,7 +24,13 @@ import {
 
 @Component({
   selector: 'app-chat-message',
-  imports: [BadgeComponent, ButtonComponent, DatePipe],
+  imports: [
+    CommunityRoleBadgeComponent,
+    BadgeComponent,
+    ButtonComponent,
+    DatePipe,
+    MessageBubbleComponent,
+  ],
   templateUrl: './chat-message.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', '[attr.data-message-id]': 'message().id' },

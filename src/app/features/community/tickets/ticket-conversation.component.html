@@ -68,27 +68,30 @@
       </div>
     }
     @for (message of thread.messages; track message.id) {
-      <article class="flex min-w-0 items-start gap-3">
-        <span
-          aria-hidden="true"
-          class="flex size-8 shrink-0 items-center justify-center rounded-full bg-fb-well font-semibold uppercase"
-          >{{ message.author.slice(0, 1) }}</span
-        >
-        <div class="min-w-0 flex-1 space-y-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <strong class="break-words">{{ message.author }}</strong>
+      @let outgoing = message.staff === admin();
+      <article>
+        <app-message-bubble [outgoing]="outgoing">
+          <ng-container messageAuthor>
+            <span
+              aria-hidden="true"
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-fb-surface-hover font-semibold uppercase"
+              >{{ message.author.slice(0, 1) }}</span
+            >
+
+            <strong>{{ message.author }}</strong>
             @if (message.staff) {
               <app-badge tone="success">Support</app-badge>
             }
             <time class="text-xs text-fb-text-muted" [attr.datetime]="message.createdAt">{{
               message.createdAt | date: 'dd.MM.yyyy HH:mm'
             }}</time>
-          </div>
-          <p class="text-sm break-words whitespace-pre-wrap text-fb-text-secondary">
+          </ng-container>
+          <p class="whitespace-pre-wrap">
             {{ message.body }}
           </p>
           @if (message.path; as path) {
             <app-button
+              messageAttachment
               variant="ghost"
               [icon]="imageIcon"
               [disabled]="downloading()"
@@ -96,7 +99,7 @@
               >Screenshot öffnen</app-button
             >
           }
-        </div>
+        </app-message-bubble>
       </article>
     }
   </div>

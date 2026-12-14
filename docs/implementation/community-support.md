@@ -36,7 +36,23 @@ Der **Ansichtswechsel oben** dient ausschließlich der Vorschau. Die Beispiele m
 | Supportticket einschließlich Bildern | Ausschließlich das erstellende Konto und das befugte Supportteam, auch bei gemeinsamem Arbeitsbereich. Die Fallnummer allein gibt keinen Zugriff.                                            |
 | Meldungen, Belege und Entscheidungen | Nur befugte Moderation. Meldende erhalten eine Eingangsbestätigung und den Bearbeitungsstand. Die betroffene Person erhält Grund, Dauer und Kontaktweg, ohne den Namen der meldenden Person. |
 
-Plattform-Admins übernehmen anfangs Support und Moderation. Eine spätere Supportrolle erhält nur Ticketrechte. Eine Moderationsrolle sieht keine privaten Supportfälle. Eine lokale Adminrolle im Arbeitsbereich gibt keine dieser Befugnisse.
+### Team & Rechte
+
+Die Administration hat eigene Seiten für Mitglieder, Rollen und Protokoll. Die Plattformrolle ist vom Arbeitsbereich und vom Abo unabhängig. Die Glocke führt zur Einladung unter `/team`. Erst das eingeladene, bestätigte Konto kann innerhalb von sieben Tagen annehmen. Teamaufgaben sind unter `/team/community/home` auch ohne aktiven Arbeitsbereich erreichbar.
+
+| Zugang       | Aufgaben                                                                              |
+| ------------ | ------------------------------------------------------------------------------------- |
+| Super-Admin  | Vollzugriff, Adminrechte vergeben und entziehen, eigene Fachrollen anlegen und ändern |
+| Admin        | Administration einschließlich Teamverwaltung für Fachrollen                           |
+| Support      | Öffentliche Moderation, gemeldete einzelne Direktnachrichten, Tickets und Feedback    |
+| Moderation   | Öffentlicher Chat und öffentliche Chatmeldungen                                       |
+| Eigene Rolle | Frei wählbare Kombination der vier Aufgaben des Supports                              |
+
+Der Chat verwendet je Konto ein festes Abzeichen. Vorrang haben Adminrechte, danach Tickets und dann öffentliche Moderation. Ein rein internes Feedbackrecht oder Prüfzugriff auf einzelne private Meldungen erzeugt kein Abzeichen. Beim Ändern einer eigenen Rolle verfallen offene Einladungen für diese Rolle. Änderungen für aktive Mitglieder greifen direkt. Die Annahme einer Admin-Einladung sowie das Hochstufen bestehender Mitglieder erzeugen einen Betreiber-Eintrag. Der Entzug löscht nur den Teamzugang. Beim Entzug des Ticketrechts werden zugewiesene Tickets freigegeben.
+
+**Einrichtung und Wiederherstellung.** Die Migration bindet genau einen bestehenden Eintrag in `platform_operators` als Hauptkonto in `platform_owners`. Vor Freigabe den Betreiberbestand mit der bestätigten Konto-ID abgleichen. Bei null oder mehreren Einträgen bleibt die Teamvergabe gesperrt. Dann nach gesonderter Identitätsprüfung die bestätigte Betreiber-ID über eine eigene geprüfte Migration zuordnen. Eine Übergabe erfolgt ebenfalls per eigener Migration an einen bereits bestätigten Betreiber, bevor das bisherige Hauptkonto entfernt werden kann. Es gibt keine Selbstübernahme und keine Ableitung aus einer E-Mail-Adresse.
+
+Einladungen und Protokoll werden mit der täglichen Community-Bereinigung nach sieben beziehungsweise 180 Tagen gelöscht. Die Rollenverwaltung ist über `community_request` gekapselt. Bei geänderten Berechtigungen werden die Teamansichten und die Glocke neu geladen.
 
 ## So funktionieren die vier Abläufe
 
@@ -48,7 +64,7 @@ Ein gemeinsamer Raum „Allgemein“ reicht für den Start. Rechts bleiben einze
 - **Erwähnen.** In der Anwendung öffnet ein Rechtsklick an jeder Stelle einer Nachricht die Aktionen. Auf Touch und per Tastatur sind sie über den Namen oder die Initialen erreichbar. Im Raum reicht auch `@Le` zur Auswahl von Lea. Ein ausgewähltes Konto wird über seine stabile ID verknüpft. Anzeigenamen können sich ändern. Die Glocke springt zur Nachricht. Keine Sammelerwähnungen, keine Benachrichtigung für eine bloße Zeichenfolge oder einen blockierten Kontakt. Ein Slash bleibt für spätere Befehle frei. [Slack beschreibt das Auswahlprinzip für Erwähnungen](https://slack.com/intl/de-de/help/articles/205240127-Erw%C3%A4hnungen-in-Slack-verwenden).
 - **Privat schreiben.** Beim ersten Kontakt ist genau eine Textanfrage erlaubt. Erst nach Annahme können beide weiter schreiben. Eine abgelehnte Anfrage löst keine weitere Benachrichtigung aus. Wiederholte Anfragen begrenzen, Blockierung sofort berücksichtigen. Keine Anhänge, aktiven Links oder Gruppen im ersten Schritt. Als Vorbild dienen [Nachrichtenanfragen bei Discord](https://support.discord.com/hc/de/articles/7924992471191-Nachrichtenanfragen).
 - **Grenzen setzen.** Blockieren stoppt privaten Kontakt und Erwähnungsbenachrichtigungen in beide Richtungen. Der gemeinsame Raum bleibt gemeinsam. Melden ist unabhängig vom Blockieren möglich. Im Meldedialog steht der genaue Text, den die Moderation erhält. Ein Admin kann daraus keinen weiteren privaten Verlauf öffnen. [Discord dokumentiert Melden und Blockieren als eigenständige Aktionen](https://discord.com/safety/360044103651-reporting-abusive-behavior-to-discord).
-- **Namen und Verbindungen.** Vor dem ersten öffentlichen Beitrag einen bestätigten Community-Namen und ein eindeutiges Kürzel wählen. Initialen statt persönlicher Kontofotos, keine E-Mail oder Firmendaten. Beim Nachlesen den Scrollstand halten und neue Nachrichten per Sprungziel anzeigen. Bei Verbindungsabbruch Entwurf behalten, fehlende Nachrichten nachladen, erneutes Senden nicht doppelt zählen.
+- **Namen und Verbindungen.** Beim Beitritt oder vor dem ersten öffentlichen Beitrag einen Community-Namen wählen. Flipbase erzeugt daraus ein eindeutiges Kürzel für Erwähnungen. Bestehende Kürzel bleiben erhalten. Initialen statt persönlicher Kontofotos, keine E-Mail oder Firmendaten. Beim Nachlesen den Scrollstand halten und neue Nachrichten per Sprungziel anzeigen. Bei Verbindungsabbruch Entwurf behalten, fehlende Nachrichten nachladen, erneutes Senden nicht doppelt zählen.
 
 ### 2 · Meldungen und Moderation
 
@@ -75,13 +91,13 @@ Dubletten auf einen Hauptbeitrag verweisen, Stimmen je Konto nur einmal überneh
 
 **FB-1047 · Abo nach Zahlung noch inaktiv.** Mara wählt ein Thema, gibt Titel und Beschreibung ein und hängt optional einen Screenshot an. Das Ticket erhält sofort eine feste Nummer. [Im Teameingang](../design/community-support-mockup.html#team) kann Lina übernehmen, im selben Verlauf antworten und den Fall später lösen.
 
-| Auslöser         | Zustand und nächster Schritt                                                                                                                                                            |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Erstellung       | **Neu** im gemeinsamen Eingang. Alle berechtigten Admins erhalten eine Glockenmeldung. Eine neutrale E-Mail an die zuständige Supportadresse ist als Option für Abwesenheit vorgesehen. |
-| Übernahme        | **Offen** mit zuständiger Person. Bei gleichzeitiger Übernahme gewinnt der erste bestätigte Vorgang. Weitere Teammitglieder sehen die Zuständigkeit.                                    |
-| Team fragt nach  | **Rückfrage** beim Team, **Du bist dran** beim Nutzer. Normale Zwischenstände dürfen offen bleiben.                                                                                     |
-| Nutzer antwortet | **Offen** bei der zuständigen Person, bei fehlender Zuständigkeit im gemeinsamen Eingang.                                                                                               |
-| Lösung           | **Gelöst**. Bei einer Rückfrage vor der Löschung lässt sich derselbe Fall wieder öffnen.                                                                                                |
+| Auslöser         | Zustand und nächster Schritt                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Erstellung       | **Neu** im gemeinsamen Eingang. Alle Konten mit Ticketrecht erhalten eine Glockenmeldung. Eine neutrale E-Mail an die zuständige Supportadresse ist als Option für Abwesenheit vorgesehen. |
+| Übernahme        | **Offen** mit zuständiger Person. Bei gleichzeitiger Übernahme gewinnt der erste bestätigte Vorgang. Weitere Teammitglieder sehen die Zuständigkeit.                                       |
+| Team fragt nach  | **Rückfrage** beim Team, **Du bist dran** beim Nutzer. Normale Zwischenstände dürfen offen bleiben.                                                                                        |
+| Nutzer antwortet | **Offen** bei der zuständigen Person, bei fehlender Zuständigkeit im gemeinsamen Eingang.                                                                                                  |
+| Lösung           | **Gelöst**. Bei einer Rückfrage vor der Löschung lässt sich derselbe Fall wieder öffnen.                                                                                                   |
 
 Das erstellende Konto und das Supportteam können das Ticket direkt im Kopf über „Als gelöst markieren“ abschließen. An derselben Stelle können beide Seiten es wieder öffnen. Die Nachrichten bleiben sichtbar.
 

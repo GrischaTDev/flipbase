@@ -27,6 +27,7 @@ import { ModalShellComponent } from '../../../shared/components/modal-shell/moda
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
 import type { TicketDetail } from '../community-contracts';
+import { MessageBubbleComponent } from '../components/message-bubble/message-bubble.component';
 import { TicketReplyComponent } from './ticket-reply.component';
 import { ticketTones, ticketLabel } from './ticket-status';
 
@@ -39,6 +40,7 @@ type TicketAction = 'solve' | 'reopen' | 'take';
     ButtonComponent,
     DatePipe,
     LoadingIndicatorComponent,
+    MessageBubbleComponent,
     ModalShellComponent,
     TicketReplyComponent,
   ],

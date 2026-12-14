@@ -13,7 +13,10 @@ interface WindowWithWebkitAudio extends Window {
 export class NotificationSoundService {
   private readonly destroyRef = inject(DestroyRef);
   private context: AudioContext | null = null;
+  private activated = false;
+  private resuming = false;
   private readonly voices = new Map<AudioScheduledSourceNode, GainNode>();
+  private salePlaying = false;
   private saleBuffer: AudioBuffer | null = null;
   private saleBufferLoad: Promise<AudioBuffer | null> | null = null;
   private saleLoadAbort: AbortController | null = null;
@@ -22,22 +25,49 @@ export class NotificationSoundService {
   private readonly activateAudio = () => {
     void this.unlock();
   };
+  private readonly resumeAudio = (event: Event) => {
+    if (document.visibilityState !== 'visible') {
+      if (event.type !== 'visibilitychange') return;
+      this.cancelPreview();
+      this.stopVoices();
+      return;
+    }
+    const context = this.context;
+    if (!this.activated || !context || context.state === 'closed' || this.resuming) return;
+    if (context.state === 'running') {
+      void this.prepareSaleSound(context);
+      return;
+    }
+    // Nach einer Unterbrechung dürfen angefangene Töne nicht verspätet weiterlaufen.
+    this.cancelPreview();
+    this.stopVoices();
+    this.resuming = true;
+    void this.unlock().finally(() => {
+      this.resuming = false;
+    });
+  };
   private readonly activationEvents = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const;
 
   constructor() {
-    if (typeof document !== 'undefined') {
+    if (typeof document !== 'undefined' && typeof window !== 'undefined') {
       // Touch und Stift aktivieren den Browser erst beim Loslassen.
       for (const event of this.activationEvents)
         document.addEventListener(event, this.activateAudio, { capture: true, passive: true });
+      document.addEventListener('visibilitychange', this.resumeAudio);
+      window.addEventListener('pageshow', this.resumeAudio);
+      window.addEventListener('online', this.resumeAudio);
     }
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.cancelPreview();
       this.abortSaleLoad();
       this.saleBuffer = null;
-      if (typeof document !== 'undefined') {
+      if (typeof document !== 'undefined' && typeof window !== 'undefined') {
         for (const event of this.activationEvents)
           document.removeEventListener(event, this.activateAudio, true);
+        document.removeEventListener('visibilitychange', this.resumeAudio);
+        window.removeEventListener('pageshow', this.resumeAudio);
+        window.removeEventListener('online', this.resumeAudio);
       }
       this.stopVoices();
       if (this.context && this.context.state !== 'closed')
@@ -50,6 +80,12 @@ export class NotificationSoundService {
 
   /** Automatische Meldungen warten nie auf eine spätere Browserfreigabe. */
   play(kind: NotificationSoundKind): boolean {
+    // Beim Aufwachen können mehrere Nachrichtenquellen fast gleichzeitig eintreffen.
+    if (kind === 'general' && this.salePlaying) return false;
+    return this.playPrepared(kind);
+  }
+
+  private playPrepared(kind: NotificationSoundKind): boolean {
     const context = this.context;
     if (this.destroyed || !context || context.state !== 'running') return false;
     const saleBuffer = kind === 'sale' ? this.saleBuffer : null;
@@ -79,7 +115,7 @@ export class NotificationSoundService {
     const prepared = kind !== 'sale' || !!(await this.prepareSaleSound(context));
     if (this.destroyed || requestId !== this.previewRequestId || context !== this.context)
       return 'cancelled';
-    return prepared && this.play(kind);
+    return prepared && this.playPrepared(kind);
   }
 
   /** Eine verlassene oder ersetzte Vorschau darf nach dem Laden nicht mehr starten. */
@@ -95,11 +131,13 @@ export class NotificationSoundService {
         const AudioContextClass =
           window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext;
         if (!AudioContextClass) return null;
+        this.activated = false;
         this.context = new AudioContextClass();
       }
       const context = this.context;
       if (context.state !== 'running') await context.resume();
       if (this.destroyed || context !== this.context || context.state !== 'running') return null;
+      this.activated = true;
       // Vorbereiten spielt nichts ab. Automatische Meldungen warten auch hier nicht.
       void this.prepareSaleSound(context);
       return context;
@@ -162,7 +200,9 @@ export class NotificationSoundService {
     gain.gain.setValueAtTime(0.5, start);
     source.connect(gain);
     gain.connect(context.destination);
+    this.salePlaying = true;
     source.onended = () => {
+      this.salePlaying = false;
       source.disconnect();
       gain.disconnect();
       this.voices.delete(source);
@@ -198,6 +238,7 @@ export class NotificationSoundService {
   }
 
   private stopVoices(): void {
+    this.salePlaying = false;
     for (const [source, gain] of this.voices) {
       source.onended = null;
       try {

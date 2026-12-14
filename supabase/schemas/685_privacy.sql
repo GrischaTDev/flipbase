@@ -165,7 +165,7 @@ create trigger expire_support_images before update of status on public.support_t
 -- Die neue Empfängergruppe enthält nur Verweise, nie Inhalte aus Anträgen.
 alter table public.community_notifications drop constraint community_notifications_target_check;
 alter table public.community_notifications add constraint community_notifications_target_check
-  check (target in ('chat','direct','reports','tickets','team','feedback','feedback_admin','privacy','privacy_admin'));
+  check (target in ('chat','direct','reports','tickets','team','feedback','feedback_admin','privacy','privacy_admin','team_invite'));
 
 revoke all on function public.privacy_cutover(),public.privacy_is_held(text,text),
   public.privacy_ticket_visible(public.support_tickets,boolean),public.privacy_ticket_held(public.support_tickets),
