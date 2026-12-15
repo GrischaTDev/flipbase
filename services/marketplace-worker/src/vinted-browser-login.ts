@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { errors, type Page } from 'playwright';
+import { errors, type Locator, type Page } from 'playwright';
 import { hasVisibleVintedChallenge } from './vinted-browser-challenge.ts';
 import {
   VintedInteractionRequiredError,
@@ -237,14 +237,40 @@ async function submitVintedLoginOnce(
     // Ein spätes Banner kann die Seite wechseln, während eine Formularaktion wartet.
     await authorizeLoginPage();
   };
+  const enterCredential = async (control: Locator, value: string) => {
+    const editableControl = control.and(page.locator('input:enabled:not([readonly])'));
+    await authorizeLoginPage();
+    await editableControl.click({ timeout: 5_000, signal });
+    // Jede Tastaturaktion bindet den Fokus erneut an das Feld. Ein Cookie-Handler
+    // kann dabei die Auswahl aufheben. Dann einmal vor der Eingabe neu markieren.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await authorizeLoginPage();
+      await editableControl.press('ControlOrMeta+A', { timeout: 5_000, signal });
+      await authorizeLoginPage();
+      await editableControl.press('Backspace', { timeout: 5_000, signal });
+      if ((await control.inputValue({ timeout: 5_000, signal })) === '') break;
+      if (attempt === 1) throw new Error('Anmeldefeld konnte nicht geleert werden');
+    }
+    await authorizeLoginPage();
+    // Auch Seitenlogik für einzelne Tastendrücke und den Feldwechsel auslösen.
+    await editableControl.pressSequentially(value, { timeout: 5_000, signal });
+    await authorizeLoginPage();
+    await control.press('Tab', { timeout: 5_000, signal });
+  };
   try {
     currentStep = 'authorize_init';
     await authorize();
+    // Ein bereits geöffneter Prüfschritt darf durch die Anmeldung nicht verschwinden.
+    if (await hasVisibleVintedChallenge(page)) throw new VintedInteractionRequiredError();
+    if (isVintedPage(page, verificationPath)) throw new VintedVerificationRequiredError();
     currentStep = 'goto_login';
-    await page.goto(`${vintedOrigin}${loginPath}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 20_000,
-    });
+    // Das vorhandene Formular einschließlich seines Seitenzustands weiterverwenden.
+    if (!isVintedPage(page, loginPath)) {
+      await page.goto(`${vintedOrigin}${loginPath}`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 20_000,
+      });
+    }
     await authorize();
     if (await hasVisibleVintedChallenge(page)) {
       emitDiagnostic('interaction_required', {
@@ -297,11 +323,15 @@ async function submitVintedLoginOnce(
       await control.waitFor({ state: 'visible', timeout: 10_000, signal });
     }
     currentStep = 'fill_username';
-    await authorizeLoginPage();
-    await username.fill(credentials.username, { timeout: 5_000, signal });
+    await enterCredential(username, credentials.username);
     currentStep = 'fill_password';
+    await enterCredential(password, credentials.password);
     await authorizeLoginPage();
-    await password.fill(credentials.password, { timeout: 5_000, signal });
+    if (
+      (await username.inputValue({ timeout: 5_000, signal })) !== credentials.username ||
+      (await password.inputValue({ timeout: 5_000, signal })) !== credentials.password
+    )
+      throw new Error('Anmeldefelder wurden während der Eingabe verändert');
     currentStep = 'submit_started';
     await authorizeLoginPage();
     submissionStarted = true;

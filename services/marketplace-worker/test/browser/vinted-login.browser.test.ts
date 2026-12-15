@@ -6,6 +6,204 @@ import { submitVintedLogin } from '../../src/vinted-browser-login.ts';
 import { submitVintedVerificationCode } from '../../src/vinted-browser-verification.ts';
 import { readVintedAccountIdentity } from '../../src/vinted-browser-reader.ts';
 
+test('reuses a prefilled form through a readonly transition and a cookie dialog interrupting selection', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    let loginLoads = 0;
+    const submissions: unknown[] = [];
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== 'https://www.vinted.de') return route.abort();
+      if (url.pathname === '/synthetic-session' && request.method() === 'POST') {
+        submissions.push(request.postDataJSON());
+        return route.fulfill({ contentType: 'application/json', body: '{}' });
+      }
+      if (url.pathname !== '/member/login/email') return route.abort();
+      loginLoads++;
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><meta charset="utf-8">
+          <form>
+            <label>Testmitglied <input name="username" value="previous-user"></label>
+            <label>Testpasswort <input name="password" type="password" value="previous-password"></label>
+            <button type="submit" disabled>Continue</button>
+          </form>
+          <script>
+            const form = document.querySelector('form');
+            const username = form.elements.username;
+            const password = form.elements.password;
+            const submit = form.querySelector('button');
+            const events = {};
+            let cookieOpened = false;
+            let cookieDismissed = false;
+            let readonlyKeyAttempted = false;
+            username.addEventListener('click', () => {
+              username.readOnly = true;
+              setTimeout(() => { username.readOnly = false; }, 250);
+            }, { once: true });
+            username.addEventListener('keydown', () => {
+              if (username.readOnly) readonlyKeyAttempted = true;
+            });
+            for (const input of [username, password]) {
+              const observed = events[input.name] = {
+                click: false, keydown: false, keyup: false, input: false, change: false
+              };
+              for (const type of Object.keys(observed)) {
+                input.addEventListener(type, (event) => {
+                  if ((type === 'keydown' || type === 'keyup') && (
+                    event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey
+                  )) return;
+                  observed[type] = true;
+                  submit.disabled = !Object.values(events).every(
+                    (field) => Object.values(field).every(Boolean)
+                  );
+                });
+              }
+            }
+            username.addEventListener('keyup', (event) => {
+              if (cookieOpened || event.key.toLowerCase() !== 'a' || !(event.ctrlKey || event.metaKey)) return;
+              cookieOpened = true;
+              const banner = document.createElement('section');
+              banner.style.cssText = 'position:fixed;inset:0;background:white;z-index:999';
+              const button = document.createElement('button');
+              button.id = 'onetrust-reject-all-handler';
+              button.textContent = 'Notwendige auswählen';
+              button.addEventListener('click', () => {
+                cookieDismissed = true;
+                password.focus();
+                banner.remove();
+              });
+              banner.append(button);
+              document.body.append(banner);
+            });
+            form.addEventListener('submit', async (event) => {
+              event.preventDefault();
+              await fetch('/synthetic-session', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ username: username.value, password: password.value, events, cookieDismissed, readonlyKeyAttempted })
+              });
+              document.body.dataset.submitted = 'true';
+            });
+          </script>`,
+      });
+    });
+    await page.goto('https://www.vinted.de/member/login/email');
+    await page.evaluate(() => {
+      document.body.dataset.openedForm = 'preserved';
+    });
+
+    assert.equal(
+      await submitVintedLogin(page, {
+        username: 'replacement-user',
+        password: 'replacement-password',
+      }),
+      'submitted',
+    );
+    await page.waitForFunction(() => document.body.dataset.submitted === 'true');
+    assert.equal(loginLoads, 1);
+    assert.equal(await page.locator('body').getAttribute('data-opened-form'), 'preserved');
+    assert.deepEqual(submissions, [
+      {
+        username: 'replacement-user',
+        password: 'replacement-password',
+        events: {
+          username: { click: true, keydown: true, keyup: true, input: true, change: true },
+          password: { click: true, keydown: true, keyup: true, input: true, change: true },
+        },
+        cookieDismissed: true,
+        readonlyKeyAttempted: false,
+      },
+    ]);
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const state of ['verification', 'challenge'] as const) {
+  test(`preserves an already open ${state} without reloading or entering credentials`, async () => {
+    const browser = await chromium.launch({ headless: true });
+    const fixture = await readFile(
+      new URL('../fixtures/vinted-login.html', import.meta.url),
+      'utf8',
+    );
+    try {
+      const page = await browser.newPage();
+      const requests: string[] = [];
+      const address = `https://www.vinted.de/member/login/${state === 'verification' ? '2fa' : 'email'}`;
+      await page.route('**/*', (route) => {
+        if (route.request().isNavigationRequest()) requests.push(route.request().url());
+        if (route.request().url() !== address) return route.abort();
+        return route.fulfill({
+          contentType: 'text/html',
+          body:
+            state === 'challenge'
+              ? fixture.replace('<body>', '<body><p>Verify that you are human</p>')
+              : fixture,
+        });
+      });
+      await page.goto(address);
+
+      assert.equal(
+        await submitVintedLogin(page, { username: 'synthetic', password: 'synthetic' }),
+        state === 'verification' ? 'verification_required' : 'interaction_required',
+      );
+      assert.equal(page.url(), address);
+      assert.deepEqual(requests, [address]);
+      assert.equal(await page.locator('input[name="username"]').inputValue(), '');
+      assert.equal(await page.locator('input[name="password"]').inputValue(), '');
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test('does not submit when blur validation changes a credential after keyboard entry', async () => {
+  const browser = await chromium.launch({ headless: true });
+  const fixture = await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8');
+  try {
+    const page = await browser.newPage();
+    let loginLoads = 0;
+    let submissions = 0;
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== 'https://www.vinted.de') return route.abort();
+      if (url.pathname === '/synthetic-session') {
+        submissions++;
+        return route.fulfill({ contentType: 'text/html', body: '<h1>Testbestätigung</h1>' });
+      }
+      if (url.pathname !== '/member/login/email') return route.abort();
+      loginLoads++;
+      return route.fulfill({
+        contentType: 'text/html',
+        body: fixture.replace(
+          '</body>',
+          `<script>
+          document.querySelector('input[name="password"]').addEventListener('change', () => {
+            document.querySelector('input[name="username"]').value = 'reset-by-page';
+          });
+        </script></body>`,
+        ),
+      });
+    });
+    await page.goto('https://www.vinted.de/member/login/email');
+
+    assert.equal(
+      await submitVintedLogin(page, { username: 'synthetic-user', password: 'synthetic-password' }),
+      'form_unavailable',
+    );
+    assert.equal(await page.locator('input[name="username"]').inputValue(), 'reset-by-page');
+    assert.equal(await page.locator('input[name="password"]').inputValue(), 'synthetic-password');
+    assert.equal(loginLoads, 1);
+    assert.equal(submissions, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('dismisses an initially visible cookie banner exactly once before filling the form', async () => {
   const browser = await chromium.launch({ headless: true });
   const fixture = await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8');
@@ -78,7 +276,7 @@ test('stops at verification after dismissing cookies even while the old login fo
   }
 });
 
-test('aborts a pending password fill when a late cookie handler reaches verification without leaking errors', async () => {
+test('aborts keyboard entry when a late cookie handler reaches verification without leaking errors', async () => {
   const browser = await chromium.launch({ headless: true });
   const fixture = await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8');
   const asynchronousErrors: unknown[] = [];
@@ -112,7 +310,7 @@ test('aborts a pending password fill when a late cookie handler reaches verifica
         options,
       );
       // Das Banner entsteht erst beim Benutzernamen, nach den Bereitschaftsprüfungen.
-      // Der echte Handler muss die anschließende Passworteingabe unterbrechen.
+      // Der echte Handler muss vor der anschließenden Passworteingabe abbrechen.
       await page.evaluate(() => {
         const username = document.querySelector('input[name="username"]');
         if (!username) throw new Error('Testformular fehlt');
@@ -188,14 +386,13 @@ test('waits for the form and dismisses a late cookie overlay without a screensho
   try {
     const page = await browser.newPage();
     let submissions = 0;
-    let cookieChoice: string | undefined;
+    let submittedFields: Record<string, string> | undefined;
     await page.route('**/*', async (route) => {
       if (new URL(route.request().url()).pathname === '/member/login/email')
         return route.fulfill({ contentType: 'text/html', body: fixture });
       if (new URL(route.request().url()).pathname === '/synthetic-session') {
         submissions++;
-        cookieChoice =
-          new URLSearchParams(route.request().postData() ?? '').get('cookie_choice') ?? undefined;
+        submittedFields = Object.fromEntries(new URLSearchParams(route.request().postData() ?? ''));
         return route.fulfill({ contentType: 'text/html', body: '<h1>Bestätigt</h1>' });
       }
       return route.abort();
@@ -206,7 +403,11 @@ test('waits for the form and dismisses a late cookie overlay without a screensho
     );
     await page.waitForURL('https://www.vinted.de/synthetic-session');
     assert.equal(submissions, 1);
-    assert.equal(cookieChoice, 'necessary');
+    assert.deepEqual(submittedFields, {
+      cookie_choice: 'necessary',
+      username: 'synthetic',
+      password: 'synthetic',
+    });
   } finally {
     await browser.close();
   }
