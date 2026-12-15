@@ -10,6 +10,10 @@ Die Übersicht verwendet auch bei gespeichertem Widescreen-Modus ihre normale An
 
 Die Analyse vergleicht Umsatz, Wareneinsatz, direkte Kosten, Betriebsausgaben und Marge für die Jahresübersicht und die Plattformfilter. Bei einer Erstattung nach dem Vergleichsstichtag wird der Umsatz bereits vermindert, während der Wareneinsatz noch enthalten ist. Die Position der Diagrammeinblendung verdeckt die gewählte Balkengruppe. Die Prüfung umfasst bestehende Tests, eine unabhängige Gegenrechnung und lokale Browserfälle mit Beispieldaten. Anwendungslogik und Buchungen bleiben unverändert.
 
+## 2026-12-15 - Juna - Support-Center für Teammitglieder
+
+Der Seitentitel und das Schild in der Kopfzeile heißen für Support-Mitarbeiter „Support-Center“. Die Administration für Plattformadministratoren und alle Berechtigungen bleiben unverändert.
+
 ## 2026-12-15 - Juna - Teameinladungen und Rückkehr aus dem Support
 
 Offene Einladungen bleiben unabhängig vom Benachrichtigungsverlauf über der Liste angeheftet. Das X schließt die Einladung ohne Entscheidung. Nach der Annahme öffnet das Schild direkt die freigegebenen Aufgaben der Administration. Der Rückweg aus Team und persönlichem Support prüft den Kontozugang. Die Zugangsseite unterscheidet einen bestätigten Ablauf von fehlenden Kontodaten und leitet aktive Konten zur Übersicht. Supportrechte und Marktplatzfreigaben bleiben getrennt.
