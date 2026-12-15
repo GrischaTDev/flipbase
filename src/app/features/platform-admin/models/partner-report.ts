@@ -23,6 +23,7 @@ export interface Membership {
   seats: number;
   extras: number;
   used: number;
+  capacity?: number;
   bookings: {
     quantity: number;
     gift: boolean;

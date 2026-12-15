@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Cloud-Konten-Geschenke ohne IP-Vorrat prüfen
+
+In `public.grant_customer_extra` verhinderte die veraltete Prüfung gegen `public.account_beta_free_inventory()` das Verschenken weiterer Cloud-Konten, obwohl neue Cloud-Konten bei Bedarf eigene Proxy-IPs über `marketplace_cloud_ip_purchase` beziehen. Die Vergabe prüft jetzt wie bezahlte Zusatzkonten ausschließlich das aktive Abo, offene Paketwechsel und die Arbeitsplatzkapazität (`public.account_beta_checkout_capacity`, maximal 99.999 Plätze).
+
+Zusätzlich liefert `public.partner_report` die verfügbare Cloud-Kapazität je Kunde mit, sodass die Kundenverwaltung im Dialog „Extra vergeben“ das Maximum anzeigt und ausgeschöpfte Kontingente vorab sperrt. Der Datenbanktest in `supabase/tests/customer-management.test.sql` prüft die Vergabe von 3 Cloud-Konten ohne IP-Vorrat sowie das Überschreiten der Arbeitsplatzkapazität; die lokale Datenbankausführung steht bis zur CI aus.
+
 ## 2026-12-15 - Juna - KI-Verbindungen und einzelne Freigaben
 
 Die Einrichtung zeigt den aktuellen Workspace und die Schritte für die gewählte KI-App. Neue Verbindungen verwenden einzelne Rechte je Bereich und Vinted-Konto. Die persönliche Bestätigung bindet den Auftrag an seinen Inhalt und seine Kennung. Der bisherige Zugriff bleibt bei einer unterbrochenen Neuanmeldung erhalten.
