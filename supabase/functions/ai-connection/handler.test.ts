@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAiConnectionHandler } from './handler.ts';
+import { createAiConnectionHandler, ConnectionUnavailable } from './handler.ts';
 import { tools } from './tools.ts';
 
 const config = {
@@ -225,4 +225,44 @@ test('read_vinted_sync_status is read-only for owner/admin and validates optiona
   assert.ok(
     !memberCatalog.result.tools.some((t: { name: string }) => t.name === 'read_vinted_sync_status'),
   );
+});
+
+test('die Anmeldung verweist auf den standardisierten Ressourcenpfad und trennt Ausfälle vom Widerruf', async () => {
+  const handler = createAiConnectionHandler(
+    { ...config, allowedOrigins: ['https://claude.ai'] },
+    {
+      connected: async () => {},
+      context: async () => {
+        throw new ConnectionUnavailable();
+      },
+      call: async () => null,
+    },
+  );
+  const request = (headers: Record<string, string>) =>
+    handler(new Request(config.endpoint, { method: 'POST', headers }));
+  const challenge = await request({ origin: 'https://claude.ai' });
+  assert.equal(challenge.headers.get('access-control-allow-origin'), 'https://claude.ai');
+  assert.equal(
+    challenge.headers.get('www-authenticate'),
+    'Bearer resource_metadata="https://api.example.test/.well-known/oauth-protected-resource/functions/v1/ai-connection", scope="email"',
+  );
+  const failed = await request({ authorization: 'Bearer fixture' });
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.has('www-authenticate'), false);
+});
+test('Mitglieder bekommen keine Bankbuchung oder Prüfarchive, auch bei veraltetem Katalog', async () => {
+  const { send, calls } = fixture('edit', 'member');
+  const ctx = await (await send('tools/call', { name: 'get_context' })).json();
+  const names = JSON.parse(ctx.result.content[0].text).available_tools;
+  assert.ok(names.includes('create_purchase'));
+  for (const name of [
+    'assign_bank_transaction',
+    'book_bank_transaction',
+    'export_audit_snapshot',
+    'read_vinted_sync_status',
+  ]) {
+    assert.ok(!names.includes(name));
+    assert.ok((await (await send('tools/call', { name, arguments: {} })).json()).error);
+  }
+  assert.equal(calls.length, 0);
 });

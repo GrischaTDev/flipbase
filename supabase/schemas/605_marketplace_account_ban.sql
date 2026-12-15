@@ -749,6 +749,7 @@ create or replace function public.marketplace_account_action_authorized(p_action
 returns boolean language plpgsql volatile security invoker set search_path='' as $$
 declare v_connection public.marketplace_connections;
 begin
+  if not public.ai_connection_price_valid(p_action) then return false; end if;
   if p_action.ai_connection_id is not null and (p_action.kind<>'price_save' or not public.ai_connection_execution_valid(
     p_action.ai_connection_id,p_action.requested_by,p_action.workspace_id,p_action.connection_id)) then return false; end if;
   if not public.marketplace_account_action_user_authorized(p_action.workspace_id,p_action.requested_by) then return false; end if;
@@ -1004,7 +1005,7 @@ create or replace function public.ai_connection_context()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare g public.ai_connections; v_role text;
 begin
-  select * into g from public.ai_connections where id=auth.uid() and client_id::text=auth.jwt()->>'client_id' and revoked_at is null;
+  select * into g from public.ai_connections where id=auth.uid() and client_id::text=auth.jwt()->>'client_id' and revoked_at is null and not pending;
   if auth.role()<>'anon' or g.id is null or not exists(select 1 from auth.sessions where id=(auth.jwt()->>'session_id')::uuid and user_id=g.user_id and oauth_client_id=g.client_id and created_at>=g.created_at and (not_after is null or not_after>now()))
     or not exists(select 1 from auth.users where id=g.user_id and deleted_at is null and not coalesce(is_anonymous,false) and (banned_until is null or banned_until<now()))
     or not public.workspace_access_is_valid(g.workspace_id)
@@ -1015,6 +1016,7 @@ begin
   if v_role is null then raise insufficient_privilege; end if;
   return jsonb_build_object('id',g.id,'user_id',g.user_id,'session_id',auth.jwt()->>'session_id','workspace_id',g.workspace_id,
     'workspace_name',(select name from public.workspaces where id=g.workspace_id),'role',v_role,
+    'permissions',case when v_role in ('owner','admin') then g.permissions else g.permissions-'accounts' end,
     'access_mode',case when v_role in ('owner','admin','member') then g.access_mode else 'read' end,
     'connection_ids',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(connection_id) from public.ai_connection_accounts where ai_connection_id=g.id),'[]'::jsonb) else '[]'::jsonb end,
     'accounts',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'display_name',c.display_name,'status',c.status,'execution_mode',c.execution_mode,'account_banned',c.account_banned))

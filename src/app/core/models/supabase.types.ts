@@ -240,6 +240,7 @@ export type Database = {
           action: string
           ai_connection_id: string
           created_at: string
+          decision: string | null
           id: string
           input: Json
           result: Json
@@ -248,6 +249,7 @@ export type Database = {
           action: string
           ai_connection_id: string
           created_at?: string
+          decision?: string | null
           id: string
           input: Json
           result: Json
@@ -256,6 +258,7 @@ export type Database = {
           action?: string
           ai_connection_id?: string
           created_at?: string
+          decision?: string | null
           id?: string
           input?: Json
           result?: Json
@@ -279,6 +282,10 @@ export type Database = {
           connected_at: string | null
           created_at: string
           id: string
+          last_used_at: string | null
+          pending: boolean
+          permissions: Json | null
+          permissions_changed_at: string | null
           revoked_at: string | null
           session_id: string | null
           user_id: string
@@ -292,6 +299,10 @@ export type Database = {
           connected_at?: string | null
           created_at?: string
           id?: string
+          last_used_at?: string | null
+          pending?: boolean
+          permissions?: Json | null
+          permissions_changed_at?: string | null
           revoked_at?: string | null
           session_id?: string | null
           user_id: string
@@ -305,6 +316,10 @@ export type Database = {
           connected_at?: string | null
           created_at?: string
           id?: string
+          last_used_at?: string | null
+          pending?: boolean
+          permissions?: Json | null
+          permissions_changed_at?: string | null
           revoked_at?: string | null
           session_id?: string | null
           user_id?: string
@@ -13387,8 +13402,31 @@ export type Database = {
         Args: { p_action: string; p_input?: Json; p_request_id?: string }
         Returns: Json
       }
+      ai_connection_configure: {
+        Args: {
+          p_access_mode: string
+          p_authorization_id?: string
+          p_connection_ids: string[]
+          p_expected_access_mode?: string
+          p_expected_connection_ids?: string[]
+          p_expected_permissions?: Json
+          p_id?: string
+          p_permissions: Json
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       ai_connection_connected: { Args: never; Returns: undefined }
       ai_connection_context: { Args: never; Returns: Json }
+      ai_connection_decide: {
+        Args: {
+          p_approve: boolean
+          p_id: string
+          p_request_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       ai_connection_execution_valid: {
         Args: {
           p_connection_id: string
@@ -13432,6 +13470,20 @@ export type Database = {
           p_request_id: string
         }
         Returns: Json
+      }
+      ai_connection_permission: {
+        Args: {
+          g: Database["public"]["Tables"]["ai_connections"]["Row"]
+          p_action: string
+          p_input: Json
+        }
+        Returns: string
+      }
+      ai_connection_price_valid: {
+        Args: {
+          p_action: Database["public"]["Tables"]["marketplace_account_actions"]["Row"]
+        }
+        Returns: boolean
       }
       ai_connection_revoke: { Args: { p_id: string }; Returns: undefined }
       ai_connection_settings: {

@@ -66,3 +66,28 @@ test('a concurrently replaced grant cannot take over the native token response',
   assert.equal((await f.send('current')).status, 400);
   assert.equal(f.forwards(), 1);
 });
+
+test('Sitzungserneuerung unterscheidet einen vorübergehenden Ausfall von einer abgelaufenen Freigabe', async () => {
+  const handler = createAiConnectionTokenHandler(
+    'https://auth.example.test/token',
+    {
+      grant: async () => {
+        throw new Error('unexpected grant');
+      },
+      context: async () => ({ id: 'stub' }),
+    },
+    async () => new Response('unavailable', { status: 502 }),
+  );
+  const response = await handler(
+    new Request('https://api.example.test/token', {
+      method: 'POST',
+      body: new URLSearchParams({
+        client_id: clientId,
+        grant_type: 'refresh_token',
+        refresh_token: 'fixture',
+      }),
+    }),
+  );
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: 'temporarily_unavailable' });
+});

@@ -1,3 +1,4 @@
+import { ReactiveFormsModule } from '@angular/forms';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,12 +8,13 @@ import {
   signal,
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import {
+  AiAccessEditorComponent,
+  AiAccessSelection,
+} from '../../settings/components/ai-access-editor/ai-access-editor';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
-import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
-import { CustomCheckboxComponent } from '../../../shared/components/custom-checkbox/custom-checkbox.component';
 import {
   AiConnectionService,
   type AiConnectionAccount,
@@ -20,19 +22,13 @@ import {
 
 @Component({
   selector: 'app-ai-connection-consent',
-  imports: [
-    ReactiveFormsModule,
-    ButtonComponent,
-    CardComponent,
-    CustomSelectComponent,
-    CustomCheckboxComponent,
-  ],
+  imports: [ReactiveFormsModule, ButtonComponent, CardComponent, AiAccessEditorComponent],
   templateUrl: './ai-connection-consent.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AiConnectionConsentComponent {
   private readonly connections = inject(AiConnectionService);
-  private readonly workspace = inject(WorkspaceService);
+  readonly workspace = inject(WorkspaceService);
   private readonly authorizationId =
     inject(ActivatedRoute).snapshot.queryParamMap.get('authorization_id') ?? '';
   readonly clientName = signal('');
@@ -40,18 +36,14 @@ export class AiConnectionConsentComponent {
   readonly loadingAccounts = signal(false);
   readonly error = signal('');
   readonly accounts = signal<readonly AiConnectionAccount[]>([]);
-  readonly selectedAccounts = signal<readonly string[]>([]);
+  readonly role = computed(() => this.workspace.currentRole());
+  readonly access = new AiAccessSelection();
+  readonly selectedAccounts = this.access.selectedAccounts;
+  readonly form = this.access.form;
   readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id);
   readonly canEdit = computed(() => {
     const role = this.workspace.currentRole();
     return role !== null && role !== 'accountant';
-  });
-  readonly modes = [
-    { value: 'read', label: 'Nur lesen' },
-    { value: 'edit', label: 'Lesen und bearbeiten' },
-  ] as const;
-  readonly form = new FormGroup({
-    mode: new FormControl<'read' | 'edit'>('read', { nonNullable: true }),
   });
   private accountVersion = 0;
 
@@ -59,7 +51,7 @@ export class AiConnectionConsentComponent {
     effect(() => {
       const id = this.workspaceId();
       const role = this.workspace.currentRole();
-      this.form.controls.mode.setValue('read');
+      this.access.reset();
       void this.loadAccounts(role === 'owner' || role === 'admin' ? id : undefined);
     });
     void this.load();
@@ -109,10 +101,8 @@ export class AiConnectionConsentComponent {
     }
   }
 
-  selectAccount(id: string, selected: boolean): void {
-    this.selectedAccounts.update((ids) =>
-      selected ? [...new Set([...ids, id])] : ids.filter((current) => current !== id),
-    );
+  selectAccount(id: string, selected: boolean) {
+    this.access.selectAccount(id, selected);
   }
 
   async decide(approve: boolean): Promise<void> {
@@ -125,8 +115,9 @@ export class AiConnectionConsentComponent {
         await this.connections.approve(
           this.authorizationId,
           workspaceId,
-          this.canEdit() ? this.form.controls.mode.value : 'read',
+          this.canEdit() ? this.access.accessMode : 'read',
           this.selectedAccounts(),
+          this.access.policy(),
         );
       else await this.connections.deny(this.authorizationId);
     } catch (cause) {

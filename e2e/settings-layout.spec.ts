@@ -286,6 +286,14 @@ for (const width of [1280, 390]) {
       id: '25000000-0000-4000-8000-000000000081',
       client_id: '25000000-0000-4000-8000-000000000082',
       client_name: 'ChatGPT',
+      approvals: [
+        {
+          id: 'approval-fixture',
+          action: 'create_expense',
+          created_at: '2026-12-15T12:15:00Z',
+          input: { expense: { title: 'Versandkarton', gross_amount: 12.5 } },
+        },
+      ],
       access_mode: 'read',
       connected: true,
       revoked_at: null,
@@ -300,13 +308,21 @@ for (const width of [1280, 390]) {
     await page.route('**/rest/v1/marketplace_connections**', (route) =>
       route.fulfill({ json: [account] }),
     );
-    await page.route('**/rest/v1/rpc/ai_connection_update', (route) => {
+    const decisions: unknown[] = [];
+    await page.route('**/rest/v1/rpc/ai_connection_decide', (route) => {
+      decisions.push(route.request().postDataJSON());
+      grant.approvals = [];
+      return route.fulfill({ json: null });
+    });
+    await page.route('**/rest/v1/rpc/ai_connection_configure', (route) => {
       const input = route.request().postDataJSON();
       changes.push(input);
       expect(input.p_id).toBe(grant.id);
       expect(input.p_workspace_id).toBe(workspaceId);
       expect(input.p_expected_access_mode).toBe(grant.access_mode);
       expect(input.p_expected_connection_ids).toEqual(grant.accounts.map((item) => item.id));
+      expect(input.p_permissions.workspace.bank).toBeUndefined();
+      expect(input.p_permissions.workspace.sales).toBe('allow');
       grant.access_mode = input.p_access_mode;
       grant.accounts = input.p_connection_ids.length ? [account] : [];
       return route.fulfill({ json: null });
@@ -325,8 +341,17 @@ for (const width of [1280, 390]) {
       await expect(dialog).toBeVisible();
       const mode = dialog.getByRole('combobox', { name: 'Zugriff auf die Anwendung', exact: true });
       await mode.click();
-      const target = theme === 'light' ? 'Lesen und bearbeiten' : 'Nur lesen';
+      const target = theme === 'light' ? 'Individuell' : 'Nur lesen';
       await page.getByRole('option', { name: target, exact: true }).click();
+      if (theme === 'light') {
+        await dialog.locator('summary').filter({ hasText: account.display_name }).click();
+        const publish = dialog.getByRole('combobox', {
+          name: account.display_name + ' · Inserate veröffentlichen',
+        });
+        await publish.click();
+        await page.getByRole('option', { name: 'Nach Bestätigung', exact: true }).click();
+        await expect(publish).toContainText('Nach Bestätigung');
+      }
       const accountChoice = dialog.getByRole('checkbox', {
         name: account.display_name,
         exact: true,
@@ -359,6 +384,19 @@ for (const width of [1280, 390]) {
       await expect(region.getByText('Verbunden', { exact: true })).toBeVisible();
     }
     expect(changes).toHaveLength(2);
+    await region.getByRole('button', { name: 'Prüfen', exact: true }).click();
+    const approval = page.getByRole('dialog', { name: 'Ausgaben erfassen' });
+    await expect(approval).toContainText('Versandkarton · 12,50');
+    await approval.getByRole('button', { name: 'Einmal erlauben' }).click();
+    await expect(approval).toHaveCount(0);
+    expect(decisions).toEqual([
+      {
+        p_id: grant.id,
+        p_workspace_id: workspaceId,
+        p_request_id: 'approval-fixture',
+        p_approve: true,
+      },
+    ]);
     expect(pageErrors).toEqual([]);
   });
 }
