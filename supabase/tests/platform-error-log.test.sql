@@ -47,8 +47,21 @@ select is((select string_agg(severity||':'||code,',' order by id) from public.pl
 insert into public.sniper_runtime_status(id,reported_at,requests_last_minute,rejected_last_minute,request_budget,last_cycle_error)
  values(1,clock_timestamp(),0,0,10,'Vinted antwortet nicht') on conflict(id) do nothing;
 update public.sniper_runtime_status set last_cycle_error='Vinted antwortet nicht';
-update public.sniper_runtime_status set last_cycle_error='HTTP 429';
-select ok((select count(*) from public.platform_error_events where area='feed_bot' and message='HTTP 429')=1,'Neuer Zyklusfehler steht mit Text im Protokoll');
+update public.sniper_runtime_status set last_cycle_error=null;
+update public.sniper_runtime_status set vinted_rate_limited_until='2099-01-01T00:00:00Z';
+update public.sniper_runtime_status set vinted_rate_limited_until='2099-01-01T00:00:00Z';
+update public.sniper_runtime_status set vinted_rate_limited_until=null;
+update public.sniper_runtime_status set vinted_rate_limited_until='2099-01-01T00:01:00Z';
+select is((select count(*)::int from public.platform_error_events where area='feed_bot'
+  and code='vinted_rate_limited' and severity='warning'),1,'Bestätigte Pausen werden als eine Warnung gruppiert');
+select is((select (detail->>'count')::int from public.platform_error_events
+  where area='feed_bot' and code='vinted_rate_limited'),2,'Nur unterschiedliche Pausen zählen, nicht jeder Statuslauf');
+select is((select count(*)::int from public.platform_error_events
+  where area='feed_bot' and code='cycle_error'),1,'Die Begrenzung erzeugt keinen weiteren Zyklusfehler');
+update public.sniper_runtime_status set last_cycle_error='Datenbankfehler';
+select is((select count(*)::int from public.platform_error_events where area='feed_bot'
+  and code='cycle_error' and message='Datenbankfehler'),1,'Echte Fehler erscheinen auch während der Pause');
+update public.sniper_runtime_status set vinted_rate_limited_until=null,last_cycle_error=null;
 
 -- App-Meldungen: nur angemeldet, gedrosselt.
 set local role authenticated;
