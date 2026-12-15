@@ -491,7 +491,7 @@ beforeEach(() => {
       },
       {
         provide: WorkspaceService,
-        useValue: { currentWorkspace },
+        useValue: { currentWorkspace, canManageMarketplaceAccounts: signal(true) },
       },
       {
         provide: AuthService,

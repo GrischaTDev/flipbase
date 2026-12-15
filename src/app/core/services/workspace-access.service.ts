@@ -151,7 +151,8 @@ export class WorkspaceAccessService {
     const delay = Math.max(100, Math.min(30000, ...delays.filter((value) => value > 0)));
     if (this.userId)
       this.timeout = setTimeout(() => void this.refresh().catch(() => undefined), delay);
-    const topics = rows.map((row) => `workspace:${row.workspace_id}:access`);
+    const invitationTopic = `user:${userId}:team_invitations`;
+    const topics = [invitationTopic, ...rows.map((row) => `workspace:${row.workspace_id}:access`)];
     if (
       topics.join('|') !==
       this.channels.map((channel) => channel.topic.replace(/^realtime:/u, '')).join('|')
@@ -162,8 +163,13 @@ export class WorkspaceAccessService {
           .channel(topic, { config: { private: true } })
           .on(
             'broadcast',
-            { event: 'workspace_access_changed' },
-            () => void this.refresh().catch(() => undefined),
+            {
+              event:
+                topic === invitationTopic ? 'team_invitations_changed' : 'workspace_access_changed',
+            },
+            () => {
+              if (this.userId === userId) void this.refresh().catch(() => undefined);
+            },
           )
           .subscribe(),
       );
