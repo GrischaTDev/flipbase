@@ -76,6 +76,20 @@ describe('Systemzustand der Administration', () => {
     expect(cloudIpStatus(strained).label).toBe('Läuft bald ab');
   });
 
+  it('zeigt nur eine aktive Vinted-Pause als Hinweis und priorisiert echte Fehler', () => {
+    const feedBot = (minutes: number, lastCycleError: string | null = null) =>
+      health({
+        feedBot: {
+          reportedAt: minutesAgo(0),
+          vintedRateLimitedUntil: minutesAgo(minutes),
+          lastCycleError,
+        },
+      });
+    expect(feedBotStatus(feedBot(-1), NOW).label).toBe('Vinted-Anfragen pausiert');
+    expect(feedBotStatus(feedBot(1), NOW).label).toBe('Läuft');
+    expect(feedBotStatus(feedBot(-1, 'Datenbankfehler'), NOW).label).toBe('Läuft mit Hinweis');
+  });
+
   it('weist eine ungültige Antwort ab und ersetzt fehlende Zähler durch null', () => {
     expect(() => parsePlatformSystemHealth(null)).toThrow('Der Systemzustand ist ungültig.');
     const sparse = parsePlatformSystemHealth({ checkedAt: minutesAgo(0) });
