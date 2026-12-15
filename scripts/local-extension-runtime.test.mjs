@@ -2051,7 +2051,11 @@ function createReservedTabFixture(
     },
   };
   const context = vm.createContext({
-    globalThis: { FlipbaseVintedLocal: core, FlipbaseVintedMessages: messages },
+    globalThis: {
+      FlipbaseVintedLocal: core,
+      FlipbaseVintedMessages: messages,
+      FlipbaseVintedInboxEvents: require('../tools/flipbase-extension/vinted-local-inbox-events.js'),
+    },
     window: dom.window,
     location: dom.window.location,
     document: dom.window.document,
@@ -2068,7 +2072,7 @@ function createReservedTabFixture(
       return {
         status,
         ok: status === 200,
-        url: 'https://www.vinted.de/api/v2/users/current',
+        url: new URL(path, 'https://www.vinted.de').href,
         headers: new Headers({ 'Content-Type': 'application/json' }),
         json: async () => responseFor(path, options),
       };
@@ -2119,16 +2123,27 @@ function createReservedTabFixture(
 
 test('Content inbox reader uses the exact GET whitelist and keeps the reserved tab protected', async () => {
   const calls = [];
-  const fixture = createReservedTabFixture(undefined, (path) => {
+  const base = 'https://api.vinted.de/messaging/main/';
+  const id = '00000000-0000-4000-8000-000000000051';
+  const fixture = createReservedTabFixture(undefined, (path, options) => {
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
     calls.push(path);
     if (path === '/api/v2/users/current') return profile;
-    if (path === '/api/v2/inbox?page=1&per_page=20')
+    if (path === base + 'inbox')
       return {
-        conversations: [inboxConversation],
-        pagination: { total_pages: 1 },
+        conversations: [
+          { id, is_unread_by_current_user: false, created_at: inboxConversation.updated_at },
+        ],
+        pagination: { has_next: false },
       };
-    if (path === '/api/v2/conversations/51')
-      return { conversation: { id: 51, messages: [inboxMessage] } };
+    if (path === base + 'conversations/' + id)
+      return {
+        id,
+        core_id_deprecated: 51,
+        is_unread_by_current_user: false,
+        messages: [{ conversation_id: id, data: inboxMessage }],
+      };
     throw new Error('Unexpected provider path');
   });
   try {
@@ -2138,11 +2153,53 @@ test('Content inbox reader uses the exact GET whitelist and keeps the reserved t
       response.result.batch.entries.filter((entry) => entry.kind === 'message').length,
       1,
     );
-    assert.ok(calls.includes('/api/v2/inbox?page=1&per_page=20'));
+    assert.ok(calls.includes(base + 'inbox'));
+    assert.equal(calls.filter((path) => path === base + 'conversations/' + id).length, 1);
     assert.equal(
       fixture.dom.window.document.querySelector('#flipbase-vinted-work-tab').dataset.protected,
       'true',
     );
+  } finally {
+    fixture.dom.window.close();
+  }
+});
+
+test('Content inbox limits detail lookups and resumes unmapped conversations on the next read', async () => {
+  const base = 'https://api.vinted.de/messaging/main/';
+  const rows = [1, 2, 3, 4].map((number) => ({
+    id: '00000000-0000-4000-8000-00000000000' + number,
+    is_unread_by_current_user: false,
+    created_at: inboxConversation.updated_at,
+  }));
+  const reads = [];
+  const fixture = createReservedTabFixture(undefined, (path) => {
+    if (path === '/api/v2/users/current') return profile;
+    if (path === base + 'inbox') return { conversations: rows, pagination: { has_next: false } };
+    const row = rows.find((item) => path === base + 'conversations/' + item.id);
+    assert.ok(row);
+    reads.push(row.id);
+    return {
+      id: row.id,
+      core_id_deprecated: Number(row.id.at(-1)),
+      is_unread_by_current_user: false,
+      messages: [],
+    };
+  });
+  try {
+    const first = await fixture.readInbox();
+    assert.equal(first.success, true);
+    assert.equal(first.result.batch.conversationsComplete, false);
+    assert.equal(first.result.batch.nextPage, 1);
+    assert.deepEqual(
+      reads,
+      rows.slice(0, 3).map((row) => row.id),
+    );
+    const second = await fixture.readInbox();
+    assert.equal(second.success, true);
+    assert.equal(second.result.batch.conversationsComplete, true);
+    assert.equal(second.result.batch.entries.length, 4);
+    assert.equal(reads[3], rows[3].id);
+    assert.ok(reads.length <= 6);
   } finally {
     fixture.dom.window.close();
   }

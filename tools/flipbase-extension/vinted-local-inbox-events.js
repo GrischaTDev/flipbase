@@ -211,7 +211,118 @@
       coveredConversationIds: complete ? [conversationId] : [],
     };
   }
-  const api = { parse, notificationKind };
+  const messagingId = (value) =>
+    typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+  function partner(row) {
+    const user = row.opposite_users?.length === 1 ? row.opposite_users[0]?.data : null;
+    return identifier(user?.id) ? { id: user.id, login: user.login_name, photo: user.photo } : null;
+  }
+  function normalizeInboxConversation(row) {
+    if (!messagingId(row?.id) || typeof row.is_unread_by_current_user !== 'boolean') return null;
+    const last = row.last_message;
+    if (last && last.conversation_id !== row.id) return null;
+    const items = row.data?.inventory_items;
+    return {
+      id: row.id,
+      opposite_user: partner(row),
+      unread: row.is_unread_by_current_user,
+      updated_at: last?.created_at ?? row.created_at,
+      description: last?.data?.is_message_content_hidden === true ? null : last?.data?.content,
+      item: items?.length === 1 ? items[0] : null,
+    };
+  }
+  // Nur die von Vinted gelieferte bisherige Kennung verbindet einen Chat mit dem Bestand.
+  async function readMessagingConversation(read, id) {
+    if (!messagingId(id)) return null;
+    const body = await read('https://api.vinted.de/messaging/main/conversations/' + id);
+    const externalId = identifier(body?.core_id_deprecated);
+    if (
+      !externalId ||
+      body.id !== id ||
+      !Array.isArray(body.messages) ||
+      typeof body.is_unread_by_current_user !== 'boolean' ||
+      body.messages.some((message) => message?.conversation_id !== id || !record(message.data))
+    )
+      return null;
+    const data = body.data;
+    const items = data?.items;
+    const transactionId = identifier(data?.transaction_id);
+    const transaction = transactionId
+      ? { id: transactionId, current_user_side: data.current_user_side }
+      : null;
+    return {
+      conversation: {
+        id: externalId,
+        opposite_user: partner(body),
+        read_by_current_user: !body.is_unread_by_current_user,
+        unread: body.is_unread_by_current_user,
+        messages: body.messages.map((message) => message.data),
+        transaction,
+        item: items?.length === 1 ? items[0] : null,
+      },
+    };
+  }
+
+  // Cursor sind an einen einzigen Kontoabruf gebunden. Keine Fortsetzung aus einem anderen Konto.
+  const inboxUrl = 'https://api.vinted.de/messaging/main/inbox';
+  function createInboxReader(read) {
+    const urls = [inboxUrl];
+    return async function readPage(page) {
+      if (!Number.isInteger(page) || page < 1 || page > 150) return null;
+      // Lokale Folgeabrufe starten mit einer Seitennummer, ohne gespeicherten Anbieter-Cursor.
+      for (let index = Math.min(page, urls.length); index <= page; index++) {
+        const url = urls[index - 1];
+        if (!url) return null;
+        const response = await read(url);
+        const rows = response?.conversations;
+        const pagination = response?.pagination;
+        if (!Array.isArray(rows) || rows.length > 100 || !record(pagination)) return null;
+        if (!Object.hasOwn(pagination, 'has_next')) {
+          if (!Number.isSafeInteger(pagination.total_pages) || pagination.total_pages < 0)
+            return null;
+          if (index < pagination.total_pages)
+            urls[index] = inboxUrl + '?page=' + (index + 1) + '&per_page=20';
+          if (index === page) return response;
+          continue;
+        }
+        if (typeof pagination.has_next !== 'boolean') return null;
+        const conversations = rows.map(normalizeInboxConversation);
+        if (
+          conversations.includes(null) ||
+          new Set(conversations.map((row) => row.id)).size !== rows.length
+        )
+          return null;
+        if (pagination.has_next) {
+          const next = pagination.next_cursor;
+          const temporary = response.pagination_temp?.next_cursor;
+          if (!rows.length || typeof next !== 'string' || !next.trim() || next.length > 2048)
+            return null;
+          const params = new URLSearchParams({ next_cursor: next });
+          if (temporary != null) {
+            if (typeof temporary !== 'string' || temporary.length > 2048) return null;
+            if (temporary) params.set('next_cursor_temp', temporary);
+          }
+          const nextUrl = inboxUrl + '?' + params;
+          if (urls.slice(0, index).includes(nextUrl)) return null;
+          urls[index] = nextUrl;
+        }
+        if (index === page)
+          return {
+            conversations,
+            pagination: { total_pages: index + Number(pagination.has_next) },
+          };
+        if (!pagination.has_next) return null;
+      }
+      return null;
+    };
+  }
+  const api = {
+    parse,
+    notificationKind,
+    createInboxReader,
+    readMessagingConversation,
+    messagingId,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.FlipbaseVintedInboxEvents = api;
 })(globalThis);

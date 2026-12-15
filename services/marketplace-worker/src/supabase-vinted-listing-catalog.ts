@@ -25,7 +25,7 @@ export interface VintedListingCatalogWork {
 const refreshBatchSize = 200;
 const refreshBudgetMs = 180_000;
 
-const weekMs = 7 * 24 * 60 * 60 * 1000;
+const dayMs = 24 * 60 * 60 * 1000;
 
 /** Liest den Stand des lokalen Vinted-Katalogs und speichert neue Lesestände. */
 export class SupabaseVintedListingCatalogStore {
@@ -40,7 +40,7 @@ export class SupabaseVintedListingCatalogStore {
     this.baseUrl = options.url.replace(/\/$/, '');
     this.serviceRoleKey = options.serviceRoleKey;
     this.request = options.fetch ?? fetch;
-    this.maxAgeMs = options.maxAgeMs ?? weekMs;
+    this.maxAgeMs = options.maxAgeMs ?? 7 * dayMs;
     this.batchSize = options.batchSize ?? 60;
   }
 
@@ -61,8 +61,9 @@ export class SupabaseVintedListingCatalogStore {
       limit: '1',
     });
     const treeAt = this.row(newest)?.['tree_observed_at'];
-    const includeTree =
-      typeof treeAt !== 'string' || !(Date.parse(treeAt) >= Date.parse(staleBefore));
+    // Baum täglich prüfen, ohne jeden Tag alle einzelnen Feldlisten neu abzurufen.
+    const treeDue = Math.max(now.getTime() - dayMs, Date.parse(staleBefore));
+    const includeTree = typeof treeAt !== 'string' || !(Date.parse(treeAt) >= treeDue);
     const due = await this.get('vinted_listing_categories', {
       select: 'id',
       is_leaf: 'eq.true',

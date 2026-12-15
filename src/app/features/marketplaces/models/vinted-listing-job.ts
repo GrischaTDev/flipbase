@@ -261,7 +261,18 @@ export function isVintedListingConfirmationPending(
   );
 }
 
-/** Nur ein endgültig fehlgeschlagener Relist ohne bestätigte Quellenlöschung ist sicher verwerfbar. */
+/** Nach bestätigter Löschung darf nur der vorhandene Entwurf fortgesetzt werden. */
+export function canResumeRelisting(job: VintedListingJob): boolean {
+  return (
+    job.state === 'failed' &&
+    job.action === 'publish' &&
+    job.executionMode === 'cloud' &&
+    !!job.relistExternalId &&
+    !!job.relistDeletedAt &&
+    job.externalId === null
+  );
+}
+
 export function canReconcileListingPublication(job: VintedListingJob): boolean {
   return (
     job.state === 'outcome_unknown' &&
@@ -286,6 +297,8 @@ export function canDiscardFailedRelisting(job: VintedListingJob): boolean {
 }
 
 const listingFailureLabels: Record<string, string> = {
+  category_open_covered: 'Das Kategoriefeld im Vinted-Formular war verdeckt',
+  brand_match: 'Die Markenauswahl bei Vinted stimmt nicht mit dem Auftrag überein',
   browser: 'Vinted-Browser konnte nicht gestartet werden',
   begin: 'Start des Vinted-Auftrags unbestätigt',
   navigate: 'Vinted-Verkaufsformular konnte nicht geöffnet werden',

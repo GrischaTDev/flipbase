@@ -2,6 +2,9 @@
   const core = globalThis.FlipbaseVintedLocal;
   if (!core || window.top !== window || location.origin !== 'https://www.vinted.de') return;
   let busy = false;
+  // Nur die bestätigten Nummern im reservierten Tab behalten, keine Gesprächsinhalte.
+  const inboxIds = new Map();
+  let inboxAccount;
   let overlay;
   let messageLabel;
   let deadline;
@@ -223,17 +226,21 @@
     attributeFilter: ['style', 'class', 'hidden', 'src', 'type'],
   });
 
-  async function readJson(path) {
+  async function readJson(path, inbox = false) {
     core.assertPageReady(
       interruptedPageState ?? (sessionBlocked ? 'session_blocked' : pageState()),
     );
     if (
-      !/^\/api\/v2\/(?:users\/current|item_upload\/items\/[1-9][0-9]{0,31}|wardrobe\/[1-9][0-9]{0,31}\/items\?page=(?:[1-9]|1[0-9]|2[0-5])&per_page=20|inbox\?page=(?:[1-9]|1[0-9]|2[0-5])&per_page=20|conversations\/[1-9][0-9]{0,31}|transactions\/[1-9][0-9]{0,31})$/.test(
-        path,
-      ) &&
-      !/^\/web\/api\/notifications\/notifications\?page=[12]&per_page=100&mark_as_read=false$/.test(
-        path,
-      )
+      inbox
+        ? !/^https:\/\/api\.vinted\.de\/messaging\/main\/(?:inbox(?:\?[^#]*)?|conversations\/[a-f0-9-]{36})$/i.test(
+            path,
+          )
+        : !/^\/api\/v2\/(?:users\/current|item_upload\/items\/[1-9][0-9]{0,31}|wardrobe\/[1-9][0-9]{0,31}\/items\?page=(?:[1-9]|1[0-9]|2[0-5])&per_page=20|conversations\/[1-9][0-9]{0,31}|transactions\/[1-9][0-9]{0,31})$/.test(
+            path,
+          ) &&
+          !/^\/web\/api\/notifications\/notifications\?page=[12]&per_page=100&mark_as_read=false$/.test(
+            path,
+          )
     ) {
       throw new Error('Dieser Vinted-Abruf ist nicht erlaubt.');
     }
@@ -257,7 +264,7 @@
     if (response.status === 429) throw providerError(response);
     if (
       !response.ok ||
-      new URL(response.url).origin !== location.origin ||
+      new URL(response.url).origin !== (inbox ? 'https://api.vinted.de' : location.origin) ||
       !response.headers.get('content-type')?.includes('json')
     ) {
       throw new Error(
@@ -320,13 +327,61 @@
               : 35_000,
           );
         setBusy(true);
+        let inboxReader;
+        if (inboxAccount !== request.externalAccountId) {
+          inboxIds.clear();
+          inboxAccount = request.externalAccountId;
+        }
+        const details = new Map();
+        const runtime = globalThis.FlipbaseVintedInboxEvents;
+        const readMessaging = (url) => readJson(url, true);
+        const readSource = async (path) => {
+          const detail = /^\/api\/v2\/conversations\/([1-9][0-9]{0,31})$/.exec(path);
+          if (detail && request.type === 'VINTED_LOCAL_INBOX') {
+            if (details.has(detail[1])) return details.get(detail[1]);
+            const key = [...inboxIds].find(([, id]) => id === detail[1])?.[0];
+            if (key) return runtime.readMessagingConversation(readMessaging, key);
+          }
+          const match = /^\/api\/v2\/inbox\?page=([1-9]|1[0-9]|2[0-5])&per_page=20$/.exec(path);
+          if (!match) return readJson(path);
+          const recheck = !!inboxReader;
+          inboxReader ??= runtime.createInboxReader(readMessaging);
+          const result = await inboxReader(Number(match[1]));
+          if (request.type !== 'VINTED_LOCAL_INBOX' || !result) return result;
+          if (result.conversations.length > 20) throw new Error('Die Gesprächsliste ist zu groß.');
+          const rows = [];
+          for (const row of result.conversations) {
+            if (!runtime.messagingId(row.id)) {
+              rows.push(row);
+              continue;
+            }
+            const key = row.id;
+            if (!inboxIds.has(key)) {
+              if (recheck || details.size >= 3 || (row.unread && !row.opposite_user)) {
+                result.partial = true;
+                continue;
+              }
+              if (core.parseIdentity(await readJson('/api/v2/users/current')).id !== inboxAccount)
+                throw new Error('Das Vinted-Konto wurde gewechselt.');
+              const verified = await runtime.readMessagingConversation(readMessaging, key);
+              if (!verified || [...inboxIds.values()].includes(verified.conversation.id))
+                throw new Error('Die Gesprächsnummer konnte nicht bestätigt werden.');
+              if (inboxIds.size >= 500) inboxIds.delete(inboxIds.keys().next().value);
+              inboxIds.set(key, verified.conversation.id);
+              details.set(verified.conversation.id, verified);
+            }
+            const id = inboxIds.get(key);
+            rows.push({ ...row, id, detailPrepared: details.has(id) });
+          }
+          return { ...result, conversations: rows };
+        };
         const result =
           request.type === 'VINTED_LOCAL_IDENTITY'
-            ? { identity: core.parseIdentity(await readJson('/api/v2/users/current')) }
+            ? { identity: core.parseIdentity(await readSource('/api/v2/users/current')) }
             : request.type === 'VINTED_LOCAL_SOURCE_DETAILS'
               ? {
                   source: await globalThis.FlipbaseVintedTransferSource.read(
-                    { read: readJson },
+                    { read: readSource },
                     request.externalAccountId,
                     request.externalId,
                   ),
@@ -335,7 +390,7 @@
                 ? {
                     outcome: await globalThis.FlipbaseVintedNegotiation.send(
                       {
-                        read: readJson,
+                        read: readSource,
                         write: writeProvider,
                         csrf: globalThis.FlipbaseVintedMessages.readCsrfToken(document),
                         authorize: async () => {
@@ -357,7 +412,7 @@
                 : request.type === 'VINTED_LOCAL_FAVORITES'
                   ? {
                       events: await globalThis.FlipbaseVintedFavorites.read(
-                        readJson,
+                        readSource,
                         request.externalAccountId,
                       ),
                     }
@@ -372,7 +427,7 @@
                             : 'sendOffer'
                         ](
                           {
-                            read: readJson,
+                            read: readSource,
                             write: writeProvider,
                             csrf: globalThis.FlipbaseVintedMessages.readCsrfToken(document),
                           },
@@ -384,7 +439,7 @@
                       ? {
                           outcome: await globalThis.FlipbaseVintedFavorites.send(
                             {
-                              read: readJson,
+                              read: readSource,
                               write: writeProvider,
                               csrf: globalThis.FlipbaseVintedMessages.readCsrfToken(document),
                             },
@@ -397,7 +452,7 @@
                         ? {
                             outcome: await globalThis.FlipbaseVintedMessages.send(
                               {
-                                read: readJson,
+                                read: readSource,
                                 write: writeProvider,
                                 csrf: globalThis.FlipbaseVintedMessages.readCsrfToken(document),
                               },
@@ -409,11 +464,11 @@
                           ? {
                               batch: await (
                                 request.state.detail ? core.readInboxDetail : core.readInbox
-                              )(readJson, request.externalAccountId, request.state),
+                              )(readSource, request.externalAccountId, request.state),
                             }
                           : {
                               snapshot: await core.readSnapshot(
-                                readJson,
+                                readSource,
                                 request.externalAccountId,
                               ),
                             };

@@ -313,6 +313,10 @@ test('wählt einen fehlenden Baum und Endkategorien ohne oder mit alten Feldern'
       : Response.json([]),
   );
   assert.equal(await done.instance.work(new Date('2026-11-06T10:00:00Z')), null);
+  assert.deepEqual(await done.instance.work(new Date('2026-11-06T10:00:01Z')), {
+    includeTree: true,
+    categoryIds: [],
+  });
 });
 
 test('liest bei offenem Auftrag alles vor dem Auftrag Gelesene in größeren Blöcken neu', async () => {

@@ -7,6 +7,7 @@ import { parseVintedListingContent } from '../models/vinted-listing-content';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { VintedBrandSearchService } from '../../../core/services/vinted-brand-search.service';
+import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import type { MarketplaceConnection } from '../models/marketplace.models';
 import {
@@ -18,6 +19,7 @@ import {
   flipbaseVintedListingFields,
   flipbaseVintedListingReviewContent,
   prepareFlipbaseVintedListingContent,
+  resolveScarfCategory,
 } from '../models/flipbase-vinted-listing-form';
 import {
   parseVintedListingPhotoOptions,
@@ -72,6 +74,7 @@ export class VintedRelistingSubmissionService {
   private readonly operations = inject(VintedListingOperationStore);
   private readonly overview = inject(VintedActionOverviewHeaderStore);
   private readonly categoryFields = inject(VintedCategoryFieldStore, { optional: true });
+  private readonly categories = inject(VintedCategoryService);
 
   start(input: VintedRelistingSubmission): Promise<void> {
     const submission = structuredClone(input);
@@ -189,6 +192,21 @@ export class VintedRelistingSubmissionService {
           .catch(() => null);
         current();
         realFields = this.categoryFields.fields(account.connectionId, sourceContent.categoryId);
+      }
+    }
+    if (sourceContent.categoryId === 89 || sourceContent.categoryId === 87) {
+      const { categories } = await this.categories.readSnapshot();
+      current();
+      const resolved = resolveScarfCategory(sourceContent, categories);
+      if (!categories.some((category) => category.id === resolved.categoryId))
+        throw new Error(
+          'Die bisherige Kategorie ist nicht mehr verfügbar. Prüfe die Zielgruppe im Entwurf.',
+        );
+      if (resolved !== sourceContent) {
+        sourceContent = resolved;
+        await this.categoryFields?.load(account.connectionId, resolved.categoryId);
+        current();
+        realFields = this.categoryFields?.fields(account.connectionId, resolved.categoryId) ?? null;
       }
     }
     const content = prepareFlipbaseVintedListingContent(

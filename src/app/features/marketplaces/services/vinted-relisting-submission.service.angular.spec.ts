@@ -23,6 +23,7 @@ import { VintedListingJobService } from './vinted-listing-job.service';
 import { VintedListingOperationStore } from './vinted-listing-operation.store';
 import { VintedListingOriginalPhotoService } from './vinted-listing-original-photo.service';
 import { VintedListingPhotoSourceService } from './vinted-listing-photo-source.service';
+import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import {
   VintedRelistingSubmissionService,
   type VintedRelistingSubmission,
@@ -186,6 +187,14 @@ function setup() {
   const refresh = vi.fn().mockResolvedValue(undefined);
   TestBed.configureTestingModule({
     providers: [
+      {
+        provide: VintedCategoryService,
+        useValue: {
+          readSnapshot: vi.fn().mockResolvedValue({
+            categories: [{ id: 5555, path: 'Modeaccessoires > Tücher & Schals' }],
+          }),
+        },
+      },
       {
         provide: AuthService,
         useValue: { currentUser: user, session: signal({ access_token: 'fixture-token' }) },

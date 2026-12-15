@@ -242,6 +242,40 @@ export function flipbaseVintedListingFields(
   };
 }
 
+/** Der gemeinsame Schal-Katalog erfordert die bisher im Pfad enthaltene Zielgruppe. */
+export function resolveScarfCategory(
+  content: VintedListingContent,
+  categories: readonly { id: number; path: string }[],
+): VintedListingContent {
+  const department =
+    content.categoryId === 89 ? 'Damen' : content.categoryId === 87 ? 'Herren' : null;
+  if (!department || categories.some((category) => category.id === content.categoryId))
+    return content;
+  const target = categories.find(
+    (category) => category.id === 5555 && category.path === 'Modeaccessoires > Tücher & Schals',
+  );
+  const departmentId = department === 'Damen' ? '576' : '575';
+  if (
+    !target ||
+    !['Tücher & Schals', department + ' > Accessoires > Tücher & Schals'].includes(
+      content.categoryLabel,
+    ) ||
+    (content.attributes['accessory_department'] &&
+      content.attributes['accessory_department'] !== departmentId)
+  )
+    return content;
+  return {
+    ...content,
+    categoryId: target.id,
+    categoryLabel: target.path,
+    attributes: {
+      ...content.attributes,
+      accessory_department: departmentId,
+      accessory_department_label: department,
+    },
+  };
+}
+
 /**
  * Bereitet Inhalte für Prüfung und Übertragung vor. Mit Katalogwerten der Kategorie entstehen
  * Vinteds Kennungen (ältere Entwürfe der eigenen Liste werden dabei über die Bezeichnung

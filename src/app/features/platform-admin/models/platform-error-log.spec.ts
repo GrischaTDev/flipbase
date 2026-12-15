@@ -1,12 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import {
   parsePlatformErrorEvents,
+  groupListingErrors,
   platformErrorAreaBySlug,
   platformErrorCodeLabel,
   platformErrorSourceLabel,
 } from './platform-error-log';
 
 describe('Fehlerprotokoll', () => {
+  it('bündelt nur Wiederholungen desselben Auftrags und Schritts und erhält Direktlinks', () => {
+    const rows = parsePlatformErrorEvents(
+      ['7', '7', '8'].map((referenceId, id) => ({
+        referenceId,
+        id,
+        source: 'marketplace_listing_jobs',
+        code: 'provider_unavailable',
+        occurredAt: '2026-12-15T10:00:00Z',
+        detail: { stage: 'category_open_covered' },
+      })),
+    );
+    const result = groupListingErrors(rows, 1);
+    expect(result.map((event) => event.id)).toEqual([1, 2]);
+    expect(result[0].diagnosis).toContain('2×');
+    expect(rows[1].diagnosis).not.toContain('2×');
+  });
+  it('unterscheidet verdeckte Felder, Markenauswahl und Auftragsstatus', () => {
+    const [category, brand] = parsePlatformErrorEvents(
+      ['category_open_covered', 'brand_match'].map((stage, id) => ({
+        id,
+        occurredAt: '2026-12-15T10:00:00Z',
+        code: 'provider_unavailable',
+        detail: { stage, state: 'failed', fields: { condition: true } },
+      })),
+    );
+    expect(category.diagnosis).toContain('verdeckt');
+    expect(category.detail).toContainEqual({ label: 'Auftragsstatus', value: 'Fehlgeschlagen' });
+    expect(category.fields).toContainEqual({ label: 'Zustand', value: 'Belegt' });
+    expect(brand.diagnosis).toContain('Markenauswahl');
+  });
   it('übersetzt Zeilen mit lesbaren Details und verwirft unbrauchbare Einträge', () => {
     const events = parsePlatformErrorEvents([
       {

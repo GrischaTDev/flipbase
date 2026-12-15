@@ -69,7 +69,7 @@ export function describeVintedClickBlocker(message: string): string {
  */
 async function dismissCoveringVintedDialog(page: Page): Promise<boolean> {
   const dialogs = page
-    .locator('[role="dialog"], [aria-modal="true"]')
+    .locator('[role="dialog"], [aria-modal="true"], dialog[open], [data-testid$="-modal"]')
     .filter({ visible: true })
     .filter({ hasNot: page.locator(vintedListingFormSelector) });
   if ((await dialogs.count()) === 0) return false;
@@ -294,7 +294,11 @@ export async function openVintedListingChoices(
             ? '[role="checkbox"][id^="color-"],[role="checkbox"][data-testid^="filter-grid-option-"]:has([data-testid^="color-"])'
             : `[role="${field === 'material' ? 'checkbox' : 'radio'}"][id^="${field}-"]`;
   const optionsDeadline = performance.now() + openingTimeout;
-  const optionsLocator = page.locator(selector).filter({ visible: true }).first();
+  // Beliebte Marken erscheinen teils vor der eigenen Option „Keine Marke“.
+  const optionsLocator = page
+    .locator(field === 'brand' && brand?.brandId === null ? '[role="radio"]#empty-brand' : selector)
+    .filter({ visible: true })
+    .first();
   try {
     if (field === 'brand') {
       // Nach einem Kategorienwechsel kann der erste Klick auf das Markenfeld verpuffen,

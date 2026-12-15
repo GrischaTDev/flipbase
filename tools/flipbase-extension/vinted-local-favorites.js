@@ -67,6 +67,7 @@
       if (
         !Array.isArray(inbox?.conversations) ||
         inbox.conversations.length > 20 ||
+        inbox.conversations.some((conversation) => !identifier(conversation?.opposite_user?.id)) ||
         !Number.isSafeInteger(totalPages) ||
         totalPages < page
       )

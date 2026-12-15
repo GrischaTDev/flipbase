@@ -638,6 +638,7 @@
     const eventParser = root.FlipbaseVintedInboxEvents;
     const eventBatches = [];
     const candidates = [...response.conversations].sort((left, right) => {
+      if (!!left.detailPrepared !== !!right.detailPrepared) return left.detailPrepared ? -1 : 1;
       const previousLeft = versions.get(identifier(left.id));
       const previousRight = versions.get(identifier(right.id));
       const leftUnchanged =
@@ -694,6 +695,7 @@
         detailReads >= 3 ||
         messageCount >= 200 ||
         (Number.isFinite(checkedAt) &&
+          !conversation.detailPrepared &&
           !canReadUnread &&
           !isUnavailableItemText(previous?.text) &&
           checkedAt <= Date.parse(observedAt) &&
@@ -829,13 +831,15 @@
       identity: { id: identity.id },
       observedAt,
       page,
-      nextPage:
-        state.mode === 'latest' && state.nextPage > 1
+      nextPage: response.partial
+        ? page
+        : state.mode === 'latest' && state.nextPage > 1
           ? state.nextPage
           : page < Math.min(totalPages, 20)
             ? page + 1
             : 1,
-      conversationsComplete: (totalPages === 0 || page === totalPages) && totalPages <= 20,
+      conversationsComplete:
+        !response.partial && (totalPages === 0 || page === totalPages) && totalPages <= 20,
       entries,
       ...(eventParser
         ? {
@@ -844,6 +848,7 @@
               observedAt,
               events: eventBatches.flatMap((events) => events.events),
               complete:
+                !response.partial &&
                 (totalPages === 0 || page === totalPages) &&
                 (eventBatches.length > 0 || (page === 1 && response.conversations.length === 0)) &&
                 eventBatches.every((events) => events.complete),

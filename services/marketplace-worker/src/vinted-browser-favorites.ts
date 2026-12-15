@@ -7,6 +7,7 @@ import type {
 } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
 import { sendVintedMessage, readVintedCsrfToken } from './vinted-browser-messages.ts';
 import { VintedImportRequestError } from './vinted-account-import.ts';
+import { createInboxReader } from './vinted-inbox-events.ts';
 export interface VintedFavoriteEvent {
   readonly externalId: string;
   readonly actorId: string;
@@ -230,8 +231,10 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
     throw new FavoriteRequestError('source_partial');
   }
   async function hasConversation(recipientId: string) {
+    const readInbox = createInboxReader(request);
     for (let number = 1; number <= scanPageLimit; number++) {
-      const response = await request(`/api/v2/inbox?page=${number}&per_page=20`);
+      const response = await readInbox(number);
+      if (!response) throw new FavoriteRequestError('invalid_response');
       const conversations = response['conversations'];
       const totalPages = record(response['pagination'])['total_pages'];
       // Vinteds Postfach kündigt bei vollen Seiten stets eine weitere Seite an, auch nach
@@ -240,6 +243,9 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
       if (
         !Array.isArray(conversations) ||
         conversations.length > 20 ||
+        conversations.some(
+          (candidate) => !identifier(record(record(candidate)['opposite_user'])['id']),
+        ) ||
         !Number.isSafeInteger(totalPages) ||
         Number(totalPages) < number
       )

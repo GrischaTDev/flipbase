@@ -482,9 +482,20 @@ async function checkInstalledFavoriteReply(inboxPages) {
         items: [{ id: 42, is_closed: false, price: { amount: '40.00', currency_code: 'EUR' } }],
         pagination: { total_pages: 1 },
       };
-    else if (path.includes('/inbox?')) {
+    else if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
       inboxReads.push(path);
-      payload = { conversations: [], pagination: { total_pages: inboxPages } };
+      const page = inboxReads.length;
+      assert.equal(new URL(path).searchParams.get('next_cursor'), page === 1 ? null : String(page));
+      payload = {
+        conversations: [
+          {
+            id: '00000000-0000-4000-8000-' + String(page).padStart(12, '0'),
+            is_unread_by_current_user: false,
+            opposite_users: [{ data: { id: '86' } }],
+          },
+        ],
+        pagination: { has_next: page < inboxPages, next_cursor: String(page + 1) },
+      };
     } else
       payload = {
         conversation: {
@@ -497,12 +508,13 @@ async function checkInstalledFavoriteReply(inboxPages) {
     return {
       status: 200,
       ok: true,
-      url: `https://www.vinted.de${path}`,
+      url: new URL(path, 'https://www.vinted.de').href,
       headers: new Headers({ 'Content-Type': 'application/json' }),
       json: async () => payload,
     };
   };
   dom.window.FlipbaseVintedLocal = core;
+  dom.window.FlipbaseVintedInboxEvents = require('../tools/flipbase-extension/vinted-local-inbox-events.js');
   dom.window.FlipbaseVintedFavorites = favorites;
   dom.window.FlipbaseVintedMessages = messages;
   const context = vm.createContext({

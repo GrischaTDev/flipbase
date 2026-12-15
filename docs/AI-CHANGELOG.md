@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Vinted-Abgleich und Fortsetzung von Relists
+
+Der Kategoriebaum wird täglich geprüft. Eindeutige Altverweise für Schals übernehmen die passende Abteilung. Bei der Formularauswahl werden verdeckende Dialoge und die verzögert erscheinende Option „Keine Marke“ berücksichtigt. Nach bestätigter Löschung führt eine fehlgeschlagene Veröffentlichung zur manuellen Fortsetzung. Unklare Ergebnisse bleiben zur Prüfung gesperrt. Die Administration fasst gleichartige Meldungen je Auftrag zusammen.
+
+Der Postfachabgleich ordnet neue Gesprächskennungen über die bestätigte bisherige Nummer zu und behandelt unvollständige Abrufe als Teilstand. Die Glocke bündelt parallele Favoritenabfragen und wiederholt vorübergehend fehlgeschlagene Lesezugriffe einmal. Die technische Prüfung der Anbieterstruktur beschränkte sich auf die Liste und ein bereits gelesenes Gespräch im freigegebenen eigenen Konto.
+
+## 2026-12-15 - Juna - Vinted-Kategorien und fehlgeschlagene Relists untersucht
+
+Die Analyse trennt veraltete Kategorieverweise in Entwürfen von verdeckten Formularfeldern, dem Abgleich der Auswahl „Keine Marke“ und unbestätigten Aufträgen. Im Fehlerprotokoll kann der Auftragsstatus mit dem Artikelzustand verwechselt werden. Für Relists nach bestätigter Löschung muss sich die ausstehende Veröffentlichung sicher fortsetzen lassen.
+
+Geprüft wurden der Katalogabgleich, die Formularsteuerung, der Ablauf von Löschung und Veröffentlichung sowie die Zuordnung von Ereignissen zu Aufträgen, Entwürfen und Bildverweisen. Ausschließlich lesende Diagnose. Keine Änderungen an Anwendung oder Produktivdaten und keine echten Veröffentlichungen.
+
 ## 2026-12-15 - Juna - Teamkonten, Rollen und Provisionen umsetzen
 
 Die vollständige Datenbankprüfung hat Konflikte mit dem Archiv und bisherigen Leserechten aufgedeckt. Die Korrektur erhält den Archivzugriff für Inhaber, Administratoren und Steuerberater. Sie schützt Unternehmensdateien direkt im Speicher und beschränkt die nachgelagerte Zuordnung für Kleinanzeigen auf Verkäufe mit Inseratskennung.
