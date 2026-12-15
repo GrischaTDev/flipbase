@@ -1,9 +1,15 @@
 import type {
   CloudSetupRequest,
   CloudSetupResult,
+  CloudSetupResumeRequest,
+  CloudSetupResumeResult,
   CloudSetupView,
 } from './marketplace-cloud-setup-contracts.d.ts';
-import { parseCloudSetupView, parseCloudSetupResult } from './marketplace-cloud-setup-response.ts';
+import {
+  parseCloudSetupView,
+  parseCloudSetupResult,
+  parseCloudSetupResumeResult,
+} from './marketplace-cloud-setup-response.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import { chromiumAccountProfileIdPattern } from './chromium-account-profile-registry.ts';
 import { SupabaseMarketplaceAccountActionStore } from './supabase-marketplace-account-action-store.ts';
@@ -93,6 +99,21 @@ export class SupabaseMarketplaceCloudSetupStore {
           p_connection_id: 'connectionId' in request ? request.connectionId : null,
           p_request_id: request.requestId,
           p_display_name: 'displayName' in request ? request.displayName : null,
+        },
+        token,
+        true,
+      ),
+      request,
+    );
+  }
+  async resume(request: CloudSetupResumeRequest, token: string): Promise<CloudSetupResumeResult> {
+    return parseCloudSetupResumeResult(
+      await this.rpc(
+        'marketplace_cloud_setup_resume',
+        {
+          p_workspace_id: request.workspaceId,
+          p_connection_id: request.connectionId,
+          p_request_id: request.requestId,
         },
         token,
         true,

@@ -69,7 +69,10 @@ import type {
   VintedProfileChanges,
   VintedProfileDetails,
 } from '../../../supabase/functions/_shared/marketplace-profile-contracts.d.ts';
-import type { MarketplaceCloudSetup } from './marketplace-cloud-setup.ts';
+import {
+  CloudSetupPresenceRequiredError,
+  type MarketplaceCloudSetup,
+} from './marketplace-cloud-setup.ts';
 import type { CloudSetupRequest } from './marketplace-cloud-setup-contracts.d.ts';
 import {
   CloudNetworkUnavailableError,
@@ -177,10 +180,13 @@ interface BrowserApiOptions {
     MarketplaceCloudSetup,
     | 'availability'
     | 'begin'
+    | 'resume'
     | 'read'
     | 'requestOpen'
     | 'connectPresence'
     | 'authorize'
+    | 'assertPresent'
+    | 'verificationRequired'
     | 'verify'
     | 'complete'
     | 'cancel'
@@ -212,6 +218,8 @@ const responseHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
+
+class CloudSetupActionUnconfirmedError extends Error {}
 
 class RequestError extends Error {
   readonly status: number;
@@ -439,6 +447,61 @@ export class MarketplaceBrowserHttpApi {
     return server;
   }
 
+  private assertSetupPresence(scope: BrowserSessionScope, sessionId: string): void {
+    if (!scope.cloudSetup) return;
+    if (!this.cloudSetups) throw new CloudSetupPresenceRequiredError();
+    this.cloudSetups.assertPresent(scope, scope.cloudSetup.setupId, sessionId);
+  }
+
+  private async runBrowserWithPresence<T>(
+    scope: BrowserSessionScope,
+    sessionId: string,
+    operation: (browser: BrowserInfo) => Promise<T>,
+  ): Promise<T> {
+    this.assertSetupPresence(scope, sessionId);
+    const disconnected = Symbol('setup_presence_disconnected');
+    let operationStarted = false;
+    const result = await this.broker.run(scope, sessionId, async (browser) => {
+      try {
+        this.assertSetupPresence(scope, sessionId);
+        operationStarted = true;
+        const value = await operation(browser);
+        return { value };
+      } catch (failure) {
+        // Der Browser bleibt während der SMS-Pause bestehen; es läuft keine weitere Eingabe.
+        if (failure instanceof CloudSetupPresenceRequiredError) return disconnected;
+        throw failure;
+      }
+    });
+    if (result === disconnected) {
+      if (operationStarted) throw new CloudSetupActionUnconfirmedError();
+      throw new CloudSetupPresenceRequiredError();
+    }
+    return result.value;
+  }
+
+  private async authorizeBrowserInput(
+    scope: BrowserSessionScope,
+    sessionId: string,
+  ): Promise<void> {
+    await this.runBrowserWithPresence(scope, sessionId, async () => undefined);
+    this.assertSetupPresence(scope, sessionId);
+  }
+
+  private async markVerificationRequired(
+    scope: BrowserSessionScope,
+    sessionId: string,
+  ): Promise<void> {
+    if (!scope.cloudSetup) return;
+    try {
+      await this.cloudSetups!.verificationRequired(scope, scope.cloudSetup.setupId, sessionId);
+    } catch (failure) {
+      if (failure instanceof CloudSetupPresenceRequiredError)
+        throw new CloudSetupActionUnconfirmedError(undefined, { cause: failure });
+      throw failure;
+    }
+  }
+
   private emitLoginDiagnostic(
     attempt: ActiveLoginAttempt,
     phase: VintedLoginDiagnosticPhase,
@@ -579,7 +642,8 @@ export class MarketplaceBrowserHttpApi {
       }
       if (
         path === '/marketplace-browser/cloud-setups/availability' ||
-        path === '/marketplace-browser/cloud-setups/begin'
+        path === '/marketplace-browser/cloud-setups/begin' ||
+        path === '/marketplace-browser/cloud-setups/resume'
       ) {
         if (!this.cloudSetups || this.readOnly) throw new RequestError(503);
         const workspaceId = body['workspaceId'];
@@ -610,8 +674,14 @@ export class MarketplaceBrowserHttpApi {
           typeof connectionId === 'string'
             ? { workspaceId, connectionId, requestId }
             : { workspaceId, displayName: displayName as string, requestId };
+        const resume = path.endsWith('/resume');
+        if (resume && !('connectionId' in setupRequest)) throw new RequestError(400);
         try {
-          json(response, 200, { ...(await this.cloudSetups.begin(setupRequest, userId, token)) });
+          const result =
+            resume && 'connectionId' in setupRequest
+              ? await this.cloudSetups.resume(setupRequest, token)
+              : await this.cloudSetups.begin(setupRequest, userId, token);
+          json(response, 200, { ...result });
         } catch (failure) {
           if (failure instanceof CloudSetupBlockedError)
             json(response, 409, {
@@ -1782,7 +1852,7 @@ export class MarketplaceBrowserHttpApi {
           let activeAttempt: ActiveLoginAttempt | undefined;
           let failedPhase: 'precheck' | 'form_login' = 'precheck';
           try {
-            const result = await this.broker.run(scope, sessionId, async (browser) => {
+            const result = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
               const attempt: ActiveLoginAttempt = {
                 attemptId: randomUUID(),
                 startedAt: performance.now(),
@@ -1823,7 +1893,7 @@ export class MarketplaceBrowserHttpApi {
               if (!browser.login) throw new Error('Anmeldung nicht verfügbar');
               const status = await browser.login(
                 login,
-                () => this.broker.run(scope, sessionId, async () => undefined),
+                () => this.authorizeBrowserInput(scope, sessionId),
                 {
                   attemptId: attempt.attemptId,
                   elapsedMs: Math.max(0, Math.round(performance.now() - attempt.startedAt)),
@@ -1854,6 +1924,8 @@ export class MarketplaceBrowserHttpApi {
             });
             login.username = '';
             login.password = '';
+            if (result.status === 'verification_required')
+              await this.markVerificationRequired(scope, sessionId);
             if (result.status === 'already_authenticated' && accounts)
               await accounts.confirm(scope, sessionId, result.identity);
             if (activeAttempt && this.loginAttempts.get(sessionId) === activeAttempt) {
@@ -1906,7 +1978,7 @@ export class MarketplaceBrowserHttpApi {
           if (isRecord(submitted))
             for (const key of ['username', 'email', 'password']) submitted[key] = '';
           try {
-            const result = await this.broker.run(scope, sessionId, async (browser) => {
+            const result = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
               if (accounts && browser.identify) {
                 try {
                   const identity = await browser.identify();
@@ -1924,7 +1996,7 @@ export class MarketplaceBrowserHttpApi {
               }
               if (!browser.register) throw new Error('Registrierung nicht verfügbar');
               const status = await browser.register(registration, () =>
-                this.broker.run(scope, sessionId, async () => undefined),
+                this.authorizeBrowserInput(scope, sessionId),
               );
               return { status };
             });
@@ -1945,10 +2017,10 @@ export class MarketplaceBrowserHttpApi {
           if (!isVintedRegistrationStep(step) || !isVintedRegistrationStepValue(step, value))
             throw new RequestError(400);
           body['value'] = '';
-          const status = await this.broker.run(scope, sessionId, async (browser) => {
+          const status = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
             if (!browser.registrationStep) throw new Error('Registrierungsschritt nicht verfügbar');
             return browser.registrationStep(step, value, () =>
-              this.broker.run(scope, sessionId, async () => undefined),
+              this.authorizeBrowserInput(scope, sessionId),
             );
           });
           json(response, 200, { status });
@@ -1959,17 +2031,15 @@ export class MarketplaceBrowserHttpApi {
           const code = body['code'];
           if (typeof code !== 'string' || !/^[0-9]{4,8}$/.test(code)) throw new RequestError(400);
           body['code'] = '';
-          const status = await this.broker.run(scope, sessionId, async (browser) => {
+          const status = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
             if (!browser.verify) throw new Error('Bestätigung nicht verfügbar');
-            return browser.verify(code, () =>
-              this.broker.run(scope, sessionId, async () => undefined),
-            );
+            return browser.verify(code, () => this.authorizeBrowserInput(scope, sessionId));
           });
           json(response, 200, { status });
           return;
         }
         if (match[2] === 'frame') {
-          const bytes = await this.broker.run(scope, sessionId, async (browser) => {
+          const bytes = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
             if (!browser.capture) throw new Error('Bild nicht verfügbar');
             return browser.capture();
           });
@@ -1994,7 +2064,7 @@ export class MarketplaceBrowserHttpApi {
         if (match[2] === 'input') {
           if (this.readOnly) throw new RequestError(403);
           const input = inputOf(body);
-          const accepted = await this.broker.run(scope, sessionId, async (browser) => {
+          const accepted = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
             if (scope.cloudSetup) {
               if (!browser.identify) return false;
               try {
@@ -2009,6 +2079,7 @@ export class MarketplaceBrowserHttpApi {
                   throw failure;
               }
             }
+            this.assertSetupPresence(scope, sessionId);
             if (input.kind === 'click' && browser.click) await browser.click(input.x, input.y);
             else if (input.kind === 'drag' && browser.drag) await browser.drag(input.points);
             else if (input.kind === 'type' && browser.type) await browser.type(input.value);
@@ -2032,7 +2103,7 @@ export class MarketplaceBrowserHttpApi {
             | 'interaction_required'
             | null;
           try {
-            identity = await this.broker.run(scope, sessionId, async (browser) => {
+            identity = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
               if (!browser.identify) return null;
               try {
                 return await browser.identify();
@@ -2084,7 +2155,10 @@ export class MarketplaceBrowserHttpApi {
           }
           if (identity === 'login_rejected') throw new VintedLoginRejectedError();
           if (identity === 'login_pending') throw new VintedLoginPendingError();
-          if (identity === 'verification_required') throw new VintedVerificationRequiredError();
+          if (identity === 'verification_required') {
+            await this.markVerificationRequired(scope, sessionId);
+            throw new VintedVerificationRequiredError();
+          }
           if (identity === 'interaction_required') throw new VintedInteractionRequiredError();
           if (!identity) throw new RequestError(422);
           await accounts.confirm(scope, sessionId, identity);
@@ -2101,6 +2175,17 @@ export class MarketplaceBrowserHttpApi {
         this.inFlight.delete(inFlightKey);
       }
     } catch (error) {
+      if (error instanceof CloudSetupActionUnconfirmedError) {
+        const action = new URL(request.url ?? '/', 'http://localhost').pathname.split('/').at(-1);
+        if (['login', 'verify', 'register', 'registration-step'].includes(action ?? ''))
+          json(response, 200, { status: 'submission_unconfirmed' });
+        else json(response, 503, { code: 'cloud_setup_action_unconfirmed' });
+        return;
+      }
+      if (error instanceof CloudSetupPresenceRequiredError) {
+        json(response, 409, { code: 'cloud_setup_presence_required' });
+        return;
+      }
       if (error instanceof AccountActionRequestError) {
         json(response, error.status, { code: error.code, error: error.message });
         return;

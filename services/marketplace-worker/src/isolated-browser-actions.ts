@@ -988,6 +988,17 @@ export interface BrowserCommandTransport {
 }
 
 export function isolatedBrowserActions(transport: BrowserCommandTransport): BrowserInfo {
+  async function cancel(id: string, requireConfirmation: boolean): Promise<void> {
+    try {
+      const result = commandRecord(await transport.request({ action: 'cancel', id }));
+      if (requireConfirmation && (Object.keys(result).length !== 1 || result.cancelled !== true))
+        throw new Error('Browserabbruch nicht bestätigt');
+    } catch {
+      // Ein offener Befehl darf nach Transportverlust oder mit einem alten Controllervertrag
+      // nicht als beendet gelten. Ein schon erhaltenes Endergebnis bleibt dagegen erhalten.
+      if (requireConfirmation) throw new Error('Browserabbruch nicht bestätigt');
+    }
+  }
   async function run(
     name: BrowserActionName,
     argumentsList: unknown[],
@@ -1012,6 +1023,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Ungültiger Browserauftrag');
     let sequence = 0;
     let payload: unknown;
+    let terminalReceived = false;
     const deadline = Date.now() + 12 * 60_000;
     try {
       while (Date.now() < deadline) {
@@ -1023,6 +1035,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
             ...(payload === undefined ? {} : { payload }),
           }),
         );
+        terminalReceived = event.kind === 'result' || event.kind === 'error';
         // Auch vor einer entzogenen Freigabe den bereits begonnenen Versuch übernehmen.
         if (
           name === 'login' &&
@@ -1131,7 +1144,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       }
       throw new Error('Browseraktion abgelaufen');
     } finally {
-      await transport.request({ action: 'cancel', id }).catch(() => undefined);
+      await cancel(id, !terminalReceived);
     }
   }
   return {

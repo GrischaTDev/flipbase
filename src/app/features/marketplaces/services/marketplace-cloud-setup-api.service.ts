@@ -1,15 +1,22 @@
 import { Injectable } from '@angular/core';
 import {
   parseCloudSetupResult,
+  parseCloudSetupResumeResult,
   parseCloudSetupView,
   type CloudSetupRequest,
   type CloudSetupView,
   type CloudSetupResult,
+  type CloudSetupResumeRequest,
+  type CloudSetupResumeResult,
 } from '../models/marketplace-cloud-setup';
 
 export const CLOUD_CAPACITY_MESSAGE = 'Aktuell ist keine weitere Cloud-Verbindung verfügbar.';
 export const CLOUD_CHECK_MESSAGE =
   'Die Cloud-Verfügbarkeit konnte nicht geprüft werden. Bitte versuche es erneut.';
+export const CLOUD_RESUME_PENDING_MESSAGE =
+  'Die Cloud-Verbindung ist noch beschäftigt. Versuche die Anmeldung in Kürze erneut.';
+export const CLOUD_RESUME_UNAVAILABLE_MESSAGE =
+  'Die vorhandene Cloud-Verbindung kann gerade nicht wiederhergestellt werden. Bitte wende Dich an den Support.';
 export const CLOUD_SWITCH_BLOCKED_MESSAGE =
   'Für dieses Konto läuft noch eine Aktion. Warte kurz oder beende sie und versuche den Wechsel erneut.';
 export const CLOUD_SUBSCRIPTION_CHANGE_MESSAGE =
@@ -59,6 +66,28 @@ export class MarketplaceCloudSetupApiService {
         await new Promise<void>((resolve) => setTimeout(resolve, 2000));
       }
       throw new Error(CLOUD_CHECK_MESSAGE);
+    } catch {
+      throw new Error(message);
+    }
+  }
+
+  /** Bestehende Kontoverbindung prüfen; dieser Endpunkt bestellt keine neue IP. */
+  async resume(request: CloudSetupResumeRequest, token: string): Promise<CloudSetupResumeResult> {
+    let message = CLOUD_CHECK_MESSAGE;
+    try {
+      const response = await this.post('resume', request, token);
+      // Ältere Worker prüfen die bestehende Cloud-Bindung beim normalen Browserstart.
+      if (response.status === 404) return { status: 'normal' };
+      if (response.status === 409) {
+        const failure: unknown = await response.json().catch(() => null);
+        if (failure && typeof failure === 'object' && 'code' in failure) {
+          if (failure.code === 'cloud_switch_blocked') message = CLOUD_SWITCH_BLOCKED_MESSAGE;
+          else if (failure.code === 'subscription_change_blocks_setup')
+            message = CLOUD_SUBSCRIPTION_CHANGE_MESSAGE;
+        }
+      }
+      if (!response.ok) throw new Error(message);
+      return parseCloudSetupResumeResult(await response.json(), request);
     } catch {
       throw new Error(message);
     }

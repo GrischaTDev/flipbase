@@ -678,6 +678,11 @@ export class MarketplaceBrowserSessionBroker {
     await this.terminate(sessionId, this.find(scope, sessionId));
   }
 
+  expiresAt(scope: BrowserSessionScope, sessionId: string): number {
+    const session = this.find(scope, sessionId);
+    return session.stopPending ? 0 : session.lease.expiresAt;
+  }
+
   async reconcile(): Promise<void> {
     let cleanupFailed = false;
     for (const [id, session] of this.sessions) {

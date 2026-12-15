@@ -17,7 +17,7 @@
     <div class="flex items-center gap-3" role="status" aria-live="polite">
       <app-loading-indicator size="md" />
       <p class="text-sm text-fb-text-secondary">
-        Dein Cloud-Konto wird eingerichtet. Danach geht es zur Anmeldung.
+        Deine Cloud-Verbindung wird geprüft. Danach geht es zur Anmeldung.
       </p>
     </div>
   </app-modal-shell>
@@ -93,14 +93,17 @@
       <app-marketplace-browser-test
         [compact]="true"
         [cloudSetupId]="currentDialog.cloudSetupId ?? null"
-        [newCloudAccount]="currentDialog.newAccount && !!currentDialog.cloudSetupId"
+        [completeCloudAutomatically]="
+          !!currentDialog.cloudSetupId &&
+          (currentDialog.newAccount || !!currentDialog.resumeCloudSetup)
+        "
         [registration]="!!currentDialog.registration"
         [pendingAccountName]="
           currentDialog.newAccount && !currentDialog.connectionId ? name.value : null
         "
         (previewActive)="loginPreviewActive.set($event)"
         (connectionCreated)="connectionCreated($event)"
-        (newCloudAccountSynced)="finishCloudDialog($event)"
+        (cloudSetupSynced)="finishCloudDialog($event)"
       />
     } @else if (currentDialog.mode === 'delete') {
       <p class="text-sm text-fb-text-secondary">

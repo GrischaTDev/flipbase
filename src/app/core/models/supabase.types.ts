@@ -15922,6 +15922,14 @@ export type Database = {
         Args: { p_setup_id: string; p_workspace_id: string }
         Returns: Json
       }
+      marketplace_cloud_setup_resume: {
+        Args: {
+          p_connection_id: string
+          p_request_id: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       marketplace_cloud_setup_session_check: {
         Args: {
           p_session_id: string

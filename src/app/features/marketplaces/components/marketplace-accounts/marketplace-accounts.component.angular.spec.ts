@@ -62,8 +62,52 @@ const extension = {
 const cloud = {
   available: vi.fn().mockResolvedValue(true),
   begin: vi.fn().mockResolvedValue({ status: 'no_capacity' }),
+  resume: vi.fn().mockResolvedValue({ status: 'normal' }),
   action: vi.fn().mockResolvedValue(undefined),
 };
+
+it('öffnet die bestehende Cloud-Verbindung nach Wiederaufnahme mit Setup-ID ohne neues Konto', async () => {
+  const fixture = await createFixture();
+  const cloudAccount = {
+    ...account,
+    executionMode: 'cloud' as const,
+    status: 'needs_login' as const,
+  };
+  connections.set([cloudAccount]);
+  selectedConnection.set(cloudAccount);
+  cloud.resume.mockResolvedValueOnce({
+    status: 'ready',
+    setup: {
+      workspaceId: account.workspaceId,
+      connectionId: account.connectionId,
+      setupId: '37100000-0000-4000-8000-000000000031',
+      state: 'reserved',
+      sessionId: null,
+      startActionId: null,
+      startState: 'idle',
+      waitReason: null,
+      version: 1,
+    },
+  });
+  await fixture.componentInstance.openLogin(cloudAccount);
+  expect(fixture.componentInstance.dialog()).toMatchObject({
+    mode: 'login',
+    connectionId: account.connectionId,
+    newAccount: false,
+    cloudSetupId: '37100000-0000-4000-8000-000000000031',
+    resumeCloudSetup: true,
+  });
+  expect(cloud.resume).toHaveBeenCalledOnce();
+  expect(cloud.begin).not.toHaveBeenCalled();
+  expect(createConnection).not.toHaveBeenCalled();
+});
+it('öffnet bei noch laufender Bereinigung keinen unvorbereiteten Login', async () => {
+  const fixture = await createFixture();
+  cloud.resume.mockResolvedValueOnce({ status: 'pending' });
+  await fixture.componentInstance.openLogin(account);
+  expect(fixture.componentInstance.dialog()).toBeNull();
+  expect(cloud.begin).not.toHaveBeenCalled();
+});
 
 it('reserviert für ein bestehendes Cloudkonto eine IP und öffnet den Einrichtungsdialog', async () => {
   const fixture = TestBed.createComponent(MarketplaceAccountsComponent);
@@ -138,6 +182,7 @@ beforeEach(() => {
   selectedConnection.set(account);
   extension.localAccount.set(undefined);
   cloud.begin.mockResolvedValue({ status: 'no_capacity' });
+  cloud.resume.mockResolvedValue({ status: 'normal' });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),

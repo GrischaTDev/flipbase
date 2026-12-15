@@ -79,7 +79,7 @@
       <app-notice-banner announcement="status">
         @if (store.busy()) {
           Die Cloud-Einrichtung wird abgeschlossen.
-        } @else if (newCloudAccount()) {
+        } @else if (completeCloudAutomatically()) {
           Deine Anmeldung ist geprüft. Schließe jetzt die Cloud-Einrichtung ab.
         } @else {
           Deine Anmeldung ist geprüft. Aktiviere jetzt Cloud, um die lokale Ausführung für dieses
@@ -476,7 +476,7 @@
               type="submit"
               variant="primary"
               [loading]="store.busy()"
-              [disabled]="code.invalid || store.busy()"
+              [disabled]="code.invalid || store.busy() || store.presenceLost()"
             >
               Code bestätigen
             </app-button>

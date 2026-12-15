@@ -30,6 +30,8 @@ const mutationError = signal<string | null>(null);
 const cloudVerified = signal(false);
 const synchronizationOpen = signal(false);
 const cloudCompleted = signal(false);
+const presenceLost = signal(false);
+const awaitingVerification = signal(false);
 const syncState = signal<'succeeded' | 'running' | 'failed'>('succeeded');
 const accountPage = signal<'wallet_payout' | 'username_change' | null>(null);
 const startAccountPage = vi.fn().mockResolvedValue(undefined);
@@ -45,6 +47,8 @@ beforeEach(async () => {
   mutationError.set(null);
   synchronizationOpen.set(false);
   cloudCompleted.set(false);
+  presenceLost.set(false);
+  awaitingVerification.set(false);
   syncState.set('succeeded');
   cloudVerified.set(false);
   accountPage.set(null);
@@ -74,7 +78,8 @@ beforeEach(async () => {
     startAccountPage,
     finishAccountPage,
     awaitingLogin: signal(false),
-    awaitingVerification: signal(false),
+    awaitingVerification,
+    presenceLost,
     interactionRequired: signal(false),
     registration: signal(false),
     progress: signal(null),
@@ -226,12 +231,27 @@ it('keeps Cloud activation errors visible after a confirmed login', () => {
 it('offers retrying a new Cloud setup without claiming it was used locally', () => {
   cloudVerified.set(true);
   const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
-  vi.spyOn(fixture.componentInstance, 'newCloudAccount').mockReturnValue(true);
+  vi.spyOn(fixture.componentInstance, 'completeCloudAutomatically').mockReturnValue(true);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   expect(root.textContent).toContain('Schließe jetzt die Cloud-Einrichtung ab.');
   expect(root.textContent).not.toContain('lokale Ausführung');
   expect(root.textContent).toContain('Cloud aktivieren');
+});
+it('sperrt den SMS-Button nach Verbindungsverlust und zeigt den Grund', () => {
+  session.set({ id: 'fixture-session', frameUrl: null });
+  awaitingVerification.set(true);
+  presenceLost.set(true);
+  error.set('Die Verbindung zur Vinted-Anmeldung wurde unterbrochen. Öffne den Dialog erneut.');
+  const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
+  fixture.detectChanges();
+  fixture.componentInstance.code.setValue('123456');
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const submit = root.querySelector<HTMLButtonElement>('button[type="submit"]');
+  expect(submit).not.toBeNull();
+  expect(submit?.disabled).toBe(true);
+  expect(root.querySelector('[role="alert"]')?.textContent).toContain('unterbrochen');
 });
 
 it('passes the DOM accessibility checks for the login and browser cards', async () => {
@@ -343,10 +363,10 @@ it.each(['running', 'failed'] as const)(
     syncState.set(state);
     error.set(null);
     const fixture = TestBed.createComponent(MarketplaceBrowserTestComponent);
-    fixture.componentRef.setInput('newCloudAccount', true);
+    fixture.componentRef.setInput('completeCloudAutomatically', true);
     fixture.componentRef.setInput('cloudSetupId', 'setup-a');
     const finished = vi.fn();
-    fixture.componentInstance.newCloudAccountSynced.subscribe(finished);
+    fixture.componentInstance.cloudSetupSynced.subscribe(finished);
     fixture.componentInstance.closeSynchronization();
     expect(synchronizationOpen()).toBe(false);
     expect(finished).not.toHaveBeenCalled();

@@ -5,6 +5,12 @@ export type CloudSetupRequest =
   | { workspaceId: string; connectionId: string; requestId: string }
   | { workspaceId: string; displayName: string; requestId: string };
 
+export interface CloudSetupResumeRequest {
+  workspaceId: string;
+  connectionId: string;
+  requestId: string;
+}
+
 export interface CloudSetupView {
   workspaceId: string;
   connectionId: string;
@@ -27,3 +33,6 @@ export type CloudSetupResult =
         | 'limit_reached'
         | 'price_limit_exceeded';
     };
+
+export type CloudSetupResumeResult =
+  { status: 'normal' | 'pending' | 'unavailable' } | { status: 'ready'; setup: CloudSetupView };

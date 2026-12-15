@@ -71,6 +71,18 @@ export class BrowserTestSessionEndedError extends Error {
   }
 }
 
+export class BrowserPresenceUnavailableError extends Error {
+  constructor() {
+    super('Die Anmeldung kann nicht wiederaufgenommen werden. Öffne den Dialog erneut.');
+  }
+}
+
+export class CloudSetupPresenceRequiredError extends Error {
+  constructor() {
+    super('Die Cloud-Verbindung ist unterbrochen. Öffne die Anmeldung erneut.');
+  }
+}
+
 export class BrowserTestSessionBusyError extends Error {
   constructor() {
     super(

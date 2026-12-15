@@ -10,6 +10,7 @@ import {
 import {
   BrowserTestSessionBusyError,
   BrowserTestSessionEndedError,
+  BrowserPresenceUnavailableError,
   CloudNetworkUnavailableError,
   GoLoginApiLimitError,
   GoLoginProfileLimitError,
@@ -22,7 +23,9 @@ import {
 /** Nachladezeitpunkte des Browserbilds nach einer bestätigten Eingabe. */
 export const frameReloadDelaysAfterInputMs = [700, 2000] as const;
 
-class CloudDialogDisconnectedError extends Error {
+class BrowserDialogDisconnectedError extends Error {}
+
+class CloudDialogDisconnectedError extends BrowserDialogDisconnectedError {
   constructor() {
     super('Die Verbindung zur Cloud-Einrichtung wurde unterbrochen. Öffne die Einrichtung erneut.');
   }
@@ -37,6 +40,12 @@ export interface BrowserTestSession {
   frameUrl: string | null;
 }
 
+interface CloudDialogPresence {
+  scope: BrowserTestScope;
+  key: string;
+  dialogId: string;
+}
+
 /** Sitzung, Browserbild und Erreichbarkeit des verbundenen Kontos. */
 export class MarketplaceBrowserSession {
   private readonly accounts = inject(MarketplaceAccountStore);
@@ -44,7 +53,7 @@ export class MarketplaceBrowserSession {
   private readonly workspace = inject(WorkspaceService);
   private readonly api = inject(MarketplaceBrowserTestApiService);
   private readonly cloudSetupId = signal<string | null>(null);
-  private isNewCloudAccount = false;
+  private automaticallyCompleteCloud = false;
   private readonly cloudVerifiedKey = signal<string | null>(null);
   private readonly cloudCompletedState = signal(false);
   private readonly cloudCancelledState = signal(false);
@@ -66,6 +75,12 @@ export class MarketplaceBrowserSession {
   private destroyed = false;
   private cloudPresence: AbortController | null = null;
   private cloudPresenceKey: string | null = null;
+  private cloudDialog: CloudDialogPresence | null = null;
+  private smsReconnect: AbortController | null = null;
+  private readonly presenceLostKey = signal<string | null>(null);
+  readonly presenceLost = computed(
+    () => this.presenceLostKey() !== null && this.presenceLostKey() === this.contextKey(),
+  );
   private readonly manualLoginKey = signal<string | null>(null);
   private readonly pageTarget = signal<{ key: string; target: BrowserSessionTarget } | null>(null);
   readonly progressState = signal<{ key: string; message: string } | null>(null);
@@ -131,10 +146,13 @@ export class MarketplaceBrowserSession {
     );
   });
   readonly canAct = computed(
-    () => this.session() !== null && !this.busy() && !this.cloudVerified(),
+    () => this.session() !== null && !this.busy() && !this.cloudVerified() && !this.presenceLost(),
   );
 
-  constructor(private readonly onConfirmedEnd: () => void) {
+  constructor(
+    private readonly onConfirmedEnd: () => void,
+    private readonly verificationDeadline: () => number | null = () => null,
+  ) {
     effect(() => {
       const key = this.contextKey();
       const active = this.state();
@@ -151,7 +169,7 @@ export class MarketplaceBrowserSession {
     });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
-      this.cloudPresence?.abort();
+      this.stopPresence();
       this.revision += 1;
       const active = this.state();
       if (active) {
@@ -163,14 +181,15 @@ export class MarketplaceBrowserSession {
     });
   }
 
-  configureCloudSetup(setupId: string | null, isNewCloudAccount = false): void {
-    this.isNewCloudAccount = isNewCloudAccount;
+  configureCloudSetup(setupId: string | null, automaticallyCompleteCloud = false): void {
+    this.automaticallyCompleteCloud = automaticallyCompleteCloud;
     if (setupId === this.cloudSetupId()) return;
     this.stopPresence();
     this.revision++;
     this.cloudVerifiedKey.set(null);
     this.cloudCompletedState.set(false);
     this.cloudCancelledState.set(false);
+    this.presenceLostKey.set(null);
     this.cloudSetupId.set(setupId);
   }
 
@@ -208,6 +227,7 @@ export class MarketplaceBrowserSession {
     this.manualLoginKey.set(null);
     this.pageTarget.set(target ? { key, target } : null);
     this.busyState.set(key);
+    this.presenceLostKey.set(null);
     this.errorState.set(null);
     try {
       const id = setupId
@@ -261,15 +281,18 @@ export class MarketplaceBrowserSession {
     void this.api
       .listenBrowserSessionPresence(scope, dialogId, token, resolveReady, presence.signal)
       .catch(() => {
-        const failure = new Error(
+        if (presence.signal.aborted || this.cloudPresence !== presence) return;
+        const failure = new BrowserDialogDisconnectedError(
           target === 'username_change'
             ? 'Die Verbindung zum Vinted-Namensdialog wurde unterbrochen. Öffne den Dialog erneut.'
             : 'Die Verbindung zur Vinted-Anmeldung wurde unterbrochen. Öffne den Dialog erneut.',
         );
         rejectReady(failure);
-        if (!presence.signal.aborted && this.isCurrent(key, revision))
+        if (!this.destroyed && this.contextKey() === key) {
+          this.presenceLostKey.set(key);
           this.errorState.set({ key, message: failure.message });
-        presence.abort();
+        }
+        presence.abort(failure);
       });
     try {
       await ready;
@@ -304,6 +327,7 @@ export class MarketplaceBrowserSession {
     this.cloudPresence = presence;
     this.cloudPresenceKey = key;
     const dialogId = crypto.randomUUID();
+    this.cloudDialog = { scope, key, dialogId };
     let readyResolve: () => void = () => undefined;
     let readyReject: (reason: unknown) => void = () => undefined;
     let sessionResolve: (id: string) => void = () => undefined;
@@ -356,15 +380,7 @@ export class MarketplaceBrowserSession {
       const failure = new CloudDialogDisconnectedError();
       readyReject(failure);
       sessionReject(failure);
-      // Nach einer Eingabe hat sich die Aktionsnummer geändert, der Dialog bleibt derselbe.
-      if (
-        !this.destroyed &&
-        this.contextKey() === key &&
-        !this.cloudVerified() &&
-        !this.cloudCompleted()
-      )
-        this.errorState.set({ key, message: failure.message });
-      presence.abort(failure);
+      this.cloudPresenceDisconnected(presence, key);
     });
     try {
       await ready;
@@ -381,6 +397,190 @@ export class MarketplaceBrowserSession {
       presence.abort();
       throw error;
     }
+  }
+
+  private cloudPresenceDisconnected(presence: AbortController, key: string): void {
+    if (presence.signal.aborted || this.cloudPresence !== presence) return;
+    const failure = new CloudDialogDisconnectedError();
+    presence.abort(failure);
+    if (
+      this.destroyed ||
+      this.contextKey() !== key ||
+      this.cloudVerified() ||
+      this.cloudCompleted()
+    )
+      return;
+    this.presenceLostKey.set(key);
+    if (!this.restoreSmsPresence()) this.errorState.set({ key, message: failure.message });
+  }
+
+  /** Nur die Verbindung zur noch offenen SMS-Sitzung erneuern, niemals Browser oder Eingaben. */
+  restoreSmsPresence(): boolean {
+    const active = this.session();
+    const dialog = this.cloudDialog;
+    const deadline = this.verificationDeadline();
+    if (active) this.presenceLostKey.set(active.key);
+    if (
+      !active ||
+      !dialog ||
+      active.key !== dialog.key ||
+      this.destroyed ||
+      !active.scope.cloudSetupId ||
+      deadline === null ||
+      deadline <= Date.now()
+    )
+      return false;
+    if (this.smsReconnect) return true;
+    const reconnect = new AbortController();
+    this.smsReconnect = reconnect;
+    this.cloudPresence?.abort(new CloudDialogDisconnectedError());
+    this.presenceLostKey.set(active.key);
+    this.errorState.set(null);
+    this.progressState.set({
+      key: active.key,
+      message: 'Die Verbindung zur SMS-Anmeldung wird wiederhergestellt …',
+    });
+    void this.reconnectSmsPresence(
+      active,
+      dialog,
+      Math.min(deadline, Date.now() + 90_000),
+      reconnect,
+    );
+    return true;
+  }
+
+  private async reconnectSmsPresence(
+    active: BrowserTestSession,
+    dialog: CloudDialogPresence,
+    expiresAt: number,
+    reconnect: AbortController,
+  ): Promise<void> {
+    const current = () =>
+      !this.destroyed &&
+      !reconnect.signal.aborted &&
+      this.smsReconnect === reconnect &&
+      this.contextKey() === active.key &&
+      this.session()?.id === active.id;
+    let delay = 0;
+    while (current() && this.verificationDeadline() !== null && Date.now() < expiresAt) {
+      if (!(await this.waitForSmsReconnect(reconnect.signal, expiresAt, delay)) || !current())
+        break;
+      const presence = new AbortController();
+      this.cloudPresence = presence;
+      const result = await new Promise<'connected' | 'retry' | 'ended'>((resolve) => {
+        let connected = false;
+        const timer = setTimeout(
+          () => {
+            presence.abort();
+            finish('retry');
+          },
+          Math.min(10_000, expiresAt - Date.now()),
+        );
+        const abort = () => {
+          presence.abort();
+          finish('ended');
+        };
+        const finish = (value: 'connected' | 'retry' | 'ended') => {
+          clearTimeout(timer);
+          reconnect.signal.removeEventListener('abort', abort);
+          resolve(value);
+        };
+        reconnect.signal.addEventListener('abort', abort, { once: true });
+        void this.api
+          .listenCloudSetup(
+            dialog.scope,
+            dialog.dialogId,
+            this.currentToken(),
+            (setup) => {
+              if (
+                connected ||
+                presence.signal.aborted ||
+                this.cloudPresence !== presence ||
+                !current()
+              )
+                return;
+              if (
+                setup.workspaceId !== active.scope.workspaceId ||
+                setup.connectionId !== active.scope.connectionId ||
+                setup.setupId !== active.scope.cloudSetupId ||
+                setup.sessionId !== active.id ||
+                setup.startState !== 'running' ||
+                !['login', 'verified'].includes(setup.state) ||
+                Date.now() >= expiresAt
+              ) {
+                presence.abort();
+                finish('ended');
+                return;
+              }
+              connected = true;
+              this.smsReconnect = null;
+              this.presenceLostKey.set(null);
+              this.errorState.set(null);
+              this.progressState.set({
+                key: active.key,
+                message: 'Die Verbindung ist wiederhergestellt.',
+              });
+              finish('connected');
+            },
+            presence.signal,
+          )
+          .catch((failure: unknown) => {
+            if (presence.signal.aborted || this.cloudPresence !== presence) return;
+            if (connected) this.cloudPresenceDisconnected(presence, active.key);
+            else {
+              presence.abort();
+              finish(failure instanceof BrowserPresenceUnavailableError ? 'ended' : 'retry');
+            }
+          });
+      });
+      if (result === 'connected') return;
+      if (result === 'ended') break;
+      delay = Math.min(delay + 500, 3000);
+    }
+    if (current()) {
+      this.smsReconnect = null;
+      this.cloudPresence?.abort(new CloudDialogDisconnectedError());
+      this.progressState.set(null);
+      if (!this.error())
+        this.errorState.set({
+          key: active.key,
+          message: new CloudDialogDisconnectedError().message,
+        });
+    }
+  }
+
+  private waitForSmsReconnect(
+    signal: AbortSignal,
+    expiresAt: number,
+    delay: number,
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      const availableAt = Date.now() + delay;
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = (ready: boolean) => {
+        clearTimeout(timer);
+        document.removeEventListener('visibilitychange', check);
+        signal.removeEventListener('abort', check);
+        resolve(ready);
+      };
+      const check = () => {
+        clearTimeout(timer);
+        const remaining = expiresAt - Date.now();
+        if (signal.aborted || remaining <= 0) {
+          finish(false);
+          return;
+        }
+        const pause = Math.max(0, availableAt - Date.now());
+        if (document.visibilityState === 'visible' && pause === 0) {
+          finish(true);
+          return;
+        }
+        timer = setTimeout(check, Math.min(remaining, pause || remaining));
+      };
+      signal.addEventListener('abort', check, { once: true });
+      document.addEventListener('visibilitychange', check);
+      check();
+    });
   }
 
   async startManualLogin(): Promise<void> {
@@ -432,6 +632,7 @@ export class MarketplaceBrowserSession {
       this.busy() ||
       this.readOnly() ||
       this.cloudVerified() ||
+      this.presenceLost() ||
       (input.kind === 'drag' && !this.dragSupported())
     )
       return;
@@ -462,6 +663,7 @@ export class MarketplaceBrowserSession {
         if (
           !this.isCurrent(active.key, revision) ||
           this.busy() ||
+          this.presenceLost() ||
           this.session()?.id !== active.id
         )
           return;
@@ -523,6 +725,8 @@ export class MarketplaceBrowserSession {
   handleConfirmedEnd(error: unknown, key: string): boolean {
     if (!(error instanceof BrowserTestSessionEndedError)) return false;
     const reason = this.cloudPresenceKey === key ? this.cloudPresence?.signal.reason : undefined;
+    const disconnectedMessage = this.presenceLost() ? this.error() : null;
+    this.stopPresence();
     const active = this.session();
     if (active) this.releaseFrame(active.frameUrl);
     this.state.set(null);
@@ -530,9 +734,10 @@ export class MarketplaceBrowserSession {
     this.errorState.set({
       key,
       message:
-        reason instanceof CloudDialogDisconnectedError
+        reason instanceof BrowserDialogDisconnectedError
           ? reason.message
-          : 'Die Browsersitzung wurde beendet. Du kannst die Anmeldung erneut öffnen.',
+          : (disconnectedMessage ??
+            'Die Browsersitzung wurde beendet. Du kannst die Anmeldung erneut öffnen.'),
     });
     return true;
   }
@@ -560,6 +765,9 @@ export class MarketplaceBrowserSession {
   }
 
   stopPresence(): void {
+    this.smsReconnect?.abort();
+    this.smsReconnect = null;
+    this.cloudDialog = null;
     this.cloudPresence?.abort();
     this.cloudPresence = null;
     this.cloudPresenceKey = null;
@@ -583,8 +791,8 @@ export class MarketplaceBrowserSession {
     this.cloudCancelledState.set(true);
   }
 
-  get newCloudAccount(): boolean {
-    return this.isNewCloudAccount;
+  get completeCloudAutomatically(): boolean {
+    return this.automaticallyCompleteCloud;
   }
 
   get isDestroyed(): boolean {

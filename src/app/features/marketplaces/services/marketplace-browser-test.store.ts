@@ -7,6 +7,7 @@ import {
   VintedLoginRejectedError,
   VintedVerificationRequiredError,
   VintedInteractionRequiredError,
+  CloudSetupPresenceRequiredError,
   MarketplaceBrowserTestApiService,
   type BrowserTestInput,
   type VintedLoginCredentials,
@@ -22,13 +23,23 @@ export class MarketplaceBrowserTestStore {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly api = inject(MarketplaceBrowserTestApiService);
-  private readonly browser = new MarketplaceBrowserSession(() => {
-    this.loginNeedsClose.set(null);
-    this.loginPagePendingKey.set(null);
-    this.verificationKey.set(null);
-    this.interactionRequiredKey.set(null);
-    this.interactionPollPausedKey.set(null);
-  });
+  private readonly browser: MarketplaceBrowserSession = new MarketplaceBrowserSession(
+    () => {
+      this.loginNeedsClose.set(null);
+      this.loginPagePendingKey.set(null);
+      this.verificationKey.set(null);
+      this.interactionRequiredKey.set(null);
+      this.interactionPollPausedKey.set(null);
+      this.smsSessionDeadline = null;
+    },
+    (): number | null => {
+      const active = this.session();
+      const sms = this.smsSessionDeadline;
+      return this.awaitingLogin() && active?.key === sms?.key && active?.id === sms?.sessionId
+        ? (sms?.expiresAt ?? null)
+        : null;
+    },
+  );
 
   readonly cloudCancelled = this.browser.cloudCancelled;
   readonly cloudVerified = this.browser.cloudVerified;
@@ -44,6 +55,7 @@ export class MarketplaceBrowserTestStore {
   readonly readOnly = this.browser.readOnly;
   readonly dragSupported = this.browser.dragSupported;
   readonly busy = this.browser.busy;
+  readonly presenceLost = this.browser.presenceLost;
   readonly error = this.browser.error;
   readonly canStart = this.browser.canStart;
   readonly canAct = this.browser.canAct;
@@ -72,6 +84,7 @@ export class MarketplaceBrowserTestStore {
   private readonly interactionPollPausedKey = signal<string | null>(null);
   private readonly registrationKey = signal<string | null>(null);
   private loginDeadline = 0;
+  private smsSessionDeadline: { key: string; sessionId: string; expiresAt: number } | null = null;
   private readonly registrationStepState = signal<{ key: string; message: string } | null>(null);
   /** Ergebnis des zuletzt gesendeten Codes oder der Handynummer nach einer Registrierung. */
   readonly registrationStepStatus = computed(() => {
@@ -119,7 +132,7 @@ export class MarketplaceBrowserTestStore {
       if (this.browser.isCurrent(active.key, revision))
         this.browser.errorState.set({
           key: active.key,
-          message: this.browser.newCloudAccount
+          message: this.browser.completeCloudAutomatically
             ? 'Die Cloud-Einrichtung ist noch ausstehend. Versuche den Abschluss erneut.'
             : 'Der Cloud-Wechsel ist noch ausstehend. Beende laufende lokale Aktionen und versuche den Abschluss erneut.',
         });
@@ -157,6 +170,7 @@ export class MarketplaceBrowserTestStore {
     this.loginKey.set(key);
     this.loginPagePendingKey.set(null);
     this.verificationKey.set(null);
+    this.smsSessionDeadline = null;
     this.interactionRequiredKey.set(null);
     this.interactionPollPausedKey.set(null);
     this.registrationKey.set(null);
@@ -179,8 +193,7 @@ export class MarketplaceBrowserTestStore {
         return;
       }
       if (result === 'verification_required') {
-        this.loginDeadline = Date.now() + 120_000;
-        this.verificationKey.set(key);
+        this.markVerificationRequired(active);
         this.browser.progressState.set(null);
         return;
       }
@@ -342,7 +355,15 @@ export class MarketplaceBrowserTestStore {
   async submitRegistrationStep(step: VintedRegistrationStep, value: string): Promise<boolean> {
     const active = this.session();
     const valid = step === 'code' ? /^[0-9]{4,8}$/.test(value) : /^[0-9]{5,15}$/.test(value);
-    if (!active || this.readOnly() || this.busy() || this.cloudVerified() || !valid) return false;
+    if (
+      !active ||
+      this.readOnly() ||
+      this.busy() ||
+      this.cloudVerified() ||
+      this.presenceLost() ||
+      !valid
+    )
+      return false;
     const revision = this.browser.beginAction(active.key);
     this.registrationStepState.set(null);
     try {
@@ -399,6 +420,7 @@ export class MarketplaceBrowserTestStore {
       !active ||
       this.manualLogin() ||
       !this.awaitingVerification() ||
+      this.presenceLost() ||
       this.busy() ||
       !/^[0-9]{4,8}$/.test(code)
     )
@@ -428,7 +450,7 @@ export class MarketplaceBrowserTestStore {
         });
         return;
       }
-      if (result === 'submission_unconfirmed') {
+      if (result === 'submission_unconfirmed' && !active.scope.cloudSetupId) {
         this.loginKey.set(null);
         this.loginNeedsClose.set(active.key);
         this.browser.errorState.set({
@@ -442,11 +464,15 @@ export class MarketplaceBrowserTestStore {
       this.loginDeadline = Date.now() + 60_000;
       this.browser.progressState.set({
         key: active.key,
-        message: active.frameUrl
-          ? 'Code gesendet. Klicke nach der Vinted-Bestätigung auf „Anmeldung prüfen & verbinden“.'
-          : 'Code gesendet. Die Anmeldung wird geprüft …',
+        message:
+          result === 'submission_unconfirmed'
+            ? 'Ob Vinted den Code angenommen hat, wird geprüft. Der Code wird nicht erneut gesendet …'
+            : active.frameUrl
+              ? 'Code gesendet. Klicke nach der Vinted-Bestätigung auf „Anmeldung prüfen & verbinden“.'
+              : 'Code gesendet. Die Anmeldung wird geprüft …',
       });
     } catch (error) {
+      if (this.handleMissingCloudPresence(error, active, revision)) return;
       if (
         this.browser.isCurrent(active.key, revision) &&
         !this.browser.handleConfirmedEnd(error, active.key)
@@ -466,7 +492,14 @@ export class MarketplaceBrowserTestStore {
 
   async confirmAccount(allowPending = false): Promise<void> {
     const active = this.session();
-    if (!active || this.busy() || this.readOnly() || (allowPending && this.manualLogin())) return;
+    if (
+      !active ||
+      this.busy() ||
+      this.readOnly() ||
+      this.presenceLost() ||
+      (allowPending && this.manualLogin())
+    )
+      return;
     const revision = this.browser.beginAction(active.key);
     try {
       const token = this.browser.currentToken();
@@ -480,6 +513,7 @@ export class MarketplaceBrowserTestStore {
       }
       await this.completeConfirmedAccount(active, revision, token);
     } catch (error) {
+      if (this.handleMissingCloudPresence(error, active, revision)) return;
       if (
         this.browser.isCurrent(active.key, revision) &&
         error instanceof VintedInteractionRequiredError
@@ -529,11 +563,10 @@ export class MarketplaceBrowserTestStore {
           });
           return;
         }
-        if (this.verificationKey() !== active.key) this.loginDeadline = Date.now() + 120_000;
         this.interactionRequiredKey.set(null);
         this.interactionPollPausedKey.set(null);
         this.loginKey.set(active.key);
-        this.verificationKey.set(active.key);
+        this.markVerificationRequired(active);
         this.browser.progressState.set(null);
         this.browser.clearFrame(active);
         return;
@@ -565,6 +598,7 @@ export class MarketplaceBrowserTestStore {
 
   async close(): Promise<void> {
     this.browser.stopPresence();
+    this.smsSessionDeadline = null;
     const active = this.session();
     if (!active) {
       this.browser.cancelPendingActions();
@@ -607,13 +641,14 @@ export class MarketplaceBrowserTestStore {
     revision: number,
     token: string,
   ): Promise<void> {
+    this.smsSessionDeadline = null;
     if (active.scope.cloudSetupId) {
       this.browser.verifyCloud(active.key);
       this.loginKey.set(null);
       this.verificationKey.set(null);
       this.interactionRequiredKey.set(null);
       this.browser.progressState.set(null);
-      if (this.browser.newCloudAccount) {
+      if (this.browser.completeCloudAutomatically) {
         try {
           await this.finishCloudSetup(active, revision, token);
         } catch {
@@ -626,6 +661,7 @@ export class MarketplaceBrowserTestStore {
       }
       return;
     }
+    this.browser.stopPresence();
     await this.api.close(active.scope, active.id, token);
     if (!this.browser.isCurrent(active.key, revision)) return;
     this.browser.endSession(active);
@@ -645,6 +681,32 @@ export class MarketplaceBrowserTestStore {
           'Dein Vinted-Konto wurde bestätigt. Lade die Kontoliste erneut, um den Status zu sehen.',
       });
     }
+  }
+
+  private markVerificationRequired(active: BrowserTestSession): void {
+    const previous = this.smsSessionDeadline;
+    const expiresAt =
+      previous?.key === active.key && previous.sessionId === active.id
+        ? previous.expiresAt
+        : Date.now() + 120_000;
+    this.smsSessionDeadline = { key: active.key, sessionId: active.id, expiresAt };
+    this.loginDeadline = expiresAt;
+    this.verificationKey.set(active.key);
+  }
+
+  private handleMissingCloudPresence(
+    error: unknown,
+    active: BrowserTestSession,
+    revision: number,
+  ): boolean {
+    if (
+      !(error instanceof CloudSetupPresenceRequiredError) ||
+      !this.browser.isCurrent(active.key, revision)
+    )
+      return false;
+    if (!this.browser.restoreSmsPresence())
+      this.browser.errorState.set({ key: active.key, message: error.message });
+    return true;
   }
 
   private async finishCloudSetup(
