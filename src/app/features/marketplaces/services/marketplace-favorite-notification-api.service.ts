@@ -47,18 +47,35 @@ function response(result: { data: unknown; error: { code?: string } | null }): u
 export class MarketplaceFavoriteNotificationApiService {
   private readonly client = inject(SupabaseService).client;
   async read(workspaceId: string): Promise<FavoriteNotificationFeed> {
-    const result = await this.client.rpc('marketplace_read_favorite_notifications', {
-      p_workspace_id: workspaceId,
-    });
+    const read = () =>
+      this.client.rpc('marketplace_read_favorite_notifications', {
+        p_workspace_id: workspaceId,
+      });
+    let result = await read();
+    // Nur den lesenden Abruf bei einem vorübergehenden Verbindungsfehler einmal wiederholen.
+    if (
+      result.error &&
+      (result.status === 0 ||
+        [502, 503, 504].includes(result.status) ||
+        result.error.code === 'PGRST003')
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      result = await read();
+    }
     if (result.error && result.error.code !== '42501' && result.error.code !== 'PGRST301') {
-      const timeout = result.error.code === '57014';
+      const timeout =
+        result.error.code === '57014' || result.status === 504 || result.error.code === 'PGRST003';
       // Nur feste Fehlerklassen. Die zentrale Protokollfunktion drosselt Wiederholungen.
       void Promise.resolve(
         this.client.rpc('platform_report_app_error', {
           p_code: timeout ? 'favorite_feed_timeout' : 'favorite_feed_failed',
           p_message: timeout
             ? 'Zeitlimit beim Laden der Favoritenmeldungen erreicht.'
-            : 'Abruf der Favoritenmeldungen fehlgeschlagen.',
+            : result.status === 0
+              ? 'Verbindung beim Laden der Favoritenmeldungen unterbrochen.'
+              : result.status >= 500
+                ? 'Serverfehler beim Laden der Favoritenmeldungen.'
+                : 'Abruf der Favoritenmeldungen fehlgeschlagen.',
           p_page: 'notifications',
           p_device: 'unknown',
         }),

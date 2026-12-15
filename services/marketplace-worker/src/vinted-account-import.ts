@@ -19,7 +19,12 @@ import {
   waitForVintedSessionRenewal,
 } from './vinted-session-renewal.ts';
 import { parseVintedAccountIdentity, type VintedAccountIdentity } from './vinted-browser-reader.ts';
-import { parseVintedInboxEvents } from './vinted-inbox-events.ts';
+import {
+  createInboxReader,
+  parseVintedInboxEvents,
+  isMessagingId,
+  readMessagingConversation,
+} from './vinted-inbox-events.ts';
 import type { MarketplaceInboxEventBatch } from '../../../supabase/functions/_shared/marketplace-inbox-event-contracts.d.ts';
 import type { VintedFavoriteEvent } from './vinted-browser-favorites.ts';
 import {
@@ -114,6 +119,7 @@ export function vintedOfferStatus(
 }
 
 export interface VintedConversationVersion {
+  messagingId?: string;
   externalId: string;
   sourceUpdatedAt: string;
   detailCheckedAt: string | null;
@@ -178,12 +184,13 @@ export type VintedBrowserReadFailure =
   | 'unknown';
 
 export interface VintedSourceReadFailure {
-  area: 'messages' | 'sales';
+  area: 'messages' | 'sales' | 'inbox';
   issue:
     | 'http_status'
     | 'response_origin'
     | 'content_type'
     | 'invalid_json'
+    | 'inbox_shape'
     | 'conversation_shape'
     | 'transaction_shape';
   status?: number;
@@ -196,13 +203,14 @@ export function isVintedSourceReadFailure(value: unknown): value is VintedSource
     !!item &&
     Object.keys(item).every((key) => ['area', 'issue', 'status'].includes(key)) &&
     typeof item['area'] === 'string' &&
-    ['messages', 'sales'].includes(item['area']) &&
+    ['messages', 'sales', 'inbox'].includes(item['area']) &&
     typeof item['issue'] === 'string' &&
     [
       'http_status',
       'response_origin',
       'content_type',
       'invalid_json',
+      'inbox_shape',
       'conversation_shape',
       'transaction_shape',
     ].includes(item['issue']) &&
@@ -706,6 +714,9 @@ export function parseVintedAccountImport(
       externalId: id,
       sortAt: activityAt,
       body: {
+        ...(isMessagingId(conversation?.['messagingId'])
+          ? { messagingId: conversation['messagingId'] }
+          : {}),
         title: string(other?.['login']) ?? 'Gespräch',
         text: keepActivity ? (previous?.text ?? null) : string(conversation?.['description']),
         occurredAt: keepActivity ? (previous?.occurredAt ?? null) : sourceUpdatedAt,
@@ -1018,11 +1029,14 @@ async function vintedJson(
         issue?: VintedSourceReadFailure['issue'],
         status?: number,
       ) => {
-        const area = requestPath.startsWith('/api/v2/conversations/')
-          ? 'messages'
-          : requestPath.startsWith('/api/v2/transactions/')
-            ? 'sales'
-            : undefined;
+        const area = requestPath.startsWith('https://api.vinted.de/messaging/main/inbox')
+          ? 'inbox'
+          : requestPath.startsWith('/api/v2/conversations/') ||
+              requestPath.startsWith('https://api.vinted.de/messaging/main/conversations/')
+            ? 'messages'
+            : requestPath.startsWith('/api/v2/transactions/')
+              ? 'sales'
+              : undefined;
         return {
           flipbaseRequestFailure: reason,
           ...(area && issue
@@ -1035,6 +1049,9 @@ async function vintedJson(
         response = await fetch(requestPath, {
           method: 'GET',
           credentials: 'include',
+          ...(requestPath.startsWith('https://api.vinted.de/')
+            ? { redirect: 'error' as const }
+            : {}),
           headers: { Accept: requestPath.startsWith('/items/') ? 'text/html' : 'application/json' },
           cache: 'no-store',
           signal: AbortSignal.timeout(requestPath.startsWith('/api/v2/shipments/') ? 2500 : 12_000),
@@ -1071,7 +1088,12 @@ async function vintedJson(
         return failure('invalid_response', 'response_origin', response.status);
       }
       if (!response.ok) return failure('invalid_response', 'http_status', response.status);
-      if (origin !== 'https://www.vinted.de')
+      if (
+        origin !==
+        (requestPath.startsWith('https://api.vinted.de/messaging/main/')
+          ? 'https://api.vinted.de'
+          : 'https://www.vinted.de')
+      )
         return failure('invalid_response', 'response_origin', response.status);
       if (
         !response.headers
@@ -1199,7 +1221,7 @@ async function readVintedWallet(
 
 async function pages(
   page: Page,
-  path: (number: number) => string,
+  path: (number: number) => string | Promise<Record<string, unknown> | null>,
   key: string,
   authorize: () => Promise<void>,
   stage: VintedImportStage,
@@ -1210,7 +1232,10 @@ async function pages(
   for (let number = 1; number <= 20; number++) {
     await atImportStage(stage, authorize);
     try {
-      const response = record(await vintedJson(page, path(number), context));
+      const request = path(number);
+      const response = record(
+        typeof request === 'string' ? await vintedJson(page, request, context) : await request,
+      );
       const items = response?.[key];
       const totalPages = count(record(response?.['pagination'])?.['total_pages']);
       if (!Array.isArray(items) || items.length > 100 || totalPages === null)
@@ -1226,7 +1251,13 @@ async function pages(
       }
       values.push(...items);
       // Unbekannte Zeilen bleiben ein Teilstand, selbst wenn die Pagination vollständig ist.
-      if (items.some((item) => !identifier(record(item)?.['id'])))
+      if (
+        items.some(
+          (item) =>
+            !identifier(record(item)?.['id']) &&
+            !(key === 'conversations' && isMessagingId(record(item)?.['id'])),
+        )
+      )
         return { values, result: { status: 'partial', failure: 'invalid_response' } };
       // Vinteds Postfach kündigt bei vollen Seiten fortlaufend eine weitere Seite an,
       // auch nach dem Listenende. Eine gültige leere Gesprächsseite beendet den Abruf.
@@ -1235,7 +1266,11 @@ async function pages(
       if (number >= totalPages) return { values, result: { status: 'complete' } };
       if (
         untilConversationId &&
-        items.some((item) => identifier(record(item)?.['id']) === untilConversationId)
+        items.some(
+          (item) =>
+            record(item)?.['id'] === untilConversationId ||
+            identifier(record(item)?.['id']) === untilConversationId,
+        )
       )
         return { values, result: { status: 'partial' } };
     } catch (error) {
@@ -1556,15 +1591,96 @@ export async function readVintedAccountImport(
     }
   }
   await onStage?.('conversations');
+  const readInbox = createInboxReader((url) => vintedJson(page, url, reads));
+  const previousById = new Map(previousConversations.map((entry) => [entry.externalId, entry]));
+  const inboxPages = new Map<string, number>();
+  const mappedIds = new Map(
+    previousConversations.flatMap((v) =>
+      v.messagingId ? [[v.messagingId, v.externalId] as const] : [],
+    ),
+  );
+  const messagingIds = new Map<string, string>();
+  const preparedDetails = new Map<string, unknown>();
   const conversations = await pages(
     page,
-    (number) => `/api/v2/inbox?page=${number}&per_page=20`,
+    async (number) => {
+      const response = await readInbox(number);
+      if (!response && reads.sourceFailures.length < 8)
+        reads.sourceFailures.push({ area: 'inbox', issue: 'inbox_shape' });
+      const rows = response?.['conversations'];
+      if (Array.isArray(rows))
+        for (const row of rows) {
+          const key = record(row)?.['id'];
+          const id = isMessagingId(key) ? key : identifier(key);
+          if (id) inboxPages.set(id, number);
+        }
+      return response;
+    },
     'conversations',
     authorize,
     'conversations',
     reads,
-    requestedConversation?.externalId,
+    requestedConversation
+      ? (previousById.get(requestedConversation.externalId)?.messagingId ??
+          requestedConversation.externalId)
+      : undefined,
   );
+  // Die Liste enthält nur UUIDs. Die alte Nummer kommt aus dem Detail desselben
+  // Gesprächs. Unvollständig zugeordnete Listen dürfen nie den Bestand bereinigen.
+  const mappingStarted = Date.now();
+  let newLookups = 0;
+  const resolved: unknown[] = [];
+  const seenIds = new Set<string>();
+  for (const raw of conversations.values) {
+    const row = record(raw);
+    const key = row?.['id'];
+    if (!isMessagingId(key)) {
+      resolved.push(raw);
+      continue;
+    }
+    let id = mappedIds.get(key);
+    if (
+      !id &&
+      !requestedConversation &&
+      !reads.blocked &&
+      (row?.['unread'] === false || identifier(record(row?.['opposite_user'])?.['id'])) &&
+      newLookups < 10 &&
+      Date.now() - mappingStarted < 45_000
+    ) {
+      newLookups++;
+      await atImportStage('messages', authorize);
+      try {
+        const detail = await readMessagingConversation((url) => vintedJson(page, url, reads), key);
+        id = identifier(detail?.conversation['id']) ?? undefined;
+        if (id && detail) {
+          const previous = previousById.get(id);
+          if (previous?.messagingId && previous.messagingId !== key) id = undefined;
+          else if (preparedDetails.has(id)) id = undefined;
+          else preparedDetails.set(id, detail);
+        }
+        if (!id) {
+          conversations.result = { status: 'partial', failure: 'invalid_response' };
+          if (reads.sourceFailures.length < 8)
+            reads.sourceFailures.push({ area: 'messages', issue: 'conversation_shape' });
+        }
+      } catch (error) {
+        conversations.result = sourceFailure('messages', error, true);
+      }
+    }
+    if (!id || seenIds.has(id)) {
+      if (!conversations.result.failure)
+        conversations.result = id
+          ? { status: 'partial', failure: 'invalid_response' }
+          : { status: 'partial' };
+      continue;
+    }
+    seenIds.add(id);
+    mappedIds.set(key, id);
+    messagingIds.set(id, key);
+    inboxPages.set(id, inboxPages.get(key) ?? 1);
+    resolved.push({ ...row, id, messagingId: key });
+  }
+  conversations.values = resolved;
   const areas: VintedImportAreas = {
     profile: { status: 'complete' },
     publications: items.result,
@@ -1580,16 +1696,13 @@ export async function readVintedAccountImport(
     },
     feedback: { status: 'failed' },
   };
-  const previousById = new Map(previousConversations.map((entry) => [entry.externalId, entry]));
   const details: unknown[] = [];
   const eventBatches: MarketplaceInboxEventBatch[] = [];
   const detailAttempts = new Map<string, string>();
   const missingConversations = new Map<string, VintedImportRequestError>();
-  const detailPhaseStartedAt = Date.now();
   const canReadDetail = () =>
-    !reads.blocked &&
-    (requestedConversation !== undefined || Date.now() - detailPhaseStartedAt < 45_000);
-  let detailReads = 0;
+    !reads.blocked && (requestedConversation !== undefined || Date.now() - mappingStarted < 45_000);
+  let detailReads = newLookups;
   if (
     requestedConversation &&
     !conversations.values.some(
@@ -1600,7 +1713,7 @@ export async function readVintedAccountImport(
     throw new VintedImportReadError('messages', new VintedImportRequestError('invalid_response'));
   const candidateIds = new Set<string>();
   const candidates = conversations.values
-    .flatMap((raw, index) => {
+    .flatMap((raw) => {
       const conversation = record(raw);
       const id = identifier(conversation?.['id']);
       const wasUnread = conversation?.['unread'] === true;
@@ -1643,7 +1756,6 @@ export async function readVintedAccountImport(
       return [
         {
           id,
-          index,
           wasUnread,
           partnerId,
           previous,
@@ -1660,18 +1772,25 @@ export async function readVintedAccountImport(
   const detailReadLimit =
     candidates.filter((candidate) => candidate.needsCatchUp).length > 5 ? 10 : 5;
   let stopUnreadDetailReads = false;
-  for (const { id, index, wasUnread, partnerId, previous, skipForCache } of candidates) {
+  for (const { id, wasUnread, partnerId, previous, skipForCache } of candidates) {
     if (requestedConversation && id !== requestedConversation.externalId) continue;
-    if (!requestedConversation && (detailReads >= detailReadLimit || !canReadDetail())) break;
-    if (!requestedConversation && skipForCache) continue;
+    const prepared = preparedDetails.has(id);
+    if (!requestedConversation && !prepared && (detailReads >= detailReadLimit || !canReadDetail()))
+      continue;
+    if (!requestedConversation && skipForCache && !preparedDetails.has(id)) continue;
     if (!requestedConversation && wasUnread && stopUnreadDetailReads) continue;
     await atImportStage('messages', authorize);
-    if (!requestedConversation && !canReadDetail()) break;
-    detailReads++;
+    if (!requestedConversation && !prepared && !canReadDetail()) continue;
+    if (!prepared) detailReads++;
     detailAttempts.set(id, new Date(Date.now()).toISOString());
     let conversation: unknown;
     try {
-      conversation = await vintedJson(page, `/api/v2/conversations/${id}`, reads);
+      const messagingId = messagingIds.get(id);
+      conversation =
+        preparedDetails.get(id) ??
+        (messagingId
+          ? await readMessagingConversation((url) => vintedJson(page, url, reads), messagingId)
+          : await vintedJson(page, `/api/v2/conversations/${id}`, reads));
       const relation = record(record(conversation)?.['conversation']);
       if (identifier(relation?.['id']) !== id || !Array.isArray(relation?.['messages'])) {
         const sourceReadFailure = { area: 'messages', issue: 'conversation_shape' } as const;
@@ -1699,13 +1818,7 @@ export async function readVintedAccountImport(
       await atImportStage('messages', authorize);
       let check: Record<string, unknown> | null;
       try {
-        check = record(
-          await vintedJson(
-            page,
-            `/api/v2/inbox?page=${Math.floor(index / 20) + 1}&per_page=20`,
-            reads,
-          ),
-        );
+        check = await readInbox(inboxPages.get(id) ?? 1);
       } catch (error) {
         if (!isAccountBanned) throw error;
         areas.messages = sourceFailure('messages', error, true);
@@ -1714,7 +1827,11 @@ export async function readVintedAccountImport(
       }
       const rows = check?.['conversations'];
       const same = Array.isArray(rows)
-        ? rows.find((candidate) => identifier(record(candidate)?.['id']) === id)
+        ? rows.find((candidate) =>
+            messagingIds.has(id)
+              ? record(candidate)?.['id'] === messagingIds.get(id)
+              : identifier(record(candidate)?.['id']) === id,
+          )
         : null;
       const inboxStillUnread = record(same)?.['unread'] === true;
       const partnerMatches = identifier(record(relation?.['opposite_user'])?.['id']) === partnerId;
@@ -1821,15 +1938,21 @@ export async function readVintedAccountImport(
     // Eine ungültige Detailantwort belegt keine Löschung; erst die vollständige Liste bestätigt die Entfernung.
     const current = await pages(
       page,
-      (number) => `/api/v2/inbox?page=${number}&per_page=20`,
+      createInboxReader((url) => vintedJson(page, url, reads)),
       'conversations',
       authorize,
       'conversations',
       reads,
     );
-    const currentIds = new Set(current.values.map((value) => identifier(record(value)?.['id'])));
+    const currentIds = new Set(
+      current.values.map((value) => {
+        const key = record(value)?.['id'];
+        return isMessagingId(key) ? (mappedIds.get(key) ?? null) : identifier(key);
+      }),
+    );
     const removedIds = new Set<string>();
-    const listConfirmed = current.result.status === 'complete' && !current.result.failure;
+    const listConfirmed =
+      current.result.status === 'complete' && !current.result.failure && !currentIds.has(null);
     for (const [id, error] of missingConversations) {
       if (listConfirmed && !currentIds.has(id)) {
         removedIds.add(id);

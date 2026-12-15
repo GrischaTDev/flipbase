@@ -76,6 +76,19 @@ beforeEach(() => {
 });
 afterEach(() => TestBed.resetTestingModule());
 describe('Kontogebundene Favoritenmeldungen außerhalb der Vinted-Ansicht', () => {
+  it('bündelt gleichzeitige Abrufe und holt Änderungen während des Lesens nach', async () => {
+    const store = TestBed.inject(MarketplaceFavoriteNotificationStore);
+    await settle();
+    api.read.mockClear();
+    const pending = store.reload();
+    changed();
+    changed();
+    reconnected();
+    expect(api.read).toHaveBeenCalledTimes(1);
+    await pending;
+    expect(api.read).toHaveBeenCalledTimes(2);
+    expect(store.unreadCount()).toBe(67);
+  });
   it('lädt gespeicherte Meldungen und den vollständigen Ungelesenzähler ohne geöffnete Vinted-Seite', async () => {
     const store = TestBed.inject(MarketplaceFavoriteNotificationStore);
     await settle();

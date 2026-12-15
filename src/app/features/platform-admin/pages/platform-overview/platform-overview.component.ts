@@ -23,6 +23,7 @@ import { PageHeaderComponent } from '../../../../shared/components/page-header/p
 import { SummaryMetricComponent } from '../../../../shared/components/summary-metric/summary-metric.component';
 import {
   PlatformErrorEvent,
+  groupListingErrors,
   platformErrorSeverity,
   platformErrorSourceLabel,
 } from '../../models/platform-error-log';
@@ -138,7 +139,7 @@ export class PlatformOverviewComponent implements OnInit {
     ]);
     this.health.set(health.status === 'fulfilled' ? health.value : null);
     this.summary.set(summary.status === 'fulfilled' ? summary.value : null);
-    this.events.set(events.status === 'fulfilled' ? events.value : null);
+    this.events.set(events.status === 'fulfilled' ? groupListingErrors(events.value) : null);
     if ([health, summary, events].some((result) => result.status === 'rejected'))
       this.error.set('Die Übersicht konnte nicht vollständig geladen werden.');
     this.loading.set(false);

@@ -1,3 +1,4 @@
+import { isMessagingId } from './vinted-inbox-events.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import {
   parseVintedListingCategoryFields,
@@ -258,6 +259,7 @@ export class SupabaseVintedImportWriter {
         {
           externalId: row['external_id'],
           sourceUpdatedAt: body['sourceUpdatedAt'],
+          ...(isMessagingId(body['messagingId']) ? { messagingId: body['messagingId'] } : {}),
           detailCheckedAt: body['detailCheckedAt'],
           ...(body['detailAttemptedAt'] === null ||
           (typeof body['detailAttemptedAt'] === 'string' &&

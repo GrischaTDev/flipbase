@@ -1,3 +1,4 @@
+import { isMessagingId } from './vinted-inbox-events.ts';
 import { randomUUID } from 'node:crypto';
 import { parseVintedTransferSource } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
 import { isVintedWalletBalance } from './vinted-wallet-balance.ts';
@@ -690,6 +691,7 @@ export async function executeBrowserAction(
                 'externalId',
                 'sourceUpdatedAt',
                 'detailCheckedAt',
+                'messagingId',
                 'detailAttemptedAt',
                 'text',
                 'occurredAt',
@@ -718,6 +720,8 @@ export async function executeBrowserAction(
         if (version.shippingCarrier !== undefined && !shippingCarrier)
           throw new Error('Ungültiger gespeicherter Versanddienst');
         const detailAttemptedAt = version.detailAttemptedAt;
+        if (version.messagingId !== undefined && !isMessagingId(version.messagingId))
+          throw new Error('Ungültige Gesprächszuordnung');
         if (
           detailAttemptedAt !== undefined &&
           detailAttemptedAt !== null &&
@@ -729,6 +733,7 @@ export async function executeBrowserAction(
         return {
           ...(shippingCarrier ? { shippingCarrier } : {}),
           ...(detailAttemptedAt === undefined ? {} : { detailAttemptedAt }),
+          ...(isMessagingId(version.messagingId) ? { messagingId: version.messagingId } : {}),
           ...(version.saleTrackingVersion === 1 ||
           version.saleTrackingVersion === 2 ||
           version.saleTrackingVersion === 3
@@ -1675,6 +1680,11 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     if (!Number.isFinite(Date.parse(text(entry.sortAt, 64))))
       throw new Error('Ungültiger Eintragszeitpunkt');
     const body = commandRecord(entry.body);
+    if (
+      body.messagingId !== undefined &&
+      (entry.kind !== 'conversation' || !isMessagingId(body.messagingId))
+    )
+      throw new Error('Ungültige Gesprächszuordnung');
     if (
       body.negotiationOffer !== undefined &&
       (entry.kind !== 'message' ||

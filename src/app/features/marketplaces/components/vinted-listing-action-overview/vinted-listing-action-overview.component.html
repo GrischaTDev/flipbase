@@ -24,8 +24,17 @@
         [attr.datetime]="item.job.updatedAt"
         >{{ item.job.updatedAt | date: 'dd.MM.yyyy, HH:mm' }}</time
       >
-      @if (item.planned || item.cancellable || item.reconcilable) {
+      @if (item.planned || item.cancellable || item.reconcilable || item.resumable) {
         <div class="mt-1.5 flex flex-wrap items-center gap-2">
+          @if (item.resumable) {
+            <app-button
+              variant="secondary"
+              size="slim"
+              [disabled]="!!busy()"
+              (clicked)="resume(item.job)"
+              >Relist fortsetzen</app-button
+            >
+          }
           @if (item.planned) {
             <app-button
               variant="secondary"

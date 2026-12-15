@@ -1550,7 +1550,7 @@ test('ten bounded conversation details and two thousand events pass the actual i
     url: () => 'https://www.vinted.de/',
     evaluate: async (_script: unknown, path: string) => {
       if (path.includes('/users/current')) return { user: { id: 123, login: 'fixture' } };
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: ids.map((id) => ({ id, unread: false, opposite_user: { id: 91 } })),
           pagination: { total_pages: 1 },

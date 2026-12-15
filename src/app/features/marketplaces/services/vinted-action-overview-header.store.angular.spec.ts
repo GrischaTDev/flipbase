@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
@@ -165,6 +166,21 @@ describe('Appweite laufende Vinted-Aktionen', () => {
     expect(release).toHaveBeenCalledOnce();
     release.mockClear();
     const deleted = { ...job, relistDeletedAt: new Date(now).toISOString() };
+    const failed: VintedListingJob = { ...deleted, state: 'failed' };
+    entry.set({ job: failed, accountName: 'Konto' });
+    expect(component.row()).toMatchObject({
+      resumable: true,
+      discardable: false,
+      dismissible: false,
+    });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await component.resume(failed);
+    expect(navigate).toHaveBeenCalledWith([
+      '/marketplaces/vinted/listings/relist-plan',
+      deleted.id,
+    ]);
+    entry.set({ job: { ...deleted, state: 'outcome_unknown' }, accountName: 'Konto' });
+    expect(component.row().resumable).toBe(false);
     entry.set({ job: deleted, accountName: 'Konto' });
     await component.cancel(deleted);
     expect(release).not.toHaveBeenCalled();

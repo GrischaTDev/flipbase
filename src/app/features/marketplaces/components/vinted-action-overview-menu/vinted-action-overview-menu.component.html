@@ -274,6 +274,7 @@
     }
     @case ('listing') {
       <app-vinted-listing-action-overview
+        (resumed)="close(false)"
         [entry]="item.entry"
         [coverUrl]="coverUrl(item.entry.job.coverStoragePath)"
       />

@@ -20,6 +20,7 @@ import { DataTableComponent } from '../../../../shared/components/data-table/dat
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import {
   PlatformErrorEvent,
+  groupListingErrors,
   platformErrorAreaBySlug,
   platformErrorSeverity,
   platformErrorSourceLabel,
@@ -118,7 +119,7 @@ export class PlatformErrorLogComponent {
       );
     });
     const sign = sort.direction === 'asc' ? 1 : -1;
-    return events.sort(
+    return groupListingErrors(events, this.expanded()).sort(
       (left, right) =>
         sign *
         (sort.field === 'occurredAt'

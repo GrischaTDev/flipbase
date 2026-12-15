@@ -10,7 +10,23 @@ import { validateVintedListingEditor } from './vinted-listing-editor-validation'
 import {
   flipbaseVintedListingFields,
   prepareFlipbaseVintedListingContent,
+  resolveScarfCategory,
 } from './flipbase-vinted-listing-form';
+
+it('übernimmt Schals nur bei eindeutigem Wechsel der Kategorie und behält die Zielgruppe', () => {
+  const old = {
+    ...emptyVintedListingContent(),
+    categoryId: 89,
+    categoryLabel: 'Damen > Accessoires > Tücher & Schals',
+  };
+  const target = { id: 5555, path: 'Modeaccessoires > Tücher & Schals' };
+  expect(resolveScarfCategory(old, [target])).toMatchObject({
+    categoryId: 5555,
+    attributes: { accessory_department: '576' },
+  });
+  expect(resolveScarfCategory(old, [target, { id: 89, path: old.categoryLabel }])).toBe(old);
+  expect(resolveScarfCategory(old, [])).toBe(old);
+});
 
 describe('Eigenes Inseratformular', () => {
   it('ordnet öffentliche Zustandsbezeichnungen eindeutig den tatsächlichen Auswahlwerten zu', () => {

@@ -26,6 +26,7 @@ import { vintedListingAccountIssue } from '../../models/vinted-listing-editor-va
 import {
   flipbaseVintedListingFields,
   prepareFlipbaseVintedListingContent,
+  resolveScarfCategory,
   recommendedVintedPackageSizeId,
 } from '../../models/flipbase-vinted-listing-form';
 import { withVintedListingExtraValues } from '../../models/vinted-listing-catalog-fields';
@@ -483,6 +484,17 @@ export class VintedListingDraftFields {
       if (isCurrent()) {
         this.categories.set(snapshot.categories);
         this.publicationCategoryIds.set(snapshot.publishableCategoryIds);
+        const previous = this.referenceContent();
+        const resolved = resolveScarfCategory(previous, snapshot.categories);
+        if (
+          resolved !== previous &&
+          this.currentCategoryId() === previous.categoryId &&
+          snapshot.publishableCategoryIds.has(5555)
+        ) {
+          this.referenceContent.set(resolved);
+          this.previousCategoryId = resolved.categoryId;
+          this.form.controls.categoryId.setValue(String(resolved.categoryId));
+        }
       }
     } catch {
       if (isCurrent())

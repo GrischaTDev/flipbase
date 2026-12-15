@@ -149,9 +149,11 @@ function browser(
                     ],
               pagination: { total_pages: total },
             };
-          } else if (path.includes('/inbox?')) {
+          } else if (path.includes('/messaging/main/inbox')) {
             // Wie bei Vinted: Volle Seiten kündigen immer eine weitere Seite an.
-            const number = Number(new URL(path, 'https://www.vinted.de').searchParams.get('page'));
+            const number = Number(
+              new URL(path, 'https://www.vinted.de').searchParams.get('page') ?? 1,
+            );
             const total = options.inboxPages ?? 1;
             const conversations =
               number > total
@@ -241,7 +243,10 @@ test('does not create a conversation when older pages already contain the recipi
     (await sendVintedFavoriteMessage(page, '123', command, async () => undefined)).outcome,
     'skipped',
   );
-  assert.equal(requests.filter((request) => request.path.includes('/inbox?')).length, 40);
+  assert.equal(
+    requests.filter((request) => request.path.includes('/messaging/main/inbox')).length,
+    40,
+  );
   assert.equal(
     requests.some((request) => request.method === 'POST'),
     false,
@@ -255,7 +260,10 @@ test('scans large wardrobes and inboxes to their confirmed end', async () => {
   );
   assert.equal(requests.filter((request) => request.path.includes('/wardrobe/')).length, 60);
   // 60 volle Seiten und die leere Folgeseite als bestätigtes Listenende.
-  assert.equal(requests.filter((request) => request.path.includes('/inbox?')).length, 61);
+  assert.equal(
+    requests.filter((request) => request.path.includes('/messaging/main/inbox')).length,
+    61,
+  );
 });
 test('a truncated inbox cannot authorize a new automatic conversation', async () => {
   const { page, requests } = browser({ inboxPages: 151 });
@@ -263,7 +271,10 @@ test('a truncated inbox cannot authorize a new automatic conversation', async ()
     outcome: 'failed',
     errorCode: 'source_partial',
   });
-  assert.equal(requests.filter((request) => request.path.includes('/inbox?')).length, 150);
+  assert.equal(
+    requests.filter((request) => request.path.includes('/messaging/main/inbox')).length,
+    150,
+  );
   assert.equal(
     requests.some((request) => request.method === 'POST'),
     false,

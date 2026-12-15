@@ -29,6 +29,15 @@ beforeEach(() => {
 });
 afterEach(() => TestBed.resetTestingModule());
 describe('Favoritenmeldungen an der Servergrenze', () => {
+  it('wiederholt einen abgebrochenen Leseabruf einmal, ohne einen behobenen Fehler zu melden', async () => {
+    rpc
+      .mockResolvedValueOnce({ data: null, error: { code: '' }, status: 0 })
+      .mockResolvedValueOnce({ data: { ...scope, items: [], unreadCount: 2 }, error: null });
+    expect((await api.read(scope.workspaceId)).unreadCount).toBe(2);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(
+      Array(2).fill('marketplace_read_favorite_notifications'),
+    );
+  });
   it('liest nur den angeforderten Workspace und weist fremde Antworten zurück', async () => {
     rpc.mockResolvedValueOnce({ data: { ...scope, items: [], unreadCount: 0 }, error: null });
     expect((await api.read(scope.workspaceId)).items).toEqual([]);

@@ -29,6 +29,7 @@ export interface PlatformErrorEvent {
   readonly workspaceName: string | null;
   readonly userEmail: string | null;
   readonly referenceId: string | null;
+  readonly stage?: string | null;
   readonly detail: readonly { readonly label: string; readonly value: string }[];
 }
 
@@ -113,7 +114,7 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = {
   page: 'Seite',
   retry_after: 'Nächster Versuch',
   stage: 'Schritt',
-  state: 'Zustand',
+  state: 'Auftragsstatus',
   stop_reason: 'Stoppgrund',
 };
 
@@ -156,6 +157,7 @@ export function platformErrorSeverity(event: PlatformErrorEvent): {
   label: string;
   tone: BadgeTone;
 } {
+  if (event.resolution === 'Inzwischen bestätigt') return { label: 'Bestätigt', tone: 'success' };
   return event.severity === 'warning'
     ? { label: 'Hinweis', tone: 'caution' }
     : { label: 'Fehler', tone: 'critical' };
@@ -197,9 +199,15 @@ function diagnose(code: string, detail: Record<string, unknown>) {
   const verification = stage && listingVerificationLabel(stage);
   if (verification) return verification;
   if (code === 'provider_unavailable' && stage) {
+    if (stage === 'brand_match') return 'Die Markenauswahl stimmt nicht mit dem Auftrag überein';
+    if (stage === 'authorization') return 'Die Freigabe des Auftrags konnte nicht bestätigt werden';
     const field = Object.keys(listingFieldLabels).find(
       (key) => stage === key || stage.startsWith(key + '_'),
     );
+    if (field && stage === field + '_open_covered')
+      return 'Ein anderes Element verdeckt das Feld „' + listingFieldLabels[field] + '“';
+    if (field && stage === field + '_open_timeout')
+      return 'Zeitüberschreitung beim Öffnen von „' + listingFieldLabels[field] + '“';
     if (field)
       return 'Vinted konnte „' + listingFieldLabels[field] + '“ nicht übernehmen oder prüfen';
   }
@@ -220,6 +228,35 @@ function fieldEntries(input: unknown): PlatformErrorEvent['fields'] {
       { label, value: key === 'ai_photo' ? (value ? 'Ja' : 'Nein') : value ? 'Belegt' : 'Leer' },
     ];
   });
+}
+
+/** Die neueste Meldung je Inseratauftrag und Schritt behalten. Der Seiten-Cursor bleibt unverändert. */
+export function groupListingErrors(
+  events: readonly PlatformErrorEvent[],
+  expanded?: number | null,
+): PlatformErrorEvent[] {
+  const grouped = new Map<string, { event: PlatformErrorEvent; count: number }>();
+  for (const event of events) {
+    const key =
+      event.source === 'marketplace_listing_jobs' && event.referenceId
+        ? JSON.stringify([
+            event.referenceId,
+            event.code,
+            event.stage,
+            event.severity,
+            event.resolution,
+          ])
+        : String(event.id);
+    const group = grouped.get(key);
+    if (!group) grouped.set(key, { event, count: 1 });
+    else {
+      group.count++;
+      if (event.id === expanded) group.event = event;
+    }
+  }
+  return [...grouped.values()].map(({ event, count }) =>
+    count === 1 ? event : { ...event, diagnosis: event.diagnosis + ' (' + count + '×)' },
+  );
 }
 
 /** Übersetzt die Antwort von platform_error_events_list; unbrauchbare Zeilen entfallen. */
@@ -255,6 +292,7 @@ export function parsePlatformErrorEvents(value: unknown): PlatformErrorEvent[] {
         workspaceName: text(item['workspaceName']),
         userEmail: text(item['userEmail']),
         referenceId: text(item['referenceId']),
+        stage: text(detail['stage']),
         detail: detailEntries(item['detail']),
       },
     ];
