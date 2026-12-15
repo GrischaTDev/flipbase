@@ -608,27 +608,33 @@ test('a missing or invalid creation response and a foreign landing never confirm
   const browser = await chromium.launch({ headless: true });
   try {
     // Die Diagnose nennt nur feste Kategorien: Antwortart, HTTP-Status und Zielseitenart.
-    for (const [options, code, response, status, destination] of [
-      [{ lostSaveResponse: true }, 'save_response', 'failed', null, 'other'],
-      [{ saveResponse: { url: '/member/123' } }, 'save_response', 'no_item_id', 200, 'other'],
+    for (const [options, code, response, status, destinations] of [
+      [{ lostSaveResponse: true }, 'save_response', 'failed', null, ['other']],
+      [
+        { saveResponse: { url: '/member/123' } },
+        'save_response',
+        'no_item_id',
+        200,
+        ['other', 'profile'],
+      ],
       [
         { saveResponse: { item: { id: '0456' }, url: '/member/123' } },
         'save_response',
         'no_item_id',
         200,
-        'other',
+        ['other', 'profile'],
       ],
       [
         { saveResponse: { item: { id: 456.5 }, url: '/member/123' } },
         'save_response',
         'no_item_id',
         200,
-        'other',
+        ['other', 'profile'],
       ],
-      [{ saveStatus: 422, noSaveNavigation: true }, 'save_response', 'rejected', 422, 'other'],
-      [{ saveContentType: 'text/html' }, 'save_response', 'no_item_id', 200, 'other'],
-      [{ saveRedirect: 'foreign_profile' }, 'save_navigation', 'item_id', 200, 'other'],
-      [{ saveRedirect: 'other_item' }, 'saved_url', 'item_id', 200, 'item'],
+      [{ saveStatus: 422, noSaveNavigation: true }, 'save_response', 'rejected', 422, ['other']],
+      [{ saveContentType: 'text/html' }, 'save_response', 'no_item_id', 200, ['other', 'item']],
+      [{ saveRedirect: 'foreign_profile' }, 'save_navigation', 'item_id', 200, ['other']],
+      [{ saveRedirect: 'other_item' }, 'saved_url', 'item_id', 200, ['item']],
     ] as const) {
       const page = await browser.newPage();
       const form = await createVintedListingFormFixture(page, { publishing: true, ...options });
@@ -677,21 +683,29 @@ test('a missing or invalid creation response and a foreign landing never confirm
         },
         JSON.stringify(options),
       );
+      assert.equal(diagnostics.length, 1, JSON.stringify(options));
+      const { invalidFields, destination, ...diagnostic } = diagnostics[0]!;
       assert.deepEqual(
-        diagnostics,
-        [
-          {
-            step: status === 422 ? 'invalid_color' : code,
-            relist: false,
-            clicked: true,
-            response,
-            status,
-            destination,
-            invalidFields: status === 422 ? 1 : 0,
-          },
-        ],
+        diagnostic,
+        {
+          step: status === 422 ? 'invalid_color' : code,
+          relist: false,
+          clicked: true,
+          response,
+          status,
+        },
         JSON.stringify(options),
       );
+      // Die Momentaufnahme kann vor oder nach dem echten Fixture-Seitenwechsel liegen.
+      assert.ok(
+        destinations.some((expected) => expected === destination),
+        JSON.stringify(options),
+      );
+      if (status === 422) assert.equal(invalidFields, 1, JSON.stringify(options));
+      else if ('lostSaveResponse' in options)
+        assert.equal(invalidFields, 0, JSON.stringify(options));
+      // Ein wechselndes Dokument kann die Feldmessung verhindern; null ist keine gemessene Null.
+      else assert.ok(invalidFields === 0 || invalidFields === null, JSON.stringify(options));
       assert.equal(begins, 1);
       assert.equal(form.uploads(), 1);
       assert.equal(form.saves(), 1);

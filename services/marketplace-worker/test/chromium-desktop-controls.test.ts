@@ -114,3 +114,117 @@ test('rejects invalid display dimensions before creating desktop controls', () =
     /Browseranzeige/,
   );
 });
+
+test('verifies absolute native pointer positions without evaluating shell output', async () => {
+  const calls: string[][] = [];
+  const controls = new ChromiumDesktopControls({
+    width: 1280,
+    height: 900,
+    authorize: async () => undefined,
+    execute: async (argumentsList) => {
+      calls.push(argumentsList);
+      return Buffer.from('X=640\nY=450\nSCREEN=0\nWINDOW=123456\n');
+    },
+  });
+  assert.deepEqual(controls.displaySize, { width: 1280, height: 900 });
+  assert.ok(Object.isFrozen(controls.displaySize));
+  assert.deepEqual(await controls.pointerPosition(), { x: 640, y: 450 });
+  await controls.movePointer(640, 450);
+  assert.deepEqual(calls, [
+    ['xdotool', 'getmouselocation', '--shell'],
+    ['xdotool', 'mousemove', '--sync', '640', '450', 'getmouselocation', '--shell'],
+  ]);
+  await assert.rejects(controls.movePointer(641, 450), /Mausposition/);
+});
+
+test('rejects malformed or out-of-display native pointer reports', async () => {
+  for (const output of [
+    'X=640\nY=450\nSCREEN=0',
+    'X=640\nX=640\nY=450\nSCREEN=0\nWINDOW=1',
+    'X=1280\nY=450\nSCREEN=0\nWINDOW=1',
+    'X=640\nY=900\nSCREEN=0\nWINDOW=1',
+    'X=640\nY=450\nSCREEN=1\nWINDOW=1',
+    'X=-1\nY=450\nSCREEN=0\nWINDOW=1',
+    'X=640\nY=450\nSCREEN=0\nWINDOW=9007199254740992',
+    'X=640\nY=450\nSCREEN=0\nWINDOW=1\necho unexpected',
+    'X=$(unexpected)\nY=450\nSCREEN=0\nWINDOW=1',
+    'X=640\nY=450\nSCREEN=0\nWINDOW=1\n' + ' '.repeat(256),
+  ]) {
+    const controls = new ChromiumDesktopControls({
+      width: 1280,
+      height: 900,
+      authorize: async () => undefined,
+      execute: async () => Buffer.from(output),
+    });
+    await assert.rejects(controls.pointerPosition(), /Mausposition/);
+  }
+});
+
+test('keeps internal select-all and click separate from the public key allowlist', async () => {
+  const { controls, calls } = fixture();
+  await controls.selectAll();
+  await controls.clickPointer();
+  assert.deepEqual(
+    calls.map((call) => call.argumentsList),
+    [
+      ['xdotool', 'key', '--clearmodifiers', 'ctrl+a'],
+      ['xdotool', 'click', '1'],
+    ],
+  );
+  await assert.rejects(controls.press('Control+A' as 'Enter'), /Browsertaste/);
+  await assert.rejects(controls.movePointer(-1, 0), /Browserposition/);
+  await assert.rejects(controls.movePointer(1280, 0), /Browserposition/);
+  await assert.rejects(controls.movePointer(0, 900), /Browserposition/);
+  await assert.rejects(controls.movePointer(1.5, 0), /Browserposition/);
+  assert.equal(calls.length, 2);
+});
+
+test('does not execute native input when permission checking aborts it', async () => {
+  const controller = new AbortController();
+  let executions = 0;
+  const controls = new ChromiumDesktopControls({
+    width: 1280,
+    height: 900,
+    authorize: async () => controller.abort(),
+    execute: async () => {
+      executions++;
+      return Buffer.alloc(0);
+    },
+  });
+  await assert.rejects(controls.type('synthetic-password', controller.signal));
+  assert.equal(executions, 0);
+});
+
+test('passes cancellation to the running native process and hides its error details', async () => {
+  const controller = new AbortController();
+  let markStarted: () => void = () => undefined;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  let received: AbortSignal | undefined;
+  const controls = new ChromiumDesktopControls({
+    width: 1280,
+    height: 900,
+    authorize: async () => undefined,
+    execute: async (_argumentsList, _input, signal) => {
+      received = signal;
+      assert.equal(signal?.aborted, false);
+      markStarted();
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener(
+          'abort',
+          () => reject(new Error('synthetic-private-execution-details')),
+          { once: true },
+        );
+      });
+    },
+  });
+  const typing = controls.type('synthetic-password', controller.signal);
+  await started;
+  controller.abort();
+  await assert.rejects(typing, {
+    message: 'Browserbedienung fehlgeschlagen',
+  });
+  assert.equal(received, controller.signal);
+  assert.equal(received?.aborted, true);
+});

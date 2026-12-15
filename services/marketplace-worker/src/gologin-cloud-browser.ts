@@ -13,6 +13,7 @@ import type {
   VintedLoginDiagnosticSink,
   VintedLoginResult,
 } from './vinted-browser-login.ts';
+import type { VintedLoginDesktop } from './vinted-desktop-input.ts';
 import type {
   VintedRegistrationDetails,
   VintedRegistrationResult,
@@ -252,7 +253,8 @@ export interface CloudBrowserHandle {
 
 export type BrowserDesktop = Required<
   Pick<BrowserInfo, 'capture' | 'click' | 'drag' | 'type' | 'press'>
->;
+> &
+  Partial<VintedLoginDesktop>;
 
 interface GoLoginCloudBrowserOptions {
   token: string;

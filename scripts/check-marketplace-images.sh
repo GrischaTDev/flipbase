@@ -107,7 +107,7 @@ for phase in write blocked read native-read isolated; do
       await symlink("fixture-nonce", "/profile/SingletonCookie");
     '
   fi
-  container_id=$(docker create --name chromium-fixture --network flipbase-browser --init --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --security-opt="seccomp=$PWD/deploy/chromium-seccomp.json" --memory=2g --memory-swap=2g --pids-limit=512 --shm-size=256m --tmpfs=/tmp:rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=700 --tmpfs=/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700 --mount="type=bind,src=$profile_root/$profile,dst=/profile" --log-driver=none "$SESSION_IMAGE")
+  container_id=$(docker create --name chromium-fixture --network flipbase-browser --init --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --security-opt="seccomp=$PWD/deploy/chromium-seccomp.json" --memory=2g --memory-swap=2g --pids-limit=512 --shm-size=256m --tmpfs=/tmp:rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=700 --tmpfs=/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700 --mount="type=bind,src=$profile_root/$profile,dst=/profile" --mount="type=bind,src=$PWD/services/marketplace-worker/test-support,dst=/app/test-support,readonly" --log-driver=none "$SESSION_IMAGE")
   docker start "$container_id" >/dev/null
   printf '%s' '{"headless":false,"locale":"de-DE","viewport":{"width":1280,"height":900}}' | docker exec -i "$container_id" node --input-type=module -e "import{writeFile,rename}from'node:fs/promises';let text='';for await(const chunk of process.stdin)text+=chunk;await writeFile('/tmp/startup.pending',text,{mode:0o600,flag:'wx'});await rename('/tmp/startup.pending','/tmp/startup.json');"
   if [[ "$phase" == blocked ]]; then
@@ -161,11 +161,12 @@ for phase in write blocked read native-read isolated; do
     await desktop.press("Backspace");
     await desktop.drag([{x:0.2,y:0.5,elapsedMs:0},{x:0.7,y:0.5,elapsedMs:150}]);
   '
-  docker exec "$container_id" node --input-type=module -e '
+  docker exec "$container_id" node --experimental-strip-types --input-type=module -e '
     import assert from "node:assert/strict";
     import { chromium } from "playwright";
     const browser=await chromium.connectOverCDP(`http://127.0.0.1:9223`,{noDefaults:true});
     assert.equal(await browser.contexts()[0].pages()[0].locator("textarea").inputValue(),"native-desktop-fixture-");
+    if(process.argv[2]==="native-read") await (await import("/app/test-support/vinted-desktop-login-smoke.mjs")).verifyVintedDesktopLogin(browser);
     if(process.argv[2]==="read") process.exit(0);
     await (await browser.newBrowserCDPSession()).send("Browser.close").catch(()=>{});
   ' "$container_ip" "$phase"
