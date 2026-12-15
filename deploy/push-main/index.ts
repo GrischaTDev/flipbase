@@ -34,7 +34,9 @@ Deno.serve(async (request: Request) => {
           ? 'push-revoke'
           : path === '/ebay-order-observer'
             ? 'ebay-order-observer'
-            : null;
+            : path === '/provider-interface-probe'
+              ? 'provider-interface-probe'
+              : null;
   if (!functionName) return new Response(null, { status: 404 });
   if (
     request.method !== 'POST' &&
@@ -54,9 +56,11 @@ Deno.serve(async (request: Request) => {
           ? 150000
           : functionName === 'ebay-order-observer'
             ? 85000
-            : path === '/cloud-billing/reconcile'
+            : functionName === 'provider-interface-probe'
               ? 40000
-              : 15000,
+              : path === '/cloud-billing/reconcile'
+                ? 40000
+                : 15000,
       noModuleCache: false,
       envVars: Object.entries(Deno.env.toObject()).filter(
         ([name]) =>

@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Live-Schnittstellenprüfung ins Produktions-Deployment einbinden
+
+Die Edge Function `provider-interface-probe` für die Live- und Web-Skript-Prüfungen unter **Server & System → Schnittstellen** wird nun automatisch über das versionierte Funktionspaket (`push-functions`), den isolierten Router, `flipbase-push-gateway` (30 Anfragen/min, 256 KB Antwortlimit, 30 s Timeout) und die `Caddyfile`-Route ausgeliefert. Die Auswahl- und CI-Prüfungen umfassen jetzt ebenfalls Typprüfung, Smoke-Prüfung und Tests für `provider-interface-probe`.
+
+Geprüft wurden das Funktionspaket (`package-push-functions.mjs`), `services/push-worker` (Build und Gateway-Tests), die Deno-Typ- und Funktionstests, die Deployment-/CI-Verträge sowie `preflight` (`format:check`, `lint`, `tsc`, betroffene Tests und Build); die containerisierten Linux-Smoke-Tests stehen mit dem CI-Lauf an.
+
 ## 2026-12-15 - Juna - Admin-Schnittstellenübersicht und Favoritennachrichten über Vinteds Verkäuferablauf
 
 Der bisherige Endpunkt zum Anlegen von Favoritengesprächen liefert bei Vinted eine Ablehnung (`favorite_create_rejected`). Cloud-Worker und Browser-Erweiterung legen Gespräche aus Favoriten nun über `POST /messaging/main/inquiries` an, prüfen das angelegte Gespräch mit `Read-After-Write-Token` und senden die Antwort über `POST /messaging/main/conversations/{uuid}/replies`.

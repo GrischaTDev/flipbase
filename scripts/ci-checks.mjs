@@ -198,6 +198,7 @@ const checks = {
         'supabase/functions/push-settings/index.ts',
         'supabase/functions/push-revoke/index.ts',
         'supabase/functions/ebay-order-observer/index.ts',
+        'supabase/functions/provider-interface-probe/index.ts',
       ],
     },
     {
@@ -220,6 +221,7 @@ const checks = {
         'supabase/functions/cloud-billing/account-subscription-change.test.ts',
         'supabase/functions/_shared/listing-ai-credits.test.ts',
         'supabase/functions/ebay-order-observer/handler.test.ts',
+        'supabase/functions/provider-interface-probe/handler.test.ts',
       ],
     },
     {

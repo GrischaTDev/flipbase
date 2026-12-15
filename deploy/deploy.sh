@@ -295,7 +295,7 @@ activate_push_runtime() {
   # Wartet auf Router und echte Functioninitialisierung; keine Testgeneration erzeugen.
   local runtime_check
   runtime_check="
-    const checks = [['push-settings', 401], ['push-revoke', 200], ['cloud-billing', 401]];
+    const checks = [['push-settings', 401], ['push-revoke', 200], ['cloud-billing', 401], ['provider-interface-probe', 401]];
     Promise.all(checks.map(async ([name, expected]) => {
       const { status } = await fetch('http://push-functions:9000/' + name, { method: 'POST', body: '{}' });
       if (status !== expected) throw new Error(name + ': HTTP ' + status + ' instead of ' + expected);

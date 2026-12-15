@@ -33,6 +33,9 @@ test('jede einzelne Observer- und paketierte Shared-Datei waehlt den Push-Releas
   for (const path of [
     'supabase/functions/ebay-order-observer/index.ts',
     'supabase/functions/ebay-order-observer/handler.ts',
+    'supabase/functions/provider-interface-probe/index.ts',
+    'supabase/functions/provider-interface-probe/handler.ts',
+    'supabase/functions/provider-interface-probe/endpoints.ts',
     ...[
       'ebay-api',
       'ebay-config',

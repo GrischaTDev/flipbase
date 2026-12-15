@@ -82,6 +82,15 @@
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
+	@provider_interface_probe path /functions/v1/provider-interface-probe
+	handle @provider_interface_probe {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy flipbase-push-gateway:4177 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
 	@beta_requests path /functions/v1/beta-application /functions/v1/beta-register /functions/v1/team-invite
 	handle @beta_requests {
 		request_body {
