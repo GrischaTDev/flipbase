@@ -579,6 +579,16 @@ export async function mockMarketplace(
     if (name === 'vinted_media_library' && route.request().method() === 'POST') {
       json = { ...body, created_at: new Date().toISOString() };
     }
+    if (name === 'vinted_media_folders' && route.request().method() === 'POST') {
+      const now = new Date().toISOString();
+      json = {
+        id: 'folder-test-1',
+        kind: 'custom',
+        ...body,
+        created_at: now,
+        updated_at: now,
+      };
+    }
     if (name === 'vinted_media_library_usage') {
       json = {
         usedBytes: 0,

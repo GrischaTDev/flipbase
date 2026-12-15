@@ -273,7 +273,7 @@ do $$
 declare rule record;
 begin
   for rule in select * from pg_policies where
-    ((schemaname='public' and tablename in ('vinted_media_library','vinted_photo_background_templates',
+    ((schemaname='public' and tablename in ('vinted_media_folders','vinted_media_library','vinted_photo_background_templates',
       'marketplace_listing_images','marketplace_listing_templates','marketplace_listing_statistic_items',
       'marketplace_listing_metric_observations','marketplace_listing_jobs','marketplace_listing_drafts',
       'marketplace_listing_photo_sources','vinted_selling_category_snapshots','vinted_category_field_snapshots','vinted_photo_background_masks'))

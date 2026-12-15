@@ -1,0 +1,113 @@
+@let current = folder();
+@let folderItems = items();
+<div
+  class="group relative flex flex-col overflow-hidden rounded-lg border bg-fb-surface transition-colors"
+  [class]="
+    dragOver()
+      ? 'border-fb-primary ring-2 ring-fb-primary/35'
+      : 'border-fb-border-subtle hover:border-fb-border'
+  "
+  (dragenter)="onDragEnter($event)"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave()"
+  (drop)="onDrop($event)"
+>
+  <div
+    class="flex items-center justify-between gap-1 border-b border-fb-border-subtle bg-fb-subtle/70 px-2 py-1"
+  >
+    <app-badge [tone]="isAiFolder() ? 'brand' : 'neutral'" size="compact" shape="pill">
+      {{ isAiFolder() ? 'KI-Inserat' : 'Ordner' }}
+    </app-badge>
+
+    <div class="flex items-center gap-0.5">
+      @if (showSelectAction() && folderItems.length > 0) {
+        <app-button
+          size="slim"
+          density="compact"
+          variant="ghost"
+          title="Alle Bilder in diesem Ordner auswählen"
+          (clicked)="selectAllRequested.emit()"
+          >Wählen</app-button
+        >
+      }
+      @if (canManage() && !isAiFolder()) {
+        <app-button
+          size="slim"
+          density="compact"
+          variant="ghost"
+          [icon]="icons.rename"
+          [iconOnly]="true"
+          ariaLabel="Ordner umbenennen"
+          title="Ordner umbenennen"
+          (clicked)="renameRequested.emit()"
+        />
+        <app-button
+          size="slim"
+          density="compact"
+          variant="ghost"
+          [icon]="icons.delete"
+          [iconOnly]="true"
+          ariaLabel="Ordner entfernen"
+          title="Ordner entfernen (Bilder bleiben erhalten)"
+          (clicked)="deleteRequested.emit()"
+        />
+      }
+    </div>
+  </div>
+
+  <button
+    data-shared-ui-exception="card-action"
+    type="button"
+    class="block w-full text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-focus"
+    [attr.aria-label]="'Ordner ' + current.name + ' öffnen'"
+    (click)="opened.emit()"
+  >
+    <div class="relative aspect-4/3 w-full bg-fb-subtle/50 p-1.5">
+      @if (!folderItems.length) {
+        <div
+          class="flex h-full w-full flex-col items-center justify-center gap-1 rounded border border-dashed border-fb-border-subtle bg-fb-surface px-2 text-center text-caption text-fb-text-secondary"
+        >
+          <span>Leer</span>
+        </div>
+      } @else {
+        <div class="grid h-full w-full grid-cols-2 grid-rows-2 gap-1">
+          @for (slot of previewSlots(); track $index) {
+            <div class="relative overflow-hidden rounded bg-fb-well">
+              @if (slot && slot.previewUrl) {
+                <img
+                  [src]="slot.previewUrl"
+                  alt=""
+                  loading="lazy"
+                  class="h-full w-full object-cover"
+                />
+              }
+              @if ($index === 3 && overflowCount() > 0) {
+                <div
+                  class="absolute inset-0 flex items-center justify-center bg-media-scrim/60 text-xs font-semibold text-media-light"
+                >
+                  +{{ overflowCount() }}
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @if (dragOver()) {
+        <div
+          class="pointer-events-none absolute inset-1.5 flex items-center justify-center rounded border-2 border-dashed border-fb-primary bg-fb-surface/90 p-2 text-center text-xs font-semibold text-fb-text-primary"
+        >
+          In „{{ current.name }}“ ablegen
+        </div>
+      }
+    </div>
+
+    <div class="bg-fb-surface px-2.5 py-2">
+      <p class="truncate text-xs font-medium text-fb-text-primary">{{ current.name }}</p>
+      <p class="mt-0.5 text-caption text-fb-text-secondary">
+        {{ folderItems.length }} {{ folderItems.length === 1 ? 'Bild' : 'Bilder' }} ·
+        {{ current.createdAt | date: 'dd.MM.' }}
+      </p>
+    </div>
+  </button>
+</div>

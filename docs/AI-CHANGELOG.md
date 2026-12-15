@@ -6,6 +6,12 @@ In `public.grant_customer_extra` verhinderte die veraltete Prüfung gegen `publi
 
 Zusätzlich liefert `public.partner_report` die verfügbare Cloud-Kapazität je Kunde mit, sodass die Kundenverwaltung im Dialog „Extra vergeben“ das Maximum anzeigt und ausgeschöpfte Kontingente vorab sperrt. Der Datenbanktest in `supabase/tests/customer-management.test.sql` prüft die Vergabe von 3 Cloud-Konten ohne IP-Vorrat sowie das Überschreiten der Arbeitsplatzkapazität; die lokale Datenbankausführung steht bis zur CI aus.
 
+## 2026-12-15 - Juna - Ordner und kompakte Kacheln für die Vinted-Mediathek
+
+Die Vinted-Mediathek und der Auswahldialog nutzen ab 640 px feste 164-px- bzw. 156-px-Kacheln, sodass beim Verbreitern des Fensters mehr Bilder nebeneinander passen. Neue Ordner (`vinted_media_folders` und `vinted_media_library.folder_id`) gruppieren Bilder mit einer 2×2-Vorschau, Suche, Breadcrumb-Navigation und Drag-and-Drop für lokale Dateien wie auch interne Mediathekbilder; beim Entfernen eines Ordners bleiben die enthaltenen Bilder lose erhalten. Wenn im Inserat-Fotostudio mehrere Bilder mit KI ersetzt werden, legt Flipbase automatisch einen passenden `ai_listing`-Ordner für das Inserat an und ordnet die erzeugten KI-Bilder (inkl. anschließender Tragebilder) dort ein.
+
+Geprüft wurden Service- und Komponententests für Mediathek, Auswahldialog und KI-Ordnerzuordnung sowie Format, Lint, Shared-UI-Prüfung, Migrationsprüfung, betroffene Tests und der Angular-Bau. Datenbank-pgTAP-Tests und End-to-End-Browserläufe stehen bis zur CI aus.
+
 ## 2026-12-15 - Juna - Admin-Schnittstellenübersicht und Favoritennachrichten über Vinteds Verkäuferablauf
 
 Der bisherige Endpunkt zum Anlegen von Favoritengesprächen liefert bei Vinted eine Ablehnung (`favorite_create_rejected`). Cloud-Worker und Browser-Erweiterung legen Gespräche aus Favoriten nun über `POST /messaging/main/inquiries` an, prüfen das angelegte Gespräch mit `Read-After-Write-Token` und senden die Antwort über `POST /messaging/main/conversations/{uuid}/replies`.
