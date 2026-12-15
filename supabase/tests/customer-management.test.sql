@@ -13,6 +13,8 @@ insert into auth.users(id,aud,role,email) values
 insert into public.platform_operators(user_id) values(:'admin');
 insert into public.workspaces(id,name) values(:'workspace','Empfehlungen');
 insert into public.workspace_members(workspace_id,user_id,role) values(:'workspace',:'payer','owner');
+update public.workspaces set archived_at=now() where id<>:'workspace'
+ and id in (select workspace_id from public.workspace_members where user_id=:'payer' and role='owner');
 update public.marketplace_cloud_ips set enabled=false where enabled;
 select is(public.account_beta_free_inventory(),0,'Geschenkte Plätze benötigen keine vorrätige IP');
 
