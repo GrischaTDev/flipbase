@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Vinted-Funde früher melden und offene Katalogseiten nachladen
+
+Der Feed plant Abrufe zum nächsten zulässigen Start und prüft das gemeinsame Budget beim Start erneut. Offene Lücken und stark frequentierte Quellen erhalten einen begrenzten Vorsprung. Bis zu drei passende Marken teilen eine erste Seite mit eigener Anschlussprüfung und Rückfall auf Einzelabrufe. Bei unvollständiger Abdeckung bleibt der letzte bestätigte Stand erhalten. Der Dienst kann über mehrere Runden bis Seite 30 nachladen und meldet gespeicherte Treffer direkt je Quelle. Der Browser misst lokal die Zeit vom ersten Fund bis zur sichtbaren Karte. Keine Änderung an laufenden Diensten oder Produktivdaten.
+
+## 2026-12-15 - Juna - Abrufabstände und Nachladen beim Vinted-Feed untersucht
+
+Der Vergleich mit dem Discord-Dienst und 24 lokale Lastsimulationen zeigen, dass zusätzliche Tabs vor allem bei langsamen Antworten helfen. Bei schnellen Antworten lässt der noch unveröffentlichte Entwurf benötigte Folgeseiten aus, weil er das Minutenbudget vor dem nächsten zulässigen Start prüft. Eine getrennte Simulation konnte die Seiten unter demselben Limit nachladen. Zusätzlich wartet der Live-Hinweis auf das Ende der gesamten Abrufgruppe. Die Recherche änderte weder die Dienste noch den Laufzeitcode. Die Korrektur der Planung und der Nachweis im Betrieb stehen aus.
+
+## 2026-12-15 - Juna - Vinted-Feed gleichmäßiger abrufen und kurze Aussetzer prüfen
+
+Die lesende Prüfung ergab in vier Stunden 118 Vinted-Drosselungen und neun separate Fehlereinträge. Der Feed startet standardmäßig höchstens 24 Abrufe pro Minute im Abstand von 2,5 Sekunden. Ein fehlgeschlagenes Dokument oder eine HTTP-200-Seite ohne Katalogdaten wird im normalen Betrieb einmal nachgeprüft. Proben nach einer Pause bleiben auf einen Versuch begrenzt. Verschwundene Unterseiten und Abbrüche beim überwachten Browserneustart lösen keine zusätzliche Fehlersperre für die Quelle aus. Keine Änderung an Produktivdaten oder laufenden Diensten.
+
 ## 2026-12-15 - Juna - Teameinladungen und Mitgliederliste direkt aktualisieren
 
 Die Glocke reagiert über einen privaten Nutzerkanal auf interne Einladungen und deren Erledigung. Der Kanal enthält keine Einladungsdaten. Bei offenen Einladungen aktualisiert die bestehende Zugangsprüfung die Mitgliederliste auch nach Annahme oder Ablehnung. Die regelmäßige Prüfung bleibt als Rückfall erhalten. Marktplatzmeldungen, persönliche eBay-Verkaufsentwürfe und Bestandsreservierungen werden entsprechend den Rechten des aktiven Kontos abgefragt.

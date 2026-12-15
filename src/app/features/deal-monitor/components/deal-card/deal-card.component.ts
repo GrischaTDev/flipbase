@@ -1,6 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -58,6 +61,28 @@ export class DealCardComponent {
     );
   });
   readonly link = computed(() => safeVintedLink(this.item().url));
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const destroy = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof IntersectionObserver === 'undefined' || !host.closest('app-deal-feed-search'))
+        return;
+      const start = Date.parse(this.item().first_seen_at) - performance.timeOrigin;
+      if (!Number.isFinite(start) || start < 0 || performance.now() - start > FRESH_ARTICLE_MS)
+        return;
+      // Nur beim Einblenden sichtbare Karten messen, keine spätere Scrollzeit oder Artikeldaten.
+      const observer = new IntersectionObserver(([entry]) => {
+        observer.disconnect();
+        if (!entry?.isIntersecting || host.ownerDocument.hidden || entry.time < start) return;
+        const name = 'flipbase.feed.first_seen_to_visible';
+        if (performance.getEntriesByName(name).length >= 100) performance.clearMeasures(name);
+        performance.measure(name, { start, end: entry.time });
+      });
+      observer.observe(host);
+      destroy.onDestroy(() => observer.disconnect());
+    });
+  }
 
   imageFailed(url: string): void {
     this.failedImages.update((failed) => new Set([...failed, url]));

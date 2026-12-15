@@ -110,6 +110,46 @@ describe('DealCardComponent', () => {
     });
   });
 
+  it('misst im aktiven Feed die Zeit vom Fund bis zur sichtbaren Karte ohne Artikeldaten', () => {
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    let report!: (entries: Partial<IntersectionObserverEntry>[]) => void;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: typeof report) {
+          report = callback;
+        }
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
+    const measure = vi.spyOn(performance, 'measure');
+    const fixture = TestBed.createComponent(DealCardComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    const feed = document.createElement('app-deal-feed-search');
+    host.before(feed);
+    feed.append(host);
+    try {
+      const seen = new Date(performance.timeOrigin + performance.now());
+      const start = seen.getTime() - performance.timeOrigin;
+      fixture.componentRef.setInput('item', { ...item, first_seen_at: seen.toISOString() });
+      fixture.detectChanges();
+      expect(observe).toHaveBeenCalledWith(host);
+      report([{ isIntersecting: true, time: start + 375 }]);
+      expect(measure).toHaveBeenCalledWith('flipbase.feed.first_seen_to_visible', {
+        start,
+        end: start + 375,
+      });
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      fixture.destroy();
+      feed.remove();
+      measure.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('zeigt ein Hauptbild und alle Angaben mit getrennten Aktionen', async () => {
     const fixture = TestBed.createComponent(DealCardComponent);
     fixture.componentRef.setInput('item', item);

@@ -34,14 +34,23 @@ describe('loadConfig', () => {
     const config = loadConfig(validEnv);
 
     expect(config.vintedBaseUrl).toBe('https://www.vinted.de');
-    expect(config.requestsPerMinute).toBe(40);
+    expect(config.requestsPerMinute).toBe(24);
     expect(config.tickIntervalMs).toBe(1000);
-    expect(config.requestMinIntervalMs).toBe(1500);
+    expect(config.requestMinIntervalMs).toBe(2500);
     expect(config.browserMaxRequestsPerTab).toBe(40);
     expect(config.browserConcurrency).toBe(2);
     expect(config.maxRequestsPerCycle).toBe(4);
     expect(config.categoryMaxAgeMs).toBe(86_400_000);
     expect(config.freshCatalogRequests).toBe(true);
+  });
+
+  it('limits the deployed 40-start budget by the actual spacing and respects lower budgets', () => {
+    expect(loadConfig({ ...validEnv, SNIPER_REQUESTS_PER_MINUTE: '40' }).requestsPerMinute).toBe(
+      24,
+    );
+    expect(loadConfig({ ...validEnv, SNIPER_REQUESTS_PER_MINUTE: '12' }).requestsPerMinute).toBe(
+      12,
+    );
   });
 
   it('loads configurable tab reuse, concurrency and cycle batch limits', () => {

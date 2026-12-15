@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
 import { loadConfig } from './config.js';
-import { ChromeVintedBrowser } from './browser/vinted-browser.js';
+import { BrowserRestartPendingError, ChromeVintedBrowser } from './browser/vinted-browser.js';
 import { BrowserSessionController } from './browser/browser-session.js';
 import { createOperatorVerifier, startBrowserApi } from './browser/browser-http-api.js';
 import { createHealthState, startHealthServer } from './health.js';
@@ -71,7 +71,7 @@ const counted = pacedVintedFetch(
     minimumIntervalMs: config.requestMinIntervalMs,
     requestTimeoutMs: config.requestTimeoutMs,
     maxConcurrency: config.browserConcurrency,
-    assertCanStart: () => requestGuard.assertCanStart(),
+    assertCanStart: (delayMs) => requestGuard.assertCanStart(delayMs),
     recordStart: () => budget.record(),
   },
 );
@@ -101,6 +101,7 @@ const scheduler = new QueryScheduler({
   maxRequestsPerCycle: config.maxRequestsPerCycle,
   concurrency: config.browserConcurrency,
   sharePriceRanges: config.sharePriceRanges,
+  remainingDelay: counted.remainingDelay,
   onOriginPause: () => requestGuard.pause(),
   queries: {
     dueQueries: (now) => queries.dueQueries(now),
@@ -152,7 +153,7 @@ const stopWatchdog = startCollectorWatchdog({
   isLive: () => health.isLive(),
   needsBrowserRestart: () => browser.needsRestart,
   closeBrowser: async () => {
-    controller.abort();
+    controller.abort(new BrowserRestartPendingError('Der Feed-Browser wird neu gestartet.'));
     await browser.close();
   },
   exit: (code) => process.exit(code),
@@ -223,15 +224,6 @@ while (!controller.signal.aborted) {
       !report.originPause &&
       report.failed === 0 &&
       report.skippedForBudget === 0;
-    // Unsichtbare Einleseläufe lösen keinen Hinweis aus; benachrichtigt werden nur die
-    // Flipbase-Konten, deren Feeds an einer Quelle mit neuen Treffern hängen.
-    for (const queryId of new Set(report.updatedQueryIds ?? [])) {
-      try {
-        await listings.notifyFeedUpdates(queryId);
-      } catch {
-        log.error('feed_notification_failed', { queryId });
-      }
-    }
     if (report.failed > (report.rateLimitedFailures ?? 0))
       cycleError = 'Der Sammeldurchlauf enthält Fehler. Bitte das Dienstprotokoll prüfen.';
     if (report.originPause?.reason === 'rate_limited') {

@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { CDPSession } from 'playwright';
 import { describe, expect, it, vi } from 'vitest';
 import { readBrowserDocument } from '../../src/browser/vinted-browser.js';
+import { VintedDocumentLoadError } from '../../src/vinted/errors.js';
 
 function protocol(status: number, headers: { name: string; value: string }[], html: string) {
   const events = new EventEmitter();
@@ -214,7 +215,7 @@ describe('readBrowserDocument', () => {
     expect(completed).toHaveBeenCalledWith(expect.any(Response));
   });
 
-  it('allows an embedded document to finish without replacing it with the catalog', async () => {
+  it.each([false, true])('keeps the catalog when a child frame disappears: %s', async (removed) => {
     const { session, events, commands } = protocol(200, [], 'catalog');
     const send = session.send.bind(session);
     session.send = ((method: string, params?: Record<string, unknown>) => {
@@ -226,9 +227,15 @@ describe('readBrowserDocument', () => {
           request: { url: 'https://assets.example.test/frame' },
           responseStatusCode: 200,
         });
+      if (removed && method === 'Fetch.continueResponse' && params?.requestId === 'child') {
+        commands.push({ method, params });
+        return Promise.reject(
+          new Error('Protocol error (Fetch.continueResponse): Invalid InterceptionId.'),
+        );
+      }
       return send(method as 'IO.read', params as { handle: string });
     }) as CDPSession['send'];
-    await readBrowserDocument(session, catalogUrl);
+    expect(await (await readBrowserDocument(session, catalogUrl)).text()).toBe('catalog');
     expect(commands).toContainEqual({
       method: 'Fetch.continueResponse',
       params: { requestId: 'child' },
@@ -236,6 +243,21 @@ describe('readBrowserDocument', () => {
     expect(
       commands.filter((command) => command.method === 'Fetch.takeResponseBodyAsStream'),
     ).toHaveLength(1);
+  });
+
+  it('reports a lost main document as a failed load', async () => {
+    const { session } = refreshProtocol();
+    const send = session.send.bind(session);
+    session.send = ((method: string, params?: Record<string, unknown>) => {
+      if (method === 'Fetch.continueResponse')
+        return Promise.reject(
+          new Error('Protocol error (Fetch.continueResponse): Invalid InterceptionId.'),
+        );
+      return send(method as 'IO.read', params as { handle: string });
+    }) as CDPSession['send'];
+    await expect(readBrowserDocument(session, catalogUrl)).rejects.toBeInstanceOf(
+      VintedDocumentLoadError,
+    );
   });
 
   it('keeps redirects visible to the collector without navigating to their target', async () => {

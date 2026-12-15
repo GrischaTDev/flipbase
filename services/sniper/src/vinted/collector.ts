@@ -2,7 +2,7 @@ import type { MarketplaceListing } from '../domain/listing.js';
 import type { SniperQuery } from '../domain/query.js';
 import { searchFilterRequest } from '../domain/search-filter-request.js';
 import { createTitleKeywordMatcher } from '../domain/title-keywords.js';
-import { parseVintedCatalogPage } from './catalog-page.js';
+import { MissingCatalogItemsError, parseVintedCatalogPage } from './catalog-page.js';
 import { readVintedPage } from './response-body.js';
 import {
   ForbiddenError,
@@ -10,6 +10,7 @@ import {
   RateLimitedError,
   UnauthorizedError,
   VintedCollectorError,
+  VintedDocumentLoadError,
   VintedHttpError,
   VintedParserError,
   VintedServerError,
@@ -20,6 +21,12 @@ import { sleep, type FetchLike, type SessionOptions, type Sleep } from './sessio
 
 const CATALOG_PATH = '/catalog';
 const PER_PAGE = '96';
+export const MAX_CATALOG_PAGE = 30;
+export interface CatalogRequest {
+  allowRetries?: boolean;
+  page?: number;
+  bundleBrandIds?: number[];
+}
 const RETRY_DELAYS_MS = [500, 1000] as const;
 
 export class VintedCollector {
@@ -60,9 +67,21 @@ export class VintedCollector {
   /** Ungefilterte Quellantwort; jeder fachliche Empfänger prüft seine Titelregeln selbst. */
   async collectSource(
     query: SniperQuery,
-    options: { allowRetries?: boolean; page?: number } = {},
+    options: CatalogRequest = {},
   ): Promise<MarketplaceListing[]> {
     const catalogUrl = buildVintedCatalogUrl(query, this.options.baseUrl, options.page ?? 1);
+    if (options.bundleBrandIds) {
+      const brands = options.bundleBrandIds;
+      if (
+        brands.length < 2 ||
+        brands.length > 3 ||
+        new Set(brands).size !== brands.length ||
+        brands.some((id) => !Number.isInteger(id) || id < 1 || id > 2147483647)
+      )
+        throw new Error('Ungültige Markengruppe.');
+      catalogUrl.searchParams.delete('brand_ids');
+      for (const id of brands) catalogUrl.searchParams.append('brand_ids[]', String(id));
+    }
     const url =
       this.options.freshCatalogRequests === false
         ? catalogUrl
@@ -79,6 +98,12 @@ export class VintedCollector {
         listings = parseVintedCatalogPage(body, this.options.baseUrl).map(normalizeVintedItem);
       } catch (error) {
         // Eine akzeptierte HTTP-Antwort belegt noch keinen lesbaren Katalog.
+        if (
+          error instanceof MissingCatalogItemsError &&
+          response.status === 200 &&
+          options.allowRetries !== false
+        )
+          throw error;
         if (error instanceof VintedCollectorError) throw error;
         throw new VintedParserError(error instanceof Error ? error.message : String(error), {
           phase: 'parse',
@@ -91,6 +116,12 @@ export class VintedCollector {
       this.connectionState?.recordSuccess();
       return listings;
     } catch (error) {
+      if (
+        options.allowRetries !== false &&
+        (error instanceof MissingCatalogItemsError || error instanceof VintedDocumentLoadError)
+      ) {
+        return this.collectSource(query, { ...options, allowRetries: false });
+      }
       this.connectionState?.recordFailure();
       throw error;
     }
@@ -174,7 +205,8 @@ function assertNoVintedChallenge(response: Response, body: string, queryId: stri
 }
 
 export function buildVintedCatalogUrl(query: SniperQuery, baseUrl: string, page = 1): URL {
-  if (!Number.isInteger(page) || page < 1 || page > 3) throw new Error('Ungültige Katalogseite.');
+  if (!Number.isInteger(page) || page < 1 || page > MAX_CATALOG_PAGE)
+    throw new Error('Ungültige Katalogseite.');
   const request = searchFilterRequest(query);
   const url = new URL(CATALOG_PATH, baseUrl);
   if (request.searchText) url.searchParams.set('search_text', request.searchText);

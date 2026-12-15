@@ -33,6 +33,8 @@ export interface SniperQuery {
   lastStatus: QueryStatus;
   consecutiveFailures: number;
   brandIds?: number[];
+  brandNames?: string[];
+  coverageStatus?: string;
   titleKeywords?: string[];
   excludedTitleKeywords?: string[];
   keywordMode?: 'all' | 'any';
