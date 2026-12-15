@@ -4,7 +4,7 @@ export interface VintedWalletBalance {
   readonly availableCents: number;
   readonly pendingCents: number;
   readonly currency: string;
-  readonly hasBankAccount: boolean;
+  readonly payoutAllowed: boolean;
   readonly observedAt: string;
 }
 
@@ -29,7 +29,7 @@ export function parseVintedWalletBalanceRow(row: unknown): VintedWalletBalance |
   const value = row as Record<string, unknown>;
   const availableCents = cents(value['available_cents']);
   const pendingCents = cents(value['pending_cents']);
-  const { connection_id: connectionId, currency, has_bank_account: hasBankAccount } = value;
+  const { connection_id: connectionId, currency, payout_allowed: payoutAllowed } = value;
   const observedAt = value['observed_at'];
   if (
     typeof connectionId !== 'string' ||
@@ -37,12 +37,12 @@ export function parseVintedWalletBalanceRow(row: unknown): VintedWalletBalance |
     pendingCents === null ||
     typeof currency !== 'string' ||
     !/^[A-Z]{3}$/.test(currency) ||
-    typeof hasBankAccount !== 'boolean' ||
+    typeof payoutAllowed !== 'boolean' ||
     typeof observedAt !== 'string' ||
     !Number.isFinite(Date.parse(observedAt))
   )
     return null;
-  return { connectionId, availableCents, pendingCents, currency, hasBankAccount, observedAt };
+  return { connectionId, availableCents, pendingCents, currency, payoutAllowed, observedAt };
 }
 
 export function vintedWalletTotals(

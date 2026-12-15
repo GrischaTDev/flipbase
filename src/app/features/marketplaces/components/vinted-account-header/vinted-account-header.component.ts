@@ -32,7 +32,6 @@ import type { MarketplaceConnection } from '../../models/marketplace.models';
 import type { MarketplaceProfile } from '../../models/marketplace-read.models';
 import { presentVintedCloudStatus } from '../../models/marketplace-presentation';
 import { vintedRatingScore } from '../../models/vinted-rating';
-import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedWalletBalanceStore } from '../../services/vinted-wallet-balance.store';
 import { VintedProfileEditorComponent } from '../vinted-profile-editor/vinted-profile-editor.component';
 
@@ -54,6 +53,7 @@ import { VintedProfileEditorComponent } from '../vinted-profile-editor/vinted-pr
 })
 export class VintedAccountHeaderComponent {
   readonly account = input.required<MarketplaceConnection>();
+  readonly canManageAccount = input.required<boolean>();
   readonly profile = input.required<MarketplaceProfile | null>();
   readonly displayName = computed(
     () =>
@@ -91,14 +91,15 @@ export class VintedAccountHeaderComponent {
       this.status() ??
       presentVintedCloudStatus(this.account().status, null, this.account().accountBanned),
   );
-  private readonly store = inject(MarketplaceAccountStore);
   private readonly wallets = inject(VintedWalletBalanceStore);
   readonly wallet = computed(() => this.wallets.balanceFor(this.account().connectionId));
-  readonly canPayout = computed(() => this.wallets.canPayout(this.account().connectionId));
+  readonly canPayout = computed(
+    () => this.canManageAccount() && this.wallets.canPayout(this.account().connectionId),
+  );
   readonly rating = computed(() => vintedRatingScore(this.profile()?.feedbackReputation));
   readonly editable = computed(
     () =>
-      this.store.canManage() &&
+      this.canManageAccount() &&
       !!this.profile() &&
       this.account().status === 'connected' &&
       !this.account().accountBanned &&

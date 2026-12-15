@@ -74,7 +74,7 @@ for (const [width, theme] of [
           },
         }),
       );
-      await page.route('**/rest/v1/marketplace_wallet_balances?**', (route) =>
+      await page.route('**/rest/v1/rpc/marketplace_read_wallet_balances', (route) =>
         route.fulfill({
           json: [
             {
@@ -82,7 +82,7 @@ for (const [width, theme] of [
               available_cents: 8450,
               pending_cents: 2600,
               currency: 'EUR',
-              has_bank_account: true,
+              payout_allowed: true,
               observed_at: '2026-12-08T09:00:00Z',
             },
           ],
@@ -454,14 +454,14 @@ for (const [width, theme] of [
           body: '',
         });
       });
-      await page.route('**/rest/v1/marketplace_wallet_balances?**', (route) =>
+      await page.route('**/rest/v1/rpc/marketplace_read_wallet_balances', (route) =>
         route.fulfill({
           json: accounts.map(({ connectionId }) => ({
             connection_id: connectionId,
             available_cents: 1890,
             pending_cents: 900,
             currency: 'EUR',
-            has_bank_account: true,
+            payout_allowed: true,
             observed_at: '2026-12-08T08:00:00Z',
           })),
         }),

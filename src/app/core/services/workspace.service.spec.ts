@@ -28,6 +28,8 @@ describe('WorkspaceService', () => {
       );
     }
     for (const page of [
+      'overview',
+      'profile',
       'listings/new',
       'listings/relist/1/2',
       'shipping-labels',

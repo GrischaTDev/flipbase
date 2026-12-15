@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Vinted-Kontoübersicht im Team
+
+Mitarbeiter mit Vinted-Freigabe sehen die vorhandene Kontokarte mit Guthaben, ausstehenden Beträgen und Bewertung sowie den Reiter Bewertungen. Die neue Leseabfrage prüft die aktuelle Kontobindung und die Teamrechte. Der direkte Zugriff auf die Geldbeuteltabelle bleibt gesperrt. Die Oberfläche erlaubt Mitarbeitern weder Auszahlungen noch Profiländerungen.
+
+Mit zwei lokalen Vinted-Testkonten wurden die Einzelbeträge, die Summen, der Wechsel zu den Bewertungen und die gesperrte Auszahlroute geprüft. Die Kontokarte und die Gesamtansicht wurden auf Telefon- und Desktopbreite mit AXE geprüft. Datenbanktests decken auch fremde Konten, eine geänderte Vinted-Bindung und den Entzug der Freigabe ab.
+
 ## 2026-12-15 - Juna - Vinted-Systemgespräche und widersprüchliche Lesestände
 
 Bei vier fehlgeschlagenen Abgleichen war die Sitzung bereits sauber geschlossen. Die Anzeige ordnet den Fehler dem betroffenen Abruf zu. Bei widersprüchlichen Angaben zu einem ungelesenen UUID-Gespräch bleibt der bisherige Verlauf erhalten. Der Abgleich übernimmt die bestätigten Daten als Teilstand und protokolliert die Art des Widerspruchs ohne Gesprächsinhalte.

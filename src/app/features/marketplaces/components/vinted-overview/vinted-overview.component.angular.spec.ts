@@ -69,17 +69,11 @@ describe('VintedOverviewComponent', () => {
     available_cents: available,
     pending_cents: pending,
     currency: 'EUR',
-    has_bank_account: true,
+    payout_allowed: true,
     observed_at: '2026-12-04T10:00:00.000Z',
   });
   let walletRows: unknown[] = [];
-  const walletQuery = {
-    select: () => walletQuery,
-    in: () => walletQuery,
-    then: (resolve: (value: unknown) => unknown) =>
-      Promise.resolve({ data: walletRows, error: null }).then(resolve),
-  };
-  const supabase = { client: { from: () => walletQuery } };
+  const supabase = { client: { rpc: async () => ({ data: walletRows, error: null }) } };
   const selectedConnection = signal({ ...scope, displayName: 'Konto A' });
 
   beforeAll(async () => {
@@ -185,6 +179,7 @@ describe('VintedOverviewComponent', () => {
     );
     walletRows = [wallet(scope.connectionId, 1250, 11500)];
     const header = TestBed.createComponent(VintedAccountHeaderComponent);
+    header.componentRef.setInput('canManageAccount', true);
     header.componentRef.setInput('account', { ...accountList()[0], externalAccountId: '1234' });
     header.componentRef.setInput('profile', accountSnapshot()?.profile);
     header.detectChanges();
@@ -198,6 +193,15 @@ describe('VintedOverviewComponent', () => {
     const element = header.nativeElement as HTMLElement;
     expect(element.querySelector('a[href="https://www.vinted.de/member/1234"]')).not.toBeNull();
     expect(element.querySelector('button[aria-label="Profilbild ändern"]')).not.toBeNull();
+    expect(element.querySelector('[data-wallet-payout]')).not.toBeNull();
+    header.componentRef.setInput('canManageAccount', false);
+    header.detectChanges();
+    expect(element.querySelector('[data-wallet-available]')?.textContent).toMatch(/12[.,]50/);
+    expect(element.querySelector('[data-wallet-pending]')?.textContent).toMatch(/115[.,]00/);
+    expect(element.querySelector('[data-wallet-payout]')).toBeNull();
+    expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+    expect(element.querySelector('button[aria-label="Profilbild ändern"]')).toBeNull();
+    header.componentRef.setInput('canManageAccount', true);
     header.componentRef.setInput('account', { ...accountList()[0], accountBanned: true });
     header.detectChanges();
     expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
