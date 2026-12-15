@@ -101,6 +101,17 @@ const messageFailureLabels: Readonly<Record<string, string>> = {
   login_required: 'Melde Dich im verknüpften Browserprofil wieder bei Vinted an.',
   rate_limited: 'Vinted verlangt eine Wartezeit.',
   provider_unavailable: 'Vinted war für diesen Versand nicht erreichbar.',
+  favorite_identity_rejected: 'Vinted hat die Kontoprüfung abgelehnt.',
+  favorite_wardrobe_rejected: 'Vinted hat die Prüfung Deines Artikels abgelehnt.',
+  favorite_inbox_rejected: 'Vinted hat die Prüfung Deines Postfachs abgelehnt.',
+  favorite_create_rejected: 'Vinted hat das Anlegen des Gesprächs abgelehnt.',
+  favorite_conversation_rejected: 'Vinted hat den Abruf des Gesprächs abgelehnt.',
+  favorite_reply_rejected: 'Vinted hat das Senden der Nachricht abgelehnt.',
+  reply_not_allowed: 'In diesem Gespräch erlaubt Vinted keine Antwort.',
+  conversation_unconfirmed:
+    'Das neue Vinted-Gespräch konnte nicht eindeutig bestätigt werden. Prüfe das Postfach auf Vinted.',
+  reply_unconfirmed:
+    'Der Versand konnte nicht eindeutig bestätigt werden. Prüfe das Gespräch auf Vinted.',
 };
 
 export type FavoriteHistoryFilter = 'all' | 'sent' | 'failed';
