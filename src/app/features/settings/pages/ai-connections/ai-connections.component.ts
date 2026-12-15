@@ -1,3 +1,5 @@
+import { ReactiveFormsModule } from '@angular/forms';
+import { DatePipe, JsonPipe, DecimalPipe } from '@angular/common';
 import { LucideSave } from '@lucide/angular';
 import {
   ChangeDetectionStrategy,
@@ -7,27 +9,35 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import {
+  AiAccessEditorComponent,
+  AiAccessSelection,
+  actionLabels,
+} from '../../components/ai-access-editor/ai-access-editor';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import {
   AiConnectionService,
   type AiConnection,
+  type AiApproval,
   type AiConnectionAccount,
 } from '../../services/ai-connection.service';
 
 @Component({
   selector: 'app-ai-connections',
   imports: [
+    ReactiveFormsModule,
     ButtonComponent,
     CardComponent,
-    ReactiveFormsModule,
+
     CustomSelectComponent,
-    CustomCheckboxComponent,
+    DatePipe,
+    JsonPipe,
+    DecimalPipe,
+    AiAccessEditorComponent,
     ModalShellComponent,
   ],
   templateUrl: './ai-connections.component.html',
@@ -35,9 +45,105 @@ import {
   host: { class: 'block' },
 })
 export class AiConnectionsComponent {
+  readonly clients = [
+    { value: 'claude', label: 'Claude' },
+    { value: 'chatgpt', label: 'ChatGPT' },
+    { value: 'other', label: 'Andere KI-App' },
+  ] as const;
+  readonly client = signal('claude');
+  readonly reviewing = signal<{
+    connection: AiConnection;
+    request: AiApproval;
+    workspaceId: string;
+  } | null>(null);
+  readonly deciding = signal(false);
+  readonly decisionError = signal('');
+  price(value: unknown) {
+    return typeof value === 'number' || typeof value === 'string' ? Number(value) / 100 : null;
+  }
+  connectionStatus(connection: AiConnection) {
+    if (connection.revoked_at) return 'Getrennt';
+    if (!connection.connected)
+      return connection.was_connected
+        ? 'Erneut in der KI-App anmelden'
+        : 'Warte auf den ersten Zugriff';
+    return connection.last_used_at &&
+      Date.now() - Date.parse(connection.last_used_at) > 15 * 60 * 1000
+      ? 'Zuletzt verbunden'
+      : 'Verbunden';
+  }
+  approvalTitle(request: AiApproval) {
+    const key =
+      request.action === 'enqueue_vinted_listing'
+        ? request.relist
+          ? 'relist'
+          : String(request.input['action'])
+        : request.action;
+    return actionLabels[key] ?? request.action;
+  }
+  approvalFacts(request: AiApproval): string[] {
+    const data = request.input;
+    const facts: string[] = [];
+    const money = (value: unknown) =>
+      new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(Number(value));
+    const expense = data['expense'];
+    if (expense && typeof expense === 'object' && 'title' in expense && 'gross_amount' in expense)
+      facts.push(String(expense.title) + ' · ' + money(expense.gross_amount));
+    if (Array.isArray(data['lines']))
+      for (const line of data['lines']) {
+        if (!line || typeof line !== 'object') continue;
+        if ('unit_sale_price' in line)
+          facts.push(
+            String(line.quantity) +
+              ' × ' +
+              String(line.title_snapshot ?? 'Artikel') +
+              ' · ' +
+              money(line.unit_sale_price),
+          );
+        else if ('received_quantity' in line)
+          facts.push('Wareneingang · ' + String(line.received_quantity) + ' Stück');
+      }
+    if (data['expected_amount'] !== undefined)
+      facts.push('Bankbetrag · ' + money(data['expected_amount']));
+    if (data['scheduled_at']) facts.push('Geplant · ' + String(data['scheduled_at']));
+    if (data['purchase_id']) facts.push('Einkauf · ' + String(data['purchase_id']));
+    if (data['sale_id']) facts.push('Verkauf · ' + String(data['sale_id']));
+    if (data['store_order_id']) facts.push('Shopauftrag · ' + String(data['store_order_id']));
+    if (request.action === 'set_vinted_price') facts.push('Inserat · ' + String(data['entry_id']));
+    if (request.relist) facts.push('Das bisherige Inserat kann dabei entfernt werden.');
+    return facts;
+  }
+  review(connection: AiConnection, request: AiApproval) {
+    const workspaceId = this.workspace.currentWorkspace()?.id;
+    if (!workspaceId || this.deciding()) return;
+    this.decisionError.set('');
+    this.reviewing.set({ connection, request, workspaceId });
+  }
+  async decide(approve: boolean) {
+    const review = this.reviewing();
+    if (!review || this.deciding() || this.workspace.currentWorkspace()?.id !== review.workspaceId)
+      return;
+    this.deciding.set(true);
+    try {
+      await this.connections.decide(
+        review.connection.id,
+        review.workspaceId,
+        review.request.id,
+        approve,
+      );
+      if (this.reviewing() === review) {
+        this.reviewing.set(null);
+        await this.load(review.workspaceId);
+      }
+    } catch {
+      this.decisionError.set('Anfrage nicht mehr verfügbar. Aktualisiere die Verbindungen.');
+    } finally {
+      this.deciding.set(false);
+    }
+  }
   readonly saveIcon = LucideSave;
   readonly connections = inject(AiConnectionService);
-  private readonly workspace = inject(WorkspaceService);
+  readonly workspace = inject(WorkspaceService);
   readonly canEdit = computed(() => {
     const role = this.workspace.currentRole();
     return role !== null && role !== 'accountant';
@@ -48,17 +154,14 @@ export class AiConnectionsComponent {
   readonly copied = signal(false);
   readonly editing = signal<AiConnection | null>(null);
   readonly accounts = signal<readonly AiConnectionAccount[]>([]);
-  readonly selectedAccounts = signal<readonly string[]>([]);
+  readonly role = computed(() => this.workspace.currentRole());
+  readonly access = new AiAccessSelection();
+  readonly selectedAccounts = this.access.selectedAccounts;
+  readonly form = this.access.form;
   readonly loadingAccounts = signal(false);
   readonly saving = signal(false);
   readonly editError = signal('');
-  readonly modes = [
-    { value: 'read', label: 'Nur lesen' },
-    { value: 'edit', label: 'Lesen und bearbeiten' },
-  ] as const;
-  readonly form = new FormGroup({
-    mode: new FormControl<'read' | 'edit'>('read', { nonNullable: true }),
-  });
+  private lastWorkspace?: string;
   private loadVersion = 0;
   private editVersion = 0;
   private editingWorkspaceId = '';
@@ -68,13 +171,17 @@ export class AiConnectionsComponent {
       const id = this.workspace.currentWorkspace()?.id;
       ++this.editVersion;
       this.editing.set(null);
+      this.reviewing.set(null);
+      this.access.reset();
+      this.accounts.set([]);
       void this.load(id);
     });
   }
 
   async load(workspaceId = this.workspace.currentWorkspace()?.id): Promise<void> {
     const version = ++this.loadVersion;
-    this.items.set([]);
+    if (this.lastWorkspace !== workspaceId) this.items.set([]);
+    this.lastWorkspace = workspaceId;
     this.copied.set(false);
     this.error.set('');
     if (!workspaceId) {
@@ -111,13 +218,15 @@ export class AiConnectionsComponent {
     const version = ++this.editVersion;
     this.editingWorkspaceId = workspaceId;
     this.editing.set(connection);
-    this.form.controls.mode.setValue(connection.access_mode);
-    this.selectedAccounts.set(connection.accounts.map((account) => account.id));
+    this.access.reset(connection);
     this.accounts.set([]);
     this.editError.set('');
     this.loadingAccounts.set(true);
     try {
-      const accounts = await this.connections.accounts(workspaceId);
+      const accounts =
+        this.role() === 'owner' || this.role() === 'admin'
+          ? await this.connections.accounts(workspaceId)
+          : [];
       if (version === this.editVersion) this.accounts.set(accounts);
     } catch {
       if (version === this.editVersion)
@@ -135,10 +244,8 @@ export class AiConnectionsComponent {
     this.editing.set(null);
   }
 
-  selectAccount(id: string, selected: boolean): void {
-    this.selectedAccounts.update((ids) =>
-      selected ? [...new Set([...ids, id])] : ids.filter((current) => current !== id),
-    );
+  selectAccount(id: string, selected: boolean) {
+    this.access.selectAccount(id, selected);
   }
 
   get canSave(): boolean {
@@ -152,12 +259,7 @@ export class AiConnectionsComponent {
       this.workspace.currentWorkspace()?.id !== this.editingWorkspaceId
     )
       return false;
-    const selected = this.selectedAccounts();
-    return (
-      this.form.controls.mode.value !== connection.access_mode ||
-      selected.length !== connection.accounts.length ||
-      connection.accounts.some((account) => !selected.includes(account.id))
-    );
+    return this.access.changed;
   }
 
   async save(): Promise<void> {
@@ -170,8 +272,9 @@ export class AiConnectionsComponent {
       await this.connections.update(
         connection,
         workspaceId,
-        this.form.controls.mode.value,
+        this.access.accessMode,
         this.selectedAccounts(),
+        this.access.policy(),
       );
       if (version === this.editVersion) {
         this.editing.set(null);

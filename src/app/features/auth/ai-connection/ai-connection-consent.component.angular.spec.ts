@@ -55,6 +55,7 @@ describe('AI consent boundaries', () => {
       'workspace-one',
       'read',
       [],
+      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
     );
   });
   it('beschränkt die Freigabe für Steuerberater auf Lesen ohne Marktplatzkonten', async () => {
@@ -70,6 +71,7 @@ describe('AI consent boundaries', () => {
       'team-account',
       'read',
       [],
+      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
     );
   });
   it('session switches drop selected accounts and ignore older account responses', async () => {
@@ -99,6 +101,7 @@ describe('AI consent boundaries', () => {
       'new-workspace',
       'edit',
       [],
+      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
     );
   });
   it('denying consent never creates or replaces an existing grant', async () => {

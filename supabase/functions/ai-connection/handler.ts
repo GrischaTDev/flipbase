@@ -15,6 +15,20 @@ export interface AiConnectionConfig {
   authorizationServer: string;
   allowedOrigins: readonly string[];
 }
+export class ConnectionUnavailable extends Error {}
+
+function roleAllows(name: string, read: boolean, role: string) {
+  if (
+    name.includes('vinted') ||
+    name === 'assign_bank_transaction' ||
+    name === 'book_bank_transaction'
+  )
+    return role === 'owner' || role === 'admin';
+  if (name === 'export_audit_snapshot')
+    return role === 'owner' || role === 'admin' || role === 'accountant';
+  return read || ['owner', 'admin', 'member'].includes(role);
+}
+
 const versions = ['2025-06-18', '2025-11-25'];
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -50,7 +64,9 @@ function validArguments(schema: Record<string, unknown>, args: Record<string, un
 }
 
 export function createAiConnectionHandler(config: AiConnectionConfig, store: AiConnectionStore) {
-  const metadataUrl = `${config.endpoint}/.well-known/oauth-protected-resource`;
+  const endpoint = new URL(config.endpoint);
+  const metadataUrl = new URL('/.well-known/oauth-protected-resource' + endpoint.pathname, endpoint)
+    .href;
   return async (req: Request): Promise<Response> => {
     const origin = req.headers.get('origin');
     const headers: Record<string, string> = {
@@ -90,7 +106,9 @@ export function createAiConnectionHandler(config: AiConnectionConfig, store: AiC
     let context: Record<string, unknown>;
     try {
       context = await store.context(token);
-    } catch {
+    } catch (cause) {
+      if (cause instanceof ConnectionUnavailable)
+        return json({ error: 'temporarily_unavailable' }, 503);
       return unauthorized();
     }
     if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -137,7 +155,11 @@ export function createAiConnectionHandler(config: AiConnectionConfig, store: AiC
       return json({ error: 'invalid_request' }, 400);
     const reply = async (result: unknown) => {
       try {
-        await store.connected(token);
+        if (
+          body['method'] === 'tools/list' ||
+          (body['method'] === 'tools/call' && isObject(result) && !result['isError'])
+        )
+          await store.connected(token);
       } catch {
         /* Eine bereits ausgeführte Fachaktion bleibt erfolgreich. */
       }
@@ -156,19 +178,14 @@ export function createAiConnectionHandler(config: AiConnectionConfig, store: AiC
       });
     }
     if (body['method'] === 'ping') return reply({});
-    if (body['method'] === 'tools/list')
-      return reply({
-        tools: tools.filter(
-          (t) =>
-            (t.annotations.readOnlyHint ||
-              ['owner', 'admin', 'member'].includes(String(context['role']))) &&
-            (!t.name.includes('vinted') || ['owner', 'admin'].includes(String(context['role']))),
-        ),
-      });
+    const catalogue = tools.filter((t) =>
+      roleAllows(t.name, t.annotations.readOnlyHint, String(context['role'])),
+    );
+    if (body['method'] === 'tools/list') return reply({ tools: catalogue });
     if (body['method'] !== 'tools/call') return error(-32601, 'Method not found');
     const params = body['params'];
     if (!isObject(params)) return error(-32602, 'Invalid params');
-    const tool = tools.find((t) => t.name === params['name']);
+    const tool = catalogue.find((t) => t.name === params['name']);
     const args = params['arguments'] ?? {};
     if (!tool || !isObject(args) || !validArguments(tool.inputSchema, args))
       return error(-32602, 'Invalid tool arguments');
@@ -181,7 +198,7 @@ export function createAiConnectionHandler(config: AiConnectionConfig, store: AiC
     try {
       const result =
         tool.name === 'get_context'
-          ? context
+          ? { ...context, available_tools: catalogue.map((t) => t.name) }
           : await store.call(
               token,
               tool.name,
