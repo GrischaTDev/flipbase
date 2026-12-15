@@ -46,6 +46,11 @@ update public.marketplace_connections set external_account_id = '601' where id =
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 select is((select count(*)::int from public.marketplace_wallet_balances), 0, 'Stand eines früher gebundenen Kontos bleibt verborgen');
+select is_empty($$select 1 from public.marketplace_read_wallet_balances(
+  array['60000000-0000-4000-8000-000000000011'::uuid],array['60000000-0000-4000-8000-000000000021'::uuid])$$,
+  'Die Kontoübersicht zeigt keine Beträge eines früher gebundenen Vinted-Kontos');
+select ok(not has_function_privilege('anon','public.marketplace_read_wallet_balances(uuid[],uuid[])','execute'),
+  'Anonyme Anfragen dürfen die Beträge nicht abrufen');
 
 select * from finish();
 rollback;

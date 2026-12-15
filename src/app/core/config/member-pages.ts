@@ -1,6 +1,7 @@
 const marketPages: Record<string, readonly string[]> = {
   vinted: [
     'overview',
+    'profile',
     'messages',
     'listings',
     'sales',

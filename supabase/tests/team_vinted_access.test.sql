@@ -16,8 +16,14 @@ insert into public.workspace_members(workspace_id,user_id,role) values
   (:'team',:'owner','owner'),(:'team',:'seller','member');
 insert into public.marketplace_connections(workspace_id,display_name,status,external_account_id)
   values (:'team','Kleiderschrank','connected','6601') returning id as connection \gset
-insert into public.marketplace_connections(workspace_id,display_name,marketplace) values
-  (:'team','Auktionen','ebay'),(:'other','Fremdes Konto','vinted');
+insert into public.marketplace_connections(workspace_id,display_name,marketplace,external_account_id) values
+  (:'team','Auktionen','ebay','6602'),(:'other','Fremdes Konto','vinted','6603');
+insert into public.marketplace_wallet_balances(workspace_id,connection_id,external_account_id,
+  available_cents,pending_cents,currency,has_bank_account,observed_at)
+  select workspace_id,id,external_account_id,1250,11500,'EUR',true,now()
+  from public.marketplace_connections where workspace_id in (:'team',:'other');
+select array_agg(id) as requested from public.marketplace_connections
+  where workspace_id in (:'team',:'other') \gset
 insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,sort_at,body) values
   (:'team',:'connection','conversation','1',now(),'{"title":"Postfach","unread":true}'),
   (:'team',:'connection','publication','2',now(),'{"title":"Jacke","publicationState":"active"}'),
@@ -44,8 +50,19 @@ insert into storage.objects(bucket_id,name) values
   ('marketplace-shipping-labels',:'team'||'/label.pdf');
 
 set local role authenticated;
+select set_config('request.jwt.claim.sub',:'owner',true);
+select is((select payout_allowed from public.marketplace_read_wallet_balances(
+  array[:'team'::uuid],:'requested')),true,'Beim Inhaber bleibt Auszahlen verfügbar');
 select set_config('request.jwt.claim.sub',:'seller',true);
 select ok(not public.marketplace_can_manage(:'team'),'Verkauf gewährt keine Kontoverwaltung');
+select is_empty($$select 1 from public.marketplace_wallet_balances$$,
+  'Die Bankkontoangabe bleibt für Mitarbeiter gesperrt');
+select results_eq(format('select connection_id,available_cents,pending_cents,currency,payout_allowed
+  from public.marketplace_read_wallet_balances(array[%L::uuid,%L::uuid],%L)',:'team',:'other',:'requested'),
+  format('values (%L::uuid,1250::bigint,11500::bigint,''EUR''::text,false)',:'connection'),
+  'Der Mitarbeiter sieht beide Beträge nur für Vinted im freigegebenen Team und darf nicht auszahlen');
+select is_empty(format('select 1 from public.marketplace_read_wallet_balances(array[%L::uuid],%L)',
+  :'other',:'requested'),'Eine falsche Kontoauswahl gibt keine Beträge zurück');
 select is((select array_agg(id) from public.marketplace_connections),array[:'connection'::uuid],
   'Mitarbeiter sehen nur Vinted im eigenen Team');
 select is(public.marketplace_list_connections(:'team')#>>'{connections,0,connectionId}',:'connection',
@@ -82,6 +99,8 @@ select is_empty($$select 1 from public.marketplace_connections where marketplace
   'Nach Entzug der Freigabe bleiben Vinted-Konten verborgen');
 select is_empty($$select 1 from public.marketplace_account_entries$$,
   'Nach Entzug der Freigabe bleiben die Einträge verborgen');
+select is_empty(format('select 1 from public.marketplace_read_wallet_balances(array[%L::uuid],%L)',
+  :'team',:'requested'),'Nach Entzug der Vinted-Freigabe bleiben die Beträge verborgen');
 select is_empty(format('select 1 from storage.objects where split_part(name,''/'',1)=%L',:'team'),
   'Nach Entzug der Freigabe lassen sich keine Dateien mehr abrufen');
 select * from finish();

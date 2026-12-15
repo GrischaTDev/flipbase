@@ -18,13 +18,10 @@
     </nav>
     <ng-container [ngTemplateOutlet]="accountControls" />
   </div>
-  @if (teamSeller()) {
-    <h1 class="text-xl font-bold text-fb-text-primary">
-      {{ viewingAllAccounts() ? 'Alle Konten' : account.displayName }}
-    </h1>
-  } @else if (!viewingAllAccounts()) {
+  @if (!viewingAllAccounts()) {
     <app-vinted-account-header
       [account]="account"
+      [canManageAccount]="!teamSeller() && store.canManage()"
       [profile]="store.snapshot()?.profile ?? null"
       [status]="
         account.executionMode === 'local'
@@ -35,15 +32,13 @@
   } @else {
     <h1 class="text-xl font-bold text-fb-text-primary">Alle Konten</h1>
   }
-  @if (!teamSeller()) {
-    <app-route-tabs
-      class="mt-3"
-      [tabs]="accountTabs()"
-      [activeId]="accountTab()!"
-      appearance="underline"
-      label="Kontobereiche"
-    />
-  }
+  <app-route-tabs
+    class="mt-3"
+    [tabs]="accountTabs()"
+    [activeId]="accountTab()!"
+    appearance="underline"
+    label="Kontobereiche"
+  />
 } @else if (wardrobeOwnsHeader()) {
   <!-- Der Kleiderschrank zeigt Titel und Kontowerkzeuge in seiner eigenen Kopfzeile. -->
 } @else if (!showingDraftWorkspace() && !showingAccounts()) {

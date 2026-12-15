@@ -61,7 +61,7 @@ export class VintedWalletBalanceStore {
           return (
             executionMode === 'cloud' &&
             status === 'connected' &&
-            !!balance?.hasBankAccount &&
+            !!balance?.payoutAllowed &&
             balance.availableCents > 0
           );
         })
@@ -95,14 +95,10 @@ export class VintedWalletBalanceStore {
       this.rows.set([]);
       return;
     }
-    const { data, error } = await this.client
-      .from('marketplace_wallet_balances')
-      .select('connection_id,available_cents,pending_cents,currency,has_bank_account,observed_at')
-      .in('workspace_id', workspaceIds)
-      .in(
-        'connection_id',
-        connections.map(({ connectionId }) => connectionId),
-      );
+    const { data, error } = await this.client.rpc('marketplace_read_wallet_balances', {
+      p_workspace_ids: workspaceIds,
+      p_connection_ids: connections.map(({ connectionId }) => connectionId),
+    });
     if (revision !== this.revision) return;
     // Ein Lesefehler lässt die zuletzt gezeigten Beträge stehen, statt sie zu leeren.
     if (error || !Array.isArray(data)) return;
