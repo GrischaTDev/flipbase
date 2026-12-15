@@ -278,7 +278,11 @@ for (const width of [1440, 1024, 390]) {
         );
         await expect(
           nav.getByRole('group', { name: 'Server & System' }).getByRole('link'),
-        ).toHaveCount(2);
+        ).toHaveCount(3);
+        await expect(nav.getByRole('link', { name: 'Schnittstellen' })).toHaveAttribute(
+          'href',
+          '/admin/interfaces',
+        );
       }
       await checkAccessibility(page);
       if (process.env['RESPONSIVE_SCREENSHOT_DIR'])
