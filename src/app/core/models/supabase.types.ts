@@ -4217,6 +4217,7 @@ export type Database = {
       }
       listing_ai_usage: {
         Row: {
+          actor_id: string | null
           created_at: string
           credits: number
           estimated_cost_usd: number | null
@@ -4233,6 +4234,7 @@ export type Database = {
           workspace_id: string | null
         }
         Insert: {
+          actor_id?: string | null
           created_at?: string
           credits: number
           estimated_cost_usd?: number | null
@@ -4249,6 +4251,7 @@ export type Database = {
           workspace_id?: string | null
         }
         Update: {
+          actor_id?: string | null
           created_at?: string
           credits?: number
           estimated_cost_usd?: number | null
@@ -10397,6 +10400,7 @@ export type Database = {
           search_filter_version: number
           vinted_connected_since: string | null
           vinted_last_success_at: string | null
+          vinted_rate_limited_until: string | null
         }
         Insert: {
           id: number
@@ -10409,6 +10413,7 @@ export type Database = {
           search_filter_version?: number
           vinted_connected_since?: string | null
           vinted_last_success_at?: string | null
+          vinted_rate_limited_until?: string | null
         }
         Update: {
           id?: number
@@ -10421,6 +10426,7 @@ export type Database = {
           search_filter_version?: number
           vinted_connected_since?: string | null
           vinted_last_success_at?: string | null
+          vinted_rate_limited_until?: string | null
         }
         Relationships: []
       }
@@ -11254,53 +11260,323 @@ export type Database = {
           },
         ]
       }
+      team_commission_rates: {
+        Row: {
+          id: number
+          member_id: string
+          member_name: string
+          rate_bps: number
+          workspace_id: string
+        }
+        Insert: {
+          id?: never
+          member_id: string
+          member_name: string
+          rate_bps?: number
+          workspace_id: string
+        }
+        Update: {
+          id?: never
+          member_id?: string
+          member_name?: string
+          rate_bps?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_commission_rates_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       team_invitations: {
         Row: {
           accepted_at: string | null
           accepted_user_id: string | null
           created_at: string
-          email: string
+          declined_at: string | null
+          email: string | null
           expires_at: string
           id: number
           invited_by: string | null
+          invited_user_id: string | null
           revoked_at: string | null
           role: string
-          token_hash: string
+          team_role_id: number | null
+          token_hash: string | null
           workspace_id: string
         }
         Insert: {
           accepted_at?: string | null
           accepted_user_id?: string | null
           created_at?: string
-          email: string
+          declined_at?: string | null
+          email?: string | null
           expires_at: string
           id?: never
           invited_by?: string | null
+          invited_user_id?: string | null
           revoked_at?: string | null
           role: string
-          token_hash: string
+          team_role_id?: number | null
+          token_hash?: string | null
           workspace_id: string
         }
         Update: {
           accepted_at?: string | null
           accepted_user_id?: string | null
           created_at?: string
-          email?: string
+          declined_at?: string | null
+          email?: string | null
           expires_at?: string
           id?: never
           invited_by?: string | null
+          invited_user_id?: string | null
           revoked_at?: string | null
           role?: string
-          token_hash?: string
+          team_role_id?: number | null
+          token_hash?: string | null
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "invitation_team_role"
+            columns: ["workspace_id", "team_role_id"]
+            isOneToOne: false
+            referencedRelation: "team_roles"
+            referencedColumns: ["workspace_id", "id"]
+          },
           {
             foreignKeyName: "team_invitations_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_notification_preferences: {
+        Row: {
+          id: number
+          member_id: string
+          muted: string[]
+        }
+        Insert: {
+          id?: never
+          member_id: string
+          muted?: string[]
+        }
+        Update: {
+          id?: never
+          member_id?: string
+          muted?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_notification_preferences_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: true
+            referencedRelation: "workspace_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_notifications: {
+        Row: {
+          category: string
+          created_at: string
+          event_key: string
+          id: number
+          marketplace: string
+          member_id: string
+          read: boolean
+          title: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          event_key: string
+          id?: never
+          marketplace: string
+          member_id: string
+          read?: boolean
+          title: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          event_key?: string
+          id?: never
+          marketplace?: string
+          member_id?: string
+          read?: boolean
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_notifications_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_payouts: {
+        Row: {
+          amount_cents: number
+          id: number
+          member_id: string
+          paid_at: string
+          workspace_id: string
+        }
+        Insert: {
+          amount_cents: number
+          id?: never
+          member_id: string
+          paid_at?: string
+          workspace_id: string
+        }
+        Update: {
+          amount_cents?: number
+          id?: never
+          member_id?: string
+          paid_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_payouts_workspace_id_member_id_fkey"
+            columns: ["workspace_id", "member_id"]
+            isOneToOne: false
+            referencedRelation: "team_commission_rates"
+            referencedColumns: ["workspace_id", "member_id"]
+          },
+        ]
+      }
+      team_publications: {
+        Row: {
+          id: number
+          inventory_id: string | null
+          listing_id: string
+          marketplace: string
+          member_id: string
+          rate_bps: number
+          seller_id: string
+          verified_at: string
+          workspace_id: string
+        }
+        Insert: {
+          id?: never
+          inventory_id?: string | null
+          listing_id: string
+          marketplace: string
+          member_id: string
+          rate_bps: number
+          seller_id: string
+          verified_at: string
+          workspace_id: string
+        }
+        Update: {
+          id?: never
+          inventory_id?: string | null
+          listing_id?: string
+          marketplace?: string
+          member_id?: string
+          rate_bps?: number
+          seller_id?: string
+          verified_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_publications_workspace_id_member_id_fkey"
+            columns: ["workspace_id", "member_id"]
+            isOneToOne: false
+            referencedRelation: "team_commission_rates"
+            referencedColumns: ["workspace_id", "member_id"]
+          },
+        ]
+      }
+      team_roles: {
+        Row: {
+          id: number
+          name: string
+          permissions: string[]
+          workspace_id: string
+        }
+        Insert: {
+          id?: never
+          name: string
+          permissions: string[]
+          workspace_id: string
+        }
+        Update: {
+          id?: never
+          name?: string
+          permissions?: string[]
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_roles_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_sale_credits: {
+        Row: {
+          commission_cents: number
+          id: number
+          inventory_id: string | null
+          publication_id: number
+          quantity: number
+          reversed_at: string | null
+          sale_cents: number
+          sale_id: string | null
+          sold_at: string
+          transaction_id: string
+          workspace_id: string
+        }
+        Insert: {
+          commission_cents: number
+          id?: never
+          inventory_id?: string | null
+          publication_id: number
+          quantity?: number
+          reversed_at?: string | null
+          sale_cents: number
+          sale_id?: string | null
+          sold_at?: string
+          transaction_id: string
+          workspace_id: string
+        }
+        Update: {
+          commission_cents?: number
+          id?: never
+          inventory_id?: string | null
+          publication_id?: number
+          quantity?: number
+          reversed_at?: string | null
+          sale_cents?: number
+          sale_id?: string | null
+          sold_at?: string
+          transaction_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_sale_credits_workspace_id_publication_id_fkey"
+            columns: ["workspace_id", "publication_id"]
+            isOneToOne: false
+            referencedRelation: "team_publications"
+            referencedColumns: ["workspace_id", "id"]
           },
         ]
       }
@@ -12406,6 +12682,7 @@ export type Database = {
           created_at: string
           id: string
           role: string
+          team_role_id: number | null
           user_id: string
           workspace_id: string
         }
@@ -12413,6 +12690,7 @@ export type Database = {
           created_at?: string
           id?: string
           role?: string
+          team_role_id?: number | null
           user_id: string
           workspace_id: string
         }
@@ -12420,10 +12698,18 @@ export type Database = {
           created_at?: string
           id?: string
           role?: string
+          team_role_id?: number | null
           user_id?: string
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "member_team_role"
+            columns: ["workspace_id", "team_role_id"]
+            isOneToOne: false
+            referencedRelation: "team_roles"
+            referencedColumns: ["workspace_id", "id"]
+          },
           {
             foreignKeyName: "workspace_members_user_id_profiles_fkey"
             columns: ["user_id"]
@@ -13264,6 +13550,10 @@ export type Database = {
       }
       can_read_label_image: { Args: { p_path: string }; Returns: boolean }
       can_read_label_library: { Args: never; Returns: boolean }
+      capture_ebay_team_publication: {
+        Args: { p_actor: string; p_connection_id: string; p_listing_id: string }
+        Returns: undefined
+      }
       capture_purchase_package_contents: {
         Args: {
           p_items: Json
@@ -13632,6 +13922,18 @@ export type Database = {
           p_expenses?: Json
           p_lines?: Json
           p_purchase: Json
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
+      create_team_email_invitation: {
+        Args: {
+          p_actor: string
+          p_email: string
+          p_expires_at: string
+          p_role: string
+          p_team_role_id: number
+          p_token_hash: string
           p_workspace_id: string
         }
         Returns: Json
@@ -14162,6 +14464,16 @@ export type Database = {
         Returns: Json
       }
       inspect_team_invitation: { Args: { p_token_hash: string }; Returns: Json }
+      invite_team_user: {
+        Args: {
+          p_query: string
+          p_role: string
+          p_team_role_id: number
+          p_user_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       is_catalog_product_media_path: {
         Args: { p_path: string; p_product_id: string; p_workspace_id: string }
         Returns: boolean
@@ -14760,9 +15072,15 @@ export type Database = {
         Args: never
         Returns: {
           access_status: string
+          archived: boolean
           ends_at: string
+          member_role: string
+          owner_name: string
+          permissions: string[]
+          role_name: string
           server_time: string
           workspace_id: string
+          workspace_name: string
         }[]
       }
       list_platform_beta_lifecycle: {
@@ -14845,6 +15163,18 @@ export type Database = {
         }[]
       }
       list_size_references: { Args: { p_admin?: boolean }; Returns: Json }
+      list_team_notifications: {
+        Args: never
+        Returns: {
+          category: string
+          created_at: string
+          id: number
+          marketplace: string
+          read: boolean
+          title: string
+          workspace_id: string
+        }[]
+      }
       listing_ai_month_usage: { Args: never; Returns: Json }
       listing_ai_purchased_credit_balance: {
         Args: { p_actor: string }
@@ -17155,6 +17485,16 @@ export type Database = {
         }
         Returns: Json
       }
+      my_team_invitations: {
+        Args: never
+        Returns: {
+          account_name: string
+          expires_at: string
+          id: number
+          inviter_name: string
+          role: string
+        }[]
+      }
       normalize_purchase_seller_details: {
         Args: { p_details: Json }
         Returns: Json
@@ -17667,6 +18007,19 @@ export type Database = {
         }
         Returns: string
       }
+      reserve_team_listing_credits: {
+        Args: {
+          p_credits: number
+          p_id: string
+          p_model: string
+          p_monthly_limit: number
+          p_operation: string
+          p_run_id: string
+          p_user_id: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       reserve_vinted_photo_background_mask: {
         Args: {
           p_input_hash: string
@@ -17693,6 +18046,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: Json
+      }
+      respond_team_invitation: {
+        Args: { p_accept: boolean; p_id: number }
+        Returns: undefined
       }
       restore_label_reference: {
         Args: {
@@ -17873,6 +18230,24 @@ export type Database = {
             }
             Returns: string
           }
+      save_team_commission: {
+        Args: {
+          p_member_id: string
+          p_payout_cents: number
+          p_rate_bps: number
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
+      save_team_role: {
+        Args: {
+          p_id: number
+          p_name: string
+          p_permissions: string[]
+          p_workspace_id: string
+        }
+        Returns: number
+      }
       seed_default_expense_categories: {
         Args: { p_workspace_id: string }
         Returns: undefined
@@ -18310,8 +18685,84 @@ export type Database = {
         Returns: Json
       }
       tax_cost_allocations: { Args: { p_unit_costs: number[] }; Returns: Json }
+      team_action_allowed: {
+        Args: { p_actor: string; p_kind: string; p_workspace_id: string }
+        Returns: boolean
+      }
+      team_can_read_settings: {
+        Args: { p_workspace_id: string }
+        Returns: boolean
+      }
+      team_can_sell: { Args: { p_workspace_id: string }; Returns: boolean }
+      team_candidate: {
+        Args: { p_query: string; p_workspace_id: string }
+        Returns: {
+          display_name: string
+          handle: string
+          user_id: string
+        }[]
+      }
+      team_cloud_seller: {
+        Args: { p_actor: string; p_workspace_id: string }
+        Returns: boolean
+      }
+      team_commission_summary: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          balance_cents: number
+          listed: number
+          member_id: string
+          member_name: string
+          paid_cents: number
+          rate_bps: number
+          sold: number
+        }[]
+      }
+      team_credit_balance: {
+        Args: { p_actor: string; p_workspace_id: string }
+        Returns: Json
+      }
+      team_credit_owner: {
+        Args: { p_actor: string; p_workspace_id: string }
+        Returns: string
+      }
+      team_ebay_seller: { Args: { p_workspace_id: string }; Returns: string }
       team_email_has_account: { Args: { p_email: string }; Returns: boolean }
+      team_has_permission: {
+        Args: { p_area: string; p_workspace_id: string }
+        Returns: boolean
+      }
       team_inviter_name: { Args: { p_user_id: string }; Returns: string }
+      team_listing_permission_valid: {
+        Args: { p_permission_id: number; p_user_id: string; p_version?: number }
+        Returns: boolean
+      }
+      team_lock_listing_workspace: {
+        Args: { p_workspace_id: string }
+        Returns: undefined
+      }
+      team_message_permission_valid: {
+        Args: {
+          p_connection_id: string
+          p_user_id: string
+          p_version?: number
+          p_workspace_id: string
+        }
+        Returns: boolean
+      }
+      team_notification_settings: {
+        Args: { p_muted?: string[]; p_workspace_id: string }
+        Returns: string[]
+      }
+      team_permissions: {
+        Args: { p_user_id: string; p_workspace_id: string }
+        Returns: string[]
+      }
+      team_role: { Args: { p_workspace_id: string }; Returns: string }
+      team_seller_valid: {
+        Args: { p_actor: string; p_workspace_id: string }
+        Returns: boolean
+      }
       unbundle_shipping_order: {
         Args: { p_bundled_order_id: string; p_workspace_id: string }
         Returns: {
@@ -18572,6 +19023,15 @@ export type Database = {
       workspace_has_business_data: {
         Args: { p_workspace_id: string }
         Returns: boolean
+      }
+      workspace_license_access: {
+        Args: never
+        Returns: {
+          access_status: string
+          ends_at: string
+          server_time: string
+          workspace_id: string
+        }[]
       }
       workspace_shop_active: {
         Args: { p_workspace_id: string }

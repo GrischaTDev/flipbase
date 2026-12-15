@@ -224,7 +224,7 @@ with changed as (
 )
 select is((select count(*)::int from changed),0,'Mitglied kann das Archiv nicht öffnen');
 select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000002'$$,'42501',null,'Mitglied darf das Archiv nicht löschen');
-select is((select count(*)::int from public.inventory_items where workspace_id='86000000-0000-4000-8000-000000000002'),1,'Mitglied behält Artikel-Leserecht');
+select is((select count(*)::int from public.inventory_items where workspace_id='86000000-0000-4000-8000-000000000002'),0,'Ohne Warenwirtschaftsfreigabe bleiben Artikel auch im Archiv gesperrt');
 select throws_ok($$select public.list_business_events('86000000-0000-4000-8000-000000000002','{}',null,null,100)$$,'42501',null,'Mitglied darf nicht das gesamte Kontojournal lesen');
 
 select set_config('request.jwt.claim.sub','86000000-0000-4000-8000-000000000099',true);

@@ -193,9 +193,17 @@ begin
     or (select count(*) from public.marketplace_account_actions where request_id=request)<>1 then raise exception 'Doppelter Preisauftrag'; end if;
   select * into queued from public.marketplace_account_actions where public_id=action_id;
   if queued.ai_connection_id is distinct from grant_id or not public.marketplace_account_action_authorized(queued) then raise exception 'KI-Auftrag nicht gebunden/freigegeben'; end if;
-  update public.workspace_members set role='member' where workspace_id=ws and user_id=actor;
-  if public.marketplace_account_action_authorized(queued) then raise exception 'Entzogene Rolle ignoriert'; end if;
-  update public.workspace_members set role='owner' where workspace_id=ws and user_id=actor;
+  -- Den Entzug separat prüfen. Auch ein erneuter Rollenwechsel reaktiviert keine KI-Freigabe.
+  begin
+    update public.workspace_members set role='member' where workspace_id=ws and user_id=actor;
+    if public.marketplace_account_action_authorized(queued) then raise exception 'Entzogene Rolle ignoriert'; end if;
+    update public.workspace_members set role='owner' where workspace_id=ws and user_id=actor;
+    if not exists(select from public.ai_connections where id=grant_id and revoked_at is not null) then
+      raise exception 'Alte Freigabe wurde reaktiviert';
+    end if;
+    raise sqlstate 'P0099';
+  exception when sqlstate 'P0099' then null;
+  end;
   delete from public.ai_connection_accounts where ai_connection_id=grant_id and connection_id=account;
   if public.marketplace_account_action_authorized(queued) then raise exception 'Entzogenes Konto ignoriert'; end if;
   insert into public.ai_connection_accounts(ai_connection_id,connection_id) values(grant_id,account);

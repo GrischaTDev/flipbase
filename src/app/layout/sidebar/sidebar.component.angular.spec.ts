@@ -121,7 +121,11 @@ describe('SidebarComponent', () => {
         },
         {
           provide: WorkspaceService,
-          useFactory: () => Object.assign(new WorkspaceService(), { currentRole: signal(role) }),
+          useFactory: () =>
+            Object.assign(new WorkspaceService(), {
+              currentRole: signal(role),
+              permissions: signal(['vinted']),
+            }),
         },
       ],
     }).compileComponents();
@@ -520,10 +524,32 @@ describe('SidebarComponent', () => {
       ),
     ).toEqual([]);
   });
+  it('zeigt im Mitarbeiterkonto den Verkauf ohne Konten, Tarife und Stammdaten', async () => {
+    const { element } = await renderAt('/marketplaces/vinted/listings', true, 'member');
+    expect(element.querySelector('a[aria-label="Zurück zu Flipbase"]')?.getAttribute('href')).toBe(
+      '/settings/notifications',
+    );
+    for (const path of [
+      '/marketplaces/vinted/listings',
+      '/marketplaces/vinted/shipping-labels',
+      '/marketplaces/vinted/media',
+    ]) {
+      expect(element.querySelector('a[href="' + path + '"]')).not.toBeNull();
+    }
+    for (const path of [
+      '/marketplaces/vinted/accounts',
+      '/marketplaces/vinted/settings',
+      '/admin',
+      '/plans',
+      '/master-data',
+    ]) {
+      expect(element.querySelector('a[href="' + path + '"]')).toBeNull();
+    }
+  });
   it.each(['vinted', 'ebay', 'kleinanzeigen'])(
-    'behält in %s den unteren Bereich für Nicht-Betreiber',
+    'behält in %s den unteren Bereich für Inhaber ohne Betreiberrolle',
     async (platform) => {
-      const { element } = await renderAt(`/marketplaces/${platform}`, false);
+      const { element } = await renderAt(`/marketplaces/${platform}`, false, 'owner');
       const lower = element.querySelector('[data-sidebar-lower]');
       expect(element.querySelectorAll('[data-sidebar-lower]')).toHaveLength(1);
       expect(lower?.querySelector('button[aria-controls="sidebar-ideas"]')).not.toBeNull();

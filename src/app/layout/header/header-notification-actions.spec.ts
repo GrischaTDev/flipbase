@@ -55,6 +55,11 @@ function erstelleKomponente() {
   };
   Object.assign(component, {
     accountOnly: signal(false),
+    teamMessages: signal([]),
+    notificationAccount: signal('all'),
+    personalOnly: () => component.accountOnly(),
+    ownAccount: signal('own'),
+    workspace: { currentWorkspace: () => ({ id: 'own' }) },
     communityNotifications,
     ebayNotifications,
     webhookService,

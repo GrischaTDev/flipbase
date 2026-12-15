@@ -96,6 +96,7 @@ import {
   isKleinanzeigenWorkspaceRoute,
 } from '../../core/config/kleinanzeigen-workspace-navigation';
 import { WorkspaceService } from '../../core/services/workspace.service';
+import { isMemberPage, memberHome } from '../../core/config/member-pages';
 import { isAccountantPage } from '../../core/config/accountant-pages';
 
 import { ButtonComponent } from '../../shared/components/button/button.component';
@@ -181,9 +182,21 @@ export class SidebarComponent {
   );
   readonly adminOverview = ADMIN_OVERVIEW;
   readonly adminNavigationGroups = ADMIN_NAVIGATION_GROUPS;
-  readonly kleinanzeigenNavigation = KLEINANZEIGEN_WORKSPACE_NAVIGATION;
-  readonly ebayNavigation = EBAY_WORKSPACE_NAVIGATION;
-  readonly vintedMainLinks = VINTED_WORKSPACE_MAIN_LINKS;
+  readonly kleinanzeigenNavigation = computed(() =>
+    KLEINANZEIGEN_WORKSPACE_NAVIGATION.filter(
+      (item) => !this.isMember() || isMemberPage(item.path, this.workspace.permissions()),
+    ),
+  );
+  readonly ebayNavigation = computed(() =>
+    EBAY_WORKSPACE_NAVIGATION.filter(
+      (item) => !this.isMember() || isMemberPage(item.path, this.workspace.permissions()),
+    ),
+  );
+  readonly vintedMainLinks = computed(() =>
+    this.isMember()
+      ? VINTED_WORKSPACE_MAIN_LINKS.filter((link) => link.path.endsWith('/media'))
+      : VINTED_WORKSPACE_MAIN_LINKS,
+  );
   readonly vintedNavigationGroups = VINTED_WORKSPACE_NAVIGATION_GROUPS;
   readonly vintedInboxPath = '/marketplaces/vinted/messages';
   private readonly vintedInboxUnread = inject(VintedInboxUnreadCountStore);
@@ -197,9 +210,22 @@ export class SidebarComponent {
   readonly isOperator = this.operatorService.operator;
   readonly dashboardItem = DASHBOARD_NAVIGATION;
   readonly shop = inject(WorkspaceShopService);
+  readonly isMember = computed(() => this.workspace.currentRole() === 'member');
+  readonly home = computed(() => {
+    if (!this.isMember()) return '/dashboard';
+    return this.marketplaceContext()
+      ? '/settings/notifications'
+      : memberHome(this.workspace.permissions());
+  });
+  readonly canSubscribe = computed(() => this.workspace.currentRole() === 'owner');
   readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');
   readonly navigationGroups = computed(() => {
     const settings = this.marketplaceSettingsService.settings();
+    if (this.isMember())
+      return WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => isMemberPage(item.path, this.workspace.permissions())),
+      })).filter((group) => group.items.length > 0);
     if (this.isAccountant())
       return WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
         ...group,

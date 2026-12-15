@@ -120,10 +120,10 @@ select is(
 set local role authenticated;
 select set_config('request.jwt.claim.sub','c2800000-0000-4000-8000-000000000002',true);
 
-select is(
-  public.get_workspace_company_settings('c2800000-0000-4000-8000-000000000011')->>'can_edit',
-  'false',
-  'Normales Mitglied sieht Unternehmensdaten schreibgeschützt'
+select throws_ok(
+  $$select public.get_workspace_company_settings('c2800000-0000-4000-8000-000000000011')$$,
+  '42501',null,
+  'Mitarbeiter sehen keine Unternehmensdaten'
 );
 select throws_ok(
   $$select public.update_workspace_company_settings(
@@ -361,8 +361,8 @@ select is(
   (select count(*)::integer from storage.objects
    where bucket_id='company-assets'
      and name='c2800000-0000-4000-8000-000000000011/logos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp'),
-  1,
-  'Mitglied darf Logoobjekte des eigenen Workspace lesen'
+  0,
+  'Mitarbeiter haben keinen direkten Zugriff auf Unternehmenslogos'
 );
 select throws_ok(
   $sql$insert into storage.objects(bucket_id,name)
@@ -405,6 +405,8 @@ select set_config('request.jwt.claim.sub','c2800000-0000-4000-8000-000000000002'
 delete from storage.objects
 where bucket_id='company-assets'
   and name='c2800000-0000-4000-8000-000000000011/logos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp';
+-- Nur der Inhaber kann den Fortbestand der Datei nach dem Löschversuch prüfen.
+select set_config('request.jwt.claim.sub','c2800000-0000-4000-8000-000000000001',true);
 select is(
   (select count(*)::integer from storage.objects
    where bucket_id='company-assets'

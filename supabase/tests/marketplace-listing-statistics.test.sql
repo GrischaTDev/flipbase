@@ -15,6 +15,12 @@ insert into public.workspaces(id,name) values ('34000000-0000-4000-8000-00000000
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('34000000-0000-4000-8000-000000000011','34000000-0000-4000-8000-000000000001','owner'),
  ('34000000-0000-4000-8000-000000000011','34000000-0000-4000-8000-000000000002','member');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values('34000000-0000-4000-8000-000000000011','Testrolle',array['ebay']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r
+where m.workspace_id=r.workspace_id and m.role='member';
 insert into public.marketplace_connections(id,workspace_id,display_name,status) values
  ('34000000-0000-4000-8000-000000000021','34000000-0000-4000-8000-000000000011','Statistikkonto','connected');
 insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body,sort_at,observed_at) values
@@ -67,8 +73,8 @@ set local role authenticated;
 select is(pg_temp.statistics()->>'views',null,'Unbekannte Aufrufe bleiben unbekannt');
 select is(pg_temp.statistics()->>'favorites','0','Abnahmen werden nicht als positiver Zuwachs angezeigt');
 select set_config('request.jwt.claims','{"sub":"34000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
-select throws_ok($$select pg_temp.statistics()$$,'42501',null,'Mitglieder ohne Verwaltungsrecht haben keinen Statistikzugriff');
-select is((select count(*)::int from public.marketplace_listing_metric_observations),0,'RLS verbirgt die gesamte Messhistorie vor Mitgliedern');
+select throws_ok($$select pg_temp.statistics()$$,'42501',null,'Mitglieder ohne Vinted haben keinen Statistikzugriff');
+select is((select count(*)::int from public.marketplace_listing_metric_observations),0,'RLS verbirgt die gesamte Messhistorie vor Mitgliedern ohne Vinted');
 reset role;
 select is((select count(*)::int from realtime.messages where topic='workspace:34000000-0000-4000-8000-000000000011:marketplace_account:34000000-0000-4000-8000-000000000021' and event='account_imported' and private),1,'Bestätigter Import erzeugt eine private Kontomeldung');
 select is((select payload->>'connectionId' from realtime.messages where event='account_imported' and topic like 'workspace:34000000%'),'34000000-0000-4000-8000-000000000021','Meldung ist ausdrücklich an das Konto gebunden');

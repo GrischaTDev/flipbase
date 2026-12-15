@@ -54,6 +54,21 @@ export class BottomNavComponent {
     { path: '/marketplaces/vinted/listings', label: 'Inserate', icon: TrendingUp },
   ];
   private readonly workspace = inject(WorkspaceService);
+  readonly memberLinks = computed(() => {
+    const permissions = this.workspace.permissions();
+    return [
+      ...(permissions.includes('vinted') ? this.vintedLinks.slice(2) : []),
+      ...(permissions.includes('ebay') ? [this.ebayLinks[1]] : []),
+      ...(permissions.includes('kleinanzeigen')
+        ? [{ path: '/marketplaces/kleinanzeigen/listings', label: 'Anzeigen', icon: Boxes }]
+        : []),
+      ...(permissions.includes('inventory')
+        ? [{ path: '/sales', label: 'Verkäufe', icon: TrendingUp }]
+        : []),
+      ...(permissions.includes('finance') ? this.accountantLinks : []),
+    ].slice(0, 4);
+  });
+  readonly isMember = computed(() => this.workspace.currentRole() === 'member');
   readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');
   readonly accountantLinks = [
     { path: '/accounting', label: 'Steuern & DATEV', icon: Receipt },

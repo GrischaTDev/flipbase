@@ -1,3 +1,6 @@
+import { WorkspaceService } from '../../core/services/workspace.service';
+import { UnsavedEntryLockService } from '../../core/services/unsaved-entry-lock.service';
+import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { EbaySaleActivityStore } from '../../features/sales/services/ebay-sale-activity.store';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import {
@@ -68,6 +71,7 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
 @Component({
   selector: 'app-header',
   imports: [
+    CustomSelectComponent,
     SegmentedChoiceComponent,
     ButtonComponent,
     NgOptimizedImage,
@@ -116,10 +120,78 @@ export class HeaderComponent {
 
   readonly isUserDropdownOpen = signal<boolean>(false);
   readonly isNotificationDropdownOpen = signal<boolean>(false);
+  readonly workspace = inject(WorkspaceService);
+  readonly entryLock = inject(UnsavedEntryLockService);
+  readonly accounts = computed(() =>
+    this.workspace.accounts().map((row) => {
+      const role =
+        row.role_name ||
+        (row.member_role === 'admin'
+          ? 'Administrator'
+          : row.member_role === 'accountant'
+            ? 'Steuerberater'
+            : 'Mitarbeiter');
+      const name = row.owner_name || row.workspace_name || 'Teamkonto';
+      const suffix =
+        this.workspace.accounts().filter((r) => r.owner_name === name).length > 1
+          ? ' · ' + (row.workspace_name || row.workspace_id.slice(0, 6))
+          : '';
+      return {
+        value: row.workspace_id,
+        label: row.member_role === 'owner' ? 'Eigenes Konto' : name + suffix + ' · ' + role,
+      };
+    }),
+  );
+  readonly activeName = computed(
+    () => this.accounts().find((row) => row.value === this.workspace.currentWorkspace()?.id)?.label,
+  );
+  readonly teamInvites = resource({
+    params: () =>
+      this.auth.currentUser()?.id && {
+        accounts: this.workspace.accounts(),
+        actor: this.auth.currentUser()?.id,
+      },
+    loader: () => this.workspace.listInvitations(),
+    defaultValue: [],
+  });
+  readonly pendingInvites = computed(() =>
+    this.teamInvites.hasValue() ? this.teamInvites.value() : [],
+  );
+  readonly responding = signal(false);
+  async decideInvitation(id: number, accept: boolean): Promise<void> {
+    if (this.responding()) return;
+    this.responding.set(true);
+    try {
+      await this.workspace.respondInvitation(id, accept);
+      this.toast.success(accept ? 'Einladung angenommen.' : 'Einladung abgelehnt.');
+    } catch {
+      this.toast.error('Die Einladung konnte nicht bestätigt werden.');
+    } finally {
+      this.teamInvites.reload();
+      this.responding.set(false);
+    }
+  }
+  async changeAccount(id: string | null): Promise<void> {
+    if (!id || id === this.workspace.currentWorkspace()?.id || this.entryLock.locked()) return;
+    try {
+      await this.workspace.selectAccount(id);
+    } catch {
+      this.toast.error('Das Konto konnte nicht gewechselt werden.');
+    }
+  }
   readonly invitationOpen = signal(false);
+  readonly hasVintedAccess = computed(
+    () =>
+      this.workspace.currentRole() !== 'accountant' &&
+      (this.workspace.currentRole() !== 'member' ||
+        this.workspace.permissions().includes('vinted')),
+  );
   readonly creditUsage = resource({
-    params: () => (this.isUserDropdownOpen() ? this.auth.currentUser()?.id : undefined),
-    loader: ({ abortSignal }) => this.accountCreditUsage.load(abortSignal),
+    params: () =>
+      this.isUserDropdownOpen() && this.hasVintedAccess() && this.auth.currentUser()
+        ? this.workspace.currentWorkspace()?.id
+        : undefined,
+    loader: ({ abortSignal, params }) => this.accountCreditUsage.load(abortSignal, params),
   });
   readonly creditWarning = computed(() => {
     if (!this.creditUsage.hasValue()) return null;
@@ -130,8 +202,73 @@ export class HeaderComponent {
     return share >= 0.5 ? 'warning' : null;
   });
   readonly isUpdatingNotifications = signal(false);
-  readonly notifications = computed(() =>
-    this.accountOnly()
+  readonly notificationAccount = signal('all');
+  readonly notificationAccounts = computed(() => [
+    { value: 'all', label: 'Alle Konten' },
+    ...this.accounts(),
+  ]);
+  readonly teamFeed = resource({
+    params: () =>
+      this.auth.currentUser()?.id && this.accounts().length ? this.workspace.accounts() : undefined,
+    loader: () => this.workspace.listTeamNotifications(),
+    defaultValue: [],
+  });
+  readonly personalOnly = computed(
+    () =>
+      this.accountOnly() || ['member', 'accountant'].includes(this.workspace.currentRole() ?? ''),
+  );
+  readonly teamMessages = computed<AppNotification[]>(() => {
+    if (this.accountOnly() || !this.teamFeed.hasValue()) return [];
+    const result: AppNotification[] = [];
+    for (const entry of this.teamFeed.value()) {
+      const account = this.accounts().find((row) => row.value === entry.workspace_id);
+      if (!account) continue;
+      if (
+        entry.workspace_id === this.workspace.currentWorkspace()?.id &&
+        !this.personalOnly() &&
+        !['listings', 'sales'].includes(entry.category)
+      )
+        continue;
+      if (
+        entry.workspace_id === this.workspace.currentWorkspace()?.id &&
+        !this.personalOnly() &&
+        entry.marketplace === 'ebay'
+      )
+        continue;
+      const page =
+        entry.marketplace === 'ebay'
+          ? 'orders'
+          : entry.marketplace === 'kleinanzeigen'
+            ? 'listings'
+            : entry.category === 'messages'
+              ? 'messages'
+              : entry.category === 'sales'
+                ? 'sales'
+                : entry.category === 'listings'
+                  ? 'listings'
+                  : 'activity';
+      result.push({
+        id: 'team:' + entry.id,
+        accountId: entry.workspace_id,
+        accountName: account.label,
+        teamEventId: entry.id,
+        type: entry.category === 'sales' ? 'sale' : 'alert',
+        title: entry.title,
+        message:
+          entry.marketplace === 'ebay'
+            ? 'eBay'
+            : entry.marketplace === 'kleinanzeigen'
+              ? 'Kleinanzeigen'
+              : 'Vinted',
+        link: '/marketplaces/' + entry.marketplace + '/' + page,
+        timestamp: entry.created_at,
+        read: entry.read,
+      });
+    }
+    return result;
+  });
+  private readonly currentNotifications = computed(() =>
+    this.personalOnly()
       ? this.communityNotifications.notifications()
       : [
           ...this.communityNotifications.notifications(),
@@ -144,6 +281,27 @@ export class HeaderComponent {
           .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp))
           .slice(0, 50),
   );
+  private readonly ownAccount = computed(
+    () => this.workspace.accounts().find((row) => row.member_role === 'owner')?.workspace_id,
+  );
+  private matchesAccount(id: string | undefined): boolean {
+    return this.notificationAccount() === 'all' || this.notificationAccount() === id;
+  }
+  readonly notifications = computed<AppNotification[]>(() => {
+    const active = this.workspace.currentWorkspace()?.id;
+    const current = this.currentNotifications().map((entry): AppNotification => {
+      const accountId = entry.id.startsWith('community:') ? (this.ownAccount() ?? active) : active;
+      return {
+        ...entry,
+        accountId,
+        accountName: this.accounts().find((row) => row.value === accountId)?.label,
+      };
+    });
+    return [...current, ...this.teamMessages()]
+      .filter((entry) => this.matchesAccount(entry.accountId))
+      .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
+      .slice(0, 50);
+  });
   readonly notificationLinks = computed(() => {
     const links = new Map<string, UrlTree>();
     for (const { id, link } of this.notifications()) {
@@ -159,8 +317,10 @@ export class HeaderComponent {
   });
   readonly unreadCount = computed(
     () =>
+      this.pendingInvites().length +
+      this.teamMessages().filter((n) => !n.read).length +
       this.communityNotifications.unreadCount() +
-      (this.accountOnly()
+      (this.personalOnly()
         ? 0
         : this.webhookService.unreadCount() +
           this.favoriteNotifications.unreadCount() +
@@ -175,7 +335,9 @@ export class HeaderComponent {
   /** Die Aktionsleiste liegt im Kopfbereich und muss über dem Seiteninhalt erscheinen. */
   readonly isActionPanelOpen = computed(() => !!this.actionOverviewMenu()?.opened());
 
-  readonly headerAdminRole = computed(() => visibleHeaderRole(this.operatorService.operator()));
+  readonly headerAdminRole = computed(() =>
+    visibleHeaderRole(this.workspace.currentRole() !== 'member' && this.operatorService.operator()),
+  );
   readonly communityLabel = computed(() => {
     const count = this.communityNotifications.unreadDirectCount();
     if (!count) return 'Community & Support';
@@ -228,8 +390,10 @@ export class HeaderComponent {
   toggleNotificationDropdown(): void {
     this.isNotificationDropdownOpen.update((v) => !v);
     if (this.isNotificationDropdownOpen()) {
+      this.teamInvites.reload();
+      this.teamFeed.reload();
       void this.communityNotifications.reload();
-      if (!this.accountOnly()) {
+      if (!this.personalOnly()) {
         void this.favoriteNotifications.reload();
         void this.feedbackNotifications.reload();
         void this.messageNotifications.reload();
@@ -267,6 +431,15 @@ export class HeaderComponent {
   async oeffneBenachrichtigung(notif: AppNotification): Promise<void> {
     this.isUpdatingNotifications.set(true);
     try {
+      if (notif.teamEventId && notif.accountId && notif.link) {
+        if (this.entryLock.locked()) return;
+        await this.workspace.markTeamNotifications([notif.teamEventId]);
+        this.teamFeed.reload();
+        if (notif.accountId !== this.workspace.currentWorkspace()?.id)
+          await this.workspace.selectAccount(notif.accountId, notif.link);
+        else await this.router.navigateByUrl(notif.link);
+        return;
+      }
       if (notif.id.startsWith('community:')) {
         await this.communityNotifications.markAsRead(notif.id);
       } else if (notif.id.startsWith('ebay-sale:')) {
@@ -352,8 +525,18 @@ export class HeaderComponent {
   }
 
   private async updateNotificationStreams(operation: 'markAllAsRead' | 'clearNotifications') {
-    if (this.accountOnly()) {
-      await this.communityNotifications[operation]();
+    const teamIds = this.teamMessages()
+      .filter((n) => this.matchesAccount(n.accountId))
+      .map((n) => n.teamEventId!);
+    if (teamIds.length) {
+      await this.workspace.markTeamNotifications(teamIds, operation === 'clearNotifications');
+      this.teamFeed.reload();
+    }
+    const personal = this.matchesAccount(
+      this.ownAccount() ?? this.workspace.currentWorkspace()?.id,
+    );
+    if (this.personalOnly() || !this.matchesAccount(this.workspace.currentWorkspace()?.id)) {
+      if (personal) await this.communityNotifications[operation]();
       return { error: null };
     }
     // Alle Speicherungen abschließen; ein Teilerfolg ist keine gemeinsame Bestätigung.
@@ -363,7 +546,7 @@ export class HeaderComponent {
       this.feedbackNotifications[operation](),
       this.messageNotifications[operation](),
       this.ebayNotifications[operation](),
-      this.communityNotifications[operation](),
+      personal ? this.communityNotifications[operation]() : Promise.resolve(),
     ]);
     if (community.status === 'rejected') throw community.reason;
     if (ebay.status === 'rejected') throw ebay.reason;

@@ -64,6 +64,7 @@ function setup(ids = workspaces.map((row) => row.id)) {
 describe('Bestätigtes Konto beim App-Start', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    sessionStorage.removeItem('flipbase_workspace:user-a');
     localStorage.removeItem('flipbase_active_workspace_id');
   });
 
@@ -87,8 +88,17 @@ describe('Bestätigtes Konto beim App-Start', () => {
     expect(localStorage.getItem('flipbase_active_workspace_id')).toBe(archived.id);
   });
 
-  it('behält ein gespeichertes aktives Konto', async () => {
+  it('ignoriert die alte nutzerübergreifende Auswahl', async () => {
     localStorage.setItem('flipbase_active_workspace_id', selectedActive.id);
+    sessionStorage.setItem('flipbase_workspace:user-b', selectedActive.id);
+    const service = setup();
+    await service.ensureLoaded();
+    expect(service.currentWorkspace()).toEqual(firstActive);
+    sessionStorage.removeItem('flipbase_workspace:user-b');
+  });
+
+  it('behält ein bestätigtes aktives Konto nur im selben Tab und für dieselbe Person', async () => {
+    sessionStorage.setItem('flipbase_workspace:user-a', selectedActive.id);
     const service = setup();
 
     await service.ensureLoaded();

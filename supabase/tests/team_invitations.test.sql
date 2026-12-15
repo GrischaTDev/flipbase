@@ -139,5 +139,101 @@ select throws_ok(format('update public.workspace_members set role=''member'' whe
 -- Beim Löschen eines Nutzers bleibt die Kaskade auf seine Inhaberschaft erlaubt.
 select lives_ok(format('delete from auth.users where id=%L',:'leaving'),'Gelöschte Nutzer verlieren ihr eigenes Konto');
 
+-- Getrennte Konten, Rollen und persönliche Benachrichtigungen.
+update public.team_invitations set revoked_at=now() where token_hash=pg_temp.hash('dritte');
+update auth.users set email_confirmed_at=now() where id=:'existing';
+set local role authenticated;
+select set_config('request.jwt.claim.sub',:'owner',true);
+select public.save_team_role(:'team',0,'Vinted-Verkauf',array['vinted']) as sell_role \gset
+select public.invite_team_user(:'team','team-existing@example.test',:'existing','member',:sell_role);
+select is((select count(*) from public.my_team_invitations()),0::bigint,'Einladungen sind nur für Empfänger sichtbar');
+select set_config('request.jwt.claim.sub',:'existing',true);
+select id as invite_id from public.my_team_invitations() where account_name is not null \gset
+select public.respond_team_invitation(:invite_id,true);
+select throws_ok(format('select public.respond_team_invitation(%s,true)',:invite_id),'42501','team_invitation_invalid','Interne Einladungen gelten einmalig');
+select id as employee from public.workspace_members where workspace_id=:'team' and user_id=:'existing' \gset
+select ok(public.team_can_sell(:'team') and not public.marketplace_can_manage(:'team'),'Verkauf erlaubt, Kontoverwaltung gesperrt');
+select ok(not public.team_can_sell(:'standard_team') and not public.team_has_permission(:'team','finance')
+  and not public.team_has_permission(:'team','inventory'),'Keine fremden Konten, Finanzen oder Warenwirtschaft');
+reset role;
+select ok(public.team_action_allowed(:'team',:'existing','shipping_label_request') and not
+  public.team_action_allowed(:'team',:'existing','cloud_session_open'),'Versand ohne Sitzungszugang');
+set local role authenticated;
+select is(public.team_notification_settings(:'team',array['messages']),array['messages'],'Auswahl gilt nur für die Person');
+select throws_ok(format('select public.save_team_commission(%L,%L,1000,0)',:'team',:'employee'),'42501','team_forbidden','Kein eigener Provisionssatz');
+select set_config('request.jwt.claim.sub',:'owner',true);
+select is(public.team_notification_settings(:'team'),array[]::text[],'Eigene Einstellungen des Inhabers bleiben erhalten');
+select public.save_team_commission(:'team',:'employee',1000,0);
+reset role;
+insert into public.marketplace_connections(workspace_id,display_name,status,external_account_id)
+  values(:'team','Teamverkauf','connected','6601') returning id as connection \gset
+-- Synthetischer Entwurf wie beim Test des Vinted-Verkaufsimports.
+delete from public.vinted_listing_categories;
+with draft as (
+  insert into public.marketplace_listing_drafts(workspace_id,connection_id,created_by)
+  values (:'team',:'connection',:'existing') returning *
+)
+insert into public.marketplace_listing_jobs(workspace_id,connection_id,draft_id,requested_by,request_id,request_hash,
+  draft_revision,authorization_version,external_account_id,execution_mode,action,snapshot,state,external_id,provider_state,verified_at)
+select workspace_id,connection_id,id,created_by,gen_random_uuid(),repeat('a',64),1,1,'6601','cloud','publish',
+  '{"relistExternalId":"66000","price":50}','confirmed','66031','active',now() from draft;
+select public.save_team_commission(:'team',:'employee',1500,0);
+select is(public.reserve_team_listing_credits(gen_random_uuid(),:'existing',:'team','rewrite','test',1,1000,gen_random_uuid()),
+  'reserved','KI-Nutzung des Mitarbeiters wird reserviert');
+select ok(exists(select from public.listing_ai_usage where workspace_id=:'team' and user_id=:'owner' and actor_id=:'existing'),
+  'Die Belastung trifft nur den Inhaber des Zielkontos');
+select is(public.team_credit_balance(:'team',:'existing')->>'planUsed','1','Kopfanzeige enthält den Verbrauch des Teams');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body,observed_at)
+  values(:'team',:'connection','sale','66021',
+    '{"title":"Pullover","sellerId":"6601","saleState":"completed","saleStateAt":"2026-11-16T23:30:00Z",
+      "externalConversationId":"66011","itemIds":["66031"],"itemCount":1,
+      "occurredAt":"2026-11-16T23:30:00Z","price":40,"currency":"EUR","currencyConfirmed":true,"shippingLabelAction":"order"}',now());
+set local role authenticated;
+select is((select balance_cents from public.team_commission_summary(:'team') where member_id=:'employee'),400::bigint,
+  'Verhandelter Verkauf zu 40 EUR statt 50 EUR mit eingefrorenen 10 Prozent ergibt 4 EUR');
+select is((select sold from public.team_commission_summary(:'team') where member_id=:'employee'),1::bigint,'Ein Relist zählt als ein Verkauf');
+-- Eine Stornomeldung vom Marktplatz genügt auch ohne separate Retoure.
+savepoint cancellation_without_return;
+reset role;
+update public.marketplace_account_entries
+  set body=body||'{"saleState":"cancelled","saleStateAt":"2026-11-18T12:30:00Z"}'::jsonb,observed_at=clock_timestamp()
+  where workspace_id=:'team' and connection_id=:'connection' and kind='sale' and external_id='66021';
+set local role authenticated;
+select balance_cents as cancelled_balance,sold as cancelled_sold
+  from public.team_commission_summary(:'team') where member_id=:'employee' \gset
+rollback to cancellation_without_return;
+select is(:cancelled_balance,0,'Storno ohne vorherige Rückgabe hebt die gesamte Provision auf');
+select is(:cancelled_sold,0,'Ein stornierter Verkauf zählt nicht mehr');
+select throws_ok(format('select public.save_team_commission(%L,%L,1500,401)',:'team',:'employee'),'22023','invalid_payout','Keine Überzahlung');
+select public.save_team_commission(:'team',:'employee',1500,100);
+select set_config('request.jwt.claim.sub',:'existing',true);
+select is((select count(*) from public.team_publications where workspace_id=:'team'),0::bigint,'Keine Einsicht in Provisionsdaten');
+select is((select count(*) from public.list_team_notifications() where workspace_id=:'team'),2::bigint,'Inserat und Verkauf in der eigenen Glocke');
+update public.team_notifications set read=true where member_id=:'employee';
+select set_config('request.jwt.claim.sub',:'owner',true);
+select is((select count(*) from public.list_team_notifications() where workspace_id=:'team' and not read),2::bigint,'Gelesen gilt nur für die eigene Glocke');
+select public.save_team_role(:'team',:sell_role,'eBay-Verkauf',array['ebay']);
+select set_config('request.jwt.claim.sub',:'existing',true);
+select ok(not public.team_can_sell(:'team') and public.team_has_permission(:'team','ebay'),'Geänderte Freigaben gelten sofort');
+select is((select count(*) from public.list_team_notifications() where workspace_id=:'team'),0::bigint,'Kein Zugriff auf frühere Vinted-Meldungen');
+reset role;
+select set_config('request.jwt.claim.sub',:'owner',true);
+-- Die Rückgabewirkung ist unabhängig vom Anbieter und vom Zeitpunkt der Auszahlung.
+insert into public.sales(workspace_id,platform,sale_price,sale_price_total) values(:'team','vinted',40,40) returning id as team_sale_id \gset
+update public.team_sale_credits set sale_id=:'team_sale_id' where workspace_id=:'team' and transaction_id='66021';
+insert into public.returns(workspace_id,sale_id,reason,credit_note_number,refund_amount,restock_action,is_full_refund)
+  values(:'team',:'team_sale_id','Preisnachlass','R-1',5,'keep_with_buyer',false);
+select is((select balance_cents from public.team_commission_summary(:'team') where member_id=:'employee'),300::bigint,
+  'Reine Preisgutschrift ohne Warenrückgabe ändert die Provision nicht');
+delete from public.workspace_members where id=:'employee';
+insert into public.returns(workspace_id,sale_id,reason,credit_note_number,refund_amount,restock_action,is_full_refund)
+  values(:'team',:'team_sale_id','Rückgabe','R-2',35,'restock_ready',true);
+select is((select balance_cents from public.team_commission_summary(:'team') where member_id=:'employee'),-100::bigint,
+  'Eine echte Rückgabe zieht die gesamte Provision ab, auch wenn bereits ausgezahlt wurde');
+update public.vinted_sale_draft_sources set sale_state='cancelled' where workspace_id=:'team' and transaction_id='66021';
+update public.vinted_sale_draft_sources set sale_state='relisted' where workspace_id=:'team' and transaction_id='66021';
+select is((select balance_cents from public.team_commission_summary(:'team') where member_id=:'employee'),-100::bigint,
+  'Storno zieht nach Austritt einmalig die ganze Provision ab und erhält Auszahlungen');
+
 select * from finish();
 rollback;

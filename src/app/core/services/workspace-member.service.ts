@@ -8,17 +8,21 @@ import {
   WorkspaceInvite,
   WorkspaceMember,
   WorkspaceRole,
+  WorkspaceTeamRole,
 } from '../models/flipbase.models';
-import { Tables } from '../models/supabase.types';
-
-type WorkspaceMemberQueryRow = Pick<
-  Tables<'workspace_members'>,
-  'id' | 'workspace_id' | 'user_id' | 'role' | 'created_at'
-> & {
-  profile: Pick<Tables<'profiles'>, 'email' | 'full_name'> | null;
-};
-
+export interface MemberCommission {
+  member_id: string;
+  member_name: string;
+  rate_bps: number;
+  listed: number;
+  sold: number;
+  paid_cents: number;
+  balance_cents: number;
+}
 interface TeamOverview {
+  commissions: MemberCommission[];
+  roles: WorkspaceTeamRole[];
+  members: WorkspaceMember[];
   limit: number;
   used: number;
   invitations: WorkspaceInvite[];
@@ -71,6 +75,8 @@ export class WorkspaceMemberService {
 
   readonly members = signal<WorkspaceMember[]>([]);
 
+  readonly commissions = signal<MemberCommission[]>([]);
+  readonly roles = signal<WorkspaceTeamRole[]>([]);
   readonly invites = signal<WorkspaceInvite[]>([]);
   /** Personen je Konto laut Tarif; Steuerberater zählen nicht mit. */
   readonly teamLimit = signal<number | null>(null);
@@ -109,6 +115,8 @@ export class WorkspaceMemberService {
         } else {
           this.membersLoadVersion++;
           this.members.set([]);
+          this.roles.set([]);
+          this.commissions.set([]);
           this.invites.set([]);
           this.teamLimit.set(null);
           this.teamUsed.set(0);
@@ -127,47 +135,14 @@ export class WorkspaceMemberService {
       this.loadedWorkspaceId.set(null);
     }
     this.members.set([]);
+    this.roles.set([]);
+    this.commissions.set([]);
     this.invites.set([]);
     this.teamLimit.set(null);
     this.teamUsed.set(0);
     this.isLoading.set(true);
     try {
-      void this.loadTeamOverview(workspaceId, loadVersion);
-      const { data, error } = await this.supabase.client
-        .from('workspace_members')
-        .select(
-          `
-          id,
-          workspace_id,
-          user_id,
-          role,
-          created_at,
-          profile:profiles(email, full_name)
-        `,
-        )
-        .eq('workspace_id', workspaceId);
-
-      if (loadVersion !== this.membersLoadVersion) return;
-
-      if (error) {
-        this.syncStatus.melde('Laden der Teammitglieder', error);
-      } else {
-        const mapped: WorkspaceMember[] = (data as WorkspaceMemberQueryRow[]).map((m) => ({
-          id: m.id,
-          workspace_id: m.workspace_id,
-          user_id: m.user_id,
-          role: m.role as WorkspaceRole,
-          email: m.profile?.email || '',
-          full_name: m.profile?.full_name || null,
-          created_at: m.created_at,
-          joined_at: m.created_at,
-        }));
-        this.members.set(mapped);
-      }
-    } catch (err) {
-      if (loadVersion === this.membersLoadVersion) {
-        this.syncStatus.melde('Laden der Teammitglieder', err);
-      }
+      await this.loadTeamOverview(workspaceId, loadVersion);
     } finally {
       if (loadVersion === this.membersLoadVersion) {
         this.isLoading.set(false);
@@ -192,19 +167,88 @@ export class WorkspaceMemberService {
         return;
       }
       const overview = data as unknown as TeamOverview;
-      this.teamLimit.set(overview.limit);
-      this.teamUsed.set(overview.used);
+      this.commissions.set(overview.commissions ?? []);
+      this.roles.set(overview.roles ?? []);
+      this.members.set(overview.members ?? []);
+      this.teamLimit.set(overview.limit ?? null);
+      this.teamUsed.set(overview.used ?? 0);
       this.invites.set(overview.invitations);
     } catch (err) {
       if (loadVersion === this.membersLoadVersion) this.syncStatus.melde('Laden des Teams', err);
     }
   }
 
-  async inviteMember(email: string, role: TeamInvitationRole): Promise<{ error: Error | null }> {
+  async searchCandidate(query: string) {
+    const ws = this.workspaceService.currentWorkspace();
+    if (!ws) throw new Error('Das Konto ist nicht verfügbar.');
+    const { data, error } = await this.supabase.client.rpc('team_candidate', {
+      p_workspace_id: ws.id,
+      p_query: query,
+    });
+    if (error || this.workspaceService.currentWorkspace()?.id !== ws.id)
+      throw new Error('Suche nicht verfügbar.');
+    return data?.[0] ?? null;
+  }
+
+  async saveCommission(memberId: string, rate: number, payout: number): Promise<boolean> {
+    const ws = this.workspaceService.currentWorkspace();
+    if (!ws || this.currentUserRole() !== 'owner') return false;
+    const { error } = await this.supabase.client.rpc('save_team_commission', {
+      p_workspace_id: ws.id,
+      p_member_id: memberId,
+      p_rate_bps: rate,
+      p_payout_cents: payout,
+    });
+    if (error || this.workspaceService.currentWorkspace()?.id !== ws.id) return false;
+    await this.refreshTeamOverview();
+    return true;
+  }
+
+  async saveRole(id: number, name: string, permissions: string[]) {
+    const ws = this.workspaceService.currentWorkspace();
+    if (!ws) return false;
+    const { error } = await this.supabase.client.rpc('save_team_role', {
+      p_workspace_id: ws.id,
+      p_id: id,
+      p_name: name,
+      p_permissions: permissions,
+    });
+    if (error || this.workspaceService.currentWorkspace()?.id !== ws.id) return false;
+    await this.refreshTeamOverview();
+    return true;
+  }
+
+  async inviteMember(
+    email: string,
+    role: TeamInvitationRole,
+    teamRoleId?: number,
+    userId?: string,
+  ): Promise<{ error: Error | null }> {
     const ws = this.workspaceService.currentWorkspace();
     const cleanEmail = email.trim().toLowerCase();
     if (!ws) return { error: new Error('Konto wird geladen …') };
 
+    if (userId) {
+      const { error } = await this.supabase.client.rpc('invite_team_user', {
+        p_workspace_id: ws.id,
+        p_role: role,
+        p_user_id: userId,
+        p_query: cleanEmail,
+        p_team_role_id: teamRoleId ?? 0,
+      });
+      if (error)
+        return {
+          error: new Error(
+            error.message.includes('team_limit_reached')
+              ? teamLimitMessage(this.teamLimit() ?? 1)
+              : error.message.includes('team_already_invited')
+                ? 'Es gibt bereits eine Einladung.'
+                : 'Diese Person kann nicht eingeladen werden.',
+          ),
+        };
+      await this.refreshTeamOverview();
+      return { error: null };
+    }
     if (this.members().some((m) => (m.email ?? '').toLowerCase() === cleanEmail)) {
       return { error: new Error('Dieses Mitglied ist bereits im Team.') };
     }
@@ -221,7 +265,7 @@ export class WorkspaceMemberService {
     }
 
     const { error } = await this.supabase.client.functions.invoke('team-invite', {
-      body: { action: 'invite', workspaceId: ws.id, email: cleanEmail, role },
+      body: { action: 'invite', workspaceId: ws.id, email: cleanEmail, role, teamRoleId },
     });
     if (error) {
       const body: unknown =
@@ -254,18 +298,19 @@ export class WorkspaceMemberService {
   async updateMemberRole(
     memberId: string,
     newRole: TeamInvitationRole,
+    teamRoleId?: number,
   ): Promise<{ error: Error | null }> {
-    const previous = this.members();
-    this.members.update((list) =>
-      list.map((m) => (m.id === memberId ? { ...m, role: newRole } : m)),
-    );
-
+    const workspaceId = this.workspaceService.currentWorkspace()?.id;
+    if (!workspaceId) return { error: new Error('Das Konto ist nicht verfügbar.') };
     let failure: Error | null = null;
     try {
       const { error } = await this.supabase.client
         .from('workspace_members')
-        .update({ role: newRole })
-        .eq('id', memberId);
+        .update({ role: newRole, team_role_id: teamRoleId ?? null })
+        .eq('id', memberId)
+        .eq('workspace_id', workspaceId)
+        .select('id')
+        .single();
       if (error)
         failure = error.message.includes('team_limit_reached')
           ? new Error(teamLimitMessage(this.teamLimit() ?? 1))
@@ -274,7 +319,6 @@ export class WorkspaceMemberService {
       failure = this.syncStatus.melde('Ändern der Rolle', err);
     }
     if (failure) {
-      this.members.set(previous);
       return { error: failure };
     }
     await this.refreshTeamOverview();
@@ -290,7 +334,9 @@ export class WorkspaceMemberService {
       const { error } = await this.supabase.client
         .from('workspace_members')
         .delete()
-        .eq('id', memberId);
+        .eq('id', memberId)
+        .select('id')
+        .single();
       if (error) failure = this.syncStatus.melde('Entfernen des Mitglieds', error);
     } catch (err: unknown) {
       failure = this.syncStatus.melde('Entfernen des Mitglieds', err);
@@ -334,13 +380,13 @@ export class WorkspaceMemberService {
         return {
           label: 'Administrator',
           class: 'bg-fb-brand-strong/15 text-fb-brand border-fb-brand-strong/30',
-          description: 'Voller Zugriff einschließlich Team und Einstellungen',
+          description: 'Verwaltung von Team und betrieblichen Einstellungen',
         };
       case 'member':
         return {
           label: 'Mitarbeiter',
           class: 'bg-fb-info-strong/15 text-fb-info border-fb-info-strong/30',
-          description: 'Einkauf, Inventar, Inserate und Verkauf',
+          description: 'Verkauf in den freigegebenen Bereichen',
         };
       case 'accountant':
         return {

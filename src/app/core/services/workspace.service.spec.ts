@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
+import { isMemberPage, memberHome } from '../config/member-pages';
 import { WorkspaceService } from './workspace.service';
 import { Workspace } from '../models/flipbase.models';
 import { WorkspaceAccessService } from './workspace-access.service';
@@ -9,6 +10,41 @@ import { AuthService } from './auth.service';
 import { SyncStatusService } from './sync-status.service';
 
 describe('WorkspaceService', () => {
+  it('trennt freigegebene Marktplätze, Warenwirtschaft und Finanzen von den Inhaberbereichen', () => {
+    for (const url of [
+      '/settings/security',
+      '/settings/legal',
+      '/settings/team',
+      '/plans/credits',
+      '/admin',
+      '/marketplaces/vinted/accounts',
+      '/marketplaces/vinted/settings',
+      '/marketplaces/vinted/connect/1',
+      '/marketplaces/ebay/connection',
+      '/marketplaces/kleinanzeigen/connection',
+    ]) {
+      expect(isMemberPage(url, ['vinted', 'ebay', 'kleinanzeigen', 'inventory', 'finance'])).toBe(
+        false,
+      );
+    }
+    for (const page of [
+      'listings/new',
+      'listings/relist/1/2',
+      'shipping-labels',
+      'messages',
+      'activity',
+      'statistics',
+      'media',
+      'feed/favorites',
+    ]) {
+      expect(isMemberPage('/marketplaces/vinted/' + page, ['vinted'])).toBe(true);
+    }
+    expect(isMemberPage('/marketplaces/ebay/messages', ['vinted'])).toBe(false);
+    expect(isMemberPage('/sales', ['vinted'])).toBe(false);
+    expect(isMemberPage('/accounting', ['inventory'])).toBe(false);
+    expect(isMemberPage('/accounting', ['finance'])).toBe(true);
+    expect(memberHome(['ebay'])).toBe('/marketplaces/ebay/listings');
+  });
   describe('Konto laden', () => {
     const incompleteWorkspace: Workspace = {
       id: '11111111-1111-4111-8111-111111111111',

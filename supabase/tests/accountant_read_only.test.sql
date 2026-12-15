@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 set local search_path = public, extensions;
-select plan(17);
+select plan(19);
 \set owner '67000000-0000-4000-8000-000000000001'
 \set member '67000000-0000-4000-8000-000000000002'
 \set accountant '67000000-0000-4000-8000-000000000003'
@@ -26,8 +26,11 @@ set local role authenticated;
 select set_config('request.path','/sales',true);
 
 select set_config('request.jwt.claim.sub',:'accountant',true);
-select throws_ok('select public.guard_accountant_writes()','42501','accountant_read_only',
-  'Schreibende Anfragen des Steuerberaters werden abgelehnt');
+select lives_ok('select public.guard_accountant_writes()','Eine Steuerberaterrolle sperrt nicht das eigene Konto');
+select throws_ok(format('insert into public.activity_logs(workspace_id) values (%L)',:'team'),
+  '42501','accountant_read_only','Schreibzugriff im beratenen Konto bleibt gesperrt');
+select ok(exists(select from public.workspace_members where user_id=:'accountant' and role='owner'
+  and public.can_edit_workspace(workspace_id)),'Das eigene Konto bleibt beschreibbar');
 select ok(public.can_access_workspace(:'team') and not public.can_edit_workspace(:'team'),
   'Der Steuerberater liest, ändert aber nicht');
 select ok(not public.ebay_can_connect(:'team'), 'Der Steuerberater verbindet kein eBay-Konto');
@@ -50,7 +53,7 @@ select throws_ok($$select public.privacy_request('list','{"admin":true}')$$,'P00
 select set_config('request.path','/sales',true);
 select set_config('request.jwt.claim.sub',:'member',true);
 select lives_ok('select public.guard_accountant_writes()','Mitarbeiter schreiben weiter');
-select ok(public.can_edit_workspace(:'team') and public.ebay_can_connect(:'team'),'Mitarbeiter dürfen ändern');
+select ok(public.can_edit_workspace(:'team') and not public.ebay_can_connect(:'team'),'Mitarbeiter dürfen ändern, aber keine eBay-Konten verbinden');
 select set_config('request.jwt.claim.sub',:'owner',true);
 select ok(public.can_edit_workspace(:'team'),'Der Inhaber darf ändern');
 

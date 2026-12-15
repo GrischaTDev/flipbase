@@ -17,7 +17,10 @@ export const marketplaceAccessGuard: CanActivateFn = async () => {
     const userId = auth.currentUser()?.id;
     const current = workspace.currentWorkspace();
     if (!userId || !current || current.archived_at) return denied();
-    const allowed = await api.canManage(current.id);
+    const allowed =
+      workspace.currentRole?.() === 'member'
+        ? workspace.permissions().includes('vinted')
+        : await api.canManage(current.id);
     return allowed &&
       auth.currentUser()?.id === userId &&
       workspace.currentWorkspace()?.id === current.id &&

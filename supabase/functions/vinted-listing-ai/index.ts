@@ -70,7 +70,7 @@ Deno.serve(async (request) => {
       });
       return reply({ prompts: await listAiSystemPrompts(admin) });
     }
-    if (body?.action === 'credit_summary') {
+    if (body?.action === 'credit_summary' && body.workspaceId === undefined) {
       const operator = await user.rpc('is_platform_operator');
       if (operator.error) throw operator.error;
       if (operator.data === true) {
@@ -100,7 +100,7 @@ Deno.serve(async (request) => {
     }
     if (!body || typeof body.workspaceId !== 'string' || !uuid.test(body.workspaceId))
       return reply({ error: 'invalid_input' }, 400);
-    const permission = await user.rpc('marketplace_can_manage', {
+    const permission = await user.rpc('team_can_sell', {
       p_workspace_id: body.workspaceId,
     });
     if (permission.error) return reply({ error: 'authorization_unavailable' }, 503);
@@ -108,17 +108,26 @@ Deno.serve(async (request) => {
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
       auth: { persistSession: false },
     });
-    if (body.action === 'usage') {
-      const { data, error } = await user.rpc('listing_ai_month_usage');
-      if (error) throw error;
-      const { data: balance, error: balanceError } = await admin.rpc(
-        'account_beta_credit_balance',
-        { p_actor: actor.id, p_workspace: body.workspaceId },
-      );
-      if (balanceError || !balance) throw new Error('KI-Guthaben fehlt');
+    if (body.action === 'usage' || body.action === 'credit_summary') {
+      const { data: balance, error } = await admin.rpc('team_credit_balance', {
+        p_actor: actor.id,
+        p_workspace_id: body.workspaceId,
+      });
+      if (error || !balance) throw new Error('KI-Guthaben fehlt');
+      const summary = monthlyListingCreditSummary(balance);
+      const usage = balance.isOwner ? await user.rpc('listing_ai_month_usage') : null;
+      if (usage?.error) throw usage.error;
+      if (body.action === 'credit_summary')
+        return reply(
+          balance.unlimited ? { used: usage?.data?.used ?? summary.used, limit: null } : summary,
+        );
       return reply({
-        ...data,
-        ...monthlyListingCreditSummary(balance),
+        estimatedUsd: 0,
+        unknown: 0,
+        recent: [],
+        ...usage?.data,
+        ...summary,
+        unlimited: balance.unlimited,
         prices: listingAiPrices,
       });
     }

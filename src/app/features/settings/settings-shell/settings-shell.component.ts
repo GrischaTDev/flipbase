@@ -136,9 +136,13 @@ export class SettingsShellComponent {
 
   private readonly workspace = inject(WorkspaceService);
   readonly navigation = computed(() =>
-    this.workspace.currentRole() === 'accountant'
-      ? SETTINGS_NAVIGATION.filter((item) => ACCOUNTANT_SETTINGS_SECTIONS.includes(item.path))
-      : SETTINGS_NAVIGATION,
+    this.workspace.currentRole() === 'member'
+      ? SETTINGS_NAVIGATION.filter((item) => item.path === 'notifications')
+      : this.workspace.currentRole() === 'admin'
+        ? SETTINGS_NAVIGATION.filter((item) => item.path !== 'subscription')
+        : this.workspace.currentRole() === 'accountant'
+          ? SETTINGS_NAVIGATION.filter((item) => ACCOUNTANT_SETTINGS_SECTIONS.includes(item.path))
+          : SETTINGS_NAVIGATION,
   );
   readonly version = VERSION;
   readonly mobileOptions = computed<readonly SelectOption<string>[]>(() =>

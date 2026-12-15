@@ -2,9 +2,15 @@
   [attr.aria-label]="ebayContext() ? 'eBay-Schnellnavigation' : 'Schnellnavigation'"
   class="fb-safe-bottom-nav md:hidden fixed bottom-0 left-0 right-0 h-14 max-w-full overflow-hidden bg-fb-sidebar/95 backdrop-blur-md border-t border-fb-border-subtle flex items-center justify-around px-2 z-30 select-none shadow-lg"
 >
-  @if (vintedContext() || ebayContext() || isAccountant()) {
+  @if (vintedContext() || ebayContext() || isAccountant() || isMember()) {
     @for (
-      item of isAccountant() ? accountantLinks : ebayContext() ? ebayLinks : vintedLinks;
+      item of isMember()
+        ? memberLinks()
+        : isAccountant()
+          ? accountantLinks
+          : ebayContext()
+            ? ebayLinks
+            : vintedLinks;
       track item.path
     ) {
       <a

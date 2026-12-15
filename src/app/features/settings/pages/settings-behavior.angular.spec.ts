@@ -119,6 +119,10 @@ const resourceFiles: Readonly<Record<string, string>> = {
     './notification-settings/notification-settings.component.html',
   'shipping-settings.component.html': './shipping-settings/shipping-settings.component.html',
   'store-settings.component.html': './store-settings/store-settings.component.html',
+  'segmented-tabs.component.html':
+    '../../../shared/components/segmented-tabs/segmented-tabs.component.html',
+  'segmented-choice.component.html':
+    '../../../shared/components/segmented-choice/segmented-choice.component.html',
   'team-settings.component.html': './team-settings/team-settings.component.html',
   'deal-criteria-card.component.html':
     '../components/deal-criteria-card/deal-criteria-card.component.html',
@@ -146,6 +150,10 @@ const resourceFiles: Readonly<Record<string, string>> = {
   'modal-shell.component.scss': '../../../shared/components/modal-shell/modal-shell.component.scss',
 };
 
+import { prepareMarketplaceRendering } from '../../../../../e2e/support/marketplace-rendering';
+import { SegmentedChoiceComponent } from '../../../shared/components/segmented-choice/segmented-choice.component';
+import { SegmentedTabsComponent } from '../../../shared/components/segmented-tabs/segmented-tabs.component';
+let restoreTeamRendering: (() => void) | undefined;
 beforeAll(async () => {
   await ɵresolveComponentResources((url) => {
     const fileName = url.split('/').at(-1)?.replace(/^\.\//, '') ?? '';
@@ -154,6 +162,16 @@ beforeAll(async () => {
     return readFile(new URL(resource, import.meta.url), 'utf8');
   });
 
+  restoreTeamRendering = await prepareMarketplaceRendering([
+    {
+      type: SegmentedChoiceComponent,
+      path: 'src/app/shared/components/segmented-choice/segmented-choice.component.ts',
+    },
+    {
+      type: SegmentedTabsComponent,
+      path: 'src/app/shared/components/segmented-tabs/segmented-tabs.component.ts',
+    },
+  ]);
   const selectMetadata = (
     CustomSelectComponent as unknown as {
       ɵcmp: AngularBindingMetadata & { viewQuery: AngularViewQuery | null };
@@ -480,6 +498,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  restoreTeamRendering?.();
   if (selectMetadataSnapshot) {
     const metadata = (
       CustomSelectComponent as unknown as {
@@ -810,6 +829,15 @@ async function renderTeam(
     members: signal<WorkspaceMember[]>([member('member-1')]),
     invites: signal<WorkspaceInvite[]>([invite(1)]),
     canManageTeam: signal(options.canManage ?? true),
+    currentUserRole: signal(options.canManage === false ? 'member' : 'owner'),
+    roles: signal([]),
+    commissions: signal([]),
+    saveCommission: vi.fn().mockResolvedValue(true),
+    searchCandidate: vi.fn(async () => ({
+      user_id: 'existing',
+      display_name: 'Anna',
+      handle: 'anna',
+    })),
     teamLimit: signal<number | null>(3),
     teamUsed: signal(2),
     getRoleBadge: vi.fn((role: WorkspaceRole) => ({
@@ -999,6 +1027,43 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('bindet die Kontoeinladung an den gesuchten Nutzer und verwirft veraltete Treffer', async () => {
+    const { fixture, memberService } = await renderTeam();
+    const component = fixture.componentInstance;
+    component.openInviteModal();
+    component.setMode(true);
+    component.inviteForm.controls.email.setValue('@anna');
+    await component.onSendInvite();
+    expect(memberService.inviteMember).not.toHaveBeenCalled();
+    await component.search();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Anna');
+    await component.onSendInvite();
+    expect(memberService.inviteMember).toHaveBeenCalledWith(
+      '@anna',
+      'member',
+      undefined,
+      'existing',
+    );
+    expect(component.candidate()).toBeNull();
+  });
+
+  it('speichert einen gültigen neuen Satz in Hundertstelprozent und verhindert Überzahlungen', async () => {
+    const { fixture, memberService } = await renderTeam();
+    const team = fixture.componentInstance;
+    team.editCommission({ ...team.commissionRows()[0], balance_cents: 400 });
+    fixture.detectChanges();
+    expect(renderedButton(fixture, 'Speichern').disabled).toBe(true);
+    team.rate.set(10.25);
+    team.payout.set(4.01);
+    expect(team.canSaveCommission()).toBe(false);
+    team.payout.set(4);
+    fixture.detectChanges();
+    renderedButton(fixture, 'Speichern').click();
+    await flushAsyncAction(fixture);
+    expect(memberService.saveCommission).toHaveBeenCalledWith('member-1', 1025, 400);
+  });
+
   it('blockiert die ungültige Einladung am gerenderten Primärbutton', async () => {
     const { fixture, memberService, toast } = await renderTeam();
     renderedButton(fixture, 'Mitglied einladen').click();
@@ -1027,7 +1092,12 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Einladung senden').click();
     await flushAsyncAction(fixture);
 
-    expect(memberService.inviteMember).toHaveBeenCalledWith('team@flipbase.de', 'accountant');
+    expect(memberService.inviteMember).toHaveBeenCalledWith(
+      'team@flipbase.de',
+      'accountant',
+      undefined,
+      undefined,
+    );
     expect((fixture.nativeElement as HTMLElement).querySelector('[role="dialog"]')).toBeNull();
     expectOnlyToast(toast, 'success', 'Einladung wurde versendet.');
   });

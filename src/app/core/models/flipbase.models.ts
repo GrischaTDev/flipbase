@@ -31,7 +31,14 @@ export type WorkspaceRole = 'owner' | 'admin' | 'member' | 'accountant';
 /** Rollen, die per Einladung vergeben werden; der Inhaber entsteht nur mit dem Konto. */
 export type TeamInvitationRole = Exclude<WorkspaceRole, 'owner'>;
 
+export interface WorkspaceTeamRole {
+  id: number;
+  name: string;
+  permissions: string[];
+}
+
 export interface WorkspaceMember {
+  team_role_id?: number | null;
   id: string;
   workspace_id: string;
   user_id: string;
@@ -43,6 +50,7 @@ export interface WorkspaceMember {
 }
 
 export interface WorkspaceInvite {
+  team_role_id?: number | null;
   id: number;
   email: string;
   role: TeamInvitationRole;

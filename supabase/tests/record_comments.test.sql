@@ -22,6 +22,8 @@ insert into public.workspace_members(workspace_id,user_id,role) values
 ('96000000-0000-4000-8000-000000000010','96000000-0000-4000-8000-000000000001','owner'),
 ('96000000-0000-4000-8000-000000000010','96000000-0000-4000-8000-000000000002','member'),
 ('96000000-0000-4000-8000-000000000011','96000000-0000-4000-8000-000000000003','owner');
+insert into public.team_roles(workspace_id,name,permissions)
+  values('96000000-0000-4000-8000-000000000010','Mitarbeiter',array['inventory']);
 insert into public.purchases(id,workspace_id,type,title) values
 ('96000000-0000-4000-8000-000000000020','96000000-0000-4000-8000-000000000010','single','Einkauf'),
 ('96000000-0000-4000-8000-000000000021','96000000-0000-4000-8000-000000000011','single','Fremder Einkauf');
@@ -37,7 +39,7 @@ insert into public.record_comments(workspace_id,purchase_id,sale_id,author_id,bo
 $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','96000000-0000-4000-8000-000000000002',true);
-select is((select count(*)::int from public.record_comments),2,'Ein normales Mitglied liest Kommentare anderer Mitglieder');
+select is((select count(*)::int from public.record_comments),2,'Mit Warenwirtschaftsfreigabe sind Kommentare anderer Mitglieder lesbar');
 select results_eq($$select kind from public.list_record_timeline('96000000-0000-4000-8000-000000000010','purchase','96000000-0000-4000-8000-000000000020')$$,array['event','comment','comment']::text[],'Gemeinsame stabile Reihenfolge bei gleichem Zeitpunkt');
 select results_eq($$select id from public.list_record_timeline('96000000-0000-4000-8000-000000000010','purchase','96000000-0000-4000-8000-000000000020','2026-09-05T10:00:00Z','event','96000000-0000-4000-8000-000000000040',1)$$,array['96000000-0000-4000-8000-000000000041'::uuid],'Cursor wechselt bei gleicher Zeit von Ereignis zu Kommentar');
 select results_eq($$select id from public.list_record_timeline('96000000-0000-4000-8000-000000000010','purchase','96000000-0000-4000-8000-000000000020','2026-09-05T10:00:00Z','comment','96000000-0000-4000-8000-000000000041',1)$$,array['96000000-0000-4000-8000-000000000042'::uuid],'Nächste Seite wiederholt keine Einträge');

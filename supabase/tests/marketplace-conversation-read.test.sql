@@ -10,6 +10,11 @@ insert into public.workspaces(id,name) values ('38900000-0000-4000-8000-00000000
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('38900000-0000-4000-8000-000000000011','38900000-0000-4000-8000-000000000001','owner'),
  ('38900000-0000-4000-8000-000000000011','38900000-0000-4000-8000-000000000002','member');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values ('38900000-0000-4000-8000-000000000011','Nur eBay',array['ebay']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r where m.workspace_id=r.workspace_id and m.role='member';
 insert into public.marketplace_connections(id,workspace_id,display_name,status,external_account_id) values
  ('38900000-0000-4000-8000-000000000021','38900000-0000-4000-8000-000000000011','Lesekonto','connected','389');
 insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body) values
@@ -51,7 +56,7 @@ select is(pg_temp.mark((select version from read_reference))->>'marked','false',
 select is(pg_temp.mark((select version from read_reference),null)->>'marked','false','Ein Klick auf eine veraltete Version verschluckt keinen neuen Eingang');
 select is(pg_temp.conversation()->>'unread','true','Neuer Eingang bleibt nach verspätetem Abschluss ungelesen');
 select set_config('request.jwt.claims','{"sub":"38900000-0000-4000-8000-000000000002","role":"authenticated"}',true);
-select throws_ok($$select pg_temp.mark(repeat('a',32))$$,'42501',null,'Mitglied darf keinen Kontolesestatus ändern');
+select throws_ok($$select pg_temp.mark(repeat('a',32))$$,'42501',null,'Mitglied ohne Vinted darf keinen Kontolesestatus ändern');
 select throws_ok($$select pg_temp.mark(repeat('a',32),null)$$,'42501',null,'Auch ein lokaler Klick benötigt Kontorechte');
 select throws_ok($$select public.marketplace_mark_message_notifications('38900000-0000-4000-8000-000000000011',null,false)$$,'42501',null,'Mitglied darf nicht alle Gespräche lesen');
 select set_config('request.jwt.claims','{"sub":"38900000-0000-4000-8000-000000000001","role":"authenticated"}',true);

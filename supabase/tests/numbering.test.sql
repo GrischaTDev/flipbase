@@ -45,7 +45,7 @@ $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000002',true);
 select throws_ok('select pg_temp.save_format()','42501','Nur Administratoren dürfen Nummernkreise ändern.','Mitglieder dürfen keine Regeln ändern');
-select is(public.get_number_settings('11000000-0000-4000-8000-000000000010')->>'can_edit','false','Mitglieder sehen Regeln schreibgeschützt');
+select throws_ok($$select public.get_number_settings('11000000-0000-4000-8000-000000000010')$$,'42501',null,'Mitarbeiter sehen keine Nummernkreise');
 select throws_ok($$select public.get_number_settings('11000000-0000-4000-8000-000000000011')$$,'42501','Kein Zugriff auf dieses Konto.','Fremde Einstellungen bleiben unsichtbar');
 select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
 select lives_ok('select pg_temp.save_format()','Inhaber ändern zukünftiges Format');

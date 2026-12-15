@@ -13,6 +13,12 @@ insert into public.workspaces(shop_enabled, id,name) values (true, '97000000-000
 insert into public.workspace_members(workspace_id,user_id,role) values
 ('97000000-0000-4000-8000-000000000010','97000000-0000-4000-8000-000000000001','owner'),
 ('97000000-0000-4000-8000-000000000010','97000000-0000-4000-8000-000000000002','member');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values('97000000-0000-4000-8000-000000000010','Testrolle',array['inventory']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r
+where m.workspace_id=r.workspace_id and m.role='member';
 select set_config('flipbase.allow_inventory_sold_transition','on',true);
 insert into public.purchases(id,workspace_id,type,title,entry_status,finalized_at,finalized_by) values
 ('97000000-0000-4000-8000-000000000025','97000000-0000-4000-8000-000000000010','single','Abgeschlossener Einkauf','finalized',now(),'97000000-0000-4000-8000-000000000001');

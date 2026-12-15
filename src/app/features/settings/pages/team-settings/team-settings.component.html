@@ -1,126 +1,272 @@
-<app-card padding="lg"
-  ><section class="space-y-5" aria-labelledby="team-heading">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-fb-border pb-2">
-      <div class="flex items-center gap-2">
-        <svg
-          [lucideIcon]="usersIcon"
-          class="h-4 w-4 text-fb-text-secondary"
-          aria-hidden="true"
-        ></svg>
-        <h2 id="team-heading" class="text-base font-semibold text-fb-text-primary">
-          Team-Mitglieder & Rollen
-        </h2>
-        @if (memberService.teamLimit(); as limit) {
-          <span class="text-xs font-semibold text-fb-text-secondary"
-            >{{ memberService.teamUsed() }} von {{ limit }}
-            {{ limit === 1 ? 'Person' : 'Personen' }}</span
-          >
-        }
-      </div>
-      @if (memberService.canManageTeam()) {
-        <app-button
-          [wrapLabel]="true"
-          size="touch"
-          variant="primary"
-          [icon]="userPlusIcon"
-          type="button"
-          (clicked)="openInviteModal()"
-          >Mitglied einladen</app-button
-        >
-      }
-    </div>
-    <div class="divide-y divide-fb-border">
-      @for (member of memberService.members(); track member.id) {
-        @let badge = memberService.getRoleBadge(member.role);
+<app-segmented-tabs
+  appearance="underline"
+  idPrefix="team"
+  label="Team und Rollen"
+  [tabs]="[
+    { value: 'members', label: 'Mitglieder' },
+    { value: 'roles', label: 'Rollen' },
+  ]"
+  [(value)]="tab"
+/>
+<section
+  role="tabpanel"
+  class="mt-4"
+  [id]="'team-panel-' + tab()"
+  [attr.aria-labelledby]="'team-tab-' + tab()"
+>
+  @if (tab() === 'members') {
+    <app-card padding="lg"
+      ><section class="space-y-5" aria-labelledby="team-heading">
         <div
-          class="flex flex-col gap-3 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-fb-border pb-2"
         >
-          <div class="min-w-0">
-            <strong class="block break-words text-fb-text-primary">{{
-              member.email || 'Teammitglied'
-            }}</strong><span class="text-fb-text-secondary">{{ badge.description }}</span>
+          <div class="flex items-center gap-2">
+            <svg
+              [lucideIcon]="usersIcon"
+              class="h-4 w-4 text-fb-text-secondary"
+              aria-hidden="true"
+            ></svg>
+            <h2 id="team-heading" class="text-base font-semibold text-fb-text-primary">
+              Team-Mitglieder & Rollen
+            </h2>
+            @if (memberService.teamLimit(); as limit) {
+              <span class="text-xs font-semibold text-fb-text-secondary"
+                >{{ memberService.teamUsed() }} von {{ limit }}
+                {{ limit === 1 ? 'Person' : 'Personen' }}</span
+              >
+            }
           </div>
-          @if (member.role !== 'owner' && memberService.canManageTeam()) {
-            <div class="flex flex-wrap items-center gap-2">
-              <app-custom-select
-                [ariaLabel]="'Rolle von ' + (member.email || 'Teammitglied')"
-                [options]="roleOptions"
-                [value]="member.role"
-                (valueChange)="onUpdateRole(member.id, $event ?? 'member')"
-                widthClass="w-full sm:w-48"
-                size="sm"
-                class="min-w-[12rem] flex-1"
-              /><app-button
-                size="touch"
-                variant="destructive"
-                [icon]="trashIcon"
-                [iconOnly]="true"
-                type="button"
-                (clicked)="onRemoveMember(member.id)"
-                [ariaLabel]="member.email + ' entfernen'"
-              ></app-button>
-            </div>
-          } @else {
-            <span class="font-semibold text-fb-text-secondary">{{ badge.label }}</span>
-          }
-        </div>
-      }
-    </div>
-    @if (memberService.invites().length > 0) {
-      <div class="space-y-2 border-t border-fb-border pt-3">
-        <h3 class="text-base font-semibold text-fb-text-secondary">Offene Einladungen</h3>
-        @for (invite of memberService.invites(); track invite.id) {
-          @let badge = memberService.getRoleBadge(invite.role);
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-fb-border bg-fb-subtle p-3"
-          >
-            <span class="min-w-0 break-all text-xs text-fb-text-secondary">{{ invite.email }}</span>
-            <span class="text-xs text-fb-text-muted"
-              >{{ badge.label }} · {{ badge.description }}</span
-            >
+          @if (memberService.canManageTeam()) {
             <app-button
               [wrapLabel]="true"
               size="touch"
-              variant="secondary"
+              variant="primary"
+              [icon]="userPlusIcon"
               type="button"
-              (clicked)="onCancelInvite(invite.id)"
-              >Widerrufen</app-button
+              (clicked)="openInviteModal()"
+              >Mitglied einladen</app-button
             >
+          }
+        </div>
+        <div class="divide-y divide-fb-border">
+          @for (member of memberService.members(); track member.id) {
+            @let badge = memberService.getRoleBadge(member.role);
+            <div
+              class="flex flex-col gap-3 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div class="min-w-0">
+                <strong class="block break-words text-fb-text-primary">{{
+                  member.full_name || member.email || 'Teammitglied'
+                }}</strong><span class="text-fb-text-secondary">{{ badge.description }}</span>
+              </div>
+              @if (
+                member.role !== 'owner' &&
+                (owner() || member.role !== 'admin') &&
+                memberService.canManageTeam()
+              ) {
+                <div class="flex flex-wrap items-center gap-2">
+                  <app-custom-select
+                    [ariaLabel]="'Rolle von ' + (member.email || 'Teammitglied')"
+                    [options]="roleOptions()"
+                    [disabled]="saving()"
+                    [value]="member.team_role_id ? member.team_role_id.toString() : member.role"
+                    (valueChange)="onUpdateRole(member.id, $event ?? 'member')"
+                    widthClass="w-full sm:w-48"
+                    size="sm"
+                    class="min-w-[12rem] flex-1"
+                  /><app-button
+                    size="touch"
+                    variant="destructive"
+                    [icon]="trashIcon"
+                    [iconOnly]="true"
+                    type="button"
+                    (clicked)="onRemoveMember(member.id)"
+                    [ariaLabel]="member.email + ' entfernen'"
+                  ></app-button>
+                </div>
+              } @else {
+                <span class="font-semibold text-fb-text-secondary">{{ badge.label }}</span>
+              }
+            </div>
+          }
+        </div>
+        @if (owner() && commissionRows().length) {
+          <section
+            class="space-y-2 border-t border-fb-border pt-3"
+            aria-labelledby="team-commission-heading"
+          >
+            <h3 id="team-commission-heading" class="text-base font-semibold">Provisionen</h3>
+            @for (row of commissionRows(); track row.member_id) {
+              <div class="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+                <div class="min-w-0">
+                  <strong class="break-words">{{ row.member_name }}</strong> ·
+                  {{ (row.rate_bps / 100).toLocaleString('de-DE') }} %
+                  <div class="text-fb-text-secondary">
+                    {{ row.listed }} inseriert · {{ row.sold }} verkauft ·
+                    {{ money(row.paid_cents) }} ausgezahlt
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                  <strong>Guthaben {{ money(row.balance_cents) }}</strong>
+                  <app-button
+                    type="button"
+                    variant="secondary"
+                    size="touch"
+                    [disabled]="!isEmployee(row.member_id) && row.balance_cents <= 0"
+                    [ariaLabel]="'Provision von ' + row.member_name + ' bearbeiten'"
+                    (clicked)="editCommission(row)"
+                    >Bearbeiten</app-button
+                  >
+                </div>
+              </div>
+            }
+          </section>
+        }
+        @if (memberService.invites().length > 0) {
+          <div class="space-y-2 border-t border-fb-border pt-3">
+            <h3 class="text-base font-semibold text-fb-text-secondary">Offene Einladungen</h3>
+            @for (invite of memberService.invites(); track invite.id) {
+              @let badge = memberService.getRoleBadge(invite.role);
+              <div
+                class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-fb-border bg-fb-subtle p-3"
+              >
+                <span class="min-w-0 break-all text-xs text-fb-text-secondary">{{
+                  invite.email
+                }}</span>
+                <span class="text-xs text-fb-text-muted"
+                  >{{ badge.label }} · {{ badge.description }}</span
+                >
+                <app-button
+                  [wrapLabel]="true"
+                  size="touch"
+                  variant="secondary"
+                  type="button"
+                  (clicked)="onCancelInvite(invite.id)"
+                  >Widerrufen</app-button
+                >
+              </div>
+            }
           </div>
         }
+      </section></app-card
+    >
+  } @else {
+    <app-card padding="lg">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-base font-semibold">Rollen</h2>
+        @if (owner()) {
+          <app-button (clicked)="editRole()">Rolle anlegen</app-button>
+        }
       </div>
-    }
-  </section></app-card
->
-@if (isInviteModalOpen()) {
+      @for (role of roles(); track role.id) {
+        <div class="flex items-center justify-between gap-3 border-b border-fb-border py-3">
+          <div>
+            <strong>{{ role.name }}</strong>
+            <div class="text-xs text-fb-text-secondary">{{ describeRole(role) }}</div>
+          </div>
+          @if (owner()) {
+            <app-button
+              variant="secondary"
+              [ariaLabel]="role.name + ' bearbeiten'"
+              (clicked)="editRole(role)"
+              >Bearbeiten</app-button
+            >
+          }
+        </div>
+      }
+      @for (role of ['admin', 'accountant']; track role) {
+        @let badge = memberService.getRoleBadge(role === 'admin' ? 'admin' : 'accountant');
+        <div class="py-3">
+          <strong>{{ badge.label }}</strong>
+          <div class="text-xs text-fb-text-secondary">{{ badge.description }}</div>
+        </div>
+      }
+    </app-card>
+  }
+</section>
+@if (editing(); as role) {
   <app-modal-shell
-    title="Team-Mitglied einladen"
-    subtitle="Sende eine Einladung per E-Mail mit definierter Rolle."
     size="sm"
-    (closed)="closeInviteModal()"
+    [title]="role.name ? 'Rolle bearbeiten' : 'Rolle anlegen'"
+    (closed)="editing.set(null)"
   >
-    @if (inviteError()) {
-      <p
-        role="alert"
-        class="rounded-xl border border-fb-critical-strong/30 bg-fb-critical-strong/15 p-3 text-xs text-fb-critical"
-      >
-        {{ inviteError() }}
-      </p>
-    }
-    <form id="invite-form" [formGroup]="inviteForm" (ngSubmit)="onSendInvite()" class="space-y-4">
+    <div class="space-y-4">
       <app-text-field
-        type="email"
+        label="Rollenname"
+        [required]="true"
+        [maxLength]="48"
+        [disabled]="role.name === 'Mitarbeiter' || saving()"
+        [(value)]="roleName"
+      />
+      <fieldset class="space-y-2">
+        <legend class="text-sm font-semibold">Freigegebene Bereiche</legend>
+        @for (area of areas; track area.value) {
+          <app-custom-checkbox
+            [label]="area.label"
+            [disabled]="saving()"
+            [checked]="permissions().includes(area.value)"
+            (checkedChange)="toggleArea(area.value, $event)"
+          />
+        }
+      </fieldset>
+    </div>
+    <div modal-footer class="flex justify-end gap-2">
+      <app-button variant="secondary" (clicked)="editing.set(null)">Abbrechen</app-button>
+      <app-button [disabled]="!canSaveRole()" [loading]="saving()" (clicked)="saveRole()"
+        >Speichern</app-button
+      >
+    </div>
+  </app-modal-shell>
+}
+@if (isInviteModalOpen()) {
+  <app-modal-shell title="Team-Mitglied einladen" size="sm" (closed)="closeInviteModal()">
+    <form id="invite-form" [formGroup]="inviteForm" (ngSubmit)="onSendInvite()" class="space-y-4">
+      <app-segmented-choice
+        label="Einladungsweg"
+        [fullWidth]="true"
+        [options]="[
+          { value: 'internal', label: 'Flipbase-Nutzer' },
+          { value: 'external', label: 'Extern' },
+        ]"
+        [value]="internal() ? 'internal' : 'external'"
+        (valueChange)="setMode($event === 'internal')"
+      />
+      <app-text-field
+        [type]="internal() ? 'text' : 'email'"
         formControlName="email"
-        label="E-Mail-Adresse"
+        [label]="internal() ? '@Nutzername oder E-Mail-Adresse' : 'E-Mail-Adresse'"
         [required]="true"
       />
+      @if (internal()) {
+        <div class="flex min-h-11 items-center gap-3">
+          <app-button
+            type="button"
+            variant="secondary"
+            [disabled]="inviteForm.controls.email.invalid || searching()"
+            [loading]="searching()"
+            (clicked)="search()"
+            >Suchen</app-button
+          >
+          <span role="status" class="text-sm font-semibold break-words">
+            @if (candidate(); as match) {
+              {{ match.display_name }}
+              @if (match.handle) {
+                (&#64;{{ match.handle }})
+              }
+            }
+          </span>
+        </div>
+      }
       <app-custom-select
         label="Rolle & Berechtigung"
         [required]="true"
         ariaLabel="Einladungsrolle"
-        [options]="roleOptions"
+        [options]="roleOptions()"
         formControlName="role"
       />
+      <div role="alert" class="h-10 overflow-auto text-xs text-fb-critical">
+        {{ inviteError() }}
+      </div>
     </form>
     <div modal-footer class="flex items-center gap-2">
       <app-button
@@ -138,11 +284,57 @@
         formId="invite-form"
         variant="primary"
         size="touch"
-        [disabled]="inviteForm.invalid || isSendingInvite()"
+        [disabled]="inviteForm.invalid || isSendingInvite() || (internal() && !candidate())"
         [loading]="isSendingInvite()"
       >
-        {{ isSendingInvite() ? 'Wird gesendet...' : 'Einladung senden' }}
+        Einladung senden
       </app-button>
+    </div>
+  </app-modal-shell>
+}
+
+@if (commission(); as row) {
+  <app-modal-shell
+    size="sm"
+    [title]="'Provision · ' + row.member_name"
+    (closed)="commission.set(null)"
+  >
+    <div class="space-y-4">
+      <app-number-input
+        label="Provision für neue Inserate"
+        unit="%"
+        [min]="0"
+        [max]="100"
+        [step]="0.01"
+        [(value)]="rate"
+        [disabled]="saving() || !isEmployee(row.member_id)"
+      />
+      <app-number-input
+        label="Auszahlung erfassen"
+        unit="€"
+        [min]="0"
+        [max]="row.balance_cents > 0 ? row.balance_cents / 100 : 0"
+        [step]="0.01"
+        [(value)]="payout"
+        [disabled]="saving() || row.balance_cents <= 0"
+      />
+    </div>
+    <div modal-footer class="flex items-center gap-2">
+      <app-button
+        type="button"
+        variant="secondary"
+        [disabled]="saving()"
+        (clicked)="commission.set(null)"
+        >Abbrechen</app-button
+      >
+      <app-button
+        type="button"
+        variant="primary"
+        [disabled]="!canSaveCommission()"
+        [loading]="saving()"
+        (clicked)="saveCommission()"
+        >Speichern</app-button
+      >
     </div>
   </app-modal-shell>
 }

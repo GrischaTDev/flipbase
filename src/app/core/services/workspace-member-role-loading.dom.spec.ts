@@ -60,19 +60,18 @@ function createService() {
   const currentWorkspace = signal(workspaceA);
   const requests = new Map<string, Deferred<MemberResponse>>();
 
-  const from = vi.fn(() => ({
-    select: () => ({
-      eq: (_column: string, workspaceId: string) => {
-        const request = deferred<MemberResponse>();
-        requests.set(workspaceId, request);
-        return request.promise;
-      },
-    }),
-  }));
+  const rpc = vi.fn(
+    async (_name: string, { p_workspace_id: workspaceId }: { p_workspace_id: string }) => {
+      const request = deferred<MemberResponse>();
+      requests.set(workspaceId, request);
+      const { data, error } = await request.promise;
+      return { data: { members: data, roles: [], limit: 3, used: 1, invitations: [] }, error };
+    },
+  );
 
   const injector = Injector.create({
     providers: [
-      { provide: SupabaseService, useValue: { client: { from } } },
+      { provide: SupabaseService, useValue: { client: { rpc } } },
       { provide: WorkspaceService, useValue: { currentWorkspace } },
       { provide: SyncStatusService, useValue: new SyncStatusService() },
       {

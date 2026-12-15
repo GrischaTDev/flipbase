@@ -32,7 +32,7 @@ select is((select count(*)::integer from public.sale_platform_settings),1,'Leser
 select throws_ok($$select public.save_sale_platforms('48500000-0000-4000-8000-000000000011','[{"value":"vinted","label":"Vinted"}]',2)$$,'42501',null,'Leser darf nicht schreiben');
 select throws_ok($$update public.sale_platform_settings set workspace_id='48500000-0000-4000-8000-000000000012'$$,'42501',null,'Workspace kann nicht verschoben werden');
 select set_config('request.jwt.claims','{"sub":"48500000-0000-4000-8000-000000000002","role":"authenticated"}',true);
-select lives_ok($$select public.save_sale_platforms('48500000-0000-4000-8000-000000000011','[{"value":"vinted","label":"Vinted"},{"value":"Oza","label":"Oza"}]',2)$$,'Mitglied darf gemeinsame Liste ändern');
+select throws_ok($$select public.save_sale_platforms('48500000-0000-4000-8000-000000000011','[{"value":"vinted","label":"Vinted"},{"value":"Oza","label":"Oza"}]',2)$$,'42501',null,'Mitarbeiter dürfen die gemeinsame Plattformliste nicht ändern');
 reset role;
 update public.workspaces set archived_at=now() where id='48500000-0000-4000-8000-000000000011';
 set local role authenticated;

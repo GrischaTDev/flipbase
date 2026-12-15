@@ -10,10 +10,10 @@ export interface AccountCreditUsage {
 export class AccountCreditUsageService {
   private readonly client = inject(SupabaseService).client;
 
-  async load(signal: AbortSignal): Promise<AccountCreditUsage> {
+  async load(signal: AbortSignal, workspaceId?: string): Promise<AccountCreditUsage> {
     const { data, error } = await this.client.functions.invoke<AccountCreditUsage>(
       'vinted-listing-ai',
-      { body: { action: 'credit_summary' }, signal },
+      { body: { action: 'credit_summary', workspaceId }, signal },
     );
     if (
       error ||

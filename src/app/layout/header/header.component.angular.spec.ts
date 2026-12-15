@@ -126,6 +126,7 @@ describe('HeaderComponent', () => {
     unreadFeedback = feedback.length,
     messages: AppNotification[] = [],
     unreadMessages = messages.length,
+    withTeam = false,
   ) {
     unreadDirectCount.set(0);
     await TestBed.configureTestingModule({
@@ -207,6 +208,33 @@ describe('HeaderComponent', () => {
           provide: WorkspaceService,
           useValue: {
             currentWorkspace: signal({ id: 'workspace-1', name: 'Flipbase' }),
+            accounts: signal(
+              withTeam
+                ? [
+                    { workspace_id: 'workspace-1', member_role: 'owner' },
+                    { workspace_id: 'workspace-2', member_role: 'member', owner_name: 'Anna' },
+                  ]
+                : [],
+            ),
+            selectAccount: vi.fn(),
+            listTeamNotifications: vi.fn(async () =>
+              withTeam
+                ? [
+                    {
+                      id: 73,
+                      workspace_id: 'workspace-2',
+                      category: 'listings',
+                      title: 'Inserat fehlgeschlagen',
+                      marketplace: 'vinted',
+                      created_at: '2026-12-11T09:00:00Z',
+                      read: false,
+                    },
+                  ]
+                : [],
+            ),
+            markTeamNotifications: vi.fn(),
+            currentRole: signal('owner'),
+            listInvitations: vi.fn(async () => []),
           },
         },
         {
@@ -290,6 +318,23 @@ describe('HeaderComponent', () => {
     fixture.detectChanges();
     expect(element.querySelector('[aria-controls="header-user-menu"] img')).toBeNull();
     expect(element.querySelector('[aria-controls="header-user-menu"]')?.textContent).toContain('D');
+  });
+
+  it('trennt persönliche Teamhinweise und wechselt für das Inserat ins zugehörige Konto', async () => {
+    const fixture = await renderHeader([], 0, [generalNotification], [], 0, [], 0, true);
+    const header = fixture.componentInstance;
+    await fixture.whenStable();
+    header.notificationAccount.set('workspace-2');
+    fixture.detectChanges();
+    expect(header.notifications()).toHaveLength(1);
+    expect(header.notifications()[0].accountName).toContain('Anna');
+    await header.oeffneBenachrichtigung(header.notifications()[0]);
+    const workspace = TestBed.inject(WorkspaceService);
+    expect(workspace.markTeamNotifications).toHaveBeenCalledWith([73]);
+    expect(workspace.selectAccount).toHaveBeenCalledWith(
+      'workspace-2',
+      '/marketplaces/vinted/listings',
+    );
   });
 
   it('färbt nur den Verbrauch an den beiden Kontingentgrenzen ein', async () => {

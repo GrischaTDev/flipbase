@@ -1,0 +1,120 @@
+-- Pro Mitgliedschaft eigene Zustände. Nur ausdrücklich erlaubte Verkaufsereignisse kopieren.
+create table public.team_notifications (
+  id bigint generated always as identity primary key,
+  member_id uuid not null references public.workspace_members on delete cascade,
+  marketplace text not null,
+  category text not null check(category in ('listings','sales','messages','favorites','feedback')),
+  event_key text not null,
+  title text not null,
+  created_at timestamptz not null default now(),
+  read boolean not null default false,
+  unique(member_id,event_key)
+);
+create index team_notifications_recent on public.team_notifications(member_id,created_at desc);
+comment on table public.team_notifications is 'Persönliche Glocke je Mitgliedschaft ohne Konto-, Support- oder Abrechnungsdaten.';
+alter table public.team_notifications enable row level security;
+revoke all on public.team_notifications from public,anon,authenticated;
+grant select,update(read),delete on public.team_notifications to authenticated;
+create policy "Eigene Meldungen lesen" on public.team_notifications for select to authenticated using(
+  exists(select from public.workspace_members m where m.id=member_id and m.user_id=(select auth.uid())
+    and public.team_has_permission(m.workspace_id,marketplace)));
+create policy "Nur Anbieterereignisse übernehmen" on public.team_notifications for insert to authenticated with check(false);
+create policy "Eigene Meldungen markieren" on public.team_notifications for update to authenticated
+  using(exists(select from public.workspace_members m where m.id=member_id and m.user_id=(select auth.uid())
+    and public.team_has_permission(m.workspace_id,marketplace)))
+  with check(exists(select from public.workspace_members m where m.id=member_id and m.user_id=(select auth.uid())
+    and public.team_has_permission(m.workspace_id,marketplace)));
+create policy "Eigene Meldungen löschen" on public.team_notifications for delete to authenticated using(
+  exists(select from public.workspace_members m where m.id=member_id and m.user_id=(select auth.uid())
+    and public.team_has_permission(m.workspace_id,marketplace)));
+
+create table public.team_notification_preferences (
+  id bigint generated always as identity primary key,
+  member_id uuid not null unique references public.workspace_members on delete cascade,
+  muted text[] not null default '{}' check(muted<@array['listings','sales','messages','favorites','feedback'])
+);
+comment on table public.team_notification_preferences is 'Persönlich deaktivierte Meldungen dieses Teamkontos.';
+alter table public.team_notification_preferences enable row level security;
+revoke all on public.team_notification_preferences from public,anon,authenticated;
+grant select,insert,update(muted) on public.team_notification_preferences to authenticated;
+create policy "Eigene Auswahl lesen" on public.team_notification_preferences for select to authenticated using(
+  member_id in (select id from public.workspace_members where user_id=(select auth.uid())));
+create policy "Eigene Auswahl speichern" on public.team_notification_preferences for insert to authenticated with check(
+  member_id in (select id from public.workspace_members where user_id=(select auth.uid())));
+create policy "Eigene Auswahl ändern" on public.team_notification_preferences for update to authenticated using(
+  member_id in (select id from public.workspace_members where user_id=(select auth.uid())))
+  with check(member_id in (select id from public.workspace_members where user_id=(select auth.uid())));
+create policy "Auswahl mit Mitgliedschaft löschen" on public.team_notification_preferences for delete to authenticated using(false);
+
+create function public.team_notification_settings(p_workspace_id uuid,p_muted text[] default null)
+returns text[] language plpgsql security invoker set search_path = '' as $$
+declare member uuid;
+begin
+  select id into strict member from public.workspace_members where user_id=(select auth.uid())
+    and workspace_id=p_workspace_id and public.team_role(p_workspace_id) in ('admin','member','owner');
+  if p_muted is not null then
+    insert into public.team_notification_preferences(member_id,muted) values(member,p_muted)
+      on conflict(member_id) do update set muted=excluded.muted;
+  end if;
+  return coalesce((select muted from public.team_notification_preferences where member_id=member),'{}');
+end;
+$$;
+revoke all on function public.team_notification_settings(uuid,text[]) from public,anon;
+grant execute on function public.team_notification_settings(uuid,text[]) to authenticated;
+
+create function public.notify_team_sale_activity()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare market text:='vinted'; area text; label text; event text:=tg_table_name||':'||new.id;
+begin
+  case tg_table_name
+    when 'marketplace_listing_jobs','kleinanzeigen_publication_jobs' then
+      if new.state not in ('confirmed','failed','outcome_unknown') or (tg_op='UPDATE' and old.state=new.state) then return new; end if;
+      if tg_table_name='kleinanzeigen_publication_jobs' then market:='kleinanzeigen'; end if;
+      area:='listings';
+      label:=case new.state when 'confirmed' then 'Inserat bestätigt' when 'failed' then 'Inserat fehlgeschlagen' else 'Inserat prüfen' end;
+      event:=event||':'||new.state;
+    when 'vinted_sale_draft_sources' then
+      if tg_op='UPDATE' and old.sale_state=new.sale_state then return new; end if;
+      area:='sales';
+      label:=case new.sale_state when 'sold' then 'Neuer Verkauf' when 'completed' then 'Verkauf abgeschlossen'
+        when 'shipped' then 'Artikel verschickt' else 'Verkauf storniert' end;
+      event:=event||':'||new.sale_state;
+    when 'ebay_sale_notifications' then market:='ebay';area:='sales';label:='Neuer Verkauf';
+    when 'marketplace_message_notifications' then area:='messages';label:='Neue Nachricht';
+    when 'marketplace_favorite_notifications','marketplace_native_favorite_notifications' then area:='favorites';label:='Neuer Favorit';
+    when 'marketplace_feedback_notifications' then area:='feedback';label:='Neue Bewertung';
+  end case;
+  insert into public.team_notifications(member_id,marketplace,category,event_key,title)
+    select m.id,market,area,event,label from public.workspace_members m
+    left join public.team_notification_preferences pref on pref.member_id=m.id
+    where m.workspace_id=new.workspace_id and market=any(public.team_permissions(m.workspace_id,m.user_id))
+      and not (area=any(coalesce(pref.muted,'{}'))) on conflict do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.notify_team_sale_activity() from public,anon,authenticated;
+do $$
+declare t text;
+begin
+  foreach t in array array['marketplace_listing_jobs','kleinanzeigen_publication_jobs','vinted_sale_draft_sources',
+    'ebay_sale_notifications','marketplace_message_notifications','marketplace_favorite_notifications',
+    'marketplace_native_favorite_notifications','marketplace_feedback_notifications'] loop
+    execute format('create trigger notify_team_sale_activity after insert%s on public.%I for each row execute function public.notify_team_sale_activity()',
+      case when t='vinted_sale_draft_sources' then ' or update of sale_state' when t like '%jobs' then ' or update of state' else '' end,t);
+  end loop;
+end;
+$$;
+
+create function public.list_team_notifications()
+returns table(id bigint,workspace_id uuid,marketplace text,category text,title text,created_at timestamptz,read boolean)
+language sql stable security invoker set search_path = '' as $$
+  select n.id,m.workspace_id,n.marketplace,n.category,n.title,n.created_at,n.read
+    from public.workspace_members m cross join lateral (
+      select * from public.team_notifications where member_id=m.id order by created_at desc,id desc limit 50
+    ) n where m.user_id=(select auth.uid()) order by n.created_at desc,n.id desc;
+$$;
+revoke all on function public.list_team_notifications() from public,anon;
+grant execute on function public.list_team_notifications() to authenticated;
+
+create policy "Keine allgemeinen Kontomeldungen für Mitarbeiter" on public.app_notifications as restrictive for select to authenticated
+  using(public.team_role(workspace_id) in ('owner','admin'));

@@ -20,8 +20,8 @@ select policies_are(
 select policies_are(
   'public',
   'brands',
-  array['Marken aendern', 'Marken anlegen', 'Marken lesen', 'Marken loeschen'],
-  'Marken behalten ihre bestehenden Policies'
+  array['Marken aendern', 'Marken anlegen', 'Marken lesen', 'Marken loeschen', 'Bereichsfreigabe des Teams'],
+  'Marken behalten ihre bestehenden Policies und prüfen zusätzlich die Bereichsfreigabe'
 );
 select ok(not has_function_privilege('authenticated', 'public.migrate_legacy_category_brand_texts()', 'execute'), 'Übernahme ist für Angemeldete nicht aufrufbar');
 select ok(not has_table_privilege('authenticated', 'public.product_categories', 'insert'), 'Angemeldete dürfen keine Kategorien einfügen');
