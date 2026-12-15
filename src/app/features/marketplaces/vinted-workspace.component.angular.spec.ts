@@ -650,6 +650,22 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(notice).toBeDefined();
     expect(notice?.closest('app-page-header')).toBeNull();
   });
+  it('zeigt Mitarbeitern die Kontoübersicht und Bewertungen ohne Kontoverwaltung', async () => {
+    TestBed.overrideProvider(WorkspaceService, {
+      useValue: {
+        currentWorkspace,
+        currentRole: signal('member'),
+        canManageMarketplaceAccounts: signal(false),
+      },
+    });
+    const { element } = await render('/marketplaces/vinted/overview');
+    expect(element.querySelector('[data-wallet-available]')).not.toBeNull();
+    expect(element.querySelector('[data-wallet-pending]')).not.toBeNull();
+    expect(element.querySelector('a[href="/marketplaces/vinted/profile"]')).not.toBeNull();
+    expect(element.querySelector('a[href="/marketplaces/vinted/accounts"]')).toBeNull();
+    expect(element.querySelector('[data-wallet-payout]')).toBeNull();
+    expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+  });
   it('zeigt die Cloudpause in den Kontrollen und den Abrufgrund einmal unter dem Seitenkopf', async () => {
     const scheduleApi = TestBed.inject(MarketplaceSyncScheduleApiService);
     vi.mocked(scheduleApi.read).mockImplementation(async (scope) => ({

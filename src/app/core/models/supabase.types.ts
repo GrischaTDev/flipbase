@@ -17024,6 +17024,17 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: Json
       }
+      marketplace_read_wallet_balances: {
+        Args: { p_connection_ids: string[]; p_workspace_ids: string[] }
+        Returns: {
+          available_cents: number
+          connection_id: string
+          currency: string
+          observed_at: string
+          payout_allowed: boolean
+          pending_cents: number
+        }[]
+      }
       marketplace_reconcile_existing_publication: {
         Args: {
           p_expected_version: number

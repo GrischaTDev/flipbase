@@ -6,6 +6,12 @@ Die lesende Produktionsprüfung bestätigt eine abgebrochene Einrichtung an eine
 
 Der neue Wiederaufnahmeweg verwendet dieselbe Kontoverbindung und ausschließlich ihre historische eigene IP. Kurze Verbindungsunterbrechungen während einer serverseitig bestätigten SMS-Abfrage erhalten die laufende Sitzung begrenzt; Eingaben bleiben bis zur erneuten bestätigten Präsenz gesperrt. Zugangsdaten und Codes werden nicht automatisch wiederholt. Prüfstand und Grenzen stehen in `docs/development/vinted-mobile-login-resume-2026-12-15.md`. Produktivdaten, Proxybestand und laufende Dienste wurden bei der Diagnose nicht verändert.
 
+## 2026-12-15 - Juna - Vinted-Kontoübersicht im Team
+
+Mitarbeiter mit Vinted-Freigabe sehen die vorhandene Kontokarte mit Guthaben, ausstehenden Beträgen und Bewertung sowie den Reiter Bewertungen. Die neue Leseabfrage prüft die aktuelle Kontobindung und die Teamrechte. Der direkte Zugriff auf die Geldbeuteltabelle bleibt gesperrt. Die Oberfläche erlaubt Mitarbeitern weder Auszahlungen noch Profiländerungen.
+
+Mit zwei lokalen Vinted-Testkonten wurden die Einzelbeträge, die Summen, der Wechsel zu den Bewertungen und die gesperrte Auszahlroute geprüft. Die Kontokarte und die Gesamtansicht wurden auf Telefon- und Desktopbreite mit AXE geprüft. Datenbanktests decken auch fremde Konten, eine geänderte Vinted-Bindung und den Entzug der Freigabe ab.
+
 ## 2026-12-15 - Juna - Vinted-Systemgespräche und widersprüchliche Lesestände
 
 Bei vier fehlgeschlagenen Abgleichen war die Sitzung bereits sauber geschlossen. Die Anzeige ordnet den Fehler dem betroffenen Abruf zu. Bei widersprüchlichen Angaben zu einem ungelesenen UUID-Gespräch bleibt der bisherige Verlauf erhalten. Der Abgleich übernimmt die bestätigten Daten als Teilstand und protokolliert die Art des Widerspruchs ohne Gesprächsinhalte.
