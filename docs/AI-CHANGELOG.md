@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Abrufabstände und Nachladen beim Vinted-Feed untersucht
+
+Der Vergleich mit dem Discord-Dienst und 24 lokale Lastsimulationen zeigen, dass zusätzliche Tabs vor allem bei langsamen Antworten helfen. Bei schnellen Antworten lässt der noch unveröffentlichte Entwurf benötigte Folgeseiten aus, weil er das Minutenbudget vor dem nächsten zulässigen Start prüft. Eine getrennte Simulation konnte die Seiten unter demselben Limit nachladen. Zusätzlich wartet der Live-Hinweis auf das Ende der gesamten Abrufgruppe. Die Recherche änderte weder die Dienste noch den Laufzeitcode. Die Korrektur der Planung und der Nachweis im Betrieb stehen aus.
+
 ## 2026-12-15 - Juna - Vinted-Feed gleichmäßiger abrufen und kurze Aussetzer prüfen
 
 Die lesende Prüfung ergab in vier Stunden 118 Vinted-Drosselungen und neun separate Fehlereinträge. Der Feed startet standardmäßig höchstens 24 Abrufe pro Minute im Abstand von 2,5 Sekunden. Ein fehlgeschlagenes Dokument oder eine HTTP-200-Seite ohne Katalogdaten wird im normalen Betrieb einmal nachgeprüft. Proben nach einer Pause bleiben auf einen Versuch begrenzt. Verschwundene Unterseiten und Abbrüche beim überwachten Browserneustart lösen keine zusätzliche Fehlersperre für die Quelle aus. Keine Änderung an Produktivdaten oder laufenden Diensten.
