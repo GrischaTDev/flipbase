@@ -144,6 +144,9 @@ describe('SalesService', () => {
     expect(selects).toHaveLength(1);
     expect(selects[0]).toContain('sale_lines:sale_lines!sale_lines_sale_id_fkey(');
     expect(selects[0]).toContain(
+      'refunds:returns!returns_sale_id_fkey(id, return_date, refund_amount, is_full_refund)',
+    );
+    expect(selects[0]).toContain(
       'lot_allocations:sale_line_lot_allocations!sale_line_lot_allocations_sale_line_id_fkey(*, stock_lot:stock_lots!sale_line_lot_allocations_stock_lot_id_fkey(*, purchase:purchases!stock_lots_purchase_id_fkey(*)))',
     );
     expect(selects[0]).toContain(
@@ -560,6 +563,9 @@ describe('SalesService', () => {
     expect(returnResult.restockedQuantity).toBe(2);
     expect(returnResult.saleReturnedAt).toBeTruthy();
     expect(returnResult.returnRecord?.credit_note_number).toBe('GS-2026-0001');
+    expect(returnResult.sale.refunds).toEqual([
+      { id: 'return-1', return_date: '2026-08-27', refund_amount: 19.98, is_full_refund: true },
+    ]);
   });
 
   it('berechnet Verkaufserlös, Verkaufskosten und Ergebnis aus dem gemeinsamen Kennzahlenvertrag', () => {

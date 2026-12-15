@@ -216,6 +216,7 @@ describe('DashboardReportService', () => {
     });
     expect(result.points.find((point) => point.date === '2026-08-27')).toMatchObject({
       revenue: 19.98,
+      operatingExpenseSpend: 15,
       totalExpenses: 16,
     });
     expect(result.points[0]).not.toHaveProperty('cashflow');
@@ -375,7 +376,7 @@ describe('DashboardReportService', () => {
     expect(result.averageMarginPercent).toBe(16.67);
   });
 
-  it('nimmt Verkäufe ohne belegbaren Wareneinsatz aus dem Gewinn und weist ihren Umsatz getrennt aus', () => {
+  it('lässt Gewinn und Marge bei teilweise offenen Kosten offen und weist den Umsatz getrennt aus', () => {
     const result = report('last_7_days', { sales: [sale, saleWithoutCostBasis] });
 
     expect(result.rows.find((row) => row.saleId === saleWithoutCostBasis.id)).toMatchObject({
@@ -384,10 +385,10 @@ describe('DashboardReportService', () => {
       marginPercent: null,
     });
     expect(result.revenue).toBe(39.96);
-    expect(result.grossProfit).toBe(9);
+    expect(result.grossProfit).toBeNull();
     expect(result.revenueWithoutCost).toBe(19.98);
     expect(result.salesWithoutCostCount).toBe(1);
-    expect(result.averageMarginPercent).toBe(45.05);
+    expect(result.averageMarginPercent).toBeNull();
     expect(result.salesWithoutPurchase).toBe(1);
     // Das Diagramm zeigt weiterhin keinen erfundenen Tageswert.
     expect(result.points.find((point) => point.date === '2026-08-27')).toMatchObject({
@@ -400,7 +401,7 @@ describe('DashboardReportService', () => {
   it('lässt die Marge leer, wenn kein Verkauf bekannte Kosten hat', () => {
     const result = report('last_7_days', { sales: [saleWithoutCostBasis] });
 
-    expect(result.grossProfit).toBe(0);
+    expect(result.grossProfit).toBeNull();
     expect(result.averageMarginPercent).toBeNull();
   });
 
@@ -556,6 +557,62 @@ describe('DashboardReportService', () => {
     expect(result.rows).toEqual([
       expect.objectContaining({ saleId: sale.id, revenue: 14.98, profit: 4 }),
     ]);
+  });
+
+  it('belässt den vollen Erlös im Vormonat vor einer späteren Rückgabe, auch ohne Einzelgutschrift', () => {
+    const returned = {
+      ...sale,
+      returned_at: '2026-09-04T11:00:00Z',
+      refund_amount: 19.98,
+    };
+    const at = new Date(2026, 8, 30);
+    for (const refunds of [
+      undefined,
+      [{ id: 'full', return_date: '2026-09-04', refund_amount: 19.98, is_full_refund: true }],
+    ]) {
+      const sales = [{ ...returned, refunds }];
+      expect(report('month', { sales }, at).comparison).toMatchObject({
+        revenue: 19.98,
+        grossProfit: 9,
+        totalExpenses: 1,
+        soldItems: 2,
+      });
+      expect(report('year', { sales }, at).rows).toHaveLength(0);
+    }
+  });
+
+  it('berücksichtigt Teilgutschriften einzeln ab dem Buchungstag bis zur vollständigen Erstattung', () => {
+    const credits = [
+      { id: 'first', return_date: '2026-08-28', refund_amount: 2.45, is_full_refund: false },
+      { id: 'second', return_date: '2026-09-02', refund_amount: 3.55, is_full_refund: false },
+    ];
+    const partial = { ...sale, returned_at: null, refund_amount: 6, refunds: credits };
+    const at = new Date(2026, 8, 28);
+    expect(report('month', { sales: [partial] }, at).comparison).toMatchObject({
+      revenue: 17.53,
+      grossProfit: 6.55,
+    });
+    const legacy = { ...partial, refunds: [credits[1]] };
+    expect(report('month', { sales: [legacy] }, at).comparison.revenue).toBe(17.53);
+    expect(report('year', { sales: [partial] }, at)).toMatchObject({
+      revenue: 13.98,
+      grossProfit: 3,
+    });
+    const full = {
+      ...partial,
+      returned_at: '2026-09-16T08:00:00Z',
+      refund_amount: 19.98,
+      refunds: [
+        ...credits,
+        { id: 'last', return_date: '2026-09-16', refund_amount: 13.98, is_full_refund: true },
+      ],
+    };
+    expect(report('month', { sales: [full] }, at).comparison.revenue).toBe(17.53);
+    expect(report('year', { sales: [full] }, at).revenue).toBe(0);
+    expect(
+      report('year', { sales: [{ ...partial, voided_at: '2026-08-27T18:00:00Z' }] }, at).rows,
+    ).toEqual([]);
+    expect(full.refund_amount).toBe(19.98);
   });
 
   it('aggregiert Tagesbuchungen im Jahresbericht in den passenden Monats-Bucket', () => {
@@ -777,9 +834,9 @@ describe('Offene Kosten', () => {
 
     expect(result.purchaseSpend).toBe(100);
     expect(result.revenue).toBe(39.96);
-    expect(result.grossProfit).toBe(9);
+    expect(result.grossProfit).toBeNull();
     expect(result.revenueWithoutCost).toBe(19.98);
-    expect(result.averageMarginPercent).toBe(45.05);
+    expect(result.averageMarginPercent).toBeNull();
     expect(result.inventoryCostValue).toBe(0);
     expect(result.inventoryItemsWithoutCost).toBe(1);
     expect(result.openCosts).toEqual([

@@ -22,15 +22,19 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 export class ShellComponent {
   private readonly pageLayout = inject(PageLayoutService);
   private readonly router = inject(Router);
-  private readonly fixedPlanLayout = computed(
+  private readonly currentPage = computed(
     () =>
-      this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]
-        ?.path === 'plans',
+      this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]?.path,
   );
-  readonly widescreen = computed(() => !this.fixedPlanLayout() && this.pageLayout.widescreen());
+  readonly widescreenAvailable = computed(() => this.currentPage() !== 'dashboard');
+  readonly widescreen = computed(
+    () =>
+      this.currentPage() !== 'plans' && this.widescreenAvailable() && this.pageLayout.widescreen(),
+  );
   readonly viewportLocked = this.pageLayout.viewportLocked;
   readonly fullWidth = computed(
-    () => !this.fixedPlanLayout() && (this.widescreen() || this.pageLayout.width() === 'full'),
+    () =>
+      this.currentPage() !== 'plans' && (this.widescreen() || this.pageLayout.width() === 'full'),
   );
   readonly contentMaxWidth = computed(() =>
     pageContentMaxWidth(this.fullWidth() ? 'full' : 'medium'),

@@ -54,6 +54,19 @@ test('erkundet die Diagrammdaten vollstaendig mit der Tastatur @pr-smoke', async
   await expect(tooltip).toContainText('Dez');
   await page.screenshot({ path: testInfo.outputPath('dashboard-year-axis.png'), fullPage: true });
 
+  for (let i = 0; i < 3; i++) await navigator.press('ArrowLeft');
+  await expect(tooltip.locator('p')).toHaveText(/^Sep\.?$/u);
+  const guide = await page.locator('[data-chart-selection-guide]').boundingBox();
+  const panel = await tooltip.boundingBox();
+  expect(guide).not.toBeNull();
+  expect(panel).not.toBeNull();
+  expect(
+    panel!.x > guide!.x ||
+      panel!.x + panel!.width < guide!.x ||
+      panel!.y > guide!.y + guide!.height ||
+      panel!.y + panel!.height < guide!.y,
+  ).toBe(true);
+
   for (const [label, count] of [
     ['Heute', '1'],
     ['7 Tage', '7'],

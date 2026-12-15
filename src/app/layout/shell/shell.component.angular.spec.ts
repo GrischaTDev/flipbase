@@ -15,6 +15,7 @@ Component({ selector: 'app-sidebar', template: '' })(SidebarStubComponent);
 
 class HeaderStubComponent {
   readonly isSidebarOpen = input(false);
+  readonly widescreenAvailable = input(true);
   readonly toggleSidebar = output<void>();
 }
 Component({ selector: 'app-header', template: '' })(HeaderStubComponent);
@@ -38,6 +39,7 @@ describe('ShellComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
+          { path: 'dashboard', component: RouterOutletStubComponent },
           { path: 'plans', component: RouterOutletStubComponent },
           { path: 'settings', component: RouterOutletStubComponent },
         ]),
@@ -72,6 +74,16 @@ describe('ShellComponent', () => {
     fixture.detectChanges();
     expect(content.style.maxWidth).toBe('');
     const router = TestBed.inject(Router);
+    await router.navigateByUrl('/dashboard?range=month');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.widescreenAvailable()).toBe(false);
+    expect(content.style.maxWidth).toBe('88rem');
+    expect(content.closest('main')?.style.paddingInline).toBe('');
+    expect(TestBed.inject(PageLayoutService).widescreen()).toBe(true);
+    await router.navigateByUrl('/settings');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.widescreenAvailable()).toBe(true);
+    expect(content.style.maxWidth).toBe('');
     await router.navigateByUrl('/plans?source=sidebar#tarife');
     fixture.detectChanges();
     expect(content.style.maxWidth).toBe('88rem');

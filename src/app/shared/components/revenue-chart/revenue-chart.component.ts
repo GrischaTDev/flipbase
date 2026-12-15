@@ -6,6 +6,7 @@ import {
   ElementRef,
   InjectionToken,
   afterNextRender,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -15,7 +16,6 @@ import {
 } from '@angular/core';
 import type { DashboardTimePoint } from '../../../core/models/flipbase.models';
 import { LoggerService } from '../../../core/services/logger.service';
-import { PageLayoutService } from '../../../core/services/page-layout.service';
 import { ThemeService } from '../../../core/services/theme.service';
 import { ButtonComponent } from '../button/button.component';
 import { readChartPalette } from './chart-palette';
@@ -43,9 +43,8 @@ interface VisibleRevenueTooltip {
     readonly value: string;
     readonly color: string;
   }[];
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
+  readonly costs: readonly { label: string; value: string }[];
+  readonly groupWidth: number;
   readonly guideLeft: number;
   readonly guideTop: number;
   readonly guideHeight: number;
@@ -58,23 +57,18 @@ interface VisibleRevenueTooltip {
   templateUrl: './revenue-chart.component.html',
   host: {
     class: 'block min-w-0',
-    '[class.flex]': 'widescreen()',
-    '[class.h-full]': 'widescreen()',
-    '[class.min-h-0]': 'widescreen()',
-    '[class.flex-1]': 'widescreen()',
-    '[class.flex-col]': 'widescreen()',
     '(window:resize)': 'closeTooltip()',
     '(window:scroll)': 'closeTooltip()',
+    '(document:pointerdown)': 'closeOutside($event)',
   },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RevenueChartComponent {
   readonly points = input.required<readonly DashboardTimePoint[]>();
   readonly chartElement = viewChild<ElementRef<HTMLDivElement>>('chart');
+  private readonly tooltipElement = viewChild<ElementRef<HTMLElement>>('tooltipBox');
   readonly activeTooltip = signal<VisibleRevenueTooltip | null>(null);
   readonly chartStatus = signal<RevenueChartStatus>('loading');
-  readonly widescreen = inject(PageLayoutService).widescreen;
-  private readonly containerHeight = signal<number | null>(null);
   private readonly requestedKeyboardPointIndex = signal(0);
   private readonly hiddenSeries = signal<readonly string[]>([]);
   private readonly themeService = inject(ThemeService);
@@ -85,15 +79,12 @@ export class RevenueChartComponent {
   private readonly prefersReducedMotion = signal(false);
   private renderer?: RevenueChartRenderer;
   private motionMediaQuery?: MediaQueryList;
-  private resizeObserver?: ResizeObserver;
 
   readonly configuration = computed(() => {
-    const height = this.widescreen() ? Math.max(240, this.containerHeight() ?? 340) : 280;
     const configuration = createRevenueChartConfiguration(
       this.points(),
       this.palette(),
       this.prefersReducedMotion(),
-      height,
     );
     return {
       ...configuration,
@@ -121,7 +112,7 @@ export class RevenueChartComponent {
   readonly keyboardPointDescription = computed(() => {
     const point = this.points()[this.keyboardPointIndex()];
     return point
-      ? `${point.label}: ${REVENUE_CHART_SERIES.map((series) => `${series.label} ${formatChartAmount(point[series.key])}`).join(', ')}`
+      ? `${point.label}: ${REVENUE_CHART_SERIES.map((series) => `${series.label} ${formatChartAmount(point[series.key], series.key)}`).join(', ')}`
       : 'Keine Datenpunkte verfügbar';
   });
 
@@ -132,10 +123,16 @@ export class RevenueChartComponent {
       void this.renderer?.update(configuration);
     });
     afterNextRender(() => this.initializeChart());
+    afterRenderEffect(() => {
+      const tooltip = this.activeTooltip();
+      const box = this.tooltipElement()?.nativeElement;
+      const chart = this.chartElement()?.nativeElement;
+      if (!tooltip || !box || !chart) return;
+      if (typeof box.showPopover === 'function' && !box.matches(':popover-open')) box.showPopover();
+      this.positionTooltip(box, tooltip, chart.getBoundingClientRect());
+    });
     this.destroyRef.onDestroy(() => {
       this.motionMediaQuery?.removeEventListener('change', this.handleMotionPreferenceChange);
-      this.resizeObserver?.disconnect();
-      this.resizeObserver = undefined;
       this.renderer?.destroy();
       this.renderer = undefined;
     });
@@ -158,6 +155,14 @@ export class RevenueChartComponent {
   closeTooltip(): void {
     this.activeTooltip.set(null);
   }
+  protected closeOutside(event: PointerEvent): void {
+    if (
+      this.activeTooltip() &&
+      event.target instanceof Node &&
+      !this.chartElement()?.nativeElement.contains(event.target)
+    )
+      this.closeTooltip();
+  }
   handleKeyboardBlur(): void {
     this.closeTooltip();
   }
@@ -174,8 +179,9 @@ export class RevenueChartComponent {
       Math.max(0, (event.clientX - bounds.left) / Math.max(1, bounds.width)),
     );
     const index = Math.min(this.points().length - 1, Math.floor(position * this.points().length));
+    if (this.activeTooltip() && this.keyboardPointIndex() === index) return;
     this.requestedKeyboardPointIndex.set(index);
-    this.showPoint(index, event.clientX, event.clientY);
+    this.showPoint(index);
   }
 
   handlePointerLeave(event: PointerEvent): void {
@@ -213,37 +219,74 @@ export class RevenueChartComponent {
     this.showPoint(nextIndex);
   }
 
-  private showPoint(index: number, clientX?: number, clientY?: number): void {
+  private showPoint(index: number): void {
     const point = this.points()[index];
-    if (!point) return this.closeTooltip();
-    const bounds = this.chartElement()?.nativeElement.getBoundingClientRect();
-    const viewportWidth = typeof window === 'undefined' ? 1024 : window.innerWidth;
-    const viewportHeight = typeof window === 'undefined' ? 768 : window.innerHeight;
-    const chartWidth = bounds?.width || viewportWidth;
-    const chartHeight = bounds?.height || viewportHeight;
-    const width = Math.min(260, chartWidth - 16, viewportWidth - 16);
-    const grid = this.chartElement()
-      ?.nativeElement.querySelector('.apexcharts-grid')
-      ?.getBoundingClientRect();
-    const pointCenter = grid?.width
-      ? grid.left - (bounds?.left ?? 0) + grid.width * ((index + 0.5) / this.points().length)
-      : chartWidth * ((index + 0.5) / this.points().length);
-    const left = (clientX === undefined ? pointCenter : clientX - (bounds?.left ?? 0)) - width / 2;
-    const top = (clientY === undefined ? 60 : clientY - (bounds?.top ?? 0)) + 12;
+    const chart = this.chartElement()?.nativeElement;
+    if (!point || !chart) return this.closeTooltip();
+    const bounds = chart.getBoundingClientRect();
+    const grid = chart.querySelector('.apexcharts-grid')?.getBoundingClientRect() ?? bounds;
+    const groupWidth = grid.width / this.points().length;
+    const costs = [
+      { label: 'Wareneinsatz', value: formatChartAmount(point.costOfGoodsSold, 'costOfGoodsSold') },
+      { label: 'Verkaufskosten', value: formatChartAmount(point.sellingCosts) },
+    ];
+    if (point.totalExpenses !== null) {
+      costs.push(
+        { label: 'Einkäufe', value: formatChartAmount(point.expenses) },
+        { label: 'Betriebsausgaben', value: formatChartAmount(point.operatingExpenseSpend) },
+      );
+    }
     this.activeTooltip.set({
       title: point.label,
       lines: REVENUE_CHART_SERIES.map((series) => ({
         label: series.label,
-        value: formatChartAmount(point[series.key]),
+        value: formatChartAmount(point[series.key], series.key),
         color: this.palette()[series.tone],
       })),
-      left: Math.max(8, Math.min(left, chartWidth - width - 8)),
-      top: Math.max(8, Math.min(top, chartHeight - 150, viewportHeight - 190)),
-      width,
-      guideLeft: pointCenter,
-      guideTop: grid?.height ? grid.top - (bounds?.top ?? 0) : 0,
-      guideHeight: grid?.height ?? 0,
+      costs,
+      groupWidth,
+      guideLeft: grid.left - bounds.left + groupWidth * (index + 0.5),
+      guideTop: grid.top - bounds.top,
+      guideHeight: grid.height,
     });
+  }
+
+  private positionTooltip(box: HTMLElement, tooltip: VisibleRevenueTooltip, chart: DOMRect): void {
+    const gap = 8;
+    const header = document.querySelector('.fb-safe-header')?.getBoundingClientRect();
+    const navigation = document.querySelector('.fb-safe-bottom-nav')?.getBoundingClientRect();
+    const top = Math.max(0, header?.bottom ?? 0) + gap;
+    const bottom = (navigation?.height ? navigation.top : window.innerHeight) - gap;
+    const center = chart.left + tooltip.guideLeft;
+    const plotTop = chart.top + tooltip.guideTop;
+    const plotBottom = plotTop + tooltip.guideHeight;
+    const left = center - tooltip.groupWidth / 2 - gap;
+    const right = center + tooltip.groupWidth / 2 + gap;
+    const width = box.offsetWidth;
+    const roomLeft = left - Math.max(gap, chart.left);
+    const roomRight = Math.min(window.innerWidth - gap, chart.right) - right;
+    const beside = Math.max(roomLeft, roomRight) >= width;
+    const above = plotTop - gap - top;
+    const below = bottom - plotBottom - gap;
+    const details = box.querySelector('dl');
+    if (details) {
+      details.hidden = false;
+      if (box.offsetHeight > (beside ? bottom - top : Math.max(above, below)))
+        details.hidden = true;
+    }
+    const height = box.offsetHeight;
+    const x = beside
+      ? roomRight >= roomLeft
+        ? right
+        : left - width
+      : chart.left + (chart.width - width) / 2;
+    const y = beside
+      ? plotTop + (tooltip.guideHeight - height) / 2
+      : above >= height || above >= below
+        ? plotTop - height - gap
+        : plotBottom + gap;
+    box.style.left = `${Math.max(gap, Math.min(x, window.innerWidth - width - gap))}px`;
+    box.style.top = `${Math.max(top, Math.min(y, bottom - height))}px`;
   }
 
   private readonly handleMotionPreferenceChange = (event: MediaQueryListEvent): void => {
@@ -258,16 +301,6 @@ export class RevenueChartComponent {
     }
     const element = this.chartElement()?.nativeElement;
     if (!element) return;
-    const container = element.parentElement ?? element;
-    if (typeof ResizeObserver === 'function') {
-      this.resizeObserver = new ResizeObserver((entries) => {
-        const nextHeight = Math.floor(entries[0]?.contentRect.height ?? 0);
-        if (nextHeight >= 180 && Math.abs((this.containerHeight() ?? 0) - nextHeight) >= 4) {
-          this.containerHeight.set(nextHeight);
-        }
-      });
-      this.resizeObserver.observe(container);
-    }
     this.renderer = new RevenueChartRenderer(element, this.load, (status, error) => {
       this.chartStatus.set(status);
       if (error) this.logger.error('Diagramm konnte nicht geladen werden!', error);
