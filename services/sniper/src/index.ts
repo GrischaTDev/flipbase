@@ -232,7 +232,7 @@ while (!controller.signal.aborted) {
         log.error('feed_notification_failed', { queryId });
       }
     }
-    if (report.failed > 0)
+    if (report.failed > (report.rateLimitedFailures ?? 0))
       cycleError = 'Der Sammeldurchlauf enthält Fehler. Bitte das Dienstprotokoll prüfen.';
     if (report.originPause?.reason === 'rate_limited') {
       rateLimitedUntil = report.originPause.until;
