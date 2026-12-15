@@ -9,14 +9,12 @@ const submissionUrl = 'https://www.vinted.de/synthetic-desktop-session';
 
 function forbidPlaywrightInput(page) {
   const restorations = [];
-  const forbid = (prototype, name, allowTrial = false) => {
+  const forbid = (prototype, name) => {
     const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
     assert.equal(typeof descriptor?.value, 'function', `Die öffentliche Methode ${name} fehlt`);
     Object.defineProperty(prototype, name, {
       ...descriptor,
-      value(...argumentsList) {
-        if (allowTrial && argumentsList[0]?.trial === true)
-          return descriptor.value.apply(this, argumentsList);
+      value() {
         throw new Error(`Die native Anmeldeprüfung verbietet Playwright-Eingaben über ${name}`);
       },
     });
@@ -27,7 +25,7 @@ function forbidPlaywrightInput(page) {
   };
   try {
     const locatorPrototype = Object.getPrototypeOf(page.locator('body'));
-    forbid(locatorPrototype, 'click', true);
+    forbid(locatorPrototype, 'click');
     for (const name of ['fill', 'press', 'pressSequentially', 'type'])
       forbid(locatorPrototype, name);
     for (const name of ['click', 'dblclick', 'move', 'down', 'up', 'wheel'])
@@ -39,6 +37,43 @@ function forbidPlaywrightInput(page) {
     restore();
     throw error;
   }
+}
+
+function safeCommandArguments(argumentsList) {
+  const fixed = new Set([
+    'xdotool',
+    'getmouselocation',
+    '--shell',
+    'mousemove',
+    '--sync',
+    'click',
+    'key',
+    '--clearmodifiers',
+    'ctrl+a',
+    'Return',
+    'Tab',
+    'Escape',
+    'BackSpace',
+    'type',
+    '--delay',
+    '--file',
+    '-',
+    'import',
+    '-window',
+    'root',
+    '-quality',
+    'jpeg:-',
+  ]);
+  return argumentsList.map((value) =>
+    fixed.has(value) || /^[0-9]{1,6}$/.test(value) ? value : '[redacted]',
+  );
+}
+
+function safeErrorCode(error) {
+  if (Number.isSafeInteger(error?.code)) return error.code;
+  return ['ABORT_ERR', 'EPIPE', 'ENOENT', 'ETIMEDOUT', 'ERR_STREAM_DESTROYED'].includes(error?.code)
+    ? error.code
+    : 'unknown';
 }
 
 function loginFixture(options) {
@@ -64,6 +99,11 @@ function loginFixture(options) {
       const password = form.elements.password;
       const submit = form.querySelector('button');
       const observed = {};
+      window.fixtureNativeMouseMoves = [];
+      window.addEventListener('mousemove', (event) => {
+        window.fixtureNativeMouseMoves.push({ clientX: event.clientX, clientY: event.clientY, isTrusted: event.isTrusted, timeStamp: Math.round(event.timeStamp) });
+        if (window.fixtureNativeMouseMoves.length > 16) window.fixtureNativeMouseMoves.shift();
+      }, true);
       let cookieOpened = false;
       let cookieDismissed = false;
       let readonlyKeyAttempted = false;
@@ -161,7 +201,12 @@ export async function verifyVintedDesktopLogin(browser) {
   // Vor der ersten Navigation installieren: Kein Vinted-Aufruf verlässt diese Fixture.
   await context.route('**/*', routeFixture);
   const restorePlaywrightInput = forbidPlaywrightInput(page);
+  const credentials = { username: 'Müller.ök@example.test', password: 'Äöß€!^[]{}@\\|:\"\'<>+~' };
   let extraPage;
+  let active;
+  let caseName = 'fixture_setup';
+  let expectedStatus;
+  let actualStatus;
   try {
     const openFixture = async (options = {}, url = loginUrl) => {
       fixtureOptions = options;
@@ -173,26 +218,48 @@ export async function verifyVintedDesktopLogin(browser) {
     const createActions = (afterType) => {
       const commands = [];
       const diagnostics = [];
+      const startedAt = performance.now();
       const desktop = new ChromiumDesktopControls({
         width: 1280,
         height: 900,
         authorize: async () => undefined,
         execute: async (argumentsList, input, signal) => {
-          commands.push({ argumentsList: [...argumentsList], input });
-          const output = await new Promise((resolve, reject) => {
-            const child = execFile(
-              argumentsList[0],
-              argumentsList.slice(1),
-              { encoding: 'buffer', timeout: 15_000, maxBuffer: 8 * 1024 * 1024, signal },
-              (error, stdout) => (error ? reject(error) : resolve(stdout)),
-            );
-            child.stdin?.on('error', () =>
-              reject(new Error('Native Fixture-Eingabe fehlgeschlagen')),
-            );
-            child.stdin?.end(input ?? '');
-          });
-          if (argumentsList[0] === 'xdotool' && argumentsList[1] === 'type') await afterType?.();
-          return output;
+          const command = {
+            argumentsList: [...argumentsList],
+            input,
+            startMs: Math.round(performance.now() - startedAt),
+            status: 'running',
+          };
+          commands.push(command);
+          try {
+            const output = await new Promise((resolve, reject) => {
+              const child = execFile(
+                argumentsList[0],
+                argumentsList.slice(1),
+                { encoding: 'buffer', timeout: 15_000, maxBuffer: 8 * 1024 * 1024, signal },
+                (error, stdout) => (error ? reject(error) : resolve(stdout)),
+              );
+              child.stdin?.on('error', (error) =>
+                reject(
+                  Object.assign(new Error('Native Fixture-Eingabe fehlgeschlagen'), {
+                    code: error.code,
+                  }),
+                ),
+              );
+              child.stdin?.end(input ?? '');
+            });
+            command.status = 'success';
+            command.completedMs = Math.round(performance.now() - startedAt);
+            if (argumentsList[0] === 'xdotool' && argumentsList[1] === 'type') await afterType?.();
+            return output;
+          } catch (error) {
+            command.status = 'error';
+            command.errorCode = safeErrorCode(error);
+            command.completedMs ??= Math.round(performance.now() - startedAt);
+            throw error;
+          } finally {
+            command.aborted = signal?.aborted === true;
+          }
         },
       });
       const actions = vintedBrowserActions(browser, desktop);
@@ -208,7 +275,13 @@ export async function verifyVintedDesktopLogin(browser) {
     };
     const typed = (commands) =>
       commands.filter(({ argumentsList }) => argumentsList[1] === 'type').map(({ input }) => input);
-    const credentials = { username: 'Müller.ök@example.test', password: 'Äöß€!^[]{}@\\|:\"\'<>+~' };
+    const expectLogin = async (name, expected) => {
+      caseName = name;
+      expectedStatus = expected;
+      actualStatus = 'pending';
+      actualStatus = await active.login(credentials);
+      assert.equal(actualStatus, expectedStatus);
+    };
 
     // Ein Fall prüft Toolbar-Geometrie, native Ereignisse und den bekannten Fokuswechsel gemeinsam.
     await openFixture({ readonlyTransition: true, lateCookie: true });
@@ -216,8 +289,8 @@ export async function verifyVintedDesktopLogin(browser) {
       await page.evaluate(() => window.outerHeight > window.innerHeight),
       'Die Prüfung benötigt das echte Chrome-Fenster mit Leiste über dem Seiteninhalt',
     );
-    let active = createActions();
-    assert.equal(await active.login(credentials), 'submitted');
+    active = createActions();
+    await expectLogin('native_unicode_cookie', 'submitted');
     await page.waitForFunction(() => document.body.dataset.submissions === '1');
     assert.equal(submissions.length, 1, 'Die native Anmeldung darf nur einmal absenden');
     assert.deepEqual(navigations, [loginUrl], 'Das vorgeöffnete Formular muss erhalten bleiben');
@@ -260,7 +333,7 @@ export async function verifyVintedDesktopLogin(browser) {
       await extraPage.bringToFront();
       await extraPage.locator('input').focus();
     });
-    assert.equal(await active.login(credentials), 'form_unavailable');
+    await expectLogin('foreign_tab_focus', 'form_unavailable');
     assert.equal(focusStolen, true);
     assert.equal(await extraPage.locator('input').inputValue(), '');
     assert.deepEqual(typed(active.commands), [credentials.username]);
@@ -273,14 +346,14 @@ export async function verifyVintedDesktopLogin(browser) {
 
     await openFixture({ resetPasswordOnBlur: true });
     active = createActions();
-    assert.equal(await active.login(credentials), 'form_unavailable');
+    await expectLogin('password_blur_reset', 'form_unavailable');
     assert.deepEqual(typed(active.commands), [credentials.username, credentials.password]);
     assert.equal(submissions.length, 0);
     process.stdout.write('Native Anmeldung: Veränderte Feldwerte verhindern das Absenden.\n');
 
     await openFixture({ resetOnSubmitPointer: true });
     active = createActions();
-    assert.equal(await active.login(credentials), 'submission_unconfirmed');
+    await expectLogin('submit_pointer_reset', 'submission_unconfirmed');
     assert.equal(await page.locator('body').getAttribute('data-late-reset'), 'true');
     assert.ok(
       active.diagnostics.some(
@@ -297,8 +370,8 @@ export async function verifyVintedDesktopLogin(browser) {
       const url = state === 'verification' ? verificationUrl : loginUrl;
       await openFixture({ blocked: state === 'blocked' }, url);
       active = createActions();
-      assert.equal(
-        await active.login(credentials),
+      await expectLogin(
+        `existing_${state}`,
         state === 'blocked' ? 'interaction_required' : 'verification_required',
       );
       assert.deepEqual(
@@ -315,15 +388,78 @@ export async function verifyVintedDesktopLogin(browser) {
 
     await openFixture({ blockAfterSubmit: true });
     active = createActions();
-    assert.equal(await active.login(credentials), 'interaction_required');
+    await expectLogin('block_after_submit', 'interaction_required');
     await page.waitForFunction(() => document.body.dataset.submissions === '1');
     const countBeforeBlockedAttempt = active.commands.length;
-    assert.equal(await active.login(credentials), 'interaction_required');
+    await expectLogin('preserve_block_after_submit', 'interaction_required');
     assert.equal(active.commands.length, countBeforeBlockedAttempt);
     assert.equal(submissions.length, 1, 'Eine Sperrantwort darf keinen zweiten Versand auslösen');
     process.stdout.write(
       'Native Anmeldung: Sperrantwort bleibt sichtbar und löst keine zweite Übermittlung aus.\n',
     );
+  } catch (error) {
+    // Nur fehlgeschlagene Fixtures protokollieren: keine Feldwerte, stdin-Daten oder Fehlermeldungen.
+    const pageState = await page
+      .evaluate((expected) => {
+        const username = document.querySelector('input[name="username"]');
+        const password = document.querySelector('input[name="password"]');
+        const field = (element, value) => ({
+          present: element instanceof HTMLInputElement,
+          matches: element instanceof HTMLInputElement && element.value === value,
+          empty: element instanceof HTMLInputElement && element.value === '',
+          readonly: element instanceof HTMLInputElement && element.readOnly,
+          disabled: element instanceof HTMLInputElement && element.disabled,
+        });
+        return {
+          available: true,
+          hasFocus: document.hasFocus(),
+          visibility: document.visibilityState,
+          activeElement: {
+            tag: document.activeElement?.tagName ?? null,
+            name: document.activeElement?.getAttribute('name') ?? null,
+          },
+          inner: { width: window.innerWidth, height: window.innerHeight },
+          outer: { width: window.outerWidth, height: window.outerHeight },
+          username: field(username, expected.username),
+          password: field(password, expected.password),
+          cookiePresent: document.querySelector('#onetrust-reject-all-handler') !== null,
+          mouseMoves: window.fixtureNativeMouseMoves ?? [],
+        };
+      }, credentials)
+      .catch(() => ({ available: false }));
+    process.stderr.write(
+      `${JSON.stringify({
+        event: 'vinted_desktop_login_fixture_failure',
+        case: caseName,
+        expectedStatus,
+        actualStatus,
+        phases: (active?.diagnostics ?? [])
+          .slice(-8)
+          .map(
+            ({ phase, elapsedMs, submissionStarted, submissionAttempts, outcome, abortKind }) => ({
+              phase,
+              elapsedMs,
+              submissionStarted,
+              submissionAttempts,
+              outcome,
+              abortKind,
+            }),
+          ),
+        commandCount: active?.commands.length ?? 0,
+        commands: (active?.commands ?? [])
+          .slice(-40)
+          .map(({ argumentsList, startMs, completedMs, status, errorCode, aborted }) => ({
+            arguments: safeCommandArguments(argumentsList),
+            startMs,
+            completedMs,
+            status,
+            errorCode,
+            aborted,
+          })),
+        page: pageState,
+      })}\n`,
+    );
+    throw error;
   } finally {
     restorePlaywrightInput();
     await extraPage?.close().catch(() => undefined);

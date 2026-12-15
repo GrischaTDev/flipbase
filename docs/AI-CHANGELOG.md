@@ -10,6 +10,9 @@ Prozessargumenten heraus. Fokusverlust, Navigation und geänderte Felder brechen
 den Vorgang ab; laufende Tastatureingaben erhalten ein Abbruchsignal. Auch
 Cookie-Schaltfläche und Absenden verwenden diesen Kanal. Eine fehlgeschlagene
 native Bedienung wechselt nicht auf eine zweite Eingabemethode.
+Die Bereitschaftsprüfung liest den Seitenzustand ohne Playwright-Probeklick,
+weil auch dieser intern Mausereignisse sendet. Späte Cookiebanner werden
+ausdrücklich über die Desktop-Steuerung geschlossen.
 
 Die bestehende Freigabe und die Grenze von einem Absendeversuch bleiben erhalten.
 Eine späte Änderung von Feldwerten wird bis unmittelbar vor dem nativen Klick

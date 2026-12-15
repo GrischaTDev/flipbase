@@ -1,4 +1,5 @@
 import type { Frame, Locator, Page } from 'playwright';
+import { setTimeout as waitForReadiness } from 'node:timers/promises';
 
 interface PointerPosition {
   x: number;
@@ -18,6 +19,7 @@ export interface VintedLoginDesktop {
 
 interface DesktopInputOptions {
   authorize(): Promise<void>;
+  prepare?(): Promise<void>;
   signal: AbortSignal;
   timeoutMs?: number;
 }
@@ -64,9 +66,61 @@ export function createVintedDesktopInput(
   };
   const ready = async (control: Locator) => {
     await authorize();
-    // Die Bereitschaftsprüfung löst auch den vorhandenen Cookie-Handler aus.
-    await control.click({ trial: true, timeout, signal: options.signal });
+    await options.prepare?.();
     await authorize();
+    const deadline = performance.now() + timeout;
+    const remaining = () => {
+      const duration = Math.ceil(deadline - performance.now());
+      if (duration <= 0) throw new Error('Anmeldefeld wurde nicht rechtzeitig bereit');
+      return duration;
+    };
+    await control.waitFor({ state: 'visible', timeout: remaining(), signal: options.signal });
+    // Ein trial-Klick würde intern ebenfalls CDP-Mauseingaben erzeugen. Hier nur lesen und scrollen.
+    await control.scrollIntoViewIfNeeded({ timeout: remaining(), signal: options.signal });
+    let previous: { x: number; y: number; width: number; height: number } | undefined;
+    while (true) {
+      options.signal.throwIfAborted();
+      const state = await control.evaluate(
+        (element) => {
+          const box = element.getBoundingClientRect();
+          const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return {
+            x: box.x,
+            y: box.y,
+            width: box.width,
+            height: box.height,
+            enabled:
+              !element.matches(':disabled') &&
+              !element.closest('[aria-disabled="true"], [inert]') &&
+              (!(element instanceof HTMLInputElement) || !element.readOnly),
+            reachable:
+              element.isConnected &&
+              document.visibilityState === 'visible' &&
+              document.hasFocus() &&
+              box.width > 0 &&
+              box.height > 0 &&
+              target !== null &&
+              (target === element || element.contains(target)),
+          };
+        },
+        undefined,
+        { timeout: remaining() },
+      );
+      if (!state.reachable) throw new Error('Anmeldefeld ist nicht erreichbar');
+      if (
+        state.enabled &&
+        previous?.x === state.x &&
+        previous.y === state.y &&
+        previous.width === state.width &&
+        previous.height === state.height
+      ) {
+        await authorize();
+        return;
+      }
+      previous = state.enabled ? state : undefined;
+      // Zwei getrennte Geometrieabfragen bestätigen den Stillstand vor der nativen Eingabe.
+      await waitForReadiness(Math.min(20, remaining()), undefined, { signal: options.signal });
+    }
   };
   const focused = (control: Locator) =>
     control.evaluate(

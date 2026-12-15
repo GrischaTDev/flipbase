@@ -199,6 +199,7 @@ async function submitVintedLoginOnce(
   let currentStep: VintedLoginDiagnosticPhase = 'authorize_init';
   let desktopInput: ReturnType<typeof createVintedDesktopInput> | undefined;
   let authorizeBeforeSubmit: (() => Promise<void>) | undefined;
+  let dismissingCookies = false;
   const clickControl = async (control: Locator) => {
     if (desktopInput) await desktopInput.click(control);
     else await control.click({ timeout: 5_000, signal });
@@ -240,12 +241,18 @@ async function submitVintedLoginOnce(
     await authorizeBeforeSubmit?.();
   };
   const dismissCookies = async () => {
-    await authorizeLoginPage();
-    // Öffentlich am 28.09.2026 geprüft: „Notwendige auswählen“.
-    await clickControl(cookieButton);
-    await cookieButton.waitFor({ state: 'hidden', timeout: 5_000, signal });
-    // Ein spätes Banner kann die Seite wechseln, während eine Formularaktion wartet.
-    await authorizeLoginPage();
+    if (dismissingCookies) return;
+    dismissingCookies = true;
+    try {
+      await authorizeLoginPage();
+      // Öffentlich am 28.09.2026 geprüft: „Notwendige auswählen“.
+      await clickControl(cookieButton);
+      await cookieButton.waitFor({ state: 'hidden', timeout: 5_000, signal });
+      // Ein spätes Banner kann die Seite wechseln, während eine Formularaktion wartet.
+      await authorizeLoginPage();
+    } finally {
+      dismissingCookies = false;
+    }
   };
   const enterCredential = async (control: Locator, value: string) => {
     const editableControl = control.and(page.locator('input:enabled:not([readonly])'));
@@ -312,6 +319,9 @@ async function submitVintedLoginOnce(
     if (desktop)
       desktopInput = createVintedDesktopInput(page, desktop, {
         authorize: authorizeLoginPage,
+        prepare: async () => {
+          if (await cookieButton.isVisible()) await dismissCookies();
+        },
         signal,
       });
     currentStep = 'dismiss_cookies';
@@ -326,17 +336,19 @@ async function submitVintedLoginOnce(
       }
     }
     if (cookieBannerVisible) await dismissCookies();
-    await page.addLocatorHandler(cookieButton, async () => {
-      try {
-        await dismissCookies();
-      } catch (error) {
-        // Handlerfehler laufen über Playwright-Ereignisse. Die wartende Aktion
-        // ausdrücklich abbrechen und den Grund nur hier im Speicher behalten.
-        cookieHandlerFailure = { error };
-        actionAbort.abort();
-      }
-    });
-    handlerAdded = true;
+    if (!desktopInput) {
+      await page.addLocatorHandler(cookieButton, async () => {
+        try {
+          await dismissCookies();
+        } catch (error) {
+          // Handlerfehler laufen über Playwright-Ereignisse. Die wartende Aktion
+          // ausdrücklich abbrechen und den Grund nur hier im Speicher behalten.
+          cookieHandlerFailure = { error };
+          actionAbort.abort();
+        }
+      });
+      handlerAdded = true;
+    }
     currentStep = 'wait_controls';
     const username = page.locator('input[name="username"]');
     const password = page.locator('input[name="password"][type="password"]');

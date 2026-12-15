@@ -153,6 +153,12 @@ Bereitschafts- und Zustandsprüfungen zuständig. Ist der Desktopkanal vorhanden
 wird bei dessen Fehlern kein zweiter Eingabekanal versucht. Der bisherige
 Playwright-Weg bleibt für Verbindungen ohne Desktop-Steuerung bestehen.
 
+Die Bereitschaftsprüfung liest den Seitenzustand ohne Probeklick. Der installierte
+Playwright-Code sendet auch bei `click({ trial: true })` Mausereignisse und fängt
+deren Wirkung innerhalb der Seite ab. Dieser Weg bleibt deshalb im nativen
+Adapter ausgeschlossen. Cookiebanner werden dort vor den Aktionen ausdrücklich
+über denselben Desktopkanal geschlossen.
+
 Vor jeder nativen Aktion wird die bestehende Autorisierung erneut geprüft.
 Die Texteingabe überwacht Fokus, Sichtbarkeit, DOM-Austausch und Navigation;
 das Abbruchsignal reicht bis zum laufenden Eingabeprozess. Zugangsdaten werden
@@ -169,7 +175,7 @@ Der vorhandene Imagecheck `session-sandbox` erhält einmalig in seiner Phase
 `native-read` einen Test im tatsächlich gestarteten Produktionsimage mit
 Chrome, Xvfb, Openbox und Browserleiste. Die Testseiten und Antworten sind
 vollständig lokal abgefangen; alle übrigen Seitenrequests werden abgebrochen.
-Tatsächliche Playwright-Schreibaktionen werden im Testprozess gesperrt.
+Playwright-Schreibaktionen einschließlich Probeklicks werden im Testprozess gesperrt.
 
 Geprüft werden genaue Unicode- und Sonderzeichenwerte, vorhandene Feldinhalte,
 eine Readonly-Übergangsphase, ein spätes Cookiebanner mit Fokusverlust, ein
