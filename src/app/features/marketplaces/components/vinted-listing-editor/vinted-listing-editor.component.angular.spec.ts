@@ -2854,6 +2854,52 @@ it('speichert beim Zuschneiden und Vergrößern die Originaldatei und nur Ausgab
   expect(await original.text()).toBe('camera-original-Exif');
 });
 
+it.each(['Drehen', 'Zuschneiden'])(
+  'lädt ein neues Galeriefoto nach dem %s im Fotostudio beim ersten Veröffentlichen als Original hoch',
+  async (operation) => {
+    const f = setup();
+    await settle();
+    await publicationInput(f);
+    const [image] = f.component.photos.images();
+    const key = crypto.randomUUID();
+    const original = image!.file!;
+    f.component.studio.changeImages([{ ...image!, key, storagePath: null }]);
+
+    const crop =
+      operation === 'Drehen'
+        ? { x: 0, y: 0, width: 1, height: 1, rotation: 90 as const }
+        : { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 0 as const };
+    if (operation === 'Drehen') {
+      f.component.studio.rotateSelectedPhoto90();
+    } else {
+      await f.component.studio.openSelectedPhotoCropper();
+      const file = new File(['Ausschnitt'], 'crop.jpg', { type: 'image/jpeg' });
+      f.component.studio.applySelectedPhotoCrop({
+        crop,
+        file,
+        blob: file,
+        dataUrl: 'data:image/jpeg;base64,',
+        originalSize: original.size,
+        compressedSize: file.size,
+      });
+    }
+
+    await f.component.openPublication();
+
+    expect(f.imageApi.upload).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      original,
+      undefined,
+    );
+    expect(f.imageApi.setOrder).not.toHaveBeenCalled();
+    expect(f.imageApi.savePhotoOptions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ crops: { '2': crop } }),
+    );
+    expect(f.component.publication()?.draft.images.map(({ id }) => id)).toEqual(['2']);
+  },
+);
+
 it('zeigt beim Relisten den Einzelrabatt des Originals und kann ihn ausdrücklich zurücksetzen', async () => {
   const source = localRelisting();
   const f = setup({}, source, false, {

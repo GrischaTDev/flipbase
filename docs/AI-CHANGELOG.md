@@ -12,6 +12,10 @@ Für den Vergleich mit früheren Zeiträumen berücksichtigt die Übersicht Teil
 
 Die Übersicht verwendet auch bei gespeichertem Widescreen-Modus ihre normale Ansicht. Der Schalter entfällt auf dieser Seite. Die Einstellung für andere Seiten bleibt erhalten. Die Kennzahl heißt kurz „Gewinn“.
 
+## 2026-12-15 - Juna - Originalfotos nach dem Bearbeiten im Inserat veröffentlichen
+
+Nach dem Drehen oder Zuschneiden eines neu hinzugefügten Fotos im Vinted-Fotostudio konnte der Editor das Foto anzeigen, übersprang beim ersten Veröffentlichen aber den Upload des Originals. Das Fotostudio hält jetzt die unveränderte Datei fest. Drehung und Zuschnitt bleiben Einstellungen für die Ausgabe. Zwei Editor-Tests reproduzieren den Fehler vor der Korrektur und bestätigen den Upload danach. Ob die Kundenmeldung auf demselben Ablauf beruht, ist offen.
+
 ## 2026-12-15 - Juna - Kennzahlen und Ergebnisdiagramm geprüft
 
 Die Analyse vergleicht Umsatz, Wareneinsatz, direkte Kosten, Betriebsausgaben und Marge für die Jahresübersicht und die Plattformfilter. Bei einer Erstattung nach dem Vergleichsstichtag wird der Umsatz bereits vermindert, während der Wareneinsatz noch enthalten ist. Die Position der Diagrammeinblendung verdeckt die gewählte Balkengruppe. Die Prüfung umfasst bestehende Tests, eine unabhängige Gegenrechnung und lokale Browserfälle mit Beispieldaten. Anwendungslogik und Buchungen bleiben unverändert.

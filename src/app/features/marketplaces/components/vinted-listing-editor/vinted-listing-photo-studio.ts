@@ -482,14 +482,10 @@ export class VintedListingPhotoStudio {
       baseCrop.y === 0 &&
       baseCrop.width === 1 &&
       baseCrop.height === 1;
-    this.photos.images.update((list) =>
-      list.map((item) =>
-        item.key === current.key
-          ? { ...item, crop: isNeutralCrop ? undefined : { ...baseCrop, rotation: nextRotation } }
-          : item,
-      ),
+    this.setPhotoCrop(
+      current.key,
+      isNeutralCrop ? undefined : { ...baseCrop, rotation: nextRotation },
     );
-    this.fields.markChanged();
   }
 
   async openSelectedPhotoCropper(): Promise<void> {
@@ -547,12 +543,23 @@ export class VintedListingPhotoStudio {
         crop.y === 0 &&
         crop.width === 1 &&
         crop.height === 1);
+    this.setPhotoCrop(key, isNeutral ? undefined : crop);
+    this.closeSelectedPhotoCropper();
+  }
+
+  private setPhotoCrop(key: string, crop: ListingImageDraft['crop']): void {
     this.photos.images.update((list) =>
       list.map((item) =>
-        item.key === key ? { ...item, crop: isNeutral ? undefined : crop } : item,
+        item.key === key
+          ? {
+              ...item,
+              // Vor dem ersten Zuschnitt enthält file noch die unveränderte Galeriedatei.
+              originalFile: item.originalFile ?? (item.crop ? null : item.file),
+              crop,
+            }
+          : item,
       ),
     );
-    this.closeSelectedPhotoCropper();
     this.fields.markChanged();
   }
 
