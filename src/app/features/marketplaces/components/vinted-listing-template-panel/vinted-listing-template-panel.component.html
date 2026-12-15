@@ -1,26 +1,29 @@
 <app-card title="Vorlagen">
+  <app-button
+    card-header-actions
+    variant="secondary"
+    ariaHaspopup="dialog"
+    [icon]="deleteIcon"
+    [loading]="deleting()"
+    [disabled]="blocked() || !selectedTemplate()"
+    (clicked)="deleteSelected()"
+    >Vorlage löschen</app-button
+  >
   <div class="space-y-4">
-    @if (error()) {
-      <app-notice-banner announcement="alert">{{ error() }}</app-notice-banner>
-    }
-    @if (notice()) {
-      <p role="status" class="text-xs text-fb-text-secondary">{{ notice() }}</p>
-    }
-    @if (loading()) {
-      <p role="status" class="text-xs text-fb-text-secondary">Vorlagen werden geladen …</p>
-    } @else if (templates().length) {
-      <div class="space-y-1.5">
-        <app-custom-select
-          label="Vorlage auswählen"
-          triggerId="vinted-draft-template"
-          ariaLabel="Inseratvorlage auswählen"
-          [options]="options()"
-          [formControl]="selection"
-        />
-      </div>
-    } @else {
-      <p class="text-xs text-fb-text-secondary">Du hast noch keine Vorlagen gespeichert.</p>
-    }
+    <app-custom-select
+      label="Vorlage auswählen"
+      triggerId="vinted-draft-template"
+      ariaLabel="Inseratvorlage auswählen"
+      [placeholder]="
+        loading()
+          ? 'Vorlagen werden geladen …'
+          : options().length
+            ? 'Bitte wählen …'
+            : 'Keine Vorlagen'
+      "
+      [options]="options()"
+      [formControl]="selection"
+    />
     @if (preview()) {
       <div class="space-y-3" aria-label="Vorschau der Vorlagenänderungen">
         <p class="text-xs font-semibold text-fb-text-primary">Diese Angaben werden geändert:</p>
@@ -39,13 +42,14 @@
             Deine Angaben stimmen bereits mit der Vorlage überein.
           </p>
         }
-        <app-button variant="secondary" [disabled]="disabled() || saving()" (clicked)="apply()"
+        <app-button variant="secondary" [disabled]="contentBlocked()" (clicked)="apply()"
           >Vorlage übernehmen</app-button
         >
       </div>
     }
     <div class="space-y-3 border-t border-fb-border pt-4">
       <app-text-field
+        [id]="'vinted-draft-template-name'"
         label="Neue Vorlage"
         placeholder="Zum Beispiel: Jeansjacken"
         [formControl]="name"
@@ -66,7 +70,9 @@
       </p>
       <app-button
         variant="secondary"
-        [disabled]="disabled() || saving() || name.invalid"
+        [icon]="saveIcon"
+        [loading]="saving()"
+        [disabled]="contentBlocked() || name.invalid"
         (clicked)="save()"
         >Als Vorlage speichern</app-button
       >

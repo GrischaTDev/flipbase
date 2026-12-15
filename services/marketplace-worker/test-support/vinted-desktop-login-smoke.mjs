@@ -125,8 +125,14 @@ function loginFixture(options) {
         }, { once: true });
       }
       if (options.lateCookie) {
+        let selectAllArmed = false;
+        username.addEventListener('keydown', (event) => {
+          if (event.key.toLowerCase() === 'a' && (event.ctrlKey || event.metaKey)) selectAllArmed = true;
+        });
         username.addEventListener('keyup', (event) => {
-          if (cookieOpened || event.key.toLowerCase() !== 'a' || !(event.ctrlKey || event.metaKey)) return;
+          // Die native Tastenkombination kann Ctrl bereits vor dem Loslassen von A lösen.
+          if (cookieOpened || !selectAllArmed || event.key.toLowerCase() !== 'a') return;
+          selectAllArmed = false;
           cookieOpened = true;
           const banner = document.createElement('section');
           banner.id = 'cookie-banner';
@@ -175,6 +181,21 @@ function loginFixture(options) {
 
 /** Prüft den Produktionsadapter im laufenden Sitzungsimage mit echter Chrome-Fensterleiste. */
 export async function verifyVintedDesktopLogin(browser) {
+  assert.equal(
+    process.env.LANG,
+    'de_DE.UTF-8',
+    'Die native Prüfung benötigt die Produktionslocale',
+  );
+  const charmap = await new Promise((resolve, reject) => {
+    execFile('locale', ['charmap'], { encoding: 'utf8', timeout: 5_000 }, (error, stdout) =>
+      error ? reject(error) : resolve(stdout),
+    );
+  });
+  assert.equal(
+    charmap.trim(),
+    'UTF-8',
+    'Die Produktionslocale muss native Unicode-Eingaben erlauben',
+  );
   const context = browser.contexts()[0];
   assert.ok(context, 'Die native Prüfung benötigt den gestarteten Produktionsbrowser');
   assert.equal(context.pages().length, 1, 'Die native Prüfung benötigt genau einen Ausgangstab');

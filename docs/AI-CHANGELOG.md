@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Gespeicherte Inseratvorlagen löschen
+
+Im Vinted-Editor lässt sich eine gespeicherte Vorlage nach Bestätigung ihres Namens löschen. Die Änderung nutzt die bestehende Datenbankfunktion mit Versionsprüfung. Der aktuelle Entwurf und andere Vorlagen bleiben erhalten.
+
+Separat gemeldet wurde ein gelegentlicher Bildfehler beim Veröffentlichen. Die Vorschau zeigt die Bilder, beim Veröffentlichen erscheint „Datei konnte nicht geladen werden“. Erneutes Hinzufügen hilft laut Kundenmeldung manchmal.
+
 ## 2026-12-15 - Juna - Automatischen Vinted-Login an die Desktop-Bedienung anbinden
 
 Nach bestätigtem Erfolg der manuellen Anmeldung in derselben Cloud verwendet
@@ -13,6 +19,8 @@ native Bedienung wechselt nicht auf eine zweite Eingabemethode.
 Die Bereitschaftsprüfung liest den Seitenzustand ohne Playwright-Probeklick,
 weil auch dieser intern Mausereignisse sendet. Späte Cookiebanner werden
 ausdrücklich über die Desktop-Steuerung geschlossen.
+Das Sitzungsimage erzeugt seine bereits konfigurierte deutsche UTF-8-Locale,
+damit die native Texteingabe auch Umlaute und Sonderzeichen verarbeitet.
 
 Die bestehende Freigabe und die Grenze von einem Absendeversuch bleiben erhalten.
 Eine späte Änderung von Feldwerten wird bis unmittelbar vor dem nativen Klick

@@ -165,6 +165,15 @@ das Abbruchsignal reicht bis zum laufenden Eingabeprozess. Zugangsdaten werden
 weiterhin nur über dessen Standardeingabe übertragen. Die öffentliche
 HTTP-Tastenliste wird nicht erweitert.
 
+Das Sitzungsimage erzeugt außerdem die bereits konfigurierte Locale
+`de_DE.UTF-8`. Das Debian-Basisimage liefert diese nicht mit. Die native
+Texteingabe nutzt die Locale zur UTF-8-Decodierung; der neue Image-Test fand
+hier einen Abbruch beim ersten Testnamen mit Umlauten. Die deutschen
+Chrome- und Spracheinstellungen bleiben bestehen. Der Test prüft die aktive
+Zeichenkodierung und anschließend die tatsächlich eingegebenen Sonderzeichen.
+Quellen: [Debian-Image-Dokumentation](https://github.com/docker-library/docs/blob/master/debian/README.md#locales),
+[xdotool-Implementierung](https://sources.debian.org/src/xdotool/1%3A3.20160805.1-3/xdo.c/).
+
 Beide Feldwerte werden nach der Eingabe und erneut während der Vorbereitung
 des Absende-Klicks geprüft. Nach einer Änderung werden die Zugangsdaten nicht
 nochmals geschrieben. Der konservative Einmalabsendevertrag bleibt bestehen.
