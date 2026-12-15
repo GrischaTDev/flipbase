@@ -278,10 +278,6 @@
           @if (!isAccountant()) {
             <ng-container
               [ngTemplateOutlet]="navigationItem"
-              [ngTemplateOutletContext]="{ $implicit: communityItem, indented: false }"
-            />
-            <ng-container
-              [ngTemplateOutlet]="navigationItem"
               [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
             />
           }

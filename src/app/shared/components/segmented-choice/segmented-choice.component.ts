@@ -37,6 +37,7 @@ export class SegmentedChoiceComponent<T extends string = string> {
   readonly labelledBy = input('');
   /** Gleich breite Möglichkeiten über die ganze Zeile. */
   readonly fullWidth = input(false);
+  readonly iconOnly = input(false);
   readonly disabled = input(false);
 
   select(value: T): void {

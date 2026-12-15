@@ -15,6 +15,7 @@ import { CustomCheckboxComponent } from '../../../shared/components/custom-check
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { EmojiPickerComponent } from '../emoji-picker.component';
+import { RecentEmojisService } from '../recent-emojis.service';
 import { TicketMessageService } from './ticket-message.service';
 import { screenshotError, TicketScreenshotComponent } from './ticket-screenshot.component';
 
@@ -60,6 +61,7 @@ export class TicketReplyComponent {
   private readonly messages = inject(TicketMessageService);
   private readonly toast = inject(ToastService);
   private readonly drafts = inject(TicketDrafts);
+  private readonly recentEmojis = inject(RecentEmojisService);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly key = computed(() => this.admin() + ':' + this.ticketId());
   protected readonly draft = computed(() => this.drafts.get(this.key()));
@@ -87,6 +89,7 @@ export class TicketReplyComponent {
     }
     area.setRangeText(symbol, area.selectionStart, area.selectionEnd, 'end');
     this.edit({ body: area.value });
+    this.recentEmojis.remember(symbol);
     area.focus();
   }
   protected keydown(event: KeyboardEvent) {
