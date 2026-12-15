@@ -101,6 +101,9 @@ export class WorkspaceService {
         ?.permissions ?? [],
   );
   readonly currentRole = computed(() => this.current()?.role ?? null);
+  readonly canManageMarketplaceAccounts = computed(
+    () => this.currentRole() === 'owner' || this.currentRole() === 'admin',
+  );
   private pending: { scope: AccountAccess; request: Promise<void> } | null = null;
 
   constructor() {

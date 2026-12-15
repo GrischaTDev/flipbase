@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Teameinladungen und Mitgliederliste direkt aktualisieren
+
+Die Glocke reagiert über einen privaten Nutzerkanal auf interne Einladungen und deren Erledigung. Der Kanal enthält keine Einladungsdaten. Bei offenen Einladungen aktualisiert die bestehende Zugangsprüfung die Mitgliederliste auch nach Annahme oder Ablehnung. Die regelmäßige Prüfung bleibt als Rückfall erhalten. Marktplatzmeldungen, persönliche eBay-Verkaufsentwürfe und Bestandsreservierungen werden entsprechend den Rechten des aktiven Kontos abgefragt.
+
+Im isolierten Browserlauf mit getrennten Sitzungen erschienen Einladungen und angenommene Mitglieder ohne Neuladen. Geprüft wurden interne Suche, lokale E-Mail-Zustellung, Passwortvergabe, Anmeldung, Kontowechsel, gesperrte Links und die zuvor abgewiesenen Hintergrundabfragen. Keine Änderung an Produktivdaten.
+
 ## 2026-12-15 - Juna - Vinted-Originalfotos vor der Anbieteraktion prüfen
 
 Der Cloud-Worker prüft alle Originalfotos und benötigten Zusatzdateien nacheinander, bevor der native Inseratablauf startet. Fehler beim Vorab-Lesen lösen weder einen Upload noch eine Löschung aus. Das interne Protokoll zeigt nur den festen Fehlergrund und die Bildposition. Der bestehende Upload und die Sperre bei einem unklaren Ergebnis nach Schreibbeginn bleiben unverändert. Kein Eingriff in Live-Inserate oder laufende Aufträge.
@@ -15,6 +21,12 @@ Die isolierte Datenbank nahm die vollständige Migrationsfolge an. Die Berechtig
 Die Übersicht begrenzt die Abfrage auf sechs Meldungen und fasst erst danach Wiederholungen zusammen. Der Plan berücksichtigt deshalb sechs unterschiedliche Vorgänge, getrennte Zustände für aktuelle und fehlende Messwerte, persönliche Lesemarken und die Wiederaufnahme nach einem Verbindungsabbruch.
 
 Eine separate Vorschau mit den vorhandenen Angular-Komponenten und Beispieldaten zeigt Übersicht, Systemzustand und alle sieben Protokollansichten. In Chromium wurden fünf Bildschirmbreiten sowie Testmeldung, Tonsteuerung, Filter, Detailansicht und Verbindungspause geprüft. Die Anwendung und die Datenbank blieben unverändert. Die tatsächliche Live-Zustellung und der Mehrbenutzerbetrieb stehen zur Umsetzung aus.
+
+## 2026-12-15 - Juna - Interne und externe Teameinladungen im Browser geprüft
+
+Auf Stand `5807efe22` führten drei interne und zwei per E-Mail angenommene Einladungen in zwei isolierten Testteams zu fünf passenden Mitgliedschaften. Geprüft wurden der Super-Admin ohne Tarif, die Suche über Nutzername und E-Mail, die Glocke, der lokale SMTP-Empfang, Passwortvergabe, erneute Anmeldung und Kontowechsel mit Neuladen. Ein verbrauchter und ein nach dem Öffnen widerrufener Link blieben gesperrt. Kein Versand an öffentliche Postfächer.
+
+Beim Inhaber blieb die angenommene Einladung auf der geöffneten Teamseite auch nach 65 Sekunden sichtbar. Neuladen aktualisierte die Liste. Im Mitarbeiterkonto wurden Hintergrundabfragen für Marktplatzmeldungen und eBay-Reservierungen wiederholt mit HTTP 403 abgewiesen. Die Teamglocke blieb zugänglich. Keine Änderung am Anwendungscode oder an Produktivdaten.
 
 ## 2026-12-15 - Juna - Teamplätze für den Super-Admin freigeben und Einstellungen kompakter gestalten
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
+import { WorkspaceMemberService } from './workspace-member.service';
 import { SyncStatusService } from './sync-status.service';
 import { WorkspaceAccess, WorkspaceAccessService } from './workspace-access.service';
 
@@ -39,27 +40,28 @@ function setupService() {
           },
   });
   const currentUser = signal<{ id: string } | null>({ id: 'admin-1' });
-  const channel = {
-    topic: 'realtime:workspace:workspace-1:access',
+  const channel = vi.fn((topic: string) => ({
+    topic: 'realtime:' + topic,
     on: vi.fn().mockReturnThis(),
     subscribe: vi.fn().mockReturnThis(),
-  };
+  }));
+  const removeChannel = vi.fn();
   TestBed.configureTestingModule({
     providers: [
-      { provide: AuthService, useValue: { currentUser } },
+      { provide: AuthService, useValue: { currentUser, userEmail: () => null } },
       { provide: Router, useValue: { navigate } },
       { provide: SyncStatusService, useValue: new SyncStatusService() },
       {
         provide: SupabaseService,
         useValue: {
-          client: { rpc, from, channel: () => channel, removeChannel: vi.fn() },
+          client: { rpc, from, channel, removeChannel },
         },
       },
     ],
   });
   const service = TestBed.inject(WorkspaceAccessService);
   TestBed.tick();
-  return { service, rpc, navigate, currentUser, query };
+  return { service, rpc, navigate, currentUser, query, channel, removeChannel };
 }
 
 describe('WorkspaceAccessService', () => {
@@ -71,6 +73,62 @@ describe('WorkspaceAccessService', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.useRealTimers();
+  });
+
+  it('aktualisiert Einladungen im privaten Nutzerkanal nur bis zur Abmeldung', async () => {
+    const { service, rpc, currentUser, channel, removeChannel } = setupService();
+    await service.refresh();
+    const topic = 'user:admin-1:team_invitations';
+    expect(channel).toHaveBeenCalledWith(topic, { config: { private: true } });
+    const invitation =
+      channel.mock.results[channel.mock.calls.findIndex(([name]) => name === topic)].value;
+    expect(invitation.on).toHaveBeenCalledWith(
+      'broadcast',
+      { event: 'team_invitations_changed' },
+      expect.any(Function),
+    );
+    const notify = invitation.on.mock.calls[0][2];
+    rpc.mockClear();
+    notify();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(channel).toHaveBeenCalledTimes(2);
+    currentUser.set(null);
+    TestBed.tick();
+    expect(removeChannel).toHaveBeenCalledWith(invitation);
+    notify();
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('ersetzt offene Einladungen durch Mitglieder, ohne die Teamseite neu zu laden', async () => {
+    const { service, rpc, channel } = setupService();
+    const owner = { user_id: 'admin-1', role: 'owner' };
+    const member = { user_id: 'other', role: 'member' };
+    const workspace = TestBed.inject(WorkspaceService);
+    await service.refresh();
+    await workspace.ensureLoaded();
+    const team = TestBed.inject(WorkspaceMemberService);
+    rpc.mockResolvedValueOnce({
+      data: { members: [owner], invitations: [{ id: 1 }] },
+      error: null,
+    });
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(team.invites()).toHaveLength(1);
+    const access = channel.mock.results.find(({ value }) => value.topic.endsWith(':access'))!.value;
+    rpc.mockResolvedValueOnce({ data: [{ ...activeAccess }], error: null });
+    rpc.mockResolvedValueOnce({ data: { members: [owner, member], invitations: [] }, error: null });
+    access.on.mock.calls[0][2]();
+    await vi.advanceTimersByTimeAsync(0);
+    TestBed.tick();
+    expect(team.isLoading()).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(team.invites()).toEqual([]);
+    expect(team.members()).toEqual([owner, member]);
+    rpc.mockClear();
+    await service.refresh();
+    TestBed.tick();
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('list_my_workspace_access');
   });
 
   it.each(['pending', 'revoked', 'suspended', 'expired', 'ended', 'active'])(
@@ -220,6 +278,7 @@ describe('WorkspaceAccessService', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(workspace.currentWorkspace()?.id).toBe(activeAccess.workspace_id);
     expect(workspace.currentRole()).toBe('accountant');
+    expect(workspace.canManageMarketplaceAccounts()).toBe(false);
     await service.refresh();
     TestBed.tick();
     expect(query).toHaveBeenCalledOnce();

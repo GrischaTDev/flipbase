@@ -21,7 +21,10 @@ export class MarketplaceFavoriteNotificationStore {
   private readonly context = computed(() => {
     const userId = this.auth.currentUser()?.id;
     const workspace = this.workspace.currentWorkspace();
-    return userId && workspace && !workspace.archived_at
+    return userId &&
+      workspace &&
+      !workspace.archived_at &&
+      this.workspace.canManageMarketplaceAccounts()
       ? JSON.stringify([userId, workspace.id])
       : null;
   });
