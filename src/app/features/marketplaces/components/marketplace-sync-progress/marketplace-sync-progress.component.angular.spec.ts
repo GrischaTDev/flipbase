@@ -144,6 +144,21 @@ describe('MarketplaceSyncProgressComponent', () => {
     expect(rows[5].textContent).toContain('Nicht ausgeführt');
   });
 
+  it('ordnet einen Lesefehler auch nach geschlossener Sitzung den Nachrichten zu', () => {
+    fixture.componentRef.setInput('progress', {
+      id: 'op-messages',
+      state: 'failed',
+      stage: 'cleanup',
+      errorCode: 'messages',
+    });
+    fixture.detectChanges();
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('ol > li');
+    expect(rows[3].textContent).toContain('Fehlgeschlagen');
+    expect(rows[5].textContent).toContain('Nicht ausgeführt');
+    expect(rows[6].textContent).toContain('Abgeschlossen');
+    expect(component.diagnosticInfo().stageLabel).toBe('Nachrichten laden');
+  });
+
   it('bestätigt bei einem erfolgreichen Import keine noch offene Browserbereinigung', () => {
     fixture.componentRef.setInput('progress', {
       id: 'op-cleanup',

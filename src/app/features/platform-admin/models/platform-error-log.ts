@@ -52,6 +52,11 @@ const SOURCE_LABELS: Readonly<Record<string, string>> = {
 const CODE_LABELS: Readonly<Record<string, string>> = {
   favorite_feed_timeout: 'Favoritenmeldungen haben das Zeitlimit überschritten',
   favorite_feed_failed: 'Favoritenmeldungen konnten nicht abgerufen werden',
+  favorite_identity_rejected: 'Vinted hat die Kontoprüfung abgelehnt',
+  favorite_wardrobe_rejected: 'Vinted hat den Abruf des Kleiderschranks abgelehnt',
+  favorite_inbox_rejected: 'Vinted hat die Postfachprüfung vor dem Versand abgelehnt',
+  favorite_create_rejected: 'Vinted hat das Anlegen des Gesprächs abgelehnt',
+  favorite_conversation_rejected: 'Vinted hat den Abruf des angelegten Gesprächs abgelehnt',
   visible_error: 'Fehlermeldung in der App',
   exception: 'Unerwarteter Anwendungsfehler',
   provider_unconfirmed_active_evidence:

@@ -192,6 +192,9 @@ export interface VintedSourceReadFailure {
     | 'invalid_json'
     | 'inbox_shape'
     | 'conversation_shape'
+    | 'inbox_changed'
+    | 'detail_read'
+    | 'partner_changed'
     | 'transaction_shape';
   status?: number;
 }
@@ -212,6 +215,9 @@ export function isVintedSourceReadFailure(value: unknown): value is VintedSource
       'invalid_json',
       'inbox_shape',
       'conversation_shape',
+      'inbox_changed',
+      'detail_read',
+      'partner_changed',
       'transaction_shape',
     ].includes(item['issue']) &&
     (item['status'] === undefined ||
@@ -1842,20 +1848,28 @@ export async function readVintedAccountImport(
         !inboxStillUnread ||
         (!allowPortalUnreadDetail && (!detailPreservedUnread || !partnerMatches))
       ) {
-        if (isAccountBanned) {
-          // Eine erkannte Kontosperre darf nicht durch eine nachgelagerte Nachrichtenprüfung verworfen werden.
-          areas.messages = sourceFailure(
+        if (!isAccountBanned && !messagingIds.has(id))
+          throw new VintedImportReadError(
             'messages',
             new VintedImportRequestError('invalid_response'),
-            true,
           );
-          stopUnreadDetailReads = true;
-          continue;
-        }
-        throw new VintedImportReadError(
-          'messages',
-          new VintedImportRequestError('invalid_response'),
+        // Liste und Detail können zeitlich auseinanderliegen. Den bisherigen Chat unverändert lassen.
+        if (reads.sourceFailures.length < 8)
+          reads.sourceFailures.push({
+            area: 'messages',
+            issue: !inboxStillUnread
+              ? 'inbox_changed'
+              : !partnerMatches
+                ? 'partner_changed'
+                : 'detail_read',
+          });
+        conversations.values = conversations.values.filter(
+          (value) => identifier(record(value)?.['id']) !== id,
         );
+        conversations.result.status = 'partial';
+        if (!areas.messages.failure) areas.messages.failure = 'invalid_response';
+        stopUnreadDetailReads = true;
+        continue;
       }
     }
     // Während des Abrufs eingegangene Meldungen zählen bereits vor dem Zwischenspeichern
