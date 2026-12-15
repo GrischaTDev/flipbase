@@ -137,6 +137,7 @@ export interface CycleReport {
   newListings: number;
   seeded: number;
   failed: number;
+  rateLimitedFailures?: number;
   /** Quellen mit neuen sichtbaren Treffern; nur deren Feeds bekommen einen Hinweis. */
   updatedQueryIds?: string[];
   originPause?: { reason: string; until: string | null };
@@ -468,6 +469,9 @@ export class QueryScheduler {
     report.failed += 1;
 
     const decision = evaluateFailure(error, query, now);
+    if (decision.errorKind === 'rate_limited') {
+      report.rateLimitedFailures = (report.rateLimitedFailures ?? 0) + 1;
+    }
 
     this.deps.log.error('query_failed', {
       query: query.id,
