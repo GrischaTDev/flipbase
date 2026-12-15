@@ -580,7 +580,7 @@ begin
       p_change_id := null;
     end if;
   end if;
-  if booking.revision <> p_revision then raise exception 'Buchungsstand erneut abrufen' using errcode = '40001'; end if;
+  if booking.revision <> p_revision then raise exception 'Buchungsstand erneut abrufen' using errcode = 'PT409'; end if;
   if p_subscription_id is null or (booking.subscription_id is not null and booking.subscription_id <> p_subscription_id)
     or p_status not in ('incomplete','incomplete_expired','trialing','active','past_due','canceled','unpaid','paused') then
     raise exception 'Ungültiger Abostand' using errcode = '22023';
