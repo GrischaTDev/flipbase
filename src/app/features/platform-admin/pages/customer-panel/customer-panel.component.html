@@ -568,7 +568,7 @@
           <app-number-input
             [label]="kind() === 'cloud' ? 'Gratis-Cloud-Konten' : 'KI-Credits · einmalig'"
             [min]="1"
-            [max]="kind() === 'cloud' ? 99999 : 2147483647"
+            [max]="kind() === 'cloud' ? p.maxCloudGift || 1 : 2147483647"
             [(value)]="quantity"
           />
           @if (kind() === 'cloud') {
@@ -587,8 +587,27 @@
                 (kind() === 'cloud' ? (p.plan?.seats ?? 0) + p.bought + p.free : p.credits) +
                   (quantity() ?? 0)
               }}
-              {{ kind() === 'cloud' ? 'Cloud-Konten' : 'KI-Credits' }}
+              @if (kind() === 'cloud' && p.cloudCapacity !== null) {
+                von maximal {{ p.cloudCapacity }} Cloud-Konten
+              } @else {
+                {{ kind() === 'cloud' ? 'Cloud-Konten' : 'KI-Credits' }}
+              }
             </p>
+            @if (kind() === 'cloud' && p.cloudCapacity !== null && p.maxCloudGift === 0) {
+              <p class="text-xs text-fb-critical">
+                Das Kontingent von {{ p.cloudCapacity }} Cloud-Konten ist bereits voll ausgeschöpft.
+              </p>
+            } @else if (
+              kind() === 'cloud' &&
+              p.cloudCapacity !== null &&
+              p.maxCloudGift > 0 &&
+              (quantity() ?? 0) > p.maxCloudGift
+            ) {
+              <p class="text-xs text-fb-critical">
+                Maximal {{ p.maxCloudGift }} weitere
+                {{ p.maxCloudGift === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} möglich.
+              </p>
+            }
           }
         }
         <app-text-field

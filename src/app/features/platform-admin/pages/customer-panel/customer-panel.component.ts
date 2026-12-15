@@ -198,7 +198,7 @@ export class CustomerPanelComponent {
       amount <= 2147483647 &&
       (this.kind() === 'credits' ||
         (p.canGiveCloud &&
-          amount <= 99999 &&
+          amount <= p.maxCloudGift &&
           (!end || Date.parse(end + 'T23:59:59') > this.clock.now())))
     );
   });
