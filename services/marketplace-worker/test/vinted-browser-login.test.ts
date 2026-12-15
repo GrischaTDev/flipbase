@@ -74,6 +74,26 @@ test('submits credentials once to the fixed Vinted login form', async () => {
   ]);
 });
 
+test('never falls back to Playwright credential input when native login controls are unavailable', async () => {
+  const { page, actions } = pageFixture();
+  const diagnostics: VintedLoginDiagnosticEvent[] = [];
+  assert.equal(
+    await submitVintedLogin(
+      page,
+      { username: 'private-member', password: 'private-password' },
+      undefined,
+      (event) => diagnostics.push(event),
+      undefined,
+      {},
+    ),
+    'form_unavailable',
+  );
+  assert.deepEqual(actions, [loginUrl]);
+  assert.equal(diagnostics.at(-1)?.submissionStarted, false);
+  assert.equal(diagnostics.at(-1)?.submissionAttempts, 0);
+  assert.doesNotMatch(JSON.stringify(diagnostics), /private-member|private-password/);
+});
+
 test('reuses an open login form and replaces existing values after one interrupted selection', async () => {
   const { page, actions, values } = pageFixture();
   page.url = () => loginUrl;

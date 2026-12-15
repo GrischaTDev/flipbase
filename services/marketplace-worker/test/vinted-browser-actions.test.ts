@@ -46,6 +46,42 @@ test('direct and isolated login actions preserve the helper attempt and relative
   }
 });
 
+test('login actions keep a supplied desktop mandatory instead of silently using Playwright input', async () => {
+  const diagnostics: VintedLoginDiagnosticEvent[] = [];
+  const page = {
+    url: () => 'https://www.vinted.de/member/login/email',
+    locator: () => ({}),
+    evaluate: async () => false,
+    waitForURL: async () => undefined,
+  };
+  const desktop = {
+    capture: async () => Buffer.alloc(0),
+    click: async () => assert.fail('Manual clicks must not replace missing native login controls'),
+    drag: async () => undefined,
+    type: async () => assert.fail('Text must not be sent without verified native focus'),
+    press: async () => undefined,
+  };
+  const browser = vintedBrowserActions(
+    {
+      version: () => 'fixture',
+      close: async () => undefined,
+      contexts: () => [{ pages: () => [page] }],
+    } as unknown as import('../src/gologin-cloud-browser.ts').BrowserConnection,
+    desktop,
+  );
+  assert.equal(
+    await browser.login!(
+      { username: 'private-member', password: 'private-password' },
+      async () => undefined,
+      undefined,
+      (event) => diagnostics.push(event),
+    ),
+    'form_unavailable',
+  );
+  assert.equal(diagnostics.at(-1)?.submissionStarted, false);
+  assert.doesNotMatch(JSON.stringify(diagnostics), /private-member|private-password/);
+});
+
 test('reading new category choices requires one context and authority before reserving a page', async () => {
   let pages = 0;
   const context = {
