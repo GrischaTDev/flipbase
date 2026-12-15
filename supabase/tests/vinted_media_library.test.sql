@@ -117,10 +117,64 @@ select is(
   'Anderer Arbeitsbereich sieht keine fremden Mediathekbilder'
 );
 
+-- Ordner-Verwaltung, Zuordnung, Fremdschlüssel-Schutz & Spaltensperre
+insert into public.vinted_media_folders(id, workspace_id, kind, name)
+values ('61100000-0000-4000-8000-000000000202', '61100000-0000-4000-8000-000000000012', 'custom', 'Fremder Ordner');
+
+select set_config('request.jwt.claims', '{"sub":"61100000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select is(
+  (select count(*)::integer from public.vinted_media_folders),
+  0,
+  'Anderer Arbeitsbereich sieht keine fremden Mediathek-Ordner'
+);
+
+insert into public.vinted_media_folders(id, workspace_id, kind, name) values
+  ('61100000-0000-4000-8000-000000000201', '61100000-0000-4000-8000-000000000011', 'custom', 'Flohmarkt'),
+  ('61100000-0000-4000-8000-000000000203', '61100000-0000-4000-8000-000000000011', 'ai_listing', 'Hoodie M');
+
+update public.vinted_media_library
+set folder_id = '61100000-0000-4000-8000-000000000201'
+where id = '61100000-0000-4000-8000-000000000032';
+
+select is(
+  (select folder_id::text from public.vinted_media_library where id = '61100000-0000-4000-8000-000000000032'),
+  '61100000-0000-4000-8000-000000000201',
+  'Bild lässt sich in eigenen Ordner verschieben'
+);
+
+select throws_ok(
+  $$update public.vinted_media_library
+    set folder_id = '61100000-0000-4000-8000-000000000202'
+    where id = '61100000-0000-4000-8000-000000000032'$$,
+  '23503',
+  null,
+  'Fremder Ordner aus anderem Arbeitsbereich wird per FK abgewiesen'
+);
+
+select throws_ok(
+  $$update public.vinted_media_library
+    set byte_size = 1
+    where id = '61100000-0000-4000-8000-000000000032'$$,
+  '42501',
+  null,
+  'Nicht freigegebene Spalten wie byte_size sind vor Updates geschützt'
+);
+
+delete from public.vinted_media_folders where id = '61100000-0000-4000-8000-000000000201';
+select is(
+  (select folder_id from public.vinted_media_library where id = '61100000-0000-4000-8000-000000000032'),
+  null::uuid,
+  'Beim Löschen eines Ordners bleiben die enthaltenen Bilder lose erhalten'
+);
+
 reset role;
 select ok(
   not has_table_privilege('anon', 'public.vinted_media_library', 'select'),
   'Anonyme Nutzer haben keinen Zugriff auf die Vinted-Mediathek'
+);
+select ok(
+  not has_table_privilege('anon', 'public.vinted_media_folders', 'select'),
+  'Anonyme Nutzer haben keinen Zugriff auf Mediathek-Ordner'
 );
 
 select * from finish();

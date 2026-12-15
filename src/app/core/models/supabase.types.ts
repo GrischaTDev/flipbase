@@ -11980,11 +11980,50 @@ export type Database = {
           },
         ]
       }
+      vinted_media_folders: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          kind: string
+          name: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          kind?: string
+          name: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          kind?: string
+          name?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_media_folders_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vinted_media_library: {
         Row: {
           byte_size: number
           created_at: string
           created_by: string
+          folder_id: string | null
           height: number | null
           id: string
           label: string
@@ -11998,6 +12037,7 @@ export type Database = {
           byte_size: number
           created_at?: string
           created_by?: string
+          folder_id?: string | null
           height?: number | null
           id?: string
           label?: string
@@ -12011,6 +12051,7 @@ export type Database = {
           byte_size?: number
           created_at?: string
           created_by?: string
+          folder_id?: string | null
           height?: number | null
           id?: string
           label?: string
@@ -12021,6 +12062,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "vinted_media_library_folder_fkey"
+            columns: ["workspace_id", "folder_id"]
+            isOneToOne: false
+            referencedRelation: "vinted_media_folders"
+            referencedColumns: ["workspace_id", "id"]
+          },
           {
             foreignKeyName: "vinted_media_library_workspace_id_fkey"
             columns: ["workspace_id"]
