@@ -174,6 +174,21 @@ Zeichenkodierung und anschließend die tatsächlich eingegebenen Sonderzeichen.
 Quellen: [Debian-Image-Dokumentation](https://github.com/docker-library/docs/blob/master/debian/README.md#locales),
 [xdotool-Implementierung](https://sources.debian.org/src/xdotool/1%3A3.20160805.1-3/xdo.c/).
 
+Der folgende Image-Lauf erreichte beide Texteingaben und bestätigte den
+Benutzernamen exakt; das Passwort mit einem großen Umlaut wich noch ab und
+wurde deshalb nicht abgesendet. Das alte Bookworm-Paket von `xdotool` enthält
+einen bekannten Fehler bei der Shift-Maske für neu gebundene große
+Latin-1-Zeichen. Das Image baut deshalb die feste Upstream-Version
+`3.20211022.1` aus dem offiziellen Release-Archiv mit geprüfter SHA-256-Summe.
+Nur das Programm und dessen Lizenzhinweis werden aus der Build-Stage
+übernommen; Compiler und Quellarchiv bleiben dort. Die Versionsprüfung erfolgt
+auch im fertigen Image. Die vollständige Unicode-Fixture bleibt unverändert
+und muss anschließend im echten Image bestehen. Dieser zusätzliche
+Eingabefehler ist kein Nachweis für die Ursache der ursprünglichen
+Vinted-Sperre im Playwright-Pfad.
+Quellen: [Upstream-Korrektur](https://github.com/jordansissel/xdotool/pull/283),
+[festes Release](https://github.com/jordansissel/xdotool/releases/tag/v3.20211022.1).
+
 Beide Feldwerte werden nach der Eingabe und erneut während der Vorbereitung
 des Absende-Klicks geprüft. Nach einer Änderung werden die Zugangsdaten nicht
 nochmals geschrieben. Der konservative Einmalabsendevertrag bleibt bestehen.

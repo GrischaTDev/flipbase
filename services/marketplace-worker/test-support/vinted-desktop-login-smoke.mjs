@@ -427,6 +427,18 @@ export async function verifyVintedDesktopLogin(browser) {
         const field = (element, value) => ({
           present: element instanceof HTMLInputElement,
           matches: element instanceof HTMLInputElement && element.value === value,
+          caseFoldMatches:
+            element instanceof HTMLInputElement &&
+            element.value.toLocaleLowerCase('de-DE') === value.toLocaleLowerCase('de-DE'),
+          length: element instanceof HTMLInputElement ? Array.from(element.value).length : null,
+          mismatchPositions:
+            element instanceof HTMLInputElement
+              ? Array.from(value)
+                  .flatMap((character, index) =>
+                    character === Array.from(element.value)[index] ? [] : [index],
+                  )
+                  .slice(0, 8)
+              : [],
           empty: element instanceof HTMLInputElement && element.value === '',
           readonly: element instanceof HTMLInputElement && element.readOnly,
           disabled: element instanceof HTMLInputElement && element.disabled,

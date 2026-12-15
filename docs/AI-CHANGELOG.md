@@ -21,6 +21,9 @@ weil auch dieser intern Mausereignisse sendet. Späte Cookiebanner werden
 ausdrücklich über die Desktop-Steuerung geschlossen.
 Das Sitzungsimage erzeugt seine bereits konfigurierte deutsche UTF-8-Locale,
 damit die native Texteingabe auch Umlaute und Sonderzeichen verarbeitet.
+Eine feste, per Prüfsumme verifizierte Upstream-Version von `xdotool` ersetzt
+das alte Paket mit fehlerhafter Shift-Maske für große Latin-1-Zeichen.
+Die Imageprüfung vergleicht weiterhin die vollständigen Unicode-Feldwerte.
 
 Die bestehende Freigabe und die Grenze von einem Absendeversuch bleiben erhalten.
 Eine späte Änderung von Feldwerten wird bis unmittelbar vor dem nativen Klick
