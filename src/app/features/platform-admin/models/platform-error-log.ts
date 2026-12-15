@@ -57,6 +57,9 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
   favorite_inbox_rejected: 'Vinted hat die Postfachprüfung vor dem Versand abgelehnt',
   favorite_create_rejected: 'Vinted hat das Anlegen des Gesprächs abgelehnt',
   favorite_conversation_rejected: 'Vinted hat den Abruf des angelegten Gesprächs abgelehnt',
+  favorite_reply_rejected: 'Vinted hat das Senden der Favoritennachricht abgelehnt',
+  reply_not_allowed: 'Vinted erlaubt in diesem Gespräch keine Antwort',
+  conversation_unconfirmed: 'Angelegtes Vinted-Gespräch konnte nicht eindeutig bestätigt werden',
   visible_error: 'Fehlermeldung in der App',
   exception: 'Unerwarteter Anwendungsfehler',
   provider_unconfirmed_active_evidence:

@@ -48,6 +48,13 @@ export const platformAdminRoutes: Routes = [
       ),
   },
   {
+    path: 'interfaces',
+    loadComponent: () =>
+      import('./pages/provider-interfaces/provider-interfaces.component').then(
+        (m) => m.ProviderInterfacesComponent,
+      ),
+  },
+  {
     path: 'vinted-catalog',
     loadComponent: () =>
       import('./pages/vinted-listing-catalog/vinted-listing-catalog.component').then(

@@ -46,6 +46,7 @@ import {
   LucideArrowLeft as ArrowLeft,
   LucideUserPlus as UserPlus,
   LucideHardDrive as HardDrive,
+  LucidePlug as Plug,
   LucideActivity as Activity,
 } from '@lucide/angular';
 import type { LucideIconInput } from '@lucide/angular';
@@ -123,6 +124,7 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   shieldCheck: ShieldCheck,
   userPlus: UserPlus,
   hardDrive: HardDrive,
+  plug: Plug,
   activity: Activity,
 };
 

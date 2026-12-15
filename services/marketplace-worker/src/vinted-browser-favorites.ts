@@ -5,7 +5,7 @@ import type {
   MarketplaceFavoriteOfferCommand,
   MarketplaceFavoriteOfferResult,
 } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
-import { sendVintedMessage, readVintedCsrfToken } from './vinted-browser-messages.ts';
+import { readVintedCsrfToken } from './vinted-browser-messages.ts';
 import { VintedImportRequestError } from './vinted-account-import.ts';
 import {
   createInboxReader,
@@ -111,6 +111,18 @@ function identifier(input: unknown): string | null {
 // Große Konten haben über 1000 Inserate und Gespräche. Die Grenze verhindert nur eine
 // endlose Abfrage; erst danach gilt die Quelle als unvollständig (`source_partial`).
 const scanPageLimit = 150;
+const messagingUrl = 'https://api.vinted.de/messaging/main';
+function normalizeLineEndings(value: unknown): string | null {
+  return typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : null;
+}
+function nonEmptyToken(value: unknown): string | undefined {
+  return typeof value === 'string' &&
+    value.trim().length > 0 &&
+    value.length <= 512 &&
+    !/[\r\n]/.test(value)
+    ? value.trim()
+    : undefined;
+}
 class FavoriteRequestError extends Error {
   readonly code: string;
   readonly rejected: boolean;
@@ -158,14 +170,20 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
       throw new FavoriteRequestError('login_required');
     return token;
   }
-  async function request(path: string, body?: Record<string, unknown>, token?: string) {
+  async function requestWithMeta(
+    path: string,
+    body?: Record<string, unknown>,
+    token?: string,
+    readToken?: string,
+    options?: { allowForbiddenRejection?: boolean },
+  ): Promise<{ payload: Record<string, unknown>; readAfterWriteToken?: string }> {
     await assertAuthorized();
     let response;
     try {
       response = await page.evaluate(
-        async ({ path, body, token }) => {
+        async ({ path, body, token, readToken }) => {
           if (location.origin !== 'https://www.vinted.de')
-            return { status: 401, json: false, payload: null };
+            return { status: 401, json: false, payload: null, origin: null as string | null };
           const result = await fetch(path, {
             method: body ? 'POST' : 'GET',
             credentials: 'include',
@@ -173,32 +191,49 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
             cache: 'no-store',
             headers: {
               Accept: 'application/json',
+              ...(readToken ? { 'Read-After-Write-Token': readToken } : {}),
               ...(body ? { 'Content-Type': 'application/json', 'X-CSRF-Token': token ?? '' } : {}),
             },
             ...(body ? { body: JSON.stringify(body) } : {}),
             signal: AbortSignal.timeout(12000),
           });
+          let origin: string | null = null;
+          try {
+            if (typeof result.url === 'string' && result.url) origin = new URL(result.url).origin;
+          } catch {
+            origin = null;
+          }
           const json = result.headers.get('content-type')?.includes('application/json') ?? false;
           return {
             status: result.status,
+            origin,
             json,
-            payload: json ? await result.json() : null,
+            payload: json ? await result.json().catch(() => null) : null,
             retryAfter: result.headers.get('retry-after') ?? undefined,
+            readAfterWriteToken: result.headers.get('read-after-write-token') ?? undefined,
           };
         },
-        { path, body, token },
+        { path, body, token, readToken },
       );
     } catch {
       throw new FavoriteRequestError('provider_unavailable');
     }
-    if (response.status < 200 || response.status >= 300)
+    if (response.status < 200 || response.status >= 300) {
+      const forbiddenRejection =
+        response.status === 403 &&
+        options?.allowForbiddenRejection === true &&
+        path.startsWith(`${messagingUrl}/`) &&
+        response.json &&
+        record(response.payload)['code'] === 'FORBIDDEN';
       throw new FavoriteRequestError(
         response.status === 401
           ? 'login_required'
           : response.status === 429
             ? 'rate_limited'
             : response.status === 403
-              ? 'challenge_required'
+              ? forbiddenRejection
+                ? 'provider_rejected'
+                : 'challenge_required'
               : response.status === 408
                 ? 'timeout'
                 : response.status >= 500
@@ -207,8 +242,25 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
         response.status >= 400 && response.status < 500 && response.status !== 408,
         response.retryAfter,
       );
-    if (!response.json) throw new FavoriteRequestError('invalid_response');
-    return record(response.payload);
+    }
+    const expectedOrigin = path.startsWith('https://api.vinted.de/')
+      ? 'https://api.vinted.de'
+      : 'https://www.vinted.de';
+    if (response.origin !== expectedOrigin || !response.json || response.payload === null)
+      throw new FavoriteRequestError('invalid_response');
+    return {
+      payload: record(response.payload),
+      readAfterWriteToken: nonEmptyToken(response.readAfterWriteToken),
+    };
+  }
+  async function request(
+    path: string,
+    body?: Record<string, unknown>,
+    token?: string,
+    readToken?: string,
+    options?: { allowForbiddenRejection?: boolean },
+  ) {
+    return (await requestWithMeta(path, body, token, readToken, options)).payload;
   }
   async function identify() {
     if (identifier(record((await request('/api/v2/users/current'))['user'])['id']) !== accountId)
@@ -278,13 +330,14 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
     }
     throw new FavoriteRequestError('source_partial');
   }
-  return { csrf, request, identify, item, hasConversation };
+  return { csrf, request, requestWithMeta, identify, item, hasConversation };
 }
 export async function sendVintedFavoriteMessage(
   page: Page,
   accountId: string,
   command: MarketplaceFavoriteMessageCommand,
   authorize: () => Promise<void>,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): Promise<MarketplaceFavoriteMessageResult> {
   if (!validCommand(accountId, command)) return { outcome: 'failed', errorCode: 'invalid_command' };
   const requests = requestsFor(page, accountId, authorize);
@@ -302,54 +355,128 @@ export async function sendVintedFavoriteMessage(
     step = 'identity';
     await requests.identify();
     step = 'create';
-    const created = await requests.request(
-      '/api/v2/conversations',
+    const created = await requests.requestWithMeta(
+      `${messagingUrl}/inquiries`,
+      { item_ids: [command.itemId], receiver_id: command.recipientId },
+      token,
+      undefined,
+      { allowForbiddenRejection: true },
+    );
+    const id = created.payload['conversation_id'];
+    if (!isMessagingId(id)) throw new FavoriteRequestError('conversation_unconfirmed');
+    const initialReadToken =
+      nonEmptyToken(created.payload['read_after_write_token']) ?? created.readAfterWriteToken;
+    const readConversation = async (initial: boolean, readToken?: string) => {
+      const detail = await requests.request(
+        `${messagingUrl}/conversations/${id}`,
+        undefined,
+        undefined,
+        readToken,
+        { allowForbiddenRejection: true },
+      );
+      const conversationId = identifier(detail['core_id_deprecated']);
+      const partners = detail['opposite_users'];
+      const partner =
+        Array.isArray(partners) && partners.length === 1 ? record(record(partners[0])['data']) : {};
+      const data = record(detail['data']);
+      const items = data['items'];
+      const item = Array.isArray(items) && items.length === 1 ? record(items[0]) : {};
+      const transactionId = identifier(data['transaction_id']);
+      const messages = detail['messages'];
+      if (
+        !conversationId ||
+        detail['id'] !== id ||
+        data['current_user_side'] !== 'seller' ||
+        identifier(partner['id']) !== command.recipientId ||
+        identifier(item['inventory_item_id']) !== command.itemId ||
+        (item['is_deleted'] != null && item['is_deleted'] !== false) ||
+        (created.payload['transaction_id'] != null &&
+          (!transactionId || transactionId !== identifier(created.payload['transaction_id']))) ||
+        !Array.isArray(messages) ||
+        messages.some((message: unknown) => record(message)['conversation_id'] !== id)
+      )
+        throw new FavoriteRequestError('conversation_unconfirmed');
+      if (initial && messages.length > 0) return { conversationId, transactionId, messages };
+      if (detail['conversation_type'] !== 'inquiry')
+        throw new FavoriteRequestError('conversation_unconfirmed');
+      if (initial && detail['allow_reply'] !== true)
+        throw new FavoriteRequestError('reply_not_allowed', true);
+      return { conversationId, transactionId, messages };
+    };
+    step = 'conversation';
+    const before = await readConversation(true, initialReadToken);
+    if (before.messages.length) return { outcome: 'skipped', errorCode: 'existing_conversation' };
+    step = 'identity';
+    await requests.identify();
+    step = 'reply';
+    const reply = await requests.requestWithMeta(
+      `${messagingUrl}/conversations/${id}/replies`,
       {
-        initiator: 'seller_enters_notification',
-        item_id: command.itemId,
-        opposite_user_id: command.recipientId,
+        content: command.text,
+        is_personal_data_sharing_check_skipped: false,
+        photo_temp_uuids: [],
       },
       token,
+      undefined,
+      { allowForbiddenRejection: true },
     );
-    const conversationId = identifier(record(created['conversation'])['id']);
-    if (!conversationId) throw new FavoriteRequestError('conversation_unconfirmed');
-    step = 'conversation';
-    const conversation = record(
-      (await requests.request(`/api/v2/conversations/${conversationId}`))['conversation'],
-    );
+    step = 'confirm';
+    const replyId = reply.payload['id'];
+    const expectedText = normalizeLineEndings(command.text);
     if (
-      identifier(conversation['id']) !== conversationId ||
-      identifier(record(conversation['opposite_user'])['id']) !== command.recipientId ||
-      !Array.isArray(conversation['messages'])
+      !isMessagingId(replyId) ||
+      identifier(reply.payload['sender_id']) !== accountId ||
+      (reply.payload['conversation_id'] != null && reply.payload['conversation_id'] !== id) ||
+      normalizeLineEndings(record(reply.payload['data'])['content']) !== expectedText
     )
-      throw new FavoriteRequestError('conversation_unconfirmed');
-    const relatedItems = [
-      conversation['item_id'],
-      record(conversation['item'])['id'],
-      record(conversation['transaction'])['item_id'],
-    ].flatMap((candidate) => {
-      const id = identifier(candidate);
-      return id ? [id] : [];
-    });
-    if (!relatedItems.length || relatedItems.some((id) => id !== command.itemId))
-      throw new FavoriteRequestError('conversation_unconfirmed');
-    if (conversation['messages'].length)
-      return { outcome: 'skipped', errorCode: 'existing_conversation' };
-    const result = await sendVintedMessage(
-      page,
-      accountId,
-      { externalConversationId: conversationId, text: command.text, attachment: null },
-      authorize,
-    );
-    if (result.outcome !== 'sent') return result;
-    const transactionId = identifier(record(conversation['transaction'])['id']);
-    return { ...result, conversationId, ...(transactionId ? { transactionId } : {}) };
+      throw new FavoriteRequestError('reply_unconfirmed');
+    const replyReadToken =
+      nonEmptyToken(reply.payload['read_after_write_token']) ?? reply.readAfterWriteToken;
+    // Verzögerte Lesekopien im Messaging-Dienst ohne erneuten POST abwarten.
+    const retryDelays = [400, 1000];
+    let after: { conversationId: string; transactionId: string | null; messages: unknown[] } = {
+      conversationId: before.conversationId,
+      transactionId: before.transactionId,
+      messages: [],
+    };
+    let matches: unknown[] = [];
+    for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+      await requests.identify();
+      after = await readConversation(false, replyReadToken);
+      matches = after.messages.filter((raw: unknown) => record(raw)['id'] === replyId);
+      if (matches.length > 0 || attempt === retryDelays.length) break;
+      await wait(retryDelays[attempt]!);
+    }
+    // Nur die UUID dieser Antwort mit der numerischen Nachrichtenkennung im Verlauf verknüpfen.
+    const message = record(matches[0]);
+    const data = record(message['data']);
+    const entity = record(data['entity']);
+    const externalMessageId = identifier(entity['id']);
+    if (
+      before.conversationId !== after.conversationId ||
+      matches.length !== 1 ||
+      !externalMessageId ||
+      identifier(message['sender_id']) !== accountId ||
+      data['entity_type'] !== 'message' ||
+      identifier(entity['user_id']) !== accountId ||
+      normalizeLineEndings(entity['body']) !== expectedText ||
+      entity['is_hidden'] === true ||
+      (Array.isArray(entity['photos']) && entity['photos'].length)
+    )
+      throw new FavoriteRequestError('reply_unconfirmed');
+    return {
+      outcome: 'sent',
+      externalMessageId,
+      conversationId: after.conversationId,
+      ...(after.transactionId ? { transactionId: after.transactionId } : {}),
+    };
   } catch (error) {
-    const attempted = step === 'create' || step === 'conversation';
+    const attempted = step === 'create' || step === 'conversation' || step === 'reply';
     const code = error instanceof FavoriteRequestError ? error.code : 'provider_unavailable';
     return {
       outcome:
-        attempted && !(error instanceof FavoriteRequestError && error.rejected)
+        step === 'confirm' ||
+        (attempted && !(error instanceof FavoriteRequestError && error.rejected))
           ? 'outcome_unknown'
           : 'failed',
       errorCode: code === 'provider_rejected' ? `favorite_${step}_rejected` : code,
