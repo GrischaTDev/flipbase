@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Vinted-Originalfotos vor der Anbieteraktion prüfen
+
+Der Cloud-Worker prüft alle Originalfotos und benötigten Zusatzdateien nacheinander, bevor der native Inseratablauf startet. Fehler beim Vorab-Lesen lösen weder einen Upload noch eine Löschung aus. Das interne Protokoll zeigt nur den festen Fehlergrund und die Bildposition. Der bestehende Upload und die Sperre bei einem unklaren Ergebnis nach Schreibbeginn bleiben unverändert. Kein Eingriff in Live-Inserate oder laufende Aufträge.
+
 ## 2026-12-15 - Juna - Teamplätze für den Super-Admin freigeben und Einstellungen kompakter gestalten
 
 Im eigenen Konto des Super-Admins entfällt die Platzgrenze für interne und externe Einladungen sowie bei Tarifwechseln. Die Datenbank prüft dafür die geschützte Inhaberzuordnung. In fremden Konten und für gewöhnliche Plattform- und Team-Admins gelten weiterhin die jeweiligen Tarifgrenzen.

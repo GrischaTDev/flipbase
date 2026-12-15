@@ -4,6 +4,7 @@ import {
   VintedListingReadError,
   vintedListingReadSteps,
 } from '../src/vinted-listing-read-error.ts';
+import { MarketplaceOriginalPhotoReadError } from '../src/marketplace-listing-photo.ts';
 import { MarketplaceBrowserSessionBroker } from '../src/marketplace-browser-session-broker.ts';
 import {
   MarketplaceListingRunner,
@@ -31,7 +32,7 @@ function fixture(
     authorized?: boolean;
     unsupported?: boolean;
     readPhoto?: boolean;
-    photoThrows?: boolean;
+    photoThrows?: boolean | Error;
     photoAfterBegin?: boolean;
     revokeAfterPhoto?: boolean;
     concurrentBegin?: boolean;
@@ -90,6 +91,7 @@ function fixture(
         } satisfies Pick<BrowserInfo, 'submitListing'>)),
   };
   const store = {
+    preflightPhotos: async () => undefined,
     loadCategoryPath: async (_claim: CloudListingClaim) => {
       assert.equal(_claim.jobId, claim.jobId);
       calls.push('category');
@@ -114,7 +116,10 @@ function fixture(
       assert.equal(_job, claim);
       assert.equal(imageId, claim.snapshot.images[0]!.id);
       calls.push('photo');
-      if (options.photoThrows) throw new Error('private-photo-path');
+      if (options.photoThrows)
+        throw options.photoThrows instanceof Error
+          ? options.photoThrows
+          : new Error('private-photo-path');
       revoked = options.revokeAfterPhoto === true;
       return {
         id: imageId,
@@ -495,4 +500,41 @@ test('a relist records the failed deletion step and preserves the uncertain resu
   });
   assert.deepEqual(f.results, [result]);
   assert.deepEqual(f.stages, ['relisting_delete_verify']);
+});
+
+test('original photo diagnostics contain only the ordinal and fixed reason without changing lock states', async () => {
+  const output: Record<string, unknown>[] = [];
+  const stderr = mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => {
+    output.push(JSON.parse(String(chunk)));
+    return true;
+  });
+  try {
+    for (const photoAfterBegin of [false, true]) {
+      const error = new MarketplaceOriginalPhotoReadError('response_body_short');
+      error.message = 'fixture private photo path';
+      const f = fixture({ readPhoto: true, photoAfterBegin, photoThrows: error });
+      await f.runner.run(claim);
+      assert.equal(f.calls.includes('begin'), photoAfterBegin);
+      assert.deepEqual(f.results, [
+        {
+          outcome: photoAfterBegin ? 'outcome_unknown' : 'failed',
+          errorCode: 'provider_unavailable',
+        },
+      ]);
+    }
+    const photoEvents = output.filter(
+      (event) => event.event === 'marketplace_listing_original_photo_failed',
+    );
+    assert.deepEqual(
+      photoEvents,
+      Array.from({ length: 2 }, () => ({
+        event: 'marketplace_listing_original_photo_failed',
+        reason: 'response_body_short',
+        ordinal: 1,
+      })),
+    );
+    assert.ok(!JSON.stringify(output).includes('fixture private photo path'));
+  } finally {
+    stderr.mock.restore();
+  }
 });
