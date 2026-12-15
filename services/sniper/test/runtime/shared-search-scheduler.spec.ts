@@ -775,7 +775,12 @@ describe('bounded shared search scheduling', () => {
       now: () => new Date(clock),
     });
     const report = await scheduler.runOnce(NOW);
-    expect(report.originPause?.until).toBe(new Date(NOW.getTime() + 140_000).toISOString());
+    expect(report.originPause).toEqual({
+      reason: 'rate_limited',
+      until: new Date(NOW.getTime() + 140_000).toISOString(),
+    });
+    expect(report.failed).toBe(1);
+    expect(report.rateLimitedFailures).toBe(report.failed);
     expect(recordFailure.mock.calls[0]?.[2]).toEqual(new Date(NOW.getTime() + 20_000));
   });
   it('does not count a discarded paused response as a discovery', async () => {
