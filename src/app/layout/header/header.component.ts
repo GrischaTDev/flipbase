@@ -91,6 +91,7 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
 })
 export class HeaderComponent {
   readonly isSidebarOpen = input<boolean>(false);
+  readonly widescreenAvailable = input(true);
   readonly accountOnly = input(false);
   readonly auth = inject(AuthService);
   readonly profileAvatar = inject(ProfileAvatarService);

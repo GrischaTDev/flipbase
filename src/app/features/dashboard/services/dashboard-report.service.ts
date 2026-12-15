@@ -66,7 +66,7 @@ interface PeriodFigures {
   readonly purchases: readonly DatedPurchase[];
   readonly sales: readonly DatedSale[];
   readonly operatingExpenses: readonly DatedOperatingExpense[];
-  readonly grossProfit: number;
+  readonly grossProfit: number | null;
   readonly revenue: number;
   readonly revenueWithoutCost: number;
   readonly purchaseSpend: number;
@@ -201,22 +201,23 @@ export class DashboardReportService {
     );
 
     const sales: DatedSale[] = [];
-    let grossProfit = 0;
+    let grossProfit: number | null = 0;
     let revenue = 0;
     let revenueWithoutCost = 0;
     let sellingCosts = 0;
     let soldItems = 0;
-    for (const sale of records.sales) {
-      const date = this.calendarDate(sale.sale_date);
+    for (const stored of records.sales) {
+      const date = this.calendarDate(stored.sale_date);
       if (
         !date ||
         !this.isInWindow(date, window) ||
-        !this.isSaleActiveAt(sale, window.end) ||
-        (platform !== 'all' && sale.platform !== platform)
+        (platform !== 'all' && stored.platform !== platform)
       ) {
         continue;
       }
 
+      const sale = this.saleAtPeriodEnd(stored, window.end);
+      if (!sale) continue;
       const row = this.saleRow(sale, records);
       sales.push({ sale, date, row });
       revenue += row.revenue;
@@ -224,24 +225,28 @@ export class DashboardReportService {
       soldItems += row.quantity;
       if (row.resultAfterDirectCosts === null) {
         revenueWithoutCost += row.revenue;
-      } else {
+        grossProfit = null;
+      } else if (grossProfit !== null) {
         grossProfit += row.resultAfterDirectCosts;
       }
     }
 
+    grossProfit = grossProfit === null ? null : this.money(grossProfit);
+    revenue = this.money(revenue);
     return {
       purchases,
       sales,
       operatingExpenses,
-      grossProfit: this.money(grossProfit),
-      revenue: this.money(revenue),
+      grossProfit,
+      revenue,
       revenueWithoutCost: this.money(revenueWithoutCost),
       purchaseSpend: this.money(purchaseSpend),
       purchaseCount,
       sellingCosts: this.money(sellingCosts),
       operatingExpenseSpend,
       soldItems,
-      averageMarginPercent: this.marginPercent(grossProfit, revenue - revenueWithoutCost),
+      averageMarginPercent:
+        grossProfit === null || revenue === 0 ? null : this.money((grossProfit / revenue) * 100),
     };
   }
 
@@ -273,7 +278,6 @@ export class DashboardReportService {
       if (amount !== null) {
         this.addToPoint(pointByDate, this.bucketKey(date, window), {
           expenses: amount,
-          totalExpenses: amount,
         });
       }
     }
@@ -282,12 +286,11 @@ export class DashboardReportService {
         revenue: row.revenue,
         costOfGoodsSold: row.costOfGoodsSold,
         sellingCosts: row.sellingCosts,
-        totalExpenses: row.sellingCosts,
         resultAfterDirectCosts: row.resultAfterDirectCosts,
       });
     }
     for (const { date, amount } of figures.operatingExpenses) {
-      this.addToPoint(pointByDate, this.bucketKey(date, window), { totalExpenses: amount });
+      this.addToPoint(pointByDate, this.bucketKey(date, window), { operatingExpenseSpend: amount });
     }
     return points.map((point) => ({
       ...point,
@@ -297,7 +300,10 @@ export class DashboardReportService {
       resultAfterDirectCosts:
         point.resultAfterDirectCosts === null ? null : this.money(point.resultAfterDirectCosts),
       expenses: this.money(point.expenses),
-      totalExpenses: purchasesIncluded ? this.money(point.totalExpenses ?? 0) : null,
+      operatingExpenseSpend: this.money(point.operatingExpenseSpend),
+      totalExpenses: purchasesIncluded
+        ? this.money(point.expenses + point.sellingCosts + point.operatingExpenseSpend)
+        : null,
       realizedProfit:
         point.resultAfterDirectCosts === null ? null : this.money(point.resultAfterDirectCosts),
     }));
@@ -582,6 +588,7 @@ export class DashboardReportService {
         sellingCosts: 0,
         resultAfterDirectCosts: 0,
         expenses: 0,
+        operatingExpenseSpend: 0,
         totalExpenses: 0,
         realizedProfit: 0,
       });
@@ -602,7 +609,7 @@ export class DashboardReportService {
         | 'sellingCosts'
         | 'resultAfterDirectCosts'
         | 'expenses'
-        | 'totalExpenses'
+        | 'operatingExpenseSpend'
       >
     >,
   ): void {
@@ -619,16 +626,35 @@ export class DashboardReportService {
         ? null
         : point.resultAfterDirectCosts + (amount.resultAfterDirectCosts ?? 0);
     point.expenses += amount.expenses ?? 0;
-    point.totalExpenses = (point.totalExpenses ?? 0) + (amount.totalExpenses ?? 0);
+    point.operatingExpenseSpend += amount.operatingExpenseSpend ?? 0;
     point.realizedProfit = point.resultAfterDirectCosts;
   }
 
-  private isSaleActiveAt(sale: Sale, end: Date): boolean {
-    if (sale.voided_at) return false;
+  private saleAtPeriodEnd(sale: Sale, end: Date): Sale | null {
+    if (sale.voided_at) return null;
+    if (sale.refunds?.length) {
+      const cutoff = this.dateKey(end);
+      let refunded = 0;
+      let laterRefunds = 0;
+      for (const refund of sale.refunds) {
+        if (refund.return_date > cutoff) {
+          laterRefunds += refund.refund_amount;
+        } else {
+          if (refund.is_full_refund) return null;
+          refunded += refund.refund_amount;
+        }
+      }
+      // Ältere Teilgutschriften können nur im gespeicherten Gesamtbetrag enthalten sein.
+      const balance = Math.max(refunded, this.number(sale.refund_amount) - laterRefunds);
+      return { ...sale, refund_amount: this.money(balance) };
+    }
+
+    // Bei Altverkäufen ohne Einzelgutschriften ist nur der Retourenzeitpunkt bekannt.
     const returnedAt = sale.returned_at ? this.calendarDate(sale.returned_at) : null;
-    if (!returnedAt || returnedAt > end) return true;
+    if (!returnedAt) return sale;
+    if (returnedAt > end) return { ...sale, refund_amount: 0 };
     const refund = this.number(sale.refund_amount);
-    return refund > 0 && refund < this.saleRevenue(sale, sale.lines ?? []);
+    return refund > 0 && refund < this.saleRevenue(sale, sale.lines ?? []) ? sale : null;
   }
 
   private isInWindow(date: Date, window: DateWindow): boolean {
@@ -661,10 +687,6 @@ export class DashboardReportService {
 
   private number(value: number | null | undefined): number {
     return Number.isFinite(Number(value)) ? Number(value) : 0;
-  }
-
-  private marginPercent(profit: number, revenue: number): number | null {
-    return revenue === 0 ? null : this.money((profit / revenue) * 100);
   }
 
   private money(value: number): number {

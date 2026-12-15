@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Erstattungen und Verkaufsgewinn in der Übersicht
+
+Für den Vergleich mit früheren Zeiträumen berücksichtigt die Übersicht Teilgutschriften und vollständige Retouren ab ihrem Buchungstag. Bei fehlendem Wareneinsatz bleibt der Umsatz sichtbar, Verkaufsgewinn und Marge bleiben offen. Das Ergebnisdiagramm zeigt die Kosten getrennt nach Wareneinsatz, Verkaufskosten, Einkäufen und Betriebsausgaben. Bei Maus-, Touch- und Tastaturbedienung richtet sich die Einblendung nach der gewählten Balkengruppe und dem verfügbaren Platz. Bestehende Buchungen bleiben unverändert.
+
+Die Übersicht verwendet auch bei gespeichertem Widescreen-Modus ihre normale Ansicht. Der Schalter entfällt auf dieser Seite. Die Einstellung für andere Seiten bleibt erhalten. Die Kennzahl heißt kurz „Gewinn“.
+
+## 2026-12-15 - Juna - Kennzahlen und Ergebnisdiagramm geprüft
+
+Die Analyse vergleicht Umsatz, Wareneinsatz, direkte Kosten, Betriebsausgaben und Marge für die Jahresübersicht und die Plattformfilter. Bei einer Erstattung nach dem Vergleichsstichtag wird der Umsatz bereits vermindert, während der Wareneinsatz noch enthalten ist. Die Position der Diagrammeinblendung verdeckt die gewählte Balkengruppe. Die Prüfung umfasst bestehende Tests, eine unabhängige Gegenrechnung und lokale Browserfälle mit Beispieldaten. Anwendungslogik und Buchungen bleiben unverändert.
+
 ## 2026-12-15 - Juna - Teameinladungen und Rückkehr aus dem Support
 
 Offene Einladungen bleiben unabhängig vom Benachrichtigungsverlauf über der Liste angeheftet. Das X schließt die Einladung ohne Entscheidung. Nach der Annahme öffnet das Schild direkt die freigegebenen Aufgaben der Administration. Der Rückweg aus Team und persönlichem Support prüft den Kontozugang. Die Zugangsseite unterscheidet einen bestätigten Ablauf von fehlenden Kontodaten und leitet aktive Konten zur Übersicht. Supportrechte und Marktplatzfreigaben bleiben getrennt.

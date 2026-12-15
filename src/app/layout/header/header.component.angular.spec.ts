@@ -462,6 +462,8 @@ describe('HeaderComponent', () => {
   });
   it('bietet zwei Layoutbreiten mit sofortiger Auswahl und eindeutigem Zustand an', async () => {
     const fixture = await renderHeader();
+    const widescreenAvailable = signal(true);
+    Object.assign(fixture.componentInstance, { widescreenAvailable });
     const element = fixture.nativeElement as HTMLElement;
     element.querySelector<HTMLButtonElement>('button[aria-controls="header-user-menu"]')!.click();
     fixture.detectChanges();
@@ -489,6 +491,13 @@ describe('HeaderComponent', () => {
       'false',
       'false',
     ]);
+    widescreenAvailable.set(false);
+    fixture.detectChanges();
+    expect(element.querySelector('[data-header-action="widescreen"]')).toBeNull();
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(TestBed.inject(PageLayoutService).widescreen()).toBe(true);
+    widescreenAvailable.set(true);
+    fixture.detectChanges();
     buttons[1].click();
     fixture.detectChanges();
     expect(TestBed.inject(PageLayoutService).widescreen()).toBe(false);

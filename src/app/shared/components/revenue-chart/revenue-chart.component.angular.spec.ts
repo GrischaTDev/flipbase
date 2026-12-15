@@ -46,6 +46,7 @@ const points: readonly DashboardTimePoint[] = [
     sellingCosts: 1,
     resultAfterDirectCosts: -16.02,
     expenses: 24.95,
+    operatingExpenseSpend: 0,
     totalExpenses: 25.95,
     realizedProfit: -16.02,
   },
@@ -57,6 +58,7 @@ const points: readonly DashboardTimePoint[] = [
     sellingCosts: 0,
     resultAfterDirectCosts: null,
     expenses: 0,
+    operatingExpenseSpend: 0,
     totalExpenses: null,
     realizedProfit: null,
   },
@@ -83,6 +85,7 @@ function setup(loader?: RevenueChartLoader) {
   Object.assign(fixture.componentInstance, {
     points: chartPoints,
     chartElement: () => new ElementRef(fixture.nativeElement.querySelector('[role="img"]')),
+    tooltipElement: () => new ElementRef(fixture.nativeElement.querySelector('[role="status"]')),
   });
   fixture.detectChanges();
   return {
@@ -111,7 +114,7 @@ describe('RevenueChartComponent', () => {
       ),
     ).toEqual([
       ['27.08.', '19,98 €', '25,95 €', '-16,02 €'],
-      ['28.08.', '0,00 €', 'unbekannt', 'unbekannt'],
+      ['28.08.', '0,00 €', 'unbekannt', 'Offen'],
     ]);
     expect(component.configuration().series[1].data).toEqual([25.95, null]);
     expect(component.configuration().series[2].data).toEqual([-16.02, null]);
@@ -184,6 +187,7 @@ describe('RevenueChartComponent', () => {
     fixture.detectChanges();
     expect(navigator?.getAttribute('aria-valuenow')).toBe('2');
     expect(navigator?.getAttribute('aria-valuetext')).toContain('Ausgaben gesamt unbekannt');
+    expect(navigator?.getAttribute('aria-valuetext')).toContain('Gewinn Offen');
     expect(host.querySelector('[role="status"]')?.textContent).toContain('28.08.');
     navigator?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
     fixture.detectChanges();
@@ -194,38 +198,35 @@ describe('RevenueChartComponent', () => {
     expect(host.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('zeigt für Pointer und Tastatur dieselben Details innerhalb der Fenstergrenzen', async () => {
+  it('zeigt dieselben Details bei Tastatur und Maus und lässt die aktive Balkengruppe frei', async () => {
     const { fixture, component, host } = setup();
     await fixture.whenStable();
+    const chart = host.querySelector<HTMLElement>('[role="img"]')!;
+    const bounds = vi
+      .spyOn(chart, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(30, 300, 800, 250));
     component.handleKeyboardFocus();
+    fixture.detectChanges();
     const keyboard = component.activeTooltip();
-    component.handlePointer({ clientX: 0, clientY: window.innerHeight } as PointerEvent);
+    const tooltip = host.querySelector<HTMLElement>('[role="status"]')!;
+    Object.defineProperties(tooltip, { offsetWidth: { value: 304 }, offsetHeight: { value: 220 } });
+    component.handlePointer({ clientX: 700 } as PointerEvent);
+    fixture.detectChanges();
+    expect(parseFloat(tooltip.style.left) + tooltip.offsetWidth).toBeLessThan(430);
+    component.handlePointer({ clientX: 100 } as PointerEvent);
+    fixture.detectChanges();
     expect(component.activeTooltip()?.lines).toEqual(keyboard?.lines);
-    expect(component.activeTooltip()?.left).toBeGreaterThanOrEqual(8);
-    expect(
-      (component.activeTooltip()?.left ?? 0) + (component.activeTooltip()?.width ?? 0),
-    ).toBeLessThanOrEqual(window.innerWidth - 8);
-    expect(component.activeTooltip()?.top).toBeLessThan(window.innerHeight - 100);
-    // Die Karte kann feste Positionen durch ihren Layout-Kontext beschneiden.
-    // Die Wertanzeige muss deshalb in den Koordinaten der Zeichenfläche bleiben.
-    const chartElement = host.querySelector('[role="img"]') as HTMLElement;
-    vi.spyOn(chartElement, 'getBoundingClientRect').mockReturnValue({
-      left: 500,
-      top: 200,
-      width: 400,
-      height: 280,
-      right: 900,
-      bottom: 480,
-      x: 500,
-      y: 200,
-      toJSON: () => ({}),
-    });
-    component.handlePointer({ clientX: 530, clientY: 460 } as PointerEvent);
-    expect(component.activeTooltip()?.left).toBe(8);
-    expect(
-      (component.activeTooltip()?.left ?? 0) + (component.activeTooltip()?.width ?? 0),
-    ).toBeLessThanOrEqual(392);
-    expect(component.activeTooltip()?.top).toBeLessThanOrEqual(130);
+    expect(tooltip.textContent).toContain('Wareneinsatz');
+    expect(tooltip.textContent).toContain('Betriebsausgaben');
+    expect(parseFloat(tooltip.style.left)).toBeGreaterThan(430);
+    expect(parseFloat(tooltip.style.left) + tooltip.offsetWidth).toBeLessThanOrEqual(830);
+    bounds.mockReturnValue(new DOMRect(16, 300, 358, 250));
+    component.handlePointer({ clientX: 300, pointerType: 'touch' } as PointerEvent);
+    fixture.detectChanges();
+    expect(parseFloat(tooltip.style.top) + tooltip.offsetHeight).toBeLessThan(300);
+    expect(parseFloat(tooltip.style.left)).toBeGreaterThanOrEqual(8);
+    expect(parseFloat(tooltip.style.left) + tooltip.offsetWidth).toBeLessThanOrEqual(382);
+    expect(tooltip.textContent).not.toContain('Betriebsausgaben');
   });
 
   it('schaltet Legenden per gemeinsamem Button um und erhält sämtliche Tabellendaten', async () => {
