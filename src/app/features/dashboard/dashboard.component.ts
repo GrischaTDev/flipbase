@@ -1,5 +1,5 @@
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
-import { CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { isWorkspaceShopActive } from '../../core/models/workspace-shop.models';
 import {
   ChangeDetectionStrategy,
@@ -27,7 +27,6 @@ import type { DashboardRange } from '../../core/models/flipbase.models';
 import { DashboardReportService } from './services/dashboard-report.service';
 import { ExpenseService } from '../../core/services/expense.service';
 import { InventoryService } from '../../core/services/inventory.service';
-import { PageLayoutService } from '../../core/services/page-layout.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { SalePlatformsService } from '../../core/services/sale-platforms.service';
 import { SalesService } from '../../core/services/sales.service';
@@ -44,7 +43,7 @@ import { RevenueChartComponent } from '../../shared/components/revenue-chart/rev
 import { TablePagerComponent } from '../../shared/components/table-pager/table-pager.component';
 import { tablePageRows } from '../../shared/components/table-pager/table-page';
 import { BetaDiscordBannerComponent } from '../beta-discord/components/beta-discord-banner/beta-discord-banner.component';
-import { periodBreakdownRows, stockOverview } from './models/dashboard-overview';
+import { stockOverview } from './models/dashboard-overview';
 import { kpiChange } from './models/kpi-change';
 import { DashboardPreferencesService } from './services/dashboard-preferences.service';
 
@@ -67,8 +66,6 @@ interface OverviewMetric {
     SummaryMetricComponent,
     CurrencyPipe,
     DatePipe,
-    DecimalPipe,
-    NgTemplateOutlet,
     LucideDynamicIcon,
     BadgeComponent,
     ButtonComponent,
@@ -92,8 +89,6 @@ export class DashboardComponent {
   private readonly stockService = inject(StockService);
   private readonly purchases = inject(PurchaseService);
   private readonly expenses = inject(ExpenseService);
-  private readonly pageLayout = inject(PageLayoutService);
-  readonly widescreen = this.pageLayout.widescreen;
   readonly salesService = inject(SalesService);
   readonly salePlatforms = inject(SalePlatformsService);
   readonly range = computed(() => this.preferences.preferences().range);
@@ -152,24 +147,13 @@ export class DashboardComponent {
       share: this.stock().units ? (entry.units / this.stock().units) * 100 : 0,
     })),
   );
-  /** Mit Shop teilt sich die Liste im Standardmodus die Zeile mit dem Bestand; im Widescreen-Modus nutzt sie die volle rechte Spalte. */
-  readonly recentSalesPageSize = computed(() =>
-    this.widescreen() ? 12 : this.shopActive() ? 3 : 10,
-  );
+  readonly recentSalesPageSize = computed(() => (this.shopActive() ? 3 : 10));
   readonly recentSalesPage = signal(1);
   readonly recentSalesPagerVisible = computed(
-    () =>
-      (this.widescreen() || !this.shopActive()) &&
-      this.report().rows.length > this.recentSalesPageSize(),
+    () => !this.shopActive() && this.report().rows.length > this.recentSalesPageSize(),
   );
   readonly recentSales = computed(() =>
     tablePageRows(this.report().rows, this.recentSalesPage(), this.recentSalesPageSize()),
-  );
-  readonly periodBreakdown = computed(() =>
-    periodBreakdownRows(this.report().points, this.report().rows, this.range() === 'year'),
-  );
-  readonly inventoryCostValueFormatted = computed(() =>
-    euro.format(this.report().inventoryCostValue),
   );
   readonly comparisonLabel = computed(
     () =>
@@ -188,7 +172,10 @@ export class DashboardComponent {
       previous: number | null,
       format: 'percent' | 'points',
     ) =>
-      this.ready() && !missing && previous !== null && (format === 'points' || previous !== 0)
+      this.ready() &&
+      current !== null &&
+      previous !== null &&
+      (format === 'points' || previous !== 0)
         ? kpiChange({
             current,
             previous,
@@ -222,7 +209,7 @@ export class DashboardComponent {
         'Umsatz',
         LucideCoins,
         euro.format(report.revenue),
-        'Umsatz bestätigter Verkäufe im gewählten Zeitraum inklusive Versanderlösen und dokumentierter Erstattungen.',
+        'Artikelverkäufe und Versanderlöse abzüglich Erstattungen bis zum Ende des Zeitraums.',
         '',
         change(report.revenue, report.comparison.revenue, 'percent'),
       ),
@@ -230,20 +217,22 @@ export class DashboardComponent {
         'gross-profit',
         'Gewinn',
         LucideChartNoAxesCombined,
-        euro.format(report.grossProfit),
-        'Ergebnis nach Wareneinsatz und direkten Verkaufskosten. Betriebsausgaben und Steuern sind nicht abgezogen. Verkäufe mit unbekannten Kosten bleiben unberücksichtigt.',
-        missing ? 'Kosten teilweise offen' : '',
+        report.grossProfit === null ? 'Offen' : euro.format(report.grossProfit),
+        'Umsatz abzüglich Wareneinsatz und direkter Verkaufskosten, vor Betriebsausgaben und Steuern.',
+        missing ? 'Einkaufskosten offen' : '',
         change(report.grossProfit, report.comparison.grossProfit, 'percent'),
-        report.grossProfit < 0 ? 'negative' : 'neutral',
+        report.grossProfit !== null && report.grossProfit < 0 ? 'negative' : 'neutral',
       ),
       metric(
         'margin',
         'Marge',
         LucidePercent,
-        report.averageMarginPercent === null
-          ? '–'
-          : `${percent.format(report.averageMarginPercent)} %`,
-        'Umsatzgewichtete Marge der Verkäufe mit bekannten Kosten. Veränderungen in Prozentpunkten.',
+        missing
+          ? 'Offen'
+          : report.averageMarginPercent === null
+            ? '–'
+            : `${percent.format(report.averageMarginPercent)} %`,
+        'Gewinn aus Verkäufen geteilt durch den Umsatz. Veränderungen in Prozentpunkten.',
         '',
         change(report.averageMarginPercent, report.comparison.averageMarginPercent, 'points'),
       ),

@@ -36,8 +36,9 @@ function stripedColumnFill(color: string, stripe: string): string {
   return `data:image/svg+xml,${encodeURIComponent(tile)}`;
 }
 
-export function formatChartAmount(value: number | null): string {
-  return value === null ? 'unbekannt' : euroFormatter.format(value);
+export function formatChartAmount(value: number | null, key?: keyof DashboardTimePoint): string {
+  if (value !== null) return euroFormatter.format(value);
+  return key === 'resultAfterDirectCosts' || key === 'costOfGoodsSold' ? 'Offen' : 'unbekannt';
 }
 
 export function buildRevenueSeries(points: readonly DashboardTimePoint[]): ApexAxisChartSeries {
@@ -79,12 +80,11 @@ export function createRevenueChartConfiguration(
   points: readonly DashboardTimePoint[],
   palette: ChartPalette,
   reducedMotion: boolean,
-  height = 280,
 ): RevenueChartConfiguration {
   return {
     chart: {
       type: 'bar',
-      height,
+      height: 280,
       width: '100%',
       fontFamily: 'inherit',
       foreColor: palette.ticks,

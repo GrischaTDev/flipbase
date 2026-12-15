@@ -455,22 +455,25 @@
                   { value: 'medium', label: 'COMMON.PAGE_WIDTH_medium' | translate },
                   { value: 'full', label: 'COMMON.PAGE_WIDTH_full' | translate },
                 ]"
-                [value]="pageLayout.widescreen() ? null : pageLayout.width()"
+                [value]="
+                  widescreenAvailable() && pageLayout.widescreen() ? null : pageLayout.width()
+                "
                 (valueChange)="$event && pageLayout.setWidth($event)"
               />
-              <!-- Widescreen: volle Breite, dazu mehrere Bereiche nebeneinander (z. B. Feed-Suchen). -->
-              <div class="mt-1.5 rounded-xl border border-fb-line bg-fb-subtle/70 p-1">
-                <app-button
-                  data-header-action="widescreen"
-                  variant="segment"
-                  size="slim"
-                  [fullWidth]="true"
-                  [ariaPressed]="pageLayout.widescreen()"
-                  (clicked)="pageLayout.setWidescreen(!pageLayout.widescreen())"
-                >
-                  {{ 'COMMON.WIDESCREEN_MODE' | translate }}
-                </app-button>
-              </div>
+              @if (widescreenAvailable()) {
+                <div class="mt-1.5 rounded-xl border border-fb-line bg-fb-subtle/70 p-1">
+                  <app-button
+                    data-header-action="widescreen"
+                    variant="segment"
+                    size="slim"
+                    [fullWidth]="true"
+                    [ariaPressed]="pageLayout.widescreen()"
+                    (clicked)="pageLayout.setWidescreen(!pageLayout.widescreen())"
+                  >
+                    {{ 'COMMON.WIDESCREEN_MODE' | translate }}
+                  </app-button>
+                </div>
+              }
             </div>
 
             <!-- Sprache -->
