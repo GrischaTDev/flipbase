@@ -1,5 +1,21 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Support-Center für Teammitglieder
+
+Der Seitentitel und das Schild in der Kopfzeile heißen für Support-Mitarbeiter „Support-Center“. Die Administration für Plattformadministratoren und alle Berechtigungen bleiben unverändert.
+
+## 2026-12-15 - Juna - Teameinladungen und Rückkehr aus dem Support
+
+Offene Einladungen bleiben unabhängig vom Benachrichtigungsverlauf über der Liste angeheftet. Das X schließt die Einladung ohne Entscheidung. Nach der Annahme öffnet das Schild direkt die freigegebenen Aufgaben der Administration. Der Rückweg aus Team und persönlichem Support prüft den Kontozugang. Die Zugangsseite unterscheidet einen bestätigten Ablauf von fehlenden Kontodaten und leitet aktive Konten zur Übersicht. Supportrechte und Marktplatzfreigaben bleiben getrennt.
+
+## 2026-12-15 - Juna - Zuletzt verwendete Emojis
+
+Die Uhr am Anfang der Kategorieleiste öffnet den persönlichen Emoji-Verlauf. Chat und Ticketantworten verwenden pro Flipbase-Konto denselben Verlauf im jeweiligen Browser. Erfolgreich eingefügte Emojis erscheinen mit der gewählten Hautfarbe und ohne Dopplungen, die neuesten zuerst. Ohne Verlauf startet die Auswahl bei den Smileys.
+
+## 2026-12-15 - Juna - Community-Zugang und kompakte Emoji-Auswahl
+
+Community & Support bleibt in der Kopfzeile erreichbar. Der doppelte Eintrag in der Seitenleiste entfällt auf Desktop und Mobilgeräten. Die Administration behält ihren eigenen Zugang zu Teamtickets und Moderation. Im Chat und bei Ticketantworten öffnet sich die Emoji-Auswahl direkt am Eingabefeld mit Kategoriesymbolen, Suche und einem scrollbaren Raster. Hautfarben bleiben auswählbar.
+
 ## 2026-12-15 - Juna - Bestehende Konten für Teameinladungen auswählen
 
 Die Mitgliederverwaltung zeigt beim Öffnen des Einladungsdialogs eine durchsuchbare Tabelle mit Namen und E-Mail-Adressen. Die Administration kann seitenweise durch bestätigte, einladbare Flipbase-Konten blättern. Eine neue Suche oder ein Seitenwechsel setzt die Auswahl zurück. Die bestehende Rollenprüfung und die Prüfung beim Versenden bleiben erhalten.
@@ -60,6 +76,63 @@ bleiben vollständig erhalten. Am Anmeldecode war keine Konfliktauflösung erfor
 Der bestehende Browserfall zur Sperre nach dem Absenden erwartet jetzt beide
 Diagnosephasen (`submit_started`, `post_submit`) mit derselben Vorgangskennung.
 Die Prüfung auf genau eine tatsächliche Formularübermittlung bleibt erhalten.
+
+## 2026-12-15 - Juna - Kundenanmeldung anhand der Produktionsdiagnose prüfen
+
+Die erfolgreiche Veröffentlichung von PR 907 ist über den Produktionslauf
+49414246731 belegt: Worker, Broker und Sitzungs-Runtime wurden am 15. Dezember um
+00:58:26 MEZ auf dem vorgesehenen Stand bestätigt. Die betreffenden
+Anmeldebausteine sind im inzwischen aktuellen Hauptzweig unverändert.
+
+Eine lesende Abfrage des Workerprotokolls im gemeldeten Supportzeitfenster liefert
+einen Vorgang mit fünf zusammengehörigen Diagnoseereignissen. Beide Eingabeschritte
+und der Anmeldeklick kehren erfolgreich zurück. Die anschließende Kontoprüfung
+meldet zunächst ein unbekanntes Ergebnis und erkennt rund vier Sekunden nach dem
+Beginn des einmaligen Übermittlungsversuchs einen sichtbaren Prüf- oder Sperrzustand.
+Das belegt den erreichten Browserschritt, weder den Empfang eines Login-POSTs durch
+Vinted noch dessen konkreten Sperrgrund. Der Kundeneintrag und die vorhandenen
+App-/Abrufprotokolle wurden ebenfalls lesend geprüft. Kundendaten und vollständige
+Produktionsereignisse werden hier nicht übernommen.
+
+Als Ergänzung bleibt die eindeutige Supportzuordnung offen: Die Vorgangskennung
+wird bisher weder mit einer Kunden-/Sitzungsreferenz dauerhaft verknüpft noch an
+die Oberfläche zurückgegeben. Dadurch bleibt die Zuordnung dieses Vorgangs zum
+gemeldeten Kunden eine zeitliche Korrelation. Der bestehende Diagnosewert fasst
+sichtbare Sicherheitsprüfungen und blockierte Sitzungen zusammen; der konkrete
+Prüftyp und die Antwort auf den Login werden nicht erfasst.
+
+Zusätzlich fehlt der Kundenverwaltung eine kurze, feste Kundennummer. Als eigener
+Folgepunkt ist eine serverseitig vergebene, unveränderliche Supportnummer für das
+Flipbase-Konto mit Suche, Anzeige und Kopierfunktion festgehalten. Nutzerzugang,
+Kontozuordnung, Abonnement und Stripe-Kennung bleiben getrennte Identitäten. Vor
+einer Umsetzung muss die Betreiberabfrage das fachlich richtige Konto bestimmen;
+die derzeitige Auswahl der zeitlich ersten Mitgliedschaft reicht dafür nicht
+in jedem Altfall aus.
+
+Reine Diagnose und Dokumentation: keine erneute Anmeldung, keine Anbieteraktion,
+keine Änderung an Laufzeitkonfiguration, Authentifizierung oder Kundendaten.
+
+## 2026-12-15 - Juna - Vinted-Anmeldedaten über Klicks und Tastatur eingeben
+
+Nach dem gemeldeten Unterschied zwischen erfolgreicher manueller und erfolgloser
+automatischer Eingabe verwendet die Anmeldung ein bereits geöffnetes, vertrauenswürdiges
+Vinted-Loginformular weiter. Der bisherige bedingungslose Seitenaufruf entfällt in
+diesem Fall. Sichtbare Prüfungen und Codeeingaben werden schon vor einer möglichen
+Navigation erhalten.
+
+Benutzername und Passwort werden angeklickt, vorhandener Inhalt über die Tastatur
+entfernt und zeichenweise eingegeben. Der anschließende Feldwechsel löst auch die
+Änderungsereignisse der Seite aus. Jede Tastaturaktion verwendet den konkreten
+Feld-Locator und behält Freigabeprüfung und Abbruchsignal. Vor dem einmaligen
+Anmeldeklick wird ohne Protokollierung der Eingabewerte geprüft, ob beide Felder
+noch die vorgesehenen Werte enthalten. Die getrennte Bestätigung der Kontoidentität,
+das Anhalten bei sichtbaren Prüfungen und die Grenze von einer Übermittlung bleiben
+erhalten.
+
+Gezielte Regressionen prüfen die Ereignisfolge eines vorbefüllten Formulars,
+ausbleibende Neuladung, bereits sichtbare Prüfzustände und veränderte Eingabewerte.
+Dies korrigiert die Unterschiede im Browserablauf; der konkrete Vinted-Sperrgrund
+ist damit weiterhin nicht nachgewiesen. Es wurden keine Kundenanmeldungen ausgelöst.
 
 ## 2026-12-14 - Juna - Login-Korrektur mit PR 905 abgleichen
 

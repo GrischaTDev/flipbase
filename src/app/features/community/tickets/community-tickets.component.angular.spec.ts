@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../e2e/support/marketplace-rendering';
+import { AuthService } from '../../../core/services/auth.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
 import type { SupportTicket, TicketDetail } from '../community-contracts';
@@ -85,6 +86,7 @@ describe('Private Support-Tickets', () => {
       imports: [CommunityTicketsComponent],
       providers: [
         provideRouter([]),
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'ticket-user' }) } },
         { provide: CommunityApiService, useValue: { request, markRead, revision: signal(0) } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],

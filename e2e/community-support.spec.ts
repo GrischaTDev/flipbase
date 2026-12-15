@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mockMarketplace } from './support/marketplace-account-fixture';
 
@@ -19,6 +19,17 @@ const message = {
   mentions: [] as (typeof user)[],
   reply: null,
 };
+
+async function expectAccessible(area: Locator) {
+  const violations = await area.evaluate(async (el) =>
+    (
+      await (window as typeof window & { axe: typeof axe }).axe.run(el, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+      })
+    ).violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
+  );
+  expect(violations).toEqual([]);
+}
 
 async function mockCommunity(page: Page, permissions: readonly string[]) {
   await mockMarketplace(page);
@@ -141,6 +152,174 @@ test('springt aus der Glocke zur Privatnachricht und zur Erwähnung im allgemein
   ).toBeVisible();
 });
 
+test('hält die Teameinladung über 50 neueren Meldungen fest und öffnet nur freigegebene Aufgaben', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const permissions: string[] = [];
+  await mockCommunity(page, permissions);
+  let invited = true;
+  const answers: string[] = [];
+  const items = Array.from({ length: 50 }, (_, index) => ({
+    id: index + 10,
+    kind: 'mention',
+    target: 'chat',
+    entity: String(index + 1),
+    timestamp: message.createdAt,
+    read: true,
+  }));
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action, p_payload } = route.request().postDataJSON();
+    if (p_action === 'inbox')
+      return route.fulfill({ json: { permissions, invited, items, unread: 0 } });
+    if (p_action === 'team_invitation')
+      return route.fulfill({
+        json: {
+          id: 8,
+          role: 'Support',
+          permissions: ['tickets'],
+          admin: false,
+          expiresAt: '2027-01-01T10:00:00Z',
+        },
+      });
+    if (p_action === 'team_accept' || p_action === 'team_decline') {
+      expect(p_payload).toEqual({ id: 8 });
+      answers.push(p_action);
+      invited = false;
+      if (p_action === 'team_accept') permissions.push('tickets');
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (p_action === 'ticket_list') return route.fulfill({ json: { items: [], more: false } });
+    return route.fallback();
+  });
+  await page.goto('/community/home');
+  const header = page.locator('app-header');
+  const bell = header.getByRole('button', { name: 'Benachrichtigungen', exact: true });
+  const pin = header.getByRole('button', { name: 'Einladung ins Flipbase-Team' });
+  const shield = header.getByRole('link', { name: 'Support-Center öffnen' });
+  await bell.click();
+  await pin.click({ trial: true });
+  await expect(shield).toHaveCount(0);
+  const position = await pin.boundingBox();
+  await header
+    .getByRole('link', { name: /Du wurdest im Chat erwähnt/ })
+    .last()
+    .scrollIntoViewIfNeeded();
+  expect(await pin.boundingBox()).toEqual(position);
+  await pin.click();
+  const dialog = page.getByRole('dialog', { name: 'Einladung ins Flipbase-Team' });
+  await expect(dialog).toContainText('Support-Team');
+  await page.addScriptTag({ content: axe.source });
+  await expectAccessible(dialog);
+  await dialog.getByRole('button', { name: 'Dialog schließen' }).click();
+  await expect(bell).toBeFocused();
+  await expect(page).toHaveURL(/\/community\/home$/);
+  await bell.click();
+  await pin.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(answers).toEqual([]);
+  await bell.click();
+  await pin.click();
+  await dialog.getByRole('button', { name: 'Annehmen' }).click();
+  await expect(page.getByRole('heading', { name: 'Support-Center' })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Community und Support' }).getByRole('link'),
+  ).toHaveText(['Tickets']);
+  await page.getByRole('link', { name: 'Zurück zu Flipbase' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await bell.click();
+  await expect(pin).toHaveCount(0);
+  await expect(shield).toHaveAttribute('title', 'Support-Center');
+  await shield.click();
+  await expect(page.locator('app-community-tickets')).toBeVisible();
+  expect(answers).toEqual(['team_accept']);
+  await header.getByRole('link', { name: 'Community & Support' }).click();
+  await page.getByRole('link', { name: 'Zurück zu Flipbase' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/beta-ended');
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('behält eine Einladung nach dem Leeren und einem Fehler bis zur bestätigten Ablehnung', async ({
+  page,
+}) => {
+  await mockCommunity(page, []);
+  let invited = true;
+  let cleared = false;
+  let attempts = 0;
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action } = route.request().postDataJSON();
+    if (p_action === 'inbox')
+      return route.fulfill({
+        json: {
+          invited,
+          permissions: [],
+          unread: 0,
+          items: cleared
+            ? []
+            : [
+                {
+                  id: 10,
+                  kind: 'team_invite',
+                  target: 'team_invite',
+                  entity: '8',
+                  timestamp: message.createdAt,
+                  read: true,
+                },
+              ],
+        },
+      });
+    if (p_action === 'clear') {
+      cleared = true;
+      return route.fulfill({ json: {} });
+    }
+    if (p_action === 'team_invitation')
+      return route.fulfill({
+        json: {
+          id: 8,
+          role: 'Moderation',
+          permissions: ['moderate'],
+          admin: false,
+          expiresAt: '2027-01-01T10:00:00Z',
+        },
+      });
+    if (p_action === 'team_decline') {
+      if (++attempts === 1)
+        return route.fulfill({
+          status: 400,
+          json: { code: 'P0001', message: 'Bitte erneut versuchen.' },
+        });
+      invited = false;
+      return route.fulfill({ json: {} });
+    }
+    return route.fallback();
+  });
+  await page.goto('/support/home');
+  const menu = page.locator('#header-notification-menu');
+  const bell = page.getByRole('button', { name: 'Benachrichtigungen', exact: true });
+  await bell.click();
+  await expect(menu.getByText('Einladung ins Flipbase-Team')).toHaveCount(1);
+  await menu.getByRole('button', { name: 'Benachrichtigungsverlauf leeren' }).click();
+  await expect.poll(() => cleared).toBe(true);
+  await page.reload();
+  await bell.click();
+  await menu.getByRole('button', { name: 'Einladung ins Flipbase-Team' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Einladung ins Flipbase-Team' });
+  const decline = dialog.getByRole('button', { name: 'Ablehnen' });
+  await expect(dialog).toContainText('Moderation');
+  await decline.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Bitte erneut versuchen.');
+  await decline.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/support\/home$/);
+  await bell.click();
+  await expect(menu).toContainText('Keine neuen Meldungen');
+  await expect(page.getByRole('link', { name: 'Support-Center öffnen' })).toHaveCount(0);
+  expect(attempts).toBe(2);
+});
+
 test('öffnet auf dem Smartphone die verlinkte Antwort im Team und den eigenen Community-Bereich', async ({
   page,
 }) => {
@@ -203,8 +382,40 @@ test('öffnet auf dem Smartphone die verlinkte Antwort im Team und den eigenen C
   await header.getByRole('link', { name: /Neue Antwort im Ticket/ }).click();
   await expect(page).toHaveURL(/\/team\/community\/tickets\?target=5&message=9$/);
   await expect(page.locator('[data-ticket-message-id="9"].bg-fb-well')).toBeVisible();
+  await page.getByRole('button', { name: 'Emoji einfügen' }).click();
+  const picker = page.getByRole('dialog', { name: 'Emojis' });
+  await picker.getByRole('button', { name: 'Menschen & Körper' }).click();
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  await picker.getByRole('button', { name: 'winkende Hand', exact: true }).click();
+  await picker
+    .getByRole('button', { name: 'winkende Hand: mittlere Hautfarbe', exact: true })
+    .click();
+  await expect(page.getByRole('textbox', { name: 'Privat antworten' })).toHaveValue('👋🏽');
+  await expect(picker).toBeHidden();
   await header.getByRole('link', { name: 'Community & Support' }).click();
   await expect(page.getByRole('log', { name: 'Allgemeiner Chat' })).toBeVisible();
+  await page.reload();
+  const emojiButton = page.getByRole('button', { name: 'Emoji einfügen' });
+  await emojiButton.click();
+  const recent = picker.getByRole('button', { name: 'Zuletzt verwendet', pressed: true });
+  await expect(recent).toBeInViewport({ ratio: 1 });
+  const wave = picker.getByRole('button', {
+    name: 'winkende Hand: mittlere Hautfarbe',
+    exact: true,
+  });
+  await wave.click();
+  const composer = page.getByRole('textbox', { name: 'Nachricht an alle …' });
+  await expect(composer).toHaveValue('👋🏽');
+  await emojiButton.click();
+  await picker.getByRole('searchbox', { name: 'Emojis suchen' }).fill('Rakete');
+  await picker.getByRole('button', { name: 'Rakete', exact: true }).click();
+  await emojiButton.click();
+  const glyphs = picker.locator('button[title] span[aria-hidden="true"]');
+  await expect(glyphs).toHaveText(['🚀', '👋🏽']);
+  await wave.click();
+  await expect(composer).toHaveValue('👋🏽🚀👋🏽');
+  await emojiButton.click();
+  await expect(glyphs).toHaveText(['👋🏽', '🚀']);
   expect(await page.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
@@ -360,14 +571,7 @@ test('zeigt im schmalen Einladungsdialog Name und E-Mail ohne seitliches Scrolle
       .evaluate((table) => table.scrollWidth <= table.parentElement!.clientWidth),
   ).toBe(true);
   await page.evaluate(axe.source);
-  const violations = await dialog.evaluate(async (el) =>
-    (
-      await (window as typeof window & { axe: typeof axe }).axe.run(el, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
-      })
-    ).violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
-  );
-  expect(violations).toEqual([]);
+  await expectAccessible(dialog);
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   expect(invitations).toHaveLength(0);
 });
@@ -425,6 +629,10 @@ test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung'
   const members = team.getByRole('region', { name: 'Teammitglieder' });
   const memberSearch = members.getByRole('searchbox', { name: 'Mitglieder suchen' });
   await expect(members.getByText('Super-Admin').filter({ visible: true })).toBeVisible();
+  await expect(
+    page.locator('app-sidebar').getByText('Administration', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Support-Center öffnen' })).toHaveCount(0);
   await expect(members.getByText('Geschützt').filter({ visible: true })).toBeVisible();
   await expect(members.getByRole('button', { name: /Bearbeiten für/ })).toHaveCount(0);
   await memberSearch.fill('unbekannt');
@@ -501,10 +709,7 @@ for (const width of [1440, 834, 390]) {
         'Bugs & Ideen',
         'Privater Support',
       ]);
-      if (!touch)
-        await expect(page.locator('app-sidebar a[href="/community"]')).toHaveAccessibleName(
-          'Community & Support',
-        );
+      await expect(page.locator('app-sidebar a[href="/community"]')).toHaveCount(0);
       expect(await page.locator('html').evaluate((el) => el.classList.contains('dark'))).toBe(
         theme === 'dark',
       );
@@ -556,6 +761,25 @@ for (const width of [1440, 834, 390]) {
       const picker = page.getByRole('dialog', { name: 'Emojis' });
       const glyphs = picker.locator('button[title] span[aria-hidden="true"]');
       await expect(glyphs).toHaveCount(48);
+      await expect(picker).toBeInViewport({ ratio: 1 });
+      await expect(picker.getByRole('combobox')).toHaveCount(0);
+      await page.evaluate(axe.source);
+      await expectAccessible(picker);
+      const bounds = (await picker.boundingBox())!;
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual((await emojis.boundingBox())!.y);
+      const categories = picker.getByRole('group', { name: 'Emoji-Kategorien' });
+      const recent = categories.getByRole('button').first();
+      await expect(recent).toHaveAccessibleName('Zuletzt verwendet');
+      await expect(categories.getByRole('button', { pressed: true })).toHaveAccessibleName(
+        'Smileys & Emotionen',
+      );
+      await glyphs.last().scrollIntoViewIfNeeded();
+      await expect(glyphs).toHaveCount(96);
+      await categories.getByRole('button', { name: 'Tiere & Natur' }).click();
+      await expect(categories.getByRole('button', { pressed: true })).toHaveAccessibleName(
+        'Tiere & Natur',
+      );
+      await expect(glyphs.first()).toBeInViewport();
       // Ein einzelner Suchtreffer kann die ganze Zeile belegen. Die volle
       // Auswahl muss auch bei der schmalsten Spaltenbreite lesbar bleiben.
       expect(
@@ -568,8 +792,28 @@ for (const width of [1440, 834, 390]) {
           }),
         ),
       ).toBe(true);
-      await picker.getByRole('searchbox', { name: 'Emojis suchen' }).fill('Rakete');
+      const search = picker.getByRole('searchbox', { name: 'Emojis suchen' });
+      const flags = categories.getByRole('button', { name: 'Flaggen' });
+      if (touch) await flags.tap();
+      else await flags.click();
+      await expect(picker.getByRole('button', { name: 'Zielflagge', exact: true })).toBeVisible();
+      await expect(flags).toBeInViewport({ ratio: 1 });
+      if (!touch) {
+        await search.press('Escape');
+        await expect(picker).toBeHidden();
+        await expect(emojis).toBeFocused();
+        await emojis.press('Enter');
+      } else {
+        await composer.tap();
+        await expect(picker).toBeHidden();
+        await emojis.tap();
+      }
+      await expect(recent).toBeInViewport({ ratio: 1 });
+      await recent.click();
+      await expect(picker.getByRole('status')).toHaveText('Noch keine Emojis verwendet');
+      await search.fill('Rakete');
       await picker.getByRole('button', { name: 'Rakete', exact: true }).click();
+      await expect(picker).toBeHidden();
       await expect(composer).toHaveValue('@tom 🚀');
       await page.getByRole('button', { name: 'Senden', exact: true }).click();
       const reply = log.getByRole('article').filter({ hasText: '@tom 🚀' });
@@ -587,15 +831,7 @@ for (const width of [1440, 834, 390]) {
       }
       await expect(composer).toHaveValue('');
 
-      await page.evaluate(axe.source);
-      const violations = await page.evaluate(async () =>
-        (
-          await (window as typeof window & { axe: typeof axe }).axe.run('app-community', {
-            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
-          })
-        ).violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
-      );
-      expect(violations).toEqual([]);
+      await expectAccessible(page.locator('app-community'));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

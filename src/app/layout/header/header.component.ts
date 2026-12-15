@@ -33,11 +33,13 @@ import {
   LucidePackage as Package,
   LucideTrendingUp as TrendingUp,
   LucideShieldCheck as ShieldCheck,
+  LucidePin,
 } from '@lucide/angular';
 import { resolveNotificationVisual, formatNotificationTime } from './header-notification-visuals';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
 import { CommunityApiService } from '../../features/community/community-api.service';
+import { TeamAccessComponent } from '../../features/platform-admin/team/team-access.component';
 import { WebhookService } from '../../core/services/webhook.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
@@ -76,12 +78,13 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
     BadgeComponent,
     ProductThumbnailComponent,
     VintedActionOverviewMenuComponent,
+    TeamAccessComponent,
   ],
   templateUrl: './header.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'block',
-    '[style.z-index]': 'isActionPanelOpen() ? 50 : null',
+    '[style.z-index]': 'isActionPanelOpen() || invitationOpen() ? 50 : null',
     '(document:click)': 'onDocumentClick($event)',
     '(document:keydown.escape)': 'closeAllDropdowns()',
   },
@@ -112,6 +115,7 @@ export class HeaderComponent {
 
   readonly isUserDropdownOpen = signal<boolean>(false);
   readonly isNotificationDropdownOpen = signal<boolean>(false);
+  readonly invitationOpen = signal(false);
   readonly creditUsage = resource({
     params: () => (this.isUserDropdownOpen() ? this.auth.currentUser()?.id : undefined),
     loader: ({ abortSignal }) => this.accountCreditUsage.load(abortSignal),
@@ -197,6 +201,7 @@ export class HeaderComponent {
   readonly PackageIcon = Package;
   readonly TrendingUpIcon = TrendingUp;
   readonly ShieldCheckIcon = ShieldCheck;
+  readonly pinIcon = LucidePin;
   readonly resolveNotificationVisual = resolveNotificationVisual;
   readonly formatNotificationTime = formatNotificationTime;
 
@@ -231,6 +236,12 @@ export class HeaderComponent {
       }
     }
     this.isUserDropdownOpen.set(false);
+  }
+
+  openInvitation(): void {
+    this.isNotificationDropdownOpen.set(false);
+    this.notificationContainer()?.nativeElement.querySelector('button')?.focus();
+    this.invitationOpen.set(true);
   }
 
   switchLanguage(lang: string): void {

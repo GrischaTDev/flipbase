@@ -1,6 +1,8 @@
 <app-page-header
-  title="Community & Support"
-  [backLink]="accountOnly ? (admin ? '/team' : '/beta-ended') : null"
+  [title]="accountOnly && admin ? 'Support-Center' : 'Community & Support'"
+  [icon]="accountOnly && admin ? teamIcon : null"
+  [backLink]="accountOnly ? '/dashboard' : null"
+  backLabel="Zurück zu Flipbase"
 >
   @if (!admin && (area() === 'tickets' || area() === 'feedback')) {
     <app-button

@@ -13,6 +13,7 @@ import { ButtonComponent } from '../../../shared/components/button/button.compon
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { EmojiPickerComponent } from '../emoji-picker.component';
+import { RecentEmojisService } from '../recent-emojis.service';
 import type { CommunityPerson } from '../community-contracts';
 import {
   type ChatDraft,
@@ -42,6 +43,7 @@ export class ChatComposerComponent {
   readonly changed = output<ChatDraft>();
   readonly submitMessage = output<void>();
   private readonly toast = inject(ToastService);
+  private readonly recentEmojis = inject(RecentEmojisService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly icons = { at: LucideAtSign, send: LucideSend, close: LucideX };
   protected readonly placeholder = computed(() => {
@@ -94,21 +96,25 @@ export class ChatComposerComponent {
     this.selected.set(0);
     this.match.set(mentionAtCaret(field.value, field.selectionStart));
   }
-  insert(text: string, person?: CommunityPerson, replace = false): void {
+  protected insertEmoji(symbol: string): void {
+    if (this.insert(symbol)) this.recentEmojis.remember(symbol);
+  }
+
+  insert(text: string, person?: CommunityPerson, replace = false): boolean {
     const field = this.area();
-    if (!field || this.busy()) return;
+    if (!field || this.busy()) return false;
     const start = replace ? (this.match()?.start ?? field.selectionStart) : field.selectionStart;
     const prefix =
       text.startsWith('@') && start > 0 && !/\s/.test(field.value[start - 1]) ? ' ' : '';
     const next = prefix + text;
     if (field.value.length - (field.selectionEnd - start) + next.length > 2000) {
       this.toast.warning('Deine Nachricht ist zu lang.');
-      return;
+      return false;
     }
     const mentions = this.draft().mentions;
     if (person && !mentions.some((p) => p.id === person.id) && mentions.length >= 8) {
       this.toast.warning('Du kannst höchstens acht Personen erwähnen.');
-      return;
+      return false;
     }
     field.setRangeText(next, start, field.selectionEnd, 'end');
     // Die Textfeld-Komponente erhält denselben Eingabevorgang wie beim Tippen.
@@ -127,6 +133,7 @@ export class ChatComposerComponent {
       this.match.set(null);
     }
     this.focus();
+    return true;
   }
   mention(person: CommunityPerson, replace = false): void {
     this.insert('@' + person.handle + ' ', person, replace);

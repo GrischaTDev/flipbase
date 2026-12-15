@@ -128,7 +128,15 @@ describe('Kontozugang', () => {
     expect(test.trackAccount).not.toHaveBeenCalled();
   });
 
-  it('zeigt ohne aktives Konto die Dankesseite', async () => {
+  it('zeigt bei fehlenden Kontodaten trotz aktivem Zugang kein Zugangsende', async () => {
+    const test = setup([{ workspace_id: 'missing', access_status: 'active' }]);
+    expect(await test.run('/dashboard')).toBe(false);
+    expect(test.current()).toBeNull();
+    expect(test.connectionError).toHaveBeenCalledOnce();
+    expect(test.trackAccount).not.toHaveBeenCalled();
+  });
+
+  it('zeigt ohne aktives Konto die Zugangsseite', async () => {
     expect(await setup([{ workspace_id: 'expired', access_status: 'ended' }]).run()).toEqual([
       '/beta-ended',
     ]);
