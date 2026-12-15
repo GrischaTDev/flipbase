@@ -15,7 +15,6 @@ export class VintedConnectionState {
 
   recordFailure(): void {
     this.connectedSince = null;
-    this.lastSuccessAt = null;
   }
 
   snapshot(): VintedConnectionSnapshot {
