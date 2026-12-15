@@ -26,6 +26,9 @@ das alte Paket mit fehlerhafter Shift-Maske für große Latin-1-Zeichen.
 Die Imageprüfung vergleicht weiterhin die vollständigen Unicode-Feldwerte.
 Die native Texteingabe behält den Standardtakt des Werkzeugs; die bisherige
 Beschleunigung auf eine Millisekunde entfällt.
+Der bestehende Veröffentlichungstest berücksichtigt bei seiner Diagnose jetzt
+die zulässigen Momentaufnahmen während eines Seitenwechsels. Ungültige Antworten,
+fremde Ziele und die Grenze eines Schreibvorgangs bleiben unverändert geprüft.
 
 Die bestehende Freigabe und die Grenze von einem Absendeversuch bleiben erhalten.
 Eine späte Änderung von Feldwerten wird bis unmittelbar vor dem nativen Klick
