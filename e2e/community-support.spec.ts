@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mockMarketplace } from './support/marketplace-account-fixture';
 
@@ -19,6 +19,17 @@ const message = {
   mentions: [] as (typeof user)[],
   reply: null,
 };
+
+async function expectAccessible(area: Locator) {
+  const violations = await area.evaluate(async (el) =>
+    (
+      await (window as typeof window & { axe: typeof axe }).axe.run(el, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+      })
+    ).violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
+  );
+  expect(violations).toEqual([]);
+}
 
 async function mockCommunity(page: Page, permissions: readonly string[]) {
   await mockMarketplace(page);
@@ -203,8 +214,40 @@ test('öffnet auf dem Smartphone die verlinkte Antwort im Team und den eigenen C
   await header.getByRole('link', { name: /Neue Antwort im Ticket/ }).click();
   await expect(page).toHaveURL(/\/team\/community\/tickets\?target=5&message=9$/);
   await expect(page.locator('[data-ticket-message-id="9"].bg-fb-well')).toBeVisible();
+  await page.getByRole('button', { name: 'Emoji einfügen' }).click();
+  const picker = page.getByRole('dialog', { name: 'Emojis' });
+  await picker.getByRole('button', { name: 'Menschen & Körper' }).click();
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  await picker.getByRole('button', { name: 'winkende Hand', exact: true }).click();
+  await picker
+    .getByRole('button', { name: 'winkende Hand: mittlere Hautfarbe', exact: true })
+    .click();
+  await expect(page.getByRole('textbox', { name: 'Privat antworten' })).toHaveValue('👋🏽');
+  await expect(picker).toBeHidden();
   await header.getByRole('link', { name: 'Community & Support' }).click();
   await expect(page.getByRole('log', { name: 'Allgemeiner Chat' })).toBeVisible();
+  await page.reload();
+  const emojiButton = page.getByRole('button', { name: 'Emoji einfügen' });
+  await emojiButton.click();
+  const recent = picker.getByRole('button', { name: 'Zuletzt verwendet', pressed: true });
+  await expect(recent).toBeInViewport({ ratio: 1 });
+  const wave = picker.getByRole('button', {
+    name: 'winkende Hand: mittlere Hautfarbe',
+    exact: true,
+  });
+  await wave.click();
+  const composer = page.getByRole('textbox', { name: 'Nachricht an alle …' });
+  await expect(composer).toHaveValue('👋🏽');
+  await emojiButton.click();
+  await picker.getByRole('searchbox', { name: 'Emojis suchen' }).fill('Rakete');
+  await picker.getByRole('button', { name: 'Rakete', exact: true }).click();
+  await emojiButton.click();
+  const glyphs = picker.locator('button[title] span[aria-hidden="true"]');
+  await expect(glyphs).toHaveText(['🚀', '👋🏽']);
+  await wave.click();
+  await expect(composer).toHaveValue('👋🏽🚀👋🏽');
+  await emojiButton.click();
+  await expect(glyphs).toHaveText(['👋🏽', '🚀']);
   expect(await page.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
@@ -360,14 +403,7 @@ test('zeigt im schmalen Einladungsdialog Name und E-Mail ohne seitliches Scrolle
       .evaluate((table) => table.scrollWidth <= table.parentElement!.clientWidth),
   ).toBe(true);
   await page.evaluate(axe.source);
-  const violations = await dialog.evaluate(async (el) =>
-    (
-      await (window as typeof window & { axe: typeof axe }).axe.run(el, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
-      })
-    ).violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
-  );
-  expect(violations).toEqual([]);
+  await expectAccessible(dialog);
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   expect(invitations).toHaveLength(0);
 });
@@ -501,10 +537,7 @@ for (const width of [1440, 834, 390]) {
         'Bugs & Ideen',
         'Privater Support',
       ]);
-      if (!touch)
-        await expect(page.locator('app-sidebar a[href="/community"]')).toHaveAccessibleName(
-          'Community & Support',
-        );
+      await expect(page.locator('app-sidebar a[href="/community"]')).toHaveCount(0);
       expect(await page.locator('html').evaluate((el) => el.classList.contains('dark'))).toBe(
         theme === 'dark',
       );
@@ -556,6 +589,25 @@ for (const width of [1440, 834, 390]) {
       const picker = page.getByRole('dialog', { name: 'Emojis' });
       const glyphs = picker.locator('button[title] span[aria-hidden="true"]');
       await expect(glyphs).toHaveCount(48);
+      await expect(picker).toBeInViewport({ ratio: 1 });
+      await expect(picker.getByRole('combobox')).toHaveCount(0);
+      await page.evaluate(axe.source);
+      await expectAccessible(picker);
+      const bounds = (await picker.boundingBox())!;
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual((await emojis.boundingBox())!.y);
+      const categories = picker.getByRole('group', { name: 'Emoji-Kategorien' });
+      const recent = categories.getByRole('button').first();
+      await expect(recent).toHaveAccessibleName('Zuletzt verwendet');
+      await expect(categories.getByRole('button', { pressed: true })).toHaveAccessibleName(
+        'Smileys & Emotionen',
+      );
+      await glyphs.last().scrollIntoViewIfNeeded();
+      await expect(glyphs).toHaveCount(96);
+      await categories.getByRole('button', { name: 'Tiere & Natur' }).click();
+      await expect(categories.getByRole('button', { pressed: true })).toHaveAccessibleName(
+        'Tiere & Natur',
+      );
+      await expect(glyphs.first()).toBeInViewport();
       // Ein einzelner Suchtreffer kann die ganze Zeile belegen. Die volle
       // Auswahl muss auch bei der schmalsten Spaltenbreite lesbar bleiben.
       expect(
@@ -568,8 +620,28 @@ for (const width of [1440, 834, 390]) {
           }),
         ),
       ).toBe(true);
-      await picker.getByRole('searchbox', { name: 'Emojis suchen' }).fill('Rakete');
+      const search = picker.getByRole('searchbox', { name: 'Emojis suchen' });
+      const flags = categories.getByRole('button', { name: 'Flaggen' });
+      if (touch) await flags.tap();
+      else await flags.click();
+      await expect(picker.getByRole('button', { name: 'Zielflagge', exact: true })).toBeVisible();
+      await expect(flags).toBeInViewport({ ratio: 1 });
+      if (!touch) {
+        await search.press('Escape');
+        await expect(picker).toBeHidden();
+        await expect(emojis).toBeFocused();
+        await emojis.press('Enter');
+      } else {
+        await composer.tap();
+        await expect(picker).toBeHidden();
+        await emojis.tap();
+      }
+      await expect(recent).toBeInViewport({ ratio: 1 });
+      await recent.click();
+      await expect(picker.getByRole('status')).toHaveText('Noch keine Emojis verwendet');
+      await search.fill('Rakete');
       await picker.getByRole('button', { name: 'Rakete', exact: true }).click();
+      await expect(picker).toBeHidden();
       await expect(composer).toHaveValue('@tom 🚀');
       await page.getByRole('button', { name: 'Senden', exact: true }).click();
       const reply = log.getByRole('article').filter({ hasText: '@tom 🚀' });
@@ -587,15 +659,7 @@ for (const width of [1440, 834, 390]) {
       }
       await expect(composer).toHaveValue('');
 
-      await page.evaluate(axe.source);
-      const violations = await page.evaluate(async () =>
-        (
-          await (window as typeof window & { axe: typeof axe }).axe.run('app-community', {
-            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
-          })
-        ).violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
-      );
-      expect(violations).toEqual([]);
+      await expectAccessible(page.locator('app-community'));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Zuletzt verwendete Emojis
+
+Die Uhr am Anfang der Kategorieleiste öffnet den persönlichen Emoji-Verlauf. Chat und Ticketantworten verwenden pro Flipbase-Konto denselben Verlauf im jeweiligen Browser. Erfolgreich eingefügte Emojis erscheinen mit der gewählten Hautfarbe und ohne Dopplungen, die neuesten zuerst. Ohne Verlauf startet die Auswahl bei den Smileys.
+
+## 2026-12-15 - Juna - Community-Zugang und kompakte Emoji-Auswahl
+
+Community & Support bleibt in der Kopfzeile erreichbar. Der doppelte Eintrag in der Seitenleiste entfällt auf Desktop und Mobilgeräten. Die Administration behält ihren eigenen Zugang zu Teamtickets und Moderation. Im Chat und bei Ticketantworten öffnet sich die Emoji-Auswahl direkt am Eingabefeld mit Kategoriesymbolen, Suche und einem scrollbaren Raster. Hautfarben bleiben auswählbar.
+
 ## 2026-12-15 - Juna - Bestehende Konten für Teameinladungen auswählen
 
 Die Mitgliederverwaltung zeigt beim Öffnen des Einladungsdialogs eine durchsuchbare Tabelle mit Namen und E-Mail-Adressen. Die Administration kann seitenweise durch bestätigte, einladbare Flipbase-Konten blättern. Eine neue Suche oder ein Seitenwechsel setzt die Auswahl zurück. Die bestehende Rollenprüfung und die Prüfung beim Versenden bleiben erhalten.

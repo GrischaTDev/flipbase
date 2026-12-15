@@ -56,7 +56,6 @@ import {
   isPlatformAdminRoute,
 } from '../../core/config/platform-admin-navigation';
 import {
-  COMMUNITY_NAVIGATION,
   DASHBOARD_NAVIGATION,
   IDEAS_NAVIGATION,
   OPERATOR_NAVIGATION,
@@ -196,7 +195,6 @@ export class SidebarComponent {
 
   // Der Punkt bleibt verborgen, solange die bestehende Operator-Prüfung kein Ja liefert.
   readonly isOperator = this.operatorService.operator;
-  readonly communityItem = COMMUNITY_NAVIGATION;
   readonly dashboardItem = DASHBOARD_NAVIGATION;
   readonly shop = inject(WorkspaceShopService);
   readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');

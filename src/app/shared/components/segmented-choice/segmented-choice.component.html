@@ -4,9 +4,11 @@
   [attr.aria-labelledby]="labelledBy() || null"
   class="max-w-full rounded-xl border border-fb-line bg-fb-subtle/70 p-1"
   [class]="
-    fullWidth()
-      ? 'grid auto-cols-fr grid-flow-col gap-1'
-      : 'inline-flex flex-wrap gap-1 align-middle'
+    iconOnly()
+      ? 'flex items-center justify-between gap-1 overflow-x-auto overscroll-contain pointer-coarse:gap-2'
+      : fullWidth()
+        ? 'grid auto-cols-fr grid-flow-col gap-1'
+        : 'inline-flex flex-wrap gap-1 align-middle'
   "
 >
   @for (option of options(); track option.value) {
@@ -15,6 +17,10 @@
       size="slim"
       [fullWidth]="fullWidth()"
       [icon]="option.icon ?? null"
+      [iconOnly]="iconOnly() && !!option.icon"
+      [title]="iconOnly() ? option.label : ''"
+      [ariaLabel]="iconOnly() ? option.label : ''"
+      [class.shrink-0]="iconOnly()"
       [ariaPressed]="value() === option.value"
       [disabled]="disabled()"
       (clicked)="select(option.value)"

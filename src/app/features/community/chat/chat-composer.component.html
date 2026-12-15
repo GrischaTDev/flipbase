@@ -55,7 +55,7 @@
     (pointerup)="updateMatch($event)"
   >
     <ng-container composer-start>
-      <app-emoji-picker [disabled]="busy()" (picked)="insert($event)" />
+      <app-emoji-picker [disabled]="busy()" (picked)="insertEmoji($event)" />
       @if (!peer()) {
         <app-button
           variant="ghost"
