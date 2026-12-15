@@ -533,6 +533,7 @@ test('ergänzt einen Live-Fund mit zwei statt 100 Karten im Abruf @pr-smoke', as
     .toBeGreaterThanOrEqual(2);
 
   const arrival = 9831702863;
+  await page.evaluate(() => performance.clearMeasures('flipbase.feed.first_seen_to_visible'));
   mock.addRecent(arrival);
   const delta = page.waitForResponse(
     (response) =>
@@ -549,6 +550,15 @@ test('ergänzt einen Live-Fund mit zwei statt 100 Karten im Abruf @pr-smoke', as
     page.getByRole('article', { name: `Nike Sneaker ${arrival}`, exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('article', { name: 'Nike Sneaker 2', exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        performance
+          .getEntriesByName('flipbase.feed.first_seen_to_visible', 'measure')
+          .some((entry) => entry.duration >= 0),
+      ),
+    )
+    .toBe(true);
   const fullResponse = page.waitForResponse(
     (response) =>
       response.url().endsWith('/rpc/sniper_feed_search') &&

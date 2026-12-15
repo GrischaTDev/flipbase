@@ -43,9 +43,13 @@ export class RequestBudget {
    * Anfrage? Zaehlt selbst nichts mit - beliebig oft aufrufen veraendert den
    * Zustand nicht.
    */
-  hasCapacity(): boolean {
+  hasCapacity(delayMs = 0): boolean {
     this.prune();
-    return this.timestamps.length < this.maxPerMinute;
+    if (this.timestamps.length < this.maxPerMinute) return true;
+    if (delayMs <= 0) return false;
+    // Die Vorschau darf noch gültige Einträge für parallele Aufrufer nicht löschen.
+    const cutoff = this.now() + delayMs - WINDOW_MS;
+    return this.timestamps.filter((at) => at > cutoff).length < this.maxPerMinute;
   }
 
   /**

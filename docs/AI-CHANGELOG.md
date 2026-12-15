@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Vinted-Funde früher melden und offene Katalogseiten nachladen
+
+Der Feed plant Abrufe zum nächsten zulässigen Start und prüft das gemeinsame Budget beim Start erneut. Offene Lücken und stark frequentierte Quellen erhalten einen begrenzten Vorsprung. Bis zu drei passende Marken teilen eine erste Seite mit eigener Anschlussprüfung und Rückfall auf Einzelabrufe. Bei unvollständiger Abdeckung bleibt der letzte bestätigte Stand erhalten. Der Dienst kann über mehrere Runden bis Seite 30 nachladen und meldet gespeicherte Treffer direkt je Quelle. Der Browser misst lokal die Zeit vom ersten Fund bis zur sichtbaren Karte. Keine Änderung an laufenden Diensten oder Produktivdaten.
+
 ## 2026-12-15 - Juna - Abrufabstände und Nachladen beim Vinted-Feed untersucht
 
 Der Vergleich mit dem Discord-Dienst und 24 lokale Lastsimulationen zeigen, dass zusätzliche Tabs vor allem bei langsamen Antworten helfen. Bei schnellen Antworten lässt der noch unveröffentlichte Entwurf benötigte Folgeseiten aus, weil er das Minutenbudget vor dem nächsten zulässigen Start prüft. Eine getrennte Simulation konnte die Seiten unter demselben Limit nachladen. Zusätzlich wartet der Live-Hinweis auf das Ende der gesamten Abrufgruppe. Die Recherche änderte weder die Dienste noch den Laufzeitcode. Die Korrektur der Planung und der Nachweis im Betrieb stehen aus.

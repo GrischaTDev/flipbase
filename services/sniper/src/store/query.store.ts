@@ -26,6 +26,8 @@ interface QueryRow {
   last_status: QueryStatus;
   consecutive_failures: number;
   brand_ids: number[];
+  brand_names: string[];
+  coverage_status: string;
   title_keywords: string[];
   excluded_title_keywords: string[];
   keyword_mode: 'all' | 'any';
@@ -40,7 +42,7 @@ interface QueryRow {
 }
 
 const COLUMNS =
-  'id, query_key, marketplace, search_text, catalog_id, brand_id, price_to, price_from, poll_interval_ms, is_seeded, is_active, run_state, next_attempt_at, last_attempt_at, last_success_at, last_error_kind, last_error_at, last_error_message, last_polled_at, last_status, consecutive_failures, brand_ids, title_keywords, excluded_title_keywords, keyword_mode, filter_revision, filter_format_version, request_cursor, seeded_requests, results_reset_at, reset_baseline_external_id, newest_external_id, last_source_external_ids';
+  'id, query_key, marketplace, search_text, catalog_id, brand_id, price_to, price_from, poll_interval_ms, is_seeded, is_active, run_state, next_attempt_at, last_attempt_at, last_success_at, last_error_kind, last_error_at, last_error_message, last_polled_at, last_status, consecutive_failures, brand_ids, brand_names, coverage_status, title_keywords, excluded_title_keywords, keyword_mode, filter_revision, filter_format_version, request_cursor, seeded_requests, results_reset_at, reset_baseline_external_id, newest_external_id, last_source_external_ids';
 
 function toQuery(row: QueryRow): SniperQuery {
   return {
@@ -68,6 +70,8 @@ function toQuery(row: QueryRow): SniperQuery {
     lastStatus: row.last_status,
     consecutiveFailures: row.consecutive_failures,
     brandIds: row.brand_ids ?? [],
+    brandNames: row.brand_names ?? [],
+    coverageStatus: row.coverage_status,
     titleKeywords: row.title_keywords ?? [],
     excludedTitleKeywords: row.excluded_title_keywords ?? [],
     keywordMode: row.keyword_mode ?? 'all',

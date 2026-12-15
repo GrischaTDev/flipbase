@@ -5,6 +5,7 @@ import {
   type CollectorLike,
 } from '../../src/runtime/scheduler.js';
 import { RequestBudget } from '../../src/runtime/budget.js';
+import { RequestStartGuard } from '../../src/runtime/request-start-guard.js';
 import { pacedVintedFetch } from '../../src/runtime/paced-vinted-fetch.js';
 import type { MarketplaceListing } from '../../src/domain/listing.js';
 import { RateLimitedError } from '../../src/vinted/errors.js';
@@ -22,6 +23,277 @@ const NOW = new Date('2026-10-29T10:00:00Z');
 const log = { info: vi.fn(), error: vi.fn() };
 
 describe('bounded shared search scheduling', () => {
+  it('schedules the next page at the rolling minute boundary without spending a slot early', async () => {
+    let time = 0;
+    const now = () => time;
+    const budget = new RequestBudget(24, now);
+    const guard = new RequestStartGuard(budget);
+    const starts: number[] = [];
+    const paced = pacedVintedFetch(
+      async () => {
+        starts.push(time);
+        time += 900;
+        return new Response();
+      },
+      {
+        minimumIntervalMs: 2500,
+        requestTimeoutMs: 20000,
+        maxConcurrency: 2,
+        now,
+        sleep: async (ms) => {
+          time += ms;
+        },
+        assertCanStart: (delay) => guard.assertCanStart(delay),
+        recordStart: () => budget.record(),
+      },
+    );
+    for (let i = 0; i < 23; i++) await paced('https://catalog.invalid');
+    const query = searchFilter({
+      seededRequests: [0],
+      lastSourceExternalIds: ['known'],
+      titleKeywords: [],
+    });
+    const completeRun = vi.fn<NonNullable<ListingStoreLike['completeRun']>>(async () => ({
+      accepted: true,
+      created: 2,
+      seeded: false,
+    }));
+    const scheduler = new QueryScheduler({
+      queries: { dueQueries: async () => [query], markSeeded: vi.fn() },
+      collector: {
+        collect: vi.fn(),
+        collectSource: async (_, options) => {
+          await paced('https://catalog.invalid');
+          if (options?.page === 1) {
+            expect(budget.hasCapacity(1600)).toBe(true);
+            expect(budget.hasCapacity()).toBe(false);
+            return [catalogListing('first')];
+          }
+          return [catalogListing('second'), catalogListing('known')];
+        },
+      },
+      listings: { saveNew: vi.fn(), completeRun },
+      budget,
+      remainingDelay: paced.remainingDelay,
+      log,
+    });
+    expect(await scheduler.runOnce(NOW)).toMatchObject({ failed: 0, polled: 1 });
+    expect(starts.slice(-2)).toEqual([57500, 60000]);
+    expect(completeRun.mock.calls[0]?.[0].map((item) => item.externalId)).toEqual([
+      'first',
+      'second',
+    ]);
+    expect(completeRun.mock.calls[0]?.[2]?.coverage).toBe('caught_up');
+  });
+
+  it('gives a busy source a bounded lead without starving older due sources', async () => {
+    const time = (age: number) => new Date(NOW.getTime() - age).toISOString();
+    const quiet = searchFilter({ id: 'quiet', catalogId: 101, lastPolledAt: time(8000) });
+    const busy = searchFilter({
+      id: 'busy',
+      catalogId: 102,
+      lastPolledAt: time(6000),
+      titleKeywords: [],
+      seededRequests: [0],
+    });
+    const collectSource = vi.fn<NonNullable<CollectorLike['collectSource']>>(async () =>
+      Array.from({ length: 25 }, (_, i) => catalogListing(String(i))),
+    );
+    let queries = [busy];
+    const scheduler = new QueryScheduler({
+      queries: { dueQueries: async () => queries, markSeeded: vi.fn() },
+      collector: { collect: vi.fn(), collectSource },
+      listings: {
+        saveNew: vi.fn(),
+        completeRun: async () => ({ accepted: true, created: 25, seeded: false }),
+      },
+      budget: new RequestBudget(24),
+      log,
+      now: () => NOW,
+    });
+    await scheduler.runOnce(NOW);
+    queries = [quiet, busy];
+    await scheduler.runOnce(NOW);
+    queries = [{ ...quiet, lastPolledAt: time(14000) }, busy];
+    await scheduler.runOnce(NOW);
+    expect(collectSource.mock.calls.map(([q]) => q.id)).toEqual(['busy', 'busy', 'quiet']);
+  });
+
+  it('preserves the pre-pause checkpoint until a later page closes the gap after a probe', async () => {
+    let now = NOW;
+    const query = searchFilter({
+      seededRequests: [0],
+      lastSourceExternalIds: ['old'],
+      titleKeywords: [],
+    });
+    const collectSource = vi
+      .fn<NonNullable<CollectorLike['collectSource']>>()
+      .mockRejectedValueOnce(new RateLimitedError())
+      .mockResolvedValueOnce([catalogListing('first')])
+      .mockResolvedValueOnce([catalogListing('second'), catalogListing('first')])
+      .mockResolvedValueOnce([catalogListing('missed'), catalogListing('old')]);
+    const completeRun = vi.fn<NonNullable<ListingStoreLike['completeRun']>>(async () => ({
+      accepted: true,
+      created: 0,
+      seeded: false,
+    }));
+    const notify = vi.fn();
+    const scheduler = new QueryScheduler({
+      queries: { dueQueries: async () => [query], markSeeded: vi.fn() },
+      collector: { collect: vi.fn(), collectSource },
+      listings: { saveNew: vi.fn(), completeRun, notifyFeedUpdates: notify },
+      budget: new RequestBudget(24),
+      log,
+      now: () => now,
+    });
+    await scheduler.runOnce(now);
+    now = new Date(NOW.getTime() + 60000);
+    await scheduler.runOnce(now);
+    expect(completeRun.mock.calls[0]?.[2]?.coverage).toBe('limited');
+    expect(completeRun.mock.calls[0]?.[2]?.source_external_ids).toBeUndefined();
+    now = new Date(now.getTime() + 5000);
+    await scheduler.runOnce(now);
+    expect(collectSource.mock.calls.map(([, options]) => options?.page)).toEqual([1, 1, 1, 2]);
+    expect(completeRun.mock.calls[1]?.[2]).toMatchObject({
+      coverage: 'caught_up',
+      source_external_ids: ['second', 'first', 'missed', 'old'],
+    });
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('resumes a longer gap at the last boundary and keeps the original head across overlapping pages', async () => {
+    const query = searchFilter({
+      seededRequests: [0],
+      lastSourceExternalIds: ['known'],
+      titleKeywords: [],
+    });
+    const calls: number[] = [];
+    let round = 0;
+    const completeRun = vi.fn<NonNullable<ListingStoreLike['completeRun']>>(async () => ({
+      accepted: true,
+      created: 1,
+      seeded: false,
+    }));
+    const scheduler = new QueryScheduler({
+      queries: { dueQueries: async () => [query], markSeeded: vi.fn() },
+      collector: {
+        collect: vi.fn(),
+        collectSource: async (_, options) => {
+          const page = options!.page!;
+          calls.push(page);
+          const ids =
+            round === 2
+              ? ['fresh', 'head']
+              : [['head'], ['middle'], ['edge'], ['edge', 'late', 'known', 'backfill']][page - 1]!;
+          return ids.map((id) => catalogListing(id));
+        },
+      },
+      listings: { saveNew: vi.fn(), completeRun },
+      budget: new RequestBudget(24),
+      log,
+    });
+    for (round = 0; round < 3; round++) await scheduler.runOnce(NOW);
+    expect(calls).toEqual([1, 2, 3, 3, 4, 1]);
+    expect(completeRun.mock.calls[0]?.[2]?.source_external_ids).toBeUndefined();
+    expect(completeRun.mock.calls[1]?.[2]).toMatchObject({
+      source_external_ids: ['head'],
+      coverage: 'caught_up',
+    });
+    expect(
+      completeRun.mock.calls.flatMap(([items]) => items.map((item) => item.externalId)),
+    ).toEqual(['head', 'middle', 'edge', 'late', 'fresh']);
+  });
+
+  it('notifies a saved source while the next source is still loading and isolates notification failure', async () => {
+    const notified = vi.fn().mockRejectedValue(new Error('offline'));
+    let finish!: (items: MarketplaceListing[]) => void;
+    const pending = new Promise<MarketplaceListing[]>((resolve) => {
+      finish = resolve;
+    });
+    const due = ['a', 'b'].map((id, i) =>
+      searchFilter({ id, catalogId: 100 + i, titleKeywords: [], seededRequests: [0] }),
+    );
+    const scheduler = new QueryScheduler({
+      queries: { dueQueries: async () => due, markSeeded: vi.fn() },
+      collector: {
+        collect: vi.fn(),
+        collectSource: async (q) => (q.id === 'b' ? pending : [catalogListing('first')]),
+      },
+      listings: {
+        saveNew: vi.fn(),
+        notifyFeedUpdates: notified,
+        completeRun: async (items) => ({ accepted: true, created: items.length, seeded: false }),
+      },
+      concurrency: 2,
+      maxRequestsPerCycle: 2,
+      budget: new RequestBudget(24),
+      log,
+    });
+    const done = scheduler.runOnce(NOW);
+    await vi.waitFor(() => expect(notified).toHaveBeenCalledWith('a'));
+    finish([]);
+    expect(await done).toMatchObject({ polled: 2, failed: 0, updatedQueryIds: ['a'] });
+    expect(notified).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['matched', 'displaced', 'unknown', 'limited'])(
+    'keeps brand results and checkpoints separate for %s responses',
+    async (mode) => {
+      const due = ['Alpha', 'Beta'].map((name, i) =>
+        searchFilter({
+          id: name,
+          queryKey: `vinted-source|brand|${i + 1}`,
+          brandId: i + 1,
+          brandIds: [i + 1],
+          brandNames: [name],
+          catalogId: null,
+          titleKeywords: [],
+          seededRequests: [0],
+          lastSourceExternalIds: [name + '-old'],
+          coverageStatus: 'caught_up',
+        }),
+      );
+      const rows = (brand: string) =>
+        ['new', 'old'].map((suffix) => ({ ...catalogListing(brand + '-' + suffix), brand }));
+      const collectSource = vi.fn<NonNullable<CollectorLike['collectSource']>>(
+        async (q, options) => {
+          if (!options?.bundleBrandIds) return rows(q.id);
+          expect(options.bundleBrandIds).toEqual([1, 2]);
+          if (mode === 'limited') throw new RateLimitedError();
+          if (mode === 'unknown') return rows('Other');
+          return [...rows('Alpha'), ...rows('Beta').slice(0, mode === 'matched' ? 2 : 1)];
+        },
+      );
+      const completeRun = vi.fn<NonNullable<ListingStoreLike['completeRun']>>(async () => ({
+        accepted: true,
+        created: 1,
+        seeded: false,
+      }));
+      const scheduler = new QueryScheduler({
+        queries: { dueQueries: async () => due, markSeeded: vi.fn() },
+        collector: { collect: vi.fn(), collectSource },
+        listings: { saveNew: vi.fn(), completeRun },
+        concurrency: 2,
+        maxRequestsPerCycle: 4,
+        budget: new RequestBudget(24),
+        log,
+      });
+      const report = await scheduler.runOnce(NOW);
+      expect(collectSource).toHaveBeenCalledTimes(
+        mode === 'unknown' ? 3 : mode === 'displaced' ? 2 : 1,
+      );
+      if (mode === 'limited') {
+        expect(report.originPause?.reason).toBe('rate_limited');
+        expect(completeRun).not.toHaveBeenCalled();
+        return;
+      }
+      expect(completeRun).toHaveBeenCalledTimes(2);
+      for (const [items, q, d] of completeRun.mock.calls) {
+        expect(items.map((item) => item.externalId)).toEqual([q.id + '-new']);
+        expect(d?.source_external_ids).toEqual([q.id + '-new', q.id + '-old']);
+      }
+    },
+  );
   it.each([0, 1])(
     'shares the same recorded Vinted arrival in both filters (%i)',
     async (arrivalIndex) => {

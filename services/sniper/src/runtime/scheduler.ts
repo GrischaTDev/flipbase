@@ -8,13 +8,16 @@ import { createTitleKeywordMatcher } from '../domain/title-keywords.js';
 import { listingFeedFingerprint } from '../domain/listing-feed-fingerprint.js';
 import { searchFilterRequest } from '../domain/search-filter-request.js';
 import {
+  brandKey,
+  bundleBrandSources,
   coversPriceRange,
   planSearchRequests,
   type SearchRequestPlan,
 } from './search-request-planner.js';
 import { RequestPausedError } from './request-start-guard.js';
 import { evaluateFailure, type RetryDecision } from './retry-policy.js';
-import { VintedCollectorError } from '../vinted/errors.js';
+import { VintedCollectorError, VintedHttpError } from '../vinted/errors.js';
+import { MAX_CATALOG_PAGE, type CatalogRequest } from '../vinted/collector.js';
 import { BrowserRestartPendingError } from '../browser/vinted-browser.js';
 
 export interface QueryStoreLike {
@@ -97,13 +100,11 @@ class InMemoryOriginStateStore implements OriginStateStoreLike {
 
 export interface CollectorLike {
   collect(query: SniperQuery, options?: { allowRetries?: boolean }): Promise<MarketplaceListing[]>;
-  collectSource?(
-    query: SniperQuery,
-    options?: { page?: number; allowRetries?: boolean },
-  ): Promise<MarketplaceListing[]>;
+  collectSource?(query: SniperQuery, options?: CatalogRequest): Promise<MarketplaceListing[]>;
 }
 
 export interface ListingStoreLike {
+  notifyFeedUpdates?(queryId: string): Promise<void>;
   completeRun?(
     listings: MarketplaceListing[],
     query: SniperQuery,
@@ -151,6 +152,7 @@ export interface SchedulerDeps {
   collector: CollectorLike;
   listings: ListingStoreLike;
   budget: RequestBudget;
+  remainingDelay?: () => number;
   originState?: OriginStateStoreLike;
   log: Logger;
   origin?: string;
@@ -178,6 +180,16 @@ interface SharedPriceWindow {
   filterCount: number;
 }
 
+interface CatchUp {
+  page: number;
+  head: Map<string, string>;
+  boundary: Set<string>;
+}
+
+function sourceKey(query: SniperQuery, key: string): string {
+  return JSON.stringify([query.id, query.filterRevision, key]);
+}
+
 const MAX_CONSUMER_SOURCE_WINDOWS = 2048;
 const MAX_PERSISTED_SOURCE_IDS = 288;
 
@@ -186,10 +198,27 @@ export class QueryScheduler {
   private readonly originStore: OriginStateStoreLike;
   private readonly previousConsumerSourceIds = new Map<string, Set<string>>();
   private readonly previousConsumerFingerprints = new Map<string, Map<string, string>>();
+  private readonly busyUntil = new Map<string, number>();
+  private readonly pendingPages = new Map<string, CatchUp>();
+  private separateBrandsUntil = 0;
 
   constructor(private readonly deps: SchedulerDeps) {
     this.origin = deps.origin ?? 'vinted';
     this.originStore = deps.originState ?? new InMemoryOriginStateStore();
+  }
+
+  private canSchedule(): boolean {
+    return this.deps.budget.hasCapacity(this.deps.remainingDelay?.());
+  }
+
+  private async notifyFeed(query: SniperQuery, report: CycleReport): Promise<void> {
+    if (report.updatedQueryIds?.includes(query.id)) return;
+    report.updatedQueryIds?.push(query.id);
+    try {
+      await this.deps.listings.notifyFeedUpdates?.(query.id);
+    } catch {
+      this.deps.log.error('feed_notification_failed', { queryId: query.id });
+    }
   }
 
   private async refreshChangedListings(
@@ -293,7 +322,31 @@ export class QueryScheduler {
     const queriesToRun = isProbeCycle ? [previousFailure ?? dueQueries[0]!] : dueQueries;
 
     if (this.deps.collector.collectSource) {
-      const plans = planSearchRequests(queriesToRun);
+      let plans = planSearchRequests(queriesToRun);
+      if (!isProbeCycle) {
+        const time = now.getTime();
+        for (const [id, until] of this.busyUntil) if (until <= time) this.busyUntil.delete(id);
+        // Der begrenzte Vorsprung kann ältere ruhige Quellen nicht dauerhaft verdrängen.
+        const priority = (plan: SearchRequestPlan) => {
+          const query = plan.consumers[0]!;
+          if (!query.lastPolledAt) return -Infinity;
+          const due = query.nextAttemptAt
+            ? Date.parse(query.nextAttemptAt)
+            : Date.parse(query.lastPolledAt) + query.pollIntervalMs;
+          return (
+            due -
+            (query.coverageStatus === 'limited' ? 10_000 : this.busyUntil.has(query.id) ? 5000 : 0)
+          );
+        };
+        plans.sort((a, b) => priority(a) - priority(b));
+        if (this.pendingPages.size)
+          plans = plans.flatMap((plan) =>
+            plan.consumers.some((q) => this.pendingPages.has(sourceKey(q, plan.key)))
+              ? plan.consumers.map((query) => ({ ...plan, consumers: [query] }))
+              : [plan],
+          );
+        if (time >= this.separateBrandsUntil) plans = bundleBrandSources(plans);
+      }
       if (isProbeCycle && plans.length === 0) await this.originStore.releaseProbe(origin, false);
       const limit = this.deps.maxRequestsPerCycle ?? 1;
       const concurrency = isProbeCycle ? 1 : Math.max(1, this.deps.concurrency ?? 1);
@@ -309,7 +362,7 @@ export class QueryScheduler {
         for (const [index, plan] of plans.entries()) {
           const cached = reusable.get(plan.key);
           if (!cached && requests >= limit) continue;
-          if (!cached && !this.deps.budget.hasCapacity()) {
+          if (!cached && !this.canSchedule()) {
             report.skippedForBudget += plan.consumers.length;
             if (isProbeCycle) await this.originStore.releaseProbe(origin, false);
             break;
@@ -333,7 +386,7 @@ export class QueryScheduler {
         while (cursor < selected.length) {
           if (report.originPause) return;
           const plan = selected[cursor++]!;
-          if (!this.deps.budget.hasCapacity()) {
+          if (!this.canSchedule()) {
             report.skippedForBudget += plan.consumers.length;
             return;
           }
@@ -345,7 +398,7 @@ export class QueryScheduler {
     }
 
     for (const query of queriesToRun) {
-      if (!this.deps.budget.hasCapacity()) {
+      if (!this.canSchedule()) {
         report.skippedForBudget += 1;
         if (isProbeCycle) {
           await this.originStore.releaseProbe(origin, false);
@@ -427,7 +480,7 @@ export class QueryScheduler {
       if (completed.accepted) {
         if (completed.seeded) report.seeded += 1;
         else report.newListings += completed.created;
-        if (!completed.seeded && completed.created > 0) report.updatedQueryIds?.push(query.id);
+        if (!completed.seeded && completed.created > 0) await this.notifyFeed(query, report);
       } else {
         this.deps.log.info('outdated_search_filter_response_discarded', { queryId: query.id });
       }
@@ -567,9 +620,9 @@ export class QueryScheduler {
       );
       // Jede Teilabfrage muss ihren eigenen exakt abgerufenen Ausschnitt wiederfinden.
       const caughtUp = target.consumers.every((query) => {
-        const previous = this.previousConsumerSourceIds.get(
-          JSON.stringify([query.id, query.filterRevision, target.key]),
-        );
+        const key = sourceKey(query, target.key);
+        if (this.pendingPages.has(key)) return false;
+        const previous = this.previousConsumerSourceIds.get(key);
         return previous && matches.some(({ externalId }) => previous.has(externalId));
       });
       if (caughtUp) {
@@ -580,6 +633,62 @@ export class QueryScheduler {
     for (const [key, matches] of matchesByTarget)
       reusable.set(key, { listings: matches, filterCount });
     return filterCount;
+  }
+
+  private async pollBrands(members: SearchRequestPlan[], report: CycleReport): Promise<void> {
+    let rows: MarketplaceListing[];
+    try {
+      rows = await this.deps.collector.collectSource!(members[0]!.sourceQuery, {
+        bundleBrandIds: members.map((member) => member.sourceQuery.brandId!),
+      });
+    } catch (error) {
+      if (!(error instanceof VintedHttpError && (error.status === 400 || error.status === 422)))
+        throw error;
+      rows = [];
+    }
+    const groups = new Map(
+      members.map((member) => [
+        brandKey(member.sourceQuery.brandNames?.[0]),
+        [] as MarketplaceListing[],
+      ]),
+    );
+    for (const listing of rows) {
+      const group = groups.get(brandKey(listing.brand));
+      if (!group) {
+        groups.clear();
+        break;
+      }
+      group.push(listing);
+    }
+    // Ein Treffer einer anderen Marke beweist keinen Anschluss der eigenen Quelle.
+    const misses: SearchRequestPlan[] = [];
+    for (const member of members) {
+      const query = member.consumers[0]!;
+      const listings = groups.get(brandKey(query.brandNames?.[0]));
+      const known =
+        this.previousConsumerSourceIds.get(sourceKey(query, member.key)) ??
+        new Set(query.lastSourceExternalIds);
+      if (!listings?.some((item) => known.has(item.externalId))) {
+        misses.push(member);
+        continue;
+      }
+      await this.pollShared(
+        member,
+        report,
+        false,
+        { listings, filterCount: members.length },
+        () => members.length,
+      );
+    }
+    if (misses.length) this.separateBrandsUntil = this.currentTime().getTime() + 60_000;
+    for (const member of misses) {
+      if (report.originPause) break;
+      if (!this.canSchedule()) {
+        report.skippedForBudget++;
+        continue;
+      }
+      await this.pollShared(member, report, false, undefined, () => 1);
+    }
   }
 
   private async pollShared(
@@ -636,7 +745,7 @@ export class QueryScheduler {
     const started = this.currentTime().getTime();
     const windows = new Map<SniperQuery, ConsumerSourceWindow>();
     for (const query of plan.consumers) {
-      const checkpointKey = JSON.stringify([query.id, query.filterRevision, plan.key]);
+      const checkpointKey = sourceKey(query, plan.key);
       const previousIds = readPreviousIds(query, checkpointKey);
       const seededLane =
         !plan.validationError &&
@@ -651,6 +760,13 @@ export class QueryScheduler {
         needsMore: true,
       });
     }
+    const continuation =
+      !isProbe && !cached && windows.size === 1
+        ? this.pendingPages.get(sourceKey(plan.consumers[0]!, plan.key))
+        : undefined;
+    const firstPage = continuation?.page ?? 1;
+    let head: MarketplaceListing[] = [];
+    let boundary = new Set<string>();
     let page = 0;
     let filterCount = cached?.filterCount ?? plan.consumers.length;
     const titleMatchesByQuery = new Map<SniperQuery, MarketplaceListing[]>();
@@ -658,19 +774,36 @@ export class QueryScheduler {
     const resetBaselines = new Map<SniperQuery, string>();
     try {
       if (plan.validationError) throw plan.validationError;
+      if (plan.brandMembers) {
+        await this.pollBrands(plan.brandMembers, report);
+        return;
+      }
       let more = true;
       while (more) {
         page++;
+        const catalogPage = firstPage + page - 1;
         const listings =
           cached?.listings ??
           (await collectSource.call(this.deps.collector, plan.sourceQuery, {
-            page,
+            page: catalogPage,
             allowRetries: !isProbe,
           }));
+        const ids = listings.map((item) => item.externalId);
+        if (page === 1) head = listings;
+        if (continuation && page === 1 && !ids.some((id) => continuation.boundary.has(id))) {
+          // Die Seite ist verrutscht. Die nächste Runde beginnt wieder am Kopf.
+          this.pendingPages.delete(sourceKey(plan.consumers[0]!, plan.key));
+          this.deps.log.info('catch_up_boundary_moved', { page: catalogPage });
+          return;
+        }
+        boundary = new Set(ids);
         for (const window of windows.values()) {
           if (!window.needsMore) continue;
           window.pages = page;
-          for (const listing of listings) window.received.set(listing.externalId, listing);
+          for (const listing of listings) {
+            if (!continuation?.boundary.has(listing.externalId))
+              window.received.set(listing.externalId, listing);
+          }
           const overlap =
             window.previousIds !== undefined &&
             listings.some((listing) => window.previousIds!.has(listing.externalId));
@@ -682,11 +815,17 @@ export class QueryScheduler {
         const needsCatchup = [...windows.values()].some((window) => window.needsMore);
         if (
           !cached &&
+          !continuation &&
           page === 1 &&
           [...windows.values()].every(({ coverage }) => coverage === 'caught_up')
         )
           filterCount = share(listings);
-        more = needsCatchup && page < 3 && this.deps.budget.hasCapacity() && !isProbe;
+        more =
+          needsCatchup &&
+          page < 3 &&
+          catalogPage < MAX_CATALOG_PAGE &&
+          this.canSchedule() &&
+          !isProbe;
         if (needsCatchup && !more) {
           for (const window of windows.values()) if (window.needsMore) window.coverage = 'limited';
         }
@@ -787,10 +926,15 @@ export class QueryScheduler {
         const resetBaseline = resetBaselines.get(query);
         const window = windows.get(query)!;
         const singleSource = !plan.validationError && searchFilterRequest(query).count === 1;
-        const sourceExternalIds =
-          singleSource && window.received.size > 0
-            ? [...window.received.keys()].slice(0, MAX_PERSISTED_SOURCE_IDS)
-            : undefined;
+        // Erst nach dem Anschluss vorrücken. Ohne IDs behält die Datenbank den alten Stand.
+        const checkpoint =
+          window.coverage === 'limited'
+            ? []
+            : [...(continuation?.head ?? window.received).keys()].slice(
+                0,
+                MAX_PERSISTED_SOURCE_IDS,
+              );
+        const sourceExternalIds = singleSource && checkpoint.length ? checkpoint : undefined;
         const diagnostics: SearchFilterRunDiagnostics = {
           coverage: resetBaseline !== undefined ? 'initial' : window.coverage,
           source_pages: window.pages,
@@ -809,32 +953,55 @@ export class QueryScheduler {
         report.polled += 1;
         if (completed.accepted) {
           accepted = true;
+          if (!completed.seeded && (window.pages > 1 || titleMatches.length >= 24))
+            this.busyUntil.set(query.id, this.currentTime().getTime() + 60_000);
           if (completed.seeded) report.seeded += 1;
           else report.newListings += completed.created;
           const refreshed = completed.seeded
             ? { count: 0, failed: [] as MarketplaceListing[] }
             : await this.refreshChangedListings(changedByQuery.get(query) ?? [], query);
           report.newListings += refreshed.count;
-          if (!completed.seeded && completed.created + refreshed.count > 0)
-            report.updatedQueryIds?.push(query.id);
+          // Auch ein schon global bekannter Artikel kann in dieser Quelle erstmals auftauchen.
+          if (
+            !completed.seeded &&
+            (titleMatches.length > 0 || completed.created + refreshed.count > 0)
+          )
+            await this.notifyFeed(query, report);
           // Jede Revision und Teilabfrage behält ihren eigenen bestätigten Stand.
           // Ein schneller anderer Filter kann diesen Ausschnitt nicht vorziehen.
-          if (window.received.size > 0) {
+          this.pendingPages.delete(window.checkpointKey);
+          if (
+            window.coverage === 'limited' &&
+            !isProbe &&
+            page > 1 &&
+            head.length > 0 &&
+            firstPage + page - 1 < MAX_CATALOG_PAGE
+          ) {
+            this.pendingPages.set(window.checkpointKey, {
+              page: firstPage + page - 1,
+              head:
+                continuation?.head ??
+                new Map(head.map((item) => [item.externalId, listingFeedFingerprint(item)])),
+              boundary,
+            });
+            if (this.pendingPages.size > MAX_CONSUMER_SOURCE_WINDOWS)
+              this.pendingPages.delete(this.pendingPages.keys().next().value!);
+          }
+          if (checkpoint.length > 0) {
             this.previousConsumerSourceIds.delete(window.checkpointKey);
-            this.previousConsumerSourceIds.set(
-              window.checkpointKey,
-              new Set(window.received.keys()),
-            );
+            this.previousConsumerSourceIds.set(window.checkpointKey, new Set(checkpoint));
             if (this.previousConsumerSourceIds.size > MAX_CONSUMER_SOURCE_WINDOWS)
               this.previousConsumerSourceIds.delete(
                 this.previousConsumerSourceIds.keys().next().value!,
               );
-            const fingerprints = new Map(
-              [...window.received.values()].map((listing) => [
-                listing.externalId,
-                listingFeedFingerprint(listing),
-              ]),
-            );
+            const fingerprints =
+              continuation?.head ??
+              new Map(
+                [...window.received.values()].map((listing) => [
+                  listing.externalId,
+                  listingFeedFingerprint(listing),
+                ]),
+              );
             // Nicht gemeldete Änderungen bleiben für den nächsten Abruf erkennbar.
             for (const listing of refreshed.failed) {
               const previous = window.previousFingerprints?.get(listing.externalId);

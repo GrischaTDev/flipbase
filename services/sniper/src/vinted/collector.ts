@@ -21,6 +21,12 @@ import { sleep, type FetchLike, type SessionOptions, type Sleep } from './sessio
 
 const CATALOG_PATH = '/catalog';
 const PER_PAGE = '96';
+export const MAX_CATALOG_PAGE = 30;
+export interface CatalogRequest {
+  allowRetries?: boolean;
+  page?: number;
+  bundleBrandIds?: number[];
+}
 const RETRY_DELAYS_MS = [500, 1000] as const;
 
 export class VintedCollector {
@@ -61,9 +67,21 @@ export class VintedCollector {
   /** Ungefilterte Quellantwort; jeder fachliche Empfänger prüft seine Titelregeln selbst. */
   async collectSource(
     query: SniperQuery,
-    options: { allowRetries?: boolean; page?: number } = {},
+    options: CatalogRequest = {},
   ): Promise<MarketplaceListing[]> {
     const catalogUrl = buildVintedCatalogUrl(query, this.options.baseUrl, options.page ?? 1);
+    if (options.bundleBrandIds) {
+      const brands = options.bundleBrandIds;
+      if (
+        brands.length < 2 ||
+        brands.length > 3 ||
+        new Set(brands).size !== brands.length ||
+        brands.some((id) => !Number.isInteger(id) || id < 1 || id > 2147483647)
+      )
+        throw new Error('Ungültige Markengruppe.');
+      catalogUrl.searchParams.delete('brand_ids');
+      for (const id of brands) catalogUrl.searchParams.append('brand_ids[]', String(id));
+    }
     const url =
       this.options.freshCatalogRequests === false
         ? catalogUrl
@@ -187,7 +205,8 @@ function assertNoVintedChallenge(response: Response, body: string, queryId: stri
 }
 
 export function buildVintedCatalogUrl(query: SniperQuery, baseUrl: string, page = 1): URL {
-  if (!Number.isInteger(page) || page < 1 || page > 3) throw new Error('Ungültige Katalogseite.');
+  if (!Number.isInteger(page) || page < 1 || page > MAX_CATALOG_PAGE)
+    throw new Error('Ungültige Katalogseite.');
   const request = searchFilterRequest(query);
   const url = new URL(CATALOG_PATH, baseUrl);
   if (request.searchText) url.searchParams.set('search_text', request.searchText);

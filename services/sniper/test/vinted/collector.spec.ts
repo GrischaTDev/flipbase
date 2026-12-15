@@ -50,6 +50,16 @@ function build(fetchFn: ReturnType<typeof vi.fn>) {
 }
 
 describe('VintedCollector', () => {
+  it('sends each requested brand exactly once in a shared catalog URL', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(catalog());
+    await build(fetchFn).collectSource(
+      { ...query, brandId: 53, searchText: null },
+      { bundleBrandIds: [53, 88, 102] },
+    );
+    const params = new URL(String(fetchFn.mock.calls[0]?.[0])).searchParams;
+    expect(params.getAll('brand_ids[]')).toEqual(['53', '88', '102']);
+    expect(params.has('brand_ids')).toBe(false);
+  });
   it('collects a leaf category with a single catalog request without fetching item pages', async () => {
     const fetchFn = vi.fn().mockResolvedValueOnce(catalog());
     const fleece = { ...query, searchText: null, catalogId: 1858, brandId: 362, priceTo: null };
@@ -70,7 +80,9 @@ describe('VintedCollector', () => {
     expect(await build(fetchFn).collectSource(filter, { page: 2 })).toHaveLength(1);
     expect(new URL(String(fetchFn.mock.calls[0]?.[0])).searchParams.get('page')).toBe('2');
     expect(await build(fetchFn).collect(filter)).toEqual([]);
-    await expect(build(fetchFn).collectSource(filter, { page: 4 })).rejects.toThrow('Katalogseite');
+    await expect(build(fetchFn).collectSource(filter, { page: 31 })).rejects.toThrow(
+      'Katalogseite',
+    );
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
   it('reports a provider challenge and its retry delay without retrying or exposing the body', async () => {

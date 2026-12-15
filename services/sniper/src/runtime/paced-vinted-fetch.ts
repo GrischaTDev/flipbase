@@ -8,7 +8,7 @@ export interface VintedRequestTiming {
   maxConcurrency?: number;
   now?: () => number;
   sleep?: Sleep;
-  assertCanStart?: () => void;
+  assertCanStart?: (delayMs: number) => void;
   recordStart?: () => void;
 }
 export interface VintedNavigationTiming {
@@ -60,17 +60,23 @@ export function pacedVintedFetch(
     if (next) next();
   };
 
+  const remainingDelay = () =>
+    Math.max(0, Math.ceil(timing.minimumIntervalMs - (now() - lastStarted)));
+  const start = async (signal?: AbortSignal | null) => {
+    signal?.throwIfAborted();
+    const delay = remainingDelay();
+    timing.assertCanStart?.(delay);
+    if (delay > 0) await wait(delay);
+    signal?.throwIfAborted();
+    timing.assertCanStart?.(0);
+    timing.recordStart?.();
+    lastStarted = now();
+  };
+
   const fetch: FetchLike = (input, init) => {
     if (maxConcurrency === 1) {
       const request = startGate.then(async () => {
-        init?.signal?.throwIfAborted();
-        timing.assertCanStart?.();
-        const remaining = timing.minimumIntervalMs - (now() - lastStarted);
-        if (remaining > 0) await wait(remaining);
-        init?.signal?.throwIfAborted();
-        timing.assertCanStart?.();
-        timing.recordStart?.();
-        lastStarted = now();
+        await start(init?.signal);
         const timeout = AbortSignal.timeout(timing.requestTimeoutMs);
         const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
         try {
@@ -94,16 +100,7 @@ export function pacedVintedFetch(
       await acquireSlot(callerSignal);
       let enteredFetch = false;
       try {
-        const gateTicket = startGate.then(async () => {
-          init?.signal?.throwIfAborted();
-          timing.assertCanStart?.();
-          const remaining = timing.minimumIntervalMs - (now() - lastStarted);
-          if (remaining > 0) await wait(remaining);
-          init?.signal?.throwIfAborted();
-          timing.assertCanStart?.();
-          timing.recordStart?.();
-          lastStarted = now();
-        });
+        const gateTicket = startGate.then(() => start(init?.signal));
         // Nur das Start-Spacing bleibt serialisiert; danach laufen die Abrufe parallel.
         startGate = gateTicket.then(
           () => undefined,
@@ -125,7 +122,7 @@ export function pacedVintedFetch(
     })();
   };
   return Object.assign(fetch, {
-    remainingDelay: () => Math.max(0, timing.minimumIntervalMs - (now() - lastStarted)),
+    remainingDelay,
     recordManualNavigation: () => {
       lastStarted = now();
     },
