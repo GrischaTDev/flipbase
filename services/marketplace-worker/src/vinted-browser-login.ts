@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { errors, type Locator, type Page } from 'playwright';
 import { hasVisibleVintedChallenge } from './vinted-browser-challenge.ts';
+import { createVintedDesktopInput, type VintedLoginDesktop } from './vinted-desktop-input.ts';
 import {
   VintedInteractionRequiredError,
   VintedVerificationRequiredError,
@@ -118,6 +119,7 @@ export async function submitVintedLogin(
   authorize: () => Promise<void> = async () => undefined,
   onDiagnostic?: VintedLoginDiagnosticSink,
   context?: VintedLoginDiagnosticContext,
+  desktop?: Partial<VintedLoginDesktop>,
 ): Promise<VintedLoginResult> {
   const diagnostic: LoginDiagnosticContext = {
     attemptId: context?.attemptId ?? randomUUID(),
@@ -125,7 +127,7 @@ export async function submitVintedLogin(
     startedAt: performance.now(),
     sink: onDiagnostic,
   };
-  const first = await submitVintedLoginOnce(page, credentials, authorize, diagnostic);
+  const first = await submitVintedLoginOnce(page, credentials, authorize, diagnostic, desktop);
   if (first !== 'form_unavailable') return first;
   const emitRecoveryDiagnostic = (
     outcome: VintedLoginDiagnosticOutcome,
@@ -177,7 +179,7 @@ export async function submitVintedLogin(
     return first;
   }
   emitRecoveryDiagnostic('form_unavailable');
-  return submitVintedLoginOnce(page, credentials, authorize, diagnostic);
+  return submitVintedLoginOnce(page, credentials, authorize, diagnostic, desktop);
 }
 
 async function submitVintedLoginOnce(
@@ -185,6 +187,7 @@ async function submitVintedLoginOnce(
   credentials: VintedLoginCredentials,
   authorize: () => Promise<void>,
   diagnostic: LoginDiagnosticContext,
+  desktop?: Partial<VintedLoginDesktop>,
 ): Promise<VintedLoginResult> {
   const cookieButton = page.locator('#onetrust-reject-all-handler');
   const actionAbort = new AbortController();
@@ -194,6 +197,12 @@ async function submitVintedLoginOnce(
   let submissionStarted = false;
   let submissionAttempts = 0;
   let currentStep: VintedLoginDiagnosticPhase = 'authorize_init';
+  let desktopInput: ReturnType<typeof createVintedDesktopInput> | undefined;
+  let authorizeBeforeSubmit: (() => Promise<void>) | undefined;
+  const clickControl = async (control: Locator) => {
+    if (desktopInput) await desktopInput.click(control);
+    else await control.click({ timeout: 5_000, signal });
+  };
   const emitDiagnostic = (
     outcome: VintedLoginDiagnosticOutcome,
     options: {
@@ -228,17 +237,25 @@ async function submitVintedLoginOnce(
     if (await hasVisibleVintedChallenge(page)) throw new VintedInteractionRequiredError();
     if (isVintedPage(page, verificationPath)) throw new VintedVerificationRequiredError();
     if (!isVintedPage(page, loginPath)) throw new Error('Unerwartete Anmeldeseite');
+    await authorizeBeforeSubmit?.();
   };
   const dismissCookies = async () => {
     await authorizeLoginPage();
     // Öffentlich am 28.09.2026 geprüft: „Notwendige auswählen“.
-    await cookieButton.click({ timeout: 5_000, signal });
+    await clickControl(cookieButton);
     await cookieButton.waitFor({ state: 'hidden', timeout: 5_000, signal });
     // Ein spätes Banner kann die Seite wechseln, während eine Formularaktion wartet.
     await authorizeLoginPage();
   };
   const enterCredential = async (control: Locator, value: string) => {
     const editableControl = control.and(page.locator('input:enabled:not([readonly])'));
+    if (desktopInput) {
+      await desktopInput.click(editableControl);
+      await desktopInput.clear(editableControl);
+      await desktopInput.type(editableControl, value);
+      await desktopInput.blur(editableControl);
+      return;
+    }
     await authorizeLoginPage();
     await editableControl.click({ timeout: 5_000, signal });
     // Jede Tastaturaktion bindet den Fokus erneut an das Feld. Ein Cookie-Handler
@@ -290,6 +307,13 @@ async function submitVintedLoginOnce(
     }
     currentStep = 'authorize_page';
     await authorizeLoginPage();
+    // Die Cloud verwendet denselben Desktopkanal wie ihre manuelle Browseransicht.
+    // Ein Fehler dieses Kanals führt nicht zu einer zweiten Eingabemethode.
+    if (desktop)
+      desktopInput = createVintedDesktopInput(page, desktop, {
+        authorize: authorizeLoginPage,
+        signal,
+      });
     currentStep = 'dismiss_cookies';
     let cookieBannerVisible = await cookieButton.isVisible();
     if (!cookieBannerVisible) {
@@ -327,11 +351,17 @@ async function submitVintedLoginOnce(
     currentStep = 'fill_password';
     await enterCredential(password, credentials.password);
     await authorizeLoginPage();
-    if (
-      (await username.inputValue({ timeout: 5_000, signal })) !== credentials.username ||
-      (await password.inputValue({ timeout: 5_000, signal })) !== credentials.password
-    )
-      throw new Error('Anmeldefelder wurden während der Eingabe verändert');
+    const verifyCredentialValues = async () => {
+      if (
+        (await username.inputValue({ timeout: 5_000, signal })) !== credentials.username ||
+        (await password.inputValue({ timeout: 5_000, signal })) !== credentials.password
+      )
+        throw new Error('Anmeldefelder wurden während der Eingabe verändert');
+    };
+    await verifyCredentialValues();
+    // Ein spätes Cookiebanner oder ein Seitenereignis kann auch während der
+    // Vorbereitung des Klicks Werte verändern. Direkt vor dem Klick erneut prüfen.
+    authorizeBeforeSubmit = verifyCredentialValues;
     currentStep = 'submit_started';
     await authorizeLoginPage();
     submissionStarted = true;
@@ -341,7 +371,7 @@ async function submitVintedLoginOnce(
       challengeDetected: false,
       abortKind: 'none',
     });
-    await submit.click({ timeout: 5_000, signal });
+    await clickControl(submit);
     currentStep = 'post_submit';
     if (await hasVisibleVintedChallenge(page)) {
       emitDiagnostic('interaction_required', {

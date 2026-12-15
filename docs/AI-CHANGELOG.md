@@ -1,5 +1,44 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Automatischen Vinted-Login an die Desktop-Bedienung anbinden
+
+Nach bestätigtem Erfolg der manuellen Anmeldung in derselben Cloud verwendet
+die automatische Eingabe dort ebenfalls die vorhandene native Maus und Tastatur.
+Der Adapter misst die Zuordnung zwischen Desktop- und Seitenkoordinaten anhand
+echter Mausereignisse, prüft das getroffene Element und hält Zugangsdaten aus
+Prozessargumenten heraus. Fokusverlust, Navigation und geänderte Felder brechen
+den Vorgang ab; laufende Tastatureingaben erhalten ein Abbruchsignal. Auch
+Cookie-Schaltfläche und Absenden verwenden diesen Kanal. Eine fehlgeschlagene
+native Bedienung wechselt nicht auf eine zweite Eingabemethode.
+
+Die bestehende Freigabe und die Grenze von einem Absendeversuch bleiben erhalten.
+Eine späte Änderung von Feldwerten wird bis unmittelbar vor dem nativen Klick
+erneut geprüft. Der bestehende Imagecheck erhält einen gezielten Ablauf mit
+echtem Chrome, Xvfb und Fensterleiste; alle Anbieterantworten sind synthetisch.
+Er sperrt tatsächliche Playwright-Eingaben und prüft Unicode, vorbefüllte Felder,
+Cookie-Fokus, Tabwechsel, Feldänderungen sowie bestehende und neue Prüfzustände.
+Die erfolgreiche Annahme durch Vinted muss nach Veröffentlichung weiterhin mit
+dem betroffenen Konto bestätigt werden.
+
+## 2026-12-15 - Juna - Erneute Vinted-Sperre nach dem Login-Rollout geprüft
+
+Der Produktionsrollout von PR 918 ist für 12:22 Uhr MEZ einschließlich Worker,
+Broker und Sitzungs-Runtime nachgewiesen. Ein neuer automatischer Anmeldeversuch
+um 12:59 Uhr erreichte nach einmaligem Absendeversuch die spätere Kontoprüfung;
+dort wurde etwa 1,8 Sekunden nach Beginn des Klicks eine sichtbare Sperr- oder
+Prüfseite erkannt. Der Betreiber bestätigt die Uhrzeit und eine erfolgreiche
+manuelle Anmeldung in derselben Flipbase-Cloud; die direkte Kundenzuordnung
+ist in den Ereigniszeilen weiterhin nicht enthalten.
+Der später veröffentlichte Dashboard-Stand ersetzte die Worker-Runtime nicht.
+
+Das kurz sichtbare Einrichtungsfenster endet regulär nach der Cloud-Bereitstellung,
+bevor die Anmeldung beginnt. Automatische Playwright-Eingaben und manuelle
+Desktop-Eingaben waren im untersuchten Produktionsstand unterschiedliche Wege; der konkrete Auslöser der Sperre
+ist aus den bisherigen Phasenmeldungen nicht ableitbar. Der
+[Diagnosebericht](development/vinted-login-repeat-block-2026-12-15.md) trennt
+beobachteten Ablauf, technische Unterschiede und offene Nachweise. Keine
+Produktionsänderung und keine zusätzliche Kundenanmeldung ausgelöst.
+
 ## 2026-12-15 - Juna - Erstattungen und Verkaufsgewinn in der Übersicht
 
 Für den Vergleich mit früheren Zeiträumen berücksichtigt die Übersicht Teilgutschriften und vollständige Retouren ab ihrem Buchungstag. Bei fehlendem Wareneinsatz bleibt der Umsatz sichtbar, Verkaufsgewinn und Marge bleiben offen. Das Ergebnisdiagramm zeigt die Kosten getrennt nach Wareneinsatz, Verkaufskosten, Einkäufen und Betriebsausgaben. Bei Maus-, Touch- und Tastaturbedienung richtet sich die Einblendung nach der gewählten Balkengruppe und dem verfügbaren Platz. Bestehende Buchungen bleiben unverändert.

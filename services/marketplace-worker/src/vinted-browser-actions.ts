@@ -403,7 +403,14 @@ export function vintedBrowserActions(
       return snapshot;
     },
     login: (credentials, authorize, diagnosticContext, onDiagnostic) =>
-      submitVintedLogin(currentPage(), credentials, authorize, onDiagnostic, diagnosticContext),
+      submitVintedLogin(
+        currentPage(),
+        credentials,
+        authorize,
+        onDiagnostic,
+        diagnosticContext,
+        desktop,
+      ),
     register: (details, authorize) => submitVintedRegistration(currentPage(), details, authorize),
     verify: (code, authorize) => submitVintedVerificationCode(currentPage(), code, authorize),
     registrationStep: (step, value, authorize) =>
