@@ -140,11 +140,8 @@ export class ChromiumDesktopControls {
     if (!text || text.length > 256 || /\p{Cc}/u.test(text))
       throw new Error('Ungültiger Browsertext');
     // Zugangsdaten stehen ausschließlich im Eingabekanal, nie in Prozessargumenten.
-    await this.run(
-      ['xdotool', 'type', '--clearmodifiers', '--delay', '1', '--file', '-'],
-      text,
-      signal,
-    );
+    // Den Standardtakt erhalten: Unicode kann vorübergehende Tastenbelegungen benötigen.
+    await this.run(['xdotool', 'type', '--clearmodifiers', '--file', '-'], text, signal);
   }
 
   async press(key: 'Enter' | 'Tab' | 'Escape' | 'Backspace', signal?: AbortSignal): Promise<void> {

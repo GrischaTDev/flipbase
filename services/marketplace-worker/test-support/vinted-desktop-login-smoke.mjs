@@ -76,6 +76,79 @@ function safeErrorCode(error) {
     : 'unknown';
 }
 
+async function probeNativeUnicode(page, signal) {
+  const probes = [];
+  for (const delayMs of [1, 12, 50, 100]) {
+    let status = 'error';
+    let skippedUnsupportedCharacter = false;
+    let measured = {
+      exactMatch: false,
+      actualLength: null,
+      euroKeydownCount: null,
+      euroInputCount: null,
+    };
+    try {
+      signal.throwIfAborted();
+      await page.bringToFront();
+      signal.throwIfAborted();
+      await page.evaluate(() => {
+        const input = document.createElement('input');
+        input.id = 'native-unicode-probe';
+        input.type = 'password';
+        input.autocomplete = 'off';
+        input.dataset.euroKeydownCount = '0';
+        input.dataset.euroInputCount = '0';
+        input.addEventListener('keydown', (event) => {
+          if (event.key === '€')
+            input.dataset.euroKeydownCount = String(Number(input.dataset.euroKeydownCount) + 1);
+        });
+        input.addEventListener('input', (event) => {
+          if (event.data?.includes('€'))
+            input.dataset.euroInputCount = String(Number(input.dataset.euroInputCount) + 1);
+        });
+        document.body.replaceChildren(input);
+        input.focus();
+        if (document.activeElement !== input || !document.hasFocus())
+          throw new Error('Die lokale Zeichenprobe ist nicht fokussiert');
+      });
+      signal.throwIfAborted();
+      status = await new Promise((resolve, reject) => {
+        const child = execFile(
+          'xdotool',
+          ['type', '--clearmodifiers', '--delay', String(delayMs), '--file', '-'],
+          { timeout: 5_000, maxBuffer: 64 * 1024, signal },
+          (error, _stdout, stderr) => {
+            skippedUnsupportedCharacter = /I don't know which key produces/.test(stderr);
+            if (error) reject(error);
+            else resolve();
+          },
+        );
+        child.stdin?.on('error', reject);
+        child.stdin?.end('A€B');
+      }).then(
+        () => 'success',
+        () => 'error',
+      );
+      signal.throwIfAborted();
+      measured = await page.evaluate(() => {
+        const input = document.querySelector('#native-unicode-probe');
+        return {
+          exactMatch: input.value === 'A€B',
+          actualLength: Array.from(input.value).length,
+          euroKeydownCount: Number(input.dataset.euroKeydownCount),
+          euroInputCount: Number(input.dataset.euroInputCount),
+        };
+      });
+      signal.throwIfAborted();
+    } catch {
+      if (signal.aborted) return;
+      status = 'error';
+    }
+    probes.push({ delayMs, status, skippedUnsupportedCharacter, ...measured });
+  }
+  process.stderr.write(`${JSON.stringify({ event: 'vinted_desktop_unicode_probe', probes })}\n`);
+}
+
 function loginFixture(options) {
   return `<!doctype html><html lang="de"><meta charset="utf-8">
     <title>Lokale Anmeldeprüfung</title>
@@ -439,6 +512,13 @@ export async function verifyVintedDesktopLogin(browser) {
                   )
                   .slice(0, 8)
               : [],
+          oneOmittedExpectedPosition:
+            element instanceof HTMLInputElement
+              ? Array.from(value).findIndex(
+                  (_, index, expected) =>
+                    element.value === expected.filter((_, position) => position !== index).join(''),
+                )
+              : -1,
           empty: element instanceof HTMLInputElement && element.value === '',
           readonly: element instanceof HTMLInputElement && element.readOnly,
           disabled: element instanceof HTMLInputElement && element.disabled,
@@ -492,6 +572,25 @@ export async function verifyVintedDesktopLogin(browser) {
         page: pageState,
       })}\n`,
     );
+    if (caseName === 'native_unicode_cookie') {
+      const controller = new AbortController();
+      let timeout;
+      const deadline = new Promise((resolve) => {
+        timeout = setTimeout(() => {
+          controller.abort();
+          resolve();
+        }, 5_000);
+      });
+      try {
+        await Promise.race([
+          probeNativeUnicode(page, controller.signal).catch(() => undefined),
+          deadline,
+        ]);
+      } finally {
+        clearTimeout(timeout);
+        controller.abort();
+      }
+    }
     throw error;
   } finally {
     restorePlaywrightInput();

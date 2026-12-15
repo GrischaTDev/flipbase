@@ -189,6 +189,16 @@ Vinted-Sperre im Playwright-Pfad.
 Quellen: [Upstream-Korrektur](https://github.com/jordansissel/xdotool/pull/283),
 [festes Release](https://github.com/jordansissel/xdotool/releases/tag/v3.20211022.1).
 
+Die Eingabe verwendet den vorgesehenen Standardtakt von `xdotool`, statt ihn
+auf eine Millisekunde zu beschleunigen. Für Zeichen außerhalb der aktuellen
+Belegung richtet das Werkzeug kurzzeitig eine X11-Taste ein und entfernt
+diese unmittelbar nach dem Tastendruck wieder. Ein weiterer Image-Lauf hatte
+nach erfolgreichem großen Umlaut noch ein fehlendes Zeichen ab Position des
+Eurozeichens gezeigt. Der Fixture-Fehlerpfad misst deshalb zusätzlich einen
+festen synthetischen Text mit verschiedenen Takten, ohne Anmeldung oder
+Absenden; die ursprüngliche fehlgeschlagene Assertion bleibt erhalten.
+Quelle: [Tastatureingabe und Standardtakt](https://github.com/jordansissel/xdotool/blob/v3.20211022.1/xdotool.pod#keyboard-commands).
+
 Beide Feldwerte werden nach der Eingabe und erneut während der Vorbereitung
 des Absende-Klicks geprüft. Nach einer Änderung werden die Zugangsdaten nicht
 nochmals geschrieben. Der konservative Einmalabsendevertrag bleibt bestehen.
