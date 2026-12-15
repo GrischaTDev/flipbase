@@ -1,0 +1,57 @@
+<app-card title="Meldungen nach Bereich" variant="section">
+  <span card-header-actions class="text-xs text-fb-text-secondary">Letzte 24 Std.</span>
+  <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+    @for (area of dashboard.summary()?.areas; track area.area) {
+      <a
+        [routerLink]="['/admin/system', area.slug]"
+        [queryParams]="{ range: 'day' }"
+        class="flex flex-col items-center gap-2 rounded-xl bg-fb-subtle px-2 py-4 text-center text-body hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
+      >
+        @if (dashboard.outdated()) {
+          <svg
+            [lucideIcon]="offline"
+            class="size-12 rounded-full bg-fb-surface p-3 text-fb-text-secondary"
+          ></svg>
+        } @else if (area.total) {
+          <span
+            class="grid size-12 place-items-center rounded-full text-lg font-semibold tabular-nums"
+            [class]="
+              area.errors
+                ? 'bg-fb-critical-surface text-fb-critical'
+                : 'bg-fb-badge-info text-fb-badge-on-info'
+            "
+            >{{ area.total }}</span
+          >
+        } @else {
+          <svg
+            [lucideIcon]="check"
+            class="size-12 rounded-full bg-fb-badge-success p-3 text-fb-badge-on-success"
+          ></svg>
+        }
+        <strong class="font-semibold">{{ area.label }}</strong>
+        <span class="text-xs text-fb-text-secondary">
+          @if (dashboard.outdated()) {
+            Stand veraltet
+          } @else if (!area.total) {
+            Keine Meldungen
+          } @else {
+            @if (area.errors) {
+              {{ area.errors }} Fehler
+            }
+            @if (area.errors && area.warnings) {
+              ·
+            }
+            @if (area.warnings) {
+              {{ area.warnings }} {{ area.warnings === 1 ? 'Hinweis' : 'Hinweise' }}
+            }
+          }
+        </span>
+      </a>
+    } @empty {
+      <span
+        class="col-span-full grid min-h-28 place-items-center text-body text-fb-text-secondary"
+        >{{ dashboard.unavailable() ? 'Keine aktuellen Daten' : 'Bereiche werden geladen …' }}</span
+      >
+    }
+  </div>
+</app-card>

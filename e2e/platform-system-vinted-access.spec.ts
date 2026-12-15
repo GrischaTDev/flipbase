@@ -41,10 +41,23 @@ async function mockSystemPage(page: Page) {
   const settings = { max_category_sources: 12, category_poll_interval_seconds: 60 };
   const recent = () => new Date(Date.now() - 15_000).toISOString();
   // Auch die Sitzungsmeldungen bleiben lokal; es wird kein echter Server verbunden.
+  let announce: (() => void) | undefined;
   await page.routeWebSocket(/127\.0\.0\.1:54351/, (socket) => {
     socket.onMessage((message) => {
       if (typeof message !== 'string') return;
       const [joinRef, ref, topic, event] = JSON.parse(message) as unknown[];
+      if (event === 'phx_join' && topic === 'realtime:platform:errors:all') {
+        announce = () =>
+          socket.send(
+            JSON.stringify([
+              joinRef,
+              null,
+              topic,
+              'broadcast',
+              { type: 'broadcast', event: 'errors_changed', payload: {} },
+            ]),
+          );
+      }
       if (['phx_join', 'phx_leave', 'heartbeat'].includes(String(event)))
         socket.send(
           JSON.stringify([joinRef, ref, topic, 'phx_reply', { status: 'ok', response: {} }]),
@@ -83,6 +96,14 @@ async function mockSystemPage(page: Page) {
         },
       ];
     if (name === 'is_platform_operator') json = true;
+    if (name === 'platform_error_events_summary')
+      json = { openApplications: 0, openTickets: 0, hours: [], unseenIds: [] };
+    if (name === 'platform_feature_switches')
+      json = ['vinted', 'ebay', 'kleinanzeigen', 'vinted_feed'].map((feature_key) => ({
+        feature_key,
+        enabled: true,
+        updated_at: recent(),
+      }));
     if (name === 'platform_system_health')
       json = {
         checkedAt: new Date().toISOString(),
@@ -142,7 +163,13 @@ async function mockSystemPage(page: Page) {
     }
     await route.fulfill({ json });
   });
-  return { calls };
+  return {
+    calls,
+    announce: () => {
+      if (!announce) throw new Error('Dashboard-Kanal fehlt');
+      announce();
+    },
+  };
 }
 
 async function checkAxe(page: Page, selector: string) {
@@ -345,9 +372,12 @@ test('öffnet die Diagnose einer Meldung direkt aus der Administration', async (
     occurredAt: new Date(Date.UTC(2026, 11, 13, 14, 32 - i * 12)).toISOString(),
     ...item,
   }));
+
   await page.route('**/rpc/platform_error_events_summary', (route) =>
     route.fulfill({
       json: {
+        unseenIds: [],
+        hours: [],
         openTickets: 3,
         openApplications: 7,
         vinted_actions: { lastDay: 3, errorsLastDay: 2 },
@@ -387,4 +417,79 @@ test('öffnet die Diagnose einer Meldung direkt aus der Administration', async (
   await page.getByLabel('Meldungen durchsuchen').fill('Modearchiv');
   await expect(table.getByRole('button', { name: 'Diagnose' })).toHaveCount(1);
   await expect(table).toContainText('Inzwischen bestätigt');
+});
+
+test('zeigt neue Meldungen einmal, öffnet die Diagnose und hält die Leseposition stabil', async ({
+  page,
+}) => {
+  const { announce } = await mockSystemPage(page);
+  const items: {
+    id: number;
+    area: string;
+    occurredAt: string;
+    source: string;
+    severity: string;
+    code: string;
+    accountLabel: string;
+  }[] = [];
+  const read = new Set<number>();
+  const add = () => {
+    items.unshift({
+      id: items.length + 1,
+      area: 'vinted_sync',
+      source: 'marketplace_operations',
+      code: 'network',
+      severity: 'warning',
+      accountLabel: 'Studio ' + (items.length + 1),
+      occurredAt: new Date().toISOString(),
+    });
+    announce();
+  };
+  await page.route('**/rpc/platform_error_mark_seen', (route) => {
+    for (const id of route.request().postDataJSON().p_ids) read.add(id);
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('**/rpc/platform_error_events_summary', (route) =>
+    route.fulfill({
+      json: {
+        openApplications: 2,
+        openTickets: 1,
+        hours: [],
+        unseenIds: items.filter((i) => !read.has(i.id)).map((i) => i.id),
+        vinted_sync: { lastDay: items.length, errorsLastDay: 0 },
+      },
+    }),
+  );
+  await page.route('**/rpc/platform_error_events_list', (route) => route.fulfill({ json: items }));
+  await page.goto('/admin/overview');
+  const header = page.locator('app-platform-dashboard-header');
+  await expect(header.getByText('Live', { exact: true })).toBeVisible();
+  await expect(page.getByText('Keine Meldungen', { exact: true })).toHaveCount(6);
+  await header.getByRole('button', { name: 'Ton aus' }).click();
+  await expect(header.getByRole('button', { name: 'Ton an' })).toBeVisible();
+  add();
+  const popup = header.locator('[aria-live] a');
+  await expect(popup).toBeVisible();
+  await expect(page.getByText('1 neu', { exact: true })).toBeVisible();
+  await expect(page.getByText('Keine Meldungen', { exact: true })).toHaveCount(5);
+  await popup.click();
+  await expect(page.locator('[data-event-diagnosis]:visible')).toContainText('Nr. 1');
+  await expect.poll(() => read.has(1)).toBe(true);
+  await expect(header.getByText('Live', { exact: true })).toBeVisible();
+  announce();
+  await expect(header.getByRole('button', { name: 'Ton an' })).toBeVisible();
+  add();
+  const apply = page.getByRole('button', { name: 'Aktuelle Meldungen anzeigen' });
+  await expect(apply).toBeVisible();
+  await expect(page.locator('[data-event-diagnosis]:visible')).toContainText('Nr. 1');
+  await apply.click();
+  await expect(page.locator('[data-platform-error-table] tbody tr').first()).toContainText(
+    'Studio 2',
+  );
+  await page.getByRole('button', { name: 'Treffer als gesehen markieren' }).click();
+  await expect.poll(() => read.has(2)).toBe(true);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(page.locator('[data-platform-error-list]')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await checkAxe(page, 'app-platform-error-log');
 });

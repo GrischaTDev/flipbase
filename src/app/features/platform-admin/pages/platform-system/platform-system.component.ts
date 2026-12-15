@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,7 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { LucideActivity as Activity, LucideRefreshCw as RefreshCw } from '@lucide/angular';
+import { LucideActivity as Activity, LucideDynamicIcon } from '@lucide/angular';
 import {
   PLATFORM_FEATURE_AREAS,
   PlatformFeatureArea,
@@ -20,35 +20,30 @@ import { BadgeComponent } from '../../../../shared/components/badge/badge.compon
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
-import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+import { PlatformDashboardService } from '../../services/platform-dashboard.service';
+import { PlatformDashboardHeaderComponent } from '../../components/platform-dashboard/platform-dashboard-header.component';
+import { PlatformHealthMonitor } from '../../services/platform-health-monitor.service';
+import { PlatformErrorAreasComponent } from '../../components/platform-dashboard/platform-error-areas.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { SniperBrowserConnectComponent } from '../../components/sniper-browser-connect/sniper-browser-connect.component';
 import { VintedFeedSourcesCardComponent } from '../../components/vinted-feed-sources-card/vinted-feed-sources-card.component';
 import type { SniperBrowserStatus } from '../../models/sniper-browser.model';
-import {
-  PlatformSystemHealth,
-  cloudIpStatus,
-  feedBotStatus,
-  marketplaceWorkerStatus,
-  operationsStatus,
-  pushWorkerStatus,
-  storageStatus,
-  storageUsedPercent,
-} from '../../models/platform-system-health';
-import { PlatformSystemService } from '../../services/platform-system.service';
+
 import { SniperBrowserService } from '../../services/sniper-browser.service';
 
 const REFRESH_INTERVAL_MS = 30_000;
 
 @Component({
   selector: 'app-platform-system',
+  providers: [PlatformDashboardService, PlatformHealthMonitor],
   imports: [
     DatePipe,
-    DecimalPipe,
+    LucideDynamicIcon,
     BadgeComponent,
     ButtonComponent,
     CardComponent,
-    PageHeaderComponent,
+    PlatformDashboardHeaderComponent,
+    PlatformErrorAreasComponent,
     SniperBrowserConnectComponent,
     TextFieldComponent,
     VintedFeedSourcesCardComponent,
@@ -57,7 +52,8 @@ const REFRESH_INTERVAL_MS = 30_000;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlatformSystemComponent implements OnInit {
-  private readonly system = inject(PlatformSystemService);
+  readonly dashboard = inject(PlatformDashboardService);
+  readonly monitor = inject(PlatformHealthMonitor);
   private readonly featureSwitches = inject(PlatformFeatureSwitchService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly browser = inject(SniperBrowserService);
@@ -66,11 +62,10 @@ export class PlatformSystemComponent implements OnInit {
   private browserStatusRequest: Promise<SniperBrowserStatus | null> | null = null;
 
   readonly systemIcon = Activity;
-  readonly refreshIcon = RefreshCw;
+
   readonly areas = PLATFORM_FEATURE_AREAS;
 
-  readonly health = signal<PlatformSystemHealth | null>(null);
-  readonly loadedAt = signal(Date.now());
+  private readonly editedAt = new Map<PlatformFeatureKey, string | undefined>();
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly switchError = signal<string | null>(null);
@@ -89,36 +84,24 @@ export class PlatformSystemComponent implements OnInit {
     );
   });
 
-  readonly status = computed(() => {
-    const health = this.health();
-    if (!health) return null;
-    const now = this.loadedAt();
-    return {
-      worker: marketplaceWorkerStatus(health, now),
-      feedBot: feedBotStatus(health, now),
-      pushWorker: pushWorkerStatus(health, now),
-      storage: storageStatus(health, now),
-      storagePercent: storageUsedPercent(health),
-      operations: operationsStatus(health),
-      cloudIps: cloudIpStatus(health),
-    };
-  });
-
   ngOnInit(): void {
     void this.load();
-    const timer = setInterval(() => void this.load(), REFRESH_INTERVAL_MS);
+    const timer = setInterval(() => {
+      if (!document.hidden) void this.load();
+    }, REFRESH_INTERVAL_MS);
     this.destroyRef.onDestroy(() => clearInterval(timer));
   }
 
   refresh(): void {
+    void this.monitor.load();
     void this.load();
     void this.sourcesCard()?.load();
   }
 
   async load(): Promise<void> {
-    if (this.loading()) return;
+    if (this.loading() || this.dashboard.revoked()) return;
     this.loading.set(true);
-    this.error.set(null);
+
     const browserStatus = this.browser.status().catch(() => null);
     this.browserStatusRequest = browserStatus;
     void browserStatus.then((status) => {
@@ -127,9 +110,8 @@ export class PlatformSystemComponent implements OnInit {
       }
     });
     try {
-      const [health] = await Promise.all([this.system.health(), this.featureSwitches.refresh(0)]);
-      this.health.set(health);
-      this.loadedAt.set(Date.now());
+      await this.featureSwitches.refresh(0);
+      this.error.set(null);
     } catch {
       this.error.set('Der Systemzustand konnte nicht geladen werden.');
     } finally {
@@ -142,6 +124,9 @@ export class PlatformSystemComponent implements OnInit {
     void this.load();
   }
 
+  available(area: PlatformFeatureArea) {
+    return !this.error() && !this.dashboard.revoked() && !!this.featureSwitches.switchFor(area.key);
+  }
   isEnabled(area: PlatformFeatureArea): boolean {
     return this.featureSwitches.switchFor(area.key)?.enabled !== false;
   }
@@ -155,12 +140,16 @@ export class PlatformSystemComponent implements OnInit {
   }
 
   setMessage(area: PlatformFeatureArea, value: string): void {
+    if (!this.editedAt.has(area.key))
+      this.editedAt.set(area.key, this.featureSwitches.switchFor(area.key)?.updatedAt);
     this.messageDrafts.update((drafts) => ({ ...drafts, [area.key]: value }));
   }
 
   async toggle(area: PlatformFeatureArea): Promise<void> {
     if (this.savingKey()) return;
-    const enable = !this.isEnabled(area);
+    const previous = this.featureSwitches.switchFor(area.key);
+    if (!previous || this.dashboard.revoked()) return;
+    const enable = !previous.enabled;
     if (
       !enable &&
       !(await this.confirmDialog.frage({
@@ -175,12 +164,27 @@ export class PlatformSystemComponent implements OnInit {
     this.savingKey.set(area.key);
     this.switchError.set(null);
     try {
+      await this.featureSwitches.refresh(0);
+      const current = this.featureSwitches.switchFor(area.key);
+      if (
+        !current ||
+        current.updatedAt !== previous.updatedAt ||
+        (this.editedAt.has(area.key) && this.editedAt.get(area.key) !== current.updatedAt)
+      ) {
+        this.editedAt.set(area.key, current?.updatedAt);
+        this.switchError.set(
+          area.label +
+            ' wurde zwischenzeitlich geändert. Bitte prüfe den aktuellen Zustand vor dem Umschalten.',
+        );
+        return;
+      }
       // Beim Wiedereinschalten wird der Wartungstext verworfen.
       await this.featureSwitches.set(
         area.key,
         enable,
         enable ? null : this.messageFor(area) || null,
       );
+      this.editedAt.delete(area.key);
       this.messageDrafts.update((drafts) => {
         const next = { ...drafts };
         delete next[area.key];

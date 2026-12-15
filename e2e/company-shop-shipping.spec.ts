@@ -55,7 +55,10 @@ test('Shop und Versand verwenden Unternehmensdaten und bewahren individuelle Abs
   await expect(page.getByLabel('IBAN', { exact: true })).toHaveCount(0);
   const savePayments = page.getByRole('button', { name: 'Zahlungsmethoden speichern' });
   await expect(savePayments).toBeDisabled();
-  await page.getByRole('checkbox', { name: 'Stripe aktivieren' }).uncheck();
+  const stripe = page.getByRole('checkbox', { name: 'Stripe aktivieren' });
+  await expect(stripe).toBeChecked();
+  await stripe.click();
+  await expect(stripe).not.toBeChecked();
   await savePayments.click();
   await expect(
     page.getByText('Zahlungsmethoden wurden gespeichert.', { exact: true }),

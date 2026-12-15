@@ -9,14 +9,26 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
-import { LucideActivity as Activity, LucideRefreshCw as RefreshCw } from '@lucide/angular';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import {
+  LucideActivity as Activity,
+  LucideChevronDown,
+  LucideChevronRight,
+  LucideCheck,
+  LucideDynamicIcon,
+  LucideCheckCheck,
+  LucideArrowLeft,
+  LucideSearch,
+} from '@lucide/angular';
 import { map } from 'rxjs';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
+import { PlatformDashboardService } from '../../services/platform-dashboard.service';
+import { PlatformDashboardHeaderComponent } from '../../components/platform-dashboard/platform-dashboard-header.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import {
   PlatformErrorEvent,
@@ -33,7 +45,11 @@ import {
 /** Detailanalyse eines Bereichs: jeder protokollierte Abbruch als Tabellenzeile. */
 @Component({
   selector: 'app-platform-error-log',
+  providers: [PlatformDashboardService],
   imports: [
+    PlatformDashboardHeaderComponent,
+    LucideDynamicIcon,
+    RouterLink,
     DatePipe,
     NgTemplateOutlet,
     CustomSelectComponent,
@@ -54,19 +70,63 @@ export class PlatformErrorLogComponent {
   });
 
   readonly systemIcon = Activity;
-  readonly refreshIcon = RefreshCw;
+  readonly dashboard = inject(PlatformDashboardService);
+  private readonly params = toSignal(this.route.queryParamMap);
+  readonly icons = {
+    down: LucideChevronDown,
+    right: LucideChevronRight,
+    check: LucideCheck,
+    read: LucideCheckCheck,
+    back: LucideArrowLeft,
+    search: LucideSearch,
+  };
+  readonly range = signal('month');
+  readonly ranges = [
+    { value: 'day', label: 'Letzte 24 Std.' },
+    { value: 'month', label: 'Letzte 30 Tage' },
+  ];
+  readonly pending = signal<PlatformErrorEvent[] | null>(null);
+  private pendingMore = false;
+  readonly scoped = computed(() =>
+    this.range() === 'day'
+      ? this.events().filter(
+          (e) => Date.parse(e.occurredAt) > (this.dashboard.last() || Date.now()) - 86400000,
+        )
+      : this.events(),
+  );
+  readonly hasNew = computed(() => this.filtered().some((e) => this.dashboard.isNew(e)));
+  resetFilters() {
+    this.query.set('');
+    this.level.set('all');
+    this.source.set('all');
+    this.page.set(1);
+  }
+  changeRange(value: string | null) {
+    this.range.set(value ?? 'month');
+    this.page.set(1);
+  }
+
   readonly area = computed(() => platformErrorAreaBySlug(this.slug()));
   readonly events = signal<PlatformErrorEvent[]>([]);
+  readonly loaded = signal(false);
   readonly loading = signal(false);
   readonly loadingMore = signal(false);
   readonly hasMore = signal(false);
   readonly error = signal<string | null>(null);
   private revision = 0;
+  private catchUp = false;
+  private completeLoad() {
+    if (!this.catchUp || this.loading() || this.loadingMore()) return;
+    this.catchUp = false;
+    void this.load(null, true);
+  }
 
   readonly sourceLabel = platformErrorSourceLabel;
   readonly expanded = signal<number | null>(null);
   toggle(id: number) {
     this.expanded.update((current) => (current === id ? null : id));
+    const event = this.filtered().find((e) => e.id === id);
+    if (this.expanded() && event) void this.dashboard.mark([event]);
   }
   readonly query = signal('');
   readonly level = signal('all');
@@ -78,6 +138,8 @@ export class PlatformErrorLogComponent {
     { label: 'Alle Meldungen', value: 'all' },
     { label: 'Fehler', value: 'error' },
     { label: 'Hinweise', value: 'warning' },
+    { label: 'Bestätigt', value: 'confirmed' },
+    { label: 'Ungelesen', value: 'unseen' },
   ];
   readonly sources = computed(() => [
     { label: 'Alle Quellen', value: 'all' },
@@ -91,9 +153,13 @@ export class PlatformErrorLogComponent {
     const level = this.level(),
       source = this.source(),
       sort = this.sort();
-    const events = this.events().filter((event) => {
+    const events = this.scoped().filter((event) => {
       if (
-        (level !== 'all' && event.severity !== level) ||
+        (level === 'confirmed'
+          ? event.resolution !== 'Inzwischen bestätigt'
+          : level === 'unseen'
+            ? !this.dashboard.isNew(event) && this.expanded() !== event.id
+            : level !== 'all' && event.severity !== level) ||
         (source !== 'all' && event.source !== source)
       )
         return false;
@@ -139,46 +205,146 @@ export class PlatformErrorLogComponent {
 
   constructor() {
     effect(() => {
-      if (this.area()) {
-        const params = this.route.snapshot?.queryParamMap;
+      const area = this.area(),
+        params = this.params();
+      if (!area) return;
+      untracked(() => {
+        this.resetFilters();
         const level = params?.get('severity');
         this.level.set(level === 'error' || level === 'warning' ? level : 'all');
-        this.source.set('all');
-        this.query.set('');
-        this.expanded.set(params?.get('id') ? Number(params.get('id')) : null);
+        const id = Number(params?.get('id'));
+        const target = Number.isSafeInteger(id) && id > 0 ? id : null;
+        this.range.set(!target && params?.get('range') === 'day' ? 'day' : 'month');
+        this.expanded.set(target);
         this.events.set([]);
+        this.pending.set(null);
+        this.loaded.set(false);
+        this.error.set(null);
         this.hasMore.set(false);
-        void this.load();
+        void this.load(target);
+      });
+    });
+    let started = false;
+    effect(() => {
+      if (this.dashboard.revoked()) {
+        ++this.revision;
+        this.events.set([]);
+        this.pending.set(null);
+        this.hasMore.set(false);
+        this.loading.set(false);
+        this.error.set('Der Betreiberzugriff wurde beendet.');
+        return;
       }
+      if (!this.dashboard.revision()) return;
+      untracked(() => {
+        if (started) void this.load(null, true);
+        else {
+          started = true;
+          const row = this.filtered().find((e) => e.id === this.expanded());
+          if (row) void this.dashboard.mark([row]);
+        }
+      });
     });
   }
 
-  async load(): Promise<void> {
-    const area = this.area();
-    if (!area) return;
-    const revision = ++this.revision;
+  private show(events: PlatformErrorEvent[], more: boolean) {
+    this.events.set(events);
+    this.hasMore.set(more);
+    this.pending.set(null);
+    this.page.set(
+      Math.min(this.page(), Math.max(1, Math.ceil(this.filtered().length / this.pageSize))),
+    );
+  }
+  acceptPending() {
+    const rows = this.pending();
+    if (!rows) return;
+    this.show(rows, this.pendingMore);
     this.page.set(1);
+    this.expanded.set(null);
+  }
+
+  async load(target: number | null = null, background = false): Promise<void> {
+    const area = this.area();
+    if (!area || this.dashboard.revoked()) return;
+    if (background && (this.loading() || this.loadingMore())) {
+      this.catchUp = true;
+      return;
+    }
+    const revision = ++this.revision;
     this.loading.set(true);
-    this.error.set(null);
     try {
-      const events = await this.log.list(area.area);
-      if (revision !== this.revision) return;
-      this.events.set(events);
-      this.hasMore.set(events.length >= PLATFORM_ERROR_PAGE_SIZE);
-    } catch {
-      if (revision === this.revision) {
-        this.events.set([]);
-        this.error.set('Das Fehlerprotokoll konnte nicht geladen werden.');
+      const previous = this.events();
+      const last = previous.at(-1);
+      const rows: PlatformErrorEvent[] = [];
+      const seen = new Set<number>();
+      let more = false;
+      // Bis zum bisherigen Seitenende bzw. zum Direktlink nachholen. Keine Lücken bei langen Pausen.
+      do {
+        const cursor = rows.at(-1);
+        const block = cursor
+          ? await this.log.list(area.area, cursor.id)
+          : await this.log.list(area.area);
+        if (revision !== this.revision) return;
+        if (block.length && seen.has(block[block.length - 1].id))
+          throw new Error('Doppelter Seitenstand');
+        for (const row of block)
+          if (!seen.has(row.id)) {
+            seen.add(row.id);
+            rows.push(row);
+          }
+        more = block.length >= PLATFORM_ERROR_PAGE_SIZE;
+      } while (more && ((target && !seen.has(target)) || (last && !seen.has(last.id))));
+      this.error.set(null);
+      this.loaded.set(true);
+      const reading =
+        this.expanded() ||
+        this.page() > 1 ||
+        this.query() ||
+        this.source() !== 'all' ||
+        this.level() !== 'all' ||
+        this.sort().field !== 'occurredAt' ||
+        this.sort().direction !== 'desc' ||
+        window.scrollY > 80 ||
+        (document.querySelector('[data-shell-main]')?.scrollTop ?? 0) > 80;
+      if (
+        background &&
+        reading &&
+        previous.length &&
+        (rows.length !== previous.length ||
+          rows.some((e, i) => e.id !== previous[i]?.id || e.resolution !== previous[i]?.resolution))
+      ) {
+        this.pendingMore = more;
+        this.pending.set(rows);
+        return;
       }
+      this.show(rows, more);
+      const focusId = target ?? (!background ? this.expanded() : null);
+      if (focusId) {
+        const index = this.filtered().findIndex((e) => e.id === focusId);
+        if (index >= 0) {
+          this.page.set(Math.floor(index / this.pageSize) + 1);
+          if (!target) return;
+          void this.dashboard.mark([this.filtered()[index]]);
+          window.requestAnimationFrame?.(() =>
+            Array.from(document.querySelectorAll('[data-event-diagnosis]'))
+              .find((el) => el.getClientRects().length)
+              ?.scrollIntoView?.({ block: 'nearest' }),
+          );
+        } else this.error.set('Diese Meldung ist im Protokoll nicht mehr verfügbar.');
+      }
+    } catch {
+      if (revision === this.revision)
+        this.error.set('Das Fehlerprotokoll konnte nicht geladen werden.');
     } finally {
       if (revision === this.revision) this.loading.set(false);
+      this.completeLoad();
     }
   }
 
   async loadMore(): Promise<void> {
     const area = this.area();
     const last = this.events().at(-1);
-    if (!area || !last || this.loadingMore()) return;
+    if (!area || !last || this.loadingMore() || this.loading() || this.dashboard.revoked()) return;
     const revision = this.revision;
     this.error.set(null);
     this.loadingMore.set(true);
@@ -186,12 +352,17 @@ export class PlatformErrorLogComponent {
       const older = await this.log.list(area.area, last.id);
       if (revision !== this.revision) return;
       this.events.update((events) => [...events, ...older]);
+      this.pending.update((rows) =>
+        rows ? [...new Map([...rows, ...older].map((row) => [row.id, row])).values()] : null,
+      );
+      this.pendingMore = older.length >= PLATFORM_ERROR_PAGE_SIZE;
       this.hasMore.set(older.length >= PLATFORM_ERROR_PAGE_SIZE);
     } catch {
       if (revision === this.revision)
         this.error.set('Ältere Einträge konnten nicht geladen werden.');
     } finally {
       this.loadingMore.set(false);
+      this.completeLoad();
     }
   }
 }

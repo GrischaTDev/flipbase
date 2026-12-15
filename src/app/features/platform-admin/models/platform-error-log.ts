@@ -29,6 +29,7 @@ export interface PlatformErrorEvent {
   readonly workspaceName: string | null;
   readonly userEmail: string | null;
   readonly referenceId: string | null;
+  readonly eventIds?: readonly number[];
   readonly stage?: string | null;
   readonly detail: readonly { readonly label: string; readonly value: string }[];
 }
@@ -159,7 +160,7 @@ export function platformErrorSeverity(event: PlatformErrorEvent): {
 } {
   if (event.resolution === 'Inzwischen bestätigt') return { label: 'Bestätigt', tone: 'success' };
   return event.severity === 'warning'
-    ? { label: 'Hinweis', tone: 'caution' }
+    ? { label: 'Hinweis', tone: 'info' }
     : { label: 'Fehler', tone: 'critical' };
 }
 
@@ -235,7 +236,7 @@ export function groupListingErrors(
   events: readonly PlatformErrorEvent[],
   expanded?: number | null,
 ): PlatformErrorEvent[] {
-  const grouped = new Map<string, { event: PlatformErrorEvent; count: number }>();
+  const grouped = new Map<string, { event: PlatformErrorEvent; ids: number[] }>();
   for (const event of events) {
     const key =
       event.source === 'marketplace_listing_jobs' && event.referenceId
@@ -248,14 +249,16 @@ export function groupListingErrors(
           ])
         : String(event.id);
     const group = grouped.get(key);
-    if (!group) grouped.set(key, { event, count: 1 });
+    if (!group) grouped.set(key, { event, ids: [event.id] });
     else {
-      group.count++;
+      group.ids.push(event.id);
       if (event.id === expanded) group.event = event;
     }
   }
-  return [...grouped.values()].map(({ event, count }) =>
-    count === 1 ? event : { ...event, diagnosis: event.diagnosis + ' (' + count + '×)' },
+  return [...grouped.values()].map(({ event, ids }) =>
+    ids.length === 1
+      ? event
+      : { ...event, eventIds: ids, diagnosis: event.diagnosis + ' (' + ids.length + '×)' },
   );
 }
 

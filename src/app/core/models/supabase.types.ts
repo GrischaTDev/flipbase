@@ -7933,6 +7933,42 @@ export type Database = {
         }
         Relationships: []
       }
+      platform_error_reads: {
+        Row: {
+          event_id: number | null
+          id: number
+          operator_id: string
+          seen_at: string
+        }
+        Insert: {
+          event_id?: number | null
+          id?: never
+          operator_id: string
+          seen_at?: string
+        }
+        Update: {
+          event_id?: number | null
+          id?: never
+          operator_id?: string
+          seen_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_error_reads_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "platform_error_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_error_reads_operator_id_fkey"
+            columns: ["operator_id"]
+            isOneToOne: false
+            referencedRelation: "platform_operators"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       platform_feature_switches: {
         Row: {
           enabled: boolean
@@ -17545,6 +17581,10 @@ export type Database = {
         Returns: Json
       }
       platform_error_events_summary: { Args: never; Returns: Json }
+      platform_error_mark_seen: {
+        Args: { p_ids: number[] }
+        Returns: undefined
+      }
       platform_feature_enabled: {
         Args: { p_feature_key: string }
         Returns: boolean

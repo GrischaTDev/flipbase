@@ -1,0 +1,61 @@
+<app-page-header [title]="title()" [icon]="icon()" appearance="content">
+  @let live = dashboard.live() && !stale();
+  <span header-badge class="inline-flex min-w-16"
+    ><app-badge [tone]="live ? 'success' : 'neutral'">
+      <span class="mr-1 inline-block size-1.5 rounded-full bg-current"></span
+      >{{
+        live
+          ? 'Live'
+          : dashboard.revoked()
+            ? 'Zugriff beendet'
+            : stale() || dashboard.unavailable()
+              ? 'Veraltet'
+              : dashboard.last()
+                ? 'Pausiert'
+                : 'Verbinde'
+      }}
+    </app-badge></span
+  >
+  <span header-actions class="hidden text-xs tabular-nums text-fb-text-secondary sm:inline"
+    >Stand {{ dashboard.last() ? (dashboard.last() | date: 'HH:mm:ss') : '–' }}</span
+  >
+  <app-button
+    header-actions
+    variant="ghost"
+    [icon]="dashboard.audible() ? icons.on : icons.off"
+    (clicked)="dashboard.toggleSound()"
+    >{{ dashboard.audible() ? 'Ton an' : 'Ton aus' }}</app-button
+  >
+  <app-button
+    header-actions
+    [icon]="icons.refresh"
+    [disabled]="busy() || dashboard.loading() || dashboard.revoked()"
+    (clicked)="update()"
+    >Aktualisieren</app-button
+  >
+</app-page-header>
+<div aria-live="polite" aria-atomic="true">
+  @if (dashboard.popup(); as row) {
+    <div
+      class="fixed top-24 right-4 z-50 flex left-4 ml-auto max-w-sm items-start gap-3 rounded-xl border border-fb-line bg-fb-surface p-4 shadow-xl"
+    >
+      <a
+        class="min-w-0 flex-1 text-body"
+        [routerLink]="['/admin/system', row.areaSlug]"
+        [queryParams]="{ id: row.id }"
+        (click)="dashboard.popup.set(null)"
+      >
+        <app-badge [tone]="severity(row).tone">{{ severity(row).label }}</app-badge>
+        <span class="ml-2 text-xs text-fb-text-secondary">{{ row.areaLabel }} · Neu</span>
+        <strong class="mt-2 block break-words">{{ row.diagnosis }}</strong>
+      </a>
+      <app-button
+        variant="ghost"
+        [icon]="icons.close"
+        [iconOnly]="true"
+        ariaLabel="Meldung ausblenden"
+        (clicked)="dashboard.popup.set(null)"
+      />
+    </div>
+  }
+</div>
