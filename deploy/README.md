@@ -754,3 +754,44 @@ Beide Funktionen und ihre gemeinsamen Importe benötigen zusätzlich zum Web-Rel
 Textüberarbeitung kostet einen Credit, das Lesen von bis zu fünf Fotos zwei und ein Bildschritt 25. Die automatische Hintergrundbearbeitung benötigt normalerweise zwei Schritte. Cachetreffer sind kostenlos. Bei eindeutig zurückgewiesenen Anbieteraufrufen wird die Reservierung freigegeben. Bei einem Verbindungsabbruch mit unklarem Ergebnis bleibt sie bestehen. Auch ein später lokal verworfenes Bild kann bereits Anbieterkosten verursacht haben.
 
 Die Kostenschätzung verwendet die gemeldeten Tokens und die Standardpreise vom 04.12.2026. Abweichende Vertragspreise können im OpenAI-Projekt unter Analytics → Spend abgeglichen werden. [Bildpreise](https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst) · [Textpreise](https://developers.openai.com/api/docs/models/gpt-6-luna).
+
+## Interner Flipbase-Betriebsbericht
+
+Der Sampler `report-flipbase-operations.py` läuft ausschließlich auf dem
+Flipbase-Host. Installation in `/opt/flipbase-operations/` (Eigentümer root,
+für andere nicht schreibbar), beide Units in `/etc/systemd/system/`; erst nach
+Freigabe der Host-Installation `systemctl daemon-reload` und
+`systemctl enable --now flipbase-operations-sample.timer`. Prüfe vor dem ersten
+Bericht `systemctl start flipbase-operations-sample.service`, den nächsten
+Timerlauf und danach den privaten Befehl
+`/usr/bin/python3 -I -B /opt/flipbase-operations/report-flipbase-operations.py report`.
+Um die Sammlung zu beenden, den Timer deaktivieren; die bestehende
+Server-Speicher-Anzeige und ihre Units bleiben unverändert.
+
+Der Bericht hält höchstens 35 Tage Messwerte lokal, ausschließlich für root.
+CPU wird aus Zählerdifferenzen berechnet; RAM nutzt den verfügbaren Speicher,
+nicht einfach den ungenutzten. Belegung der Rootpartition und des
+Mediathek-Dateisystems wird getrennt gemessen (bei demselben Mount nicht
+addieren). Die einmal am Tag gemessenen Größen von Supabase-Mediathek,
+Datenbank, persistentem Journal und Docker-Containerverzeichnissen zeigen
+Verursacher und Wachstum. Datenbankgröße ist eine logische Datenbankmessung,
+Docker-Containerverzeichnisse enthalten auch Metadaten; die Größen sind nicht
+als vollständige Aufteilung der Platte zu summieren. Die festen Pfade und
+Containerlabels nach Hostinstallation gegen die reale Konfiguration prüfen.
+Zeitüberschreitungen und ausgefallene Quellen ergeben fehlende Werte, keine
+Nullwerte. Ein voller Datenträger, ein dauerhaft ausgelasteter Host und eine
+stockende Warteschlange bzw. ein alter Feed sind getrennte Befunde. Keine
+automatische Aufrüstung, Löschung, Änderung von Nutzerprotokollen oder Rettung
+von Aufträgen.
+
+Die Abosummen sind lokal bestätigte, noch bezahlte Zugangszeiträume je Tarif,
+keine Stripe-Abrechnung. Die KI-Summe betrifft nur in Flipbase geschätzte
+Kosten der letzten 24 Stunden; fehlt ein Teil der Kosten, ist sie nicht
+vollständig. Vor dem täglichen Bericht um 10 Uhr (Europe/Berlin) müssen
+der private Abruf und der Abgleich der Abo- und Nettoerlöszahlen mit Stripe
+bestätigt sein. Der bestehende öffentliche GitHub-Ablauf darf weiterhin nur
+seinen bisherigen Status ausgeben. Keine Betriebs- oder Umsatzsummen in
+öffentlichen Actions-Logs, Artefakten, öffentlichen Endpunkten oder im
+Kunden-MCP. Für den privaten Abruf ausschließlich den festen Lesebefehl
+freigeben, keinen beliebigen Shellbefehl und keinen Deployment-Schlüssel
+zum Berichtszugriff weitergeben.

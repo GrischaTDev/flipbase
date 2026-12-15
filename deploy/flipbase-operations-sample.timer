@@ -1,0 +1,10 @@
+[Unit]
+Description=Flipbase Betriebsmessung alle fünf Minuten
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+AccuracySec=15s
+Unit=flipbase-operations-sample.service
+
+[Install]
+WantedBy=timers.target

@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Interne Flipbase-Betriebsmessung vorbereiten
+
+Der private Host-Sampler erfasst CPU, RAM, belegten und freien Platz, Größen von Mediathek, Datenbank und Protokollen sowie Zustand von Worker und Feed. Er unterscheidet kurze Spitzen, wiederholt hohe Last, knappen Speicher und fehlende Messwerte. Bezahlte Zugangszeiträume und KI-Kostenschätzungen werden nur als Summen aufgenommen. Kunden-Schnittstellen und der öffentliche Deployment-Status bleiben unverändert. Host-Installation, Stripe-Abgleich und privater 10-Uhr-Versand folgen erst nach Prüfung der Live-Datenquellen.
+
 ## 2026-12-15 - Juna - Drawer-Fix für PR und Veröffentlichung vorbereiten
 
 Nach der ausdrücklichen PR- und Merge-Freigabe wird der geprüfte Drawer-Fix mit dem aktuellen Hauptzweig einschließlich der Anmelde- und Artikelstatuskorrekturen zusammengeführt. Der lokale Vorabcheck wird am integrierten Stand ausgeführt; die ausgewählten GitHub-Prüfungen folgen vor dem Merge. Der gesonderte Entwurf zur Kontoeinrichtung gehört nicht zu diesem PR.

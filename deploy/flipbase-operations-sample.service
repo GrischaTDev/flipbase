@@ -1,0 +1,22 @@
+[Unit]
+Description=Flipbase Betriebsmessung (lokal, keine Übermittlung)
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+StateDirectory=flipbase-operations
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I -B /opt/flipbase-operations/report-flipbase-operations.py sample
+TimeoutStartSec=110
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
