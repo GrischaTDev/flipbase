@@ -1964,6 +1964,92 @@ test('new Cloud account returns from a human check to SMS and completes automati
   await expect(page.getByRole('button', { name: 'Cloud aktivieren', exact: true })).toHaveCount(0);
 });
 
+test('nimmt eine abgebrochene Cloud-Einrichtung nach SMS-Appwechsel bei 390px ohne neue Verbindung wieder auf @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  const calls = await mockMarketplace(
+    page,
+    true,
+    false,
+    true,
+    false,
+    undefined,
+    undefined,
+    false,
+    2,
+    {
+      origin: process.env['PWA_TEST_BACKEND_ORIGIN'] ?? 'http://127.0.0.1:54351',
+      userId: '25000000-0000-4000-8000-000000000001',
+      cancelledCloudSetupConnectionId: accountIds[0],
+    },
+  );
+  await page.goto('/marketplaces/vinted/accounts');
+  await page
+    .locator('app-vinted-account-grid [cdkDrag]')
+    .first()
+    .getByRole('button', { name: 'Cloud verbinden', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Vinted-Anmeldung – Testkonto A', exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole('textbox', { name: 'Vinted-Mitgliedsname oder E-Mail' })
+    .fill('synthetic-user');
+  await dialog.getByLabel('Vinted-Passwort').fill('synthetic-password');
+  await dialog.getByRole('button', { name: 'Anmelden und Konto verbinden', exact: true }).click();
+  const code = dialog.getByLabel('Vinted-Bestätigungscode');
+  await expect(code).toBeVisible({ timeout: 15_000 });
+  await code.fill('123456');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    window.dispatchEvent(new Event('marketplace-fixture-presence-disconnect'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const submit = dialog.getByRole('button', { name: 'Code bestätigen', exact: true });
+  await expect(submit).toBeDisabled();
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_presence')).toHaveLength(1);
+  expect(calls.filter((call) => call.name === 'browser_verify')).toHaveLength(0);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(submit).toBeEnabled();
+  await expect(code).toHaveValue('123456');
+  const presences = calls.filter((call) => call.name === 'browser_cloud_setup_presence');
+  expect(presences).toHaveLength(2);
+  expect(presences[1].body).toEqual(presences[0].body);
+  await submit.click();
+  const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
+  await expect(progress).toBeVisible({ timeout: 15_000 });
+  await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+  await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
+  for (const name of [
+    'browser_cloud_setup_resume',
+    'browser_cloud_setup_open',
+    'browser_login',
+    'browser_verify',
+    'browser_cloud_setup_complete',
+    'browser_sync_start',
+  ])
+    expect(
+      calls.filter((call) => call.name === name),
+      name,
+    ).toHaveLength(1);
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_begin')).toHaveLength(0);
+  expect(calls.filter((call) => call.name === 'marketplace_create_connection')).toHaveLength(0);
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_cancel')).toHaveLength(0);
+  expect(calls.find((call) => call.name === 'browser_verify')?.body).toEqual({
+    workspaceId,
+    connectionId: accountIds[0],
+    code: '123456',
+  });
+  const persisted = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(persisted).not.toContain('synthetic-password');
+  expect(persisted).not.toContain('123456');
+});
+
 for (const width of [1440, 390]) {
   test(`Anmeldebuttons zeigen Text und Icon in einer Zeile bei ${width}px @marketplace-preview`, async ({
     page,

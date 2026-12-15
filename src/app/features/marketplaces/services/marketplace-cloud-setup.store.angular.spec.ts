@@ -24,10 +24,16 @@ const setup = {
 };
 let workspace: ReturnType<typeof signal<{ id: string }>>;
 let store: MarketplaceCloudSetupStore;
-const api = { available: vi.fn(), begin: vi.fn(), action: vi.fn() };
+const api = { available: vi.fn(), begin: vi.fn(), resume: vi.fn(), action: vi.fn() };
 const reloadConnections = vi.fn();
 const canManage = signal(true);
 const loading = signal(false);
+const selectedConnection = signal({
+  workspaceId: setup.workspaceId,
+  connectionId: setup.connectionId,
+  executionMode: 'cloud',
+  status: 'needs_login',
+});
 beforeEach(async () => {
   canManage.set(true);
   loading.set(false);
@@ -35,6 +41,12 @@ beforeEach(async () => {
   vi.clearAllMocks();
   api.available.mockResolvedValue(true);
   api.begin.mockResolvedValue({ status: 'ready', setup });
+  api.resume.mockResolvedValue({ status: 'normal' });
+  selectedConnection.set({
+    ...selectedConnection(),
+    workspaceId: setup.workspaceId,
+    connectionId: setup.connectionId,
+  });
   api.action.mockResolvedValue({ ...setup, state: 'cancelled' });
   reloadConnections.mockResolvedValue(undefined);
   workspace = signal({ id: setup.workspaceId });
@@ -52,13 +64,70 @@ beforeEach(async () => {
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       {
         provide: MarketplaceAccountStore,
-        useValue: { canManage, loading, reloadConnections },
+        useValue: { canManage, loading, reloadConnections, selectedConnection },
       },
     ],
   });
   store = TestBed.inject(MarketplaceCloudSetupStore);
   TestBed.tick();
   await Promise.resolve();
+});
+it('bereitet eine bestehende Cloud-Verbindung ohne Neuanlage oder Kauf vor', async () => {
+  api.resume.mockResolvedValue({ status: 'ready', setup });
+  expect(await store.prepareLogin(setup.connectionId)).toEqual({ status: 'ready', setup });
+  expect(store.setup()).toEqual(setup);
+  expect(store.resuming()).toBe(true);
+  expect(api.resume).toHaveBeenCalledWith(
+    expect.objectContaining({ workspaceId: setup.workspaceId, connectionId: setup.connectionId }),
+    'test-token',
+  );
+  expect(api.begin).not.toHaveBeenCalled();
+  expect(reloadConnections).not.toHaveBeenCalled();
+});
+it('erlaubt normalen Login auch ohne Freigabe zur Einrichtung weiterer Cloud-Konten', async () => {
+  api.available.mockResolvedValue(false);
+  workspace.set({ id: setup.workspaceId });
+  TestBed.tick();
+  await Promise.resolve();
+  expect(store.canSetup()).toBe(false);
+  expect(await store.prepareLogin(setup.connectionId)).toEqual({ status: 'normal' });
+  expect(store.setup()).toBeNull();
+  expect(api.begin).not.toHaveBeenCalled();
+});
+it.each(['pending', 'unavailable'])(
+  'startet bei Resume-Status %s keinen normalen Login oder Kauf',
+  async (status) => {
+    api.resume.mockResolvedValue({ status });
+    expect(await store.prepareLogin(setup.connectionId)).toBeNull();
+    expect(store.error()).not.toBeNull();
+    expect(store.setup()).toBeNull();
+    expect(api.begin).not.toHaveBeenCalled();
+  },
+);
+it('verwirft eine verspätete Wiederaufnahme nach Kontowechsel ohne die fremde Ansicht zu verändern', async () => {
+  let resolve!: (value: unknown) => void;
+  api.resume.mockReturnValue(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  const pending = store.prepareLogin(setup.connectionId);
+  selectedConnection.set({ ...selectedConnection(), connectionId: setup.setupId });
+  resolve({ status: 'ready', setup });
+  expect(await pending).toBeNull();
+  expect(store.setup()).toBeNull();
+  expect(api.action).not.toHaveBeenCalled();
+  expect(reloadConnections).not.toHaveBeenCalled();
+});
+it('nutzt nach Antwortverlust dieselbe Resume-Anfrage und nach Abbruch eine neue', async () => {
+  api.resume.mockRejectedValueOnce(new Error('lost response'));
+  await store.prepareLogin(setup.connectionId);
+  api.resume.mockResolvedValueOnce({ status: 'ready', setup });
+  await store.prepareLogin(setup.connectionId);
+  expect(api.resume.mock.calls[0][0]).toEqual(api.resume.mock.calls[1][0]);
+  await store.cancel();
+  await store.prepareLogin(setup.connectionId);
+  expect(api.resume.mock.calls[2][0].requestId).not.toBe(api.resume.mock.calls[1][0].requestId);
 });
 it('behält die Reservierung während des vorübergehend fehlenden Verwaltungsrechts beim Nachladen', async () => {
   reloadConnections.mockImplementation(async () => {

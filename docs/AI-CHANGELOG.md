@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Cloud-Anmeldung nach SMS-Unterbrechungen wiederaufnehmen
+
+Die lesende Produktionsprüfung bestätigt eine abgebrochene Einrichtung an einer weiterhin gültigen eigenen IP. Die drei bereits verbundenen Konten liegen auf der ersten IP. Der vierte Browser erreichte die SMS-Abfrage und wurde 18 Sekunden später geschlossen; die Einrichtung wurde anschließend vor ihrer Ablaufzeit abgebrochen. Der erneute normale Login stellte die Zuordnung nicht wieder her.
+
+Der neue Wiederaufnahmeweg verwendet dieselbe Kontoverbindung und ausschließlich ihre historische eigene IP. Kurze Verbindungsunterbrechungen während einer serverseitig bestätigten SMS-Abfrage erhalten die laufende Sitzung begrenzt; Eingaben bleiben bis zur erneuten bestätigten Präsenz gesperrt. Zugangsdaten und Codes werden nicht automatisch wiederholt. Prüfstand und Grenzen stehen in `docs/development/vinted-mobile-login-resume-2026-12-15.md`. Produktivdaten, Proxybestand und laufende Dienste wurden bei der Diagnose nicht verändert.
+
 ## 2026-12-15 - Juna - Vinted-Systemgespräche und widersprüchliche Lesestände
 
 Bei vier fehlgeschlagenen Abgleichen war die Sitzung bereits sauber geschlossen. Die Anzeige ordnet den Fehler dem betroffenen Abruf zu. Bei widersprüchlichen Angaben zu einem ungelesenen UUID-Gespräch bleibt der bisherige Verlauf erhalten. Der Abgleich übernimmt die bestätigten Daten als Teilstand und protokolliert die Art des Widerspruchs ohne Gesprächsinhalte.

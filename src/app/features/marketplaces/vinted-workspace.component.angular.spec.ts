@@ -91,7 +91,7 @@ import { TableColumnMenuComponent } from '../../shared/components/table-column-m
 import { CustomCheckboxComponent } from '../../shared/components/custom-checkbox/custom-checkbox.component';
 
 const fixtureConnections = createMarketplaceFixtures().connections;
-const cloudApi = { available: vi.fn(), begin: vi.fn(), action: vi.fn() };
+const cloudApi = { available: vi.fn(), begin: vi.fn(), resume: vi.fn(), action: vi.fn() };
 const emptyPage = () => ({ items: [], total: 0, nextCursor: null });
 const makeSnapshot = (scope: AccountScope) =>
   parseMarketplaceSnapshot(
@@ -340,6 +340,7 @@ beforeEach(() => {
   currentWorkspace.set({ id: fixtureConnections[0].workspaceId });
   cloudApi.available.mockResolvedValue(true);
   cloudApi.begin.mockReset();
+  cloudApi.resume.mockReset().mockResolvedValue({ status: 'normal' });
   cloudApi.action.mockResolvedValue({ state: 'cancelled' });
   localStorage.clear();
   localApi = { read: vi.fn().mockResolvedValue(null), approve: vi.fn(), revoke: vi.fn() };
@@ -1128,6 +1129,45 @@ describe('Vinted-Bereich in Flipbase', () => {
         (item) => item.impact === 'critical' || item.impact === 'serious',
       ),
     ).toEqual([]);
+  });
+  it('nimmt beim direkten Anmeldelink die vorhandene Cloud-Einrichtung wieder auf', async () => {
+    const account = { ...fixtureConnections[0], status: 'needs_login' as const };
+    api.listConnections.mockResolvedValue({ canManage: true, connections: [account] });
+    cloudApi.resume.mockResolvedValueOnce({
+      status: 'ready',
+      setup: {
+        workspaceId: account.workspaceId,
+        connectionId: account.connectionId,
+        setupId: '37100000-0000-4000-8000-000000000031',
+        state: 'reserved',
+        sessionId: null,
+        startActionId: null,
+        startState: 'idle',
+        waitReason: null,
+        version: 1,
+      },
+    });
+    const { harness } = await render(
+      `/marketplaces/vinted/connect/${account.connectionId}?reauth=1`,
+    );
+    const browser = harness.fixture.debugElement.query(
+      By.directive(MarketplaceBrowserTestComponent),
+    )?.componentInstance as MarketplaceBrowserTestComponent | undefined;
+    expect(browser?.cloudSetupId()).toBe('37100000-0000-4000-8000-000000000031');
+    expect(browser?.completeCloudAutomatically()).toBe(true);
+    expect(cloudApi.resume).toHaveBeenCalledOnce();
+    expect(cloudApi.begin).not.toHaveBeenCalled();
+    expect(api.createConnection).not.toHaveBeenCalled();
+  });
+  it('zeigt beim direkten Anmeldelink einen wiederholbaren Resume-Fehler ohne Browserstart', async () => {
+    cloudApi.resume.mockResolvedValueOnce({ status: 'pending' });
+    const { element } = await render(
+      `/marketplaces/vinted/connect/${fixtureConnections[0].connectionId}?reauth=1`,
+    );
+    expect(element.querySelector('app-marketplace-browser-test')).toBeNull();
+    expect(element.textContent).toContain('Erneut versuchen');
+    expect(browserApi.open).not.toHaveBeenCalled();
+    expect(cloudApi.begin).not.toHaveBeenCalled();
   });
   it('öffnet beim Auszahlen die Cloud-Sitzung direkt auf Vinteds Auszahlseite', async () => {
     browserApi.available.mockResolvedValue({ available: true, readOnly: false });

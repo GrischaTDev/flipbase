@@ -15,6 +15,51 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+it.each(['pending', 'unavailable'] as const)(
+  'bewahrt Resume-Status %s nach einer Anfrage ohne Bestellschleife',
+  async (status) => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ status }));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await api.resume(request, 'test-token')).toEqual({ status });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      '/marketplace-browser/cloud-setups/resume',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      }),
+    );
+  },
+);
+it('nutzt bei fehlendem Resume-Endpunkt nur den weiterhin servergeprüften normalen Login', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetchMock);
+  expect(await api.resume(request, 'test-token')).toEqual({ status: 'normal' });
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+    '/marketplace-browser/cloud-setups/resume',
+    expect.objectContaining({ body: JSON.stringify(request) }),
+  );
+});
+it.each([
+  { name: 'Kaufantwort', response: () => Response.json({ status: 'purchase_pending' }) },
+  ...[401, 403, 409, 503].map((status) => ({
+    name: `HTTP ${status}`,
+    response: () => Response.json({ status: 'normal' }, { status }),
+  })),
+  {
+    name: 'Transportfehler',
+    response: () => Promise.reject(new TypeError('internal network detail')),
+  },
+  {
+    name: 'ungültiges JSON',
+    response: () => new Response('{', { headers: { 'Content-Type': 'application/json' } }),
+  },
+])('verwirft $name beim Wiederaufnehmen ohne normalen Login als Fallback', async ({ response }) => {
+  const fetchMock = vi.fn(response);
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(api.resume(request, 'test-token')).rejects.toThrow(CLOUD_CHECK_MESSAGE);
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
 it('continues preparing an IP beyond the old eight-poll limit with the same request', async () => {
   vi.useFakeTimers();
   const fetchMock = vi
@@ -89,18 +134,23 @@ it('verwirft eine fremde Einrichtungsantwort', async () => {
     api.action({ ...request, setupId: request.requestId }, 'read', 'test-token'),
   ).rejects.toThrow();
 });
-it('meldet einen gesperrten Wechsel getrennt vom IP-Prüffehler', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({ code: 'cloud_switch_blocked' }, { status: 409 }))
-      .mockResolvedValueOnce(
-        Response.json({ code: 'subscription_change_blocks_setup' }, { status: 409 }),
-      )
-      .mockResolvedValueOnce(Response.json({ code: 'other' }, { status: 409 })),
-  );
-  await expect(api.begin(request, 'test-token')).rejects.toThrow(CLOUD_SWITCH_BLOCKED_MESSAGE);
-  await expect(api.begin(request, 'test-token')).rejects.toThrow(CLOUD_SUBSCRIPTION_CHANGE_MESSAGE);
-  await expect(api.begin(request, 'test-token')).rejects.toThrow(CLOUD_CHECK_MESSAGE);
-});
+it.each(['begin', 'resume'] as const)(
+  'meldet einen gesperrten Wechsel bei %s getrennt vom IP-Prüffehler',
+  async (action) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ code: 'cloud_switch_blocked' }, { status: 409 }))
+        .mockResolvedValueOnce(
+          Response.json({ code: 'subscription_change_blocks_setup' }, { status: 409 }),
+        )
+        .mockResolvedValueOnce(Response.json({ code: 'other' }, { status: 409 })),
+    );
+    await expect(api[action](request, 'test-token')).rejects.toThrow(CLOUD_SWITCH_BLOCKED_MESSAGE);
+    await expect(api[action](request, 'test-token')).rejects.toThrow(
+      CLOUD_SUBSCRIPTION_CHANGE_MESSAGE,
+    );
+    await expect(api[action](request, 'test-token')).rejects.toThrow(CLOUD_CHECK_MESSAGE);
+  },
+);

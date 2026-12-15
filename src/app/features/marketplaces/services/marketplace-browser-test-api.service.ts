@@ -28,6 +28,8 @@ import type {
 import {
   MarketplaceCloudAccountBusyError,
   BrowserTestSessionEndedError,
+  BrowserPresenceUnavailableError,
+  CloudSetupPresenceRequiredError,
   BrowserTestSessionBusyError,
   CloudNetworkUnavailableError,
   GoLoginApiLimitError,
@@ -158,6 +160,8 @@ export class MarketplaceBrowserTestApiService {
       cache: 'no-store',
       signal,
     });
+    if (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status))
+      throw new BrowserPresenceUnavailableError();
     if (
       !response.ok ||
       !response.body ||
@@ -310,6 +314,7 @@ export class MarketplaceBrowserTestApiService {
       accessToken,
     );
     if (response.status === 410) throw new BrowserTestSessionEndedError();
+    await this.assertCloudPresence(scope, response);
     if (response.status === 422) {
       const body: unknown = await response.json().catch(() => null);
       if (
@@ -454,6 +459,7 @@ export class MarketplaceBrowserTestApiService {
       accessToken,
     );
     if (response.status === 410) throw new BrowserTestSessionEndedError();
+    await this.assertCloudPresence(scope, response);
     if (!response.ok) throw new Error('Bestätigungscode konnte nicht gesendet werden');
     const body: unknown = await response.json();
     if (
@@ -741,6 +747,21 @@ export class MarketplaceBrowserTestApiService {
     if (value['outcome'] === 'failed' && typeof value['errorCode'] === 'string')
       return { outcome: 'failed', requested, errorCode: value['errorCode'] };
     throw new Error('Der Versandschein konnte nicht abgerufen werden. Versuche es erneut.');
+  }
+
+  private async assertCloudPresence(scope: BrowserTestScope, response: Response): Promise<void> {
+    if (response.status !== 409 || !scope.cloudSetupId) return;
+    const failure: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (
+      failure &&
+      typeof failure === 'object' &&
+      'code' in failure &&
+      failure.code === 'cloud_setup_presence_required'
+    )
+      throw new CloudSetupPresenceRequiredError();
   }
 
   private post(

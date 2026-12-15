@@ -87,6 +87,7 @@ export class MarketplaceAccountsComponent {
     mode: 'create' | 'rename' | 'login' | 'local_login' | 'delete';
     newAccount: boolean;
     cloudSetupId?: string;
+    resumeCloudSetup?: boolean;
     /** Neues Vinted-Konto in der Cloud registrieren. */
     registration?: boolean;
   } | null>(null);
@@ -214,12 +215,35 @@ export class MarketplaceAccountsComponent {
       this.store.selectedConnection()?.connectionId !== connection.connectionId
     )
       return;
-    this.dialogState.set({
-      context,
-      connectionId: connection.connectionId,
-      mode: 'login',
-      newAccount: false,
-    });
+    this.checkingContext.set(context);
+    try {
+      const prepared = await this.cloud.prepareLogin(connection.connectionId);
+      if (
+        !this.isCurrent(context, revision) ||
+        this.store.selectedConnection()?.connectionId !== connection.connectionId
+      )
+        return;
+      if (!prepared || (prepared.status !== 'normal' && prepared.status !== 'ready')) {
+        const message = this.cloud.error();
+        if (message && !this.cloud.blockedBySubscriptionChange()) {
+          if (this.cloudToastId !== null) this.toast.dismiss(this.cloudToastId);
+          this.cloudToastId = this.toast.error('Anmeldung nicht verfügbar', message);
+          this.cloud.clearError();
+        }
+        return;
+      }
+      this.dialogState.set({
+        context,
+        connectionId: connection.connectionId,
+        mode: 'login',
+        newAccount: false,
+        ...(prepared.status === 'ready'
+          ? { cloudSetupId: prepared.setup.setupId, resumeCloudSetup: true }
+          : {}),
+      });
+    } finally {
+      if (!this.destroyed && revision === this.dialogRevision) this.checkingContext.set(null);
+    }
   }
   openDelete(connection: MarketplaceConnection): void {
     if (this.controlsDisabled() || !this.hasConnection(connection)) return;
@@ -246,7 +270,12 @@ export class MarketplaceAccountsComponent {
 
   finishCloudDialog(setupId: string): void {
     const dialog = this.dialog();
-    if (dialog?.mode !== 'login' || !dialog.newAccount || dialog.cloudSetupId !== setupId) return;
+    if (
+      dialog?.mode !== 'login' ||
+      (!dialog.newAccount && !dialog.resumeCloudSetup) ||
+      dialog.cloudSetupId !== setupId
+    )
+      return;
     this.cloud.releaseCompletedSetup(setupId);
     this.resetDialog();
   }

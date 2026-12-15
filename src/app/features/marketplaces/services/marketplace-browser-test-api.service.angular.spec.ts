@@ -5,6 +5,7 @@ import {
   BrowserTestSessionBusyError,
   BrowserTestSessionEndedError,
   CloudNetworkUnavailableError,
+  CloudSetupPresenceRequiredError,
   GoLoginApiLimitError,
   MarketplaceBrowserTestApiService,
   MarketplaceCloudAccountBusyError,
@@ -916,6 +917,21 @@ it('meldet einen angeforderten Vinted-Code und sendet ihn an die gebundene Sitzu
   expect(request.mock.calls[1][0]).toBe(`/marketplace-browser/sessions/${id}/verify`);
   expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ ...scope, code: '123456' });
 });
+it.each(['verify', 'identify'] as const)(
+  'meldet fehlende Cloud-Präsenz für %s getrennt vom Sitzungsende',
+  async (action) => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(Response.json({ code: 'cloud_setup_presence_required' }, { status: 409 }));
+    mockWorkerFetch(request);
+    const result =
+      action === 'verify'
+        ? api.verify({ ...scope, cloudSetupId: id }, id, '123456', 'token')
+        : api.identify({ ...scope, cloudSetupId: id }, id, 'token', true);
+    await expect(result).rejects.toBeInstanceOf(CloudSetupPresenceRequiredError);
+    expect(request).toHaveBeenCalledOnce();
+  },
+);
 
 it('meldet eine unbestätigte Kontolöschung gesondert', async () => {
   mockWorkerFetch(vi.fn().mockResolvedValue(new Response(null, { status: 409 })));

@@ -25,6 +25,7 @@ interface PendingAction {
   reject?: (error: Error) => void;
   changed?: () => void;
   cancelled: boolean;
+  finished: Promise<void>;
 }
 
 /** Eine Sitzung bearbeitet feste Aktionen nacheinander; Freigaben kommen vom Controller. */
@@ -44,7 +45,15 @@ export class BrowserSessionCommands {
         this.pending
       )
         throw new Error('Browseraktion läuft bereits');
-      const pending: PendingAction = { id: randomUUID(), sequence: 0, cancelled: false };
+      let finish!: () => void;
+      const pending: PendingAction = {
+        id: randomUUID(),
+        sequence: 0,
+        cancelled: false,
+        finished: new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      };
       this.pending = pending;
       void executeBrowserAction(
         this.browser,
@@ -83,7 +92,8 @@ export class BrowserSessionCommands {
             ...(pending.saveDiagnostic ? { saveDiagnostic: pending.saveDiagnostic } : {}),
           });
         })
-        .catch((error) => this.publish(pending, browserActionError(error)));
+        .catch((error) => this.publish(pending, browserActionError(error)))
+        .finally(finish);
       return { id: pending.id };
     }
     const pending = this.pending;
@@ -100,7 +110,20 @@ export class BrowserSessionCommands {
       // Laufende Aktionen ohne Freigabepause erst nach ihrem tatsächlichen Ende freigeben.
       if (pending.event?.kind === 'result' || pending.event?.kind === 'error')
         this.pending = undefined;
-      return {};
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        // Auch die Fehlerbehandlung einer abgewiesenen Freigabe kann noch auf Chromium warten.
+        // Die Quittierung muss vor dem Kanal-Timeout kommen und das tatsächliche Ende belegen.
+        await Promise.race([
+          pending.finished,
+          new Promise<never>((_resolve, reject) => {
+            timeout = setTimeout(() => reject(new Error('Browserabbruch nicht bestätigt')), 5_000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
+      return { cancelled: true };
     }
     if (request.action !== 'poll' || !Number.isSafeInteger(request.sequence))
       throw new Error('Ungültige Browserfreigabe');

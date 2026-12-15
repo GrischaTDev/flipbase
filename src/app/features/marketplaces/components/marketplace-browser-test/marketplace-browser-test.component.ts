@@ -86,7 +86,7 @@ export class MarketplaceBrowserTestComponent {
   readonly reconnectOnOpen = input(false);
   readonly pendingAccountName = input<string | null>(null);
   readonly cloudSetupId = input<string | null>(null);
-  readonly newCloudAccount = input(false);
+  readonly completeCloudAutomatically = input(false);
   readonly accountPage = input<BrowserSessionTarget | null>(null);
   readonly pageLabels = computed(() => {
     switch (this.accountPage()) {
@@ -113,7 +113,7 @@ export class MarketplaceBrowserTestComponent {
   /** Zeigt statt der Anmeldung die Registrierung eines neuen Vinted-Kontos. */
   readonly registration = input(false);
   readonly connectionCreated = output<string>();
-  readonly newCloudAccountSynced = output<string>();
+  readonly cloudSetupSynced = output<string>();
   readonly accountPageFinished = output<void>();
   readonly activeTab = signal<'credentials' | 'browser'>('credentials');
   readonly loginIcon = LucideArrowRight;
@@ -182,7 +182,9 @@ export class MarketplaceBrowserTestComponent {
     effect(() => {
       this.previewActive.emit(this.isPreviewActive());
     });
-    effect(() => this.store.configureCloudSetup(this.cloudSetupId(), this.newCloudAccount()));
+    effect(() =>
+      this.store.configureCloudSetup(this.cloudSetupId(), this.completeCloudAutomatically()),
+    );
     void this.store.checkAvailability();
     const interval = setInterval(() => {
       // Eine sichtbare Browseransicht bleibt für manuelle Eingaben frei.
@@ -327,14 +329,14 @@ export class MarketplaceBrowserTestComponent {
   closeSynchronization(): void {
     const setupId = this.cloudSetupId();
     const finished =
-      this.newCloudAccount() &&
+      this.completeCloudAutomatically() &&
       this.store.synchronizationOpen() &&
       this.store.cloudCompleted() &&
       !this.store.error() &&
       !this.accounts.mutationError() &&
       this.accounts.syncProgress()?.state === 'succeeded';
     this.store.closeSynchronization();
-    if (finished && setupId) this.newCloudAccountSynced.emit(setupId);
+    if (finished && setupId) this.cloudSetupSynced.emit(setupId);
   }
 
   private finishReauthentication(): void {

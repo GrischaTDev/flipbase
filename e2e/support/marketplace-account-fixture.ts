@@ -38,6 +38,7 @@ export async function mockMarketplace(
     userId: string;
     preserveExistingSession?: boolean;
     displayName?: string;
+    cancelledCloudSetupConnectionId?: string;
   } = {
     origin: process.env['PWA_TEST_BACKEND_ORIGIN'] ?? 'http://127.0.0.1:54351',
     userId: '25000000-0000-4000-8000-000000000001',
@@ -96,8 +97,27 @@ export async function mockMarketplace(
       const initial = await response.text();
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
+          let ended = false;
+          const disconnect = () => {
+            if (ended) return;
+            ended = true;
+            controller.error(new Error('Synthetischer mobiler Verbindungsabbruch'));
+          };
           controller.enqueue(new TextEncoder().encode(initial));
-          options?.signal?.addEventListener('abort', () => controller.close(), { once: true });
+          window.addEventListener('marketplace-fixture-presence-disconnect', disconnect, {
+            once: true,
+          });
+          options?.signal?.addEventListener(
+            'abort',
+            () => {
+              window.removeEventListener('marketplace-fixture-presence-disconnect', disconnect);
+              if (!ended) {
+                ended = true;
+                controller.close();
+              }
+            },
+            { once: true },
+          );
         },
       });
       return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
@@ -250,11 +270,65 @@ export async function mockMarketplace(
       version: number;
     }
   >();
+  if (backend.cancelledCloudSetupConnectionId)
+    cloudSetups.set('25000000-0000-4000-8000-000000000041', {
+      connectionId: backend.cancelledCloudSetupConnectionId,
+      state: 'cancelled',
+      sessionId: null,
+      submitted: false,
+      codeSubmitted: false,
+      identityChecks: 0,
+      dialogId: null,
+      version: 3,
+    });
   await page.route('**/marketplace-browser/cloud-setups/**', async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const path = new URL(route.request().url()).pathname;
     if (body['workspaceId'] !== workspaceId) return route.fulfill({ status: 403 });
     if (path.endsWith('/availability')) return route.fulfill({ json: { canSetup: true } });
+    if (path.endsWith('/resume')) {
+      calls.push({ name: 'browser_cloud_setup_resume', body });
+      const account = accounts.find((value) => value.connectionId === body['connectionId']);
+      if (!account || typeof body['requestId'] !== 'string' || Object.keys(body).length !== 3)
+        return route.fulfill({ status: 403 });
+      let existing = [...cloudSetups.entries()]
+        .filter(([, value]) => value.connectionId === account.connectionId)
+        .at(-1);
+      if (!existing || existing[1].state === 'completed')
+        return route.fulfill({ json: { status: 'normal' } });
+      if (existing[1].state === 'cancelled') {
+        const setupId = `25000000-0000-4000-8000-${String(41 + cloudSetups.size).padStart(12, '0')}`;
+        const setup = {
+          ...existing[1],
+          state: 'reserved',
+          sessionId: null,
+          submitted: false,
+          codeSubmitted: false,
+          identityChecks: 0,
+          dialogId: null,
+          version: 1,
+        };
+        cloudSetups.set(setupId, setup);
+        existing = [setupId, setup];
+      }
+      const [setupId, setup] = existing;
+      return route.fulfill({
+        json: {
+          status: 'ready',
+          setup: {
+            workspaceId,
+            connectionId: account.connectionId,
+            setupId,
+            state: setup.state,
+            sessionId: setup.sessionId,
+            startActionId: null,
+            startState: setup.sessionId ? 'running' : 'idle',
+            waitReason: null,
+            version: setup.version,
+          },
+        },
+      });
+    }
     if (path.endsWith('/begin')) {
       calls.push({ name: 'browser_cloud_setup_begin', body });
       if (!browserLogin) return route.fulfill({ json: { status: 'no_capacity' } });
@@ -328,6 +402,7 @@ export async function mockMarketplace(
       });
     }
     if (path.endsWith('/open')) {
+      calls.push({ name: 'browser_cloud_setup_open', body });
       if (body['dialogId'] !== setup.dialogId) return route.fulfill({ status: 409 });
       if (setup.state === 'cancelled' || setup.state === 'cleanup_pending')
         return route.fulfill({ status: 403 });
@@ -379,6 +454,7 @@ export async function mockMarketplace(
       return route.fulfill({ json: view() });
     }
     if (path.endsWith('/cancel')) {
+      calls.push({ name: 'browser_cloud_setup_cancel', body });
       if (setup.state !== 'completed') {
         setup.state = 'cancelled';
         setup.sessionId = null;
