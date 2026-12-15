@@ -146,10 +146,19 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub',:'owner',true);
 select public.save_team_role(:'team',0,'Vinted-Verkauf',array['vinted']) as sell_role \gset
 select public.invite_team_user(:'team','team-existing@example.test',:'existing','member',:sell_role);
+select set_config('realtime.topic','user:'||:'existing'||':team_invitations',true);
+select is((select count(*) from realtime.messages where topic=realtime.topic()
+  and event='team_invitations_changed'),0::bigint,'Auch der Einladende empfängt kein fremdes Einladungssignal');
 select is((select count(*) from public.my_team_invitations()),0::bigint,'Einladungen sind nur für Empfänger sichtbar');
 select set_config('request.jwt.claim.sub',:'existing',true);
+select is((select count(*) from realtime.messages where topic=realtime.topic()
+  and event='team_invitations_changed' and private and payload-'id'='{}'::jsonb),1::bigint,
+  'Die eingeladene Person empfängt ein privates Signal ohne Einladungsdaten');
 select id as invite_id from public.my_team_invitations() where account_name is not null \gset
 select public.respond_team_invitation(:invite_id,true);
+select set_config('realtime.topic','user:'||:'existing'||':team_invitations',true);
+select is((select count(*) from realtime.messages where topic=realtime.topic()
+  and event='team_invitations_changed' and private),2::bigint,'Die Annahme aktualisiert auch andere Sitzungen');
 select throws_ok(format('select public.respond_team_invitation(%s,true)',:invite_id),'42501','team_invitation_invalid','Interne Einladungen gelten einmalig');
 select id as employee from public.workspace_members where workspace_id=:'team' and user_id=:'existing' \gset
 select ok(public.team_can_sell(:'team') and not public.marketplace_can_manage(:'team'),'Verkauf erlaubt, Kontoverwaltung gesperrt');

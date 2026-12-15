@@ -115,6 +115,31 @@ revoke all on function public.notify_team_access() from public,anon,authenticate
 create trigger notify_team_access after insert or update of role,team_role_id or delete on public.workspace_members
   for each row execute function public.notify_team_access();
 
+-- Die Glocke braucht schon vor dem Beitritt ein Signal. Nur der Empfänger
+-- darf den Kanal lesen. Namen, Konto und Rolle bleiben im geprüften RPC.
+create policy "Eigene Teameinladungen empfangen" on realtime.messages
+  for select to authenticated
+  using (extension='broadcast' and topic=(select realtime.topic())
+    and topic='user:'||(select auth.uid())::text||':team_invitations');
+
+create function public.notify_team_invitation()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  perform realtime.send('{}'::jsonb,'team_invitations_changed',
+    'user:'||new.invited_user_id::text||':team_invitations',true);
+  -- Beim Annehmen meldet bereits notify_team_access die neue Mitgliedschaft.
+  if new.declined_at is not null then
+    perform realtime.send('{}'::jsonb,'workspace_access_changed',
+      'workspace:'||new.workspace_id::text||':access',true);
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.notify_team_invitation() from public,anon,authenticated;
+create trigger notify_team_invitation after insert or update of accepted_at,revoked_at
+  on public.team_invitations for each row when (new.invited_user_id is not null)
+  execute function public.notify_team_invitation();
+
 create function public.team_role(p_workspace_id uuid)
 returns text language sql stable security definer set search_path = '' as $$
   select m.role from public.workspace_members m join public.workspaces w on m.workspace_id=w.id

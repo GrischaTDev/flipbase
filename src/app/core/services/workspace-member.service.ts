@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { AuthService } from './auth.service';
@@ -86,6 +86,7 @@ export class WorkspaceMemberService {
   readonly isLoading = signal<boolean>(false);
   readonly loadedWorkspaceId = signal<string | null>(null);
   private membersLoadVersion = 0;
+  private overviewVersion = 0;
 
   readonly isCurrentWorkspaceLoaded = computed(() => {
     const workspaceId = this.workspaceService.currentWorkspace()?.id ?? null;
@@ -124,6 +125,14 @@ export class WorkspaceMemberService {
           this.isLoading.set(false);
         }
       });
+      effect(() => {
+        // Die Zugangsprüfung läuft bei Mitgliedsänderungen und fängt verpasste Signale auf.
+        this.workspaceService.accounts();
+        untracked(() => {
+          if (this.isCurrentWorkspaceLoaded() && this.canManageTeam() && this.invites().length)
+            void this.refreshTeamOverview();
+        });
+      });
     } catch {
       // nur Testumgebung ohne Scheduler
     }
@@ -157,11 +166,14 @@ export class WorkspaceMemberService {
     workspaceId: string,
     loadVersion = this.membersLoadVersion,
   ): Promise<void> {
+    const request = ++this.overviewVersion;
+    const current = () =>
+      loadVersion === this.membersLoadVersion && request === this.overviewVersion;
     try {
       const { data, error } = await this.supabase.client.rpc('get_team_overview', {
         p_workspace_id: workspaceId,
       });
-      if (loadVersion !== this.membersLoadVersion) return;
+      if (!current()) return;
       if (error) {
         this.syncStatus.melde('Laden des Teams', error);
         return;
@@ -174,7 +186,7 @@ export class WorkspaceMemberService {
       this.teamUsed.set(overview.used ?? 0);
       this.invites.set(overview.invitations);
     } catch (err) {
-      if (loadVersion === this.membersLoadVersion) this.syncStatus.melde('Laden des Teams', err);
+      if (current()) this.syncStatus.melde('Laden des Teams', err);
     }
   }
 

@@ -32,6 +32,8 @@ const notification = {
 describe('Persönliche eBay-Aktivität', () => {
   let store: EbaySaleActivityStore;
   const workspace = signal({ id: scope.workspaceId });
+  const role = signal('owner');
+  const permissions = signal<string[]>([]);
   const user = signal({ id: 'user-a' });
   let api: {
     loadDrafts: ReturnType<typeof vi.fn>;
@@ -45,6 +47,8 @@ describe('Persönliche eBay-Aktivität', () => {
   let playSound: ReturnType<typeof vi.fn>;
   beforeEach(async () => {
     workspace.set({ id: scope.workspaceId });
+    role.set('owner');
+    permissions.set([]);
     user.set({ id: 'user-a' });
     status = vi.fn(async () => ({ configured: true, importAvailable: true, connection }));
     stockReload = vi.fn(async () => undefined);
@@ -62,7 +66,15 @@ describe('Persönliche eBay-Aktivität', () => {
         { provide: EbayOrderImportApiService, useValue: api },
         { provide: EbayAccountApiService, useValue: { loadStatus: status } },
         { provide: AuthService, useValue: { currentUser: user } },
-        { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
+        {
+          provide: WorkspaceService,
+          useValue: {
+            currentWorkspace: workspace,
+            currentRole: role,
+            permissions,
+            canManageMarketplaceAccounts: () => role() === 'owner',
+          },
+        },
         { provide: WebhookService, useValue: { playNotificationSound: playSound } },
         {
           provide: StockService,
@@ -81,6 +93,28 @@ describe('Persönliche eBay-Aktivität', () => {
     vi.clearAllMocks();
   });
   afterEach(() => TestBed.resetTestingModule());
+  it('beachtet getrennte Freigaben für eBay und Warenwirtschaft beim Kontowechsel', async () => {
+    role.set('member');
+    permissions.set(['vinted']);
+    TestBed.tick();
+    await store.reload();
+    expect(status).not.toHaveBeenCalled();
+    expect(api.loadReservations).not.toHaveBeenCalled();
+    expect(store.connection()).toBeNull();
+    permissions.set(['inventory', 'ebay']);
+    TestBed.tick();
+    await store.reload();
+    expect(api.loadReservations).toHaveBeenCalledWith(scope.workspaceId);
+    expect(status).not.toHaveBeenCalled();
+    expect(api.loadDrafts).not.toHaveBeenCalled();
+    api.loadReservations.mockClear();
+    permissions.set(['ebay']);
+    TestBed.tick();
+    await store.reload();
+    expect(status).not.toHaveBeenCalled();
+    expect(api.loadReservations).not.toHaveBeenCalled();
+    expect(store.reservations()).toEqual([]);
+  });
   const held = ['first', 'second'].map((draftId, index) => ({
     id: index + 1,
     draftId,
