@@ -124,6 +124,47 @@ class ImageRetentionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 retention.read_supabase_compose_images()
 
+    def test_removed_authelia_overlay_does_not_block_image_protection(self):
+        base = "/opt/supabase/docker-compose.yml"
+        retired = "/opt/supabase/docker-compose.authelia.yml"
+        active = "/opt/supabase/docker-compose.pg17.yml"
+        for overlay_exists in (False, True):
+            with self.subTest(overlay_exists=overlay_exists), patch.object(
+                retention, "run_command"
+            ) as command, patch.object(retention.subprocess, "run") as inspect, patch.object(
+                retention.Path, "lstat", side_effect=None if overlay_exists else FileNotFoundError
+            ):
+                command.side_effect = [
+                    subprocess.CompletedProcess([], 0, json.dumps({
+                        "com.docker.compose.project.config_files": ",".join((base, retired, active)),
+                    })),
+                    subprocess.CompletedProcess([], 0, "supabase/postgres:v1\n"),
+                ]
+                inspect.return_value = subprocess.CompletedProcess([], 0, "sha256:protected\n")
+                self.assertEqual({"sha256:protected"}, retention.read_supabase_compose_images())
+                overlays = ["-f", retired] if overlay_exists else []
+                self.assertEqual([
+                    "docker", "compose", "-f", base, *overlays, "-f", active, "config", "--images",
+                ], command.call_args.args[0])
+
+    def test_missing_active_compose_file_still_blocks_cleanup(self):
+        base = "/opt/supabase/docker-compose.yml"
+        retired = "/opt/supabase/docker-compose.authelia.yml"
+        missing = "/opt/supabase/docker-compose.active.yml"
+        with patch.object(retention, "run_command") as command, patch.object(
+            retention.Path, "lstat", side_effect=FileNotFoundError
+        ):
+            compose_call = ["docker", "compose", "-f", base, "-f", missing, "config", "--images"]
+            command.side_effect = [
+                subprocess.CompletedProcess([], 0, json.dumps({
+                    "com.docker.compose.project.config_files": ",".join((base, retired, missing)),
+                })),
+                subprocess.CalledProcessError(1, compose_call),
+            ]
+            with self.assertRaises(subprocess.CalledProcessError):
+                retention.read_supabase_compose_images()
+            self.assertEqual(compose_call, command.call_args.args[0])
+
     def test_broker_and_push_images_follow_two_rollback_retention(self):
         for repo in (
             "ghcr.io/grischatdev/flipbase-chromium-broker",
