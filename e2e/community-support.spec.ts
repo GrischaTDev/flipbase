@@ -196,7 +196,7 @@ test('hält die Teameinladung über 50 neueren Meldungen fest und öffnet nur fr
   const header = page.locator('app-header');
   const bell = header.getByRole('button', { name: 'Benachrichtigungen', exact: true });
   const pin = header.getByRole('button', { name: 'Einladung ins Flipbase-Team' });
-  const shield = header.getByRole('link', { name: 'Administration öffnen' });
+  const shield = header.getByRole('link', { name: 'Support-Center öffnen' });
   await bell.click();
   await pin.click({ trial: true });
   await expect(shield).toHaveCount(0);
@@ -223,7 +223,7 @@ test('hält die Teameinladung über 50 neueren Meldungen fest und öffnet nur fr
   await bell.click();
   await pin.click();
   await dialog.getByRole('button', { name: 'Annehmen' }).click();
-  await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Support-Center' })).toBeVisible();
   await expect(
     page.getByRole('navigation', { name: 'Community und Support' }).getByRole('link'),
   ).toHaveText(['Tickets']);
@@ -231,6 +231,7 @@ test('hält die Teameinladung über 50 neueren Meldungen fest und öffnet nur fr
   await expect(page).toHaveURL(/\/dashboard$/);
   await bell.click();
   await expect(pin).toHaveCount(0);
+  await expect(shield).toHaveAttribute('title', 'Support-Center');
   await shield.click();
   await expect(page.locator('app-community-tickets')).toBeVisible();
   expect(answers).toEqual(['team_accept']);
@@ -315,7 +316,7 @@ test('behält eine Einladung nach dem Leeren und einem Fehler bis zur bestätigt
   await expect(page).toHaveURL(/\/support\/home$/);
   await bell.click();
   await expect(menu).toContainText('Keine neuen Meldungen');
-  await expect(page.getByRole('link', { name: 'Administration öffnen' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Support-Center öffnen' })).toHaveCount(0);
   expect(attempts).toBe(2);
 });
 
@@ -628,6 +629,10 @@ test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung'
   const members = team.getByRole('region', { name: 'Teammitglieder' });
   const memberSearch = members.getByRole('searchbox', { name: 'Mitglieder suchen' });
   await expect(members.getByText('Super-Admin').filter({ visible: true })).toBeVisible();
+  await expect(
+    page.locator('app-sidebar').getByText('Administration', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Support-Center öffnen' })).toHaveCount(0);
   await expect(members.getByText('Geschützt').filter({ visible: true })).toBeVisible();
   await expect(members.getByRole('button', { name: /Bearbeiten für/ })).toHaveCount(0);
   await memberSearch.fill('unbekannt');
