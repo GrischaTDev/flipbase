@@ -2,10 +2,13 @@
 import { TRANSLATIONS_DE } from './translations';
 export const TRANSLATIONS_EN = {
   BETA: {
-    ENDED_TITLE: 'Your beta has ended',
-    EXPIRED_TITLE: 'Your beta has expired',
-    THANKS:
-      'Thank you for testing Flipbase! Your account and data are retained. To extend your access, please contact the Flipbase team.',
+    ENDED_TITLE: 'Your access has ended',
+    EXPIRED_TITLE: 'Your access has expired',
+    UNAVAILABLE_TITLE: 'Your access is inactive',
+    CHECKING: 'Checking access …',
+    RENEW_HINT: 'Choose a plan to start using Flipbase again.',
+    SUPPORT_HINT: 'Our support team can help you with questions about your access.',
+    TEAM_INVITATION: 'Invitation to the Flipbase team',
     CHECK_FAILED: 'Access could not be verified',
     RETRY_HINT: 'Please try again.',
     PENDING_TITLE: 'Registration is not complete',

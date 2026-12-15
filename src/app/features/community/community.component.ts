@@ -19,6 +19,7 @@ import {
   LucideLockKeyhole,
   LucideMessagesSquare,
   LucidePlus,
+  LucideShieldCheck,
 } from '@lucide/angular';
 import { AuthService } from '../../core/services/auth.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
@@ -80,6 +81,7 @@ export class CommunityComponent {
       ? '/support'
       : '/community';
   protected readonly plus = LucidePlus;
+  protected readonly teamIcon = LucideShieldCheck;
   private readonly narrow =
     typeof matchMedia === 'function' ? matchMedia('(max-width: 550px)') : null;
   protected readonly compact = signal(this.narrow?.matches ?? false);
@@ -122,17 +124,15 @@ export class CommunityComponent {
       icon: LucideFlag,
       count: this.state()?.reports || undefined,
     };
-    const permissions = this.state()?.permissions;
+    const permissions = this.state()?.permissions ?? [];
     const tabs = this.admin
       ? [
-          ...(!permissions || permissions.includes('tickets') ? [tickets] : []),
-          ...(!permissions ||
-          permissions.includes('moderate') ||
-          permissions.includes('private_reports')
+          ...(permissions.includes('tickets') ? [tickets] : []),
+          ...(permissions.includes('moderate') || permissions.includes('private_reports')
             ? [reports]
             : []),
-          ...(!permissions || permissions.includes('feedback') ? [feedback] : []),
-          ...(!permissions || permissions.includes('moderate') ? [chat] : []),
+          ...(permissions.includes('feedback') ? [feedback] : []),
+          ...(permissions.includes('moderate') ? [chat] : []),
         ]
       : [chat, feedback, tickets];
     if (!this.compact()) return tabs;

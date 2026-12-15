@@ -3,10 +3,13 @@ import { TranslateLoader, TranslationObject } from '@ngx-translate/core';
 
 export const TRANSLATIONS_DE = {
   BETA: {
-    ENDED_TITLE: 'Deine Beta ist beendet',
-    EXPIRED_TITLE: 'Deine Beta ist abgelaufen',
-    THANKS:
-      'Vielen Dank, dass Du Flipbase getestet hast! Dein Konto und Deine Daten bleiben erhalten. Für eine Verlängerung wende Dich bitte an das Flipbase-Team.',
+    ENDED_TITLE: 'Dein Zugang wurde beendet',
+    EXPIRED_TITLE: 'Dein Zugang ist abgelaufen',
+    UNAVAILABLE_TITLE: 'Dein Zugang ist nicht aktiv',
+    CHECKING: 'Zugang wird geprüft …',
+    RENEW_HINT: 'Wähle einen Tarif, um Flipbase wieder zu nutzen.',
+    SUPPORT_HINT: 'Bei Fragen zu deinem Zugang hilft dir unser Support.',
+    TEAM_INVITATION: 'Einladung ins Flipbase-Team',
     CHECK_FAILED: 'Zugang konnte nicht geprüft werden',
     RETRY_HINT: 'Bitte versuche es erneut.',
     PENDING_TITLE: 'Registrierung noch nicht abgeschlossen',

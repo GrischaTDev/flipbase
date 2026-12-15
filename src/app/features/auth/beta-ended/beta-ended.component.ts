@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   resource,
   signal,
 } from '@angular/core';
+import { NgOptimizedImage } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -21,12 +23,13 @@ import {
 } from '../../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-beta-ended',
-  imports: [SegmentedChoiceComponent, ButtonComponent, TranslatePipe],
+  imports: [NgOptimizedImage, SegmentedChoiceComponent, ButtonComponent, TranslatePipe],
   templateUrl: './beta-ended.component.html',
+  host: { class: 'fb-admin block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BetaEndedComponent {
-  readonly teamAccess = inject(CommunityApiService).teamAccess;
+  readonly community = inject(CommunityApiService);
   readonly access = inject(WorkspaceAccessService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -51,6 +54,14 @@ export class BetaEndedComponent {
   readonly loading = signal(false);
   readonly message = signal<string | null>(null);
 
+  constructor() {
+    // Auch alte Lesezeichen und der Browserverlauf durchlaufen erneut den geschützten Einstieg.
+    effect(() => {
+      if (this.access.hasActiveAccess() && !this.loading())
+        void this.router.navigateByUrl('/dashboard', { replaceUrl: true });
+    });
+  }
+
   switchLanguage(language: string): void {
     this.currentLanguage.set(language);
     this.translate.use(language);
@@ -62,9 +73,7 @@ export class BetaEndedComponent {
     this.message.set(null);
     try {
       const rows = await this.access.refresh();
-      if (rows.some((row) => row.access_status === 'active'))
-        await this.router.navigate(['/dashboard']);
-      else {
+      if (!rows.some((row) => row.access_status === 'active')) {
         this.renewal.reload();
         this.message.set('BETA.NO_ACCESS');
       }

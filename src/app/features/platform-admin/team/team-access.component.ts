@@ -6,14 +6,16 @@ import {
   computed,
   effect,
   inject,
+  input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { LucideUsers } from '@lucide/angular';
 import { AuthService } from '../../../core/services/auth.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
-import { CardComponent } from '../../../shared/components/card/card.component';
-import { ToastService } from '../../../shared/components/toast/toast.service';
+import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { CommunityApiService, type CommunityOverview } from '../../community/community-api.service';
 import { permissionLabels, type Invitation } from './team-roles';
 
@@ -21,19 +23,20 @@ import { permissionLabels, type Invitation } from './team-roles';
   selector: 'app-team-access',
   templateUrl: './team-access.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, CardComponent, DatePipe],
-  host: { class: 'grid flex-1 place-items-center' },
+  imports: [ButtonComponent, ModalShellComponent, DatePipe],
 })
 export class TeamAccessComponent {
+  readonly inPlace = input(false);
+  readonly closed = output<void>();
+  protected readonly teamIcon = LucideUsers;
   private readonly api = inject(CommunityApiService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
   protected readonly invitation = signal<Invitation | null>(null);
-  protected readonly overview = signal<CommunityOverview | null>(null);
   protected readonly labels = permissionLabels;
-  protected readonly busy = signal(false);
+  protected readonly answering = signal<'accept' | 'decline' | null>(null);
+  protected readonly answerError = signal<string | null>(null);
   protected readonly failed = signal(false);
   private seq = 0;
   constructor() {
@@ -41,47 +44,66 @@ export class TeamAccessComponent {
     effect(() => {
       account();
       this.invitation.set(null);
-      this.overview.set(null);
+      this.answering.set(null);
+      this.answerError.set(null);
+      this.failed.set(false);
       this.seq++;
     });
     effect(() => {
       this.api.revision();
-      if (account()) untracked(() => void this.reload());
+      if (account() && this.answering() === null) untracked(() => void this.reload());
     });
   }
   protected async reload() {
     const seq = ++this.seq;
     try {
       const [overview, invitation] = await Promise.all([
-        this.api.request<CommunityOverview>('overview'),
+        this.inPlace() ? null : this.api.request<CommunityOverview>('overview'),
         this.api.request<Invitation | null>('team_invitation'),
       ]);
       if (this.destroy.destroyed || this.seq !== seq) return;
+      if (!invitation) {
+        this.api.invited.set(false);
+        if (overview?.staff) {
+          await this.router.navigateByUrl('/team/community/home', { replaceUrl: true });
+        } else this.close();
+        return;
+      }
       this.invitation.set(invitation);
-      this.overview.set(overview);
       this.failed.set(false);
     } catch {
       if (this.seq === seq) this.failed.set(true);
     }
   }
+  protected close() {
+    if (this.inPlace()) this.closed.emit();
+    else void this.router.navigateByUrl('/dashboard', { replaceUrl: true });
+  }
   protected async answer(accept: boolean) {
     const invite = this.invitation();
-    if (!invite || this.busy()) return;
-    this.busy.set(true);
+    if (!invite || this.answering() !== null) return;
+    this.answerError.set(null);
+    this.answering.set(accept ? 'accept' : 'decline');
+    this.seq++;
     try {
       await this.api.request(accept ? 'team_accept' : 'team_decline', { id: invite.id });
-      this.invitation.set(null);
+      this.api.invited.set(false);
       await this.api.reload();
+      if (this.destroy.destroyed || this.invitation() !== invite) return;
+      if (!accept) return this.close();
+      if (this.inPlace()) this.closed.emit();
       await this.router.navigateByUrl(
-        accept ? (invite.admin ? '/admin/team/members' : '/team/community/home') : '/dashboard',
+        invite.admin ? '/admin/team/members' : '/team/community/home',
+        {
+          replaceUrl: !this.inPlace(),
+        },
       );
     } catch (error) {
-      this.toast.error(
+      if (this.destroy.destroyed || this.invitation() !== invite) return;
+      this.answerError.set(
         error instanceof Error ? error.message : 'Die Einladung konnte nicht beantwortet werden.',
       );
-      await this.reload();
-    } finally {
-      this.busy.set(false);
+      this.answering.set(null);
     }
   }
 }

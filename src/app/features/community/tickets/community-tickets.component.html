@@ -16,7 +16,7 @@
         size="sm"
         class="min-w-26 flex-1"
         variant="toolbar"
-        placeholder="Tickets suchen"
+        [placeholder]="compact() ? 'Suchen' : 'Tickets suchen'"
         ariaLabel="Tickets suchen"
         [maxLength]="100"
         [(value)]="query"

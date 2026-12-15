@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Teameinladungen und Rückkehr aus dem Support
+
+Offene Einladungen bleiben unabhängig vom Benachrichtigungsverlauf über der Liste angeheftet. Das X schließt die Einladung ohne Entscheidung. Nach der Annahme öffnet das Schild direkt die freigegebenen Aufgaben der Administration. Der Rückweg aus Team und persönlichem Support prüft den Kontozugang. Die Zugangsseite unterscheidet einen bestätigten Ablauf von fehlenden Kontodaten und leitet aktive Konten zur Übersicht. Supportrechte und Marktplatzfreigaben bleiben getrennt.
+
 ## 2026-12-15 - Juna - Zuletzt verwendete Emojis
 
 Die Uhr am Anfang der Kategorieleiste öffnet den persönlichen Emoji-Verlauf. Chat und Ticketantworten verwenden pro Flipbase-Konto denselben Verlauf im jeweiligen Browser. Erfolgreich eingefügte Emojis erscheinen mit der gewählten Hautfarbe und ohne Dopplungen, die neuesten zuerst. Ohne Verlauf startet die Auswahl bei den Smileys.

@@ -28,7 +28,6 @@ interface Notice {
   timestamp: string;
 }
 const destinations = {
-  team_invite: '/team',
   privacy: '/privacy-requests',
   privacy_admin: '/admin/privacy',
   team: '/admin/community/tickets',
@@ -40,7 +39,6 @@ const destinations = {
   tickets: '/community/tickets',
 };
 const noticeTitle: Record<string, string> = {
-  team_invite: 'Einladung ins Flipbase-Team',
   privacy_request: 'Neue Datenschutzanfrage',
   privacy_reply: 'Antwort auf deine Datenschutzanfrage',
   privacy_overdue: 'Datenschutzanfrage überfällig',
@@ -76,7 +74,7 @@ export function communityNotification(row: Notice, teamView = false): AppNotific
     id: 'community:' + row.id,
     type: 'system',
     title: noticeTitle[row.kind] ?? 'Community & Support',
-    message: row.target === 'team_invite' ? 'Team & Rechte' : detail,
+    message: detail,
     timestamp: row.timestamp,
     read: row.read,
     link:
@@ -97,6 +95,7 @@ export class CommunityApiService {
   private readonly operator = inject(PlatformOperatorService);
   private readonly router = inject(Router);
   readonly teamAccess = signal(false);
+  readonly invited = signal(false);
   private readonly inbox = signal<{
     items: AppNotification[];
     unread: number;
@@ -120,6 +119,7 @@ export class CommunityApiService {
       this.sequence++;
       this.profile.set(null);
       this.teamAccess.set(false);
+      this.invited.set(false);
       this.inbox.set({ items: [], unread: 0, unreadDirect: 0 });
       if (!id) return;
       const stop = this.watch('community:account:' + id, () => void this.reload());
@@ -197,22 +197,26 @@ export class CommunityApiService {
     if (!id) return;
     try {
       const box = await this.request<{
-        items: Notice[];
+        items: (Notice | { target: 'team_invite' })[];
         unread: number;
         unreadDirect?: number;
         permissions?: string[];
         invited?: boolean;
       }>('inbox');
       if (this.sequence !== seq) return;
+      // Die offene Einladung bleibt auch außerhalb der letzten 50 Einträge und nach dem Leeren sichtbar.
+      this.invited.set(!!box.invited);
       const isAdmin = box.permissions?.includes('admin');
       if (box.permissions) {
         this.operator.syncPermissions(id, box.permissions);
-        this.teamAccess.set(!!box.invited || box.permissions.length > 0);
+        this.teamAccess.set(box.permissions.length > 0);
         if (!isAdmin && /^\/admin(?:\/|$)/.test(this.router.url))
           void this.router.navigateByUrl('/team');
       }
       this.inbox.set({
-        items: box.items.map((row) => communityNotification(row, isAdmin === false)),
+        items: box.items
+          .filter((row) => row.target !== 'team_invite')
+          .map((row) => communityNotification(row, isAdmin === false)),
         unread: box.unread,
         unreadDirect: box.unreadDirect ?? 0,
       });

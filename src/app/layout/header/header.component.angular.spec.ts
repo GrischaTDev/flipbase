@@ -100,6 +100,8 @@ describe('HeaderComponent', () => {
         'src/app/shared/components/modal-shell/modal-shell.component.scss',
       './button.component.html': 'src/app/shared/components/button/button.component.html',
       './header.component.html': 'src/app/layout/header/header.component.html',
+      './team-access.component.html':
+        'src/app/features/platform-admin/team/team-access.component.html',
       './badge.component.html': 'src/app/shared/components/badge/badge.component.html',
       './badge.component.scss': 'src/app/shared/components/badge/badge.component.scss',
     };
@@ -133,6 +135,7 @@ describe('HeaderComponent', () => {
           provide: CommunityApiService,
           useValue: {
             teamAccess: signal(false),
+            invited: signal(false),
             unreadDirectCount,
             notifications: signal([]),
             unreadCount: signal(0),
