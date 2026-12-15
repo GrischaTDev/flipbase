@@ -177,7 +177,8 @@ def read_supabase_compose_images():
         "docker", "compose", "--project-directory", str(project_directory),
         "--env-file", str(env_file), "config", "--images",
     ]
-    references = sorted(set(run_command(arguments, env=environment).stdout.split()))
+    # Relative COMPOSE_FILE entries are resolved from the process cwd by Compose.
+    references = sorted(set(run_command(arguments, cwd=project_directory, env=environment).stdout.split()))
     if not references:
         raise ValueError("Supabase-Compose nennt keine Images; keine Supabase-Images bereinigt.")
     protected = set()
