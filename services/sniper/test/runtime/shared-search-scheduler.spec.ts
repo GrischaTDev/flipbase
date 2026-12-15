@@ -249,6 +249,29 @@ describe('bounded shared search scheduling', () => {
     });
   });
 
+  it('allows only one catalog attempt when probing after a rate limit', async () => {
+    let now = NOW;
+    const collectSource = vi
+      .fn<NonNullable<CollectorLike['collectSource']>>()
+      .mockRejectedValueOnce(new RateLimitedError())
+      .mockResolvedValueOnce([]);
+    const scheduler = new QueryScheduler({
+      queries: { dueQueries: async () => [searchFilter({})], markSeeded: async () => undefined },
+      collector: { collect: vi.fn(), collectSource },
+      listings: {
+        saveNew: vi.fn(),
+        completeRun: async () => ({ accepted: true, created: 0, seeded: false }),
+      },
+      budget: new RequestBudget(24),
+      log,
+      now: () => now,
+    });
+    await scheduler.runOnce(now);
+    now = new Date(NOW.getTime() + 60_000);
+    await scheduler.runOnce(now);
+    expect(collectSource.mock.calls[1]?.[1]).toEqual({ page: 1, allowRetries: false });
+  });
+
   it('does not record a cooldown failure when a local browser restart is pending', async () => {
     const recordFailure = vi.fn();
     const scheduler = new QueryScheduler({

@@ -96,8 +96,11 @@ class InMemoryOriginStateStore implements OriginStateStoreLike {
 }
 
 export interface CollectorLike {
-  collect(query: SniperQuery): Promise<MarketplaceListing[]>;
-  collectSource?(query: SniperQuery, options?: { page?: number }): Promise<MarketplaceListing[]>;
+  collect(query: SniperQuery, options?: { allowRetries?: boolean }): Promise<MarketplaceListing[]>;
+  collectSource?(
+    query: SniperQuery,
+    options?: { page?: number; allowRetries?: boolean },
+  ): Promise<MarketplaceListing[]>;
 }
 
 export interface ListingStoreLike {
@@ -401,7 +404,7 @@ export class QueryScheduler {
     let listings: MarketplaceListing[];
 
     try {
-      listings = await this.deps.collector.collect(query);
+      listings = await this.deps.collector.collect(query, { allowRetries: !isProbe });
     } catch (error) {
       if (
         error instanceof RequestBudgetUnavailableError ||
@@ -660,7 +663,10 @@ export class QueryScheduler {
         page++;
         const listings =
           cached?.listings ??
-          (await collectSource.call(this.deps.collector, plan.sourceQuery, { page }));
+          (await collectSource.call(this.deps.collector, plan.sourceQuery, {
+            page,
+            allowRetries: !isProbe,
+          }));
         for (const window of windows.values()) {
           if (!window.needsMore) continue;
           window.pages = page;

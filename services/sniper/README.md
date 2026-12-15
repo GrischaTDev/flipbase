@@ -259,15 +259,23 @@ Vinted-Pause bleibt bei einem Neustart gespeichert.
 ### Gleichmäßige Abrufe und Zugriffspausen
 
 Alle vom Sammler gestarteten Vinted-Abrufe teilen sich einen Mindestabstand:
-standardmäßig 1,5 Sekunden zwischen zwei Starts (`SNIPER_REQUEST_MIN_INTERVAL_MS`,
-konfigurierbar von 250 bis 60.000 ms), höchstens 40 Starts in einem rollenden
+standardmäßig 2,5 Sekunden zwischen zwei Starts (`SNIPER_REQUEST_MIN_INTERVAL_MS`,
+konfigurierbar von 250 bis 60.000 ms), standardmäßig höchstens 24 Starts in einem rollenden
 Minutenfenster (`SNIPER_REQUESTS_PER_MINUTE`) und bis zu 4 fällige Abrufe je
 Takt (`SNIPER_MAX_REQUESTS_PER_CYCLE`), um unnötige Datenbank-Rundreisen zwischen
 einzelnen Seitenabrufen zu vermeiden. Das gilt auch für Kategorien und
-Wiederholungen nach Serverfehlern. Der Browser arbeitet seriell im bestehenden Profil. Nach dem
+Wiederholungen nach Serverfehlern. Das gemeldete Budget berücksichtigt auch den
+Mindestabstand. Der Browser nutzt im bestehenden Profil bis zu zwei parallele
+Abrufe als Standard. Nach dem
 regulären Sitzungsaufbau lädt er Katalogantworten ohne Browsercache per Fetch;
 eine reguläre Sitzungsauffrischung darf weiterhin navigieren. Das Budget zählt
 Sammlerabrufe, nicht jedes durch Navigation ausgelöste Netzwerkpaket.
+
+Bei einem fehlgeschlagenen Dokumentabruf oder einer HTTP-200-Seite ohne
+Katalogdaten prüft der Sammler dieselbe Seite einmal erneut. Diese Nachprüfung
+teilt sich Takt, Budget und Zugriffspausen mit allen anderen Quellen.
+Prüfseiten, HTTP 403 und 429 werden nicht wiederholt. Bei der ersten Probe
+nach einer Pause und bei manueller Prüfung bleibt es bei einem Versuch.
 
 Vor jedem Quellauftrag werden fällige Filter neu gelesen. Nur exakt gleiche
 Quellparameter teilen eine Rohantwort; Titelbegriffe und Ausschlüsse werden

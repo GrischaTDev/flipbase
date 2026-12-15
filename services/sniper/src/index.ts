@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
 import { loadConfig } from './config.js';
-import { ChromeVintedBrowser } from './browser/vinted-browser.js';
+import { BrowserRestartPendingError, ChromeVintedBrowser } from './browser/vinted-browser.js';
 import { BrowserSessionController } from './browser/browser-session.js';
 import { createOperatorVerifier, startBrowserApi } from './browser/browser-http-api.js';
 import { createHealthState, startHealthServer } from './health.js';
@@ -152,7 +152,7 @@ const stopWatchdog = startCollectorWatchdog({
   isLive: () => health.isLive(),
   needsBrowserRestart: () => browser.needsRestart,
   closeBrowser: async () => {
-    controller.abort();
+    controller.abort(new BrowserRestartPendingError('Der Feed-Browser wird neu gestartet.'));
     await browser.close();
   },
   exit: (code) => process.exit(code),

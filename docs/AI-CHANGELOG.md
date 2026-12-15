@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Vinted-Feed gleichmäßiger abrufen und kurze Aussetzer prüfen
+
+Die lesende Prüfung ergab in vier Stunden 118 Vinted-Drosselungen und neun separate Fehlereinträge. Der Feed startet standardmäßig höchstens 24 Abrufe pro Minute im Abstand von 2,5 Sekunden. Ein fehlgeschlagenes Dokument oder eine HTTP-200-Seite ohne Katalogdaten wird im normalen Betrieb einmal nachgeprüft. Proben nach einer Pause bleiben auf einen Versuch begrenzt. Verschwundene Unterseiten und Abbrüche beim überwachten Browserneustart lösen keine zusätzliche Fehlersperre für die Quelle aus. Keine Änderung an Produktivdaten oder laufenden Diensten.
+
 ## 2026-12-15 - Juna - Vinted-Originalfotos vor der Anbieteraktion prüfen
 
 Der Cloud-Worker prüft alle Originalfotos und benötigten Zusatzdateien nacheinander, bevor der native Inseratablauf startet. Fehler beim Vorab-Lesen lösen weder einen Upload noch eine Löschung aus. Das interne Protokoll zeigt nur den festen Fehlergrund und die Bildposition. Der bestehende Upload und die Sperre bei einem unklaren Ergebnis nach Schreibbeginn bleiben unverändert. Kein Eingriff in Live-Inserate oder laufende Aufträge.

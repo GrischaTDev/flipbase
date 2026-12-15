@@ -2,7 +2,7 @@ import type { MarketplaceListing } from '../domain/listing.js';
 import type { SniperQuery } from '../domain/query.js';
 import { searchFilterRequest } from '../domain/search-filter-request.js';
 import { createTitleKeywordMatcher } from '../domain/title-keywords.js';
-import { parseVintedCatalogPage } from './catalog-page.js';
+import { MissingCatalogItemsError, parseVintedCatalogPage } from './catalog-page.js';
 import { readVintedPage } from './response-body.js';
 import {
   ForbiddenError,
@@ -10,6 +10,7 @@ import {
   RateLimitedError,
   UnauthorizedError,
   VintedCollectorError,
+  VintedDocumentLoadError,
   VintedHttpError,
   VintedParserError,
   VintedServerError,
@@ -79,6 +80,12 @@ export class VintedCollector {
         listings = parseVintedCatalogPage(body, this.options.baseUrl).map(normalizeVintedItem);
       } catch (error) {
         // Eine akzeptierte HTTP-Antwort belegt noch keinen lesbaren Katalog.
+        if (
+          error instanceof MissingCatalogItemsError &&
+          response.status === 200 &&
+          options.allowRetries !== false
+        )
+          throw error;
         if (error instanceof VintedCollectorError) throw error;
         throw new VintedParserError(error instanceof Error ? error.message : String(error), {
           phase: 'parse',
@@ -91,6 +98,12 @@ export class VintedCollector {
       this.connectionState?.recordSuccess();
       return listings;
     } catch (error) {
+      if (
+        options.allowRetries !== false &&
+        (error instanceof MissingCatalogItemsError || error instanceof VintedDocumentLoadError)
+      ) {
+        return this.collectSource(query, { ...options, allowRetries: false });
+      }
       this.connectionState?.recordFailure();
       throw error;
     }

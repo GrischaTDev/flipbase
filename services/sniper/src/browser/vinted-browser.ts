@@ -9,7 +9,11 @@ import type { BrowserInput } from './browser-types.js';
 import { BrowserCleanup } from './browser-cleanup.js';
 import { BrowserDesktop } from './browser-desktop.js';
 import { ChromeProcess, type ChromeProcessOptions } from './chrome-process.js';
-import { VintedNetworkError, VintedTimeoutError } from '../vinted/errors.js';
+import {
+  VintedDocumentLoadError,
+  VintedNetworkError,
+  VintedTimeoutError,
+} from '../vinted/errors.js';
 import { CatalogTransportError, readCatalogResponse } from './catalog-response.js';
 import { abortableBrowserOperation } from './request-abort.js';
 
@@ -189,6 +193,15 @@ export async function readBrowserDocument(
   const onPaused = (event: PausedRequest) => {
     void processPaused(event).catch((error: unknown) => {
       if (!settled) {
+        // Chrome kann einen eingebetteten Frame vor seiner Freigabe schon entfernt haben.
+        if (
+          error instanceof Error &&
+          error.message.includes('(Fetch.continueResponse): Invalid InterceptionId')
+        ) {
+          pausedRequests.delete(event.requestId);
+          if (event.frameId !== mainFrameId) return;
+          error = new VintedDocumentLoadError('Die Dokumentantwort ist nicht mehr verfügbar.');
+        }
         settled = true;
         rejectResponse(error);
       }
@@ -283,7 +296,7 @@ function sessionRefreshTarget(location: string | null, requestedUrl: URL): strin
 function browserNetworkError(reason: string): VintedNetworkError {
   // Nur Chromiums Fehlerkennung übernehmen, keine URLs oder Browserdetails protokollieren.
   const code = reason.match(/^net::ERR_[A-Z0-9_]+$|^[A-Za-z]+$/)?.[0] ?? 'Unknown';
-  return new VintedNetworkError(`Browserabruf fehlgeschlagen (${code}).`);
+  return new VintedDocumentLoadError(`Browserabruf fehlgeschlagen (${code}).`);
 }
 
 export class BrowserRestartPendingError extends Error {
