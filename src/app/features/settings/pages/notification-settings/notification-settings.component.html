@@ -11,7 +11,6 @@
         <app-button
           class="shrink-0"
           variant="ghost"
-          size="touch"
           [icon]="infoIcon"
           [iconOnly]="true"
           ariaLabel="Infos zu Push-Benachrichtigungen"
@@ -56,17 +55,14 @@
         @if (!webPushService.isActive()) {
           <app-button
             variant="primary"
-            size="touch"
             [fullWidth]="true"
-            [wrapLabel]="true"
+            [icon]="bellIcon"
             [loading]="webPushService.isBusy()"
             [disabled]="!webPushService.canActivate()"
             (clicked)="onRequestPushPermission()"
             >Push aktivieren</app-button
           >
           <app-button
-            [wrapLabel]="true"
-            size="touch"
             [fullWidth]="true"
             [disabled]="webPushService.isBusy()"
             (clicked)="webPushService.refreshDevice()"
@@ -74,8 +70,6 @@
           >
         } @else {
           <app-button
-            [wrapLabel]="true"
-            size="touch"
             [fullWidth]="true"
             [icon]="sendIcon"
             [loading]="isTestingPush()"
@@ -86,8 +80,6 @@
         }
         @if (webPushService.canDeactivate()) {
           <app-button
-            [wrapLabel]="true"
-            size="touch"
             [fullWidth]="true"
             [disabled]="webPushService.isBusy()"
             (clicked)="onDeactivateDevice()"
@@ -188,8 +180,6 @@
                 Zugangsdaten sind hinterlegt. Lass die Felder leer, um sie beizubehalten.
               </p>
               <app-button
-                [wrapLabel]="true"
-                size="touch"
                 variant="destructive"
                 type="button"
                 (clicked)="clearWebhookCredentials('discord')"
@@ -205,8 +195,6 @@
               label="Discord Webhook-URL"
               placeholder="https://discord.com/api/webhooks/..."
             /><app-button
-              [wrapLabel]="true"
-              size="touch"
               variant="secondary"
               type="button"
               (clicked)="testWebhook('discord')"
@@ -227,8 +215,6 @@
                 Zugangsdaten sind hinterlegt. Lass die Felder leer, um sie beizubehalten.
               </p>
               <app-button
-                [wrapLabel]="true"
-                size="touch"
                 variant="destructive"
                 type="button"
                 (clicked)="clearWebhookCredentials('telegram')"
@@ -248,8 +234,6 @@
               label="Chat-ID"
               placeholder="Chat-ID"
             /><app-button
-              [wrapLabel]="true"
-              size="touch"
               variant="secondary"
               type="button"
               (clicked)="testWebhook('telegram')"
@@ -270,8 +254,6 @@
                 Zugangsdaten sind hinterlegt. Lass die Felder leer, um sie beizubehalten.
               </p>
               <app-button
-                [wrapLabel]="true"
-                size="touch"
                 variant="destructive"
                 type="button"
                 (clicked)="clearWebhookCredentials('custom')"
@@ -287,8 +269,6 @@
               label="Webhook-URL"
               placeholder="Webhook-URL"
             /><app-button
-              [wrapLabel]="true"
-              size="touch"
               variant="secondary"
               type="button"
               (clicked)="testWebhook('custom')"
@@ -353,14 +333,12 @@
         </fieldset>
         <div class="flex justify-end">
           <app-button
-            [wrapLabel]="true"
-            size="touch"
             variant="primary"
             type="submit"
-            [disabled]="isSavingWebhookConfig() || isLoadingWorkspaceConfig()"
-            >{{
-              isSavingWebhookConfig() ? 'Speichere...' : 'Webhook-Einstellungen speichern'
-            }}</app-button
+            [disabled]="!canSaveWebhooks"
+            [icon]="saveIcon"
+            [loading]="isSavingWebhookConfig()"
+            >Webhook-Einstellungen speichern</app-button
           >
         </div>
       </form></app-card

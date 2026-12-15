@@ -1,8 +1,6 @@
 <section class="space-y-4" aria-label="Nummernkreise">
   <div class="flex gap-2" role="group" aria-label="Vorgangsart">
     <app-button
-      [wrapLabel]="true"
-      size="touch"
       [variant]="entity() === 'purchase' ? 'primary' : 'secondary'"
       type="button"
       [ariaPressed]="entity() === 'purchase'"
@@ -11,8 +9,6 @@
       >Einkäufe</app-button
     >
     <app-button
-      [wrapLabel]="true"
-      size="touch"
       [variant]="entity() === 'sale' ? 'primary' : 'secondary'"
       type="button"
       [ariaPressed]="entity() === 'sale'"
@@ -34,14 +30,7 @@
       <p class="text-sm text-fb-text-secondary">
         Nur Administratoren und Kontoinhaber können Nummernkreise ändern.
       </p>
-      <app-button
-        [wrapLabel]="true"
-        size="touch"
-        variant="secondary"
-        type="button"
-        (clicked)="load()"
-        >Erneut laden</app-button
-      >
+      <app-button variant="secondary" type="button" (clicked)="load()">Erneut laden</app-button>
     }
     <app-card padding="lg"
       ><form [formGroup]="form" (ngSubmit)="save()" class="space-y-5">
@@ -139,18 +128,16 @@
         @if (canEdit()) {
           <div class="flex items-center gap-2 border-t border-fb-border pt-4">
             <app-button
-              [wrapLabel]="true"
-              size="touch"
               variant="primary"
               type="submit"
               [disabled]="
                 isSaving() || !dirty() || form.invalid || invalidReset() || !previews().length
               "
-              >{{ isSaving() ? 'Speichert …' : 'Speichern' }}</app-button
+              [icon]="saveIcon"
+              [loading]="isSaving()"
+              >Speichern</app-button
             >
             <app-button
-              [wrapLabel]="true"
-              size="touch"
               variant="secondary"
               type="button"
               [disabled]="isSaving() || !dirty()"

@@ -1,5 +1,5 @@
 import { DealCriteriaCardComponent } from '../../components/deal-criteria-card/deal-criteria-card.component';
-import { LucideTrash2 } from '@lucide/angular';
+import { LucideSave, LucideImage, LucideTrash2 } from '@lucide/angular';
 import { StoreService } from '../../../../core/services/store.service';
 import { isValidCompanyIban, maskCompanyIban } from '../../../../core/models/company-store.models';
 import {
@@ -74,6 +74,8 @@ function validIban(control: AbstractControl<string>): ValidationErrors | null {
   },
 })
 export class CompanySettingsComponent {
+  readonly saveIcon = LucideSave;
+  readonly imageIcon = LucideImage;
   protected readonly removeIcon = LucideTrash2;
   private readonly store = inject(StoreService);
   readonly maskIban = maskCompanyIban;

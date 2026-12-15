@@ -3,10 +3,8 @@
     <div class="space-y-3">
       <p class="break-all select-all text-sm text-fb-text-primary">{{ connections.endpoint }}</p>
       <div class="flex flex-wrap items-center gap-2">
-        <app-button variant="secondary" size="touch" (clicked)="copy()"
-          >Serveradresse kopieren</app-button
-        >
-        <app-button variant="secondary" size="touch" [disabled]="busy()" (clicked)="load()"
+        <app-button variant="secondary" (clicked)="copy()">Serveradresse kopieren</app-button>
+        <app-button variant="secondary" [disabled]="busy()" (clicked)="load()"
           >Aktualisieren</app-button
         >
       </div>
@@ -46,19 +44,11 @@
         @if (!connection.revoked_at) {
           <div class="flex flex-wrap gap-2">
             @if (canEdit()) {
-              <app-button
-                variant="secondary"
-                size="touch"
-                [disabled]="busy()"
-                (clicked)="edit(connection)"
+              <app-button variant="secondary" [disabled]="busy()" (clicked)="edit(connection)"
                 >Bearbeiten</app-button
               >
             }
-            <app-button
-              variant="secondary"
-              size="touch"
-              [disabled]="busy()"
-              (clicked)="revoke(connection)"
+            <app-button variant="secondary" [disabled]="busy()" (clicked)="revoke(connection)"
               >Verbindung trennen</app-button
             >
           </div>
@@ -75,15 +65,9 @@
   <app-modal-shell
     [title]="connection.client_name + ' bearbeiten'"
     size="md"
-    [hasFooter]="false"
     (closed)="closeEditor()"
   >
-    <div header-actions>
-      <app-button size="touch" [loading]="saving()" [disabled]="!canSave" (clicked)="save()"
-        >Speichern</app-button
-      >
-    </div>
-    <form [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
+    <form id="ai-connection-form" [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
       <div class="h-10 overflow-y-auto">
         @if (editError()) {
           <p role="alert" class="text-sm text-fb-critical">{{ editError() }}</p>
@@ -112,5 +96,17 @@
         </fieldset>
       }
     </form>
+    <div modal-footer class="flex flex-wrap justify-end gap-2">
+      <app-button [disabled]="saving()" (clicked)="closeEditor()">Abbrechen</app-button>
+      <app-button
+        variant="primary"
+        type="submit"
+        formId="ai-connection-form"
+        [icon]="saveIcon"
+        [loading]="saving()"
+        [disabled]="!canSave"
+        >Speichern</app-button
+      >
+    </div>
   </app-modal-shell>
 }

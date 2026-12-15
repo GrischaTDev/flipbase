@@ -80,11 +80,7 @@
             <p class="text-fb-text-secondary" role="alert">
               Unternehmensbankdaten konnten nicht geladen werden.
             </p>
-            <app-button
-              [wrapLabel]="true"
-              size="touch"
-              variant="secondary"
-              (clicked)="retryCompanyLoad()"
+            <app-button variant="secondary" (clicked)="retryCompanyLoad()"
               >Unternehmensdaten erneut laden</app-button
             >
           } @else if (storeService.companyBankAccount(); as account) {
@@ -98,7 +94,7 @@
               Für Banküberweisung fehlen Kontoinhaber oder eine gültige IBAN im Unternehmensprofil.
             </p>
           }
-          <app-button [wrapLabel]="true" size="touch" variant="secondary" link="/settings/company"
+          <app-button variant="secondary" link="/settings/company"
             >Bankdaten unter Unternehmen pflegen</app-button
           >
         </div>
@@ -106,12 +102,10 @@
     </fieldset>
     <div class="flex justify-end">
       <app-button
-        [wrapLabel]="true"
-        size="touch"
         variant="primary"
         type="submit"
         [loading]="isSavingPaymentConfig()"
-        [disabled]="isLoadingWorkspaceConfig()"
+        [disabled]="!canSavePayments"
         [icon]="saveIcon"
         >Zahlungsmethoden speichern</app-button
       >

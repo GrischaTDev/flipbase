@@ -23,9 +23,9 @@
       <app-button
         type="submit"
         variant="primary"
-        size="touch"
+        [icon]="saveIcon"
         [loading]="preferences.saving()"
-        [disabled]="form.pristine"
+        [disabled]="form.controls.enabled.value === preferences.actionOverviewEnabled()"
       >
         Änderungen speichern
       </app-button>

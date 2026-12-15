@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Teamplätze für den Super-Admin freigeben und Einstellungen kompakter gestalten
+
+Im eigenen Konto des Super-Admins entfällt die Platzgrenze für interne und externe Einladungen sowie bei Tarifwechseln. Die Datenbank prüft dafür die geschützte Inhaberzuordnung. In fremden Konten und für gewöhnliche Plattform- und Team-Admins gelten weiterhin die jeweiligen Tarifgrenzen.
+
+Der Einladungsdialog übernimmt den kompakten Entwurf mit den gemeinsamen Flipbase-Bedienelementen. Die interne Suche verlangt eine ausdrückliche Auswahl und verwirft veraltete Treffer. Die Einstellungen verwenden auf dem Desktop kompakte Aktionen und behalten auf Touchgeräten die größeren Trefferflächen. Speichern bleibt beim Zurücknehmen von Änderungen deaktiviert. Ein Browserfall mit unvollständiger Konfiguration hat gezeigt, dass ausgeschaltete Benachrichtigungskanäle dafür einen eindeutigen Ausgangswert benötigen.
+
 ## 2026-12-15 - Juna - Vinted-Abgleich und Fortsetzung von Relists
 
 Der Kategoriebaum wird täglich geprüft. Eindeutige Altverweise für Schals übernehmen die passende Abteilung. Bei der Formularauswahl werden verdeckende Dialoge und die verzögert erscheinende Option „Keine Marke“ berücksichtigt. Nach bestätigter Löschung führt eine fehlgeschlagene Veröffentlichung zur manuellen Fortsetzung. Unklare Ergebnisse bleiben zur Prüfung gesperrt. Die Administration fasst gleichartige Meldungen je Auftrag zusammen.

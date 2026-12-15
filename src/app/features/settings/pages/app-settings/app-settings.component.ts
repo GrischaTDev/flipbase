@@ -1,3 +1,4 @@
+import { LucideSave } from '@lucide/angular';
 import { ChangeDetectionStrategy, Component, effect, inject, untracked } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -21,6 +22,7 @@ import { FormFieldComponent } from '../../../../shared/components/form-field/for
   host: { class: 'block' },
 })
 export class AppSettingsComponent {
+  readonly saveIcon = LucideSave;
   readonly preferences = inject(AppDisplayPreferencesService);
   private readonly auth = inject(AuthService);
   readonly form = new FormGroup({
@@ -49,7 +51,11 @@ export class AppSettingsComponent {
 
   save(): void {
     if (this.editingUserId !== (this.auth.currentUser()?.id ?? null)) return;
-    if (this.preferences.saving()) return;
+    if (
+      this.preferences.saving() ||
+      this.form.controls.enabled.value === this.preferences.actionOverviewEnabled()
+    )
+      return;
     this.preferences.save({
       ...(this.form.controls.enabled.dirty
         ? { actionOverviewEnabled: this.form.controls.enabled.value }

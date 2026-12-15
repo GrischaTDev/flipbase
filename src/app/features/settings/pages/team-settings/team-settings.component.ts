@@ -1,10 +1,15 @@
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { EMPTY, Subject, catchError, map, switchMap, timer } from 'rxjs';
 import {
+  LucideSave,
   LucideDynamicIcon,
+  LucideIdCard,
   LucideMail,
+  LucideSend,
   LucideTrash2,
+  LucideUser,
   LucideUserPlus,
   LucideUsers,
   LucideX,
@@ -50,6 +55,7 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
   host: { class: 'block' },
 })
 export class TeamSettingsComponent {
+  readonly saveIcon = LucideSave;
   readonly memberService = inject(WorkspaceMemberService);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -57,6 +63,12 @@ export class TeamSettingsComponent {
   readonly usersIcon = LucideUsers;
   readonly userPlusIcon = LucideUserPlus;
   readonly mailIcon = LucideMail;
+  readonly roleIcon = LucideIdCard;
+  readonly sendIcon = LucideSend;
+  readonly inviteMethods = [
+    { value: 'internal', label: 'Flipbase-Nutzer', icon: LucideUser },
+    { value: 'external', label: 'Extern', icon: LucideMail },
+  ];
   readonly trashIcon = LucideTrash2;
   readonly closeIcon = LucideX;
   readonly tab = signal('members');
@@ -204,69 +216,77 @@ export class TeamSettingsComponent {
       this.saving.set(false);
     }
   }
-  readonly internal = signal(false);
-  readonly inviteError = signal<string | null>(null);
-  readonly candidate = signal<{
-    user_id: string;
-    display_name: string;
-    handle: string | null;
-  } | null>(null);
-  readonly searching = signal(false);
-  private searchVersion = 0;
+  readonly internal = signal(true);
+  readonly candidates = signal<SelectOption<string>[]>([]);
+  readonly searchStatus = signal('');
+  private readonly queries = new Subject<string>();
   readonly inviteForm = new FormGroup({
-    email: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(254)],
-    }),
+    recipient: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     role: new FormControl('member', { nonNullable: true, validators: [Validators.required] }),
   });
   readonly isInviteModalOpen = signal(false);
   readonly isSendingInvite = signal(false);
   constructor() {
-    this.inviteForm.controls.email.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe(() => this.clearCandidate());
+    this.queries
+      .pipe(
+        switchMap((query) => {
+          this.candidates.set([]);
+          if (query.length < 3 || query.length > 254) {
+            this.searchStatus.set(
+              query.length > 254 ? 'Maximal 254 Zeichen' : 'Mindestens 3 Zeichen',
+            );
+            return EMPTY;
+          }
+          this.searchStatus.set('Suche …');
+          return timer(350).pipe(
+            switchMap(() => this.memberService.searchCandidate(query)),
+            map((match) => ({ query, match })),
+            catchError(() => {
+              this.searchStatus.set('Die Suche ist gerade nicht verfügbar.');
+              return EMPTY;
+            }),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe(({ query, match }) => {
+        if (!match) {
+          this.searchStatus.set('Kein einladbares Konto gefunden.');
+          return;
+        }
+        this.candidates.set([
+          {
+            value: match.user_id,
+            label: match.handle ? `${match.display_name} (@${match.handle})` : match.display_name,
+            searchText: query,
+          },
+        ]);
+        this.searchStatus.set('');
+      });
   }
   setMode(internal: boolean): void {
     this.internal.set(internal);
-    this.inviteError.set(null);
-    const input = this.inviteForm.controls.email;
-    input.setValidators([
-      Validators.required,
-      Validators.maxLength(254),
-      ...(internal ? [Validators.minLength(3)] : [Validators.email]),
-    ]);
+    const input = this.inviteForm.controls.recipient;
+    input.setValidators(
+      internal
+        ? [Validators.required]
+        : [Validators.required, Validators.email, Validators.maxLength(254)],
+    );
     input.reset('');
-    this.clearCandidate();
+    this.queries.next('');
   }
-  clearCandidate(): void {
-    this.searchVersion++;
-    this.candidate.set(null);
-    this.searching.set(false);
-  }
-  async search(): Promise<void> {
-    const query = this.inviteForm.controls.email;
-    if (query.invalid || this.searching()) return;
-    const version = ++this.searchVersion;
-    this.searching.set(true);
-    try {
-      const match = await this.memberService.searchCandidate(query.value.trim());
-      if (version !== this.searchVersion) return;
-      this.candidate.set(match);
-      if (!match) this.toast.error('Kein einladbares Konto gefunden.');
-    } catch {
-      if (version === this.searchVersion) this.toast.error('Die Suche ist gerade nicht verfügbar.');
-    } finally {
-      if (version === this.searchVersion) this.searching.set(false);
-    }
+  search(query: string): void {
+    // Nach der Auswahl leert das Suchfeld nur den Suchtext. Der Treffer bleibt ausgewählt.
+    if (!query && this.inviteForm.controls.recipient.value) return;
+    this.queries.next(query.trim());
   }
   openInviteModal(): void {
-    this.inviteForm.reset({ email: '', role: 'member' });
-    this.setMode(false);
+    this.inviteForm.reset();
+    this.setMode(true);
     this.isInviteModalOpen.set(true);
   }
   closeInviteModal(): void {
-    this.clearCandidate();
+    this.queries.next('');
     this.isInviteModalOpen.set(false);
   }
   private selection(value: string): [TeamInvitationRole, number?] {
@@ -274,25 +294,29 @@ export class TeamSettingsComponent {
     return ['member', Number(value)];
   }
   async onSendInvite(): Promise<void> {
-    if (this.inviteForm.invalid || this.isSendingInvite() || (this.internal() && !this.candidate()))
-      return;
+    if (this.inviteForm.invalid || this.isSendingInvite()) return;
+    const { recipient, role } = this.inviteForm.getRawValue();
+    const selected = this.internal()
+      ? this.candidates().find((option) => option.value === recipient)
+      : undefined;
+    if (this.internal() && !selected) return;
     this.isSendingInvite.set(true);
-    this.inviteError.set(null);
     try {
-      const { email, role } = this.inviteForm.getRawValue();
       const [base, id] = this.selection(role);
       const { error } = await this.memberService.inviteMember(
-        email,
+        selected?.searchText ?? recipient,
         base,
         id,
-        this.candidate()?.user_id,
+        selected?.value,
       );
       if (error) {
-        this.inviteError.set(error.message);
+        this.toast.error(error.message);
         return;
       }
       this.toast.success('Einladung wurde versendet.');
       this.closeInviteModal();
+    } catch {
+      this.toast.error('Die Einladung konnte gerade nicht versendet werden.');
     } finally {
       this.isSendingInvite.set(false);
     }

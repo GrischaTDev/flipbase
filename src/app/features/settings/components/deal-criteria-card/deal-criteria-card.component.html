@@ -22,11 +22,10 @@
     @if (editable()) {
       <div class="flex justify-end">
         <app-button
-          [wrapLabel]="true"
           type="submit"
           variant="primary"
-          size="touch"
-          [disabled]="form.pristine || form.invalid"
+          [disabled]="!canSave"
+          [icon]="saveIcon"
           [loading]="isSaving()"
         >
           Deal-Kriterien speichern

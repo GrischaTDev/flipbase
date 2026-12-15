@@ -374,6 +374,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
   with owned as (
     select w.id from public.workspaces w join public.workspace_members m on m.workspace_id=w.id
     where m.user_id=p_actor and m.role='owner' and w.archived_at is null
+      and public.workspace_team_member_limit(w.id) is not null
   ), team as (
     select 'member:'||m.id as id,coalesce(nullif(btrim(p.full_name),''),p.email,'') as name,
       coalesce(p.email,'') as email,m.role,false as invitation

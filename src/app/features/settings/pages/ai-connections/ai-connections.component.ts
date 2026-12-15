@@ -1,3 +1,4 @@
+import { LucideSave } from '@lucide/angular';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -34,6 +35,7 @@ import {
   host: { class: 'block' },
 })
 export class AiConnectionsComponent {
+  readonly saveIcon = LucideSave;
   readonly connections = inject(AiConnectionService);
   private readonly workspace = inject(WorkspaceService);
   readonly canEdit = computed(() => {

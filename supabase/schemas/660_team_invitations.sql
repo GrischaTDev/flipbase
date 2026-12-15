@@ -15,18 +15,28 @@ comment on function public.account_team_member_limit(text) is
   'Personen je Konto einschließlich Inhaber; Steuerberater zählen nicht mit.';
 
 create function public.workspace_team_member_limit(p_workspace_id uuid)
-returns integer language sql stable security definer set search_path = '' as $$
-  select coalesce(max(least(
+returns integer language plpgsql stable security definer set search_path = '' as $$
+begin
+  -- null bedeutet unbegrenzt. Entscheidend ist der Kontoinhaber, auch beim Kontowechsel.
+  if exists (
+    select from public.workspace_members m join public.platform_owners o on o.user_id=m.user_id
+    where m.workspace_id=p_workspace_id and m.role='owner'
+  ) then return null; end if;
+
+  return (
+    select coalesce(max(least(
       public.account_team_member_limit(booking.plan_key),
       case when booking.scheduled_plan_key is not null then public.account_team_member_limit(booking.scheduled_plan_key) end,
       (select min(public.account_team_member_limit(c.details->>'targetPlanKey'))
         from public.account_subscription_changes c where c.booking_id=booking.id
           and c.status in ('processing','pending_payment','scheduled') and c.details ? 'targetPlanKey')
     ))
-    filter (where public.account_beta_has_access(booking)), 1)
-  from public.workspace_members as member
-  join public.cloud_beta_subscriptions as booking on booking.account_id = member.user_id
-  where member.workspace_id = p_workspace_id and member.role = 'owner';
+      filter (where public.account_beta_has_access(booking)), 1)
+    from public.workspace_members as member
+    join public.cloud_beta_subscriptions as booking on booking.account_id = member.user_id
+    where member.workspace_id = p_workspace_id and member.role = 'owner'
+  );
+end;
 $$;
 
 create table public.team_invitations (
@@ -122,7 +132,8 @@ begin
   v_selected := jsonb_array_length(p_removals);
   select coalesce(max(public.workspace_team_member_count(w.id)-v_limit),0) into v_required
     from public.workspaces w join public.workspace_members m on m.workspace_id=w.id
-    where m.user_id=p_actor and m.role='owner' and w.archived_at is null;
+    where m.user_id=p_actor and m.role='owner' and w.archived_at is null
+      and public.workspace_team_member_limit(w.id) is not null;
   if v_selected=0 then
     if v_required>0 then
       raise exception 'team_limit_reached' using errcode='P0001',detail=v_limit::text;
@@ -169,7 +180,7 @@ begin
         where other.user_id=new.account_id and other.role='owner'
           and account.archived_at is null and account.id<>w.id)
     for update of w;
-  if not found then return new; end if;
+  if not found or public.workspace_team_member_limit(v_workspace) is null then return new; end if;
 
   -- Nur den Kontozugang entfernen. Auth-Konto, persönliche Daten, Belege und
   -- Plattformrollen bleiben erhalten. Ausgeschiedene Personen werden nicht ersetzt.
@@ -200,6 +211,7 @@ declare
 begin
   if p_invitation.role='accountant' then return; end if;
   v_limit := public.workspace_team_member_limit(p_invitation.workspace_id);
+  if v_limit is null then return; end if;
   select c.details->'teamRemovalIds' into v_removals from public.account_subscription_changes c
     join public.workspace_members m on m.user_id=c.account_id and m.role='owner'
     where m.workspace_id=p_invitation.workspace_id and c.status in ('processing','pending_payment','scheduled');

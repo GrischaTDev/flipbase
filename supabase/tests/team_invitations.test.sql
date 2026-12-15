@@ -235,5 +235,40 @@ update public.vinted_sale_draft_sources set sale_state='relisted' where workspac
 select is((select balance_cents from public.team_commission_summary(:'team') where member_id=:'employee'),-100::bigint,
   'Storno zieht nach Austritt einmalig die ganze Provision ab und erhält Auszahlungen');
 
+-- Das persönliche Konto des Super-Admins hat weder eine Buchung noch eine Platzgrenze.
+select workspace_id as main_account from public.workspace_members where user_id=:'admin' and role='owner' \gset
+insert into public.platform_operators(user_id) values(:'admin'),(:'standard_owner');
+select is(public.workspace_team_member_limit(:'main_account'),1,'Eine normale Plattform-Adminrolle gewährt keine zusätzlichen Plätze');
+insert into public.platform_owners(user_id) values(:'admin');
+select is(public.workspace_team_member_limit(:'main_account'),null::integer,'Super-Admin braucht keinen Tarif für sein Team');
+insert into public.workspace_members(workspace_id,user_id,role) values(:'standard_team',:'admin','admin');
+select is(public.workspace_team_member_limit(:'standard_team'),1,'Super-Admin als Team-Administrator hebt das fremde Limit nicht auf');
+select throws_ok(format('select public.create_team_invitation(%L,%L,%L,%L,%L,now()+interval ''7 days'')',
+  :'admin',:'standard_team','other-team@example.test','member',pg_temp.hash('other-team')),
+  'P0001','team_limit_reached','Fremdes Konto bleibt auch beim Einladen begrenzt');
+set local role authenticated;
+select set_config('request.jwt.claim.sub',:'admin',true);
+select is(public.get_team_overview(:'main_account')->'limit','null'::jsonb,'Teamübersicht meldet ausdrücklich unbegrenzte Plätze');
+select public.invite_team_user(:'main_account','team-existing@example.test',:'existing','member',0);
+select set_config('request.jwt.claim.sub',:'existing',true);
+select id as operator_invite from public.my_team_invitations() \gset
+select public.respond_team_invitation(:operator_invite,true);
+reset role;
+select is(public.workspace_team_member_count(:'main_account'),2,'Interne Einladung auch ohne Tarif angenommen');
+select public.create_team_email_invitation(:'admin',:'main_account','operator-guest@example.test','member',0,
+  pg_temp.hash('operator-guest'),now()+interval '7 days');
+insert into auth.users(id,aud,role,email,raw_user_meta_data,email_confirmed_at,encrypted_password)
+  values(:'stray','authenticated','authenticated','operator-guest@example.test','{"team_invitation":"true"}',now(),'gehasht');
+select is(public.accept_team_invitation(pg_temp.hash('operator-guest'),:'stray')->>'workspace_id',:'main_account',
+  'Externe Einladung auch ohne Tarif angenommen');
+select throws_ok(format('select public.create_team_invitation(%L,%L,%L,%L,%L,now()+interval ''7 days'')',
+  :'existing',:'main_account','blocked@example.test','member',pg_temp.hash('blocked')),
+  '42501','team_forbidden','Unbegrenzte Plätze geben Mitarbeitern kein Einladungsrecht');
+select public.create_team_email_invitation(:'admin',:'main_account','guest-'||n||'@example.test','member',0,
+  pg_temp.hash('guest-'||n),now()+interval '7 days') from generate_series(1,3) as n;
+select is(public.workspace_team_member_count(:'main_account'),6,'Mehr Plätze als im größten Tarif möglich');
+select lives_ok(format('select public.validate_subscription_team(%L,''standard'',''[]'',false)',:'admin'),
+  'Das Team erzwingt beim Super-Admin kein Upgrade');
+select is(public.account_subscription_team(:'admin')->'members','[]'::jsonb,'Keine tarifbedingte Abwahl von Teammitgliedern beim Super-Admin');
 select * from finish();
 rollback;

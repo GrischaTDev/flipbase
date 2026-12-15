@@ -26,6 +26,7 @@ interface Deferred<T> {
 }
 
 interface MemberResponse {
+  readonly limit?: number | null;
   readonly data: readonly {
     readonly id: string;
     readonly workspace_id: string;
@@ -59,19 +60,20 @@ function ownerRow(workspaceId: string): MemberResponse['data'][number] {
 function createService() {
   const currentWorkspace = signal(workspaceA);
   const requests = new Map<string, Deferred<MemberResponse>>();
+  const invoke = vi.fn().mockResolvedValue({ error: null });
 
   const rpc = vi.fn(
     async (_name: string, { p_workspace_id: workspaceId }: { p_workspace_id: string }) => {
       const request = deferred<MemberResponse>();
       requests.set(workspaceId, request);
-      const { data, error } = await request.promise;
-      return { data: { members: data, roles: [], limit: 3, used: 1, invitations: [] }, error };
+      const { data, error, limit = 3 } = await request.promise;
+      return { data: { members: data, roles: [], limit, used: 1, invitations: [] }, error };
     },
   );
 
   const injector = Injector.create({
     providers: [
-      { provide: SupabaseService, useValue: { client: { rpc } } },
+      { provide: SupabaseService, useValue: { client: { rpc, functions: { invoke } } } },
       { provide: WorkspaceService, useValue: { currentWorkspace } },
       { provide: SyncStatusService, useValue: new SyncStatusService() },
       {
@@ -86,10 +88,32 @@ function createService() {
   });
 
   const service = runInInjectionContext(injector, () => new WorkspaceMemberService());
-  return { service, currentWorkspace, requests };
+  return { service, currentWorkspace, requests, invoke };
 }
 
 describe('WorkspaceMemberService Rollen-Ladezustand', () => {
+  it('erlaubt externe Einladungen im unbegrenzten Konto und prüft nach dem Wechsel das neue Limit', async () => {
+    const { service, requests, invoke, currentWorkspace } = createService();
+    const load = service.loadMembers(workspaceA.id);
+    requests
+      .get(workspaceA.id)
+      ?.resolve({ data: [ownerRow(workspaceA.id)], error: null, limit: null });
+    await load;
+    vi.spyOn(service, 'loadTeamOverview').mockResolvedValueOnce();
+    expect(await service.inviteMember('guest@example.test', 'member')).toEqual({ error: null });
+    expect(invoke).toHaveBeenCalledOnce();
+
+    currentWorkspace.set(workspaceB);
+    const loadB = service.loadMembers(workspaceB.id);
+    requests
+      .get(workspaceB.id)
+      ?.resolve({ data: [ownerRow(workspaceB.id)], error: null, limit: 1 });
+    await loadB;
+    const result = await service.inviteMember('guest@example.test', 'member');
+    expect(result.error?.message).toContain('Dein Tarif umfasst nur dich');
+    expect(invoke).toHaveBeenCalledOnce();
+  });
+
   it('unterscheidet einen noch ladenden Workspace von einer aufgelösten Inhaberrolle', async () => {
     const { service, requests } = createService();
 
