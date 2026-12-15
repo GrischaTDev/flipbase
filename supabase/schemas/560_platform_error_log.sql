@@ -191,7 +191,7 @@ begin
 end;
 $$;
 revoke all on function public.platform_error_log_feed_bot() from public, anon, authenticated, service_role;
-create trigger platform_error_log after insert or update of last_cycle_error on public.sniper_runtime_status
+create trigger platform_error_log after insert or update of last_cycle_error, vinted_rate_limited_until on public.sniper_runtime_status
   for each row execute function public.platform_error_log_feed_bot();
 
 -- App: sichtbare Fehlermeldungen aus Browser und PWA. Gedrosselt je Nutzer.
