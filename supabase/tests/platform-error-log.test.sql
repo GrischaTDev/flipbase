@@ -86,5 +86,32 @@ update public.marketplace_operations set state='running' where id='56000000-0000
 update public.marketplace_operations set state='failed' where id='56000000-0000-4000-8000-000000000031';
 select is((select count(*) from public.platform_error_events where code='old')::int,0,'Einträge älter als 30 Tage werden entfernt');
 
+-- Getrennte Lesemarken, spätere Eingänge und rückdatierte Ereignisse.
+select ok(not has_function_privilege('anon','public.platform_error_mark_seen(bigint[])','execute'),'Keine anonymen Lesemarken');
+select ok(not has_table_privilege('authenticated','public.platform_error_reads','insert'),'Keine direkten Lesemarken');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
+select throws_ok($$select public.platform_error_mark_seen('{}')$$,'42501',null,'Keine Lesemarken ohne Betreiberrecht');
+reset role;
+insert into public.platform_operators(user_id) values('56000000-0000-4000-8000-000000000002');
+set local role authenticated;
+select public.platform_error_mark_seen('{}');
+select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select public.platform_error_mark_seen('{}');
+select is(public.platform_error_events_summary()->'unseenIds','[]'::jsonb,'Keine historischen Alarme');
+reset role;
+insert into public.platform_error_events(area,source,code,occurred_at) values
+ ('app','app','first_live',clock_timestamp()),('app','app','second_live',clock_timestamp()+interval '1 millisecond'),
+ ('app','app','older_live',clock_timestamp()-interval '3 days');
+select is(public.platform_error_events_list('app',(select id from public.platform_error_events where code='first_live'),100)->-1->>'code','older_live','Cursor berücksichtigt die Zeit vor der ID');
+select ok(exists(select 1 from realtime.messages where topic='platform:errors:all' and event='errors_changed' and private and not payload ? 'code'),'Privater Hinweis ohne Diagnosedaten');
+set local role authenticated;
+select public.platform_error_mark_seen(array(select id from public.platform_error_events where code='first_live'));
+select is(jsonb_array_length(public.platform_error_events_summary()->'unseenIds'),1,'Späterer Eingang bleibt neu');
+select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
+select is(jsonb_array_length(public.platform_error_events_summary()->'unseenIds'),2,'Zweiter Betreiber hat beide Meldungen ungelesen');
+select is((select count(*) from public.platform_error_reads where event_id is not null),0::bigint,'RLS verbirgt fremde Lesemarken');
+reset role;
+
 select * from finish();
 rollback;

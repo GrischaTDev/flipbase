@@ -1,136 +1,82 @@
-<section class="space-y-4">
-  <app-page-header title="Systemzustand" [icon]="systemIcon">
-    <app-button header-actions [icon]="refreshIcon" [loading]="loading()" (clicked)="refresh()">
-      Aktualisieren
-    </app-button>
-  </app-page-header>
-
-  @if (error(); as message) {
+<section class="grid grid-cols-1 gap-4">
+  <app-platform-dashboard-header
+    title="Systemzustand"
+    [icon]="systemIcon"
+    [busy]="loading() || monitor.loading()"
+    [stale]="!!error() || (monitor.stale() && !monitor.loading())"
+    (refresh)="refresh()"
+  />
+  @if (error() || dashboard.unavailable() || (!monitor.loading() && monitor.stale())) {
     <p
       role="alert"
-      class="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
+      class="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-body text-fb-critical shadow-lg"
     >
-      {{ message }}
+      Der Systemzustand konnte nicht vollständig geladen werden.
     </p>
   }
-
-  @if (health(); as current) {
-    @if (status(); as state) {
-      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-platform-system-services>
-        <app-card variant="section" title="Vinted-Worker" data-service="worker">
-          <div class="space-y-2 text-sm text-fb-text-secondary">
-            <div>
-              <app-badge [tone]="state.worker.tone">{{ state.worker.label }}</app-badge>
+  <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    @for (card of monitor.cards(); track card.id) {
+      <app-card variant="section" [attr.data-service]="card.id">
+        <div card-header class="flex flex-wrap items-center gap-2">
+          <svg
+            [lucideIcon]="card.icon"
+            class="size-8 rounded-lg bg-fb-subtle p-2 text-fb-text-secondary"
+          ></svg>
+          <h2 class="mr-auto text-title font-semibold">{{ card.name }}</h2>
+          <app-badge [tone]="monitor.stale() ? 'neutral' : card.state.tone">{{
+            monitor.stale() ? 'Veraltet' : card.state.label
+          }}</app-badge>
+        </div>
+        <div class="space-y-2 text-body tabular-nums text-fb-text-secondary">
+          <p>{{ card.label }}</p>
+          <p class="text-xl font-semibold text-fb-text-primary">{{ card.value }}</p>
+          @if (card.percent !== null && card.percent !== undefined) {
+            <div class="h-1 overflow-hidden rounded-full bg-fb-line">
+              <div
+                class="h-full rounded-full"
+                [class]="
+                  monitor.stale()
+                    ? 'bg-fb-text-muted'
+                    : card.state.tone === 'critical'
+                      ? 'bg-fb-critical'
+                      : card.state.tone === 'success'
+                        ? 'bg-fb-success-strong'
+                        : 'bg-fb-primary'
+                "
+                [style.width.%]="card.percent"
+              ></div>
             </div>
-            @if (current.marketplaceWorker; as worker) {
-              <p>
-                Letztes Lebenszeichen
-                <time [attr.datetime]="worker.heartbeatAt">{{
-                  worker.heartbeatAt | date: 'dd.MM.yyyy, HH:mm:ss'
-                }}</time>
-              </p>
-            }
-          </div>
-        </app-card>
-
-        <app-card variant="section" title="Vinted-Feed-Dienst" data-service="feed-bot">
-          <div class="space-y-2 text-sm text-fb-text-secondary">
-            <div>
-              <app-badge [tone]="state.feedBot.tone">{{ state.feedBot.label }}</app-badge>
-            </div>
-            @if (current.feedBot; as bot) {
-              <p>
-                Letzte Meldung
-                <time [attr.datetime]="bot.reportedAt">{{
-                  bot.reportedAt | date: 'dd.MM.yyyy, HH:mm:ss'
-                }}</time>
-              </p>
-              <p class="tabular-nums">
-                {{ bot.requestsLastMinute }} von {{ bot.requestBudget }} Anfragen pro Minute,
-                {{ bot.rejectedLastMinute }} abgewiesen
-              </p>
-              @if (bot.lastCycleError; as cycleError) {
-                <p class="text-fb-text-primary">{{ cycleError }}</p>
-              }
-            }
-            <div class="min-h-11">
-              @if (browserNeedsAttention()) {
-                <app-button
-                  size="slim"
-                  [disabled]="!browserCanOpen() || browserOpen()"
-                  (clicked)="browserOpen.set(true)"
-                >
-                  Vinted-Zugriff prüfen
-                </app-button>
-              }
-            </div>
-          </div>
-        </app-card>
-
-        <app-card variant="section" title="Push-Worker" data-service="push-worker">
-          <div class="space-y-2 text-sm text-fb-text-secondary">
-            <div>
-              <app-badge [tone]="state.pushWorker.tone">{{ state.pushWorker.label }}</app-badge>
-            </div>
-            @if (current.pushWorker; as push) {
-              <p>
-                Letzte Meldung
-                <time [attr.datetime]="push.reportedAt">{{
-                  push.reportedAt | date: 'dd.MM.yyyy, HH:mm:ss'
-                }}</time>
-              </p>
-              <p class="tabular-nums">
-                {{ push.waiting }} warten · {{ push.retry }} in Wiederholung
-              </p>
-            }
-          </div>
-        </app-card>
-
-        <app-card variant="section" title="Aufträge der letzten Stunde" data-service="operations">
-          <div class="space-y-2 text-sm text-fb-text-secondary">
-            <div>
-              <app-badge [tone]="state.operations.tone">{{ state.operations.label }}</app-badge>
-            </div>
-            <p class="tabular-nums">
-              {{ current.operationsLastHour.succeeded }} erfolgreich ·
-              {{ current.operationsLastHour.failed }} fehlgeschlagen ·
-              {{ current.operationsLastHour.running }} laufen ·
-              {{ current.operationsLastHour.queued }} warten
+          }
+          @if (card.detail) {
+            <p>{{ card.detail }}</p>
+          }
+          @if (card.time) {
+            <p>
+              Letztes Signal
+              <time [attr.datetime]="card.time">{{
+                card.time | date: 'dd.MM.yyyy, HH:mm:ss'
+              }}</time>
             </p>
-          </div>
-        </app-card>
-
-        <app-card variant="section" title="Proxy-IPs" data-service="cloud-ips">
-          <div class="space-y-2 text-sm text-fb-text-secondary">
-            <div>
-              <app-badge [tone]="state.cloudIps.tone">{{ state.cloudIps.label }}</app-badge>
-            </div>
-            <p class="tabular-nums">
-              {{ current.cloudIps.enabled }} aktiv · {{ current.cloudIps.expiringSoon }} laufen in 7
-              Tagen ab · {{ current.cloudIps.expired }} abgelaufen
-            </p>
-          </div>
-        </app-card>
-
-        <app-card variant="section" title="Server-Speicher" data-service="storage">
-          <div class="space-y-2 text-sm text-fb-text-secondary">
-            <div>
-              <app-badge [tone]="state.storage.tone">{{ state.storage.label }}</app-badge>
-            </div>
-            @if (state.storagePercent !== null) {
-              <p class="tabular-nums">{{ state.storagePercent | number: '1.0-1' }} % belegt</p>
-            }
-            <app-button class="block" size="slim" variant="ghost" link="/admin/server-storage">
-              Details
-            </app-button>
-          </div>
-        </app-card>
-      </div>
+          }
+          @if (card.error) {
+            <p class="break-words text-fb-text-primary">{{ card.error }}</p>
+          }
+          @if (card.id === 'feed-bot' && browserNeedsAttention()) {
+            <app-button
+              size="slim"
+              [disabled]="!browserCanOpen() || browserOpen()"
+              (clicked)="browserOpen.set(true)"
+              >Vinted-Zugriff prüfen</app-button
+            >
+          }
+          @if (card.link) {
+            <app-button size="slim" variant="ghost" [link]="card.link">Details</app-button>
+          }
+        </div>
+      </app-card>
     }
-  } @else if (loading()) {
-    <p role="status" class="text-sm text-fb-text-secondary">Systemzustand wird geladen …</p>
-  }
-
+  </div>
+  <app-platform-error-areas />
   <app-vinted-feed-sources-card />
 
   <app-card variant="section" title="Bereiche" data-platform-feature-switches>
@@ -148,8 +94,8 @@
         <li class="flex flex-wrap items-end gap-3 py-3" [attr.data-feature]="area.key">
           <div class="flex min-w-36 items-center gap-2 self-center">
             <span class="text-body font-semibold text-fb-text-primary">{{ area.label }}</span>
-            <app-badge [tone]="enabled ? 'success' : 'critical'">{{
-              enabled ? 'Offen' : 'Geschlossen'
+            <app-badge [tone]="!available(area) ? 'neutral' : enabled ? 'success' : 'critical'">{{
+              !available(area) ? 'Unbekannt' : enabled ? 'Offen' : 'Geschlossen'
             }}</app-badge>
           </div>
           <app-text-field
@@ -158,14 +104,14 @@
             [labelHidden]="true"
             placeholder="Wartungstext (optional)"
             [value]="messageFor(area)"
-            [disabled]="savingKey() !== null"
+            [disabled]="!available(area) || savingKey() !== null"
             (valueChange)="setMessage(area, $event)"
           />
           <app-button
             [variant]="enabled ? 'secondary' : 'primary'"
             [tone]="enabled ? 'critical' : 'neutral'"
             [loading]="savingKey() === area.key"
-            [disabled]="savingKey() !== null"
+            [disabled]="!available(area) || savingKey() !== null"
             (clicked)="toggle(area)"
           >
             {{ enabled ? 'Abschalten' : 'Einschalten' }}

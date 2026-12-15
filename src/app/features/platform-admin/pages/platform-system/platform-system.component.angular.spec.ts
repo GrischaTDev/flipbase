@@ -1,3 +1,4 @@
+import { PlatformErrorLogService } from '../../services/platform-error-log.service';
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -50,6 +51,16 @@ describe('PlatformSystemComponent', () => {
     await TestBed.configureTestingModule({
       imports: [PlatformSystemComponent],
       providers: [
+        {
+          provide: PlatformErrorLogService,
+          useValue: {
+            operatorId: () => 'operator',
+            connect: () => vi.fn(),
+            recent: async () => [],
+            markSeen: vi.fn().mockResolvedValue(undefined),
+            summary: async () => ({ areas: [], unseenIds: [] }),
+          },
+        },
         provideRouter([]),
         { provide: ConfirmDialogService, useValue: { frage } },
         {

@@ -16,7 +16,18 @@ async function render(summary: () => Promise<unknown>) {
       { provide: PlatformSystemService, useValue: { health: vi.fn(async () => null) } },
       {
         provide: PlatformErrorLogService,
-        useValue: { summary: vi.fn(summary), list: vi.fn(async () => []) },
+        useValue: {
+          operatorId: () => 'operator',
+          connect: () => vi.fn(),
+          recent: async () => [],
+          markSeen: vi.fn().mockResolvedValue(undefined),
+          summary: vi.fn(async () => ({
+            history: { errors: [], warnings: [] },
+            unseenIds: [],
+            ...((await summary()) as object),
+          })),
+          list: vi.fn(async () => []),
+        },
       },
     ],
   }).compileComponents();

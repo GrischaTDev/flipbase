@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Administration und Systemzustand live aktualisiert
+
+Die Übersicht, der Systemzustand und alle Protokollbereiche nutzen private Aktualisierungshinweise. Die Inhalte bleiben in betreibergeschützten Abfragen. Persönliche Lesemarken, ein optionaler Signalton und die Einblendung mit Direktlink helfen beim Beobachten. Beim Lesen einer Diagnose lassen sich neue Einträge gesammelt übernehmen. Fehlende Messwerte und leere Zeiträume bleiben unterscheidbar.
+
+Die isolierte Datenbank nahm die vollständige Migrationsfolge an. Die Berechtigungsprüfung von Realtime verwendet eine leere Prüfzeile. Nach Anpassung der Richtlinie erhielten beide lokalen Testbetreiber den Hinweis, das normale Testkonto blieb ausgeschlossen. Die Datenbanktests prüfen unter anderem persönliche Lesemarken und die zeitliche Seitengrenze. Die Browserprüfung deckt den Weg von der Meldung zur Diagnose und die schmale Ansicht ab.
+
+## 2026-12-15 - Juna - Live-Dashboard für Administration und Systemzustand geplant
+
+Die Übersicht begrenzt die Abfrage auf sechs Meldungen und fasst erst danach Wiederholungen zusammen. Der Plan berücksichtigt deshalb sechs unterschiedliche Vorgänge, getrennte Zustände für aktuelle und fehlende Messwerte, persönliche Lesemarken und die Wiederaufnahme nach einem Verbindungsabbruch.
+
+Eine separate Vorschau mit den vorhandenen Angular-Komponenten und Beispieldaten zeigt Übersicht, Systemzustand und alle sieben Protokollansichten. In Chromium wurden fünf Bildschirmbreiten sowie Testmeldung, Tonsteuerung, Filter, Detailansicht und Verbindungspause geprüft. Die Anwendung und die Datenbank blieben unverändert. Die tatsächliche Live-Zustellung und der Mehrbenutzerbetrieb stehen zur Umsetzung aus.
+
 ## 2026-12-15 - Juna - Teamplätze für den Super-Admin freigeben und Einstellungen kompakter gestalten
 
 Im eigenen Konto des Super-Admins entfällt die Platzgrenze für interne und externe Einladungen sowie bei Tarifwechseln. Die Datenbank prüft dafür die geschützte Inhaberzuordnung. In fremden Konten und für gewöhnliche Plattform- und Team-Admins gelten weiterhin die jeweiligen Tarifgrenzen.

@@ -36,9 +36,14 @@ export class ShellComponent {
     () =>
       this.currentPage() !== 'plans' && (this.widescreen() || this.pageLayout.width() === 'full'),
   );
-  readonly contentMaxWidth = computed(() =>
-    pageContentMaxWidth(this.fullWidth() ? 'full' : 'medium'),
-  );
+  readonly contentMaxWidth = computed(() => {
+    if (this.fullWidth()) return pageContentMaxWidth('full');
+    const page =
+      this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments;
+    if (page?.[0]?.path === 'admin' && ['overview', 'system'].includes(page[1]?.path))
+      return '108.75rem';
+    return pageContentMaxWidth('medium');
+  });
 
   readonly isSidebarOpen = signal<boolean>(false);
 

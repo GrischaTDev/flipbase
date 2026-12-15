@@ -1,27 +1,48 @@
 <section class="space-y-4">
   @if (area(); as current) {
-    <app-page-header [title]="current.label" [icon]="systemIcon">
-      <app-button header-actions [icon]="refreshIcon" [loading]="loading()" (clicked)="load()">
-        Aktualisieren
-      </app-button>
-    </app-page-header>
+    <app-platform-dashboard-header
+      [title]="current.label"
+      [icon]="systemIcon"
+      [busy]="loading() || loadingMore()"
+      [stale]="!!error()"
+      (refresh)="load()"
+    />
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <a
+        routerLink="/admin/system"
+        class="inline-flex items-center gap-2 text-body text-fb-text-secondary hover:underline"
+        ><svg [lucideIcon]="icons.back" class="size-4"></svg>Systemzustand</a
+      >
+      <app-button
+        variant="ghost"
+        size="slim"
+        [icon]="icons.read"
+        [disabled]="!hasNew()"
+        (clicked)="dashboard.mark(filtered())"
+        >Treffer als gesehen markieren</app-button
+      >
+    </div>
+    @if (pending()) {
+      <div
+        class="fixed bottom-24 md:bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-lg bg-fb-surface shadow-lg"
+      >
+        <app-button (clicked)="acceptPending()">Aktuelle Meldungen anzeigen</app-button>
+      </div>
+    }
 
     <app-data-table
       [ariaLabel]="'Fehlerprotokoll ' + current.label"
       [searchValue]="query()"
       (searchValueChange)="query.set($event); page.set(1)"
-      searchPlaceholder="Konto, Auftrag oder Fehler suchen …"
+      searchPlaceholder="Suchen …"
       searchAriaLabel="Meldungen durchsuchen"
       [totalItems]="filtered().length"
       [pageSize]="pageSize"
       [(page)]="page"
-      [loading]="loading() && events().length === 0"
+      [loading]="loading() && !loaded()"
       [errorMessage]="events().length === 0 ? error() : null"
-      [hasRows]="filtered().length > 0"
+      [hasRows]="true"
       loadingText="Fehlerprotokoll wird geladen …"
-      [emptyTitle]="
-        events().length ? 'Keine passenden Meldungen' : 'Keine Fehler in den letzten 30 Tagen'
-      "
     >
       <app-custom-select
         table-view
@@ -40,113 +61,178 @@
         [value]="source()"
         (valueChange)="source.set($event ?? 'all'); page.set(1)"
       />
-      <div table-content class="hidden overflow-x-auto md:block">
-        <table data-platform-error-table class="linear-table min-w-[850px]">
-          <caption class="sr-only">
-            Protokollierte Fehler und Abbrüche, nach Zeit oder Meldung
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" class="w-40">
-                <app-table-sort-header
-                  label="Zeit"
-                  sortField="occurredAt"
-                  [currentSort]="sort()"
-                  (sortChanged)="changeSort($event)"
-                />
-              </th>
-              <th scope="col" class="w-24">Art</th>
-              <th scope="col" class="min-w-28">Konto</th>
-              <th scope="col" class="min-w-28">Quelle</th>
-              <th scope="col" class="min-w-56">
-                <app-table-sort-header
-                  label="Meldung"
-                  sortField="diagnosis"
-                  [currentSort]="sort()"
-                  (sortChanged)="changeSort($event)"
-                />
-              </th>
-              <th scope="col" class="min-w-32">Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (event of visible(); track event.id) {
-              @let state = severity(event);
-              <tr>
-                <td class="tabular-nums whitespace-nowrap text-fb-text-secondary">
-                  <time [attr.datetime]="event.occurredAt">{{
-                    event.occurredAt | date: 'dd.MM.yyyy, HH:mm:ss'
-                  }}</time>
-                </td>
-                <td>
-                  <app-badge [tone]="state.tone" size="sm">{{ state.label }}</app-badge>
-                </td>
-                <td>
-                  <span class="block font-medium text-fb-text-primary">{{
-                    event.accountLabel ?? event.userEmail ?? '—'
-                  }}</span>
-                </td>
-                <td class="text-fb-text-secondary">
-                  {{ sourceLabel(event.source) }}
-                  @if (current.area === 'all') {
-                    <span class="block text-xs">{{ event.areaLabel }}</span>
-                  }
-                  @if (event.referenceId) {
-                    <span class="block max-w-36 break-all text-xs"
-                      >Nr. {{ event.referenceId }}</span
-                    >
-                  }
-                </td>
-                <td>
-                  <span class="block max-w-96 text-fb-text-primary whitespace-normal">{{
-                    event.diagnosis
-                  }}</span>
-                  @if (event.resolution) {
-                    <app-badge
-                      [tone]="event.resolution === 'Inzwischen bestätigt' ? 'success' : 'neutral'"
-                      >{{ event.resolution }}</app-badge
-                    >
-                  }
-                </td>
-                <td class="text-xs text-fb-text-secondary">
-                  <app-button
-                    size="slim"
-                    variant="ghost"
-                    [ariaExpanded]="expanded() === event.id"
-                    (clicked)="toggle(event.id)"
-                    >Diagnose</app-button
-                  >
-                </td>
-              </tr>
-              @if (expanded() === event.id) {
-                <tr>
-                  <td colspan="6" class="bg-fb-subtle">
-                    <ng-container
-                      [ngTemplateOutlet]="details"
-                      [ngTemplateOutletContext]="{ $implicit: event }"
-                    />
-                  </td>
-                </tr>
+      <app-custom-select
+        table-filters
+        variant="toolbar"
+        ariaLabel="Zeitraum"
+        [options]="ranges"
+        [value]="range()"
+        (valueChange)="changeRange($event)"
+      />
+      <div table-content>
+        @if (!filtered().length) {
+          <div
+            class="grid min-h-64 justify-items-center content-center gap-3 px-4 py-8 text-center text-body text-fb-text-secondary"
+          >
+            @if (dashboard.outdated() && dashboard.last()) {
+              <h2>Stand veraltet</h2>
+            } @else if (
+              !scoped().length &&
+              !error() &&
+              !dashboard.unavailable() &&
+              (range() === 'day' || !hasMore())
+            ) {
+              <svg
+                [lucideIcon]="icons.check"
+                class="size-16 rounded-full bg-fb-badge-success p-4 text-fb-badge-on-success"
+              ></svg>
+              <h2 class="text-title font-semibold text-fb-text-primary">
+                {{
+                  range() === 'day'
+                    ? 'Keine Meldungen in den letzten 24 Stunden'
+                    : 'Keine Meldungen in den letzten 30 Tagen'
+                }}
+              </h2>
+              @if (range() === 'day') {
+                <app-button (clicked)="changeRange('month')">Letzte 30 Tage anzeigen</app-button>
               }
+            } @else {
+              <svg [lucideIcon]="icons.search" class="size-7"></svg>
+              <h2>Keine passenden Meldungen</h2>
+              <app-button (clicked)="resetFilters()">Filter zurücksetzen</app-button>
             }
-          </tbody>
-        </table>
+          </div>
+        } @else {
+          <div class="hidden overflow-x-auto md:block">
+            <table data-platform-error-table class="linear-table w-full table-fixed">
+              <caption class="sr-only">
+                Protokollierte Fehler und Abbrüche, nach Zeit oder Meldung
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="w-1/7">Status</th>
+                  <th scope="col">
+                    <app-table-sort-header
+                      label="Meldung"
+                      sortField="diagnosis"
+                      [currentSort]="sort()"
+                      (sortChanged)="changeSort($event)"
+                    />
+                  </th>
+                  @if (current.area === 'all') {
+                    <th scope="col" class="w-1/7">Bereich</th>
+                  }
+                  <th scope="col" class="w-1/6">Konto / Dienst</th>
+                  <th scope="col" class="w-1/6">
+                    <app-table-sort-header
+                      label="Zeit"
+                      sortField="occurredAt"
+                      [currentSort]="sort()"
+                      (sortChanged)="changeSort($event)"
+                    />
+                  </th>
+                  <th scope="col" class="w-16"><span class="sr-only">Details</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (event of visible(); track event.id) {
+                  @let state = severity(event);
+                  <tr
+                    [class.bg-fb-badge-info]="dashboard.isNew(event)"
+                    class="cursor-pointer hover:bg-fb-surface-hover"
+                    (click)="toggle(event.id)"
+                  >
+                    <td class="relative align-top">
+                      @if (dashboard.isNew(event)) {
+                        <span
+                          class="absolute top-5 left-1 size-1.5 rounded-full bg-fb-badge-on-info"
+                          ><span class="sr-only">Ungelesen</span></span
+                        >
+                      }
+                      <app-badge [tone]="state.tone" size="sm">{{ state.label }}</app-badge>
+                    </td>
+                    <td class="whitespace-normal wrap-anywhere">
+                      <strong class="block font-semibold">{{ event.diagnosis }}</strong>
+                      <div class="mt-1 text-xs text-fb-text-secondary">
+                        {{ sourceLabel(event.source) }}
+                        @if (event.referenceId) {
+                          · Nr. {{ event.referenceId }}
+                        }
+                      </div>
+                      @if (event.resolution) {
+                        <span class="text-xs text-fb-text-secondary">{{ event.resolution }}</span>
+                      }
+                    </td>
+                    @if (current.area === 'all') {
+                      <td class="whitespace-normal wrap-anywhere text-fb-text-secondary">
+                        {{ event.areaLabel }}
+                      </td>
+                    }
+                    <td class="whitespace-normal wrap-anywhere">
+                      {{ event.accountLabel ?? event.userEmail ?? '—' }}
+                    </td>
+                    <td class="text-right tabular-nums whitespace-normal text-fb-text-secondary">
+                      <span class="block font-medium text-fb-text-primary">{{
+                        dashboard.relative(event.occurredAt)
+                      }}</span>
+                      <time class="text-xs" [attr.datetime]="event.occurredAt">{{
+                        event.occurredAt | date: 'dd.MM.yyyy, HH:mm:ss'
+                      }}</time>
+                    </td>
+                    <td>
+                      <app-button
+                        size="slim"
+                        variant="ghost"
+                        [icon]="expanded() === event.id ? icons.down : icons.right"
+                        [iconOnly]="true"
+                        ariaLabel="Diagnose"
+                        [ariaExpanded]="expanded() === event.id"
+                        (click)="$event.stopPropagation()"
+                        (clicked)="toggle(event.id)"
+                      />
+                    </td>
+                  </tr>
+                  @if (expanded() === event.id) {
+                    <tr>
+                      <td [attr.colspan]="current.area === 'all' ? 6 : 5" class="bg-fb-subtle">
+                        <ng-container
+                          [ngTemplateOutlet]="details"
+                          [ngTemplateOutletContext]="{ $implicit: event }"
+                        />
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        }
       </div>
 
       <ul table-mobile class="divide-y divide-fb-line md:hidden" data-platform-error-list>
         @for (event of visible(); track event.id) {
           @let state = severity(event);
-          <li class="space-y-1 px-4 py-3 text-sm">
+          <li
+            class="mx-2 space-y-1 rounded-lg px-3 py-3 text-body wrap-anywhere"
+            [class.bg-fb-badge-info]="dashboard.isNew(event)"
+          >
+            @if (dashboard.isNew(event)) {
+              <span class="text-xs font-medium text-fb-badge-on-info">Ungelesen</span>
+            }
             <div class="flex items-center justify-between gap-2">
               <time
                 class="tabular-nums text-xs text-fb-text-secondary"
                 [attr.datetime]="event.occurredAt"
-                >{{ event.occurredAt | date: 'dd.MM.yyyy, HH:mm:ss' }}</time
+                >{{ dashboard.relative(event.occurredAt) }} ·
+                {{ event.occurredAt | date: 'dd.MM., HH:mm:ss' }}</time
               >
               <app-badge [tone]="state.tone" size="sm">{{ state.label }}</app-badge>
             </div>
             <p class="font-medium text-fb-text-primary">{{ event.diagnosis }}</p>
             <p class="text-xs text-fb-text-secondary">
+              @if (current.area === 'all') {
+                {{ event.areaLabel }} ·
+              }
               {{ sourceLabel(event.source) }} · {{ event.accountLabel ?? event.userEmail ?? '—' }}
             </p>
             @if (event.resolution) {
@@ -176,7 +262,7 @@
     <ng-template #details let-event>
       <div
         data-event-diagnosis
-        class="grid gap-5 py-3 text-body whitespace-normal md:grid-cols-[1fr_2fr]"
+        class="grid gap-5 px-2 py-3 text-body whitespace-normal wrap-anywhere md:grid-cols-[1fr_2fr]"
       >
         <div>
           <p class="mb-2 font-semibold text-fb-text-primary">Protokoll · Nr. {{ event.id }}</p>
@@ -200,7 +286,7 @@
               @for (entry of event.fields; track entry.label) {
                 <div class="flex justify-between gap-2 border-b border-fb-line py-1">
                   <dt class="break-words text-fb-text-secondary">{{ entry.label }}</dt>
-                  <dd class="font-medium">{{ entry.value }}</dd>
+                  <dd class="min-w-0 wrap-anywhere font-medium">{{ entry.value }}</dd>
                 </div>
               }
             </dl>
@@ -211,12 +297,12 @@
     @if (events().length > 0 && error(); as message) {
       <p
         role="alert"
-        class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
+        class="fixed bottom-24 md:bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
       >
         {{ message }}
       </p>
     }
-    @if (hasMore()) {
+    @if (hasMore() && (range() === 'month' || scoped().length === events().length)) {
       <div class="flex justify-center">
         <app-button variant="secondary" [loading]="loadingMore()" (clicked)="loadMore()">
           Ältere laden

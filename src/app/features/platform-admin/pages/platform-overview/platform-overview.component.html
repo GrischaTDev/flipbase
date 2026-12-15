@@ -1,61 +1,103 @@
 <section class="space-y-4">
-  <app-page-header title="Übersicht" [icon]="overviewIcon">
-    <app-button header-actions [icon]="refreshIcon" [loading]="loading()" (clicked)="load()"
-      >Aktualisieren</app-button
-    >
-  </app-page-header>
-  @if (error(); as message) {
+  <app-platform-dashboard-header
+    title="Übersicht"
+    [icon]="overviewIcon"
+    [busy]="monitor.loading()"
+    [stale]="monitor.stale() && !monitor.loading()"
+    (refresh)="monitor.load()"
+  />
+  @if (dashboard.unavailable() || (!monitor.loading() && monitor.stale())) {
     <p
       role="alert"
-      class="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-fb-surface p-3 text-sm text-fb-critical shadow-lg"
+      class="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-fb-surface p-3 text-body text-fb-critical shadow-lg"
     >
-      {{ message }}
+      Die Übersicht konnte nicht vollständig geladen werden.
     </p>
   }
   <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-platform-overview-metrics>
     @for (metric of metrics(); track metric.key) {
       <a
         [routerLink]="metric.path"
-        [queryParams]="metric.filter ? { severity: metric.filter } : null"
-        class="grid rounded-xl transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-fb-primary"
+        [queryParams]="metric.filter ? { severity: metric.filter, range: 'day' } : null"
+        class="grid min-w-0 rounded-xl transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-fb-primary"
       >
         <app-card padding="none" rounded="xl" [attr.data-metric]="metric.key">
-          <app-summary-metric
-            [label]="metric.label"
-            [value]="metric.value?.toString() ?? '–'"
-            [icon]="metric.icon"
-            [negative]="metric.key === 'errors' && !!metric.value"
-          />
+          <div class="relative">
+            <app-summary-metric
+              [label]="metric.label"
+              [value]="metric.value?.toString() ?? '–'"
+              [icon]="metric.icon"
+              [negative]="metric.key === 'errors' && !!metric.value"
+            />
+            @if (metric.bars; as bars) {
+              <div
+                class="absolute right-5 bottom-6 hidden h-8 w-2/5 items-end justify-between xl:flex"
+                aria-hidden="true"
+              >
+                @for (count of bars; track $index) {
+                  <span
+                    class="w-1/32 rounded-full"
+                    [class]="
+                      !count
+                        ? 'bg-fb-line'
+                        : metric.key === 'errors'
+                          ? 'bg-fb-critical'
+                          : 'bg-fb-badge-on-info'
+                    "
+                    [style.height.px]="count > 5 ? 31 : count ? 6 + count * 5 : 3"
+                  ></span>
+                }
+              </div>
+            } @else if (metric.extra) {
+              <span
+                class="absolute right-5 bottom-6 hidden text-xs text-fb-text-secondary xl:inline"
+                >{{ metric.extra }}</span
+              >
+            }
+          </div>
         </app-card>
       </a>
     }
   </div>
-  <div class="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(310px,1fr)]">
-    <app-card variant="section" title="Letzte Meldungen">
-      <app-button card-header-actions variant="ghost" size="slim" link="/admin/system/errors"
-        >Alle anzeigen</app-button
-      >
-      <ul class="divide-y divide-fb-border-subtle">
-        @for (event of events(); track event.id) {
-          <li>
+  <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]">
+    <app-card variant="section" padding="none">
+      <div card-header class="flex items-center gap-2">
+        <h2 class="text-sm sm:text-title font-semibold">Letzte Meldungen</h2>
+        @if (dashboard.newGroups()) {
+          <app-badge tone="info">{{ dashboard.newGroups() }} neu</app-badge>
+        }
+        <app-button
+          class="ml-auto"
+          variant="ghost"
+          size="slim"
+          [icon]="read"
+          [disabled]="!dashboard.newGroups()"
+          ariaLabel="Alle als gesehen markieren"
+          (clicked)="dashboard.mark(dashboard.recent())"
+          ><span class="hidden sm:inline">Alle als gesehen markieren</span></app-button
+        >
+      </div>
+      <ul class="mx-2 mt-3 mb-1 divide-y divide-fb-border-subtle">
+        @for (event of dashboard.recent(); track event.id) {
+          @let fresh = dashboard.isNew(event);
+          <li class="py-0.5">
             <a
               [routerLink]="['/admin/system', event.areaSlug]"
               [queryParams]="{ id: event.id }"
-              class="grid items-start gap-1 rounded-md py-3 hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary sm:grid-cols-[5.25rem_1fr_auto] sm:gap-3"
+              class="relative grid min-h-15 grid-cols-2 items-start gap-1 rounded-lg py-2.5 pr-3 pl-5 text-body hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary sm:grid-cols-[4.75rem_1fr_auto_auto] sm:gap-2"
+              [class.bg-fb-badge-info]="fresh"
             >
-              <div class="flex items-center justify-between">
-                <app-badge [tone]="severity(event).tone">{{ severity(event).label }}</app-badge>
-                <time
-                  class="text-xs tabular-nums text-fb-text-secondary sm:hidden"
-                  [attr.datetime]="event.occurredAt"
-                  >{{ event.occurredAt | date: 'dd.MM. HH:mm' }}</time
+              @if (fresh) {
+                <span class="absolute top-5 left-1.5 size-1.5 rounded-full bg-fb-badge-on-info"
+                  ><span class="sr-only">Ungelesen</span></span
                 >
-              </div>
-              <div class="min-w-0">
-                <p class="text-body leading-5 font-semibold text-fb-text-primary">
-                  {{ event.diagnosis }}
-                </p>
-                <p class="mt-1 break-words text-xs text-fb-text-secondary">
+              }
+              <app-badge [tone]="severity(event).tone">{{ severity(event).label }}</app-badge>
+              <div
+                class="col-span-2 row-start-2 min-w-0 break-words sm:col-span-1 sm:col-start-2 sm:row-start-1"
+              >
+                <strong class="font-semibold">{{ event.diagnosis }}</strong>
+                <p class="mt-1 text-xs text-fb-text-secondary">
                   {{ event.areaLabel }} · {{ sourceLabel(event.source) }}
                   @if (event.accountLabel) {
                     · {{ event.accountLabel }}
@@ -66,70 +108,73 @@
                 </p>
               </div>
               <time
-                class="hidden text-xs leading-5 tabular-nums text-fb-text-secondary sm:block"
+                class="self-center text-right text-xs tabular-nums text-fb-text-secondary"
                 [attr.datetime]="event.occurredAt"
-                >{{ event.occurredAt | date: 'dd.MM. HH:mm' }}</time
+                [title]="(event.occurredAt | date: 'dd.MM.yyyy, HH:mm:ss') ?? ''"
               >
+                <span class="mr-2 font-medium text-fb-text-primary sm:mr-0 sm:block">{{
+                  dashboard.relative(event.occurredAt)
+                }}</span>{{ event.occurredAt | date: 'HH:mm:ss' }}
+              </time>
+              <svg
+                [lucideIcon]="arrow"
+                class="hidden size-4 self-center text-fb-text-secondary sm:block"
+              ></svg>
             </a>
           </li>
         } @empty {
-          <li class="py-4 text-sm text-fb-text-secondary">
-            {{ events() ? 'Keine Meldungen in den letzten 30 Tagen' : '–' }}
+          <li class="grid min-h-32 place-items-center text-body text-fb-text-secondary">
+            {{
+              dashboard.outdated()
+                ? 'Kein aktueller Stand'
+                : 'Keine Meldungen in den letzten 30 Tagen'
+            }}
           </li>
         }
       </ul>
+      <a
+        class="flex min-h-11 items-center justify-center gap-1 border-t border-fb-line text-body font-medium hover:bg-fb-surface-hover"
+        routerLink="/admin/system/errors"
+        [queryParams]="{ range: 'day' }"
+        >Alle Meldungen <svg [lucideIcon]="arrow" class="size-4"></svg
+      ></a>
     </app-card>
-    <app-card variant="section" title="Server & System">
-      <app-button card-header-actions variant="ghost" size="slim" link="/admin/system"
-        >Details</app-button
-      >
-      <ul class="divide-y divide-fb-border-subtle">
-        @for (service of services(); track service.name) {
-          <li>
+    <app-card variant="section" padding="none">
+      <div card-header class="flex min-h-7 items-center justify-between gap-2">
+        <h2 class="text-title font-semibold">Server &amp; System</h2>
+        <app-badge
+          [tone]="monitor.stale() ? 'neutral' : monitor.stable() === 6 ? 'success' : 'caution'"
+          >{{ monitor.stale() ? 'Stand veraltet' : monitor.stable() + ' von 6 stabil' }}</app-badge
+        >
+      </div>
+      <ul class="mx-2 mt-3 mb-1 divide-y divide-fb-border-subtle">
+        @for (card of monitor.cards(); track card.id) {
+          <li class="py-0.5">
             <a
-              class="flex items-center justify-between gap-2 rounded-md py-4 text-body hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
-              [routerLink]="service.link ?? '/admin/system'"
+              [routerLink]="card.link ?? '/admin/system'"
+              class="flex min-h-15 items-center gap-2 rounded-lg px-3 py-2.5 text-body hover:bg-fb-surface-hover"
             >
-              <span class="font-medium"
-                >{{ service.name }}
-                @if (service.value) {
-                  <span class="block text-xs font-normal text-fb-text-secondary">{{
-                    service.value
-                  }}</span>
-                }
-              </span>
-              <app-badge [tone]="service.state.tone">{{ service.state.label }}</app-badge>
+              <svg
+                [lucideIcon]="card.icon"
+                class="hidden size-8 shrink-0 rounded-lg bg-fb-subtle p-2 text-fb-text-secondary sm:block"
+              ></svg>
+              <div class="min-w-0 flex-1">
+                <strong class="font-semibold">{{ card.name }}</strong>
+                <div class="mt-1 text-xs text-fb-text-secondary">{{ card.sub }}</div>
+              </div>
+              <app-badge [tone]="monitor.stale() ? 'neutral' : card.state.tone">{{
+                monitor.stale() ? 'Unbekannt' : card.state.label
+              }}</app-badge>
             </a>
           </li>
-        } @empty {
-          <li class="py-4">–</li>
         }
       </ul>
+      <a
+        class="flex min-h-11 items-center justify-center gap-1 border-t border-fb-line text-body font-medium hover:bg-fb-surface-hover"
+        routerLink="/admin/system"
+        >Zum Systemzustand <svg [lucideIcon]="arrow" class="size-4"></svg
+      ></a>
     </app-card>
   </div>
-  <app-card variant="section" title="Meldungen nach Bereich · 24 Std.">
-    <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-      @for (area of summary()?.areas; track area.area) {
-        <a
-          class="grid gap-2 rounded-lg bg-fb-subtle p-3 text-body font-medium hover:bg-fb-surface-hover focus-visible:ring-2 focus-visible:ring-fb-primary"
-          [routerLink]="['/admin/system', area.slug]"
-        >
-          <span>{{ area.label }}</span>
-          <span class="flex min-h-5 flex-wrap items-center gap-1">
-            @if (area.errors) {
-              <app-badge tone="critical">{{ area.errors }} Fehler</app-badge>
-            }
-            @if (area.warnings) {
-              <app-badge tone="caution"
-                >{{ area.warnings }} {{ area.warnings === 1 ? 'Hinweis' : 'Hinweise' }}</app-badge
-              >
-            }
-            @if (!area.errors && !area.warnings) {
-              <span class="text-xs font-normal text-fb-text-secondary">Keine Meldungen</span>
-            }
-          </span>
-        </a>
-      }
-    </div>
-  </app-card>
+  <app-platform-error-areas />
 </section>
