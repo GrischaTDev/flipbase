@@ -159,27 +159,27 @@ def read_marketplace_session_images():
 
 
 def read_supabase_compose_images():
-    # Nur Image-Namen ausgeben lassen, niemals die aufgelöste Konfiguration mit Secrets.
-    labels = json.loads(run_command([
-        "docker", "container", "inspect", "--format", "{{json .Config.Labels}}", "supabase-db",
-    ]).stdout)
-    configuration = (labels or {}).get("com.docker.compose.project.config_files")
-    if not configuration:
-        raise ValueError("Supabase-Compose-Dateien fehlen; keine Supabase-Images bereinigt.")
-    arguments = ["docker", "compose"]
-    for filename in configuration.split(","):
-        # Container labels may outlive the intentional removal of this overlay.
-        # Keep existing files (including symlinks) and fail on any other missing file.
-        if filename == "/opt/supabase/docker-compose.authelia.yml":
-            try:
-                Path(filename).lstat()
-            except FileNotFoundError:
-                continue
-        arguments.extend(["-f", filename])
-    if len(arguments) == 2:
-        raise ValueError("Keine aktive Supabase-Compose-Datei; keine Supabase-Images bereinigt.")
-    arguments.extend(["config", "--images"])
-    references = sorted(set(run_command(arguments).stdout.split()))
+    # The host's current Compose configuration is the source of truth, not stale
+    # container labels from before retiring Studio and Authelia.
+    project_directory = Path("/opt/supabase")
+    env_file = project_directory / ".env"
+    declarations = re.findall(r"^\s*COMPOSE_FILE\s*=\s*([^\r\n]+)", env_file.read_text(), re.MULTILINE)
+    compose_files = declarations[0].split("#", 1)[0].strip().strip("\"'") if len(declarations) == 1 else ""
+    file_pattern = r"[A-Za-z0-9_./-]+\.ya?ml"
+    if not re.fullmatch(rf"{file_pattern}(?::{file_pattern})*", compose_files):
+        raise ValueError("Supabase-COMPOSE_FILE fehlt oder ist mehrdeutig; keine Supabase-Images bereinigt.")
+    environment = {
+        key: value for key, value in os.environ.items()
+        if key not in {"COMPOSE_FILE", "COMPOSE_ENV_FILES", "COMPOSE_PATH_SEPARATOR", "COMPOSE_PROFILES"}
+    }
+    # Ask Compose for image names only; never output interpolated configuration.
+    arguments = [
+        "docker", "compose", "--project-directory", str(project_directory),
+        "--env-file", str(env_file), "config", "--images",
+    ]
+    references = sorted(set(run_command(arguments, env=environment).stdout.split()))
+    if not references:
+        raise ValueError("Supabase-Compose nennt keine Images; keine Supabase-Images bereinigt.")
     protected = set()
     for reference in references:
         result = subprocess.run(
