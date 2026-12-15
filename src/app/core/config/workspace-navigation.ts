@@ -24,6 +24,7 @@ export type WorkspaceNavigationIcon =
   | 'shieldCheck'
   | 'userPlus'
   | 'hardDrive'
+  | 'plug'
   | 'activity';
 
 export interface WorkspaceNavigationItem {
