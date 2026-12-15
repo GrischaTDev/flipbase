@@ -10,6 +10,16 @@ Ergänzend führt der Admin-Bereich unter „Server & System → Schnittstellen�
 
 Geprüft wurden der Worker-Typecheck, die Worker-Favoritentests, die Erweiterungstests, die Edge-Function-Tests in Deno, die Shared-UI-Prüfung, der `preflight` sowie die betroffenen Angular- und Modelltests mit simulierten Antworten; der echte Live-Nachweis gegen ein angemeldetes Vinted-Konto und die CI-Läufe stehen noch aus.
 
+## 2026-12-15 - Juna - KI-Verbindungen und einzelne Freigaben
+
+Die Einrichtung zeigt den aktuellen Workspace und die Schritte für die gewählte KI-App. Neue Verbindungen verwenden einzelne Rechte je Bereich und Vinted-Konto. Die persönliche Bestätigung bindet den Auftrag an seinen Inhalt und seine Kennung. Der bisherige Zugriff bleibt bei einer unterbrochenen Neuanmeldung erhalten.
+
+Mit isolierter Datenbank und synthetischem Konto wurden Registrierung, OAuth, Erneuerung, Wiederverbindung, Rechteprüfung und Widerruf geprüft. Die Browserprüfung deckt die Bearbeitung und eine Einzelbestätigung auf Desktop und Mobilgeräten ab. Keine produktiven Verbindungen verändert.
+
+## 2026-12-15 - Juna - KI-Verbindung und Freigaben untersucht
+
+Die [Analyse für Phase 2](implementation/ai-connection-review.md) trennt die Einrichtung im KI-Client von den wirksamen Rechten im Workspace. Öffentliche Anmeldepfade, produktiven Werkzeugstand und lokale Kataloge für vier Rollen verglichen. Alle 17 Funktionstests unter Deno bestanden. Die erneute persönliche Anmeldung und der Abschluss mit beiden KI-Clients stehen aus. Keine Freigaben, Produktivdaten oder Anwendung geändert.
+
 ## 2026-12-15 - Juna - Cloud-Anmeldung nach SMS-Unterbrechungen wiederaufnehmen
 
 Die lesende Produktionsprüfung bestätigt eine abgebrochene Einrichtung an einer weiterhin gültigen eigenen IP. Die drei bereits verbundenen Konten liegen auf der ersten IP. Der vierte Browser erreichte die SMS-Abfrage und wurde 18 Sekunden später geschlossen; die Einrichtung wurde anschließend vor ihrer Ablaufzeit abgebrochen. Der erneute normale Login stellte die Zuordnung nicht wieder her.

@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { createAiConnectionTokenHandler } from './token-handler.ts';
-import { createAiConnectionHandler } from './handler.ts';
+import { createAiConnectionHandler, ConnectionUnavailable } from './handler.ts';
 import { validateAiConnectionImage } from './image-validation.ts';
 import { deriveAiConnectionRequestId } from './request-id.ts';
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
@@ -152,15 +152,20 @@ const handler = createAiConnectionHandler(
     endpoint: externalUrl,
     authorizationServer,
     allowedOrigins: (
-      Deno.env.get('AI_CONNECTION_ALLOWED_ORIGINS') ?? 'https://app.flipbase.de,https://chatgpt.com'
-    ).split(','),
+      Deno.env.get('AI_CONNECTION_ALLOWED_ORIGINS') ??
+      'https://app.flipbase.de,https://chatgpt.com,https://claude.ai'
+    )
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
   },
   {
     async connected(token) {
       await user(token).rpc('ai_connection_connected');
     },
     async context(token) {
-      const { data, error } = await user(token).rpc('ai_connection_context');
+      const { data, error, status } = await user(token).rpc('ai_connection_context');
+      if (!status || status === 429 || status >= 500) throw new ConnectionUnavailable();
       if (error || !data || typeof data !== 'object') throw new Error('Ungültige KI-Verbindung.');
       return data;
     },
@@ -215,15 +220,17 @@ const tokenHandler = createAiConnectionTokenHandler(
   Deno.env.get('AI_CONNECTION_NATIVE_TOKEN_URL') ?? 'http://auth:9999/oauth/token',
   {
     async grant(clientId, code) {
-      const { data, error } = await admin.rpc('ai_connection_token_grant', {
+      const { data, error, status } = await admin.rpc('ai_connection_token_grant', {
         p_client_id: clientId,
         p_code: code,
       });
+      if (!status || status === 429 || status >= 500) throw new ConnectionUnavailable();
       if (error || typeof data !== 'string') throw new Error('invalid_grant');
       return data;
     },
     async context(token) {
-      const { data, error } = await user(token).rpc('ai_connection_context');
+      const { data, error, status } = await user(token).rpc('ai_connection_context');
+      if (!status || status === 429 || status >= 500) throw new ConnectionUnavailable();
       if (error || typeof data?.id !== 'string') throw new Error('invalid_grant');
       return data;
     },

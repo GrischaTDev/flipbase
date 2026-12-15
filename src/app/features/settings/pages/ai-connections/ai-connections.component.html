@@ -1,6 +1,40 @@
 <section class="space-y-4" aria-label="KI-Verbindungen">
   <app-card variant="section" title="KI-Verbindung">
-    <div class="space-y-3">
+    <div class="space-y-4">
+      <div class="grid gap-4 md:grid-cols-3 md:items-center">
+        <app-custom-select
+          label="KI-App"
+          ariaLabel="KI-App"
+          [options]="clients"
+          [value]="client()"
+          (valueChange)="client.set($event ?? 'other')"
+        />
+        <div
+          class="min-h-16 rounded-lg bg-fb-subtle md:col-span-2 px-3 py-2 text-sm text-fb-text-primary"
+        >
+          @switch (client()) {
+            @case ('claude') {
+              <p>
+                Öffne in Claude die Konnektoren und füge einen eigenen Konnektor hinzu. Wähle OAuth
+                und automatische Registrierung (DCR).
+              </p>
+            }
+            @case ('chatgpt') {
+              <p>
+                Füge in ChatGPT ein eigenes MCP-Plugin mit OAuth und dynamischer Registrierung
+                hinzu. Lass OIDC ausgeschaltet.
+              </p>
+            }
+            @default {
+              <p>
+                Füge einen entfernten MCP-Server über HTTP hinzu. Wähle OAuth mit dynamischer
+                Registrierung.
+              </p>
+            }
+          }
+        </div>
+      </div>
+      <p class="text-sm font-medium text-fb-text-primary">Serveradresse</p>
       <p class="break-all select-all text-sm text-fb-text-primary">{{ connections.endpoint }}</p>
       <div class="flex flex-wrap items-center gap-2">
         <app-button variant="secondary" (clicked)="copy()">Serveradresse kopieren</app-button>
@@ -8,6 +42,10 @@
           >Aktualisieren</app-button
         >
       </div>
+      <p class="text-sm text-fb-text-secondary">
+        Füge die Adresse in der KI-App ein, starte dort die Verbindung und bestätige in Flipbase
+        Deine Auswahl für {{ workspace.currentWorkspace()?.name }}.
+      </p>
     </div>
   </app-card>
   <div class="h-10 overflow-y-auto">
@@ -24,19 +62,14 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="text-sm text-fb-text-secondary">
           <p>
-            {{
-              !canEdit() || connection.access_mode === 'read' ? 'Nur lesen' : 'Lesen und bearbeiten'
-            }}
+            {{ !canEdit() || connection.access_mode === 'read' ? 'Nur lesen' : 'Individuell' }}
           </p>
           <p>
-            {{
-              connection.revoked_at
-                ? 'Getrennt'
-                : connection.connected
-                  ? 'Verbunden'
-                  : 'Verbindung noch nicht geprüft'
-            }}
+            {{ connectionStatus(connection) }}
           </p>
+          @if (connection.last_used_at) {
+            <p>Letzter Zugriff {{ connection.last_used_at | date: 'dd.MM.yyyy, HH:mm' }}</p>
+          }
           @for (account of connection.accounts; track account.id) {
             <p>{{ account.display_name }}</p>
           }
@@ -54,6 +87,25 @@
           </div>
         }
       </div>
+      @for (request of connection.approvals; track request.id) {
+        <div
+          class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fb-subtle p-3"
+        >
+          <div>
+            <p class="text-sm font-medium text-fb-text-primary">{{ approvalTitle(request) }}</p>
+            <p class="text-sm text-fb-text-secondary">
+              {{ request.account ?? connection.client_name }} ·
+              {{ request.created_at | date: 'dd.MM., HH:mm' }}
+            </p>
+          </div>
+          <app-button
+            variant="secondary"
+            [disabled]="busy()"
+            (clicked)="review(connection, request)"
+            >Prüfen</app-button
+          >
+        </div>
+      }
     </app-card>
   } @empty {
     @if (!busy() && !error()) {
@@ -68,33 +120,24 @@
     (closed)="closeEditor()"
   >
     <form id="ai-connection-form" [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
-      <div class="h-10 overflow-y-auto">
+      <div class="h-6 overflow-y-auto">
         @if (editError()) {
           <p role="alert" class="text-sm text-fb-critical">{{ editError() }}</p>
         } @else if (loadingAccounts()) {
           <p role="status" class="text-sm text-fb-text-secondary">Vinted-Konten werden geladen …</p>
+        } @else {
+          <p class="text-sm font-medium text-fb-text-primary">
+            {{ workspace.currentWorkspace()?.name }}
+          </p>
         }
       </div>
-      <app-custom-select
-        label="Zugriff auf die Anwendung"
-        ariaLabel="Zugriff auf die Anwendung"
-        [options]="modes"
-        formControlName="mode"
-        [disabled]="saving()"
+      <app-ai-access-editor
+        class="block"
+        [selection]="access"
+        [role]="role()"
+        [accounts]="accounts()"
+        [disabled]="loadingAccounts() || saving()"
       />
-      @if (accounts().length) {
-        <fieldset class="grid gap-3">
-          <legend class="mb-2 text-sm font-medium text-fb-text-primary">Vinted-Konten</legend>
-          @for (account of accounts(); track account.id) {
-            <app-custom-checkbox
-              [label]="account.display_name"
-              [checked]="selectedAccounts().includes(account.id)"
-              [disabled]="saving()"
-              (checkedChange)="selectAccount(account.id, $event)"
-            />
-          }
-        </fieldset>
-      }
     </form>
     <div modal-footer class="flex flex-wrap justify-end gap-2">
       <app-button [disabled]="saving()" (clicked)="closeEditor()">Abbrechen</app-button>
@@ -106,6 +149,58 @@
         [loading]="saving()"
         [disabled]="!canSave"
         >Speichern</app-button
+      >
+    </div>
+  </app-modal-shell>
+}
+
+@if (reviewing(); as review) {
+  @let request = review.request;
+  <app-modal-shell
+    [title]="approvalTitle(request)"
+    size="md"
+    (closed)="!deciding() && reviewing.set(null)"
+  >
+    <div class="space-y-3">
+      <p class="font-medium">
+        {{ review.connection.client_name }} · {{ workspace.currentWorkspace()?.name }}
+      </p>
+      @if (request.account) {
+        <p>{{ request.account }}</p>
+      }
+      @if (request.title) {
+        <p>
+          {{ request.title }}
+          @if (request.price) {
+            · {{ price(request.price) | number: '1.2-2' }} €
+          }
+        </p>
+      }
+      @if (request.action === 'set_vinted_price') {
+        <p>
+          {{ price(request.input['expected_price_cents']) | number: '1.2-2' }} € →
+          {{ price(request.input['price_cents']) | number: '1.2-2' }} €
+        </p>
+      }
+      @for (fact of approvalFacts(request); track $index) {
+        <p class="break-words text-sm">{{ fact }}</p>
+      }
+      <details class="rounded-lg border border-fb-border p-3">
+        <summary class="cursor-pointer text-sm font-medium">Alle Auftragsdaten</summary>
+        <pre
+          class="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-fb-subtle p-3 text-xs"
+          >{{ request.input | json }}</pre>
+      </details>
+      <p class="text-sm text-fb-text-secondary">
+        Die Anfrage gilt 30 Minuten. Nach Deiner Bestätigung kann die KI-App nur diesen
+        unveränderten Vorgang erneut anfordern.
+      </p>
+      <div class="h-10 overflow-y-auto" role="alert">{{ decisionError() }}</div>
+    </div>
+    <div modal-footer class="flex justify-end gap-2">
+      <app-button [disabled]="deciding()" (clicked)="decide(false)">Ablehnen</app-button>
+      <app-button variant="primary" [disabled]="deciding()" (clicked)="decide(true)"
+        >Einmal erlauben</app-button
       >
     </div>
   </app-modal-shell>

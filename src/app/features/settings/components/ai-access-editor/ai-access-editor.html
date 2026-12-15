@@ -1,0 +1,61 @@
+@let access = selection();
+<div class="space-y-4" [formGroup]="access.form">
+  <app-custom-select
+    label="Zugriff auf die Anwendung"
+    ariaLabel="Zugriff auf die Anwendung"
+    [options]="profiles"
+    formControlName="mode"
+    [disabled]="disabled() || !role() || role() === 'accountant'"
+  />
+  @if (accounts().length) {
+    <fieldset class="space-y-2">
+      <legend class="mb-1 text-sm font-medium text-fb-text-primary">Vinted-Konten</legend>
+      @for (account of accounts(); track account.id) {
+        <app-custom-checkbox
+          [label]="account.display_name"
+          [checked]="access.selectedAccounts().includes(account.id)"
+          [disabled]="disabled()"
+          (checkedChange)="access.selectAccount(account.id, $event)"
+        />
+      }
+    </fieldset>
+  }
+  <div class="space-y-2">
+    <p class="text-sm font-medium text-fb-text-primary" aria-live="polite">
+      {{ access.count() }} Berechtigungen ausgewählt
+    </p>
+    @for (group of groups(); track group.id + group.name) {
+      <details class="rounded-lg border border-fb-border">
+        <summary
+          class="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-fb-text-primary hover:bg-fb-subtle focus-visible:outline-fb-primary"
+        >
+          <span class="float-right ml-2 text-fb-text-secondary"
+            >{{ enabled(group.id, group.rules) }} / {{ group.rules.length }}</span
+          >{{ group.name }}
+        </summary>
+        <div class="grid gap-3 border-t border-fb-border p-3">
+          @for (rule of group.rules; track rule.key) {
+            @let value = access.rules(group.id)[rule.key];
+            @if (rule.kind === 'confirm') {
+              <app-custom-select
+                [label]="rule.label"
+                [ariaLabel]="group.name + ' · ' + rule.label"
+                [options]="levels"
+                [value]="value ?? 'deny'"
+                [disabled]="disabled()"
+                (valueChange)="access.set(group.id, rule.key, $event)"
+              />
+            } @else {
+              <app-custom-checkbox
+                [label]="rule.label"
+                [checked]="!!value"
+                [disabled]="disabled()"
+                (checkedChange)="access.set(group.id, rule.key, $event ? 'allow' : null)"
+              />
+            }
+          }
+        </div>
+      </details>
+    }
+  </div>
+</div>

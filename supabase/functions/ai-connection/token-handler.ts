@@ -1,3 +1,4 @@
+import { ConnectionUnavailable } from './handler.ts';
 export interface AiConnectionTokenStore {
   grant(clientId: string, code: string): Promise<string>;
   context(token: string): Promise<{ id: string }>;
@@ -83,6 +84,8 @@ export function createAiConnectionTokenHandler(
       });
       const text = await native.text();
       if (text.length > 65536) return fail('server_error', 502);
+      if (native.status === 429 || native.status >= 500)
+        return fail('temporarily_unavailable', 503);
       if (!native.ok) return fail();
       const result = JSON.parse(text);
       if (typeof result.access_token !== 'string' || typeof result.refresh_token !== 'string')
@@ -98,7 +101,13 @@ export function createAiConnectionTokenHandler(
         ),
         { headers },
       );
-    } catch {
+    } catch (cause) {
+      if (
+        cause instanceof ConnectionUnavailable ||
+        cause instanceof TypeError ||
+        cause instanceof DOMException
+      )
+        return fail('temporarily_unavailable', 503);
       return fail();
     }
   };
