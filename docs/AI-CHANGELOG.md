@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Gespeicherte Inseratvorlagen löschen
+
+Im Vinted-Editor lässt sich eine gespeicherte Vorlage nach Bestätigung ihres Namens löschen. Die Änderung nutzt die bestehende Datenbankfunktion mit Versionsprüfung. Der aktuelle Entwurf und andere Vorlagen bleiben erhalten.
+
+Separat gemeldet wurde ein gelegentlicher Bildfehler beim Veröffentlichen. Die Vorschau zeigt die Bilder, beim Veröffentlichen erscheint „Datei konnte nicht geladen werden“. Erneutes Hinzufügen hilft laut Kundenmeldung manchmal.
+
 ## 2026-12-15 - Juna - Erstattungen und Verkaufsgewinn in der Übersicht
 
 Für den Vergleich mit früheren Zeiträumen berücksichtigt die Übersicht Teilgutschriften und vollständige Retouren ab ihrem Buchungstag. Bei fehlendem Wareneinsatz bleibt der Umsatz sichtbar, Verkaufsgewinn und Marge bleiben offen. Das Ergebnisdiagramm zeigt die Kosten getrennt nach Wareneinsatz, Verkaufskosten, Einkäufen und Betriebsausgaben. Bei Maus-, Touch- und Tastaturbedienung richtet sich die Einblendung nach der gewählten Balkengruppe und dem verfügbaren Platz. Bestehende Buchungen bleiben unverändert.

@@ -254,7 +254,8 @@ async function mockDrafts(
   const reschedules: Record<string, unknown>[] = [];
   const reserved = new Map<string, (typeof draft.images)[number]>();
   const creates: Record<string, unknown>[] = [],
-    templateSaves: Record<string, unknown>[] = [];
+    templateSaves: Record<string, unknown>[] = [],
+    templateDeletes: Record<string, unknown>[] = [];
   let templates = [
     {
       id: '1',
@@ -361,6 +362,18 @@ async function mockDrafts(
       };
       templates = [...templates, template];
       return route.fulfill({ json: template });
+    } else if (name === 'marketplace_delete_listing_template') {
+      templateDeletes.push(body);
+      const selected = templates.find(
+        (template) =>
+          template.id === body['p_id'] && template.workspaceId === body['p_workspace_id'],
+      );
+      if (!selected) return route.fulfill({ status: 403, json: { code: '42501' } });
+      if (selected.revision !== body['p_expected_revision']) {
+        return route.fulfill({ status: 409, json: { code: '40001' } });
+      }
+      templates = templates.filter((template) => template !== selected);
+      return route.fulfill({ status: 204 });
     } else if (
       name === 'marketplace_list_listing_drafts' ||
       name === 'marketplace_list_listing_drafts_scoped'
@@ -428,6 +441,12 @@ async function mockDrafts(
   return {
     creates,
     templateSaves,
+    templateDeletes,
+    bumpTemplateRevision: (id: string) => {
+      templates = templates.map((template) =>
+        template.id === id ? { ...template, revision: template.revision + 1 } : template,
+      );
+    },
     jobCancels,
     reschedules,
     draftLists,
@@ -1598,6 +1617,40 @@ for (const width of [1440, 390])
       await expect(
         editor.getByRole('button', { name: 'Hauptbild: second.png verschieben', exact: true }),
       ).toBeAttached();
+      const templateSelect = editor.getByRole('combobox', { name: 'Inseratvorlage auswählen' });
+      const deleteTemplate = editor.getByRole('button', { name: 'Vorlage löschen', exact: true });
+      const confirmation = page.getByRole('dialog', { name: 'Vorlage löschen?', exact: true });
+      const confirmDelete = confirmation.getByRole('button', {
+        name: 'Vorlage löschen',
+        exact: true,
+      });
+      const selectSavedTemplate = async (name: string) => {
+        await templateSelect.click();
+        await page.getByRole('option', { name, exact: true }).click();
+      };
+      await expect(deleteTemplate).toBeDisabled();
+      await selectSavedTemplate('Jacken ohne Preis');
+      await deleteTemplate.click();
+      await expect(confirmation).toContainText('„Jacken ohne Preis“');
+      await expect(confirmation.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(deleteTemplate).toBeFocused();
+      expect(state.templateDeletes).toEqual([]);
+
+      state.bumpTemplateRevision('2');
+      await deleteTemplate.click();
+      await confirmDelete.click();
+      await expect(page.getByRole('alert')).toContainText('Die Vorlage wurde inzwischen geändert.');
+      await selectSavedTemplate('Jacken ohne Preis');
+      await deleteTemplate.click();
+      await confirmDelete.click();
+      await expect(deleteTemplate).toBeDisabled();
+      await expect(templateSelect).toBeFocused();
+      expect(state.templateDeletes).toEqual([
+        { p_workspace_id: workspaceId, p_id: '2', p_expected_revision: 1 },
+        { p_workspace_id: workspaceId, p_id: '2', p_expected_revision: 2 },
+      ]);
+
       expect(state.jobCancels).toEqual([]);
       await page.evaluate(axe.source);
       expect(
@@ -1626,6 +1679,29 @@ for (const width of [1440, 390])
           has: page.getByRole('heading', { name: 'Testmarke Lieblingsjacke', exact: true }),
         })
         .click();
+      await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
+        'Testmarke Lieblingsjacke',
+      );
+
+      const price = editor.getByRole('textbox', { name: 'Verkaufspreis', exact: true });
+      await price.fill('12,');
+      await templateSelect.click();
+      const remainingTemplate = page.getByRole('option', {
+        name: 'Meine Markenjacke',
+        exact: true,
+      });
+      await expect(remainingTemplate).toBeVisible();
+      await expect(
+        page.getByRole('option', { name: 'Jacken ohne Preis', exact: true }),
+      ).toHaveCount(0);
+      await remainingTemplate.click();
+      await deleteTemplate.click();
+      await confirmDelete.click();
+      await expect(templateSelect).toBeDisabled();
+      await expect(
+        editor.getByRole('textbox', { name: 'Neue Vorlage', exact: true }),
+      ).toBeFocused();
+      await expect(price).toHaveValue('12,');
       await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
         'Testmarke Lieblingsjacke',
       );
