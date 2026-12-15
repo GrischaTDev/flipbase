@@ -8,6 +8,7 @@ import { AppSettingsComponent } from './app-settings.component';
 let user = signal({ id: 'user-a' });
 let preferences: {
   actionOverviewEnabled: ReturnType<typeof signal<boolean>>;
+  savedActionOverviewEnabled: ReturnType<typeof signal<boolean>>;
   saving: ReturnType<typeof signal<boolean>>;
   error: ReturnType<typeof signal<string | null>>;
   save: ReturnType<typeof vi.fn>;
@@ -16,6 +17,7 @@ beforeEach(() => {
   user = signal({ id: 'user-a' });
   preferences = {
     actionOverviewEnabled: signal(false),
+    savedActionOverviewEnabled: signal(false),
     saving: signal(false),
     error: signal(null),
     save: vi.fn(),
@@ -36,14 +38,21 @@ function create() {
 describe('Persönliche App-Einstellung speichern', () => {
   it('wiederholt nach einem Fehler dieselbe Änderung', () => {
     const component = create();
+    expect(component.canSave).toBe(false);
     component.form.controls.enabled.setValue(true);
     component.form.controls.enabled.markAsDirty();
     component.save();
+    preferences.actionOverviewEnabled.set(true);
     preferences.saving.set(true);
     TestBed.tick();
+    expect(component.canSave).toBe(false);
     preferences.error.set('offline');
     preferences.saving.set(false);
     TestBed.tick();
+    expect(component.canSave).toBe(true);
+    component.form.controls.enabled.setValue(false);
+    expect(component.canSave).toBe(false);
+    component.form.controls.enabled.setValue(true);
     component.save();
     expect(preferences.save.mock.calls).toEqual([
       [{ actionOverviewEnabled: true }],
@@ -66,9 +75,11 @@ describe('Persönliche App-Einstellung speichern', () => {
     preferences.saving.set(true);
     TestBed.tick();
     expect(component.form.dirty).toBe(true);
+    preferences.savedActionOverviewEnabled.set(true);
     preferences.saving.set(false);
     TestBed.tick();
     expect(component.form.pristine).toBe(true);
+    expect(component.canSave).toBe(false);
     expect(component.form.controls.enabled.value).toBe(true);
   });
   it('behält die Auswahl bei Fehlern und verwirft sie bei Nutzerwechsel', () => {

@@ -81,8 +81,8 @@
               Unternehmensbankdaten konnten nicht geladen werden.
             </p>
             <app-button
+              density="compact"
               [wrapLabel]="true"
-              size="touch"
               variant="secondary"
               (clicked)="retryCompanyLoad()"
               >Unternehmensdaten erneut laden</app-button
@@ -98,7 +98,11 @@
               Für Banküberweisung fehlen Kontoinhaber oder eine gültige IBAN im Unternehmensprofil.
             </p>
           }
-          <app-button [wrapLabel]="true" size="touch" variant="secondary" link="/settings/company"
+          <app-button
+            density="compact"
+            [wrapLabel]="true"
+            variant="secondary"
+            link="/settings/company"
             >Bankdaten unter Unternehmen pflegen</app-button
           >
         </div>
@@ -106,12 +110,12 @@
     </fieldset>
     <div class="flex justify-end">
       <app-button
+        density="compact"
         [wrapLabel]="true"
-        size="touch"
         variant="primary"
         type="submit"
         [loading]="isSavingPaymentConfig()"
-        [disabled]="isLoadingWorkspaceConfig()"
+        [disabled]="!canSavePayments"
         [icon]="saveIcon"
         >Zahlungsmethoden speichern</app-button
       >

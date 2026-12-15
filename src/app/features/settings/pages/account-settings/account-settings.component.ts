@@ -15,7 +15,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { LucideKeyRound, LucideLogOut, LucidePencil } from '@lucide/angular';
+import { LucideSave, LucideKeyRound, LucideLogOut, LucidePencil } from '@lucide/angular';
 import { AuthService, ProfileUpdateResult } from '../../../../core/services/auth.service';
 import { ProfileAvatarService } from '../../../../core/services/profile-avatar.service';
 import { validateProfileAvatar } from '../../../../core/utils/profile-avatar-validation';
@@ -49,6 +49,7 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
   host: { class: 'block' },
 })
 export class AccountSettingsComponent {
+  readonly saveIcon = LucideSave;
   readonly auth = inject(AuthService);
   readonly avatars = inject(ProfileAvatarService);
   private readonly destroyRef = inject(DestroyRef);
@@ -129,14 +130,14 @@ export class AccountSettingsComponent {
         this.clearAvatarPreview();
         this.avatarError.set(null);
         this.isPreparingAvatar.set(false);
-        this.profileForm.reset({ fullName: '' });
+        this.profileForm.reset({ fullName: '' }, { overwriteDefaultValue: true });
       }
       const profile = this.auth.profile();
       if (profile && profile.id !== userId) return;
       const profileName = profile?.full_name?.trim() || this.auth.userName().trim();
       const control = this.profileForm.controls.fullName;
       if (profileName && control.pristine && control.value !== profileName) {
-        control.setValue(profileName, { emitEvent: false });
+        control.reset(profileName, { emitEvent: false, overwriteDefaultValue: true });
       }
     });
   }
@@ -185,8 +186,19 @@ export class AccountSettingsComponent {
     if (url) URL.revokeObjectURL(url);
   }
 
+  get canSaveProfile(): boolean {
+    const name = this.profileForm.controls.fullName;
+    return (
+      !this.isSavingProfile() &&
+      !this.isPreparingAvatar() &&
+      this.profileForm.valid &&
+      name.value.trim().length >= 2 &&
+      (!!this.selectedAvatar || name.value.trim() !== name.defaultValue)
+    );
+  }
+
   async onSaveProfile(): Promise<void> {
-    if (this.profileForm.invalid || this.isSavingProfile() || this.isPreparingAvatar()) return;
+    if (!this.canSaveProfile) return;
     const userId = this.auth.currentUser()?.id;
     if (this.selectedAvatar && this.selectedAvatarUserId !== userId) return;
     const contextVersion = this.profileContextVersion;
@@ -232,8 +244,10 @@ export class AccountSettingsComponent {
 
     const confirmedName =
       this.auth.profile()?.full_name?.trim() || this.profileForm.controls.fullName.value.trim();
-    this.profileForm.controls.fullName.setValue(confirmedName, { emitEvent: false });
-    this.profileForm.controls.fullName.markAsPristine();
+    this.profileForm.controls.fullName.reset(confirmedName, {
+      emitEvent: false,
+      overwriteDefaultValue: true,
+    });
     this.toast.success('Profil wurde gespeichert.');
   }
 

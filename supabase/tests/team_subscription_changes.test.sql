@@ -100,6 +100,14 @@ select lives_ok($$select public.inspect_team_invitation(repeat('1',64))$$,'Abbru
 select pg_temp.quote(:'owner','pro',:'selection') as final_quote \gset
 select public.account_subscription_change_claim(:'owner',:'final_quote');
 select public.account_subscription_change_update(:'final_quote','scheduled',null,'sched_team_apply');
+savepoint promoted_owner;
+insert into public.platform_operators(user_id) values(:'owner');
+insert into public.platform_owners(user_id) values(:'owner');
+select lives_ok($$select public.inspect_team_invitation(repeat('1',64))$$,
+  'Die alte Tarifauswahl blockiert beim Super-Admin keine Einladung');
+select pg_temp.renew(:'owner','pro','in_team_owner_renew');
+select is(public.workspace_team_member_count(:'team'),5,'Ein vorgemerkter Tarifwechsel entfernt beim Super-Admin niemanden');
+rollback to promoted_owner;
 savepoint later_period;
 update public.cloud_beta_subscriptions set paid_until=date_trunc('second',now()) where account_id=:'owner';
 update public.account_subscription_changes set details=jsonb_set(details,'{periodEnd}',to_jsonb(now()-interval '1 day'))

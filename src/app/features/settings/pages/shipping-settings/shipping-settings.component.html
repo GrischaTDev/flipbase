@@ -30,9 +30,7 @@
           Versanddaten konnten nicht geladen werden.
         </p>
         <p class="mt-1 text-xs text-fb-text-muted">{{ loadError.message }}</p>
-        <app-button [wrapLabel]="true" size="touch" variant="secondary" (clicked)="retryLoad()"
-          >Erneut laden</app-button
-        >
+        <app-button variant="secondary" (clicked)="retryLoad()">Erneut laden</app-button>
       </div>
     }
     <fieldset class="space-y-3 border-b border-fb-border pb-4">
@@ -56,8 +54,8 @@
           } @else if (company.loadError()) {
             <p role="alert">Unternehmensanschrift konnte nicht geladen werden.</p>
             <app-button
+              density="compact"
               [wrapLabel]="true"
-              size="touch"
               variant="secondary"
               (clicked)="retryCompanyLoad()"
               >Unternehmensdaten erneut laden</app-button
@@ -75,7 +73,11 @@
               Etikettendruck gesperrt.
             </p>
           }
-          <app-button [wrapLabel]="true" size="touch" variant="secondary" link="/settings/company"
+          <app-button
+            density="compact"
+            [wrapLabel]="true"
+            variant="secondary"
+            link="/settings/company"
             >Unternehmensanschrift pflegen</app-button
           >
         </div>
@@ -169,15 +171,13 @@
     </fieldset>
     <div class="flex justify-end">
       <app-button
+        density="compact"
         [wrapLabel]="true"
-        size="touch"
         variant="primary"
         type="submit"
         [loading]="isSavingCarrierConfig()"
         [icon]="saveIcon"
-        [disabled]="
-          isLoadingWorkspaceConfig() || !!fulfillmentService.loadError() || carrierForm.invalid
-        "
+        [disabled]="!canSaveCarriers"
         >Versandeinstellungen speichern</app-button
       >
     </div>

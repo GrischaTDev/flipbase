@@ -1,3 +1,4 @@
+import { hasSettingsChanges } from '../../models/settings-form-changes';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
@@ -76,17 +77,28 @@ export class StoreSettingsComponent {
             bankTransferEnabled: false,
             cashOnPickupEnabled: false,
           },
-          { emitEvent: false },
+          { emitEvent: false, overwriteDefaultValue: true },
         );
         return;
       }
-      this.paymentForm.patchValue(this.storeService.storeSettings().payments, { emitEvent: false });
+      this.paymentForm.reset(this.storeService.storeSettings().payments, {
+        emitEvent: false,
+        overwriteDefaultValue: true,
+      });
       this.isLoadingWorkspaceConfig.set(false);
     });
   }
+  get canSavePayments(): boolean {
+    return (
+      !this.isLoadingWorkspaceConfig() &&
+      !this.isSavingPaymentConfig() &&
+      this.paymentForm.valid &&
+      hasSettingsChanges(this.paymentForm.controls)
+    );
+  }
   async onSavePaymentConfig(): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId || this.isLoadingWorkspaceConfig()) return;
+    if (!workspaceId || !this.canSavePayments) return;
     const value = this.paymentForm.getRawValue();
     const requestId = ++this.saveRequestId;
     this.isSavingPaymentConfig.set(true);

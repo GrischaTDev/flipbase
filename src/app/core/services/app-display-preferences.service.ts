@@ -19,23 +19,27 @@ const defaultPreferences: AppDisplayPreferences = {
 export class AppDisplayPreferencesService {
   private readonly auth = inject(AuthService);
   private readonly preferencesState = signal(defaultPreferences);
+  private readonly pendingOverview = signal<boolean | null>(null);
   private readonly savingState = signal(false);
   private readonly errorState = signal<string | null>(null);
   private readonly contextUserId = signal<string | null>(null);
   private generation = 0;
   private editRevision = 0;
   private observedPreferences = defaultPreferences;
-  private fieldRevisions = { actionOverviewEnabled: 0 };
   private controller = new AbortController();
   private queuedPreferences: Partial<AppDisplayPreferences> | null = null;
   private writing = false;
 
-  private readonly currentPreferences = computed(() =>
+  readonly savedActionOverviewEnabled = computed(() =>
     this.auth.currentUser()?.id === this.contextUserId()
-      ? this.preferencesState()
-      : defaultPreferences,
+      ? this.preferencesState().actionOverviewEnabled
+      : defaultPreferences.actionOverviewEnabled,
   );
-  readonly actionOverviewEnabled = computed(() => this.currentPreferences().actionOverviewEnabled);
+  readonly actionOverviewEnabled = computed(() =>
+    this.auth.currentUser()?.id === this.contextUserId()
+      ? (this.pendingOverview() ?? this.savedActionOverviewEnabled())
+      : defaultPreferences.actionOverviewEnabled,
+  );
   readonly saving: Signal<boolean> = computed(
     () => this.auth.currentUser()?.id === this.contextUserId() && this.savingState(),
   );
@@ -54,11 +58,9 @@ export class AppDisplayPreferencesService {
     if (preferences.actionOverviewEnabled === undefined) return;
     this.synchronizeContext();
     if (!this.auth.currentUser()) return;
-    this.preferencesState.update((current) => ({ ...current, ...preferences }));
+    this.pendingOverview.set(preferences.actionOverviewEnabled);
     this.errorState.set(null);
     this.editRevision += 1;
-    if (preferences.actionOverviewEnabled !== undefined)
-      this.fieldRevisions.actionOverviewEnabled = this.editRevision;
     if (!this.captureContext()) {
       this.errorState.set(this.errorMessage(new Error('Deine Sitzung ist nicht mehr aktuell.')));
       return;
@@ -83,7 +85,7 @@ export class AppDisplayPreferencesService {
     this.contextUserId.set(user?.id ?? null);
     this.generation += 1;
     this.editRevision = 0;
-    this.fieldRevisions = { actionOverviewEnabled: 0 };
+    this.pendingOverview.set(null);
     this.queuedPreferences = null;
     this.observedPreferences = preferences;
     this.preferencesState.set(preferences);
@@ -114,8 +116,8 @@ export class AppDisplayPreferencesService {
   private async refresh(context: PreferenceRequestContext, revision: number): Promise<void> {
     try {
       const user = await this.requestUser(context, 'GET');
-      if (!this.isCurrentUser(context)) return;
-      this.adoptPreferences(user, revision);
+      if (!this.isCurrentUser(context) || revision !== this.editRevision) return;
+      this.preferencesState.set(this.readPreferences(user['user_metadata']));
     } catch {
       // Vorhandene Sitzungsmetadaten bleiben bei fehlender Verbindung nutzbar.
     }
@@ -145,7 +147,8 @@ export class AppDisplayPreferencesService {
           )
             throw new Error('Die Einstellung wurde nicht bestätigt.');
           if (this.isCurrentUser(context)) {
-            this.adoptPreferences(user, revision);
+            this.preferencesState.set(confirmed);
+            if (revision === this.editRevision) this.pendingOverview.set(null);
             this.errorState.set(null);
           }
         } catch (error: unknown) {
@@ -203,15 +206,6 @@ export class AppDisplayPreferencesService {
       actionOverviewEnabled:
         this.isRecord(metadata) && metadata['flipbase_action_overview'] === true,
     };
-  }
-  private adoptPreferences(user: Record<string, unknown>, revision: number): void {
-    const preferences = this.readPreferences(user['user_metadata']);
-    this.preferencesState.update((current) => ({
-      actionOverviewEnabled:
-        this.fieldRevisions.actionOverviewEnabled <= revision
-          ? preferences.actionOverviewEnabled
-          : current.actionOverviewEnabled,
-    }));
   }
   private isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);

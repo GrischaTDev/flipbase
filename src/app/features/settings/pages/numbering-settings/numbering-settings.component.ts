@@ -1,3 +1,4 @@
+import { LucideSave } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
@@ -44,6 +45,7 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
   host: { class: 'block', '(window:beforeunload)': 'beforeUnload($event)' },
 })
 export class NumberingSettingsComponent {
+  readonly saveIcon = LucideSave;
   readonly separatorOptions: readonly SelectOption<string>[] = [
     { value: ' ', label: 'Leerzeichen' },
     { value: '-', label: 'Bindestrich' },

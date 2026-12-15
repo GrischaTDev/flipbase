@@ -72,6 +72,17 @@ describe('ButtonComponent', () => {
     expect(button.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('erlaubt kompakten Aktionen mehrzeilige Texte und erhält die mobile Trefferfläche', () => {
+    fixture.componentRef.setInput('wrapLabel', true);
+    fixture.componentRef.setInput('density', 'compact');
+    fixture.detectChanges();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+    expect(button.classList).toContain('min-h-7');
+    expect(button.classList).toContain('max-sm:min-h-11');
+    expect(button.classList).toContain('pointer-coarse:min-h-11');
+    expect(button.classList).not.toContain('py-2');
+    expect(button.querySelector('span')?.classList).toContain('whitespace-normal');
+  });
   it('verkürzt nur ausdrücklich kompakte Listenzeilen und erhält die Touchfläche', () => {
     fixture.componentRef.setInput('variant', 'list-row');
     fixture.detectChanges();

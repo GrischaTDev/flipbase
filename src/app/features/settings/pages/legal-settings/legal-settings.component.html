@@ -8,11 +8,10 @@
           <li>
             <app-button
               variant="list-row"
-              size="touch"
+              density="menu"
               contentAlign="start"
               [icon]="document.icon"
               [fullWidth]="true"
-              [wrapLabel]="true"
               [ariaExpanded]="expanded"
               [ariaControls]="'legal-' + document.slug"
               (clicked)="toggleDocument(document.slug)"
@@ -41,11 +40,10 @@
       <h2 id="privacy-requests" class="mb-2 px-2 text-sm font-semibold">Datenschutz</h2>
       <app-button
         variant="list-row"
-        size="touch"
+        density="menu"
         contentAlign="start"
         [icon]="privacyIcon"
         [fullWidth]="true"
-        [wrapLabel]="true"
         link="/privacy-requests"
       >
         <span class="flex items-center justify-between gap-2"
@@ -62,11 +60,10 @@
         <li>
           <app-button
             variant="list-row"
-            size="touch"
+            density="menu"
             contentAlign="start"
             [icon]="cancelIcon"
             [fullWidth]="true"
-            [wrapLabel]="true"
             link="/kuendigen"
           >
             <span class="flex items-center justify-between gap-2">
@@ -84,11 +81,10 @@
         <li>
           <app-button
             variant="list-row"
-            size="touch"
+            density="menu"
             contentAlign="start"
             [icon]="withdrawIcon"
             [fullWidth]="true"
-            [wrapLabel]="true"
             link="/widerrufen"
           >
             <span class="flex items-center justify-between gap-2">

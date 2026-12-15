@@ -1,3 +1,4 @@
+import { hasSettingsChanges } from '../../models/settings-form-changes';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -10,6 +11,7 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
+  LucideSave,
   LucideBell,
   LucideDynamicIcon,
   LucideInfo,
@@ -46,6 +48,7 @@ import { WebPushCategory, WebPushDeviceStatus } from '../../../../core/models/we
   host: { class: 'block' },
 })
 export class NotificationSettingsComponent {
+  readonly saveIcon = LucideSave;
   readonly webPushService = inject(WebPushService);
   readonly webhookService = inject(WebhookService);
   private readonly workspaceService = inject(WorkspaceService);
@@ -155,39 +158,27 @@ export class NotificationSettingsComponent {
         this.saveRequestId += 1;
         this.isSavingWebhookConfig.set(false);
       }
-      if (!workspaceId || this.webhookService.loadedWorkspaceId() !== workspaceId) {
-        this.isLoadingWorkspaceConfig.set(workspaceId !== null);
-        this.webhookForm.reset(
-          {
-            discordEnabled: false,
-            discordWebhookUrl: '',
-            telegramEnabled: false,
-            telegramBotToken: '',
-            telegramChatId: '',
-            customWebhookEnabled: false,
-            customWebhookUrl: '',
-            notifyOnSale: true,
-            notifyOnPurchase: true,
-            soundEnabled: true,
-            saleSoundEnabled: true,
-          },
-          { emitEvent: false },
-        );
-        return;
-      }
-      const value = this.webhookService.config();
-      this.webhookForm.patchValue(
+      const value =
+        workspaceId && this.webhookService.loadedWorkspaceId() === workspaceId
+          ? this.webhookService.config()
+          : null;
+      this.webhookForm.reset(
         {
-          ...value,
-          saleSoundEnabled: value.saleSoundEnabled ?? value.soundEnabled,
+          discordEnabled: value?.discordEnabled ?? false,
+          telegramEnabled: value?.telegramEnabled ?? false,
+          customWebhookEnabled: value?.customWebhookEnabled ?? false,
+          notifyOnSale: value?.notifyOnSale ?? true,
+          notifyOnPurchase: value?.notifyOnPurchase ?? true,
+          soundEnabled: value?.soundEnabled ?? true,
+          saleSoundEnabled: value?.saleSoundEnabled ?? value?.soundEnabled ?? true,
           discordWebhookUrl: '',
           telegramBotToken: '',
           telegramChatId: '',
           customWebhookUrl: '',
         },
-        { emitEvent: false },
+        { emitEvent: false, overwriteDefaultValue: true },
       );
-      this.isLoadingWorkspaceConfig.set(false);
+      this.isLoadingWorkspaceConfig.set(workspaceId !== null && !value);
     });
   }
   async onPreviewSound(kind: NotificationSoundKind): Promise<void> {
@@ -259,9 +250,17 @@ export class NotificationSettingsComponent {
     this.webPushService.updateSettings({ [key]: value });
     this.toast.success('Benachrichtigungseinstellung wurde gespeichert.');
   }
+  get canSaveWebhooks(): boolean {
+    return (
+      !this.isLoadingWorkspaceConfig() &&
+      !this.isSavingWebhookConfig() &&
+      this.webhookForm.valid &&
+      hasSettingsChanges(this.webhookForm.controls)
+    );
+  }
   async onSaveWebhookConfig(): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId || this.isLoadingWorkspaceConfig()) return;
+    if (!workspaceId || !this.canSaveWebhooks) return;
     const requestId = ++this.saveRequestId;
     this.isSavingWebhookConfig.set(true);
     try {

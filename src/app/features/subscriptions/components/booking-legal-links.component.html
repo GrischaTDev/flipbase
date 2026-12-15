@@ -3,7 +3,7 @@
     <app-button
       variant="plain"
       size="slim"
-      [wrapLabel]="true"
+      [wrapLabel]="context() !== 'overview'"
       [href]="document.url"
       target="_blank"
       >{{ document.label }}</app-button

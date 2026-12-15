@@ -356,9 +356,11 @@ describe('AccountSettingsComponent', () => {
     expect(component.avatarUrl()).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:avatar-preview');
     expect(component.profileForm.controls.fullName.value).toBe('Neues Konto');
+    expect(component.canSaveProfile).toBe(false);
+    component.profileForm.controls.fullName.setValue('Geänderter Name');
     await component.onSaveProfile();
     expect(saveProfileWithAvatar).not.toHaveBeenCalled();
-    expect(updateProfile).toHaveBeenCalledWith('Neues Konto');
+    expect(updateProfile).toHaveBeenCalledWith('Geänderter Name');
   });
 
   it('ignoriert eine laufende Bildprüfung und einen alten Speicherabschluss nach Kontowechsel', async () => {

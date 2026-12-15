@@ -185,6 +185,11 @@ beforeAll(async () => {
   selectViewQuerySnapshot = selectMetadata.viewQuery;
   selectMetadata.inputs = {
     ...selectMetadata.inputs,
+    searchable: ['searchable', 1, null],
+    emptyLabel: ['emptyLabel', 1, null],
+    leadingIcon: ['leadingIcon', 1, null],
+    label: ['label', 1, null],
+    required: ['required', 1, null],
     options: ['options', 1, null],
     value: ['value', 1, null],
     placeholder: ['placeholder', 1, null],
@@ -198,6 +203,11 @@ beforeAll(async () => {
   };
   selectMetadata.declaredInputs = {
     ...selectMetadata.declaredInputs,
+    searchable: 'searchable',
+    emptyLabel: 'emptyLabel',
+    leadingIcon: 'leadingIcon',
+    label: 'label',
+    required: 'required',
     options: 'options',
     value: 'value',
     placeholder: 'placeholder',
@@ -211,14 +221,19 @@ beforeAll(async () => {
   };
   selectMetadata.outputs = {
     ...selectMetadata.outputs,
+    queryChange: 'queryChange',
     valueChange: 'value',
   };
   selectMetadata.viewQuery = (renderFlags, context) => {
     const component = context as {
       trigger: Parameters<typeof ɵɵviewQuerySignal>[0];
+      panel: Parameters<typeof ɵɵviewQuerySignal>[0];
     };
-    if (renderFlags & 1) ɵɵviewQuerySignal(component.trigger, ['trigger'], 5);
-    if (renderFlags & 2) ɵɵqueryAdvance();
+    if (renderFlags & 1) {
+      ɵɵviewQuerySignal(component.trigger, ['trigger'], 5);
+      ɵɵviewQuerySignal(component.panel, ['panel'], 5);
+    }
+    if (renderFlags & 2) ɵɵqueryAdvance(2);
   };
 
   const checkboxMetadata = (CustomCheckboxComponent as unknown as { ɵcmp: AngularBindingMetadata })
@@ -264,6 +279,8 @@ beforeAll(async () => {
   };
   textFieldMetadata.inputs = {
     ...textFieldMetadata.inputs,
+    clearable: ['clearable', 1, null],
+    prefixIcon: ['prefixIcon', 1, null],
     label: ['label', 1, null],
     labelHidden: ['labelHidden', 1, null],
     placeholder: ['placeholder', 1, null],
@@ -282,6 +299,8 @@ beforeAll(async () => {
   };
   textFieldMetadata.declaredInputs = {
     ...textFieldMetadata.declaredInputs,
+    clearable: 'clearable',
+    prefixIcon: 'prefixIcon',
     label: 'label',
     labelHidden: 'labelHidden',
     placeholder: 'placeholder',
@@ -385,6 +404,7 @@ beforeAll(async () => {
   buttonMeta.inputs = {
     ...buttonMeta.inputs,
     variant: ['variant', 1, null],
+    density: ['density', 1, null],
     size: ['size', 1, null],
     loading: ['loading', 1, null],
     disabled: ['disabled', 1, null],
@@ -410,6 +430,7 @@ beforeAll(async () => {
   buttonMeta.declaredInputs = {
     ...buttonMeta.declaredInputs,
     variant: 'variant',
+    density: 'density',
     size: 'size',
     loading: 'loading',
     disabled: 'disabled',
@@ -673,6 +694,15 @@ function renderedSubmitButton<T>(
   return button as HTMLButtonElement;
 }
 
+function enterSetting<T>(fixture: ComponentFixture<T>, control: string, value: string): void {
+  const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+    `app-text-field[formcontrolname="${control}"] input`,
+  )!;
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  fixture.detectChanges();
+}
+
 function renderedCheckbox<T>(fixture: ComponentFixture<T>, ariaLabel: string): HTMLButtonElement {
   const checkbox = Array.from(
     (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
@@ -866,11 +896,25 @@ async function renderTeam(
 }
 
 describe('Kontoeinstellungen – echte Angular-Fixture', () => {
+  it('aktiviert Speichern nur so lange, wie der Profilname geändert ist', async () => {
+    const { fixture } = await renderAccount();
+    const button = renderedButton(fixture, 'Änderungen speichern');
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#profile-name',
+    )!;
+    expect(button.disabled).toBe(true);
+    for (const name of ['Grace Hopper', 'Ada Lovelace']) {
+      input.value = name;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(button.disabled).toBe(name === 'Ada Lovelace');
+    }
+  });
+
   it('bindet den gerenderten Primärbutton an das Profil-Payload und bestätigt den Erfolg', async () => {
     const { fixture, auth, toast } = await renderAccount();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Profil');
-    fixture.componentInstance.profileForm.controls.fullName.setValue('Grace Hopper');
-    fixture.detectChanges();
+    enterSetting(fixture, 'fullName', 'Grace Hopper');
 
     renderedButton(fixture, 'Änderungen speichern').click();
     await flushAsyncAction(fixture);
@@ -882,8 +926,7 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
 
   it('deaktiviert die gerenderte Profilaktion bei einem ungültigen Namen', async () => {
     const { fixture, auth, toast } = await renderAccount();
-    fixture.componentInstance.profileForm.controls.fullName.setValue('');
-    fixture.detectChanges();
+    enterSetting(fixture, 'fullName', '');
     const saveButton = renderedButton(fixture, 'Änderungen speichern');
 
     expect(saveButton.disabled).toBe(true);
@@ -899,6 +942,7 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
       updateResult: { error: new Error('Nicht angemeldet'), reportedBySyncStatus: false },
     });
 
+    enterSetting(fixture, 'fullName', 'Grace Hopper');
     renderedButton(fixture, 'Änderungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -911,6 +955,7 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
       updateResult: { error: new Error('Sync-Fehler'), reportedBySyncStatus: true },
     });
 
+    enterSetting(fixture, 'fullName', 'Grace Hopper');
     renderedButton(fixture, 'Änderungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -945,7 +990,7 @@ describe('Kontoeinstellungen – echte Angular-Fixture', () => {
 
     expect(auth.abmeldenUeberall).toHaveBeenCalledOnce();
     expect(fixture.componentInstance.isSigningOutEverywhere()).toBe(true);
-    expect(renderedButton(fixture, 'Melde ab...').disabled).toBe(true);
+    expect(renderedButton(fixture, 'Von allen Geräten abmelden').disabled).toBe(true);
 
     pendingSignOut.resolve(undefined);
     await flushAsyncAction(fixture);
@@ -1027,25 +1072,52 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('bindet die Kontoeinladung an den gesuchten Nutzer und verwirft veraltete Treffer', async () => {
+  it('sendet die interne Einladung erst nach der Auswahl eines Suchtreffers', async () => {
     const { fixture, memberService } = await renderTeam();
-    const component = fixture.componentInstance;
-    component.openInviteModal();
-    component.setMode(true);
-    component.inviteForm.controls.email.setValue('@anna');
-    await component.onSendInvite();
-    expect(memberService.inviteMember).not.toHaveBeenCalled();
-    await component.search();
+    renderedButton(fixture, 'Mitglied einladen').click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Anna');
-    await component.onSendInvite();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[aria-label="Nutzer"]',
+    )!;
+    const submit = renderedButton(fixture, 'Einladung senden');
+    input.value = '@anna';
+    input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(fixture.componentInstance.candidates()).toHaveLength(1));
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(true);
+    expect(memberService.searchCandidate).toHaveBeenCalledWith('@anna');
+    const match = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[role="option"]',
+    )!;
+    expect(match.textContent).toContain('Anna (@anna)');
+    match.click();
+    fixture.detectChanges();
+    expect(input.value).toBe('Anna (@anna)');
+    submit.click();
+    await flushAsyncAction(fixture);
     expect(memberService.inviteMember).toHaveBeenCalledWith(
       '@anna',
       'member',
       undefined,
       'existing',
     );
-    expect(component.candidate()).toBeNull();
+    expect(fixture.componentInstance.candidates()).toEqual([]);
+  });
+
+  it('verwirft verspätete Treffer beim Wechsel zu einer externen Einladung', async () => {
+    const { fixture, memberService } = await renderTeam();
+    const pending = deferred<Awaited<ReturnType<typeof memberService.searchCandidate>>>();
+    memberService.searchCandidate.mockReturnValueOnce(pending.promise);
+    const team = fixture.componentInstance;
+    team.openInviteModal();
+    team.search('anna@example.test');
+    await vi.waitFor(() => expect(memberService.searchCandidate).toHaveBeenCalledOnce());
+    team.setMode(false);
+    pending.resolve({ user_id: 'old', display_name: 'Anna', handle: 'anna' });
+    await flushAsyncAction(fixture);
+    expect(team.candidates()).toEqual([]);
+    expect(renderedButton(fixture, 'Einladung senden').disabled).toBe(true);
+    expect(memberService.inviteMember).not.toHaveBeenCalled();
   });
 
   it('speichert einen gültigen neuen Satz in Hundertstelprozent und verhindert Überzahlungen', async () => {
@@ -1068,7 +1140,8 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
     const { fixture, memberService, toast } = await renderTeam();
     renderedButton(fixture, 'Mitglied einladen').click();
     fixture.detectChanges();
-    fixture.componentInstance.inviteForm.controls.email.setValue('keine-mail');
+    renderedButton(fixture, 'Extern').click();
+    fixture.componentInstance.inviteForm.controls.recipient.setValue('keine-mail');
     fixture.detectChanges();
     const submitButton = renderedButton(fixture, 'Einladung senden');
 
@@ -1083,8 +1156,9 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
   it('sendet das Einladungs-Payload, bestätigt Erfolg und schließt den Dialog', async () => {
     const { fixture, memberService, toast } = await renderTeam();
     renderedButton(fixture, 'Mitglied einladen').click();
+    fixture.componentInstance.setMode(false);
     fixture.componentInstance.inviteForm.setValue({
-      email: 'team@flipbase.de',
+      recipient: 'team@flipbase.de',
       role: 'accountant',
     });
     fixture.detectChanges();
@@ -1107,8 +1181,9 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
       inviteError: new Error('Einladung nicht möglich'),
     });
     renderedButton(fixture, 'Mitglied einladen').click();
+    fixture.componentInstance.setMode(false);
     fixture.componentInstance.inviteForm.setValue({
-      email: 'team@flipbase.de',
+      recipient: 'team@flipbase.de',
       role: 'member',
     });
     fixture.detectChanges();
@@ -1116,11 +1191,9 @@ describe('Team-Einstellungen – echte Angular-Fixture', () => {
     renderedButton(fixture, 'Einladung senden').click();
     await flushAsyncAction(fixture);
 
-    const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Einladung nicht möglich');
+    expectOnlyToast(toast, 'error', 'Einladung nicht möglich');
     expect((fixture.nativeElement as HTMLElement).querySelector('[role="dialog"]')).not.toBeNull();
     expect(fixture.componentInstance.isSendingInvite()).toBe(false);
-    expect(toast.toasts()).toEqual([]);
   });
 
   it('bindet Rollenwechsel, bestätigtes Entfernen und Widerruf an die gerenderten Zeilen', async () => {
@@ -1276,6 +1349,21 @@ async function renderNotifications(
 }
 
 describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
+  it('erkennt die Rückkehr zum ausgeschalteten Zustand bei fehlender Discord-Einstellung', async () => {
+    const { fixture, config } = await renderNotifications();
+    const partial: Partial<WebhookConfig> = { ...config() };
+    delete partial.discordEnabled;
+    config.set(partial as WebhookConfig);
+    flushEffects(fixture);
+    const button = renderedButton(fixture, 'Webhook-Einstellungen speichern');
+    expect(button.disabled).toBe(true);
+    for (const disabled of [false, true]) {
+      renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
+      fixture.detectChanges();
+      expect(button.disabled).toBe(disabled);
+    }
+  });
+
   it('zeigt bei altem Handler nur den gemeinsamen Tonschalter', async () => {
     const { fixture } = await renderNotifications({ supportsSaleSound: false });
     const root = fixture.nativeElement as HTMLElement;
@@ -1297,7 +1385,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
         soundEnabled: false,
         saleSoundEnabled: true,
       });
-      fixture.detectChanges();
+      enterSetting(fixture, 'discordWebhookUrl', 'https://discord.example/new');
 
       renderedButton(fixture, label).click();
       await flushAsyncAction(fixture);
@@ -1506,7 +1594,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     const { fixture, webhookService, toast } = await renderNotifications();
     fixture.componentInstance.webhookForm.setValue({
       discordEnabled: true,
-      discordWebhookUrl: ' https://discord.example/new ',
+      discordWebhookUrl: '',
       telegramEnabled: false,
       telegramBotToken: ' telegram-secret ',
       telegramChatId: ' chat-42 ',
@@ -1517,7 +1605,7 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
       soundEnabled: false,
       saleSoundEnabled: true,
     });
-    fixture.detectChanges();
+    enterSetting(fixture, 'discordWebhookUrl', ' https://discord.example/new ');
 
     renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
     await flushAsyncAction(fixture);
@@ -1544,6 +1632,8 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
       updateResult: { data: null, error: null, reportedBySyncStatus: false },
     });
 
+    renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -1565,6 +1655,8 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
       },
     });
 
+    renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -1585,6 +1677,8 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
       },
     });
 
+    renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -1601,6 +1695,8 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
       .mockReturnValueOnce(updateA.promise)
       .mockReturnValueOnce(updateB.promise);
 
+    renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
     await Promise.resolve();
     expect(fixture.componentInstance.isSavingWebhookConfig()).toBe(true);
@@ -1612,6 +1708,8 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     loadedWorkspaceId.set('workspace-b');
     flushEffects(fixture);
 
+    renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
+    fixture.detectChanges();
     const saveBButton = renderedSubmitButton(fixture, 'webhook-heading');
     expect(saveBButton.disabled).toBe(false);
     saveBButton.click();
@@ -1650,6 +1748,8 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
       .mockReturnValueOnce(updateA.promise)
       .mockReturnValueOnce(updateB.promise);
 
+    renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Webhook-Einstellungen speichern').click();
     await Promise.resolve();
     currentWorkspace.set(workspace('workspace-b', 'Workspace B'));
@@ -1659,6 +1759,8 @@ describe('Benachrichtigungseinstellungen – echte Angular-Fixture', () => {
     loadedWorkspaceId.set('workspace-b');
     flushEffects(fixture);
 
+    renderedCheckbox(fixture, 'Discord Webhook aktivieren').click();
+    fixture.detectChanges();
     const saveBButton = renderedSubmitButton(fixture, 'webhook-heading');
     expect(saveBButton.disabled).toBe(false);
     saveBButton.click();
@@ -1941,13 +2043,13 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
     const { fixture, storeService, toast } = await renderStore();
     fixture.componentInstance.paymentForm.setValue({
       stripeEnabled: true,
-      stripePublishableKey: ' pk_live_new ',
+      stripePublishableKey: '',
       paypalEnabled: true,
       paypalEmail: ' payments@flipbase.de ',
       bankTransferEnabled: true,
       cashOnPickupEnabled: false,
     });
-    fixture.detectChanges();
+    enterSetting(fixture, 'stripePublishableKey', ' pk_live_new ');
 
     renderedButton(fixture, 'Zahlungsmethoden speichern').click();
     await flushAsyncAction(fixture);
@@ -1983,6 +2085,8 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
       updateResult: { data: null, error: null, reportedBySyncStatus: false },
     });
 
+    renderedCheckbox(fixture, 'Stripe aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Zahlungsmethoden speichern').click();
     await flushAsyncAction(fixture);
 
@@ -2004,6 +2108,8 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
       },
     });
 
+    renderedCheckbox(fixture, 'Stripe aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Zahlungsmethoden speichern').click();
     await flushAsyncAction(fixture);
 
@@ -2020,6 +2126,8 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
       updateResult: { data: null, error: new Error('Sync-Fehler'), reportedBySyncStatus: true },
     });
 
+    renderedCheckbox(fixture, 'Stripe aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Zahlungsmethoden speichern').click();
     await flushAsyncAction(fixture);
 
@@ -2031,6 +2139,8 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
     const { fixture, storeService, syncStatus, toast } = await renderStore();
     storeService.updatePaymentsConfig.mockRejectedValueOnce(new Error('Datenbank offline'));
 
+    renderedCheckbox(fixture, 'Stripe aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Zahlungsmethoden speichern').click();
     await flushAsyncAction(fixture);
 
@@ -2053,6 +2163,8 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
       .mockReturnValueOnce(updateA.promise)
       .mockReturnValueOnce(updateB.promise);
 
+    renderedCheckbox(fixture, 'Stripe aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Zahlungsmethoden speichern').click();
     await Promise.resolve();
     expect(fixture.componentInstance.isSavingPaymentConfig()).toBe(true);
@@ -2064,6 +2176,8 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
     loadedWorkspaceId.set('workspace-b');
     flushEffects(fixture);
 
+    renderedCheckbox(fixture, 'Stripe aktivieren').click();
+    fixture.detectChanges();
     const saveBButton = renderedSubmitButton(fixture, 'store-heading');
     expect(saveBButton.disabled).toBe(false);
     saveBButton.click();
@@ -2102,6 +2216,8 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
       .mockReturnValueOnce(updateA.promise)
       .mockReturnValueOnce(updateB.promise);
 
+    renderedCheckbox(fixture, 'Stripe aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Zahlungsmethoden speichern').click();
     await Promise.resolve();
     currentWorkspace.set(workspace('workspace-b', 'Workspace B'));
@@ -2111,6 +2227,8 @@ describe('Shop-Einstellungen – echte Angular-Fixture', () => {
     loadedWorkspaceId.set('workspace-b');
     flushEffects(fixture);
 
+    renderedCheckbox(fixture, 'Stripe aktivieren').click();
+    fixture.detectChanges();
     const saveBButton = renderedSubmitButton(fixture, 'store-heading');
     expect(saveBButton.disabled).toBe(false);
     saveBButton.click();
@@ -2280,7 +2398,7 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
     fixture.componentInstance.carrierForm.setValue({
       useCompanyAddress: false,
       dhlEnabled: true,
-      dhlEkp: ' 9876543210 ',
+      dhlEkp: '',
       dhlApiKey: ' dhl-secret ',
       hermesEnabled: true,
       hermesClientId: ' hermes-id ',
@@ -2295,7 +2413,7 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
       senderEmail: 'ada@example.com',
       senderPhone: ' +49 30 123456 ',
     });
-    fixture.detectChanges();
+    enterSetting(fixture, 'dhlEkp', ' 9876543210 ');
 
     renderedButton(fixture, 'Versandeinstellungen speichern').click();
     await flushAsyncAction(fixture);
@@ -2341,6 +2459,8 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
       updateResult: { data: null, error: null, reportedBySyncStatus: false },
     });
 
+    renderedCheckbox(fixture, 'DHL aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Versandeinstellungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -2362,6 +2482,8 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
       },
     });
 
+    renderedCheckbox(fixture, 'DHL aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Versandeinstellungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -2378,6 +2500,8 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
       updateResult: { data: null, error: new Error('Sync-Fehler'), reportedBySyncStatus: true },
     });
 
+    renderedCheckbox(fixture, 'DHL aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Versandeinstellungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -2389,6 +2513,8 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
     const { fixture, fulfillmentService, syncStatus, toast } = await renderShipping();
     fulfillmentService.updateCarrierConfig.mockRejectedValueOnce(new Error('Datenbank offline'));
 
+    renderedCheckbox(fixture, 'DHL aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Versandeinstellungen speichern').click();
     await flushAsyncAction(fixture);
 
@@ -2411,6 +2537,8 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
       .mockReturnValueOnce(updateA.promise)
       .mockReturnValueOnce(updateB.promise);
 
+    renderedCheckbox(fixture, 'DHL aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Versandeinstellungen speichern').click();
     await Promise.resolve();
     expect(fixture.componentInstance.isSavingCarrierConfig()).toBe(true);
@@ -2422,6 +2550,8 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
     loadedWorkspaceId.set('workspace-b');
     flushEffects(fixture);
 
+    renderedCheckbox(fixture, 'DHL aktivieren').click();
+    fixture.detectChanges();
     const saveBButton = renderedSubmitButton(fixture, 'shipping-heading');
     expect(saveBButton.disabled).toBe(false);
     saveBButton.click();
@@ -2460,6 +2590,8 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
       .mockReturnValueOnce(updateA.promise)
       .mockReturnValueOnce(updateB.promise);
 
+    renderedCheckbox(fixture, 'DHL aktivieren').click();
+    fixture.detectChanges();
     renderedButton(fixture, 'Versandeinstellungen speichern').click();
     await Promise.resolve();
     currentWorkspace.set(workspace('workspace-b', 'Workspace B'));
@@ -2469,6 +2601,8 @@ describe('Versandeinstellungen – echte Angular-Fixture', () => {
     loadedWorkspaceId.set('workspace-b');
     flushEffects(fixture);
 
+    renderedCheckbox(fixture, 'DHL aktivieren').click();
+    fixture.detectChanges();
     const saveBButton = renderedSubmitButton(fixture, 'shipping-heading');
     expect(saveBButton.disabled).toBe(false);
     saveBButton.click();

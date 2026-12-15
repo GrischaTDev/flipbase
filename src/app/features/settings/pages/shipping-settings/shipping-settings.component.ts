@@ -1,3 +1,4 @@
+import { hasSettingsChanges } from '../../models/settings-form-changes';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
@@ -127,24 +128,35 @@ export class ShippingSettingsComponent {
             senderEmail: '',
             senderPhone: '',
           },
-          { emitEvent: false },
+          { emitEvent: false, overwriteDefaultValue: true },
         );
         this.applySenderMode(true);
         return;
       }
-      this.carrierForm.patchValue(this.fulfillmentService.carrierConfig(), { emitEvent: false });
+      this.carrierForm.reset(this.fulfillmentService.carrierConfig(), {
+        emitEvent: false,
+        overwriteDefaultValue: true,
+      });
       this.applySenderMode(this.carrierForm.controls.useCompanyAddress.value);
       this.isLoadingWorkspaceConfig.set(false);
     });
   }
+  get canSaveCarriers(): boolean {
+    return (
+      !this.isLoadingWorkspaceConfig() &&
+      !this.isSavingCarrierConfig() &&
+      !this.fulfillmentService.loadError() &&
+      this.carrierForm.valid &&
+      hasSettingsChanges(this.carrierForm.controls)
+    );
+  }
   async onSaveCarrierConfig(): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId || this.isLoadingWorkspaceConfig() || this.fulfillmentService.loadError())
-      return;
     if (this.carrierForm.invalid) {
       this.carrierForm.markAllAsTouched();
       return;
     }
+    if (!workspaceId || !this.canSaveCarriers) return;
     const value = this.carrierForm.getRawValue();
     const requestId = ++this.saveRequestId;
     this.isSavingCarrierConfig.set(true);

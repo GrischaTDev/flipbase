@@ -1,3 +1,4 @@
+import { LucideSave } from '@lucide/angular';
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -15,6 +16,7 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
   host: { class: 'block' },
 })
 export class DealCriteriaCardComponent {
+  readonly saveIcon = LucideSave;
   private readonly workspaceService = inject(WorkspaceService);
   private readonly toast = inject(ToastService);
 
@@ -36,9 +38,22 @@ export class DealCriteriaCardComponent {
     });
   }
 
+  get canSave(): boolean {
+    const account = this.workspaceService.currentWorkspace();
+    const value = this.form.getRawValue();
+    return (
+      !!account &&
+      this.editable() &&
+      !this.isSaving() &&
+      this.form.valid &&
+      (value.minRoiPercent !== account.min_roi_percent ||
+        value.minProfitAmount !== account.min_profit_amount)
+    );
+  }
+
   async save(): Promise<void> {
     const account = this.workspaceService.currentWorkspace();
-    if (!account || this.form.invalid || !this.editable()) return;
+    if (!account || !this.canSave) return;
     this.isSaving.set(true);
     const value = this.form.getRawValue();
     const { error } = await this.workspaceService.saveDealCriteria(account.id, {

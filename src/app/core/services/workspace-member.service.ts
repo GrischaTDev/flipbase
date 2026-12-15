@@ -23,7 +23,7 @@ interface TeamOverview {
   commissions: MemberCommission[];
   roles: WorkspaceTeamRole[];
   members: WorkspaceMember[];
-  limit: number;
+  limit: number | null;
   used: number;
   invitations: WorkspaceInvite[];
 }
