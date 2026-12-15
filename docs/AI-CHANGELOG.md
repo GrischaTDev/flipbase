@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Bestehende Vinted-Inhalte im Teamkonto anzeigen
+
+Mit Vinted-Freigabe sehen Mitarbeiter die vorhandenen Konten, Gespräche, Artikel, Verkäufe und Versandscheine ihres Teams. Die Dateiregeln berücksichtigen die Freigabe auch bei Mediathek und Inseratfotos. Verbindungsverwaltung und andere Marktplätze bleiben getrennt. Die drei Abfragen für Verkaufsaktionen können die Freigabe mit der erforderlichen Zeilensperre prüfen.
+
+Im isolierten Test stieg die Zahl sichtbarer Vinted-Einträge beim Mitarbeiter von 0 auf dieselben 55 wie beim Inhaber. Nach interner Einladung und externer Einladung über das lokale Testpostfach wurden Annahme und Kontowechsel geprüft. Beide Mitarbeiter konnten Gespräche mit Versandstatus und bestehende Entwürfe öffnen sowie ein Mediathekbild in ein neues Inserat übernehmen. Datenbanktests decken auch fremde Konten und den Entzug der Freigabe ab. Live wurde der Einladungsdialog geprüft. Im Produktivsystem wurden keine Einladungen verschickt oder Mitgliedschaften geändert.
+
+Im lokalen Vinted-Cloud-Test konnte ein Mitarbeiter Käufernachrichten beantworten, Angebote annehmen und ablehnen, ein Gegenangebot abgeben und selbst einen Preis vorschlagen. Die Versandprüfung sperrte alle vier Angebotsaktionen nach Entzug der Vinted- oder Nachrichtenfreigabe. Der externe Gesprächsabruf und die Vinted-Versandbestätigung wurden simuliert.
+
 ## 2026-12-15 - Juna - Vinted-Funde früher melden und offene Katalogseiten nachladen
 
 Der Feed plant Abrufe zum nächsten zulässigen Start und prüft das gemeinsame Budget beim Start erneut. Offene Lücken und stark frequentierte Quellen erhalten einen begrenzten Vorsprung. Bis zu drei passende Marken teilen eine erste Seite mit eigener Anschlussprüfung und Rückfall auf Einzelabrufe. Bei unvollständiger Abdeckung bleibt der letzte bestätigte Stand erhalten. Der Dienst kann über mehrere Runden bis Seite 30 nachladen und meldet gespeicherte Treffer direkt je Quelle. Der Browser misst lokal die Zeit vom ersten Fund bis zur sichtbaren Karte. Keine Änderung an laufenden Diensten oder Produktivdaten.
