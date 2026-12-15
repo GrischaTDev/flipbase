@@ -72,6 +72,23 @@ select ok(not has_table_privilege('authenticated','public.account_subscription_c
 select is((public.account_beta_checkout_claim(:'payer',3)).seats,3,'Alte Beta-Buchung mit drei Plätzen bleibt buchbar');
 select is((pg_temp.pay(:'payer','beta','in_test_beta',date_trunc('second',now())-interval '15 days',
   date_trunc('second',now())+interval '15 days',2)).addon_seats,2,'Drei alte Beta-Plätze werden als ein Paketplatz und zwei Zusätze übernommen');
+select throws_ok(format($sql$
+  select public.account_subscription_apply(account_id, revision - 1, subscription_id, 'active',
+    null, plan_key, paid_from, paid_until, 'in_stale_new_invoice', null, null, addon_seats)
+  from public.cloud_beta_subscriptions where account_id = %L
+$sql$, :'payer'), 'PT409', 'Buchungsstand erneut abrufen',
+  'Eine veraltete Abo-Buchung endet als Konflikt statt als Serialization-Retry');
+select is((select count(*) from public.account_subscription_credit_grants
+  where stripe_invoice_id = 'in_stale_new_invoice'), 0::bigint,
+  'Bei einem Versionskonflikt werden keine Credits gebucht');
+select ok((select (public.account_subscription_apply(account_id, revision - 1,
+  subscription_id, 'active', null, plan_key, paid_from, paid_until, 'in_test_beta', null, null, addon_seats)).revision
+  = revision from public.cloud_beta_subscriptions where account_id = :'payer'),
+  'Die Wiederholung einer bereits verbuchten Rechnung bleibt ohne Änderung erfolgreich');
+select is((select count(*) from public.account_subscription_credit_grants
+  where stripe_invoice_id = 'in_test_beta'), 1::bigint,
+  'Die Wiederholung bucht eine bereits verbuchte Rechnung nicht doppelt');
+
 update public.workspace_licenses set starts_at = now()-interval '91 days',ends_at = now()-interval '1 day' where workspace_id = :'workspace';
 select ok(public.workspace_access_is_valid(:'workspace'),'Das bezahlte Beta-Abo überlebt das Ende der kostenlosen Beta');
 select is(public.account_subscription_workspace_paid_until(:'workspace'),date_trunc('second',now())+interval '15 days',
